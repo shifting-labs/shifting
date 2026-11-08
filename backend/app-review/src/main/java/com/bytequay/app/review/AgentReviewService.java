@@ -110,6 +110,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.Lock;
 import java.util.function.BooleanSupplier;
 import java.util.function.Function;
+import java.util.stream.Stream;
 
 import static com.bytequay.agent.spi.AgentProviderStatus.Readiness.TEMPORARILY_UNAVAILABLE;
 import static com.bytequay.app.review.AgentReviewService.CompletionAction.ACCEPT;
@@ -304,15 +305,6 @@ public class AgentReviewService
     public AgentReviewProjection start(String workspaceId, String repo, int number, List<String> commits)
     {
         return prepare(workspaceId, repo, number, true, commits, Optional.empty());
-    }
-
-    /**
-     * Starts a review of the whole pull request whose first request also carries the user's own words on what to look for, as a rule's
-     * suggestion does, or returns the open one.
-     */
-    public AgentReviewProjection start(String workspaceId, String repo, int number, String focus)
-    {
-        return prepare(workspaceId, repo, number, true, ImmutableList.of(), Optional.of(focus));
     }
 
     /** A rule may create a review, but cannot claim or resume one the user opened concurrently. */
@@ -658,9 +650,7 @@ public class AgentReviewService
         if (ended.isEmpty()) {
             return false;
         }
-        store.listOpenReviews().stream()
-                .filter(review -> review.sourceTaskId().isEmpty())
-                .filter(review -> review.pullRequestId().equals(OptionalLong.of(pullRequestId)))
+        openPullRequestReviews(pullRequestId)
                 .forEach(review -> {
                     try {
                         end(review.id(), "Agent review ended: the pull request was " + ended.orElseThrow());
@@ -707,7 +697,7 @@ public class AgentReviewService
                 if (snapshot.gitOperationInProgress()) {
                     throw new ReviewConflictException("Finish the open Git operation in the working copy before ending the review");
                 }
-                if (task.ownsWorktree() && snapshot.uncommitted()) {
+                if (snapshot.uncommitted()) {
                     throw new ReviewConflictException("Discard saved edits before ending the review");
                 }
             }
@@ -1012,7 +1002,6 @@ public class AgentReviewService
                 if (!review.followUpPaused()) {
                     store.updateReview(review.withFollowUpPaused(true, Instant.now(clock)));
                 }
-                return null;
             }
             return null;
         });
@@ -1082,9 +1071,7 @@ public class AgentReviewService
     /** Records a newer remote head for every open review without moving its checkout or starting a run. */
     public void observeHead(long pullRequestId, String headSha)
     {
-        store.listOpenReviews().stream()
-                .filter(review -> review.sourceTaskId().isEmpty())
-                .filter(review -> review.pullRequestId().equals(OptionalLong.of(pullRequestId)))
+        openPullRequestReviews(pullRequestId)
                 .forEach(review -> {
                     if (!review.observedHeadSha().equals(Optional.of(headSha))) {
                         withLock(locks.lock(review.id()), () -> {
@@ -1095,6 +1082,13 @@ public class AgentReviewService
                     }
                     catchUpWorkingCopy(review.id());
                 });
+    }
+
+    private Stream<AgentReview> openPullRequestReviews(long pullRequestId)
+    {
+        return store.listOpenReviews().stream()
+                .filter(review -> review.sourceTaskId().isEmpty())
+                .filter(review -> review.pullRequestId().equals(OptionalLong.of(pullRequestId)));
     }
 
     /** Network work stays outside the review/task locks; only a still-current target may move the checkout. */
@@ -1754,10 +1748,7 @@ public class AgentReviewService
             throw failure;
         }
         // If this write fails after turn acceptance, reconciliation reattaches that same request.
-        ReviewRun current = store.findRun(run.id()).orElseThrow();
-        if (!current.turnIds().contains(turn.id().toString())) {
-            store.updateRun(current.withTurn(turn.id().toString(), Instant.now(clock)));
-        }
+        attachTurn(store.findRun(run.id()).orElseThrow(), turn);
         // The second reader reads beside the investigation. Validation waits for it, and its end reconciles this review.
         sweeps.start(review, run, tasks.get(TaskId.valueOf(review.taskId())), () -> reconcile(review.id()));
     }

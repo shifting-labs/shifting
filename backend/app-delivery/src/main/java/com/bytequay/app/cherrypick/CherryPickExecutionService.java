@@ -80,6 +80,8 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.locks.Lock;
+import java.util.function.BiFunction;
+import java.util.function.Function;
 import java.util.stream.Stream;
 
 import static com.bytequay.app.agent.runtime.WorkflowAgentTasks.createOrGet;
@@ -480,14 +482,12 @@ public class CherryPickExecutionService
 
     private String parentOf(Path worktree, String sha)
     {
-        GitCommandRunner.Result parent = git.run(worktree, "rev-parse", sha + "^");
-        return parent.successful() ? parent.output().strip() : "";
+        return branch.revision(worktree, sha + "^").orElse("");
     }
 
     private String headOf(Path worktree)
     {
-        GitCommandRunner.Result head = git.run(worktree, "rev-parse", "HEAD");
-        return head.successful() ? head.output().strip() : "";
+        return branch.revision(worktree, "HEAD").orElse("");
     }
 
     private String subjectOf(Path worktree, String sha)
@@ -587,11 +587,7 @@ public class CherryPickExecutionService
     private CherryPickExecution commitConflictSnapshot(CherryPickExecution execution, SequenceState state)
     {
         String stopped = state.stoppedCommit().orElseThrow();
-        CherryPickItem item = execution.items().stream()
-                .filter(value -> value.sourceSha().equals(stopped))
-                .findFirst()
-                .orElse(null);
-        if (item == null) {
+        if (execution.items().stream().noneMatch(value -> value.sourceSha().equals(stopped))) {
             return pause(execution, PauseReason.RECONCILIATION_MISMATCH, "Sequencer stopped on " + stopped + ", which is not in the confirmed plan");
         }
         CherryPickExecution withConflict = store.save(execution
@@ -673,17 +669,7 @@ public class CherryPickExecutionService
     private CherryPickExecution build(CherryPickExecution execution)
     {
         if (execution.currentTurnId().isPresent()) {
-            AgentTurn turn;
-            try {
-                turn = turns.get(TurnId.valueOf(execution.currentTurnId().orElseThrow()));
-            }
-            catch (RuntimeException failure) {
-                return pause(execution, PauseReason.AGENT_TURN_FAILED, "Cannot read the agent turn: " + failure.getMessage());
-            }
-            if (turn.state().active()) {
-                return execution;
-            }
-            return afterBuildTurn(store.save(execution.withoutTurn(clock.instant())), turn);
+            return afterEndedTurn(execution, this::afterBuildTurn);
         }
         CherryPickExecution journalled = execution.journal().filter(entry -> entry.type() == ActionType.BUILD_TURN).isPresent()
                 ? execution
@@ -843,6 +829,17 @@ public class CherryPickExecutionService
      */
     private CherryPickExecution afterTurn(CherryPickExecution execution)
     {
+        return afterEndedTurn(execution, (cleared, turn) -> {
+            if (turn.state() != TurnState.COMPLETED) {
+                return pause(cleared, PauseReason.AGENT_TURN_FAILED, "Agent turn ended " + turn.state() + "; the worktree is left as it is");
+            }
+            // The turn finishing says nothing about the repository. Look.
+            return act(cleared);
+        });
+    }
+
+    private CherryPickExecution afterEndedTurn(CherryPickExecution execution, BiFunction<CherryPickExecution, AgentTurn, CherryPickExecution> next)
+    {
         AgentTurn turn;
         try {
             turn = turns.get(TurnId.valueOf(execution.currentTurnId().orElseThrow()));
@@ -853,12 +850,7 @@ public class CherryPickExecutionService
         if (turn.state().active()) {
             return execution;
         }
-        CherryPickExecution cleared = store.save(execution.withoutTurn(clock.instant()));
-        if (turn.state() != TurnState.COMPLETED) {
-            return pause(cleared, PauseReason.AGENT_TURN_FAILED, "Agent turn ended " + turn.state() + "; the worktree is left as it is");
-        }
-        // The turn finishing says nothing about the repository. Look.
-        return act(cleared);
+        return next.apply(store.save(execution.withoutTurn(clock.instant())), turn);
     }
 
     private static List<ConflictPath> conflictPaths(CherryPickExecution execution, SequenceState state)
@@ -894,18 +886,6 @@ public class CherryPickExecutionService
         return execution.id() + ":" + position + ":" + attempt;
     }
 
-    private AgentTask agentTask(
-            TaskId taskId,
-            String workspaceId,
-            AgentLaneId laneId,
-            RepositoryIdentity physicalRepository,
-            String startCommit,
-            String generatedBranch,
-            AgentTaskDefaults defaults)
-    {
-        return tasks.create(new CreateAgentTaskCommand(taskId, workspaceId, laneId, physicalRepository, startCommit, generatedBranch, "Cherry-pick task " + taskId, defaults));
-    }
-
     private Path plannedWorktree(String workspaceId, TaskId taskId)
     {
         try {
@@ -929,14 +909,8 @@ public class CherryPickExecutionService
             task = tasks.get(taskId);
         }
         catch (AgentTaskNotFoundException ignored) {
-            task = createOrGet(tasks, taskId, () -> agentTask(
-                    taskId,
-                    workspaceId,
-                    new AgentLaneId(execution.workspace().laneId()),
-                    repository,
-                    execution.range().initialTargetSha(),
-                    execution.workspace().workBranch(),
-                    defaults));
+            task = createOrGet(tasks, taskId, () -> tasks.create(new CreateAgentTaskCommand(taskId, workspaceId, new AgentLaneId(execution.workspace().laneId()),
+                    repository, execution.range().initialTargetSha(), execution.workspace().workBranch(), "Cherry-pick task " + taskId, defaults)));
         }
         return requireAgentTask(execution, task, repository);
     }
@@ -1035,7 +1009,7 @@ public class CherryPickExecutionService
 
     private void completeAgentTask(CherryPickExecution execution)
     {
-        execution.agentTaskId().ifPresent(taskId -> completeAgentTask(TaskId.valueOf(taskId), summary(execution)));
+        execution.agentTaskId().ifPresent(taskId -> completions.complete(new CompleteAgentTaskCommand(TaskId.valueOf(taskId), Optional.of(summary(execution)))));
     }
 
     private void cleanupAgentTask(CherryPickExecution execution)
@@ -1062,11 +1036,6 @@ public class CherryPickExecutionService
         cleanupAgentTask(execution);
     }
 
-    private void completeAgentTask(TaskId taskId, String taskSummary)
-    {
-        completions.complete(new CompleteAgentTaskCommand(taskId, Optional.of(taskSummary)));
-    }
-
     /**
      * Gives the agent one bounded message.
      *
@@ -1083,12 +1052,7 @@ public class CherryPickExecutionService
     {
         requireNonNull(message, "message is null");
         checkArgument(!message.isBlank() && message.length() <= MAX_MESSAGE_CHARACTERS, "message must contain between 1 and " + MAX_MESSAGE_CHARACTERS + " characters");
-        Lock lock = advanceLocks.get(executionId.toString());
-        return withLock(lock, () -> {
-            CherryPickExecution execution = get(executionId);
-            if (execution.status() == Status.FINISHED) {
-                throw new CherryPickConflictException("Execution is finished");
-            }
+        return unfinished(executionId, execution -> {
             if (execution.status() == Status.PAUSED) {
                 return resumePaused(execution, Optional.of(message));
             }
@@ -1106,12 +1070,7 @@ public class CherryPickExecutionService
     /** Holds the execution after its current step; a running CI round stops so nothing more is pushed. */
     public CherryPickExecution pause(CherryPickExecutionId executionId)
     {
-        Lock lock = advanceLocks.get(executionId.toString());
-        return withLock(lock, () -> {
-            CherryPickExecution execution = get(executionId);
-            if (execution.status() == Status.FINISHED) {
-                throw new CherryPickConflictException("Execution is finished");
-            }
+        return unfinished(executionId, execution -> {
             if (execution.status() == Status.PAUSED || execution.lifecycle().hold().isPresent()) {
                 return execution;
             }
@@ -1126,16 +1085,22 @@ public class CherryPickExecutionService
     /** Continues a paused or held execution from where it stopped. */
     public CherryPickExecution resume(CherryPickExecutionId executionId)
     {
-        Lock lock = advanceLocks.get(executionId.toString());
-        return withLock(lock, () -> {
-            CherryPickExecution execution = get(executionId);
-            if (execution.status() == Status.FINISHED) {
-                throw new CherryPickConflictException("Execution is finished");
-            }
+        return unfinished(executionId, execution -> {
             if (execution.status() == Status.PAUSED) {
                 return resumePaused(execution, Optional.empty());
             }
             return execution.lifecycle().hold().isPresent() ? delivery.resume(execution, Optional.empty()) : execution;
+        });
+    }
+
+    private CherryPickExecution unfinished(CherryPickExecutionId executionId, Function<CherryPickExecution, CherryPickExecution> action)
+    {
+        return withLock(advanceLocks.get(executionId.toString()), () -> {
+            CherryPickExecution execution = get(executionId);
+            if (execution.status() == Status.FINISHED) {
+                throw new CherryPickConflictException("Execution is finished");
+            }
+            return action.apply(execution);
         });
     }
 

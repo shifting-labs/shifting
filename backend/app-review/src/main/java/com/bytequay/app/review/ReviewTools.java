@@ -398,8 +398,9 @@ public class ReviewTools
         List<ReviewCandidate> candidates = new ArrayList<>();
         int previousCount = previous.size();
         long newClaims = previous.stream().filter(value -> value.carriedFindingId().isEmpty()).count();
-        for (JsonNode item : array(call.arguments(), field, candidateLimit(call.run()))) {
-            if (previousCount + candidates.size() >= candidateLimit(call.run())) {
+        int limit = candidateLimit(call.run());
+        for (JsonNode item : array(call.arguments(), field, limit)) {
+            if (previousCount + candidates.size() >= limit) {
                 throw new ReviewInvalidRequestException(field + ": candidate capacity exceeded");
             }
             List<String> refs = evidenceRefs(call, item, "evidenceRefs", MAX_EVIDENCE);

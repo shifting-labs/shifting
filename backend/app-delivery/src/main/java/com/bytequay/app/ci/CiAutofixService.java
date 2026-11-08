@@ -235,9 +235,14 @@ public class CiAutofixService
     private static CiRun proposalWorkflow(CiAutofixAttempt attempt, CiHeadSnapshot snapshot, long jobId)
     {
         checkArgument(attempt.failures().stream().anyMatch(failure -> failure.jobId() == jobId), "jobId is not part of this repair attempt");
+        return workflowWithFailedJob(snapshot, jobId).orElseThrow(() -> new CiAutofixConflictException("The failed job has been replaced"));
+    }
+
+    private static Optional<CiRun> workflowWithFailedJob(CiHeadSnapshot snapshot, long jobId)
+    {
         return snapshot.runs().stream()
-                .filter(value -> value.jobs().stream().anyMatch(job -> job.id() == jobId && job.actionableFailure()))
-                .findFirst().orElseThrow(() -> new CiAutofixConflictException("The failed job has been replaced"));
+                .filter(workflow -> workflow.jobs().stream().anyMatch(job -> job.id() == jobId && job.actionableFailure()))
+                .findFirst();
     }
 
     private void updateRepairProposal(TaskId taskId, TurnId turnId, BiConsumer<CiAutofixRun, CiHeadSnapshot> update)
@@ -647,10 +652,8 @@ public class CiAutofixService
             throw new CiAutofixConflictException("The pending remote outcome must be reconciled or cancelled first");
         }
 
-        if (run.attempts().isEmpty() || run.agentTaskId().isEmpty()) {
-            if (run.currentRebaseId().isEmpty()) {
-                throw new CiAutofixConflictException("CI Autofix run has no resumable work");
-            }
+        if ((run.attempts().isEmpty() || run.agentTaskId().isEmpty()) && run.currentRebaseId().isEmpty()) {
+            throw new CiAutofixConflictException("CI Autofix run has no resumable work");
         }
 
         // Only the head facts matter here; reading every CI job takes seconds on a large matrix, and the next poll reads them.
@@ -972,14 +975,11 @@ public class CiAutofixService
         }
         observed = switch (turn.state()) {
             case COMPLETED -> observed.clearCurrentTurn(turn.id().toString(), now);
-            case FAILED -> observed.pause(
-                    turn.failureKind().filter(AgentTurnFailureKind.AUTHENTICATION_REQUIRED::equals).isPresent()
-                            ? PauseReason.AUTHENTICATION_REQUIRED
-                            : PauseReason.TURN_FAILED,
-                    turn.failureKind().filter(AgentTurnFailureKind.AUTHENTICATION_REQUIRED::equals).isPresent()
-                            ? authenticationRecovery(run)
-                            : terminalSummary("Agent turn failed", turn),
-                    now);
+            case FAILED -> {
+                boolean signIn = turn.failureKind().filter(AgentTurnFailureKind.AUTHENTICATION_REQUIRED::equals).isPresent();
+                yield observed.pause(signIn ? PauseReason.AUTHENTICATION_REQUIRED : PauseReason.TURN_FAILED,
+                        signIn ? authenticationRecovery(run) : terminalSummary("Agent turn failed", turn), now);
+            }
             case INTERRUPTED -> observed.pause(PauseReason.TURN_INTERRUPTED, terminalSummary("Agent turn was interrupted", turn), now);
             case CANCELLED -> observed.pause(PauseReason.TURN_CANCELLED, terminalSummary("Agent turn was cancelled", turn), now);
             case ACCEPTED, RUNNING -> throw new AssertionError("active turn reached terminal reconciliation");
@@ -1126,9 +1126,7 @@ public class CiAutofixService
                     .orElse("Agent produced no repair and did not request a rerun with evidence of a flaky or transient failure");
             return pause(run, PauseReason.ERROR, truncate(question, MAXIMUM_SUMMARY_CHARACTERS, "…"), now);
         }
-        Optional<CiRun> requested = snapshot.runs().stream()
-                .filter(workflow -> workflow.jobs().stream().anyMatch(job -> job.id() == attempt.rerunAssessment().orElseThrow().jobId() && job.actionableFailure()))
-                .findFirst();
+        Optional<CiRun> requested = workflowWithFailedJob(snapshot, attempt.rerunAssessment().orElseThrow().jobId());
         if (requested.isEmpty()) {
             return startNextAttemptOrFinish(run, snapshot, now);
         }
