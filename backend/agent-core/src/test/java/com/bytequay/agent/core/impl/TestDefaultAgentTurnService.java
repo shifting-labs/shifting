@@ -4532,10 +4532,11 @@ class TestDefaultAgentTurnService
                     instructionTasks.add(instructionTask);
                     return managedInstructions.get();
                 },
-                new TaskToolCatalog(
-                        taskId -> reviewTasks.contains(taskId) ? Optional.of(new ReviewBridge(ImmutableList.of(), "Review privately")) : Optional.empty(),
-                        taskId -> issueBoundTasks.contains(taskId)
-                                ? Optional.of(new IssueContextBridge(() -> "Fix the reported crash", "Read the issue first")) : Optional.empty()),
+                TaskToolCatalog.builder()
+                        .reviews(taskId -> reviewTasks.contains(taskId) ? Optional.of(new ReviewBridge(ImmutableList.of(), "Review privately")) : Optional.empty())
+                        .issueContexts(taskId -> issueBoundTasks.contains(taskId)
+                                ? Optional.of(new IssueContextBridge(() -> "Fix the reported crash", "Read the issue first")) : Optional.empty())
+                        .build(),
                 new ReviewTurnInputResolver()
                 {
                     @Override

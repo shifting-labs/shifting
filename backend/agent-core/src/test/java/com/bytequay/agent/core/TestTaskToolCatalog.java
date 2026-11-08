@@ -17,6 +17,7 @@ import com.bytequay.agent.Tool;
 import com.bytequay.agent.spi.AgentPermissionPolicy;
 import com.bytequay.agent.spi.AgentPermissionScope;
 import com.bytequay.agent.spi.IssueContextBridge;
+import com.bytequay.agent.spi.PullRequestContextBridge;
 import com.bytequay.agent.spi.ReviewBridge;
 import com.bytequay.agent.spi.SessionAccess;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -40,9 +41,12 @@ class TestTaskToolCatalog
         reads.incrementAndGet();
         return "Accepted source";
     }, IssueContextBridge.INSTRUCTION)));
-    private final TaskToolCatalog catalog = new TaskToolCatalog(
-            taskId -> taskId.equals("review") ? Optional.of(new ReviewBridge(ImmutableList.of(), "Review privately")) : Optional.empty(),
-            taskId -> taskId.equals("task-1") ? current.get() : Optional.empty());
+    private final AtomicReference<Optional<PullRequestContextBridge>> pullRequest = new AtomicReference<>(Optional.empty());
+    private final TaskToolCatalog catalog = TaskToolCatalog.builder()
+            .reviews(taskId -> taskId.equals("review") ? Optional.of(new ReviewBridge(ImmutableList.of(), "Review privately")) : Optional.empty())
+            .issueContexts(taskId -> taskId.equals("task-1") ? current.get() : Optional.empty())
+            .pullRequestContexts(taskId -> taskId.equals("assigned") ? pullRequest.get() : Optional.empty())
+            .build();
 
     @Test
     void findsReviewsAndIssueBoundTasks()
@@ -87,6 +91,31 @@ class TestTaskToolCatalog
         current.set(Optional.empty());
         assertThatThrownBy(() -> issue.call("{}")).isInstanceOf(IllegalStateException.class)
                 .hasMessage("Unable to read local issue context: Issue context is no longer available for this task");
+    }
+
+    @Test
+    void anAssignedTaskReadsItsSavedPullRequestWithStrictArgumentsAndRevocation()
+            throws Exception
+    {
+        pullRequest.set(Optional.of(new PullRequestContextBridge(query -> "saved " + query.section() + " from " + query.offset())));
+        TaskToolCatalog.SessionTools offered = catalog.forSession("assigned", FULL);
+
+        assertThat(offered.instructions()).isEqualTo(PullRequestContextBridge.INSTRUCTION);
+        Tool context = offered.tools().getFirst();
+        assertThat(offered.tools()).hasSize(1);
+        assertThat(context.name()).isEqualTo(PullRequestContextBridge.TOOL_NAME);
+        assertThat(context.subagents()).isTrue();
+        assertThat(context.call("{\"section\":\"snapshot\"}")).isEqualTo("saved snapshot from 0");
+        assertThat(context.call("{\"section\":\"discussion\",\"offset\":40}")).isEqualTo("saved discussion from 40");
+        for (String invalid : ImmutableList.of("{}", "{\"section\":\"other\"}", "{\"section\":\"snapshot\",\"taskId\":\"other\"}",
+                "{\"section\":\"snapshot\",\"offset\":-1}", "{\"section\":\"snapshot\",\"offset\":0.5}",
+                "{\"section\":\"snapshot\",\"offset\":2147483648}", "{\"section\":\"snapshot\",\"repo\":\"other/repo\"}", "not json")) {
+            assertThatThrownBy(() -> context.call(invalid)).isInstanceOf(IllegalArgumentException.class).hasMessage("Invalid read_pull_request_context arguments");
+        }
+        pullRequest.set(Optional.empty());
+        assertThatThrownBy(() -> context.call("{\"section\":\"snapshot\"}")).isInstanceOf(IllegalStateException.class).hasMessage("PR context is no longer available");
+        assertThat(catalog.forSession("assigned", new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.READ_ONLY, false, false)))
+                .isEqualTo(TaskToolCatalog.SessionTools.NONE);
     }
 
     @Test

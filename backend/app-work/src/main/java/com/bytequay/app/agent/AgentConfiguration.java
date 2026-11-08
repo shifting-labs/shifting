@@ -159,7 +159,6 @@ public class AgentConfiguration
             BridgeResolver<TaskPublicationBridge> taskPublications,
             BridgeResolver<LocalReviewBridge> localReviews,
             BridgeResolver<PullRequestCiBridge> pullRequestChecks,
-            BridgeResolver<PullRequestContextBridge> pullRequestContexts,
             BridgeResolver<MemoryBridge> memories,
             BridgeResolver<RelatedWorkspaceBridge> relatedWork,
             BridgeResolver<WorkItemBridge> workItems,
@@ -178,8 +177,7 @@ public class AgentConfiguration
                 .memories(memories)
                 .relatedWork(relatedWork)
                 .workItems(workItems)
-                .googleWorkspace(googleWorkspace)
-                .pullRequestContexts(pullRequestContexts).build();
+                .googleWorkspace(googleWorkspace).build();
     }
 
     @Bean(destroyMethod = "close")
@@ -374,6 +372,7 @@ public class AgentConfiguration
             DevelopmentCiOwnership ciOwnership,
             BridgeResolver<ReviewBridge> reviewBridges,
             BridgeResolver<IssueContextBridge> issueContexts,
+            BridgeResolver<PullRequestContextBridge> pullRequestContexts,
             @Qualifier(IO_EXECUTOR) Executor ioExecutor)
     {
         return new DefaultAgentTurnService(
@@ -393,7 +392,7 @@ public class AgentConfiguration
                 codeQueries,
                 task -> skills.instructions(task) + relatedContext.instructions(task)
                         + pullRequestTasks.findByTaskId(task.id().toString()).map(PullRequestTaskService::instructions).orElse(""),
-                new TaskToolCatalog(reviewBridges, issueContexts),
+                TaskToolCatalog.builder().reviews(reviewBridges).issueContexts(issueContexts).pullRequestContexts(pullRequestContexts).build(),
                 new ReviewTurnInputResolver()
                 {
                     @Override
