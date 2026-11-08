@@ -78,9 +78,6 @@ class TestIndependentReviewContextTool
             assertThat(settings.at("/sandbox/allowUnsandboxedCommands").asBoolean()).isFalse();
         }
         assertThat(broker.handle(closed, mapper.createObjectNode()).status()).isEqualTo(401);
-        assertThatThrownBy(() -> broker.registerTools("same-task", directory, new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.FULL, false, false), approvals,
-                redactor,
-                Optional.empty(), Optional.empty(), ImmutableList.of(context("context")))).hasMessageContaining("read-only");
         assertThatThrownBy(() -> broker.registerTools("same-task", directory, new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.READ_ONLY, false, false),
                 approvals, redactor,
                 Optional.empty(), Optional.empty(),
@@ -113,7 +110,7 @@ class TestIndependentReviewContextTool
             throws Exception
     {
         PermissionBroker broker = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/mcp"), mapper, (task, query) -> "")
-                .reviews(unresolved()).developments(unresolved()).localReviews(unresolved()).pullRequestChecks(unresolved()).issueContexts(unresolved())
+                .reviews(unresolved()).developments(unresolved()).localReviews(unresolved()).pullRequestChecks(unresolved())
                 .memories(unresolved()).relatedWork(unresolved()).workItems(unresolved()).googleWorkspace(unresolved()).pullRequestContexts(unresolved()).build();
         AgentApprovalHandler noCards = (request, timeout) -> { throw new AssertionError("A tools-only session has nothing to approve"); };
         List<String> acted = new CopyOnWriteArrayList<>();
@@ -160,9 +157,6 @@ class TestIndependentReviewContextTool
         assertThatThrownBy(() -> broker.registerTools("assistant-run", day, new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.TOOLS_ONLY, false, false), approvals,
                 redactor,
                 Optional.empty(), Optional.empty(), ImmutableList.of(context("context")))).hasMessageContaining("Only assistant tools");
-        assertThatThrownBy(() -> broker.registerTools("assistant-run", day, new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.FULL, false, false), approvals,
-                redactor,
-                Optional.empty(), Optional.empty(), ImmutableList.of(read, act))).hasMessageContaining("read-only or tools-only");
     }
 
     private static <B> BridgeResolver<B> unresolved()

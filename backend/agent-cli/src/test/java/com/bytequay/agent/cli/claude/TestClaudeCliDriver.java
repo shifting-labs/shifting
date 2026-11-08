@@ -1593,16 +1593,14 @@ class TestClaudeCliDriver
     }
 
     @Test
-    void issueContextToolIsAllowedAndInstructedOnOpenAndResumeWithoutRestrictingDelegation()
+    void taskCatalogToolsAreAllowedAndInstructedOnOpenAndResumeWithoutRestrictingDelegation()
             throws Exception
     {
-        IssueContextBridge issue = new IssueContextBridge(() -> "Accepted issue context", IssueContextBridge.INSTRUCTION);
-        PermissionBroker broker = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/internal/agent/claude/mcp"), objectMapper, (taskId, query) -> "memory")
-                .issueContexts(taskId -> Optional.of(issue)).build();
+        PermissionBroker broker = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/internal/agent/claude/mcp"), objectMapper, (taskId, query) -> "memory").build();
         ClaudeCliDriver driver = new ClaudeCliDriver("/fake/claude", objectMapper, broker, supervisor, claudeHome(), ImmutableMap.of());
         Optional<AgentSessionRef> reference = Optional.empty();
         for (int index = 0; index < 2; index++) {
-            try (AgentSession session = driver.open(context(reference), event -> {})) {
+            try (AgentSession session = driver.open(withTaskTool(context(reference), IssueContextBridge.INSTRUCTION, issueContextTool()), event -> {})) {
                 assertThat(await(session.start(command("issue-info"))).state()).isEqualTo(AgentTurnResult.State.COMPLETED);
                 reference = Optional.of(session.reference());
                 List<String> argv = supervisor.turns.getLast().spec.argv();
@@ -2794,5 +2792,20 @@ class TestClaudeCliDriver
 
         @Override
         public void close() {}
+    }
+
+    /** A task session carrying one of ByteQuay's catalog tools, the way the turn service hands it over. */
+    private static AgentSessionContext withTaskTool(AgentSessionContext context, String instruction, Tool tool)
+    {
+        return new AgentSessionContext(context.taskId(), context.worktree(), context.runtimeDirectory(), context.providerDirectory(), context.permissionPolicy(),
+                context.sessionReference(), context.approvals(), context.model(), context.effort(), context.access(), context.codeQueries(),
+                context.managedInstructions() + "\n\n" + instruction, Optional.empty(), ImmutableList.of(tool), context.asksUser(), context.review(),
+                context.publicationProtected());
+    }
+
+    private static Tool issueContextTool()
+    {
+        return Tool.withSchema(IssueContextBridge.TOOL_NAME, "Read this task's local source context",
+                "{\"type\":\"object\",\"properties\":{},\"additionalProperties\":false}", arguments -> "Accepted issue context").forSubagents();
     }
 }

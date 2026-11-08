@@ -81,13 +81,16 @@ public final class ReviewTool
     }
 
     /**
-     * Checks the tools a one-shot session carries. A read-only session may start exploration children, so it carries context reads a
-     * child may also call, and the artifact writer's offer and save, which only its root agent may call; a tools-only session has no
-     * children.
+     * Checks the tools a session carries. A task's own session gets whatever ByteQuay's task catalog offers. A one-shot read-only
+     * session may start exploration children, so it carries context reads a child may also call, and the artifact writer's offer and
+     * save, which only its root agent may call; a tools-only session has no children; a text-only session has no tools.
      */
     public static void checkSessionTools(SessionAccess access, List<Tool> tools)
     {
-        checkArgument(tools.isEmpty() || access == SessionAccess.READ_ONLY || access == SessionAccess.TOOLS_ONLY, "Session tools require a read-only or tools-only session");
+        if (access == SessionAccess.FULL || access == SessionAccess.REVIEW_READ_ONLY) {
+            return;
+        }
+        checkArgument(tools.isEmpty() || access != SessionAccess.TEXT_ONLY, "A text-only session has no tools");
         for (Tool tool : tools) {
             if (access == SessionAccess.TOOLS_ONLY) {
                 checkArgument(ASSISTANT_TOOLS.contains(tool.name()), "Only assistant tools are allowed in a tools-only session");

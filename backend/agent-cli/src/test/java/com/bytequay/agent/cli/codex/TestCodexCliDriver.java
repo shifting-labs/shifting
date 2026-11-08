@@ -105,6 +105,7 @@ import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
+import java.util.function.UnaryOperator;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -4240,8 +4241,8 @@ class TestCodexCliDriver
         LOCAL_REVIEW,
     }
 
-    /** A task-scoped tool bridge: the broker serving it, the instruction it adds, and the tools it lists. */
-    private record BridgedTool(PermissionBroker broker, String instruction, List<String> toolNames) {}
+    /** A task-scoped tool: the broker serving it, how the session receives it, the instruction it adds, and the tools it lists. */
+    private record BridgedTool(PermissionBroker broker, UnaryOperator<AgentSessionContext> session, String instruction, List<String> toolNames) {}
 
     @ParameterizedTest
     @EnumSource(TaskTool.class)
@@ -4251,19 +4252,17 @@ class TestCodexCliDriver
         ScriptedProcessSupervisor supervisor = new ScriptedProcessSupervisor(objectMapper).withTaskTools();
         supervisor.reportModelVersion(Optional.of("v2"));
         BridgedTool bridged = switch (tool) {
-            case ISSUE_CONTEXT -> {
-                IssueContextBridge issue = new IssueContextBridge(() -> "Accepted issue context", IssueContextBridge.INSTRUCTION);
-                yield new BridgedTool(
-                        PermissionBroker.builder(() -> URI.create(MCP_ENDPOINT), objectMapper, (taskId, query) -> "")
-                                .issueContexts(taskId -> Optional.of(issue)).build(),
-                        IssueContextBridge.INSTRUCTION,
-                        ImmutableList.of(IssueContextBridge.TOOL_NAME));
-            }
+            case ISSUE_CONTEXT -> new BridgedTool(
+                    PermissionBroker.builder(() -> URI.create(MCP_ENDPOINT), objectMapper, (taskId, query) -> "").build(),
+                    context -> withTaskTool(context, IssueContextBridge.INSTRUCTION, issueContextTool()),
+                    IssueContextBridge.INSTRUCTION,
+                    ImmutableList.of(IssueContextBridge.TOOL_NAME));
             case PULL_REQUEST_CI -> {
                 PullRequestCiBridge ci = new PullRequestCiBridge(jobId -> "No pull request associated yet", (logId, offset) -> "raw", PullRequestCiBridge.INSTRUCTION, Optional.empty(), Optional.empty());
                 yield new BridgedTool(
                         PermissionBroker.builder(() -> URI.create(MCP_ENDPOINT), objectMapper, (taskId, query) -> "")
                                 .pullRequestChecks(taskId -> Optional.of(ci)).build(),
+                        UnaryOperator.identity(),
                         PullRequestCiBridge.INSTRUCTION,
                         ImmutableList.of(PullRequestCiBridge.TOOL_NAME, PullRequestCiBridge.RAW_TOOL_NAME));
             }
@@ -4272,6 +4271,7 @@ class TestCodexCliDriver
                 yield new BridgedTool(
                         PermissionBroker.builder(() -> URI.create(MCP_ENDPOINT), objectMapper, (taskId, query) -> "")
                                 .localReviews(taskId -> Optional.of(local)).build(),
+                        UnaryOperator.identity(),
                         LocalReviewBridge.INSTRUCTION,
                         ImmutableList.of(LocalReviewBridge.LIST_TOOL, LocalReviewBridge.REPLY_TOOL, LocalReviewBridge.RESOLVE_TOOL));
             }
@@ -4282,7 +4282,7 @@ class TestCodexCliDriver
                 ImmutableMap.of("HOME", worktree.toString()), codexHome(), broker, Duration.ofSeconds(30));
         Optional<AgentSessionRef> reference = Optional.empty();
         for (int index = 0; index < 2; index++) {
-            AgentSession session = driver.open(context(reference, new AtomicReference<>()), event -> {});
+            AgentSession session = driver.open(bridged.session().apply(context(reference, new AtomicReference<>())), event -> {});
             List<String> arguments = supervisor.serverArgv.getLast();
             assertThat(arguments).containsSequence("--enable", "multi_agent_v2");
             assertThat(arguments).containsSequence("-c", "mcp_servers.bytequay.url=\"" + MCP_ENDPOINT + "\"");
@@ -5714,5 +5714,20 @@ class TestCodexCliDriver
 
         @Override
         public void close() {}
+    }
+
+    /** A task session carrying one of ByteQuay's catalog tools, the way the turn service hands it over. */
+    private static AgentSessionContext withTaskTool(AgentSessionContext context, String instruction, Tool tool)
+    {
+        return new AgentSessionContext(context.taskId(), context.worktree(), context.runtimeDirectory(), context.providerDirectory(), context.permissionPolicy(),
+                context.sessionReference(), context.approvals(), context.model(), context.effort(), context.access(), context.codeQueries(),
+                context.managedInstructions() + "\n\n" + instruction, Optional.empty(), ImmutableList.of(tool), context.asksUser(), context.review(),
+                context.publicationProtected());
+    }
+
+    private static Tool issueContextTool()
+    {
+        return Tool.withSchema(IssueContextBridge.TOOL_NAME, "Read this task's local source context",
+                "{\"type\":\"object\",\"properties\":{},\"additionalProperties\":false}", arguments -> "Accepted issue context").forSubagents();
     }
 }

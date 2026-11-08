@@ -13,6 +13,7 @@
  */
 package com.bytequay.agent.core.impl;
 
+import com.bytequay.agent.Tool;
 import com.bytequay.agent.core.AgentApprovalService;
 import com.bytequay.agent.core.AgentConflictException;
 import com.bytequay.agent.core.AgentEventEnvelope;
@@ -60,6 +61,7 @@ import com.bytequay.agent.core.TaskBranches;
 import com.bytequay.agent.core.TaskCompletion;
 import com.bytequay.agent.core.TaskId;
 import com.bytequay.agent.core.TaskState;
+import com.bytequay.agent.core.TaskToolCatalog;
 import com.bytequay.agent.core.TaskWorktree;
 import com.bytequay.agent.core.TitleSource;
 import com.bytequay.agent.core.TurnId;
@@ -91,12 +93,14 @@ import com.bytequay.agent.spi.CodeQuery;
 import com.bytequay.agent.spi.CodeQueryBridge;
 import com.bytequay.agent.spi.DevelopmentLearningSummary;
 import com.bytequay.agent.spi.DevelopmentResultReport;
+import com.bytequay.agent.spi.IssueContextBridge;
 import com.bytequay.agent.spi.ProviderAgentEvent;
 import com.bytequay.agent.spi.ProviderAgentEventSource;
 import com.bytequay.agent.spi.ProviderApprovalDecision;
 import com.bytequay.agent.spi.ProviderApprovalRequest;
 import com.bytequay.agent.spi.ProviderTurnRef;
 import com.bytequay.agent.spi.ProviderUsageSample;
+import com.bytequay.agent.spi.ReviewBridge;
 import com.bytequay.agent.spi.SessionAccess;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
@@ -178,8 +182,8 @@ class TestDefaultAgentTurnService
     private FixedWorktreeService worktrees;
     private final AtomicReference<String> managedInstructions = new AtomicReference<>("");
     private final List<AgentTask> instructionTasks = new CopyOnWriteArrayList<>();
-    private final Set<TaskId> reviewTasks = ConcurrentHashMap.newKeySet();
-    private final Set<TaskId> issueBoundTasks = ConcurrentHashMap.newKeySet();
+    private final Set<String> reviewTasks = ConcurrentHashMap.newKeySet();
+    private final Set<String> issueBoundTasks = ConcurrentHashMap.newKeySet();
     private boolean codeQueryUnavailable;
     private TaskWorktree queriedWorktree;
     private Optional<Consumer<DevelopmentTurnCompletion>> developmentListener = Optional.empty();
@@ -244,25 +248,28 @@ class TestDefaultAgentTurnService
         TaskId reviewerId = TaskId.random();
         stores.insert(created(reviewerId, false, "Reviewer", TitleSource.USER, task.laneId(), task.taskWorktree().orElseThrow(), task.defaults(), NOW));
         resources.allocate(reviewerId);
-        reviewTasks.add(reviewerId);
+        reviewTasks.add(reviewerId.toString());
         // A borrowed checkout never publishes, so an issue binding protects nothing there.
-        issueBoundTasks.add(reviewerId);
+        issueBoundTasks.add(reviewerId.toString());
 
         service.start(new StartAgentTurnCommand(reviewerId, "Review the edits", ImmutableList.of(), "shared-review"));
 
         assertThat(driver.openedContexts().getLast().scope())
                 .isEqualTo(new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.REVIEW_READ_ONLY, true, false));
+        assertThat(driver.openedContexts().getLast().sessionTools()).isEmpty();
     }
 
     @Test
     void anIssueBoundTaskPublishesOnlyThroughByteQuay()
     {
-        issueBoundTasks.add(task.id());
+        issueBoundTasks.add(task.id().toString());
 
         service.start(new StartAgentTurnCommand(task.id(), "Fix the bug", ImmutableList.of(), "issue-turn"));
 
-        assertThat(driver.openedContexts().getLast().scope())
-                .isEqualTo(new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.FULL, false, true));
+        AgentSessionContext context = driver.openedContexts().getLast();
+        assertThat(context.scope()).isEqualTo(new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.FULL, false, true));
+        assertThat(context.sessionTools()).extracting(Tool::name).containsExactly(IssueContextBridge.TOOL_NAME);
+        assertThat(context.managedInstructions()).contains("\n\nRead the issue first");
     }
 
     @Test
@@ -4525,8 +4532,10 @@ class TestDefaultAgentTurnService
                     instructionTasks.add(instructionTask);
                     return managedInstructions.get();
                 },
-                reviewed -> reviewTasks.contains(reviewed.id()),
-                bound -> issueBoundTasks.contains(bound.id()),
+                new TaskToolCatalog(
+                        taskId -> reviewTasks.contains(taskId) ? Optional.of(new ReviewBridge(ImmutableList.of(), "Review privately")) : Optional.empty(),
+                        taskId -> issueBoundTasks.contains(taskId)
+                                ? Optional.of(new IssueContextBridge(() -> "Fix the reported crash", "Read the issue first")) : Optional.empty()),
                 new ReviewTurnInputResolver()
                 {
                     @Override

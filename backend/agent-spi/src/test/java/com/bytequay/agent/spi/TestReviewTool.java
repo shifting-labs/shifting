@@ -43,6 +43,16 @@ class TestReviewTool
     }
 
     @Test
+    void taskSessionsTakeTheirCatalogToolsAndTextOnlySessionsTakeNone()
+    {
+        Tool catalog = Tool.withSchema("read_issue_context", "Read the issue", "{}", arguments -> "issue");
+        assertThatCode(() -> ReviewTool.checkSessionTools(SessionAccess.FULL, ImmutableList.of(catalog))).doesNotThrowAnyException();
+        assertThatCode(() -> ReviewTool.checkSessionTools(SessionAccess.REVIEW_READ_ONLY, ImmutableList.of(catalog))).doesNotThrowAnyException();
+        assertThatThrownBy(() -> ReviewTool.checkSessionTools(SessionAccess.TEXT_ONLY, ImmutableList.of(catalog))).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> ReviewTool.checkSessionTools(SessionAccess.READ_ONLY, ImmutableList.of(catalog))).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
     void toolsKeepTheirSchemaAndRejectUnknownNames()
             throws Exception
     {

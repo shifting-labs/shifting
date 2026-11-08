@@ -52,6 +52,7 @@ import com.bytequay.agent.core.SteerAgentTurnCommand;
 import com.bytequay.agent.core.TaskId;
 import com.bytequay.agent.core.TaskResources;
 import com.bytequay.agent.core.TaskState;
+import com.bytequay.agent.core.TaskToolCatalog;
 import com.bytequay.agent.core.TaskWorktree;
 import com.bytequay.agent.core.ToolCounters;
 import com.bytequay.agent.core.TurnId;
@@ -69,6 +70,7 @@ import com.bytequay.agent.spi.AgentDeliveryUncertainException;
 import com.bytequay.agent.spi.AgentDriver;
 import com.bytequay.agent.spi.AgentDriverRegistry;
 import com.bytequay.agent.spi.AgentPermissionPolicy;
+import com.bytequay.agent.spi.AgentPermissionScope;
 import com.bytequay.agent.spi.AgentProviderStatus;
 import com.bytequay.agent.spi.AgentProviderUnavailableException;
 import com.bytequay.agent.spi.AgentSession;
@@ -168,8 +170,7 @@ public final class DefaultAgentTurnService
     private final AgentRuntimeRegistry runtimeRegistry;
     private final CodeQueryService codeQueries;
     private final Function<AgentTask, String> managedInstructions;
-    private final Predicate<AgentTask> reviewTask;
-    private final Predicate<AgentTask> issueBoundTask;
+    private final TaskToolCatalog taskTools;
     private final ReviewTurnInputResolver reviewTurnInput;
     private final Clock clock;
     private final Duration maximumTurnRuntime;
@@ -231,8 +232,7 @@ public final class DefaultAgentTurnService
             AgentRuntimeRegistry runtimeRegistry,
             CodeQueryService codeQueries,
             Function<AgentTask, String> managedInstructions,
-            Predicate<AgentTask> reviewTask,
-            Predicate<AgentTask> issueBoundTask,
+            TaskToolCatalog taskTools,
             ReviewTurnInputResolver reviewTurnInput,
             Clock clock,
             Duration maximumTurnRuntime,
@@ -259,8 +259,7 @@ public final class DefaultAgentTurnService
         this.runtimeRegistry = requireNonNull(runtimeRegistry, "runtimeRegistry is null");
         this.codeQueries = requireNonNull(codeQueries, "codeQueries is null");
         this.managedInstructions = requireNonNull(managedInstructions, "managedInstructions is null");
-        this.reviewTask = requireNonNull(reviewTask, "reviewTask is null");
-        this.issueBoundTask = requireNonNull(issueBoundTask, "issueBoundTask is null");
+        this.taskTools = requireNonNull(taskTools, "taskTools is null");
         this.reviewTurnInput = requireNonNull(reviewTurnInput, "reviewTurnInput is null");
         this.clock = requireNonNull(clock, "clock is null");
         this.maximumTurnRuntime = requireNonNull(maximumTurnRuntime, "maximumTurnRuntime is null");
@@ -2025,8 +2024,13 @@ public final class DefaultAgentTurnService
         // A CI repair writes its development task's checkout; branch admission keeps the two from writing at once.
         SessionAccess access = task.taskWorktree().isPresent() && !task.ownsWorktree() && settings.permissionPolicy() != AgentPermissionPolicy.CI_AUTOFIX
                 ? SessionAccess.REVIEW_READ_ONLY : SessionAccess.FULL;
+        String taskId = task.id().toString();
+        AgentPermissionScope scope = new AgentPermissionScope(settings.permissionPolicy(), access, taskTools.review(taskId),
+                access == SessionAccess.FULL && taskTools.issueBound(taskId));
+        TaskToolCatalog.SessionTools offered = taskTools.forSession(taskId, scope);
+        String instructions = managedInstructions.apply(task) + developmentInstructions(settings);
         AgentSessionContext context = new AgentSessionContext(
-                task.id().toString(),
+                taskId,
                 task.worktree(),
                 resources.runtimeDirectory(),
                 resources.providerDirectory(),
@@ -2037,8 +2041,10 @@ public final class DefaultAgentTurnService
                 settings.effort(),
                 access,
                 codeQueriesBridge(task),
-                managedInstructions.apply(task) + developmentInstructions(settings))
-                .withTaskScope(reviewTask.test(task), access == SessionAccess.FULL && issueBoundTask.test(task));
+                offered.instructions().isEmpty() ? instructions : instructions + "\n\n" + offered.instructions(),
+                Optional.empty(),
+                offered.tools())
+                .withTaskScope(scope.review(), scope.publicationProtected());
         timing("turn.session_context.end", task.id(), turnId);
         return context;
     }

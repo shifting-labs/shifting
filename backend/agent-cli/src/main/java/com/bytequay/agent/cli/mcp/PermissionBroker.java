@@ -35,7 +35,6 @@ import com.bytequay.agent.spi.DevelopmentResultReport;
 import com.bytequay.agent.spi.DiscussionContextBridge;
 import com.bytequay.agent.spi.DraftPullRequestPublisher;
 import com.bytequay.agent.spi.GoogleWorkspaceBridge;
-import com.bytequay.agent.spi.IssueContextBridge;
 import com.bytequay.agent.spi.LocalReviewBridge;
 import com.bytequay.agent.spi.MemoryBridge;
 import com.bytequay.agent.spi.ProviderApprovalDecision;
@@ -184,7 +183,6 @@ public final class PermissionBroker
     private final BridgeResolver<TaskPublicationBridge> taskPublications;
     private final BridgeResolver<LocalReviewBridge> localReviews;
     private final BridgeResolver<PullRequestCiBridge> pullRequestChecks;
-    private final BridgeResolver<IssueContextBridge> issueContexts;
     private final BridgeResolver<PullRequestContextBridge> pullRequestContexts;
     private final BridgeResolver<MemoryBridge> memories;
     private final BridgeResolver<WorkItemBridge> workItems;
@@ -207,7 +205,6 @@ public final class PermissionBroker
         private BridgeResolver<TaskPublicationBridge> taskPublications = BridgeResolver.none();
         private BridgeResolver<LocalReviewBridge> localReviews = BridgeResolver.none();
         private BridgeResolver<PullRequestCiBridge> pullRequestChecks = BridgeResolver.none();
-        private BridgeResolver<IssueContextBridge> issueContexts = BridgeResolver.none();
         private BridgeResolver<MemoryBridge> memories = BridgeResolver.none();
         private BridgeResolver<RelatedWorkspaceBridge> relatedWork = BridgeResolver.none();
         private BridgeResolver<WorkItemBridge> workItems = BridgeResolver.none();
@@ -222,7 +219,7 @@ public final class PermissionBroker
             BridgeResolver<ReviewBridge> reviews, BridgeResolver<DevelopmentResultBridge> developments,
             DraftPullRequestPublisher draftPullRequests, BridgeResolver<TaskPullRequestReplacementBridge> pullRequestReplacements,
             BridgeResolver<TaskPublicationBridge> taskPublications, BridgeResolver<LocalReviewBridge> localReviews,
-            BridgeResolver<PullRequestCiBridge> pullRequestChecks, BridgeResolver<IssueContextBridge> issueContexts,
+            BridgeResolver<PullRequestCiBridge> pullRequestChecks,
             BridgeResolver<MemoryBridge> memories, BridgeResolver<RelatedWorkspaceBridge> relatedWork, BridgeResolver<WorkItemBridge> workItems,
             BridgeResolver<GoogleWorkspaceBridge> googleWorkspace, BridgeResolver<PullRequestContextBridge> pullRequestContexts)
     {
@@ -243,7 +240,6 @@ public final class PermissionBroker
         this.taskPublications = requireNonNull(taskPublications, "taskPublications is null");
         this.localReviews = requireNonNull(localReviews, "localReviews is null");
         this.pullRequestChecks = requireNonNull(pullRequestChecks, "pullRequestChecks is null");
-        this.issueContexts = requireNonNull(issueContexts, "issueContexts is null");
         this.memories = requireNonNull(memories, "memories is null");
     }
 
@@ -434,7 +430,6 @@ public final class PermissionBroker
         Optional<PullRequestCiBridge> pullRequestCi = !restricted && (permissionPolicy == AgentPermissionPolicy.CI_AUTOFIX || scope.githubCommands() || scope.publicationProtected())
                 ? pullRequestChecks.resolve(taskId) : Optional.empty();
         Optional<PullRequestContextBridge> pullRequestContext = restricted ? Optional.empty() : pullRequestContexts.resolve(taskId);
-        Optional<IssueContextBridge> issueContext = restricted ? Optional.empty() : issueContexts.resolve(taskId);
         Optional<MemoryBridge> memory = restricted ? Optional.empty() : memories.resolve(taskId);
         Optional<WorkItemBridge> work = restricted ? Optional.empty() : workItems.resolve(taskId);
         Optional<RelatedWorkspaceBridge> related = restricted || review.isPresent() ? Optional.empty() : relatedWork.resolve(taskId);
@@ -449,7 +444,7 @@ public final class PermissionBroker
                 .map(home -> ImmutableMap.of("HOME", home)).orElse(ImmutableMap.of());
         return new PermissionContext(
                 taskId, worktree, scope, fileWriteEnvironment, approvals, redactor, permissionTools,
-                codeQueries, discussionContext, sessionTools, review, development, replacement, publication, localReview, pullRequestCi, pullRequestContext, issueContext, memory,
+                codeQueries, discussionContext, sessionTools, review, development, replacement, publication, localReview, pullRequestCi, pullRequestContext, memory,
                 related, work,
                 restricted || review.isPresent() ? Optional.empty() : googleWorkspace.resolve(taskId), reviewChildren, new AtomicReference<>());
     }
@@ -468,7 +463,6 @@ public final class PermissionBroker
                         context.publication().map(ignored -> TaskPublicationBridge.INSTRUCTION),
                         context.localReview().map(LocalReviewBridge::instruction),
                         context.pullRequestCi().map(PullRequestCiBridge::instruction),
-                        context.issueContext().map(IssueContextBridge::instruction),
                         context.pullRequestContext().map(ignored -> PullRequestContextBridge.INSTRUCTION),
                         context.memory().map(ignored -> MemoryBridge.INSTRUCTION),
                         context.workItems().map(ignored -> WorkItemBridge.INSTRUCTION),
@@ -551,7 +545,6 @@ public final class PermissionBroker
             case CodeQueryBridge.TOOL_NAME -> codeQueriesExplore(request.id(), params.arguments(), context);
             case DiscussionContextBridge.TOOL_NAME -> readDiscussionContext(request.id(), params.arguments(), context);
             case PullRequestContextBridge.TOOL_NAME -> readPullRequestContext(request.id(), params.arguments(), context);
-            case IssueContextBridge.TOOL_NAME -> readIssueContext(request.id(), params.arguments(), context);
             case RelatedWorkspaceBridge.TOOL_NAME -> relatedWork(request.id(), params.arguments(), context);
             case WorkItemBridge.TOOL_NAME -> workItems(request.id(), params.arguments(), context);
             case GoogleWorkspaceBridge.TOOL_NAME -> googleWorkspace(request.id(), params.arguments(), context);
@@ -604,18 +597,6 @@ public final class PermissionBroker
             return error(id, -32602, "Unknown tool in this task. Use bytequay_list_tools to discover available tools");
         }
         return callTool(new McpRequest("2.0", id, "tools/call", arguments), context);
-    }
-
-    private McpHttpResponse readIssueContext(JsonNode id, JsonNode arguments, PermissionContext context)
-    {
-        if (!arguments.isObject() || !arguments.isEmpty()) {
-            return error(id, -32602, "read_issue_context accepts no arguments");
-        }
-        return runTool(id, context, () -> {
-            IssueContextBridge bridge = issueContexts.resolve(context.taskId())
-                    .orElseThrow(() -> new IllegalStateException("Issue context is no longer available for this task"));
-            return bridge.read().get();
-        }, failure -> "Unable to read local issue context: " + context.redactor().redact(failureReason(failure)));
     }
 
     private McpHttpResponse relatedWork(JsonNode id, JsonNode arguments, PermissionContext context)
@@ -980,7 +961,7 @@ public final class PermissionBroker
             if (failure instanceof InterruptedException) {
                 Thread.currentThread().interrupt();
             }
-            text = "The review operation failed: " + failureReason(failure);
+            text = failureReason(failure);
             failed = true;
         }
         return response(id, new ToolResult(ImmutableList.of(new TextContent("text", context.redactor().redact(text))), failed));
@@ -1339,11 +1320,6 @@ public final class PermissionBroker
         }
         context.sessionTools().forEach(tool -> tools.add(new ToolDefinition(tool.name(), tool.description(), schema(tool))));
         context.review().ifPresent(review -> review.tools().forEach(tool -> tools.add(new ToolDefinition(tool.name(), tool.description(), schema(tool)))));
-        context.issueContext().ifPresent(ignored -> tools.add(new ToolDefinition(
-                IssueContextBridge.TOOL_NAME,
-                "Read this task's local source context: its accepted issue or ticket snapshot with cached observations, and the Epic, its work list and this "
-                        + "task's work item when the task is Epic work; missing or stale context is marked. Read-only; no remote fetch",
-                ToolSchemas.object(ImmutableMap.of()))));
         context.relatedWork().ifPresent(ignored -> tools.add(new ToolDefinition(RelatedWorkspaceBridge.TOOL_NAME,
                 "Start explicitly requested work in a related workspace, or read the linked conversation's result; root agent only",
                 ToolSchemas.object(ImmutableMap.<String, Object>builder()
@@ -1799,7 +1775,6 @@ public final class PermissionBroker
             Optional<LocalReviewBridge> localReview,
             Optional<PullRequestCiBridge> pullRequestCi,
             Optional<PullRequestContextBridge> pullRequestContext,
-            Optional<IssueContextBridge> issueContext,
             Optional<MemoryBridge> memory,
             Optional<RelatedWorkspaceBridge> relatedWork,
             Optional<WorkItemBridge> workItems,
@@ -1826,7 +1801,6 @@ public final class PermissionBroker
             requireNonNull(localReview, "localReview is null");
             requireNonNull(pullRequestCi, "pullRequestCi is null");
             requireNonNull(pullRequestContext, "pullRequestContext is null");
-            requireNonNull(issueContext, "issueContext is null");
             requireNonNull(memory, "memory is null");
             requireNonNull(relatedWork, "relatedWork is null");
             requireNonNull(workItems, "workItems is null");

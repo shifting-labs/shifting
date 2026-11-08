@@ -1142,7 +1142,9 @@ public final class CodexCliDriver
         {
             reuseAllowed = gateway.isEmpty() && deepSeekSecret.isEmpty() && ciWritableRoots.isEmpty()
                     && reference.contractVersion() == REVIEW_DYNAMIC_CONTRACT_VERSION && guardedReviewTools.isPresent()
-                    && !context.scratchWorktree() && context.discussionContext().isEmpty() && context.sessionTools().isEmpty();
+                    && !context.scratchWorktree() && context.discussionContext().isEmpty()
+                    // A task's own session may carry ByteQuay's catalog tools; one-shot sessions never keep their process.
+                    && (context.access() == SessionAccess.FULL || context.access() == SessionAccess.REVIEW_READ_ONLY);
         }
 
         @Override
@@ -1162,7 +1164,7 @@ public final class CodexCliDriver
                     || !next.sessionReference().equals(Optional.of(reference)) || !next.scope().equals(context.scope())
                     || next.asksUser() != context.asksUser()
                     || !next.model().equals(context.model()) || !next.effort().equals(context.effort())
-                    || !next.managedInstructions().equals(context.managedInstructions()) || next.discussionContext().isPresent() || !next.sessionTools().isEmpty()
+                    || !next.managedInstructions().equals(context.managedInstructions()) || next.discussionContext().isPresent()
                     || !configurationIdentity.equals(configurationIdentity())) {
                 return false;
             }

@@ -43,6 +43,7 @@ import com.bytequay.agent.core.ReviewTurnInputResolver;
 import com.bytequay.agent.core.StartAgentTurnCommand;
 import com.bytequay.agent.core.TaskId;
 import com.bytequay.agent.core.TaskSummary;
+import com.bytequay.agent.core.TaskToolCatalog;
 import com.bytequay.agent.core.TaskWorktree;
 import com.bytequay.agent.core.TitleSource;
 import com.bytequay.agent.core.ToolCounters;
@@ -1111,8 +1112,7 @@ class TestSqliteAgentStores
                 runtimeRegistry,
                 (worktree, query) -> "IDE unavailable in this storage test",
                 task -> "",
-                task -> false,
-                task -> false,
+                TaskToolCatalog.NONE,
                 ReviewTurnInputResolver.NONE,
                 clock,
                 Duration.ofMinutes(5),

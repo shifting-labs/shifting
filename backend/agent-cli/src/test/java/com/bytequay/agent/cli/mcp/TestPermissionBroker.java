@@ -13,6 +13,7 @@
  */
 package com.bytequay.agent.cli.mcp;
 
+import com.bytequay.agent.Tool;
 import com.bytequay.agent.cli.process.BuildCacheRoots;
 import com.bytequay.agent.cli.process.SecretRedactor;
 import com.bytequay.agent.spi.AgentApprovalHandler;
@@ -173,83 +174,44 @@ class TestPermissionBroker
     }
 
     @Test
-    void issueContextIsTaskBoundReadOnlyAndRevalidatedForBothProvidersWithoutCodeQueries()
+    void anIssueBoundSessionServesItsTaskToolsToBothProvidersAndRefusesPushes()
             throws Exception
     {
         AtomicInteger reads = new AtomicInteger();
-        AtomicReference<Optional<IssueContextBridge>> current = new AtomicReference<>(Optional.of(new IssueContextBridge(
-                () -> {
+        Tool issue = Tool.withSchema(IssueContextBridge.TOOL_NAME, "Read this task's local source context",
+                "{\"type\":\"object\",\"properties\":{},\"additionalProperties\":false}", arguments -> {
                     reads.incrementAndGet();
                     return "Accepted source known-secret";
-                }, IssueContextBridge.INSTRUCTION)));
-        PermissionBroker broker = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/internal/agent/claude/mcp"), objectMapper, (taskId, query) -> "memory")
-                .issueContexts(taskId -> taskId.equals("task-1") ? current.get() : Optional.empty()).build();
+                }).forSubagents();
+        PermissionBroker broker = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/internal/agent/claude/mcp"), objectMapper, (taskId, query) -> "memory").build();
         SecretRedactor redactor = SecretRedactor.fromEnvironment(ImmutableMap.of("OPENAI_API_KEY", "known-secret"));
         AgentApprovalHandler approvals = (request, timeout) -> CompletableFuture.completedFuture(ProviderApprovalDecision.deny());
+        AgentPermissionScope issueBound = new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.FULL, false, true);
         String codexToken;
         String claudeToken;
-        try (McpRegistration codex = registerCodexTask(broker, approvals, redactor, true);
-                McpRegistration claude = registerClaudeTask(broker, approvals, redactor, true)) {
+        try (McpRegistration codex = broker.registerTools("task-1", temporaryDirectory, issueBound, approvals, redactor, Optional.empty(), Optional.empty(),
+                ImmutableList.of(issue)).orElseThrow();
+                McpRegistration claude = broker.register("task-1", temporaryDirectory, temporaryDirectory, temporaryDirectory, issueBound, approvals, redactor,
+                        Optional.empty(), ImmutableMap.of(), Optional.empty(), ImmutableList.of(issue))) {
             codexToken = codex.token();
             claudeToken = claude.token();
-            assertThat(codex.instruction()).hasValueSatisfying(value -> assertThat(value).contains(IssueContextBridge.INSTRUCTION));
-            assertThat(claude.instruction()).hasValueSatisfying(value -> assertThat(value).contains(IssueContextBridge.INSTRUCTION));
             assertThat(claude.toolNames()).containsExactly(IssueContextBridge.TOOL_NAME, "bytequay_list_tools", "bytequay_get_tool", PermissionBroker.CALL_TOOL);
+            // ByteQuay publishes an issue-bound task, so the session cannot push or use gh itself.
             assertThat(Files.readString(claude.settingsFile().orElseThrow())).contains("Bash(git push:*)", "Bash(gh:*)");
             assertThat(reads).hasValue(0);
             for (String token : ImmutableList.of(codexToken, claudeToken)) {
-                JsonNode listed = listTools(broker, token);
-                assertThat(listed.at("/result/tools").findValues("name").stream().filter(JsonNode::isTextual).map(JsonNode::asText).toList())
-                        .contains(IssueContextBridge.TOOL_NAME);
-                JsonNode definition = listed.at("/result/tools").findParents("name").stream()
+                JsonNode definition = listTools(broker, token).at("/result/tools").findParents("name").stream()
                         .filter(tool -> tool.path("name").asText().equals(IssueContextBridge.TOOL_NAME)).findFirst().orElseThrow();
                 assertThat(definition.at("/inputSchema/properties").isEmpty()).isTrue();
                 assertThat(definition.at("/inputSchema/additionalProperties").booleanValue()).isFalse();
-                for (String invalid : ImmutableList.of("[]", "{\"taskId\":\"task-2\"}", "{\"issueId\":42}", "{\"repo\":\"other/repo\"}", "{\"refresh\":true}")) {
-                    assertThat(localReviewCall(broker, token, IssueContextBridge.TOOL_NAME, invalid).at("/error/code").intValue()).isEqualTo(-32602);
-                }
-                for (String missingArguments : ImmutableList.of("", ",\"arguments\":null")) {
-                    JsonNode invalid = broker.handle(token, objectMapper.readTree("""
-                            {"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"read_issue_context"%s}}
-                            """.formatted(missingArguments))).body().orElseThrow();
-                    assertThat(invalid.path("error").path("code").intValue()).isIn(-32600, -32602);
-                }
                 JsonNode result = localReviewCall(broker, token, IssueContextBridge.TOOL_NAME, "{}");
                 assertThat(result.at("/result/isError").booleanValue()).isFalse();
                 assertThat(result.at("/result/content/0/text").textValue()).isEqualTo("Accepted source [REDACTED]");
             }
             assertThat(reads).hasValue(2);
-            current.set(Optional.of(new IssueContextBridge(() -> "Updated local observations", IssueContextBridge.INSTRUCTION)));
-            assertThat(localReviewCall(broker, codexToken, IssueContextBridge.TOOL_NAME, "{}").at("/result/content/0/text").textValue())
-                    .isEqualTo("Updated local observations");
-            current.set(Optional.empty());
-            for (String token : ImmutableList.of(codexToken, claudeToken)) {
-                JsonNode missing = localReviewCall(broker, token, IssueContextBridge.TOOL_NAME, "{}");
-                assertThat(missing.at("/result/isError").booleanValue()).isTrue();
-                assertThat(missing.at("/result/content/0/text").textValue()).contains("no longer available");
-            }
         }
         assertThat(broker.handle(codexToken, objectMapper.readTree("{}")).status()).isEqualTo(401);
         assertThat(broker.handle(claudeToken, objectMapper.readTree("{}")).status()).isEqualTo(401);
-        current.set(Optional.of(new IssueContextBridge(() -> "bound", IssueContextBridge.INSTRUCTION)));
-        assertThat(broker.registerTools(
-                "task-2",
-                temporaryDirectory,
-                new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.FULL, false, false),
-                approvals,
-                redactor,
-                Optional.empty(),
-                Optional.empty(),
-                ImmutableList.of())).isEmpty();
-        try (McpRegistration unbound = broker.register("task-2", temporaryDirectory, temporaryDirectory, temporaryDirectory, new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.FULL, false, false), approvals, redactor, Optional.empty(), ImmutableMap.of(), Optional.empty(), ImmutableList.of())) {
-            assertThat(unbound.toolNames()).isEmpty();
-            assertThat(localReviewCall(broker, unbound.token(), IssueContextBridge.TOOL_NAME, "{}").at("/error/code").intValue()).isEqualTo(-32602);
-        }
-        try (McpRegistration helper = broker.register("task-1", temporaryDirectory, temporaryDirectory, temporaryDirectory, new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.TEXT_ONLY, false, false), approvals, redactor, Optional.empty(), ImmutableMap.of(), Optional.empty(), ImmutableList.of())) {
-            assertThat(helper.toolNames()).isEmpty();
-            assertThat(helper.instruction()).isEmpty();
-            assertThat(localReviewCall(broker, helper.token(), IssueContextBridge.TOOL_NAME, "{}").at("/error/code").intValue()).isEqualTo(-32602);
-        }
     }
 
     @Test
@@ -1669,23 +1631,13 @@ class TestPermissionBroker
 
     private McpRegistration registerCodexTask(PermissionBroker broker, AgentApprovalHandler approvals, SecretRedactor redactor)
     {
-        return registerCodexTask(broker, approvals, redactor, false);
-    }
-
-    private McpRegistration registerCodexTask(PermissionBroker broker, AgentApprovalHandler approvals, SecretRedactor redactor, boolean issueBound)
-    {
-        return broker.registerTools("task-1", temporaryDirectory, new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.FULL, false, issueBound), approvals, redactor,
+        return broker.registerTools("task-1", temporaryDirectory, new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.FULL, false, false), approvals, redactor,
                 Optional.empty(), Optional.empty(), ImmutableList.of()).orElseThrow();
     }
 
     private McpRegistration registerClaudeTask(PermissionBroker broker, AgentApprovalHandler approvals, SecretRedactor redactor)
     {
-        return registerClaudeTask(broker, approvals, redactor, false);
-    }
-
-    private McpRegistration registerClaudeTask(PermissionBroker broker, AgentApprovalHandler approvals, SecretRedactor redactor, boolean issueBound)
-    {
-        return broker.register("task-1", temporaryDirectory, temporaryDirectory, temporaryDirectory, new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.FULL, false, issueBound), approvals, redactor, Optional.empty(), ImmutableMap.of(), Optional.empty(), ImmutableList.of());
+        return broker.register("task-1", temporaryDirectory, temporaryDirectory, temporaryDirectory, new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.FULL, false, false), approvals, redactor, Optional.empty(), ImmutableMap.of(), Optional.empty(), ImmutableList.of());
     }
 
     private JsonNode listTools(PermissionBroker broker, String token)

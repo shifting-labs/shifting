@@ -36,6 +36,7 @@ import com.bytequay.agent.core.AgentTurnService;
 import com.bytequay.agent.core.CodeQueryService;
 import com.bytequay.agent.core.ReviewTurnInputResolver;
 import com.bytequay.agent.core.TaskId;
+import com.bytequay.agent.core.TaskToolCatalog;
 import com.bytequay.agent.core.WorktreeService;
 import com.bytequay.agent.core.impl.AgentMaintenance;
 import com.bytequay.agent.core.impl.AgentRuntimeRegistry;
@@ -158,7 +159,6 @@ public class AgentConfiguration
             BridgeResolver<TaskPublicationBridge> taskPublications,
             BridgeResolver<LocalReviewBridge> localReviews,
             BridgeResolver<PullRequestCiBridge> pullRequestChecks,
-            BridgeResolver<IssueContextBridge> issueContexts,
             BridgeResolver<PullRequestContextBridge> pullRequestContexts,
             BridgeResolver<MemoryBridge> memories,
             BridgeResolver<RelatedWorkspaceBridge> relatedWork,
@@ -175,7 +175,6 @@ public class AgentConfiguration
                 .draftPullRequests((taskId, title, body) -> developmentFollowups.getObject().publishDraftPullRequest(taskId, title, body))
                 .localReviews(localReviews)
                 .pullRequestChecks(pullRequestChecks)
-                .issueContexts(issueContexts)
                 .memories(memories)
                 .relatedWork(relatedWork)
                 .workItems(workItems)
@@ -394,8 +393,7 @@ public class AgentConfiguration
                 codeQueries,
                 task -> skills.instructions(task) + relatedContext.instructions(task)
                         + pullRequestTasks.findByTaskId(task.id().toString()).map(PullRequestTaskService::instructions).orElse(""),
-                task -> reviewBridges.resolve(task.id().toString()).isPresent(),
-                task -> issueContexts.resolve(task.id().toString()).isPresent(),
+                new TaskToolCatalog(reviewBridges, issueContexts),
                 new ReviewTurnInputResolver()
                 {
                     @Override
