@@ -26,7 +26,7 @@ import static java.util.Objects.requireNonNull;
  *         """
  *         {"type": "object", "properties": {"key": {"type": "string"}}, "required": ["key"]}
  *         """,
- *         (arguments, caller) -> tracker.text(arguments));
+ *         arguments -> tracker.text(arguments));
  * }</pre>
  *
  * <p>The agent sees the tool's name, description and argument schema. A tool is immutable and can be
@@ -85,14 +85,13 @@ public final class Tool
      * Calls this tool the way the agent does, which also lets you test it.
      *
      * @param arguments the call's arguments, as JSON
-     * @param caller the agent that calls
      * @return the tool's result, as text for the agent
      * @throws Exception when the handler fails
      */
-    public String call(String arguments, Source caller)
+    public String call(String arguments)
             throws Exception
     {
-        return handler.call(requireNonNull(arguments, "arguments is null"), requireNonNull(caller, "caller is null"));
+        return handler.call(requireNonNull(arguments, "arguments is null"));
     }
 
     /**
@@ -138,6 +137,10 @@ public final class Tool
     /**
      * Answers a tool's calls.
      *
+     * <p>A handler is not told which agent called. A provider's shared tool endpoint cannot prove
+     * whether the root or a subagent made a call, so the library enforces root-only tools by how it
+     * serves them, never by asking the handler to check.
+     *
      * @param <A> the type the call's arguments arrive as
      */
     @FunctionalInterface
@@ -147,12 +150,11 @@ public final class Tool
          * Answers one call. Runs on the agent's callback executor and may block.
          *
          * @param arguments the call's arguments
-         * @param caller the agent that called
          * @return the tool's result, as text for the agent
          * @throws Exception when the call fails; the agent receives the exception's message as a failed
          *         call, and the turn goes on
          */
-        String call(A arguments, Source caller)
+        String call(A arguments)
                 throws Exception;
     }
 }

@@ -69,9 +69,9 @@ class TestAgentApiValues
     void toolsCheckTheirNameAndCallTheirHandler()
             throws Exception
     {
-        Tool tool = Tool.withSchema("echo", "Returns its arguments", "{\"type\":\"object\"}", (arguments, caller) -> caller.isRoot() + " " + arguments);
+        Tool tool = Tool.withSchema("echo", "Returns its arguments", "{\"type\":\"object\"}", arguments -> "echo " + arguments);
 
-        assertThat(tool.call("{}", Source.root())).isEqualTo("true {}");
+        assertThat(tool.call("{}")).isEqualTo("echo {}");
         assertThat(tool.subagents()).isFalse();
         assertThat(tool.forSubagents().subagents()).isTrue();
         assertThatThrownBy(() -> tool("Read-Issue")).isInstanceOf(IllegalArgumentException.class);
@@ -103,7 +103,7 @@ class TestAgentApiValues
 
     private static Tool tool(String name)
     {
-        return Tool.withSchema(name, "A test tool", "{}", (arguments, caller) -> arguments);
+        return Tool.withSchema(name, "A test tool", "{}", arguments -> arguments);
     }
 
     private static final class WaitInterruptedTurn
