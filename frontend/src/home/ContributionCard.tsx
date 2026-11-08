@@ -39,7 +39,7 @@ function ContributionCard({ profile, onSelectDay }: Props) {
                 onClick={() => { void window.bridge.openInAppBrowser(profile.htmlUrl); }}
                 title="Open GitHub profile"
               >
-                <Avatar login={profile.login} size={40} className="avatar--profile" />
+                <Avatar login={profile.login} avatarUrl={profile.avatarUrl} size={40} className="avatar--profile" />
               </button>
               <div className="home-contrib__bio-names">
                 <span className="home-contrib__bio-name">{profile.name ?? profile.login}</span>
