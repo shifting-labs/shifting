@@ -162,6 +162,14 @@ export type TranscriptTurn = {
   outcome: 'completed' | 'interrupted' | null;
 };
 
+/**
+ * A turn's key for fold choices, React and history anchors. A projection holds at most one turn
+ * without an id, so a fixed key names it; its ordinal would change as older history loads.
+ */
+export function turnKey(turnId: string | null): string {
+  return turnId ?? 'turnless';
+}
+
 type Message = AgentEventEnvelope & { type: 'assistant_message' };
 
 export function itemKey(event: AgentEventEnvelope): string {

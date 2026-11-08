@@ -47,7 +47,7 @@ import ComposerModelControls from './ComposerModelControls';
 import { WorkItemPrompt } from './WorkItemPrompt';
 import { WorkingLabel } from './RunningTasks';
 import { InstructionCard, type Instruction, type ReviewRequest, type ReviewRequestTarget } from './InstructionCard';
-import { agentDisplayName,activitySummary,formatDuration,itemKey,planChip,planSummary,projectTranscript,rememberedMemory,turnElapsedMs,turnLabel,type ActivityBlock,type ActivityMember,type ApprovalBlock,type CommandAction,type CommandMember,type PlanStep,type ToolMember,type TranscriptTurn,type TurnBlock } from './transcript';
+import { agentDisplayName,activitySummary,formatDuration,itemKey,planChip,planSummary,projectTranscript,rememberedMemory,turnElapsedMs,turnKey,turnLabel,type ActivityBlock,type ActivityMember,type ApprovalBlock,type CommandAction,type CommandMember,type PlanStep,type ToolMember,type TranscriptTurn,type TurnBlock } from './transcript';
 
 /** Answers accompany a question tool's allow; every other approval sends the decision alone. */
 export type ApprovalDecider = (approvalId: string, decision: AgentApprovalDecision, answers?: Record<string, string>) => void;
@@ -838,7 +838,7 @@ export function TurnView({ turn, repository, workspaceId, first, open, now, mode
   const issueRequest = issueSource != null && turn.turnId != null && (issueSource.initialTurnId != null
     ? turn.turnId === issueSource.initialTurnId : first && turn.ordinal === 1);
   return (
-    <section className={`agt-turn${latest ? ' is-latest' : ''}`} data-history-anchor={turn.turnId ?? `turn-${turn.ordinal}`} aria-label={turn.ordinal > 0 ? `Turn ${turn.ordinal}` : 'Turn'}>
+    <section className={`agt-turn${latest ? ' is-latest' : ''}`} data-history-anchor={turnKey(turn.turnId)} aria-label={turn.ordinal > 0 ? `Turn ${turn.ordinal}` : 'Turn'}>
       {turn.users.map((user, index) => {
         const linked = (message: LocalReviewMessageDto) => message.author === 'USER'
           && (message.messageEventId === user.id || (index === 0 && user.delivery !== 'STEER' && turn.turnId !== null && message.turnId === turn.turnId));
@@ -1280,7 +1280,7 @@ export function AgentConversation({
         {turns.length === 0 && pending === null && connection !== 'connecting'
           ? <div className="agt-empty">No activity yet.</div>
           : turns.map((turn, index) => {
-            const id = turn.turnId ?? `turn-${turn.ordinal}`;
+            const id = turnKey(turn.turnId);
             const open = turnChoice[id] ?? (turn.endedAt === null || turn.answer === null);
             const latest = scroll.after === null && pending === null && index === turns.length - 1;
             // A request reserves a viewport only until its reply starts, so sending lifts it to the top.

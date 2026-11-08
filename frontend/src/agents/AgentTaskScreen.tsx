@@ -79,7 +79,7 @@ import {
 } from './model';
 import { prepareAgentInput, usePreparedAgentInput } from './preparedInput';
 import { commentFixPrompt, requestTaskFix, type FixableComment } from './taskFix';
-import { projectTranscript } from './transcript';
+import { turnKey } from './transcript';
 
 interface AgentTaskScreenProps {
   workspaceId: string;
@@ -1152,9 +1152,12 @@ export default function AgentTaskScreen({
   }, [live, taskId, workspaceId, retainedImageIds]);
 
   useEffect(() => {
-    const turns = projectTranscript(state.events);
-    const turnIds = new Set(turns.map((turn) => turn.turnId ?? `turn-${turn.ordinal}`));
-    const blockIds = new Set(state.events.map((event) => event.eventId));
+    const turnIds = new Set<string>();
+    const blockIds = new Set<string>();
+    for (const event of state.events) {
+      turnIds.add(turnKey(event.turnId));
+      blockIds.add(event.eventId);
+    }
     setTurnChoice((choices) => Object.fromEntries(Object.entries(choices).filter(([id]) => turnIds.has(id))));
     setActivityChoice((choices) => Object.fromEntries(Object.entries(choices).filter(([id]) => blockIds.has(id))));
   }, [state.events]);

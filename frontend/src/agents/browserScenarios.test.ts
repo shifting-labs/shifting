@@ -40,7 +40,7 @@ testBrowserScenarios([
   },
   {
     name: 'preserves task reading position in Chromium while paging and following',
-    expected: 13, timeout: 30_000,
+    expected: 14, timeout: 30_000,
     fixture: {
       prefix: 'bytequay-history-scroll-',
       entry: 'src/agents/fixtures/historyScrollBrowser.tsx',

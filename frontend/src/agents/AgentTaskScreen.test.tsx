@@ -30,7 +30,7 @@ import { parseAgentEventSequence, type AgentEventEnvelope } from './events';
 import { initialAgentTaskState, type AgentTaskState } from './model';
 import { samePullRequest, taskPullRequest, type TaskPullRequestChanges } from './TaskPullRequestPanel';
 import { displayModelName } from '../settings/model';
-import { projectTranscript } from './transcript';
+import { projectTranscript, turnKey } from './transcript';
 import { pr, prDetail } from '../pulls/fixtures/pullRequest';
 import { lifecycle } from '../commits/fixtures/lifecycle';
 import { EMPTY_TIMELINE_PAYLOAD } from '../pulls/model';
@@ -127,7 +127,7 @@ function task(id: string, state: string, title: string): AgentTaskDto {
 
 /** Explicit open choices for tests inspecting a finished turn's log. */
 function allTurnsOpen(state: Partial<AgentTaskState>): Record<string, boolean> {
-  return Object.fromEntries(projectTranscript(state.events ?? []).map((turn) => [turn.turnId ?? `turn-${turn.ordinal}`, true]));
+  return Object.fromEntries(projectTranscript(state.events ?? []).map((turn) => [turnKey(turn.turnId), true]));
 }
 
 function body(
@@ -1426,7 +1426,7 @@ describe('agent task detail', () => {
     const state = { task: task('t-1', 'OPEN', 'x'), events: withoutAnswer, connection: 'open' as const };
     expect(body(state, {}, {})).toMatch(/class="agt-turn__head" aria-expanded="true"/);
     expect(body(state, {}, {})).toContain('class="agt-text"');
-    const closed = Object.fromEntries(projectTranscript(events).map((turn) => [turn.turnId ?? `turn-${turn.ordinal}`, false]));
+    const closed = Object.fromEntries(projectTranscript(events).map((turn) => [turnKey(turn.turnId), false]));
     expect(body(state, {}, closed)).not.toContain('class="agt-text"');
     expect(body({ ...state, events }, {}, closed)).toContain('I found one authentication regression.');
   });

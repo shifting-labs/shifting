@@ -19,7 +19,7 @@ import { AgentConversation, useConversationHistory } from '../AgentConversation'
 import AgentTaskScreen from '../AgentTaskScreen';
 import { AgentTaskBody } from '../AgentTaskBody';
 import type { AgentHistoryPageDto, AgentTaskDto, AgentTurnDto } from '../../types';
-import type { AgentEventEnvelope } from '../events';
+import { parseAgentEventSequence, type AgentEventEnvelope } from '../events';
 import { agentTaskReducer, historyAfter, historyBefore, initialAgentTaskState } from '../model';
 import { projectTranscript } from '../transcript';
 import { createPreviewBridge, previewTask, TASK_BODY_NOOPS } from './previewBridge';
@@ -455,6 +455,42 @@ async function sendsWhileOlderHistoryLoads(): Promise<void> {
   finally { dispose(); }
 }
 
+/** A turn the user folded stays folded as events stream in while older history is not loaded. */
+async function keepsFoldWithOlderHistoryUnloaded(): Promise<void> {
+  const bridge = createPreviewBridge('workspace');
+  const task: AgentTaskDto = { ...previewTask('workspace', 'scroll-fixture'), mutationClaim: null, developmentContinuationUnfinished: false };
+  const turnless: AgentEventEnvelope = { ...message(41, 'none', 'Recovered the session.'), turnId: null };
+  const log = [turnless, request(42, 'next', 'Continue'), message(43, 'next', 'Reading the files.')];
+  let deliver = (_event: AgentEventEnvelope): void => { throw new Error('The task is not subscribed'); };
+  bridge.getAgentTask = async () => task;
+  bridge.getAgentTurn = async () => durable('next', 'RUNNING');
+  bridge.readAgentPendingApprovals = async () => [];
+  bridge.readAgentHistory = async () => ({ ...latest([...log]), beforeCursor: '41' });
+  bridge.subscribeAgentTask = async (taskId, _after, listener) => {
+    listener({ subscriptionId: 'fold', taskId, kind: 'state', state: 'open' });
+    deliver = event => {
+      log.push(event);
+      listener({ subscriptionId: 'fold', taskId, kind: 'events', events: parseAgentEventSequence([event], event.sequence - 1) });
+    };
+    return () => {};
+  };
+  const { host, root, dispose } = createFixtureRoot();
+  host.style.cssText = 'height: 560px; width: 760px; font: 14px -apple-system, sans-serif';
+  try {
+    flushSync(() => root.render(<AgentTaskScreen workspaceId="workspace" taskId={task.id} bridge={bridge} onBack={() => {}} />));
+    await until(() => host.textContent?.includes('Recovered the session.') === true, 'The task should load its latest history');
+    const head = (): HTMLButtonElement => element<HTMLButtonElement>('.agt-turn__head', host.querySelector('.agt-turn') ?? host, 'The turn should offer its fold');
+    assert(head().getAttribute('aria-expanded') === 'true', 'An unfinished turn starts open');
+    flushSync(() => head().click());
+    assert(head().getAttribute('aria-expanded') === 'false', 'The click should fold the turn');
+    deliver(message(44, 'next', 'Writing the fix.'));
+    await until(() => host.textContent?.includes('Writing the fix.') === true, 'The streamed event should render');
+    await settle();
+    assert(head().getAttribute('aria-expanded') === 'false', 'A streamed event must not reopen a turn the user folded');
+  }
+  finally { dispose(); }
+}
+
 async function trailingNoticeKeepsRequestAtTop(): Promise<void> {
   const events = [request(1, 'earlier', 'Explain the build'),
     ...Array.from({ length: 30 }, (_, index) => message(index + 2, 'earlier', `Earlier commentary ${index}. The build output is being read.`)),
@@ -596,5 +632,6 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
     ['shows a sent message at once and glides it to the top', sentMessageGlidesToTop],
     ['shows Send immediately while an older history read is in flight', sendsWhileOlderHistoryLoads],
     ['streams output to someone reading earlier without moving them', streamsWhileReadingEarlier],
+    ['keeps a folded turn folded while older history is not loaded', keepsFoldWithOlderHistoryUnloaded],
   ]);
 }

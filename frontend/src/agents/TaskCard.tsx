@@ -24,7 +24,7 @@ import { ProviderIcon } from './ProviderIcon';
 import { taskStatePill } from './taskStatus';
 import type { AgentEventEnvelope } from './events';
 import { agentTaskReducer, initialAgentTaskState, pollAgentTask, type AgentBridgePort, type AgentTaskState } from './model';
-import { projectTranscript, settleFinalTurn } from './transcript';
+import { projectTranscript, settleFinalTurn, turnKey } from './transcript';
 import type { AgentTaskDto, ModelProviderDto } from '../types';
 
 /** How often a window re-reads its task and the events it has not shown yet. */
@@ -82,7 +82,7 @@ export function TaskCard({ task, events, providers, width, active = false, now, 
               {turns.length === 0 && <div className="agt-stamp">{relativeTime(task.createdAt, { now })}</div>}
               {turns.map((turn, index) => (
                 <TurnView
-                  key={turn.turnId ?? `turn-${turn.ordinal}`}
+                  key={turnKey(turn.turnId)}
                   turn={turn}
                   first={index === 0}
                   open={turn.endedAt === null}
