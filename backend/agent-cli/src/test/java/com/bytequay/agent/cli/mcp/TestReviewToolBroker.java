@@ -50,7 +50,7 @@ class TestReviewToolBroker
     {
         return new ReviewBridge(
                 ImmutableList.of(
-                        new ReviewTool(
+                        ReviewTool.of(
                                 "review_save_finding",
                                 "Save a finding",
                                 ImmutableMap.of("type", "object", "required", ImmutableList.of("operationKey")),
@@ -58,7 +58,7 @@ class TestReviewToolBroker
                                     received.set(arguments);
                                     return "{\"findingId\":\"F-1\",\"revision\":1,\"secret\":\"known-secret\"}";
                                 }),
-                        new ReviewTool(
+                        ReviewTool.of(
                                 "review_finish",
                                 "Finish",
                                 ImmutableMap.of("type", "object"),
@@ -75,7 +75,7 @@ class TestReviewToolBroker
         ImmutableList<String> names = ImmutableList.of("repository_context_read", "repository_context_spec_result");
         AtomicReference<String> called = new AtomicReference<>();
         ReviewBridge check = new ReviewBridge(names.stream()
-                .map(name -> new ReviewTool(name, "Check", ImmutableMap.of("type", "object"), arguments -> {
+                .map(name -> ReviewTool.of(name, "Check", ImmutableMap.of("type", "object"), arguments -> {
                     called.set(name + ":" + arguments);
                     return "{\"accepted\":true}";
                 })).toList(), "Check the selected specs");

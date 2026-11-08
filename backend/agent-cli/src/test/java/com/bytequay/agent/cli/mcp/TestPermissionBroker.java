@@ -99,7 +99,7 @@ class TestPermissionBroker
     void providersExposeAndApproveTheSameTaskTools()
             throws Exception
     {
-        ReviewBridge review = new ReviewBridge(ImmutableList.of(new ReviewTool(
+        ReviewBridge review = new ReviewBridge(ImmutableList.of(ReviewTool.of(
                 "review_extra_evidence", "Read more evidence", ImmutableMap.of("type", "object"), arguments -> "evidence")), "Review this PR");
         LocalReviewBridge local = new LocalReviewBridge((commentId, contextOffset) -> "[]", reply -> "{}", resolution -> "{}", LocalReviewBridge.INSTRUCTION);
         PermissionBroker broker = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/internal/agent/claude/mcp"), objectMapper, (taskId, query) -> "memory")
@@ -157,7 +157,7 @@ class TestPermissionBroker
     void toolsDigestFollowsTheToolsAndNotTheSession()
     {
         PermissionBroker broker = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/internal/agent/codex/mcp"), objectMapper, (taskId, query) -> "memory")
-                .reviews(taskId -> Optional.of(new ReviewBridge(ImmutableList.of(new ReviewTool(
+                .reviews(taskId -> Optional.of(new ReviewBridge(ImmutableList.of(ReviewTool.of(
                         "review_extra_evidence", taskId.equals("changed") ? "Read more of the evidence" : "Read more evidence", ImmutableMap.of(
                                 "type",
                                 "object"), arguments -> "evidence")),
@@ -815,7 +815,7 @@ class TestPermissionBroker
     void reviewRegistrationsDoNotExposeCiMemory()
             throws Exception
     {
-        ReviewBridge review = new ReviewBridge(ImmutableList.of(new ReviewTool(
+        ReviewBridge review = new ReviewBridge(ImmutableList.of(ReviewTool.of(
                 "review_context", "Read review context", ImmutableMap.of("type", "object"), arguments -> "review context")), "Review this pull request");
         PermissionBroker broker = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/internal/agent/claude/mcp"), objectMapper, (taskId, query) -> {
                     throw new AssertionError("Review tasks must not read CI memory");
@@ -844,11 +844,11 @@ class TestPermissionBroker
         AtomicInteger reads = new AtomicInteger();
         AtomicInteger writes = new AtomicInteger();
         ReviewBridge review = new ReviewBridge(ImmutableList.of(
-                new ReviewTool("review_get_context", "Read review context", ImmutableMap.of("type", "object"), arguments -> {
+                ReviewTool.of("review_get_context", "Read review context", ImmutableMap.of("type", "object"), arguments -> {
                     reads.incrementAndGet();
                     return "context";
-                }, true),
-                new ReviewTool("review_finish", "Finish the review", ImmutableMap.of("type", "object"), arguments -> {
+                }).forSubagents(),
+                ReviewTool.of("review_finish", "Finish the review", ImmutableMap.of("type", "object"), arguments -> {
                     writes.incrementAndGet();
                     return "saved known-secret";
                 })), "Review only");
@@ -904,7 +904,7 @@ class TestPermissionBroker
             return "memory result";
         });
         ReviewBridge review = new ReviewBridge(ImmutableList.of(
-                new ReviewTool("review_get_context", "Read context", ImmutableMap.of("type", "object"), arguments -> "context", true)), "Review");
+                ReviewTool.of("review_get_context", "Read context", ImmutableMap.of("type", "object"), arguments -> "context").forSubagents()), "Review");
         PermissionBroker broker = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/mcp"), objectMapper, (taskId, query) -> "")
                 .reviews(taskId -> Optional.of(review))
                 .memories(taskId -> Optional.of(memory)).build();
@@ -1360,7 +1360,7 @@ class TestPermissionBroker
     {
         Path worktree = Files.createDirectory(temporaryDirectory.resolve("shared-worktree"));
         Path runtime = Files.createDirectory(temporaryDirectory.resolve("shared-runtime"));
-        ReviewBridge review = new ReviewBridge(ImmutableList.of(new ReviewTool(
+        ReviewBridge review = new ReviewBridge(ImmutableList.of(ReviewTool.of(
                 "review_save_finding", "Save a finding", ImmutableMap.of("type", "object"), input -> "saved")), "Review only");
         PermissionBroker broker = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/internal/agent/claude/mcp"), objectMapper, (taskId, query) -> "")
                 .reviews(taskId -> Optional.of(review)).build();
@@ -1477,7 +1477,7 @@ class TestPermissionBroker
                 privateGit.toString(), objects.toString(), branch.toString(), branch + ".lock",
                 reflog.toString(), reflog + ".lock").addAll(temporaryRoots(ImmutableMap.of())).build();
         Path runtime = Files.createDirectory(root.resolve("linked-runtime"));
-        ReviewBridge review = new ReviewBridge(ImmutableList.of(new ReviewTool(
+        ReviewBridge review = new ReviewBridge(ImmutableList.of(ReviewTool.of(
                 "review_context", "Read review context", ImmutableMap.of("type", "object"), input -> "context")), "Review only");
         PermissionBroker broker = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/internal/agent/claude/mcp"), objectMapper, (taskId, query) -> "")
                 .reviews(taskId -> taskId.equals("review") ? Optional.of(review) : Optional.empty()).build();
@@ -1536,7 +1536,7 @@ class TestPermissionBroker
         String socket = temporaryDirectory.resolve("ssh-agent.sock").toString();
         String ghConfig = temporaryDirectory.resolve("github-config").toString();
         String xdgConfig = temporaryDirectory.resolve("xdg-config").toString();
-        ReviewBridge review = new ReviewBridge(ImmutableList.of(new ReviewTool(
+        ReviewBridge review = new ReviewBridge(ImmutableList.of(ReviewTool.of(
                 "review_context", "Read review context", ImmutableMap.of("type", "object"), arguments -> "review context")), "Review only");
         for (AgentPermissionPolicy policy : AgentPermissionPolicy.values()) {
             for (SessionAccess access : SessionAccess.values()) {
@@ -1656,8 +1656,8 @@ class TestPermissionBroker
         // The runtime directory sits under "Application Support", so the hook command must survive a space.
         Path runtime = Files.createDirectories(temporaryDirectory.resolve("gate runtime"));
         ReviewBridge review = new ReviewBridge(ImmutableList.of(
-                new ReviewTool("review_get_context", "Read review context", ImmutableMap.of("type", "object"), arguments -> "context", true),
-                new ReviewTool("review_finish", "Finish the review", ImmutableMap.of("type", "object"), arguments -> "{}")), "Review only");
+                ReviewTool.of("review_get_context", "Read review context", ImmutableMap.of("type", "object"), arguments -> "context").forSubagents(),
+                ReviewTool.of("review_finish", "Finish the review", ImmutableMap.of("type", "object"), arguments -> "{}")), "Review only");
         PermissionBroker broker = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/internal/agent/claude/mcp"), objectMapper, (taskId, query) -> "")
                 .reviews(taskId -> Optional.of(review)).build();
         Path gate;

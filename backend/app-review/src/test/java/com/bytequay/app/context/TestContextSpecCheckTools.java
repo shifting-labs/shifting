@@ -13,6 +13,7 @@
  */
 package com.bytequay.app.context;
 
+import com.bytequay.agent.Tool;
 import com.bytequay.agent.core.AgentTask;
 import com.bytequay.agent.core.AgentTaskDefaults;
 import com.bytequay.agent.core.RepositoryIdentity;
@@ -24,7 +25,6 @@ import com.bytequay.agent.core.store.AgentUnitOfWork;
 import com.bytequay.agent.spi.AgentLaneId;
 import com.bytequay.agent.spi.AgentPermissionPolicy;
 import com.bytequay.agent.spi.ReviewBridge;
-import com.bytequay.agent.spi.ReviewTool;
 import com.bytequay.app.context.ContextSpecCheck.Candidate;
 import com.bytequay.app.context.ContextSpecCheck.Predicted;
 import com.bytequay.app.context.ContextSpecCheck.Status;
@@ -88,7 +88,7 @@ class TestContextSpecCheckTools
     {
         store.save(Optional.empty(), build(Optional.empty()));
         ReviewBridge bridge = bridge();
-        assertThat(bridge.tools()).extracting(ReviewTool::name)
+        assertThat(bridge.tools()).extracting(Tool::name)
                 .containsExactly("repository_context_read", "repository_context_spec_search", "repository_context_spec_candidates");
         when(checks.searchReports(any(), eq("deletion vector"))).thenReturn(ImmutableList.of(new ContextSpecCheckService.Report(31252,
                 "Checkpoint loses a remove", "open", "issue", "https://github.com/owner/repository/issues/31252", ImmutableList.of(), "excerpt")));
@@ -159,7 +159,7 @@ class TestContextSpecCheckTools
     {
         store.save(Optional.empty(), build(Optional.of(new ContextBuild.Reproduction("c1", "Removes keyed by path"))));
         ReviewBridge bridge = bridge();
-        assertThat(bridge.tools()).extracting(ReviewTool::name).containsExactly("repository_context_read", "repository_context_spec_result");
+        assertThat(bridge.tools()).extracting(Tool::name).containsExactly("repository_context_read", "repository_context_spec_result");
         when(checks.saveResult(any(), eq(TURN), any())).thenAnswer(call -> {
             ContextSpecCheckService.Result result = call.getArgument(2);
             assertThat(result.outcome()).isEqualTo(Status.CONFIRMED);
@@ -189,7 +189,7 @@ class TestContextSpecCheckTools
     private JsonNode call(ReviewBridge bridge, String tool, String arguments)
             throws Exception
     {
-        return mapper.readTree(bridge.tool(tool).orElseThrow().call().apply(arguments));
+        return mapper.readTree(bridge.tool(tool).orElseThrow().call(arguments));
     }
 
     private ContextBuild current()

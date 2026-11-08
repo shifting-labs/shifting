@@ -13,7 +13,7 @@
  */
 package com.bytequay.app.agenda;
 
-import com.bytequay.agent.spi.ReviewTool;
+import com.bytequay.agent.Tool;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.ImmutableSet;
@@ -32,9 +32,9 @@ class TestAgendaPages
             throws Exception
     {
         AgendaPages pages = new AgendaPages(AgendaFixtures.friday(1), mapper);
-        ReviewTool tool = pages.tool();
+        Tool tool = pages.tool();
         assertThat(tool.name()).isEqualTo("agenda_context");
-        assertThat(tool.childCallable()).isTrue();
+        assertThat(tool.subagents()).isTrue();
 
         JsonNode overview = read(tool, "{\"kind\":\"overview\"}");
         assertThat(keys(overview)).isEqualTo(ImmutableSet.of("today", "weekday", "recapDay", "since", "counts", "calendar", "nextPage"));
@@ -54,7 +54,7 @@ class TestAgendaPages
     void pagesTwentyEntriesAtATime()
             throws Exception
     {
-        ReviewTool tool = new AgendaPages(AgendaFixtures.friday(25), mapper).tool();
+        Tool tool = new AgendaPages(AgendaFixtures.friday(25), mapper).tool();
 
         JsonNode first = read(tool, "{\"kind\":\"changes\"}");
         assertThat(first.path("entries").size()).isEqualTo(20);
@@ -70,7 +70,7 @@ class TestAgendaPages
             throws Exception
     {
         AgendaPages pages = new AgendaPages(AgendaFixtures.friday(0), mapper);
-        ReviewTool tool = pages.tool();
+        Tool tool = pages.tool();
         read(tool, "{\"kind\":\"tasks\"}");
         read(tool, "{\"kind\":\"history\"}");
 
@@ -90,7 +90,7 @@ class TestAgendaPages
             throws Exception
     {
         AgendaPages pages = new AgendaPages(AgendaFixtures.friday(0), mapper);
-        ReviewTool tool = pages.tool();
+        Tool tool = pages.tool();
 
         assertThat(read(tool, "{\"kind\":\"pull_request\"}").path("error").path("message").asText()).contains("kind must be one of");
         assertThat(read(tool, "{\"kind\":\"tasks\",\"ref\":\"task:t1\"}").path("error").path("message").asText()).contains("Unknown field: ref");
@@ -100,16 +100,16 @@ class TestAgendaPages
         assertThat(pages.calls()).allSatisfy(call -> assertThat(call.error()).isPresent());
     }
 
-    private JsonNode entry(ReviewTool tool, String kind)
+    private JsonNode entry(Tool tool, String kind)
             throws Exception
     {
         return read(tool, "{\"kind\":\"" + kind + "\"}").path("entries").path(0);
     }
 
-    private JsonNode read(ReviewTool tool, String arguments)
+    private JsonNode read(Tool tool, String arguments)
             throws Exception
     {
-        return mapper.readTree(tool.call().apply(arguments));
+        return mapper.readTree(tool.call(arguments));
     }
 
     private static Set<String> keys(JsonNode node)

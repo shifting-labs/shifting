@@ -13,7 +13,7 @@
  */
 package com.bytequay.app.review;
 
-import com.bytequay.agent.spi.ReviewTool;
+import com.bytequay.agent.Tool;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.ImmutableList;
@@ -33,11 +33,11 @@ class TestReviewContextPages
             throws Exception
     {
         String text = "a".repeat(11_999) + "\uD83D\uDE00" + "b".repeat(12_000) + "end";
-        ReviewTool tool = ReviewContextPages.tool(ImmutableMap.of("pr", text, "assignment", "Read frozen source"), () -> true);
+        Tool tool = ReviewContextPages.tool(ImmutableMap.of("pr", text, "assignment", "Read frozen source"), () -> true);
         StringBuilder restored = new StringBuilder();
         int page = 1;
         while (true) {
-            JsonNode result = mapper.readTree(tool.call().apply("{\"kind\":\"pr\",\"page\":" + page + "}"));
+            JsonNode result = mapper.readTree(tool.call("{\"kind\":\"pr\",\"page\":" + page + "}"));
             String chunk = result.path("text").asText();
             assertThat(Character.isLowSurrogate(chunk.charAt(0))).isFalse();
             assertThat(Character.isHighSurrogate(chunk.charAt(chunk.length() - 1))).isFalse();
@@ -51,8 +51,8 @@ class TestReviewContextPages
             page = result.path("nextPage").asInt();
         }
         assertThat(restored.toString()).isEqualTo(text);
-        assertThat(mapper.readTree(tool.call().apply("{\"kind\":\"assignment\"}")).path("referenceOnly").asBoolean()).isFalse();
-        assertThat(tool.childCallable()).isTrue();
+        assertThat(mapper.readTree(tool.call("{\"kind\":\"assignment\"}")).path("referenceOnly").asBoolean()).isFalse();
+        assertThat(tool.subagents()).isTrue();
     }
 
     @Test
@@ -60,14 +60,14 @@ class TestReviewContextPages
             throws Exception
     {
         AtomicBoolean active = new AtomicBoolean(true);
-        ReviewTool tool = ReviewContextPages.tool(ImmutableMap.of("scope", "head"), active::get);
+        Tool tool = ReviewContextPages.tool(ImmutableMap.of("scope", "head"), active::get);
         for (String args : ImmutableList.of("{}", "null", "[]", "{", "{\"kind\":\"findings\"}", "{\"kind\":\"scope\",\"taskId\":\"other\"}",
                 "{\"kind\":\"scope\",\"page\":0}", "{\"kind\":\"scope\",\"page\":2}", "{\"kind\":\"scope\",\"page\":1.5}",
                 "{\"kind\":\"scope\",\"page\":2147483648}")) {
-            assertThat(mapper.readTree(tool.call().apply(args)).has("error")).as(args).isTrue();
+            assertThat(mapper.readTree(tool.call(args)).has("error")).as(args).isTrue();
         }
         active.set(false);
-        assertThat(mapper.readTree(tool.call().apply("{\"kind\":\"scope\"}")).path("error").asText()).contains("stopped or been replaced");
+        assertThat(mapper.readTree(tool.call("{\"kind\":\"scope\"}")).path("error").asText()).contains("stopped or been replaced");
         assertThat(ReviewContextPages.page("rules", "", 1).path("nextPage").isNull()).isTrue();
     }
 }

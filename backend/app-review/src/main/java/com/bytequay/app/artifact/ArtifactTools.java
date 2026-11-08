@@ -13,6 +13,7 @@
  */
 package com.bytequay.app.artifact;
 
+import com.bytequay.agent.Tool;
 import com.bytequay.agent.spi.ReviewTool;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -54,13 +55,13 @@ final class ArtifactTools
      *
      * @param offer keeps an accepted offer and returns what the agent is told
      */
-    static ReviewTool offer(ObjectMapper mapper, Function<Offer, String> offer)
+    static Tool offer(ObjectMapper mapper, Function<Offer, String> offer)
     {
         ImmutableMap<String, Object> schema = ImmutableMap.of("type", "object", "additionalProperties", false, "required", ImmutableList.of("title", "covers"),
                 "properties", ImmutableMap.of(
                         "title", ImmutableMap.of("type", "string", "maxLength", MAXIMUM_TITLE, "description", "The page's title"),
                         "covers", ImmutableMap.of("type", "string", "maxLength", MAXIMUM_COVERS, "description", "One sentence on what the page would cover")));
-        return new ReviewTool("artifact_offer", "Offer to turn the conversation into a page once its scope is settled. The user answers with a button.", schema,
+        return ReviewTool.of("artifact_offer", "Offer to turn the conversation into a page once its scope is settled. The user answers with a button.", schema,
                 arguments -> {
                     JsonNode node;
                     try {
@@ -82,7 +83,7 @@ final class ArtifactTools
      *
      * @param save keeps an accepted page and returns what the agent is told
      */
-    static ReviewTool save(ObjectMapper mapper, Function<Page, String> save)
+    static Tool save(ObjectMapper mapper, Function<Page, String> save)
     {
         ImmutableMap<String, Object> schema = ImmutableMap.of("type", "object", "additionalProperties", false, "required", ImmutableList.of("title", "html"),
                 "properties", ImmutableMap.of(
@@ -90,7 +91,7 @@ final class ArtifactTools
                         "html", ImmutableMap.of("type", "string", "description", "The whole HTML document, linking theme.css"),
                         "page", ImmutableMap.of("type", "string", "description", "The key of a page you saved before, such as p1, to save its next version; "
                                 + "leave it out for a new page")));
-        return new ReviewTool("artifact_save", "Save a page for the user. Each save is a new version the user can step back from.", schema, arguments -> {
+        return ReviewTool.of("artifact_save", "Save a page for the user. Each save is a new version the user can step back from.", schema, arguments -> {
             Page page;
             try {
                 JsonNode node = mapper.readTree(arguments);

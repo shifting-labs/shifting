@@ -13,6 +13,7 @@
  */
 package com.bytequay.app.review;
 
+import com.bytequay.agent.Tool;
 import com.bytequay.agent.core.AgentResourceService;
 import com.bytequay.agent.core.AgentTask;
 import com.bytequay.agent.core.OneShotSession;
@@ -21,7 +22,6 @@ import com.bytequay.agent.spi.AgentPermissionPolicy;
 import com.bytequay.agent.spi.AgentSessionContext;
 import com.bytequay.agent.spi.AgentTurnResult;
 import com.bytequay.agent.spi.ProviderApprovalDecision;
-import com.bytequay.agent.spi.ReviewTool;
 import com.bytequay.agent.spi.RunningTurn;
 import com.bytequay.agent.spi.SessionAccess;
 import com.bytequay.app.git.command.GitCommandRunner;
@@ -108,7 +108,7 @@ public class ReviewSweep
     interface Reader
     {
         /** Returns the answer, or empty when the read was cancelled or produced none. */
-        Optional<String> read(AgentTask task, String prompt, ReviewTool context, Consumer<RunningTurn> started);
+        Optional<String> read(AgentTask task, String prompt, Tool context, Consumer<RunningTurn> started);
     }
 
     /**
@@ -230,7 +230,7 @@ public class ReviewSweep
                         + run.commits().getFirst().sha() + "^ " + run.commits().getLast().sha() + "), as it stands at the frozen head. The rest is context." : "")
                 + review.replay().map(replay -> "\nReplay cutoff: " + replay.cutoff()
                         + ". Do not read PR discussion, reviews, later commits or branches, and do not fetch.").orElse("");
-        ReviewTool context = ReviewContextPages.tool(ImmutableMap.of(
+        Tool context = ReviewContextPages.tool(ImmutableMap.of(
                 "assignment", ReviewPrompts.SWEEP + "\n\nReturn exactly one JSON object: " + ReviewLead.SHAPE
                         + "\nlens: words, mechanisms, siblings, tests, rules or facts. kind: defect, suggestion, nit or question."
                         + "\nList at most " + ReviewLead.MAX_LEADS + " leads, one per topic. Merge shared root causes; strongest concrete leads first, questions last. "

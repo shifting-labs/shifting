@@ -13,6 +13,7 @@
  */
 package com.bytequay.app.agenda;
 
+import com.bytequay.agent.Tool;
 import com.bytequay.agent.spi.ReviewTool;
 import com.bytequay.core.domain.AgendaRun;
 import com.fasterxml.jackson.core.JsonProcessingException;
@@ -62,14 +63,14 @@ public final class AgendaPages
         this.mapper = requireNonNull(mapper, "mapper is null");
     }
 
-    ReviewTool tool()
+    Tool tool()
     {
         Map<String, Object> schema = object(ImmutableMap.of(
                 "kind", ImmutableMap.of("type", "string", "enum", KINDS,
                         "description", "overview first; changes since the last agenda, mine (your open pull requests), tasks (agent tasks waiting or idle), "
                                 + "asks (what people want from you), epics (work in flight and ready to start), history (earlier agendas, and the week on the recap day)"),
                 "page", ImmutableMap.of("type", "integer", "minimum", 0, "description", "From nextPage; 0 when absent")), "kind");
-        return new ReviewTool(NAME, "Read the user's day in ByteQuay: what moved, what waits on them and what can start next. Read-only.", schema, this::call, true);
+        return ReviewTool.of(NAME, "Read the user's day in ByteQuay: what moved, what waits on them and what can start next. Read-only.", schema, this::call).forSubagents();
     }
 
     /** Each ref handed out so far, with the kind of page that handed it out first. */

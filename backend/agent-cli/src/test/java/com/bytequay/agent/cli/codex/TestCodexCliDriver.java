@@ -13,6 +13,7 @@
  */
 package com.bytequay.agent.cli.codex;
 
+import com.bytequay.agent.Tool;
 import com.bytequay.agent.cli.mcp.PermissionBroker;
 import com.bytequay.agent.cli.process.BuildCacheRoots;
 import com.bytequay.agent.cli.process.GitWorktreeWriteRoots;
@@ -239,7 +240,7 @@ class TestCodexCliDriver
         AgentSessionContext discussion = new AgentSessionContext(plain.taskId(), plain.worktree(), plain.runtimeDirectory(), plain.providerDirectory(),
                 plain.permissionPolicy(), plain.sessionReference(), plain.approvals(), plain.model(), plain.effort(), SessionAccess.READ_ONLY,
                 Optional.empty(), "Read the independent assignment.", Optional.empty(),
-                ImmutableList.of(new ReviewTool("review_get_context", "Read captured context", ImmutableMap.of("type", "object"), query -> "saved context", true)));
+                ImmutableList.of(ReviewTool.of("review_get_context", "Read captured context", ImmutableMap.of("type", "object"), query -> "saved context").forSubagents()));
         try (AgentSession session = driver.open(discussion, event -> {})) {
             assertThat(supervisor.serverArgv.getLast()).anyMatch(argument -> argument.contains("review_get_context"));
             JsonNode thread = supervisor.server().threadRequests.getFirst();
@@ -280,10 +281,10 @@ class TestCodexCliDriver
         AgentSessionContext plain = context(Optional.empty(), new AtomicReference<>());
         Path runtime = worktree.resolve("task-runtime");
         Path day = Files.createDirectories(worktree.resolve("assistant/2026-10-17"));
-        List<ReviewTool> tools = ImmutableList.of(
-                new ReviewTool("assistant_context", "Read the user's day", ImmutableMap.of("type", "object"), query -> "{}", true),
-                new ReviewTool("assistant_act", "Act on the user's words", ImmutableMap.of("type", "object"), query -> "{}", false),
-                new ReviewTool("assistant_show", "Show the user a list", ImmutableMap.of("type", "object"), query -> "{}", false));
+        List<Tool> tools = ImmutableList.of(
+                ReviewTool.of("assistant_context", "Read the user's day", ImmutableMap.of("type", "object"), query -> "{}").forSubagents(),
+                ReviewTool.of("assistant_act", "Act on the user's words", ImmutableMap.of("type", "object"), query -> "{}"),
+                ReviewTool.of("assistant_show", "Show the user a list", ImmutableMap.of("type", "object"), query -> "{}"));
         AgentSessionContext toolsOnly = new AgentSessionContext(plain.taskId(), day, runtime, runtime.resolve("provider"), plain.permissionPolicy(), Optional.empty(),
                 plain.approvals(), plain.model(), plain.effort(), SessionAccess.TOOLS_ONLY, Optional.empty(), "", Optional.empty(), tools);
         AgentSessionRef reference;
@@ -3538,8 +3539,8 @@ class TestCodexCliDriver
         CountDownLatch interrupted = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
         ReviewBridge review = new ReviewBridge(ImmutableList.of(
-                new ReviewTool("review_get_context", "Read review context", ImmutableMap.of("type", "object"), arguments -> "context", true),
-                new ReviewTool("review_finish", "Finish review", ImmutableMap.of("type", "object"), arguments -> {
+                ReviewTool.of("review_get_context", "Read review context", ImmutableMap.of("type", "object"), arguments -> "context").forSubagents(),
+                ReviewTool.of("review_finish", "Finish review", ImmutableMap.of("type", "object"), arguments -> {
                     entered.countDown();
                     try {
                         release.await();
@@ -3586,8 +3587,8 @@ class TestCodexCliDriver
         ScriptedProcessSupervisor supervisor = new ScriptedProcessSupervisor(objectMapper, "codex-cli 0.156.1", false).withTaskTools();
         supervisor.reportModelVersion(Optional.of("v2"));
         ReviewBridge review = new ReviewBridge(ImmutableList.of(
-                new ReviewTool("review_get_context", "Read review context", ImmutableMap.of("type", "object"), arguments -> "context", true),
-                new ReviewTool("review_finish", "Finish review", ImmutableMap.of("type", "object"), arguments -> "finished")), "Review privately");
+                ReviewTool.of("review_get_context", "Read review context", ImmutableMap.of("type", "object"), arguments -> "context").forSubagents(),
+                ReviewTool.of("review_finish", "Finish review", ImmutableMap.of("type", "object"), arguments -> "finished")), "Review privately");
         PermissionBroker broker = PermissionBroker.builder(() -> URI.create(MCP_ENDPOINT), objectMapper, (taskId, query) -> "")
                 .reviews(taskId -> Optional.of(review)).build();
         CodexHome.prepare(codexHome());
@@ -3720,8 +3721,8 @@ class TestCodexCliDriver
                 .reviews(taskId -> {
                     int bound = generation.get();
                     return Optional.of(new ReviewBridge(ImmutableList.of(
-                            new ReviewTool("review_get_context", "Read context", ImmutableMap.of("type", "object"), arguments -> "context-" + bound, true),
-                            new ReviewTool("review_finish", "Finish review", ImmutableMap.of("type", "object"), arguments -> {
+                            ReviewTool.of("review_get_context", "Read context", ImmutableMap.of("type", "object"), arguments -> "context-" + bound).forSubagents(),
+                            ReviewTool.of("review_finish", "Finish review", ImmutableMap.of("type", "object"), arguments -> {
                                 writes.add(bound);
                                 return "finished";
                             })), "Review privately"));
@@ -4202,7 +4203,7 @@ class TestCodexCliDriver
         ScriptedProcessSupervisor supervisor = new ScriptedProcessSupervisor(objectMapper, "codex-cli 0.156.1", false).withTaskTools();
         List<String> names = ImmutableList.of("repository_context_read", "repository_context_spec_search");
         ReviewBridge review = new ReviewBridge(names.stream()
-                .map(name -> new ReviewTool(name, "Fixed task tool", ImmutableMap.of("type", "object"), arguments -> "captured"))
+                .map(name -> ReviewTool.of(name, "Fixed task tool", ImmutableMap.of("type", "object"), arguments -> "captured"))
                 .collect(ImmutableList.toImmutableList()), "Check the selected specs");
         PermissionBroker broker = PermissionBroker.builder(() -> URI.create(MCP_ENDPOINT), objectMapper, (taskId, query) -> "")
                 .reviews(taskId -> Optional.of(review)).build();

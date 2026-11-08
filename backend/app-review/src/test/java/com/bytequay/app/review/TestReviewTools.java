@@ -13,6 +13,7 @@
  */
 package com.bytequay.app.review;
 
+import com.bytequay.agent.Tool;
 import com.bytequay.agent.core.AgentEventEnvelope;
 import com.bytequay.agent.core.AgentEventPayload;
 import com.bytequay.agent.core.AgentEventService;
@@ -955,7 +956,7 @@ class TestReviewTools
     void bridgeExposesPackagedReviewPolicyAndNamespacedTools()
             throws IOException
     {
-        assertThat(bridge.tools()).extracting(ReviewTool::name).containsExactly(
+        assertThat(bridge.tools()).extracting(Tool::name).containsExactly(
                 "review_get_context",
                 "review_save_summary",
                 "review_record_discovery",
@@ -972,8 +973,8 @@ class TestReviewTools
         }
         assertThat(bridge.tools()).filteredOn(tool -> tool.name().startsWith(ReviewTool.NAME_PREFIX))
                 .allSatisfy(tool -> assertThat(bridge.instruction()).contains(tool.name()));
-        ReviewTool summary = bridge.tools().stream().filter(tool -> tool.name().equals("review_save_summary")).findFirst().orElseThrow();
-        JsonNode schema = objectMapper.valueToTree(summary.inputSchema());
+        Tool summary = bridge.tools().stream().filter(tool -> tool.name().equals("review_save_summary")).findFirst().orElseThrow();
+        JsonNode schema = objectMapper.readTree(summary.inputSchema());
         assertThat(schema.path("properties").size()).isEqualTo(3);
         assertThat(schema.path("required")).isEqualTo(objectMapper.valueToTree(ImmutableList.of("operationKey", "purpose", "commits")));
         assertThat(summary.description()).doesNotContain("combined result", "critical findings", "supporting evidence");
@@ -985,11 +986,11 @@ class TestReviewTools
         assertThat(bridge.instruction()).contains("review_record_discovery", "selectedFindingIds", "uses scope pull_request");
         assertThat(bridge.instruction()).contains("at most four children running", "The main agent owns every save", "verify every delegated conclusion");
         // Only the tool that reads may be called by an exploration child; the child gate refuses the rest.
-        assertThat(bridge.tools().stream().filter(ReviewTool::childCallable)).extracting(ReviewTool::name).containsExactly("review_get_context");
-        ReviewTool finish = bridge.tools().stream().filter(tool -> tool.name().equals("review_finish")).findFirst().orElseThrow();
+        assertThat(bridge.tools().stream().filter(Tool::subagents)).extracting(Tool::name).containsExactly("review_get_context");
+        Tool finish = bridge.tools().stream().filter(tool -> tool.name().equals("review_finish")).findFirst().orElseThrow();
         assertThat(finish.description()).contains("Caveats about evidence strength stay with the candidate").doesNotContain("Put unavailable tests");
         assertThat(finish.description()).contains("at most 8 refs", "SUPPORTED must include every ref cited by its saved finding");
-        ReviewTool finding = bridge.tools().stream().filter(tool -> tool.name().equals("review_save_finding")).findFirst().orElseThrow();
+        Tool finding = bridge.tools().stream().filter(tool -> tool.name().equals("review_save_finding")).findFirst().orElseThrow();
         assertThat(finding.description()).contains("Polish before saving", "Retain full reproduction code, commands and output in captured evidence",
                 "Put the example in walkthrough, which the user reads in ByteQuay and is never posted");
         assertThat(finding.description()).contains("A Question: title, without severity, is the last resort", "select at most 20 final comments in review_finish");
@@ -998,8 +999,9 @@ class TestReviewTools
     }
 
     private void assertContextToolSchema()
+            throws IOException
     {
-        JsonNode contextSchema = objectMapper.valueToTree(bridge.tool("review_get_context").orElseThrow().inputSchema());
+        JsonNode contextSchema = objectMapper.readTree(bridge.tool("review_get_context").orElseThrow().inputSchema());
         assertThat(contextSchema.at("/properties/diffVersion/pattern").asText()).isEqualTo("^[0-9a-f]{64}$");
         assertThat(contextSchema.at("/properties/kind/enum")).extracting(JsonNode::asText).contains("history", "commit_prs").doesNotContain("note", "document");
         assertThat(contextSchema.at("/properties/revision/enum")).extracting(JsonNode::asText).containsExactly("head", "base", "previous");
@@ -1018,6 +1020,7 @@ class TestReviewTools
             "context-source:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
             "review:11111111-1111-4111-8111-111111111111"})
     void capturedContextReferencesCanBeReadAndCitedThroughoutReview(String ref)
+            throws IOException
     {
         store.updateRun(run(RUN_ID, 1, PATCH, false));
         readSource();
@@ -1044,9 +1047,9 @@ class TestReviewTools
         assertThat(run.investigation().orElseThrow().contextEvidenceRefs()).containsExactlyElementsOf(refs);
         assertThat(run.currentStep().orElseThrow().validation().orElseThrow().candidates().getFirst().evidenceRefs()).containsExactlyElementsOf(refs);
         assertThat(store.listFindings(REVIEW_ID).getFirst().evidence()).extracting(ReviewEvidence::ref).containsExactlyElementsOf(refs);
-        JsonNode readSchema = objectMapper.valueToTree(bridge.tool("review_get_context").orElseThrow().inputSchema());
+        JsonNode readSchema = objectMapper.readTree(bridge.tool("review_get_context").orElseThrow().inputSchema());
         assertThat(readSchema.at("/properties/ref/maxLength").asInt()).isGreaterThanOrEqualTo(ref.length());
-        JsonNode findingSchema = objectMapper.valueToTree(bridge.tool("review_save_finding").orElseThrow().inputSchema());
+        JsonNode findingSchema = objectMapper.readTree(bridge.tool("review_save_finding").orElseThrow().inputSchema());
         assertThat(findingSchema.at("/properties/evidence/items/properties/ref/maxLength").asInt()).isGreaterThanOrEqualTo(ref.length());
     }
 
@@ -2451,7 +2454,7 @@ class TestReviewTools
     @Test
     void aLargeCarriedReviewHasRoomToReassessEveryOpenFinding()
     {
-        List<Map<String, Object>> initialSchemas = bridge.tools().stream().map(ReviewTool::inputSchema).collect(toImmutableList());
+        List<String> initialSchemas = bridge.tools().stream().map(Tool::inputSchema).collect(toImmutableList());
         store.updateRun(run(RUN_ID, 1, PATCH, false));
         ReviewFinding original = resolvedFinding();
         for (int index = 1; index <= 31; index++) {
@@ -2460,7 +2463,7 @@ class TestReviewTools
                     Optional.empty(), "a".repeat(40), true, 0, NOW, NOW, ImmutableList.of(), ReviewFinding.Origin.AUTOMATIC, Optional.empty()));
         }
         bridge = tools.bridge(TASK_ID).orElseThrow();
-        assertThat(bridge.tools().stream().map(ReviewTool::inputSchema).collect(toImmutableList())).isEqualTo(initialSchemas);
+        assertThat(bridge.tools().stream().map(Tool::inputSchema).collect(toImmutableList())).isEqualTo(initialSchemas);
         call("review_save_summary", summary("summary", "Reassess prior claims"));
         readSource();
         List<String> candidates = IntStream.rangeClosed(1, 31).mapToObj(index -> "Reassess carried-" + index).collect(toImmutableList());
@@ -3210,7 +3213,16 @@ class TestReviewTools
 
     private JsonNode call(String tool, Map<String, Object> arguments)
     {
-        String result = bridge.tool(tool).orElseThrow().call().apply(write(arguments));
+        String result;
+        try {
+            result = bridge.tool(tool).orElseThrow().call(write(arguments));
+        }
+        catch (RuntimeException e) {
+            throw e;
+        }
+        catch (Exception e) {
+            throw new AssertionError(e);
+        }
         try {
             return objectMapper.readTree(result);
         }

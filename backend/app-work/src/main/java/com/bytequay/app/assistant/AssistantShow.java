@@ -13,6 +13,7 @@
  */
 package com.bytequay.app.assistant;
 
+import com.bytequay.agent.Tool;
 import com.bytequay.agent.spi.ReviewTool;
 import com.bytequay.app.agenda.AgendaRefs;
 import com.bytequay.app.agenda.AgendaService;
@@ -128,7 +129,7 @@ class AssistantShow
      * The tool for one message: it shows only what that message had on screen or the conversation handed out, opens only on its words, and adds
      * what it shows and the receipts it leaves through {@code items}.
      */
-    ReviewTool tool(AssistantItem message, AssistantContext context, Consumer<AssistantItem> items)
+    Tool tool(AssistantItem message, AssistantContext context, Consumer<AssistantItem> items)
     {
         checkArgument(message.kind() == AssistantItem.Kind.USER, "only a user's message can show");
         Map<String, Object> schema = object(ImmutableMap.of(
@@ -146,10 +147,10 @@ class AssistantShow
                 "words", ImmutableMap.of("type", "string", "description", "open and make_agenda: the user's exact words in their latest message that ask for it"),
                 "workspace", ImmutableMap.of("type", "string", "description", "draft_epic: the ws: ref from start_options of the repository the issue goes to"),
                 "body", ImmutableMap.of("type", "string", "description", "draft_epic: the issue's description for the user to edit")), "op");
-        return new ReviewTool(NAME, "Show the user several items as a list in the panel, which the app draws from its own data; open a page, a repository or an "
+        return ReviewTool.of(NAME, "Show the user several items as a list in the panel, which the app draws from its own data; open a page, a repository or an "
                 + "item when the user's latest message asks, with a receipt; draft a new issue that the user edits and creates as an Epic with a click; or "
                 + "make today's agenda when the user's latest message asks.", schema,
-                arguments -> call(message, context, items, arguments), false);
+                arguments -> call(message, context, items, arguments));
     }
 
     private String call(AssistantItem message, AssistantContext context, Consumer<AssistantItem> items, String arguments)

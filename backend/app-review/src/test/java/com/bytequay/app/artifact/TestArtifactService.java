@@ -13,6 +13,7 @@
  */
 package com.bytequay.app.artifact;
 
+import com.bytequay.agent.Tool;
 import com.bytequay.agent.core.AgentConflictException;
 import com.bytequay.agent.core.AgentEventEnvelope;
 import com.bytequay.agent.core.AgentEventJson;
@@ -35,7 +36,6 @@ import com.bytequay.agent.spi.ProviderAgentEvent;
 import com.bytequay.agent.spi.ProviderAgentEventSource;
 import com.bytequay.agent.spi.ProviderApprovalDecision;
 import com.bytequay.agent.spi.ProviderApprovalRequest;
-import com.bytequay.agent.spi.ReviewTool;
 import com.bytequay.agent.spi.RunningTurn;
 import com.bytequay.agent.spi.SessionAccess;
 import com.bytequay.app.agent.runtime.AgentProperties;
@@ -139,7 +139,16 @@ class TestArtifactService
 
         String call(String name, String arguments)
         {
-            return context.sessionTools().stream().filter(tool -> tool.name().equals(name)).findFirst().map(ReviewTool::call).orElseThrow().apply(arguments);
+            Tool tool = context.sessionTools().stream().filter(value -> value.name().equals(name)).findFirst().orElseThrow();
+            try {
+                return tool.call(arguments);
+            }
+            catch (RuntimeException failure) {
+                throw failure;
+            }
+            catch (Exception failure) {
+                throw new AssertionError(failure);
+            }
         }
     }
 
@@ -270,7 +279,7 @@ class TestArtifactService
         assertThat(first.access()).isEqualTo(SessionAccess.READ_ONLY);
         assertThat(first.worktree()).isEqualTo(runtime.resolve("artifacts").resolve(WORKSPACE));
         assertThat(first.scratchWorktree()).isTrue();
-        assertThat(first.sessionTools()).extracting(ReviewTool::name, ReviewTool::childCallable)
+        assertThat(first.sessionTools()).extracting(Tool::name, Tool::subagents)
                 .containsExactly(tuple("artifact_offer", false), tuple("artifact_save", false));
         assertThat(prompts.getFirst()).contains("main at commit " + commit, "Teach me how Iceberg position deletes work").doesNotContain("Earlier in this conversation");
         assertThat(answered.offers()).isEmpty();

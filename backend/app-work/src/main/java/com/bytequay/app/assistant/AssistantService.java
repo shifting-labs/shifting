@@ -13,6 +13,7 @@
  */
 package com.bytequay.app.assistant;
 
+import com.bytequay.agent.Tool;
 import com.bytequay.agent.core.AgentConflictException;
 import com.bytequay.agent.core.AgentResourceService;
 import com.bytequay.agent.core.ApprovalId;
@@ -26,7 +27,6 @@ import com.bytequay.agent.spi.AgentSessionRef;
 import com.bytequay.agent.spi.AgentTurnResult;
 import com.bytequay.agent.spi.AgentUnavailableException;
 import com.bytequay.agent.spi.ProviderApprovalDecision;
-import com.bytequay.agent.spi.ReviewTool;
 import com.bytequay.agent.spi.RunningTurn;
 import com.bytequay.agent.spi.SessionAccess;
 import com.bytequay.app.agent.runtime.AgentProperties;
@@ -670,7 +670,7 @@ public class AssistantService
             throw new AgentConflictException("The assistant reply was stopped");
         }
         AgentLaneId lane = new AgentLaneId(model.configId());
-        ImmutableList.Builder<ReviewTool> tools = ImmutableList.<ReviewTool>builder()
+        ImmutableList.Builder<Tool> tools = ImmutableList.<Tool>builder()
                 .add(context.tool(), actions.tool(message, context, this::append), show.tool(message, context, this::append));
         if (AssistantRules.asked(store.items(message.conversationId()))) {
             tools.add(ruleOffers.tool(message, this::append));

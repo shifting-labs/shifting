@@ -341,7 +341,7 @@ class TestAssistantShow
             throws Exception
     {
         AssistantContext context = new AssistantContext(mock(AssistantReader.class), DAY, message.visible(), message.onScreen(), served, mapper, _ -> {});
-        return mapper.readTree(show.tool(message, context, shown::add).call().apply(arguments));
+        return mapper.readTree(show.tool(message, context, shown::add).call(arguments));
     }
 
     private static String error(JsonNode answer)

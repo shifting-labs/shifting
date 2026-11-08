@@ -13,6 +13,7 @@
  */
 package com.bytequay.app.assistant;
 
+import com.bytequay.agent.Tool;
 import com.bytequay.agent.core.AgentApproval;
 import com.bytequay.agent.core.AgentMetrics;
 import com.bytequay.agent.core.AgentTask;
@@ -36,7 +37,6 @@ import com.bytequay.agent.spi.AgentProviderStatus;
 import com.bytequay.agent.spi.ProviderAgentEventSource;
 import com.bytequay.agent.spi.ProviderApprovalRequest;
 import com.bytequay.agent.spi.ProviderTurnRef;
-import com.bytequay.agent.spi.ReviewTool;
 import com.bytequay.app.agenda.AgendaFixtures;
 import com.bytequay.app.agenda.AgendaReader;
 import com.bytequay.app.agenda.AgendaService;
@@ -211,7 +211,7 @@ class TestAssistantContext
     void eachKindHoldsOnlyItsFields()
             throws Exception
     {
-        ReviewTool tool = context(Optional.of("pr:owner/repository#31402"), ImmutableMap.of()).tool();
+        Tool tool = context(Optional.of("pr:owner/repository#31402"), ImmutableMap.of()).tool();
         assertThat(tool.name()).isEqualTo("assistant_context");
 
         JsonNode overview = read(tool, "overview");
@@ -274,7 +274,7 @@ class TestAssistantContext
         List<AgendaDay> days = ImmutableList.of(day(TODAY, AgendaDay.State.READY, made, Optional.of(busy)), day(TODAY.minusDays(1), AgendaDay.State.READY, NOW.minusSeconds(90000),
                 Optional.empty()));
         when(agendas.recent(anyInt())).thenReturn(days);
-        ReviewTool tool = context(Optional.empty(), ImmutableMap.of()).tool();
+        Tool tool = context(Optional.empty(), ImmutableMap.of()).tool();
 
         read(tool, "overview");
         read(tool, "changes");
@@ -353,7 +353,7 @@ class TestAssistantContext
             throws Exception
     {
         AssistantContext context = context(Optional.empty(), ImmutableMap.of());
-        ReviewTool tool = context.tool();
+        Tool tool = context.tool();
 
         JsonNode pull = named(tool, "lookup", "pr:owner/repository#31402").path("entries").path(0);
         assertThat(keys(pull)).isEqualTo(ImmutableSet.of("ref", "title", "author", "mine", "state", "ci", "review", "mergeBlocked", "pendingReviewers", "lastActivity"));
@@ -428,7 +428,7 @@ class TestAssistantContext
                 Optional.of(NOW), Optional.empty(), ImmutableList.of(), Optional.empty()), ImmutableMap.of("pr:example/harbor#12", Optional.of(pull))));
         AssistantContext context = context(Optional.empty(), ImmutableMap.of());
 
-        JsonNode said = mapper.readTree(context.tool().call().apply("{\"kind\":\"discussion\",\"ref\":\"pr:example/harbor#12\",\"page\":1}"));
+        JsonNode said = mapper.readTree(context.tool().call("{\"kind\":\"discussion\",\"ref\":\"pr:example/harbor#12\",\"page\":1}"));
 
         assertThat(said.path("ref").asText()).isEqualTo("pr:example/harbor#12");
         assertThat(context.served()).containsEntry("pr:example/harbor#12", new ServedRef("discussion", Optional.of(pull)));
@@ -454,7 +454,7 @@ class TestAssistantContext
         when(agenda.epicSource(any(), eq("LOCAL:w1"))).thenReturn(Optional.of(new AgendaReader.EpicSource("Iceberg snapshots",
                 AgendaTarget.of(AgendaTarget.Kind.WORK, "ws1", "w1"))));
         AssistantContext context = context(Optional.empty(), ImmutableMap.of());
-        ReviewTool tool = context.tool();
+        Tool tool = context.tool();
 
         // Every word of the query in a title, the newest first, whichever store holds it.
         JsonNode snapshots = search(tool, "{\"kind\":\"search\",\"query\":\"Snapshot\"}");
@@ -487,7 +487,7 @@ class TestAssistantContext
         when(workItems.list("ws1")).thenReturn(IntStream.range(0, 25).mapToObj(index -> work("w" + index, "Snapshot step " + index, Optional.empty(), NOW.minusSeconds(index)))
                 .collect(toImmutableList()));
         AssistantContext context = context(Optional.empty(), ImmutableMap.of());
-        ReviewTool tool = context.tool();
+        Tool tool = context.tool();
 
         JsonNode first = search(tool, "{\"kind\":\"search\",\"query\":\"snapshot step\"}");
         assertThat(first.path("entries")).hasSize(20);
@@ -508,7 +508,7 @@ class TestAssistantContext
             throws Exception
     {
         AssistantContext context = context(Optional.empty(), ImmutableMap.of());
-        ReviewTool tool = context.tool();
+        Tool tool = context.tool();
 
         assertThat(error(tool, "{\"kind\":\"pull_request\"}")).startsWith("kind must be one of overview, changes");
         assertThat(error(tool, "{\"kind\":\"screen\",\"ref\":\"pr:owner/repository#1\"}")).isEqualTo("Unknown field: ref");
@@ -528,22 +528,22 @@ class TestAssistantContext
         return new AssistantContext(reader, TODAY, visible, onScreen, served, mapper, _ -> {});
     }
 
-    private JsonNode read(ReviewTool tool, String kind)
+    private JsonNode read(Tool tool, String kind)
             throws Exception
     {
-        return mapper.readTree(tool.call().apply("{\"kind\":\"" + kind + "\"}"));
+        return mapper.readTree(tool.call("{\"kind\":\"" + kind + "\"}"));
     }
 
-    private JsonNode named(ReviewTool tool, String kind, String ref)
+    private JsonNode named(Tool tool, String kind, String ref)
             throws Exception
     {
-        return mapper.readTree(tool.call().apply("{\"kind\":\"" + kind + "\",\"ref\":\"" + ref + "\"}"));
+        return mapper.readTree(tool.call("{\"kind\":\"" + kind + "\",\"ref\":\"" + ref + "\"}"));
     }
 
-    private JsonNode search(ReviewTool tool, String arguments)
+    private JsonNode search(Tool tool, String arguments)
             throws Exception
     {
-        return mapper.readTree(tool.call().apply(arguments));
+        return mapper.readTree(tool.call(arguments));
     }
 
     private static List<String> refs(JsonNode page)
@@ -551,10 +551,10 @@ class TestAssistantContext
         return ImmutableList.copyOf(page.path("entries").findValuesAsText("ref"));
     }
 
-    private String error(ReviewTool tool, String arguments)
+    private String error(Tool tool, String arguments)
             throws Exception
     {
-        return mapper.readTree(tool.call().apply(arguments)).path("error").path("message").asText();
+        return mapper.readTree(tool.call(arguments)).path("error").path("message").asText();
     }
 
     private static Set<String> keys(JsonNode node)

@@ -13,7 +13,7 @@
  */
 package com.bytequay.app.artifact;
 
-import com.bytequay.agent.spi.ReviewTool;
+import com.bytequay.agent.Tool;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.ImmutableMap;
 import org.junit.jupiter.api.Test;
@@ -31,11 +31,11 @@ class TestArtifactTools
     private final ObjectMapper mapper = new ObjectMapper();
     private final List<ArtifactTools.Page> saved = new ArrayList<>();
     private final List<ArtifactTools.Offer> offered = new ArrayList<>();
-    private final ReviewTool save = ArtifactTools.save(mapper, page -> {
+    private final Tool save = ArtifactTools.save(mapper, page -> {
         saved.add(page);
         return "Saved";
     });
-    private final ReviewTool offer = ArtifactTools.offer(mapper, value -> {
+    private final Tool offer = ArtifactTools.offer(mapper, value -> {
         offered.add(value);
         return "Offered";
     });
@@ -67,7 +67,7 @@ class TestArtifactTools
         assertThat(call(save, ImmutableMap.of("title", "", "html", THEMED.formatted("")))).contains("title");
         assertThat(call(save, ImmutableMap.of("title", "Big", "html", THEMED.formatted("x".repeat(ArtifactTools.MAXIMUM_PAGE))))).contains("KiB");
         assertThat(call(save, ImmutableMap.of("title", "Keyed", "html", THEMED.formatted(""), "page", "../p1"))).contains("page key");
-        assertThat(save.call().apply("not json")).startsWith("Not saved:");
+        assertThat(save.call("not json")).startsWith("Not saved:");
         assertThat(saved).isEmpty();
     }
 
@@ -81,9 +81,9 @@ class TestArtifactTools
         assertThat(offered).containsExactly(new ArtifactTools.Offer("Deletes on read", "Position and equality deletes on the read path."));
     }
 
-    private String call(ReviewTool tool, Object arguments)
+    private String call(Tool tool, Object arguments)
             throws Exception
     {
-        return tool.call().apply(mapper.writeValueAsString(arguments));
+        return tool.call(mapper.writeValueAsString(arguments));
     }
 }

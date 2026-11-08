@@ -13,6 +13,7 @@
  */
 package com.bytequay.agent.spi;
 
+import com.bytequay.agent.Tool;
 import com.google.common.collect.ImmutableList;
 
 import java.nio.file.Path;
@@ -43,7 +44,7 @@ public record AgentSessionContext(
         Optional<CodeQueryBridge> codeQueries,
         String managedInstructions,
         Optional<DiscussionContextBridge> discussionContext,
-        List<ReviewTool> sessionTools,
+        List<Tool> sessionTools,
         boolean asksUser)
 {
     public AgentSessionContext(
@@ -68,7 +69,7 @@ public record AgentSessionContext(
             String taskId, Path worktree, Path runtimeDirectory, Path providerDirectory, AgentPermissionPolicy permissionPolicy,
             Optional<AgentSessionRef> sessionReference, AgentApprovalHandler approvals, Optional<String> model, Optional<String> effort,
             SessionAccess access, Optional<CodeQueryBridge> codeQueries, String managedInstructions, Optional<DiscussionContextBridge> discussionContext,
-            List<ReviewTool> sessionTools)
+            List<Tool> sessionTools)
     {
         this(taskId, worktree, runtimeDirectory, providerDirectory, permissionPolicy, sessionReference, approvals, model, effort,
                 access, codeQueries, managedInstructions, discussionContext, sessionTools, false);

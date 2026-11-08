@@ -13,10 +13,12 @@
  */
 package com.bytequay.agent.spi;
 
+import com.bytequay.agent.Tool;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import org.junit.jupiter.api.Test;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -25,9 +27,9 @@ class TestReviewTool
     @Test
     void readOnlySessionsCarryContextReadsAndRootOnlyArtifactWrites()
     {
-        ReviewTool context = tool("agenda_context", true);
-        ReviewTool save = tool("artifact_save", false);
-        ReviewTool offer = tool("artifact_offer", false);
+        Tool context = tool("agenda_context", true);
+        Tool save = tool("artifact_save", false);
+        Tool offer = tool("artifact_offer", false);
         assertThatCode(() -> ReviewTool.checkSessionTools(SessionAccess.READ_ONLY, ImmutableList.of(context, offer, save))).doesNotThrowAnyException();
         assertThatThrownBy(() -> ReviewTool.checkSessionTools(SessionAccess.READ_ONLY, ImmutableList.of(tool("artifact_offer", true))))
                 .isInstanceOf(IllegalArgumentException.class);
@@ -40,8 +42,20 @@ class TestReviewTool
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
-    private static ReviewTool tool(String name, boolean childCallable)
+    @Test
+    void toolsKeepTheirSchemaAndRejectUnknownNames()
+            throws Exception
     {
-        return new ReviewTool(name, "A tool", ImmutableMap.of("type", "object"), arguments -> "{}", childCallable);
+        Tool tool = ReviewTool.of("review_echo", "Echoes", ImmutableMap.of("type", "object", "properties", ImmutableMap.of()), arguments -> "echo " + arguments);
+
+        assertThat(tool.inputSchema()).isEqualTo("{\"type\":\"object\",\"properties\":{}}");
+        assertThat(tool.call("{}")).isEqualTo("echo {}");
+        assertThatThrownBy(() -> ReviewTool.of("shell", "Runs anything", ImmutableMap.of(), arguments -> "")).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    private static Tool tool(String name, boolean subagents)
+    {
+        Tool tool = ReviewTool.of(name, "A tool", ImmutableMap.of("type", "object"), arguments -> "{}");
+        return subagents ? tool.forSubagents() : tool;
     }
 }

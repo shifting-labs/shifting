@@ -153,7 +153,7 @@ class TestPullRequestCiTool
                 ImmutableMap.of(), Optional.empty(), ImmutableList.of())) {
             assertThat(helper.toolNames()).doesNotContain(PullRequestCiBridge.TOOL_NAME, PullRequestCiBridge.RAW_TOOL_NAME);
         }
-        ReviewBridge review = new ReviewBridge(ImmutableList.of(new ReviewTool(
+        ReviewBridge review = new ReviewBridge(ImmutableList.of(ReviewTool.of(
                 "review_context", "Read review context", ImmutableMap.of("type", "object"), arguments -> "review")), "Review only");
         PermissionBroker reviewBroker = broker(reader, taskId -> Optional.of(review));
         try (McpRegistration registration = reviewBroker.registerTools(

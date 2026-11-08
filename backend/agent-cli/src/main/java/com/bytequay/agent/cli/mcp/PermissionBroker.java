@@ -13,6 +13,7 @@
  */
 package com.bytequay.agent.cli.mcp;
 
+import com.bytequay.agent.Tool;
 import com.bytequay.agent.cli.development.DevelopmentResultTool;
 import com.bytequay.agent.cli.process.AgentPermissionManager;
 import com.bytequay.agent.cli.process.ApprovalScopes;
@@ -53,6 +54,7 @@ import com.bytequay.agent.spi.WorkItemBridge;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -110,6 +112,8 @@ import static java.util.Objects.requireNonNull;
 public final class PermissionBroker
 {
     public static final String CALL_TOOL = "bytequay_call_tool";
+    private static final ObjectMapper SCHEMAS = new ObjectMapper();
+    private static final TypeReference<Map<String, Object>> SCHEMA_TYPE = new TypeReference<>() {};
     private static final String LIST_TOOLS = "bytequay_list_tools";
     private static final String GET_TOOL = "bytequay_get_tool";
     private static final String TOOL_DISCOVERY_INSTRUCTION = """
@@ -246,7 +250,7 @@ public final class PermissionBroker
     public McpRegistration register(
             String taskId, Path worktree, Path runtimeDirectory, Path providerDirectory, AgentPermissionPolicy permissionPolicy,
             SessionAccess access, AgentApprovalHandler approvals, SecretRedactor redactor, Optional<CodeQueryBridge> codeQueries,
-            Map<String, String> environment, Optional<DiscussionContextBridge> discussionContext, List<ReviewTool> sessionTools)
+            Map<String, String> environment, Optional<DiscussionContextBridge> discussionContext, List<Tool> sessionTools)
     {
         requireNonNull(taskId, "taskId is null");
         requireNonNull(worktree, "worktree is null");
@@ -323,7 +327,7 @@ public final class PermissionBroker
 
     public Optional<McpRegistration> registerTools(
             String taskId, Path worktree, AgentPermissionPolicy permissionPolicy, AgentApprovalHandler approvals, SecretRedactor redactor,
-            Optional<CodeQueryBridge> codeQueries, SessionAccess access, Optional<DiscussionContextBridge> discussionContext, List<ReviewTool> sessionTools)
+            Optional<CodeQueryBridge> codeQueries, SessionAccess access, Optional<DiscussionContextBridge> discussionContext, List<Tool> sessionTools)
     {
         requireNonNull(taskId, "taskId is null");
         requireNonNull(worktree, "worktree is null");
@@ -415,7 +419,7 @@ public final class PermissionBroker
             SessionAccess access,
             boolean permissionTools,
             Map<String, String> environment,
-            Optional<DiscussionContextBridge> discussionContext, List<ReviewTool> sessionTools)
+            Optional<DiscussionContextBridge> discussionContext, List<Tool> sessionTools)
     {
         ReviewTool.checkSessionTools(access, sessionTools);
         requireNonNull(discussionContext, "discussionContext is null");
@@ -518,9 +522,9 @@ public final class PermissionBroker
                     if (guarded != null && name.equals("review_get_context")) {
                         // Only this read is resolved anew; the token's original permissions and write callbacks never change.
                         yield runTool(request.id(), context, () -> reviews.resolve(context.taskId())
-                                .flatMap(review -> review.tool("review_get_context")).filter(ReviewTool::childCallable)
+                                .flatMap(review -> review.tool("review_get_context")).filter(Tool::subagents)
                                 .orElseThrow(() -> new IllegalStateException("Review context is no longer available"))
-                                .call().apply(objectMapper.writeValueAsString(request.params().path("arguments"))),
+                                .call(objectMapper.writeValueAsString(request.params().path("arguments"))),
                                 failure -> "Review context is unavailable");
                     }
                     yield callTool(request, context);
@@ -962,18 +966,22 @@ public final class PermissionBroker
     private McpHttpResponse reviewTool(JsonNode id, ToolCallParams params, PermissionContext context)
             throws JsonProcessingException
     {
-        Optional<ReviewTool> tool = context.sessionTools().stream().filter(value -> value.name().equals(params.name())).findFirst()
+        Optional<Tool> tool = context.sessionTools().stream().filter(value -> value.name().equals(params.name())).findFirst()
                 .or(() -> context.review().flatMap(bridge -> bridge.tool(params.name())));
         if (tool.isEmpty()) {
             return error(id, -32602, "Unknown tool");
         }
         JsonNode arguments = params.arguments().isObject() ? params.arguments() : objectMapper.createObjectNode();
+        String json = objectMapper.writeValueAsString(arguments);
         String text;
         boolean failed = false;
         try {
-            text = tool.orElseThrow().call().apply(objectMapper.writeValueAsString(arguments));
+            text = tool.orElseThrow().call(json);
         }
-        catch (RuntimeException failure) {
+        catch (Exception failure) {
+            if (failure instanceof InterruptedException) {
+                Thread.currentThread().interrupt();
+            }
             text = "The review operation failed: " + failureReason(failure);
             failed = true;
         }
@@ -1202,8 +1210,22 @@ public final class PermissionBroker
             String text = context.redactor().redact(action.run());
             return response(id, new ToolResult(ImmutableList.of(new TextContent("text", text)), false));
         }
-        catch (JsonProcessingException | RuntimeException failure) {
+        catch (Exception failure) {
+            if (failure instanceof InterruptedException) {
+                Thread.currentThread().interrupt();
+            }
             return response(id, new ToolResult(ImmutableList.of(new TextContent("text", failureText.apply(failure))), true));
+        }
+    }
+
+    // ponytail: parses the schema on every listing; cache it per tool if tool listings show up in profiles.
+    private static Map<String, Object> schema(Tool tool)
+    {
+        try {
+            return SCHEMAS.readValue(tool.inputSchema(), SCHEMA_TYPE);
+        }
+        catch (JsonProcessingException failure) {
+            throw new IllegalArgumentException("Tool schema is not JSON: " + tool.name(), failure);
         }
     }
 
@@ -1215,7 +1237,8 @@ public final class PermissionBroker
     @FunctionalInterface
     private interface ToolAction
     {
-        String run() throws JsonProcessingException;
+        String run()
+                throws Exception;
     }
 
     private McpHttpResponse response(JsonNode id, Object result)
@@ -1316,8 +1339,8 @@ public final class PermissionBroker
         if (context.codeQueries().isPresent()) {
             tools.add(codeQueriesTool());
         }
-        context.sessionTools().forEach(tool -> tools.add(new ToolDefinition(tool.name(), tool.description(), tool.inputSchema())));
-        context.review().ifPresent(review -> review.tools().forEach(tool -> tools.add(new ToolDefinition(tool.name(), tool.description(), tool.inputSchema()))));
+        context.sessionTools().forEach(tool -> tools.add(new ToolDefinition(tool.name(), tool.description(), schema(tool))));
+        context.review().ifPresent(review -> review.tools().forEach(tool -> tools.add(new ToolDefinition(tool.name(), tool.description(), schema(tool)))));
         context.issueContext().ifPresent(ignored -> tools.add(new ToolDefinition(
                 IssueContextBridge.TOOL_NAME,
                 "Read this task's local source context: its accepted issue or ticket snapshot with cached observations, and the Epic, its work list and this "
@@ -1695,14 +1718,14 @@ public final class PermissionBroker
     private static Stream<String> childCallableNames(PermissionContext context)
     {
         return Stream.concat(
-                context.review().stream().flatMap(review -> review.tools().stream()).filter(ReviewTool::childCallable).map(ReviewTool::name),
+                context.review().stream().flatMap(review -> review.tools().stream()).filter(Tool::subagents).map(Tool::name),
                 context.codeQueries().stream().map(ignored -> CodeQueryBridge.TOOL_NAME));
     }
 
     /** Without a review, a child may call every tool except the operations kept for the root. */
     private static Stream<String> childReadable(PermissionContext context)
     {
-        Set<String> rootOnly = context.sessionTools().stream().filter(tool -> !tool.childCallable()).map(ReviewTool::name).collect(ImmutableSet.toImmutableSet());
+        Set<String> rootOnly = context.sessionTools().stream().filter(tool -> !tool.subagents()).map(Tool::name).collect(ImmutableSet.toImmutableSet());
         return tools(context).stream().map(ToolDefinition::name)
                 .filter(name -> !name.equals(RelatedWorkspaceBridge.TOOL_NAME) && !name.equals(TaskPullRequestReplacementBridge.TOOL_NAME)
                         && !name.equals(TaskPublicationBridge.PUSH_TOOL_NAME) && !name.equals(TaskPublicationBridge.CLOSE_TOOL_NAME) && !rootOnly.contains(name));
@@ -1770,7 +1793,7 @@ public final class PermissionBroker
             boolean permissionTools,
             Optional<CodeQueryBridge> codeQueries,
             Optional<DiscussionContextBridge> discussionContext,
-            List<ReviewTool> sessionTools,
+            List<Tool> sessionTools,
             Optional<ReviewBridge> review,
             Optional<DevelopmentResultBridge> development,
             Optional<TaskPullRequestReplacementBridge> pullRequestReplacement,

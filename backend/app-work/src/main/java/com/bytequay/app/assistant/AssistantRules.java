@@ -13,6 +13,7 @@
  */
 package com.bytequay.app.assistant;
 
+import com.bytequay.agent.Tool;
 import com.bytequay.agent.core.AgentTask;
 import com.bytequay.agent.core.store.AgentTaskStore;
 import com.bytequay.agent.core.store.AgentTurnStore;
@@ -181,7 +182,7 @@ class AssistantRules
     }
 
     /** The tool for one message, which adds the rules it offers through {@code items}, at most {@link #OFFERS}. */
-    ReviewTool tool(AssistantItem message, Consumer<AssistantItem> items)
+    Tool tool(AssistantItem message, Consumer<AssistantItem> items)
     {
         checkArgument(message.kind() == AssistantItem.Kind.USER, "only a user's message can offer rules");
         AtomicInteger offered = new AtomicInteger();
@@ -189,8 +190,8 @@ class AssistantRules
                 "op", ImmutableMap.of("type", "string", "enum", ImmutableList.copyOf(FIELDS.keySet())),
                 "rule", ImmutableMap.of("type", "string", "description", "offer: the whole rule file, its header between two lines of three dashes, then its instructions"),
                 "why", ImmutableMap.of("type", "string", "description", "offer: one line of the data behind the rule, such as how often the user did this work")), "op");
-        return new ReviewTool(NAME, "Read the user's own work of the last 30 days and the rules they saved, or offer a rule file as a card the user saves with a "
-                + "click; an offer saves nothing.", schema, arguments -> call(message, items, offered, arguments), false);
+        return ReviewTool.of(NAME, "Read the user's own work of the last 30 days and the rules they saved, or offer a rule file as a card the user saves with a "
+                + "click; an offer saves nothing.", schema, arguments -> call(message, items, offered, arguments));
     }
 
     private String call(AssistantItem message, Consumer<AssistantItem> items, AtomicInteger offered, String arguments)

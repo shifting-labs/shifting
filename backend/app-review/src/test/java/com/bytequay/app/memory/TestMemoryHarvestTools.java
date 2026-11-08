@@ -13,6 +13,7 @@
  */
 package com.bytequay.app.memory;
 
+import com.bytequay.agent.Tool;
 import com.bytequay.agent.core.AgentTask;
 import com.bytequay.agent.core.AgentTaskDefaults;
 import com.bytequay.agent.core.RepositoryIdentity;
@@ -24,7 +25,6 @@ import com.bytequay.agent.core.store.AgentUnitOfWork;
 import com.bytequay.agent.spi.AgentLaneId;
 import com.bytequay.agent.spi.AgentPermissionPolicy;
 import com.bytequay.agent.spi.ReviewBridge;
-import com.bytequay.agent.spi.ReviewTool;
 import com.bytequay.app.context.ContextBuild;
 import com.bytequay.app.context.ContextBuildService;
 import com.bytequay.app.context.ContextBuildStore;
@@ -91,7 +91,7 @@ class TestMemoryHarvestTools
     {
         store.save(Optional.empty(), build(30));
         ReviewBridge bridge = tools.bridge(TASK.toString()).orElseThrow();
-        assertThat(bridge.tools()).extracting(ReviewTool::name).containsExactly("repository_context_harvest_threads", "repository_context_harvest_save");
+        assertThat(bridge.tools()).extracting(Tool::name).containsExactly("repository_context_harvest_threads", "repository_context_harvest_save");
 
         JsonNode first = call(bridge, "repository_context_harvest_threads", "{}");
         assertThat(first.path("pages").intValue()).isEqualTo(2);
@@ -179,7 +179,7 @@ class TestMemoryHarvestTools
     private JsonNode call(ReviewBridge bridge, String name, String arguments)
             throws Exception
     {
-        return mapper.readTree(bridge.tool(name).orElseThrow().call().apply(arguments));
+        return mapper.readTree(bridge.tool(name).orElseThrow().call(arguments));
     }
 
     private ContextBuild current()

@@ -13,6 +13,7 @@
  */
 package com.bytequay.app.review;
 
+import com.bytequay.agent.Tool;
 import com.bytequay.agent.spi.ReviewTool;
 import com.bytequay.app.context.SelectedCommitPullRequestReader;
 import com.bytequay.core.review.ReviewValidation;
@@ -42,9 +43,9 @@ final class ReviewToolDefinitions
 
     private ReviewToolDefinitions() {}
 
-    static ReviewTool getContext(Function<String, String> handler)
+    static Tool getContext(Function<String, String> handler)
     {
-        return new ReviewTool("review_get_context",
+        return ReviewTool.of("review_get_context",
                 "Read bounded review context: kind scope reads frozen local or PR changes; kind pr, timeline, checks "
                         + "(optional same-repository PR number; defaults to this review; page for timeline/checks), "
                         + "thread (threadId from timeline, optional number and page; send its threadVersion on later pages), "
@@ -87,12 +88,12 @@ final class ReviewToolDefinitions
                         .put("ref", ImmutableMap.of("type", "string", "maxLength", MAX_EVIDENCE_REF))
                         .buildOrThrow(), ImmutableList.of("kind")),
                 // The only review tool that reads, so the only one an exploration child may call.
-                handler, true);
+                handler).forSubagents();
     }
 
-    static ReviewTool saveSummary(Function<String, String> handler)
+    static Tool saveSummary(Function<String, String> handler)
     {
-        return new ReviewTool("review_save_summary",
+        return ReviewTool.of("review_save_summary",
                 "Save only the pull request's intention and one design/implementation explanation per commit in scope. "
                         + "Available during the first investigation pass when no earlier run has a complete explanation, or an explicit EXPLAIN refresh. "
                         + "Other passes, subsequent reviews and discussions retain the explanation. Save the complete purpose and commit set together. "
@@ -107,9 +108,9 @@ final class ReviewToolDefinitions
                 handler);
     }
 
-    static ReviewTool recordDiscovery(Function<String, String> handler)
+    static Tool recordDiscovery(Function<String, String> handler)
     {
-        return new ReviewTool("review_record_discovery",
+        return ReviewTool.of("review_record_discovery",
                 "Checkpoint the source-backed change map, concrete hypotheses, and perspective assessments during investigation or evidence collection. "
                         + "First save changeMap and contextEvidenceRefs including a frozen source read with empty candidates and perspectives. "
                         + "Candidates and assessments require a map saved by an earlier checkpoint. "
@@ -126,9 +127,9 @@ final class ReviewToolDefinitions
                 handler);
     }
 
-    static ReviewTool saveInvestigation(Function<String, String> handler)
+    static Tool saveInvestigation(Function<String, String> handler)
     {
-        return new ReviewTool("review_save_investigation",
+        return ReviewTool.of("review_save_investigation",
                 "Seal the stored change map, its supporting evidence refs, discovery checkpoints, and assessed changed-file paths. "
                         + "Record or revise the map with review_record_discovery before sealing; this tool cannot replace it. "
                         + "Candidates are private hypotheses numbered from 1, not findings. "
@@ -158,9 +159,9 @@ final class ReviewToolDefinitions
                 handler);
     }
 
-    static ReviewTool saveFinding(Function<String, String> handler)
+    static Tool saveFinding(Function<String, String> handler)
     {
-        return new ReviewTool("review_save_finding",
+        return ReviewTool.of("review_save_finding",
                 "During validation or a follow-up discussion of an accepted review, create or revise a private finding "
                         + "with evidence refs and diff anchors from review_get_context. Save code-specific bugs and improvements here, not in summary replies. "
                         + "Use severity for defects; mark optional improvements as suggestions and omit severity. "
@@ -205,9 +206,9 @@ final class ReviewToolDefinitions
                 handler);
     }
 
-    static ReviewTool reply(Function<String, String> handler)
+    static Tool reply(Function<String, String> handler)
     {
-        return new ReviewTool("review_reply",
+        return ReviewTool.of("review_reply",
                 "Append your private answer to a discussion: target is \"summary\", a run-scoped cardId, or a findingId. "
                         + "Summary/card replies require a question sent from that card; general follow-ups belong in the task conversation, "
                         + "and code findings use review_save_finding.",
@@ -218,9 +219,9 @@ final class ReviewToolDefinitions
                 handler);
     }
 
-    static ReviewTool withdraw(Function<String, String> handler)
+    static Tool withdraw(Function<String, String> handler)
     {
-        return new ReviewTool("review_withdraw_finding",
+        return ReviewTool.of("review_withdraw_finding",
                 "Withdraw a finding you no longer stand behind, with its expectedRevision and an explanation. "
                         + "During validation, cite current-run evidenceRefs supporting withdrawal.",
                 schema(ImmutableMap.of(
@@ -233,9 +234,9 @@ final class ReviewToolDefinitions
                 handler);
     }
 
-    static ReviewTool finish(Function<String, String> handler)
+    static Tool finish(Function<String, String> handler)
     {
-        return new ReviewTool("review_finish",
+        return ReviewTool.of("review_finish",
                 "Seal this validation assignment. Assess every candidate as SUPPORTED, REJECTED, NEEDS_EVIDENCE, or UNRESOLVED. "
                         + "NEEDS_EVIDENCE requires a specific question, check, and resolving criterion; ByteQuay schedules the evidence turn. "
                         + "SUPPORTED binds a saved findingId and findingRevision. "

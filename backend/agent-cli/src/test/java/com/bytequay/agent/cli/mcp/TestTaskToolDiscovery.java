@@ -133,8 +133,8 @@ class TestTaskToolDiscovery
     private ReviewBridge review(String name, String parameter)
     {
         return new ReviewBridge(ImmutableList.of(
-                new ReviewTool("review_get_context", "Read context", ImmutableMap.of("type", "object"), arguments -> "context", true),
-                new ReviewTool(name, "Save private review data with " + parameter,
+                ReviewTool.of("review_get_context", "Read context", ImmutableMap.of("type", "object"), arguments -> "context").forSubagents(),
+                ReviewTool.of(name, "Save private review data with " + parameter,
                         ImmutableMap.of("type", "object", "properties", ImmutableMap.of(parameter, ImmutableMap.of("type", "string")),
                                 "required", ImmutableList.of(parameter)), arguments -> {
                                     writes.incrementAndGet();

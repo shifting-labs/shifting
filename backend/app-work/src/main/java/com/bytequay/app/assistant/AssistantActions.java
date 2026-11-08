@@ -13,6 +13,7 @@
  */
 package com.bytequay.app.assistant;
 
+import com.bytequay.agent.Tool;
 import com.bytequay.agent.core.AgentApproval;
 import com.bytequay.agent.core.AgentApprovalService;
 import com.bytequay.agent.core.AgentConflictException;
@@ -245,7 +246,7 @@ class AssistantActions
      * The tool for one message: its calls act only on what that message had on screen or was served in its conversation, and leave their receipts
      * through {@code receipts}.
      */
-    ReviewTool tool(AssistantItem message, AssistantContext context, Consumer<AssistantItem> receipts)
+    Tool tool(AssistantItem message, AssistantContext context, Consumer<AssistantItem> receipts)
     {
         checkArgument(message.kind() == AssistantItem.Kind.USER, "only a user's message can act");
         Run run = new Run(message, context, receipts);
@@ -286,14 +287,14 @@ class AssistantActions
                 .put("findings", ImmutableMap.of("type", "array", "items", ImmutableMap.of("type", "string"), "description", "post_findings, fix_findings and "
                         + "dismiss_findings: the labels, such as F-1, of the open findings the user's words pick"))
                 .buildOrThrow(), "op", "words");
-        return new ReviewTool(NAME, "Do one thing the user's latest message asks for: start a task, give the user's own pull request's task their words, "
+        return ReviewTool.of(NAME, "Do one thing the user's latest message asks for: start a task, give the user's own pull request's task their words, "
                 + "answer a card, send the user's words to a task, mark an Epic, add work to an Epic, create a work item titled with the user's words, "
                 + "acknowledge or snooze a Needs attention item, or act on a pull request: close or reopen it, mark it ready for review or turn it back "
                 + "into a draft, rerun its failed checks, request or take back reviews, add or remove labels, comment or set its title or description in "
                 + "the user's own words, approve it, update its branch with its base (a rebase when the user's words say rebase), or move it to a "
                 + "new branch the user named, or merge it when the user's words say merge (squash, rebase or a merge commit when they name one); "
                 + "or act on a private review's open findings: post them to its pull request as comments, send them to the development task as fix "
-                + "requests, or dismiss them privately. The app checks every call and shows the user a receipt.", schema, run::call, false);
+                + "requests, or dismiss them privately. The app checks every call and shows the user a receipt.", schema, run::call);
     }
 
     /**

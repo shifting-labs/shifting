@@ -13,6 +13,7 @@
  */
 package com.bytequay.app.assistant;
 
+import com.bytequay.agent.Tool;
 import com.bytequay.agent.core.AgentTask;
 import com.bytequay.agent.core.AgentTaskDefaults;
 import com.bytequay.agent.core.AgentTurn;
@@ -22,7 +23,6 @@ import com.bytequay.agent.core.store.AgentTaskStore;
 import com.bytequay.agent.core.store.AgentTurnStore;
 import com.bytequay.agent.spi.AgentLaneId;
 import com.bytequay.agent.spi.AgentPermissionPolicy;
-import com.bytequay.agent.spi.ReviewTool;
 import com.bytequay.app.service.InMemoryAppSettingsStore;
 import com.bytequay.app.service.credentials.CredentialService;
 import com.bytequay.app.service.rules.AgentRuleService;
@@ -117,7 +117,7 @@ class TestAssistantRules
     void offersOnlyARuleTheParserReadsAndNoSavedRuleStarts()
             throws Exception
     {
-        ReviewTool tool = assistantRules.tool(message(), shown::add);
+        Tool tool = assistantRules.tool(message(), shown::add);
         assertThat(call(tool, "{\"op\":\"offer\",\"rule\":\"review my PRs\",\"why\":\"Often\"}"))
                 .isEqualTo(reply("error", "A rule starts with a line of three dashes, then its header"));
         assertThat(call(tool, "{\"op\":\"offer\",\"rule\":" + mapper.writeValueAsString(STORAGE) + "}"))
@@ -197,7 +197,7 @@ class TestAssistantRules
         assertThat(history.rules()).containsExactly(new AssistantRules.Saved("Review pull requests that touch storage", "review-requested", "review",
                 ImmutableList.of("acme/warehouse"), ImmutableList.of("src/storage/**"), ImmutableList.of(), ImmutableList.of(), "observe", false));
 
-        JsonNode read = mapper.readTree(assistantRules.tool(message(), shown::add).call().apply("{\"op\":\"history\"}"));
+        JsonNode read = mapper.readTree(assistantRules.tool(message(), shown::add).call("{\"op\":\"history\"}"));
         assertThat(read.path("reviews").get(0).path("folders").get(0).asText()).isEqualTo("src/storage/");
         assertThat(read.path("tasks").get(0).path("words").asText()).isEqualTo("@fix the importer crash");
         assertThat(shown).isEmpty();
@@ -224,9 +224,17 @@ class TestAssistantRules
         return mapper.writeValueAsString(ImmutableMap.of("op", "offer", "rule", rule, "why", why));
     }
 
-    private static String call(ReviewTool tool, String arguments)
+    private static String call(Tool tool, String arguments)
     {
-        return tool.call().apply(arguments);
+        try {
+            return tool.call(arguments);
+        }
+        catch (RuntimeException failure) {
+            throw failure;
+        }
+        catch (Exception failure) {
+            throw new AssertionError(failure);
+        }
     }
 
     private String reply(String outcome, String message)

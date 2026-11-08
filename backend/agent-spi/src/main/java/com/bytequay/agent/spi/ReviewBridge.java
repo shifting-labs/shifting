@@ -13,6 +13,7 @@
  */
 package com.bytequay.agent.spi;
 
+import com.bytequay.agent.Tool;
 import com.google.common.collect.ImmutableList;
 
 import java.util.List;
@@ -30,7 +31,7 @@ import static com.google.common.base.Preconditions.checkArgument;
  * every session open, initial or resumed, and never through a repository file. A local review
  * without a report uses the same policy with no reporting tools.
  */
-public record ReviewBridge(List<ReviewTool> tools, String instruction)
+public record ReviewBridge(List<Tool> tools, String instruction)
 {
     /**
      * Remote writes and credential reads a review session refuses before any approval card. The
@@ -74,10 +75,10 @@ public record ReviewBridge(List<ReviewTool> tools, String instruction)
     {
         tools = ImmutableList.copyOf(tools);
         checkText(instruction, "instruction");
-        checkArgument(tools.stream().map(ReviewTool::name).distinct().count() == tools.size(), "tool names are not unique");
+        checkArgument(tools.stream().map(Tool::name).distinct().count() == tools.size(), "tool names are not unique");
     }
 
-    public Optional<ReviewTool> tool(String name)
+    public Optional<Tool> tool(String name)
     {
         return tools.stream().filter(tool -> tool.name().equals(name)).findFirst();
     }

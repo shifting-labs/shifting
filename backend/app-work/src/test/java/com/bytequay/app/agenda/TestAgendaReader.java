@@ -13,8 +13,8 @@
  */
 package com.bytequay.app.agenda;
 
+import com.bytequay.agent.Tool;
 import com.bytequay.agent.core.store.AgentTaskStore;
-import com.bytequay.agent.spi.ReviewTool;
 import com.bytequay.app.agent.IssueDevelopmentService;
 import com.bytequay.app.jira.JiraService;
 import com.bytequay.app.localreview.LocalReviewService;
@@ -107,22 +107,22 @@ class TestAgendaReader
                 new PrTimelineEvent(3L, "committed", "me", NOW.minusSeconds(3400), "SECRET-COMMIT-MESSAGE", Optional.empty())))));
 
         AgendaSnapshot snapshot = reader().read(LocalDate.parse("2026-10-16"), SINCE, false, ImmutableList.of(), AgendaCalendar.of("off"));
-        ReviewTool tool = new AgendaPages(snapshot, mapper).tool();
+        Tool tool = new AgendaPages(snapshot, mapper).tool();
         StringBuilder everything = new StringBuilder();
         for (String kind : ImmutableList.of("overview", "changes", "mine", "tasks", "asks", "epics", "history")) {
-            everything.append(tool.call().apply("{\"kind\":\"" + kind + "\"}"));
+            everything.append(tool.call("{\"kind\":\"" + kind + "\"}"));
         }
 
         assertThat(everything.toString()).doesNotContain("SECRET-DESCRIPTION", "SECRET-BOT-REPORT", "SECRET-COMMIT-MESSAGE", "SECRET-TAIL", "pr:owner/repository#31111");
-        JsonNode change = mapper.readTree(tool.call().apply("{\"kind\":\"changes\"}")).path("entries").path(0);
+        JsonNode change = mapper.readTree(tool.call("{\"kind\":\"changes\"}")).path("entries").path(0);
         assertThat(change.path("ref").asText()).isEqualTo("pr:owner/repository#31402");
         assertThat(ImmutableSet.copyOf(change.path("facts").elements()).stream().map(JsonNode::asText)).containsExactly("1 new reply", "1 new commit");
         assertThat(change.path("last").path("by").asText()).isEqualTo("elric-t");
         assertThat(change.path("last").path("text").asText()).startsWith("Please split the retry policy").hasSize(160).endsWith("…");
-        JsonNode ask = mapper.readTree(tool.call().apply("{\"kind\":\"asks\"}")).path("entries").path(0);
+        JsonNode ask = mapper.readTree(tool.call("{\"kind\":\"asks\"}")).path("entries").path(0);
         assertThat(ask.path("why").asText()).isEqualTo("review_requested");
         assertThat(ask.path("lines").asInt()).isEqualTo(134);
-        JsonNode own = mapper.readTree(tool.call().apply("{\"kind\":\"mine\"}")).path("entries").path(0);
+        JsonNode own = mapper.readTree(tool.call("{\"kind\":\"mine\"}")).path("entries").path(0);
         assertThat(own.path("review").path("decision").asText()).isEqualTo("changes_requested");
         assertThat(snapshot.overview().counts().mine()).isEqualTo(1);
     }

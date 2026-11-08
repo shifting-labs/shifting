@@ -13,6 +13,7 @@
  */
 package com.bytequay.app.assistant;
 
+import com.bytequay.agent.Tool;
 import com.bytequay.agent.spi.ReviewTool;
 import com.bytequay.app.agenda.AgendaPages;
 import com.bytequay.app.agenda.AgendaSnapshot;
@@ -76,7 +77,7 @@ final class AssistantContext
         this.mapper = requireNonNull(mapper, "mapper is null");
     }
 
-    ReviewTool tool()
+    Tool tool()
     {
         Map<String, Object> schema = object(ImmutableMap.of(
                 "kind", ImmutableMap.of("type", "string", "enum", KINDS,
@@ -94,9 +95,9 @@ final class AssistantContext
                         + "work:id"),
                 "query", ImmutableMap.of("type", "string", "description", "For search: words every matching title holds, or a number such as 31402 or a key "
                         + "such as ICE-7")), "kind");
-        return new ReviewTool(NAME, "Read the user's day in ByteQuay as it is now: what moved, what runs and waits, what is on screen, how a task can start, and any "
+        return ReviewTool.of(NAME, "Read the user's day in ByteQuay as it is now: what moved, what runs and waits, what is on screen, how a task can start, and any "
                         + "stored item by its title, number or key. Read-only.",
-                schema, this::call, true);
+                schema, this::call).forSubagents();
     }
 
     /** Every ref handed out in this conversation, with the kind of page that named it first. */

@@ -13,6 +13,7 @@
  */
 package com.bytequay.agent.cli.claude;
 
+import com.bytequay.agent.Tool;
 import com.bytequay.agent.cli.mcp.McpHttpResponse;
 import com.bytequay.agent.cli.mcp.PermissionBroker;
 import com.bytequay.agent.cli.process.LaunchIntentRecorder;
@@ -143,7 +144,7 @@ class TestClaudeCliDriver
         AgentSessionContext discussion = new AgentSessionContext(plain.taskId(), plain.worktree(), plain.runtimeDirectory(), plain.providerDirectory(),
                 plain.permissionPolicy(), plain.sessionReference(), plain.approvals(), plain.model(), plain.effort(), SessionAccess.READ_ONLY,
                 Optional.empty(), "Read the independent assignment.", Optional.empty(),
-                ImmutableList.of(new ReviewTool("review_get_context", "Read captured context", ImmutableMap.of("type", "object"), query -> "saved context", true)));
+                ImmutableList.of(ReviewTool.of("review_get_context", "Read captured context", ImmutableMap.of("type", "object"), query -> "saved context").forSubagents()));
         try (AgentSession session = driver.open(discussion, event -> {})) {
             assertThat(await(session.start(command("explain this"))).state()).isEqualTo(AgentTurnResult.State.COMPLETED);
             ProcessSpec spec = supervisor.turns.getLast().spec;
@@ -182,7 +183,7 @@ class TestClaudeCliDriver
         AgentSessionContext writer = new AgentSessionContext(plain.taskId(), checkout, plain.runtimeDirectory(), plain.providerDirectory(),
                 plain.permissionPolicy(), plain.sessionReference(), plain.approvals(), plain.model(), plain.effort(), SessionAccess.READ_ONLY,
                 Optional.empty(), "Write the page.", Optional.empty(),
-                ImmutableList.of(new ReviewTool("artifact_save", "Save the page", ImmutableMap.of("type", "object"), page -> "Saved", false)), true);
+                ImmutableList.of(ReviewTool.of("artifact_save", "Save the page", ImmutableMap.of("type", "object"), page -> "Saved")), true);
         try (AgentSession session = driver.open(writer, event -> {})) {
             assertThat(await(session.start(command("teach me delete files"))).state()).isEqualTo(AgentTurnResult.State.COMPLETED);
             ProcessSpec spec = supervisor.turns.getLast().spec;
@@ -203,10 +204,10 @@ class TestClaudeCliDriver
         ClaudeCliDriver driver = driver(supervisor);
         AgentSessionContext plain = context(Optional.empty(), AgentPermissionPolicy.AUTO);
         Path day = Files.createDirectories(runtimeDirectory().resolveSibling("assistant").resolve("2026-10-17"));
-        List<ReviewTool> tools = ImmutableList.of(
-                new ReviewTool("assistant_context", "Read the user's day", ImmutableMap.of("type", "object"), query -> "{}", true),
-                new ReviewTool("assistant_act", "Act on the user's words", ImmutableMap.of("type", "object"), query -> "{}", false),
-                new ReviewTool("assistant_show", "Show the user a list", ImmutableMap.of("type", "object"), query -> "{}", false));
+        List<Tool> tools = ImmutableList.of(
+                ReviewTool.of("assistant_context", "Read the user's day", ImmutableMap.of("type", "object"), query -> "{}").forSubagents(),
+                ReviewTool.of("assistant_act", "Act on the user's words", ImmutableMap.of("type", "object"), query -> "{}"),
+                ReviewTool.of("assistant_show", "Show the user a list", ImmutableMap.of("type", "object"), query -> "{}"));
         AgentSessionRef reference;
         try (AgentSession session = driver.open(toolsOnly(plain, day, Optional.empty(), tools), event -> {})) {
             assertThat(await(session.start(command("what is waiting on me?"))).state()).isEqualTo(AgentTurnResult.State.COMPLETED);
@@ -236,7 +237,7 @@ class TestClaudeCliDriver
         driver.close();
     }
 
-    private static AgentSessionContext toolsOnly(AgentSessionContext plain, Path folder, Optional<AgentSessionRef> reference, List<ReviewTool> tools)
+    private static AgentSessionContext toolsOnly(AgentSessionContext plain, Path folder, Optional<AgentSessionRef> reference, List<Tool> tools)
     {
         return new AgentSessionContext(plain.taskId(), folder, plain.runtimeDirectory(), plain.providerDirectory(), plain.permissionPolicy(), reference,
                 plain.approvals(), plain.model(), plain.effort(), SessionAccess.TOOLS_ONLY, Optional.empty(), "", Optional.empty(), tools);
@@ -403,7 +404,7 @@ class TestClaudeCliDriver
                 realSupervisor.acknowledge(launchId);
             }
         };
-        ReviewBridge review = new ReviewBridge(ImmutableList.of(new ReviewTool(
+        ReviewBridge review = new ReviewBridge(ImmutableList.of(ReviewTool.of(
                 "review_get_context", "Read local review context", ImmutableMap.of("type", "object"), input -> "review context")), "Review the pull request");
         PermissionBroker permissions = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/internal/agent/claude/mcp"), objectMapper, (taskId, query) -> "memory")
                 .reviews(taskId -> Optional.of(review)).build();
@@ -1766,8 +1767,8 @@ class TestClaudeCliDriver
             throws Exception
     {
         ReviewBridge review = new ReviewBridge(ImmutableList.of(
-                new ReviewTool("review_finish", "Finish review", ImmutableMap.of("type", "object"), arguments -> "{}"),
-                new ReviewTool("review_extra_evidence", "Read more evidence", ImmutableMap.of("type", "object"), arguments -> "{}")), "Review this PR");
+                ReviewTool.of("review_finish", "Finish review", ImmutableMap.of("type", "object"), arguments -> "{}"),
+                ReviewTool.of("review_extra_evidence", "Read more evidence", ImmutableMap.of("type", "object"), arguments -> "{}")), "Review this PR");
         ClaudeCliDriver driver = driver(supervisor, taskId -> Optional.of(review));
         AgentSession session = driver.open(context(Optional.empty(), "Keep explanations concise"), event -> {});
         await(session.start(command("review")));

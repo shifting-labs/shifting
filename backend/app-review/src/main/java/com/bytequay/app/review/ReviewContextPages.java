@@ -13,6 +13,7 @@
  */
 package com.bytequay.app.review;
 
+import com.bytequay.agent.Tool;
 import com.bytequay.agent.spi.ReviewTool;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -24,6 +25,7 @@ import com.google.common.collect.ImmutableMap;
 
 import java.util.Map;
 import java.util.function.BooleanSupplier;
+import java.util.function.Function;
 
 import static com.bytequay.agent.spi.ToolSchemas.object;
 import static com.google.common.base.Preconditions.checkArgument;
@@ -37,28 +39,29 @@ final class ReviewContextPages
 
     private ReviewContextPages() {}
 
-    static ReviewTool tool(Map<String, String> sections, BooleanSupplier active)
+    static Tool tool(Map<String, String> sections, BooleanSupplier active)
     {
         Map<String, String> saved = ImmutableMap.copyOf(sections);
-        return new ReviewTool("review_get_context", "Read this independent pass's captured assignment, scope, pr, facts or rules. Follow nextPage; no other review data or writes",
+        Function<String, String> read = arguments -> {
+            try {
+                checkState(active.getAsBoolean(), "This independent pass has stopped or been replaced");
+                JsonNode input = MAPPER.readTree(arguments);
+                checkArgument(input != null && input.isObject() && input.path("kind").isTextual(), "kind is required");
+                checkArgument(input.size() == (input.has("page") ? 2 : 1), "Unexpected arguments");
+                String kind = input.path("kind").textValue();
+                checkArgument(saved.containsKey(kind), "This context kind is unavailable to the independent pass");
+                checkArgument(!input.has("page") || input.get("page").isIntegralNumber() && input.get("page").canConvertToInt(), "page must be an integer");
+                return page(kind, saved.get(kind), input.path("page").asInt(1)).toString();
+            }
+            catch (JsonProcessingException | IllegalArgumentException | IllegalStateException failure) {
+                return JsonNodeFactory.instance.objectNode().put("error", failure.getMessage()).toString();
+            }
+        };
+        return ReviewTool.of("review_get_context", "Read this independent pass's captured assignment, scope, pr, facts or rules. Follow nextPage; no other review data or writes",
                 object(ImmutableMap.of(
                         "kind", ImmutableMap.of("type", "string", "enum", ImmutableList.copyOf(saved.keySet())),
                         "page", ImmutableMap.of("type", "integer", "minimum", 1, "maximum", Integer.MAX_VALUE)),
-                        "kind"), arguments -> {
-                    try {
-                        checkState(active.getAsBoolean(), "This independent pass has stopped or been replaced");
-                        JsonNode input = MAPPER.readTree(arguments);
-                        checkArgument(input != null && input.isObject() && input.path("kind").isTextual(), "kind is required");
-                        checkArgument(input.size() == (input.has("page") ? 2 : 1), "Unexpected arguments");
-                        String kind = input.path("kind").textValue();
-                        checkArgument(saved.containsKey(kind), "This context kind is unavailable to the independent pass");
-                        checkArgument(!input.has("page") || input.get("page").isIntegralNumber() && input.get("page").canConvertToInt(), "page must be an integer");
-                        return page(kind, saved.get(kind), input.path("page").asInt(1)).toString();
-                    }
-                    catch (JsonProcessingException | IllegalArgumentException | IllegalStateException failure) {
-                        return JsonNodeFactory.instance.objectNode().put("error", failure.getMessage()).toString();
-                    }
-        }, true);
+                        "kind"), read).forSubagents();
     }
 
     static ObjectNode page(String kind, String text, int page)

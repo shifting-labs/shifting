@@ -151,9 +151,9 @@ class TestAgendaService
             AgentSessionContext context = call.getArgument(0);
             opened.set(context);
             // The agent reads its day before it answers; only refs a page names may be kept.
-            context.sessionTools().getFirst().call().apply("{\"kind\":\"tasks\"}");
-            context.sessionTools().getFirst().call().apply("{\"kind\":\"mine\"}");
-            context.sessionTools().getFirst().call().apply("{\"kind\":\"history\"}");
+            context.sessionTools().getFirst().call("{\"kind\":\"tasks\"}");
+            context.sessionTools().getFirst().call("{\"kind\":\"mine\"}");
+            context.sessionTools().getFirst().call("{\"kind\":\"history\"}");
             return session;
         });
         when(session.reference()).thenReturn(new AgentSessionRef(LANE, 1, "session"));
@@ -403,8 +403,8 @@ class TestAgendaService
         // The ready work item is named on the Epics page, so the agent reads that one too.
         doAnswer(call -> {
             AgentSessionContext context = call.getArgument(0);
-            context.sessionTools().getFirst().call().apply("{\"kind\":\"tasks\"}");
-            context.sessionTools().getFirst().call().apply("{\"kind\":\"epics\"}");
+            context.sessionTools().getFirst().call("{\"kind\":\"tasks\"}");
+            context.sessionTools().getFirst().call("{\"kind\":\"epics\"}");
             return session;
         }).when(driver).open(any(), any());
         now.set(FRIDAY_MORNING);

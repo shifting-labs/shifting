@@ -13,6 +13,7 @@
  */
 package com.bytequay.app.assistant;
 
+import com.bytequay.agent.Tool;
 import com.bytequay.agent.core.AgentConflictException;
 import com.bytequay.agent.core.AgentResourceService;
 import com.bytequay.agent.core.ApprovalId;
@@ -169,16 +170,16 @@ class TestAssistantConversation
                 ImmutableMap.of("task:t1", Optional.of(TASK), "ws:ws1", Optional.empty())));
         when(reader.cards(anyList())).thenAnswer(call -> call.<List<String>>getArgument(0).stream().map(ref -> ref + ": Retry Iceberg commit · Allow Claude Bash")
                 .collect(toImmutableList()));
-        when(actions.tool(any(), any(), any())).thenReturn(new ReviewTool("assistant_act", "Act", ImmutableMap.of("type", "object"), arguments -> "{}", false));
-        when(show.tool(any(), any(), any())).thenReturn(new ReviewTool("assistant_show", "Show", ImmutableMap.of("type", "object"), arguments -> "{}", false));
-        when(ruleOffers.tool(any(), any())).thenReturn(new ReviewTool("assistant_rules", "Rules", ImmutableMap.of("type", "object"), arguments -> "{}", false));
+        when(actions.tool(any(), any(), any())).thenReturn(ReviewTool.of("assistant_act", "Act", ImmutableMap.of("type", "object"), arguments -> "{}"));
+        when(show.tool(any(), any(), any())).thenReturn(ReviewTool.of("assistant_show", "Show", ImmutableMap.of("type", "object"), arguments -> "{}"));
+        when(ruleOffers.tool(any(), any())).thenReturn(ReviewTool.of("assistant_rules", "Rules", ImmutableMap.of("type", "object"), arguments -> "{}"));
         when(driver.open(any(), any())).thenAnswer(call -> {
             AgentSessionContext context = call.getArgument(0);
             opened.add(context);
             if (threadLost.get() && context.sessionReference().isPresent()) {
                 throw new AgentUnavailableException("Codex App Server thread/resume failed: no rollout found for thread");
             }
-            context.sessionTools().getFirst().call().apply("{\"kind\":\"running\"}");
+            context.sessionTools().getFirst().call("{\"kind\":\"running\"}");
             return session;
         });
         when(session.reference()).thenAnswer(call -> new AgentSessionRef(LANE, 1, "session-" + opened.size()));
@@ -499,15 +500,15 @@ class TestAssistantConversation
         doAnswer(call -> {
             AssistantItem message = call.getArgument(0);
             Consumer<AssistantItem> receipts = call.getArgument(2);
-            return new ReviewTool("assistant_act", "Act", ImmutableMap.of("type", "object"), arguments -> {
+            return ReviewTool.of("assistant_act", "Act", ImmutableMap.of("type", "object"), arguments -> {
                 receipts.accept(AssistantItem.receipt(message.conversationId(), now.get(), "Allowed once · Retry Iceberg commit", allowed));
                 return "{\"outcome\":\"done\"}";
-            }, false);
+            });
         }).when(actions).tool(any(), any(), any());
         doAnswer(call -> {
             AgentSessionContext context = call.getArgument(0);
             opened.add(context);
-            context.sessionTools().stream().filter(tool -> tool.name().equals("assistant_act")).findFirst().orElseThrow().call().apply("{}");
+            context.sessionTools().stream().filter(tool -> tool.name().equals("assistant_act")).findFirst().orElseThrow().call("{}");
             return session;
         }).when(driver).open(any(), any());
         results.add(CompletableFuture.completedFuture(new AgentTurnResult(AgentTurnResult.State.FAILED, Optional.empty(), Optional.of("Claude turn failed"),
@@ -586,7 +587,7 @@ class TestAssistantConversation
 
         ImmutableList<String> three = ImmutableList.of("assistant_context", "assistant_act", "assistant_show");
         ImmutableList<String> four = ImmutableList.of("assistant_context", "assistant_act", "assistant_show", "assistant_rules");
-        assertThat(opened).extracting(context -> context.sessionTools().stream().map(ReviewTool::name).collect(toImmutableList())).containsExactly(three, four, four);
+        assertThat(opened).extracting(context -> context.sessionTools().stream().map(Tool::name).collect(toImmutableList())).containsExactly(three, four, four);
         assertThat(opened).extracting(AgentSessionContext::managedInstructions).containsOnly(AssistantService.INSTRUCTIONS);
         assertThat(prompts.get(1)).contains(AssistantRules.BRIEF + "\n\nThe user's message:\n@rules mostly my reviews");
         assertThat(prompts.get(0)).doesNotContain("The user typed @rules");

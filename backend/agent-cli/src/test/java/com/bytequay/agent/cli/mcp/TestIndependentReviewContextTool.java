@@ -13,6 +13,7 @@
  */
 package com.bytequay.agent.cli.mcp;
 
+import com.bytequay.agent.Tool;
 import com.bytequay.agent.cli.process.SecretRedactor;
 import com.bytequay.agent.spi.AgentApprovalHandler;
 import com.bytequay.agent.spi.AgentPermissionPolicy;
@@ -78,7 +79,7 @@ class TestIndependentReviewContextTool
                 Optional.empty(), SessionAccess.FULL, Optional.empty(), ImmutableList.of(context("context")))).hasMessageContaining("read-only");
         assertThatThrownBy(() -> broker.registerTools("same-task", directory, AgentPermissionPolicy.AUTO, approvals, redactor,
                 Optional.empty(), SessionAccess.READ_ONLY, Optional.empty(),
-                ImmutableList.of(new ReviewTool("review_save_finding", "Write", ImmutableMap.of(), query -> "", false))))
+                ImmutableList.of(ReviewTool.of("review_save_finding", "Write", ImmutableMap.of(), query -> ""))))
                 .hasMessageContaining("Only context reads");
     }
 
@@ -88,7 +89,7 @@ class TestIndependentReviewContextTool
     {
         PermissionBroker broker = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/mcp"), mapper, (task, query) -> "")
                 .reviews(task -> { throw new AssertionError("An agenda run must not resolve task write capabilities"); }).build();
-        ReviewTool agenda = new ReviewTool("agenda_context", "Read the user's day", ImmutableMap.of("type", "object"), query -> "today", true);
+        Tool agenda = ReviewTool.of("agenda_context", "Read the user's day", ImmutableMap.of("type", "object"), query -> "today").forSubagents();
         try (McpRegistration codex = broker.registerTools("agenda-run", directory, AgentPermissionPolicy.AUTO, approvals, redactor,
                 Optional.empty(), SessionAccess.READ_ONLY, Optional.empty(), ImmutableList.of(agenda)).orElseThrow()) {
             assertThat(codex.toolNames()).containsExactly("agenda_context", "bytequay_list_tools", "bytequay_get_tool", "bytequay_call_tool");
@@ -96,7 +97,7 @@ class TestIndependentReviewContextTool
         }
         assertThatThrownBy(() -> broker.registerTools("agenda-run", directory, AgentPermissionPolicy.AUTO, approvals, redactor,
                 Optional.empty(), SessionAccess.READ_ONLY, Optional.empty(),
-                ImmutableList.of(new ReviewTool("agenda_context", "Read the user's day", ImmutableMap.of(), query -> "", false))))
+                ImmutableList.of(ReviewTool.of("agenda_context", "Read the user's day", ImmutableMap.of(), query -> ""))))
                 .hasMessageContaining("Only context reads");
     }
 
@@ -109,12 +110,12 @@ class TestIndependentReviewContextTool
                 .memories(unresolved()).relatedWork(unresolved()).workItems(unresolved()).googleWorkspace(unresolved()).pullRequestContexts(unresolved()).build();
         AgentApprovalHandler noCards = (request, timeout) -> { throw new AssertionError("A tools-only session has nothing to approve"); };
         List<String> acted = new CopyOnWriteArrayList<>();
-        ReviewTool read = new ReviewTool("assistant_context", "Read the user's day", ImmutableMap.of("type", "object"), query -> "today", true);
-        ReviewTool act = new ReviewTool("assistant_act", "Act on the user's words", ImmutableMap.of("type", "object"), query -> {
+        Tool read = ReviewTool.of("assistant_context", "Read the user's day", ImmutableMap.of("type", "object"), query -> "today").forSubagents();
+        Tool act = ReviewTool.of("assistant_act", "Act on the user's words", ImmutableMap.of("type", "object"), query -> {
             acted.add(query);
             return "done";
-        }, false);
-        ReviewTool show = new ReviewTool("assistant_show", "Show the user a list", ImmutableMap.of("type", "object"), query -> "shown", false);
+        });
+        Tool show = ReviewTool.of("assistant_show", "Show the user a list", ImmutableMap.of("type", "object"), query -> "shown");
         Path day = Files.createDirectories(directory.resolve("assistant/2026-10-17"));
         try (McpRegistration codex = broker.registerTools("assistant-run", day, AgentPermissionPolicy.AUTO, noCards, redactor,
                 Optional.empty(), SessionAccess.TOOLS_ONLY, Optional.empty(), ImmutableList.of(read, act, show)).orElseThrow();
@@ -157,9 +158,9 @@ class TestIndependentReviewContextTool
         return task -> { throw new AssertionError("A tools-only session must not resolve task capabilities"); };
     }
 
-    private static ReviewTool context(String text)
+    private static Tool context(String text)
     {
-        return new ReviewTool("review_get_context", "Read captured context", ImmutableMap.of("type", "object"), query -> text, true);
+        return ReviewTool.of("review_get_context", "Read captured context", ImmutableMap.of("type", "object"), query -> text).forSubagents();
     }
 
     private JsonNode call(PermissionBroker broker, String token, String name, String arguments)

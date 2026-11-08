@@ -1159,7 +1159,15 @@ class TestAssistantActions
     private String act(AssistantItem message, Map<String, ServedRef> served, String arguments)
     {
         AssistantContext context = new AssistantContext(mock(AssistantReader.class), DAY, message.visible(), message.onScreen(), served, mapper, _ -> {});
-        return actions.tool(message, context, receipts::add).call().apply(arguments);
+        try {
+            return actions.tool(message, context, receipts::add).call(arguments);
+        }
+        catch (RuntimeException failure) {
+            throw failure;
+        }
+        catch (Exception failure) {
+            throw new AssertionError(failure);
+        }
     }
 
     private InteractiveTaskStart started()

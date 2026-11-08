@@ -13,6 +13,7 @@
  */
 package com.bytequay.agent.spi;
 
+import com.bytequay.agent.Tool;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import org.junit.jupiter.api.Test;
@@ -151,17 +152,17 @@ class TestReviewBridge
     @Test
     void requiresUniqueReviewToolNamesAndOnlyFixedRepositoryContextExtensions()
     {
-        ReviewTool tool = new ReviewTool("review_finish", "finish", ImmutableMap.of("type", "object"), arguments -> "ok");
+        Tool tool = ReviewTool.of("review_finish", "finish", ImmutableMap.of("type", "object"), arguments -> "ok");
         assertThat(new ReviewBridge(ImmutableList.of(tool), "policy").tool("review_finish")).isPresent();
-        assertThatThrownBy(() -> new ReviewTool("finish", "finish", ImmutableMap.of(), arguments -> "ok"))
+        assertThatThrownBy(() -> ReviewTool.of("finish", "finish", ImmutableMap.of(), arguments -> "ok"))
                 .isInstanceOf(IllegalArgumentException.class);
         for (String name : ImmutableList.of("repository_context_read", "repository_context_spec_search", "repository_context_spec_candidates",
                 "repository_context_spec_result")) {
-            ReviewTool context = new ReviewTool(name, name, ImmutableMap.of("type", "object"), arguments -> "ok");
+            Tool context = ReviewTool.of(name, name, ImmutableMap.of("type", "object"), arguments -> "ok");
             assertThat(new ReviewBridge(ImmutableList.of(context), "policy").tool(name)).isPresent();
         }
         for (String name : ImmutableList.of("repository_context_delete", "repository_context_prepare")) {
-            assertThatThrownBy(() -> new ReviewTool(name, name, ImmutableMap.of(), arguments -> "ok"))
+            assertThatThrownBy(() -> ReviewTool.of(name, name, ImmutableMap.of(), arguments -> "ok"))
                     .isInstanceOf(IllegalArgumentException.class);
         }
         assertThatThrownBy(() -> new ReviewBridge(ImmutableList.of(tool, tool), "policy"))

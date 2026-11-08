@@ -13,7 +13,9 @@
  */
 package com.bytequay.agent.spi;
 
-import com.google.common.collect.ImmutableMap;
+import com.bytequay.agent.Tool;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.ImmutableSet;
 
 import java.util.List;
@@ -26,16 +28,16 @@ import static com.google.common.base.Preconditions.checkArgument;
 import static java.util.Objects.requireNonNull;
 
 /**
- * One fixed review operation a provider session exposes to its root agent through the task
- * MCP endpoint.
+ * Makes ByteQuay's own session tools, and checks which of them a one-shot session may carry.
  *
- * <p>{@code call} receives the tool arguments as one JSON object text and returns tool text. It
+ * <p>A tool's handler receives the arguments as one JSON object text and returns tool text. It
  * never throws for an invalid call: field-specific validation errors are tool text the model can
  * repair from, so a provider adapter never sees a review failure.
  */
-public record ReviewTool(String name, String description, Map<String, Object> inputSchema, Function<String, String> call, boolean childCallable)
+public final class ReviewTool
 {
     public static final String NAME_PREFIX = "review_";
+    private static final ObjectMapper SCHEMAS = new ObjectMapper();
     /** The reads a read-only one-shot session may carry: a review pass's captured context, or the user's day for an agenda. */
     private static final Set<String> SESSION_CONTEXT_TOOLS = ImmutableSet.of("review_get_context", "agenda_context");
     /** The writes a read-only session may carry, kept from its children: the artifact writer's offer of a page, and the page. */
@@ -57,24 +59,24 @@ public record ReviewTool(String name, String description, Map<String, Object> in
             "assistant_show",
             "assistant_rules");
 
-    /** A tool only the root agent may call, which is every tool that saves or changes review state. */
-    public ReviewTool(String name, String description, Map<String, Object> inputSchema, Function<String, String> call)
-    {
-        this(name, description, inputSchema, call, false);
-    }
+    private ReviewTool() {}
 
     /**
-     * @param childCallable whether an exploration child the root agent starts may also call this tool;
-     *         true only for a tool that reads
+     * A tool only the root agent may call, which is every tool that saves or changes review state. A tool that only reads may add
+     * {@link Tool#forSubagents()}, so an exploration child the root agent starts can call it too.
      */
-    public ReviewTool
+    public static Tool of(String name, String description, Map<String, Object> inputSchema, Function<String, String> call)
     {
         checkText(name, "name");
         checkText(description, "description");
-        inputSchema = ImmutableMap.copyOf(inputSchema);
+        requireNonNull(inputSchema, "inputSchema is null");
         requireNonNull(call, "call is null");
-        if (!name.startsWith(NAME_PREFIX) && !CONTEXT_TOOLS.contains(name)) {
-            throw new IllegalArgumentException("Unknown review capability tool name: " + name);
+        checkArgument(name.startsWith(NAME_PREFIX) || CONTEXT_TOOLS.contains(name), "Unknown review capability tool name: %s", name);
+        try {
+            return Tool.withSchema(name, description, SCHEMAS.writeValueAsString(inputSchema), call::apply);
+        }
+        catch (JsonProcessingException failure) {
+            throw new IllegalArgumentException("Tool schema is not JSON: " + name, failure);
         }
     }
 
@@ -83,16 +85,16 @@ public record ReviewTool(String name, String description, Map<String, Object> in
      * child may also call, and the artifact writer's offer and save, which only its root agent may call; a tools-only session has no
      * children.
      */
-    public static void checkSessionTools(SessionAccess access, List<ReviewTool> tools)
+    public static void checkSessionTools(SessionAccess access, List<Tool> tools)
     {
         checkArgument(tools.isEmpty() || access == SessionAccess.READ_ONLY || access == SessionAccess.TOOLS_ONLY, "Session tools require a read-only or tools-only session");
-        for (ReviewTool tool : tools) {
+        for (Tool tool : tools) {
             if (access == SessionAccess.TOOLS_ONLY) {
                 checkArgument(ASSISTANT_TOOLS.contains(tool.name()), "Only assistant tools are allowed in a tools-only session");
             }
             else {
-                checkArgument(SESSION_CONTEXT_TOOLS.contains(tool.name()) && tool.childCallable()
-                        || SESSION_SAVE_TOOLS.contains(tool.name()) && !tool.childCallable(), "Only context reads and root-only artifact writes are allowed");
+                checkArgument(SESSION_CONTEXT_TOOLS.contains(tool.name()) && tool.subagents()
+                        || SESSION_SAVE_TOOLS.contains(tool.name()) && !tool.subagents(), "Only context reads and root-only artifact writes are allowed");
             }
         }
     }
