@@ -379,7 +379,7 @@ public final class CodexCliDriver
     private CodexAppServerClient appServerClient(String ownerId, Path workingDirectory, CodexLaunchProfile.ChildProfile childProfile)
     {
         return appServerClient(new ProcessOwner(ProcessOwner.Kind.APP_SERVER, ownerId), workingDirectory, childProfile, Optional.empty(), SessionAccess.FULL,
-                deepSeekSecret.flatMap(Supplier::get), ImmutableList.of(), false, false, false,
+                deepSeekSecret.flatMap(Supplier::get), ImmutableList.of(), false, false, false, false,
                 Optional.empty(), launchEnvironment()).client();
     }
 
@@ -392,6 +392,7 @@ public final class CodexCliDriver
             Optional<String> savedKey,
             List<String> ciWritableRoots,
             boolean network,
+            boolean webSearch,
             boolean review,
             boolean asksUser,
             Optional<PermissionBroker.CodexRootTools> guardedReviewTools,
@@ -423,7 +424,7 @@ public final class CodexCliDriver
             // Only sessions without a checkout strip the shell and code tools: a read-only session must
             // keep them to read the checkout at all, and is contained by its sandbox.
             CodexLaunchProfile.Options options = new CodexLaunchProfile.Options(
-                    childProfile, shellOff(access), ciWritableRoots, network, review, asksUser, deepSeek, gateway.map(CodexGateway::baseUrl));
+                    childProfile, shellOff(access), ciWritableRoots, network, webSearch, review, asksUser, deepSeek, gateway.map(CodexGateway::baseUrl));
             return new ClientLaunch(new CodexAppServerClient(
                     supervisor,
                     new ProcessSpec(
@@ -734,6 +735,7 @@ public final class CodexCliDriver
                     savedKey,
                     ciWritableRoots,
                     network,
+                    scope.webSearch(),
                     review,
                     // The same rule as Claude's: a task's turn may ask the user, and a read-only session that opts in.
                     context.asksUser(),
@@ -1071,10 +1073,6 @@ public final class CodexCliDriver
 
             ImmutableMap.Builder<String, Object> configBuilder = ImmutableMap.<String, Object>builder()
                     .putAll(CodexLaunchProfile.threadConfig(launchOptions, codeQueries.isPresent()));
-            if (permissionScope.policy() == AgentPermissionPolicy.CHERRY_PICK) {
-                // A cherry-pick may only run commands and edit its worktree, as on every lane.
-                configBuilder.put("web_search", "disabled");
-            }
             // Codex prewarms before turn/start; a different effort prevents reuse of that prepared request's context.
             context.effort().ifPresent(effort -> configBuilder.put("model_reasoning_effort", effort));
             Map<String, Object> config = configBuilder.buildKeepingLast();

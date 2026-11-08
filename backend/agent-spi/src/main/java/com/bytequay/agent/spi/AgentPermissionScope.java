@@ -18,19 +18,20 @@ import static java.util.Objects.requireNonNull;
 /**
  * Provider-independent permissions selected for one task session.
  *
- * @param network whether sandboxed commands may use the network, as a build that downloads dependencies does; ByteQuay decides it
+ * @param network whether sandboxed commands may use the network, as a build that downloads dependencies does
+ * @param webSearch whether the agent may search and fetch the web with its own tools, apart from its commands' network
  */
-public record AgentPermissionScope(AgentPermissionPolicy policy, SessionAccess access, boolean review, boolean publicationProtected, boolean network)
+public record AgentPermissionScope(AgentPermissionPolicy policy, SessionAccess access, boolean review, boolean publicationProtected, boolean network, boolean webSearch)
 {
     public AgentPermissionScope(AgentPermissionPolicy policy, SessionAccess access, boolean review)
     {
         this(policy, access, review, false);
     }
 
-    /** A scope with every setting the session must be given off. */
+    /** A scope with every setting the session must be given off; ByteQuay turns on the ones a session gets. */
     public AgentPermissionScope(AgentPermissionPolicy policy, SessionAccess access, boolean review, boolean publicationProtected)
     {
-        this(policy, access, review, publicationProtected, false);
+        this(policy, access, review, publicationProtected, false, false);
     }
 
     public AgentPermissionScope
@@ -53,7 +54,12 @@ public record AgentPermissionScope(AgentPermissionPolicy policy, SessionAccess a
 
     public AgentPermissionScope withNetwork(boolean network)
     {
-        return new AgentPermissionScope(policy, access, review, publicationProtected, network);
+        return new AgentPermissionScope(policy, access, review, publicationProtected, network, webSearch);
+    }
+
+    public AgentPermissionScope withWebSearch(boolean webSearch)
+    {
+        return new AgentPermissionScope(policy, access, review, publicationProtected, network, webSearch);
     }
 
     /** Private review can read remotes but cannot write to them. */

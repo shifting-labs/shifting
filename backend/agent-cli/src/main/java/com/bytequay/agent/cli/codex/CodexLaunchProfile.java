@@ -112,7 +112,7 @@ final class CodexLaunchProfile
         }
         arguments.add(
                 "-c",
-                "web_search=" + tomlString(textOnly || ci || options.gatewayUrl().isPresent() ? "disabled" : "live"),
+                "web_search=" + tomlString(webSearch(options)),
                 "-c",
                 "shell_environment_policy.inherit=\"core\"",
                 "-c",
@@ -190,7 +190,7 @@ final class CodexLaunchProfile
         ChildProfile childProfile = options.childProfile();
         boolean ci = options.ci();
         ImmutableMap.Builder<String, Object> config = ImmutableMap.<String, Object>builder()
-                .put("web_search", options.textOnly() || ci || options.gatewayUrl().isPresent() ? "disabled" : "live")
+                .put("web_search", webSearch(options))
                 .put("features", expectedFeatures(childProfile, options.textOnly(), options.review(), options.asksUser()))
                 .put("shell_environment_policy", expectedShellEnvironmentPolicy())
                 .put("project_doc_max_bytes", 0);
@@ -241,6 +241,12 @@ final class CodexLaunchProfile
         features.put("multi_agent", childProfile == ChildProfile.V1);
         features.put("multi_agent_v2", childProfile == ChildProfile.V2);
         return features.buildOrThrow();
+    }
+
+    /** A gateway cannot reach Codex's hosted web search, so it is off there whatever the session may do. */
+    static String webSearch(Options options)
+    {
+        return options.webSearch() && options.gatewayUrl().isEmpty() ? "live" : "disabled";
     }
 
     static Map<String, Object> ciSandboxConfig(List<String> writableRoots)
@@ -301,6 +307,7 @@ final class CodexLaunchProfile
             boolean textOnly,
             List<String> ciWritableRoots,
             boolean network,
+            boolean webSearch,
             boolean review,
             boolean asksUser,
             Optional<DeepSeekProfile> deepSeek,
@@ -315,13 +322,14 @@ final class CodexLaunchProfile
             checkArgument(deepSeek.isEmpty() || gatewayUrl.isEmpty(), "A launch uses one provider");
             boolean ci = !ciWritableRoots.isEmpty();
             checkArgument(!network || !textOnly, "A text-only Codex profile has no network");
+            checkArgument(!webSearch || !textOnly, "A text-only Codex profile has no web search");
             checkArgument(!review || (!textOnly && !ci), "Restricted Codex profiles cannot run private review");
         }
 
-        Options(ChildProfile childProfile, boolean textOnly, List<String> ciWritableRoots, boolean network, boolean review, boolean asksUser,
+        Options(ChildProfile childProfile, boolean textOnly, List<String> ciWritableRoots, boolean network, boolean webSearch, boolean review, boolean asksUser,
                 Optional<DeepSeekProfile> deepSeek)
         {
-            this(childProfile, textOnly, ciWritableRoots, network, review, asksUser, deepSeek, Optional.empty());
+            this(childProfile, textOnly, ciWritableRoots, network, webSearch, review, asksUser, deepSeek, Optional.empty());
         }
 
         boolean ci()

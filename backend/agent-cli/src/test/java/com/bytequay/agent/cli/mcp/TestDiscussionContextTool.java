@@ -13,6 +13,7 @@
  */
 package com.bytequay.agent.cli.mcp;
 
+import com.bytequay.agent.cli.TaskScopes;
 import com.bytequay.agent.cli.process.SecretRedactor;
 import com.bytequay.agent.spi.AgentApprovalHandler;
 import com.bytequay.agent.spi.AgentPermissionPolicy;
@@ -97,7 +98,7 @@ class TestDiscussionContextTool
         assertThatThrownBy(() -> broker.registerTools(
                 "same-task",
                 directory,
-                new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.FULL, false, false, true),
+                TaskScopes.of(AgentPermissionPolicy.AUTO, SessionAccess.FULL, false, false),
                 approvals,
                 redactor,
                 Optional.empty(),

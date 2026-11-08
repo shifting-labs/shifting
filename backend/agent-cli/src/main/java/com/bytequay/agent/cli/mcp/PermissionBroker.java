@@ -1045,7 +1045,7 @@ public final class PermissionBroker
             denyWrite.add(worktree.toRealPath().toString());
         }
         SandboxFilesystem filesystem = new SandboxFilesystem(allowWrite.build(), denyRead.build(), denyWrite.build());
-        if (scope.unattended() || access.restricted()) {
+        if (!scope.webSearch()) {
             deny.add("WebFetch", "WebSearch");
         }
         // Build tools such as Testcontainers connect directly to Docker, without invoking its CLI.

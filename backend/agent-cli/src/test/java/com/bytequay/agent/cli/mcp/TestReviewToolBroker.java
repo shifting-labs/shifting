@@ -14,6 +14,7 @@
 package com.bytequay.agent.cli.mcp;
 
 import com.bytequay.agent.Tool;
+import com.bytequay.agent.cli.TaskScopes;
 import com.bytequay.agent.cli.process.SecretRedactor;
 import com.bytequay.agent.spi.AgentPermissionPolicy;
 import com.bytequay.agent.spi.AgentPermissionScope;
@@ -112,7 +113,7 @@ class TestReviewToolBroker
         SecretRedactor redactor = SecretRedactor.fromEnvironment(ImmutableMap.of());
         try (McpRegistration codex = McpTestSupport.registerReviewCodex(broker, "development-task", temporaryDirectory, AgentPermissionPolicy.AUTO, redactor).orElseThrow();
                 McpRegistration claude = broker.register("development-task", temporaryDirectory, temporaryDirectory, temporaryDirectory,
-                        new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.FULL, true, false, true),
+                        TaskScopes.of(AgentPermissionPolicy.AUTO, SessionAccess.FULL, true, false),
                         (request, timeout) -> CompletableFuture.completedFuture(ProviderApprovalDecision.allow(Optional.empty())), redactor, Optional.empty(),
                         ImmutableMap.of(), Optional.empty(), ImmutableList.of())) {
             assertThat(codex.review()).contains(review);
@@ -148,7 +149,7 @@ class TestReviewToolBroker
         PermissionBroker broker = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/internal/agent/claude/mcp"), objectMapper)
                 .reviews(taskId -> Optional.of(bridge(new AtomicReference<>()))).build();
         SecretRedactor redactor = SecretRedactor.fromEnvironment(ImmutableMap.of());
-        AgentPermissionScope review = new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.FULL, true, false, true);
+        AgentPermissionScope review = TaskScopes.of(AgentPermissionPolicy.AUTO, SessionAccess.FULL, true, false);
         try (McpRegistration registration = broker.registerTools("review-task", temporaryDirectory, review,
                 (request, timeout) -> CompletableFuture.completedFuture(ProviderApprovalDecision.deny()), redactor, Optional.empty(), Optional.empty(),
                 ImmutableList.of(reply)).orElseThrow()) {
@@ -223,7 +224,7 @@ class TestReviewToolBroker
                 temporaryDirectory,
                 temporaryDirectory,
                 temporaryDirectory,
-                new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.FULL, true, false, true),
+                TaskScopes.of(AgentPermissionPolicy.AUTO, SessionAccess.FULL, true, false),
                 (request, timeout) -> {
                     approvals.incrementAndGet();
                     return CompletableFuture.completedFuture(ProviderApprovalDecision.allow(Optional.empty()));

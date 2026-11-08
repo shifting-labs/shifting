@@ -51,11 +51,11 @@ class TestCodexLaunchProfile
         CodexLaunchProfile.DeepSeekProfile deepSeek = new CodexLaunchProfile.DeepSeekProfile(catalog, proxy);
         List<String> arguments = CodexLaunchProfile.arguments(
                 "codex",
-                new CodexLaunchProfile.Options(CodexLaunchProfile.ChildProfile.V1, false, ImmutableList.of(), true, false, false, Optional.of(deepSeek)),
+                new CodexLaunchProfile.Options(CodexLaunchProfile.ChildProfile.V1, false, ImmutableList.of(), true, true, false, false, Optional.of(deepSeek)),
                 Optional.empty());
         List<String> codexArguments = CodexLaunchProfile.arguments(
                 "codex",
-                new CodexLaunchProfile.Options(CodexLaunchProfile.ChildProfile.V1, false, ImmutableList.of(), true, false, false, Optional.empty()),
+                new CodexLaunchProfile.Options(CodexLaunchProfile.ChildProfile.V1, false, ImmutableList.of(), true, true, false, false, Optional.empty()),
                 Optional.empty());
         assertThat(arguments).containsSequence("-c", "model_provider=\"deepseek\"");
         assertThat(arguments).containsSequence("-c", "model_providers.deepseek.base_url=\"" + proxy + "\"");
@@ -67,10 +67,10 @@ class TestCodexLaunchProfile
         assertThat(CodexLaunchProfile.expectedShellEnvironmentIncludeOnly())
                 .doesNotContain("DEEPSEEK_API_KEY", "OPENAI_API_KEY", "CODEX_HOME");
         var threadConfig = CodexLaunchProfile.threadConfig(
-                new CodexLaunchProfile.Options(CodexLaunchProfile.ChildProfile.V1, false, ImmutableList.of(), true, false, false, Optional.of(deepSeek)),
+                new CodexLaunchProfile.Options(CodexLaunchProfile.ChildProfile.V1, false, ImmutableList.of(), true, true, false, false, Optional.of(deepSeek)),
                 false);
         var codexThreadConfig = CodexLaunchProfile.threadConfig(
-                new CodexLaunchProfile.Options(CodexLaunchProfile.ChildProfile.V1, false, ImmutableList.of(), true, false, false, Optional.empty()),
+                new CodexLaunchProfile.Options(CodexLaunchProfile.ChildProfile.V1, false, ImmutableList.of(), true, true, false, false, Optional.empty()),
                 false);
         assertThat(threadConfig)
                 .containsEntry("model_provider", "deepseek")
@@ -138,7 +138,7 @@ class TestCodexLaunchProfile
                 URI.create("http://127.0.0.1:12346/task/mcp"), "Task tools", ImmutableList.of("development_result_report"), false, Optional.empty());
         List<String> arguments = CodexLaunchProfile.arguments(
                 "codex",
-                new CodexLaunchProfile.Options(CodexLaunchProfile.ChildProfile.NONE, false, ImmutableList.of(), false, false, false, Optional.of(profile)),
+                new CodexLaunchProfile.Options(CodexLaunchProfile.ChildProfile.NONE, false, ImmutableList.of(), false, true, false, false, Optional.of(profile)),
                 Optional.of(tools));
         assertThat(arguments).containsSequence("-c", "mcp_servers.bytequay.url=\"" + tools.endpoint() + "\"");
         assertThat(arguments).contains("mcp_servers.bytequay.tools={\"development_result_report\"={approval_mode=\"approve\"}}");
@@ -153,20 +153,20 @@ class TestCodexLaunchProfile
                 temporary.resolve("deepseek-models.json"), URI.create("http://127.0.0.1:12345/responses/"));
         List<String> arguments = CodexLaunchProfile.arguments(
                 "codex",
-                new CodexLaunchProfile.Options(CodexLaunchProfile.ChildProfile.NONE, false, roots, true, false, false, Optional.of(profile)),
+                new CodexLaunchProfile.Options(CodexLaunchProfile.ChildProfile.NONE, false, roots, true, false, false, false, Optional.of(profile)),
                 Optional.empty());
         List<String> codexArguments = CodexLaunchProfile.arguments(
                 "codex",
-                new CodexLaunchProfile.Options(CodexLaunchProfile.ChildProfile.NONE, false, roots, true, false, false, Optional.empty()),
+                new CodexLaunchProfile.Options(CodexLaunchProfile.ChildProfile.NONE, false, roots, true, false, false, false, Optional.empty()),
                 Optional.empty());
         assertThat(arguments).containsSequence("-c", "approval_policy=\"on-request\"");
         assertThat(arguments.subList(arguments.indexOf("web_search=\"disabled\"") - 1, arguments.size()))
                 .containsExactlyElementsOf(codexArguments.subList(codexArguments.indexOf("web_search=\"disabled\"") - 1, codexArguments.size()));
         var codexThreadConfig = CodexLaunchProfile.threadConfig(
-                new CodexLaunchProfile.Options(CodexLaunchProfile.ChildProfile.NONE, false, roots, true, false, false, Optional.empty()),
+                new CodexLaunchProfile.Options(CodexLaunchProfile.ChildProfile.NONE, false, roots, true, false, false, false, Optional.empty()),
                 false);
         assertThat(CodexLaunchProfile.threadConfig(
-                new CodexLaunchProfile.Options(CodexLaunchProfile.ChildProfile.NONE, false, roots, true, false, false, Optional.of(profile)),
+                new CodexLaunchProfile.Options(CodexLaunchProfile.ChildProfile.NONE, false, roots, true, false, false, false, Optional.of(profile)),
                 false))
                 .containsEntry("approval_policy", "on-request")
                 .containsAllEntriesOf(codexThreadConfig)
@@ -179,7 +179,7 @@ class TestCodexLaunchProfile
     {
         List<String> arguments = CodexLaunchProfile.arguments(
                 "/usr/local/bin/codex",
-                new CodexLaunchProfile.Options(CodexLaunchProfile.ChildProfile.NONE, false, ImmutableList.of(), false, false, false, Optional.empty()),
+                new CodexLaunchProfile.Options(CodexLaunchProfile.ChildProfile.NONE, false, ImmutableList.of(), false, true, false, false, Optional.empty()),
                 Optional.empty());
 
         assertCommonIsolation(arguments);
@@ -193,7 +193,7 @@ class TestCodexLaunchProfile
     {
         List<String> arguments = CodexLaunchProfile.arguments(
                 "/usr/local/bin/codex",
-                new CodexLaunchProfile.Options(CodexLaunchProfile.ChildProfile.V1, false, ImmutableList.of(), false, false, false, Optional.empty()),
+                new CodexLaunchProfile.Options(CodexLaunchProfile.ChildProfile.V1, false, ImmutableList.of(), false, true, false, false, Optional.empty()),
                 Optional.empty());
 
         assertCommonIsolation(arguments);
@@ -207,7 +207,7 @@ class TestCodexLaunchProfile
     {
         List<String> arguments = CodexLaunchProfile.arguments(
                 "/usr/local/bin/codex",
-                new CodexLaunchProfile.Options(CodexLaunchProfile.ChildProfile.V2, false, ImmutableList.of(), false, false, false, Optional.empty()),
+                new CodexLaunchProfile.Options(CodexLaunchProfile.ChildProfile.V2, false, ImmutableList.of(), false, true, false, false, Optional.empty()),
                 Optional.empty());
 
         assertCommonIsolation(arguments);
@@ -221,7 +221,7 @@ class TestCodexLaunchProfile
     {
         List<String> arguments = CodexLaunchProfile.arguments(
                 "/usr/local/bin/codex",
-                new CodexLaunchProfile.Options(CodexLaunchProfile.ChildProfile.NONE, true, ImmutableList.of(), false, false, false, Optional.empty()),
+                new CodexLaunchProfile.Options(CodexLaunchProfile.ChildProfile.NONE, true, ImmutableList.of(), false, false, false, false, Optional.empty()),
                 Optional.empty());
 
         assertThat(arguments).containsSequence("-c", "web_search=\"disabled\"");
@@ -230,7 +230,7 @@ class TestCodexLaunchProfile
         assertThat(CodexLaunchProfile.expectedFeatures(CodexLaunchProfile.ChildProfile.NONE, true, false, false))
                 .containsEntry("guardian_approval", false);
         assertThat(CodexLaunchProfile.threadConfig(
-                new CodexLaunchProfile.Options(CodexLaunchProfile.ChildProfile.NONE, true, ImmutableList.of(), false, false, false, Optional.empty()),
+                new CodexLaunchProfile.Options(CodexLaunchProfile.ChildProfile.NONE, true, ImmutableList.of(), false, false, false, false, Optional.empty()),
                 false))
                 .containsEntry("web_search", "disabled");
         for (String feature : List.of("code_mode", "js_repl", "shell_snapshot", "shell_tool", "unified_exec")) {
@@ -245,11 +245,11 @@ class TestCodexLaunchProfile
     {
         List<String> asking = CodexLaunchProfile.arguments(
                 "/usr/local/bin/codex",
-                new CodexLaunchProfile.Options(CodexLaunchProfile.ChildProfile.NONE, false, ImmutableList.of(), false, false, true, Optional.empty()),
+                new CodexLaunchProfile.Options(CodexLaunchProfile.ChildProfile.NONE, false, ImmutableList.of(), false, true, false, true, Optional.empty()),
                 Optional.empty());
         List<String> silent = CodexLaunchProfile.arguments(
                 "/usr/local/bin/codex",
-                new CodexLaunchProfile.Options(CodexLaunchProfile.ChildProfile.NONE, false, ImmutableList.of(), false, false, false, Optional.empty()),
+                new CodexLaunchProfile.Options(CodexLaunchProfile.ChildProfile.NONE, false, ImmutableList.of(), false, true, false, false, Optional.empty()),
                 Optional.empty());
 
         assertThat(asking).containsSequence("--enable", CodexLaunchProfile.ASK_USER_FEATURE);
@@ -258,7 +258,7 @@ class TestCodexLaunchProfile
         assertThat(CodexLaunchProfile.expectedFeatures(CodexLaunchProfile.ChildProfile.NONE, false, false, true)).containsEntry(CodexLaunchProfile.ASK_USER_FEATURE, true);
         assertThat(CodexLaunchProfile.expectedFeatures(CodexLaunchProfile.ChildProfile.NONE, false, false, false)).doesNotContainKey(CodexLaunchProfile.ASK_USER_FEATURE);
         assertThat(CodexLaunchProfile.threadConfig(
-                new CodexLaunchProfile.Options(CodexLaunchProfile.ChildProfile.NONE, false, ImmutableList.of(), false, false, true, Optional.empty()),
+                new CodexLaunchProfile.Options(CodexLaunchProfile.ChildProfile.NONE, false, ImmutableList.of(), false, true, false, true, Optional.empty()),
                 false))
                 .containsEntry("features", CodexLaunchProfile.expectedFeatures(CodexLaunchProfile.ChildProfile.NONE, false, false, true));
     }
@@ -270,10 +270,10 @@ class TestCodexLaunchProfile
             boolean enabled = childProfile != CodexLaunchProfile.ChildProfile.NONE;
             assertThat(CodexLaunchProfile.arguments(
                     "codex",
-                    new CodexLaunchProfile.Options(childProfile, false, ImmutableList.of(), false, false, false, Optional.empty()),
+                    new CodexLaunchProfile.Options(childProfile, false, ImmutableList.of(), false, true, false, false, Optional.empty()),
                     Optional.empty()))
                     .containsSequence("-c", "agents.enabled=" + enabled);
-            assertThat(CodexLaunchProfile.threadConfig(new CodexLaunchProfile.Options(childProfile, false, ImmutableList.of(), false, false, false, Optional.empty()), false))
+            assertThat(CodexLaunchProfile.threadConfig(new CodexLaunchProfile.Options(childProfile, false, ImmutableList.of(), false, true, false, false, Optional.empty()), false))
                     .containsEntry("agents", childProfile == CodexLaunchProfile.ChildProfile.V1
                             ? ImmutableMap.of("enabled", true, "max_depth", 2)
                             : ImmutableMap.of("enabled", enabled));
@@ -283,11 +283,13 @@ class TestCodexLaunchProfile
     @Test
     void offersThePlanToolAtProcessAndThreadScopeExceptForTextOnlyRequests()
     {
-        CodexLaunchProfile.Options task = new CodexLaunchProfile.Options(CodexLaunchProfile.ChildProfile.NONE, false, ImmutableList.of(), false, false, false, Optional.empty());
+        CodexLaunchProfile.Options task =
+                new CodexLaunchProfile.Options(CodexLaunchProfile.ChildProfile.NONE, false, ImmutableList.of(), false, true, false, false, Optional.empty());
         assertThat(CodexLaunchProfile.arguments("/usr/local/bin/codex", task, Optional.empty())).containsSequence("-c", "tools.update_plan.enabled=true");
         assertThat(CodexLaunchProfile.threadConfig(task, false)).containsEntry("tools", ImmutableMap.of("update_plan", ImmutableMap.of("enabled", true)));
 
-        CodexLaunchProfile.Options textOnly = new CodexLaunchProfile.Options(CodexLaunchProfile.ChildProfile.NONE, true, ImmutableList.of(), false, false, false, Optional.empty());
+        CodexLaunchProfile.Options textOnly =
+                new CodexLaunchProfile.Options(CodexLaunchProfile.ChildProfile.NONE, true, ImmutableList.of(), false, false, false, false, Optional.empty());
         assertThat(CodexLaunchProfile.arguments("/usr/local/bin/codex", textOnly, Optional.empty())).doesNotContain("tools.update_plan.enabled=true");
         assertThat(CodexLaunchProfile.threadConfig(textOnly, false)).doesNotContainKey("tools");
     }
@@ -296,9 +298,9 @@ class TestCodexLaunchProfile
     void enablesLiveWebForEveryTaskThreadProfile()
     {
         for (CodexLaunchProfile.ChildProfile childProfile : CodexLaunchProfile.ChildProfile.values()) {
-            assertThat(CodexLaunchProfile.threadConfig(new CodexLaunchProfile.Options(childProfile, false, ImmutableList.of(), false, false, false, Optional.empty()), false))
+            assertThat(CodexLaunchProfile.threadConfig(new CodexLaunchProfile.Options(childProfile, false, ImmutableList.of(), false, true, false, false, Optional.empty()), false))
                     .containsEntry("web_search", "live");
-            assertThat(CodexLaunchProfile.threadConfig(new CodexLaunchProfile.Options(childProfile, false, ImmutableList.of(), false, false, false, Optional.empty()), true))
+            assertThat(CodexLaunchProfile.threadConfig(new CodexLaunchProfile.Options(childProfile, false, ImmutableList.of(), false, true, false, false, Optional.empty()), true))
                     .containsEntry("web_search", "live");
         }
     }
@@ -311,13 +313,13 @@ class TestCodexLaunchProfile
         for (CodexLaunchProfile.ChildProfile childProfile : CodexLaunchProfile.ChildProfile.values()) {
             assertThat(CodexLaunchProfile.arguments(
                     "codex",
-                    new CodexLaunchProfile.Options(childProfile, false, ImmutableList.of(), false, false, false, Optional.empty()),
+                    new CodexLaunchProfile.Options(childProfile, false, ImmutableList.of(), false, true, false, false, Optional.empty()),
                     Optional.of(launch)))
                     .containsSequence("--disable", "memories");
             assertThat(CodexLaunchProfile.expectedFeatures(childProfile, false, false, false)).containsEntry("memories", false).containsEntry("goals", false);
-            assertThat(CodexLaunchProfile.threadConfig(new CodexLaunchProfile.Options(childProfile, false, ImmutableList.of(), false, false, false, Optional.empty()), false))
+            assertThat(CodexLaunchProfile.threadConfig(new CodexLaunchProfile.Options(childProfile, false, ImmutableList.of(), false, true, false, false, Optional.empty()), false))
                     .containsEntry("features", CodexLaunchProfile.expectedFeatures(childProfile, false, false, false));
-            assertThat(CodexLaunchProfile.threadConfig(new CodexLaunchProfile.Options(childProfile, false, ImmutableList.of(), false, false, false, Optional.empty()), true))
+            assertThat(CodexLaunchProfile.threadConfig(new CodexLaunchProfile.Options(childProfile, false, ImmutableList.of(), false, true, false, false, Optional.empty()), true))
                     .containsEntry("features", CodexLaunchProfile.expectedFeatures(childProfile, false, false, false));
         }
     }
@@ -329,7 +331,7 @@ class TestCodexLaunchProfile
         CodexLaunchProfile.ManagedToolsLaunch launch = new CodexLaunchProfile.ManagedToolsLaunch(URI.create("http://127.0.0.1:9000/mcp"), "Learn", tools, true, Optional.empty());
         List<String> arguments = CodexLaunchProfile.arguments(
                 "codex",
-                new CodexLaunchProfile.Options(CodexLaunchProfile.ChildProfile.NONE, false, ImmutableList.of(), false, false, false, Optional.empty()),
+                new CodexLaunchProfile.Options(CodexLaunchProfile.ChildProfile.NONE, false, ImmutableList.of(), false, true, false, false, Optional.empty()),
                 Optional.of(launch));
         assertThat(arguments).containsSequence("-c", "mcp_servers.bytequay.tools={"
                 + "\"repository_context_read\"={approval_mode=\"approve\"},\"repository_context_prepare\"={approval_mode=\"approve\"}}");
@@ -337,7 +339,7 @@ class TestCodexLaunchProfile
         assertThat(arguments).contains("approval_policy=\"on-request\"");
         assertThat(CodexLaunchProfile.arguments(
                 "codex",
-                new CodexLaunchProfile.Options(CodexLaunchProfile.ChildProfile.NONE, false, ImmutableList.of(), false, false, false, Optional.empty()),
+                new CodexLaunchProfile.Options(CodexLaunchProfile.ChildProfile.NONE, false, ImmutableList.of(), false, true, false, false, Optional.empty()),
                 Optional.empty()))
                 .noneMatch(argument -> argument.startsWith("mcp_servers."));
     }
@@ -349,7 +351,7 @@ class TestCodexLaunchProfile
                 URI.create("http://127.0.0.1:9000/mcp"), "Learn", ImmutableList.of("review_\".other\\tool"), true, Optional.empty());
         assertThat(CodexLaunchProfile.arguments(
                 "codex",
-                new CodexLaunchProfile.Options(CodexLaunchProfile.ChildProfile.NONE, false, ImmutableList.of(), false, false, false, Optional.empty()),
+                new CodexLaunchProfile.Options(CodexLaunchProfile.ChildProfile.NONE, false, ImmutableList.of(), false, true, false, false, Optional.empty()),
                 Optional.of(launch)))
                 .contains("mcp_servers.bytequay.tools={\"review_\\\".other\\\\tool\"={approval_mode=\"approve\"}}");
     }
@@ -361,7 +363,7 @@ class TestCodexLaunchProfile
         for (CodexLaunchProfile.ChildProfile childProfile : CodexLaunchProfile.ChildProfile.values()) {
             List<String> arguments = CodexLaunchProfile.arguments(
                     "/usr/local/bin/codex",
-                    new CodexLaunchProfile.Options(childProfile, false, roots, true, false, false, Optional.empty()),
+                    new CodexLaunchProfile.Options(childProfile, false, roots, true, false, false, false, Optional.empty()),
                     Optional.empty());
             assertThat(arguments).containsSequence("-c", "approval_policy=\"on-request\"");
             assertThat(arguments).containsSequence("-c", "approvals_reviewer=\"auto_review\"");
@@ -371,7 +373,7 @@ class TestCodexLaunchProfile
             assertThat(arguments).containsSequence("-c", "sandbox_workspace_write.exclude_tmpdir_env_var=true");
             assertThat(arguments).containsSequence("-c", "sandbox_workspace_write.exclude_slash_tmp=true");
             assertThat(arguments).noneMatch(argument -> argument.startsWith("auto_review.policy="));
-            assertThat(CodexLaunchProfile.threadConfig(new CodexLaunchProfile.Options(childProfile, false, roots, true, false, false, Optional.empty()), true))
+            assertThat(CodexLaunchProfile.threadConfig(new CodexLaunchProfile.Options(childProfile, false, roots, true, false, false, false, Optional.empty()), true))
                     .containsEntry("approval_policy", "on-request")
                     .containsEntry("approvals_reviewer", "auto_review")
                     .containsEntry("web_search", "disabled")
@@ -388,7 +390,7 @@ class TestCodexLaunchProfile
         List<String> roots = ImmutableList.of("/Work, Projects/task", "/repo/quote\"and\\slash");
         assertThat(CodexLaunchProfile.arguments(
                 "codex",
-                new CodexLaunchProfile.Options(CodexLaunchProfile.ChildProfile.NONE, false, roots, true, false, false, Optional.empty()),
+                new CodexLaunchProfile.Options(CodexLaunchProfile.ChildProfile.NONE, false, roots, true, false, false, false, Optional.empty()),
                 Optional.empty()))
                 .contains("sandbox_workspace_write.writable_roots=[\"/Work, Projects/task\",\"/repo/quote\\\"and\\\\slash\"]");
     }
@@ -398,7 +400,7 @@ class TestCodexLaunchProfile
     {
         List<String> arguments = CodexLaunchProfile.arguments(
                 "codex",
-                new CodexLaunchProfile.Options(CodexLaunchProfile.ChildProfile.V1, false, ImmutableList.of(), true, false, false, Optional.empty()),
+                new CodexLaunchProfile.Options(CodexLaunchProfile.ChildProfile.V1, false, ImmutableList.of(), true, true, false, false, Optional.empty()),
                 Optional.empty());
         assertThat(arguments).contains("shell_environment_policy.inherit=\"core\"", "shell_environment_policy.ignore_default_excludes=false");
         assertThat(arguments).containsSequence("-c", "sandbox_workspace_write.network_access=true");
@@ -406,7 +408,7 @@ class TestCodexLaunchProfile
                 .doesNotContain("GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN", "GH_HOST", "GH_CONFIG_DIR", "XDG_CONFIG_HOME", "SSH_AUTH_SOCK",
                         "OPENAI_API_KEY", "CODEX_API_KEY", "ANTHROPIC_API_KEY", "CODEX_HOME", "BYTEQUAY_TOOL_TOKEN", "GH_REPO", "GIT_DIR");
         assertThat(CodexLaunchProfile.threadConfig(
-                new CodexLaunchProfile.Options(CodexLaunchProfile.ChildProfile.V1, false, ImmutableList.of(), true, false, false, Optional.empty()),
+                new CodexLaunchProfile.Options(CodexLaunchProfile.ChildProfile.V1, false, ImmutableList.of(), true, true, false, false, Optional.empty()),
                 false))
                 .containsEntry("shell_environment_policy", CodexLaunchProfile.expectedShellEnvironmentPolicy());
         assertThat(CodexLaunchProfile.expectedShellEnvironmentIncludeOnly())
@@ -418,7 +420,7 @@ class TestCodexLaunchProfile
     {
         List<String> arguments = CodexLaunchProfile.arguments(
                 "codex",
-                new CodexLaunchProfile.Options(CodexLaunchProfile.ChildProfile.NONE, false, ImmutableList.of(), true, true, false, Optional.empty()),
+                new CodexLaunchProfile.Options(CodexLaunchProfile.ChildProfile.NONE, false, ImmutableList.of(), true, true, true, false, Optional.empty()),
                 Optional.empty());
         assertThat(arguments).containsSequence("-c", "approvals_reviewer=\"auto_review\"");
         assertThat(arguments).containsSequence("--enable", "guardian_approval");
@@ -428,7 +430,7 @@ class TestCodexLaunchProfile
                         "GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN",
                         "OPENAI_API_KEY", "CODEX_HOME", "BYTEQUAY_TOOL_TOKEN");
         assertThat(CodexLaunchProfile.threadConfig(
-                new CodexLaunchProfile.Options(CodexLaunchProfile.ChildProfile.NONE, false, ImmutableList.of(), true, true, false, Optional.empty()),
+                new CodexLaunchProfile.Options(CodexLaunchProfile.ChildProfile.NONE, false, ImmutableList.of(), true, true, true, false, Optional.empty()),
                 false))
                 .containsEntry("shell_environment_policy", CodexLaunchProfile.expectedShellEnvironmentPolicy())
                 .containsEntry("features", CodexLaunchProfile.expectedFeatures(CodexLaunchProfile.ChildProfile.NONE, false, true, false));

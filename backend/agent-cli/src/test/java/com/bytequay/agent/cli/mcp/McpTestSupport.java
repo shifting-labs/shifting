@@ -13,6 +13,7 @@
  */
 package com.bytequay.agent.cli.mcp;
 
+import com.bytequay.agent.cli.TaskScopes;
 import com.bytequay.agent.cli.process.SecretRedactor;
 import com.bytequay.agent.spi.AgentPermissionPolicy;
 import com.bytequay.agent.spi.AgentPermissionScope;
@@ -29,10 +30,10 @@ final class McpTestSupport
 {
     private McpTestSupport() {}
 
-    /** A task session's scope with ByteQuay's settings: development and CI repair build with the network, a cherry-pick never needs it. */
+    /** A task session's scope with the settings ByteQuay gives it. */
     static AgentPermissionScope taskScope(AgentPermissionPolicy policy, boolean review)
     {
-        return new AgentPermissionScope(policy, SessionAccess.FULL, review, false, policy != AgentPermissionPolicy.CHERRY_PICK);
+        return TaskScopes.of(policy, SessionAccess.FULL, review, false);
     }
 
     static Optional<McpRegistration> registerCodex(PermissionBroker broker, String taskId, Path directory, AgentPermissionPolicy policy, SecretRedactor redactor)

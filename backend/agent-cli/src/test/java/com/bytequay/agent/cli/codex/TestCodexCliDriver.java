@@ -14,6 +14,7 @@
 package com.bytequay.agent.cli.codex;
 
 import com.bytequay.agent.Tool;
+import com.bytequay.agent.cli.TaskScopes;
 import com.bytequay.agent.cli.mcp.PermissionBroker;
 import com.bytequay.agent.cli.process.BuildCacheRoots;
 import com.bytequay.agent.cli.process.GitWorktreeWriteRoots;
@@ -114,7 +115,7 @@ import static org.assertj.core.api.Assertions.tuple;
 @Execution(ExecutionMode.CONCURRENT)
 class TestCodexCliDriver
 {
-    private static final String DEVELOPMENT_POLICY = AgentCommandPolicy.instructions(new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.FULL, false, false, true));
+    private static final String DEVELOPMENT_POLICY = AgentCommandPolicy.instructions(TaskScopes.of(AgentPermissionPolicy.AUTO, SessionAccess.FULL, false, false));
     private static final String MCP_ENDPOINT = "http://127.0.0.1:9000/internal/agent/claude/mcp";
     private static final String TASK_CONTEXT = "This task continues the existing pull request owner/repo#7.";
     private final ObjectMapper objectMapper = new ObjectMapper();
@@ -214,6 +215,9 @@ class TestCodexCliDriver
                 Optional.empty(), TASK_CONTEXT, Optional.of(new DiscussionContextBridge(query -> "saved context")));
         try (AgentSession session = driver.open(discussion, event -> {})) {
             assertThat(supervisor.serverArgv.getLast()).anyMatch(argument -> argument.contains("read_discussion_context"));
+            // A discussion reads what it was given; only a turn someone attends gets web search.
+            assertThat(supervisor.serverArgv.getLast()).containsSequence("-c", "web_search=\"disabled\"");
+            assertThat(supervisor.server().threadRequests.getFirst().at("/config/web_search").asText()).isEqualTo("disabled");
             JsonNode thread = supervisor.server().threadRequests.getFirst();
             String instructions = thread.path("developerInstructions").asText();
             assertThat(instructions).contains(DiscussionContextBridge.INSTRUCTION).startsWith(TASK_CONTEXT + "\n\n");
@@ -895,7 +899,7 @@ class TestCodexCliDriver
 
         ScriptedProcessSupervisor poisoned = new ScriptedProcessSupervisor(objectMapper);
         ObjectNode config = objectMapper.valueToTree(CodexLaunchProfile.threadConfig(
-                new CodexLaunchProfile.Options(CodexLaunchProfile.ChildProfile.NONE, true, ImmutableList.of(), false, false, false, Optional.empty()),
+                new CodexLaunchProfile.Options(CodexLaunchProfile.ChildProfile.NONE, true, ImmutableList.of(), false, false, false, false, Optional.empty()),
                 false));
         ((ObjectNode) config.path("features")).put("shell_tool", true);
         poisoned.configBody = config.toString();
@@ -905,7 +909,7 @@ class TestCodexCliDriver
 
         ScriptedProcessSupervisor proxyEnabled = new ScriptedProcessSupervisor(objectMapper);
         ObjectNode proxyConfig = objectMapper.valueToTree(CodexLaunchProfile.threadConfig(
-                new CodexLaunchProfile.Options(CodexLaunchProfile.ChildProfile.NONE, true, ImmutableList.of(), false, false, false, Optional.empty()),
+                new CodexLaunchProfile.Options(CodexLaunchProfile.ChildProfile.NONE, true, ImmutableList.of(), false, false, false, false, Optional.empty()),
                 false));
         ((ObjectNode) proxyConfig.path("features")).putObject("network_proxy").put("enabled", true);
         proxyEnabled.configBody = proxyConfig.toString();
@@ -5040,7 +5044,7 @@ class TestCodexCliDriver
                     || (!textOnlyProfile() && hasArguments("--disable", "guardian_approval"));
             ObjectNode config = objectMapper.valueToTree(
                     CodexLaunchProfile.threadConfig(
-                            new CodexLaunchProfile.Options(childProfile(), textOnlyProfile(), ciWritableRoots(), networkProfile(), review,
+                            new CodexLaunchProfile.Options(childProfile(), textOnlyProfile(), ciWritableRoots(), networkProfile(), webSearchProfile(), review,
                                     hasArguments("--enable", CodexLaunchProfile.ASK_USER_FEATURE), deepSeekProfile(), gatewayUrl()),
                             false));
             for (String argument : argv) {
@@ -5097,6 +5101,11 @@ class TestCodexCliDriver
         private boolean networkProfile()
         {
             return argv.contains("sandbox_workspace_write.network_access=true");
+        }
+
+        private boolean webSearchProfile()
+        {
+            return argv.contains("web_search=\"live\"");
         }
 
         private List<String> ciWritableRoots()
@@ -5720,18 +5729,16 @@ class TestCodexCliDriver
                 context.managedInstructions() + "\n\n" + instruction, Optional.empty(), ImmutableList.copyOf(tools), context.asksUser());
     }
 
-    /** The session of a task ByteQuay runs as a review, which keeps the network a development turn has. */
+    /** The session of a task ByteQuay runs as a review. */
     private static AgentSessionContext reviewing(AgentSessionContext context)
     {
-        return context.withTaskScope(new AgentPermissionScope(context.permissionPolicy(), context.access(), true, false, true), false);
+        return context.withTaskScope(TaskScopes.of(context.permissionPolicy(), context.access(), true, false), false);
     }
 
-    /** A task's turn with ByteQuay's settings: development and CI repair build with the network, a cherry-pick never needs it. */
+    /** A task's turn with the settings ByteQuay gives it. */
     private static AgentSessionContext development(AgentSessionContext context)
     {
-        return context.withTaskScope(
-                context.scope().withNetwork(context.access() == SessionAccess.FULL && context.permissionPolicy() != AgentPermissionPolicy.CHERRY_PICK),
-                context.asksUser());
+        return TaskScopes.of(context);
     }
 
     /** A task's own attended turn, whose agent may ask the user. */

@@ -14,6 +14,7 @@
 package com.bytequay.agent.cli.claude;
 
 import com.bytequay.agent.Tool;
+import com.bytequay.agent.cli.TaskScopes;
 import com.bytequay.agent.cli.mcp.McpHttpResponse;
 import com.bytequay.agent.cli.mcp.PermissionBroker;
 import com.bytequay.agent.cli.process.LaunchIntentRecorder;
@@ -97,9 +98,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class TestClaudeCliDriver
 {
-    private static final String DEVELOPMENT_POLICY = AgentCommandPolicy.instructions(new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.FULL, false, false, true));
+    private static final String DEVELOPMENT_POLICY = AgentCommandPolicy.instructions(TaskScopes.of(AgentPermissionPolicy.AUTO, SessionAccess.FULL, false, false));
     private static final String DEVELOPMENT_SANDBOX = PermissionBroker.sandboxInstruction(
-            new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.FULL, false, false, true).withNetwork(true));
+            TaskScopes.of(AgentPermissionPolicy.AUTO, SessionAccess.FULL, false, false));
     private static final String TASK_CONTEXT = "This task continues the existing pull request owner/repo#7.";
     private final ObjectMapper objectMapper = new ObjectMapper();
     private final ScriptedProcessSupervisor supervisor = new ScriptedProcessSupervisor();
@@ -2192,8 +2193,7 @@ class TestClaudeCliDriver
                 access,
                 Optional.empty(),
                 "");
-        // ByteQuay's settings: development and CI repair build with the network, a cherry-pick never needs it.
-        return context.withTaskScope(context.scope().withNetwork(access == SessionAccess.FULL && permissionPolicy != AgentPermissionPolicy.CHERRY_PICK), false);
+        return TaskScopes.of(context);
     }
 
     private Path runtimeDirectory()
@@ -2783,10 +2783,10 @@ class TestClaudeCliDriver
                 context.managedInstructions() + "\n\n" + instruction, Optional.empty(), ImmutableList.copyOf(tools), context.asksUser());
     }
 
-    /** The session of a task ByteQuay runs as a review, which keeps the network a development turn has. */
+    /** The session of a task ByteQuay runs as a review. */
     private static AgentSessionContext reviewing(AgentSessionContext context)
     {
-        return context.withTaskScope(new AgentPermissionScope(context.permissionPolicy(), context.access(), true, false, true), false);
+        return context.withTaskScope(TaskScopes.of(context.permissionPolicy(), context.access(), true, false), false);
     }
 
     private static Tool catalogTool(String name)

@@ -63,6 +63,7 @@ final class CodexIsolationGuard
     private final boolean textOnly;
     private final List<String> ciWritableRoots;
     private final boolean network;
+    private final String webSearch;
     private final boolean review;
     private final boolean asksUser;
     private final Optional<CodexLaunchProfile.DeepSeekProfile> deepSeek;
@@ -80,6 +81,7 @@ final class CodexIsolationGuard
         this.textOnly = options.textOnly();
         this.ciWritableRoots = options.ciWritableRoots();
         this.network = options.network();
+        this.webSearch = CodexLaunchProfile.webSearch(options);
         this.review = options.review();
         this.asksUser = options.asksUser();
         this.deepSeek = options.deepSeek();
@@ -238,7 +240,7 @@ final class CodexIsolationGuard
             throw unavailable("config/read omitted the launch policy");
         }
         boolean ci = !ciWritableRoots.isEmpty();
-        requireTextValue(config, "web_search", textOnly || ci || gatewayUrl.isPresent() ? "disabled" : "live");
+        requireTextValue(config, "web_search", webSearch);
         requireTextValue(config, "approval_policy", textOnly ? "never" : "on-request");
         requireTextValue(config, "approvals_reviewer", "auto_review");
         if (deepSeek.isPresent()) {

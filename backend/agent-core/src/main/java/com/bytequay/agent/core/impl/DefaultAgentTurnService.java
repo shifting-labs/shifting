@@ -2026,10 +2026,12 @@ public final class DefaultAgentTurnService
         SessionAccess access = task.taskWorktree().isPresent() && !task.ownsWorktree() && settings.permissionPolicy() != AgentPermissionPolicy.CI_AUTOFIX
                 ? SessionAccess.REVIEW_READ_ONLY : SessionAccess.FULL;
         String taskId = task.id().toString();
-        // Development and CI repair download dependencies while they build; a cherry-pick never needs the network.
-        boolean network = access == SessionAccess.FULL && settings.permissionPolicy() != AgentPermissionPolicy.CHERRY_PICK;
-        AgentPermissionScope scope = new AgentPermissionScope(settings.permissionPolicy(), access, taskTools.review(taskId),
-                access == SessionAccess.FULL && taskTools.issueBound(taskId), network);
+        boolean full = access == SessionAccess.FULL;
+        AgentPermissionScope scope = new AgentPermissionScope(settings.permissionPolicy(), access, taskTools.review(taskId), full && taskTools.issueBound(taskId))
+                // Development and CI repair download dependencies while they build; a cherry-pick never needs the network.
+                .withNetwork(full && settings.permissionPolicy() != AgentPermissionPolicy.CHERRY_PICK)
+                // Only a turn someone attends browses the web; an unattended repair or cherry-pick works from what it was given.
+                .withWebSearch(full && !settings.permissionPolicy().unattended());
         AgentApprovalHandler approvals = (request, timeout) -> requestApproval(task.id(), turnId, request, timeout);
         TaskToolCatalog.SessionTools offered = taskTools.forSession(taskId, scope, approvals);
         String instructions = managedInstructions.apply(task) + developmentInstructions(settings);
