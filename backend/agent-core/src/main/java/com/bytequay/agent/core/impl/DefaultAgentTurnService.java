@@ -2046,7 +2046,8 @@ public final class DefaultAgentTurnService
                 offered.instructions().isEmpty() ? instructions : instructions + "\n\n" + offered.instructions(),
                 Optional.empty(),
                 offered.tools())
-                .withTaskScope(scope.review(), scope.publicationProtected());
+                // A review or an unattended turn has nobody to answer a question.
+                .withTaskScope(scope.review(), scope.publicationProtected(), access == SessionAccess.FULL && !scope.review() && !scope.unattended());
         timing("turn.session_context.end", task.id(), turnId);
         return context;
     }

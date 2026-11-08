@@ -28,7 +28,7 @@ import static java.util.Objects.requireNonNull;
  * What a provider session runs with.
  *
  * @param asksUser whether the agent may ask the user a question with choices (Claude's {@code AskUserQuestion}); each question reaches the
- * {@code approvals}, and the user's answers ride back on the allow
+ * {@code approvals}, and the user's answers ride back on the allow. ByteQuay decides it: someone must be there to answer
  * @param review whether ByteQuay runs this task as a review, which reads but never writes
  * @param publicationProtected whether ByteQuay protects this task's publication, so it reaches remotes only through ByteQuay
  */
@@ -100,8 +100,8 @@ public record AgentSessionContext(
         checkArgument(model.isPresent() || effort.isEmpty(), "effort requires a model");
         checkArgument(!review || access == SessionAccess.FULL || access == SessionAccess.REVIEW_READ_ONLY, "Only a task's own or borrowed checkout is reviewed");
         checkArgument(!publicationProtected || !access.restricted(), "Only a full session publishes");
-        // Its questions reach the user through the approvals, which a read-only session alone keeps for them.
-        checkArgument(!asksUser || access == SessionAccess.READ_ONLY, "Only a read-only session asks the user");
+        // Its questions reach the user through the approvals, which only a task's turn and a read-only discussion keep for them.
+        checkArgument(!asksUser || access == SessionAccess.FULL || access == SessionAccess.READ_ONLY, "Only a full or read-only session asks the user");
         checkArgument(worktree.isAbsolute(), "worktree is not absolute");
         checkArgument(runtimeDirectory.isAbsolute() && providerDirectory.isAbsolute(), "runtime directories are not absolute");
         checkArgument(providerDirectory.toAbsolutePath().normalize().startsWith(runtimeDirectory.toAbsolutePath().normalize()), "providerDirectory escapes runtimeDirectory");
@@ -120,8 +120,8 @@ public record AgentSessionContext(
         return new AgentPermissionScope(permissionPolicy, access, review, publicationProtected);
     }
 
-    /** This context for a task ByteQuay found to be a review, or bound to an issue whose publication it protects. */
-    public AgentSessionContext withTaskScope(boolean review, boolean publicationProtected)
+    /** This context for a task's own turn: whether ByteQuay runs it as a review, protects its publication, and lets the agent ask the user. */
+    public AgentSessionContext withTaskScope(boolean review, boolean publicationProtected, boolean asksUser)
     {
         return new AgentSessionContext(taskId, worktree, runtimeDirectory, providerDirectory, permissionPolicy, sessionReference, approvals, model, effort,
                 access, codeQueries, managedInstructions, discussionContext, sessionTools, asksUser, review, publicationProtected);
@@ -131,15 +131,6 @@ public record AgentSessionContext(
     public boolean textOnly()
     {
         return access == SessionAccess.TEXT_ONLY;
-    }
-
-    /**
-     * Whether the agent may ask the user a question with choices: a full session, which is a task's turn, unless it is a review or runs
-     * unattended (nobody would answer); and a read-only session that opts in. Every lane applies this one rule.
-     */
-    public boolean mayAskUser(boolean review)
-    {
-        return asksUser || (access == SessionAccess.FULL && !review && !permissionPolicy.unattended());
     }
 
     /** Whether this session withholds the capability to change its worktree. */

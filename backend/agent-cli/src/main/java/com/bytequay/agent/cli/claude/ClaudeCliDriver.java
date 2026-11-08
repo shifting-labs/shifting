@@ -921,7 +921,7 @@ public final class ClaudeCliDriver
                             resume,
                             attachments,
                             streamingInput,
-                            session.context.mayAskUser(session.permissionScope.review())),
+                            session.context.asksUser()),
                     // Claude offers newer models its task tools only on request. Its task list follows the session, which a
                     // resumed turn shares with earlier ones; a list of this process's own lets the mapper see every task.
                     ImmutableMap.<String, String>builder()

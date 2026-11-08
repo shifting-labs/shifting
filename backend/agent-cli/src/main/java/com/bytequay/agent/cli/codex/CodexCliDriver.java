@@ -736,7 +736,7 @@ public final class CodexCliDriver
                     allowGitHubCommands,
                     review,
                     // The same rule as Claude's: a task's turn may ask the user, and a read-only session that opts in.
-                    context.mayAskUser(review),
+                    context.asksUser(),
                     guardedReviewTools,
                     launchEnvironment());
             launch.client().timingTask(context.taskId());
