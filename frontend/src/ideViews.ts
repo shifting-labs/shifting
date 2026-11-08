@@ -20,6 +20,7 @@ import { pathToFileURL } from 'node:url';
 import { browserBounds } from './browserTabs';
 import { backendBase } from './backendProcess';
 import { repositoryAvatar } from './repositoryAvatars';
+import { isGitHubAvatar } from './githubAvatars';
 import { parseCodeHost, codeHostKey, parseReviewCodeFiles, parseReviewCodeFile, parseLocalRuns, parseLocalRunOutput, parseWorktreeChanges, type CodeHostRef } from './pulls/code-tests/contracts';
 import { parseCodeQuery, parseCodeQueryReply, queryFailure, type CodeQueryRequest, type CodeQueryReply } from './ide/codeQuery';
 import { parseExecutionRequest } from './ide/executionProtocol';
@@ -76,12 +77,6 @@ function connectionFrom(value: unknown): IdeConnection {
   }
   if (!/^127\.0\.0\.1:\d{1,5}$/.test(data.authority as string) || !/^[a-f0-9]{40}$/.test(data.commit as string)) throw new Error('Invalid IDE server identity');
   return data as IdeConnection;
-}
-
-function isGitHubAvatar(url: URL): boolean {
-  return url.protocol === 'https:' && !url.port && !url.username && !url.password
-    && (url.hostname === 'avatars.githubusercontent.com'
-      || (url.hostname === 'github.com' && /^\/[a-z\d-]+\.png$/i.test(url.pathname)));
 }
 
 /** Native view ownership, resource access and idle cleanup live in main, outside repository-controlled content. */
