@@ -53,6 +53,7 @@ vi.mock('electron', () => ({
     getAppPath: () => process.cwd(), getPath: () => '/tmp/bytequay-main-test', getVersion: () => 'test', setAboutPanelOptions: vi.fn(),
   },
   protocol: { registerSchemesAsPrivileged: vi.fn() },
+  session: { defaultSession: { webRequest: { onHeadersReceived: vi.fn() } } },
   globalShortcut: { register: () => true },
   ipcMain: { handle: (channel: string, handler: (...args: unknown[]) => Promise<unknown>) => desktop.handlers.set(channel, handler), on: vi.fn() },
   Menu: { setApplicationMenu: vi.fn(), buildFromTemplate: vi.fn() },

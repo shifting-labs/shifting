@@ -18,3 +18,17 @@ export function isGitHubAvatar(url: URL): boolean {
     && (url.hostname === 'avatars.githubusercontent.com'
       || (url.hostname === 'github.com' && /^\/[a-z\d-]+\.png$/i.test(url.pathname)));
 }
+
+type AvatarResponse = { url: string; statusCode: number; responseHeaders?: Record<string, string[]> };
+
+/**
+ * GitHub lets an avatar be reused for five minutes and its `/{login}.png` redirect not at all, so each Home load
+ * asked github.com again. Failed responses keep their own headers so a later load retries.
+ * ponytail: only the window's memory cache sees this hour; Chromium's disk cache keeps GitHub's header, so after
+ * a restart avatars revalidate on GitHub's five minutes. Serve them from main with our own store if that matters.
+ */
+export function avatarCacheHeaders(response: AvatarResponse): { responseHeaders?: Record<string, string[]> } {
+  if ((response.statusCode !== 200 && response.statusCode !== 302) || !isGitHubAvatar(new URL(response.url))) return {};
+  const kept = Object.entries(response.responseHeaders ?? {}).filter(([name]) => name.toLowerCase() !== 'cache-control');
+  return { responseHeaders: { ...Object.fromEntries(kept), 'cache-control': ['max-age=3600'] } };
+}
