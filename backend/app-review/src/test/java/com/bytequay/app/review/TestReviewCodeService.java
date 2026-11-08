@@ -204,9 +204,6 @@ class TestReviewCodeService
 
         when(tasks.get(taskId)).thenReturn(developmentTask());
         when(assignments.findByTaskId(taskId.toString())).thenReturn(Optional.of(new PullRequestTask(taskId.toString(), WORKSPACE_ID, REPOSITORY.fullName(), 7, "Imported PR")));
-        when(pullRequests.getPullRequestDiffFiles(REPOSITORY.fullName(), 7, null, null)).thenReturn(ImmutableList.of(
-                new DiffFile(MAIN_PATH, "modified", 1, 1, "@@ -1 +1 @@\n-old\n+production source"),
-                new DiffFile(ADDED_PATH, "added", 1, 0, "@@ -0,0 +1 @@\n+added test")));
         when(pullRequests.findWorkspacePullRequestDetail(WORKSPACE_ID, REPOSITORY.fullName(), 7)).thenReturn(Optional.of(pullRequestDetail("main")));
         doAnswer(invocation -> {
             Consumer<AgentTask> action = invocation.getArgument(2);

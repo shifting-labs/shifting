@@ -38,7 +38,6 @@ import java.util.Optional;
 import java.util.Set;
 
 import static com.bytequay.app.service.pr.SelectedPullRequestReader.allowsCachedFallback;
-import static com.bytequay.app.utils.PullRequestRefUtil.parseRef;
 import static com.bytequay.core.domain.Checks.isSha;
 import static com.google.common.base.Preconditions.checkArgument;
 import static java.util.Objects.requireNonNull;
@@ -74,8 +73,7 @@ public class SelectedPullRequestDiffReader
      * explicitly forced initial read uses the existing default-diff refresh. On failure its original
      * cached bytes and observed metadata are retained, including when refresh partially saved data.
      *
-     * @param repo owner/repository, normalized to lowercase
-     * @param number positive PR number in that repository
+     * @param route the captured read of the selected pull request
      * @param expectedVersion backend-issued lowercase SHA-256 content version for a continuation
      * @param forceRefresh whether an initial read must attempt a selected diff refresh
      * @return the ordered cached files and their content identity, with explicit source limitations
@@ -85,42 +83,23 @@ public class SelectedPullRequestDiffReader
      * Continuations read only the bound local PR row and default diff, never metadata or a provider.
      * Their metadata optionals are empty; callers retain the initial observation in their evidence.
      */
-    public Read read(String repo, int number, Optional<String> expectedVersion, boolean forceRefresh)
-    {
-        return read(repo, number, Optional.empty(), expectedVersion, forceRefresh);
-    }
-
-    public Read read(String workspaceId, String repo, int number, Optional<String> expectedVersion, boolean forceRefresh)
-    {
-        validateVersion(expectedVersion, forceRefresh);
-        if (expectedVersion.isPresent()) {
-            return continuation(repo, number, pullRequests.findWorkspaceStored(workspaceId, repo, number), expectedVersion.orElseThrow());
-        }
-        return read(pullRequests.prepareRead(workspaceId, repo, number), expectedVersion, forceRefresh);
-    }
-
     public Read read(PullRequestRead route, Optional<String> expectedVersion, boolean forceRefresh)
     {
-        return read(route.repository().fullPath(), route.number(), Optional.of(route), expectedVersion, forceRefresh);
-    }
-
-    private Read read(String repo, int number, Optional<PullRequestRead> selectedRoute, Optional<String> expectedVersion, boolean forceRefresh)
-    {
         validateVersion(expectedVersion, forceRefresh);
-        String repository = selectedRoute.map(route -> route.repository().fullPath()).orElseGet(() -> parseRef(repo, number).repoFullName()).toLowerCase(Locale.ROOT);
+        String repository = route.repository().fullPath().toLowerCase(Locale.ROOT);
+        int number = route.number();
         if (expectedVersion.isPresent()) {
-            return continuation(repository, number, row(repository, number, selectedRoute), expectedVersion.orElseThrow());
+            return continuation(repository, number, row(repository, number, route), expectedVersion.orElseThrow());
         }
 
-        PullRequestRead route = selectedRoute.orElseGet(() -> pullRequests.prepareRead(repository, number));
-        Optional<PullRequest> row = row(repository, number, selectedRoute);
+        Optional<PullRequest> row = row(repository, number, route);
         boolean attempted = false;
         boolean failed = false;
         if (row.isEmpty()) {
             SelectedPullRequestReader.Read hydrated = selected.read(route, SelectedPullRequestReader.Section.PR);
             attempted = hydrated.refreshAttempted();
             failed = hydrated.refreshFailed();
-            row = row(repository, number, selectedRoute);
+            row = row(repository, number, route);
         }
         Optional<Cached> original = row.flatMap(value -> cached(value, true));
         if (original.isPresent() && !forceRefresh && coordinatesMatch(original.orElseThrow())) {
@@ -128,7 +107,7 @@ public class SelectedPullRequestDiffReader
         }
         try {
             refresh.refreshDiffFiles(route, null, null);
-            Optional<Cached> updated = row(repository, number, selectedRoute).flatMap(value -> cached(value, true));
+            Optional<Cached> updated = row(repository, number, route).flatMap(value -> cached(value, true));
             Cached available = updated.or(() -> original)
                     .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Selected pull request diff has not been refreshed"));
             return result(repository, number, available, true, updated.isEmpty());
@@ -140,6 +119,15 @@ public class SelectedPullRequestDiffReader
             }
             return result(repository, number, original.orElseThrow(), true, true);
         }
+    }
+
+    public Read read(String workspaceId, String repo, int number, Optional<String> expectedVersion, boolean forceRefresh)
+    {
+        validateVersion(expectedVersion, forceRefresh);
+        if (expectedVersion.isPresent()) {
+            return continuation(repo, number, pullRequests.findWorkspaceStored(workspaceId, repo, number), expectedVersion.orElseThrow());
+        }
+        return read(pullRequests.prepareRead(workspaceId, repo, number), expectedVersion, forceRefresh);
     }
 
     private static void validateVersion(Optional<String> expectedVersion, boolean forceRefresh)
@@ -159,9 +147,9 @@ public class SelectedPullRequestDiffReader
         return read;
     }
 
-    private Optional<PullRequest> row(String repo, int number, Optional<PullRequestRead> route)
+    private Optional<PullRequest> row(String repo, int number, PullRequestRead route)
     {
-        Optional<PullRequest> row = route.map(pullRequests::findStored).orElseGet(() -> pullRequests.findStored(repo, number));
+        Optional<PullRequest> row = pullRequests.findStored(route);
         row.ifPresent(value -> checkArgument(value.repo().equalsIgnoreCase(repo) && value.number() == number, "Stored PR identity does not match selected request"));
         return row;
     }

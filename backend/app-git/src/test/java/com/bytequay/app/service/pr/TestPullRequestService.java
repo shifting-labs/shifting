@@ -516,7 +516,7 @@ class TestPullRequestService
         when(requests.cached(session, 20, 7)).thenReturn(Optional.of(snapshot(pullRequest())));
         when(store.findByHostingRepository(20, 7)).thenReturn(Optional.of(cached));
 
-        assertThat(service.lookupPullRequest("owner/repo", 7)).isEqualTo(cached);
+        assertThat(service.lookupPullRequest(service.prepareRead("owner/repo", 7))).isEqualTo(cached);
 
         verify(requests, never()).refresh(any(), anyLong(), anyInt(), anyBoolean());
         verify(store, never()).saveHosted(anyLong(), any());
@@ -578,7 +578,7 @@ class TestPullRequestService
         when(requests.refresh(session, 20, ref.number(), false)).thenReturn(snapshot(fetched));
         doReturn(row).when(store).saveHosted(20, fetched);
 
-        assertThat(service.lookupPullRequest("owner/repo", 7)).isEqualTo(row);
+        assertThat(service.lookupPullRequest(service.prepareRead("owner/repo", 7))).isEqualTo(row);
 
         verify(requests).refresh(session, 20, ref.number(), false);
         verifyNoMoreInteractions(gitHub);
@@ -592,7 +592,7 @@ class TestPullRequestService
         ResponseStatusException missing = new ResponseStatusException(HttpStatus.NOT_FOUND, "Pull request not found");
         when(requests.refresh(session, 20, 7, false)).thenThrow(missing);
 
-        assertThatThrownBy(() -> service.lookupPullRequest("owner/repo", 7)).isSameAs(missing);
+        assertThatThrownBy(() -> service.lookupPullRequest(service.prepareRead("owner/repo", 7))).isSameAs(missing);
 
         verify(store, never()).saveHosted(anyLong(), any());
         verifyNoInteractions(viewStateStore, detailStore, diffStore);
@@ -630,16 +630,16 @@ class TestPullRequestService
     {
         PrRawDetail undescribed = new PrRawDetail(null, null, null, null, null, null, REVIEWED_AT, null, null, ImmutableList.of(), null, ImmutableList.of(), null, false, true,
                 "clean", 4, 2, 1, 0, ImmutableList.of(), "head", "feature", "main", "base");
-        when(store.findIdByRepoAndNumber("owner/repo", 7)).thenReturn(Optional.of(12L));
-        when(store.findIdByRepoAndNumber("owner/repo", 8)).thenReturn(Optional.of(13L));
-        when(store.findIdByRepoAndNumber("owner/repo", 9)).thenReturn(Optional.of(14L));
+        hostedRows.put(hostedKey(20, 7), attentionPullRequest(12L, null, null, null, null));
+        hostedRows.put(hostedKey(20, 8), attentionPullRequest(13L, null, null, null, null));
+        hostedRows.put(hostedKey(20, 9), attentionPullRequest(14L, null, null, null, null));
         when(detailStore.find(12L)).thenReturn(Optional.of(stored()));
         when(detailStore.find(13L)).thenReturn(Optional.of(new StoredPrDetail(undescribed, ImmutableList.of(), ImmutableList.of(), ImmutableList.of(), ImmutableList.of(), false)));
 
-        assertThat(service.findStoredDescription("owner/repo", 7)).contains("body");
-        assertThat(service.findStoredDescription("owner/repo", 8)).contains("");
-        assertThat(service.findStoredDescription("owner/repo", 9)).isEmpty();
-        assertThat(service.findStoredDescription("owner/repo", 10)).isEmpty();
+        assertThat(service.findStoredDescription(service.prepareRead("owner/repo", 7))).contains("body");
+        assertThat(service.findStoredDescription(service.prepareRead("owner/repo", 8))).contains("");
+        assertThat(service.findStoredDescription(service.prepareRead("owner/repo", 9))).isEmpty();
+        assertThat(service.findStoredDescription(service.prepareRead("owner/repo", 10))).isEmpty();
 
         verifyNoInteractions(gitHub, summaries, writes, actions, accounts, viewStateStore, diffStore);
     }
@@ -647,11 +647,8 @@ class TestPullRequestService
     @Test
     void cacheOnlyReadsDoNotRequireAnAccount()
     {
-        assertThat(service.findStoredDescription("owner/repo", 7)).isEmpty();
         assertThat(service.findHeadSha("owner/repo", 7)).isEmpty();
         assertThat(service.findPullRequestDetail("owner/repo", 7)).isEmpty();
-        assertThatThrownBy(() -> service.getPullRequestDiffFiles("owner/repo", 7, null, null))
-                .isInstanceOfSatisfying(ResponseStatusException.class, failure -> assertThat(failure.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND));
 
         verify(credentialService, never()).captureHostingRead();
         verifyNoInteractions(connections, requests, gitHub, actions, accounts, detailStore, diffStore);
@@ -1743,11 +1740,10 @@ class TestPullRequestService
     {
         when(store.findByHostingRepository(20, 7)).thenReturn(Optional.of(storedPullRequest()));
 
-        service.updateMetadata("owner/repo", 7, Optional.of(ImmutableList.of(" alice ")), Optional.of(ImmutableList.of("bug")));
+        service.updateMetadata(service.prepareRead("owner/repo", 7), Optional.of(ImmutableList.of(" alice ")), Optional.of(ImmutableList.of("bug")));
 
         verify(writes).updateIssueMetadata("pat", PullRequestRef.of("owner", "repo", 7), Optional.of(ImmutableList.of("alice")), Optional.of(ImmutableList.of("bug")));
         verify(detailStore).updateEtag(12L, Optional.empty());
-        verify(detailStore, never()).deleteByPrIds(any());
         verify(diffStore, never()).deleteByPrIds(any());
     }
 
@@ -1756,12 +1752,12 @@ class TestPullRequestService
     {
         when(store.findByHostingRepository(20, 7)).thenReturn(Optional.of(storedPullRequest()));
 
-        service.updateMetadata("owner/repo", 7, Optional.of(ImmutableList.of(" alice ")), Optional.empty());
-        service.updateMetadata("owner/repo", 7, Optional.empty(), Optional.of(ImmutableList.of()));
+        service.updateMetadata(service.prepareRead("owner/repo", 7), Optional.of(ImmutableList.of(" alice ")), Optional.empty());
+        service.updateMetadata(service.prepareRead("owner/repo", 7), Optional.empty(), Optional.of(ImmutableList.of()));
 
         verify(writes).updateIssueMetadata("pat", PullRequestRef.of("owner", "repo", 7), Optional.of(ImmutableList.of("alice")), Optional.empty());
         verify(writes).updateIssueMetadata("pat", PullRequestRef.of("owner", "repo", 7), Optional.empty(), Optional.of(ImmutableList.of()));
-        assertThatThrownBy(() -> service.updateMetadata("owner/repo", 7, Optional.empty(), Optional.empty()))
+        assertThatThrownBy(() -> service.updateMetadata(service.prepareRead("owner/repo", 7), Optional.empty(), Optional.empty()))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("assignees or labels");
     }
@@ -1771,11 +1767,10 @@ class TestPullRequestService
     {
         when(store.findByHostingRepository(20, 7)).thenReturn(Optional.of(storedPullRequest()));
 
-        service.updateReviewerRequest("owner/repo", 7, " alice ", true);
+        service.updateReviewerRequest(service.prepareRead("owner/repo", 7), " alice ", true);
 
         verify(writes).updateReviewerRequest("pat", PullRequestRef.of("owner", "repo", 7), "alice", true);
         verify(detailStore).updateEtag(12L, Optional.empty());
-        verify(detailStore, never()).deleteByPrIds(any());
         verify(diffStore, never()).deleteByPrIds(any());
     }
 
@@ -1841,17 +1836,17 @@ class TestPullRequestService
                 "2222222222222222222222222222222222222222", "https://github.com/owner/repo/pull/7", ImmutableList.of(run)));
         when(actions.readJobLog(pat(), eq(7), eq(301L))).thenReturn("test failed");
 
-        assertThat(service.readCheckLog("owner/repo", 7, 301)).isEqualTo(new PullRequestCheckLog("test failed", Optional.empty()));
+        assertThat(service.readCheckLog(service.prepareRead("owner/repo", 7), 301)).isEqualTo(new PullRequestCheckLog("test failed", Optional.empty()));
         when(actions.failureNotes(pat(), eq(7), eq(301L))).thenReturn(ImmutableList.of("The self-hosted runner lost communication with the server."));
-        assertThat(service.readCheckLog("owner/repo", 7, 301))
+        assertThat(service.readCheckLog(service.prepareRead("owner/repo", 7), 301))
                 .isEqualTo(new PullRequestCheckLog("GitHub annotation: The self-hosted runner lost communication with the server.\n\ntest failed", Optional.empty()));
         for (long jobId : ImmutableList.of(302L, 999L)) {
-            assertThatThrownBy(() -> service.readCheckLog("owner/repo", 7, jobId))
+            assertThatThrownBy(() -> service.readCheckLog(service.prepareRead("owner/repo", 7), jobId))
                     .isInstanceOf(ResponseStatusException.class)
                     .hasMessageContaining("no longer part of the current PR checks");
             verify(actions, never()).readJobLog(any(), anyInt(), eq(jobId));
         }
-        assertThatThrownBy(() -> service.readCheckLog("owner/repo", 7, 0)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> service.readCheckLog(service.prepareRead("owner/repo", 7), 0)).isInstanceOf(IllegalArgumentException.class);
         verify(actions, never()).rerunFailedJobs(any(), anyInt(), any());
     }
 
@@ -1869,9 +1864,9 @@ class TestPullRequestService
         when(actions.failureNotes(pat(), eq(7), eq(301L))).thenReturn(ImmutableList.of("The self-hosted runner lost communication with the server."), ImmutableList.of());
         when(actions.readJobLog(pat(), eq(7), eq(301L))).thenThrow(new ResponseStatusException(HttpStatus.valueOf(status), "Log unavailable"));
 
-        assertThat(service.readCheckLog("owner/repo", 7, 301))
+        assertThat(service.readCheckLog(service.prepareRead("owner/repo", 7), 301))
                 .isEqualTo(new PullRequestCheckLog("GitHub annotation: The self-hosted runner lost communication with the server.\n", Optional.of("Log unavailable")));
-        assertThat(service.readCheckLog("owner/repo", 7, 301)).isEqualTo(new PullRequestCheckLog("", Optional.of("Log unavailable")));
+        assertThat(service.readCheckLog(service.prepareRead("owner/repo", 7), 301)).isEqualTo(new PullRequestCheckLog("", Optional.of("Log unavailable")));
         verify(actions, never()).rerunFailedJobs(any(), anyInt(), any());
     }
 
@@ -1890,7 +1885,7 @@ class TestPullRequestService
                 "https://github.com/owner/repo/pull/7", ImmutableList.of(failedRun)));
         when(actions.rerunFailedJobs(pat(), eq(7), any())).thenReturn(new CiRerunResult(CiRerunResult.Outcome.ACCEPTED, "accepted"));
 
-        service.rerunFailedChecks("owner/repo", 7);
+        service.rerunFailedChecks(service.prepareRead("owner/repo", 7));
 
         ArgumentCaptor<RerunFailedJobsCommand> command = ArgumentCaptor.forClass(RerunFailedJobsCommand.class);
         verify(actions).rerunFailedJobs(pat(), eq(7), command.capture());
@@ -2215,7 +2210,6 @@ class TestPullRequestService
 
         verify(detailStore).clearRemote(12L);
         verify(diffStore).deleteByPrIds(ImmutableSet.of(12L));
-        verify(detailStore, never()).deleteByPrIds(any());
         verifyNoInteractions(viewStateStore, writes, recent);
     }
 
@@ -2237,7 +2231,6 @@ class TestPullRequestService
 
         verify(detailStore).clearRemote(12L);
         verify(diffStore).deleteByPrIds(ImmutableSet.of(12L));
-        verify(detailStore, never()).deleteByPrIds(any());
         verifyNoInteractions(credentialService, connections, requests, writes, viewStateStore);
     }
 
@@ -2254,7 +2247,6 @@ class TestPullRequestService
 
         verify(detailStore).clearRemote(12L);
         verify(diffStore).deleteByPrIds(ImmutableSet.of(12L));
-        verify(detailStore, never()).deleteByPrIds(any());
         verify(store, never()).saveHosted(anyLong(), any());
         verifyNoInteractions(viewStateStore, writes, recent);
     }
@@ -2283,7 +2275,9 @@ class TestPullRequestService
         service.getPullRequestDetail("owner/repo", 7);
         verify(viewStateStore, never()).markViewed(12L);
 
-        service.openPullRequestDetail("owner/repo", 7);
+        hostedRows.put(hostedKey(20, 7), storedPullRequest());
+
+        service.openPullRequestDetail(service.prepareRead("owner/repo", 7));
         verify(viewStateStore).markViewed(12L);
     }
 
@@ -2464,7 +2458,7 @@ class TestPullRequestService
         }
 
         PullRequestDetail refreshed = force
-                ? service.refreshAllPullRequestDetailFromRemote("owner/repo", 7)
+                ? service.refreshAllPullRequestDetailFromRemote(service.prepareRead("owner/repo", 7))
                 : service.refreshPullRequestDetailFromRemote("owner/repo", 7).detail();
 
         assertThat(refreshed.viewerCanWrite()).isEqualTo(canWrite);
@@ -2519,7 +2513,7 @@ class TestPullRequestService
         when(actions.refreshPrCheckRuns(eq("pat"), eq("owner"), eq("repo"), eq("head"), anyList(), any(), any()))
                 .thenReturn(new PrCheckRunsFetch(ImmutableList.of(), Optional.empty(), Optional.empty()));
 
-        service.refreshPullRequestChecksFromRemote("owner/repo", 12);
+        service.refreshPullRequestChecksFromRemote(service.prepareRead("owner/repo", 12));
 
         ArgumentCaptor<Instant> pushedAt = ArgumentCaptor.forClass(Instant.class);
         verify(store).updateEnrichment(eq(12L), any(), any(), anyInt(), anyInt(), anyInt(), any(), any(), pushedAt.capture(), any(), anyList(), any(), any(), any(), any());
@@ -2533,10 +2527,8 @@ class TestPullRequestService
         IllegalStateException failure = new IllegalStateException("stop after request");
         when(requests.refresh(session, 20, ref.number(), true)).thenThrow(failure);
 
-        assertThatThrownBy(() -> service.refreshAllPullRequestDetailFromRemote("owner/repo", 7))
+        assertThatThrownBy(() -> service.refreshAllPullRequestDetailFromRemote(service.prepareRead("owner/repo", 7)))
                 .isSameAs(failure);
-
-        verify(detailStore, never()).findEtag(anyLong());
     }
 
     @Test
@@ -2564,7 +2556,7 @@ class TestPullRequestService
         when(store.findByHostingRepository(20, 7)).thenReturn(Optional.of(storedPullRequest()));
         when(detailStore.find(12L)).thenReturn(Optional.of(stored()));
 
-        PullRequestDetail detail = service.commentOnPullRequest("owner/repo", 7, "hello");
+        PullRequestDetail detail = service.commentOnPullRequest(service.prepareRead("owner/repo", 7), "hello");
 
         ArgumentCaptor<StoredPrDetail> saved = ArgumentCaptor.forClass(StoredPrDetail.class);
         verify(detailStore).saveCached(eq(12L), saved.capture());
@@ -2572,7 +2564,6 @@ class TestPullRequestService
         assertThat(detail.recentActivity())
                 .extracting(PullRequestDetail.ActivityItem::remoteId)
                 .containsExactly(99L);
-        verify(detailStore, never()).deleteByPrIds(any());
         verifyNoInteractions(diffStore, gitHub);
     }
 
@@ -2609,11 +2600,11 @@ class TestPullRequestService
 
         PullRequestDetail detail;
         if ("comment".equals(kind)) {
-            detail = service.commentOnPullRequest("owner/repo", 7, "/close");
+            detail = service.commentOnPullRequest(service.prepareRead("owner/repo", 7), "/close");
         }
         else {
-            var posted = "inline".equals(kind) ? service.createReviewComment("owner/repo", 7, inline)
-                    : service.submitReview("owner/repo", 7, 12L, "COMMENT", "/close", comments, "head");
+            var posted = "inline".equals(kind) ? service.createReviewComment(service.prepareRead("owner/repo", 7), inline)
+                    : service.submitReview(service.prepareRead("owner/repo", 7), 12L, "COMMENT", "/close", comments, "head");
             assertThat(posted.threads()).isEmpty();
             detail = posted.detail();
         }
@@ -2679,7 +2670,7 @@ class TestPullRequestService
         when(store.findByHostingRepository(20, 7)).thenReturn(Optional.of(storedPullRequest()));
         when(detailStore.find(12L)).thenReturn(Optional.of(cached));
 
-        PullRequestDetail detail = service.createReviewComment("owner/repo", 7, comment).detail();
+        PullRequestDetail detail = service.createReviewComment(service.prepareRead("owner/repo", 7), comment).detail();
 
         ArgumentCaptor<StoredPrDetail> saved = ArgumentCaptor.forClass(StoredPrDetail.class);
         verify(detailStore).saveCached(eq(12L), saved.capture());
@@ -2688,7 +2679,6 @@ class TestPullRequestService
                 .extracting(PullRequestDetail.ActivityItem::remoteId)
                 .containsExactly(99L);
         verify(viewStateStore).markReviewed(eq(12L), eq(HandledAction.COMMENTED), eq("head"), any(Instant.class));
-        verify(detailStore, never()).deleteByPrIds(any());
         verifyNoInteractions(diffStore, gitHub);
     }
 
@@ -2699,9 +2689,9 @@ class TestPullRequestService
     {
         PullRequestRef ref = PullRequestRef.of("owner", "repo", 7);
 
-        service.toggleReaction("owner/repo", 7, " pull_request ", null, " HEART ", viewerHasReacted);
-        service.toggleReaction("owner/repo", 7, "issue_comment", 41L, "+1", viewerHasReacted);
-        service.toggleReaction("owner/repo", 7, "review_comment", 42L, "eyes", viewerHasReacted);
+        service.toggleReaction(service.prepareRead("owner/repo", 7), " pull_request ", null, " HEART ", viewerHasReacted);
+        service.toggleReaction(service.prepareRead("owner/repo", 7), "issue_comment", 41L, "+1", viewerHasReacted);
+        service.toggleReaction(service.prepareRead("owner/repo", 7), "review_comment", 42L, "eyes", viewerHasReacted);
 
         verify(writes).togglePullRequestReaction("pat", ref, "heart", viewerHasReacted);
         verify(writes).toggleIssueCommentReaction("pat", ref, 41, "+1", viewerHasReacted);
@@ -2715,11 +2705,10 @@ class TestPullRequestService
         when(writes.toggleIssueCommentReaction("pat", ref, 41, "heart", false)).thenReturn(false);
         when(store.findByHostingRepository(20, 7)).thenReturn(Optional.of(storedPullRequest()));
 
-        assertThat(service.toggleReaction("owner/repo", 7, "issue_comment", 41L, "heart", false)).isFalse();
+        assertThat(service.toggleReaction(service.prepareRead("owner/repo", 7), "issue_comment", 41L, "heart", false)).isFalse();
 
         verify(writes).toggleIssueCommentReaction("pat", ref, 41, "heart", false);
         verify(detailStore).updateEtag(12L, Optional.empty());
-        verify(detailStore, never()).deleteByPrIds(any());
         verify(diffStore, never()).deleteByPrIds(any());
     }
 
@@ -2731,11 +2720,10 @@ class TestPullRequestService
                 .thenThrow(new ResponseStatusException(HttpStatus.BAD_GATEWAY));
         when(store.findByHostingRepository(20, 7)).thenReturn(Optional.of(storedPullRequest()));
 
-        assertThatThrownBy(() -> service.toggleReaction("owner/repo", 7, "issue_comment", 41L, "heart", false))
+        assertThatThrownBy(() -> service.toggleReaction(service.prepareRead("owner/repo", 7), "issue_comment", 41L, "heart", false))
                 .isInstanceOf(ResponseStatusException.class);
 
         verify(detailStore).updateEtag(12L, Optional.empty());
-        verify(detailStore, never()).deleteByPrIds(any());
         verify(diffStore, never()).deleteByPrIds(any());
     }
 
@@ -2748,7 +2736,7 @@ class TestPullRequestService
         when(store.findByHostingRepository(20, 7)).thenReturn(Optional.of(storedPullRequest()));
         doThrow(new IllegalStateException("database is locked")).when(detailStore).updateEtag(12L, Optional.empty());
 
-        assertThat(service.toggleReaction("owner/repo", 7, "issue_comment", 41L, "heart", false)).isEqualTo(reacted);
+        assertThat(service.toggleReaction(service.prepareRead("owner/repo", 7), "issue_comment", 41L, "heart", false)).isEqualTo(reacted);
 
         verify(writes).toggleIssueCommentReaction("pat", ref, 41, "heart", false);
         verify(detailStore).updateEtag(12L, Optional.empty());
@@ -2763,7 +2751,7 @@ class TestPullRequestService
         when(store.findByHostingRepository(20, 7)).thenReturn(Optional.of(storedPullRequest()));
         doThrow(new IllegalStateException("database is locked")).when(detailStore).updateEtag(12L, Optional.empty());
 
-        assertThatThrownBy(() -> service.toggleReaction("owner/repo", 7, "issue_comment", 41L, "heart", false)).isSameAs(failure);
+        assertThatThrownBy(() -> service.toggleReaction(service.prepareRead("owner/repo", 7), "issue_comment", 41L, "heart", false)).isSameAs(failure);
 
         verify(detailStore).updateEtag(12L, Optional.empty());
     }
@@ -2777,7 +2765,7 @@ class TestPullRequestService
         when(store.findByHostingRepository(20, 7)).thenReturn(Optional.of(storedPullRequest()));
         when(detailStore.find(12L)).thenReturn(Optional.of(cached));
 
-        service.updateTitle("owner/repo", 7, "  Updated title  ");
+        service.updateTitle(service.prepareRead("owner/repo", 7), "  Updated title  ");
 
         var order = inOrder(writes, detailStore, store);
         order.verify(writes).updatePullRequestTitle("pat", ref, "Updated title");
@@ -2795,7 +2783,7 @@ class TestPullRequestService
     @ValueSource(strings = {"", "  "})
     void rejectsEmptyTitlesBeforeWriting(String title)
     {
-        assertThatThrownBy(() -> service.updateTitle("owner/repo", 7, title)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> service.updateTitle(service.prepareRead("owner/repo", 7), title)).isInstanceOf(IllegalArgumentException.class);
         verify(store).findByHostingRepository(20, 7);
         verifyNoMoreInteractions(store);
         verifyNoInteractions(writes, detailStore, recent);
@@ -2807,7 +2795,7 @@ class TestPullRequestService
         ResponseStatusException failure = new ResponseStatusException(HttpStatus.FORBIDDEN);
         doThrow(failure).when(writes).updatePullRequestTitle("pat", PullRequestRef.of("owner", "repo", 7), "Updated title");
 
-        assertThatThrownBy(() -> service.updateTitle("owner/repo", 7, "Updated title")).isSameAs(failure);
+        assertThatThrownBy(() -> service.updateTitle(service.prepareRead("owner/repo", 7), "Updated title")).isSameAs(failure);
 
         verify(store).findByHostingRepository(20, 7);
         verifyNoMoreInteractions(store);
@@ -2820,27 +2808,26 @@ class TestPullRequestService
         PullRequestRef ref = PullRequestRef.of("owner", "repo", 7);
         when(store.findByHostingRepository(20, 7)).thenReturn(Optional.of(storedPullRequest()));
 
-        service.updateDescription("owner/repo", 7, "Updated description");
+        service.updateDescription(service.prepareRead("owner/repo", 7), "Updated description");
 
         verify(writes).updatePullRequestDescription("pat", ref, "Updated description");
         verify(recent).pullRequestAction(12L, RecentReason.EDITED, 0);
         verify(detailStore).updateEtag(12L, Optional.empty());
-        verify(detailStore, never()).deleteByPrIds(any());
         verify(diffStore, never()).deleteByPrIds(any());
     }
 
     @Test
     void rejectsInvalidReactionTargetsAndContentBeforeWriting()
     {
-        assertThatThrownBy(() -> service.toggleReaction("owner/repo", 7, "pull_request", null, "smile", null))
+        assertThatThrownBy(() -> service.toggleReaction(service.prepareRead("owner/repo", 7), "pull_request", null, "smile", null))
                 .isInstanceOf(ResponseStatusException.class);
-        assertThatThrownBy(() -> service.toggleReaction("owner/repo", 7, "pull_request", 41L, "heart", null))
+        assertThatThrownBy(() -> service.toggleReaction(service.prepareRead("owner/repo", 7), "pull_request", 41L, "heart", null))
                 .isInstanceOf(ResponseStatusException.class);
-        assertThatThrownBy(() -> service.toggleReaction("owner/repo", 7, "issue_comment", null, "heart", null))
+        assertThatThrownBy(() -> service.toggleReaction(service.prepareRead("owner/repo", 7), "issue_comment", null, "heart", null))
                 .isInstanceOf(ResponseStatusException.class);
-        assertThatThrownBy(() -> service.toggleReaction("owner/repo", 7, "review_comment", 0L, "heart", null))
+        assertThatThrownBy(() -> service.toggleReaction(service.prepareRead("owner/repo", 7), "review_comment", 0L, "heart", null))
                 .isInstanceOf(ResponseStatusException.class);
-        assertThatThrownBy(() -> service.toggleReaction("owner/repo", 7, "commit", 41L, "heart", null))
+        assertThatThrownBy(() -> service.toggleReaction(service.prepareRead("owner/repo", 7), "commit", 41L, "heart", null))
                 .isInstanceOf(ResponseStatusException.class);
         verifyNoInteractions(writes);
     }
@@ -2859,7 +2846,7 @@ class TestPullRequestService
         when(store.findByHostingRepository(20, 7)).thenReturn(Optional.of(storedPullRequest()));
         when(detailStore.find(12L)).thenReturn(Optional.of(editableDetail("old comment", "old reply", "old review")));
 
-        PullRequestDetail detail = service.editComment("owner/repo", 7, " " + target.toUpperCase(Locale.ROOT) + " ", 41L, "edited");
+        PullRequestDetail detail = service.editComment(service.prepareRead("owner/repo", 7), " " + target.toUpperCase(Locale.ROOT) + " ", 41L, "edited");
 
         var order = inOrder(writes, detailStore);
         switch (target) {
@@ -2883,7 +2870,7 @@ class TestPullRequestService
         when(store.findByHostingRepository(20, 7)).thenReturn(Optional.of(storedPullRequest()));
         when(detailStore.find(12L)).thenReturn(Optional.of(stored()));
 
-        assertThatThrownBy(() -> service.editComment("owner/repo", 7, "review_comment", 41L, "edited")).isSameAs(failure);
+        assertThatThrownBy(() -> service.editComment(service.prepareRead("owner/repo", 7), "review_comment", 41L, "edited")).isSameAs(failure);
 
         verify(detailStore, never()).saveCached(anyLong(), any());
         verifyNoInteractions(diffStore, recent);
@@ -2907,7 +2894,7 @@ class TestPullRequestService
             return null;
         }).when(writes).updateReviewComment("pat", ref, 41L, "edited");
 
-        PullRequestDetail detail = service.editComment("owner/repo", 7, "review_comment", 41L, "edited");
+        PullRequestDetail detail = service.editComment(service.prepareRead("owner/repo", 7), "review_comment", 41L, "edited");
 
         assertThat(detail).isEqualTo(PullRequestDetailMapper.toPullRequestDetail(12L, "owner/repo", 7, cached, true));
         verify(writes).updateReviewComment("pat", ref, 41L, "edited");
@@ -2922,7 +2909,7 @@ class TestPullRequestService
         when(store.findByHostingRepository(20, 7)).thenReturn(Optional.of(storedPullRequest()));
         when(detailStore.find(12L)).thenThrow(failure);
 
-        assertThatThrownBy(() -> service.editComment("owner/repo", 7, "review_comment", 41L, "edited")).isSameAs(failure);
+        assertThatThrownBy(() -> service.editComment(service.prepareRead("owner/repo", 7), "review_comment", 41L, "edited")).isSameAs(failure);
 
         verifyNoInteractions(writes, recent);
     }
@@ -2931,15 +2918,15 @@ class TestPullRequestService
     void rejectsInvalidCommentEditsBeforeWriting()
     {
         for (ThrowingCallable edit : ImmutableList.<ThrowingCallable>of(
-                () -> service.editComment("owner/repo", 7, null, 41L, "edited"),
-                () -> service.editComment("owner/repo", 7, "review_comment", 41L, " "),
-                () -> service.editComment("owner/repo", 7, "review_comment", 41L, null))) {
+                () -> service.editComment(service.prepareRead("owner/repo", 7), null, 41L, "edited"),
+                () -> service.editComment(service.prepareRead("owner/repo", 7), "review_comment", 41L, " "),
+                () -> service.editComment(service.prepareRead("owner/repo", 7), "review_comment", 41L, null))) {
             assertThatThrownBy(edit).isInstanceOf(IllegalArgumentException.class);
         }
         for (ThrowingCallable edit : ImmutableList.<ThrowingCallable>of(
-                () -> service.editComment("owner/repo", 7, "pull_request", 41L, "edited"),
-                () -> service.editComment("owner/repo", 7, "issue_comment", 0L, "edited"),
-                () -> service.editComment("owner/repo", 7, "review", -1L, "edited"))) {
+                () -> service.editComment(service.prepareRead("owner/repo", 7), "pull_request", 41L, "edited"),
+                () -> service.editComment(service.prepareRead("owner/repo", 7), "issue_comment", 0L, "edited"),
+                () -> service.editComment(service.prepareRead("owner/repo", 7), "review", -1L, "edited"))) {
             assertThatThrownBy(edit).isInstanceOfSatisfying(ResponseStatusException.class, failure -> assertThat(failure.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST));
         }
         verify(store, times(6)).findByHostingRepository(20, 7);
@@ -2974,7 +2961,7 @@ class TestPullRequestService
     {
         when(store.findByHostingRepository(20, 7)).thenReturn(Optional.of(storedPullRequest()));
 
-        service.closePullRequest("owner/repo", 7);
+        service.closePullRequest(service.prepareRead("owner/repo", 7));
 
         verify(writes).closePullRequest("pat", PullRequestRef.of("owner", "repo", 7));
         verify(detailStore).clearRemote(12L);
@@ -2986,7 +2973,7 @@ class TestPullRequestService
         when(writes.pullRequestNodeId("pat", PullRequestRef.of("owner", "repo", 7))).thenReturn(Optional.of("PR_7"));
         when(store.findByHostingRepository(20, 7)).thenReturn(Optional.of(storedPullRequest()));
 
-        service.markReadyForReview("owner/repo", 7);
+        service.markReadyForReview(service.prepareRead("owner/repo", 7));
 
         verify(writes).pullRequestNodeId("pat", PullRequestRef.of("owner", "repo", 7));
         verify(writes).markReadyForReview("pat", "PR_7");
@@ -3005,7 +2992,7 @@ class TestPullRequestService
         ResponseStatusException failure = new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Ready-for-review response is uncertain");
         doThrow(failure).when(writes).markReadyForReview("pat", "PR_7");
 
-        assertThatThrownBy(() -> service.markReadyForReview("owner/repo", 7)).isSameAs(failure);
+        assertThatThrownBy(() -> service.markReadyForReview(service.prepareRead("owner/repo", 7))).isSameAs(failure);
 
         verify(writes).pullRequestNodeId("pat", PullRequestRef.of("owner", "repo", 7));
         verify(writes).markReadyForReview("pat", "PR_7");
@@ -3020,7 +3007,7 @@ class TestPullRequestService
     {
         when(writes.pullRequestNodeId("pat", PullRequestRef.of("owner", "repo", 7))).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> service.markReadyForReview("owner/repo", 7))
+        assertThatThrownBy(() -> service.markReadyForReview(service.prepareRead("owner/repo", 7)))
                 .isInstanceOfSatisfying(ResponseStatusException.class, failure -> assertThat(failure.getStatusCode()).isEqualTo(HttpStatus.BAD_GATEWAY));
 
         verify(writes).pullRequestNodeId("pat", PullRequestRef.of("owner", "repo", 7));
@@ -3050,7 +3037,6 @@ class TestPullRequestService
 
         verify(writes).setReviewThreadResolved("pat", "PRRT_1", true);
         verify(detailStore).updateEtag(12L, Optional.empty());
-        verify(detailStore, never()).deleteByPrIds(any());
         verify(diffStore, never()).deleteByPrIds(any());
     }
 
@@ -3062,12 +3048,11 @@ class TestPullRequestService
         when(writes.submitReview("pat", PullRequestRef.of("owner", "repo", 7), "REQUEST_CHANGES", "Please fix this", ImmutableList.of(), "head"))
                 .thenReturn(review(501L, "REQUEST_CHANGES", "Please fix this"));
 
-        PullRequestDetail detail = service.submitReview("owner/repo", 7, 12L, "request_changes", "Please fix this", ImmutableList.of(), "head").detail();
+        PullRequestDetail detail = service.submitReview(service.prepareRead("owner/repo", 7), 12L, "request_changes", "Please fix this", ImmutableList.of(), "head").detail();
 
         verify(viewStateStore).markReviewed(eq(12L), eq(HandledAction.CHANGES_REQUESTED), eq("head"), any(Instant.class));
         // The submitted review is spliced into the cache, so nothing is thrown away
         // and the caller needs no follow-up fetch.
-        verify(detailStore, never()).deleteByPrIds(any());
         verify(gitHub, never()).fetchReviewComments(anyString(), any(), anyLong());
         ArgumentCaptor<StoredPrDetail> saved = ArgumentCaptor.forClass(StoredPrDetail.class);
         verify(detailStore).saveCached(eq(12L), saved.capture());
@@ -3106,7 +3091,7 @@ class TestPullRequestService
         when(writer.submitReview(any(), eq(7), any(), eq(body), eq(ImmutableList.of()), eq("head")))
                 .thenReturn(new SubmittedReview(approved ? Optional.of(approvedReview) : Optional.empty(), events));
 
-        var posted = service.submitReview("owner/repo", 7, 12L, approved ? "APPROVE" : "COMMENT", body, ImmutableList.of(), "head");
+        var posted = service.submitReview(service.prepareRead("owner/repo", 7), 12L, approved ? "APPROVE" : "COMMENT", body, ImmutableList.of(), "head");
 
         assertThat(posted.reviewId()).isEmpty();
         assertThat(posted.threads()).isEmpty();
@@ -3132,7 +3117,7 @@ class TestPullRequestService
         when(writes.submitReview("pat", ref, "APPROVE", "", ImmutableList.of(), viewedCommit))
                 .thenReturn(new PrReviewState(501L, "me", null, false, "APPROVED", REVIEWED_AT, "", null, viewedCommit));
 
-        PullRequestService.Posted posted = service.submitReview("owner/repo", 7, 12L, "APPROVE", "", ImmutableList.of(), viewedCommit);
+        PullRequestService.Posted posted = service.submitReview(service.prepareRead("owner/repo", 7), 12L, "APPROVE", "", ImmutableList.of(), viewedCommit);
 
         verify(writes).submitReview("pat", ref, "APPROVE", "", ImmutableList.of(), viewedCommit);
         verify(viewStateStore).markReviewed(eq(12L), eq(HandledAction.APPROVED), eq(viewedCommit), any(Instant.class));
@@ -3151,7 +3136,7 @@ class TestPullRequestService
                 .thenReturn(review(502L, "COMMENTED", ""));
         when(gitHub.fetchReviewComments("pat", ref, 502L)).thenReturn(ImmutableList.of(thread));
 
-        service.submitReview("owner/repo", 7, 12L, "comment", "", ImmutableList.of(comment), "head");
+        service.submitReview(service.prepareRead("owner/repo", 7), 12L, "comment", "", ImmutableList.of(comment), "head");
 
         ArgumentCaptor<StoredPrDetail> saved = ArgumentCaptor.forClass(StoredPrDetail.class);
         verify(detailStore).saveCached(eq(12L), saved.capture());
@@ -3172,7 +3157,7 @@ class TestPullRequestService
                 .thenReturn(review(502L, "COMMENTED", ""));
         when(gitHub.fetchPrReviewThreads("pat", ref)).thenReturn(ImmutableList.of(thread));
 
-        service.submitReview("owner/repo", 7, 12L, "COMMENT", "", ImmutableList.of(reply), "head");
+        service.submitReview(service.prepareRead("owner/repo", 7), 12L, "COMMENT", "", ImmutableList.of(reply), "head");
 
         verify(gitHub, never()).fetchReviewComments(anyString(), any(), anyLong());
         verify(writes, never()).replyToReviewComment(anyString(), any(), anyLong(), anyString());
@@ -3189,7 +3174,7 @@ class TestPullRequestService
         when(writes.submitReview("pat", PullRequestRef.of("owner", "repo", 7), "COMMENT", "Looks good with one note", ImmutableList.of(), "head"))
                 .thenReturn(review(503L, "COMMENTED", "Looks good with one note"));
 
-        service.submitReview("owner/repo", 7, 12L, "comment", "Looks good with one note", ImmutableList.of(), "head");
+        service.submitReview(service.prepareRead("owner/repo", 7), 12L, "comment", "Looks good with one note", ImmutableList.of(), "head");
 
         verify(viewStateStore).markReviewed(eq(12L), eq(HandledAction.COMMENTED), eq("head"), any(Instant.class));
     }
@@ -3204,7 +3189,7 @@ class TestPullRequestService
         when(writes.submitReview("pat", ref, "COMMENT", "", ImmutableList.of(comment), "head")).thenReturn(review(502L, "COMMENTED", ""));
         when(gitHub.fetchReviewComments("pat", ref, 502L)).thenThrow(new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS));
 
-        PullRequestService.Posted posted = service.submitReview("owner/repo", 7, 12L, "comment", "", ImmutableList.of(comment), "head");
+        PullRequestService.Posted posted = service.submitReview(service.prepareRead("owner/repo", 7), 12L, "comment", "", ImmutableList.of(comment), "head");
 
         assertThat(posted.reviewId()).hasValue(502L);
         assertThat(posted.threads()).isEmpty();
@@ -3224,7 +3209,7 @@ class TestPullRequestService
         when(detailStore.find(12L)).thenReturn(Optional.of(stored()));
         doThrow(new IllegalStateException("database is locked")).when(detailStore).saveCached(eq(12L), any());
 
-        PullRequestService.Posted result = service.createReviewComment("owner/repo", 7, comment);
+        PullRequestService.Posted result = service.createReviewComment(service.prepareRead("owner/repo", 7), comment);
 
         assertThat(result.threads()).containsExactly(posted);
         assertThat(result.detail().recentActivity()).isEmpty();
@@ -3240,7 +3225,7 @@ class TestPullRequestService
         when(detailStore.find(12L)).thenReturn(Optional.of(stored()), Optional.empty());
         when(requests.refresh(session, 20, ref.number(), false)).thenThrow(new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS));
 
-        PullRequestService.Posted result = service.createReviewComment("owner/repo", 7, reply);
+        PullRequestService.Posted result = service.createReviewComment(service.prepareRead("owner/repo", 7), reply);
 
         verify(writes).replyToReviewComment("pat", ref, 61L, "Reply");
         assertThat(result.detail().body()).isEqualTo("body");
@@ -3254,7 +3239,7 @@ class TestPullRequestService
         ResponseStatusException limited = new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS);
         when(requests.refresh(session, 20, ref.number(), false)).thenThrow(limited);
 
-        assertThatThrownBy(() -> service.submitReview("owner/repo", 7, 12L, "comment", "Looks good", ImmutableList.of(), "head")).isSameAs(limited);
+        assertThatThrownBy(() -> service.submitReview(service.prepareRead("owner/repo", 7), 12L, "comment", "Looks good", ImmutableList.of(), "head")).isSameAs(limited);
 
         verifyNoInteractions(writes);
     }
@@ -3271,7 +3256,7 @@ class TestPullRequestService
                 new InlineReviewComment("a.txt", "note", 4, "RIGHT", null, null, "older", OptionalLong.empty()),
                 new InlineReviewComment("b.txt", "note", 9, "RIGHT", null, null, "head", OptionalLong.empty()));
 
-        assertThatThrownBy(() -> service.submitReview("owner/repo", 7, 12L, "COMMENT", "", comments, "head"))
+        assertThatThrownBy(() -> service.submitReview(service.prepareRead("owner/repo", 7), 12L, "COMMENT", "", comments, "head"))
                 .isInstanceOf(ResponseStatusException.class)
                 .hasMessageContaining("comments written on one commit");
         verify(writes, never()).submitReview(anyString(), any(), anyString(), anyString(), anyList(), anyString());
@@ -3280,7 +3265,7 @@ class TestPullRequestService
     @Test
     void rejectsCommentReviewWithoutBody()
     {
-        assertThatThrownBy(() -> service.submitReview("owner/repo", 7, 12L, "COMMENT", " ", ImmutableList.of(), "head"))
+        assertThatThrownBy(() -> service.submitReview(service.prepareRead("owner/repo", 7), 12L, "COMMENT", " ", ImmutableList.of(), "head"))
                 .isInstanceOf(ResponseStatusException.class);
         verify(writes, never()).submitReview(anyString(), any(), anyString(), anyString(), anyList(), anyString());
     }
@@ -3301,7 +3286,6 @@ class TestPullRequestService
         verify(store).setMonitored(12L, false);
         verify(viewStateStore).markReviewed(eq(12L), eq(HandledAction.MERGED), eq("displayed-head"), any(Instant.class));
         verify(detailStore).updateEtag(12L, Optional.empty());
-        verify(detailStore, never()).deleteByPrIds(any());
         verifyNoInteractions(diffStore);
     }
 
@@ -3459,7 +3443,7 @@ class TestPullRequestService
         when(store.findByHostingRepository(20, 7)).thenReturn(Optional.of(storedPullRequest()));
         when(writes.pullRequestNodeId("pat", PullRequestRef.of("owner", "repo", 7))).thenReturn(Optional.of("PR_1"));
 
-        service.removeFromMergeQueue("owner/repo", 7, autoMerge);
+        service.removeFromMergeQueue(service.prepareRead("owner/repo", 7), autoMerge);
 
         if (autoMerge) {
             verify(writes).disablePullRequestAutoMerge("pat", "PR_1");
@@ -3489,7 +3473,7 @@ class TestPullRequestService
             doThrow(new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Response lost")).when(writes).dequeuePullRequest("pat", "PR_1");
         }
 
-        assertThatThrownBy(() -> service.removeFromMergeQueue("owner/repo", 7, autoMerge))
+        assertThatThrownBy(() -> service.removeFromMergeQueue(service.prepareRead("owner/repo", 7), autoMerge))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("Response lost");
 
         verify(detailStore).updateEtag(12L, Optional.empty());
@@ -3500,11 +3484,11 @@ class TestPullRequestService
     void readsDiffFilesFromLocalStore()
     {
         List<DiffFile> files = ImmutableList.of(new DiffFile("a.txt", "modified", 1, 0, "+line"));
-        when(store.findIdByRepoAndNumber("owner/repo", 7)).thenReturn(Optional.of(12L));
+        hostedRows.put(hostedKey(20, 7), storedPullRequest());
         when(diffStore.find(12L, null, null))
                 .thenReturn(Optional.of(new StoredPrDiff(files, ImmutableList.of())));
 
-        assertThat(service.getPullRequestDiffFiles("owner/repo", 7, null, null)).isEqualTo(files);
+        assertThat(service.getPullRequestDiffFiles(service.prepareRead("owner/repo", 7), null, null)).isEqualTo(files);
 
         verify(gitHub, never()).fetchPrDiffFiles(anyString(), any(), anyList(), any());
     }
@@ -3709,7 +3693,7 @@ class TestPullRequestService
         verify(actions, times(warmChecks)).refreshPrCheckRuns(eq("pat"), eq("owner"), eq("repo"), eq("head"), anyList(), any(), any());
 
         // Opening reconciles whatever the warm pass left, and only that.
-        service.refreshOpenedPullRequestDetailFromRemote("owner/repo", 7);
+        service.refreshOpenedPullRequestDetailFromRemote(service.prepareRead("owner/repo", 7));
 
         verify(gitHub).fetchPrIssueComments("pat", ref);
         verify(actions).refreshPrCheckRuns(eq("pat"), eq("owner"), eq("repo"), eq("head"), anyList(), any(), any());
@@ -3723,7 +3707,7 @@ class TestPullRequestService
         when(actions.refreshPrCheckRuns(eq("pat"), eq("owner"), eq("repo"), eq("head"), anyList(), any(), any()))
                 .thenReturn(new PrCheckRunsFetch(stored().checkRuns(), Optional.of("checks"), Optional.of("statuses")));
 
-        PullRequestService.DetailRefresh result = service.refreshPullRequestChecksFromRemote("owner/repo", 7);
+        PullRequestService.DetailRefresh result = service.refreshPullRequestChecksFromRemote(service.prepareRead("owner/repo", 7));
 
         assertThat(result.full()).isFalse();
         verify(actions).refreshPrCheckRuns(eq("pat"), eq("owner"), eq("repo"), eq("head"), anyList(), any(), any());
@@ -3739,7 +3723,7 @@ class TestPullRequestService
         ResponseStatusException failure = new ResponseStatusException(status, "Access rejected");
         when(actions.refreshPrCheckRuns(eq("pat"), eq("owner"), eq("repo"), eq("head"), anyList(), any(), any())).thenThrow(failure);
 
-        assertThatThrownBy(() -> service.refreshPullRequestChecksFromRemote("owner/repo", 7)).isSameAs(failure);
+        assertThatThrownBy(() -> service.refreshPullRequestChecksFromRemote(service.prepareRead("owner/repo", 7))).isSameAs(failure);
 
         verify(detailStore).clearRemote(12L);
         verify(diffStore).deleteByPrIds(ImmutableSet.of(12L));
@@ -3754,8 +3738,8 @@ class TestPullRequestService
         cacheDetail(stored(), new PrDetailFreshness(Optional.of(now), Optional.of(now.minusSeconds(discussionAgeSeconds)),
                 Optional.of(now), Optional.of(pullRequest().updatedAt())));
 
-        assertThat(service.refreshOpenedPullRequestDetailFromRemote("owner/repo", 7).full()).isEqualTo(discussionAgeSeconds > 60);
-        assertThat(service.refreshOpenedPullRequestDetailFromRemote("owner/repo", 7).full()).isFalse();
+        assertThat(service.refreshOpenedPullRequestDetailFromRemote(service.prepareRead("owner/repo", 7)).full()).isEqualTo(discussionAgeSeconds > 60);
+        assertThat(service.refreshOpenedPullRequestDetailFromRemote(service.prepareRead("owner/repo", 7)).full()).isFalse();
 
         verify(gitHub, times(discussionAgeSeconds > 60 ? 1 : 0)).fetchPrIssueComments("pat", PullRequestRef.of("owner", "repo", 7));
         // Thread resolutions change no REST response, so opening never trusts ETags.
@@ -3792,7 +3776,7 @@ class TestPullRequestService
         Thread second = Thread.ofVirtual().start(() -> {
             try {
                 if (opened) {
-                    service.refreshOpenedPullRequestDetailFromRemote("owner/repo", 7);
+                    service.refreshOpenedPullRequestDetailFromRemote(service.prepareRead("owner/repo", 7));
                 }
                 else {
                     service.refreshPullRequestDetailFromRemote("Owner/Repo", 7);
@@ -3843,7 +3827,6 @@ class TestPullRequestService
         lenient().when(requests.cached(session, 20, 7))
                 .thenAnswer(invocation -> Optional.ofNullable(cached.get()).map(value -> snapshot(pullRequest(), value.raw())));
         lenient().when(detailStore.find(12L)).thenAnswer(invocation -> Optional.ofNullable(cached.get()));
-        lenient().when(detailStore.findEtag(12L)).thenReturn(Optional.of("etag-1"));
         lenient().when(detailStore.findFreshness(12L)).thenAnswer(invocation -> times.get());
         lenient().doAnswer(invocation -> {
             cached.set(invocation.getArgument(1));

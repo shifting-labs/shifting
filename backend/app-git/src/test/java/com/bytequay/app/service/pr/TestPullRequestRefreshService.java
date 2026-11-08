@@ -109,7 +109,7 @@ class TestPullRequestRefreshService
         when(pullRequests.refreshOpenedPullRequestDetailFromRemote(route))
                 .thenReturn(new PullRequestService.DetailRefresh(false, detail()));
 
-        PullRequestDetailRefresh result = service(pullRequests).refreshOpenedDetail("owner/repo", 7);
+        PullRequestDetailRefresh result = service(pullRequests).refreshOpenedDetail(route);
 
         assertThat(result.full()).isTrue();
         assertThat(result.detail()).isEqualTo(detail());
@@ -125,11 +125,10 @@ class TestPullRequestRefreshService
                 .thenReturn(ImmutableList.of(file));
         PullRequestRefreshService service = service(pullRequests);
 
-        assertThat(service.refreshDiffFiles("owner/repo", 7, "base", "head"))
+        assertThat(service.refreshDiffFiles(route, "base", "head"))
                 .containsExactly(file);
 
         InOrder order = inOrder(pullRequests);
-        order.verify(pullRequests).prepareRead("owner/repo", 7);
         order.verify(pullRequests).refreshPullRequestDiffFromRemote(route, "base", "head");
         order.verify(pullRequests).getPullRequestDiffFiles(route, "base", "head");
     }

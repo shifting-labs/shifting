@@ -77,21 +77,11 @@ public class PullRequestRefreshService
         return refresh.full() ? PullRequestDetailRefresh.full(refresh.detail()) : PullRequestDetailRefresh.status(refresh.detail());
     }
 
-    public PullRequestDetailRefresh refreshChecks(String repo, int number)
-    {
-        return refreshChecks(pullRequests.prepareRead(repo, number));
-    }
-
     public PullRequestDetailRefresh refreshChecks(PullRequestRead route)
     {
         PullRequestService.DetailRefresh refresh = pullRequests.refreshPullRequestChecksFromRemote(route);
         published(route, refresh.detail().id());
         return refresh.full() ? PullRequestDetailRefresh.full(refresh.detail()) : PullRequestDetailRefresh.status(refresh.detail());
-    }
-
-    public PullRequestDetailRefresh refreshOpenedDetail(String repo, int number)
-    {
-        return refreshOpenedDetail(pullRequests.prepareRead(repo, number));
     }
 
     public PullRequestDetailRefresh refreshOpenedDetail(PullRequestRead route)
@@ -116,11 +106,6 @@ public class PullRequestRefreshService
     }
 
     /** Bypasses conditional requests and rebuilds the complete local pull-request snapshot. */
-    public PullRequestDetail refreshAllDetail(String repo, int number)
-    {
-        return refreshAllDetail(pullRequests.prepareRead(repo, number));
-    }
-
     public PullRequestDetail refreshAllDetail(PullRequestRead route)
     {
         PullRequestDetail detail = pullRequests.refreshAllPullRequestDetailFromRemote(route);
@@ -129,11 +114,6 @@ public class PullRequestRefreshService
     }
 
     /** Refreshes one diff snapshot and returns the newly persisted files. */
-    public List<DiffFile> refreshDiffFiles(String repo, int number, String baseSha, String headSha)
-    {
-        return refreshDiffFiles(pullRequests.prepareRead(repo, number), baseSha, headSha);
-    }
-
     public List<DiffFile> refreshDiffFiles(PullRequestRead route, String baseSha, String headSha)
     {
         pullRequests.refreshPullRequestDiffFromRemote(route, baseSha, headSha);
@@ -141,11 +121,6 @@ public class PullRequestRefreshService
     }
 
     /** Refreshes one file body and returns the newly persisted content. */
-    public DiffFileContent refreshDiffFileContent(String repo, int number, String path, String baseSha, String headSha)
-    {
-        return refreshDiffFileContent(pullRequests.prepareRead(repo, number), path, baseSha, headSha);
-    }
-
     public DiffFileContent refreshDiffFileContent(PullRequestRead route, String path, String baseSha, String headSha)
     {
         pullRequests.refreshPullRequestDiffFileContentFromRemote(route, path, baseSha, headSha);
@@ -165,13 +140,7 @@ public class PullRequestRefreshService
     /** The scheduler already enforces its interval; a completed-scan cache must not skip the next due scan. */
     public void refreshScheduledDashboard()
     {
-        refresh(() -> {
-            DiscoveryAccounts accounts = discoveryAccounts();
-            pullRequests.discoverAccountPullRequests();
-            if (discoveryAccounts().sameAs(accounts)) {
-                dashboardSnapshot = new DashboardSnapshot(accounts, Instant.now());
-            }
-        });
+        refresh(() -> discoverDashboard(discoveryAccounts()));
         events.publishEvent(new PullRequestsRefreshed());
     }
 
@@ -194,9 +163,13 @@ public class PullRequestRefreshService
     private void refreshDashboardIfStale()
     {
         DiscoveryAccounts accounts = discoveryAccounts();
-        if (dashboardIsFresh(accounts)) {
-            return;
+        if (!dashboardIsFresh(accounts)) {
+            discoverDashboard(accounts);
         }
+    }
+
+    private void discoverDashboard(DiscoveryAccounts accounts)
+    {
         pullRequests.discoverAccountPullRequests();
         // A credential change during the scan must leave the new account stale.
         if (discoveryAccounts().sameAs(accounts)) {

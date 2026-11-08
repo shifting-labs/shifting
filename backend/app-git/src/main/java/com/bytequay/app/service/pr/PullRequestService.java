@@ -301,18 +301,7 @@ public class PullRequestService
                 row.activityAt(), row.reviewRequestedAt(), row.reviewDecision());
     }
 
-    /** Reads the stored row without contacting the provider or marking the pull request viewed. */
-    public Optional<PullRequest> findStored(String repo, int number)
-    {
-        return store.findIdByRepoAndNumber(repo, number).flatMap(store::findById);
-    }
-
     /** Resolves an exact search without fetching discussions or marking the pull request viewed. */
-    public PullRequest lookupPullRequest(String repo, int number)
-    {
-        return lookupPullRequest(prepareRead(repo, number));
-    }
-
     public PullRequest lookupPullRequest(PullRequestRead route)
     {
         prepareRead(route);
@@ -322,11 +311,6 @@ public class PullRequestService
     }
 
     /** Reads the cached description the same way, so it is empty until a detail read has stored the pull request once. */
-    public Optional<String> findStoredDescription(String repo, int number)
-    {
-        return store.findIdByRepoAndNumber(repo, number).flatMap(details::find).map(detail -> Optional.ofNullable(detail.raw().body()).orElse(""));
-    }
-
     public Optional<String> findStoredDescription(PullRequestRead route)
     {
         prepareRead(route);
@@ -553,12 +537,10 @@ public class PullRequestService
                     .map(user -> new RepoUser(user.login(), user.avatarUrl(), user.bot()))
                     .collect(toImmutableList());
         }
-        String workspaceId = routing.workspaceId().orElse(null);
         PullRequestRef ref = parseRef(repo, 1);
         RepoRef repository = RepoRef.of(ref.owner(), ref.repo());
-        Optional<RepositoryMetadataSnapshot> localSnapshot = workspaceId != null && !workspaceId.isBlank()
-                ? Optional.of(metadata.getSnapshot(workspaceId))
-                : connections.findRepository(credentialService.captureHostingRead(), repo).flatMap(hosted -> metadata.findSnapshot(hosted.id()));
+        Optional<RepositoryMetadataSnapshot> localSnapshot = routing.workspaceId().filter(workspaceId -> !workspaceId.isBlank()).map(metadata::getSnapshot)
+                .or(() -> connections.findRepository(credentialService.captureHostingRead(), repo).flatMap(hosted -> metadata.findSnapshot(hosted.id())));
         if (localSnapshot.isPresent()) {
             RepositoryMetadataSnapshot snapshot = localSnapshot.orElseThrow();
             String avatarBaseUrl = "http://127.0.0.1:" + ((WebServerApplicationContext) applicationContext).getWebServer().getPort() + "/api/avatars/";
@@ -612,17 +594,6 @@ public class PullRequestService
     public boolean hasMergeQueue(String repo, String baseRef)
     {
         return actions.hasMergeQueue(prepareRead(repo, 1), baseRef);
-    }
-
-    public PullRequestCheckLog readCheckLog(String repo, int number, long jobId)
-    {
-        checkArgument(jobId > 0, "jobId must be positive");
-        return readCheckLog(prepareRead(repo, number), jobId);
-    }
-
-    public void rerunFailedChecks(String repo, int number)
-    {
-        rerunFailedChecks(prepareRead(repo, number));
     }
 
     public PullRequestCheckLog readCheckLog(PullRequestRead route, long jobId)
@@ -726,20 +697,17 @@ public class PullRequestService
             List<FetchedPullRequest> rows = page.stream().map(row -> row.withViewerOrigin(login))
                     .map(row -> origin == REVIEW_REQUESTED && row.origin() != AUTHORED ? row.withOrigin(REVIEW_REQUESTED) : row)
                     .collect(toImmutableList());
-            if (query.kind() == Kind.REPOSITORY) {
-                rows.forEach(row -> {
-                    if (seen.putIfAbsent(row.repo() + "#" + row.number(), row) == null) {
-                        storeSummary(session, row);
-                    }
-                });
-            }
-            else {
-                rows.forEach(row -> {
-                    if (seen.putIfAbsent(row.repo() + "#" + row.number(), row) == null) {
-                        saveDiscovered(session, row);
-                    }
-                });
-            }
+            rows.forEach(row -> {
+                if (seen.putIfAbsent(row.repo() + "#" + row.number(), row) != null) {
+                    return;
+                }
+                if (query.kind() == Kind.REPOSITORY) {
+                    storeSummary(session, row);
+                }
+                else {
+                    saveDiscovered(session, row);
+                }
+            });
         });
         // A failed page leaves this query's checkpoint unchanged; already saved pages replay safely.
         syncSettings.put(key, started.toString());
@@ -979,10 +947,10 @@ public class PullRequestService
                 FetchedPullRequest fetched = summary.pullRequest();
                 PullRequestRef ref = parseRef(fetched.repo(), fetched.number());
                 PullRequest row = storeSummary(session, fetched.withInboxReviewRequest(reviewRequests.contains(ref)));
-                storeCardSummary(session, row, summary, login);
                 if (row.updatedAt().isAfter(summary.pullRequest().updatedAt())) {
                     continue;
                 }
+                storeCardSummary(session, row, summary, login);
                 Instant source = summary.discussionUpdatedAt().isAfter(summary.pullRequest().updatedAt()) ? summary.discussionUpdatedAt() : summary.pullRequest().updatedAt();
                 synchronized (summaryStamps) {
                     // An inbox update or credential switch during this request must remain eligible for a newer read.
@@ -1194,9 +1162,6 @@ public class PullRequestService
 
     private void storeCardSummary(HostingReadSession session, PullRequest row, PullRequestCardSummary summary, String login)
     {
-        if (row.updatedAt().isAfter(summary.pullRequest().updatedAt())) {
-            return;
-        }
         store.observeActivity(row.id(), summary.latestActivity(), summary.discussionUpdatedAt());
         PrViewState state = viewStateStore.findByPrIds(ImmutableSet.of(row.id())).get(row.id());
         List<PrReviewState> reviews = summary.viewerReview().map(ImmutableList::of).orElse(ImmutableList.of());
@@ -1236,16 +1201,6 @@ public class PullRequestService
     }
 
     /** Returns detail for a pull request the user opened. Background readers use {@link #getPullRequestDetail} instead. */
-    public PullRequestDetail openPullRequestDetail(String repo, int number)
-    {
-        PullRequestDetail detail = getPullRequestDetail(repo, number);
-        // Opening the pull request dates the "since you last looked"
-        // comparison. It is deliberately unconditional and separate from the
-        // Recent stream, which needs a stronger signal than a triage click.
-        markViewed(detail.id());
-        return detail;
-    }
-
     public PullRequestDetail openPullRequestDetail(PullRequestRead route)
     {
         PullRequestDetail detail = getPullRequestDetail(route);
@@ -1285,15 +1240,9 @@ public class PullRequestService
         if (routing.accountId().isEmpty()) {
             return prepareRead(routing.workspaceId().orElse(null), repo, number);
         }
-        HostingReadSession session = accountSession(routing.accountId().getAsLong());
-        PullRequestRead route = new PullRequestRead(session, accountRepository(session, repo), number, connections.account(session).login());
+        PullRequestRead route = requestRead(connections.readSession(routing.accountId().getAsLong()), repo, number);
         prepareRead(route);
         return route;
-    }
-
-    private HostingReadSession accountSession(long accountId)
-    {
-        return connections.readSession(accountId);
     }
 
     private HostingRepository accountRepository(HostingReadSession session, String repo)
@@ -1303,7 +1252,7 @@ public class PullRequestService
 
     private HostingTarget accountTarget(long accountId, String repo)
     {
-        HostingReadSession session = accountSession(accountId);
+        HostingReadSession session = connections.readSession(accountId);
         return new HostingTarget(session.access(), accountRepository(session, repo));
     }
 
@@ -1324,6 +1273,7 @@ public class PullRequestService
         return detailFetcher.headRef(route);
     }
 
+    /** Reads the stored row without contacting the provider or marking the pull request viewed. */
     public Optional<PullRequest> findStored(PullRequestRead route)
     {
         return rows.find(route);
@@ -1364,8 +1314,7 @@ public class PullRequestService
 
     private PullRequestRead requestRead(HostingReadSession session, String repo, int number)
     {
-        var repository = connections.findRepository(session, repo).orElseGet(() -> connections.resolveRepository(session, repo));
-        return new PullRequestRead(session, repository, number, connections.account(session).login());
+        return new PullRequestRead(session, accountRepository(session, repo), number, connections.account(session).login());
     }
 
     void prepareRead(PullRequestRead route)
@@ -1417,29 +1366,14 @@ public class PullRequestService
         return refreshDetailOnce(route, RefreshPolicy.background(freshness));
     }
 
-    DetailRefresh refreshOpenedPullRequestDetailFromRemote(String repo, int number)
-    {
-        return refreshOpenedPullRequestDetailFromRemote(prepareRead(repo, number));
-    }
-
     DetailRefresh refreshOpenedPullRequestDetailFromRemote(PullRequestRead route)
     {
         return refreshDetailOnce(route, RefreshPolicy.opened());
     }
 
-    DetailRefresh refreshPullRequestChecksFromRemote(String repo, int number)
-    {
-        return refreshPullRequestChecksFromRemote(prepareRead(repo, number));
-    }
-
     DetailRefresh refreshPullRequestChecksFromRemote(PullRequestRead route)
     {
         return refreshDetailOnce(route, RefreshPolicy.checks());
-    }
-
-    PullRequestDetail refreshAllPullRequestDetailFromRemote(String repo, int number)
-    {
-        return refreshAllPullRequestDetailFromRemote(prepareRead(repo, number));
     }
 
     PullRequestDetail refreshAllPullRequestDetailFromRemote(PullRequestRead route)
@@ -1600,12 +1534,6 @@ public class PullRequestService
     private record DetailWork(RefreshPolicy policy, CompletableFuture<DetailRefresh> result) {}
 
     /** Returns locally persisted diff files without contacting the provider. */
-    public List<DiffFile> getPullRequestDiffFiles(String repo, int number, String baseSha, String headSha)
-    {
-        parseRef(repo, number);
-        return snapshots.getDiffFiles(storedPullRequestId(repo, number), baseSha, headSha);
-    }
-
     public List<DiffFile> getPullRequestDiffFiles(PullRequestRead route, String baseSha, String headSha)
     {
         prepareRead(route);
@@ -1613,22 +1541,10 @@ public class PullRequestService
     }
 
     /** Rejects a cached diff from another head before a review freezes it as evidence. */
-    public List<DiffFile> getValidatedPullRequestDiffFiles(String repo, int number, String headSha)
-    {
-        parseRef(repo, number);
-        return snapshots.getValidatedDiffFiles(storedPullRequestId(repo, number), headSha);
-    }
-
     public List<DiffFile> getValidatedPullRequestDiffFiles(PullRequestRead route, String headSha)
     {
         prepareRead(route);
         return snapshots.getValidatedDiffFiles(storedPullRequestId(route), headSha);
-    }
-
-    public List<DiffCommit> getPullRequestDiffCommits(String repo, int number)
-    {
-        parseRef(repo, number);
-        return snapshots.getDiffCommits(storedPullRequestId(repo, number));
     }
 
     public List<DiffCommit> getPullRequestDiffCommits(PullRequestRead route)
@@ -1638,21 +1554,10 @@ public class PullRequestService
     }
 
     /** Returns locally persisted file content without contacting the provider. */
-    public DiffFileContent getPullRequestDiffFileContent(String repo, int number, String path, String baseSha, String headSha)
-    {
-        parseRef(repo, number);
-        return snapshots.getFileContent(storedPullRequestId(repo, number), path, baseSha, headSha);
-    }
-
     public DiffFileContent getPullRequestDiffFileContent(PullRequestRead route, String path, String baseSha, String headSha)
     {
         prepareRead(route);
         return snapshots.getFileContent(storedPullRequestId(route), path, baseSha, headSha);
-    }
-
-    void refreshPullRequestDiffFromRemote(String repo, int number, String baseSha, String headSha)
-    {
-        refreshPullRequestDiffFromRemote(prepareRead(repo, number), baseSha, headSha);
     }
 
     void refreshPullRequestDiffFromRemote(PullRequestRead route, String baseSha, String headSha)
@@ -1660,19 +1565,9 @@ public class PullRequestService
         snapshots.refreshDiff(route, storedPullRequestId(route), baseSha, headSha);
     }
 
-    void refreshPullRequestDiffFileContentFromRemote(String repo, int number, String path, String baseSha, String headSha)
-    {
-        refreshPullRequestDiffFileContentFromRemote(prepareRead(repo, number), path, baseSha, headSha);
-    }
-
     void refreshPullRequestDiffFileContentFromRemote(PullRequestRead route, String path, String baseSha, String headSha)
     {
         snapshots.refreshFileContent(route, storedPullRequestId(route), path, baseSha, headSha);
-    }
-
-    public Posted createReviewComment(String repo, int number, InlineReviewComment comment)
-    {
-        return actions.createReviewComment(prepareRead(repo, number), comment);
     }
 
     /** What the app supports through the implementation chosen for the request's server. */
@@ -1686,19 +1581,9 @@ public class PullRequestService
         return actions.createReviewComment(route, comment);
     }
 
-    public PullRequestDetail commentOnPullRequest(String repo, int number, String body)
-    {
-        return actions.commentOnPullRequest(prepareRead(repo, number), body);
-    }
-
     public PullRequestDetail commentOnPullRequest(PullRequestRead route, String body)
     {
         return actions.commentOnPullRequest(route, body);
-    }
-
-    public boolean toggleReaction(String repo, int number, String target, Long commentId, String content, Boolean viewerHasReacted)
-    {
-        return actions.toggleReaction(prepareRead(repo, number), target, commentId, content, viewerHasReacted);
     }
 
     public boolean toggleReaction(PullRequestRead route, String target, Long commentId, String content, Boolean viewerHasReacted)
@@ -1706,29 +1591,14 @@ public class PullRequestService
         return actions.toggleReaction(route, target, commentId, content, viewerHasReacted);
     }
 
-    public void updateTitle(String repo, int number, String title)
-    {
-        actions.updateTitle(prepareRead(repo, number), title);
-    }
-
     public void updateTitle(PullRequestRead route, String title)
     {
         actions.updateTitle(route, title);
     }
 
-    public void updateDescription(String repo, int number, String description)
-    {
-        actions.updateDescription(prepareRead(repo, number), description);
-    }
-
     public void updateDescription(PullRequestRead route, String description)
     {
         actions.updateDescription(route, description);
-    }
-
-    public void closePullRequest(String repo, int number)
-    {
-        actions.closePullRequest(prepareRead(repo, number));
     }
 
     public void closePullRequest(PullRequestRead route)
@@ -1751,29 +1621,14 @@ public class PullRequestService
         actions.updateBranch(route, headSha, rebase);
     }
 
-    public void markReadyForReview(String repo, int number)
-    {
-        actions.markReadyForReview(prepareRead(repo, number));
-    }
-
     public void markReadyForReview(PullRequestRead route)
     {
         actions.markReadyForReview(route);
     }
 
-    public void updateMetadata(String repo, int number, Optional<List<String>> assignees, Optional<List<String>> labels)
-    {
-        actions.updateMetadata(prepareRead(repo, number), assignees, labels);
-    }
-
     public void updateMetadata(PullRequestRead route, Optional<List<String>> assignees, Optional<List<String>> labels)
     {
         actions.updateMetadata(route, assignees, labels);
-    }
-
-    public void updateReviewerRequest(String repo, int number, String login, boolean requested)
-    {
-        actions.updateReviewerRequest(prepareRead(repo, number), login, requested);
     }
 
     public void updateReviewerRequest(PullRequestRead route, String login, boolean requested)
@@ -1792,11 +1647,6 @@ public class PullRequestService
     }
 
     /** Edits a posted comment or review body on the provider, then patches the cached copies of that body. */
-    public PullRequestDetail editComment(String repo, int number, String target, long commentId, String body)
-    {
-        return actions.editComment(prepareRead(repo, number), target, commentId, body);
-    }
-
     public PullRequestDetail editComment(PullRequestRead route, String target, long commentId, String body)
     {
         return actions.editComment(route, target, commentId, body);
@@ -1822,11 +1672,6 @@ public class PullRequestService
      * Submits a review, with any inline comments, for the given pull request on the provider and
      * records a local reviewed state.
      */
-    public Posted submitReview(String repo, int number, long prId, String event, String body, List<InlineReviewComment> comments, String commitId)
-    {
-        return actions.submitReview(prepareRead(repo, number), prId, event, body, comments, commitId);
-    }
-
     public Posted submitReview(PullRequestRead route, long prId, String event, String body, List<InlineReviewComment> comments, String commitId)
     {
         return actions.submitReview(route, prId, event, body, comments, commitId);
@@ -1867,11 +1712,6 @@ public class PullRequestService
     public MergeResult mergePullRequest(PullRequestRead route, long prId, String strategy, String headSha)
     {
         return actions.mergePullRequest(route, prId, strategy, headSha);
-    }
-
-    public void removeFromMergeQueue(String repo, int number, boolean autoMerge)
-    {
-        actions.removeFromMergeQueue(prepareRead(repo, number), autoMerge);
     }
 
     public void removeFromMergeQueue(PullRequestRead route, boolean autoMerge)
@@ -1988,25 +1828,17 @@ public class PullRequestService
         return verdicts.contains("APPROVED") ? Optional.of("APPROVED") : Optional.empty();
     }
 
-    private boolean syncDiffQuietly(PullRequestRead route, PullRequest pullRequest)
+    private void syncDiffQuietly(PullRequestRead route, PullRequest pullRequest)
     {
         try {
             snapshots.refreshDefaultDiff(route, pullRequest.id());
-            return true;
         }
         catch (RuntimeException failure) {
             if (isRateLimit(failure) || failure instanceof HostingFailure || PullRequestSnapshotService.inaccessible(failure)) {
                 throw failure;
             }
             log.warn("Failed to sync diff for PR {}/{}: {}", pullRequest.repo(), pullRequest.number(), failure.getMessage());
-            return false;
         }
-    }
-
-    private long storedPullRequestId(String repo, int number)
-    {
-        return store.findIdByRepoAndNumber(repo, number)
-                .orElseThrow(() -> PullRequestSnapshotService.missing("Pull request"));
     }
 
     /** Returns persisted detail without contacting the provider or dating the viewer's last look. */

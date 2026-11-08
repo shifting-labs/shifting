@@ -24,7 +24,6 @@ import com.bytequay.core.store.PrDetailStore;
 import com.bytequay.core.store.PrDiffStore;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -44,7 +43,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.clearInvocations;
-import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -69,25 +67,15 @@ class TestSelectedPullRequestDiffReader
     private final PullRequestRefreshService refresh = mock(PullRequestRefreshService.class);
     private final SelectedPullRequestDiffReader reader = new SelectedPullRequestDiffReader(pullRequests, diffs, details, selected, refresh, Clock.fixed(NOW, ZoneOffset.UTC));
 
-    @BeforeEach
-    void selectedRoute()
-    {
-        lenient().when(pullRequests.prepareRead(any(), anyInt())).thenAnswer(call -> {
-            String repository = call.getArgument(0);
-            int number = call.getArgument(1);
-            return REPO.equals(repository) && number == NUMBER ? route : PullRequestReadFixture.route(repository, number);
-        });
-    }
-
     @ParameterizedTest
     @EnumSource(value = HostingFailure.Kind.class, names = {"AUTHENTICATION_REQUIRED", "FORBIDDEN", "MISSING_OR_INACCESSIBLE"})
     void rejectedAccessCannotReturnCachedData(HostingFailure.Kind kind)
     {
-        cache(REPO, NUMBER, ImmutableList.of(FILE));
+        cache(route, ImmutableList.of(FILE));
         HostingFailure failure = new HostingFailure(kind, "Access changed");
         when(refresh.refreshDiffFiles(route, null, null)).thenThrow(failure);
 
-        assertThatThrownBy(() -> reader.read(REPO, NUMBER, Optional.empty(), true)).isSameAs(failure);
+        assertThatThrownBy(() -> reader.read(route, Optional.empty(), true)).isSameAs(failure);
     }
 
     @ParameterizedTest
@@ -95,10 +83,10 @@ class TestSelectedPullRequestDiffReader
     void cachedArtifactIncludingEmptyNeedsNoRemoteRead(boolean empty)
     {
         List<DiffFile> files = empty ? ImmutableList.of() : ImmutableList.of(FILE);
-        cache(REPO, NUMBER, files);
+        cache(route, files);
         when(details.find(ID)).thenReturn(Optional.of(detail(HEAD, files.size())));
 
-        SelectedPullRequestDiffReader.Read read = reader.read("OWNER/REPO", NUMBER, Optional.empty(), false);
+        SelectedPullRequestDiffReader.Read read = reader.read(route, Optional.empty(), false);
 
         assertThat(read.files()).isEqualTo(files);
         assertThat(read.version()).matches("[0-9a-f]{64}");
@@ -115,12 +103,12 @@ class TestSelectedPullRequestDiffReader
     @Test
     void coldSelectedHydrationReusesDiffPopulatedByThatRefresh()
     {
-        when(pullRequests.findStored(REPO, NUMBER)).thenReturn(Optional.empty(), Optional.of(row(REPO, NUMBER)));
+        when(pullRequests.findStored(route)).thenReturn(Optional.empty(), Optional.of(row(REPO, NUMBER)));
         when(selected.read(route, SelectedPullRequestReader.Section.PR)).thenReturn(hydrated());
         when(diffs.find(ID, null, null)).thenReturn(Optional.of(diff(ImmutableList.of(FILE))));
         when(details.find(ID)).thenReturn(Optional.of(detail(HEAD, 1)));
 
-        SelectedPullRequestDiffReader.Read read = reader.read(REPO, NUMBER, Optional.empty(), false);
+        SelectedPullRequestDiffReader.Read read = reader.read(route, Optional.empty(), false);
 
         assertThat(read.files()).containsExactly(FILE);
         assertThat(read.refreshAttempted()).isTrue();
@@ -131,11 +119,11 @@ class TestSelectedPullRequestDiffReader
     @Test
     void missingDiffRefreshesTheSelectedDefaultThenReadsPersistedBytes()
     {
-        when(pullRequests.findStored(REPO, NUMBER)).thenReturn(Optional.of(row(REPO, NUMBER)));
+        when(pullRequests.findStored(route)).thenReturn(Optional.of(row(REPO, NUMBER)));
         when(diffs.find(ID, null, null)).thenReturn(Optional.empty(), Optional.of(diff(ImmutableList.of(FILE))));
         when(refresh.refreshDiffFiles(route, null, null)).thenReturn(ImmutableList.of());
 
-        SelectedPullRequestDiffReader.Read read = reader.read(REPO, NUMBER, Optional.empty(), false);
+        SelectedPullRequestDiffReader.Read read = reader.read(route, Optional.empty(), false);
 
         assertThat(read.files()).containsExactly(FILE);
         assertThat(read.refreshAttempted()).isTrue();
@@ -147,11 +135,11 @@ class TestSelectedPullRequestDiffReader
     @Test
     void forcedInitialRefreshReturnsTheNewPersistedArtifact()
     {
-        cache(REPO, NUMBER, ImmutableList.of(FILE));
+        cache(route, ImmutableList.of(FILE));
         DiffFile changed = new DiffFile("new.txt", "added", 2, 0, "+new");
         when(diffs.find(ID, null, null)).thenReturn(Optional.of(diff(ImmutableList.of(FILE))), Optional.of(diff(ImmutableList.of(changed))));
 
-        SelectedPullRequestDiffReader.Read read = reader.read(REPO, NUMBER, Optional.empty(), true);
+        SelectedPullRequestDiffReader.Read read = reader.read(route, Optional.empty(), true);
 
         assertThat(read.files()).containsExactly(changed);
         assertThat(read.refreshAttempted()).isTrue();
@@ -163,7 +151,7 @@ class TestSelectedPullRequestDiffReader
     @ValueSource(strings = {"refresh", "missing", "reread", "wrong-row", "duplicate"})
     void forcedRefreshFailureRetainsOriginalBytesAndMetadataDespitePartialWrites(String failure)
     {
-        cache(REPO, NUMBER, ImmutableList.of(FILE));
+        cache(route, ImmutableList.of(FILE));
         when(details.find(ID)).thenReturn(Optional.of(detail(HEAD, 1)), Optional.of(detail("b".repeat(40), 2)));
         switch (failure) {
             case "refresh" -> when(refresh.refreshDiffFiles(route, null, null))
@@ -171,13 +159,13 @@ class TestSelectedPullRequestDiffReader
             case "missing" -> when(diffs.find(ID, null, null)).thenReturn(Optional.of(diff(ImmutableList.of(FILE))), Optional.empty());
             case "reread" -> when(diffs.find(ID, null, null)).thenReturn(Optional.of(diff(ImmutableList.of(FILE))))
                     .thenThrow(new IllegalStateException("Cannot reread"));
-            case "wrong-row" -> when(pullRequests.findStored(REPO, NUMBER)).thenReturn(Optional.of(row(REPO, NUMBER)), Optional.of(row("other/repo", NUMBER)));
+            case "wrong-row" -> when(pullRequests.findStored(route)).thenReturn(Optional.of(row(REPO, NUMBER)), Optional.of(row("other/repo", NUMBER)));
             case "duplicate" -> when(diffs.find(ID, null, null))
                     .thenReturn(Optional.of(diff(ImmutableList.of(FILE))), Optional.of(diff(ImmutableList.of(FILE, FILE))));
             default -> throw new AssertionError(failure);
         }
 
-        SelectedPullRequestDiffReader.Read read = reader.read(REPO, NUMBER, Optional.empty(), true);
+        SelectedPullRequestDiffReader.Read read = reader.read(route, Optional.empty(), true);
 
         assertThat(read.files()).containsExactly(FILE);
         assertThat(read.observedHeadSha()).contains(HEAD);
@@ -191,21 +179,21 @@ class TestSelectedPullRequestDiffReader
     @Test
     void noOriginalArtifactPropagatesRefreshFailure()
     {
-        when(pullRequests.findStored(REPO, NUMBER)).thenReturn(Optional.of(row(REPO, NUMBER)));
+        when(pullRequests.findStored(route)).thenReturn(Optional.of(row(REPO, NUMBER)));
         ResponseStatusException failure = new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Unavailable");
         when(refresh.refreshDiffFiles(route, null, null)).thenThrow(failure);
 
-        assertThatThrownBy(() -> reader.read(REPO, NUMBER, Optional.empty(), false)).isSameAs(failure);
+        assertThatThrownBy(() -> reader.read(route, Optional.empty(), false)).isSameAs(failure);
     }
 
     @Test
     void continuationChecksOnlyLocalArtifactAndNeverReadsMutableMetadata()
     {
-        cache(REPO, NUMBER, ImmutableList.of(FILE));
-        String version = reader.read(REPO, NUMBER, Optional.empty(), false).version();
+        cache(route, ImmutableList.of(FILE));
+        String version = reader.read(route, Optional.empty(), false).version();
         clearInvocations(pullRequests, diffs, details);
 
-        SelectedPullRequestDiffReader.Read read = reader.read(REPO, NUMBER, Optional.of(version), false);
+        SelectedPullRequestDiffReader.Read read = reader.read(route, Optional.of(version), false);
 
         assertThat(read.version()).isEqualTo(version);
         assertThat(read.files()).containsExactly(FILE);
@@ -214,7 +202,7 @@ class TestSelectedPullRequestDiffReader
         assertThat(read.reportedChangedFiles()).isEmpty();
         verifyNoInteractions(details, selected, refresh);
         verify(pullRequests, never()).prepareRead(any(), anyInt());
-        verify(pullRequests).findStored(REPO, NUMBER);
+        verify(pullRequests).findStored(route);
         verify(diffs).find(ID, null, null);
     }
 
@@ -222,17 +210,17 @@ class TestSelectedPullRequestDiffReader
     @ValueSource(strings = {"changed", "missing-diff", "missing-row"})
     void continuationRequiresRestartWhenItsOriginalArtifactIsUnavailable(String change)
     {
-        cache(REPO, NUMBER, ImmutableList.of(FILE));
-        String version = reader.read(REPO, NUMBER, Optional.empty(), false).version();
+        cache(route, ImmutableList.of(FILE));
+        String version = reader.read(route, Optional.empty(), false).version();
         clearInvocations(details);
         switch (change) {
             case "changed" -> when(diffs.find(ID, null, null)).thenReturn(Optional.of(diff(ImmutableList.of())));
             case "missing-diff" -> when(diffs.find(ID, null, null)).thenReturn(Optional.empty());
-            case "missing-row" -> when(pullRequests.findStored(REPO, NUMBER)).thenReturn(Optional.empty());
+            case "missing-row" -> when(pullRequests.findStored(route)).thenReturn(Optional.empty());
             default -> throw new AssertionError(change);
         }
 
-        assertThatThrownBy(() -> reader.read(REPO, NUMBER, Optional.of(version), false)).isInstanceOfSatisfying(ResponseStatusException.class,
+        assertThatThrownBy(() -> reader.read(route, Optional.of(version), false)).isInstanceOfSatisfying(ResponseStatusException.class,
                 failure -> assertThat(failure.getStatusCode()).isEqualTo(HttpStatus.CONFLICT)).hasMessageContaining("restart");
         verifyNoInteractions(details, selected, refresh);
     }
@@ -243,7 +231,7 @@ class TestSelectedPullRequestDiffReader
     {
         String version = value.equals("force") ? "a".repeat(64) : value;
 
-        assertThatThrownBy(() -> reader.read(REPO, NUMBER, Optional.of(version), value.equals("force"))).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> reader.read(route, Optional.of(version), value.equals("force"))).isInstanceOf(IllegalArgumentException.class);
         verifyNoInteractions(pullRequests, diffs, details, selected, refresh);
     }
 
@@ -253,8 +241,8 @@ class TestSelectedPullRequestDiffReader
     {
         DiffFile second = new DiffFile("bc", "modified", 2, 3, "界");
         List<DiffFile> original = ImmutableList.of(FILE, second);
-        cache(REPO, NUMBER, original);
-        String version = reader.read(REPO, NUMBER, Optional.empty(), false).version();
+        cache(route, original);
+        String version = reader.read(route, Optional.empty(), false).version();
         List<DiffFile> changed = switch (change) {
             case "null-patch" -> ImmutableList.of(new DiffFile(FILE.filename(), FILE.status(), 1, 0, null), second);
             case "blank-patch" -> ImmutableList.of(new DiffFile(FILE.filename(), FILE.status(), 1, 0, ""), second);
@@ -266,40 +254,43 @@ class TestSelectedPullRequestDiffReader
             case "boundaries" -> ImmutableList.of(FILE, new DiffFile("b", "cmodified", 2, 3, "界"));
             default -> original;
         };
-        String repo = change.equals("repository") ? "other/repo" : REPO;
-        int number = change.equals("number") ? 8 : NUMBER;
-        cache(repo, number, changed);
+        PullRequestRead other = switch (change) {
+            case "repository" -> PullRequestReadFixture.route("other/repo", NUMBER);
+            case "number" -> PullRequestReadFixture.route(REPO, 8);
+            default -> route;
+        };
+        cache(other, changed);
 
-        assertThat(reader.read(repo, number, Optional.empty(), false).version()).isNotEqualTo(version);
+        assertThat(reader.read(other, Optional.empty(), false).version()).isNotEqualTo(version);
     }
 
     @Test
     void nullPatchAndEmptyPatchHaveDifferentContentVersions()
     {
-        cache(REPO, NUMBER, ImmutableList.of(new DiffFile("a", "modified", 0, 0, null)));
-        String missing = reader.read(REPO, NUMBER, Optional.empty(), false).version();
-        cache(REPO, NUMBER, ImmutableList.of(new DiffFile("a", "modified", 0, 0, "")));
+        cache(route, ImmutableList.of(new DiffFile("a", "modified", 0, 0, null)));
+        String missing = reader.read(route, Optional.empty(), false).version();
+        cache(route, ImmutableList.of(new DiffFile("a", "modified", 0, 0, "")));
 
-        assertThat(reader.read(REPO, NUMBER, Optional.empty(), false).version()).isNotEqualTo(missing);
+        assertThat(reader.read(route, Optional.empty(), false).version()).isNotEqualTo(missing);
     }
 
     @Test
     void contentVersionRetainsUnpairedSurrogateIdentityInsteadOfUtf8Replacement()
     {
-        cache(REPO, NUMBER, ImmutableList.of(new DiffFile("a", "modified", 1, 0, "?")));
-        String replacement = reader.read(REPO, NUMBER, Optional.empty(), false).version();
-        cache(REPO, NUMBER, ImmutableList.of(new DiffFile("a", "modified", 1, 0, new String(new char[] {(char) 0xD800}))));
+        cache(route, ImmutableList.of(new DiffFile("a", "modified", 1, 0, "?")));
+        String replacement = reader.read(route, Optional.empty(), false).version();
+        cache(route, ImmutableList.of(new DiffFile("a", "modified", 1, 0, new String(new char[] {(char) 0xD800}))));
 
-        assertThat(reader.read(REPO, NUMBER, Optional.empty(), false).version()).isNotEqualTo(replacement);
+        assertThat(reader.read(route, Optional.empty(), false).version()).isNotEqualTo(replacement);
     }
 
     @Test
     void exposesBoundedMissingPatchAndCountMismatchGapsWithoutHydrating()
     {
-        cache(REPO, NUMBER, ImmutableList.of(new DiffFile("x".repeat(20_000), "renamed", 0, 0, null)));
+        cache(route, ImmutableList.of(new DiffFile("x".repeat(20_000), "renamed", 0, 0, null)));
         when(details.find(ID)).thenReturn(Optional.of(detail(HEAD, 99)));
 
-        SelectedPullRequestDiffReader.Read read = reader.read(REPO, NUMBER, Optional.empty(), false);
+        SelectedPullRequestDiffReader.Read read = reader.read(route, Optional.empty(), false);
 
         assertThat(read.gaps()).anySatisfy(gap -> assertThat(gap).contains("1 file(s) have no patch", "cannot be distinguished"))
                 .anySatisfy(gap -> assertThat(gap).contains("reports 99", "contains 1"));
@@ -312,10 +303,10 @@ class TestSelectedPullRequestDiffReader
     @ValueSource(strings = {"not-a-sha", "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", " "})
     void invalidCurrentHeadDoesNotRelabelTheCachedDiffHead(String head)
     {
-        cache(REPO, NUMBER, ImmutableList.of(FILE));
+        cache(route, ImmutableList.of(FILE));
         when(details.find(ID)).thenReturn(Optional.of(detail(head, 1)));
 
-        SelectedPullRequestDiffReader.Read read = reader.read(REPO, NUMBER, Optional.empty(), false);
+        SelectedPullRequestDiffReader.Read read = reader.read(route, Optional.empty(), false);
 
         assertThat(read.observedHeadSha()).contains(HEAD);
         assertThat(read.gaps()).anySatisfy(gap -> assertThat(gap).contains("not linked to the currently observed head"));
@@ -324,9 +315,9 @@ class TestSelectedPullRequestDiffReader
     @Test
     void rejectsAmbiguousDuplicatePathsBeforeMetadataOrRefresh()
     {
-        cache(REPO, NUMBER, ImmutableList.of(FILE, FILE));
+        cache(route, ImmutableList.of(FILE, FILE));
 
-        assertThatThrownBy(() -> reader.read(REPO, NUMBER, Optional.empty(), false)).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("duplicate");
+        assertThatThrownBy(() -> reader.read(route, Optional.empty(), false)).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("duplicate");
         verifyNoInteractions(details, selected, refresh);
     }
 
@@ -334,22 +325,15 @@ class TestSelectedPullRequestDiffReader
     @ValueSource(booleans = {false, true})
     void rejectsForeignStoredRowBeforeReadingDiff(boolean wrongNumber)
     {
-        when(pullRequests.findStored(REPO, NUMBER)).thenReturn(Optional.of(row(wrongNumber ? REPO : "other/repo", wrongNumber ? 8 : NUMBER)));
+        when(pullRequests.findStored(route)).thenReturn(Optional.of(row(wrongNumber ? REPO : "other/repo", wrongNumber ? 8 : NUMBER)));
 
-        assertThatThrownBy(() -> reader.read(REPO, NUMBER, Optional.empty(), false)).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("identity");
+        assertThatThrownBy(() -> reader.read(route, Optional.empty(), false)).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("identity");
         verifyNoInteractions(diffs, details, selected, refresh);
     }
 
-    @Test
-    void invalidRepositoryFailsBeforeStoredLookup()
+    private void cache(PullRequestRead read, List<DiffFile> files)
     {
-        assertThatThrownBy(() -> reader.read("not-a-repository", NUMBER, Optional.empty(), false)).isInstanceOf(IllegalArgumentException.class);
-        verifyNoInteractions(pullRequests, diffs, details, selected, refresh);
-    }
-
-    private void cache(String repo, int number, List<DiffFile> files)
-    {
-        when(pullRequests.findStored(repo, number)).thenReturn(Optional.of(row(repo, number)));
+        when(pullRequests.findStored(read)).thenReturn(Optional.of(row(read.repository().fullPath(), read.number())));
         when(diffs.find(ID, null, null)).thenReturn(Optional.of(diff(files)));
         when(details.find(ID)).thenReturn(Optional.of(detail(HEAD, files.size())));
     }

@@ -32,7 +32,6 @@ import java.time.Instant;
 import java.util.Locale;
 import java.util.Optional;
 
-import static com.bytequay.app.utils.PullRequestRefUtil.parseRef;
 import static com.google.common.base.Preconditions.checkArgument;
 import static java.util.Objects.requireNonNull;
 
@@ -55,13 +54,17 @@ public class SelectedPullRequestReader
         this.clock = requireNonNull(clock, "clock is null");
     }
 
+    public Read read(String workspaceId, String repo, int number, Section section)
+    {
+        return read(pullRequests.prepareRead(workspaceId, repo, number), section);
+    }
+
     /**
      * Returns cached data when the requested section is complete and existing freshness rules permit it.
      * Otherwise performs at most one selected refresh, then projects the persisted snapshot. Missing
      * sections and known source changes refresh their own group even when PR metadata returns a 304.
      *
-     * @param repo owner/repository name
-     * @param number positive pull-request number
+     * @param route the captured read of the selected pull request
      * @param section section whose completeness must be checked
      * @return detail and head from one stored raw snapshot, with local timestamps and explicit limitations
      * @throws RuntimeException the existing refresh error when no cached detail is available
@@ -69,17 +72,6 @@ public class SelectedPullRequestReader
      * On failure, the original cached detail and timestamps are retained even if the refresh partially
      * wrote local state. Selected reads may retry on later calls. This method never marks a PR viewed or starts a repository-wide refresh.
      */
-    public Read read(String repo, int number, Section section)
-    {
-        String repository = parseRef(repo, number).repoFullName().toLowerCase(Locale.ROOT);
-        return read(pullRequests.prepareRead(repository, number), section);
-    }
-
-    public Read read(String workspaceId, String repo, int number, Section section)
-    {
-        return read(pullRequests.prepareRead(workspaceId, repo, number), section);
-    }
-
     public Read read(PullRequestRead route, Section section)
     {
         requireNonNull(section, "section is null");

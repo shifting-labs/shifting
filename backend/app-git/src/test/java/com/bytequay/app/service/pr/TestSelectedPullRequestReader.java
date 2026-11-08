@@ -25,7 +25,6 @@ import com.bytequay.core.hosting.HostingFailure;
 import com.bytequay.core.store.PrDetailStore;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -43,10 +42,8 @@ import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -70,16 +67,6 @@ class TestSelectedPullRequestReader
     private final PullRequestRefreshService refresh = mock(PullRequestRefreshService.class);
     private final SelectedPullRequestReader reader = new SelectedPullRequestReader(pullRequests, details, refresh, Clock.fixed(NOW, ZoneOffset.UTC));
 
-    @BeforeEach
-    void selectedRoute()
-    {
-        lenient().when(pullRequests.prepareRead(any(), anyInt())).thenAnswer(call -> {
-            String repository = call.getArgument(0);
-            int number = call.getArgument(1);
-            return REPO.equals(repository) && number == NUMBER ? route : PullRequestReadFixture.route(repository, number);
-        });
-    }
-
     @ParameterizedTest
     @EnumSource(value = HostingFailure.Kind.class, names = {"AUTHENTICATION_REQUIRED", "FORBIDDEN", "MISSING_OR_INACCESSIBLE"})
     void rejectedAccessCannotReturnCachedData(HostingFailure.Kind kind)
@@ -89,7 +76,7 @@ class TestSelectedPullRequestReader
         HostingFailure failure = new HostingFailure(kind, "Access changed");
         when(refresh.refreshDetail(route)).thenThrow(failure);
 
-        assertThatThrownBy(() -> reader.read(REPO, NUMBER, Section.PR)).isSameAs(failure);
+        assertThatThrownBy(() -> reader.read(route, Section.PR)).isSameAs(failure);
     }
 
     @ParameterizedTest
@@ -99,7 +86,7 @@ class TestSelectedPullRequestReader
         StoredPrDetail stored = stored(UPDATED, HEAD, ImmutableList.of());
         cached(row(UPDATED, "open", null), stored, Optional.of(NOW));
 
-        Read read = reader.read("OWNER/REPO", NUMBER, section);
+        Read read = reader.read(route, section);
 
         assertThat(read.detail().body()).isEqualTo(stored.raw().body());
         assertThat(read.detail().updatedAt()).isEqualTo(UPDATED);
@@ -125,7 +112,7 @@ class TestSelectedPullRequestReader
         when(details.findFreshness(ID)).thenReturn(freshness(NOW, NOW));
         when(refresh.refreshDetail(route)).thenReturn(PullRequestDetailRefresh.full(project(hydrated)));
 
-        Read read = reader.read(REPO, NUMBER, Section.PR);
+        Read read = reader.read(route, Section.PR);
 
         assertThat(read.detail().body()).isEqualTo(hydrated.raw().body());
         assertThat(read.observedHeadSha()).contains(NEW_HEAD);
@@ -149,7 +136,7 @@ class TestSelectedPullRequestReader
         when(details.findFreshness(ID)).thenReturn(freshness(NOW, NOW));
         when(refresh.refreshDetail(route)).thenReturn(PullRequestDetailRefresh.full(project(hydrated)));
 
-        assertThat(reader.read(REPO, NUMBER, Section.PR).observedHeadSha()).contains(HEAD);
+        assertThat(reader.read(route, Section.PR).observedHeadSha()).contains(HEAD);
         verify(refresh).refreshDetail(route);
         verifyNoMoreInteractions(refresh);
     }
@@ -160,11 +147,10 @@ class TestSelectedPullRequestReader
         StoredPrDetail old = stored(UPDATED, HEAD, ImmutableList.of());
         StoredPrDetail latest = stored(NOW, NEW_HEAD, ImmutableList.of());
         cached(row(NOW, "open", null), old, Optional.of(NOW));
-        when(details.findEtag(ID)).thenReturn(Optional.of("cached-etag"));
         when(details.find(ID)).thenReturn(Optional.of(old), Optional.of(latest));
         when(refresh.refreshDetail(route)).thenReturn(PullRequestDetailRefresh.full(project(latest)));
 
-        Read read = reader.read(REPO, NUMBER, Section.PR);
+        Read read = reader.read(route, Section.PR);
 
         assertThat(read.stale()).isFalse();
         assertThat(read.observedHeadSha()).contains(NEW_HEAD);
@@ -179,7 +165,7 @@ class TestSelectedPullRequestReader
         cached(row(NOW, "open", null), old, Optional.of(NOW));
         when(refresh.refreshDetail(route)).thenReturn(PullRequestDetailRefresh.full(project(old)));
 
-        Read read = reader.read(REPO, NUMBER, Section.PR);
+        Read read = reader.read(route, Section.PR);
 
         assertThat(read.stale()).isTrue();
         assertThat(read.refreshAttempted()).isTrue();
@@ -197,7 +183,7 @@ class TestSelectedPullRequestReader
         cached(row(UPDATED, "open", null), unknown, Optional.of(NOW));
         when(refresh.refreshDetail(route)).thenReturn(PullRequestDetailRefresh.full(project(unknown)));
 
-        Read read = reader.read(REPO, NUMBER, Section.PR);
+        Read read = reader.read(route, Section.PR);
 
         assertThat(read.detail().updatedAt()).isNull();
         assertThat(read.rowUpdatedAt()).contains(UPDATED);
@@ -213,12 +199,11 @@ class TestSelectedPullRequestReader
         StoredPrDetail partial = stored(UPDATED, HEAD, ImmutableList.of(missing));
         StoredPrDetail complete = stored(UPDATED, HEAD, ImmutableList.of());
         cached(row(UPDATED, "open", null), partial, Optional.of(NOW));
-        when(details.findEtag(ID)).thenReturn(Optional.of("cached-etag"));
         when(details.find(ID)).thenReturn(Optional.of(partial), Optional.of(complete));
         when(refresh.refreshDetail(route)).thenReturn(PullRequestDetailRefresh.full(project(complete)));
         when(refresh.refreshChecks(route)).thenReturn(PullRequestDetailRefresh.status(project(complete)));
 
-        Read read = reader.read(REPO, NUMBER, section);
+        Read read = reader.read(route, section);
 
         assertThat(read.incomplete()).isFalse();
         assertThat(read.refreshAttempted()).isTrue();
@@ -236,8 +221,8 @@ class TestSelectedPullRequestReader
     {
         cached(row(UPDATED, "open", null), stored(UPDATED, HEAD, ImmutableList.of(StoredPrDetail.REVIEWS, StoredPrDetail.CHECKS)), Optional.of(NOW));
 
-        assertThat(reader.read(REPO, NUMBER, Section.TIMELINE).incomplete()).isFalse();
-        assertThat(reader.read(REPO, NUMBER, Section.PR).incomplete()).isFalse();
+        assertThat(reader.read(route, Section.TIMELINE).incomplete()).isFalse();
+        assertThat(reader.read(route, Section.PR).incomplete()).isFalse();
         verifyNoInteractions(refresh);
     }
 
@@ -248,7 +233,7 @@ class TestSelectedPullRequestReader
         cached(row(UPDATED, "open", null), partial, Optional.of(NOW));
         when(refresh.refreshDetail(route)).thenReturn(PullRequestDetailRefresh.full(project(partial)));
 
-        Read read = reader.read(REPO, NUMBER, Section.TIMELINE);
+        Read read = reader.read(route, Section.TIMELINE);
 
         assertThat(read.incomplete()).isTrue();
         assertThat(read.refreshAttempted()).isTrue();
@@ -267,7 +252,7 @@ class TestSelectedPullRequestReader
         cached(row(UPDATED, "open", null), partial, Optional.of(NOW));
         when(refresh.refreshChecks(route)).thenReturn(PullRequestDetailRefresh.full(project(partial)));
 
-        Read read = reader.read(REPO, NUMBER, Section.CHECKS);
+        Read read = reader.read(route, Section.CHECKS);
 
         assertThat(read.observedHeadSha()).isEmpty();
         assertThat(read.incomplete()).isTrue();
@@ -285,7 +270,7 @@ class TestSelectedPullRequestReader
         when(details.findSyncedAt(ID)).thenReturn(Optional.of(originalCacheTime), Optional.of(NOW));
         when(refresh.refreshDetail(route)).thenThrow(new IllegalStateException("Refresh failed after saving its row"));
 
-        Read read = reader.read(REPO, NUMBER, Section.PR);
+        Read read = reader.read(route, Section.PR);
 
         assertThat(read.detail().body()).isEqualTo(old.raw().body());
         assertThat(read.observedHeadSha()).contains(HEAD);
@@ -313,7 +298,7 @@ class TestSelectedPullRequestReader
             default -> throw new IllegalArgumentException(outcome);
         }
 
-        Read read = reader.read(REPO, NUMBER, Section.PR);
+        Read read = reader.read(route, Section.PR);
 
         assertThat(read.detail().repo()).isEqualTo(REPO);
         assertThat(read.detail().body()).isEqualTo(old.raw().body());
@@ -329,7 +314,7 @@ class TestSelectedPullRequestReader
         when(pullRequests.findStored(route)).thenReturn(Optional.empty());
         when(refresh.refreshDetail(route)).thenThrow(failure);
 
-        assertThatThrownBy(() -> reader.read(REPO, NUMBER, Section.PR)).isSameAs(failure);
+        assertThatThrownBy(() -> reader.read(route, Section.PR)).isSameAs(failure);
         verify(refresh).refreshDetail(route);
     }
 
@@ -339,7 +324,7 @@ class TestSelectedPullRequestReader
         Instant historical = NOW.minusSeconds(90L * 24 * 3600);
         cached(row(historical, "closed", null), stored(historical, HEAD, ImmutableList.of(), "closed"), Optional.of(historical));
 
-        Read read = reader.read(REPO, NUMBER, Section.TIMELINE);
+        Read read = reader.read(route, Section.TIMELINE);
 
         assertThat(read.stale()).isTrue();
         assertThat(read.refreshAttempted()).isTrue();
@@ -358,7 +343,7 @@ class TestSelectedPullRequestReader
         when(details.findFreshness(ID)).thenReturn(freshness(NOW.minusSeconds(30), UPDATED), freshness(NOW, UPDATED));
         when(refresh.refreshChecks(route)).thenReturn(PullRequestDetailRefresh.status(project(stored)));
 
-        Read read = reader.read(REPO, NUMBER, Section.CHECKS);
+        Read read = reader.read(route, Section.CHECKS);
 
         assertThat(read.refreshAttempted()).isTrue();
         assertThat(read.refreshFailed()).isFalse();
@@ -375,7 +360,7 @@ class TestSelectedPullRequestReader
     {
         when(pullRequests.findStored(route)).thenReturn(Optional.of(row(wrongNumber ? REPO : "another/repository", wrongNumber ? 8 : NUMBER, UPDATED, "open", null)));
 
-        assertThatThrownBy(() -> reader.read(REPO, NUMBER, Section.PR)).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("identity");
+        assertThatThrownBy(() -> reader.read(route, Section.PR)).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("identity");
         verifyNoInteractions(details, refresh);
     }
 
