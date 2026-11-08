@@ -274,6 +274,12 @@ public final class PermissionBroker
                 discussionContext,
                 sessionTools);
         contexts.put(token, context);
+        Runnable release = () -> {
+            contexts.remove(token);
+            delete(configFile);
+            delete(settingsFile);
+            delete(childGateFile);
+        };
         Optional<Path> childGate = (context.reviewChildren() || context.relatedWork().isPresent() || context.pullRequestReplacement().isPresent()
                 || context.publication().isPresent())
                 ? Optional.of(childGateFile) : Optional.empty();
@@ -297,25 +303,14 @@ public final class PermissionBroker
                     .collect(toImmutableList());
             return new McpRegistration(
                     token, uri, toolNames, toolsDigest(exposed), managedInstruction(context), context.review(), context.development(),
-                    Optional.of(configFile), Optional.of(settingsFile), () -> {
-                        contexts.remove(token);
-                        delete(configFile);
-                        delete(settingsFile);
-                        delete(childGateFile);
-                    });
+                    Optional.of(configFile), Optional.of(settingsFile), release);
         }
         catch (IOException e) {
-            contexts.remove(token);
-            delete(configFile);
-            delete(settingsFile);
-            delete(childGateFile);
+            release.run();
             throw new AgentUnavailableException("Unable to write Claude MCP configuration", e);
         }
         catch (RuntimeException failure) {
-            contexts.remove(token);
-            delete(configFile);
-            delete(settingsFile);
-            delete(childGateFile);
+            release.run();
             throw failure;
         }
     }
@@ -368,21 +363,13 @@ public final class PermissionBroker
         PermissionContext context = requireNonNull(contexts.get(registration.token()), "review token is not registered");
         checkArgument(context.review().isPresent() || context.relatedWork().isPresent() || context.pullRequestReplacement().isPresent() || context.publication().isPresent(),
                 "No root-bound tools on this task");
-        Set<String> readable = Stream.concat(
-                        context.review().stream().flatMap(review -> review.tools().stream()).filter(ReviewTool::childCallable).map(ReviewTool::name),
-                        context.codeQueries().stream().map(ignored -> CodeQueryBridge.TOOL_NAME))
+        Set<String> readable = childCallableNames(context)
                 .filter(name -> name.equals("review_get_context") || name.equals(CodeQueryBridge.TOOL_NAME))
                 .collect(ImmutableSet.toImmutableSet());
-        if (context.review().isPresent()) {
-            checkArgument(readable.contains("review_get_context"), "Review children need readable context");
-        }
-        else {
-            readable = context.codeQueries().stream().map(ignored -> CodeQueryBridge.TOOL_NAME).collect(ImmutableSet.toImmutableSet());
-        }
-        Set<String> childTools = readable;
+        checkArgument(context.review().isEmpty() || readable.contains("review_get_context"), "Review children need readable context");
         // Shared HTTP requests carry no native turn identity; all mutating capabilities stay on the root dispatcher.
         List<String> mcpNames = tools(context).stream().map(ToolDefinition::name)
-                .filter(name -> childTools.contains(name) || (context.review().isPresent() && name.equals(MemoryBridge.TOOL_NAME)))
+                .filter(name -> readable.contains(name) || (context.review().isPresent() && name.equals(MemoryBridge.TOOL_NAME)))
                 .collect(toImmutableList());
         mcpNames = ImmutableList.<String>builder().addAll(mcpNames).add(LIST_TOOLS, GET_TOOL).build();
         // Codex persists this schema for the conversation. Concrete tools and their schemas are discovered at call time.
@@ -725,7 +712,7 @@ public final class PermissionBroker
             text = raw ? bridge.readRaw().apply(logId, offset) : bridge.read().apply(jobId);
         }
         catch (RuntimeException failure) {
-            text = "Unable to read pull-request CI: " + Optional.ofNullable(failure.getMessage()).orElse(failure.getClass().getSimpleName());
+            text = "Unable to read pull-request CI: " + failureReason(failure);
             failed = true;
         }
         text = context.redactor().redact(text);
@@ -987,7 +974,7 @@ public final class PermissionBroker
             text = tool.orElseThrow().call().apply(objectMapper.writeValueAsString(arguments));
         }
         catch (RuntimeException failure) {
-            text = "The review operation failed: " + Optional.ofNullable(failure.getMessage()).orElse(failure.getClass().getSimpleName());
+            text = "The review operation failed: " + failureReason(failure);
             failed = true;
         }
         return response(id, new ToolResult(ImmutableList.of(new TextContent("text", context.redactor().redact(text))), failed));
@@ -1186,11 +1173,9 @@ public final class PermissionBroker
         if (arguments == null || !arguments.isObject() || !arguments.path("operation").isTextual() || !arguments.path("path").isTextual()) {
             return Optional.empty();
         }
-        var fields = arguments.fieldNames();
-        while (fields.hasNext()) {
-            if (!ImmutableSet.of("operation", "path", "query", "line", "column", "limit").contains(fields.next())) {
-                return Optional.empty();
-            }
+        Set<String> allowed = ImmutableSet.of("operation", "path", "query", "line", "column", "limit");
+        if (Streams.stream(arguments.fieldNames()).anyMatch(name -> !allowed.contains(name))) {
+            return Optional.empty();
         }
         for (String key : ImmutableList.of("line", "column", "limit")) {
             if ((arguments.has(key) || key.equals("limit")) && (!arguments.path(key).isIntegralNumber() || !arguments.path(key).canConvertToInt())) {
@@ -1700,18 +1685,18 @@ public final class PermissionBroker
     /** Fills the gate's allowlist with the tools that only read: a tool stays root-only until it is marked child-callable. */
     private static String childGateScript(PermissionContext context)
     {
-        List<String> readable = Stream.concat(
-                        context.review().stream().flatMap(review -> review.tools().stream()).filter(ReviewTool::childCallable).map(ReviewTool::name),
-                        context.codeQueries().stream().map(graph -> CodeQueryBridge.TOOL_NAME))
-                .filter(name -> SHELL_SAFE_TOOL_NAME.matcher(name).matches())
-                .map(name -> "mcp__bytequay__" + name)
-                .collect(toImmutableList());
-        if (context.review().isEmpty()) {
-            readable = childReadable(context).filter(name -> SHELL_SAFE_TOOL_NAME.matcher(name).matches()).map(name -> "mcp__bytequay__" + name).collect(toImmutableList());
-        }
-        readable = ImmutableList.<String>builder().addAll(readable).add("mcp__bytequay__" + LIST_TOOLS, "mcp__bytequay__" + GET_TOOL).build();
+        Stream<String> readable = Stream.concat(
+                (context.review().isPresent() ? childCallableNames(context) : childReadable(context)).filter(name -> SHELL_SAFE_TOOL_NAME.matcher(name).matches()),
+                Stream.of(LIST_TOOLS, GET_TOOL));
         return CHILD_GATE_SCRIPT.replace("@REVIEW_ONLY@", String.valueOf(context.review().isPresent()))
-                .replace("@CHILD_TOOLS@", readable.isEmpty() ? "mcp__bytequay__none" : String.join("|", readable));
+                .replace("@CHILD_TOOLS@", readable.map(name -> "mcp__bytequay__" + name).collect(Collectors.joining("|")));
+    }
+
+    private static Stream<String> childCallableNames(PermissionContext context)
+    {
+        return Stream.concat(
+                context.review().stream().flatMap(review -> review.tools().stream()).filter(ReviewTool::childCallable).map(ReviewTool::name),
+                context.codeQueries().stream().map(ignored -> CodeQueryBridge.TOOL_NAME));
     }
 
     /** Without a review, a child may call every tool except the operations kept for the root. */

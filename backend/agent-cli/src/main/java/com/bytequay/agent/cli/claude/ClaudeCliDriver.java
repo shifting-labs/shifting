@@ -638,22 +638,16 @@ public final class ClaudeCliDriver
     private ProviderCli.Result run(String... command)
             throws InterruptedException
     {
-        // Even auth status can rotate a token and exit before saving it. Read-only probes must never reach the network.
-        return run(PROBE_TIMEOUT, ImmutableList.<String>builder()
-                .add("/usr/bin/sandbox-exec", "-p", "(version 1) (allow default) (deny network*)")
-                .add(command)
-                .build().toArray(String[]::new));
-    }
-
-    private ProviderCli.Result run(Duration maximumRuntime, String... command)
-            throws InterruptedException
-    {
         return ProviderCli.run(supervisor, processSpec(
                 new ProcessOwner(ProcessOwner.Kind.CLI_PROBE, "claude-cli"),
-                ImmutableList.copyOf(command),
+                // Even auth status can rotate a token and exit before saving it. Read-only probes must never reach the network.
+                ImmutableList.<String>builder()
+                        .add("/usr/bin/sandbox-exec", "-p", "(version 1) (allow default) (deny network*)")
+                        .add(command)
+                        .build(),
                 environment,
                 Path.of(System.getProperty("user.dir")).toAbsolutePath(),
-                maximumRuntime,
+                PROBE_TIMEOUT,
                 OptionalInt.of(MAX_PROBE_OUTPUT_BYTES),
                 MAX_PROBE_OUTPUT_BYTES), "Claude CLI");
     }

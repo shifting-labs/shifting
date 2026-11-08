@@ -83,7 +83,6 @@ class TestFileAgentResourceService
             assertThat(PosixFilePermissions.toString(Files.getPosixFilePermissions(stored.path()))).isEqualTo("rw-------");
         }
         assertThat(service.readAttachment(taskId, stored.id())).isEqualTo(stored);
-        assertThat(stored.reference().id()).isEqualTo(stored.id());
         assertThat(stored.input().path()).isEqualTo(stored.path());
 
         // Another task can never reach it, and a removed one reads as gone.

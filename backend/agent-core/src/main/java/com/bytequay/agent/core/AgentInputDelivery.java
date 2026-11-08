@@ -105,11 +105,6 @@ public record AgentInputDelivery(
 
     public enum State
     {
-        ACCEPTED, SENDING, DELIVERED, FAILED, UNKNOWN;
-
-        public boolean settled()
-        {
-            return this == DELIVERED || this == FAILED || this == UNKNOWN;
-        }
+        ACCEPTED, SENDING, DELIVERED, FAILED, UNKNOWN
     }
 }

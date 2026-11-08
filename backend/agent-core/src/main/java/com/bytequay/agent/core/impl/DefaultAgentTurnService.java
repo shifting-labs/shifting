@@ -275,17 +275,22 @@ public final class DefaultAgentTurnService
         this.retryWait = requireNonNull(wait, "wait is null");
     }
 
+    private static void timing(String phase, TaskId taskId, Object turnId)
+    {
+        sendTiming.log(System.Logger.Level.DEBUG,
+                () -> "send-timing phase=" + phase + " epochMs=" + System.currentTimeMillis() + " taskId=" + taskId + " turnId=" + turnId);
+    }
+
     @Override
     public AgentTurn start(StartAgentTurnCommand command)
     {
         requireNonNull(command, "command is null");
-        sendTiming.log(System.Logger.Level.DEBUG,
-                () -> "send-timing phase=turn.recovery.begin epochMs=" + System.currentTimeMillis() + " taskId=" + command.taskId() + " turnId=-");
+        timing("turn.recovery.begin", command.taskId(), "-");
         retryCompletedTurn(command.taskId());
         AgentTask beforeAdmission = taskStore.require(command.taskId());
         boolean providerChanged = effectiveSettings(command.taskId()).laneId().filter(lane -> !lane.equals(beforeAdmission.laneId())).isPresent();
         runtimeRegistry.retireIdleSessions(command.taskId(), providerChanged || !runtimeRegistry.sameWorktree(beforeAdmission));
-        sendTiming.log(System.Logger.Level.DEBUG, () -> "send-timing phase=turn.recovery.end epochMs=" + System.currentTimeMillis() + " taskId=" + command.taskId() + " turnId=-");
+        timing("turn.recovery.end", command.taskId(), "-");
         if (!command.useTrustedTaskCreationReadiness() && turnStore.findByIdempotencyKey(command.taskId(), command.idempotencyKey()).isEmpty()) {
             // A cold check launches the provider CLI several times. Nothing else on this task, such as a retry looking up
             // its key, may wait behind it, so it runs before the task lock; the check under the lock then reuses it.
@@ -293,10 +298,9 @@ public final class DefaultAgentTurnService
             stopChildWriters(command.taskId());
         }
         TurnAcceptance acceptance;
-        sendTiming.log(System.Logger.Level.DEBUG, () -> "send-timing phase=turn.lock.wait epochMs=" + System.currentTimeMillis() + " taskId=" + command.taskId() + " turnId=-");
+        timing("turn.lock.wait", command.taskId(), "-");
         synchronized (runtimeRegistry.taskLock(command.taskId())) {
-            sendTiming.log(System.Logger.Level.DEBUG,
-                    () -> "send-timing phase=turn.lock.acquired epochMs=" + System.currentTimeMillis() + " taskId=" + command.taskId() + " turnId=-");
+            timing("turn.lock.acquired", command.taskId(), "-");
             drainPending(outboxStore, eventService, command.taskId());
             Optional<AgentTurn> repeated = turnStore.findByIdempotencyKey(command.taskId(), command.idempotencyKey());
             if (repeated.isPresent()) {
@@ -311,8 +315,7 @@ public final class DefaultAgentTurnService
             });
             // Recovery may update the saved branch; the caller's version describes the task before that internal repair.
             AgentTask task = requireStartableTask(command);
-            sendTiming.log(System.Logger.Level.DEBUG,
-                    () -> "send-timing phase=turn.preflight.end epochMs=" + System.currentTimeMillis() + " taskId=" + command.taskId() + " turnId=-");
+            timing("turn.preflight.end", command.taskId(), "-");
             acceptance = acceptTurnLocked(task, command);
         }
         return launchAccepted(acceptance);
@@ -362,9 +365,7 @@ public final class DefaultAgentTurnService
                             && message.deliveryKind() != AgentEventPayload.DeliveryKind.STEER, 10_000)
                     .map(event -> ((AgentEventPayload.UserMessage) event.payload()).text())
                     .orElseThrow(() -> new AgentConflictException("The original request is unavailable"));
-            List<AgentAttachment> attachments = settings.attachments().stream()
-                    .map(reference -> resourceService.readAttachment(taskId, reference.id()).input())
-                    .collect(toImmutableList());
+            List<AgentAttachment> attachments = readAttachments(taskId, settings.attachments());
             String message = """
                     ByteQuay · Complete the original request
                     The Assistant found routine local work still needed to meet the original request below.
@@ -497,7 +498,8 @@ public final class DefaultAgentTurnService
             if (repeated.isPresent()) {
                 return repeated.orElseThrow();
             }
-            AgentTask task = requireReady(requireStartableTaskWithoutReadiness(taskId, Optional.of(origin.parentUserTurnId())));
+            AgentTask startable = requireStartableTaskWithoutReadiness(taskId, Optional.of(origin.parentUserTurnId()));
+            AgentTask task = requireReady(startable, turnSettings(startable, ImmutableList.of()));
             boolean refinement = origin.kind() == DevelopmentTurnOrigin.Kind.REFINE_SUMMARY;
             AgentTurn source = requireContinuationReady(taskId, origin.parentUserTurnId(), !refinement);
             AgentTurnSettings settings = source.settings().orElseThrow();
@@ -508,9 +510,7 @@ public final class DefaultAgentTurnService
                 case REFINE_SUMMARY -> true;
             };
             checkArgument(enabled, "The accepted automation settings do not allow this follow-up");
-            List<AgentAttachment> attachments = settings.attachments().stream()
-                    .map(reference -> resourceService.readAttachment(taskId, reference.id()).input())
-                    .collect(toImmutableList());
+            List<AgentAttachment> attachments = readAttachments(taskId, settings.attachments());
             completion = runtimeRegistry.registerDevelopmentTurn(taskId, origin);
             try {
                 acceptance = acceptTurnLocked(task, "development:" + origin.parentUserTurnId() + ":" + origin.kind(), message, attachments, settings, Optional.of(origin));
@@ -795,21 +795,16 @@ public final class DefaultAgentTurnService
                 // the accepted message first so the transcript shows it while Send is still waiting.
                 launchedTurns.put(turn.id(), eventService.drain(acceptance.deliveryEventId()).sequence());
             }
-            sendTiming.log(System.Logger.Level.DEBUG,
-                    () -> "send-timing phase=turn.user_message.published epochMs=" + System.currentTimeMillis() + " taskId=" + taskId + " turnId=" + turn.id());
-            sendTiming.log(System.Logger.Level.DEBUG,
-                    () -> "send-timing phase=turn.review_input.begin epochMs=" + System.currentTimeMillis() + " taskId=" + taskId + " turnId=" + turn.id());
+            timing("turn.user_message.published", taskId, turn.id());
+            timing("turn.review_input.begin", taskId, turn.id());
             ReviewTurnInputResolver.Reference reference = reviewTurnInput.reference(task, turn);
             String message = reviewTurnInput.prepare(task, turn, reference.append(acceptance.message()));
             checkText(message, "prepared review input");
-            sendTiming.log(System.Logger.Level.DEBUG,
-                    () -> "send-timing phase=turn.review_input.end epochMs=" + System.currentTimeMillis() + " taskId=" + taskId + " turnId=" + turn.id());
+            timing("turn.review_input.end", taskId, turn.id());
             if (turn.developmentOrigin().isEmpty() && developmentTurnEligible(task, turn)) {
-                sendTiming.log(System.Logger.Level.DEBUG,
-                        () -> "send-timing phase=turn.development_baseline.begin epochMs=" + System.currentTimeMillis() + " taskId=" + taskId + " turnId=" + turn.id());
+                timing("turn.development_baseline.begin", taskId, turn.id());
                 developmentAccepted.accept(task, turn);
-                sendTiming.log(System.Logger.Level.DEBUG,
-                        () -> "send-timing phase=turn.development_baseline.end epochMs=" + System.currentTimeMillis() + " taskId=" + taskId + " turnId=" + turn.id());
+                timing("turn.development_baseline.end", taskId, turn.id());
             }
             Optional<AgentSession> existing;
             synchronized (runtimeRegistry.taskLock(taskId)) {
@@ -895,8 +890,7 @@ public final class DefaultAgentTurnService
             session = session(task, accepted.id(), context, prepared);
             markDeliveryStarted(accepted, acceptance.reference());
             deliveryAttempted = true;
-            sendTiming.log(System.Logger.Level.DEBUG,
-                    () -> "send-timing phase=turn.provider_send.begin epochMs=" + System.currentTimeMillis() + " taskId=" + task.id() + " turnId=" + accepted.id());
+            timing("turn.provider_send.begin", task.id(), accepted.id());
             RunningTurn runningTurn = new RetryingTurn(accepted, session.start(new AgentTurnCommand(
                     accepted.id().toString(),
                     acceptance.message(),
@@ -905,12 +899,10 @@ public final class DefaultAgentTurnService
                     settings.model(),
                     settings.effort(),
                     settings.serviceTier())));
-            sendTiming.log(System.Logger.Level.DEBUG,
-                    () -> "send-timing phase=turn.provider_send.end epochMs=" + System.currentTimeMillis() + " taskId=" + task.id() + " turnId=" + accepted.id());
+            timing("turn.provider_send.end", task.id(), accepted.id());
             started = Optional.of(runningTurn);
             registerRunningTurn(accepted, runningTurn, session);
-            sendTiming.log(System.Logger.Level.DEBUG,
-                    () -> "send-timing phase=turn.running.persisted epochMs=" + System.currentTimeMillis() + " taskId=" + task.id() + " turnId=" + accepted.id());
+            timing("turn.running.persisted", task.id(), accepted.id());
             try {
                 reviewTurnInput.delivered(task, turnStore.require(accepted.id()));
             }
@@ -1003,9 +995,7 @@ public final class DefaultAgentTurnService
             if ((input.state() != QueuedAgentInput.State.QUEUED && input.state() != QueuedAgentInput.State.PAUSED) || input.messageEventId().isPresent()) {
                 throw new AgentConflictException("Queued input is no longer waiting for its first delivery: " + input.id());
             }
-            List<AgentAttachment> attachments = input.settings().attachments().stream()
-                    .map(reference -> resourceService.readAttachment(taskId, reference.id()).input())
-                    .collect(toImmutableList());
+            List<AgentAttachment> attachments = readAttachments(taskId, input.settings().attachments());
             return acceptSteerLocked(task, turn, new SteerAgentTurnCommand(turnId, readUtf8(taskId, input.textBlob()), attachments, idempotencyKey), Optional.of(input));
         });
         if (delivery.state() == AgentInputDelivery.State.FAILED) {
@@ -1152,9 +1142,7 @@ public final class DefaultAgentTurnService
                 || message.deliveryKind() != AgentEventPayload.DeliveryKind.STEER) {
             throw new AgentStorageException("Steer message event has an invalid payload: " + delivery.id());
         }
-        List<AgentAttachment> attachments = message.attachments().stream()
-                .map(reference -> resourceService.readAttachment(delivery.taskId(), reference.id()).input())
-                .collect(toImmutableList());
+        List<AgentAttachment> attachments = readAttachments(delivery.taskId(), message.attachments());
         return new AgentTurnInput(readUtf8(delivery.taskId(), message.textBlob()), attachments);
     }
 
@@ -1298,10 +1286,7 @@ public final class DefaultAgentTurnService
         synchronized (runtimeRegistry.taskLock(taskId)) {
             drainPending(outboxStore, eventService, taskId);
             taskStore.require(taskId);
-            QueuedAgentInput input = requireQueued(queuedInputId);
-            if (!input.taskId().equals(taskId)) {
-                throw new AgentConflictException("Queued input does not belong to task " + taskId + ": " + queuedInputId);
-            }
+            QueuedAgentInput input = requireQueued(taskId, queuedInputId);
             Instant now = Instant.now(clock);
             QueuedAgentInput removed = switch (input.state()) {
                 case QUEUED, PAUSED -> input.removed(now);
@@ -1334,10 +1319,7 @@ public final class DefaultAgentTurnService
         requireNonNull(queuedInputId, "queuedInputId is null");
         synchronized (runtimeRegistry.taskLock(taskId)) {
             taskStore.require(taskId);
-            QueuedAgentInput input = requireQueued(queuedInputId);
-            if (!input.taskId().equals(taskId)) {
-                throw new AgentConflictException("Queued input does not belong to task " + taskId + ": " + queuedInputId);
-            }
+            QueuedAgentInput input = requireQueued(taskId, queuedInputId);
             if (input.messageEventId().isPresent() || (input.state() != QueuedAgentInput.State.QUEUED
                     && input.state() != QueuedAgentInput.State.PAUSED && input.state() != QueuedAgentInput.State.REMOVED)) {
                 throw new AgentConflictException("Queued input can no longer be edited: " + input.state());
@@ -1368,7 +1350,7 @@ public final class DefaultAgentTurnService
             }
             QueuedAgentInput head = queueHead(taskId)
                     .orElseThrow(() -> new AgentConflictException("Task has no queued input: " + taskId));
-            sendTiming.log(System.Logger.Level.DEBUG, () -> "send-timing phase=queue.resume.begin epochMs=" + System.currentTimeMillis() + " taskId=" + taskId + " turnId=-");
+            timing("queue.resume.begin", taskId, "-");
             if (head.state() == QueuedAgentInput.State.UNCERTAIN) {
                 throw new AgentConflictException("The next queued input may already have been delivered; discard it first: " + head.id());
             }
@@ -1417,7 +1399,7 @@ public final class DefaultAgentTurnService
             if (head.isEmpty()) {
                 return;
             }
-            sendTiming.log(System.Logger.Level.DEBUG, () -> "send-timing phase=queue.dispatch.begin epochMs=" + System.currentTimeMillis() + " taskId=" + taskId + " turnId=-");
+            timing("queue.dispatch.begin", taskId, "-");
             try {
                 drainPending(outboxStore, eventService, taskId);
             }
@@ -1477,9 +1459,7 @@ public final class DefaultAgentTurnService
      */
     private TurnAcceptance acceptQueuedLocked(AgentTask task, QueuedAgentInput head)
     {
-        List<AgentAttachment> attachments = head.settings().attachments().stream()
-                .map(reference -> resourceService.readAttachment(task.id(), reference.id()).input())
-                .collect(toImmutableList());
+        List<AgentAttachment> attachments = readAttachments(task.id(), head.settings().attachments());
         String text = readUtf8(task.id(), head.textBlob());
         TurnId turnId = TurnId.random();
         Instant acceptedAt = Instant.now(clock);
@@ -1491,10 +1471,9 @@ public final class DefaultAgentTurnService
         AgentEventOutboxEntry announcement = head.messageEventId().isEmpty()
                 ? pendingUserMessage(messageEventId, task.id(), turnId, head.textBlob(), settings.attachments(), AgentEventPayload.DeliveryKind.QUEUED, acceptedAt)
                 : pendingLifecycle(deliveryEventId, task.id(), Optional.of(turnId), AgentEventPayload.LifecyclePhase.RETRYING, "Retrying queued input", acceptedAt);
-        sendTiming.log(System.Logger.Level.DEBUG,
-                () -> "send-timing phase=queue.persist.begin epochMs=" + System.currentTimeMillis() + " taskId=" + task.id() + " turnId=" + turnId);
+        timing("queue.persist.begin", task.id(), turnId);
         persistAcceptance(executionTask, turn, announcement, () -> queueStore.update(head.starting(turnId, messageEventId, acceptedAt)));
-        sendTiming.log(System.Logger.Level.DEBUG, () -> "send-timing phase=queue.persist.end epochMs=" + System.currentTimeMillis() + " taskId=" + task.id() + " turnId=" + turnId);
+        timing("queue.persist.end", task.id(), turnId);
         return new TurnAcceptance(turn, deliveryEventId, text, attachments);
     }
 
@@ -1520,9 +1499,25 @@ public final class DefaultAgentTurnService
                 .collect(toImmutableList());
     }
 
+    private List<AgentAttachment> readAttachments(TaskId taskId, List<AgentAttachmentReference> references)
+    {
+        return references.stream()
+                .map(reference -> resourceService.readAttachment(taskId, reference.id()).input())
+                .collect(toImmutableList());
+    }
+
     private QueuedAgentInput requireQueued(QueuedInputId queuedInputId)
     {
         return queueStore.find(queuedInputId).orElseThrow(() -> new QueuedInputNotFoundException(queuedInputId));
+    }
+
+    private QueuedAgentInput requireQueued(TaskId taskId, QueuedInputId queuedInputId)
+    {
+        QueuedAgentInput input = requireQueued(queuedInputId);
+        if (!input.taskId().equals(taskId)) {
+            throw new AgentConflictException("Queued input does not belong to task " + taskId + ": " + queuedInputId);
+        }
+        return input;
     }
 
     private AgentTask requireStartableTask(StartAgentTurnCommand command)
@@ -1586,11 +1581,6 @@ public final class DefaultAgentTurnService
         return idleWorktreePreparation.apply(task);
     }
 
-    private AgentTask requireReady(AgentTask task)
-    {
-        return requireReady(task, turnSettings(task, ImmutableList.of()));
-    }
-
     private AgentTask requireReady(AgentTask task, AgentTurnSettings settings)
     {
         return requireReady(task, settings, false);
@@ -1610,12 +1600,12 @@ public final class DefaultAgentTurnService
         String check = task.id() + ":" + lane.value() + ":" + settings.model().orElse("");
         Instant now = Instant.now(clock);
         if (reuseRecentCheck && readyUntil.getOrDefault(check, Instant.MIN).isAfter(now)) {
-            sendTiming.log(System.Logger.Level.DEBUG, () -> "send-timing phase=turn.readiness.reused epochMs=" + System.currentTimeMillis() + " taskId=" + task.id() + " turnId=-");
+            timing("turn.readiness.reused", task.id(), "-");
             return task;
         }
-        sendTiming.log(System.Logger.Level.DEBUG, () -> "send-timing phase=turn.readiness.begin epochMs=" + System.currentTimeMillis() + " taskId=" + task.id() + " turnId=-");
+        timing("turn.readiness.begin", task.id(), "-");
         AgentProviderStatus status = driver.probe(settings.model());
-        sendTiming.log(System.Logger.Level.DEBUG, () -> "send-timing phase=turn.readiness.end epochMs=" + System.currentTimeMillis() + " taskId=" + task.id() + " turnId=-");
+        timing("turn.readiness.end", task.id(), "-");
         if (!status.available()) {
             readyUntil.remove(check);
             throw new AgentProviderUnavailableException(status);
@@ -1665,14 +1655,13 @@ public final class DefaultAgentTurnService
         Instant acceptedAt = Instant.now(clock);
         AgentTurn accepted = AgentTurn.accepted(turnId, task.id(), idempotencyKey, settings, acceptedAt);
         AgentTurn turn = origin.map(accepted::withDevelopmentOrigin).orElse(accepted);
-        sendTiming.log(System.Logger.Level.DEBUG,
-                () -> "send-timing phase=turn.persist.begin epochMs=" + System.currentTimeMillis() + " taskId=" + task.id() + " turnId=" + turnId);
+        timing("turn.persist.begin", task.id(), turnId);
         BlobRef messageBlob = logStore.writeBlob(task.id(), ByteBuffer.wrap(message.getBytes(UTF_8)), "text/plain; charset=utf-8");
         EventId messageEventId = EventId.random();
         AgentTask executionTask = selectProvider(task, settings, acceptedAt);
         persistAcceptance(executionTask, turn,
                 pendingUserMessage(messageEventId, turn.taskId(), turn.id(), messageBlob, settings.attachments(), AgentEventPayload.DeliveryKind.TURN, acceptedAt), () -> {});
-        sendTiming.log(System.Logger.Level.DEBUG, () -> "send-timing phase=turn.persist.end epochMs=" + System.currentTimeMillis() + " taskId=" + task.id() + " turnId=" + turnId);
+        timing("turn.persist.end", task.id(), turnId);
         return new TurnAcceptance(turn, messageEventId, message, attachments);
     }
 
@@ -2009,8 +1998,7 @@ public final class DefaultAgentTurnService
             try {
                 if (turn.developmentOrigin().isEmpty() && runtimeRegistry.sameWorktree(task)
                         && existing.orElseThrow().prepareTurn(context, event -> eventRouter.route(task.id(), turn.id(), event))) {
-                    sendTiming.log(System.Logger.Level.DEBUG,
-                            () -> "send-timing phase=turn.session.reused epochMs=" + System.currentTimeMillis() + " taskId=" + task.id() + " turnId=" + turn.id());
+                    timing("turn.session.reused", task.id(), turn.id());
                     return existing;
                 }
             }
@@ -2025,8 +2013,7 @@ public final class DefaultAgentTurnService
 
     private AgentSessionContext sessionContext(AgentTask task, TurnId turnId, AgentTurnSettings settings)
     {
-        sendTiming.log(System.Logger.Level.DEBUG,
-                () -> "send-timing phase=turn.session_context.begin epochMs=" + System.currentTimeMillis() + " taskId=" + task.id() + " turnId=" + turnId);
+        timing("turn.session_context.begin", task.id(), turnId);
         driverRegistry.checkWorkspaceAccess(task.laneId(), task.workspaceId());
         TaskResources resources = resourceService.require(task.id());
         AgentSessionContext context = new AgentSessionContext(
@@ -2044,8 +2031,7 @@ public final class DefaultAgentTurnService
                         ? SessionAccess.REVIEW_READ_ONLY : SessionAccess.FULL,
                 codeQueriesBridge(task),
                 managedInstructions.apply(task) + developmentInstructions(settings));
-        sendTiming.log(System.Logger.Level.DEBUG,
-                () -> "send-timing phase=turn.session_context.end epochMs=" + System.currentTimeMillis() + " taskId=" + task.id() + " turnId=" + turnId);
+        timing("turn.session_context.end", task.id(), turnId);
         return context;
     }
 
@@ -2056,12 +2042,10 @@ public final class DefaultAgentTurnService
             return prepared.orElseThrow();
         }
         AgentDriver driver = driverRegistry.require(task.laneId());
-        sendTiming.log(System.Logger.Level.DEBUG,
-                () -> "send-timing phase=turn.session_open.begin epochMs=" + System.currentTimeMillis() + " taskId=" + task.id() + " turnId=" + turnId);
+        timing("turn.session_open.begin", task.id(), turnId);
         AgentSession opened = requireNonNull(driver.open(context,
                 event -> eventRouter.route(task.id(), turnId, event)), "opened session is null");
-        sendTiming.log(System.Logger.Level.DEBUG,
-                () -> "send-timing phase=turn.session_open.end epochMs=" + System.currentTimeMillis() + " taskId=" + task.id() + " turnId=" + turnId);
+        timing("turn.session_open.end", task.id(), turnId);
         if (runtimeRegistry.processReuse() && task.taskWorktree().isPresent() && turnStore.require(turnId).developmentOrigin().isEmpty()) {
             opened.allowReuse();
         }
@@ -2268,10 +2252,8 @@ public final class DefaultAgentTurnService
         if (turn.developmentOrigin().isPresent() || runtimeRegistry.developmentStopped(task.id())
                 || !developmentTurnEligible(task, turn) || runtimeRegistry.closing()
                 || task.state() != TaskState.OPEN || runtimeRegistry.hasDevelopmentOwner(task.id())
-                || runtimeRegistry.latestAcceptedTurn(task.id()).filter(turn.id()::equals).isEmpty()) {
-            return false;
-        }
-        if (!task.developmentContinuationUnfinished()) {
+                || runtimeRegistry.latestAcceptedTurn(task.id()).filter(turn.id()::equals).isEmpty()
+                || !task.developmentContinuationUnfinished()) {
             return false;
         }
         runtimeRegistry.reserveDevelopmentOwner(task.id(), turn.id());
@@ -2436,8 +2418,7 @@ public final class DefaultAgentTurnService
      */
     private void settleQueue(AgentTurn terminal, boolean providerQuiescent, String outcome, Instant endedAt)
     {
-        boolean deliveryGate = developmentTurnEligible(taskStore.require(terminal.taskId()), terminal)
-                && terminal.settings().flatMap(AgentTurnSettings::developmentAutomation).filter(DevelopmentAutomation::enabled).isPresent();
+        boolean deliveryGate = developmentTurnEligible(taskStore.require(terminal.taskId()), terminal);
         boolean ready = terminal.developmentResult().filter(DevelopmentResultReport::readyForDelivery).isPresent();
         boolean success = terminal.state() == TurnState.COMPLETED && terminal.cancellationRequestedAt().isEmpty() && providerQuiescent && (!deliveryGate || ready);
         String pauseReason = terminal.state() != TurnState.COMPLETED ? outcome

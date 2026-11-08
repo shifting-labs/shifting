@@ -35,11 +35,6 @@ public record StoredAgentAttachment(String id, String name, String mediaType, lo
         checkArgument(path.isAbsolute(), "path is not absolute");
     }
 
-    public AgentAttachmentReference reference()
-    {
-        return new AgentAttachmentReference(id, name, mediaType);
-    }
-
     public AgentAttachment input()
     {
         return new AgentAttachment(id, name, mediaType, path);

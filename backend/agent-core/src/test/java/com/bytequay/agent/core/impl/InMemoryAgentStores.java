@@ -581,7 +581,7 @@ final class InMemoryAgentStores
     public synchronized List<AgentInputDelivery> listUnsettled()
     {
         return steers.values().stream()
-                .filter(delivery -> !delivery.state().settled())
+                .filter(delivery -> delivery.state() == AgentInputDelivery.State.ACCEPTED || delivery.state() == AgentInputDelivery.State.SENDING)
                 .collect(toImmutableList());
     }
 

@@ -498,7 +498,7 @@ public final class CodexCliDriver
                 return status(AgentProviderStatus.Readiness.TEMPORARILY_UNAVAILABLE, Optional.empty(), "Unable to read Codex CLI version");
             }
             detectedVersion = version;
-            OptionalInt comparison = compareVersion(version);
+            OptionalInt comparison = compareVersion(version, minimumRelease);
             if (comparison.isEmpty() || comparison.getAsInt() < 0) {
                 return status(
                         AgentProviderStatus.Readiness.UNSUPPORTED,
@@ -782,11 +782,6 @@ public final class CodexCliDriver
                 .collect(toImmutableList());
     }
 
-    private OptionalInt compareVersion(String reported)
-    {
-        return compareVersion(reported, minimumRelease);
-    }
-
     private static OptionalInt compareVersion(String reported, Version requiredRelease)
     {
         Matcher version = VERSION.matcher(reported);
@@ -878,12 +873,6 @@ public final class CodexCliDriver
     private ProviderCli.Result run(String... command)
             throws InterruptedException
     {
-        return run(PROBE_TIMEOUT, command);
-    }
-
-    private ProviderCli.Result run(Duration maximumRuntime, String... command)
-            throws InterruptedException
-    {
         return ProviderCli.run(supervisor, new ProcessSpec(
                 new ProcessOwner(ProcessOwner.Kind.CLI_PROBE, "codex-cli"),
                 ImmutableList.copyOf(command),
@@ -891,7 +880,7 @@ public final class CodexCliDriver
                 launchEnvironment(),
                 OptionalInt.of(MAX_PROBE_OUTPUT_BYTES),
                 MAX_PROBE_OUTPUT_BYTES,
-                maximumRuntime,
+                PROBE_TIMEOUT,
                 PROCESS_CANCELLATION_GRACE), "Codex CLI");
     }
 
@@ -965,7 +954,6 @@ public final class CodexCliDriver
         private final CodexLaunchProfile.ChildProfile childProfile;
         private final List<String> ciWritableRoots;
         private final AgentPermissionScope permissionScope;
-        private final Optional<CodexLaunchProfile.DeepSeekProfile> deepSeek;
         private final String developerInstructions;
         private final String setup;
         /** Current instructions a resumed thread has not seen; this session's turn carries them. */
@@ -1013,7 +1001,6 @@ public final class CodexCliDriver
             this.guardedReviewTools = requireNonNull(guardedReviewTools, "guardedReviewTools is null");
             this.ciWritableRoots = launchOptions.ciWritableRoots();
             this.permissionScope = requireNonNull(permissionScope, "permissionScope is null");
-            this.deepSeek = launchOptions.deepSeek();
             this.configurationIdentity = configurationIdentity();
             String[] toolInstructions = {codeQueries.flatMap(McpRegistration::instruction).orElse(""),
                     permissionScope.review() && childProfile != CodexLaunchProfile.ChildProfile.NONE ? CodexReviewGate.INSTRUCTION : ""};
@@ -1097,7 +1084,9 @@ public final class CodexCliDriver
             context.effort().ifPresent(effort -> configBuilder.put("model_reasoning_effort", effort));
             Map<String, Object> config = configBuilder.buildKeepingLast();
             String method = existing.isPresent() ? "thread/resume" : "thread/start";
-            existing.ifPresent(previous -> {
+            Object params;
+            if (existing.isPresent()) {
+                AgentSessionRef previous = existing.orElseThrow();
                 // Root tools cannot be added to a thread after it starts. A thread that has them may resume without
                 // them: App Server still lists them and this session refuses each unavailable call.
                 boolean supported = previous.contractVersion() == REVIEW_DYNAMIC_CONTRACT_VERSION
@@ -1105,12 +1094,9 @@ public final class CodexCliDriver
                 if (!previous.laneId().equals(laneId) || !supported) {
                     throw new AgentUnavailableException("Unsupported Codex session reference");
                 }
-            });
-            Object params;
-            if (existing.isPresent()) {
                 // Restore the conversation without returning its growing history in one protocol message.
                 params = new CodexProtocol.ThreadResumeParams(
-                        existing.orElseThrow().providerValue(),
+                        previous.providerValue(),
                         true,
                         worktree.toString(),
                         modelProfile.id(),
@@ -1732,7 +1718,7 @@ public final class CodexCliDriver
                 turn.complete(reported);
                 return;
             }
-            turn.completeFailedButStopped(reported, unsettled.orElseThrow());
+            turn.completeFailed(reported, " finished the turn, but " + sessionRedactor.redact(unsettled.orElseThrow()), true);
         }
 
         private static boolean preventsReuse(CodexProtocol.ThreadItem item)
@@ -2129,8 +2115,7 @@ public final class CodexCliDriver
                 return CompletableFuture.supplyAsync(() -> {
                     try {
                         synchronized (this) {
-                            if (closed || running != expectedTurn || expectedTurn.cancellationRequested()
-                                    || expectedTurn.completion().toCompletableFuture().isDone()) {
+                            if (!active(expectedTurn)) {
                                 return reviewToolResponse("Review turn is no longer active", false);
                             }
                         }
@@ -2182,12 +2167,7 @@ public final class CodexCliDriver
             if (codeQueries.flatMap(McpRegistration::review).isPresent()
                     && ReviewBridge.deniedReason(rawCommand).isPresent()) {
                 // A review session's remote-write guard answers before any card exists.
-                try {
-                    return CompletableFuture.completedFuture(approvalResponse(approval, ProviderApprovalDecision.deny(), expectedTurn));
-                }
-                catch (AgentUnavailableException failure) {
-                    return CompletableFuture.failedFuture(failure);
-                }
+                return cherryPickDecision(approval, false, expectedTurn);
             }
             if (permissionScope.policy() == AgentPermissionPolicy.CHERRY_PICK) {
                 // Extra sandbox permissions and network are never part of a cherry-pick.
@@ -2360,12 +2340,14 @@ public final class CodexCliDriver
 
         private void requireActive(CodexRunningTurn expectedTurn)
         {
-            if (closed
-                    || running != expectedTurn
-                    || expectedTurn.cancellationRequested()
-                    || expectedTurn.completion().toCompletableFuture().isDone()) {
+            if (!active(expectedTurn)) {
                 throw new AgentUnavailableException("Codex approval no longer belongs to the active turn");
             }
+        }
+
+        private boolean active(CodexRunningTurn expectedTurn)
+        {
+            return !closed && running == expectedTurn && !expectedTurn.cancellationRequested() && !expectedTurn.completion().toCompletableFuture().isDone();
         }
 
         /**
@@ -2598,11 +2580,8 @@ public final class CodexCliDriver
             try {
                 response = client.request("turn/steer", params, CodexProtocol.TurnSteerResponse.class, REQUEST_TIMEOUT);
             }
-            catch (CodexAppServerClient.RequestNotSent notSent) {
-                throw appServerFailure("turn/steer", notSent);
-            }
-            catch (CodexAppServerClient.RequestRefused refused) {
-                throw appServerFailure("turn/steer", refused);
+            catch (CodexAppServerClient.RequestNotSent | CodexAppServerClient.RequestRefused definite) {
+                throw appServerFailure("turn/steer", definite);
             }
             catch (RuntimeException failure) {
                 // The request left this process and no answer came back, so it may have landed.
@@ -2648,25 +2627,23 @@ public final class CodexCliDriver
          */
         private void completeUnverifiable(CodexProtocol.Turn turn, String unsettled)
         {
-            completion.complete(new AgentTurnResult(
-                    AgentTurnResult.State.FAILED,
-                    finalResponse,
-                    Optional.of(interruptionReason.map(value -> value + "; ").orElse("") + "Codex CLI " + rememberAppServerVersion()
-                            + " finished the turn but " + unsettled + " could not be shown stopped"),
-                    elapsed(turn),
-                    false));
+            completeFailed(turn, " finished the turn but " + unsettled + " could not be shown stopped", false);
         }
 
-        /** The root result is rejected, but the per-turn process tree was conclusively stopped. */
-        private void completeFailedButStopped(CodexProtocol.Turn turn, String reason)
+        /**
+         * Rejects the root result.
+         *
+         * @param outcome what follows the CLI version in the reason
+         * @param providerQuiescent whether the per-turn process tree was conclusively stopped
+         */
+        private void completeFailed(CodexProtocol.Turn turn, String outcome, boolean providerQuiescent)
         {
             completion.complete(new AgentTurnResult(
                     AgentTurnResult.State.FAILED,
                     finalResponse,
-                    Optional.of(interruptionReason.map(value -> value + "; ").orElse("") + "Codex CLI " + rememberAppServerVersion()
-                            + " finished the turn, but " + sessionRedactor.redact(reason)),
+                    Optional.of(interruptionReason.map(value -> value + "; ").orElse("") + "Codex CLI " + rememberAppServerVersion() + outcome),
                     elapsed(turn),
-                    true));
+                    providerQuiescent));
         }
 
         /** The final answer is the response; without one, such as from a model that labels no phases, the latest message is. */
