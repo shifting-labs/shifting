@@ -26,11 +26,23 @@ concurrency:
 
 jobs:
   backend:
-    name: Backend · Maven verify, all modules
+    name: Backend · ${{ matrix.name }}
     # Agent tests run macOS tools the app depends on, such as sandbox-exec and plutil.
     runs-on: macos-latest
-    # About 15 minutes on a typical runner; a slow one has taken twice that.
-    timeout-minutes: 40
+    # The app group, the longest, has about 4.5 minutes of tests; a slow runner has taken twice that.
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        # Each group installs the modules it uses without tests, then verifies only its own.
+        include:
+          # Every module not in the groups below, so a new module needs no CI change.
+          - name: core, agent, persistence, plugins, app-base to app-git
+            modules: '!:app-review,!:app-delivery,!:app-work,!:app'
+          - name: app-review, app-delivery, app-work
+            modules: ':app-review,:app-delivery,:app-work'
+          - name: app
+            modules: ':app'
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-java@v4
@@ -39,14 +51,17 @@ jobs:
           check-latest: true
           distribution: temurin
           cache: maven
-      - name: Build and test backend modules
+      - name: Install upstream modules without tests
         working-directory: backend
-        run: mvn -B -fae verify
+        run: mvn -B -q install -DskipTests -Dcheckstyle.skip -Dlicense.skip -pl '${{ matrix.modules }}' -am
+      - name: Verify modules
+        working-directory: backend
+        run: mvn -B -fae verify -pl '${{ matrix.modules }}'
       - name: Upload backend test reports
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7
         with:
-          name: backend-test-reports-${{ github.run_attempt }}
+          name: backend-test-reports-${{ strategy.job-index }}-${{ github.run_attempt }}
           path: backend/**/target/surefire-reports/
           if-no-files-found: ignore
           retention-days: 7
@@ -111,14 +126,27 @@ jobs:
         run: node --test scripts/macos-update-manifest.test.mjs
 
   frontend-test:
-    name: Frontend tests · ${{ matrix.shard }} of 3
+    name: Frontend tests · ${{ matrix.name }}
     runs-on: macos-latest
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        # A three-core runner fits one browser suite at a time.
-        shard: [1, 2, 3]
+        # A three-core runner fits one browser suite at a time, so each group
+        # is balanced to about five minutes of tests.
+        include:
+          - name: Pull requests, workspaces
+            files: src/pulls/ src/commits/ src/hosting/ src/workspaces/
+          - name: Agents, Assistant, IDE
+            files: src/agents/ src/assistant/ src/memory/ src/artifacts/ src/ide/
+          # Everything not in the groups above, so a new folder needs no CI change.
+          - name: App, settings, integrations
+            files: >-
+              --exclude 'src/pulls/**' --exclude 'src/commits/**'
+              --exclude 'src/hosting/**' --exclude 'src/workspaces/**'
+              --exclude 'src/agents/**' --exclude 'src/assistant/**'
+              --exclude 'src/memory/**' --exclude 'src/artifacts/**'
+              --exclude 'src/ide/**'
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-node@v4
@@ -136,12 +164,12 @@ jobs:
         run: npm ci
       - name: Test
         working-directory: frontend
-        run: npm test -- --shard=${{ matrix.shard }}/3 --reporter=default --reporter=github-actions --reporter=junit --outputFile=test-results/junit.xml
+        run: npm test -- ${{ matrix.files }} --reporter=default --reporter=github-actions --reporter=junit --outputFile=test-results/junit.xml
       - name: Upload frontend test reports
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7
         with:
-          name: frontend-test-reports-${{ matrix.shard }}-${{ github.run_attempt }}
+          name: frontend-test-reports-${{ strategy.job-index }}-${{ github.run_attempt }}
           path: frontend/test-results/
           if-no-files-found: ignore
           retention-days: 7

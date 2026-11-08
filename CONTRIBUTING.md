@@ -455,11 +455,12 @@ host behavior when shared UI, exported contracts, or application wiring change.
 Vitest runs one worker for every two cores, at most four, because browser
 suites each build a bundle and launch Electron. This keeps browser startup and
 shutdown from being starved by unrestricted parallel builds. CI splits the
-tests across three runners. Those runners take two to four times as long as a
+tests by area across three runners, and the backend modules into three groups
+on their own runners. Those runners take two to four times as long as a
 developer Mac, so a browser suite sets its test and hook limits for a Mac and
 wraps them in `deadline()` from `src/fixtures/browserFixture.ts`, which triples
 them on CI.
-CI retains backend Surefire reports and each frontend shard's JUnit report for
+CI retains each group's backend Surefire reports and frontend JUnit report for
 seven days, including failed runs, so failures and per-test timings can be
 inspected from the run's artifacts.
 
