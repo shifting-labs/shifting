@@ -195,7 +195,7 @@ export default function WorkspaceIssuesScreen({ workspaceId, repository, initial
     }
   }, [workspaceId, refreshIssueRow]);
 
-  const updateIssueType = useCallback(async (issueNumber: number, type: string | null) => {
+  const updateIssueType = async (issueNumber: number, type: string | null) => {
     const request = ++detailRequest.current;
     setMutationError(null);
     try {
@@ -211,9 +211,9 @@ export default function WorkspaceIssuesScreen({ workspaceId, repository, initial
         throw failure;
       }
     }
-  }, [workspaceId, repository, refreshIssueRow]);
+  };
 
-  const updateIssueMetadata = useCallback(async (
+  const updateIssueMetadata = async (
     issueNumber: number,
     assignees: string[],
     labels: string[],
@@ -239,9 +239,9 @@ export default function WorkspaceIssuesScreen({ workspaceId, repository, initial
       setMutationError(errorMessage(failure));
       throw failure;
     }
-  }, [workspaceId, repository, refreshIssueRow]);
+  };
 
-  const toggleEpic = useCallback(async (issue: Issue) => {
+  const toggleEpic = async (issue: Issue) => {
     setChangingEpic(issue.id);
     setMutationError(null);
     try {
@@ -257,7 +257,7 @@ export default function WorkspaceIssuesScreen({ workspaceId, repository, initial
       setMutationError(errorMessage(failure));
     }
     finally { setChangingEpic(null); }
-  }, [workspaceId, repository]);
+  };
 
   const unmarkEpic = useUnmarkEpic();
   // Unmarking also removes the Epic's view, so an Epic with work asks first.
@@ -266,7 +266,7 @@ export default function WorkspaceIssuesScreen({ workspaceId, repository, initial
     else void toggleEpic(issue);
   };
 
-  const closeIssue = useCallback(async (issue: Issue) => {
+  const closeIssue = async (issue: Issue) => {
     setMutationError(null);
     try {
       await window.bridge.closeWorkspaceIssue(workspaceId, issue.number);
@@ -278,9 +278,9 @@ export default function WorkspaceIssuesScreen({ workspaceId, repository, initial
     catch (failure) {
       setMutationError(errorMessage(failure));
     }
-  }, [workspaceId, repository]);
+  };
 
-  const refreshIssues = useCallback(async () => {
+  const refreshIssues = async () => {
     setLoading(true);
     setError(null);
     try {
@@ -294,7 +294,7 @@ export default function WorkspaceIssuesScreen({ workspaceId, repository, initial
     finally {
       setLoading(false);
     }
-  }, [apply, workspaceId]);
+  };
 
   useEffect(() => {
     if (!overlay) return;
@@ -399,7 +399,7 @@ export default function WorkspaceIssuesScreen({ workspaceId, repository, initial
       });
   }, [initialIssueNumber, loading, snapshot, workspaceId, readPreview]);
 
-  const loadMore = useCallback(async () => {
+  const loadMore = async () => {
     if (!snapshot?.hasMore || loadingMoreRequest.current) return;
     loadingMoreRequest.current = true;
     setLoadingMore(true);
@@ -414,7 +414,7 @@ export default function WorkspaceIssuesScreen({ workspaceId, repository, initial
       loadingMoreRequest.current = false;
       setLoadingMore(false);
     }
-  }, [snapshot, workspaceId]);
+  };
 
   const scrollIssues = (event: ReactUIEvent<HTMLDivElement>) => {
     // Filtering can clamp the scroll position; only an explicit load should expand filtered results.
@@ -497,6 +497,9 @@ export default function WorkspaceIssuesScreen({ workspaceId, repository, initial
     && (labelFilter === '' || issue.labels.includes(labelFilter)));
   const labels = [...new Set([...issues.flatMap(issue => issue.labels), ...(labelFilter ? [labelFilter] : [])])].sort((a, b) => a.localeCompare(b));
   const filtering = searchTerms !== null || labelFilter !== '';
+  const developmentActions = (issue: Issue) => <IssueDevelopmentActions issue={issue}
+    onStart={onStartDevelopment === undefined || !availability.any ? undefined : setStartingIssue} onViewTask={onViewTask}
+    onToggleEpic={() => requestEpic(issue)} changingEpic={changingEpic !== null} />;
 
   return (
     <div className={`pulls-page issues-page${overlay ? ' pulls-page--overlay' : ''}`}
@@ -542,8 +545,7 @@ export default function WorkspaceIssuesScreen({ workspaceId, repository, initial
           {rows.map(issue => (
             <IssueRow key={issue.id} issue={issue} repository={repository} labelColors={labelColors}
               labelFilter={labelFilter} onFilterLabel={label => setLabelFilter(current => current === label ? '' : label)}
-              actions={<IssueDevelopmentActions issue={issue} onStart={onStartDevelopment === undefined || !availability.any ? undefined : setStartingIssue} onViewTask={onViewTask}
-                onToggleEpic={() => requestEpic(issue)} changingEpic={changingEpic !== null} />}
+              actions={developmentActions(issue)}
               selected={issue.id === selectedId} onPick={() => {
                 onSelectIssue?.(issue.number, 'push');
                 setSelectedId(issue.id);
@@ -603,8 +605,7 @@ export default function WorkspaceIssuesScreen({ workspaceId, repository, initial
           <div className="pull-detail__body" hidden={workShown}>
             <IssueOverview key={selected.id} issue={selected} closed={selected.id === closedIssueId} readOnly={selected === previewIssue} metadata={metadata} timeline={timeline} issueType={issueType}
               repository={repository} workspaceId={workspaceId}
-              actions={selected === previewIssue ? undefined : <IssueDevelopmentActions issue={selected} onStart={onStartDevelopment === undefined || !availability.any ? undefined : setStartingIssue} onViewTask={onViewTask}
-                onToggleEpic={() => requestEpic(selected)} changingEpic={changingEpic !== null} />}
+              actions={selected === previewIssue ? undefined : developmentActions(selected)}
               timelineLoading={detailLoading} onTypeChange={type => updateIssueType(selected.number, type)}
               onMetadataChange={(assignees, labels) => updateIssueMetadata(selected.number, assignees, labels)}
               onClose={() => closeIssue(selected)}
@@ -780,6 +781,8 @@ export function IssueOverview({
   const participants = issueParticipants(issue, timeline);
   const visibleTimeline = timeline.filter(event => !HIDDEN_EVENTS.has(event.event));
   const candidates: MentionCandidate[] = participants.map(({ login, avatarUrl }) => ({ login, avatarUrl }));
+  const description = issue.body || 'No description provided.';
+  const quote = (body: string) => setQuotedReply(current => ({ id: (current?.id ?? 0) + 1, body }));
 
   const root = usePopoverDismiss(() => setOpen(null), false, open !== null);
 
@@ -913,19 +916,12 @@ export function IssueOverview({
         <section className="pr-timeline" aria-label="Issue conversation and activity">
           <article className="pr-card pr-description">
             <CardHeader actor={issue.author} avatarUrl={issue.authorAvatarUrl} timestamp={issue.createdAt}
-              actions={{
-                link: issue.htmlUrl,
-                markdown: issue.body || 'No description provided.',
-                onQuote: () => setQuotedReply(current => ({
-                  id: (current?.id ?? 0) + 1,
-                  body: issue.body || 'No description provided.',
-                })),
-              }} />
-            <MarkdownBody body={issue.body || 'No description provided.'} repository={repository} />
+              actions={{ link: issue.htmlUrl, markdown: description, onQuote: () => quote(description) }} />
+            <MarkdownBody body={description} repository={repository} />
           </article>
           {visibleTimeline.map((event, index) => event.event === 'commented'
             ? <IssueComment event={event} fallbackUrl={issue.htmlUrl} repository={repository}
-              onQuote={body => setQuotedReply(current => ({ id: (current?.id ?? 0) + 1, body }))}
+              onQuote={quote}
               key={event.remoteId ?? `comment-${index}`} />
             : <IssueEvent event={event} colors={colors} key={event.remoteId ?? `${event.event}-${index}`} />)}
           {timelineLoading && (timeline.length === 0

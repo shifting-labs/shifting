@@ -43,7 +43,7 @@ import type {
   PullRequestViewer,
 } from '../../types';
 import { useNow } from '../../useNow';
-import { CommitPicker, type CommitRange } from '../PullChanges';
+import { CommitPicker, PLACEHOLDER_REVIEW, type CommitRange } from '../PullChanges';
 import { workspaceRoute } from '../../workspaces/model';
 import MarkdownBody from '../MarkdownBody';
 import { errorMessage } from '../../errorMessage';
@@ -76,14 +76,6 @@ type PendingAction = 'resume' | 'update' | 'refresh' | 'other';
 
 type ReviewTab = 'findings' | 'activity' | 'evidence';
 const REVIEW_TABS: Array<[ReviewTab, string]> = [['findings', 'Findings'], ['activity', 'Activity'], ['evidence', 'Evidence']];
-
-/** A placeholder for the hook's contract while no review exists; its actions are never reachable. */
-const EMPTY_REVIEW = {
-  id: '',
-  repo: '',
-  number: 0,
-  draft: null,
-} as unknown as AgentReviewDto;
 
 export default function AgentReviewTab({
   detail = null,
@@ -546,7 +538,7 @@ export default function AgentReviewTab({
   }, [onNavigateToChanges]);
 
   const findingActions = useFindingActions({
-    review: review ?? EMPTY_REVIEW,
+    review: review ?? PLACEHOLDER_REVIEW,
     onReviewChange,
     onNavigate: navigate,
   });
@@ -584,9 +576,9 @@ export default function AgentReviewTab({
     );
   }
 
-  if (review === null && detail === null) return null;
-  if (review === null && !availability.review) return <><LocalComments localReview={localReview} /><AgentSetupNotice workspaceId={workspaceId} /></>;
-  if (review === null && detail !== null) {
+  if (review === null) {
+    if (detail === null) return null;
+    if (!availability.review) return <><LocalComments localReview={localReview} /><AgentSetupNotice workspaceId={workspaceId} /></>;
     const commits = detail.recentActivity.filter(activity => activity.eventType === 'committed').length;
     return (
       <ReviewCommentIndex className="agr-summary">
@@ -623,12 +615,13 @@ export default function AgentReviewTab({
     );
   }
 
-  if (review === null) return null;
+  const applyReview = (read: () => Promise<AgentReviewDto>, action: 'prompt' | 'update', pending?: PendingAction) => run_(async () => {
+    onReviewChange(await read());
+    recordReviewAttentionAction(review, action);
+  }, pending);
 
-  const resume = () => run_(async () => {
-    onReviewChange(await window.bridge.resumeAgentReview(review.id));
-    recordReviewAttentionAction(review, 'prompt');
-  }, 'resume');
+  const resume = () => applyReview(() => window.bridge.resumeAgentReview(review.id), 'prompt', 'resume');
+  const stop = () => applyReview(() => window.bridge.stopAgentReview(review.id), 'update');
 
   const update = () => run_(async () => {
     const updated = await window.bridge.updateAgentReview(review.id);
@@ -645,10 +638,8 @@ export default function AgentReviewTab({
   }, 'update');
 
   // Only Start carries chosen commits; on a prepared working copy it starts this open review's first run.
-  const reviewChosen = (commits: string[], number: number) => run_(async () => {
-    onReviewChange(await window.bridge.startAgentReview(review.workspaceId, review.repo, number, commits));
-    recordReviewAttentionAction(review, 'prompt');
-  }, 'update');
+  const reviewChosen = (commits: string[], number: number) =>
+    applyReview(() => window.bridge.startAgentReview(review.workspaceId, review.repo, number, commits), 'prompt', 'update');
 
   const message = (delivery: 'TURN' | 'STEER' | 'QUEUE') => run_(async current => {
     const text = composer.trim();
@@ -807,7 +798,7 @@ export default function AgentReviewTab({
               <span className="agr-spacer" />
               {running && (
                 <button type="button" className="agr-action" disabled={busy}
-                  onClick={() => { void run_(async () => { onReviewChange(await window.bridge.stopAgentReview(review.id)); recordReviewAttentionAction(review, 'update'); }); }}>Stop</button>
+                  onClick={() => { void stop(); }}>Stop</button>
               )}
               {!running && review.state === 'OPEN' && (status?.status === 'stopped' || status?.status === 'failed') && (
                 <button type="button" className="agr-action" disabled={busy || recovery || localRun} title={localRunReason}
@@ -825,7 +816,7 @@ export default function AgentReviewTab({
               {!running && review.state === 'OPEN' && (
                 <button type="button" className="agr-action is-quiet" disabled={busy || recovery || localRun}
                   title={localRunReason ?? 'Completes the task and cleans the worktree; the summary, findings and discussion stay'}
-                  onClick={() => { void run_(async () => { onReviewChange(await window.bridge.endAgentReview(review.id)); recordReviewAttentionAction(review, 'update'); }); }}>
+                  onClick={() => { void applyReview(() => window.bridge.endAgentReview(review.id), 'update'); }}>
                   {review.runs.length === 0 && review.sourceTaskId == null ? 'Remove worktree' : 'End review'}</button>
               )}
               {onOpenWorkspace !== undefined && (
@@ -871,7 +862,7 @@ export default function AgentReviewTab({
             <div role="tabpanel" aria-label="Findings" data-review-tab="findings" hidden={tab !== 'findings'}>
               {(!timeline || listed.length > 0) && <FindingsHead rounds={rounds} round={round} onRound={setRound}
                 count={item => listed.filter(finding => item === null || finding.runId === item.id).length}
-                overall={`${findings.filter(finding => finding.state === 'OPEN').length} open · ${findings.filter(finding => finding.state === 'RESOLVED').length} resolved`}>
+                overall={`${counts.findings} open · ${findings.filter(finding => finding.state === 'RESOLVED').length} resolved`}>
                 {(['Critical', 'High', 'Medium', 'Low'] as const).map(severity => {
                   const count = findings.filter(finding => finding.severity === severity).length;
                   return count === 0 ? null : <span key={severity} className={`agr-severity is-${severity.toLowerCase()}`}>{count} {severity}</span>;
@@ -971,7 +962,7 @@ export default function AgentReviewTab({
           onSend={() => { void message('TURN'); }}
           onSteer={() => { void message('STEER'); }}
           onQueue={() => { void message('QUEUE'); }}
-          onStop={() => { void run_(async () => { onReviewChange(await window.bridge.stopAgentReview(review.id)); recordReviewAttentionAction(review, 'update'); }); }}
+          onStop={() => { void stop(); }}
           onDecide={(approvalId: string, decision: AgentApprovalDecision, answers?: Record<string, string>) => {
             void run_(async () => {
               await window.bridge.resolveAgentReviewApproval(review.id, approvalId, decision, answers);
@@ -979,19 +970,12 @@ export default function AgentReviewTab({
               await refresh(review.id);
             });
           }}
-          onResumeQueue={() => {
-            void run_(async () => { onReviewChange(await window.bridge.resumeAgentReviewQueue(review.id)); recordReviewAttentionAction(review, 'prompt'); });
-          }}
-          onRemoveQueued={queuedInputId => {
-            void run_(async () => { onReviewChange(await window.bridge.removeAgentReviewQueued(review.id, queuedInputId)); recordReviewAttentionAction(review, 'update'); });
-          }}
+          onResumeQueue={() => { void applyReview(() => window.bridge.resumeAgentReviewQueue(review.id), 'prompt'); }}
+          onRemoveQueued={queuedInputId => { void applyReview(() => window.bridge.removeAgentReviewQueued(review.id, queuedInputId), 'update'); }}
           onSteerQueued={queuedInputId => {
             const turnId = review.activeTurn?.id;
             if (turnId === undefined) return;
-            void run_(async () => {
-              onReviewChange(await window.bridge.steerAgentReviewQueued(review.id, queuedInputId, turnId));
-              recordReviewAttentionAction(review, 'prompt');
-            });
+            void applyReview(() => window.bridge.steerAgentReviewQueued(review.id, queuedInputId, turnId), 'prompt');
           }} />
       )}
       {recovery && recoveryConfirmation?.reviewId === review.id && (

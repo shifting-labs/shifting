@@ -465,14 +465,10 @@ export function AgentTaskBody({
       : currentPlan(planTurnId === null ? turns : turns.filter((turn) => turn.turnId === planTurnId)) : null;
   const nextImagesAccepted = !keyLane && acceptsImages(models, state.task?.defaults.model, state.capabilities);
   const activeImagesAccepted = !keyLane && acceptsImages(models, state.turn?.settings?.model, state.capabilities);
-  const imagesAccepted = status === 'running'
-    ? nextImagesAccepted || (state.capabilities?.steering === true && activeImagesAccepted)
-    : nextImagesAccepted;
+  const imagesAccepted = nextImagesAccepted || (status === 'running' && state.capabilities?.steering === true && activeImagesAccepted);
   const attachTitle = status === 'running'
     ? (imagesAccepted ? 'The current or next-turn model accepts images' : 'Neither the current nor next-turn model accepts images')
-    : (imagesAccepted
-      ? `${modelName(models, state.task?.defaults.model ?? null)} accepts images`
-      : `${modelName(models, state.task?.defaults.model ?? null)} does not accept images`);
+    : `${modelName(models, state.task?.defaults.model ?? null)} ${imagesAccepted ? 'accepts' : 'does not accept'} images`;
   const hasDraftImages = state.attachments.length > 0;
   const steerImageBlocked = hasDraftImages && !activeImagesAccepted;
   const queueImageBlocked = hasDraftImages && !nextImagesAccepted;
@@ -481,6 +477,7 @@ export function AgentTaskBody({
   const providerRecoveryRequired = !routedToCi && status === 'idle' && !automationActive && (authenticationFailure || providerBlocked);
   const providerStartBlocked = providerBlocked || (authenticationFailure && !providerStatusFresh);
   const authenticationRetry = authenticationFailure ? retryableInput(state) : null;
+  const archived = state.task !== null && taskArchived(state.task);
   return (
     <PendingReviewComments value={{ comments: pullRequestPendingComments, onChange: onPullRequestPendingCommentsChange }}>
     <div className="agt-screen">
@@ -509,12 +506,12 @@ export function AgentTaskBody({
             <button
               type="button"
               className="agt-headbtn is-shelf"
-              title={taskArchived(state.task) ? 'Restore' : 'Archive'}
-              aria-label={taskArchived(state.task) ? 'Restore' : 'Archive'}
+              title={archived ? 'Restore' : 'Archive'}
+              aria-label={archived ? 'Restore' : 'Archive'}
               disabled={state.sending}
-              onClick={() => onArchive(!taskArchived(state.task ?? { archivedAt: null }))}
+              onClick={() => onArchive(!archived)}
             >
-              {taskArchived(state.task) ? <ArchiveRestore aria-hidden="true" /> : <Archive aria-hidden="true" />}
+              {archived ? <ArchiveRestore aria-hidden="true" /> : <Archive aria-hidden="true" />}
             </button>
           )}
           {!terminal && (

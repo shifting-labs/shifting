@@ -62,7 +62,7 @@ function AttachmentTile({ attachment, preview, compact = false }: {
   compact?: boolean;
 }): React.JSX.Element {
   const state = preview?.status ?? 'notLoaded';
-  if (state === 'ready' && preview?.status === 'ready') {
+  if (preview?.status === 'ready') {
     return <ImageAttachment url={preview.url} loadOriginal={preview.loadOriginal} name={attachment.name} compact={compact} />;
   }
   if (compact) {
@@ -606,7 +606,7 @@ function ApprovalView({ block, onDecide }: {
     const allowed = block.outcome === 'ALLOWED';
     const outcome = allowed && block.authorization != null ? `Allowed under ${block.authorization.ruleName}`
       : allowed && questions.length > 0 ? 'Answered'
-      : block.outcome === 'ALLOWED' && block.forTask ? 'Allowed for this task'
+      : allowed && block.forTask ? 'Allowed for this task'
         : OUTCOME_LABELS[block.outcome] ?? block.outcome;
     return (
       <div className="agt-appr-done" role="group" aria-label={`Approval: ${block.title}`}>
@@ -659,7 +659,7 @@ function ApprovalView({ block, onDecide }: {
           ))}
         </div>
       )}
-      {!block.actionable && block.outcome === null && <div className="agt-muted">Waiting on the provider</div>}
+      {!block.actionable && <div className="agt-muted">Waiting on the provider</div>}
     </div>
   );
 }
@@ -675,19 +675,20 @@ export function BlockView({ block, repository, activityChoice, agentLabels, onTo
   onOpenAgent?: (threadId: string) => void;
 }): React.JSX.Element | null {
   switch (block.kind) {
-    case 'text':
-      if (block.role === 'reasoning') {
-        return <div className="agt-reasoning">{renderMarkdown(block.text, repository)}{!block.complete && !block.historical && <span className="agt-cursor" aria-hidden="true" />}</div>;
-      }
+    case 'text': {
+      const markdown = renderMarkdown(block.text, repository);
+      const cursor = !block.complete && !block.historical && <span className="agt-cursor" aria-hidden="true" />;
+      if (block.role === 'reasoning') return <div className="agt-reasoning">{markdown}{cursor}</div>;
       if (block.role === 'planText') {
         return (
           <div className="agt-plan">
             <div className="agt-plan__head"><Glyph icon={ListChecks} /><span className="agt-label">Plan</span></div>
-            <div className="agt-text">{renderMarkdown(block.text, repository)}{!block.complete && !block.historical && <span className="agt-cursor" aria-hidden="true" />}</div>
+            <div className="agt-text">{markdown}{cursor}</div>
           </div>
         );
       }
-      return <div className="agt-text">{renderMarkdown(block.text, repository)}{!block.complete && !block.historical && <span className="agt-cursor" aria-hidden="true" />}</div>;
+      return <div className="agt-text">{markdown}{cursor}</div>;
+    }
     case 'plan':
       if (block.steps.length === 0) return null;
       return (
@@ -939,7 +940,7 @@ export function TurnView({ turn, repository, workspaceId, first, open, now, mode
           {!turn.answer.complete && !turn.answer.historical && <span className="agt-cursor" aria-hidden="true" />}
         </div>
       )}
-      {turn.endedAt !== null && <TurnFooter turn={turn} durable={turn.turnId === null ? undefined : durableTurns[turn.turnId]} models={models} />}
+      {turn.endedAt !== null && <TurnFooter turn={turn} durable={durable} models={models} />}
       {children}
     </section>
   );

@@ -56,7 +56,6 @@ import {
   canSubmitReview,
   exactPullNumber,
   keepSelectedPullRequest,
-  parsePullSearch,
   PULL_TABS,
   reconcilePostedComment,
   reconcilePullRequestDetail,
@@ -456,7 +455,6 @@ function PullsContent({
   const [search, setSearch] = useState('');
   const [query, setQuery] = useState('');
   /** Ordinary searches filter loaded pages; a complete #number can look beyond them. */
-  const searchTerms = useMemo(() => parsePullSearch(query), [query]);
   const exactNumber = exactPullNumber(query);
   const [numberLookup, setNumberLookup] = useState<{ repo: string; number: number; loading: boolean; error: string | null } | null>(null);
   const hasExactNumber = prs.some(pr => pr.number === exactNumber && pr.repo.toLowerCase() === scopedRepository?.toLowerCase());
@@ -581,7 +579,7 @@ function PullsContent({
     return () => window.removeEventListener('bytequay:pr-attention-updated', updateAttention);
   }, [loadList, reconcileSelectedRow, scopedRepository, scopedWorkspaceId, singlePullRequest]);
 
-  const refreshList = useCallback(async () => {
+  const refreshList = async () => {
     const workspaceId = repositoryScope?.workspaceId;
     let request: number | null = null;
     setSyncing(true);
@@ -610,7 +608,7 @@ function PullsContent({
     finally {
       setSyncing(false);
     }
-  }, [applyPage, bridge, readList, repositoryScope?.workspaceId]);
+  };
 
   useEffect(() => {
     if (singlePullRequest) return;
@@ -923,6 +921,12 @@ function PullsContent({
     active: detailTab === 'overview', onReviewChange: updateReview, onReload: () => setReviewReload(value => value + 1),
   });
 
+  const openFindingInReview = (findingId: string) => {
+    setFocusFindingId(findingId);
+    setReviewCardFocus(null);
+    setDetailTab('review');
+  };
+
   const pick = (row: PullRow) => withCodeDrafts(() => {
     onSelectPullRequest?.({ repo: row.repo, number: row.num }, 'push');
     setSelected(row.id);
@@ -980,30 +984,19 @@ function PullsContent({
     }
   }, [applyPage, readList, detailLoading, singlePullRequest, refreshChanges, refreshDetail, refreshPendingReview, selectedPr]);
 
-  const applyPostedDetail = useCallback((value: PullRequestDetailDto, kind: 'discussion' | 'review') => {
+  const applyWrittenDetail = (value: PullRequestDetailDto,
+    mark: (pr: PullRequestDto, written: Pick<PullRequestDetailDto, 'state' | 'updatedAt'>, at: string) => PullRequestDto) => {
     const current = selectedPullRequest.current;
-    if (current?.key === `${value.repo.toLowerCase()}#${value.number}`) {
-      updateSelectedDetail(value.repo, value.number, detail => mergePullRequestWriteDetail(detail, value));
-      setPrs(rows => rows.map(pr => pr.id === current.id
-        ? reconcilePostedComment(
-            pr, { state: value.state, updatedAt: value.updatedAt }, kind, new Date().toISOString())
-        : pr));
-    }
-  }, [updateSelectedDetail]);
-
-  const applySubmittedReview = useCallback((
-    value: PullRequestDetailDto,
-    event: 'COMMENT' | 'APPROVE' | 'REQUEST_CHANGES',
-  ) => {
-    const current = selectedPullRequest.current;
-    if (current?.key === `${value.repo.toLowerCase()}#${value.number}`) {
-      updateSelectedDetail(value.repo, value.number, detail => mergePullRequestWriteDetail(detail, value));
-      setPrs(rows => rows.map(pr => pr.id === current.id
-        ? reconcileSubmittedReview(
-            pr, { state: value.state, updatedAt: value.updatedAt }, event, new Date().toISOString())
-        : pr));
-    }
-  }, [updateSelectedDetail]);
+    if (current?.key !== `${value.repo.toLowerCase()}#${value.number}`) return;
+    updateSelectedDetail(value.repo, value.number, detail => mergePullRequestWriteDetail(detail, value));
+    setPrs(rows => rows.map(pr => pr.id === current.id
+      ? mark(pr, { state: value.state, updatedAt: value.updatedAt }, new Date().toISOString())
+      : pr));
+  };
+  const applyPostedDetail = (value: PullRequestDetailDto, kind: 'discussion' | 'review') =>
+    applyWrittenDetail(value, (pr, written, at) => reconcilePostedComment(pr, written, kind, at));
+  const applySubmittedReview = (value: PullRequestDetailDto, event: 'COMMENT' | 'APPROVE' | 'REQUEST_CHANGES') =>
+    applyWrittenDetail(value, (pr, written, at) => reconcileSubmittedReview(pr, written, event, at));
 
   useEffect(() => {
     const returned = returnedFromInAppBrowser(browserWasOpen.current, browserOpen);
@@ -1046,7 +1039,7 @@ function PullsContent({
         <header className="pulls-toolbar" ref={toolbar}>
           <PullFilterTabs
             tab={tab}
-            searching={searchTerms !== null}
+            searching={query !== ''}
             counts={tabCounts}
             width={toolbarWidth}
             panelId={rowsId}
@@ -1258,11 +1251,7 @@ function PullsContent({
                     onDetailChange: value => applyPostedDetail(value, 'review'),
                     localReview,
                     onAskAgent: askAgent,
-                    onOpenFindingInReview: findingId => {
-                      setFocusFindingId(findingId);
-                      setReviewCardFocus(null);
-                      setDetailTab('review');
-                    },
+                    onOpenFindingInReview: openFindingInReview,
                   }} />
               </div>
             )}
@@ -1302,11 +1291,7 @@ function PullsContent({
               reviewNavigation={reviewNavigation}
               onReviewChange={updateReview}
               onAskAgent={askAgent}
-              onOpenInReview={findingId => {
-                setFocusFindingId(findingId);
-                setReviewCardFocus(null);
-                setDetailTab('review');
-              }}
+              onOpenInReview={openFindingInReview}
               diffs={diffs}
               diffCommits={diffCommits}
               diffRange={diffRange}
@@ -1439,7 +1424,6 @@ export function PullDetailHeader({
   const [mergeQueue, setMergeQueue] = useState<boolean | null | undefined>(undefined);
   const [mergeOpen, setMergeOpen] = useState(false);
   const [reviewOpen, setReviewOpen] = useState(false);
-  const canReview = pr !== null && detail?.state?.toLowerCase() === 'open';
   // Promoted findings are outgoing comments too, so the count the button shows covers both.
   const savedIds = new Set(pendingComments.map(comment => comment.draftItemId));
   const savedReviewDraft = review?.draft;
@@ -1556,7 +1540,7 @@ export function PullDetailHeader({
             onClick={() => { void onRefresh(); }}>
             <span className={`bq-spinner${refreshing ? ' is-spinning' : ''}`}><RefreshIcon /></span>
           </button>}
-          {canReview && (
+          {canOpenMerge && (
             <button className="pull-detail__review-action" type="button"
               aria-label={pendingCommentCount === 0
                 ? 'Submit review'
@@ -1756,6 +1740,7 @@ export function ReviewDialog({
   }, [review, bridge, onReviewChange, detail.repo, detail.number]);
 
   const showDraft = (updated: ReviewDraftDto) => {
+    if (updated.body === savedDraft.current?.body && updated.event === savedDraft.current?.event) savedDraft.current = updated;
     setLoadedDraft(updated);
     reviewDraftChanged();
     if (review !== null) onReviewChange({ ...review, draft: updated });
@@ -1822,7 +1807,6 @@ export function ReviewDialog({
     setError(null);
     try {
       const updated = await bridge.removeReviewDraftComment(detail.repo, detail.number, savedDraft.current?.version ?? draft.version, itemId);
-      if (updated.body === savedDraft.current?.body && updated.event === savedDraft.current?.event) savedDraft.current = updated;
       showDraft(updated);
     }
     catch (value) {
@@ -1835,19 +1819,13 @@ export function ReviewDialog({
     reloadReview();
   };
 
-  const confirmDelivery = async (itemId: string, posted: boolean) => {
+  const writeDraft = async (write: (loaded: ReviewDraftDto) => Promise<void>) => {
     if (draft === null || inFlight.current) return;
     inFlight.current = true;
     setSaving(true);
     setError(null);
     try {
-      const version = savedDraft.current?.version ?? draft.version;
-      const updated = posted
-        ? await bridge.confirmReviewDraftCommentPosted(detail.repo, detail.number, version, itemId)
-        : await bridge.confirmReviewDraftCommentNotPosted(detail.repo, detail.number, version, itemId);
-      if (updated.body === savedDraft.current?.body && updated.event === savedDraft.current?.event) savedDraft.current = updated;
-      showDraft(updated);
-      if (posted && review !== null) reloadReview();
+      await write(draft);
     }
     catch (value) {
       failed(value);
@@ -1859,35 +1837,29 @@ export function ReviewDialog({
     }
   };
 
-  const confirmReview = async (posted: boolean) => {
-    if (draft === null || inFlight.current) return;
-    inFlight.current = true;
-    setSaving(true);
-    setError(null);
-    try {
-      const updated = await bridge.confirmReviewDraftReview(detail.repo, detail.number, savedDraft.current?.version ?? draft.version, posted);
-      // The locked box showed the sent text; posted clears it, so Submit cannot send it again.
-      savedDraft.current = updated;
-      setBody(updated.body);
-      setEvent(authored ? 'COMMENT' : updated.event);
-      showDraft(updated);
-      if (posted && review !== null) reloadReview();
-    }
-    catch (value) {
-      failed(value);
-      reloadReview();
-    }
-    finally {
-      inFlight.current = false;
-      setSaving(false);
-    }
-  };
+  const confirmDelivery = (itemId: string, posted: boolean) => writeDraft(async loaded => {
+    const version = savedDraft.current?.version ?? loaded.version;
+    const updated = posted
+      ? await bridge.confirmReviewDraftCommentPosted(detail.repo, detail.number, version, itemId)
+      : await bridge.confirmReviewDraftCommentNotPosted(detail.repo, detail.number, version, itemId);
+    showDraft(updated);
+    if (posted && review !== null) reloadReview();
+  });
+
+  const confirmReview = (posted: boolean) => writeDraft(async loaded => {
+    const updated = await bridge.confirmReviewDraftReview(detail.repo, detail.number, savedDraft.current?.version ?? loaded.version, posted);
+    // The locked box showed the sent text; posted clears it, so Submit cannot send it again.
+    savedDraft.current = updated;
+    setBody(updated.body);
+    setEvent(authored ? 'COMMENT' : updated.event);
+    showDraft(updated);
+    if (posted && review !== null) reloadReview();
+  });
 
   const outgoing = draftComments.map(item => ({ key: item.id, comment: { ...item, commitId: draftCommentCommit(item, review?.findings ?? []) },
     remove: () => { void removeComment(item.id); },
     save: async (text: string, version: number) => {
       const updated = await bridge.editReviewDraftComment(detail.repo, detail.number, version, item.id, text, item.included);
-      if (updated.body === savedDraft.current?.body && updated.event === savedDraft.current?.event) savedDraft.current = updated;
       showDraft(updated);
     },
   }));

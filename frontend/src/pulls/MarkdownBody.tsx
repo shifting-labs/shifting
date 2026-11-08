@@ -420,6 +420,10 @@ export function markdownBlocks(markdown: string, repository?: string): Block[] {
     if (list) blocks.push({ kind: 'list', ...list });
     list = null;
   };
+  const flush = () => {
+    flushParagraph();
+    flushList();
+  };
 
   for (let index = 0; index < lines.length; index++) {
     const line = lines[index];
@@ -433,14 +437,12 @@ export function markdownBlocks(markdown: string, repository?: string): Block[] {
     }
     const fence = openingFence(line);
     if (fence) {
-      flushParagraph();
-      flushList();
+      flush();
       code = { fence, lines: [] };
       continue;
     }
     if (!line.trim()) {
-      flushParagraph();
-      flushList();
+      flush();
       continue;
     }
     const disclosure = line.replace(/\\[!-/:-@[-`{-~]|(?<!`)(`+)(?!`)[^]*?(?<!`)\1(?!`)/g,
@@ -448,8 +450,7 @@ export function markdownBlocks(markdown: string, repository?: string): Block[] {
     if (disclosure) {
       const lead = line.slice(0, disclosure.index).trim();
       if (lead) paragraph.push(lead);
-      flushParagraph();
-      flushList();
+      flush();
       const rest = lines.slice(index).join('\n');
       const open = (disclosure.index ?? 0) + disclosure[0].length;
       const end = detailsEnd(rest, disclosure.index ?? 0);
@@ -467,16 +468,14 @@ export function markdownBlocks(markdown: string, repository?: string): Block[] {
     }
     const codeReference = parseGitHubCodePermalink(line.trim(), repository);
     if (codeReference) {
-      flushParagraph();
-      flushList();
+      flush();
       blocks.push({ kind: 'code-reference', reference: codeReference });
       continue;
     }
     const headers = tableCells(line);
     const aligns = index + 1 < lines.length ? tableAlignments(lines[index + 1]) : null;
     if (headers && aligns && headers.length === aligns.length) {
-      flushParagraph();
-      flushList();
+      flush();
       const rows: string[][] = [];
       let cursor = index + 2;
       for (; cursor < lines.length; cursor++) {
@@ -490,21 +489,18 @@ export function markdownBlocks(markdown: string, repository?: string): Block[] {
     }
     const heading = line.match(/^(#{1,6})\s+(.+)$/);
     if (heading) {
-      flushParagraph();
-      flushList();
+      flush();
       blocks.push({ kind: 'heading', level: heading[1].length, text: heading[2] });
       continue;
     }
     if (/^\s*([-*_])(?:\s*\1){2,}\s*$/.test(line)) {
-      flushParagraph();
-      flushList();
+      flush();
       blocks.push({ kind: 'rule' });
       continue;
     }
     const task = line.match(TASK_LINE);
     if (task) {
-      flushParagraph();
-      flushList();
+      flush();
       blocks.push({ kind: 'task', checked: (task[2] ?? task[3]) !== ' ', text: task[4] });
       continue;
     }
@@ -519,8 +515,7 @@ export function markdownBlocks(markdown: string, repository?: string): Block[] {
     }
     const alert = line.match(/^> \[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]\s*$/i);
     if (alert) {
-      flushParagraph();
-      flushList();
+      flush();
       const content: string[] = [];
       while (index + 1 < lines.length && lines[index + 1].startsWith('>')) {
         content.push(lines[++index].replace(/^>\s?/, ''));
@@ -530,8 +525,7 @@ export function markdownBlocks(markdown: string, repository?: string): Block[] {
     }
     const quote = line.match(/^>\s?(.*)$/);
     if (quote) {
-      flushParagraph();
-      flushList();
+      flush();
       const content = [quote[1]];
       while (index + 1 < lines.length) {
         const next = lines[index + 1];
@@ -553,8 +547,7 @@ export function markdownBlocks(markdown: string, repository?: string): Block[] {
     else paragraph.push(line.trim());
   }
   if (code) blocks.push({ kind: 'code', language: code.fence.language, text: code.lines.join('\n') });
-  flushParagraph();
-  flushList();
+  flush();
   return blocks;
 }
 

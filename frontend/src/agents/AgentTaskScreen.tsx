@@ -30,6 +30,7 @@ import { settingsRoute } from '../settings/routes';
 import type {
   AgentApprovalDecision,
   AgentCapabilitiesDto,
+  AgentInputDeliveryDto,
   AgentPendingApprovalDto,
   AgentProviderStatus,
   AgentProviderUnavailableDto,
@@ -107,6 +108,17 @@ function failureText(failure: unknown): string {
   }
   const message = errorMessage(failure);
   return message.startsWith('Task version changed:') ? 'This task changed in the background. Your input is preserved; try again.' : message;
+}
+
+/**
+ * The message is already in the transcript; what the notice adds is that the agent did not get it,
+ * or that nobody can say. Neither is resent from here.
+ */
+function steerNotice(delivery: AgentInputDeliveryDto): string | null {
+  if (delivery.state === 'DELIVERED') return null;
+  return delivery.state === 'UNKNOWN'
+    ? `The steer may not have reached the agent: ${delivery.failure ?? 'no answer'}. It is not sent again by itself.`
+    : `The steer was not delivered: ${delivery.failure ?? delivery.state}`;
 }
 
 /** Replaces a possibly stale READY row with the typed refusal returned by the turn preflight. */
@@ -326,7 +338,7 @@ export default function AgentTaskScreen({
     };
   }, [live, taskId, workspaceId]);
 
-  const loadHistory = useCallback(async (direction: 'older' | 'newer' | 'latest') => {
+  const loadHistory = async (direction: 'older' | 'newer' | 'latest'): Promise<void> => {
     if (historyRequestRef.current !== null && direction !== 'latest') return;
     const current = stateRef.current;
     const before = direction === 'older' ? historyBefore(current) : null;
@@ -352,7 +364,7 @@ export default function AgentTaskScreen({
         setHistoryLoading(false);
       }
     }
-  }, [live, taskId]);
+  };
 
   const authenticationTurnId = state.turn?.failureKind === 'AUTHENTICATION_REQUIRED'
     ? state.turn.id
@@ -420,6 +432,7 @@ export default function AgentTaskScreen({
   // beyond the transcript window, so each triggers a re-read.
   const { lifecycleEpoch } = state;
   const latestTurnId = state.task?.mutationClaim?.kind === 'TURN' ? state.task.mutationClaim.ownerId : state.latestTurnId;
+  const repository = workspace === undefined ? null : `${workspace.monitoredOwner}/${workspace.monitoredRepo}`;
   const viewedItem = useRef<AttentionItem | null>(null);
   if (viewedItem.current !== null
     && (viewedItem.current.task?.dto.id !== taskId || viewedItem.current.workspaceId !== workspaceId)) viewedItem.current = null;
@@ -434,7 +447,7 @@ export default function AgentTaskScreen({
     }, {
       id: workspaceId,
       name: workspace?.name ?? '',
-      repository: workspace === undefined ? '' : `${workspace.monitoredOwner}/${workspace.monitoredRepo}`,
+      repository: repository ?? '',
     });
   }
   const { status: attentionStatus, onAction: attentionAction } = useAttentionVisit(viewedItem.current);
@@ -507,7 +520,7 @@ export default function AgentTaskScreen({
     return () => { active = false; clearTimeout(timer); };
   }, [live, taskId, workspaceId, pollContinuation]);
   const [ciStopping, setCiStopping] = useState(false);
-  const stopCi = useCallback(async () => {
+  const stopCi = async (): Promise<void> => {
     const ci = stateRef.current.task?.developmentCi;
     if (ci == null || ci.status === 'FINISHED') return;
     setCiStopping(true);
@@ -522,7 +535,7 @@ export default function AgentTaskScreen({
     } finally {
       if (mountedRef.current) setCiStopping(false);
     }
-  }, [live, taskId, workspaceId]);
+  };
   const cancelAutoMerge = useCallback(() => {
     live().cancelAgentAutoMerge(taskId, workspaceId)
       .then(task => { if (mountedRef.current) dispatch({ type: 'task/loaded', task }); })
@@ -602,11 +615,9 @@ export default function AgentTaskScreen({
       if (currentReviewKey.current === reviewKey) pullRequestChanges.refresh();
     },
   };
-  const pullRequestCommitRange = pullRequestChanges.commitRange;
   const reviewKey = taskPr === null ? null : `${taskPr.repo.toLowerCase()}#${taskPr.number}`;
   const currentReviewKey = useRef(reviewKey);
   currentReviewKey.current = reviewKey;
-  const pullRequestPendingComments = pendingReview.comments;
 
   /** Runs one bridge command, surfacing its failure in the notice strip instead of losing it. */
   const run = useCallback(async (action: (current: () => boolean) => Promise<void>, requestRef = actionRequestRef) => {
@@ -681,7 +692,7 @@ export default function AgentTaskScreen({
     return true;
   }, [live, workspaceId]);
 
-  const selectModel = useCallback((model: string, effort: string | null, serviceTier: string | null) => run(async () => {
+  const selectModel = (model: string, effort: string | null, serviceTier: string | null) => run(async () => {
     const task = state.task;
     if (task === null) return;
     // The response carries the bumped version; keeping the old one conflicts on the next change.
@@ -698,21 +709,21 @@ export default function AgentTaskScreen({
       type: 'settings/loaded',
       settings: await live().getEffectiveTurnSettings(taskId, workspaceId),
     });
-  }), [applyTask, attentionAction, live, run, state.task, taskId, workspaceId]);
+  });
 
-  const rename = useCallback((title: string) => run(async () => {
+  const rename = (title: string) => run(async () => {
     const task = state.task;
     if (task === null) return;
     applyTask(await live().renameAgentTask(taskId, workspaceId, task.version, title));
     attentionAction('update');
-  }), [applyTask, attentionAction, live, run, state.task, taskId, workspaceId]);
+  });
 
-  const archive = useCallback((archived: boolean) => run(async () => {
+  const archive = (archived: boolean) => run(async () => {
     const task = state.task;
     if (task === null) return;
     applyTask(await live().archiveAgentTask(taskId, workspaceId, task.version, archived));
     attentionAction('update');
-  }), [applyTask, attentionAction, live, run, state.task, taskId, workspaceId]);
+  });
 
   const startTurn = useCallback(async (message: string, attachments: string[], idempotencyKey: string, expectedTaskVersion: number, current: () => boolean, developmentAutomation?: DevelopmentAutomationDto) => {
     dispatch({ type: 'composer/sending', sending: true });
@@ -748,7 +759,7 @@ export default function AgentTaskScreen({
     }
   }, [applyTurn, attentionAction, live, recordProviderUnavailable, refreshProjection, submissions, taskId]);
 
-  const send = useCallback(() => {
+  const send = (): Promise<void> => {
     // Repeated Enter before React commits must not replace the action whose failure we are awaiting.
     if (sendRequestRef.current !== null) return Promise.resolve();
     // A rename or another task action must not take ownership of this send's draft and cleanup.
@@ -840,7 +851,7 @@ export default function AgentTaskScreen({
       // A retried key answers with the turn it already started, whose durable message is already shown.
       if (turn.id === shownTurnId) dispatch({ type: 'message/cleared' });
     }, sendRequestRef);
-  }, [attentionAction, automationBlocked, ciPollingError, confirmation, confirming, live, refreshProjection, run, startTurn, state.attachments, state.composer, state.latestTurnId, state.task, submissionAutomation, submissions, taskId, workspaceId]);
+  };
 
   const taskCommentDisabled = state.task?.state !== 'OPEN' ? 'This task is closed.'
     : state.task?.developmentContinuationUnfinished ? 'Wait for the current follow-up to finish.'
@@ -871,8 +882,8 @@ export default function AgentTaskScreen({
     const task = stateRef.current.task;
     if (inlineSending.current) throw new Error('A code comment is already being sent.');
     if (task === null || task.state !== 'OPEN' || task.interactive !== true) throw new Error('Open a development task to send code feedback.');
-    if (taskPr === null || taskPr.state === 'merged' || taskPr.state === 'closed') throw new Error('Code feedback requires an open pull request.');
-    if (agentCommentDisabled !== null || attachmentPendingRef.current) throw new Error(agentCommentDisabled ?? 'Wait for the attachment to finish.');
+    // A missing, merged or closed pull request is already the disabled reason.
+    if (taskPr === null || agentCommentDisabled !== null || attachmentPendingRef.current) throw new Error(agentCommentDisabled ?? 'Wait for the attachment to finish.');
     inlineSending.current = true;
     dispatch({ type: 'composer/sending', sending: true });
     try {
@@ -897,8 +908,15 @@ export default function AgentTaskScreen({
     await refreshProjection(stateRef.current.latestTurnId).catch(() => {});
   }, [attentionAction, live, refreshProjection, taskId, workspaceId]);
 
+  /** The draft reached the task under this key, so the key is released and the composer emptied. */
+  const clearSentDraft = (idempotencyKey: string): void => {
+    submissions.settled(idempotencyKey);
+    dispatch({ type: 'composer/changed', text: '' });
+    dispatch({ type: 'attachments/cleared' });
+  };
+
   /** One click, one publication: ByteQuay builds the request, starts the turn and owns the write. */
-  const steer = useCallback(() => run(async () => {
+  const steer = () => run(async () => {
     if (attachmentPendingRef.current || !canSteer(stateRef.current)) return;
     const message = state.composer.trim();
     if (ciMessage(message) !== null) return;
@@ -916,30 +934,20 @@ export default function AgentTaskScreen({
       }).catch((failure: unknown) => {
         if (!alreadySent(failure)) throw failure;
         // Sent before under this key, so the draft is done; the notice says why nothing new was sent.
-        submissions.settled(idempotencyKey);
-        dispatch({ type: 'composer/changed', text: '' });
-        dispatch({ type: 'attachments/cleared' });
+        clearSentDraft(idempotencyKey);
         throw failure;
       });
       if (delivery.state === 'DELIVERED') attentionAction('prompt');
-      submissions.settled(idempotencyKey);
-      dispatch({ type: 'composer/changed', text: '' });
-      dispatch({ type: 'attachments/cleared' });
-      // The message is already in the transcript; what the notice adds is that the agent did
-      // not get it, or that nobody can say. Neither is resent from here.
-      if (delivery.state === 'UNKNOWN') {
-        dispatch({ type: 'notice/changed', notice: `The steer may not have reached the agent: ${delivery.failure ?? 'no answer'}. It is not sent again by itself.` });
-      }
-      else if (delivery.state !== 'DELIVERED') {
-        dispatch({ type: 'notice/changed', notice: `The steer was not delivered: ${delivery.failure ?? delivery.state}` });
-      }
+      clearSentDraft(idempotencyKey);
+      const notice = steerNotice(delivery);
+      if (notice !== null) dispatch({ type: 'notice/changed', notice });
     }
     finally {
       dispatch({ type: 'composer/sending', sending: false });
     }
-  }), [attentionAction, live, run, state.attachments, state.composer, state.turn, submissions, taskId]);
+  });
 
-  const queueNext = useCallback(() => run(async () => {
+  const queueNext = () => run(async () => {
     if (attachmentPendingRef.current || automationBlocked || !canQueue(stateRef.current)) return;
     const message = state.composer.trim();
     if (ciMessage(message) !== null) return;
@@ -960,32 +968,28 @@ export default function AgentTaskScreen({
       }).catch((failure: unknown) => {
         if (!alreadySent(failure)) throw failure;
         // Sent before under this key, such as a Send whose answer was lost, so the draft is done.
-        submissions.settled(idempotencyKey);
-        dispatch({ type: 'composer/changed', text: '' });
-        dispatch({ type: 'attachments/cleared' });
+        clearSentDraft(idempotencyKey);
         throw failure;
       });
       attentionAction('prompt', 1, taskAttentionAfterQueue(viewedItem.current, queued));
-      submissions.settled(idempotencyKey);
       applyQueuedInput(queued);
-      dispatch({ type: 'composer/changed', text: '' });
-      dispatch({ type: 'attachments/cleared' });
+      clearSentDraft(idempotencyKey);
       // The write moved the task version; one ordered refresh adopts it and reconciles auto-start.
       await refreshProjection(state.latestTurnId);
     }
     finally {
       dispatch({ type: 'composer/sending', sending: false });
     }
-  }), [applyQueuedInput, attentionAction, automationBlocked, live, refreshProjection, run, state.attachments, state.composer, state.latestTurnId, state.task, submissionAutomation, submissions, taskId, workspaceId]);
+  });
 
-  const removeQueued = useCallback((queuedInputId: string) => run(async () => {
+  const removeQueued = (queuedInputId: string) => run(async () => {
     await live().removeAgentQueuedInput(taskId, workspaceId, queuedInputId);
     attentionAction('update');
     removeQueuedInput(queuedInputId);
     await refreshProjection(state.latestTurnId);
-  }), [attentionAction, live, refreshProjection, removeQueuedInput, run, state.latestTurnId, taskId, workspaceId]);
+  });
 
-  const editQueued = useCallback((queuedInputId: string) => run(async () => {
+  const editQueued = (queuedInputId: string) => run(async () => {
     const current = stateRef.current;
     const input = current.queue.find(input => input.id === queuedInputId);
     if (editingQueuedRef.current || current.sending || attachmentPendingRef.current || current.composer !== '' || current.attachments.length > 0
@@ -1017,9 +1021,9 @@ export default function AgentTaskScreen({
         composerRef.current?.setSelectionRange(length, length);
       });
     }
-  }), [applyTask, attentionAction, live, refreshProjection, removeQueuedInput, run, submissions, taskId, workspaceId]);
+  });
 
-  const steerQueued = useCallback((queuedInputId: string) => run(async () => {
+  const steerQueued = (queuedInputId: string) => run(async () => {
     const current = stateRef.current;
     const input = current.queue.find(input => input.id === queuedInputId);
     if (input === undefined || input.turnId !== null || !canSteer(current, input.preview) || current.turn === null) return;
@@ -1029,19 +1033,16 @@ export default function AgentTaskScreen({
       const delivery = await live().steerAgentQueuedInput(taskId, workspaceId, queuedInputId, current.turn.id);
       removeQueuedInput(queuedInputId);
       attentionAction(delivery.state === 'DELIVERED' ? 'prompt' : 'update');
-      if (delivery.state !== 'DELIVERED') {
-        dispatch({ type: 'notice/changed', notice: delivery.state === 'UNKNOWN'
-          ? `The steer may not have reached the agent: ${delivery.failure ?? 'no answer'}. It is not sent again by itself.`
-          : `The steer was not delivered: ${delivery.failure ?? delivery.state}` });
-      }
+      const notice = steerNotice(delivery);
+      if (notice !== null) dispatch({ type: 'notice/changed', notice });
       await refreshProjection(current.latestTurnId);
     }
     finally {
       dispatch({ type: 'composer/sending', sending: false });
     }
-  }), [attentionAction, live, models, refreshProjection, removeQueuedInput, run, taskId, workspaceId]);
+  });
 
-  const resumeQueue = useCallback(() => run(async () => {
+  const resumeQueue = () => run(async () => {
     const current = stateRef.current;
     if (runtimeStatus(current) !== 'idle' || current.task?.developmentContinuationUnfinished || developmentQuestion(current) !== null) return;
     try {
@@ -1054,9 +1055,9 @@ export default function AgentTaskScreen({
       recordProviderUnavailable(failure);
       throw failure;
     }
-  }), [applyTurn, attentionAction, live, recordProviderUnavailable, refreshProjection, run, taskId, workspaceId]);
+  });
 
-  const attach = useCallback((source: 'picker' | 'clipboard' = 'picker') => run(async () => {
+  const attach = (source: 'picker' | 'clipboard' = 'picker') => run(async () => {
     const current = stateRef.current;
     const status = runtimeStatus(current);
     const imagesAccepted = !isDeepSeekKeyLane(current.task?.laneId ?? '')
@@ -1080,9 +1081,9 @@ export default function AgentTaskScreen({
         dispatch({ type: 'composer/sending', sending: false });
       }
     }
-  }), [live, models, run, submissions, taskId, workspaceId]);
+  });
 
-  const removeAttachment = useCallback((attachmentId: string) => run(async () => {
+  const removeAttachment = (attachmentId: string) => run(async () => {
     const draft = stateRef.current;
     submissions.draftChanged(taskId, draft.composer, draft.attachments.filter((attachment) => attachment.id !== attachmentId).map((attachment) => attachment.id));
     dispatch({ type: 'attachments/removed', attachmentId });
@@ -1097,7 +1098,7 @@ export default function AgentTaskScreen({
       return next;
     });
     await live().removeAgentAttachment(taskId, workspaceId, attachmentId);
-  }), [live, run, submissions, taskId, workspaceId]);
+  });
 
   // Keep only previews for the visible history window and drafts, with a fixed image count cap.
   const retainedImageIds = [...new Set([
@@ -1170,7 +1171,7 @@ export default function AgentTaskScreen({
     };
   }, []);
 
-  const cancel = useCallback(() => run(async () => {
+  const cancel = () => run(async () => {
     if (state.turn === null) return;
     const turn = await live().cancelAgentTurn(state.turn.id);
     attentionAction('update');
@@ -1181,7 +1182,7 @@ export default function AgentTaskScreen({
     catch {
       // Terminal lifecycle replay can repair a projection read that failed here.
     }
-  }), [applyTurn, attentionAction, live, refreshProjection, run, state.turn]);
+  });
 
   const completeTask = useCallback(() => run(async () => {
     await live().completeAgentTask(taskId, workspaceId);
@@ -1189,7 +1190,7 @@ export default function AgentTaskScreen({
     await refreshProjection(stateRef.current.latestTurnId);
   }), [attentionAction, live, refreshProjection, run, taskId, workspaceId]);
 
-  const complete = useCallback(() => {
+  const complete = (): void => {
     if (attachmentPendingRef.current || !canComplete(state)) return;
     if (!abandonsUncertainInput(state.queue)) { void completeTask(); return; }
     setAsk({
@@ -1198,14 +1199,14 @@ export default function AgentTaskScreen({
       label: 'Complete task',
       act: () => { void completeTask(); },
     });
-  }, [completeTask, state]);
+  };
 
-  const cleanupWorktree = useCallback(() => run(async () => {
+  const cleanupWorktree = () => run(async () => {
     applyTask(await live().cleanupAgentTaskWorktree(taskId, workspaceId));
     attentionAction('update');
-  }), [applyTask, attentionAction, live, run, taskId, workspaceId]);
+  });
 
-  const stopServer = useCallback(() => {
+  const stopServer = () => {
     const request = ++confirmationRequestRef.current;
     return run(async () => {
       const impact = await live().getAgentRuntimeStopImpact(taskId, workspaceId);
@@ -1213,16 +1214,16 @@ export default function AgentTaskScreen({
         setConfirmation({ kind: 'stop', impact, automation: stoppingEndsDevelopment(stateRef.current, impact.activeTurnId) });
       }
     });
-  }, [live, run, taskId, workspaceId]);
+  };
 
-  const markFailed = useCallback(() => {
+  const markFailed = (): void => {
     if (stateRef.current.task?.developmentContinuationUnfinished) return;
     confirmationRequestRef.current++;
     dispatch({ type: 'notice/changed', notice: null });
     setConfirmation({ kind: 'fail' });
-  }, []);
+  };
 
-  const confirmTaskAction = useCallback(async () => {
+  const confirmTaskAction = async (): Promise<void> => {
     if (confirmation === null || confirmationPendingRef.current) return;
     confirmationPendingRef.current = true;
     setConfirming(true);
@@ -1243,9 +1244,9 @@ export default function AgentTaskScreen({
         setConfirming(false);
       }
     }
-  }, [applyTask, attentionAction, confirmation, live, refreshProjection, run, taskId, workspaceId]);
+  };
 
-  const refreshProvider = useCallback(() => run(async () => {
+  const refreshProvider = () => run(async () => {
     setProviderChecking(true);
     try {
       await refreshProviderStatus();
@@ -1253,7 +1254,7 @@ export default function AgentTaskScreen({
     finally {
       setProviderChecking(false);
     }
-  }), [refreshProviderStatus, run]);
+  });
 
   const retryLastMessage = useCallback(() => run(async isCurrent => {
     const current = stateRef.current;
@@ -1291,7 +1292,7 @@ export default function AgentTaskScreen({
     });
   }, [retryLastMessage]);
 
-  const decide = useCallback((approvalId: string, decision: AgentApprovalDecision, answers?: Record<string, string>) => run(async () => {
+  const decide = (approvalId: string, decision: AgentApprovalDecision, answers?: Record<string, string>) => run(async () => {
     await live().resolveAgentApproval(approvalId, decision, undefined, answers);
     attentionAction('update');
     setPendingApprovals(current => current?.filter(approval => approval.approvalId !== approvalId) ?? null);
@@ -1300,7 +1301,7 @@ export default function AgentTaskScreen({
     });
     // The buttons that had focus disappear with the decision; the composer is the next thing to do.
     composerRef.current?.focus();
-  }), [attentionAction, live, run]);
+  });
 
   const currentCiApprovals = ciApprovalState?.runId === state.task?.developmentCi?.runId ? ciApprovalState : null;
   const conversationApprovals = useMemo(() => [...(pendingApprovals ?? []), ...((currentCiApprovals?.approvals ?? []).map(approval => ({
@@ -1333,7 +1334,7 @@ export default function AgentTaskScreen({
       discussionFocus={discussionFocus}
       onOpenDiscussion={id => { openUtility('discussions'); setDiscussionFocus({ id }); }}
       onJumpToPassage={revealPassage}
-      learning={(onSelectCommit, review) => state.task === null ? null : <DevelopmentLearningPanel key={taskId} task={state.task} onSelectCommit={onSelectCommit} review={review} repository={workspace === undefined ? '' : `${workspace.monitoredOwner}/${workspace.monitoredRepo}`}
+      learning={(onSelectCommit, review) => state.task === null ? null : <DevelopmentLearningPanel key={taskId} task={state.task} onSelectCommit={onSelectCommit} review={review} repository={repository ?? ''}
         refreshKey={state.lifecycleEpoch} refining={state.task?.developmentContinuationUnfinished === true && state.turn?.developmentOrigin?.kind === 'REFINE_SUMMARY'}
         disabledReason={taskCommentDisabled}
         localReview={localReview} bridge={live()} />}
@@ -1371,7 +1372,7 @@ export default function AgentTaskScreen({
       ciStopping={ciStopping}
       onStopCi={() => { void stopCi(); }}
       onCancelAutoMerge={cancelAutoMerge}
-      onMarkFailed={() => { void markFailed(); }}
+      onMarkFailed={markFailed}
       onRefreshProvider={() => { void refreshProvider(); }}
       onSignInProvider={taskKeyLane || providerStatus === null ? undefined
         : () => setSigningIn({ laneId: providerStatus.laneId, providerName: provider || laneLabel(providerStatus.laneId) })}
@@ -1413,11 +1414,11 @@ export default function AgentTaskScreen({
       } : undefined}
       pullRequestDetail={pullRequestDetail}
       pullRequestChanges={pullRequestChanges}
-      pullRequestCommitRange={pullRequestCommitRange}
-      pullRequestPendingComments={pullRequestPendingComments}
+      pullRequestCommitRange={pullRequestChanges.commitRange}
+      pullRequestPendingComments={pendingReview.comments}
       onPullRequestCommitRangeChange={pullRequestChanges.changeCommitRange}
       onPullRequestPendingCommentsChange={pendingReview.onChange}
-      repository={workspace === undefined ? null : `${workspace.monitoredOwner}/${workspace.monitoredRepo}`}
+      repository={repository}
       onTogglePanel={() => {
         if (!panelOpen) setPanelChoice(true);
         else withCodeDrafts(() => setPanelChoice(false));

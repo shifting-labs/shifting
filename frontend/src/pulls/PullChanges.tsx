@@ -14,7 +14,7 @@
 import { useHostingPresentation, usePullRequestBridge } from './PullRequestWorkspace';
 import { shortSha } from '@bytequay/ui/displayText';
 import { Check, ChevronRight, FileDiff, Folder, GitCommitHorizontal, PanelLeft } from 'lucide-react';
-import { Fragment, useEffect, useId, useMemo, useReducer, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent, type ReactNode, type RefObject } from 'react';
+import { Fragment, useEffect, useId, useMemo, useReducer, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import Avatar from '../Avatar';
 import CopyLinkButton from '@bytequay/ui/CopyLinkButton';
@@ -253,12 +253,7 @@ export function DiffViewer({
   useEffect(() => {
     if (navigation === null || navigationPath === null) return;
     if (files.some(file => file.filename === navigationPath)) setSelected(navigationPath);
-    setClosed(previous => {
-      if (!previous.has(navigationPath)) return previous;
-      const next = new Set(previous);
-      next.delete(navigationPath);
-      return next;
-    });
+    setClosed(previous => reopened(previous, navigationPath));
     const scroll = () => {
       const container = scrollRef.current;
       const target = container?.querySelector(`[data-finding-id="${CSS.escape(navigation.findingId)}"]`);
@@ -275,12 +270,7 @@ export function DiffViewer({
 
   const pick = (filename: string) => {
     setSelected(filename);
-    setClosed(previous => {
-      if (!previous.has(filename)) return previous;
-      const next = new Set(previous);
-      next.delete(filename);
-      return next;
-    });
+    setClosed(previous => reopened(previous, filename));
     const scrollToFile = () => {
       const container = scrollRef.current;
       const card = container?.querySelector(`[data-file-card="${CSS.escape(filename)}"]`);
@@ -349,7 +339,7 @@ export function DiffViewer({
     <div className="pull-changes">
       {toolbarTarget && toolbar ? createPortal(toolbar, toolbarTarget) : toolbar}
       <div className="pull-changes__panes">
-        {treeOpen && (
+        {treeOpen && <>
           <nav
             id={fileTreeId}
             className="pull-file-tree"
@@ -358,8 +348,6 @@ export function DiffViewer({
           >
             <FileTreeItems items={treeItems} selected={selected} onPick={pick} />
           </nav>
-        )}
-        {treeOpen && (
           <div
             className={`pull-file-tree__resize${filePane.resizing ? ' is-resizing' : ''}`}
             role="separator"
@@ -368,7 +356,7 @@ export function DiffViewer({
             title="Drag to resize"
             onMouseDown={filePane.startResize}
           />
-        )}
+        </>}
         <div className="pull-changes__scroll" ref={scrollRef}>
           {selectedCommit && selectedMessage && <article className="pull-commit-message" aria-label="Selected commit message">
             <div className="pull-commit-message__body">
@@ -482,6 +470,13 @@ export function filenameTooltip(filename: string, contentWidth: number, visibleW
   return contentWidth > visibleWidth ? filename : undefined;
 }
 
+function reopened(closed: ReadonlySet<string>, filename: string): ReadonlySet<string> {
+  if (!closed.has(filename)) return closed;
+  const next = new Set(closed);
+  next.delete(filename);
+  return next;
+}
+
 function splitCommitMessage(message: string | null): { subject: string; body: string } {
   const [firstLine = '', ...rest] = (message ?? '').split(/\r?\n/);
   // Drop Git's subject separator while preserving the body's indentation and blank lines.
@@ -500,6 +495,11 @@ export function CommitPicker({ commits, range, onChange }: {
     if (pickerRef.current) pickerRef.current.open = false;
     if (event.type === 'keydown') pickerRef.current?.querySelector<HTMLElement>('summary')?.focus();
   }, false, pickerOpen);
+  const closePicker = () => {
+    if (!pickerRef.current) return;
+    pickerRef.current.open = false;
+    pickerRef.current.querySelector<HTMLElement>('summary')?.focus();
+  };
 
   if (commits.length === 0) return null;
   const selectedCount = range === null ? commits.length : range.end - range.start + 1;
@@ -519,10 +519,7 @@ export function CommitPicker({ commits, range, onChange }: {
           aria-pressed={range === null}
           onClick={() => {
             if (range !== null) onChange(null);
-            if (pickerRef.current) {
-              pickerRef.current.open = false;
-              pickerRef.current.querySelector<HTMLElement>('summary')?.focus();
-            }
+            closePicker();
           }}
         >
           <span className="pull-commit-picker__check" aria-hidden="true">
@@ -550,10 +547,7 @@ export function CommitPicker({ commits, range, onChange }: {
                     onChange={() => {
                       const next = nextCommitRange(range, index, commits.length);
                       if (next !== range) onChange(next);
-                      if (pickerRef.current) {
-                        pickerRef.current.open = false;
-                        pickerRef.current.querySelector<HTMLElement>('summary')?.focus();
-                      }
+                      closePicker();
                     }}
                   />
                   {/* A nested button is the click target, so the label never forwards its click to the checkbox. */}
@@ -799,6 +793,8 @@ function DiffFileCard({
     || (comment.draftItemId !== undefined && pendingEdit.comment.draftItemId === comment.draftItemId));
   const oldLines = sourceLines(content?.oldContent);
   const newLines = sourceLines(content?.newContent);
+  const sideLines = (side: ReviewSide, start: number, end: number) =>
+    diffSideLines(hunks, side === 'LEFT' ? oldLines : newLines, side, start, end);
   const canReview = review?.canReview ?? false;
   const canComment = canReview || onAskAgent !== undefined;
   const fileThreads = reviewThreads?.activities.filter(activity =>
@@ -808,14 +804,13 @@ function DiffFileCard({
   const anchoredThreads = fullDiff ? fileThreads : fileThreads.filter(activity => {
     const { line, side, startLine } = activity.payload;
     const quoted = threadCommentedLines(activity.payload).map(value => value.text).join('\n');
-    return line !== null && quoted !== '' && diffSideLines(hunks, side === 'LEFT' ? oldLines : newLines,
-      side === 'LEFT' ? 'LEFT' : 'RIGHT', startLine ?? line, line)?.join('\n') === quoted;
+    return line !== null && quoted !== ''
+      && sideLines(side === 'LEFT' ? 'LEFT' : 'RIGHT', startLine ?? line, line)?.join('\n') === quoted;
   });
   const placedThreads = new Set<PullRequestDetailDto['recentActivity'][number]>();
   const fileLocalThreads = localReview?.threads.filter(thread => thread.path === file.filename) ?? [];
   const anchoredLocalThreads = fileLocalThreads.filter(thread => localReviewMatchesRevision(thread, baseSha, headSha)
-    && diffSideLines(hunks, thread.side === 'LEFT' ? oldLines : newLines,
-      thread.side, thread.startLine ?? thread.line, thread.line)?.join('\n') === thread.code);
+    && sideLines(thread.side, thread.startLine ?? thread.line, thread.line)?.join('\n') === thread.code);
   const placedLocalThreads = new Set<string>();
   const findingHeadSha = agentReview?.headSha ?? headSha;
   const fileFindings = (agentReview !== undefined
@@ -828,8 +823,7 @@ function DiffFileCard({
     if (lines === null) return false;
     if (fullDiff && finding.validatedHeadSha === findingHeadSha) return true;
     return finding.excerpt.length === lines.endLine - lines.startLine + 1
-      && diffSideLines(hunks, lines.side === 'LEFT' ? oldLines : newLines,
-        lines.side, lines.startLine, lines.endLine)?.join('\n') === finding.excerpt.join('\n');
+      && sideLines(lines.side, lines.startLine, lines.endLine)?.join('\n') === finding.excerpt.join('\n');
   });
   const placedFindings = new Set<string>();
   const navigationFinding = anchoredFindings.find(finding => finding.id === agentReview?.navigation?.findingId);
@@ -952,8 +946,7 @@ function DiffFileCard({
     const value = comment();
     if (value === null || onAskAgent === undefined || onAskAgentDisabled || submissionInFlight.current) return;
     submissionInFlight.current = true;
-    const lines = diffSideLines(hunks, value.side === 'LEFT' ? oldLines : newLines,
-      value.side, value.startLine ?? value.line, value.line);
+    const lines = sideLines(value.side, value.startLine ?? value.line, value.line);
     const gutter = bodyRef.current?.closest('.pull-diff-file')?.querySelector<HTMLButtonElement>(
       `[aria-label="Select ${value.side === 'LEFT' ? 'old' : 'new'} line ${value.line}"]`);
     setSendingToAgent(true);
@@ -1004,23 +997,27 @@ function DiffFileCard({
     rowThreads.forEach(activity => placedThreads.add(activity));
     const rowLocalThreads = anchoredLocalThreads.filter(thread => thread.line === (thread.side === 'LEFT' ? oldLine : newLine));
     rowLocalThreads.forEach(thread => placedLocalThreads.add(thread.id));
-    /** One gutter cell. The selection call takes both line numbers whichever side was clicked. */
+    /** The selection call takes both line numbers whichever side was clicked. */
+    const lineSelection = (side: ReviewSide, line: number) => ({
+      onMouseDown: (event: ReactMouseEvent) => {
+        if (event.button !== 0) return;
+        event.preventDefault();
+        startLineSelection(side, line, event, oldLine, newLine, row);
+      },
+      onKeyDown: (event: ReactKeyboardEvent) => {
+        if (event.key !== 'Enter' && event.key !== ' ') return;
+        event.preventDefault();
+        selectLine(side, line, event.shiftKey, row);
+      },
+    });
+    /** One gutter cell. */
     const lineCell = (side: ReviewSide, line: number | null) => (
       <td className="is-line">
         {line !== null && canComment && (
           <button type="button"
             disabled={submitting}
             aria-label={`Select ${side === 'LEFT' ? 'old' : 'new'} line ${line}`}
-            onMouseDown={event => {
-              if (event.button !== 0) return;
-              event.preventDefault();
-              startLineSelection(side, line, event, oldLine, newLine, row);
-            }}
-            onKeyDown={event => {
-              if (event.key !== 'Enter' && event.key !== ' ') return;
-              event.preventDefault();
-              selectLine(side, line, event.shiftKey, row);
-            }}>{line}</button>
+            {...lineSelection(side, line)}>{line}</button>
         )}
         {line !== null && !canComment && line}
       </td>
@@ -1040,18 +1037,9 @@ function DiffFileCard({
               <button type="button" className="pull-diff-code__add-comment"
                 disabled={submitting}
                 aria-label={`Add a comment on ${target.side === 'RIGHT' ? 'new' : 'old'} line ${target.line}`}
-                onMouseDown={event => {
-                  if (event.button !== 0) return;
-                  event.preventDefault();
-                  startLineSelection(target.side, target.line, event, oldLine, newLine, row);
-                }}
+                {...lineSelection(target.side, target.line)}
                 onClick={event => {
                   if (event.detail === 0) selectLine(target.side, target.line, event.shiftKey, row);
-                }}
-                onKeyDown={event => {
-                  if (event.key !== 'Enter' && event.key !== ' ') return;
-                  event.preventDefault();
-                  selectLine(target.side, target.line, event.shiftKey, row);
                 }}>+</button>
             )}
             <span>{displayRow.kind === 'add' ? '+' : displayRow.kind === 'del' ? '−' : ' '}</span><SourceCode text={displayRow.content} language={language} />

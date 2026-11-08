@@ -289,15 +289,21 @@ function observeEvents(state: AgentTaskState, events: AgentEventEnvelope[]): Age
       latestTurnId = event.turnId;
       latestTurnSettled = false;
     }
-    if (event.type === 'plan_updated' && event.source.parentProviderThreadId === null
-      && (event.source.logicalAgentPath === null || event.source.logicalAgentPath === '/' || event.source.logicalAgentPath === 'root')) lifecycleEpoch++;
-    if (event.type === 'lifecycle') {
-      lifecycleEpoch++;
-      if (event.turnId === latestTurnId && ['TURN_COMPLETED', 'INTERRUPTED'].includes(event.payload.phase)) latestTurnSettled = true;
-    }
+    if (movesLifecycle(event)) lifecycleEpoch++;
+    if (event.turnId === latestTurnId && settlesTurn(event)) latestTurnSettled = true;
   }
   return { ...state, lastSequence, latestTurnId, latestTurnSettled, lifecycleEpoch,
     developmentProgress: latestDevelopmentProgress(state.developmentProgress, events) };
+}
+
+/** Lifecycle events and the root agent's plan updates change durable task and turn facts. */
+function movesLifecycle(event: AgentEventEnvelope): boolean {
+  return event.type === 'lifecycle' || (event.type === 'plan_updated' && event.source.parentProviderThreadId === null
+    && (event.source.logicalAgentPath === null || event.source.logicalAgentPath === '/' || event.source.logicalAgentPath === 'root'));
+}
+
+function settlesTurn(event: AgentEventEnvelope): boolean {
+  return event.type === 'lifecycle' && (event.payload.phase === 'TURN_COMPLETED' || event.payload.phase === 'INTERRUPTED');
 }
 
 function latestDevelopmentProgress(current: AgentTaskState['developmentProgress'], events: AgentEventEnvelope[]): AgentTaskState['developmentProgress'] {
@@ -376,15 +382,8 @@ function applyEvents(state: AgentTaskState, incoming: AgentEventEnvelope[]): Age
       latestTurnId = event.turnId;
       latestTurnSettled = false;
     }
-    if (event.type === 'plan_updated' && event.source.parentProviderThreadId === null
-      && (event.source.logicalAgentPath === null || event.source.logicalAgentPath === '/' || event.source.logicalAgentPath === 'root')) lifecycleEpoch++;
-    if (event.type === 'lifecycle') {
-      lifecycleEpoch++;
-      const phase = event.payload.phase;
-      if (event.turnId === latestTurnId && (phase === 'TURN_COMPLETED' || phase === 'INTERRUPTED')) {
-        latestTurnSettled = true;
-      }
-    }
+    if (movesLifecycle(event)) lifecycleEpoch++;
+    if (event.turnId === latestTurnId && settlesTurn(event)) latestTurnSettled = true;
   }
 
   return {
@@ -693,8 +692,7 @@ export function canSteer(state: AgentTaskState, message = state.composer): boole
   return runtimeStatus(state) === 'running'
     && !state.task?.developmentContinuationUnfinished
     && state.capabilities?.steering === true
-    && state.turn !== null
-    && state.turn.state === 'RUNNING'
+    && state.turn?.state === 'RUNNING'
     && !state.sending
     && message.trim().length > 0
     && state.connection !== 'failed';
@@ -704,7 +702,6 @@ export function canSteer(state: AgentTaskState, message = state.composer): boole
 export function canQueue(state: AgentTaskState): boolean {
   return runtimeStatus(state) === 'running'
     && !state.task?.developmentContinuationUnfinished
-    && state.task !== null
     && !state.sending
     && state.composer.trim().length > 0
     && state.connection !== 'failed';

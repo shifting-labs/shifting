@@ -66,11 +66,6 @@ export function settle(receipt: Receipt, remove: (noticeId: string) => Promise<v
   void remove(receipt.noticeId).catch(() => {});
 }
 
-/** A receipt whose private change was taken back: the card returns as it was. */
-export function unsettle(noticeId: string): void {
-  if (receipts.delete(noticeId)) changed();
-}
-
 export const receiptOf = (noticeId: string): Receipt | undefined => receipts.get(noticeId);
 
 /** Today's receipts, newest first, for Done today. */

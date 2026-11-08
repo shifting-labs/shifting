@@ -360,7 +360,6 @@ export function useAgentTaskCreation({ workspaceId, initialLaunch, bridge, onOpe
 
   const provider = catalog?.providers.find((candidate) => candidate.id === laneId) ?? null;
   const deepSeek = isDeepSeekKeyLane(laneId);
-  const taskAutomation = automation;
   const models: ModelOptionDto[] = provider?.models ?? [];
   const imagesAccepted = !deepSeek && acceptsImages(models, selection?.model, provider?.capabilities ?? null);
   const blocker = (sourceLoading ? 'Loading issue…' : sourceError)
@@ -369,7 +368,7 @@ export function useAgentTaskCreation({ workspaceId, initialLaunch, bridge, onOpe
     ?? (issue?.isEpic ? 'Epics organize work and cannot start development. Unmark this issue as an Epic to run it.' : null)
     ?? creationBlocker(catalog, laneId, selection)
     ?? automationError
-    ?? (taskAutomation === null ? 'Loading automation settings…' : null)
+    ?? (automation === null ? 'Loading automation settings…' : null)
     ?? (images.length > 0 && !imagesAccepted ? 'Choose a model that accepts images or remove the images.' : null);
 
   const selectProvider = useCallback((nextLaneId: string) => {
@@ -420,7 +419,7 @@ export function useAgentTaskCreation({ workspaceId, initialLaunch, bridge, onOpe
 
   const create = useCallback(async () => {
     const message = draft.trim();
-    if (busyRef.current || selection === null || taskAutomation === null || blocker !== null || message === '') return;
+    if (busyRef.current || selection === null || automation === null || blocker !== null || message === '') return;
     const scope = creationScope.current;
     const isCurrent = () => mountedRef.current && creationScope.current === scope;
     busyRef.current = true;
@@ -431,8 +430,8 @@ export function useAgentTaskCreation({ workspaceId, initialLaunch, bridge, onOpe
       effort: selection.effort,
       permissionPolicy: 'AUTO',
       serviceTier: selection.serviceTier ?? null,
-      developmentAutomation: taskAutomation,
-    }, images.map((image) => image.id), taskAutomation, issue === null ? undefined : {
+      developmentAutomation: automation,
+    }, images.map((image) => image.id), automation, issue === null ? undefined : {
       issueId: issue.id, number: issue.number, updatedAt: issue.updatedAt, ...(replaces === undefined ? {} : { replaces }),
     }, sourceJira === null ? undefined : {
       connectionId: sourceJira.connectionId, cloudId: sourceJira.cloudId, issueId: sourceJira.id,
@@ -505,7 +504,7 @@ export function useAgentTaskCreation({ workspaceId, initialLaunch, bridge, onOpe
         setOperation(null);
       }
     }
-  }, [blocker, bridge, clearImages, draft, images, issue, sourceJira, laneId, onOpenCreatedTask, onOpenTask, replaces, savedAutomation, selection, submissions, taskAutomation,
+  }, [blocker, bridge, clearImages, draft, images, issue, sourceJira, laneId, onOpenCreatedTask, onOpenTask, replaces, savedAutomation, selection, submissions, automation,
     setTasks, workItemId, workspaceId]);
 
   // A decided start reaches the composer that opens for it, or one already open on the same work; saying it was taken keeps a composer
@@ -518,11 +517,11 @@ export function useAgentTaskCreation({ workspaceId, initialLaunch, bridge, onOpe
   // A decided start is sent once, when the catalog, the automation settings and the source have loaded. Whatever is in its way then
   // leaves the draft with the user, so a later change such as another provider never sends it.
   useEffect(() => {
-    if (!autoStarting || catalog === null || sourceLoading || (taskAutomation === null && automationError === null)) return;
+    if (!autoStarting || catalog === null || sourceLoading || (automation === null && automationError === null)) return;
     setAutoStarting(false);
     // An issue that already has a task opens that task instead, and leaves this composer without its source.
     if (blocker === null && (sourceIssueNumber === null || issue !== null)) void create();
-  }, [autoStarting, automationError, blocker, catalog, create, issue, sourceIssueNumber, sourceLoading, taskAutomation]);
+  }, [autoStarting, automationError, blocker, catalog, create, issue, sourceIssueNumber, sourceLoading, automation]);
 
   return {
     /** Everything TaskComposer needs, so a screen spreads it instead of re-listing eighteen props. */
@@ -539,7 +538,7 @@ export function useAgentTaskCreation({ workspaceId, initialLaunch, bridge, onOpe
       busy,
       attaching: operation === 'attachment',
       images,
-      automation: taskAutomation === null ? null : <AutomationControl value={taskAutomation} defaultValue={savedAutomation ?? undefined}
+      automation: automation === null ? null : <AutomationControl value={automation} defaultValue={savedAutomation ?? undefined}
         disabled={busy} onChange={setAutomation} />,
       onAttach: () => { void attach(); },
       onPasteImages: () => { void attach('clipboard'); },
@@ -921,6 +920,13 @@ export function TaskComposer({
     if (isDeepSeekKeyLane(providerId)) window.location.hash = settingsRoute('models');
     else onOpenSettings?.();
   };
+  /** Copying the whole field takes the full draft behind its reference rather than the text shown. */
+  const copyWholeDraft = (event: React.ClipboardEvent<HTMLTextAreaElement>): boolean => {
+    if (selected === null || event.currentTarget.selectionStart !== 0 || event.currentTarget.selectionEnd !== visibleDraft.length) return false;
+    event.preventDefault();
+    event.clipboardData.setData('text/plain', draft);
+    return true;
+  };
   return (
     <div className="agt-compose-dock">
       {blocker !== null && (
@@ -955,15 +961,9 @@ export function TaskComposer({
           {suggestions.list}
         </>}
         onPaste={event => pasteImage(event, imagesAccepted && blocker === null && !busy, onPasteImages)}
-        onCopy={event => {
-          if (selected === null || event.currentTarget.selectionStart !== 0 || event.currentTarget.selectionEnd !== visibleDraft.length) return;
-          event.preventDefault();
-          event.clipboardData.setData('text/plain', draft);
-        }}
+        onCopy={copyWholeDraft}
         onCut={event => {
-          if (selected === null || event.currentTarget.selectionStart !== 0 || event.currentTarget.selectionEnd !== visibleDraft.length) return;
-          event.preventDefault();
-          event.clipboardData.setData('text/plain', draft);
+          if (!copyWholeDraft(event)) return;
           onReferenceChange?.(null);
           onDraftChange('');
         }}

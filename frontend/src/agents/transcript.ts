@@ -11,6 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import { plural } from '@bytequay/ui/displayText';
 import type { AgentEventEnvelope } from './events';
 import type { AgentTurnDto, RuleAuthorization } from '../types';
 
@@ -574,25 +575,14 @@ export function projectTranscript(
       // Task-level lifecycle belongs to the task's own summary, not to a turn.
       continue;
     }
-    const thread = agentThreadOf(event);
-    if (agentThread !== null) {
-      if (thread === agentThread) builderFor(event.turnId).apply(event);
-      else if (event.source.parentProviderThreadId === agentThread) {
-        const phase = agentPhase(event);
-        if (phase === 'AGENT_STARTED') builderFor(event.turnId).applyAgent(event, 'started');
-        else if (phase !== null) builderFor(event.turnId).applyAgent(event, 'finished');
-      }
-      continue;
-    }
-    if (thread === null) {
+    if (agentThreadOf(event) === agentThread) {
       builderFor(event.turnId).apply(event);
       continue;
     }
     // A child's own work belongs to its transcript. In its parent's, only the fact that it
-    // started or finished appears, as a chip.
-    const phase = agentPhase(event);
-    if (phase === 'AGENT_STARTED') builderFor(event.turnId).applyAgent(event, 'started');
-    else if (phase !== null) builderFor(event.turnId).applyAgent(event, 'finished');
+    // started or finished appears, as a chip; a subagent's view shows only its direct children.
+    const phase = agentThread === null || event.source.parentProviderThreadId === agentThread ? agentPhase(event) : null;
+    if (phase !== null) builderFor(event.turnId).applyAgent(event, phase === 'AGENT_STARTED' ? 'started' : 'finished');
   }
   return order.map((builder) => {
     const turn = builder.turn;
@@ -617,10 +607,6 @@ export function withApprovalAuthority(turns: TranscriptTurn[], pending: Readonly
     block.kind !== 'approval' || block.outcome !== null || pending.has(block.approvalId) ? block
       : { ...block, actionable: false, outcome: 'Resolution outside this history window' },
   ) }));
-}
-
-function count(amount: number, singular: string, plural = `${singular}s`): string {
-  return `${amount} ${amount === 1 ? singular : plural}`;
 }
 
 function joinClauses(parts: string[]): string {
@@ -677,13 +663,13 @@ export function rememberedMemory(member: ToolMember): { updated: boolean; id: st
 export function activitySummary(members: ActivityMember[]): string {
   const counts = activityCounts(members);
   const parts: string[] = [];
-  if (counts.reads > 0) parts.push(`read ${count(counts.reads, 'file')}`);
-  if (counts.listings > 0) parts.push(`listed ${count(counts.listings, 'directory', 'directories')}`);
-  if (counts.searches > 0) parts.push(`ran ${count(counts.searches, 'search', 'searches')}`);
-  if (counts.commands > 0) parts.push(`ran ${count(counts.commands, 'command')}`);
-  if (counts.edits > 0) parts.push(`edited ${count(counts.edits, 'file')}`);
-  if (counts.web > 0) parts.push(`searched the web ${count(counts.web, 'time')}`);
-  if (counts.tools > 0) parts.push(`used ${count(counts.tools, 'tool')}`);
+  if (counts.reads > 0) parts.push(`read ${plural(counts.reads, 'file')}`);
+  if (counts.listings > 0) parts.push(`listed ${plural(counts.listings, 'directory', 'directories')}`);
+  if (counts.searches > 0) parts.push(`ran ${plural(counts.searches, 'search', 'searches')}`);
+  if (counts.commands > 0) parts.push(`ran ${plural(counts.commands, 'command')}`);
+  if (counts.edits > 0) parts.push(`edited ${plural(counts.edits, 'file')}`);
+  if (counts.web > 0) parts.push(`searched the web ${plural(counts.web, 'time')}`);
+  if (counts.tools > 0) parts.push(`used ${plural(counts.tools, 'tool')}`);
   if (parts.length === 0) return 'Did nothing visible';
   const sentence = joinClauses(parts);
   return sentence.charAt(0).toUpperCase() + sentence.slice(1);
@@ -743,8 +729,6 @@ function planCounts(steps: PlanStep[]): { completed: number; inProgress: number;
 
 /** "Step 2 of 3" while a step runs, "Completed" once none is left. */
 export function planChip(steps: PlanStep[]): string {
-  const counts = planCounts(steps);
-  if (steps.length > 0 && counts.completed === steps.length) return 'Completed';
   const current = steps.findIndex((step) => step.state !== 'COMPLETED');
   return current < 0 ? 'Completed' : `Step ${current + 1} of ${steps.length}`;
 }
