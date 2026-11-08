@@ -30,18 +30,11 @@ import jakarta.persistence.AttributeConverter;
 public abstract class JsonColumnConverter<T>
         implements AttributeConverter<T, String>
 {
-    private static final ObjectMapper MAPPER = JsonColumns.mapper();
-
     private final TypeReference<T> type;
     private final String label;
     private final String emptyColumn;
     private final T emptyValue;
     private final ObjectMapper mapper;
-
-    JsonColumnConverter(TypeReference<T> type, String label, String emptyColumn, T emptyValue)
-    {
-        this(type, label, emptyColumn, emptyValue, MAPPER);
-    }
 
     JsonColumnConverter(TypeReference<T> type, String label, String emptyColumn, T emptyValue, ObjectMapper mapper)
     {

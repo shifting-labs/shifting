@@ -271,11 +271,6 @@ public class WorkspaceHostingService
         return requests.refresh(route.session(), route.repository().id(), number, false);
     }
 
-    public Optional<HostingPullRequestSnapshot> cachedPullRequest(WorkspaceHostingRead route, int number)
-    {
-        return requests.cached(route.session(), route.repository().id(), number);
-    }
-
     private Optional<HostingCacheTarget> cacheTarget(String workspaceId)
     {
         return workspaces.findHostingBinding(workspaceId)

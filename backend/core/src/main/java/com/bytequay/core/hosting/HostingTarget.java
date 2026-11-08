@@ -25,9 +25,4 @@ public record HostingTarget(HostingAccess access, HostingRepository repository)
         requireNonNull(repository, "repository is null");
         checkArgument(access.instanceId().isPresent() && access.instanceId().getAsLong() == repository.instanceId(), "Repository belongs to another hosting instance");
     }
-
-    public HostingProvider provider()
-    {
-        return access.server().provider();
-    }
 }

@@ -291,12 +291,6 @@ public class WorkItemService
         });
     }
 
-    /** Saves a summary of finished work in its history, once per operation; it changes neither the item's state nor its accepted scope. */
-    public void summary(String workspaceId, String id, String operationId, String summary)
-    {
-        record(workspaceId, id, operationId, "SUMMARY", summary);
-    }
-
     private void record(String workspaceId, String id, String operationId, String action, String detail)
     {
         unitOfWork.execute(() -> {

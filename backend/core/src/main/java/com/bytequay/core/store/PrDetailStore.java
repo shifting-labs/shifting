@@ -77,8 +77,6 @@ public interface PrDetailStore
     /** Reads the cached check runs of each requested PR in stored order; a PR without any has no entry. */
     Map<Long, List<PrCheckRunState>> findCheckRuns(Set<Long> prIds);
 
-    Optional<String> findEtag(long prId);
-
     Optional<String> findCheckRunsEtag(long prId);
 
     Optional<String> findCommitStatusesEtag(long prId);
@@ -101,6 +99,4 @@ public interface PrDetailStore
 
     /** Records or returns one local timeline event identified by its stable local event key. */
     PrTimelineEvent recordLocalTimelineEvent(PullRequestRef pullRequest, PrTimelineEvent event);
-
-    void deleteByPrIds(Set<Long> prIds);
 }

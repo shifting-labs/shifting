@@ -414,32 +414,6 @@ class TestSqlitePrDetailStore
     }
 
     @Test
-    void deletingPullRequestDetailsAlsoDeletesLocalTimelineEvents()
-    {
-        store.save(prId, detail(remote(1, NOW)));
-        store.recordLocalTimelineEvent(PULL_REQUEST, new PrTimelineEvent(
-                null,
-                "ci_autofix",
-                "author",
-                NOW.plusSeconds(1),
-                "verified push facts",
-                Optional.of("ci-autofix:delete")));
-
-        store.deleteByPrIds(ImmutableSet.of(prId));
-
-        assertThat(timeline.count()).isZero();
-    }
-
-    @Test
-    void storesTheGitHubEtag()
-    {
-        store.save(prId, detail(remote(1, NOW)));
-        store.updateEtag(prId, Optional.of("\"etag-1\""));
-
-        assertThat(store.findEtag(prId)).contains("\"etag-1\"");
-    }
-
-    @Test
     void storesTheGitHubStatusEtags()
     {
         store.save(prId, detail(remote(1, NOW)));

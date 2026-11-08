@@ -76,16 +76,12 @@ public class RecentTouchRecorder
     }
 
     /** Records an explicit pull-request action. No dwell, no threshold: doing it is the signal. */
-    public void pullRequestAction(String repo, int number, RecentReason reason, int reasonCount)
-    {
-        guard(() -> pullRequestItem(repo, number, null).ifPresent(item -> save(item, reason, reasonCount)));
-    }
-
     public void pullRequestAction(long prId, RecentReason reason, int reasonCount)
     {
         guard(() -> pullRequestItem(prId).ifPresent(item -> save(item, reason, reasonCount)));
     }
 
+    /** Indexes something the user wrote on a pull request. */
     public void wroteOnPullRequest(long prId, RecentTextKind kind, String suffix, String body)
     {
         guard(() -> pullRequestItem(prId).ifPresent(item -> write(item, kind, item.itemKey() + ":" + suffix, body, clock.instant())));
@@ -165,13 +161,6 @@ public class RecentTouchRecorder
             int minutes = touch.signal() == ViewerTouch.Signal.DIFF_OPENED ? 0 : touch.dwellSeconds() / 60;
             item.ifPresent(resolved -> save(resolved, RecentReason.READ, minutes));
         });
-    }
-
-    /** Indexes something the user wrote on a pull request. */
-    public void wroteOnPullRequest(String repo, int number, RecentTextKind kind, String suffix, String body)
-    {
-        guard(() -> pullRequestItem(repo, number, null)
-                .ifPresent(item -> write(item, kind, item.itemKey() + ":" + suffix, body, clock.instant())));
     }
 
     /**

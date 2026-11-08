@@ -164,11 +164,6 @@ public class HostingConnectionService
                 .collect(toImmutableList());
     }
 
-    public HostingRepository resolveRepositoryById(long accountId, String remoteId)
-    {
-        return resolveRepositoryById(readSession(accountId), remoteId);
-    }
-
     public HostingReadSession readSession(long accountId)
     {
         return new HostingReadSession(accountId, CONNECTED_ACCOUNT, access(accountId));

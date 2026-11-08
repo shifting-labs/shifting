@@ -15,7 +15,6 @@ package com.bytequay.persistence.sqlite.repository;
 
 import com.bytequay.persistence.sqlite.entity.PrDetailEntity;
 import org.springframework.data.jpa.repository.JpaRepository;
-import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -27,10 +26,6 @@ import java.util.Set;
 public interface PrDetailJpaRepository
         extends JpaRepository<PrDetailEntity, Long>
 {
-    @Modifying
-    @Query("DELETE FROM PrDetailEntity e WHERE e.prId IN :ids")
-    void deleteByPrIdIn(@Param("ids") Set<Long> ids);
-
     @Query("SELECT e.syncedAt FROM PrDetailEntity e WHERE e.prId = :prId")
     Optional<Instant> findSyncedAtByPrId(@Param("prId") long prId);
 

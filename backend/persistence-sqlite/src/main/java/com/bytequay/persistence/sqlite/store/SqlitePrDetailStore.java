@@ -312,12 +312,6 @@ public class SqlitePrDetailStore
     }
 
     @Override
-    public Optional<String> findEtag(long prId)
-    {
-        return detailRepo.findById(prId).map(PrDetailEntity::getEtag);
-    }
-
-    @Override
     public Optional<String> findCheckRunsEtag(long prId)
     {
         return detailRepo.findById(prId).map(PrDetailEntity::getCheckRunsEtag);
@@ -448,21 +442,6 @@ public class SqlitePrDetailStore
     public void updateDiscussionEtags(long prId, Map<String, String> etags)
     {
         detailRepo.findById(prId).ifPresent(detail -> detail.setDiscussionEtags(ImmutableMap.copyOf(etags)));
-    }
-
-    @Override
-    @Transactional
-    public void deleteByPrIds(Set<Long> prIds)
-    {
-        if (prIds.isEmpty()) {
-            return;
-        }
-        detailRepo.deleteByPrIdIn(prIds);
-        for (long prId : prIds) {
-            reviewRepo.deleteByPrId(prId);
-            timelineRepo.deleteByPrId(prId);
-            checkRunRepo.deleteByPrId(prId);
-        }
     }
 
     private void saveHeader(long prId, StoredPrDetail detail)

@@ -373,7 +373,7 @@ class TestHostingConnectionService
         });
         when(identities.upsertRepository(10, renamed)).thenReturn(retained);
 
-        assertThat(service.resolveRepositoryById(20, "99")).isEqualTo(retained);
+        assertThat(service.resolveRepositoryById(service.readSession(20), "99")).isEqualTo(retained);
         verify(repositories, never()).findByPath(any(), anyString());
         verify(identities).upsertRepository(10, renamed);
     }
