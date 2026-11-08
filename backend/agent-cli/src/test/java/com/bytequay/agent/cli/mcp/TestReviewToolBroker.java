@@ -108,10 +108,7 @@ class TestReviewToolBroker
     {
         ReviewBridge review = new ReviewBridge(ImmutableList.of(), "Keep private experiments uncommitted");
         PermissionBroker broker = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/internal/agent/claude/mcp"), objectMapper)
-                .reviews(taskId -> Optional.of(review))
-                .developments(taskId -> {
-                    throw new AssertionError("Private reviews cannot expose development delivery");
-                }).build();
+                .reviews(taskId -> Optional.of(review)).build();
         SecretRedactor redactor = SecretRedactor.fromEnvironment(ImmutableMap.of());
         try (McpRegistration codex = McpTestSupport.registerReviewCodex(broker, "development-task", temporaryDirectory, AgentPermissionPolicy.AUTO, redactor).orElseThrow();
                 McpRegistration claude = broker.register("development-task", temporaryDirectory, temporaryDirectory, temporaryDirectory,

@@ -34,19 +34,31 @@ class TestProviderAgentEventAdapter
     {
         ProviderAgentEventSource source = new ProviderAgentEventSource(
                 Optional.of("root-thread"), Optional.empty(), Optional.of("/"), Optional.of("turn-1"), Optional.of("report-1"));
-        ProviderAgentEvent.DevelopmentResult result = new ProviderAgentEvent.DevelopmentResult(
-                Optional.of("event-1"),
-                new DevelopmentResultReport(false, Optional.of("Which approach?"),
-                        Optional.of(new DevelopmentLearningSummary("Purpose", ImmutableList.of(), Optional.empty(), "Tests", ImmutableList.of()))),
-                source);
+        DevelopmentResultReport report = new DevelopmentResultReport(false, Optional.of("Which approach?"),
+                Optional.of(new DevelopmentLearningSummary("Purpose", ImmutableList.of(), Optional.empty(), "Tests", ImmutableList.of())));
+        ProviderAgentEvent.Tool call = new ProviderAgentEvent.Tool(Optional.of("event-1"), "bytequay/report_development_result",
+                ProviderAgentEvent.ActivityState.COMPLETED, "report_development_result", source, Optional.empty(), Optional.empty(),
+                Optional.of(new ProviderAgentEvent.ToolOutput("report_development_result", "receipt")));
 
-        ProviderAgentEventAdapter.CanonicalEvent canonical = ProviderAgentEventAdapter.adapt(result);
+        ProviderAgentEventAdapter.CanonicalEvent canonical = ProviderAgentEventAdapter.developmentResult(call, report);
 
-        assertThat(canonical.payload()).isEqualTo(new AgentEventPayload.DevelopmentResult(result.report()));
-        assertThat(((AgentEventPayload.DevelopmentResult) canonical.payload()).learningSummary()).isEqualTo(result.report().learningSummary());
+        assertThat(canonical.payload()).isEqualTo(new AgentEventPayload.DevelopmentResult(report));
+        assertThat(((AgentEventPayload.DevelopmentResult) canonical.payload()).learningSummary()).isEqualTo(report.learningSummary());
+        assertThat(canonical.source().providerEventId()).contains("report-1:development-result");
         assertThat(canonical.source().providerTurnId()).contains("turn-1");
         assertThat(canonical.source().providerItemId()).contains("report-1");
         assertThat(canonical.source().logicalAgentPath()).contains("/");
+    }
+
+    @Test
+    void neverSavesWhatAToolReturned()
+    {
+        ProviderAgentEvent.Tool call = new ProviderAgentEvent.Tool(Optional.of("event-1"), "bytequay/read_issue_context", ProviderAgentEvent.ActivityState.COMPLETED,
+                "read_issue_context", ProviderAgentEventSource.root(), Optional.empty(), Optional.empty(),
+                Optional.of(new ProviderAgentEvent.ToolOutput("read_issue_context", "The whole issue text")));
+
+        assertThat(ProviderAgentEventAdapter.adapt(call).payload()).isEqualTo(new AgentEventPayload.ToolActivity(
+                "bytequay/read_issue_context", ProviderAgentEvent.ActivityState.COMPLETED, "read_issue_context", Optional.empty(), Optional.empty()));
     }
 
     @Test

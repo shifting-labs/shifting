@@ -42,7 +42,7 @@ import static org.assertj.core.groups.Tuple.tuple;
 class TestClaudeEventMapper
 {
     private final ObjectMapper objectMapper = new ObjectMapper().registerModule(new Jdk8Module()).disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES);
-    private final ClaudeEventMapper mapper = new ClaudeEventMapper(SecretRedactor.fromEnvironment(ImmutableMap.of("ANTHROPIC_API_KEY", "known-secret")), Optional.empty(), true);
+    private final ClaudeEventMapper mapper = new ClaudeEventMapper(SecretRedactor.fromEnvironment(ImmutableMap.of("ANTHROPIC_API_KEY", "known-secret")), true);
 
     @Test
     void mapsRealPartialFinalAndResultMessagesWithoutThinking()
@@ -122,7 +122,7 @@ class TestClaudeEventMapper
     @Test
     void reportsTheCostAsItsOwnOnAReleaseThatBeginsEveryProcessAtZero()
     {
-        ClaudeEventMapper older = new ClaudeEventMapper(SecretRedactor.fromEnvironment(ImmutableMap.of()), Optional.empty(), false);
+        ClaudeEventMapper older = new ClaudeEventMapper(SecretRedactor.fromEnvironment(ImmutableMap.of()), false);
         List<ProviderAgentEvent> result = older.map(ClaudeProtocol.decode(objectMapper, """
                 {"type":"result","is_error":false,"duration_ms":20,"duration_api_ms":10,"num_turns":1,"session_id":"session-1","total_cost_usd":0.42,
                 "usage":{"input_tokens":2,"cache_creation_input_tokens":3,"cache_read_input_tokens":5,"output_tokens":7},"subtype":"success","result":"done","uuid":"result-1"}

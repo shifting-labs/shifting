@@ -43,7 +43,6 @@ import com.bytequay.agent.spi.AgentTurnCommand;
 import com.bytequay.agent.spi.AgentTurnInput;
 import com.bytequay.agent.spi.AgentTurnResult;
 import com.bytequay.agent.spi.AgentUnavailableException;
-import com.bytequay.agent.spi.DevelopmentResultBridge;
 import com.bytequay.agent.spi.ProviderAgentEvent;
 import com.bytequay.agent.spi.ProviderAgentEventSource;
 import com.bytequay.agent.spi.ProviderApprovalDecision;
@@ -960,12 +959,13 @@ public final class CodexCliDriver
         private final Map<String, List<CodexProtocol.Notification>> pendingNotifications = new HashMap<>();
         private int pendingNotificationCount;
         private CodexRunningTurn running;
-        private Optional<DevelopmentResultBridge> development = Optional.empty();
         // Written under this session's lock; the quiescence thread polls it without the lock while a close is in progress.
         private volatile boolean closed;
         private boolean closing;
         private boolean reuseAllowed;
-        private boolean reuseBlocked;
+        // Only ever set. preventReuse() sets it without this session's lock, which the notification handler can hold while
+        // agent-core records the event that withdraws reuse.
+        private volatile boolean reuseBlocked;
         // Written under this session's lock. Agent-core reads it under its task lock while this session's
         // notification handler can hold the session lock and wait for that task lock to record an event.
         private volatile boolean parked;
@@ -1145,6 +1145,12 @@ public final class CodexCliDriver
         }
 
         @Override
+        public void preventReuse()
+        {
+            reuseBlocked = true;
+        }
+
+        @Override
         public boolean retained()
         {
             return parked;
@@ -1183,7 +1189,6 @@ public final class CodexCliDriver
             context = next;
             events = sink;
             eventMapper.nextTurn();
-            development = Optional.empty();
             return true;
         }
 
@@ -1306,8 +1311,6 @@ public final class CodexCliDriver
                 recordInstructions(reference.providerValue());
                 instructionUpdate = Optional.empty();
             }
-            development = turnTools.flatMap(McpRegistration::development)
-                    .filter(bridge -> bridge.turnId().equals(command.turnId()));
             running = new CodexRunningTurn(client, sessionRedactor, reference.providerValue(), turnId, setup, this::userInput);
             if (!command.maximumRuntime().isZero()) {
                 CodexRunningTurn started = running;
@@ -1486,7 +1489,6 @@ public final class CodexCliDriver
                     running.observeMessage(message.phase(), sessionRedactor.redact(message.text()));
                 }
                 eventMapper.map(notification, rootThread, agentGraph).forEach(this::emitRecorded);
-                eventMapper.developmentResult(notification, rootThread, running.reference().value(), development).ifPresent(this::emitRecorded);
                 if (rootThread && notification instanceof CodexProtocol.TurnCompletedNotification turnCompleted) {
                     // The root saying it is done is necessary but not sufficient: an item or a
                     // yielded command can still be running. The turn stays live until the process
@@ -1532,9 +1534,6 @@ public final class CodexCliDriver
          */
         private void emitRecorded(ProviderAgentEvent event)
         {
-            if (event instanceof ProviderAgentEvent.DevelopmentResult result && result.report().readyForDelivery()) {
-                reuseBlocked = true;
-            }
             try {
                 events.emit(event);
             }

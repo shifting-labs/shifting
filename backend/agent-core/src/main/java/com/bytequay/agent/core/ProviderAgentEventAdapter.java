@@ -13,12 +13,14 @@
  */
 package com.bytequay.agent.core;
 
+import com.bytequay.agent.spi.DevelopmentResultReport;
 import com.bytequay.agent.spi.ProviderAgentEvent;
 import com.bytequay.agent.spi.ProviderAgentEvent.ActivityState;
 import com.bytequay.agent.spi.ProviderAgentEventSource;
 import com.bytequay.agent.spi.ProviderUsageSample;
 
 import java.time.Duration;
+import java.util.Optional;
 
 import static java.util.Objects.requireNonNull;
 
@@ -30,16 +32,8 @@ public final class ProviderAgentEventAdapter
     public static CanonicalEvent adapt(ProviderAgentEvent event)
     {
         requireNonNull(event, "event is null");
-        ProviderAgentEventSource providerSource = event.source();
-        AgentEventSource source = new AgentEventSource(
-                providerSource.providerThreadId(),
-                providerSource.parentProviderThreadId(),
-                providerSource.logicalAgentPath(),
-                providerSource.providerTurnId(),
-                providerSource.providerItemId(),
-                event.providerEventId());
+        AgentEventSource source = source(event.source(), event.providerEventId());
         AgentEventPayload payload = switch (event) {
-            case ProviderAgentEvent.DevelopmentResult result -> new AgentEventPayload.DevelopmentResult(result.report());
             case ProviderAgentEvent.Message message -> new AgentEventPayload.AssistantMessage(message.messageKind(), message.phase(), message.text());
             case ProviderAgentEvent.Plan plan -> new AgentEventPayload.PlanUpdated(plan.items());
             case ProviderAgentEvent.Tool tool -> new AgentEventPayload.ToolActivity(
@@ -65,6 +59,25 @@ public final class ProviderAgentEventAdapter
             case ProviderAgentEvent.Error error -> new AgentEventPayload.Error(error.code(), error.message(), error.retryable());
         };
         return new CanonicalEvent(source, payload);
+    }
+
+    /** The report a root agent's completed call of the report tool carried, recorded under that call's source. */
+    public static CanonicalEvent developmentResult(ProviderAgentEvent.Tool call, DevelopmentResultReport report)
+    {
+        requireNonNull(report, "report is null");
+        return new CanonicalEvent(source(call.source(), call.source().providerItemId().map(item -> item + ":development-result")),
+                new AgentEventPayload.DevelopmentResult(report));
+    }
+
+    private static AgentEventSource source(ProviderAgentEventSource source, Optional<String> providerEventId)
+    {
+        return new AgentEventSource(
+                source.providerThreadId(),
+                source.parentProviderThreadId(),
+                source.logicalAgentPath(),
+                source.providerTurnId(),
+                source.providerItemId(),
+                providerEventId);
     }
 
     private static AgentEventPayload.UsageUpdated usage(ProviderUsageSample sample)

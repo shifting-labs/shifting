@@ -13,11 +13,9 @@
  */
 package com.bytequay.agent.cli.claude;
 
-import com.bytequay.agent.cli.development.DevelopmentResultTool;
 import com.bytequay.agent.cli.mcp.PermissionBroker;
 import com.bytequay.agent.cli.mcp.ToolActivityLine;
 import com.bytequay.agent.cli.process.SecretRedactor;
-import com.bytequay.agent.spi.DevelopmentResultBridge;
 import com.bytequay.agent.spi.ProviderAgentEvent;
 import com.bytequay.agent.spi.ProviderAgentEventSource;
 import com.bytequay.agent.spi.ProviderUsageSample;
@@ -44,10 +42,10 @@ import static java.util.Objects.requireNonNull;
 final class ClaudeEventMapper
 {
     private static final int MAX_OUTPUT_CHARACTERS = 64 * 1024;
+    private static final String BYTEQUAY_TOOL = "mcp__bytequay__";
     private static final Pattern EXIT_CODE = Pattern.compile("Exit code (\\d{1,3})(?:\\n|$)");
 
     private final SecretRedactor redactor;
-    private final Optional<DevelopmentResultBridge> development;
     private final boolean sessionCost;
     private final Map<String, ToolCall> tools = new HashMap<>();
     private final Set<String> activeTools = new HashSet<>();
@@ -69,10 +67,9 @@ final class ClaudeEventMapper
     /**
      * @param sessionCost whether this release's result carries the cost of the whole session, earlier invocations included, or of its own process alone
      */
-    ClaudeEventMapper(SecretRedactor redactor, Optional<DevelopmentResultBridge> development, boolean sessionCost)
+    ClaudeEventMapper(SecretRedactor redactor, boolean sessionCost)
     {
         this.redactor = requireNonNull(redactor, "redactor is null");
-        this.development = requireNonNull(development, "development is null");
         this.sessionCost = sessionCost;
     }
 
@@ -286,7 +283,7 @@ final class ClaudeEventMapper
                             message.parentToolUseId());
                 }
                 activeTools.remove(result.toolUseId());
-                events.add(completedTool(eventId(message.uuid(), "tool-result", index), result, call, message.toolUseResult()));
+                events.add(completedTool(eventId(message.uuid(), "tool-result", index), result, call, message.toolUseResult(), message.parentToolUseId()));
                 completeInvocation(message, result, call, events);
                 if (call.name().equals("TaskCreate") || call.name().equals("TaskUpdate")) {
                     tools.remove(result.toolUseId());
@@ -296,18 +293,6 @@ final class ClaudeEventMapper
                             && changePlan(call, message.toolUseResult())) {
                         events.add(new ProviderAgentEvent.Plan(Optional.of(result.toolUseId() + ":plan"), ImmutableList.copyOf(planTasks.values()),
                                 source(Optional.empty(), Optional.of(result.toolUseId()))));
-                    }
-                }
-                if (call.name().equals("mcp__bytequay__" + DevelopmentResultBridge.TOOL_NAME)
-                        || (call.name().equals("mcp__bytequay__" + PermissionBroker.CALL_TOOL)
-                                && call.input().name().filter(DevelopmentResultBridge.TOOL_NAME::equals).isPresent())) {
-                    tools.remove(result.toolUseId());
-                    if (!result.error() && call.parentToolUseId().isEmpty() && message.parentToolUseId().isEmpty()) {
-                        development.flatMap(bridge -> DevelopmentResultTool.readReceipt(result.content(), bridge, redactor))
-                                .ifPresent(report -> events.add(new ProviderAgentEvent.DevelopmentResult(
-                                        Optional.of(result.toolUseId() + ":development-result"), report,
-                                        new ProviderAgentEventSource(sessionId, Optional.empty(), Optional.empty(),
-                                                development.map(DevelopmentResultBridge::turnId), Optional.of(result.toolUseId())))));
                     }
                 }
             }
@@ -512,7 +497,8 @@ final class ClaudeEventMapper
         };
     }
 
-    private ProviderAgentEvent completedTool(Optional<String> eventId, ClaudeProtocol.ToolResultBlock result, ToolCall call, Optional<JsonNode> metadata)
+    private ProviderAgentEvent completedTool(
+            Optional<String> eventId, ClaudeProtocol.ToolResultBlock result, ToolCall call, Optional<JsonNode> metadata, Optional<String> resultParent)
     {
         ProviderAgentEvent.ActivityState state = result.error() ? ProviderAgentEvent.ActivityState.FAILED : ProviderAgentEvent.ActivityState.COMPLETED;
         if (call.isCommand()) {
@@ -531,6 +517,13 @@ final class ClaudeEventMapper
                     commandLabel(call));
         }
         String summary = bounded(result.text());
+        boolean answered = !result.error() && call.name().startsWith(BYTEQUAY_TOOL);
+        // A child call whose agent is not known yet would read as the root's, as would a result arriving under another caller.
+        boolean knownCaller = call.parentToolUseId().equals(resultParent) && call.parentToolUseId().map(agents::containsKey).orElse(true);
+        Optional<ProviderAgentEvent.ToolOutput> output = answered && knownCaller
+                ? Optional.of(new ProviderAgentEvent.ToolOutput(call.name().equals(BYTEQUAY_TOOL + PermissionBroker.CALL_TOOL)
+                        ? call.input().name().orElse(PermissionBroker.CALL_TOOL) : call.name().substring(BYTEQUAY_TOOL.length()), redactor.redact(result.text())))
+                : Optional.empty();
         return new ProviderAgentEvent.Tool(
                 eventId,
                 call.name(),
@@ -538,7 +531,8 @@ final class ClaudeEventMapper
                 summary,
                 source(call.parentToolUseId(), Optional.of(result.toolUseId())),
                 Optional.empty(),
-                !result.error() && call.name().startsWith("mcp__bytequay__") ? ToolActivityLine.fromResult(result.content()) : fileStep(call));
+                answered ? ToolActivityLine.fromResult(result.content()) : fileStep(call),
+                output);
     }
 
     /**

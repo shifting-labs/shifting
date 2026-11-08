@@ -19,6 +19,7 @@ import com.bytequay.agent.core.AgentMetricsService;
 import com.bytequay.agent.core.AgentTurn;
 import com.bytequay.agent.core.AgentTurnSettings;
 import com.bytequay.agent.core.DevelopmentAutomation;
+import com.bytequay.agent.core.DevelopmentResultTool;
 import com.bytequay.agent.core.DevelopmentTurnOrigin;
 import com.bytequay.agent.core.EventId;
 import com.bytequay.agent.core.ProviderAgentEventAdapter;
@@ -26,7 +27,11 @@ import com.bytequay.agent.core.TaskId;
 import com.bytequay.agent.core.TurnId;
 import com.bytequay.agent.core.UnsequencedAgentEvent;
 import com.bytequay.agent.core.store.AgentTurnStore;
+import com.bytequay.agent.spi.AgentSession;
+import com.bytequay.agent.spi.DevelopmentResultBridge;
+import com.bytequay.agent.spi.DevelopmentResultReport;
 import com.bytequay.agent.spi.ProviderAgentEvent;
+import com.bytequay.agent.spi.ProviderAgentEventSource;
 import com.bytequay.agent.spi.ProviderTurnRef;
 
 import java.time.Clock;
@@ -83,9 +88,7 @@ final class AgentTurnEventRouter
             }
             return;
         }
-        if (event instanceof ProviderAgentEvent.Plan plan
-                && plan.source().parentProviderThreadId().isEmpty()
-                && plan.source().logicalAgentPath().map(path -> path.equals("/") || path.equals("root")).orElse(true)) {
+        if (event instanceof ProviderAgentEvent.Plan plan && root(plan.source())) {
             synchronized (runtimeRegistry.taskLock(taskId)) {
                 AgentTurn turn = requireActiveTurn(taskId);
                 checkArgument(turn.id().equals(boundTurnId), "Plan belongs to another turn");
@@ -99,43 +102,55 @@ final class AgentTurnEventRouter
             }
             return;
         }
-        if (event instanceof ProviderAgentEvent.DevelopmentResult result) {
-            synchronized (runtimeRegistry.taskLock(taskId)) {
-                AgentTurn turn = requireActiveTurn(taskId);
-                if (!turn.id().equals(boundTurnId) || turn.cancellationRequestedAt().isPresent()) {
-                    throw new AgentConflictException("Development report belongs to a stopped or replaced turn");
-                }
-                recordDevelopmentResult(taskId, turn, result);
-            }
-            return;
-        }
         // Streamed display events check the in-memory launch record, not the database, once per event.
         if (!launchedTurn.test(boundTurnId)) {
             throw new AgentConflictException("Task has no active turn: " + taskId);
         }
         eventService.append(new UnsequencedAgentEvent(taskId, Optional.of(boundTurnId), event));
+        if (event instanceof ProviderAgentEvent.Tool call && call.state() == ProviderAgentEvent.ActivityState.COMPLETED && root(call.source())) {
+            call.output().filter(output -> output.tool().equals(DevelopmentResultBridge.TOOL_NAME))
+                    .ifPresent(output -> confirmDevelopmentResult(taskId, boundTurnId, call, output.text()));
+        }
     }
 
-    private void recordDevelopmentResult(TaskId taskId, AgentTurn turn, ProviderAgentEvent.DevelopmentResult result)
+    /** The report tool only returns a receipt; the report counts once the root agent's own call of this turn completed with it. */
+    private void confirmDevelopmentResult(TaskId taskId, TurnId boundTurnId, ProviderAgentEvent.Tool call, String receipt)
+    {
+        synchronized (runtimeRegistry.taskLock(taskId)) {
+            AgentTurn turn = requireActiveTurn(taskId);
+            if (!turn.id().equals(boundTurnId) || turn.cancellationRequestedAt().isPresent()) {
+                throw new AgentConflictException("Development report belongs to a stopped or replaced turn");
+            }
+            boolean thisProviderTurn = turn.providerTurnReference().isEmpty() || call.source().providerTurnId().isEmpty()
+                    || call.source().providerTurnId().equals(turn.providerTurnReference().map(ProviderTurnRef::value));
+            Optional<DevelopmentResultReport> report = DevelopmentResultTool.readReceipt(receipt, turn.id().toString()).filter(ignored -> thisProviderTurn);
+            report.ifPresent(value -> recordDevelopmentResult(taskId, turn, call, value));
+        }
+    }
+
+    private void recordDevelopmentResult(TaskId taskId, AgentTurn turn, ProviderAgentEvent.Tool call, DevelopmentResultReport report)
     {
         checkArgument(turn.settings().flatMap(AgentTurnSettings::developmentAutomation).filter(DevelopmentAutomation::enabled).isPresent()
                         || turn.developmentOrigin().filter(origin -> origin.kind() == DevelopmentTurnOrigin.Kind.REFINE_SUMMARY).isPresent(),
                 "Development reporting is not enabled for this turn");
-        checkArgument(result.report().learningSummary().isEmpty()
+        checkArgument(report.learningSummary().isEmpty()
                         || turn.developmentOrigin().filter(origin -> origin.kind() == DevelopmentTurnOrigin.Kind.REFINE_SUMMARY).isPresent(),
                 "Learning summaries require a generated refinement turn");
-        checkArgument(result.source().parentProviderThreadId().isEmpty()
-                        && result.source().logicalAgentPath().map(path -> path.equals("/") || path.equals("root")).orElse(true),
-                "Development report is not from the root agent");
-        checkArgument(turn.providerTurnReference().isEmpty()
-                        || result.source().providerTurnId().equals(turn.providerTurnReference().map(ProviderTurnRef::value)),
-                "Development report belongs to another provider turn");
-        String itemId = result.source().providerItemId().orElseThrow(() -> new IllegalArgumentException("Development report has no native tool identity"));
+        String itemId = call.source().providerItemId().orElseThrow(() -> new IllegalArgumentException("Development report has no native tool identity"));
         EventId eventId = EventId.developmentResult(taskId, turn.id(), itemId);
-        ProviderAgentEventAdapter.CanonicalEvent event = ProviderAgentEventAdapter.adapt(result);
+        ProviderAgentEventAdapter.CanonicalEvent event = ProviderAgentEventAdapter.developmentResult(call, report);
         eventCommitter.commitIfAbsent(
                 pendingInline(eventId, taskId, Optional.of(turn.id()), event.source(), event.payload(), Instant.now(clock)),
-                () -> turnStore.update(turn.withDevelopmentResult(result.report())));
+                () -> turnStore.update(turn.withDevelopmentResult(report)));
+        // Delivery takes the work on from here, so the provider process is not kept for another turn.
+        if (report.readyForDelivery()) {
+            runtimeRegistry.session(taskId).ifPresent(AgentSession::preventReuse);
+        }
+    }
+
+    private static boolean root(ProviderAgentEventSource source)
+    {
+        return source.parentProviderThreadId().isEmpty() && source.logicalAgentPath().map(path -> path.equals("/") || path.equals("root")).orElse(true);
     }
 
     private void recordUsage(TaskId taskId, AgentTurn turn, ProviderAgentEvent.Usage usage)

@@ -352,6 +352,12 @@ final class DeterministicAgentDriver
         }
 
         @Override
+        public void preventReuse()
+        {
+            reusable = false;
+        }
+
+        @Override
         public boolean retained()
         {
             return reusable && !closed && running != null && running.completion.isDone();

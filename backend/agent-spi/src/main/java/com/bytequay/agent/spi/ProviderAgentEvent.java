@@ -37,7 +37,7 @@ import static java.util.Objects.requireNonNull;
 public sealed interface ProviderAgentEvent
         permits ProviderAgentEvent.Message, ProviderAgentEvent.Plan, ProviderAgentEvent.Tool,
         ProviderAgentEvent.Command, ProviderAgentEvent.FileChange,
-        ProviderAgentEvent.Usage, ProviderAgentEvent.Lifecycle, ProviderAgentEvent.Error, ProviderAgentEvent.DevelopmentResult
+        ProviderAgentEvent.Usage, ProviderAgentEvent.Lifecycle, ProviderAgentEvent.Error
 {
     /**
      * Returns a provider identity suitable for duplicate suppression when one was
@@ -53,17 +53,6 @@ public sealed interface ProviderAgentEvent
      * @return provider event source, with absent fields left absent
      */
     ProviderAgentEventSource source();
-
-    record DevelopmentResult(Optional<String> providerEventId, DevelopmentResultReport report, ProviderAgentEventSource source)
-            implements ProviderAgentEvent
-    {
-        public DevelopmentResult
-        {
-            checkOptionalText(providerEventId, "providerEventId");
-            requireNonNull(report, "report is null");
-            requireNonNull(source, "source is null");
-        }
-    }
 
     record Message(Optional<String> providerEventId, MessageKind messageKind, MessagePhase phase, String text, ProviderAgentEventSource source)
             implements ProviderAgentEvent
@@ -103,7 +92,8 @@ public sealed interface ProviderAgentEvent
             String summary,
             ProviderAgentEventSource source,
             Optional<Duration> duration,
-            Optional<String> description)
+            Optional<String> description,
+            Optional<ToolOutput> output)
             implements ProviderAgentEvent
     {
         /** The provider summarized the conversation's context, so earlier input may no longer be in it word for word. */
@@ -119,6 +109,13 @@ public sealed interface ProviderAgentEvent
             this(providerEventId, name, state, summary, source, duration, Optional.empty());
         }
 
+        public Tool(
+                Optional<String> providerEventId, String name, ActivityState state, String summary, ProviderAgentEventSource source, Optional<Duration> duration,
+                Optional<String> description)
+        {
+            this(providerEventId, name, state, summary, source, duration, description, Optional.empty());
+        }
+
         public Tool
         {
             checkOptionalText(providerEventId, "providerEventId");
@@ -128,6 +125,20 @@ public sealed interface ProviderAgentEvent
             requireNonNull(source, "source is null");
             requireNonNull(duration, "duration is null");
             checkOptionalText(description, "description");
+            requireNonNull(output, "output is null");
+        }
+    }
+
+    /**
+     * What one of the session's own tools returned, in full, on a live call that completed.
+     * It is never saved with the event: ByteQuay reads the reports its tools return from it.
+     */
+    record ToolOutput(String tool, String text)
+    {
+        public ToolOutput
+        {
+            checkText(tool, "tool");
+            requireNonNull(text, "text is null");
         }
     }
 

@@ -13,7 +13,6 @@
  */
 package com.bytequay.agent.cli.mcp;
 
-import com.bytequay.agent.spi.DevelopmentResultBridge;
 import com.bytequay.agent.spi.ReviewBridge;
 import com.google.common.collect.ImmutableList;
 
@@ -44,7 +43,6 @@ public record McpRegistration(
         boolean rootTools,
         Optional<String> instruction,
         Optional<ReviewBridge> review,
-        Optional<DevelopmentResultBridge> development,
         Optional<Path> configFile,
         Optional<Path> settingsFile,
         Runnable release)
@@ -58,7 +56,6 @@ public record McpRegistration(
         requireNonNull(toolsDigest, "toolsDigest is null");
         requireNonNull(instruction, "instruction is null");
         requireNonNull(review, "review is null");
-        requireNonNull(development, "development is null");
         requireNonNull(configFile, "configFile is null");
         requireNonNull(settingsFile, "settingsFile is null");
         requireNonNull(release, "release is null");

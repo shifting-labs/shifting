@@ -153,15 +153,11 @@ public class AgentConfiguration
             ObjectMapper objectMapper,
             ApplicationContext context,
             BridgeResolver<ReviewBridge> reviews,
-            BridgeResolver<DevelopmentResultBridge> developmentResults,
-            BridgeResolver<MemoryBridge> memories,
-            ObjectProvider<DevelopmentFollowupCoordinator> developmentFollowups)
+            BridgeResolver<MemoryBridge> memories)
     {
         return PermissionBroker.builder(() -> URI.create("http://127.0.0.1:" + ((WebServerApplicationContext) context).getWebServer().getPort()
                         + "/internal/agent/claude/mcp"), objectMapper)
                 .reviews(reviews)
-                .developments(developmentResults)
-                .draftPullRequests((taskId, title, body) -> developmentFollowups.getObject().publishDraftPullRequest(taskId, title, body))
                 .memories(memories).build();
     }
 
@@ -366,6 +362,8 @@ public class AgentConfiguration
             BridgeResolver<RelatedWorkspaceBridge> relatedWork,
             BridgeResolver<TaskPullRequestReplacementBridge> pullRequestReplacements,
             BridgeResolver<TaskPublicationBridge> taskPublications,
+            BridgeResolver<DevelopmentResultBridge> developmentResults,
+            ObjectProvider<DevelopmentFollowupCoordinator> developmentFollowups,
             @Qualifier(IO_EXECUTOR) Executor ioExecutor)
     {
         return new DefaultAgentTurnService(
@@ -397,6 +395,8 @@ public class AgentConfiguration
                         .relatedWork(relatedWork)
                         .pullRequestReplacements(pullRequestReplacements)
                         .taskPublications(taskPublications)
+                        .developments(developmentResults)
+                        .draftPullRequests((taskId, title, body) -> developmentFollowups.getObject().publishDraftPullRequest(taskId, title, body))
                         .build(),
                 new ReviewTurnInputResolver()
                 {

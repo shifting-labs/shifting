@@ -365,12 +365,12 @@ class TestAgentTurnHttpApi
         JsonNode secondTerminal = get("/agent/turns/" + second.get("id").asText()).getBody();
         assertThat(secondTerminal.get("state").asText()).isEqualTo("COMPLETED");
 
-        JsonNode recordedEvents = recordedEvents(taskId, 14);
-        assertThat(recordedEvents).hasSize(14);
+        JsonNode recordedEvents = recordedEvents(taskId, 16);
+        assertThat(recordedEvents).hasSize(16);
         assertThat(recordedEvents).filteredOn(event -> event.at("/payload/phase").asText().equals("TITLE_UPDATED")).hasSize(1);
         List<JsonNode> events = StreamSupport.stream(recordedEvents.spliterator(), false)
                 .filter(event -> !event.at("/payload/phase").asText().equals("TITLE_UPDATED")).toList();
-        assertThat(events).hasSize(13);
+        assertThat(events).hasSize(15);
         assertThat(events)
                 .extracting(event -> event.get("type").asText())
                 .containsExactly(
@@ -378,12 +378,14 @@ class TestAgentTurnHttpApi
                         "lifecycle",
                         "lifecycle",
                         "assistant_message",
+                        "tool",
                         "development_result",
                         "lifecycle",
                         "lifecycle",
                         "user_message",
                         "lifecycle",
                         "assistant_message",
+                        "tool",
                         "development_result",
                         "lifecycle",
                         "lifecycle");
@@ -391,16 +393,18 @@ class TestAgentTurnHttpApi
         assertThat(events.get(1).get("payload").get("phase").asText()).isEqualTo("SESSION_OPENED");
         assertThat(events.get(2).get("payload").get("phase").asText()).isEqualTo("TURN_STARTED");
         assertThat(events.get(3).get("payload").get("text").asText()).isEqualTo("deterministic: first");
-        assertThat(events.get(4).get("payload").get("readyForDelivery").asBoolean()).isTrue();
-        assertThat(events.get(5).get("payload").get("phase").asText()).isEqualTo("TURN_COMPLETED");
-        assertThat(events.get(6).get("payload").get("phase").asText()).isEqualTo("DEVELOPMENT_AUTOMATION_UPDATED");
-        assertThat(events.get(7).get("payload").get("text").asText()).isEqualTo("second");
-        assertThat(events.get(8).get("payload").get("phase").asText()).isEqualTo("TURN_STARTED");
-        assertThat(events.get(9).get("payload").get("text").asText()).isEqualTo("deterministic: second");
-        assertThat(events.get(10).get("payload").get("readyForDelivery").asBoolean()).isTrue();
-        assertThat(events.get(11).get("payload").get("phase").asText()).isEqualTo("TURN_COMPLETED");
-        assertThat(events.get(12).get("payload").get("phase").asText()).isEqualTo("DEVELOPMENT_AUTOMATION_UPDATED");
-        long firstSequence = events.get(7).get("sequence").asLong() - 1;
+        // The report shows as the tool call it was, then as the turn's recorded report.
+        assertThat(events.get(4).get("payload").get("name").asText()).isEqualTo("bytequay/report_development_result");
+        assertThat(events.get(5).get("payload").get("readyForDelivery").asBoolean()).isTrue();
+        assertThat(events.get(6).get("payload").get("phase").asText()).isEqualTo("TURN_COMPLETED");
+        assertThat(events.get(7).get("payload").get("phase").asText()).isEqualTo("DEVELOPMENT_AUTOMATION_UPDATED");
+        assertThat(events.get(8).get("payload").get("text").asText()).isEqualTo("second");
+        assertThat(events.get(9).get("payload").get("phase").asText()).isEqualTo("TURN_STARTED");
+        assertThat(events.get(10).get("payload").get("text").asText()).isEqualTo("deterministic: second");
+        assertThat(events.get(12).get("payload").get("readyForDelivery").asBoolean()).isTrue();
+        assertThat(events.get(13).get("payload").get("phase").asText()).isEqualTo("TURN_COMPLETED");
+        assertThat(events.get(14).get("payload").get("phase").asText()).isEqualTo("DEVELOPMENT_AUTOMATION_UPDATED");
+        long firstSequence = events.get(8).get("sequence").asLong() - 1;
         assertThat(events.get(0).get("schemaVersion").asInt()).isEqualTo(2);
         assertThat(events.get(0).get("eventId").asText()).isNotBlank();
         assertThat(events.get(0).get("source").isObject()).isTrue();
@@ -409,18 +413,19 @@ class TestAgentTurnHttpApi
         JsonNode afterFirst = get("/agent/tasks/" + taskId + "/events?after=" + firstSequence + "&limit=10")
                 .getBody();
         assertThat(afterFirst).isNotNull();
-        assertThat(afterFirst).hasSize(6);
+        assertThat(afterFirst).hasSize(7);
         assertThat(afterFirst.get(0).get("type").asText()).isEqualTo("user_message");
         assertThat(afterFirst.get(0).get("payload").get("text").asText()).isEqualTo("second");
         assertThat(afterFirst.get(1).get("type").asText()).isEqualTo("lifecycle");
         assertThat(afterFirst.get(1).get("payload").get("phase").asText()).isEqualTo("TURN_STARTED");
         assertThat(afterFirst.get(2).get("type").asText()).isEqualTo("assistant_message");
         assertThat(afterFirst.get(2).get("payload").get("text").asText()).isEqualTo("deterministic: second");
-        assertThat(afterFirst.get(3).get("type").asText()).isEqualTo("development_result");
-        assertThat(afterFirst.get(3).get("payload").get("readyForDelivery").asBoolean()).isTrue();
-        assertThat(afterFirst.get(4).get("type").asText()).isEqualTo("lifecycle");
-        assertThat(afterFirst.get(4).get("payload").get("phase").asText()).isEqualTo("TURN_COMPLETED");
-        assertThat(afterFirst.get(5).get("payload").get("phase").asText()).isEqualTo("DEVELOPMENT_AUTOMATION_UPDATED");
+        assertThat(afterFirst.get(3).get("type").asText()).isEqualTo("tool");
+        assertThat(afterFirst.get(4).get("type").asText()).isEqualTo("development_result");
+        assertThat(afterFirst.get(4).get("payload").get("readyForDelivery").asBoolean()).isTrue();
+        assertThat(afterFirst.get(5).get("type").asText()).isEqualTo("lifecycle");
+        assertThat(afterFirst.get(5).get("payload").get("phase").asText()).isEqualTo("TURN_COMPLETED");
+        assertThat(afterFirst.get(6).get("payload").get("phase").asText()).isEqualTo("DEVELOPMENT_AUTOMATION_UPDATED");
         JsonNode sseEvent = objectMapper.readTree(firstSseData(taskId, firstSequence));
         assertThat(sseEvent).isEqualTo(afterFirst.get(0));
 

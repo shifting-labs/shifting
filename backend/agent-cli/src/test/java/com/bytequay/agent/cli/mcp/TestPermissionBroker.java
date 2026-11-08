@@ -21,7 +21,6 @@ import com.bytequay.agent.spi.AgentCommandPolicy;
 import com.bytequay.agent.spi.AgentPermissionPolicy;
 import com.bytequay.agent.spi.AgentPermissionScope;
 import com.bytequay.agent.spi.CodeQueryBridge;
-import com.bytequay.agent.spi.DevelopmentResultBridge;
 import com.bytequay.agent.spi.IssueContextBridge;
 import com.bytequay.agent.spi.LocalReviewBridge;
 import com.bytequay.agent.spi.MemoryBridge;
@@ -99,10 +98,8 @@ class TestPermissionBroker
         ReviewBridge review = new ReviewBridge(ImmutableList.of(ReviewTool.of(
                 "review_extra_evidence", "Read more evidence", ImmutableMap.of("type", "object"), arguments -> "evidence")), "Review this PR");
         PermissionBroker broker = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/internal/agent/claude/mcp"), objectMapper)
-                .reviews(taskId -> taskId.equals("review") ? Optional.of(review) : Optional.empty())
-                .developments(taskId -> taskId.equals("development")
-                        ? Optional.of(new DevelopmentResultBridge("turn-1", DevelopmentResultBridge.INSTRUCTION, false, Optional.empty())) : Optional.empty()).build();
-        for (String taskId : ImmutableList.of("plain", "review", "development", "graph", "ci")) {
+                .reviews(taskId -> taskId.equals("review") ? Optional.of(review) : Optional.empty()).build();
+        for (String taskId : ImmutableList.of("plain", "review", "graph", "ci")) {
             AgentPermissionPolicy policy = taskId.equals("ci") ? AgentPermissionPolicy.CI_AUTOFIX : AgentPermissionPolicy.AUTO;
             Optional<CodeQueryBridge> graph = taskId.equals("graph") ? Optional.of(new CodeQueryBridge(query -> "graph", "Use the graph")) : Optional.empty();
             try (McpRegistration registration = broker.register(taskId, temporaryDirectory, temporaryDirectory, temporaryDirectory, new AgentPermissionScope(policy, SessionAccess.FULL, taskId.equals("review"), false),
@@ -114,9 +111,6 @@ class TestPermissionBroker
                                 .filter(name -> !name.equals("permission_prompt"))
                                 .toList())
                         .doesNotContain("permission_prompt");
-                if (taskId.equals("development")) {
-                    assertThat(registration.toolNames()).contains(DevelopmentResultBridge.PUBLISH_TOOL_NAME);
-                }
                 if (taskId.equals("review")) {
                     assertThat(registration.toolNames()).containsExactly("review_extra_evidence", "bytequay_list_tools", "bytequay_get_tool", PermissionBroker.CALL_TOOL);
                 }
@@ -272,8 +266,7 @@ class TestPermissionBroker
             }
             return "saved known-secret";
         }).forSubagents();
-        PermissionBroker broker = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/internal/agent/claude/mcp"), objectMapper)
-                .developments(taskId -> Optional.of(new DevelopmentResultBridge("turn-1", DevelopmentResultBridge.INSTRUCTION, false, Optional.empty()))).build();
+        PermissionBroker broker = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/internal/agent/claude/mcp"), objectMapper).build();
         SecretRedactor redactor = SecretRedactor.fromEnvironment(ImmutableMap.of("OPENAI_API_KEY", "known-secret"));
         AgentPermissionScope scope = new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.FULL, false, false);
         AgentApprovalHandler approvals = (request, timeout) -> CompletableFuture.completedFuture(ProviderApprovalDecision.deny());
@@ -281,12 +274,9 @@ class TestPermissionBroker
                 ImmutableList.of(reply)).orElseThrow();
                 McpRegistration claude = broker.register("task-1", temporaryDirectory, temporaryDirectory, temporaryDirectory, scope, approvals, redactor,
                         Optional.empty(), ImmutableMap.of(), Optional.empty(), ImmutableList.of(reply))) {
-            // A task tool leaves the development profile as it was.
-            assertThat(codex.development()).isPresent();
-            assertThat(claude.development()).isPresent();
             for (String token : ImmutableList.of(codex.token(), claude.token())) {
                 assertThat(listTools(broker, token).at("/result/tools").findValues("name").stream().map(JsonNode::asText).toList())
-                        .contains(LocalReviewBridge.REPLY_TOOL, DevelopmentResultBridge.TOOL_NAME);
+                        .contains(LocalReviewBridge.REPLY_TOOL);
                 JsonNode saved = localReviewCall(broker, token, LocalReviewBridge.REPLY_TOOL, """
                         {"commentId":"comment-1","body":"Answer known-secret","quotes":["known-secret",7],"nested":{"line":"see known-secret"},"retry":true}
                         """);
@@ -309,197 +299,6 @@ class TestPermissionBroker
         return broker.handle(token, objectMapper.readTree("""
                 {"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"%s","arguments":%s}}
                 """.formatted(tool, arguments))).body().orElseThrow();
-    }
-
-    @Test
-    void taskNamingUsesTheSameTurnBoundToolOnBothProviders()
-            throws Exception
-    {
-        AtomicReference<String> proposed = new AtomicReference<>();
-        AtomicReference<String> activeTurn = new AtomicReference<>("turn-1");
-        PermissionBroker broker = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/internal/agent/claude/mcp"), objectMapper)
-                .developments(taskId -> Optional.of(new DevelopmentResultBridge(activeTurn.get(), DevelopmentResultBridge.NAMING_INSTRUCTION, false,
-                        Optional.of((title, branch) -> {
-                            proposed.set(title + " " + branch.orElse("unchanged"));
-                            return "Renamed the task: " + title + ". " + branch.map(value -> "Proposed branch: user/bytequay/" + value + ".").orElse("Kept the current branch.");
-                        })))).build();
-        SecretRedactor redactor = SecretRedactor.fromEnvironment(ImmutableMap.of());
-        AgentApprovalHandler approvals = (request, timeout) -> CompletableFuture.completedFuture(ProviderApprovalDecision.deny());
-        try (McpRegistration codex = registerCodexTask(broker, approvals, redactor);
-                McpRegistration claude = registerClaudeTask(broker, approvals, redactor)) {
-            for (String token : ImmutableList.of(codex.token(), claude.token())) {
-                assertThat(localReviewCall(broker, token, DevelopmentResultBridge.RENAME_TASK_TOOL_NAME,
-                        "{\"title\":\"Convert Parquet time millis\",\"branch\":\"convert-parquet-time-millis-to-micro\"}").at("/result/content/0/text").asText())
-                        .isEqualTo("Renamed the task: Convert Parquet time millis. Proposed branch: user/bytequay/convert-parquet-time-millis-to-micro.");
-                assertThat(proposed.get()).isEqualTo("Convert Parquet time millis convert-parquet-time-millis-to-micro");
-                assertThat(localReviewCall(broker, token, DevelopmentResultBridge.RENAME_TASK_TOOL_NAME,
-                        "{\"title\":\"Keep the user's branch\"}").at("/result/content/0/text").asText())
-                        .isEqualTo("Renamed the task: Keep the user's branch. Kept the current branch.");
-                assertThat(proposed.get()).isEqualTo("Keep the user's branch unchanged");
-                for (String invalid : ImmutableList.of("{}", "{\"branch\":\"fix-bug\"}", "{\"title\":\" \"}", "{\"title\":\"%s\"}".formatted("x".repeat(37)),
-                        "{\"title\":\"Fix\",\"branch\":\"user/bytequay/fix-bug\"}", "{\"title\":\"Fix\",\"branch\":\"../main\"}",
-                        "{\"title\":\"Fix\",\"taskId\":\"other\"}", "{\"title\":\"Fix\",\"branch\":\"fix-bug\",\"taskId\":\"other\"}")) {
-                    assertThat(localReviewCall(broker, token, DevelopmentResultBridge.RENAME_TASK_TOOL_NAME, invalid).at("/error/code").asInt()).isEqualTo(-32602);
-                }
-            }
-            for (McpRegistration registration : ImmutableList.of(codex, claude)) {
-                assertThat(registration.instruction()).hasValueSatisfying(instruction -> assertThat(instruction)
-                        .contains("provider process is verified stopped", "candidate is not the active branch", "actual diff", "instead of git branch -m")
-                        .doesNotContain("Use the returned full branch name"));
-            }
-            activeTurn.set("turn-2");
-            proposed.set(null);
-            assertThat(localReviewCall(broker, codex.token(), DevelopmentResultBridge.RENAME_TASK_TOOL_NAME,
-                    "{\"title\":\"Fix another bug\",\"branch\":\"fix-another-bug\"}").at("/error/code").asInt()).isEqualTo(-32602);
-            assertThat(proposed.get()).isNull();
-        }
-    }
-
-    @Test
-    void developmentReportsAreAvailableWithoutCodeQueriesAndRejectExpiredOrInvalidClaims()
-            throws Exception
-    {
-        AtomicReference<Optional<DevelopmentResultBridge>> active = new AtomicReference<>(Optional.of(
-                new DevelopmentResultBridge("turn-1", DevelopmentResultBridge.INSTRUCTION, false, Optional.empty())));
-        PermissionBroker broker = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/internal/agent/claude/mcp"), objectMapper)
-                .developments(taskId -> taskId.equals("task-1") ? active.get() : Optional.empty()).build();
-        SecretRedactor redactor = SecretRedactor.fromEnvironment(ImmutableMap.of("OPENAI_API_KEY", "known-secret"));
-        AgentApprovalHandler approvals = (request, timeout) -> CompletableFuture.completedFuture(ProviderApprovalDecision.deny());
-        try (McpRegistration codex = registerCodexTask(broker, approvals, redactor);
-                McpRegistration claude = registerClaudeTask(broker, approvals, redactor)) {
-            for (String token : ImmutableList.of(codex.token(), claude.token())) {
-                JsonNode listed = listTools(broker, token);
-                assertThat(listed.at("/result/tools").findValues("name").stream().filter(JsonNode::isTextual).map(JsonNode::asText).toList()).contains(DevelopmentResultBridge.TOOL_NAME);
-                for (JsonNode tool : listed.at("/result/tools")) {
-                    if (tool.path("name").asText().equals(DevelopmentResultBridge.TOOL_NAME)) {
-                        assertThat(tool.at("/inputSchema/properties").size()).isEqualTo(2);
-                        assertThat(tool.at("/inputSchema/properties").has("stopAfter")).isFalse();
-                    }
-                }
-                JsonNode accepted = developmentCall(broker, token, """
-                        {"readyForDelivery":true,"message":"done known-secret"}
-                        """);
-                assertThat(accepted.at("/result/isError").booleanValue()).isFalse();
-                assertThat(accepted.at("/result/content/0/text").textValue()).contains("turn-1", "[REDACTED]").doesNotContain("known-secret", "stopAfter");
-                for (String input : ImmutableList.of(
-                        "{}", "{\"readyForDelivery\":\"true\"}", "{\"readyForDelivery\":true,\"threadId\":\"root\"}",
-                        "{\"readyForDelivery\":true,\"stopAfter\":\"draft\"}", "{\"readyForDelivery\":true,\"message\":null}",
-                        "{\"readyForDelivery\":true,\"message\":\"" + "a".repeat(4001) + "\"}")) {
-                    assertThat(developmentCall(broker, token, input).at("/error/code").intValue()).isEqualTo(-32602);
-                }
-            }
-            assertThat(codex.instruction()).hasValueSatisfying(instruction -> assertThat(instruction)
-                    .contains("readyForDelivery=false", "automation settings control delivery", "explicit user restriction").doesNotContain("stopAfter"));
-            active.set(Optional.of(new DevelopmentResultBridge("turn-2", DevelopmentResultBridge.INSTRUCTION, false, Optional.empty())));
-            assertThat(developmentCall(broker, codex.token(), "{\"readyForDelivery\":true}").at("/error/code").intValue()).isEqualTo(-32602);
-        }
-        try (McpRegistration helper = broker.register("task-1", temporaryDirectory, temporaryDirectory, temporaryDirectory, new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.TEXT_ONLY, false, false), (request, timeout) -> CompletableFuture.completedFuture(ProviderApprovalDecision.deny()), redactor, Optional.empty(),
-                ImmutableMap.of(), Optional.empty(), ImmutableList.of())) {
-            assertThat(helper.development()).isEmpty();
-        }
-        assertThat(McpTestSupport.registerCodex(broker, "task-2", temporaryDirectory, AgentPermissionPolicy.AUTO, redactor)).isEmpty();
-    }
-
-    @Test
-    void learningReportsAreExposedOnlyToSummaryRefinementInBothProviders()
-            throws Exception
-    {
-        for (boolean allowed : ImmutableList.of(false, true)) {
-            DevelopmentResultBridge bridge = new DevelopmentResultBridge("turn-1", DevelopmentResultBridge.INSTRUCTION, allowed, Optional.empty());
-            PermissionBroker broker = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/internal/agent/claude/mcp"), objectMapper)
-                    .developments(taskId -> Optional.of(bridge)).build();
-            SecretRedactor redactor = SecretRedactor.fromEnvironment(ImmutableMap.of("OPENAI_API_KEY", "known-secret"));
-            AgentApprovalHandler approvals = (request, timeout) -> CompletableFuture.completedFuture(ProviderApprovalDecision.deny());
-            try (McpRegistration codex = registerCodexTask(broker, approvals, redactor);
-                    McpRegistration claude = registerClaudeTask(broker, approvals, redactor)) {
-                for (String token : ImmutableList.of(codex.token(), claude.token())) {
-                    JsonNode listed = listTools(broker, token);
-                    for (JsonNode tool : listed.at("/result/tools")) {
-                        if (tool.path("name").asText().equals(DevelopmentResultBridge.TOOL_NAME)) {
-                            assertThat(tool.at("/inputSchema/properties").has("learningSummary")).isEqualTo(allowed);
-                            if (allowed) {
-                                assertThat(tool.at("/inputSchema/properties/learningSummary/properties").toString())
-                                        .contains("purpose", "commits").doesNotContain("combinedResult", "evidence", "limitations");
-                            }
-                        }
-                    }
-                    JsonNode result = developmentCall(broker, token, """
-                            {"readyForDelivery":true,"learningSummary":{"purpose":"Purpose known-secret","commits":[]}}
-                            """);
-                    if (allowed) {
-                        assertThat(result.at("/result/content/0/text").textValue()).contains("Purpose [REDACTED]")
-                                .doesNotContain("known-secret", "combinedResult", "evidence", "limitations");
-                    }
-                    else {
-                        assertThat(result.at("/error/code").intValue()).isEqualTo(-32602);
-                    }
-                }
-            }
-        }
-    }
-
-    @Test
-    void draftPullRequestToolPublishesThroughByteQuayAndReportsARefusalAsToolText()
-            throws Exception
-    {
-        List<String> published = new ArrayList<>();
-        PermissionBroker broker = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/internal/agent/claude/mcp"), objectMapper)
-                .developments(taskId -> Optional.of(new DevelopmentResultBridge("turn-1", DevelopmentResultBridge.INSTRUCTION, false, Optional.empty())))
-                .draftPullRequests((taskId, title, body) -> {
-                    if (title.equals("Closed window")) {
-                        throw new IllegalStateException("ByteQuay is not requesting a draft pull request for this task right now");
-                    }
-                    published.add(taskId + "|" + title + "|" + body);
-                    return "Pushed abc; created draft pull request https://github.com/owner/repo/pull/7 known-secret";
-                }).build();
-        SecretRedactor redactor = SecretRedactor.fromEnvironment(ImmutableMap.of("OPENAI_API_KEY", "known-secret"));
-        try (McpRegistration claude = registerClaudeTask(broker,
-                (request, timeout) -> CompletableFuture.completedFuture(ProviderApprovalDecision.deny()), redactor)) {
-            String token = claude.token();
-            JsonNode listed = listTools(broker, token);
-            assertThat(listed.at("/result/tools").findValues("name").stream().filter(JsonNode::isTextual).map(JsonNode::asText).toList()).contains(DevelopmentResultBridge.PUBLISH_TOOL_NAME);
-
-            JsonNode created = publishCall(broker, token, """
-                    {"title":"Add a thing","body":"Why it changed"}
-                    """);
-            assertThat(created.at("/result/isError").booleanValue()).isFalse();
-            assertThat(created.at("/result/content/0/text").textValue())
-                    .contains("created draft pull request", "[REDACTED]").doesNotContain("known-secret");
-            assertThat(published).containsExactly("task-1|Add a thing|Why it changed");
-
-            // A refusal must reach the agent as readable text, never as a dropped connection.
-            JsonNode refused = publishCall(broker, token, """
-                    {"title":"Closed window","body":"Why it changed"}
-                    """);
-            assertThat(refused.at("/result/isError").booleanValue()).isTrue();
-            assertThat(refused.at("/result/content/0/text").textValue()).contains("Publication was refused", "not requesting a draft pull request");
-            assertThat(published).hasSize(1);
-
-            for (String input : ImmutableList.of(
-                    "{}", "{\"title\":\"Only a title\"}", "{\"body\":\"Only a body\"}",
-                    "{\"title\":\"  \",\"body\":\"blank title\"}", "{\"title\":42,\"body\":\"wrong type\"}",
-                    "{\"title\":\"Add a thing\",\"body\":\"x\",\"draft\":false}",
-                    "{\"title\":\"" + "a".repeat(257) + "\",\"body\":\"too long\"}")) {
-                assertThat(publishCall(broker, token, input).at("/error/code").intValue()).isEqualTo(-32602);
-            }
-            assertThat(published).hasSize(1);
-        }
-    }
-
-    private JsonNode publishCall(PermissionBroker broker, String token, String arguments)
-            throws Exception
-    {
-        return broker.handle(token, objectMapper.readTree("""
-                {"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"create_draft_pull_request","arguments":%s}}
-                """.formatted(arguments))).body().orElseThrow();
-    }
-
-    private JsonNode developmentCall(PermissionBroker broker, String token, String arguments)
-            throws Exception
-    {
-        return broker.handle(token, objectMapper.readTree("""
-                {"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"report_development_result","arguments":%s}}
-                """.formatted(arguments))).body().orElseThrow();
     }
 
     @Test

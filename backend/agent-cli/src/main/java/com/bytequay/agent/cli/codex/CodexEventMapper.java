@@ -13,11 +13,9 @@
  */
 package com.bytequay.agent.cli.codex;
 
-import com.bytequay.agent.cli.development.DevelopmentResultTool;
 import com.bytequay.agent.cli.mcp.PermissionBroker;
 import com.bytequay.agent.cli.mcp.ToolActivityLine;
 import com.bytequay.agent.cli.process.SecretRedactor;
-import com.bytequay.agent.spi.DevelopmentResultBridge;
 import com.bytequay.agent.spi.ProviderAgentEvent;
 import com.bytequay.agent.spi.ProviderAgentEventSource;
 import com.bytequay.agent.spi.ProviderUsageSample;
@@ -101,36 +99,6 @@ final class CodexEventMapper
         Optional<String> parentOf(String threadId);
 
         Optional<String> labelOf(String threadId);
-    }
-
-    /** Called only for live notifications, never for transcript replay or child backfill. */
-    Optional<ProviderAgentEvent.DevelopmentResult> developmentResult(
-            CodexProtocol.Notification notification,
-            boolean rootThread,
-            String nativeTurnId,
-            Optional<DevelopmentResultBridge> development)
-    {
-        if (!rootThread || !notification.turnId().filter(nativeTurnId::equals).isPresent()
-                || !(notification instanceof CodexProtocol.ItemCompletedNotification completed)) {
-            return Optional.empty();
-        }
-        CodexProtocol.ThreadItem item = completed.params().item();
-        Optional<JsonNode> receipt = switch (item) {
-            case CodexProtocol.McpToolCallItem tool when tool.server().equals("bytequay")
-                    && taskToolName(tool.tool(), tool.arguments()).equals(DevelopmentResultBridge.TOOL_NAME)
-                    && tool.status() == CodexProtocol.ActivityStatus.COMPLETED && tool.error().isEmpty() -> tool.result();
-            case CodexProtocol.DynamicToolCallItem tool when tool.tool().equals(PermissionBroker.CALL_TOOL)
-                    && taskToolName(tool.tool(), tool.arguments()).equals(DevelopmentResultBridge.TOOL_NAME)
-                    && tool.status() == CodexProtocol.ActivityStatus.COMPLETED && tool.success().orElse(false) -> tool.contentItems()
-                    .filter(content -> content.isArray() && content.size() == 1 && content.path(0).path("type").asText().equals("inputText"))
-                    .map(content -> content.path(0).path("text"));
-            default -> Optional.empty();
-        };
-        return development.flatMap(bridge -> receipt.flatMap(result -> DevelopmentResultTool.readReceipt(result, bridge, redactor)))
-                .map(report -> new ProviderAgentEvent.DevelopmentResult(
-                        Optional.of(item.id() + ":development-result"),
-                        report,
-                        source(notification, Optional.of(item.id()), ThreadLineage.NONE)));
     }
 
     private static String taskToolName(String tool, Optional<JsonNode> arguments)
@@ -306,16 +274,20 @@ final class CodexEventMapper
                             source));
             case CodexProtocol.CommandExecutionItem command -> ImmutableList.of(command(command, eventId, started, source));
             case CodexProtocol.FileChangeItem fileChange -> mapFileChanges(fileChange, started, source);
-            case CodexProtocol.McpToolCallItem tool -> ImmutableList.of(tool(
-                    tool.server() + "/" + (tool.server().equals("bytequay") ? taskToolName(tool.tool(), tool.arguments()) : tool.tool()),
-                    tool.status(),
-                    eventId,
-                    started,
-                    source,
-                    tool.durationMs(),
-                    Optional.empty(),
-                    !started && tool.server().equals("bytequay") && tool.status() == CodexProtocol.ActivityStatus.COMPLETED && tool.error().isEmpty()
-                            ? tool.result().flatMap(ToolActivityLine::fromResult) : Optional.empty()));
+            case CodexProtocol.McpToolCallItem tool -> {
+                boolean answered = !started && tool.server().equals("bytequay") && tool.status() == CodexProtocol.ActivityStatus.COMPLETED && tool.error().isEmpty();
+                yield ImmutableList.of(tool(
+                        tool.server() + "/" + (tool.server().equals("bytequay") ? taskToolName(tool.tool(), tool.arguments()) : tool.tool()),
+                        tool.status(),
+                        eventId,
+                        started,
+                        source,
+                        tool.durationMs(),
+                        Optional.empty(),
+                        answered ? tool.result().flatMap(ToolActivityLine::fromResult) : Optional.empty(),
+                        answered ? tool.result().flatMap(CodexEventMapper::resultText).map(text -> output(taskToolName(tool.tool(), tool.arguments()), text))
+                                : Optional.empty()));
+            }
             case CodexProtocol.DynamicToolCallItem tool -> ImmutableList.of(tool(
                     taskToolName(tool.tool(), tool.arguments()),
                     tool.status(),
@@ -324,12 +296,18 @@ final class CodexEventMapper
                     source,
                     Optional.empty(),
                     Optional.empty(),
-                    Optional.empty()));
+                    Optional.empty(),
+                    !started && tool.tool().equals(PermissionBroker.CALL_TOOL) && tool.status() == CodexProtocol.ActivityStatus.COMPLETED && tool.success().orElse(false)
+                            ? tool.contentItems()
+                                    .filter(content -> content.isArray() && content.size() == 1 && content.path(0).path("type").asText().equals("inputText"))
+                                    .map(content -> content.path(0).path("text")).filter(JsonNode::isTextual)
+                                    .map(text -> output(taskToolName(tool.tool(), tool.arguments()), text.textValue()))
+                            : Optional.empty()));
             // Spawning is shown as the subagent it creates, not as a tool row; the other
             // collaboration tools are activity like any other.
             case CodexProtocol.CollabAgentToolCallItem tool -> tool.tool().equals("spawnAgent")
                     ? ImmutableList.of()
-                    : ImmutableList.of(tool(tool.tool(), tool.status(), eventId, started, source, Optional.empty(), Optional.empty(), Optional.empty()));
+                    : ImmutableList.of(tool(tool.tool(), tool.status(), eventId, started, source, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty()));
             case CodexProtocol.ReasoningItem reasoning -> {
                 // Only the readable summary is mapped; the hidden reasoning text was never decoded.
                 List<String> summary = reasoning.summary().orElse(ImmutableList.of());
@@ -399,7 +377,8 @@ final class CodexEventMapper
             ProviderAgentEventSource source,
             Optional<Long> durationMs,
             Optional<String> summary,
-            Optional<String> description)
+            Optional<String> description,
+            Optional<ProviderAgentEvent.ToolOutput> output)
     {
         return new ProviderAgentEvent.Tool(
                 Optional.of(eventId),
@@ -410,7 +389,23 @@ final class CodexEventMapper
                 redactor.redact(summary.orElse(name)),
                 source,
                 durationMs.map(Duration::ofMillis),
-                description.map(redactor::redact));
+                description.map(redactor::redact),
+                output);
+    }
+
+    private ProviderAgentEvent.ToolOutput output(String tool, String text)
+    {
+        return new ProviderAgentEvent.ToolOutput(tool, redactor.redact(text));
+    }
+
+    /** The text of an MCP result that holds one text part, as every ByteQuay tool result does. */
+    private static Optional<String> resultText(JsonNode result)
+    {
+        JsonNode parts = result.isObject() ? result.path("content") : result;
+        if (result.path("isError").asBoolean(false) || !parts.isArray() || parts.size() != 1 || !parts.path(0).path("type").asText().equals("text")) {
+            return Optional.empty();
+        }
+        return Optional.of(parts.path(0).path("text")).filter(JsonNode::isTextual).map(JsonNode::textValue);
     }
 
     /** A built-in App Server tool has no status of its own: it runs until its item completes. */

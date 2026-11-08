@@ -1615,17 +1615,18 @@ class TestClaudeCliDriver
     void privateLocalReviewToolsPreserveDevelopmentAndNativeDelegationOnResume(boolean apiKey)
             throws Exception
     {
-        PermissionBroker broker = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/internal/agent/claude/mcp"), objectMapper)
-                .developments(taskId -> Optional.of(new DevelopmentResultBridge("turn-1", DevelopmentResultBridge.INSTRUCTION, false, Optional.empty()))).build();
+        PermissionBroker broker = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/internal/agent/claude/mcp"), objectMapper).build();
         Map<String, String> environment = apiKey ? ImmutableMap.of("ANTHROPIC_API_KEY", "test-api-key") : ImmutableMap.of();
         ClaudeCliDriver driver = new ClaudeCliDriver("/fake/claude", objectMapper, broker, supervisor, claudeHome(), environment);
-        Tool[] local = {catalogTool(LocalReviewBridge.LIST_TOOL), catalogTool(LocalReviewBridge.REPLY_TOOL), catalogTool(LocalReviewBridge.RESOLVE_TOOL)};
+        Tool[] tools = {catalogTool(LocalReviewBridge.LIST_TOOL), catalogTool(LocalReviewBridge.REPLY_TOOL), catalogTool(LocalReviewBridge.RESOLVE_TOOL),
+                catalogTool(DevelopmentResultBridge.TOOL_NAME), catalogTool(DevelopmentResultBridge.PUBLISH_TOOL_NAME)};
+        String instructions = LocalReviewBridge.INSTRUCTION + "\n\n" + DevelopmentResultBridge.INSTRUCTION;
         AgentSessionRef reference;
-        try (AgentSession session = driver.open(withTaskTools(context(Optional.empty()), LocalReviewBridge.INSTRUCTION, local), event -> {})) {
+        try (AgentSession session = driver.open(withTaskTools(context(Optional.empty()), instructions, tools), event -> {})) {
             await(session.start(command("local-review")));
             reference = session.reference();
         }
-        try (AgentSession session = driver.open(withTaskTools(context(Optional.of(reference)), LocalReviewBridge.INSTRUCTION, local), event -> {})) {
+        try (AgentSession session = driver.open(withTaskTools(context(Optional.of(reference)), instructions, tools), event -> {})) {
             await(session.start(command("local-review-again")));
         }
         for (ScriptedTurn turn : supervisor.turns) {

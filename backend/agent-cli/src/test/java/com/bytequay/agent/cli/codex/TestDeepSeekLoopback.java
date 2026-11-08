@@ -124,9 +124,7 @@ class TestDeepSeekLoopback
     void servesOnlyItsRegisteredTaskToolsAndClosesWithTheSession()
             throws Exception
     {
-        PermissionBroker permissions = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9527/internal/agent/claude/mcp"), mapper)
-                .developments(taskId -> taskId.equals("task")
-                        ? Optional.of(new DevelopmentResultBridge("turn", DevelopmentResultBridge.INSTRUCTION, false, Optional.empty())) : Optional.empty()).build();
+        PermissionBroker permissions = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9527/internal/agent/claude/mcp"), mapper).build();
         try (McpRegistration registration = permissions.registerTools(
                 "task",
                 temporary,
@@ -135,7 +133,7 @@ class TestDeepSeekLoopback
                 SecretRedactor.fromEnvironment(ImmutableMap.of()),
                 Optional.empty(),
                 Optional.empty(),
-                ImmutableList.of()).orElseThrow()) {
+                ImmutableList.of(taskTool(DevelopmentResultBridge.TOOL_NAME), taskTool(DevelopmentResultBridge.PUBLISH_TOOL_NAME))).orElseThrow()) {
             HttpClient client = HttpClient.newHttpClient();
             HttpRequest request;
             try (DeepSeekLoopback loopback = DeepSeekLoopback.start("fake-secret-for-test", UNREACHABLE, permissions, Optional.of(registration), mapper)) {
@@ -197,7 +195,12 @@ class TestDeepSeekLoopback
         return PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9527/internal/agent/claude/mcp"), mapper).build();
     }
 
-    private static HttpRequest post(URI uri, String body)
+    private static Tool taskTool(String name)
+    {
+        return Tool.withSchema(name, "One of ByteQuay's task tools", "{\"type\":\"object\"}", arguments -> "done").forSubagents();
+    }
+
+        private static HttpRequest post(URI uri, String body)
     {
         return HttpRequest.newBuilder(uri).header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(body)).build();

@@ -11,9 +11,8 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package com.bytequay.agent.cli.development;
+package com.bytequay.agent.core;
 
-import com.bytequay.agent.cli.process.SecretRedactor;
 import com.bytequay.agent.spi.DevelopmentLearningCommit;
 import com.bytequay.agent.spi.DevelopmentLearningSummary;
 import com.bytequay.agent.spi.DevelopmentResultBridge;
@@ -36,9 +35,11 @@ import java.util.Optional;
 import java.util.Set;
 
 import static com.google.common.base.Preconditions.checkArgument;
-import static com.google.common.collect.ImmutableList.toImmutableList;
 
-/** Strict local tool input and receipt decoding, shared by the two native provider lanes. */
+/**
+ * The development report tool's strict input and its receipt. The tool returns the receipt, and ByteQuay
+ * records the report only when the root agent's own live call of the current turn completed with it.
+ */
 public final class DevelopmentResultTool
 {
     private static final ObjectMapper MAPPER = new ObjectMapper().registerModule(new Jdk8Module()).setSerializationInclusion(JsonInclude.Include.NON_ABSENT);
@@ -97,10 +98,9 @@ public final class DevelopmentResultTool
         return ToolSchemas.object(properties.buildOrThrow(), "readyForDelivery");
     }
 
-    public static String receipt(DevelopmentResultBridge bridge, DevelopmentResultReport report)
+    public static String receipt(String turnId, DevelopmentResultReport report)
     {
-        checkAllowed(bridge, report);
-        var result = MAPPER.createObjectNode().put("turnId", bridge.turnId());
+        var result = MAPPER.createObjectNode().put("turnId", turnId);
         ObjectNode reported = MAPPER.valueToTree(report);
         if (reported.get("learningSummary") instanceof ObjectNode summary) {
             summary.retain(SUMMARY_FIELDS);
@@ -112,35 +112,19 @@ public final class DevelopmentResultTool
         return result.toString();
     }
 
-    public static DevelopmentResultReport redact(DevelopmentResultReport report, SecretRedactor redactor)
+    /** The report a receipt for {@code turnId} carries; any other text is no report. */
+    public static Optional<DevelopmentResultReport> readReceipt(String text, String turnId)
     {
-        return new DevelopmentResultReport(report.readyForDelivery(), report.message().map(redactor::redact), report.learningSummary().map(summary ->
-                new DevelopmentLearningSummary(redactor.redact(summary.purpose()), summary.commits().stream()
-                        .map(commit -> new DevelopmentLearningCommit(redactor.redact(commit.sha()), redactor.redact(commit.title()), redactor.redact(commit.summary())))
-                        .collect(toImmutableList()), summary.combinedResult().map(redactor::redact), redactor.redact(summary.evidence()),
-                        summary.limitations().stream().map(redactor::redact).collect(toImmutableList()))),
-                report.reviewReplies().stream().map(reply -> new ReviewThreadReply(reply.commentId(), redactor.redact(reply.body()), reply.fixed()))
-                        .collect(toImmutableList()));
-    }
-
-    /** Only a driver-verified successful root tool completion may consume this receipt. */
-    public static Optional<DevelopmentResultReport> readReceipt(JsonNode content, DevelopmentResultBridge bridge, SecretRedactor redactor)
-    {
-        if (content == null || content.path("isError").asBoolean(false)) {
-            return Optional.empty();
-        }
-        JsonNode blocks = content.isObject() ? content.path("content") : content;
-        JsonNode text = blocks.isArray() && blocks.size() == 1 && blocks.get(0).path("type").asText().equals("text") ? blocks.get(0).path("text") : blocks;
-        if (!text.isTextual() || text.textValue().length() > MAXIMUM_RECEIPT_LENGTH) {
+        if (text.length() > MAXIMUM_RECEIPT_LENGTH) {
             return Optional.empty();
         }
         try {
-            JsonNode receipt = MAPPER.readTree(text.textValue());
+            JsonNode receipt = MAPPER.readTree(text);
             if (receipt == null || !receipt.isObject() || receipt.size() != 2
-                    || !receipt.path("turnId").isTextual() || !receipt.path("turnId").textValue().equals(bridge.turnId()) || !receipt.has("report")) {
+                    || !receipt.path("turnId").isTextual() || !receipt.path("turnId").textValue().equals(turnId) || !receipt.has("report")) {
                 return Optional.empty();
             }
-            return Optional.of(redact(parse(receipt.get("report"), bridge), redactor));
+            return Optional.of(parse(receipt.get("report")));
         }
         catch (JsonProcessingException | IllegalArgumentException failure) {
             return Optional.empty();

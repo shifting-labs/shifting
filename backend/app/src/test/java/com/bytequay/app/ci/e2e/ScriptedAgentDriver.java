@@ -13,6 +13,7 @@
  */
 package com.bytequay.app.ci.e2e;
 
+import com.bytequay.agent.core.DevelopmentResultTool;
 import com.bytequay.agent.core.TaskId;
 import com.bytequay.agent.spi.AgentAttachment;
 import com.bytequay.agent.spi.AgentCapabilities;
@@ -333,13 +334,20 @@ final class ScriptedAgentDriver
                                             E2eGitRepository.git(context.worktree(), "log", "-1", "--format=%s"),
                                             E2eGitRepository.git(context.worktree(), "show", "--format=", "--stat", "--no-ext-diff", "HEAD"))),
                                     Optional.empty(),
-                                    "Read the synchronized committed diff.",
-                                    ImmutableList.of("This scripted report does not execute tests.")));
-                    events.emit(new ProviderAgentEvent.DevelopmentResult(
+                                    "",
+                                    ImmutableList.of()));
+                    // The report tool's completed root call, carrying the receipt the tool returns for this turn.
+                    String receipt = DevelopmentResultTool.receipt(command.turnId(), new DevelopmentResultReport(true, Optional.empty(), learningSummary));
+                    events.emit(new ProviderAgentEvent.Tool(
                             Optional.of("report-" + command.turnId()),
-                            new DevelopmentResultReport(true, Optional.empty(), learningSummary),
+                            "bytequay/" + DevelopmentResultBridge.TOOL_NAME,
+                            ProviderAgentEvent.ActivityState.COMPLETED,
+                            DevelopmentResultBridge.TOOL_NAME,
                             new ProviderAgentEventSource(Optional.empty(), Optional.empty(), Optional.empty(),
-                                    Optional.of("ci-e2e-" + command.turnId()), Optional.of("report-" + command.turnId()))));
+                                    Optional.of("ci-e2e-" + command.turnId()), Optional.of("report-" + command.turnId())),
+                            Optional.empty(),
+                            Optional.empty(),
+                            Optional.of(new ProviderAgentEvent.ToolOutput(DevelopmentResultBridge.TOOL_NAME, receipt))));
                 }
                 events.emit(new ProviderAgentEvent.Lifecycle(Optional.of("finished-" + command.turnId()), lifecycle(action.result().state()), action.result().state().name()));
             }

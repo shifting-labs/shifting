@@ -40,6 +40,7 @@ import com.bytequay.agent.core.CompleteAgentTaskCommand;
 import com.bytequay.agent.core.CreateAgentTaskCommand;
 import com.bytequay.agent.core.CreateInteractiveAgentTaskCommand;
 import com.bytequay.agent.core.DevelopmentAutomation;
+import com.bytequay.agent.core.DevelopmentResultTool;
 import com.bytequay.agent.core.DevelopmentTurnCompletion;
 import com.bytequay.agent.core.DevelopmentTurnOrigin;
 import com.bytequay.agent.core.EventId;
@@ -92,6 +93,7 @@ import com.bytequay.agent.spi.AgentUnavailableException;
 import com.bytequay.agent.spi.CodeQuery;
 import com.bytequay.agent.spi.CodeQueryBridge;
 import com.bytequay.agent.spi.DevelopmentLearningSummary;
+import com.bytequay.agent.spi.DevelopmentResultBridge;
 import com.bytequay.agent.spi.DevelopmentResultReport;
 import com.bytequay.agent.spi.IssueContextBridge;
 import com.bytequay.agent.spi.ProviderAgentEvent;
@@ -1431,7 +1433,7 @@ class TestDefaultAgentTurnService
         AgentTurn running = service.start(new StartAgentTurnCommand(development.id(), "Make the change", ImmutableList.of(), "development")
                 .withDevelopmentAutomation(Optional.of(DevelopmentAutomation.DEFAULT)));
         DevelopmentResultReport question = new DevelopmentResultReport(false, Optional.of("Which implementation?"));
-        ProviderAgentEvent.DevelopmentResult first = developmentReport(running, "report-1", question, Optional.empty());
+        ProviderAgentEvent.Tool first = developmentReport(running, "report-1", question, Optional.empty());
         stores.failOutboxInsert(AgentEventPayload.Kind.DEVELOPMENT_RESULT, new AgentStorageException("blocked report outbox"));
 
         assertThatThrownBy(() -> driver.emit(first)).isInstanceOf(AgentStorageException.class).hasMessage("blocked report outbox");
@@ -1453,29 +1455,49 @@ class TestDefaultAgentTurnService
     }
 
     @Test
-    void rejectsDevelopmentReportsFromChildrenAndOtherProviderTurns()
+    void ignoresDevelopmentReportsFromChildrenOtherProviderTurnsAndOtherTurns()
     {
         AgentTask development = interactiveTask("Development");
         AgentTurn running = service.start(new StartAgentTurnCommand(development.id(), "Make the change", ImmutableList.of(), "development")
                 .withDevelopmentAutomation(Optional.of(DevelopmentAutomation.DEFAULT)));
         DevelopmentResultReport ready = new DevelopmentResultReport(true, Optional.empty());
-        ProviderAgentEvent.DevelopmentResult child = developmentReport(running, "child-report", ready, Optional.of("root-thread"));
-        assertThatThrownBy(() -> driver.emit(child)).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("root agent");
-
-        ProviderAgentEvent.DevelopmentResult stale = new ProviderAgentEvent.DevelopmentResult(
-                Optional.empty(),
-                ready,
-                new ProviderAgentEventSource(Optional.of("root-thread"), Optional.empty(), Optional.of("/"), Optional.of("older-turn"), Optional.of("report-1")));
-        assertThatThrownBy(() -> driver.emit(stale)).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("another provider turn");
+        // Each is shown as the tool call it was; none is this turn's report.
+        driver.emit(developmentReport(running, "child-report", ready, Optional.of("root-thread")));
+        driver.emit(reportCall(DevelopmentResultTool.receipt(running.id().toString(), ready),
+                new ProviderAgentEventSource(Optional.of("root-thread"), Optional.empty(), Optional.of("/"), Optional.of("older-turn"), Optional.of("report-1"))));
+        driver.emit(reportCall(DevelopmentResultTool.receipt("another-turn", ready),
+                new ProviderAgentEventSource(Optional.of("root-thread"), Optional.empty(), Optional.of("/"), running.providerTurnReference().map(ProviderTurnRef::value),
+                        Optional.of("report-2"))));
         assertThat(stores.find(running.id()).orElseThrow().developmentResult()).isEmpty();
+        assertThat(events.readAfter(development.id(), 0, 100)).filteredOn(event -> event.type() == AgentEventPayload.Kind.TOOL).hasSize(3);
         driver.complete("Finished");
+    }
+
+    @Test
+    void aReadyReportWithdrawsTheWarmSession()
+    {
+        driver.enableReuse();
+        AgentTask development = interactiveTask("Development");
+        AgentTurn question = service.start(new StartAgentTurnCommand(development.id(), "Which design?", ImmutableList.of(), "warm-question")
+                .withDevelopmentAutomation(Optional.of(DevelopmentAutomation.DEFAULT)));
+        driver.emit(developmentReport(question, "question", new DevelopmentResultReport(false, Optional.of("Which design?")), Optional.empty()));
+        driver.complete("Which design?");
+        assertThat(runtimeRegistry.retained(development.id())).isTrue();
+
+        AgentTurn ready = service.start(new StartAgentTurnCommand(development.id(), "The first one", ImmutableList.of(), "warm-ready")
+                .withDevelopmentAutomation(Optional.of(DevelopmentAutomation.DEFAULT)));
+        driver.emit(developmentReport(service.get(ready.id()), "ready", new DevelopmentResultReport(true, Optional.empty()), Optional.empty()));
+        driver.complete("Done");
+
+        assertThat(stores.find(ready.id()).orElseThrow().developmentResult()).hasValueSatisfying(report -> assertThat(report.readyForDelivery()).isTrue());
+        assertThat(runtimeRegistry.retained(development.id())).isFalse();
     }
 
     @Test
     void ordinaryTurnsCannotAcquireReadinessFromProviderEvents()
     {
         AgentTurn running = service.start(command("Discuss the code", "ordinary"));
-        ProviderAgentEvent.DevelopmentResult report = developmentReport(running, "report-1", new DevelopmentResultReport(true, Optional.empty()), Optional.empty());
+        ProviderAgentEvent.Tool report = developmentReport(running, "report-1", new DevelopmentResultReport(true, Optional.empty()), Optional.empty());
         assertThatThrownBy(() -> driver.emit(report)).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("not enabled");
         assertThat(stores.find(running.id()).orElseThrow().developmentResult()).isEmpty();
         driver.complete("Finished");
@@ -2686,10 +2708,18 @@ class TestDefaultAgentTurnService
         driver.emit(developmentReport(turn, "ready-" + turn.id(), new DevelopmentResultReport(true, Optional.empty()), Optional.empty()));
     }
 
-    private static ProviderAgentEvent.DevelopmentResult developmentReport(AgentTurn turn, String itemId, DevelopmentResultReport report, Optional<String> parentThreadId)
+    /** The report tool's completed call, carrying the receipt the tool returned for this turn. */
+    private static ProviderAgentEvent.Tool developmentReport(AgentTurn turn, String itemId, DevelopmentResultReport report, Optional<String> parentThreadId)
     {
-        return new ProviderAgentEvent.DevelopmentResult(Optional.empty(), report, new ProviderAgentEventSource(
+        return reportCall(DevelopmentResultTool.receipt(turn.id().toString(), report), new ProviderAgentEventSource(
                 Optional.of("root-thread"), parentThreadId, Optional.of("/"), turn.providerTurnReference().map(ProviderTurnRef::value), Optional.of(itemId)));
+    }
+
+    private static ProviderAgentEvent.Tool reportCall(String receipt, ProviderAgentEventSource source)
+    {
+        return new ProviderAgentEvent.Tool(Optional.empty(), "bytequay/" + DevelopmentResultBridge.TOOL_NAME, ProviderAgentEvent.ActivityState.COMPLETED,
+                DevelopmentResultBridge.TOOL_NAME, source, Optional.empty(), Optional.empty(),
+                Optional.of(new ProviderAgentEvent.ToolOutput(DevelopmentResultBridge.TOOL_NAME, receipt)));
     }
 
     @Test

@@ -905,8 +905,7 @@ public final class ClaudeCliDriver
         private ClaudeRunningTurn(ClaudeSession session, AgentTurnCommand command, boolean resume)
         {
             this.session = requireNonNull(session, "session is null");
-            this.mapper = new ClaudeEventMapper(session.redactor, session.registration.development()
-                    .filter(bridge -> bridge.turnId().equals(command.turnId())), sessionCost);
+            this.mapper = new ClaudeEventMapper(session.redactor, sessionCost);
             this.reference = new ProviderTurnRef(command.turnId());
             streamingInput = steering && !session.context.restricted();
             List<AgentAttachment> attachments = attachments(session.context, command.attachments());

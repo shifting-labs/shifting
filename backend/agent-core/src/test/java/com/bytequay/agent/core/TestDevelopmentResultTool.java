@@ -11,17 +11,14 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package com.bytequay.agent.cli.development;
+package com.bytequay.agent.core;
 
-import com.bytequay.agent.cli.process.SecretRedactor;
 import com.bytequay.agent.spi.DevelopmentLearningSummary;
 import com.bytequay.agent.spi.DevelopmentResultBridge;
 import com.bytequay.agent.spi.ReviewThreadReply;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
-import com.fasterxml.jackson.databind.node.TextNode;
 import com.google.common.collect.ImmutableList;
-import com.google.common.collect.ImmutableMap;
 import org.junit.jupiter.api.Test;
 
 import java.util.Optional;
@@ -33,7 +30,6 @@ class TestDevelopmentResultTool
 {
     private final ObjectMapper json = new ObjectMapper();
     private final DevelopmentResultBridge bridge = new DevelopmentResultBridge("turn-1", DevelopmentResultBridge.INSTRUCTION, false, Optional.empty());
-    private final SecretRedactor redactor = SecretRedactor.fromEnvironment(ImmutableMap.of());
 
     @Test
     void reportsRoundTripWithoutChangingReadiness()
@@ -45,32 +41,29 @@ class TestDevelopmentResultTool
                     """.formatted(ready)));
             assertThat(report.readyForDelivery()).isEqualTo(ready);
             assertThat(report.message()).contains("Development result");
-            assertThat(DevelopmentResultTool.readReceipt(TextNode.valueOf(DevelopmentResultTool.receipt(bridge, report)), bridge, redactor))
-                    .contains(report);
+            assertThat(DevelopmentResultTool.readReceipt(DevelopmentResultTool.receipt("turn-1", report), "turn-1")).contains(report);
+            // A receipt from another turn is no report for this one.
+            assertThat(DevelopmentResultTool.readReceipt(DevelopmentResultTool.receipt("turn-1", report), "turn-2")).isEmpty();
         }
         assertThat(DevelopmentResultTool.parse(json.readTree("{\"readyForDelivery\":false}")).message()).isEmpty();
     }
 
     @Test
-    void reviewRepliesAreAcceptedOnlyWhileReviewFixIsOnAndAreRedacted()
+    void reviewRepliesAreAcceptedOnlyWhileReviewFixIsOn()
             throws Exception
     {
         DevelopmentResultBridge reviewFix = new DevelopmentResultBridge("turn-1", bridge.instruction(), false, true, Optional.empty());
         var input = json.readTree("""
                 {"readyForDelivery":true,"reviewReplies":[
-                  {"commentId":42,"body":"Renamed it known-secret","fixed":true},{"commentId":43,"body":"Kept the name: it is public API.","fixed":false}]}
+                  {"commentId":42,"body":"Renamed it","fixed":true},{"commentId":43,"body":"Kept the name: it is public API.","fixed":false}]}
                 """);
         var report = DevelopmentResultTool.parse(input, reviewFix);
         assertThat(report.reviewReplies()).containsExactly(
-                new ReviewThreadReply(42, "Renamed it known-secret", true), new ReviewThreadReply(43, "Kept the name: it is public API.", false));
+                new ReviewThreadReply(42, "Renamed it", true), new ReviewThreadReply(43, "Kept the name: it is public API.", false));
         assertThatThrownBy(() -> DevelopmentResultTool.parse(input, bridge)).hasMessageContaining("only accepted while Auto-Review fix is on");
 
-        var secret = redactor.withSecret("known-secret");
-        String receipt = DevelopmentResultTool.receipt(reviewFix, DevelopmentResultTool.redact(report, secret));
-        assertThat(receipt).doesNotContain("known-secret").contains("Renamed it [REDACTED]");
-        assertThat(DevelopmentResultTool.readReceipt(TextNode.valueOf(DevelopmentResultTool.receipt(reviewFix, report)), reviewFix, secret))
-                .contains(DevelopmentResultTool.redact(report, secret));
-        assertThat(DevelopmentResultTool.receipt(bridge, DevelopmentResultTool.parse(json.readTree("{\"readyForDelivery\":true}")))).doesNotContain("reviewReplies");
+        assertThat(DevelopmentResultTool.readReceipt(DevelopmentResultTool.receipt("turn-1", report), "turn-1")).contains(report);
+        assertThat(DevelopmentResultTool.receipt("turn-1", DevelopmentResultTool.parse(json.readTree("{\"readyForDelivery\":true}")))).doesNotContain("reviewReplies");
 
         assertThat(DevelopmentResultTool.schema(bridge).toString()).doesNotContain("reviewReplies");
         var replySchema = json.valueToTree(DevelopmentResultTool.schema(reviewFix)).at("/properties/reviewReplies/items");
@@ -83,13 +76,13 @@ class TestDevelopmentResultTool
     }
 
     @Test
-    void refinementSummaryIsBoundedScopedAndFullyRedacted()
+    void refinementSummaryIsBoundedAndScoped()
             throws Exception
     {
         DevelopmentResultBridge refinement = new DevelopmentResultBridge("turn-1", bridge.instruction(), true, Optional.empty());
         var input = json.readTree("""
-                {"readyForDelivery":true,"message":"done known-secret","learningSummary":{
-                  "purpose":"purpose known-secret","commits":[{"sha":"%s","title":"title known-secret","summary":"commit known-secret"}]}}
+                {"readyForDelivery":true,"message":"done","learningSummary":{
+                  "purpose":"purpose","commits":[{"sha":"%s","title":"title","summary":"commit"}]}}
                 """.formatted("a".repeat(40)));
         var report = DevelopmentResultTool.parse(input, refinement);
         assertThat(report.learningSummary()).hasValueSatisfying(summary -> {
@@ -97,13 +90,9 @@ class TestDevelopmentResultTool
             assertThat(summary.evidence()).isEmpty();
             assertThat(summary.limitations()).isEmpty();
         });
-        var secret = redactor.withSecret("known-secret");
-        String receipt = DevelopmentResultTool.receipt(refinement, DevelopmentResultTool.redact(report, secret));
-        assertThat(receipt).doesNotContain("known-secret", "combinedResult", "evidence", "limitations")
-                .contains("purpose [REDACTED]", "title [REDACTED]", "commit [REDACTED]");
-        assertThat(DevelopmentResultTool.readReceipt(TextNode.valueOf(DevelopmentResultTool.receipt(refinement, report)), refinement, secret))
-                .contains(DevelopmentResultTool.redact(report, secret));
-        assertThat(DevelopmentResultTool.readReceipt(TextNode.valueOf(receipt), bridge, redactor)).isEmpty();
+        String receipt = DevelopmentResultTool.receipt("turn-1", report);
+        assertThat(receipt).doesNotContain("combinedResult", "evidence", "limitations").contains("purpose", "title", "commit");
+        assertThat(DevelopmentResultTool.readReceipt(receipt, "turn-1")).contains(report);
         assertThatThrownBy(() -> DevelopmentResultTool.parse(input, bridge)).hasMessageContaining("only accepted during summary refinement");
         assertThat(DevelopmentResultTool.schema(bridge).toString()).doesNotContain("learningSummary");
         var summarySchema = json.valueToTree(DevelopmentResultTool.schema(refinement)).at("/properties/learningSummary");
@@ -146,19 +135,18 @@ class TestDevelopmentResultTool
             assertThatThrownBy(() -> DevelopmentResultTool.parse(json.readTree(report)))
                     .isInstanceOf(IllegalArgumentException.class)
                     .hasMessage("unknown argument: stopAfter");
-            assertThat(DevelopmentResultTool.readReceipt(TextNode.valueOf("{\"turnId\":\"turn-1\",\"report\":" + report + "}"), bridge, redactor)).isEmpty();
+            assertThat(DevelopmentResultTool.readReceipt("{\"turnId\":\"turn-1\",\"report\":" + report + "}", "turn-1")).isEmpty();
         }
     }
 
     @Test
-    void malformedOrErrorReceiptsNeverBecomeReady()
+    void malformedReceiptsNeverBecomeReady()
             throws Exception
     {
         for (String text : ImmutableList.of("", "null", "{}", "true", "broken", "{\"turnId\":\"turn-1\",\"report\":{}}",
                 "{\"turnId\":\"turn-1\",\"report\":{\"readyForDelivery\":\"true\"}}")) {
-            assertThat(DevelopmentResultTool.readReceipt(TextNode.valueOf(text), bridge, redactor)).isEmpty();
+            assertThat(DevelopmentResultTool.readReceipt(text, "turn-1")).isEmpty();
         }
-        assertThat(DevelopmentResultTool.readReceipt(json.readTree("{\"isError\":true,\"content\":[]}"), bridge, redactor)).isEmpty();
         assertThatThrownBy(() -> DevelopmentResultTool.parse(json.readTree("{\"readyForDelivery\":true,\"message\":\" \"}")))
                 .isInstanceOf(IllegalArgumentException.class);
     }

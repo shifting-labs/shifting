@@ -14,7 +14,6 @@
 package com.bytequay.agent.cli.mcp;
 
 import com.bytequay.agent.Tool;
-import com.bytequay.agent.cli.development.DevelopmentResultTool;
 import com.bytequay.agent.cli.process.AgentPermissionManager;
 import com.bytequay.agent.cli.process.ApprovalScopes;
 import com.bytequay.agent.cli.process.BuildCacheRoots;
@@ -29,10 +28,7 @@ import com.bytequay.agent.spi.AgentUnavailableException;
 import com.bytequay.agent.spi.BridgeResolver;
 import com.bytequay.agent.spi.CodeQuery;
 import com.bytequay.agent.spi.CodeQueryBridge;
-import com.bytequay.agent.spi.DevelopmentResultBridge;
-import com.bytequay.agent.spi.DevelopmentResultReport;
 import com.bytequay.agent.spi.DiscussionContextBridge;
-import com.bytequay.agent.spi.DraftPullRequestPublisher;
 import com.bytequay.agent.spi.MemoryBridge;
 import com.bytequay.agent.spi.ProviderApprovalDecision;
 import com.bytequay.agent.spi.ProviderApprovalRequest;
@@ -155,18 +151,11 @@ public final class PermissionBroker
     private static final int MAX_DETAIL_CHARACTERS = 16 * 1024;
     /** Claude's own cap on one answer; a longer one would make it refuse the whole answered input. */
     private static final int MAX_ANSWER_CHARACTERS = 8 * 1024;
-    private static final int MAXIMUM_TITLE_CHARACTERS = 256;
-    /** Matches agent-core's TaskTitles.MAX_LENGTH, which this module cannot see. */
-    private static final int MAXIMUM_TASK_TITLE_CHARACTERS = 36;
-    private static final int MAXIMUM_BODY_CHARACTERS = 60_000;
-    private static final Set<String> PUBLISH_ARGUMENTS = ImmutableSet.of("title", "body");
     private static final SecureRandom RANDOM = new SecureRandom();
 
     private final Supplier<URI> endpoint;
     private final ObjectMapper objectMapper;
     private final BridgeResolver<ReviewBridge> reviews;
-    private final BridgeResolver<DevelopmentResultBridge> developments;
-    private final DraftPullRequestPublisher draftPullRequests;
     private final BridgeResolver<MemoryBridge> memories;
     private final Map<String, PermissionContext> contexts = new ConcurrentHashMap<>();
     private final Set<String> nativeOnlyTokens = ConcurrentHashMap.newKeySet();
@@ -179,8 +168,6 @@ public final class PermissionBroker
     public static class PermissionBrokerBuilder
     {
         private BridgeResolver<ReviewBridge> reviews = BridgeResolver.none();
-        private BridgeResolver<DevelopmentResultBridge> developments = BridgeResolver.none();
-        private DraftPullRequestPublisher draftPullRequests = DraftPullRequestPublisher.NONE;
         private BridgeResolver<MemoryBridge> memories = BridgeResolver.none();
 
         private PermissionBrokerBuilder() {}
@@ -188,8 +175,7 @@ public final class PermissionBroker
 
     @Builder(builderMethodName = "")
     private PermissionBroker(Supplier<URI> endpoint, ObjectMapper objectMapper,
-            BridgeResolver<ReviewBridge> reviews, BridgeResolver<DevelopmentResultBridge> developments,
-            DraftPullRequestPublisher draftPullRequests,
+            BridgeResolver<ReviewBridge> reviews,
             BridgeResolver<MemoryBridge> memories)
     {
         this.endpoint = requireNonNull(endpoint, "endpoint is null");
@@ -198,8 +184,6 @@ public final class PermissionBroker
                 .registerModule(new Jdk8Module())
                 .disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES);
         this.reviews = requireNonNull(reviews, "reviews is null");
-        this.developments = requireNonNull(developments, "developments is null");
-        this.draftPullRequests = requireNonNull(draftPullRequests, "draftPullRequests is null");
         this.memories = requireNonNull(memories, "memories is null");
     }
 
@@ -260,7 +244,7 @@ public final class PermissionBroker
                     .filter(name -> !name.equals("permission_prompt"))
                     .collect(toImmutableList());
             return new McpRegistration(
-                    token, uri, toolNames, toolsDigest(exposed), rootTools(context), managedInstruction(context), context.review(), context.development(),
+                    token, uri, toolNames, toolsDigest(exposed), rootTools(context), managedInstruction(context), context.review(),
                     Optional.of(configFile), Optional.of(settingsFile), release);
         }
         catch (IOException e) {
@@ -275,7 +259,7 @@ public final class PermissionBroker
 
     /**
      * Registers a token for a provider that reaches this endpoint through its own MCP
-     * configuration, exposing its CI memory, graph, review, development, or local discussion capability. Empty
+     * configuration, exposing its graph, review, memory, task tools or local discussion capability. Empty
      * when the task has no local tools.
      */
 
@@ -300,7 +284,7 @@ public final class PermissionBroker
         List<ToolDefinition> exposed = exposedTools(context);
         return Optional.of(new McpRegistration(
                 token, requireNonNull(endpoint.get(), "endpoint URI is null"), exposed.stream().map(ToolDefinition::name).collect(toImmutableList()), toolsDigest(exposed),
-                rootTools(context), managedInstruction(context), context.review(), context.development(),
+                rootTools(context), managedInstruction(context), context.review(),
                 Optional.empty(), Optional.empty(), () -> {
                     contexts.remove(token);
                     nativeOnlyTokens.remove(token);
@@ -383,7 +367,6 @@ public final class PermissionBroker
         // rather than by the caller having invented an id no bridge can resolve.
         // ByteQuay decides whether the task is a review; a review that ended since then has no tools left to offer.
         Optional<ReviewBridge> review = scope.review() ? reviews.resolve(taskId) : Optional.empty();
-        Optional<DevelopmentResultBridge> development = restricted || review.isPresent() ? Optional.empty() : developments.resolve(taskId);
         Optional<MemoryBridge> memory = restricted ? Optional.empty() : memories.resolve(taskId);
         // Claude's attended review gate uses this flag. Codex registers no permission tools and
         // gates its children through its own launch-time PreToolUse hook.
@@ -392,7 +375,7 @@ public final class PermissionBroker
                 .map(home -> ImmutableMap.of("HOME", home)).orElse(ImmutableMap.of());
         return new PermissionContext(
                 taskId, worktree, scope, fileWriteEnvironment, approvals, redactor, permissionTools,
-                codeQueries, discussionContext, sessionTools, review, development, memory,
+                codeQueries, discussionContext, sessionTools, review, memory,
                 reviewChildren, new AtomicReference<>());
     }
 
@@ -405,7 +388,6 @@ public final class PermissionBroker
                         context.review().map(ReviewBridge::instruction),
                         context.codeQueries().map(CodeQueryBridge::instruction),
                         context.discussionContext().map(ignored -> DiscussionContextBridge.INSTRUCTION),
-                        context.development().map(DevelopmentResultBridge::instruction),
                         context.memory().map(ignored -> MemoryBridge.INSTRUCTION))
                 .flatMap(Optional::stream)
                 .collect(Collectors.joining("\n\n"));
@@ -483,9 +465,6 @@ public final class PermissionBroker
             case CodeQueryBridge.TOOL_NAME -> codeQueriesExplore(request.id(), params.arguments(), context);
             case DiscussionContextBridge.TOOL_NAME -> readDiscussionContext(request.id(), params.arguments(), context);
             case MemoryBridge.TOOL_NAME -> memory(request.id(), params.arguments(), context);
-            case DevelopmentResultBridge.TOOL_NAME -> developmentResult(request.id(), params.arguments(), context);
-            case DevelopmentResultBridge.PUBLISH_TOOL_NAME -> createDraftPullRequest(request.id(), params.arguments(), context);
-            case DevelopmentResultBridge.RENAME_TASK_TOOL_NAME -> renameTask(request.id(), params.arguments(), context);
             default -> reviewTool(request.id(), params, context);
         };
     }
@@ -533,24 +512,6 @@ public final class PermissionBroker
                 failure -> context.redactor().redact("Memory call failed: " + failureReason(failure)));
     }
 
-    private McpHttpResponse developmentResult(JsonNode id, JsonNode arguments, PermissionContext context)
-    {
-        Optional<DevelopmentResultBridge> bridge = context.development()
-                .filter(value -> developments.resolve(context.taskId()).filter(current -> current.turnId().equals(value.turnId())).isPresent());
-        if (bridge.isEmpty()) {
-            return error(id, -32602, "Development reporting is unavailable for this turn");
-        }
-        try {
-            DevelopmentResultReport report = DevelopmentResultTool.parse(arguments, bridge.orElseThrow());
-            String receipt = DevelopmentResultTool.receipt(bridge.orElseThrow(), DevelopmentResultTool.redact(report, context.redactor()));
-            // This is a candidate only: the native provider stream must prove current root ownership.
-            return response(id, new ToolResult(ImmutableList.of(new TextContent("text", receipt)), false));
-        }
-        catch (IllegalArgumentException failure) {
-            return error(id, -32602, "Invalid report_development_result arguments");
-        }
-    }
-
     /**
      * Publishes the task's verified revision as a draft pull request.
      *
@@ -559,65 +520,11 @@ public final class PermissionBroker
      * its work lands, and a call made outside that follow-up is refused. A refusal is tool text
      * the agent can report, not a dropped connection.
      */
-    private McpHttpResponse createDraftPullRequest(JsonNode id, JsonNode arguments, PermissionContext context)
-    {
-        if (context.development().isEmpty()) {
-            return error(id, -32602, "Draft pull request publication is unavailable for this task");
-        }
-        String title;
-        String body;
-        try {
-            checkArgument(arguments != null && arguments.isObject(), "arguments must be an object");
-            arguments.fieldNames().forEachRemaining(name ->
-                    checkArgument(PUBLISH_ARGUMENTS.contains(name), "unknown argument: %s", name));
-            title = requireText(arguments, "title", MAXIMUM_TITLE_CHARACTERS);
-            body = requireText(arguments, "body", MAXIMUM_BODY_CHARACTERS);
-        }
-        catch (IllegalArgumentException failure) {
-            return error(id, -32602, "Invalid " + DevelopmentResultBridge.PUBLISH_TOOL_NAME + " arguments");
-        }
-        return runTool(id, context, () -> draftPullRequests.publish(context.taskId(), title, body),
-                failure -> context.redactor().redact("Publication was refused: " + failureReason(failure)));
-    }
-
     /**
      * Pushes the task's branch or closes its pull request through ByteQuay: at once when the user's own words in this turn ask for it,
      * otherwise after an in-app Allow once.
      */
     /** The user's words an action may carry, besides the named fields: empty when the arguments have any other shape. */
-    private McpHttpResponse renameTask(JsonNode id, JsonNode arguments, PermissionContext context)
-    {
-        Optional<DevelopmentResultBridge> bridge = context.development()
-                .flatMap(bound -> developments.resolve(context.taskId()).filter(current -> current.turnId().equals(bound.turnId())))
-                .filter(current -> current.taskRenamer().isPresent());
-        if (bridge.isEmpty()) {
-            return error(id, -32602, "Task naming is unavailable for this turn");
-        }
-        String title;
-        Optional<String> branch;
-        try {
-            checkArgument(arguments != null && arguments.isObject() && arguments.size() == (arguments.has("branch") ? 2 : 1), "Expected only title and branch");
-            title = requireText(arguments, "title", MAXIMUM_TASK_TITLE_CHARACTERS);
-            branch = arguments.has("branch") ? Optional.of(requireText(arguments, "branch", 64)) : Optional.empty();
-            checkArgument(branch.stream().allMatch(value -> value.matches("[a-z][a-z0-9]*(?:-[a-z0-9]+)+")), "Expected a descriptive branch suffix");
-        }
-        catch (IllegalArgumentException failure) {
-            return error(id, -32602, "Invalid rename_task arguments");
-        }
-        return runTool(id, context, () -> bridge.orElseThrow().taskRenamer().orElseThrow().apply(title, branch),
-                failure -> context.redactor().redact("Task naming was refused: " + failureReason(failure)));
-    }
-
-    private static String requireText(JsonNode arguments, String field, int maximumCharacters)
-    {
-        JsonNode value = arguments.get(field);
-        checkArgument(value != null && value.isTextual(), "%s must be a string", field);
-        String text = value.asText();
-        checkArgument(text.length() <= maximumCharacters, "%s is too long", field);
-        checkArgument(!field.equals("title") || !text.isBlank(), "title is blank");
-        return text;
-    }
-
     /**
      * Runs one review tool for the task the token names. Validation failures come back as tool
      * text the model can repair from; an unexpected failure is an error result, never a thrown
@@ -992,23 +899,6 @@ public final class PermissionBroker
                 ToolSchemas.object(ImmutableMap.of(
                         "section", ImmutableMap.of("type", "string", "enum", ImmutableList.of("source", "history", "discussion")),
                         "offset", ImmutableMap.of("type", "integer", "minimum", 0, "maximum", Integer.MAX_VALUE)), "section"))));
-        context.development().ifPresent(bridge -> tools.add(new ToolDefinition(
-                DevelopmentResultBridge.TOOL_NAME,
-                "Report current root development readiness; the user's accepted automation settings control delivery",
-                DevelopmentResultTool.schema(bridge))));
-        context.development().filter(bridge -> bridge.taskRenamer().isPresent()).ifPresent(ignored -> tools.add(new ToolDefinition(
-                DevelopmentResultBridge.RENAME_TASK_TOOL_NAME,
-                "Name the task while its names are provisional: the title shows at once; the optional branch is applied after verified provider shutdown. "
-                        + "Keep using the current branch during this turn",
-                ToolSchemas.object(ImmutableMap.of(
-                        "title", ImmutableMap.of("type", "string", "minLength", 1, "maxLength", MAXIMUM_TASK_TITLE_CHARACTERS),
-                        "branch", ImmutableMap.of("type", "string", "minLength", 3, "maxLength", 64)), "title"))));
-        context.development().ifPresent(ignored -> tools.add(new ToolDefinition(
-                DevelopmentResultBridge.PUBLISH_TOOL_NAME,
-                "Publish this task's verified revision as a draft pull request; ByteQuay owns the push and the pull request",
-                ToolSchemas.object(ImmutableMap.of(
-                        "title", ImmutableMap.of("type", "string", "minLength", 1, "maxLength", MAXIMUM_TITLE_CHARACTERS),
-                        "body", ImmutableMap.of("type", "string", "maxLength", MAXIMUM_BODY_CHARACTERS)), "title", "body"))));
         return tools.build();
     }
 
@@ -1303,7 +1193,6 @@ public final class PermissionBroker
             Optional<DiscussionContextBridge> discussionContext,
             List<Tool> sessionTools,
             Optional<ReviewBridge> review,
-            Optional<DevelopmentResultBridge> development,
             Optional<MemoryBridge> memory,
             boolean reviewChildren,
             AtomicReference<CodexRootTools> codexReviewTools)
@@ -1321,7 +1210,6 @@ public final class PermissionBroker
             sessionTools = ImmutableList.copyOf(sessionTools);
             requireNonNull(discussionContext, "discussionContext is null");
             requireNonNull(review, "review is null");
-            requireNonNull(development, "development is null");
             requireNonNull(memory, "memory is null");
         }
     }

@@ -13,6 +13,7 @@
  */
 package com.bytequay.app.agent.impl;
 
+import com.bytequay.agent.core.DevelopmentResultTool;
 import com.bytequay.agent.spi.AgentCapabilities;
 import com.bytequay.agent.spi.AgentDriver;
 import com.bytequay.agent.spi.AgentEventSink;
@@ -25,6 +26,7 @@ import com.bytequay.agent.spi.AgentSessionRef;
 import com.bytequay.agent.spi.AgentTurnCommand;
 import com.bytequay.agent.spi.AgentTurnInput;
 import com.bytequay.agent.spi.AgentTurnResult;
+import com.bytequay.agent.spi.DevelopmentResultBridge;
 import com.bytequay.agent.spi.DevelopmentResultReport;
 import com.bytequay.agent.spi.ProviderAgentEvent;
 import com.bytequay.agent.spi.ProviderAgentEventSource;
@@ -171,11 +173,17 @@ public final class DeterministicAgentDriver
         String response = textOnly ? "{\"title\":\"Name first task\",\"branch\":\"name-first-task\"}" : "deterministic: " + command.message();
         events.emit(new ProviderAgentEvent.Message(Optional.of("message-" + command.turnId()), ProviderAgentEvent.MessagePhase.FINAL, response, ProviderAgentEventSource.root()));
         if (!textOnly) {
-            Optional.ofNullable(nextDevelopmentResult.getAndSet(null)).ifPresent(report -> events.emit(new ProviderAgentEvent.DevelopmentResult(
+            // The report tool's completed root call, carrying the receipt the tool returns for this turn.
+            Optional.ofNullable(nextDevelopmentResult.getAndSet(null)).ifPresent(report -> events.emit(new ProviderAgentEvent.Tool(
                     Optional.of("report-" + command.turnId()),
-                    report,
+                    "bytequay/" + DevelopmentResultBridge.TOOL_NAME,
+                    ProviderAgentEvent.ActivityState.COMPLETED,
+                    DevelopmentResultBridge.TOOL_NAME,
                     new ProviderAgentEventSource(Optional.empty(), Optional.empty(), Optional.empty(),
-                            Optional.of("deterministic-" + command.turnId()), Optional.of("report-" + command.turnId())))));
+                            Optional.of("deterministic-" + command.turnId()), Optional.of("report-" + command.turnId())),
+                    Optional.empty(),
+                    Optional.empty(),
+                    Optional.of(new ProviderAgentEvent.ToolOutput(DevelopmentResultBridge.TOOL_NAME, DevelopmentResultTool.receipt(command.turnId(), report))))));
         }
         CompletableFuture<AgentTurnResult> completion = new CompletableFuture<>();
         if (!textOnly && holdNextTurn.compareAndSet(true, false)) {

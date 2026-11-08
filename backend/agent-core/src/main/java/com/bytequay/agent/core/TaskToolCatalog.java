@@ -19,6 +19,9 @@ import com.bytequay.agent.spi.AgentPermissionPolicy;
 import com.bytequay.agent.spi.AgentPermissionScope;
 import com.bytequay.agent.spi.BridgeResolver;
 import com.bytequay.agent.spi.CiDescriptionProposal;
+import com.bytequay.agent.spi.DevelopmentResultBridge;
+import com.bytequay.agent.spi.DevelopmentResultReport;
+import com.bytequay.agent.spi.DraftPullRequestPublisher;
 import com.bytequay.agent.spi.GoogleWorkspaceBridge;
 import com.bytequay.agent.spi.IssueContextBridge;
 import com.bytequay.agent.spi.LocalReviewBridge;
@@ -169,6 +172,19 @@ public final class TaskToolCatalog
     private static final String CLOSE_DESCRIPTION = "Close this task's own open pull request, keeping its branch. "
             + "Runs at once on the user's own words in this turn, else waits for an in-app Allow once / Deny approval; root agent only";
     private static final String WORDS_SCHEMA = json(ToolSchemas.object(ImmutableMap.of("words", WORDS)));
+    private static final String DEVELOPMENT_RESULT_DESCRIPTION = "Report current root development readiness; the user's accepted automation settings control delivery";
+    private static final int MAXIMUM_DRAFT_TITLE_CHARACTERS = 256;
+    private static final int MAXIMUM_DRAFT_BODY_CHARACTERS = 60_000;
+    private static final String DRAFT_PULL_REQUEST_DESCRIPTION =
+            "Publish this task's verified revision as a draft pull request; ByteQuay owns the push and the pull request";
+    private static final String DRAFT_PULL_REQUEST_SCHEMA = json(ToolSchemas.object(ImmutableMap.of(
+            "title", ImmutableMap.of("type", "string", "minLength", 1, "maxLength", MAXIMUM_DRAFT_TITLE_CHARACTERS),
+            "body", ImmutableMap.of("type", "string", "maxLength", MAXIMUM_DRAFT_BODY_CHARACTERS)), "title", "body"));
+    private static final String RENAME_TASK_DESCRIPTION = "Name the task while its names are provisional: the title shows at once; "
+            + "the optional branch is applied after verified provider shutdown. Keep using the current branch during this turn";
+    private static final String RENAME_TASK_SCHEMA = json(ToolSchemas.object(ImmutableMap.of(
+            "title", ImmutableMap.of("type", "string", "minLength", 1, "maxLength", TaskTitles.MAX_LENGTH),
+            "branch", ImmutableMap.of("type", "string", "minLength", 3, "maxLength", 64)), "title"));
     private static final ImmutableMap<String, Object> COMMENT_ID = ImmutableMap.of("type", "string", "minLength", 1, "maxLength", LocalReviewBridge.MAXIMUM_ID_LENGTH);
     private static final String LIST_COMMENTS_DESCRIPTION = "Read bounded unresolved/recent summaries of this task's private comments and, for a development task, "
             + "of the review findings on its changes and pull request; or supply a comment's or finding's id as commentId for its code, evidence and recent discussion. "
@@ -196,6 +212,8 @@ public final class TaskToolCatalog
     private final BridgeResolver<RelatedWorkspaceBridge> relatedWork;
     private final BridgeResolver<TaskPullRequestReplacementBridge> pullRequestReplacements;
     private final BridgeResolver<TaskPublicationBridge> taskPublications;
+    private final BridgeResolver<DevelopmentResultBridge> developments;
+    private final DraftPullRequestPublisher draftPullRequests;
 
     public static TaskToolCatalogBuilder builder()
     {
@@ -216,6 +234,8 @@ public final class TaskToolCatalog
         private BridgeResolver<RelatedWorkspaceBridge> relatedWork = BridgeResolver.none();
         private BridgeResolver<TaskPullRequestReplacementBridge> pullRequestReplacements = BridgeResolver.none();
         private BridgeResolver<TaskPublicationBridge> taskPublications = BridgeResolver.none();
+        private BridgeResolver<DevelopmentResultBridge> developments = BridgeResolver.none();
+        private DraftPullRequestPublisher draftPullRequests = DraftPullRequestPublisher.NONE;
 
         private TaskToolCatalogBuilder() {}
     }
@@ -225,7 +245,7 @@ public final class TaskToolCatalog
             BridgeResolver<PullRequestContextBridge> pullRequestContexts, BridgeResolver<WorkItemBridge> workItems, BridgeResolver<GoogleWorkspaceBridge> googleWorkspace,
             BridgeResolver<PullRequestCiBridge> pullRequestChecks, CiMemoryReader ciMemory, BridgeResolver<LocalReviewBridge> localReviews,
             BridgeResolver<RelatedWorkspaceBridge> relatedWork, BridgeResolver<TaskPullRequestReplacementBridge> pullRequestReplacements,
-            BridgeResolver<TaskPublicationBridge> taskPublications)
+            BridgeResolver<TaskPublicationBridge> taskPublications, BridgeResolver<DevelopmentResultBridge> developments, DraftPullRequestPublisher draftPullRequests)
     {
         this.reviews = requireNonNull(reviews, "reviews is null");
         this.issueContexts = requireNonNull(issueContexts, "issueContexts is null");
@@ -238,6 +258,8 @@ public final class TaskToolCatalog
         this.relatedWork = requireNonNull(relatedWork, "relatedWork is null");
         this.pullRequestReplacements = requireNonNull(pullRequestReplacements, "pullRequestReplacements is null");
         this.taskPublications = requireNonNull(taskPublications, "taskPublications is null");
+        this.developments = requireNonNull(developments, "developments is null");
+        this.draftPullRequests = requireNonNull(draftPullRequests, "draftPullRequests is null");
     }
 
     /** Whether ByteQuay runs this task as a review. */
@@ -303,6 +325,12 @@ public final class TaskToolCatalog
         });
         // A review stays within the code under review.
         if (!scope.review()) {
+            developments.resolve(taskId).ifPresent(bridge -> {
+                tools.add(developmentResultTool(taskId, bridge));
+                bridge.taskRenamer().ifPresent(ignored -> tools.add(renameTaskTool(taskId, bridge)));
+                tools.add(draftPullRequestTool(taskId));
+                instructions.add(bridge.instruction());
+            });
             relatedWork.resolve(taskId).ifPresent(bridge -> {
                 tools.add(relatedWorkTool(bridge));
                 instructions.add(RelatedWorkspaceBridge.INSTRUCTION);
@@ -480,6 +508,91 @@ public final class TaskToolCatalog
                     .map(value -> Ascii.truncate(value, 200, ""))
                     .filter(value -> !value.isEmpty()));
         }).forSubagents();
+    }
+
+    /**
+     * Returns a receipt rather than recording the report: the receipt counts only when it is the root agent's own call of the
+     * current turn, which only the provider's event stream shows. A subagent may call it like the root, as before.
+     */
+    private Tool developmentResultTool(String taskId, DevelopmentResultBridge bound)
+    {
+        return Tool.withSchema(DevelopmentResultBridge.TOOL_NAME, DEVELOPMENT_RESULT_DESCRIPTION, json(DevelopmentResultTool.schema(bound)), arguments -> {
+            DevelopmentResultBridge bridge = currentDevelopment(taskId, bound, "Development reporting is unavailable for this turn");
+            DevelopmentResultReport report;
+            try {
+                report = DevelopmentResultTool.parse(parse(arguments).orElse(null), bridge);
+            }
+            catch (IllegalArgumentException failure) {
+                throw new IllegalArgumentException("Invalid report_development_result arguments", failure);
+            }
+            return DevelopmentResultTool.receipt(bridge.turnId(), report);
+        }).forSubagents();
+    }
+
+    private Tool renameTaskTool(String taskId, DevelopmentResultBridge bound)
+    {
+        return Tool.withSchema(DevelopmentResultBridge.RENAME_TASK_TOOL_NAME, RENAME_TASK_DESCRIPTION, RENAME_TASK_SCHEMA, arguments -> {
+            BiFunction<String, Optional<String>, String> renamer = currentDevelopment(taskId, bound, "Task naming is unavailable for this turn").taskRenamer()
+                    .orElseThrow(() -> new IllegalStateException("Task naming is unavailable for this turn"));
+            String title;
+            Optional<String> branch;
+            try {
+                JsonNode input = parse(arguments).filter(value -> value.isObject() && value.size() == (value.has("branch") ? 2 : 1))
+                        .orElseThrow(() -> new IllegalArgumentException("Expected only title and branch"));
+                title = requireText(input, "title", TaskTitles.MAX_LENGTH);
+                branch = input.has("branch") ? Optional.of(requireText(input, "branch", 64)) : Optional.empty();
+                checkArgument(branch.stream().allMatch(value -> value.matches("[a-z][a-z0-9]*(?:-[a-z0-9]+)+")), "Expected a descriptive branch suffix");
+            }
+            catch (IllegalArgumentException failure) {
+                throw new IllegalArgumentException("Invalid rename_task arguments", failure);
+            }
+            try {
+                return renamer.apply(title, branch);
+            }
+            catch (RuntimeException failure) {
+                throw new IllegalStateException("Task naming was refused: " + reason(failure), failure);
+            }
+        }).forSubagents();
+    }
+
+    private Tool draftPullRequestTool(String taskId)
+    {
+        return Tool.withSchema(DevelopmentResultBridge.PUBLISH_TOOL_NAME, DRAFT_PULL_REQUEST_DESCRIPTION, DRAFT_PULL_REQUEST_SCHEMA, arguments -> {
+            String title;
+            String body;
+            try {
+                JsonNode input = object(arguments);
+                input.fieldNames().forEachRemaining(name -> checkArgument(name.equals("title") || name.equals("body"), "unknown argument: %s", name));
+                title = requireText(input, "title", MAXIMUM_DRAFT_TITLE_CHARACTERS);
+                body = requireText(input, "body", MAXIMUM_DRAFT_BODY_CHARACTERS);
+            }
+            catch (IllegalArgumentException failure) {
+                throw new IllegalArgumentException("Invalid " + DevelopmentResultBridge.PUBLISH_TOOL_NAME + " arguments", failure);
+            }
+            try {
+                return draftPullRequests.publish(taskId, title, body);
+            }
+            catch (RuntimeException failure) {
+                throw new IllegalStateException("Publication was refused: " + reason(failure), failure);
+            }
+        }).forSubagents();
+    }
+
+    /** The development bridge of the turn the session started in; a later turn's report or name is not this session's. */
+    private DevelopmentResultBridge currentDevelopment(String taskId, DevelopmentResultBridge bound, String unavailable)
+    {
+        return developments.resolve(taskId).filter(current -> current.turnId().equals(bound.turnId()))
+                .orElseThrow(() -> new IllegalStateException(unavailable));
+    }
+
+    private static String requireText(JsonNode arguments, String field, int maximumCharacters)
+    {
+        JsonNode value = arguments.get(field);
+        checkArgument(value != null && value.isTextual(), "%s must be a string", field);
+        String text = value.asText();
+        checkArgument(text.length() <= maximumCharacters, "%s is too long", field);
+        checkArgument(!field.equals("title") || !text.isBlank(), "title is blank");
+        return text;
     }
 
     // Root-only: starting work elsewhere is the user's request to the root agent, not a child's decision.

@@ -33,6 +33,9 @@ public interface AgentSession
     /** Opts a task-owned session into bounded reuse; one-shot callers keep their existing lifetime. */
     default void allowReuse() {}
 
+    /** Withdraws reuse once the running turn ends, as when the turn handed its work on for delivery; safe from any thread. */
+    default void preventReuse() {}
+
     /**
      * Whether the provider has saved this session, so a later process can resume {@link #reference()}. A reference saved
      * before that names a conversation the provider never wrote, and every later resume of it fails.
