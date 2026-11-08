@@ -27,7 +27,6 @@ import com.bytequay.agent.spi.AgentPermissionPolicy;
 import com.bytequay.agent.spi.AgentPermissionScope;
 import com.bytequay.agent.spi.AgentUnavailableException;
 import com.bytequay.agent.spi.BridgeResolver;
-import com.bytequay.agent.spi.CiDescriptionProposal;
 import com.bytequay.agent.spi.CodeQuery;
 import com.bytequay.agent.spi.CodeQueryBridge;
 import com.bytequay.agent.spi.DevelopmentResultBridge;
@@ -39,7 +38,6 @@ import com.bytequay.agent.spi.MemoryBridge;
 import com.bytequay.agent.spi.ProviderApprovalDecision;
 import com.bytequay.agent.spi.ProviderApprovalRequest;
 import com.bytequay.agent.spi.ProviderApprovalScope;
-import com.bytequay.agent.spi.PullRequestCiBridge;
 import com.bytequay.agent.spi.RelatedWorkspaceBridge;
 import com.bytequay.agent.spi.ReviewBridge;
 import com.bytequay.agent.spi.ReviewTool;
@@ -57,7 +55,6 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.fasterxml.jackson.datatype.jdk8.Jdk8Module;
-import com.google.common.base.Ascii;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
@@ -172,22 +169,20 @@ public final class PermissionBroker
 
     private final Supplier<URI> endpoint;
     private final ObjectMapper objectMapper;
-    private final CiMemoryReader ciMemoryReader;
     private final BridgeResolver<ReviewBridge> reviews;
     private final BridgeResolver<DevelopmentResultBridge> developments;
     private final DraftPullRequestPublisher draftPullRequests;
     private final BridgeResolver<TaskPullRequestReplacementBridge> pullRequestReplacements;
     private final BridgeResolver<TaskPublicationBridge> taskPublications;
     private final BridgeResolver<LocalReviewBridge> localReviews;
-    private final BridgeResolver<PullRequestCiBridge> pullRequestChecks;
     private final BridgeResolver<MemoryBridge> memories;
     private final BridgeResolver<RelatedWorkspaceBridge> relatedWork;
     private final Map<String, PermissionContext> contexts = new ConcurrentHashMap<>();
     private final Set<String> nativeOnlyTokens = ConcurrentHashMap.newKeySet();
 
-    public static PermissionBrokerBuilder builder(Supplier<URI> endpoint, ObjectMapper objectMapper, CiMemoryReader ciMemoryReader)
+    public static PermissionBrokerBuilder builder(Supplier<URI> endpoint, ObjectMapper objectMapper)
     {
-        return new PermissionBrokerBuilder().endpoint(endpoint).objectMapper(objectMapper).ciMemoryReader(ciMemoryReader);
+        return new PermissionBrokerBuilder().endpoint(endpoint).objectMapper(objectMapper);
     }
 
     public static class PermissionBrokerBuilder
@@ -198,7 +193,6 @@ public final class PermissionBroker
         private BridgeResolver<TaskPullRequestReplacementBridge> pullRequestReplacements = BridgeResolver.none();
         private BridgeResolver<TaskPublicationBridge> taskPublications = BridgeResolver.none();
         private BridgeResolver<LocalReviewBridge> localReviews = BridgeResolver.none();
-        private BridgeResolver<PullRequestCiBridge> pullRequestChecks = BridgeResolver.none();
         private BridgeResolver<MemoryBridge> memories = BridgeResolver.none();
         private BridgeResolver<RelatedWorkspaceBridge> relatedWork = BridgeResolver.none();
 
@@ -206,11 +200,10 @@ public final class PermissionBroker
     }
 
     @Builder(builderMethodName = "")
-    private PermissionBroker(Supplier<URI> endpoint, ObjectMapper objectMapper, CiMemoryReader ciMemoryReader,
+    private PermissionBroker(Supplier<URI> endpoint, ObjectMapper objectMapper,
             BridgeResolver<ReviewBridge> reviews, BridgeResolver<DevelopmentResultBridge> developments,
             DraftPullRequestPublisher draftPullRequests, BridgeResolver<TaskPullRequestReplacementBridge> pullRequestReplacements,
             BridgeResolver<TaskPublicationBridge> taskPublications, BridgeResolver<LocalReviewBridge> localReviews,
-            BridgeResolver<PullRequestCiBridge> pullRequestChecks,
             BridgeResolver<MemoryBridge> memories, BridgeResolver<RelatedWorkspaceBridge> relatedWork)
     {
         this.relatedWork = requireNonNull(relatedWork, "relatedWork is null");
@@ -219,14 +212,12 @@ public final class PermissionBroker
                 .copy()
                 .registerModule(new Jdk8Module())
                 .disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES);
-        this.ciMemoryReader = requireNonNull(ciMemoryReader, "ciMemoryReader is null");
         this.reviews = requireNonNull(reviews, "reviews is null");
         this.developments = requireNonNull(developments, "developments is null");
         this.draftPullRequests = requireNonNull(draftPullRequests, "draftPullRequests is null");
         this.pullRequestReplacements = requireNonNull(pullRequestReplacements, "pullRequestReplacements is null");
         this.taskPublications = requireNonNull(taskPublications, "taskPublications is null");
         this.localReviews = requireNonNull(localReviews, "localReviews is null");
-        this.pullRequestChecks = requireNonNull(pullRequestChecks, "pullRequestChecks is null");
         this.memories = requireNonNull(memories, "memories is null");
     }
 
@@ -414,8 +405,6 @@ public final class PermissionBroker
         Optional<ReviewBridge> review = scope.review() ? reviews.resolve(taskId) : Optional.empty();
         Optional<DevelopmentResultBridge> development = restricted || review.isPresent() ? Optional.empty() : developments.resolve(taskId);
         Optional<LocalReviewBridge> localReview = restricted ? Optional.empty() : localReviews.resolve(taskId);
-        Optional<PullRequestCiBridge> pullRequestCi = !restricted && (permissionPolicy == AgentPermissionPolicy.CI_AUTOFIX || scope.githubCommands() || scope.publicationProtected())
-                ? pullRequestChecks.resolve(taskId) : Optional.empty();
         Optional<MemoryBridge> memory = restricted ? Optional.empty() : memories.resolve(taskId);
         Optional<RelatedWorkspaceBridge> related = restricted || review.isPresent() ? Optional.empty() : relatedWork.resolve(taskId);
         Optional<TaskPullRequestReplacementBridge> replacement = restricted || review.isPresent() || permissionPolicy != AgentPermissionPolicy.AUTO
@@ -429,7 +418,7 @@ public final class PermissionBroker
                 .map(home -> ImmutableMap.of("HOME", home)).orElse(ImmutableMap.of());
         return new PermissionContext(
                 taskId, worktree, scope, fileWriteEnvironment, approvals, redactor, permissionTools,
-                codeQueries, discussionContext, sessionTools, review, development, replacement, publication, localReview, pullRequestCi, memory,
+                codeQueries, discussionContext, sessionTools, review, development, replacement, publication, localReview, memory,
                 related, reviewChildren, new AtomicReference<>());
     }
 
@@ -446,7 +435,6 @@ public final class PermissionBroker
                         context.pullRequestReplacement().map(ignored -> TaskPullRequestReplacementBridge.INSTRUCTION),
                         context.publication().map(ignored -> TaskPublicationBridge.INSTRUCTION),
                         context.localReview().map(LocalReviewBridge::instruction),
-                        context.pullRequestCi().map(PullRequestCiBridge::instruction),
                         context.memory().map(ignored -> MemoryBridge.INSTRUCTION),
                         context.relatedWork().map(ignored -> RelatedWorkspaceBridge.INSTRUCTION))
                 .flatMap(Optional::stream)
@@ -522,7 +510,6 @@ public final class PermissionBroker
             case LIST_TOOLS, GET_TOOL -> describeTools(request.id(), params, context);
             case CALL_TOOL -> callDiscoveredTool(request.id(), params.arguments(), context);
             case "permission_prompt" -> permission(request.id(), params.arguments(), context);
-            case "read_ci_memory" -> readCiMemory(request.id(), params.arguments(), context);
             case CodeQueryBridge.TOOL_NAME -> codeQueriesExplore(request.id(), params.arguments(), context);
             case DiscussionContextBridge.TOOL_NAME -> readDiscussionContext(request.id(), params.arguments(), context);
             case RelatedWorkspaceBridge.TOOL_NAME -> relatedWork(request.id(), params.arguments(), context);
@@ -532,9 +519,6 @@ public final class PermissionBroker
             case TaskPullRequestReplacementBridge.TOOL_NAME -> replaceTaskPullRequest(request.id(), params.arguments(), context);
             case TaskPublicationBridge.PUSH_TOOL_NAME, TaskPublicationBridge.CLOSE_TOOL_NAME -> publishForTask(request.id(), params.name(), params.arguments(), context);
             case DevelopmentResultBridge.RENAME_TASK_TOOL_NAME -> renameTask(request.id(), params.arguments(), context);
-            case CiDescriptionProposal.TOOL_NAME -> proposeCiDescription(request.id(), params.arguments(), context);
-            case PullRequestCiBridge.RERUN_TOOL_NAME -> requestCiRerun(request.id(), params.arguments(), context);
-            case PullRequestCiBridge.TOOL_NAME, PullRequestCiBridge.RAW_TOOL_NAME -> pullRequestCi(request.id(), params.name(), params.arguments(), context);
             case LocalReviewBridge.LIST_TOOL, LocalReviewBridge.REPLY_TOOL, LocalReviewBridge.RESOLVE_TOOL -> localReviewTool(request.id(), params, context);
             default -> reviewTool(request.id(), params, context);
         };
@@ -587,89 +571,6 @@ public final class PermissionBroker
     {
         return runTool(id, context, () -> context.memory().orElseThrow().call().apply(objectMapper.writeValueAsString(arguments)),
                 failure -> context.redactor().redact("Memory call failed: " + failureReason(failure)));
-    }
-
-    private McpHttpResponse proposeCiDescription(JsonNode id, JsonNode arguments, PermissionContext context)
-    {
-        var proposer = context.pullRequestCi().flatMap(PullRequestCiBridge::proposeDescription);
-        CiDescriptionProposal proposal;
-        try {
-            checkArgument(arguments != null && arguments.isObject() && arguments.size() == 3, "Only jobId, expectedBody and body may be supplied");
-            checkArgument(arguments.path("jobId").isIntegralNumber() && arguments.path("jobId").canConvertToLong(), "jobId must be a positive integer");
-            checkArgument(arguments.path("expectedBody").isTextual() && arguments.path("body").isTextual(), "expectedBody and body must be strings");
-            proposal = new CiDescriptionProposal(arguments.path("jobId").longValue(), arguments.path("expectedBody").textValue(), arguments.path("body").textValue());
-        }
-        catch (IllegalArgumentException failure) {
-            return error(id, -32602, failure.getMessage());
-        }
-        return runTool(id, context, () -> proposer.orElseThrow().apply(proposal),
-                failure -> "Description proposal was not accepted. Read current CI and description before trying again.");
-    }
-
-    private McpHttpResponse requestCiRerun(JsonNode id, JsonNode arguments, PermissionContext context)
-    {
-        var requester = context.pullRequestCi().flatMap(PullRequestCiBridge::requestRerun);
-        try {
-            checkArgument(arguments != null && arguments.isObject() && arguments.size() == 2, "Only jobId and reason may be supplied");
-            checkArgument(arguments.path("jobId").isIntegralNumber() && arguments.path("jobId").canConvertToLong()
-                    && arguments.path("jobId").longValue() > 0, "jobId must be a positive integer");
-            checkArgument(arguments.path("reason").isTextual() && !arguments.path("reason").textValue().isBlank()
-                    && arguments.path("reason").textValue().length() <= 4000, "reason must contain 1 to 4000 characters");
-        }
-        catch (IllegalArgumentException failure) {
-            return error(id, -32602, failure.getMessage());
-        }
-        return runTool(id, context, () -> requester.orElseThrow().apply(arguments.path("jobId").longValue(), arguments.path("reason").textValue()),
-                failure -> "Rerun request was not accepted. Read current CI before trying again.");
-    }
-
-    private McpHttpResponse pullRequestCi(JsonNode id, String tool, JsonNode arguments, PermissionContext context)
-    {
-        Optional<Long> jobId = Optional.empty();
-        String logId = "";
-        long offset = 0;
-        boolean raw = tool.equals(PullRequestCiBridge.RAW_TOOL_NAME);
-        try {
-            checkArgument(arguments != null && arguments.isObject(), "arguments must be an object");
-            if (raw) {
-                checkArgument(arguments.has("logId") && arguments.size() == (arguments.has("offset") ? 2 : 1), "Only logId and offset may be supplied");
-                checkArgument(arguments.path("logId").isTextual() && arguments.path("logId").asText().matches("[0-9a-f]{64}"), "logId must be a returned raw-log identifier");
-                logId = arguments.path("logId").asText();
-                if (arguments.has("offset")) {
-                    JsonNode selected = arguments.get("offset");
-                    checkArgument(selected.isIntegralNumber() && selected.canConvertToLong() && selected.longValue() >= 0, "offset must be a nonnegative integer");
-                    offset = selected.longValue();
-                }
-            }
-            else {
-                checkArgument(arguments.isEmpty() || arguments.size() == 1 && arguments.has("jobId"), "Only jobId may be supplied");
-            }
-            if (!raw && arguments.has("jobId")) {
-                JsonNode selected = arguments.get("jobId");
-                checkArgument(selected.isIntegralNumber() && selected.canConvertToLong() && selected.longValue() > 0, "jobId must be a positive integer");
-                jobId = Optional.of(selected.longValue());
-            }
-        }
-        catch (IllegalArgumentException failure) {
-            return error(id, -32602, failure.getMessage());
-        }
-        String text;
-        boolean failed = false;
-        try {
-            PullRequestCiBridge bridge = pullRequestChecks.resolve(context.taskId())
-                    .orElseThrow(() -> new IllegalStateException("Pull-request CI is unavailable for this task"));
-            text = raw ? bridge.readRaw().apply(logId, offset) : bridge.read().apply(jobId);
-        }
-        catch (RuntimeException failure) {
-            text = "Unable to read pull-request CI: " + failureReason(failure);
-            failed = true;
-        }
-        text = context.redactor().redact(text);
-        if (text.length() > PullRequestCiBridge.MAXIMUM_OUTPUT_LENGTH) {
-            text = "CI evidence exceeded the tool-response limit; no partial log was returned.";
-            failed = true;
-        }
-        return response(id, new ToolResult(ImmutableList.of(new TextContent("text", text)), failed));
     }
 
     private McpHttpResponse localReviewTool(JsonNode id, ToolCallParams params, PermissionContext context)
@@ -1063,21 +964,6 @@ public final class PermissionBroker
         return ((ObjectNode) input.deepCopy()).set("answers", accepted);
     }
 
-    private McpHttpResponse readCiMemory(JsonNode id, JsonNode arguments, PermissionContext context)
-    {
-        if (context.scope().policy() != AgentPermissionPolicy.CI_AUTOFIX || !validMemoryArguments(arguments)) {
-            return error(id, -32602, "Invalid read_ci_memory arguments");
-        }
-        Optional<String> query = Optional.ofNullable(arguments.get("query"))
-                .filter(node -> !node.isNull())
-                .map(JsonNode::asText)
-                .map(String::trim)
-                .map(value -> Ascii.truncate(value, 200, ""))
-                .filter(value -> !value.isEmpty());
-        String markdown = ciMemoryReader.read(context.taskId(), query);
-        return response(id, new ToolResult(ImmutableList.of(new TextContent("text", markdown)), false));
-    }
-
     private McpHttpResponse readDiscussionContext(JsonNode id, JsonNode arguments, PermissionContext context)
     {
         DiscussionContextBridge.Query query;
@@ -1289,50 +1175,6 @@ public final class PermissionBroker
                         .put("destinations", ImmutableMap.of("type", "array", "minItems", 1, "maxItems", 20,
                                 "items", ImmutableMap.of("type", "string", "minLength", 1, "maxLength", 100))).buildOrThrow(), "action", "operationKey"))));
         context.memory().ifPresent(ignored -> tools.add(memoryTool(false)));
-        context.pullRequestCi().ifPresent(ignored -> {
-            tools.add(new ToolDefinition(
-                    PullRequestCiBridge.TOOL_NAME,
-                    "Read current CI checks, or supply a failed jobId to cache the full raw log and extract error blocks; no matches returns a 32 KiB tail and a raw logId",
-                    ToolSchemas.object(ImmutableMap.of("jobId", ImmutableMap.of("type", "integer", "minimum", 1, "maximum", Long.MAX_VALUE)))));
-            tools.add(new ToolDefinition(
-                    PullRequestCiBridge.RAW_TOOL_NAME,
-                    "Read the cached complete credential-redacted raw CI log. Use logId from the error log and follow nextOffset until complete; no download occurs",
-                    ToolSchemas.object(ImmutableMap.of(
-                            "logId", ImmutableMap.of("type", "string", "pattern", "^[0-9a-f]{64}$"),
-                            "offset", ImmutableMap.of("type", "integer", "minimum", 0, "maximum", Long.MAX_VALUE)), "logId")));
-        });
-        if (context.scope().policy() == AgentPermissionPolicy.CI_AUTOFIX && context.pullRequestCi().flatMap(PullRequestCiBridge::proposeDescription).isPresent()) {
-            tools.add(new ToolDefinition(CiDescriptionProposal.TOOL_NAME,
-                    """
-                    Propose a minimal PR-description repair for a current failed job. Call read_pull_request_ci
-                    without arguments for the description; if descriptionTruncated is true, do not propose a partial body.
-                    Supply the failed jobId, the exact description as expectedBody, and the complete corrected body.
-                    Change only what the check requires; preserve release notes, user restrictions and other change details.
-                    Never include local execution details: commands, test runs or counts, pass/fail results, build or
-                    validation outcomes, logs or environment limitations. Omit these even if already present, including
-                    in a test-plan section; report them only in the task conversation.
-                    This saves a proposal. ByteQuay applies it after the turn and verifies a new check. It grants no
-                    shell/API write access. Do not rerun the old event yourself.
-                    """,
-                    ToolSchemas.object(ImmutableMap.of(
-                            "jobId", ImmutableMap.of("type", "integer", "minimum", 1, "maximum", Long.MAX_VALUE),
-                            "expectedBody", ImmutableMap.of("type", "string", "maxLength", 60_000),
-                            "body", ImmutableMap.of("type", "string", "minLength", 1, "maxLength", 60_000)), "jobId", "expectedBody", "body")));
-        }
-        if (context.scope().policy() == AgentPermissionPolicy.CI_AUTOFIX && context.pullRequestCi().flatMap(PullRequestCiBridge::requestRerun).isPresent()) {
-            tools.add(new ToolDefinition(PullRequestCiBridge.RERUN_TOOL_NAME,
-                    """
-                    Request one failed-job rerun only after diagnosing evidence of a flaky test or transient infrastructure failure.
-                    Supply a current failed jobId and a reason citing that evidence. A clean worktree or inability to reproduce
-                    does not establish flakiness. Repair deterministic failures such as description validation, compilation or
-                    reproducible assertions instead. This saves an assessment for ByteQuay to consider after the turn, without
-                    directly rerunning anything. Each accepted request allows one rerun of that workflow's failed jobs.
-                    After a failed rerun, diagnose the new evidence and repair the cause; explain any unrepairable blocker.
-                    """,
-                    ToolSchemas.object(ImmutableMap.of(
-                            "jobId", ImmutableMap.of("type", "integer", "minimum", 1, "maximum", Long.MAX_VALUE),
-                            "reason", ImmutableMap.of("type", "string", "minLength", 1, "maxLength", 4000)), "jobId", "reason")));
-        }
         context.discussionContext().ifPresent(ignored -> tools.add(new ToolDefinition(DiscussionContextBridge.TOOL_NAME,
                 "Read saved context for this private discussion only. Use source, history or discussion and follow nextOffset for more reference text",
                 ToolSchemas.object(ImmutableMap.of(
@@ -1395,12 +1237,6 @@ public final class PermissionBroker
                             + "Allow once / Deny approval; root agent only",
                     ToolSchemas.object(ImmutableMap.of("words", WORDS_SCHEMA))));
         });
-        if (context.scope().policy() == AgentPermissionPolicy.CI_AUTOFIX) {
-            tools.add(new ToolDefinition(
-                    "read_ci_memory",
-                    "Read recent or matching CI Autofix history for this task",
-                    ToolSchemas.object(ImmutableMap.of("query", ImmutableMap.of("type", "string", "maxLength", 200)))));
-        }
         return tools.build();
     }
 
@@ -1483,15 +1319,6 @@ public final class PermissionBroker
         catch (RuntimeException ignored) {
             return Optional.empty();
         }
-    }
-
-    private static boolean validMemoryArguments(JsonNode arguments)
-    {
-        if (!arguments.isObject() || arguments.size() > 1 || (arguments.size() == 1 && !arguments.has("query"))) {
-            return false;
-        }
-        JsonNode query = arguments.get("query");
-        return query == null || query.isNull() || query.isTextual();
     }
 
     private String sandboxSettings(AgentPermissionScope scope, Path runtimeDirectory, Path worktree, Map<String, String> environment, Optional<Path> childGate)
@@ -1701,7 +1528,6 @@ public final class PermissionBroker
             Optional<TaskPullRequestReplacementBridge> pullRequestReplacement,
             Optional<TaskPublicationBridge> publication,
             Optional<LocalReviewBridge> localReview,
-            Optional<PullRequestCiBridge> pullRequestCi,
             Optional<MemoryBridge> memory,
             Optional<RelatedWorkspaceBridge> relatedWork,
             boolean reviewChildren,
@@ -1724,7 +1550,6 @@ public final class PermissionBroker
             requireNonNull(pullRequestReplacement, "pullRequestReplacement is null");
             requireNonNull(publication, "publication is null");
             requireNonNull(localReview, "localReview is null");
-            requireNonNull(pullRequestCi, "pullRequestCi is null");
             requireNonNull(memory, "memory is null");
             requireNonNull(relatedWork, "relatedWork is null");
         }
@@ -1848,10 +1673,4 @@ public final class PermissionBroker
     private record McpErrorResponse(String jsonrpc, JsonNode id, McpError error) {}
 
     private record McpError(int code, String message) {}
-
-    @FunctionalInterface
-    public interface CiMemoryReader
-    {
-        String read(String taskId, Optional<String> query);
-    }
 }

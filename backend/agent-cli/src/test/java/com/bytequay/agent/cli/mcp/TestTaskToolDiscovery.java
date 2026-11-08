@@ -39,7 +39,7 @@ class TestTaskToolDiscovery
     private final ObjectMapper json = new ObjectMapper();
     private final AtomicInteger writes = new AtomicInteger();
     private final AtomicReference<ReviewBridge> review = new AtomicReference<>(review("review_finish", "complete"));
-    private final PermissionBroker broker = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/mcp"), json, (task, query) -> "")
+    private final PermissionBroker broker = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/mcp"), json)
             .reviews(task -> task.equals("review") ? Optional.of(review.get()) : Optional.empty()).build();
 
     @TempDir

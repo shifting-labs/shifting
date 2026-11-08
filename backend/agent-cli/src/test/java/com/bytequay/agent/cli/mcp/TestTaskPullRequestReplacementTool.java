@@ -143,7 +143,7 @@ class TestTaskPullRequestReplacementTool
     @Test
     void restrictedReviewAndUnattendedSessionsDoNotReceiveReplacement()
     {
-        PermissionBroker broker = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/mcp"), json, (task, query) -> "")
+        PermissionBroker broker = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/mcp"), json)
                 .pullRequestReplacements(task -> {
                     throw new AssertionError("A restricted session must not resolve the replacement capability");
                 })
@@ -191,7 +191,7 @@ class TestTaskPullRequestReplacementTool
 
     private PermissionBroker broker()
     {
-        return PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/mcp"), json, (task, query) -> "")
+        return PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/mcp"), json)
                 .pullRequestReplacements(task -> Optional.of(replacement)).build();
     }
 

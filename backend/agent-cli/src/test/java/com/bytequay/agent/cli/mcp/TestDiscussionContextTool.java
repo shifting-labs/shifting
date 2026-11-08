@@ -48,7 +48,7 @@ class TestDiscussionContextTool
     void bothProvidersExposeOnlyTheirBoundReadAndRejectCrossDiscussionOrWriteArguments()
             throws Exception
     {
-        PermissionBroker broker = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/mcp"), mapper, (task, query) -> "")
+        PermissionBroker broker = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/mcp"), mapper)
                 .reviews(task -> { throw new AssertionError("Read-only sessions must not resolve task write capabilities"); }).build();
         String closed;
         try (McpRegistration codex = broker.registerTools(

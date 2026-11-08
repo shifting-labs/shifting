@@ -52,7 +52,6 @@ import com.bytequay.agent.spi.LocalReviewBridge;
 import com.bytequay.agent.spi.ProviderAgentEvent;
 import com.bytequay.agent.spi.ProviderApprovalDecision;
 import com.bytequay.agent.spi.ProviderUsageSample;
-import com.bytequay.agent.spi.PullRequestCiBridge;
 import com.bytequay.agent.spi.ReviewBridge;
 import com.bytequay.agent.spi.ReviewTool;
 import com.bytequay.agent.spi.RunningTurn;
@@ -406,7 +405,7 @@ class TestClaudeCliDriver
         };
         ReviewBridge review = new ReviewBridge(ImmutableList.of(ReviewTool.of(
                 "review_get_context", "Read local review context", ImmutableMap.of("type", "object"), input -> "review context")), "Review the pull request");
-        PermissionBroker permissions = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/internal/agent/claude/mcp"), objectMapper, (taskId, query) -> "memory")
+        PermissionBroker permissions = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/internal/agent/claude/mcp"), objectMapper)
                 .reviews(taskId -> Optional.of(review)).build();
         try (ClaudeCliDriver driver = new ClaudeCliDriver(
                 executable.toString(), objectMapper, permissions, supervisor, claudeHome(),
@@ -642,7 +641,7 @@ class TestClaudeCliDriver
         session.close();
         assertThat(configFile).doesNotExist();
 
-        AgentSession ciSession = driver.open(context(Optional.empty(), AgentPermissionPolicy.CI_AUTOFIX), events::add);
+        AgentSession ciSession = driver.open(withTaskTools(context(Optional.empty(), AgentPermissionPolicy.CI_AUTOFIX), "", catalogTool("read_ci_memory")), events::add);
         Path log = runtimeDirectory().resolve("blobs/ci.log");
         Files.createDirectories(log.getParent());
         Files.writeString(log, "failure");
@@ -1033,7 +1032,7 @@ class TestClaudeCliDriver
         Path profile = worktree.resolve("ByteQuay's Claude home");
         String executable = worktree.resolve("Claude CLI's bin/claude").toString();
         supervisor.authentication("{\"loggedIn\":false}", "", 1);
-        PermissionBroker broker = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/internal/agent/claude/mcp"), objectMapper, (taskId, query) -> "memory").build();
+        PermissionBroker broker = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/internal/agent/claude/mcp"), objectMapper).build();
         try (ClaudeCliDriver driver = new ClaudeCliDriver(executable, objectMapper, broker, supervisor, profile,
                 ImmutableMap.of("HOME", worktree.resolve("ambient-home").toString(), "CLAUDE_CONFIG_DIR", worktree.resolve("ambient-config").toString()))) {
             AgentProviderStatus status = driver.probe();
@@ -1062,7 +1061,7 @@ class TestClaudeCliDriver
         ScriptedProcessSupervisor personalSupervisor = new ScriptedProcessSupervisor();
         workSupervisor.authentication("{\"loggedIn\":false}", "", 1);
         personalSupervisor.authentication("{\"loggedIn\":true,\"email\":\"personal@example.com\"}", "", 0);
-        PermissionBroker broker = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/internal/agent/claude/mcp"), objectMapper, (taskId, query) -> "memory").build();
+        PermissionBroker broker = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/internal/agent/claude/mcp"), objectMapper).build();
         Map<String, String> ambient = ImmutableMap.of(
                 "HOME", buildHome.toString(), "JAVA_HOME", System.getProperty("java.home"), "CLAUDE_CONFIG_DIR", "/ambient", "ANTHROPIC_API_KEY", "wrong-key",
                 "ANTHROPIC_AUTH_TOKEN", "wrong-token", "CLAUDE_CODE_OAUTH_TOKEN", "wrong-login", "ANTHROPIC_BASE_URL", "https://wrong.example");
@@ -1133,7 +1132,7 @@ class TestClaudeCliDriver
     {
         // A token-only login reports logged out, which must not mark the gateway as needing sign-in.
         supervisor.authentication("{\"loggedIn\":false}", "", 1);
-        PermissionBroker broker = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/internal/agent/claude/mcp"), objectMapper, (taskId, query) -> "memory").build();
+        PermissionBroker broker = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/internal/agent/claude/mcp"), objectMapper).build();
         Map<String, String> ambient = ImmutableMap.of("HOME", worktree.toString(), "ANTHROPIC_API_KEY", "wrong-key", "ANTHROPIC_AUTH_TOKEN", "wrong-token",
                 "ANTHROPIC_BASE_URL", "https://wrong.example");
         try (ClaudeCliDriver driver = new ClaudeCliDriver("/fake/claude", objectMapper, broker, supervisor, claudeHome(), new AgentLaneId("claude-account-work"),
@@ -1172,7 +1171,7 @@ class TestClaudeCliDriver
         Files.setPosixFilePermissions(executable, PosixFilePermissions.fromString("rwx------"));
         supervisor.authentication("{\"loggedIn\":false}", "", 1);
         Path profile = worktree.resolve("Work account's profile");
-        PermissionBroker broker = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/internal/agent/claude/mcp"), objectMapper, (taskId, query) -> "memory").build();
+        PermissionBroker broker = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/internal/agent/claude/mcp"), objectMapper).build();
         try (ClaudeCliDriver driver = new ClaudeCliDriver(executable.toString(), objectMapper, broker, supervisor, profile,
                 new AgentLaneId("claude-account-work"), "Claude · Work", Optional.of("o'connor+work@example.com"), Optional.empty(), ImmutableMap.of())) {
             ProcessBuilder shell = new ProcessBuilder("/bin/sh", "-c", driver.probe().signInCommand().orElseThrow());
@@ -1244,7 +1243,7 @@ class TestClaudeCliDriver
     {
         var replacement = new TaskPullRequestReplacementBridge((branch, said) -> new TaskPullRequestReplacementBridge.Prepared("Replace with " + branch, () -> "replaced",
                 Optional.empty()));
-        PermissionBroker broker = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/internal/agent/claude/mcp"), objectMapper, (taskId, query) -> "")
+        PermissionBroker broker = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/internal/agent/claude/mcp"), objectMapper)
                 .pullRequestReplacements(taskId -> Optional.of(replacement)).build();
         try (ClaudeCliDriver driver = new ClaudeCliDriver("/fake/claude", objectMapper, broker, supervisor, claudeHome(), ImmutableMap.of())) {
             Optional<AgentSessionRef> reference = Optional.empty();
@@ -1596,11 +1595,11 @@ class TestClaudeCliDriver
     void taskCatalogToolsAreAllowedAndInstructedOnOpenAndResumeWithoutRestrictingDelegation()
             throws Exception
     {
-        PermissionBroker broker = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/internal/agent/claude/mcp"), objectMapper, (taskId, query) -> "memory").build();
+        PermissionBroker broker = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/internal/agent/claude/mcp"), objectMapper).build();
         ClaudeCliDriver driver = new ClaudeCliDriver("/fake/claude", objectMapper, broker, supervisor, claudeHome(), ImmutableMap.of());
         Optional<AgentSessionRef> reference = Optional.empty();
         for (int index = 0; index < 2; index++) {
-            try (AgentSession session = driver.open(withTaskTool(context(reference), IssueContextBridge.INSTRUCTION, issueContextTool()), event -> {})) {
+            try (AgentSession session = driver.open(withTaskTools(context(reference), IssueContextBridge.INSTRUCTION, catalogTool(IssueContextBridge.TOOL_NAME)), event -> {})) {
                 assertThat(await(session.start(command("issue-info"))).state()).isEqualTo(AgentTurnResult.State.COMPLETED);
                 reference = Optional.of(session.reference());
                 List<String> argv = supervisor.turns.getLast().spec.argv();
@@ -1612,34 +1611,13 @@ class TestClaudeCliDriver
         driver.close();
     }
 
-    @Test
-    void pullRequestCiToolIsAllowedAndInstructedOnOpenAndResumeWithoutRestrictingDelegation()
-            throws Exception
-    {
-        PullRequestCiBridge ci = new PullRequestCiBridge(jobId -> "No pull request associated yet", (logId, offset) -> "raw", PullRequestCiBridge.INSTRUCTION, Optional.empty(), Optional.empty());
-        PermissionBroker broker = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/internal/agent/claude/mcp"), objectMapper, (taskId, query) -> "memory")
-                .pullRequestChecks(taskId -> Optional.of(ci)).build();
-        ClaudeCliDriver driver = new ClaudeCliDriver("/fake/claude", objectMapper, broker, supervisor, claudeHome(), ImmutableMap.of());
-        Optional<AgentSessionRef> reference = Optional.empty();
-        for (int index = 0; index < 2; index++) {
-            try (AgentSession session = driver.open(context(reference), event -> {})) {
-                assertThat(await(session.start(command("ci-info"))).state()).isEqualTo(AgentTurnResult.State.COMPLETED);
-                reference = Optional.of(session.reference());
-                List<String> argv = supervisor.turns.getLast().spec.argv();
-                assertThat(argv).doesNotContain("--disable-slash-commands", "--tools");
-                assertThat(argv.get(argv.indexOf("--allowedTools") + 1)).contains("mcp__bytequay__" + PullRequestCiBridge.TOOL_NAME);
-                assertThat(argv.get(argv.indexOf("--append-system-prompt") + 1)).contains(PullRequestCiBridge.INSTRUCTION);
-            }
-        }
-    }
-
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void privateLocalReviewToolsPreserveDevelopmentAndNativeDelegationOnResume(boolean apiKey)
             throws Exception
     {
         LocalReviewBridge local = new LocalReviewBridge((commentId, contextOffset) -> "[]", reply -> "{}", resolution -> "{}", LocalReviewBridge.INSTRUCTION);
-        PermissionBroker broker = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/internal/agent/claude/mcp"), objectMapper, (taskId, query) -> "memory")
+        PermissionBroker broker = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/internal/agent/claude/mcp"), objectMapper)
                 .developments(taskId -> Optional.of(new DevelopmentResultBridge("turn-1", DevelopmentResultBridge.INSTRUCTION, false, Optional.empty())))
                 .localReviews(taskId -> Optional.of(local)).build();
         Map<String, String> environment = apiKey ? ImmutableMap.of("ANTHROPIC_API_KEY", "test-api-key") : ImmutableMap.of();
@@ -2015,7 +1993,7 @@ class TestClaudeCliDriver
     void approvalTimeoutStopsItsTurnWhileAnExplicitDenialAllowsContinuation(boolean timedOut)
             throws Exception
     {
-        PermissionBroker broker = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/internal/agent/claude/mcp"), objectMapper, (taskId, query) -> "memory").build();
+        PermissionBroker broker = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/internal/agent/claude/mcp"), objectMapper).build();
         ClaudeCliDriver driver = new ClaudeCliDriver("/fake/claude", objectMapper, broker, supervisor, claudeHome(), ImmutableMap.of());
         AgentSessionContext plain = context(Optional.empty());
         AgentSessionContext context = new AgentSessionContext(
@@ -2057,7 +2035,7 @@ class TestClaudeCliDriver
     void anOldApprovalExpiryCannotCancelTheNextClaudeTurn()
             throws Exception
     {
-        PermissionBroker broker = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/internal/agent/claude/mcp"), objectMapper, (taskId, query) -> "memory").build();
+        PermissionBroker broker = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/internal/agent/claude/mcp"), objectMapper).build();
         ClaudeCliDriver driver = new ClaudeCliDriver("/fake/claude", objectMapper, broker, supervisor, claudeHome(), ImmutableMap.of());
         CompletableFuture<ProviderApprovalDecision> decision = new CompletableFuture<>();
         CountDownLatch requested = new CountDownLatch(1);
@@ -2153,7 +2131,7 @@ class TestClaudeCliDriver
 
     private ClaudeCliDriver driver(ProcessSupervisor supervisor, BridgeResolver<ReviewBridge> reviews)
     {
-        PermissionBroker permissions = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/internal/agent/claude/mcp"), objectMapper, (taskId, query) -> "memory")
+        PermissionBroker permissions = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/internal/agent/claude/mcp"), objectMapper)
                 .reviews(reviews).build();
         return new ClaudeCliDriver(
                 "/fake/claude",
@@ -2795,17 +2773,17 @@ class TestClaudeCliDriver
     }
 
     /** A task session carrying one of ByteQuay's catalog tools, the way the turn service hands it over. */
-    private static AgentSessionContext withTaskTool(AgentSessionContext context, String instruction, Tool tool)
+    private static AgentSessionContext withTaskTools(AgentSessionContext context, String instruction, Tool... tools)
     {
         return new AgentSessionContext(context.taskId(), context.worktree(), context.runtimeDirectory(), context.providerDirectory(), context.permissionPolicy(),
                 context.sessionReference(), context.approvals(), context.model(), context.effort(), context.access(), context.codeQueries(),
-                context.managedInstructions() + "\n\n" + instruction, Optional.empty(), ImmutableList.of(tool), context.asksUser(), context.review(),
+                context.managedInstructions() + "\n\n" + instruction, Optional.empty(), ImmutableList.copyOf(tools), context.asksUser(), context.review(),
                 context.publicationProtected());
     }
 
-    private static Tool issueContextTool()
+    private static Tool catalogTool(String name)
     {
-        return Tool.withSchema(IssueContextBridge.TOOL_NAME, "Read this task's local source context",
-                "{\"type\":\"object\",\"properties\":{},\"additionalProperties\":false}", arguments -> "Accepted issue context").forSubagents();
+        return Tool.withSchema(name, "One of ByteQuay's task tools", "{\"type\":\"object\",\"properties\":{},\"additionalProperties\":false}", arguments -> "read")
+                .forSubagents();
     }
 }

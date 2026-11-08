@@ -152,26 +152,23 @@ public class AgentConfiguration
     public PermissionBroker permissionBroker(
             ObjectMapper objectMapper,
             ApplicationContext context,
-            CiMemoryService ciMemoryService,
             BridgeResolver<ReviewBridge> reviews,
             BridgeResolver<DevelopmentResultBridge> developmentResults,
             BridgeResolver<TaskPullRequestReplacementBridge> pullRequestReplacements,
             BridgeResolver<TaskPublicationBridge> taskPublications,
             BridgeResolver<LocalReviewBridge> localReviews,
-            BridgeResolver<PullRequestCiBridge> pullRequestChecks,
             BridgeResolver<MemoryBridge> memories,
             BridgeResolver<RelatedWorkspaceBridge> relatedWork,
             ObjectProvider<DevelopmentFollowupCoordinator> developmentFollowups)
     {
         return PermissionBroker.builder(() -> URI.create("http://127.0.0.1:" + ((WebServerApplicationContext) context).getWebServer().getPort()
-                        + "/internal/agent/claude/mcp"), objectMapper, (taskId, query) -> ciMemoryService.read(new ReadCiMemoryCommand(TaskId.valueOf(taskId), query)).markdown())
+                        + "/internal/agent/claude/mcp"), objectMapper)
                 .reviews(reviews)
                 .developments(developmentResults)
                 .pullRequestReplacements(pullRequestReplacements)
                 .taskPublications(taskPublications)
                 .draftPullRequests((taskId, title, body) -> developmentFollowups.getObject().publishDraftPullRequest(taskId, title, body))
                 .localReviews(localReviews)
-                .pullRequestChecks(pullRequestChecks)
                 .memories(memories)
                 .relatedWork(relatedWork).build();
     }
@@ -371,6 +368,8 @@ public class AgentConfiguration
             BridgeResolver<PullRequestContextBridge> pullRequestContexts,
             BridgeResolver<WorkItemBridge> workItems,
             BridgeResolver<GoogleWorkspaceBridge> googleWorkspace,
+            BridgeResolver<PullRequestCiBridge> pullRequestChecks,
+            ObjectProvider<CiMemoryService> ciMemory,
             @Qualifier(IO_EXECUTOR) Executor ioExecutor)
     {
         return new DefaultAgentTurnService(
@@ -396,6 +395,8 @@ public class AgentConfiguration
                         .pullRequestContexts(pullRequestContexts)
                         .workItems(workItems)
                         .googleWorkspace(googleWorkspace)
+                        .pullRequestChecks(pullRequestChecks)
+                        .ciMemory((taskId, query) -> ciMemory.getObject().read(new ReadCiMemoryCommand(TaskId.valueOf(taskId), query)).markdown())
                         .build(),
                 new ReviewTurnInputResolver()
                 {

@@ -14,10 +14,13 @@
 package com.bytequay.agent.core;
 
 import com.bytequay.agent.Tool;
+import com.bytequay.agent.spi.AgentPermissionPolicy;
 import com.bytequay.agent.spi.AgentPermissionScope;
 import com.bytequay.agent.spi.BridgeResolver;
+import com.bytequay.agent.spi.CiDescriptionProposal;
 import com.bytequay.agent.spi.GoogleWorkspaceBridge;
 import com.bytequay.agent.spi.IssueContextBridge;
+import com.bytequay.agent.spi.PullRequestCiBridge;
 import com.bytequay.agent.spi.PullRequestContextBridge;
 import com.bytequay.agent.spi.ReviewBridge;
 import com.bytequay.agent.spi.ToolSchemas;
@@ -25,6 +28,7 @@ import com.bytequay.agent.spi.WorkItemBridge;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.google.common.base.Ascii;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import lombok.Builder;
@@ -32,8 +36,12 @@ import lombok.Builder;
 import java.io.UncheckedIOException;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.BiFunction;
+import java.util.function.Function;
+import java.util.function.Supplier;
 
 import static com.google.common.base.Preconditions.checkArgument;
+import static com.google.common.base.Preconditions.checkState;
 import static java.util.Objects.requireNonNull;
 
 /**
@@ -71,11 +79,52 @@ public final class TaskToolCatalog
             "description", ImmutableMap.of("type", "string", "maxLength", 65536), "epicId", ImmutableMap.of("type", "string"),
             "targetId", ImmutableMap.of("type", "string", "maxLength", 200)), "action"));
 
+    private static final String PULL_REQUEST_CI_DESCRIPTION =
+            "Read current CI checks, or supply a failed jobId to cache the full raw log and extract error blocks; no matches returns a 32 KiB tail and a raw logId";
+    private static final String PULL_REQUEST_CI_SCHEMA = json(ToolSchemas.object(ImmutableMap.of(
+            "jobId", ImmutableMap.of("type", "integer", "minimum", 1, "maximum", Long.MAX_VALUE))));
+    private static final String RAW_LOG_DESCRIPTION =
+            "Read the cached complete credential-redacted raw CI log. Use logId from the error log and follow nextOffset until complete; no download occurs";
+    private static final String RAW_LOG_SCHEMA = json(ToolSchemas.object(ImmutableMap.of(
+            "logId", ImmutableMap.of("type", "string", "pattern", "^[0-9a-f]{64}$"),
+            "offset", ImmutableMap.of("type", "integer", "minimum", 0, "maximum", Long.MAX_VALUE)), "logId"));
+    private static final String CI_DESCRIPTION_PROPOSAL_DESCRIPTION = """
+            Propose a minimal PR-description repair for a current failed job. Call read_pull_request_ci
+            without arguments for the description; if descriptionTruncated is true, do not propose a partial body.
+            Supply the failed jobId, the exact description as expectedBody, and the complete corrected body.
+            Change only what the check requires; preserve release notes, user restrictions and other change details.
+            Never include local execution details: commands, test runs or counts, pass/fail results, build or
+            validation outcomes, logs or environment limitations. Omit these even if already present, including
+            in a test-plan section; report them only in the task conversation.
+            This saves a proposal. ByteQuay applies it after the turn and verifies a new check. It grants no
+            shell/API write access. Do not rerun the old event yourself.
+            """;
+    private static final String CI_DESCRIPTION_PROPOSAL_SCHEMA = json(ToolSchemas.object(ImmutableMap.of(
+            "jobId", ImmutableMap.of("type", "integer", "minimum", 1, "maximum", Long.MAX_VALUE),
+            "expectedBody", ImmutableMap.of("type", "string", "maxLength", 60_000),
+            "body", ImmutableMap.of("type", "string", "minLength", 1, "maxLength", 60_000)), "jobId", "expectedBody", "body"));
+    private static final String CI_RERUN_DESCRIPTION = """
+            Request one failed-job rerun only after diagnosing evidence of a flaky test or transient infrastructure failure.
+            Supply a current failed jobId and a reason citing that evidence. A clean worktree or inability to reproduce
+            does not establish flakiness. Repair deterministic failures such as description validation, compilation or
+            reproducible assertions instead. This saves an assessment for ByteQuay to consider after the turn, without
+            directly rerunning anything. Each accepted request allows one rerun of that workflow's failed jobs.
+            After a failed rerun, diagnose the new evidence and repair the cause; explain any unrepairable blocker.
+            """;
+    private static final String CI_RERUN_SCHEMA = json(ToolSchemas.object(ImmutableMap.of(
+            "jobId", ImmutableMap.of("type", "integer", "minimum", 1, "maximum", Long.MAX_VALUE),
+            "reason", ImmutableMap.of("type", "string", "minLength", 1, "maxLength", 4000)), "jobId", "reason"));
+    private static final String CI_MEMORY_TOOL = "read_ci_memory";
+    private static final String CI_MEMORY_SCHEMA = json(ToolSchemas.object(ImmutableMap.of("query", ImmutableMap.of("type", "string", "maxLength", 200))));
+    private static final String CI_EVIDENCE_TOO_LONG = "CI evidence exceeded the tool-response limit; no partial log was returned.";
+
     private final BridgeResolver<ReviewBridge> reviews;
     private final BridgeResolver<IssueContextBridge> issueContexts;
     private final BridgeResolver<PullRequestContextBridge> pullRequestContexts;
     private final BridgeResolver<WorkItemBridge> workItems;
     private final BridgeResolver<GoogleWorkspaceBridge> googleWorkspace;
+    private final BridgeResolver<PullRequestCiBridge> pullRequestChecks;
+    private final CiMemoryReader ciMemory;
 
     public static TaskToolCatalogBuilder builder()
     {
@@ -90,19 +139,24 @@ public final class TaskToolCatalog
         private BridgeResolver<PullRequestContextBridge> pullRequestContexts = BridgeResolver.none();
         private BridgeResolver<WorkItemBridge> workItems = BridgeResolver.none();
         private BridgeResolver<GoogleWorkspaceBridge> googleWorkspace = BridgeResolver.none();
+        private BridgeResolver<PullRequestCiBridge> pullRequestChecks = BridgeResolver.none();
+        private CiMemoryReader ciMemory = (taskId, query) -> "";
 
         private TaskToolCatalogBuilder() {}
     }
 
     @Builder(builderMethodName = "")
     private TaskToolCatalog(BridgeResolver<ReviewBridge> reviews, BridgeResolver<IssueContextBridge> issueContexts,
-            BridgeResolver<PullRequestContextBridge> pullRequestContexts, BridgeResolver<WorkItemBridge> workItems, BridgeResolver<GoogleWorkspaceBridge> googleWorkspace)
+            BridgeResolver<PullRequestContextBridge> pullRequestContexts, BridgeResolver<WorkItemBridge> workItems, BridgeResolver<GoogleWorkspaceBridge> googleWorkspace,
+            BridgeResolver<PullRequestCiBridge> pullRequestChecks, CiMemoryReader ciMemory)
     {
         this.reviews = requireNonNull(reviews, "reviews is null");
         this.issueContexts = requireNonNull(issueContexts, "issueContexts is null");
         this.pullRequestContexts = requireNonNull(pullRequestContexts, "pullRequestContexts is null");
         this.workItems = requireNonNull(workItems, "workItems is null");
         this.googleWorkspace = requireNonNull(googleWorkspace, "googleWorkspace is null");
+        this.pullRequestChecks = requireNonNull(pullRequestChecks, "pullRequestChecks is null");
+        this.ciMemory = requireNonNull(ciMemory, "ciMemory is null");
     }
 
     /** Whether ByteQuay runs this task as a review. */
@@ -143,6 +197,19 @@ public final class TaskToolCatalog
             instructions.add(WorkItemBridge.INSTRUCTION);
         });
         google.ifPresent(ignored -> instructions.add(GoogleWorkspaceBridge.INSTRUCTION));
+        boolean ciRepair = scope.policy() == AgentPermissionPolicy.CI_AUTOFIX;
+        // Only a turn that may read remotes, or whose publication ByteQuay owns, needs its pull request's CI; checking costs a lookup.
+        Optional<PullRequestCiBridge> ci = ciRepair || scope.githubCommands() || scope.publicationProtected() ? pullRequestChecks.resolve(taskId) : Optional.empty();
+        ci.ifPresent(bridge -> {
+            tools.add(pullRequestCiTool(taskId));
+            tools.add(rawLogTool(taskId));
+            instructions.add(bridge.instruction());
+        });
+        ci.filter(ignored -> ciRepair).flatMap(PullRequestCiBridge::proposeDescription).ifPresent(proposer -> tools.add(ciDescriptionProposalTool(proposer)));
+        ci.filter(ignored -> ciRepair).flatMap(PullRequestCiBridge::requestRerun).ifPresent(requester -> tools.add(ciRerunTool(requester)));
+        if (ciRepair) {
+            tools.add(ciMemoryTool(taskId));
+        }
         return new SessionTools(tools.build(), String.join("\n\n", instructions.build()));
     }
 
@@ -201,6 +268,117 @@ public final class TaskToolCatalog
         }).forSubagents();
     }
 
+    private Tool pullRequestCiTool(String taskId)
+    {
+        return Tool.withSchema(PullRequestCiBridge.TOOL_NAME, PULL_REQUEST_CI_DESCRIPTION, PULL_REQUEST_CI_SCHEMA, arguments -> {
+            JsonNode input = object(arguments);
+            checkArgument(input.isEmpty() || input.size() == 1 && input.has("jobId"), "Only jobId may be supplied");
+            Optional<Long> jobId = Optional.empty();
+            if (input.has("jobId")) {
+                JsonNode selected = input.get("jobId");
+                checkArgument(selected.isIntegralNumber() && selected.canConvertToLong() && selected.longValue() > 0, "jobId must be a positive integer");
+                jobId = Optional.of(selected.longValue());
+            }
+            Optional<Long> job = jobId;
+            return boundedCi(() -> currentCi(taskId).read().apply(job));
+        }).forSubagents();
+    }
+
+    private Tool rawLogTool(String taskId)
+    {
+        return Tool.withSchema(PullRequestCiBridge.RAW_TOOL_NAME, RAW_LOG_DESCRIPTION, RAW_LOG_SCHEMA, arguments -> {
+            JsonNode input = object(arguments);
+            checkArgument(input.has("logId") && input.size() == (input.has("offset") ? 2 : 1), "Only logId and offset may be supplied");
+            checkArgument(input.path("logId").isTextual() && input.path("logId").asText().matches("[0-9a-f]{64}"), "logId must be a returned raw-log identifier");
+            long offset = 0;
+            if (input.has("offset")) {
+                JsonNode selected = input.get("offset");
+                checkArgument(selected.isIntegralNumber() && selected.canConvertToLong() && selected.longValue() >= 0, "offset must be a nonnegative integer");
+                offset = selected.longValue();
+            }
+            long from = offset;
+            return boundedCi(() -> currentCi(taskId).readRaw().apply(input.path("logId").asText(), from));
+        }).forSubagents();
+    }
+
+    private PullRequestCiBridge currentCi(String taskId)
+    {
+        return pullRequestChecks.resolve(taskId).orElseThrow(() -> new IllegalStateException("Pull-request CI is unavailable for this task"));
+    }
+
+    // Large CI evidence fails whole: a cut log could hide the error the agent needs.
+    private static String boundedCi(Supplier<String> read)
+    {
+        String text;
+        try {
+            text = read.get();
+        }
+        catch (RuntimeException failure) {
+            String message = "Unable to read pull-request CI: " + Optional.ofNullable(failure.getMessage()).orElse(failure.getClass().getSimpleName());
+            throw new IllegalStateException(message.length() > PullRequestCiBridge.MAXIMUM_OUTPUT_LENGTH ? CI_EVIDENCE_TOO_LONG : message, failure);
+        }
+        checkState(text.length() <= PullRequestCiBridge.MAXIMUM_OUTPUT_LENGTH, CI_EVIDENCE_TOO_LONG);
+        return text;
+    }
+
+    private static Tool ciDescriptionProposalTool(Function<CiDescriptionProposal, String> proposer)
+    {
+        return Tool.withSchema(CiDescriptionProposal.TOOL_NAME, CI_DESCRIPTION_PROPOSAL_DESCRIPTION, CI_DESCRIPTION_PROPOSAL_SCHEMA, arguments -> {
+            JsonNode input = object(arguments);
+            checkArgument(input.size() == 3, "Only jobId, expectedBody and body may be supplied");
+            checkArgument(input.path("jobId").isIntegralNumber() && input.path("jobId").canConvertToLong(), "jobId must be a positive integer");
+            checkArgument(input.path("expectedBody").isTextual() && input.path("body").isTextual(), "expectedBody and body must be strings");
+            CiDescriptionProposal proposal = new CiDescriptionProposal(input.path("jobId").longValue(), input.path("expectedBody").textValue(), input.path("body").textValue());
+            try {
+                return proposer.apply(proposal);
+            }
+            catch (RuntimeException failure) {
+                throw new IllegalStateException("Description proposal was not accepted. Read current CI and description before trying again.", failure);
+            }
+        }).forSubagents();
+    }
+
+    private static Tool ciRerunTool(BiFunction<Long, String, String> requester)
+    {
+        return Tool.withSchema(PullRequestCiBridge.RERUN_TOOL_NAME, CI_RERUN_DESCRIPTION, CI_RERUN_SCHEMA, arguments -> {
+            JsonNode input = object(arguments);
+            checkArgument(input.size() == 2, "Only jobId and reason may be supplied");
+            checkArgument(input.path("jobId").isIntegralNumber() && input.path("jobId").canConvertToLong() && input.path("jobId").longValue() > 0,
+                    "jobId must be a positive integer");
+            checkArgument(input.path("reason").isTextual() && !input.path("reason").textValue().isBlank() && input.path("reason").textValue().length() <= 4000,
+                    "reason must contain 1 to 4000 characters");
+            try {
+                return requester.apply(input.path("jobId").longValue(), input.path("reason").textValue());
+            }
+            catch (RuntimeException failure) {
+                throw new IllegalStateException("Rerun request was not accepted. Read current CI before trying again.", failure);
+            }
+        }).forSubagents();
+    }
+
+    private Tool ciMemoryTool(String taskId)
+    {
+        return Tool.withSchema(CI_MEMORY_TOOL, "Read recent or matching CI Autofix history for this task", CI_MEMORY_SCHEMA, arguments -> {
+            JsonNode input = object(arguments);
+            JsonNode query = input.get("query");
+            checkArgument(input.size() <= 1 && (input.isEmpty() || input.has("query")) && (query == null || query.isNull() || query.isTextual()),
+                    "Invalid read_ci_memory arguments");
+            return ciMemory.read(taskId, Optional.ofNullable(query)
+                    .filter(node -> !node.isNull())
+                    .map(JsonNode::asText)
+                    .map(String::trim)
+                    .map(value -> Ascii.truncate(value, 200, ""))
+                    .filter(value -> !value.isEmpty()));
+        }).forSubagents();
+    }
+
+    private static JsonNode object(String arguments)
+    {
+        Optional<JsonNode> input = parse(arguments);
+        checkArgument(input.filter(JsonNode::isObject).isPresent(), "arguments must be an object");
+        return input.orElseThrow();
+    }
+
     private static PullRequestContextBridge.Query pullRequestQuery(String arguments)
     {
         try {
@@ -239,6 +417,13 @@ public final class TaskToolCatalog
         catch (JsonProcessingException failure) {
             throw new UncheckedIOException(failure);
         }
+    }
+
+    /** Reads a CI repair task's recent or matching history. */
+    @FunctionalInterface
+    public interface CiMemoryReader
+    {
+        String read(String taskId, Optional<String> query);
     }
 
     /**

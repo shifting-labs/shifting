@@ -80,7 +80,7 @@ class TestReviewToolBroker
                     called.set(name + ":" + arguments);
                     return "{\"accepted\":true}";
                 })).toList(), "Check the selected specs");
-        PermissionBroker broker = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/internal/agent/claude/mcp"), objectMapper, (taskId, query) -> "memory")
+        PermissionBroker broker = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/internal/agent/claude/mcp"), objectMapper)
                 .reviews(taskId -> Optional.of(check)).build();
         SecretRedactor redactor = SecretRedactor.fromEnvironment(ImmutableMap.of());
         try (McpRegistration codex = McpTestSupport.registerReviewCodex(broker, "check-task", temporaryDirectory, AgentPermissionPolicy.AUTO, redactor).orElseThrow();
@@ -108,17 +108,12 @@ class TestReviewToolBroker
     {
         ReviewBridge review = new ReviewBridge(ImmutableList.of(), "Keep private experiments uncommitted");
         LocalReviewBridge local = new LocalReviewBridge((id, contextOffset) -> "[]", reply -> "saved", resolution -> "resolved", LocalReviewBridge.INSTRUCTION);
-        PermissionBroker broker = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/internal/agent/claude/mcp"), objectMapper, (taskId, query) -> {
-                    throw new AssertionError("Private reviews cannot read CI memory");
-                })
+        PermissionBroker broker = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/internal/agent/claude/mcp"), objectMapper)
                 .reviews(taskId -> Optional.of(review))
                 .developments(taskId -> {
                     throw new AssertionError("Private reviews cannot expose development delivery");
                 })
-                .localReviews(taskId -> Optional.of(local))
-                .pullRequestChecks(taskId -> {
-                    throw new AssertionError("Private reviews cannot expose development CI tools");
-                }).build();
+                .localReviews(taskId -> Optional.of(local)).build();
         SecretRedactor redactor = SecretRedactor.fromEnvironment(ImmutableMap.of());
         try (McpRegistration codex = McpTestSupport.registerReviewCodex(broker, "development-task", temporaryDirectory, AgentPermissionPolicy.AUTO, redactor).orElseThrow();
                 McpRegistration claude = broker.register("development-task", temporaryDirectory, temporaryDirectory, temporaryDirectory,
@@ -157,7 +152,7 @@ class TestReviewToolBroker
             throws Exception
     {
         LocalReviewBridge local = new LocalReviewBridge((id, contextOffset) -> "[]", reply -> "saved", resolution -> "resolved", LocalReviewBridge.INSTRUCTION);
-        PermissionBroker broker = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/internal/agent/claude/mcp"), objectMapper, (taskId, query) -> "memory")
+        PermissionBroker broker = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/internal/agent/claude/mcp"), objectMapper)
                 .reviews(taskId -> Optional.of(bridge(new AtomicReference<>())))
                 .localReviews(taskId -> Optional.of(local)).build();
         SecretRedactor redactor = SecretRedactor.fromEnvironment(ImmutableMap.of());
@@ -182,7 +177,7 @@ class TestReviewToolBroker
             throws Exception
     {
         AtomicReference<String> received = new AtomicReference<>();
-        PermissionBroker broker = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/internal/agent/claude/mcp"), objectMapper, (taskId, query) -> "memory")
+        PermissionBroker broker = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/internal/agent/claude/mcp"), objectMapper)
                 .reviews(taskId -> taskId.equals("review-task") ? Optional.of(bridge(received)) : Optional.empty()).build();
         SecretRedactor redactor = SecretRedactor.fromEnvironment(ImmutableMap.of("ANTHROPIC_API_KEY", "known-secret"));
         assertThat(McpTestSupport.registerCodex(broker, "plain-task", temporaryDirectory, AgentPermissionPolicy.AUTO, redactor)).isEmpty();
@@ -226,7 +221,7 @@ class TestReviewToolBroker
             throws Exception
     {
         AtomicInteger approvals = new AtomicInteger();
-        PermissionBroker broker = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/internal/agent/claude/mcp"), objectMapper, (taskId, query) -> "memory")
+        PermissionBroker broker = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/internal/agent/claude/mcp"), objectMapper)
                 .reviews(taskId -> Optional.of(bridge(new AtomicReference<>()))).build();
         McpRegistration registration = broker.register("review-task",
                 temporaryDirectory,
@@ -276,7 +271,7 @@ class TestReviewToolBroker
             throws Exception
     {
         AtomicInteger approvals = new AtomicInteger();
-        PermissionBroker broker = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/internal/agent/claude/mcp"), objectMapper, (taskId, query) -> "memory")
+        PermissionBroker broker = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/internal/agent/claude/mcp"), objectMapper)
                 .reviews(taskId -> taskId.equals("review-task") ? Optional.of(bridge(new AtomicReference<>())) : Optional.empty()).build();
         for (String taskId : ImmutableList.of("review-task", "plain-task")) {
             try (McpRegistration registration = broker.register(taskId,

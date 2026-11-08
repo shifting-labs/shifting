@@ -13,6 +13,7 @@
  */
 package com.bytequay.agent.cli.codex;
 
+import com.bytequay.agent.Tool;
 import com.bytequay.agent.cli.mcp.McpRegistration;
 import com.bytequay.agent.cli.mcp.PermissionBroker;
 import com.bytequay.agent.cli.process.SecretRedactor;
@@ -123,7 +124,7 @@ class TestDeepSeekLoopback
     void servesOnlyItsRegisteredTaskToolsAndClosesWithTheSession()
             throws Exception
     {
-        PermissionBroker permissions = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9527/internal/agent/claude/mcp"), mapper, (taskId, query) -> "memory")
+        PermissionBroker permissions = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9527/internal/agent/claude/mcp"), mapper)
                 .developments(taskId -> taskId.equals("task")
                         ? Optional.of(new DevelopmentResultBridge("turn", DevelopmentResultBridge.INSTRUCTION, false, Optional.empty())) : Optional.empty()).build();
         try (McpRegistration registration = permissions.registerTools(
@@ -168,7 +169,7 @@ class TestDeepSeekLoopback
             throws Exception
     {
         PermissionBroker permissions = PermissionBroker.builder(
-                () -> URI.create("http://127.0.0.1:9527/internal/agent/claude/mcp"), mapper, (taskId, query) -> taskId + ": " + query.orElse("")).build();
+                () -> URI.create("http://127.0.0.1:9527/internal/agent/claude/mcp"), mapper).build();
         try (McpRegistration registration = permissions.registerTools(
                 "ci-task",
                 temporary,
@@ -177,7 +178,9 @@ class TestDeepSeekLoopback
                 SecretRedactor.fromEnvironment(ImmutableMap.of()),
                 Optional.empty(),
                 Optional.empty(),
-                ImmutableList.of()).orElseThrow();
+                // ByteQuay's catalog gives a CI repair session its memory tool, bound to the task.
+                ImmutableList.of(Tool.withSchema("read_ci_memory", "Read CI Autofix history", "{\"type\":\"object\"}",
+                        arguments -> "ci-task: " + mapper.readTree(arguments).path("query").asText()))).orElseThrow();
                 DeepSeekLoopback loopback = DeepSeekLoopback.start("fake-secret-for-test", UNREACHABLE, permissions, Optional.of(registration), mapper)) {
             HttpResponse<String> called = HttpClient.newHttpClient().send(post(loopback.mcpEndpoint(), """
                     {"jsonrpc":"2.0","id":3,"method":"tools/call","params":{
@@ -191,7 +194,7 @@ class TestDeepSeekLoopback
 
     private PermissionBroker broker()
     {
-        return PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9527/internal/agent/claude/mcp"), mapper, (taskId, query) -> "memory").build();
+        return PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9527/internal/agent/claude/mcp"), mapper).build();
     }
 
     private static HttpRequest post(URI uri, String body)

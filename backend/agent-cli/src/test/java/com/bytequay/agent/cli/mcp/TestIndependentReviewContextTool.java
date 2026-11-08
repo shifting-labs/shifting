@@ -52,7 +52,7 @@ class TestIndependentReviewContextTool
     void contextReadersAreSessionBoundReadOnlyAndRevokedOnClose()
             throws Exception
     {
-        PermissionBroker broker = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/mcp"), mapper, (task, query) -> "")
+        PermissionBroker broker = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/mcp"), mapper)
                 .reviews(task -> { throw new AssertionError("Independent reviews must not resolve task write capabilities"); }).build();
         String closed;
         try (McpRegistration codex = broker.registerTools("same-task", directory, new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.READ_ONLY, false, false),
@@ -89,7 +89,7 @@ class TestIndependentReviewContextTool
     void anAgendaRunReadsItsDayThroughTheSameSlot()
             throws Exception
     {
-        PermissionBroker broker = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/mcp"), mapper, (task, query) -> "")
+        PermissionBroker broker = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/mcp"), mapper)
                 .reviews(task -> { throw new AssertionError("An agenda run must not resolve task write capabilities"); }).build();
         Tool agenda = ReviewTool.of("agenda_context", "Read the user's day", ImmutableMap.of("type", "object"), query -> "today").forSubagents();
         try (McpRegistration codex = broker.registerTools("agenda-run", directory, new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.READ_ONLY, false, false),
@@ -109,8 +109,8 @@ class TestIndependentReviewContextTool
     void aToolsOnlySessionCarriesOnlyTheAssistantToolsAndApprovesNothing()
             throws Exception
     {
-        PermissionBroker broker = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/mcp"), mapper, (task, query) -> "")
-                .reviews(unresolved()).developments(unresolved()).localReviews(unresolved()).pullRequestChecks(unresolved())
+        PermissionBroker broker = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/mcp"), mapper)
+                .reviews(unresolved()).developments(unresolved()).localReviews(unresolved())
                 .memories(unresolved()).relatedWork(unresolved()).build();
         AgentApprovalHandler noCards = (request, timeout) -> { throw new AssertionError("A tools-only session has nothing to approve"); };
         List<String> acted = new CopyOnWriteArrayList<>();
