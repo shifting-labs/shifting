@@ -33,7 +33,6 @@ import com.bytequay.agent.spi.RelatedWorkspaceBridge;
 import com.bytequay.agent.spi.ReviewBridge;
 import com.bytequay.agent.spi.ReviewTool;
 import com.bytequay.agent.spi.SessionAccess;
-import com.bytequay.agent.spi.WorkItemBridge;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.ImmutableList;
@@ -212,47 +211,6 @@ class TestPermissionBroker
         }
         assertThat(broker.handle(codexToken, objectMapper.readTree("{}")).status()).isEqualTo(401);
         assertThat(broker.handle(claudeToken, objectMapper.readTree("{}")).status()).isEqualTo(401);
-    }
-
-    @Test
-    void unifiedWorkToolsReachBothProvidersAndAreWithheldFromTextOnlyHelpers()
-            throws Exception
-    {
-        AtomicReference<String> called = new AtomicReference<>();
-        WorkItemBridge bridge = new WorkItemBridge(raw -> { called.set(raw); return "Retained context known-secret"; });
-        PermissionBroker broker = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/internal/agent/claude/mcp"), objectMapper, (taskId, query) -> "memory")
-                .workItems(ignored -> Optional.of(bridge)).build();
-        SecretRedactor redactor = SecretRedactor.fromEnvironment(ImmutableMap.of("OPENAI_API_KEY", "known-secret"));
-        AgentApprovalHandler approvals = (request, timeout) -> CompletableFuture.completedFuture(ProviderApprovalDecision.deny());
-        try (McpRegistration codex = registerCodexTask(broker, approvals, redactor);
-                McpRegistration claude = registerClaudeTask(broker, approvals, redactor)) {
-            for (McpRegistration provider : ImmutableList.of(codex, claude)) {
-                assertThat(provider.instruction()).hasValueSatisfying(value -> assertThat(value).contains(WorkItemBridge.INSTRUCTION));
-                JsonNode listed = listTools(broker, provider.token());
-                JsonNode definition = listed.at("/result/tools").findParents("name").stream()
-                        .filter(tool -> tool.path("name").asText().equals(WorkItemBridge.TOOL_NAME)).findFirst().orElseThrow();
-                assertThat(definition.at("/inputSchema/properties/action/enum").toString())
-                        .isEqualTo("[\"LIST\",\"READ\",\"CREATE\",\"MARK_EPIC\",\"ASSIGN_EPIC\",\"LINK_CONTEXT\",\"UNLINK_CONTEXT\"]");
-                assertThat(definition.at("/inputSchema/properties/targetId/type").asText()).isEqualTo("string");
-                assertThat(definition.at("/inputSchema/properties/source").isMissingNode()).isTrue();
-                JsonNode result = localReviewCall(broker, provider.token(), WorkItemBridge.TOOL_NAME, "{\"action\":\"READ\"}");
-                assertThat(result.at("/result/content/0/text").asText()).isEqualTo("Retained context [REDACTED]");
-                assertThat(called.get()).isEqualTo("{\"action\":\"READ\"}");
-                localReviewCall(broker, provider.token(), WorkItemBridge.TOOL_NAME, "{\"action\":\"MARK_EPIC\",\"id\":\"local-item\"}");
-                assertThat(called.get()).isEqualTo("{\"action\":\"MARK_EPIC\",\"id\":\"local-item\"}");
-                localReviewCall(broker, provider.token(), WorkItemBridge.TOOL_NAME, "{\"action\":\"ASSIGN_EPIC\",\"id\":\"child\",\"epicId\":\"LOCAL:local-item\"}");
-                assertThat(called.get()).isEqualTo("{\"action\":\"ASSIGN_EPIC\",\"id\":\"child\",\"epicId\":\"LOCAL:local-item\"}");
-                for (String action : ImmutableList.of("LINK_CONTEXT", "UNLINK_CONTEXT")) {
-                    String request = "{\"action\":\"" + action + "\",\"id\":\"local-item\",\"targetId\":\"context-item\"}";
-                    localReviewCall(broker, provider.token(), WorkItemBridge.TOOL_NAME, request);
-                    assertThat(called.get()).isEqualTo(request);
-                }
-            }
-        }
-        try (McpRegistration helper = broker.register("task-1", temporaryDirectory, temporaryDirectory, temporaryDirectory, new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.TEXT_ONLY, false, false), approvals, redactor, Optional.empty(), ImmutableMap.of(), Optional.empty(), ImmutableList.of())) {
-            assertThat(helper.toolNames()).doesNotContain(WorkItemBridge.TOOL_NAME);
-            assertThat(localReviewCall(broker, helper.token(), WorkItemBridge.TOOL_NAME, "{}").at("/error/code").intValue()).isEqualTo(-32602);
-        }
     }
 
     @Test

@@ -16,10 +16,12 @@ package com.bytequay.agent.core;
 import com.bytequay.agent.Tool;
 import com.bytequay.agent.spi.AgentPermissionScope;
 import com.bytequay.agent.spi.BridgeResolver;
+import com.bytequay.agent.spi.GoogleWorkspaceBridge;
 import com.bytequay.agent.spi.IssueContextBridge;
 import com.bytequay.agent.spi.PullRequestContextBridge;
 import com.bytequay.agent.spi.ReviewBridge;
 import com.bytequay.agent.spi.ToolSchemas;
+import com.bytequay.agent.spi.WorkItemBridge;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -53,10 +55,27 @@ public final class TaskToolCatalog
     private static final String PULL_REQUEST_CONTEXT_SCHEMA = json(ToolSchemas.object(ImmutableMap.of(
             "section", ImmutableMap.of("type", "string", "enum", ImmutableList.of("snapshot", "description", "discussion")),
             "offset", ImmutableMap.of("type", "integer", "minimum", 0, "maximum", Integer.MAX_VALUE)), "section"));
+    private static final String GOOGLE_WORKSPACE_DESCRIPTION = "Read the user's saved Gmail and Calendar snapshots. LIST then READ; no live sync or remote writes";
+    private static final String GOOGLE_WORKSPACE_SCHEMA = json(ToolSchemas.object(ImmutableMap.of(
+            "action", ImmutableMap.of("type", "string", "enum", ImmutableList.of("LIST", "READ")),
+            "source", ImmutableMap.of("type", "string", "enum", ImmutableList.of("MAIL", "CALENDAR")),
+            "id", ImmutableMap.of("type", "string"), "query", ImmutableMap.of("type", "string")), "action", "source"));
+    private static final String WORK_ITEMS_DESCRIPTION =
+            "LIST/READ workspace work; CREATE local items; MARK_EPIC/ASSIGN_EPIC; LINK_CONTEXT/UNLINK_CONTEXT by id and targetId. Never publishes";
+    private static final String WORK_ITEMS_SCHEMA = json(ToolSchemas.object(ImmutableMap.of(
+            "action", ImmutableMap.of("type", "string", "enum",
+                    ImmutableList.of("LIST", "READ", "CREATE", "MARK_EPIC", "ASSIGN_EPIC", "LINK_CONTEXT", "UNLINK_CONTEXT")),
+            "id", ImmutableMap.of("type", "string"), "query", ImmutableMap.of("type", "string"),
+            "offset", ImmutableMap.of("type", "integer", "minimum", 0), "operationKey", ImmutableMap.of("type", "string"),
+            "title", ImmutableMap.of("type", "string", "maxLength", 500),
+            "description", ImmutableMap.of("type", "string", "maxLength", 65536), "epicId", ImmutableMap.of("type", "string"),
+            "targetId", ImmutableMap.of("type", "string", "maxLength", 200)), "action"));
 
     private final BridgeResolver<ReviewBridge> reviews;
     private final BridgeResolver<IssueContextBridge> issueContexts;
     private final BridgeResolver<PullRequestContextBridge> pullRequestContexts;
+    private final BridgeResolver<WorkItemBridge> workItems;
+    private final BridgeResolver<GoogleWorkspaceBridge> googleWorkspace;
 
     public static TaskToolCatalogBuilder builder()
     {
@@ -69,17 +88,21 @@ public final class TaskToolCatalog
         private BridgeResolver<ReviewBridge> reviews = BridgeResolver.none();
         private BridgeResolver<IssueContextBridge> issueContexts = BridgeResolver.none();
         private BridgeResolver<PullRequestContextBridge> pullRequestContexts = BridgeResolver.none();
+        private BridgeResolver<WorkItemBridge> workItems = BridgeResolver.none();
+        private BridgeResolver<GoogleWorkspaceBridge> googleWorkspace = BridgeResolver.none();
 
         private TaskToolCatalogBuilder() {}
     }
 
     @Builder(builderMethodName = "")
     private TaskToolCatalog(BridgeResolver<ReviewBridge> reviews, BridgeResolver<IssueContextBridge> issueContexts,
-            BridgeResolver<PullRequestContextBridge> pullRequestContexts)
+            BridgeResolver<PullRequestContextBridge> pullRequestContexts, BridgeResolver<WorkItemBridge> workItems, BridgeResolver<GoogleWorkspaceBridge> googleWorkspace)
     {
         this.reviews = requireNonNull(reviews, "reviews is null");
         this.issueContexts = requireNonNull(issueContexts, "issueContexts is null");
         this.pullRequestContexts = requireNonNull(pullRequestContexts, "pullRequestContexts is null");
+        this.workItems = requireNonNull(workItems, "workItems is null");
+        this.googleWorkspace = requireNonNull(googleWorkspace, "googleWorkspace is null");
     }
 
     /** Whether ByteQuay runs this task as a review. */
@@ -111,6 +134,15 @@ public final class TaskToolCatalog
             tools.add(pullRequestContextTool(taskId));
             instructions.add(PullRequestContextBridge.INSTRUCTION);
         });
+        // A review reads the code under review, not the user's mail and calendar.
+        Optional<GoogleWorkspaceBridge> google = scope.review() ? Optional.empty() : googleWorkspace.resolve(taskId);
+        Optional<WorkItemBridge> work = workItems.resolve(taskId);
+        google.ifPresent(bridge -> tools.add(googleWorkspaceTool(bridge)));
+        work.ifPresent(bridge -> {
+            tools.add(workItemsTool(bridge));
+            instructions.add(WorkItemBridge.INSTRUCTION);
+        });
+        google.ifPresent(ignored -> instructions.add(GoogleWorkspaceBridge.INSTRUCTION));
         return new SessionTools(tools.build(), String.join("\n\n", instructions.build()));
     }
 
@@ -141,6 +173,30 @@ public final class TaskToolCatalog
             }
             catch (RuntimeException failure) {
                 throw new IllegalStateException(Optional.ofNullable(failure.getMessage()).orElse("Saved context is unavailable"), failure);
+            }
+        }).forSubagents();
+    }
+
+    private static Tool googleWorkspaceTool(GoogleWorkspaceBridge bridge)
+    {
+        return Tool.withSchema(GoogleWorkspaceBridge.TOOL_NAME, GOOGLE_WORKSPACE_DESCRIPTION, GOOGLE_WORKSPACE_SCHEMA, arguments -> {
+            try {
+                return bridge.call().apply(arguments);
+            }
+            catch (RuntimeException failure) {
+                throw new IllegalStateException("Google data could not be read. Check access in Settings or list saved items again.", failure);
+            }
+        }).forSubagents();
+    }
+
+    private static Tool workItemsTool(WorkItemBridge bridge)
+    {
+        return Tool.withSchema(WorkItemBridge.TOOL_NAME, WORK_ITEMS_DESCRIPTION, WORK_ITEMS_SCHEMA, arguments -> {
+            try {
+                return bridge.call().apply(arguments);
+            }
+            catch (RuntimeException failure) {
+                throw new IllegalStateException("Work item call failed: " + Optional.ofNullable(failure.getMessage()).orElse(failure.getClass().getSimpleName()), failure);
             }
         }).forSubagents();
     }

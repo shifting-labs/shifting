@@ -16,10 +16,12 @@ package com.bytequay.agent.core;
 import com.bytequay.agent.Tool;
 import com.bytequay.agent.spi.AgentPermissionPolicy;
 import com.bytequay.agent.spi.AgentPermissionScope;
+import com.bytequay.agent.spi.GoogleWorkspaceBridge;
 import com.bytequay.agent.spi.IssueContextBridge;
 import com.bytequay.agent.spi.PullRequestContextBridge;
 import com.bytequay.agent.spi.ReviewBridge;
 import com.bytequay.agent.spi.SessionAccess;
+import com.bytequay.agent.spi.WorkItemBridge;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.ImmutableList;
@@ -115,6 +117,61 @@ class TestTaskToolCatalog
         pullRequest.set(Optional.empty());
         assertThatThrownBy(() -> context.call("{\"section\":\"snapshot\"}")).isInstanceOf(IllegalStateException.class).hasMessage("PR context is no longer available");
         assertThat(catalog.forSession("assigned", new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.READ_ONLY, false, false)))
+                .isEqualTo(TaskToolCatalog.SessionTools.NONE);
+    }
+
+    @Test
+    void workItemsPassTheCallThroughAndNameTheirFailures()
+            throws Exception
+    {
+        AtomicReference<String> called = new AtomicReference<>();
+        TaskToolCatalog work = TaskToolCatalog.builder().workItems(taskId -> Optional.of(new WorkItemBridge(raw -> {
+            called.set(raw);
+            if (raw.contains("BROKEN")) {
+                throw new IllegalStateException("store is closed");
+            }
+            return "Retained context";
+        }))).build();
+        TaskToolCatalog.SessionTools offered = work.forSession("task-1", FULL);
+
+        assertThat(offered.instructions()).isEqualTo(WorkItemBridge.INSTRUCTION);
+        Tool items = offered.tools().getFirst();
+        assertThat(items.name()).isEqualTo(WorkItemBridge.TOOL_NAME);
+        assertThat(items.subagents()).isTrue();
+        JsonNode schema = new ObjectMapper().readTree(items.inputSchema());
+        assertThat(schema.at("/properties/action/enum").toString())
+                .isEqualTo("[\"LIST\",\"READ\",\"CREATE\",\"MARK_EPIC\",\"ASSIGN_EPIC\",\"LINK_CONTEXT\",\"UNLINK_CONTEXT\"]");
+        assertThat(schema.at("/properties/targetId/type").asText()).isEqualTo("string");
+        for (String request : ImmutableList.of("{\"action\":\"READ\"}", "{\"action\":\"MARK_EPIC\",\"id\":\"local-item\"}",
+                "{\"action\":\"ASSIGN_EPIC\",\"id\":\"child\",\"epicId\":\"LOCAL:local-item\"}",
+                "{\"action\":\"LINK_CONTEXT\",\"id\":\"local-item\",\"targetId\":\"context-item\"}")) {
+            assertThat(items.call(request)).isEqualTo("Retained context");
+            assertThat(called.get()).isEqualTo(request);
+        }
+        assertThatThrownBy(() -> items.call("{\"action\":\"BROKEN\"}")).hasMessage("Work item call failed: store is closed");
+        assertThat(work.forSession("task-1", new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.TEXT_ONLY, false, false)))
+                .isEqualTo(TaskToolCatalog.SessionTools.NONE);
+    }
+
+    @Test
+    void googleWorkspaceStaysOutOfReviewsAndHidesItsFailures()
+            throws Exception
+    {
+        TaskToolCatalog google = TaskToolCatalog.builder().googleWorkspace(taskId -> Optional.of(new GoogleWorkspaceBridge(raw -> {
+            if (raw.contains("CALENDAR")) {
+                throw new IllegalStateException("token expired for me@example.com");
+            }
+            return "Saved mail";
+        }))).build();
+        TaskToolCatalog.SessionTools offered = google.forSession("task-1", FULL);
+
+        assertThat(offered.instructions()).isEqualTo(GoogleWorkspaceBridge.INSTRUCTION);
+        Tool workspace = offered.tools().getFirst();
+        assertThat(workspace.name()).isEqualTo(GoogleWorkspaceBridge.TOOL_NAME);
+        assertThat(workspace.call("{\"action\":\"LIST\",\"source\":\"MAIL\"}")).isEqualTo("Saved mail");
+        assertThatThrownBy(() -> workspace.call("{\"action\":\"LIST\",\"source\":\"CALENDAR\"}"))
+                .hasMessage("Google data could not be read. Check access in Settings or list saved items again.");
+        assertThat(google.forSession("task-1", new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.FULL, true, false)))
                 .isEqualTo(TaskToolCatalog.SessionTools.NONE);
     }
 

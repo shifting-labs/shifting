@@ -161,8 +161,6 @@ public class AgentConfiguration
             BridgeResolver<PullRequestCiBridge> pullRequestChecks,
             BridgeResolver<MemoryBridge> memories,
             BridgeResolver<RelatedWorkspaceBridge> relatedWork,
-            BridgeResolver<WorkItemBridge> workItems,
-            BridgeResolver<GoogleWorkspaceBridge> googleWorkspace,
             ObjectProvider<DevelopmentFollowupCoordinator> developmentFollowups)
     {
         return PermissionBroker.builder(() -> URI.create("http://127.0.0.1:" + ((WebServerApplicationContext) context).getWebServer().getPort()
@@ -175,9 +173,7 @@ public class AgentConfiguration
                 .localReviews(localReviews)
                 .pullRequestChecks(pullRequestChecks)
                 .memories(memories)
-                .relatedWork(relatedWork)
-                .workItems(workItems)
-                .googleWorkspace(googleWorkspace).build();
+                .relatedWork(relatedWork).build();
     }
 
     @Bean(destroyMethod = "close")
@@ -373,6 +369,8 @@ public class AgentConfiguration
             BridgeResolver<ReviewBridge> reviewBridges,
             BridgeResolver<IssueContextBridge> issueContexts,
             BridgeResolver<PullRequestContextBridge> pullRequestContexts,
+            BridgeResolver<WorkItemBridge> workItems,
+            BridgeResolver<GoogleWorkspaceBridge> googleWorkspace,
             @Qualifier(IO_EXECUTOR) Executor ioExecutor)
     {
         return new DefaultAgentTurnService(
@@ -392,7 +390,13 @@ public class AgentConfiguration
                 codeQueries,
                 task -> skills.instructions(task) + relatedContext.instructions(task)
                         + pullRequestTasks.findByTaskId(task.id().toString()).map(PullRequestTaskService::instructions).orElse(""),
-                TaskToolCatalog.builder().reviews(reviewBridges).issueContexts(issueContexts).pullRequestContexts(pullRequestContexts).build(),
+                TaskToolCatalog.builder()
+                        .reviews(reviewBridges)
+                        .issueContexts(issueContexts)
+                        .pullRequestContexts(pullRequestContexts)
+                        .workItems(workItems)
+                        .googleWorkspace(googleWorkspace)
+                        .build(),
                 new ReviewTurnInputResolver()
                 {
                     @Override
