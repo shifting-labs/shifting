@@ -57,7 +57,6 @@ import com.bytequay.agent.spi.ReviewBridge;
 import com.bytequay.agent.spi.ReviewTool;
 import com.bytequay.agent.spi.RunningTurn;
 import com.bytequay.agent.spi.SessionAccess;
-import com.bytequay.agent.spi.TaskPullRequestReplacementBridge;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
@@ -3653,11 +3652,11 @@ class TestCodexCliDriver
         }
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {RelatedWorkspaceBridge.TOOL_NAME, TaskPullRequestReplacementBridge.TOOL_NAME})
-    void taskWritesUseRootToolsAcrossResumeAndRejectChildAndStaleTurnCalls(String toolName)
+    @Test
+    void rootOnlyToolsUseTheRootDispatcherAcrossResumeAndRejectChildAndStaleTurnCalls()
             throws Exception
     {
+        String toolName = RelatedWorkspaceBridge.TOOL_NAME;
         ScriptedProcessSupervisor supervisor = new ScriptedProcessSupervisor(objectMapper, "codex-cli 0.156.1", false).withTaskTools();
         supervisor.reportModelVersion(Optional.of("v2"));
         AtomicInteger calls = new AtomicInteger();
@@ -3665,20 +3664,13 @@ class TestCodexCliDriver
             calls.incrementAndGet();
             return "linked";
         });
-        var replacement = new TaskPullRequestReplacementBridge((branch, said) -> new TaskPullRequestReplacementBridge.Prepared("Replace the task pull request with " + branch, () -> {
-            calls.incrementAndGet();
-            return "replaced";
-        }, Optional.empty()));
-        PermissionBroker broker = PermissionBroker.builder(() -> URI.create(MCP_ENDPOINT), objectMapper)
-                .pullRequestReplacements(taskId -> toolName.equals(TaskPullRequestReplacementBridge.TOOL_NAME) ? Optional.of(replacement) : Optional.empty()).build();
+        PermissionBroker broker = PermissionBroker.builder(() -> URI.create(MCP_ENDPOINT), objectMapper).build();
         CodexHome.prepare(codexHome());
         CodexCliDriver driver = new CodexCliDriver("/fake/codex", "0.153.4", objectMapper, supervisor,
                 ImmutableMap.of("HOME", worktree.toString()), codexHome(), broker, Duration.ofSeconds(30));
         Optional<AgentSessionRef> reference = Optional.empty();
         for (int index = 0; index < 2; index++) {
-            AgentSessionContext context = context(reference, new AtomicReference<>());
-            try (AgentSession session = driver.open(toolName.equals(RelatedWorkspaceBridge.TOOL_NAME) ? withTaskTools(context, RelatedWorkspaceBridge.INSTRUCTION, related) : context,
-                    event -> {})) {
+            try (AgentSession session = driver.open(withTaskTools(context(reference, new AtomicReference<>()), RelatedWorkspaceBridge.INSTRUCTION, related), event -> {})) {
                 assertThat(session.reference().contractVersion()).isEqualTo(3);
                 AppServerProcess server = supervisor.servers.getLast();
                 JsonNode thread = server.threadRequests.getFirst();

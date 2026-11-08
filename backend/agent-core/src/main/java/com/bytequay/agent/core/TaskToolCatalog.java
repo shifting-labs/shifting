@@ -14,6 +14,7 @@
 package com.bytequay.agent.core;
 
 import com.bytequay.agent.Tool;
+import com.bytequay.agent.spi.AgentApprovalHandler;
 import com.bytequay.agent.spi.AgentPermissionPolicy;
 import com.bytequay.agent.spi.AgentPermissionScope;
 import com.bytequay.agent.spi.BridgeResolver;
@@ -21,10 +22,15 @@ import com.bytequay.agent.spi.CiDescriptionProposal;
 import com.bytequay.agent.spi.GoogleWorkspaceBridge;
 import com.bytequay.agent.spi.IssueContextBridge;
 import com.bytequay.agent.spi.LocalReviewBridge;
+import com.bytequay.agent.spi.ProviderAgentEventSource;
+import com.bytequay.agent.spi.ProviderApprovalDecision;
+import com.bytequay.agent.spi.ProviderApprovalRequest;
 import com.bytequay.agent.spi.PullRequestCiBridge;
 import com.bytequay.agent.spi.PullRequestContextBridge;
 import com.bytequay.agent.spi.RelatedWorkspaceBridge;
 import com.bytequay.agent.spi.ReviewBridge;
+import com.bytequay.agent.spi.TaskPublicationBridge;
+import com.bytequay.agent.spi.TaskPullRequestReplacementBridge;
 import com.bytequay.agent.spi.ToolSchemas;
 import com.bytequay.agent.spi.WorkItemBridge;
 import com.fasterxml.jackson.core.JsonProcessingException;
@@ -34,16 +40,24 @@ import com.google.common.base.Ascii;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
+import com.google.common.collect.Streams;
 import lombok.Builder;
 
 import java.io.UncheckedIOException;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.function.BiFunction;
 import java.util.function.Function;
 import java.util.function.Supplier;
+import java.util.stream.Stream;
 
+import static com.bytequay.agent.spi.ProviderApprovalRequest.Decision.ALLOW_ONCE;
+import static com.bytequay.agent.spi.ProviderApprovalRequest.Decision.DENY;
 import static com.google.common.base.Preconditions.checkArgument;
 import static com.google.common.base.Preconditions.checkState;
 import static java.util.Objects.requireNonNull;
@@ -140,6 +154,21 @@ public final class TaskToolCatalog
                     "items", ImmutableMap.of("type", "integer", "minimum", -1, "maximum", 19)))
             .put("destinations", ImmutableMap.of("type", "array", "minItems", 1, "maxItems", 20,
                     "items", ImmutableMap.of("type", "string", "minLength", 1, "maxLength", 100))).buildOrThrow(), "action", "operationKey"));
+    private static final int MAX_PREVIEW_CHARACTERS = 16 * 1024;
+    private static final int MAX_WORDS_CHARACTERS = 2_000;
+    private static final ImmutableMap<String, Object> WORDS = ImmutableMap.of("type", "string", "minLength", 1, "maxLength", MAX_WORDS_CHARACTERS,
+            "description", "The user's exact words in their message in this turn that ask for this action, when they did");
+    private static final String REPLACEMENT_DESCRIPTION = "Replace this task's pull request under a new branch, keeping task tracking. "
+            + "Runs at once on the user's own words in this turn, else waits for an in-app Allow once / Deny approval; root agent only";
+    private static final String REPLACEMENT_SCHEMA = json(ToolSchemas.object(ImmutableMap.of(
+            "branch", ImmutableMap.of("type", "string", "minLength", 1, "maxLength", 255), "words", WORDS), "branch"));
+    private static final String REPLACEMENT_ARGUMENTS =
+            "replace_task_pull_request requires a non-empty branch of at most 255 characters, and optionally the user's words";
+    private static final String PUSH_DESCRIPTION = "Push this task's committed branch with ByteQuay's credentials. "
+            + "Runs at once on the user's own words in this turn, else waits for an in-app Allow once / Deny approval; root agent only";
+    private static final String CLOSE_DESCRIPTION = "Close this task's own open pull request, keeping its branch. "
+            + "Runs at once on the user's own words in this turn, else waits for an in-app Allow once / Deny approval; root agent only";
+    private static final String WORDS_SCHEMA = json(ToolSchemas.object(ImmutableMap.of("words", WORDS)));
     private static final ImmutableMap<String, Object> COMMENT_ID = ImmutableMap.of("type", "string", "minLength", 1, "maxLength", LocalReviewBridge.MAXIMUM_ID_LENGTH);
     private static final String LIST_COMMENTS_DESCRIPTION = "Read bounded unresolved/recent summaries of this task's private comments and, for a development task, "
             + "of the review findings on its changes and pull request; or supply a comment's or finding's id as commentId for its code, evidence and recent discussion. "
@@ -165,6 +194,8 @@ public final class TaskToolCatalog
     private final CiMemoryReader ciMemory;
     private final BridgeResolver<LocalReviewBridge> localReviews;
     private final BridgeResolver<RelatedWorkspaceBridge> relatedWork;
+    private final BridgeResolver<TaskPullRequestReplacementBridge> pullRequestReplacements;
+    private final BridgeResolver<TaskPublicationBridge> taskPublications;
 
     public static TaskToolCatalogBuilder builder()
     {
@@ -183,6 +214,8 @@ public final class TaskToolCatalog
         private CiMemoryReader ciMemory = (taskId, query) -> "";
         private BridgeResolver<LocalReviewBridge> localReviews = BridgeResolver.none();
         private BridgeResolver<RelatedWorkspaceBridge> relatedWork = BridgeResolver.none();
+        private BridgeResolver<TaskPullRequestReplacementBridge> pullRequestReplacements = BridgeResolver.none();
+        private BridgeResolver<TaskPublicationBridge> taskPublications = BridgeResolver.none();
 
         private TaskToolCatalogBuilder() {}
     }
@@ -191,7 +224,8 @@ public final class TaskToolCatalog
     private TaskToolCatalog(BridgeResolver<ReviewBridge> reviews, BridgeResolver<IssueContextBridge> issueContexts,
             BridgeResolver<PullRequestContextBridge> pullRequestContexts, BridgeResolver<WorkItemBridge> workItems, BridgeResolver<GoogleWorkspaceBridge> googleWorkspace,
             BridgeResolver<PullRequestCiBridge> pullRequestChecks, CiMemoryReader ciMemory, BridgeResolver<LocalReviewBridge> localReviews,
-            BridgeResolver<RelatedWorkspaceBridge> relatedWork)
+            BridgeResolver<RelatedWorkspaceBridge> relatedWork, BridgeResolver<TaskPullRequestReplacementBridge> pullRequestReplacements,
+            BridgeResolver<TaskPublicationBridge> taskPublications)
     {
         this.reviews = requireNonNull(reviews, "reviews is null");
         this.issueContexts = requireNonNull(issueContexts, "issueContexts is null");
@@ -202,6 +236,8 @@ public final class TaskToolCatalog
         this.ciMemory = requireNonNull(ciMemory, "ciMemory is null");
         this.localReviews = requireNonNull(localReviews, "localReviews is null");
         this.relatedWork = requireNonNull(relatedWork, "relatedWork is null");
+        this.pullRequestReplacements = requireNonNull(pullRequestReplacements, "pullRequestReplacements is null");
+        this.taskPublications = requireNonNull(taskPublications, "taskPublications is null");
     }
 
     /** Whether ByteQuay runs this task as a review. */
@@ -216,9 +252,13 @@ public final class TaskToolCatalog
         return issueContexts.resolve(taskId).isPresent();
     }
 
-    /** The tools and instructions a session of this task gets; a restricted session gets none. */
-    public SessionTools forSession(String taskId, AgentPermissionScope scope)
+    /**
+     * The tools and instructions a session of this task gets; a restricted session gets none.
+     * A tool that writes for the user asks through {@code approvals}, the turn's own approval cards.
+     */
+    public SessionTools forSession(String taskId, AgentPermissionScope scope, AgentApprovalHandler approvals)
     {
+        requireNonNull(approvals, "approvals is null");
         if (scope.access().restricted()) {
             return SessionTools.NONE;
         }
@@ -266,6 +306,18 @@ public final class TaskToolCatalog
             relatedWork.resolve(taskId).ifPresent(bridge -> {
                 tools.add(relatedWorkTool(bridge));
                 instructions.add(RelatedWorkspaceBridge.INSTRUCTION);
+            });
+        }
+        // Only the user's own attended task replaces, pushes or closes its pull request.
+        if (!scope.review() && scope.policy() == AgentPermissionPolicy.AUTO) {
+            pullRequestReplacements.resolve(taskId).ifPresent(bridge -> {
+                tools.add(replacementTool(bridge, approvals));
+                instructions.add(TaskPullRequestReplacementBridge.INSTRUCTION);
+            });
+            taskPublications.resolve(taskId).ifPresent(bridge -> {
+                tools.add(publicationTool(TaskPublicationBridge.PUSH_TOOL_NAME, PUSH_DESCRIPTION, true, bridge.push(), approvals));
+                tools.add(publicationTool(TaskPublicationBridge.CLOSE_TOOL_NAME, CLOSE_DESCRIPTION, false, bridge.close(), approvals));
+                instructions.add(TaskPublicationBridge.INSTRUCTION);
             });
         }
         return new SessionTools(tools.build(), String.join("\n\n", instructions.build()));
@@ -443,6 +495,91 @@ public final class TaskToolCatalog
         });
     }
 
+    // Root-only, like every write ByteQuay makes for the user: a child reports to the root instead.
+    private static Tool replacementTool(TaskPullRequestReplacementBridge bridge, AgentApprovalHandler approvals)
+    {
+        return Tool.withSchema(TaskPullRequestReplacementBridge.TOOL_NAME, REPLACEMENT_DESCRIPTION, REPLACEMENT_SCHEMA, arguments -> {
+            JsonNode input = input(arguments, REPLACEMENT_ARGUMENTS);
+            Optional<String> words = words(input, REPLACEMENT_ARGUMENTS, "branch");
+            JsonNode branch = input.path("branch");
+            checkArgument(branch.isTextual() && !branch.asText().isBlank() && branch.asText().length() <= 255, REPLACEMENT_ARGUMENTS);
+            try {
+                TaskPullRequestReplacementBridge.Prepared prepared = bridge.prepare().apply(branch.asText(), words);
+                if (prepared.authorization().isEmpty()) {
+                    ProviderApprovalDecision decision = ask(approvals, "Replace task pull request", prepared.description(), TaskPullRequestReplacementBridge.TOOL_NAME,
+                            "The replacement preview is too long to approve");
+                    if (decision.decision() != ProviderApprovalDecision.Decision.ALLOW) {
+                        return (decision.timedOut() ? "Replacement approval expired." : "Replacement was not approved.")
+                                + " No replacement was performed. Do not retry without a new user request.";
+                    }
+                }
+                return prepared.execute().get();
+            }
+            catch (RuntimeException failure) {
+                throw new IllegalStateException("Pull request replacement stopped: " + reason(failure), failure);
+            }
+        });
+    }
+
+    private static Tool publicationTool(String name, String description, boolean push, Function<Optional<String>, TaskPublicationBridge.Prepared> prepare,
+            AgentApprovalHandler approvals)
+    {
+        String invalid = name + " takes only the user's words, at most " + MAX_WORDS_CHARACTERS + " characters";
+        return Tool.withSchema(name, description, WORDS_SCHEMA, arguments -> {
+            Optional<String> words = words(input(arguments, invalid), invalid);
+            try {
+                TaskPublicationBridge.Prepared prepared = prepare.apply(words);
+                if (prepared.authorization().isEmpty()) {
+                    ProviderApprovalDecision decision = ask(approvals, push ? "Push task branch" : "Close task pull request", prepared.description(), name,
+                            "The preview is too long to approve");
+                    if (decision.decision() != ProviderApprovalDecision.Decision.ALLOW) {
+                        return (decision.timedOut() ? "Approval expired." : "Not approved.") + " Nothing was " + (push ? "pushed" : "closed")
+                                + ". Do not retry without a new user request.";
+                    }
+                }
+                return prepared.execute().get();
+            }
+            catch (RuntimeException failure) {
+                throw new IllegalStateException((push ? "Push" : "Close") + " stopped: " + reason(failure), failure);
+            }
+        });
+    }
+
+    /** The user's words when the agent quotes them; any other argument besides {@code fields} is refused. */
+    private static Optional<String> words(JsonNode input, String invalid, String... fields)
+    {
+        Set<String> allowed = ImmutableSet.<String>builder().add(fields).add("words").build();
+        checkArgument(Streams.stream(input.fieldNames()).allMatch(allowed::contains) && Stream.of(fields).allMatch(input::has), invalid);
+        JsonNode words = input.path("words");
+        if (words.isMissingNode()) {
+            return Optional.empty();
+        }
+        checkArgument(words.isTextual() && !words.asText().isBlank() && words.asText().length() <= MAX_WORDS_CHARACTERS, invalid);
+        return Optional.of(words.asText());
+    }
+
+    /** Shows one Allow once / Deny card for a write the user's own words did not ask for, and waits for the answer. */
+    private static ProviderApprovalDecision ask(AgentApprovalHandler approvals, String title, String description, String tool, String tooLong)
+    {
+        checkArgument(description.length() <= MAX_PREVIEW_CHARACTERS, tooLong);
+        ProviderApprovalRequest request = new ProviderApprovalRequest(ProviderApprovalRequest.Kind.TOOL, title, description, ImmutableList.of(tool),
+                ImmutableList.of(ALLOW_ONCE, DENY), false, ProviderAgentEventSource.root(), Instant.now());
+        try {
+            return approvals.request(request, AgentApprovalHandler.WAIT).toCompletableFuture()
+                    .get(AgentApprovalHandler.WAIT.plusSeconds(1).toMillis(), TimeUnit.MILLISECONDS);
+        }
+        catch (InterruptedException failure) {
+            Thread.currentThread().interrupt();
+            return ProviderApprovalDecision.deny();
+        }
+        catch (ExecutionException failure) {
+            return ProviderApprovalDecision.deny();
+        }
+        catch (TimeoutException failure) {
+            return ProviderApprovalDecision.expired();
+        }
+    }
+
     private Tool localReviewTool(String taskId, String name, String description, String schema, Function<JsonNode, Function<LocalReviewBridge, String>> request)
     {
         return Tool.withSchema(name, description, schema, arguments -> {
@@ -526,6 +663,11 @@ public final class TaskToolCatalog
     private static String reason(RuntimeException failure)
     {
         return Optional.ofNullable(failure.getMessage()).orElse(failure.getClass().getSimpleName());
+    }
+
+    private static JsonNode input(String arguments, String invalid)
+    {
+        return parse(arguments).filter(JsonNode::isObject).orElseThrow(() -> new IllegalArgumentException(invalid));
     }
 
     private static JsonNode object(String arguments)

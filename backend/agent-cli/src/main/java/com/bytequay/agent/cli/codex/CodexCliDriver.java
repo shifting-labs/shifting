@@ -55,7 +55,6 @@ import com.bytequay.agent.spi.ProviderTurnRef;
 import com.bytequay.agent.spi.ReviewBridge;
 import com.bytequay.agent.spi.RunningTurn;
 import com.bytequay.agent.spi.SessionAccess;
-import com.bytequay.agent.spi.TaskPullRequestReplacementBridge;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
@@ -725,8 +724,7 @@ public final class CodexCliDriver
         ClientLaunch launch;
         Optional<PermissionBroker.CodexRootTools> guardedReviewTools;
         try {
-            guardedReviewTools = (dynamicReview || codeQueries.stream().anyMatch(registration -> registration.rootTools()
-                    || registration.toolNames().contains(TaskPullRequestReplacementBridge.TOOL_NAME)))
+            guardedReviewTools = (dynamicReview || codeQueries.stream().anyMatch(McpRegistration::rootTools))
                     ? codeQueries.map(permissions::guardCodexRootTools) : Optional.empty();
             launch = appServerClient(
                     new ProcessOwner(ownerKind(context), context.taskId()),

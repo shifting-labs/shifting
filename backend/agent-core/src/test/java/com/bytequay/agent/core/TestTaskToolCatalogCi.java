@@ -14,6 +14,7 @@
 package com.bytequay.agent.core;
 
 import com.bytequay.agent.Tool;
+import com.bytequay.agent.spi.AgentApprovalHandler;
 import com.bytequay.agent.spi.AgentPermissionPolicy;
 import com.bytequay.agent.spi.AgentPermissionScope;
 import com.bytequay.agent.spi.BridgeResolver;
@@ -34,6 +35,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class TestTaskToolCatalogCi
 {
+    private static final AgentApprovalHandler NO_APPROVALS = (request, timeout) -> {
+        throw new AssertionError("Nothing here asks for approval");
+    };
     private static final AgentPermissionScope ATTENDED = scope(AgentPermissionPolicy.AUTO, SessionAccess.FULL, false);
     private static final AgentPermissionScope CI_REPAIR = scope(AgentPermissionPolicy.CI_AUTOFIX, SessionAccess.FULL, false);
 
@@ -47,7 +51,7 @@ class TestTaskToolCatalogCi
             return jobId.isPresent() ? "failed log" : "No pull request associated yet";
         })));
         TaskToolCatalog catalog = TaskToolCatalog.builder().pullRequestChecks(taskId -> taskId.equals("task-1") ? current.get() : Optional.empty()).build();
-        TaskToolCatalog.SessionTools offered = catalog.forSession("task-1", ATTENDED);
+        TaskToolCatalog.SessionTools offered = catalog.forSession("task-1", ATTENDED, NO_APPROVALS);
 
         assertThat(offered.tools()).extracting(Tool::name).containsExactly(PullRequestCiBridge.TOOL_NAME, PullRequestCiBridge.RAW_TOOL_NAME);
         assertThat(offered.tools()).allMatch(Tool::subagents);
@@ -60,7 +64,7 @@ class TestTaskToolCatalogCi
         assertThat(ci.call("{}")).isEqualTo("Current head changed");
         current.set(Optional.empty());
         assertThatThrownBy(() -> ci.call("{}")).hasMessage("Unable to read pull-request CI: Pull-request CI is unavailable for this task");
-        assertThat(catalog.forSession("task-2", ATTENDED)).isEqualTo(TaskToolCatalog.SessionTools.NONE);
+        assertThat(catalog.forSession("task-2", ATTENDED, NO_APPROVALS)).isEqualTo(TaskToolCatalog.SessionTools.NONE);
     }
 
     @Test
@@ -73,7 +77,7 @@ class TestTaskToolCatalogCi
             reads.add(id + ":" + offset);
             return "complete raw page";
         }, PullRequestCiBridge.INSTRUCTION, Optional.empty(), Optional.empty()))).build();
-        Tool raw = tool(catalog.forSession("ci-task", CI_REPAIR), PullRequestCiBridge.RAW_TOOL_NAME);
+        Tool raw = tool(catalog.forSession("ci-task", CI_REPAIR, NO_APPROVALS), PullRequestCiBridge.RAW_TOOL_NAME);
 
         assertThat(raw.call("{\"logId\":\"" + logId + "\"}")).isEqualTo("complete raw page");
         assertThat(raw.call("{\"logId\":\"" + logId + "\",\"offset\":32768}")).isEqualTo("complete raw page");
@@ -90,7 +94,7 @@ class TestTaskToolCatalogCi
         TaskToolCatalog catalog = TaskToolCatalog.builder().pullRequestChecks(taskId -> Optional.of(bridge(jobId -> {
             throw new AssertionError("Invalid tool arguments reached the CI reader");
         }))).build();
-        Tool ci = tool(catalog.forSession("task-1", ATTENDED), PullRequestCiBridge.TOOL_NAME);
+        Tool ci = tool(catalog.forSession("task-1", ATTENDED, NO_APPROVALS), PullRequestCiBridge.TOOL_NAME);
         for (String arguments : ImmutableList.of(
                 "null", "[]", "false", "{\"jobId\":null}", "{\"jobId\":0}", "{\"jobId\":-1}", "{\"jobId\":1.5}",
                 "{\"jobId\":\"7\"}", "{\"jobId\":9223372036854775808}", "{\"repo\":\"other/repo\"}",
@@ -109,7 +113,7 @@ class TestTaskToolCatalogCi
         for (AgentPermissionScope scope : ImmutableList.of(scope(AgentPermissionPolicy.CHERRY_PICK, SessionAccess.FULL, false),
                 scope(AgentPermissionPolicy.AUTO, SessionAccess.FULL, true), scope(AgentPermissionPolicy.AUTO, SessionAccess.TEXT_ONLY, false),
                 scope(AgentPermissionPolicy.AUTO, SessionAccess.READ_ONLY, false), scope(AgentPermissionPolicy.AUTO, SessionAccess.REVIEW_READ_ONLY, false))) {
-            assertThat(catalog.forSession("task-1", scope)).as(scope.toString()).isEqualTo(TaskToolCatalog.SessionTools.NONE);
+            assertThat(catalog.forSession("task-1", scope, NO_APPROVALS)).as(scope.toString()).isEqualTo(TaskToolCatalog.SessionTools.NONE);
         }
     }
 
@@ -119,12 +123,12 @@ class TestTaskToolCatalogCi
         TaskToolCatalog catalog = TaskToolCatalog.builder().pullRequestChecks(taskId -> Optional.of(bridge(jobId -> {
             throw new IllegalStateException("known-secret " + "x".repeat(PullRequestCiBridge.MAXIMUM_OUTPUT_LENGTH));
         }))).build();
-        Tool ci = tool(catalog.forSession("task-1", ATTENDED), PullRequestCiBridge.TOOL_NAME);
+        Tool ci = tool(catalog.forSession("task-1", ATTENDED, NO_APPROVALS), PullRequestCiBridge.TOOL_NAME);
 
         assertThatThrownBy(() -> ci.call("{}")).hasMessage("CI evidence exceeded the tool-response limit; no partial log was returned.");
         TaskToolCatalog large = TaskToolCatalog.builder().pullRequestChecks(taskId -> Optional.of(bridge(jobId -> "y".repeat(PullRequestCiBridge.MAXIMUM_OUTPUT_LENGTH + 1))))
                 .build();
-        assertThatThrownBy(() -> tool(large.forSession("task-1", ATTENDED), PullRequestCiBridge.TOOL_NAME).call("{}"))
+        assertThatThrownBy(() -> tool(large.forSession("task-1", ATTENDED, NO_APPROVALS), PullRequestCiBridge.TOOL_NAME).call("{}"))
                 .hasMessage("CI evidence exceeded the tool-response limit; no partial log was returned.");
     }
 
@@ -139,8 +143,8 @@ class TestTaskToolCatalogCi
                     return "Saved";
                 }), Optional.empty()))).build();
 
-        assertThat(catalog.forSession("task-1", ATTENDED).tools()).extracting(Tool::name).doesNotContain(CiDescriptionProposal.TOOL_NAME);
-        Tool propose = tool(catalog.forSession("task-1", CI_REPAIR), CiDescriptionProposal.TOOL_NAME);
+        assertThat(catalog.forSession("task-1", ATTENDED, NO_APPROVALS).tools()).extracting(Tool::name).doesNotContain(CiDescriptionProposal.TOOL_NAME);
+        Tool propose = tool(catalog.forSession("task-1", CI_REPAIR, NO_APPROVALS), CiDescriptionProposal.TOOL_NAME);
         assertThat(propose.description()).contains("descriptionTruncated", "expectedBody", "complete corrected body", "preserve release notes",
                 "Never include local execution details", "even if already present", "test-plan section", "no\nshell/API write access", "Do not rerun the old event");
         assertThat(propose.call("{\"jobId\":7,\"expectedBody\":\"Fixes #1.\",\"body\":\"- Fixes #1.\"}")).isEqualTo("Saved");
@@ -160,8 +164,8 @@ class TestTaskToolCatalogCi
                     return "Assessment saved";
                 })))).build();
 
-        assertThat(catalog.forSession("task-1", ATTENDED).tools()).extracting(Tool::name).doesNotContain(PullRequestCiBridge.RERUN_TOOL_NAME);
-        Tool rerun = tool(catalog.forSession("task-1", CI_REPAIR), PullRequestCiBridge.RERUN_TOOL_NAME);
+        assertThat(catalog.forSession("task-1", ATTENDED, NO_APPROVALS).tools()).extracting(Tool::name).doesNotContain(PullRequestCiBridge.RERUN_TOOL_NAME);
+        Tool rerun = tool(catalog.forSession("task-1", CI_REPAIR, NO_APPROVALS), PullRequestCiBridge.RERUN_TOOL_NAME);
         assertThat(rerun.description()).contains("current failed jobId", "does not establish flakiness", "Repair deterministic failures",
                 "without\ndirectly rerunning anything", "After a failed rerun");
         assertThat(rerun.call("{\"jobId\":7,\"reason\":\"Runner lost connection before tests started\"}")).isEqualTo("Assessment saved");
@@ -180,8 +184,8 @@ class TestTaskToolCatalogCi
             return "history";
         }).build();
 
-        assertThat(catalog.forSession("task-1", ATTENDED)).isEqualTo(TaskToolCatalog.SessionTools.NONE);
-        Tool memory = tool(catalog.forSession("task-1", CI_REPAIR), "read_ci_memory");
+        assertThat(catalog.forSession("task-1", ATTENDED, NO_APPROVALS)).isEqualTo(TaskToolCatalog.SessionTools.NONE);
+        Tool memory = tool(catalog.forSession("task-1", CI_REPAIR, NO_APPROVALS), "read_ci_memory");
         assertThat(memory.call("{}")).isEqualTo("history");
         assertThat(memory.call("{\"query\":\"  flaky  \"}")).isEqualTo("history");
         assertThat(memory.call("{\"query\":null}")).isEqualTo("history");

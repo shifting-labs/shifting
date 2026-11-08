@@ -14,6 +14,7 @@
 package com.bytequay.agent.core;
 
 import com.bytequay.agent.Tool;
+import com.bytequay.agent.spi.AgentApprovalHandler;
 import com.bytequay.agent.spi.AgentPermissionPolicy;
 import com.bytequay.agent.spi.AgentPermissionScope;
 import com.bytequay.agent.spi.LocalReviewBridge;
@@ -34,6 +35,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class TestTaskToolCatalogLocalReview
 {
+    private static final AgentApprovalHandler NO_APPROVALS = (request, timeout) -> {
+        throw new AssertionError("Nothing here asks for approval");
+    };
     private static final AgentPermissionScope FULL = new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.FULL, false, false);
 
     private final List<String> operations = new ArrayList<>();
@@ -60,7 +64,7 @@ class TestTaskToolCatalogLocalReview
     void aTaskWithLocalReviewGetsItsThreeToolsAndTheBridgesInstruction()
             throws Exception
     {
-        TaskToolCatalog.SessionTools offered = catalog.forSession("task-1", FULL);
+        TaskToolCatalog.SessionTools offered = catalog.forSession("task-1", FULL, NO_APPROVALS);
 
         assertThat(offered.tools()).extracting(Tool::name)
                 .containsExactly(LocalReviewBridge.LIST_TOOL, LocalReviewBridge.REPLY_TOOL, LocalReviewBridge.RESOLVE_TOOL);
@@ -68,8 +72,8 @@ class TestTaskToolCatalogLocalReview
         assertThat(offered.tools()).allMatch(Tool::subagents);
         assertThat(offered.instructions()).isEqualTo(bridge.instruction());
         assertThat(new ObjectMapper().readTree(offered.tools().get(1).inputSchema()).path("required").toString()).isEqualTo("[\"commentId\",\"body\",\"operationKey\"]");
-        assertThat(catalog.forSession("task-2", FULL)).isEqualTo(TaskToolCatalog.SessionTools.NONE);
-        assertThat(catalog.forSession("task-1", new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.TEXT_ONLY, false, false)))
+        assertThat(catalog.forSession("task-2", FULL, NO_APPROVALS)).isEqualTo(TaskToolCatalog.SessionTools.NONE);
+        assertThat(catalog.forSession("task-1", new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.TEXT_ONLY, false, false), NO_APPROVALS))
                 .isEqualTo(TaskToolCatalog.SessionTools.NONE);
     }
 
@@ -128,6 +132,6 @@ class TestTaskToolCatalogLocalReview
 
     private Map<String, Tool> tools()
     {
-        return catalog.forSession("task-1", FULL).tools().stream().collect(toImmutableMap(Tool::name, tool -> tool));
+        return catalog.forSession("task-1", FULL, NO_APPROVALS).tools().stream().collect(toImmutableMap(Tool::name, tool -> tool));
     }
 }

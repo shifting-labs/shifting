@@ -1238,17 +1238,16 @@ class TestClaudeCliDriver
     }
 
     @Test
-    void replacementToolIsAvailableOnResumeAndDisablesUnverifiedChildren()
+    void rootOnlyToolsAreAvailableOnResumeAndDisableUnverifiedChildren()
             throws Exception
     {
-        var replacement = new TaskPullRequestReplacementBridge((branch, said) -> new TaskPullRequestReplacementBridge.Prepared("Replace with " + branch, () -> "replaced",
-                Optional.empty()));
-        PermissionBroker broker = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/internal/agent/claude/mcp"), objectMapper)
-                .pullRequestReplacements(taskId -> Optional.of(replacement)).build();
+        Tool replacement = Tool.withSchema(TaskPullRequestReplacementBridge.TOOL_NAME, "Replace this task's pull request; root agent only", "{\"type\":\"object\"}",
+                arguments -> "replaced");
+        PermissionBroker broker = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/internal/agent/claude/mcp"), objectMapper).build();
         try (ClaudeCliDriver driver = new ClaudeCliDriver("/fake/claude", objectMapper, broker, supervisor, claudeHome(), ImmutableMap.of())) {
             Optional<AgentSessionRef> reference = Optional.empty();
             for (int index = 0; index < 2; index++) {
-                try (AgentSession session = driver.open(context(reference), event -> {})) {
+                try (AgentSession session = driver.open(withTaskTools(context(reference), TaskPullRequestReplacementBridge.INSTRUCTION, replacement), event -> {})) {
                     assertThat(await(session.start(command("Replace the task pull request"))).state()).isEqualTo(AgentTurnResult.State.COMPLETED);
                     reference = Optional.of(session.reference());
                     List<String> argv = supervisor.turns.getLast().spec.argv();

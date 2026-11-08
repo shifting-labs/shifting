@@ -65,6 +65,7 @@ import com.bytequay.agent.core.store.AgentUnitOfWork;
 import com.bytequay.agent.core.store.QueuedInputStore;
 import com.bytequay.agent.core.store.SteerDeliveryStore;
 import com.bytequay.agent.core.store.TaskLogStore;
+import com.bytequay.agent.spi.AgentApprovalHandler;
 import com.bytequay.agent.spi.AgentAttachment;
 import com.bytequay.agent.spi.AgentDeliveryUncertainException;
 import com.bytequay.agent.spi.AgentDriver;
@@ -2027,7 +2028,8 @@ public final class DefaultAgentTurnService
         String taskId = task.id().toString();
         AgentPermissionScope scope = new AgentPermissionScope(settings.permissionPolicy(), access, taskTools.review(taskId),
                 access == SessionAccess.FULL && taskTools.issueBound(taskId));
-        TaskToolCatalog.SessionTools offered = taskTools.forSession(taskId, scope);
+        AgentApprovalHandler approvals = (request, timeout) -> requestApproval(task.id(), turnId, request, timeout);
+        TaskToolCatalog.SessionTools offered = taskTools.forSession(taskId, scope, approvals);
         String instructions = managedInstructions.apply(task) + developmentInstructions(settings);
         AgentSessionContext context = new AgentSessionContext(
                 taskId,
@@ -2036,7 +2038,7 @@ public final class DefaultAgentTurnService
                 resources.providerDirectory(),
                 settings.permissionPolicy(),
                 task.sessionReference(),
-                (request, timeout) -> requestApproval(task.id(), turnId, request, timeout),
+                approvals,
                 settings.model(),
                 settings.effort(),
                 access,

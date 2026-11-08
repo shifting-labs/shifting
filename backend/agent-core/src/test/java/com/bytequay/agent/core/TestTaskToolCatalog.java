@@ -14,6 +14,7 @@
 package com.bytequay.agent.core;
 
 import com.bytequay.agent.Tool;
+import com.bytequay.agent.spi.AgentApprovalHandler;
 import com.bytequay.agent.spi.AgentPermissionPolicy;
 import com.bytequay.agent.spi.AgentPermissionScope;
 import com.bytequay.agent.spi.GoogleWorkspaceBridge;
@@ -37,6 +38,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class TestTaskToolCatalog
 {
+    private static final AgentApprovalHandler NO_APPROVALS = (request, timeout) -> {
+        throw new AssertionError("Nothing here asks for approval");
+    };
     private static final AgentPermissionScope FULL = new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.FULL, false, true);
 
     private final AtomicInteger reads = new AtomicInteger();
@@ -64,7 +68,7 @@ class TestTaskToolCatalog
     void anIssueBoundTaskGetsItsContextToolAndInstruction()
             throws Exception
     {
-        TaskToolCatalog.SessionTools offered = catalog.forSession("task-1", FULL);
+        TaskToolCatalog.SessionTools offered = catalog.forSession("task-1", FULL, NO_APPROVALS);
 
         // The bridge's own instruction, with its privacy rules.
         assertThat(offered.instructions()).isEqualTo(current.get().orElseThrow().instruction()).contains(IssueContextBridge.INSTRUCTION);
@@ -85,7 +89,7 @@ class TestTaskToolCatalog
     void theContextToolTakesNoArgumentsAndReadsTheBridgeOnEveryCall()
             throws Exception
     {
-        Tool issue = catalog.forSession("task-1", FULL).tools().getFirst();
+        Tool issue = catalog.forSession("task-1", FULL, NO_APPROVALS).tools().getFirst();
         for (String invalid : ImmutableList.of("[]", "{\"taskId\":\"task-2\"}", "{\"issueId\":42}", "{\"refresh\":true}", "not json")) {
             assertThatThrownBy(() -> issue.call(invalid)).isInstanceOf(IllegalArgumentException.class).hasMessage("read_issue_context accepts no arguments");
         }
@@ -101,7 +105,7 @@ class TestTaskToolCatalog
             throws Exception
     {
         pullRequest.set(Optional.of(new PullRequestContextBridge(query -> "saved " + query.section() + " from " + query.offset())));
-        TaskToolCatalog.SessionTools offered = catalog.forSession("assigned", FULL);
+        TaskToolCatalog.SessionTools offered = catalog.forSession("assigned", FULL, NO_APPROVALS);
 
         assertThat(offered.instructions()).isEqualTo(PullRequestContextBridge.INSTRUCTION);
         Tool context = offered.tools().getFirst();
@@ -117,7 +121,7 @@ class TestTaskToolCatalog
         }
         pullRequest.set(Optional.empty());
         assertThatThrownBy(() -> context.call("{\"section\":\"snapshot\"}")).isInstanceOf(IllegalStateException.class).hasMessage("PR context is no longer available");
-        assertThat(catalog.forSession("assigned", new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.READ_ONLY, false, false)))
+        assertThat(catalog.forSession("assigned", new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.READ_ONLY, false, false), NO_APPROVALS))
                 .isEqualTo(TaskToolCatalog.SessionTools.NONE);
     }
 
@@ -133,7 +137,7 @@ class TestTaskToolCatalog
             }
             return "Retained context";
         }))).build();
-        TaskToolCatalog.SessionTools offered = work.forSession("task-1", FULL);
+        TaskToolCatalog.SessionTools offered = work.forSession("task-1", FULL, NO_APPROVALS);
 
         assertThat(offered.instructions()).isEqualTo(WorkItemBridge.INSTRUCTION);
         Tool items = offered.tools().getFirst();
@@ -150,7 +154,7 @@ class TestTaskToolCatalog
             assertThat(called.get()).isEqualTo(request);
         }
         assertThatThrownBy(() -> items.call("{\"action\":\"BROKEN\"}")).hasMessage("Work item call failed: store is closed");
-        assertThat(work.forSession("task-1", new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.TEXT_ONLY, false, false)))
+        assertThat(work.forSession("task-1", new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.TEXT_ONLY, false, false), NO_APPROVALS))
                 .isEqualTo(TaskToolCatalog.SessionTools.NONE);
     }
 
@@ -164,7 +168,7 @@ class TestTaskToolCatalog
             }
             return "Saved mail";
         }))).build();
-        TaskToolCatalog.SessionTools offered = google.forSession("task-1", FULL);
+        TaskToolCatalog.SessionTools offered = google.forSession("task-1", FULL, NO_APPROVALS);
 
         assertThat(offered.instructions()).isEqualTo(GoogleWorkspaceBridge.INSTRUCTION);
         Tool workspace = offered.tools().getFirst();
@@ -172,7 +176,7 @@ class TestTaskToolCatalog
         assertThat(workspace.call("{\"action\":\"LIST\",\"source\":\"MAIL\"}")).isEqualTo("Saved mail");
         assertThatThrownBy(() -> workspace.call("{\"action\":\"LIST\",\"source\":\"CALENDAR\"}"))
                 .hasMessage("Google data could not be read. Check access in Settings or list saved items again.");
-        assertThat(google.forSession("task-1", new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.FULL, true, false)))
+        assertThat(google.forSession("task-1", new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.FULL, true, false), NO_APPROVALS))
                 .isEqualTo(TaskToolCatalog.SessionTools.NONE);
     }
 
@@ -186,7 +190,7 @@ class TestTaskToolCatalog
             }
             return "linked " + raw;
         }))).build();
-        TaskToolCatalog.SessionTools offered = related.forSession("task-1", FULL);
+        TaskToolCatalog.SessionTools offered = related.forSession("task-1", FULL, NO_APPROVALS);
 
         assertThat(offered.instructions()).isEqualTo(RelatedWorkspaceBridge.INSTRUCTION);
         Tool work = offered.tools().getFirst();
@@ -194,16 +198,17 @@ class TestTaskToolCatalog
         assertThat(work.subagents()).isFalse();
         assertThat(work.call("{\"action\":\"READ\"}")).isEqualTo("linked {\"action\":\"READ\"}");
         assertThatThrownBy(() -> work.call("{\"action\":\"START\"}")).hasMessage("Related work failed: Request rejected");
-        assertThat(related.forSession("task-1", new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.FULL, true, false)))
+        assertThat(related.forSession("task-1", new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.FULL, true, false), NO_APPROVALS))
                 .isEqualTo(TaskToolCatalog.SessionTools.NONE);
     }
 
     @Test
     void unboundAndRestrictedSessionsGetNothing()
     {
-        assertThat(catalog.forSession("task-2", FULL)).isEqualTo(TaskToolCatalog.SessionTools.NONE);
+        assertThat(catalog.forSession("task-2", FULL, NO_APPROVALS)).isEqualTo(TaskToolCatalog.SessionTools.NONE);
         for (SessionAccess access : ImmutableList.of(SessionAccess.READ_ONLY, SessionAccess.REVIEW_READ_ONLY, SessionAccess.TEXT_ONLY, SessionAccess.TOOLS_ONLY)) {
-            assertThat(catalog.forSession("task-1", new AgentPermissionScope(AgentPermissionPolicy.AUTO, access, false, false))).isEqualTo(TaskToolCatalog.SessionTools.NONE);
+            assertThat(catalog.forSession("task-1", new AgentPermissionScope(AgentPermissionPolicy.AUTO, access, false, false), NO_APPROVALS))
+                    .isEqualTo(TaskToolCatalog.SessionTools.NONE);
         }
     }
 }

@@ -154,8 +154,6 @@ public class AgentConfiguration
             ApplicationContext context,
             BridgeResolver<ReviewBridge> reviews,
             BridgeResolver<DevelopmentResultBridge> developmentResults,
-            BridgeResolver<TaskPullRequestReplacementBridge> pullRequestReplacements,
-            BridgeResolver<TaskPublicationBridge> taskPublications,
             BridgeResolver<MemoryBridge> memories,
             ObjectProvider<DevelopmentFollowupCoordinator> developmentFollowups)
     {
@@ -163,8 +161,6 @@ public class AgentConfiguration
                         + "/internal/agent/claude/mcp"), objectMapper)
                 .reviews(reviews)
                 .developments(developmentResults)
-                .pullRequestReplacements(pullRequestReplacements)
-                .taskPublications(taskPublications)
                 .draftPullRequests((taskId, title, body) -> developmentFollowups.getObject().publishDraftPullRequest(taskId, title, body))
                 .memories(memories).build();
     }
@@ -368,6 +364,8 @@ public class AgentConfiguration
             ObjectProvider<CiMemoryService> ciMemory,
             BridgeResolver<LocalReviewBridge> localReviews,
             BridgeResolver<RelatedWorkspaceBridge> relatedWork,
+            BridgeResolver<TaskPullRequestReplacementBridge> pullRequestReplacements,
+            BridgeResolver<TaskPublicationBridge> taskPublications,
             @Qualifier(IO_EXECUTOR) Executor ioExecutor)
     {
         return new DefaultAgentTurnService(
@@ -397,6 +395,8 @@ public class AgentConfiguration
                         .ciMemory((taskId, query) -> ciMemory.getObject().read(new ReadCiMemoryCommand(TaskId.valueOf(taskId), query)).markdown())
                         .localReviews(localReviews)
                         .relatedWork(relatedWork)
+                        .pullRequestReplacements(pullRequestReplacements)
+                        .taskPublications(taskPublications)
                         .build(),
                 new ReviewTurnInputResolver()
                 {
