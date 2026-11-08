@@ -17,6 +17,7 @@ import com.bytequay.agent.Tool;
 import com.bytequay.agent.cli.process.SecretRedactor;
 import com.bytequay.agent.spi.AgentApprovalHandler;
 import com.bytequay.agent.spi.AgentPermissionPolicy;
+import com.bytequay.agent.spi.AgentPermissionScope;
 import com.bytequay.agent.spi.BridgeResolver;
 import com.bytequay.agent.spi.ProviderApprovalDecision;
 import com.bytequay.agent.spi.ReviewTool;
@@ -54,10 +55,12 @@ class TestIndependentReviewContextTool
         PermissionBroker broker = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/mcp"), mapper, (task, query) -> "")
                 .reviews(task -> { throw new AssertionError("Independent reviews must not resolve task write capabilities"); }).build();
         String closed;
-        try (McpRegistration codex = broker.registerTools("same-task", directory, AgentPermissionPolicy.AUTO, approvals, redactor,
-                Optional.empty(), SessionAccess.READ_ONLY, Optional.empty(), ImmutableList.of(context("first known-secret"))).orElseThrow();
-                McpRegistration claude = broker.register("same-task", directory, directory, directory.resolve("provider"), AgentPermissionPolicy.AUTO,
-                        SessionAccess.READ_ONLY, approvals, redactor, Optional.empty(), ImmutableMap.of(), Optional.empty(), ImmutableList.of(context("second")))) {
+        try (McpRegistration codex = broker.registerTools("same-task", directory, new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.READ_ONLY, false, false),
+                approvals, redactor,
+                Optional.empty(), Optional.empty(), ImmutableList.of(context("first known-secret"))).orElseThrow();
+                McpRegistration claude = broker.register("same-task", directory, directory, directory.resolve("provider"),
+                        new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.READ_ONLY, false, false), approvals, redactor, Optional.empty(), ImmutableMap.of(),
+                        Optional.empty(), ImmutableList.of(context("second")))) {
             closed = codex.token();
             assertThat(codex.toolNames()).containsExactly("review_get_context", "bytequay_list_tools", "bytequay_get_tool", "bytequay_call_tool");
             assertThat(claude.toolNames()).isEqualTo(codex.toolNames());
@@ -75,10 +78,12 @@ class TestIndependentReviewContextTool
             assertThat(settings.at("/sandbox/allowUnsandboxedCommands").asBoolean()).isFalse();
         }
         assertThat(broker.handle(closed, mapper.createObjectNode()).status()).isEqualTo(401);
-        assertThatThrownBy(() -> broker.registerTools("same-task", directory, AgentPermissionPolicy.AUTO, approvals, redactor,
-                Optional.empty(), SessionAccess.FULL, Optional.empty(), ImmutableList.of(context("context")))).hasMessageContaining("read-only");
-        assertThatThrownBy(() -> broker.registerTools("same-task", directory, AgentPermissionPolicy.AUTO, approvals, redactor,
-                Optional.empty(), SessionAccess.READ_ONLY, Optional.empty(),
+        assertThatThrownBy(() -> broker.registerTools("same-task", directory, new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.FULL, false, false), approvals,
+                redactor,
+                Optional.empty(), Optional.empty(), ImmutableList.of(context("context")))).hasMessageContaining("read-only");
+        assertThatThrownBy(() -> broker.registerTools("same-task", directory, new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.READ_ONLY, false, false),
+                approvals, redactor,
+                Optional.empty(), Optional.empty(),
                 ImmutableList.of(ReviewTool.of("review_save_finding", "Write", ImmutableMap.of(), query -> ""))))
                 .hasMessageContaining("Only context reads");
     }
@@ -90,13 +95,15 @@ class TestIndependentReviewContextTool
         PermissionBroker broker = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/mcp"), mapper, (task, query) -> "")
                 .reviews(task -> { throw new AssertionError("An agenda run must not resolve task write capabilities"); }).build();
         Tool agenda = ReviewTool.of("agenda_context", "Read the user's day", ImmutableMap.of("type", "object"), query -> "today").forSubagents();
-        try (McpRegistration codex = broker.registerTools("agenda-run", directory, AgentPermissionPolicy.AUTO, approvals, redactor,
-                Optional.empty(), SessionAccess.READ_ONLY, Optional.empty(), ImmutableList.of(agenda)).orElseThrow()) {
+        try (McpRegistration codex = broker.registerTools("agenda-run", directory, new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.READ_ONLY, false, false),
+                approvals, redactor,
+                Optional.empty(), Optional.empty(), ImmutableList.of(agenda)).orElseThrow()) {
             assertThat(codex.toolNames()).containsExactly("agenda_context", "bytequay_list_tools", "bytequay_get_tool", "bytequay_call_tool");
             assertThat(call(broker, codex.token(), "agenda_context", "{}").at("/result/content/0/text").asText()).isEqualTo("today");
         }
-        assertThatThrownBy(() -> broker.registerTools("agenda-run", directory, AgentPermissionPolicy.AUTO, approvals, redactor,
-                Optional.empty(), SessionAccess.READ_ONLY, Optional.empty(),
+        assertThatThrownBy(() -> broker.registerTools("agenda-run", directory, new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.READ_ONLY, false, false),
+                approvals, redactor,
+                Optional.empty(), Optional.empty(),
                 ImmutableList.of(ReviewTool.of("agenda_context", "Read the user's day", ImmutableMap.of(), query -> ""))))
                 .hasMessageContaining("Only context reads");
     }
@@ -117,10 +124,12 @@ class TestIndependentReviewContextTool
         });
         Tool show = ReviewTool.of("assistant_show", "Show the user a list", ImmutableMap.of("type", "object"), query -> "shown");
         Path day = Files.createDirectories(directory.resolve("assistant/2026-10-17"));
-        try (McpRegistration codex = broker.registerTools("assistant-run", day, AgentPermissionPolicy.AUTO, noCards, redactor,
-                Optional.empty(), SessionAccess.TOOLS_ONLY, Optional.empty(), ImmutableList.of(read, act, show)).orElseThrow();
-                McpRegistration claude = broker.register("assistant-run", day, directory, directory.resolve("provider"), AgentPermissionPolicy.AUTO,
-                        SessionAccess.TOOLS_ONLY, noCards, redactor, Optional.empty(), ImmutableMap.of(), Optional.empty(), ImmutableList.of(read, act, show))) {
+        try (McpRegistration codex = broker.registerTools("assistant-run", day, new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.TOOLS_ONLY, false, false),
+                noCards, redactor,
+                Optional.empty(), Optional.empty(), ImmutableList.of(read, act, show)).orElseThrow();
+                McpRegistration claude = broker.register("assistant-run", day, directory, directory.resolve("provider"),
+                        new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.TOOLS_ONLY, false, false), noCards, redactor, Optional.empty(), ImmutableMap.of(),
+                        Optional.empty(), ImmutableList.of(read, act, show))) {
             // It calls its three tools by name: no catalog, and no second way to reach assistant_act.
             assertThat(codex.toolNames()).containsExactly("assistant_context", "assistant_act", "assistant_show");
             assertThat(claude.toolNames()).isEqualTo(codex.toolNames());
@@ -145,12 +154,15 @@ class TestIndependentReviewContextTool
         }
         assertThat(acted).containsExactly("{\"op\":\"reply_to_task\"}");
         // The assistant's tools go only to a tools-only session, which has no children to hand a root-only tool to, and it holds no other tool.
-        assertThatThrownBy(() -> broker.registerTools("agenda-run", directory, AgentPermissionPolicy.AUTO, approvals, redactor,
-                Optional.empty(), SessionAccess.READ_ONLY, Optional.empty(), ImmutableList.of(read))).hasMessageContaining("Only context reads");
-        assertThatThrownBy(() -> broker.registerTools("assistant-run", day, AgentPermissionPolicy.AUTO, approvals, redactor,
-                Optional.empty(), SessionAccess.TOOLS_ONLY, Optional.empty(), ImmutableList.of(context("context")))).hasMessageContaining("Only assistant tools");
-        assertThatThrownBy(() -> broker.registerTools("assistant-run", day, AgentPermissionPolicy.AUTO, approvals, redactor,
-                Optional.empty(), SessionAccess.FULL, Optional.empty(), ImmutableList.of(read, act))).hasMessageContaining("read-only or tools-only");
+        assertThatThrownBy(() -> broker.registerTools("agenda-run", directory, new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.READ_ONLY, false, false),
+                approvals, redactor,
+                Optional.empty(), Optional.empty(), ImmutableList.of(read))).hasMessageContaining("Only context reads");
+        assertThatThrownBy(() -> broker.registerTools("assistant-run", day, new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.TOOLS_ONLY, false, false), approvals,
+                redactor,
+                Optional.empty(), Optional.empty(), ImmutableList.of(context("context")))).hasMessageContaining("Only assistant tools");
+        assertThatThrownBy(() -> broker.registerTools("assistant-run", day, new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.FULL, false, false), approvals,
+                redactor,
+                Optional.empty(), Optional.empty(), ImmutableList.of(read, act))).hasMessageContaining("read-only or tools-only");
     }
 
     private static <B> BridgeResolver<B> unresolved()

@@ -168,6 +168,8 @@ public final class DefaultAgentTurnService
     private final AgentRuntimeRegistry runtimeRegistry;
     private final CodeQueryService codeQueries;
     private final Function<AgentTask, String> managedInstructions;
+    private final Predicate<AgentTask> reviewTask;
+    private final Predicate<AgentTask> issueBoundTask;
     private final ReviewTurnInputResolver reviewTurnInput;
     private final Clock clock;
     private final Duration maximumTurnRuntime;
@@ -229,6 +231,8 @@ public final class DefaultAgentTurnService
             AgentRuntimeRegistry runtimeRegistry,
             CodeQueryService codeQueries,
             Function<AgentTask, String> managedInstructions,
+            Predicate<AgentTask> reviewTask,
+            Predicate<AgentTask> issueBoundTask,
             ReviewTurnInputResolver reviewTurnInput,
             Clock clock,
             Duration maximumTurnRuntime,
@@ -255,6 +259,8 @@ public final class DefaultAgentTurnService
         this.runtimeRegistry = requireNonNull(runtimeRegistry, "runtimeRegistry is null");
         this.codeQueries = requireNonNull(codeQueries, "codeQueries is null");
         this.managedInstructions = requireNonNull(managedInstructions, "managedInstructions is null");
+        this.reviewTask = requireNonNull(reviewTask, "reviewTask is null");
+        this.issueBoundTask = requireNonNull(issueBoundTask, "issueBoundTask is null");
         this.reviewTurnInput = requireNonNull(reviewTurnInput, "reviewTurnInput is null");
         this.clock = requireNonNull(clock, "clock is null");
         this.maximumTurnRuntime = requireNonNull(maximumTurnRuntime, "maximumTurnRuntime is null");
@@ -2016,6 +2022,9 @@ public final class DefaultAgentTurnService
         timing("turn.session_context.begin", task.id(), turnId);
         driverRegistry.checkWorkspaceAccess(task.laneId(), task.workspaceId());
         TaskResources resources = resourceService.require(task.id());
+        // A CI repair writes its development task's checkout; branch admission keeps the two from writing at once.
+        SessionAccess access = task.taskWorktree().isPresent() && !task.ownsWorktree() && settings.permissionPolicy() != AgentPermissionPolicy.CI_AUTOFIX
+                ? SessionAccess.REVIEW_READ_ONLY : SessionAccess.FULL;
         AgentSessionContext context = new AgentSessionContext(
                 task.id().toString(),
                 task.worktree(),
@@ -2026,11 +2035,10 @@ public final class DefaultAgentTurnService
                 (request, timeout) -> requestApproval(task.id(), turnId, request, timeout),
                 settings.model(),
                 settings.effort(),
-                // A CI repair writes its development task's checkout; branch admission keeps the two from writing at once.
-                task.taskWorktree().isPresent() && !task.ownsWorktree() && settings.permissionPolicy() != AgentPermissionPolicy.CI_AUTOFIX
-                        ? SessionAccess.REVIEW_READ_ONLY : SessionAccess.FULL,
+                access,
                 codeQueriesBridge(task),
-                managedInstructions.apply(task) + developmentInstructions(settings));
+                managedInstructions.apply(task) + developmentInstructions(settings))
+                .withTaskScope(reviewTask.test(task), access == SessionAccess.FULL && issueBoundTask.test(task));
         timing("turn.session_context.end", task.id(), turnId);
         return context;
     }

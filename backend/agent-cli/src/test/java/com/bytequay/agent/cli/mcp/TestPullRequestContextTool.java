@@ -16,6 +16,7 @@ package com.bytequay.agent.cli.mcp;
 import com.bytequay.agent.cli.process.SecretRedactor;
 import com.bytequay.agent.spi.AgentApprovalHandler;
 import com.bytequay.agent.spi.AgentPermissionPolicy;
+import com.bytequay.agent.spi.AgentPermissionScope;
 import com.bytequay.agent.spi.ProviderApprovalDecision;
 import com.bytequay.agent.spi.PullRequestContextBridge;
 import com.bytequay.agent.spi.SessionAccess;
@@ -53,15 +54,15 @@ class TestPullRequestContextTool
         try (McpRegistration codex = broker.registerTools(
                 "assigned",
                 directory,
-                AgentPermissionPolicy.AUTO,
+                new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.FULL, false, false),
                 approvals,
                 redactor,
                 Optional.empty(),
-                SessionAccess.FULL,
                 Optional.empty(),
                 ImmutableList.of()).orElseThrow();
-                McpRegistration claude = broker.register("assigned", directory, directory, directory.resolve("provider"), AgentPermissionPolicy.AUTO,
-                        SessionAccess.FULL, approvals, redactor, Optional.empty(), ImmutableMap.of(), Optional.empty(), ImmutableList.of())) {
+                McpRegistration claude = broker.register("assigned", directory, directory, directory.resolve("provider"),
+                        new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.FULL, false, false), approvals, redactor, Optional.empty(), ImmutableMap.of(),
+                        Optional.empty(), ImmutableList.of())) {
             closed = codex.token();
             for (McpRegistration registration : ImmutableList.of(codex, claude)) {
                 assertThat(registration.toolNames()).contains(PullRequestContextBridge.TOOL_NAME);
@@ -84,21 +85,19 @@ class TestPullRequestContextTool
         assertThat(broker.registerTools(
                 "assigned",
                 directory,
-                AgentPermissionPolicy.AUTO,
+                new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.READ_ONLY, false, false),
                 approvals,
                 redactor,
                 Optional.empty(),
-                SessionAccess.READ_ONLY,
                 Optional.empty(),
                 ImmutableList.of())).isEmpty();
         assertThat(broker.registerTools(
                 "other",
                 directory,
-                AgentPermissionPolicy.AUTO,
+                new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.FULL, false, false),
                 approvals,
                 redactor,
                 Optional.empty(),
-                SessionAccess.FULL,
                 Optional.empty(),
                 ImmutableList.of())).isEmpty();
     }

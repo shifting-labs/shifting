@@ -192,6 +192,24 @@ async function myPullRequests(): Promise<void> {
       assert(f.host.querySelector('[aria-label="My PRs"] .item-row') !== null, 'A reopened PR must return to My PRs');
       await f.open(); await f.close();
     }
+    const many = [52, 53, 54, 55].map(number => pullRequestItem({ ...own.pr, id: number, number, title: `My change ${number}`, draft: number === 54 }));
+    saveHandled({ [many[3].key]: handledEntry(many[3], 'snooze', Date.now() + 3_600_000, '1 hour') });
+    await f.items([...many, item(56)]);
+    const rows = (label: string) => f.host.querySelectorAll(`[aria-label="${label}"] .item-row`);
+    assert(rows('My PRs').length === 2 && rows('Needs attention').length === 1, 'My PRs starts with two own rows');
+    const expand = button(f.host, 'View all my PRs');
+    assert(expand.title === 'View all my PRs (3)' && expand.getAttribute('aria-expanded') === 'false', 'The icon names the available PR count and collapsed state');
+    expand.click(); await settle();
+    assert(rows('My PRs').length === 3 && rows('Needs attention').length === 1, 'Expanding shows all unsnoozed own PRs without changing Needs attention');
+    assert(rows('My PRs')[2].textContent?.includes('My change 54'), 'Expansion includes own drafts');
+    button(f.host, 'Open #54').click(); await settle(); await f.close();
+    assert(rows('My PRs').length === 3, 'An expanded PR remains visible after reading');
+    const collapse = button(f.host, 'Show fewer PRs');
+    assert(collapse.getAttribute('aria-expanded') === 'true', 'The icon exposes its expanded state');
+    collapse.click(); await settle();
+    assert(rows('My PRs').length === 2, 'Collapsing restores the two-row preview');
+    await f.items(many.slice(0, 2));
+    assert(f.host.querySelector('.atn-my-prs__toggle') === null, 'There is no expand icon when every eligible PR is shown');
   }
   finally { await f.dispose(); timers.restore(); }
 }

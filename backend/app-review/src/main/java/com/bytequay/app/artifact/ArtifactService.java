@@ -454,7 +454,7 @@ public class ArtifactService
                         (request, timeout) -> ask(run, artifact, lane, request, timeout), Optional.of(model.model()), model.effort(),
                         SessionAccess.READ_ONLY, Optional.empty(), INSTRUCTIONS, Optional.empty(),
                         ImmutableList.of(ArtifactTools.offer(mapper, offer -> offer(run, artifact, offer)),
-                                ArtifactTools.save(mapper, page -> save(run, artifact, checkout.commit(), page))), true),
+                                ArtifactTools.save(mapper, page -> save(run, artifact, checkout.commit(), page))), true, false, false),
                 prompt, MAXIMUM_RUNTIME, run::started, events(run, artifact));
     }
 

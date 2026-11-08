@@ -44,7 +44,6 @@ import com.bytequay.agent.spi.AgentTurnInput;
 import com.bytequay.agent.spi.AgentTurnResult;
 import com.bytequay.agent.spi.AgentUnavailableException;
 import com.bytequay.agent.spi.DevelopmentResultBridge;
-import com.bytequay.agent.spi.IssueContextBridge;
 import com.bytequay.agent.spi.ProviderAgentEvent;
 import com.bytequay.agent.spi.ProviderAgentEventSource;
 import com.bytequay.agent.spi.ProviderApprovalDecision;
@@ -699,9 +698,9 @@ public final class CodexCliDriver
         // A task tool token lives exactly as long as this session; the App Server reaches the
         // ByteQuay task MCP endpoint with it and never learns the task's filesystem identity.
         Optional<McpRegistration> codeQueries = context.restricted() && context.access() != SessionAccess.REVIEW_READ_ONLY && context.discussionContext().isEmpty() && context.sessionTools().isEmpty() ? Optional.empty() : permissions.registerTools(
-                context.taskId(), context.worktree(), context.permissionPolicy(), context.approvals(), toolRedactor,
-                deepSeekSecret.isPresent() ? Optional.empty() : context.codeQueries(), context.access(), context.discussionContext(), context.sessionTools());
-        boolean review = codeQueries.flatMap(McpRegistration::review).isPresent();
+                context.taskId(), context.worktree(), context.scope(), context.approvals(), toolRedactor,
+                deepSeekSecret.isPresent() ? Optional.empty() : context.codeQueries(), context.discussionContext(), context.sessionTools());
+        boolean review = context.review();
         // Restricted research can carry a review boundary without any reporting tools.
         boolean reviewTools = codeQueries.flatMap(McpRegistration::review).filter(bridge -> !bridge.tools().isEmpty()).isPresent();
         if (reviewTools && context.sessionReference().stream().anyMatch(reference -> reference.contractVersion() == REVIEW_DYNAMIC_CONTRACT_VERSION)
@@ -709,8 +708,7 @@ public final class CodexCliDriver
             codeQueries.ifPresent(McpRegistration::close);
             throw new AgentUnavailableException("This Codex version cannot resume the guarded review tools");
         }
-        AgentPermissionScope scope = new AgentPermissionScope(context.permissionPolicy(), context.access(), review,
-                codeQueries.map(registration -> registration.toolNames().contains(IssueContextBridge.TOOL_NAME)).orElse(false));
+        AgentPermissionScope scope = context.scope();
         boolean allowGitHubCommands = scope.githubCommands();
         // CI runs the single-agent profile verified by the native sandbox probe, and a cherry-pick has one agent to hold to its rule.
         CodexLaunchProfile.ChildProfile childProfile = ciWritableRoots.isEmpty() && context.permissionPolicy() != AgentPermissionPolicy.CHERRY_PICK
@@ -1161,15 +1159,15 @@ public final class CodexCliDriver
             if (!parked || closed || closing || reuseBlocked || running != null
                     || !next.taskId().equals(context.taskId()) || !next.worktree().equals(context.worktree())
                     || !next.runtimeDirectory().equals(context.runtimeDirectory()) || !next.providerDirectory().equals(context.providerDirectory())
-                    || !next.sessionReference().equals(Optional.of(reference)) || next.permissionPolicy() != context.permissionPolicy()
-                    || next.access() != context.access() || next.asksUser() != context.asksUser()
+                    || !next.sessionReference().equals(Optional.of(reference)) || !next.scope().equals(context.scope())
+                    || next.asksUser() != context.asksUser()
                     || !next.model().equals(context.model()) || !next.effort().equals(context.effort())
                     || !next.managedInstructions().equals(context.managedInstructions()) || next.discussionContext().isPresent() || !next.sessionTools().isEmpty()
                     || !configurationIdentity.equals(configurationIdentity())) {
                 return false;
             }
-            Optional<McpRegistration> fresh = permissions.registerTools(next.taskId(), next.worktree(), next.permissionPolicy(), next.approvals(), sessionRedactor,
-                    next.codeQueries(), next.access(), next.discussionContext(), next.sessionTools());
+            Optional<McpRegistration> fresh = permissions.registerTools(next.taskId(), next.worktree(), next.scope(), next.approvals(), sessionRedactor,
+                    next.codeQueries(), next.discussionContext(), next.sessionTools());
             if (fresh.isEmpty()) {
                 return false;
             }

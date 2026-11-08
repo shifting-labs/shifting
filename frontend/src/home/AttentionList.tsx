@@ -13,6 +13,7 @@
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { ChevronDown, ChevronUp } from 'lucide-react';
 import Toast from '../Toast';
 import { anchorPanel } from '../ReferenceCard';
 import AttentionRow from './AttentionRow';
@@ -48,6 +49,7 @@ const FILTERS: AttentionFilter[] = ['all', 'pr', 'issue', 'jira', 'task'];
 /** Home lists only what others ask of you; tickets and tasks, being your own work, are in My work. */
 const HOME_FILTERS: AttentionFilter[] = ['all', 'pr', 'issue'];
 const OPEN_ONLY_KEY = 'bytequay.attention.openOnly';
+const MY_PR_PREVIEW_LIMIT = 2;
 
 function loadOpenOnly(): boolean {
   try { return window.localStorage.getItem(OPEN_ONLY_KEY) === 'true'; } catch { return false; }
@@ -84,6 +86,7 @@ export default function AttentionList({
   const [filter, setFilter] = useState<AttentionFilter>('all');
   const [onlyTeam, setOnlyTeam] = useState(false);
   const [openOnly, setOpenOnly] = useState(loadOpenOnly);
+  const [showAllMyPrs, setShowAllMyPrs] = useState(false);
   const [showAllApproved, setShowAllApproved] = useState(false);
   const [showHandled, setShowHandled] = useState(false);
   const loaded = useTeams().directories;
@@ -163,6 +166,14 @@ export default function AttentionList({
     <section className={`atn-section is-${variant}`} aria-label={title}>
       <div className="atn-head">
         <span className="atn-head__label">{title}</span>
+        {myPrs && cards.length > MY_PR_PREVIEW_LIMIT && (
+          <button type="button" className="card-iconbtn atn-my-prs__toggle" aria-expanded={showAllMyPrs}
+            aria-label={showAllMyPrs ? 'Show fewer PRs' : 'View all my PRs'}
+            title={showAllMyPrs ? 'Show fewer PRs' : `View all my PRs (${cards.length})`}
+            onClick={() => setShowAllMyPrs(value => !value)}>
+            {showAllMyPrs ? <ChevronUp size={16} aria-hidden="true" /> : <ChevronDown size={16} aria-hidden="true" />}
+          </button>
+        )}
         {!myPrs && <>
           {(directories.some(directory => directory.circles.length > 0) || onlyTeam) && (
             <button type="button" className={`atn-toggle${onlyTeam ? ' is-active' : ''}`} aria-pressed={onlyTeam} onClick={() => setOnlyTeam(value => !value)}>Circles</button>
@@ -186,7 +197,7 @@ export default function AttentionList({
 
       {cards.length > 0 ? (
         <div className="item-list" role="list">
-          {cards.map(item => {
+          {(myPrs && !showAllMyPrs ? cards.slice(0, MY_PR_PREVIEW_LIMIT) : cards).map(item => {
             const match = teamAttentionMatch(item, directories);
             return (
               <AttentionRow

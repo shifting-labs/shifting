@@ -16,6 +16,7 @@ package com.bytequay.agent.cli.mcp;
 import com.bytequay.agent.cli.process.SecretRedactor;
 import com.bytequay.agent.spi.AgentApprovalHandler;
 import com.bytequay.agent.spi.AgentPermissionPolicy;
+import com.bytequay.agent.spi.AgentPermissionScope;
 import com.bytequay.agent.spi.ProviderApprovalDecision;
 import com.bytequay.agent.spi.ProviderApprovalRequest;
 import com.bytequay.agent.spi.ReviewBridge;
@@ -145,8 +146,9 @@ class TestTaskPublicationTool
             assertThat(broker.guardCodexRootTools(registration).mcpNames()).doesNotContain(PUSH_TOOL_NAME, CLOSE_TOOL_NAME);
             assertThat(httpCall(broker, registration, PUSH_TOOL_NAME, "{}").at("/error/code").asInt()).isEqualTo(-32602);
         }
-        try (var registration = broker.register("task", directory, directory, directory.resolve("provider"), AgentPermissionPolicy.AUTO,
-                SessionAccess.FULL, denying(), redactor, Optional.empty(), ImmutableMap.of(), Optional.empty(), ImmutableList.of())) {
+        try (var registration = broker.register("task", directory, directory, directory.resolve("provider"),
+                new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.FULL, false, false), denying(), redactor, Optional.empty(), ImmutableMap.of(), Optional.empty(),
+                ImmutableList.of())) {
             String hook = json.readTree(Files.readString(registration.settingsFile().orElseThrow())).at("/hooks/PreToolUse/0/hooks/0/command").asText();
             for (String tool : ImmutableList.of(PUSH_TOOL_NAME, CLOSE_TOOL_NAME)) {
                 assertThat(gate(hook, "{\"tool_name\":\"mcp__bytequay__" + tool + "\",\"tool_input\":{}}")).isZero();
@@ -167,19 +169,22 @@ class TestTaskPublicationTool
                 .reviews(task -> task.equals("review") ? Optional.of(new ReviewBridge(ImmutableList.of(), "Review privately")) : Optional.empty()).build();
         for (SessionAccess access : SessionAccess.values()) {
             if (access != SessionAccess.FULL) {
-                assertThat(broker.registerTools("task", directory, AgentPermissionPolicy.AUTO, denying(), redactor, Optional.empty(), access, Optional.empty(), ImmutableList.of()))
+                assertThat(broker.registerTools("task", directory, new AgentPermissionScope(AgentPermissionPolicy.AUTO, access, false, false), denying(), redactor,
+                        Optional.empty(), Optional.empty(), ImmutableList.of()))
                         .isEmpty();
             }
         }
         for (AgentPermissionPolicy policy : ImmutableList.of(AgentPermissionPolicy.CI_AUTOFIX, AgentPermissionPolicy.CHERRY_PICK)) {
-            broker.registerTools("task", directory, policy, denying(), redactor, Optional.empty(), SessionAccess.FULL, Optional.empty(), ImmutableList.of())
+            broker.registerTools("task", directory, new AgentPermissionScope(policy, SessionAccess.FULL, false, false), denying(), redactor, Optional.empty(), Optional.empty(),
+                    ImmutableList.of())
                     .ifPresent(value -> {
                         assertThat(value.toolNames()).doesNotContain(PUSH_TOOL_NAME, CLOSE_TOOL_NAME);
                         value.close();
                     });
         }
-        try (var registration = broker.registerTools("review", directory, AgentPermissionPolicy.AUTO, denying(), redactor,
-                Optional.empty(), SessionAccess.FULL, Optional.empty(), ImmutableList.of()).orElseThrow()) {
+        try (var registration = broker.registerTools("review", directory, new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.FULL, true, false), denying(),
+                redactor,
+                Optional.empty(), Optional.empty(), ImmutableList.of()).orElseThrow()) {
             assertThat(registration.toolNames()).doesNotContain(PUSH_TOOL_NAME, CLOSE_TOOL_NAME);
         }
     }
@@ -202,8 +207,8 @@ class TestTaskPublicationTool
 
     private McpRegistration register(PermissionBroker broker, AgentApprovalHandler approvals)
     {
-        return broker.registerTools("task", directory, AgentPermissionPolicy.AUTO, approvals, redactor, Optional.empty(),
-                SessionAccess.FULL, Optional.empty(), ImmutableList.of()).orElseThrow();
+        return broker.registerTools("task", directory, new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.FULL, false, false), approvals, redactor,
+                Optional.empty(), Optional.empty(), ImmutableList.of()).orElseThrow();
     }
 
     private static AgentApprovalHandler denying()

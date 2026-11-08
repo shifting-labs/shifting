@@ -3438,7 +3438,7 @@ class TestCodexCliDriver
         Optional<AgentSessionRef> reference = Optional.empty();
         for (int index = 0; index < 2; index++) {
             AtomicReference<ProviderApprovalRequest> approval = new AtomicReference<>();
-            try (AgentSession session = driver.open(context(reference, approval), event -> {})) {
+            try (AgentSession session = driver.open(context(reference, approval).withTaskScope(true, false), event -> {})) {
                 AppServerProcess server = supervisor.servers.getLast();
                 JsonNode thread = server.threadRequests.getFirst();
                 assertThat(thread.path("developerInstructions").asText())
@@ -3557,7 +3557,7 @@ class TestCodexCliDriver
         CodexHome.prepare(codexHome());
         CodexCliDriver driver = new CodexCliDriver("/fake/codex", "0.153.4", objectMapper, supervisor,
                 ImmutableMap.of("HOME", worktree.toString()), codexHome(), broker, Duration.ofSeconds(30));
-        try (AgentSession session = driver.open(context(Optional.empty(), new AtomicReference<>()), event -> {})) {
+        try (AgentSession session = driver.open(context(Optional.empty(), new AtomicReference<>()).withTaskScope(true, false), event -> {})) {
             RunningTurn turn = session.start(command("Review privately"));
             AppServerProcess server = supervisor.servers.getLast();
             server.emit("""
@@ -3597,7 +3597,7 @@ class TestCodexCliDriver
         Optional<AgentSessionRef> reference = Optional.empty();
         for (int index = 0; index < 2; index++) {
             AtomicReference<ProviderApprovalRequest> approval = new AtomicReference<>();
-            try (AgentSession session = driver.open(context(reference, approval), event -> {})) {
+            try (AgentSession session = driver.open(context(reference, approval).withTaskScope(true, false), event -> {})) {
                 assertThat(session.reference().contractVersion()).isEqualTo(3);
                 assertThat(driver.reviewChildAgents(Optional.of(session.reference()), Optional.empty())).isTrue();
                 assertThat(driver.reviewChildAgents(Optional.of(new AgentSessionRef(
@@ -3731,7 +3731,7 @@ class TestCodexCliDriver
         List<List<ProviderAgentEvent>> events = new ArrayList<>();
         List<ProviderAgentEvent> firstEvents = new CopyOnWriteArrayList<>();
         List<Integer> eventCounts = new ArrayList<>();
-        try (AgentSession session = driver.open(reusableContext(Optional.empty()), firstEvents::add)) {
+        try (AgentSession session = driver.open(reusableContext(Optional.empty()).withTaskScope(true, false), firstEvents::add)) {
             session.allowReuse();
             AppServerProcess server = supervisor.server();
             String token = supervisor.environments.getLast().get("BYTEQUAY_TOOL_TOKEN");
@@ -3740,7 +3740,7 @@ class TestCodexCliDriver
                 List<ProviderAgentEvent> currentEvents = index == 0 ? firstEvents : new CopyOnWriteArrayList<>();
                 events.add(currentEvents);
                 if (index > 0) {
-                    assertThat(session.prepareTurn(reusableContext(Optional.of(session.reference())), currentEvents::add)).isTrue();
+                    assertThat(session.prepareTurn(reusableContext(Optional.of(session.reference())).withTaskScope(true, false), currentEvents::add)).isTrue();
                 }
                 RunningTurn turn = session.start(command("message-" + index));
                 server.emit("""
@@ -3859,7 +3859,7 @@ class TestCodexCliDriver
                     change.equals("model") ? Optional.of("another-model") : original.model(), change.equals("effort") ? Optional.of("high") : original.effort(),
                     change.equals("questions") ? SessionAccess.READ_ONLY : original.access(), original.codeQueries(),
                     change.equals("instructions") ? "new instructions" : original.managedInstructions(),
-                    original.discussionContext(), original.sessionTools(), change.equals("questions"));
+                    original.discussionContext(), original.sessionTools(), change.equals("questions"), false, false);
             assertThat(session.prepareTurn(next, event -> {})).isFalse();
             assertThat(supervisor.server().turnRequests).hasSize(1);
         }
@@ -4212,7 +4212,7 @@ class TestCodexCliDriver
                 ImmutableMap.of("HOME", worktree.toString()), codexHome(), broker, Duration.ofSeconds(30));
         Optional<AgentSessionRef> reference = Optional.empty();
         for (int index = 0; index < 2; index++) {
-            try (AgentSession session = driver.open(context(reference, new AtomicReference<>()), event -> {})) {
+            try (AgentSession session = driver.open(context(reference, new AtomicReference<>()).withTaskScope(true, false), event -> {})) {
                 List<String> arguments = supervisor.serverArgv.getLast();
                 assertThat(arguments).filteredOn(argument -> argument.startsWith("mcp_servers.bytequay.tools="))
                         .containsExactly("mcp_servers.bytequay.tools={"

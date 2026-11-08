@@ -149,7 +149,7 @@ class TestTaskToolDiscovery
 
     private McpRegistration register()
     {
-        return McpTestSupport.registerCodex(
+        return McpTestSupport.registerReviewCodex(
                 broker, "review", directory, AgentPermissionPolicy.AUTO, SecretRedactor.fromEnvironment(ImmutableMap.of("OPENAI_API_KEY", "known-secret"))).orElseThrow();
     }
 

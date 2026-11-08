@@ -16,6 +16,7 @@ package com.bytequay.agent.cli.mcp;
 import com.bytequay.agent.cli.process.SecretRedactor;
 import com.bytequay.agent.spi.AgentApprovalHandler;
 import com.bytequay.agent.spi.AgentPermissionPolicy;
+import com.bytequay.agent.spi.AgentPermissionScope;
 import com.bytequay.agent.spi.DiscussionContextBridge;
 import com.bytequay.agent.spi.ProviderApprovalDecision;
 import com.bytequay.agent.spi.SessionAccess;
@@ -53,15 +54,14 @@ class TestDiscussionContextTool
         try (McpRegistration codex = broker.registerTools(
                 "same-task",
                 directory,
-                AgentPermissionPolicy.AUTO,
+                new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.READ_ONLY, false, false),
                 approvals,
                 redactor,
                 Optional.empty(),
-                SessionAccess.READ_ONLY,
                 Optional.of(new DiscussionContextBridge(query -> "first known-secret")),
                 ImmutableList.of()).orElseThrow();
-                McpRegistration claude = broker.register("same-task", directory, directory, directory.resolve("provider"), AgentPermissionPolicy.AUTO,
-                        SessionAccess.READ_ONLY, approvals, redactor, Optional.empty(), ImmutableMap.of(),
+                McpRegistration claude = broker.register("same-task", directory, directory, directory.resolve("provider"),
+                        new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.READ_ONLY, false, false), approvals, redactor, Optional.empty(), ImmutableMap.of(),
                         Optional.of(new DiscussionContextBridge(query -> "second")), ImmutableList.of())) {
             closed = codex.token();
             assertThat(codex.toolNames()).containsExactly(DiscussionContextBridge.TOOL_NAME, "bytequay_list_tools", "bytequay_get_tool", "bytequay_call_tool");
@@ -88,21 +88,19 @@ class TestDiscussionContextTool
         assertThat(broker.registerTools(
                 "same-task",
                 directory,
-                AgentPermissionPolicy.AUTO,
+                new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.READ_ONLY, false, false),
                 approvals,
                 redactor,
                 Optional.empty(),
-                SessionAccess.READ_ONLY,
                 Optional.empty(),
                 ImmutableList.of())).isEmpty();
         assertThatThrownBy(() -> broker.registerTools(
                 "same-task",
                 directory,
-                AgentPermissionPolicy.AUTO,
+                new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.FULL, false, false),
                 approvals,
                 redactor,
                 Optional.empty(),
-                SessionAccess.FULL,
                 Optional.of(new DiscussionContextBridge(query -> "context")),
                 ImmutableList.of()))
                 .hasMessageContaining("read-only");

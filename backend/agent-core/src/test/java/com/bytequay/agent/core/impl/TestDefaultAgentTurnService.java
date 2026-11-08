@@ -77,6 +77,7 @@ import com.bytequay.agent.spi.AgentDriverRegistry;
 import com.bytequay.agent.spi.AgentEventSink;
 import com.bytequay.agent.spi.AgentLaneId;
 import com.bytequay.agent.spi.AgentPermissionPolicy;
+import com.bytequay.agent.spi.AgentPermissionScope;
 import com.bytequay.agent.spi.AgentProviderStatus;
 import com.bytequay.agent.spi.AgentProviderUnavailableException;
 import com.bytequay.agent.spi.AgentSessionContext;
@@ -121,8 +122,10 @@ import java.util.List;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.OptionalLong;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executor;
@@ -175,6 +178,8 @@ class TestDefaultAgentTurnService
     private FixedWorktreeService worktrees;
     private final AtomicReference<String> managedInstructions = new AtomicReference<>("");
     private final List<AgentTask> instructionTasks = new CopyOnWriteArrayList<>();
+    private final Set<TaskId> reviewTasks = ConcurrentHashMap.newKeySet();
+    private final Set<TaskId> issueBoundTasks = ConcurrentHashMap.newKeySet();
     private boolean codeQueryUnavailable;
     private TaskWorktree queriedWorktree;
     private Optional<Consumer<DevelopmentTurnCompletion>> developmentListener = Optional.empty();
@@ -231,6 +236,33 @@ class TestDefaultAgentTurnService
         service.releaseLocalRun(reviewerId, "review-build");
         service.start(new StartAgentTurnCommand(reviewerId, "Review the edits", ImmutableList.of(), "shared-review"));
         assertThat(driver.openedContexts().getLast().access()).isEqualTo(SessionAccess.REVIEW_READ_ONLY);
+    }
+
+    @Test
+    void aReviewSessionCarriesTheScopeByteQuayFinds()
+    {
+        TaskId reviewerId = TaskId.random();
+        stores.insert(created(reviewerId, false, "Reviewer", TitleSource.USER, task.laneId(), task.taskWorktree().orElseThrow(), task.defaults(), NOW));
+        resources.allocate(reviewerId);
+        reviewTasks.add(reviewerId);
+        // A borrowed checkout never publishes, so an issue binding protects nothing there.
+        issueBoundTasks.add(reviewerId);
+
+        service.start(new StartAgentTurnCommand(reviewerId, "Review the edits", ImmutableList.of(), "shared-review"));
+
+        assertThat(driver.openedContexts().getLast().scope())
+                .isEqualTo(new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.REVIEW_READ_ONLY, true, false));
+    }
+
+    @Test
+    void anIssueBoundTaskPublishesOnlyThroughByteQuay()
+    {
+        issueBoundTasks.add(task.id());
+
+        service.start(new StartAgentTurnCommand(task.id(), "Fix the bug", ImmutableList.of(), "issue-turn"));
+
+        assertThat(driver.openedContexts().getLast().scope())
+                .isEqualTo(new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.FULL, false, true));
     }
 
     @Test
@@ -4493,6 +4525,8 @@ class TestDefaultAgentTurnService
                     instructionTasks.add(instructionTask);
                     return managedInstructions.get();
                 },
+                reviewed -> reviewTasks.contains(reviewed.id()),
+                bound -> issueBoundTasks.contains(bound.id()),
                 new ReviewTurnInputResolver()
                 {
                     @Override

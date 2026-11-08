@@ -197,6 +197,10 @@
   cursor: pointer;
 }
 
+.atn-my-prs__toggle {
+  margin-left: auto;
+}
+
 .atn-filters {
   display: inline-flex;
   margin-left: 4px;

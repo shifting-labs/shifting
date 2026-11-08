@@ -248,15 +248,15 @@ public final class PermissionBroker
     }
 
     public McpRegistration register(
-            String taskId, Path worktree, Path runtimeDirectory, Path providerDirectory, AgentPermissionPolicy permissionPolicy,
-            SessionAccess access, AgentApprovalHandler approvals, SecretRedactor redactor, Optional<CodeQueryBridge> codeQueries,
+            String taskId, Path worktree, Path runtimeDirectory, Path providerDirectory, AgentPermissionScope scope,
+            AgentApprovalHandler approvals, SecretRedactor redactor, Optional<CodeQueryBridge> codeQueries,
             Map<String, String> environment, Optional<DiscussionContextBridge> discussionContext, List<Tool> sessionTools)
     {
         requireNonNull(taskId, "taskId is null");
         requireNonNull(worktree, "worktree is null");
         requireNonNull(runtimeDirectory, "runtimeDirectory is null");
         requireNonNull(providerDirectory, "providerDirectory is null");
-        requireNonNull(permissionPolicy, "permissionPolicy is null");
+        requireNonNull(scope, "scope is null");
         requireNonNull(approvals, "approvals is null");
         requireNonNull(redactor, "redactor is null");
         requireNonNull(environment, "environment is null");
@@ -268,11 +268,10 @@ public final class PermissionBroker
         PermissionContext context = resolveContext(
                 taskId,
                 worktree,
-                permissionPolicy,
+                scope,
                 approvals,
                 redactor.withSecret(token),
                 codeQueries,
-                access,
                 true,
                 environment,
                 discussionContext,
@@ -326,18 +325,18 @@ public final class PermissionBroker
      */
 
     public Optional<McpRegistration> registerTools(
-            String taskId, Path worktree, AgentPermissionPolicy permissionPolicy, AgentApprovalHandler approvals, SecretRedactor redactor,
-            Optional<CodeQueryBridge> codeQueries, SessionAccess access, Optional<DiscussionContextBridge> discussionContext, List<Tool> sessionTools)
+            String taskId, Path worktree, AgentPermissionScope scope, AgentApprovalHandler approvals, SecretRedactor redactor,
+            Optional<CodeQueryBridge> codeQueries, Optional<DiscussionContextBridge> discussionContext, List<Tool> sessionTools)
     {
         requireNonNull(taskId, "taskId is null");
         requireNonNull(worktree, "worktree is null");
-        requireNonNull(permissionPolicy, "permissionPolicy is null");
+        requireNonNull(scope, "scope is null");
         requireNonNull(approvals, "approvals is null");
         requireNonNull(redactor, "redactor is null");
         requireNonNull(codeQueries, "codeQueries is null");
         String token = token();
         PermissionContext context = resolveContext(
-                taskId, worktree, permissionPolicy, approvals, redactor.withSecret(token), codeQueries, access, false, ImmutableMap.of(), discussionContext, sessionTools);
+                taskId, worktree, scope, approvals, redactor.withSecret(token), codeQueries, false, ImmutableMap.of(), discussionContext, sessionTools);
         // A policy-only review still needs registration to select the provider's review execution profile.
         if (context.review().isEmpty() && tools(context).isEmpty()) {
             return Optional.empty();
@@ -412,25 +411,24 @@ public final class PermissionBroker
     private PermissionContext resolveContext(
             String taskId,
             Path worktree,
-            AgentPermissionPolicy permissionPolicy,
+            AgentPermissionScope scope,
             AgentApprovalHandler approvals,
             SecretRedactor redactor,
             Optional<CodeQueryBridge> codeQueries,
-            SessionAccess access,
             boolean permissionTools,
             Map<String, String> environment,
             Optional<DiscussionContextBridge> discussionContext, List<Tool> sessionTools)
     {
+        AgentPermissionPolicy permissionPolicy = scope.policy();
+        SessionAccess access = scope.access();
         ReviewTool.checkSessionTools(access, sessionTools);
         requireNonNull(discussionContext, "discussionContext is null");
         checkArgument(discussionContext.isEmpty() || access == SessionAccess.READ_ONLY, "Discussion context requires a read-only session");
         boolean restricted = access.restricted();
         // A restricted session may carry a real task id, so every bridge is withheld by access
         // rather than by the caller having invented an id no bridge can resolve.
-        // Only the read-only and tools-only axes withhold review: a text-only caller invents its own task id, and
-        // changing what it resolves is not this axis's business.
-        Optional<ReviewBridge> review = access == SessionAccess.READ_ONLY || access == SessionAccess.TOOLS_ONLY ? Optional.empty() : reviews.resolve(taskId);
-        AgentPermissionScope scope = new AgentPermissionScope(permissionPolicy, access, review.isPresent(), !restricted && issueContexts.resolve(taskId).isPresent());
+        // ByteQuay decides whether the task is a review; a review that ended since then has no tools left to offer.
+        Optional<ReviewBridge> review = scope.review() ? reviews.resolve(taskId) : Optional.empty();
         Optional<DevelopmentResultBridge> development = restricted || review.isPresent() ? Optional.empty() : developments.resolve(taskId);
         Optional<LocalReviewBridge> localReview = restricted ? Optional.empty() : localReviews.resolve(taskId);
         Optional<PullRequestCiBridge> pullRequestCi = !restricted && (permissionPolicy == AgentPermissionPolicy.CI_AUTOFIX || scope.githubCommands() || scope.publicationProtected())

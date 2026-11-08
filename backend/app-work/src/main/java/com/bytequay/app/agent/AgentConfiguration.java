@@ -373,6 +373,8 @@ public class AgentConfiguration
             ObjectProvider<DevelopmentBranchService> branches,
             ObjectProvider<CiAutofixService> ci,
             DevelopmentCiOwnership ciOwnership,
+            BridgeResolver<ReviewBridge> reviewBridges,
+            BridgeResolver<IssueContextBridge> issueContexts,
             @Qualifier(IO_EXECUTOR) Executor ioExecutor)
     {
         return new DefaultAgentTurnService(
@@ -392,6 +394,8 @@ public class AgentConfiguration
                 codeQueries,
                 task -> skills.instructions(task) + relatedContext.instructions(task)
                         + pullRequestTasks.findByTaskId(task.id().toString()).map(PullRequestTaskService::instructions).orElse(""),
+                task -> reviewBridges.resolve(task.id().toString()).isPresent(),
+                task -> issueContexts.resolve(task.id().toString()).isPresent(),
                 new ReviewTurnInputResolver()
                 {
                     @Override

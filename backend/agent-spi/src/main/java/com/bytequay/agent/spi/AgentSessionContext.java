@@ -29,6 +29,8 @@ import static java.util.Objects.requireNonNull;
  *
  * @param asksUser whether the agent may ask the user a question with choices (Claude's {@code AskUserQuestion}); each question reaches the
  * {@code approvals}, and the user's answers ride back on the allow
+ * @param review whether ByteQuay runs this task as a review, which reads but never writes
+ * @param publicationProtected whether ByteQuay protects this task's publication, so it reaches remotes only through ByteQuay
  */
 public record AgentSessionContext(
         String taskId,
@@ -45,7 +47,9 @@ public record AgentSessionContext(
         String managedInstructions,
         Optional<DiscussionContextBridge> discussionContext,
         List<Tool> sessionTools,
-        boolean asksUser)
+        boolean asksUser,
+        boolean review,
+        boolean publicationProtected)
 {
     public AgentSessionContext(
             String taskId, Path worktree, Path runtimeDirectory, Path providerDirectory, AgentPermissionPolicy permissionPolicy,
@@ -72,7 +76,7 @@ public record AgentSessionContext(
             List<Tool> sessionTools)
     {
         this(taskId, worktree, runtimeDirectory, providerDirectory, permissionPolicy, sessionReference, approvals, model, effort,
-                access, codeQueries, managedInstructions, discussionContext, sessionTools, false);
+                access, codeQueries, managedInstructions, discussionContext, sessionTools, false, false, false);
     }
 
     public AgentSessionContext
@@ -94,6 +98,8 @@ public record AgentSessionContext(
         requireNonNull(discussionContext, "discussionContext is null");
         checkArgument(discussionContext.isEmpty() || access == SessionAccess.READ_ONLY, "Discussion context requires a read-only session");
         checkArgument(model.isPresent() || effort.isEmpty(), "effort requires a model");
+        checkArgument(!review || access == SessionAccess.FULL || access == SessionAccess.REVIEW_READ_ONLY, "Only a task's own or borrowed checkout is reviewed");
+        checkArgument(!publicationProtected || !access.restricted(), "Only a full session publishes");
         // Its questions reach the user through the approvals, which a read-only session alone keeps for them.
         checkArgument(!asksUser || access == SessionAccess.READ_ONLY, "Only a read-only session asks the user");
         checkArgument(worktree.isAbsolute(), "worktree is not absolute");
@@ -106,6 +112,19 @@ public record AgentSessionContext(
         checkArgument(access != SessionAccess.TOOLS_ONLY
                         || runtimeDirectory.toAbsolutePath().normalize().resolveSibling("assistant").equals(worktree.toAbsolutePath().normalize().getParent()),
                 "tools-only worktree is not an assistant folder");
+    }
+
+    /** What this session may do: its policy and access, and whether ByteQuay runs it as a review or protects its publication. */
+    public AgentPermissionScope scope()
+    {
+        return new AgentPermissionScope(permissionPolicy, access, review, publicationProtected);
+    }
+
+    /** This context for a task ByteQuay found to be a review, or bound to an issue whose publication it protects. */
+    public AgentSessionContext withTaskScope(boolean review, boolean publicationProtected)
+    {
+        return new AgentSessionContext(taskId, worktree, runtimeDirectory, providerDirectory, permissionPolicy, sessionReference, approvals, model, effort,
+                access, codeQueries, managedInstructions, discussionContext, sessionTools, asksUser, review, publicationProtected);
     }
 
     /** Whether this session has no tools at all. */

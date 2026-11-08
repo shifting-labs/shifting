@@ -183,7 +183,7 @@ class TestClaudeCliDriver
         AgentSessionContext writer = new AgentSessionContext(plain.taskId(), checkout, plain.runtimeDirectory(), plain.providerDirectory(),
                 plain.permissionPolicy(), plain.sessionReference(), plain.approvals(), plain.model(), plain.effort(), SessionAccess.READ_ONLY,
                 Optional.empty(), "Write the page.", Optional.empty(),
-                ImmutableList.of(ReviewTool.of("artifact_save", "Save the page", ImmutableMap.of("type", "object"), page -> "Saved")), true);
+                ImmutableList.of(ReviewTool.of("artifact_save", "Save the page", ImmutableMap.of("type", "object"), page -> "Saved")), true, false, false);
         try (AgentSession session = driver.open(writer, event -> {})) {
             assertThat(await(session.start(command("teach me delete files"))).state()).isEqualTo(AgentTurnResult.State.COMPLETED);
             ProcessSpec spec = supervisor.turns.getLast().spec;
@@ -413,7 +413,7 @@ class TestClaudeCliDriver
                 ImmutableMap.of("HOME", worktree.toString(), "PATH", "/usr/bin:/bin"))) {
             AgentProviderStatus status = driver.probe();
             assertThat(status.readiness()).as(status.diagnostic()).isEqualTo(AgentProviderStatus.Readiness.READY);
-            AgentSession session = driver.open(context(Optional.empty()), events::add);
+            AgentSession session = driver.open(context(Optional.empty()).withTaskScope(true, false), events::add);
             for (String prompt : ImmutableList.of("first-real-turn", "failed-real-turn", "second-real-turn")) {
                 AgentTurnResult result = session.start(command(prompt)).completion().toCompletableFuture().get(15, TimeUnit.SECONDS);
                 boolean failed = prompt.equals("failed-real-turn");
@@ -1677,7 +1677,7 @@ class TestClaudeCliDriver
         try (ClaudeCliDriver driver = driver(supervisor, taskId -> Optional.of(review))) {
             Optional<AgentSessionRef> reference = Optional.empty();
             for (int index = 0; index < 2; index++) {
-                try (AgentSession session = driver.open(context(reference), event -> {})) {
+                try (AgentSession session = driver.open(context(reference).withTaskScope(true, false), event -> {})) {
                     await(session.start(command("private review")));
                     reference = Optional.of(session.reference());
                 }
@@ -1731,7 +1731,7 @@ class TestClaudeCliDriver
                 driver.probe();
                 boolean verified = version.equals("2.1.278");
                 assertThat(driver.reviewChildAgents()).isEqualTo(verified);
-                try (AgentSession session = driver.open(context(Optional.empty()), event -> {})) {
+                try (AgentSession session = driver.open(context(Optional.empty()).withTaskScope(true, false), event -> {})) {
                     await(session.start(command("review")));
                 }
                 List<String> argv = supervisor.turns.getLast().spec.argv();
@@ -1770,11 +1770,11 @@ class TestClaudeCliDriver
                 ReviewTool.of("review_finish", "Finish review", ImmutableMap.of("type", "object"), arguments -> "{}"),
                 ReviewTool.of("review_extra_evidence", "Read more evidence", ImmutableMap.of("type", "object"), arguments -> "{}")), "Review this PR");
         ClaudeCliDriver driver = driver(supervisor, taskId -> Optional.of(review));
-        AgentSession session = driver.open(context(Optional.empty(), "Keep explanations concise"), event -> {});
+        AgentSession session = driver.open(context(Optional.empty(), "Keep explanations concise").withTaskScope(true, false), event -> {});
         await(session.start(command("review")));
         AgentSessionRef reference = session.reference();
         session.close();
-        AgentSession resumed = driver.open(context(Optional.of(reference), "Keep explanations concise"), event -> {});
+        AgentSession resumed = driver.open(context(Optional.of(reference), "Keep explanations concise").withTaskScope(true, false), event -> {});
         await(resumed.start(command("review-again")));
 
         for (ScriptedTurn turn : supervisor.turns) {

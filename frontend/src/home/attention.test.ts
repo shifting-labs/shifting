@@ -637,17 +637,17 @@ describe('my pull request cards', () => {
     expect(myPullRequestCards([merged, closedDraft, older, draft], {}, 'me', now)).toEqual([older, draft]);
   });
 
-  it('keeps the latest two read PRs and puts new activity ahead of newer read PRs', () => {
-    expect(myPullRequestCards(items, read, 'me', now)).toEqual([newest, newer]);
+  it('keeps all read PRs and puts new activity ahead of newer read PRs', () => {
+    expect(myPullRequestCards(items, read, 'me', now)).toEqual([newest, newer, older]);
     const changed = pullRequestItem(pr({ ...older.pr, ciStatus: 'FAILING' }));
-    expect(myPullRequestCards([changed, newest, newer], read, 'me', now)).toEqual([changed, newest]);
-    expect(myPullRequestCards(items, {}, 'me', now)).toEqual([newest, newer]);
+    expect(myPullRequestCards([changed, newest, newer], read, 'me', now)).toEqual([changed, newest, newer]);
+    expect(myPullRequestCards(items, {}, 'me', now)).toEqual([newest, newer, older]);
   });
 
-  it('hides snoozed PRs until their deadline and then fills the two-card list again', () => {
+  it('hides snoozed PRs until their deadline', () => {
     const handled = { ...read, [newest.key]: handledEntry(newest, 'snooze', now + 1000, 'soon') };
     expect(myPullRequestCards(items, handled, 'me', now)).toEqual([newer, older]);
-    expect(myPullRequestCards(items, handled, 'me', now + 1000)).toEqual([newest, newer]);
+    expect(myPullRequestCards(items, handled, 'me', now + 1000)).toEqual([newest, newer, older]);
   });
 
   it('uses the signed-in author, falling back to authored origin before the profile loads', () => {

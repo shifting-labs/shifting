@@ -15,6 +15,7 @@ package com.bytequay.agent.cli.mcp;
 
 import com.bytequay.agent.cli.process.SecretRedactor;
 import com.bytequay.agent.spi.AgentPermissionPolicy;
+import com.bytequay.agent.spi.AgentPermissionScope;
 import com.bytequay.agent.spi.ProviderApprovalDecision;
 import com.bytequay.agent.spi.SessionAccess;
 import com.google.common.collect.ImmutableList;
@@ -30,14 +31,36 @@ final class McpTestSupport
 
     static Optional<McpRegistration> registerCodex(PermissionBroker broker, String taskId, Path directory, AgentPermissionPolicy policy, SecretRedactor redactor)
     {
-        return broker.registerTools(taskId, directory, policy,
+        return registerCodex(broker, taskId, directory, new AgentPermissionScope(policy, SessionAccess.FULL, false, false), redactor);
+    }
+
+    /** A Codex registration for a task ByteQuay runs as a review. */
+    static Optional<McpRegistration> registerReviewCodex(PermissionBroker broker, String taskId, Path directory, AgentPermissionPolicy policy, SecretRedactor redactor)
+    {
+        return registerCodex(broker, taskId, directory, new AgentPermissionScope(policy, SessionAccess.FULL, true, false), redactor);
+    }
+
+    static Optional<McpRegistration> registerCodex(PermissionBroker broker, String taskId, Path directory, AgentPermissionScope scope, SecretRedactor redactor)
+    {
+        return broker.registerTools(taskId, directory, scope,
                 (request, timeout) -> CompletableFuture.completedFuture(ProviderApprovalDecision.deny()), redactor,
-                Optional.empty(), SessionAccess.FULL, Optional.empty(), ImmutableList.of());
+                Optional.empty(), Optional.empty(), ImmutableList.of());
     }
 
     static McpRegistration registerClaude(PermissionBroker broker, String taskId, Path directory, AgentPermissionPolicy policy, SecretRedactor redactor)
     {
-        return broker.register(taskId, directory, directory, directory, policy, SessionAccess.FULL,
+        return registerClaude(broker, taskId, directory, new AgentPermissionScope(policy, SessionAccess.FULL, false, false), redactor);
+    }
+
+    /** A Claude registration for a task ByteQuay runs as a review. */
+    static McpRegistration registerReviewClaude(PermissionBroker broker, String taskId, Path directory, AgentPermissionPolicy policy, SecretRedactor redactor)
+    {
+        return registerClaude(broker, taskId, directory, new AgentPermissionScope(policy, SessionAccess.FULL, true, false), redactor);
+    }
+
+    static McpRegistration registerClaude(PermissionBroker broker, String taskId, Path directory, AgentPermissionScope scope, SecretRedactor redactor)
+    {
+        return broker.register(taskId, directory, directory, directory, scope,
                 (request, timeout) -> CompletableFuture.completedFuture(ProviderApprovalDecision.deny()), redactor,
                 Optional.empty(), ImmutableMap.of(), Optional.empty(), ImmutableList.of());
     }

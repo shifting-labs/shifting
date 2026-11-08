@@ -17,6 +17,7 @@ import com.bytequay.agent.cli.mcp.McpRegistration;
 import com.bytequay.agent.cli.mcp.PermissionBroker;
 import com.bytequay.agent.cli.process.SecretRedactor;
 import com.bytequay.agent.spi.AgentPermissionPolicy;
+import com.bytequay.agent.spi.AgentPermissionScope;
 import com.bytequay.agent.spi.DevelopmentResultBridge;
 import com.bytequay.agent.spi.ProviderApprovalDecision;
 import com.bytequay.agent.spi.SessionAccess;
@@ -128,11 +129,10 @@ class TestDeepSeekLoopback
         try (McpRegistration registration = permissions.registerTools(
                 "task",
                 temporary,
-                AgentPermissionPolicy.AUTO,
+                new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.FULL, false, false),
                 (request, timeout) -> CompletableFuture.completedFuture(ProviderApprovalDecision.deny()),
                 SecretRedactor.fromEnvironment(ImmutableMap.of()),
                 Optional.empty(),
-                SessionAccess.FULL,
                 Optional.empty(),
                 ImmutableList.of()).orElseThrow()) {
             HttpClient client = HttpClient.newHttpClient();
@@ -172,11 +172,10 @@ class TestDeepSeekLoopback
         try (McpRegistration registration = permissions.registerTools(
                 "ci-task",
                 temporary,
-                AgentPermissionPolicy.CI_AUTOFIX,
+                new AgentPermissionScope(AgentPermissionPolicy.CI_AUTOFIX, SessionAccess.FULL, false, false),
                 (request, timeout) -> CompletableFuture.completedFuture(ProviderApprovalDecision.deny()),
                 SecretRedactor.fromEnvironment(ImmutableMap.of()),
                 Optional.empty(),
-                SessionAccess.FULL,
                 Optional.empty(),
                 ImmutableList.of()).orElseThrow();
                 DeepSeekLoopback loopback = DeepSeekLoopback.start("fake-secret-for-test", UNREACHABLE, permissions, Optional.of(registration), mapper)) {

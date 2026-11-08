@@ -1111,6 +1111,8 @@ class TestSqliteAgentStores
                 runtimeRegistry,
                 (worktree, query) -> "IDE unavailable in this storage test",
                 task -> "",
+                task -> false,
+                task -> false,
                 ReviewTurnInputResolver.NONE,
                 clock,
                 Duration.ofMinutes(5),

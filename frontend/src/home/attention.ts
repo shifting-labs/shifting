@@ -701,7 +701,7 @@ export function myPullRequestCards(candidates: AttentionItem[], handled: Handled
   }).sort((left, right) => {
     const read = (item: AttentionItem) => handled[item.key] !== undefined && stillHandled(handled[item.key], item, now);
     return Number(read(left)) - Number(read(right)) || compareAttention(left, right);
-  }).slice(0, 2);
+  });
 }
 
 /** Approved work stays within reach after reading; newer activity moves it up without asking for attention. */
