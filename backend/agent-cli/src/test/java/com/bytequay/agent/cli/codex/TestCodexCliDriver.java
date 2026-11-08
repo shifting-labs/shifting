@@ -604,9 +604,9 @@ class TestCodexCliDriver
             return CompletableFuture.completedFuture(ProviderApprovalDecision.allow(Optional.empty()));
         };
         AgentSessionContext linked = ciContext(Optional.empty(), handler);
-        AgentSessionContext context = new AgentSessionContext(
+        AgentSessionContext context = development(new AgentSessionContext(
                 "cherry-pick-task", linked.worktree(), linked.runtimeDirectory(), linked.providerDirectory(),
-                AgentPermissionPolicy.CHERRY_PICK, Optional.empty(), handler, Optional.empty(), Optional.empty(), SessionAccess.FULL, Optional.empty(), "");
+                AgentPermissionPolicy.CHERRY_PICK, Optional.empty(), handler, Optional.empty(), Optional.empty(), SessionAccess.FULL, Optional.empty(), ""));
         try (AgentSession session = driver(supervisor).open(context, event -> {})) {
             RunningTurn turn = session.start(command("resolve the conflict"));
             AppServerProcess server = supervisor.servers.getLast();

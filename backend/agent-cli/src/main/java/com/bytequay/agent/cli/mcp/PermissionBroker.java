@@ -1019,8 +1019,8 @@ public final class PermissionBroker
                 deny.add("Bash(git " + command + ")", "Bash(git " + command + ":*)");
             }
         }
-        if (access == SessionAccess.TOOLS_ONLY) {
-            // A child would inherit every ByteQuay tool this session holds, root-only ones included.
+        if (access == SessionAccess.TOOLS_ONLY || scope.noSubagents()) {
+            // A tools-only session's child would inherit every ByteQuay tool it holds, root-only ones included.
             deny.add("Agent", "Task", "Skill", "Workflow", "SendMessage");
         }
         boolean allowUnsandboxedRetry = access == SessionAccess.FULL

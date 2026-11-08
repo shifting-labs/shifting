@@ -469,9 +469,9 @@ public final class ClaudeCliDriver
             // Keep new provider workflow/delegation tools out of review sessions. Agent starts only the read-only Explore
             // children the broker's gate admits, in an attended review on a release where that gate was verified.
             argv.add("--disable-slash-commands", "--tools", "Bash,Glob,Grep,Read,Edit,Write,NotebookEdit,WebFetch,WebSearch,TaskCreate,TaskUpdate,TaskList,TaskGet,TaskOutput,TaskStop"
-                    + (reviewChildAgents && !permissionScope.unattended() ? ",Agent" : ""));
+                    + (reviewChildAgents && !permissionScope.noSubagents() ? ",Agent" : ""));
         }
-        if (permissionScope.access() == SessionAccess.TOOLS_ONLY || (!reviewChildAgents && registration.rootTools())) {
+        if (permissionScope.access() == SessionAccess.TOOLS_ONLY || permissionScope.noSubagents() || (!reviewChildAgents && registration.rootTools())) {
             // Older releases lack verified child identity in hooks; keep root-only tools with the only agent.
             // A tools-only session starts no children at all: one would inherit its root-only tools.
             argv.add("--disallowedTools", "Agent,Task,Skill,Workflow,SendMessage");

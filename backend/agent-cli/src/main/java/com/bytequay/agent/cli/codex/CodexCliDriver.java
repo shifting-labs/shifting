@@ -708,8 +708,7 @@ public final class CodexCliDriver
         }
         AgentPermissionScope scope = context.scope();
         boolean network = scope.network();
-        // CI runs the single-agent profile verified by the native sandbox probe, and a cherry-pick has one agent to hold to its rule.
-        CodexLaunchProfile.ChildProfile childProfile = ciWritableRoots.isEmpty() && context.permissionPolicy() != AgentPermissionPolicy.CHERRY_PICK
+        CodexLaunchProfile.ChildProfile childProfile = !scope.noSubagents()
                 ? childProfile(modelProfile.childProfile(), context.restricted(), review, runningVersion)
                 : CodexLaunchProfile.ChildProfile.NONE;
         if (review && codeQueries.stream().noneMatch(registration -> registration.toolNames().contains("review_get_context"))) {

@@ -20,8 +20,10 @@ import static java.util.Objects.requireNonNull;
  *
  * @param network whether sandboxed commands may use the network, as a build that downloads dependencies does
  * @param webSearch whether the agent may search and fetch the web with its own tools, apart from its commands' network
+ * @param noSubagents whether the agent must work alone, starting no subagents
  */
-public record AgentPermissionScope(AgentPermissionPolicy policy, SessionAccess access, boolean review, boolean publicationProtected, boolean network, boolean webSearch)
+public record AgentPermissionScope(
+        AgentPermissionPolicy policy, SessionAccess access, boolean review, boolean publicationProtected, boolean network, boolean webSearch, boolean noSubagents)
 {
     public AgentPermissionScope(AgentPermissionPolicy policy, SessionAccess access, boolean review)
     {
@@ -31,7 +33,7 @@ public record AgentPermissionScope(AgentPermissionPolicy policy, SessionAccess a
     /** A scope with every setting the session must be given off; ByteQuay turns on the ones a session gets. */
     public AgentPermissionScope(AgentPermissionPolicy policy, SessionAccess access, boolean review, boolean publicationProtected)
     {
-        this(policy, access, review, publicationProtected, false, false);
+        this(policy, access, review, publicationProtected, false, false, false);
     }
 
     public AgentPermissionScope
@@ -54,12 +56,17 @@ public record AgentPermissionScope(AgentPermissionPolicy policy, SessionAccess a
 
     public AgentPermissionScope withNetwork(boolean network)
     {
-        return new AgentPermissionScope(policy, access, review, publicationProtected, network, webSearch);
+        return new AgentPermissionScope(policy, access, review, publicationProtected, network, webSearch, noSubagents);
     }
 
     public AgentPermissionScope withWebSearch(boolean webSearch)
     {
-        return new AgentPermissionScope(policy, access, review, publicationProtected, network, webSearch);
+        return new AgentPermissionScope(policy, access, review, publicationProtected, network, webSearch, noSubagents);
+    }
+
+    public AgentPermissionScope withNoSubagents(boolean noSubagents)
+    {
+        return new AgentPermissionScope(policy, access, review, publicationProtected, network, webSearch, noSubagents);
     }
 
     /** Private review can read remotes but cannot write to them. */

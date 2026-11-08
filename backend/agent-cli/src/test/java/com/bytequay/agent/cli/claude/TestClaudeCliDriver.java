@@ -653,6 +653,8 @@ class TestClaudeCliDriver
                 .isEqualTo(AgentTurnResult.State.COMPLETED);
         ProcessSpec ciSpec = supervisor.turns.getLast().spec;
         assertThat(ciSpec.argv()).containsSequence("--permission-mode", "auto");
+        // An unattended repair works alone, as it does on Codex.
+        assertThat(ciSpec.argv()).containsSequence("--disallowedTools", "Agent,Task,Skill,Workflow,SendMessage");
         assertThat(ciSpec.argv()).contains("--strict-mcp-config");
         assertThat(ciSpec.argv()).contains("--setting-sources=");
         assertThat(ciSpec.argv()).containsSequence("--add-dir", realLog.getParent().toString());
@@ -674,6 +676,7 @@ class TestClaudeCliDriver
         ProcessSpec cherryPickSpec = supervisor.turns.getLast().spec;
         assertThat(cherryPickSpec.environment()).doesNotContainKeys("GH_TOKEN", "GH_CONFIG_DIR");
         assertThat(cherryPickSpec.argv()).containsSequence("--permission-mode", "auto");
+        assertThat(cherryPickSpec.argv()).containsSequence("--disallowedTools", "Agent,Task,Skill,Workflow,SendMessage");
         assertThat(cherryPickSpec.argv()).contains("--strict-mcp-config", "--setting-sources=", "--settings");
         assertThat(cherryPickSpec.argv()).doesNotContain("--allowedTools");
         assertThat(String.join(" ", cherryPickSpec.argv())).doesNotContain("read_ci_memory");
@@ -687,6 +690,7 @@ class TestClaudeCliDriver
         assertThat(autoSpec.environment()).doesNotContainKeys("GH_TOKEN", "GITHUB_TOKEN", "GH_CONFIG_DIR", "SSH_AUTH_SOCK");
         assertThat(autoSpec.stdoutCaptureLimit()).isEmpty();
         assertThat(autoSpec.argv()).containsSequence("--permission-mode", "auto");
+        assertThat(autoSpec.argv()).doesNotContain("--disallowedTools");
         assertThat(autoSpec.argv()).contains("--strict-mcp-config", "--setting-sources=", "--settings");
         assertThat(autoSpec.argv()).contains("--permission-prompt-tool", "mcp__bytequay__permission_prompt");
         assertThat(settingsFile).exists();

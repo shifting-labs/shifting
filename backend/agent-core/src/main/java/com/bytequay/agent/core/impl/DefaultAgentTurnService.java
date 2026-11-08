@@ -2031,7 +2031,9 @@ public final class DefaultAgentTurnService
                 // Development and CI repair download dependencies while they build; a cherry-pick never needs the network.
                 .withNetwork(full && settings.permissionPolicy() != AgentPermissionPolicy.CHERRY_PICK)
                 // Only a turn someone attends browses the web; an unattended repair or cherry-pick works from what it was given.
-                .withWebSearch(full && !settings.permissionPolicy().unattended());
+                .withWebSearch(full && !settings.permissionPolicy().unattended())
+                // An unattended repair or cherry-pick works alone, so one agent answers for every change it makes.
+                .withNoSubagents(settings.permissionPolicy().unattended());
         AgentApprovalHandler approvals = (request, timeout) -> requestApproval(task.id(), turnId, request, timeout);
         TaskToolCatalog.SessionTools offered = taskTools.forSession(taskId, scope, approvals);
         String instructions = managedInstructions.apply(task) + developmentInstructions(settings);

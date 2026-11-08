@@ -28,7 +28,8 @@ public final class TaskScopes
         boolean full = access == SessionAccess.FULL;
         return new AgentPermissionScope(policy, access, review, publicationProtected)
                 .withNetwork(full && policy != AgentPermissionPolicy.CHERRY_PICK)
-                .withWebSearch(full && !policy.unattended());
+                .withWebSearch(full && !policy.unattended())
+                .withNoSubagents(policy.unattended());
     }
 
     /** This context with the settings ByteQuay gives its scope. */
