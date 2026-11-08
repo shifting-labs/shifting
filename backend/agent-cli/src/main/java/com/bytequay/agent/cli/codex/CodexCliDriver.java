@@ -52,7 +52,6 @@ import com.bytequay.agent.spi.ProviderModel;
 import com.bytequay.agent.spi.ProviderQuotaSnapshot;
 import com.bytequay.agent.spi.ProviderServiceTier;
 import com.bytequay.agent.spi.ProviderTurnRef;
-import com.bytequay.agent.spi.RelatedWorkspaceBridge;
 import com.bytequay.agent.spi.ReviewBridge;
 import com.bytequay.agent.spi.RunningTurn;
 import com.bytequay.agent.spi.SessionAccess;
@@ -726,7 +725,7 @@ public final class CodexCliDriver
         ClientLaunch launch;
         Optional<PermissionBroker.CodexRootTools> guardedReviewTools;
         try {
-            guardedReviewTools = (dynamicReview || codeQueries.stream().anyMatch(registration -> registration.toolNames().contains(RelatedWorkspaceBridge.TOOL_NAME)
+            guardedReviewTools = (dynamicReview || codeQueries.stream().anyMatch(registration -> registration.rootTools()
                     || registration.toolNames().contains(TaskPullRequestReplacementBridge.TOOL_NAME)))
                     ? codeQueries.map(permissions::guardCodexRootTools) : Optional.empty();
             launch = appServerClient(

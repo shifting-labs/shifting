@@ -23,6 +23,7 @@ import com.bytequay.agent.spi.IssueContextBridge;
 import com.bytequay.agent.spi.LocalReviewBridge;
 import com.bytequay.agent.spi.PullRequestCiBridge;
 import com.bytequay.agent.spi.PullRequestContextBridge;
+import com.bytequay.agent.spi.RelatedWorkspaceBridge;
 import com.bytequay.agent.spi.ReviewBridge;
 import com.bytequay.agent.spi.ToolSchemas;
 import com.bytequay.agent.spi.WorkItemBridge;
@@ -120,6 +121,25 @@ public final class TaskToolCatalog
     private static final String CI_MEMORY_TOOL = "read_ci_memory";
     private static final String CI_MEMORY_SCHEMA = json(ToolSchemas.object(ImmutableMap.of("query", ImmutableMap.of("type", "string", "maxLength", 200))));
     private static final String CI_EVIDENCE_TOO_LONG = "CI evidence exceeded the tool-response limit; no partial log was returned.";
+    private static final String RELATED_WORK_DESCRIPTION =
+            "Start explicitly requested work in a related workspace, or read the linked conversation's result; root agent only";
+    private static final String RELATED_WORK_SCHEMA = json(ToolSchemas.object(ImmutableMap.<String, Object>builder()
+            .put("action", ImmutableMap.of("type", "string", "enum", ImmutableList.of("START", "READ", "DISCOVER_BACKPORT", "SAVE_CHAIN", "READ_CHAIN")))
+            .put("operationKey", ImmutableMap.of("type", "string", "minLength", 1, "maxLength", 100))
+            .put("workspaceId", ImmutableMap.of("type", "string", "minLength", 1, "maxLength", 100))
+            .put("purpose", ImmutableMap.of("type", "string", "enum", ImmutableList.of("INVESTIGATE", "FIX")))
+            .put("question", ImmutableMap.of("type", "string", "minLength", 1, "maxLength", 16000))
+            .put("commit", ImmutableMap.of("type", "string", "pattern", "^([0-9a-f]{40}|[0-9a-f]{64})$"))
+            .put("revision", ImmutableMap.of("type", "string", "minLength", 1, "maxLength", 200))
+            .put("sourceTaskId", ImmutableMap.of("type", "string", "minLength", 1, "maxLength", 100))
+            .put("chainId", ImmutableMap.of("type", "string", "minLength", 1, "maxLength", 100))
+            .put("sourcePullRequest", ToolSchemas.object(ImmutableMap.of(
+                    "workspaceId", ImmutableMap.of("type", "string", "minLength", 1, "maxLength", 100),
+                    "number", ImmutableMap.of("type", "integer", "minimum", 1, "maximum", Integer.MAX_VALUE)), "workspaceId", "number"))
+            .put("sourceHops", ImmutableMap.of("type", "array", "minItems", 1, "maxItems", 20,
+                    "items", ImmutableMap.of("type", "integer", "minimum", -1, "maximum", 19)))
+            .put("destinations", ImmutableMap.of("type", "array", "minItems", 1, "maxItems", 20,
+                    "items", ImmutableMap.of("type", "string", "minLength", 1, "maxLength", 100))).buildOrThrow(), "action", "operationKey"));
     private static final ImmutableMap<String, Object> COMMENT_ID = ImmutableMap.of("type", "string", "minLength", 1, "maxLength", LocalReviewBridge.MAXIMUM_ID_LENGTH);
     private static final String LIST_COMMENTS_DESCRIPTION = "Read bounded unresolved/recent summaries of this task's private comments and, for a development task, "
             + "of the review findings on its changes and pull request; or supply a comment's or finding's id as commentId for its code, evidence and recent discussion. "
@@ -144,6 +164,7 @@ public final class TaskToolCatalog
     private final BridgeResolver<PullRequestCiBridge> pullRequestChecks;
     private final CiMemoryReader ciMemory;
     private final BridgeResolver<LocalReviewBridge> localReviews;
+    private final BridgeResolver<RelatedWorkspaceBridge> relatedWork;
 
     public static TaskToolCatalogBuilder builder()
     {
@@ -161,6 +182,7 @@ public final class TaskToolCatalog
         private BridgeResolver<PullRequestCiBridge> pullRequestChecks = BridgeResolver.none();
         private CiMemoryReader ciMemory = (taskId, query) -> "";
         private BridgeResolver<LocalReviewBridge> localReviews = BridgeResolver.none();
+        private BridgeResolver<RelatedWorkspaceBridge> relatedWork = BridgeResolver.none();
 
         private TaskToolCatalogBuilder() {}
     }
@@ -168,7 +190,8 @@ public final class TaskToolCatalog
     @Builder(builderMethodName = "")
     private TaskToolCatalog(BridgeResolver<ReviewBridge> reviews, BridgeResolver<IssueContextBridge> issueContexts,
             BridgeResolver<PullRequestContextBridge> pullRequestContexts, BridgeResolver<WorkItemBridge> workItems, BridgeResolver<GoogleWorkspaceBridge> googleWorkspace,
-            BridgeResolver<PullRequestCiBridge> pullRequestChecks, CiMemoryReader ciMemory, BridgeResolver<LocalReviewBridge> localReviews)
+            BridgeResolver<PullRequestCiBridge> pullRequestChecks, CiMemoryReader ciMemory, BridgeResolver<LocalReviewBridge> localReviews,
+            BridgeResolver<RelatedWorkspaceBridge> relatedWork)
     {
         this.reviews = requireNonNull(reviews, "reviews is null");
         this.issueContexts = requireNonNull(issueContexts, "issueContexts is null");
@@ -178,6 +201,7 @@ public final class TaskToolCatalog
         this.pullRequestChecks = requireNonNull(pullRequestChecks, "pullRequestChecks is null");
         this.ciMemory = requireNonNull(ciMemory, "ciMemory is null");
         this.localReviews = requireNonNull(localReviews, "localReviews is null");
+        this.relatedWork = requireNonNull(relatedWork, "relatedWork is null");
     }
 
     /** Whether ByteQuay runs this task as a review. */
@@ -237,6 +261,13 @@ public final class TaskToolCatalog
             tools.add(localReviewTool(taskId, LocalReviewBridge.RESOLVE_TOOL, RESOLVE_DESCRIPTION, RESOLVE_SCHEMA, TaskToolCatalog::resolveComment));
             instructions.add(bridge.instruction());
         });
+        // A review stays within the code under review.
+        if (!scope.review()) {
+            relatedWork.resolve(taskId).ifPresent(bridge -> {
+                tools.add(relatedWorkTool(bridge));
+                instructions.add(RelatedWorkspaceBridge.INSTRUCTION);
+            });
+        }
         return new SessionTools(tools.build(), String.join("\n\n", instructions.build()));
     }
 
@@ -397,6 +428,19 @@ public final class TaskToolCatalog
                     .map(value -> Ascii.truncate(value, 200, ""))
                     .filter(value -> !value.isEmpty()));
         }).forSubagents();
+    }
+
+    // Root-only: starting work elsewhere is the user's request to the root agent, not a child's decision.
+    private static Tool relatedWorkTool(RelatedWorkspaceBridge bridge)
+    {
+        return Tool.withSchema(RelatedWorkspaceBridge.TOOL_NAME, RELATED_WORK_DESCRIPTION, RELATED_WORK_SCHEMA, arguments -> {
+            try {
+                return bridge.call().apply(arguments);
+            }
+            catch (RuntimeException failure) {
+                throw new IllegalStateException("Related work failed: " + Optional.ofNullable(failure.getMessage()).orElse("Request rejected"), failure);
+            }
+        });
     }
 
     private Tool localReviewTool(String taskId, String name, String description, String schema, Function<JsonNode, Function<LocalReviewBridge, String>> request)

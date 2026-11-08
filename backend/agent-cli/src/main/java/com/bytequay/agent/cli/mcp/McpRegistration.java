@@ -40,6 +40,8 @@ public record McpRegistration(
         List<String> toolNames,
         /** A digest of every tool the session is given, by name, description and parameters. */
         String toolsDigest,
+        /** Whether a task tool stays with the root agent, so the provider must prove each caller. */
+        boolean rootTools,
         Optional<String> instruction,
         Optional<ReviewBridge> review,
         Optional<DevelopmentResultBridge> development,

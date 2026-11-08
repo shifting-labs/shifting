@@ -73,13 +73,11 @@ class TestPermissionBroker
             throws Exception
     {
         AtomicInteger writes = new AtomicInteger();
-        PermissionBroker broker = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/mcp"), objectMapper)
-                .relatedWork(taskId -> Optional.of(new RelatedWorkspaceBridge(arguments -> {
-                    writes.incrementAndGet();
-                    return "linked";
-                }))).build();
-        McpRegistration current = McpTestSupport.registerCodex(
-                broker, "task", temporaryDirectory, AgentPermissionPolicy.AUTO, SecretRedactor.fromEnvironment(ImmutableMap.of())).orElseThrow();
+        PermissionBroker broker = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/mcp"), objectMapper).build();
+        McpRegistration current = registerCodexTask(broker, "task", SecretRedactor.fromEnvironment(ImmutableMap.of()), rootTool(arguments -> {
+            writes.incrementAndGet();
+            return "linked";
+        }));
         broker.nativeOnly(current);
         JsonNode call = objectMapper.readTree("""
                 {"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"bytequay_call_tool","arguments":{"name":"related_workspace_work","arguments":{}}}}
@@ -190,6 +188,8 @@ class TestPermissionBroker
             codexToken = codex.token();
             claudeToken = claude.token();
             assertThat(claude.toolNames()).containsExactly(IssueContextBridge.TOOL_NAME, "bytequay_list_tools", "bytequay_get_tool", PermissionBroker.CALL_TOOL);
+            // A tool subagents may call needs no proof of who called it.
+            assertThat(codex.rootTools() || claude.rootTools()).isFalse();
             // ByteQuay publishes an issue-bound task, so the session cannot push or use gh itself.
             assertThat(Files.readString(claude.settingsFile().orElseThrow())).contains("Bash(git push:*)", "Bash(gh:*)");
             assertThat(reads).hasValue(0);
@@ -757,18 +757,18 @@ class TestPermissionBroker
 
     @Test
     @EnabledOnOs(OS.MAC)
-    void relatedWorkIsRootBoundOnBothProvidersWithoutRestrictingOrdinaryDevelopmentTools()
+    void rootOnlyTaskToolsAreRootBoundOnBothProvidersWithoutRestrictingOrdinaryDevelopmentTools()
             throws Exception
     {
         AtomicInteger starts = new AtomicInteger();
-        var bridge = new RelatedWorkspaceBridge(arguments -> {
+        Tool related = rootTool(arguments -> {
             starts.incrementAndGet();
             return "linked known-secret";
         });
-        PermissionBroker broker = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/mcp"), objectMapper)
-                .relatedWork(taskId -> Optional.of(bridge)).build();
+        PermissionBroker broker = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/mcp"), objectMapper).build();
         var redactor = SecretRedactor.fromEnvironment(ImmutableMap.of("OPENAI_API_KEY", "known-secret"));
-        try (var registration = McpTestSupport.registerCodex(broker, "task-related", temporaryDirectory, AgentPermissionPolicy.AUTO, redactor).orElseThrow()) {
+        try (var registration = registerCodexTask(broker, "task-related", redactor, related)) {
+            assertThat(registration.rootTools()).isTrue();
             var guard = broker.guardCodexRootTools(registration);
             assertThat(guard.mcpNames()).doesNotContain(RelatedWorkspaceBridge.TOOL_NAME);
             assertThat(localReviewCall(broker, registration.token(), RelatedWorkspaceBridge.TOOL_NAME, "{}").at("/error/code").asInt()).isEqualTo(-32602);
@@ -778,7 +778,8 @@ class TestPermissionBroker
         }
         Path runtime = Files.createDirectories(temporaryDirectory.resolve("related runtime"));
         try (var registration = broker.register("task-related", temporaryDirectory, runtime, runtime.resolve("provider"), new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.FULL, false, false), (request, timeout) -> CompletableFuture.completedFuture(ProviderApprovalDecision.deny()), redactor, Optional.empty(),
-                ImmutableMap.of(), Optional.empty(), ImmutableList.of())) {
+                ImmutableMap.of(), Optional.empty(), ImmutableList.of(related))) {
+            assertThat(registration.rootTools()).isTrue();
             String hook = objectMapper.readTree(Files.readString(registration.settingsFile().orElseThrow())).at("/hooks/PreToolUse/0/hooks/0/command").asText();
             assertThat(gate(hook, "{\"tool_name\":\"mcp__bytequay__related_workspace_work\",\"tool_input\":{}}")).isZero();
             assertThat(gate(hook, "{\"agent_id\":\"child\",\"tool_name\":\"mcp__bytequay__related_workspace_work\",\"tool_input\":{}}")).isEqualTo(2);
@@ -1472,6 +1473,19 @@ class TestPermissionBroker
             assertThat(gate(command, "not json")).isEqualTo(2);
         }
         assertThat(gate).doesNotExist();
+    }
+
+    private McpRegistration registerCodexTask(PermissionBroker broker, String taskId, SecretRedactor redactor, Tool tool)
+    {
+        return broker.registerTools(taskId, temporaryDirectory, new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.FULL, false, false),
+                (request, timeout) -> CompletableFuture.completedFuture(ProviderApprovalDecision.deny()), redactor, Optional.empty(), Optional.empty(),
+                ImmutableList.of(tool)).orElseThrow();
+    }
+
+    /** A task tool kept for the root agent, as related work is. */
+    private static Tool rootTool(Tool.Handler<String> handler)
+    {
+        return Tool.withSchema(RelatedWorkspaceBridge.TOOL_NAME, "Start related work; root agent only", "{\"type\":\"object\"}", handler);
     }
 
     private McpRegistration registerCodexTask(PermissionBroker broker, AgentApprovalHandler approvals, SecretRedactor redactor)

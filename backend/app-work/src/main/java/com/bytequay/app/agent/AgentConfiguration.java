@@ -157,7 +157,6 @@ public class AgentConfiguration
             BridgeResolver<TaskPullRequestReplacementBridge> pullRequestReplacements,
             BridgeResolver<TaskPublicationBridge> taskPublications,
             BridgeResolver<MemoryBridge> memories,
-            BridgeResolver<RelatedWorkspaceBridge> relatedWork,
             ObjectProvider<DevelopmentFollowupCoordinator> developmentFollowups)
     {
         return PermissionBroker.builder(() -> URI.create("http://127.0.0.1:" + ((WebServerApplicationContext) context).getWebServer().getPort()
@@ -167,8 +166,7 @@ public class AgentConfiguration
                 .pullRequestReplacements(pullRequestReplacements)
                 .taskPublications(taskPublications)
                 .draftPullRequests((taskId, title, body) -> developmentFollowups.getObject().publishDraftPullRequest(taskId, title, body))
-                .memories(memories)
-                .relatedWork(relatedWork).build();
+                .memories(memories).build();
     }
 
     @Bean(destroyMethod = "close")
@@ -369,6 +367,7 @@ public class AgentConfiguration
             BridgeResolver<PullRequestCiBridge> pullRequestChecks,
             ObjectProvider<CiMemoryService> ciMemory,
             BridgeResolver<LocalReviewBridge> localReviews,
+            BridgeResolver<RelatedWorkspaceBridge> relatedWork,
             @Qualifier(IO_EXECUTOR) Executor ioExecutor)
     {
         return new DefaultAgentTurnService(
@@ -397,6 +396,7 @@ public class AgentConfiguration
                         .pullRequestChecks(pullRequestChecks)
                         .ciMemory((taskId, query) -> ciMemory.getObject().read(new ReadCiMemoryCommand(TaskId.valueOf(taskId), query)).markdown())
                         .localReviews(localReviews)
+                        .relatedWork(relatedWork)
                         .build(),
                 new ReviewTurnInputResolver()
                 {

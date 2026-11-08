@@ -3661,7 +3661,7 @@ class TestCodexCliDriver
         ScriptedProcessSupervisor supervisor = new ScriptedProcessSupervisor(objectMapper, "codex-cli 0.156.1", false).withTaskTools();
         supervisor.reportModelVersion(Optional.of("v2"));
         AtomicInteger calls = new AtomicInteger();
-        var related = new RelatedWorkspaceBridge(arguments -> {
+        Tool related = relatedTool(arguments -> {
             calls.incrementAndGet();
             return "linked";
         });
@@ -3670,14 +3670,15 @@ class TestCodexCliDriver
             return "replaced";
         }, Optional.empty()));
         PermissionBroker broker = PermissionBroker.builder(() -> URI.create(MCP_ENDPOINT), objectMapper)
-                .relatedWork(taskId -> toolName.equals(RelatedWorkspaceBridge.TOOL_NAME) ? Optional.of(related) : Optional.empty())
                 .pullRequestReplacements(taskId -> toolName.equals(TaskPullRequestReplacementBridge.TOOL_NAME) ? Optional.of(replacement) : Optional.empty()).build();
         CodexHome.prepare(codexHome());
         CodexCliDriver driver = new CodexCliDriver("/fake/codex", "0.153.4", objectMapper, supervisor,
                 ImmutableMap.of("HOME", worktree.toString()), codexHome(), broker, Duration.ofSeconds(30));
         Optional<AgentSessionRef> reference = Optional.empty();
         for (int index = 0; index < 2; index++) {
-            try (AgentSession session = driver.open(context(reference, new AtomicReference<>()), event -> {})) {
+            AgentSessionContext context = context(reference, new AtomicReference<>());
+            try (AgentSession session = driver.open(toolName.equals(RelatedWorkspaceBridge.TOOL_NAME) ? withTaskTools(context, RelatedWorkspaceBridge.INSTRUCTION, related) : context,
+                    event -> {})) {
                 assertThat(session.reference().contractVersion()).isEqualTo(3);
                 AppServerProcess server = supervisor.servers.getLast();
                 JsonNode thread = server.threadRequests.getFirst();
@@ -3804,12 +3805,11 @@ class TestCodexCliDriver
             throws Exception
     {
         ScriptedProcessSupervisor supervisor = new ScriptedProcessSupervisor(objectMapper, "codex-cli 0.159.3", false);
-        PermissionBroker broker = PermissionBroker.builder(() -> URI.create(MCP_ENDPOINT), objectMapper)
-                .relatedWork(taskId -> Optional.of(new RelatedWorkspaceBridge(arguments -> "linked"))).build();
+        PermissionBroker broker = PermissionBroker.builder(() -> URI.create(MCP_ENDPOINT), objectMapper).build();
         CodexCliDriver driver = reusableDriver(supervisor, broker);
         ReentrantLock taskLock = new ReentrantLock();
         CountDownLatch recording = new CountDownLatch(1);
-        try (AgentSession session = driver.open(reusableContext(Optional.empty()), event -> {
+        try (AgentSession session = driver.open(relatedContext(Optional.empty(), arguments -> "linked"), event -> {
             if (event instanceof ProviderAgentEvent.Usage) {
                 recording.countDown();
                 // Agent-core records usage under the task lock, which its own threads hold while asking for retained().
@@ -3841,16 +3841,15 @@ class TestCodexCliDriver
             throws Exception
     {
         ScriptedProcessSupervisor supervisor = new ScriptedProcessSupervisor(objectMapper, "codex-cli 0.159.3", false);
-        PermissionBroker broker = PermissionBroker.builder(() -> URI.create(MCP_ENDPOINT), objectMapper)
-                .relatedWork(taskId -> Optional.of(new RelatedWorkspaceBridge(arguments -> "linked"))).build();
+        PermissionBroker broker = PermissionBroker.builder(() -> URI.create(MCP_ENDPOINT), objectMapper).build();
         CodexCliDriver driver = reusableDriver(supervisor, broker);
-        try (AgentSession session = driver.open(reusableContext(Optional.empty()), event -> {})) {
+        try (AgentSession session = driver.open(relatedContext(Optional.empty(), arguments -> "linked"), event -> {})) {
             session.allowReuse();
             RunningTurn first = session.start(command("first"));
             supervisor.server().completeTurnWithoutOutput();
             first.completion().toCompletableFuture().get(5, TimeUnit.SECONDS);
             assertThat(session.retained()).isTrue();
-            AgentSessionContext original = reusableContext(Optional.of(session.reference()));
+            AgentSessionContext original = relatedContext(Optional.of(session.reference()), arguments -> "linked");
             if (change.equals("auth") || change.equals("config")) {
                 Files.writeString(codexHome().resolve(change.equals("auth") ? "auth.json" : "config.toml"), "changed");
             }
@@ -3860,7 +3859,8 @@ class TestCodexCliDriver
                     change.equals("model") ? Optional.of("another-model") : original.model(), change.equals("effort") ? Optional.of("high") : original.effort(),
                     change.equals("questions") ? SessionAccess.READ_ONLY : original.access(), original.codeQueries(),
                     change.equals("instructions") ? "new instructions" : original.managedInstructions(),
-                    original.discussionContext(), original.sessionTools(), change.equals("questions"), false, false);
+                    // A read-only session cannot hold the task's root-only tool.
+                    original.discussionContext(), change.equals("questions") ? ImmutableList.of() : original.sessionTools(), change.equals("questions"), false, false);
             assertThat(session.prepareTurn(next, event -> {})).isFalse();
             assertThat(supervisor.server().turnRequests).hasSize(1);
         }
@@ -3875,23 +3875,23 @@ class TestCodexCliDriver
         CountDownLatch entered = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
         CountDownLatch returned = new CountDownLatch(1);
-        PermissionBroker broker = PermissionBroker.builder(() -> URI.create(MCP_ENDPOINT), objectMapper)
-                .relatedWork(taskId -> Optional.of(new RelatedWorkspaceBridge(arguments -> {
-                    entered.countDown();
-                    boolean released = false;
-                    while (!released) {
-                        try {
-                            release.await();
-                            released = true;
-                        }
-                        catch (InterruptedException ignored) {
-                            // Simulate a local operation that cannot stop until its external call returns.
-                        }
-                    }
-                    returned.countDown();
-                    return "linked";
-                }))).build();
-        AgentSession session = reusableDriver(supervisor, broker).open(reusableContext(Optional.empty()), event -> {});
+        PermissionBroker broker = PermissionBroker.builder(() -> URI.create(MCP_ENDPOINT), objectMapper).build();
+        Tool.Handler<String> slow = arguments -> {
+            entered.countDown();
+            boolean released = false;
+            while (!released) {
+                try {
+                    release.await();
+                    released = true;
+                }
+                catch (InterruptedException ignored) {
+                    // Simulate a local operation that cannot stop until its external call returns.
+                }
+            }
+            returned.countDown();
+            return "linked";
+        };
+        AgentSession session = reusableDriver(supervisor, broker).open(relatedContext(Optional.empty(), slow), event -> {});
         try {
             session.allowReuse();
             RunningTurn turn = session.start(command("slow local tool"));
@@ -3920,9 +3920,8 @@ class TestCodexCliDriver
             throws Exception
     {
         ScriptedProcessSupervisor supervisor = new ScriptedProcessSupervisor(objectMapper, "codex-cli 0.159.3", false);
-        PermissionBroker broker = PermissionBroker.builder(() -> URI.create(MCP_ENDPOINT), objectMapper)
-                .relatedWork(taskId -> Optional.of(new RelatedWorkspaceBridge(arguments -> "linked"))).build();
-        try (AgentSession session = reusableDriver(supervisor, broker).open(reusableContext(Optional.empty()), event -> {})) {
+        PermissionBroker broker = PermissionBroker.builder(() -> URI.create(MCP_ENDPOINT), objectMapper).build();
+        try (AgentSession session = reusableDriver(supervisor, broker).open(relatedContext(Optional.empty(), arguments -> "linked"), event -> {})) {
             session.allowReuse();
             RunningTurn turn = session.start(command("permission"));
             supervisor.server().completeTurn();
@@ -3940,6 +3939,18 @@ class TestCodexCliDriver
         CodexHome.prepare(codexHome());
         return new CodexCliDriver("/fake/codex", "0.153.4", objectMapper, supervisor,
                 ImmutableMap.of("HOME", worktree.toString()), codexHome(), broker, Duration.ofSeconds(30));
+    }
+
+    /** A reusable task session holding a root-only tool, as a task with related work does. */
+    private AgentSessionContext relatedContext(Optional<AgentSessionRef> reference, Tool.Handler<String> handler)
+            throws IOException
+    {
+        return withTaskTools(reusableContext(reference), RelatedWorkspaceBridge.INSTRUCTION, relatedTool(handler));
+    }
+
+    private static Tool relatedTool(Tool.Handler<String> handler)
+    {
+        return Tool.withSchema(RelatedWorkspaceBridge.TOOL_NAME, "Start related work; root agent only", "{\"type\":\"object\"}", handler);
     }
 
     private AgentSessionContext reusableContext(Optional<AgentSessionRef> reference)
@@ -4127,16 +4138,15 @@ class TestCodexCliDriver
         ScriptedProcessSupervisor supervisor = new ScriptedProcessSupervisor(objectMapper, "codex-cli 0.156.1", false).withTaskTools();
         supervisor.reportModelVersion(Optional.of("v2"));
         AtomicBoolean localReview = new AtomicBoolean();
-        var related = new RelatedWorkspaceBridge(arguments -> "linked");
+        Tool related = relatedTool(arguments -> "linked");
         ReviewBridge privateReview = new ReviewBridge(ImmutableList.of(), "This task is in private local review of commit abc.");
         PermissionBroker broker = PermissionBroker.builder(() -> URI.create(MCP_ENDPOINT), objectMapper)
-                .reviews(taskId -> localReview.get() ? Optional.of(privateReview) : Optional.empty())
-                .relatedWork(taskId -> localReview.get() ? Optional.empty() : Optional.of(related)).build();
+                .reviews(taskId -> localReview.get() ? Optional.of(privateReview) : Optional.empty()).build();
         CodexHome.prepare(codexHome());
         CodexCliDriver driver = new CodexCliDriver("/fake/codex", "0.153.4", objectMapper, supervisor,
                 ImmutableMap.of("HOME", worktree.toString()), codexHome(), broker, Duration.ofSeconds(30));
         AgentSessionRef reference;
-        try (AgentSession session = driver.open(context(Optional.empty(), new AtomicReference<>()), event -> {})) {
+        try (AgentSession session = driver.open(withTaskTools(context(Optional.empty(), new AtomicReference<>()), RelatedWorkspaceBridge.INSTRUCTION, related), event -> {})) {
             reference = session.reference();
         }
         assertThat(reference.contractVersion()).isEqualTo(3);
@@ -4172,7 +4182,7 @@ class TestCodexCliDriver
 
         localReview.set(false);
         AtomicReference<ProviderApprovalRequest> approval = new AtomicReference<>();
-        try (AgentSession session = driver.open(context(Optional.of(reference), approval), event -> {})) {
+        try (AgentSession session = driver.open(withTaskTools(context(Optional.of(reference), approval), RelatedWorkspaceBridge.INSTRUCTION, related), event -> {})) {
             assertThat(session.reference()).isEqualTo(reference);
             AppServerProcess server = supervisor.servers.getLast();
             assertThat(server.threadRequests.getFirst().path("developerInstructions").asText())

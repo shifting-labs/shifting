@@ -111,7 +111,7 @@ class TestIndependentReviewContextTool
     {
         PermissionBroker broker = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/mcp"), mapper)
                 .reviews(unresolved()).developments(unresolved())
-                .memories(unresolved()).relatedWork(unresolved()).build();
+                .memories(unresolved()).build();
         AgentApprovalHandler noCards = (request, timeout) -> { throw new AssertionError("A tools-only session has nothing to approve"); };
         List<String> acted = new CopyOnWriteArrayList<>();
         Tool read = ReviewTool.of("assistant_context", "Read the user's day", ImmutableMap.of("type", "object"), query -> "today").forSubagents();

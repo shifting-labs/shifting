@@ -19,6 +19,7 @@ import com.bytequay.agent.spi.AgentPermissionScope;
 import com.bytequay.agent.spi.GoogleWorkspaceBridge;
 import com.bytequay.agent.spi.IssueContextBridge;
 import com.bytequay.agent.spi.PullRequestContextBridge;
+import com.bytequay.agent.spi.RelatedWorkspaceBridge;
 import com.bytequay.agent.spi.ReviewBridge;
 import com.bytequay.agent.spi.SessionAccess;
 import com.bytequay.agent.spi.WorkItemBridge;
@@ -172,6 +173,28 @@ class TestTaskToolCatalog
         assertThatThrownBy(() -> workspace.call("{\"action\":\"LIST\",\"source\":\"CALENDAR\"}"))
                 .hasMessage("Google data could not be read. Check access in Settings or list saved items again.");
         assertThat(google.forSession("task-1", new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.FULL, true, false)))
+                .isEqualTo(TaskToolCatalog.SessionTools.NONE);
+    }
+
+    @Test
+    void relatedWorkStaysWithTheRootAndOutOfReviews()
+            throws Exception
+    {
+        TaskToolCatalog related = TaskToolCatalog.builder().relatedWork(taskId -> Optional.of(new RelatedWorkspaceBridge(raw -> {
+            if (raw.contains("START")) {
+                throw new IllegalArgumentException();
+            }
+            return "linked " + raw;
+        }))).build();
+        TaskToolCatalog.SessionTools offered = related.forSession("task-1", FULL);
+
+        assertThat(offered.instructions()).isEqualTo(RelatedWorkspaceBridge.INSTRUCTION);
+        Tool work = offered.tools().getFirst();
+        assertThat(work.name()).isEqualTo(RelatedWorkspaceBridge.TOOL_NAME);
+        assertThat(work.subagents()).isFalse();
+        assertThat(work.call("{\"action\":\"READ\"}")).isEqualTo("linked {\"action\":\"READ\"}");
+        assertThatThrownBy(() -> work.call("{\"action\":\"START\"}")).hasMessage("Related work failed: Request rejected");
+        assertThat(related.forSession("task-1", new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.FULL, true, false)))
                 .isEqualTo(TaskToolCatalog.SessionTools.NONE);
     }
 

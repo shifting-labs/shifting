@@ -37,7 +37,6 @@ import com.bytequay.agent.spi.MemoryBridge;
 import com.bytequay.agent.spi.ProviderApprovalDecision;
 import com.bytequay.agent.spi.ProviderApprovalRequest;
 import com.bytequay.agent.spi.ProviderApprovalScope;
-import com.bytequay.agent.spi.RelatedWorkspaceBridge;
 import com.bytequay.agent.spi.ReviewBridge;
 import com.bytequay.agent.spi.ReviewTool;
 import com.bytequay.agent.spi.SessionAccess;
@@ -176,7 +175,6 @@ public final class PermissionBroker
     private final BridgeResolver<TaskPullRequestReplacementBridge> pullRequestReplacements;
     private final BridgeResolver<TaskPublicationBridge> taskPublications;
     private final BridgeResolver<MemoryBridge> memories;
-    private final BridgeResolver<RelatedWorkspaceBridge> relatedWork;
     private final Map<String, PermissionContext> contexts = new ConcurrentHashMap<>();
     private final Set<String> nativeOnlyTokens = ConcurrentHashMap.newKeySet();
 
@@ -193,7 +191,6 @@ public final class PermissionBroker
         private BridgeResolver<TaskPullRequestReplacementBridge> pullRequestReplacements = BridgeResolver.none();
         private BridgeResolver<TaskPublicationBridge> taskPublications = BridgeResolver.none();
         private BridgeResolver<MemoryBridge> memories = BridgeResolver.none();
-        private BridgeResolver<RelatedWorkspaceBridge> relatedWork = BridgeResolver.none();
 
         private PermissionBrokerBuilder() {}
     }
@@ -203,9 +200,8 @@ public final class PermissionBroker
             BridgeResolver<ReviewBridge> reviews, BridgeResolver<DevelopmentResultBridge> developments,
             DraftPullRequestPublisher draftPullRequests, BridgeResolver<TaskPullRequestReplacementBridge> pullRequestReplacements,
             BridgeResolver<TaskPublicationBridge> taskPublications,
-            BridgeResolver<MemoryBridge> memories, BridgeResolver<RelatedWorkspaceBridge> relatedWork)
+            BridgeResolver<MemoryBridge> memories)
     {
-        this.relatedWork = requireNonNull(relatedWork, "relatedWork is null");
         this.endpoint = requireNonNull(endpoint, "endpoint is null");
         this.objectMapper = requireNonNull(objectMapper, "objectMapper is null")
                 .copy()
@@ -255,7 +251,7 @@ public final class PermissionBroker
             delete(settingsFile);
             delete(childGateFile);
         };
-        Optional<Path> childGate = (context.reviewChildren() || context.relatedWork().isPresent() || context.pullRequestReplacement().isPresent()
+        Optional<Path> childGate = (context.reviewChildren() || rootTools(context) || context.pullRequestReplacement().isPresent()
                 || context.publication().isPresent())
                 ? Optional.of(childGateFile) : Optional.empty();
         try {
@@ -277,7 +273,7 @@ public final class PermissionBroker
                     .filter(name -> !name.equals("permission_prompt"))
                     .collect(toImmutableList());
             return new McpRegistration(
-                    token, uri, toolNames, toolsDigest(exposed), managedInstruction(context), context.review(), context.development(),
+                    token, uri, toolNames, toolsDigest(exposed), rootTools(context), managedInstruction(context), context.review(), context.development(),
                     Optional.of(configFile), Optional.of(settingsFile), release);
         }
         catch (IOException e) {
@@ -317,7 +313,7 @@ public final class PermissionBroker
         List<ToolDefinition> exposed = exposedTools(context);
         return Optional.of(new McpRegistration(
                 token, requireNonNull(endpoint.get(), "endpoint URI is null"), exposed.stream().map(ToolDefinition::name).collect(toImmutableList()), toolsDigest(exposed),
-                managedInstruction(context), context.review(), context.development(),
+                rootTools(context), managedInstruction(context), context.review(), context.development(),
                 Optional.empty(), Optional.empty(), () -> {
                     contexts.remove(token);
                     nativeOnlyTokens.remove(token);
@@ -336,7 +332,7 @@ public final class PermissionBroker
     {
         requireNonNull(registration, "registration is null");
         PermissionContext context = requireNonNull(contexts.get(registration.token()), "review token is not registered");
-        checkArgument(context.review().isPresent() || context.relatedWork().isPresent() || context.pullRequestReplacement().isPresent() || context.publication().isPresent(),
+        checkArgument(context.review().isPresent() || rootTools(context) || context.pullRequestReplacement().isPresent() || context.publication().isPresent(),
                 "No root-bound tools on this task");
         Set<String> readable = childCallableNames(context)
                 .filter(name -> name.equals("review_get_context") || name.equals(CodeQueryBridge.TOOL_NAME))
@@ -403,7 +399,6 @@ public final class PermissionBroker
         Optional<ReviewBridge> review = scope.review() ? reviews.resolve(taskId) : Optional.empty();
         Optional<DevelopmentResultBridge> development = restricted || review.isPresent() ? Optional.empty() : developments.resolve(taskId);
         Optional<MemoryBridge> memory = restricted ? Optional.empty() : memories.resolve(taskId);
-        Optional<RelatedWorkspaceBridge> related = restricted || review.isPresent() ? Optional.empty() : relatedWork.resolve(taskId);
         Optional<TaskPullRequestReplacementBridge> replacement = restricted || review.isPresent() || permissionPolicy != AgentPermissionPolicy.AUTO
                 ? Optional.empty() : pullRequestReplacements.resolve(taskId);
         Optional<TaskPublicationBridge> publication = restricted || review.isPresent() || permissionPolicy != AgentPermissionPolicy.AUTO
@@ -416,7 +411,7 @@ public final class PermissionBroker
         return new PermissionContext(
                 taskId, worktree, scope, fileWriteEnvironment, approvals, redactor, permissionTools,
                 codeQueries, discussionContext, sessionTools, review, development, replacement, publication, memory,
-                related, reviewChildren, new AtomicReference<>());
+                reviewChildren, new AtomicReference<>());
     }
 
     /** Combines the fixed capabilities' guidance for the session's instruction channel. */
@@ -431,8 +426,7 @@ public final class PermissionBroker
                         context.development().map(DevelopmentResultBridge::instruction),
                         context.pullRequestReplacement().map(ignored -> TaskPullRequestReplacementBridge.INSTRUCTION),
                         context.publication().map(ignored -> TaskPublicationBridge.INSTRUCTION),
-                        context.memory().map(ignored -> MemoryBridge.INSTRUCTION),
-                        context.relatedWork().map(ignored -> RelatedWorkspaceBridge.INSTRUCTION))
+                        context.memory().map(ignored -> MemoryBridge.INSTRUCTION))
                 .flatMap(Optional::stream)
                 .collect(Collectors.joining("\n\n"));
         return joined.isBlank() ? Optional.empty() : Optional.of(joined);
@@ -508,7 +502,6 @@ public final class PermissionBroker
             case "permission_prompt" -> permission(request.id(), params.arguments(), context);
             case CodeQueryBridge.TOOL_NAME -> codeQueriesExplore(request.id(), params.arguments(), context);
             case DiscussionContextBridge.TOOL_NAME -> readDiscussionContext(request.id(), params.arguments(), context);
-            case RelatedWorkspaceBridge.TOOL_NAME -> relatedWork(request.id(), params.arguments(), context);
             case MemoryBridge.TOOL_NAME -> memory(request.id(), params.arguments(), context);
             case DevelopmentResultBridge.TOOL_NAME -> developmentResult(request.id(), params.arguments(), context);
             case DevelopmentResultBridge.PUBLISH_TOOL_NAME -> createDraftPullRequest(request.id(), params.arguments(), context);
@@ -554,12 +547,6 @@ public final class PermissionBroker
             return error(id, -32602, "Unknown tool in this task. Use bytequay_list_tools to discover available tools");
         }
         return callTool(new McpRequest("2.0", id, "tools/call", arguments), context);
-    }
-
-    private McpHttpResponse relatedWork(JsonNode id, JsonNode arguments, PermissionContext context)
-    {
-        return runTool(id, context, () -> context.relatedWork().orElseThrow().call().apply(objectMapper.writeValueAsString(arguments)),
-                failure -> context.redactor().redact("Related work failed: " + Optional.ofNullable(failure.getMessage()).orElse("Request rejected")));
     }
 
     private McpHttpResponse memory(JsonNode id, JsonNode arguments, PermissionContext context)
@@ -1100,25 +1087,6 @@ public final class PermissionBroker
         }
         context.sessionTools().forEach(tool -> tools.add(new ToolDefinition(tool.name(), tool.description(), schema(tool))));
         context.review().ifPresent(review -> review.tools().forEach(tool -> tools.add(new ToolDefinition(tool.name(), tool.description(), schema(tool)))));
-        context.relatedWork().ifPresent(ignored -> tools.add(new ToolDefinition(RelatedWorkspaceBridge.TOOL_NAME,
-                "Start explicitly requested work in a related workspace, or read the linked conversation's result; root agent only",
-                ToolSchemas.object(ImmutableMap.<String, Object>builder()
-                        .put("action", ImmutableMap.of("type", "string", "enum", ImmutableList.of("START", "READ", "DISCOVER_BACKPORT", "SAVE_CHAIN", "READ_CHAIN")))
-                        .put("operationKey", ImmutableMap.of("type", "string", "minLength", 1, "maxLength", 100))
-                        .put("workspaceId", ImmutableMap.of("type", "string", "minLength", 1, "maxLength", 100))
-                        .put("purpose", ImmutableMap.of("type", "string", "enum", ImmutableList.of("INVESTIGATE", "FIX")))
-                        .put("question", ImmutableMap.of("type", "string", "minLength", 1, "maxLength", 16000))
-                        .put("commit", ImmutableMap.of("type", "string", "pattern", "^([0-9a-f]{40}|[0-9a-f]{64})$"))
-                        .put("revision", ImmutableMap.of("type", "string", "minLength", 1, "maxLength", 200))
-                        .put("sourceTaskId", ImmutableMap.of("type", "string", "minLength", 1, "maxLength", 100))
-                        .put("chainId", ImmutableMap.of("type", "string", "minLength", 1, "maxLength", 100))
-                        .put("sourcePullRequest", ToolSchemas.object(ImmutableMap.of(
-                                "workspaceId", ImmutableMap.of("type", "string", "minLength", 1, "maxLength", 100),
-                                "number", ImmutableMap.of("type", "integer", "minimum", 1, "maximum", Integer.MAX_VALUE)), "workspaceId", "number"))
-                        .put("sourceHops", ImmutableMap.of("type", "array", "minItems", 1, "maxItems", 20,
-                                "items", ImmutableMap.of("type", "integer", "minimum", -1, "maximum", 19)))
-                        .put("destinations", ImmutableMap.of("type", "array", "minItems", 1, "maxItems", 20,
-                                "items", ImmutableMap.of("type", "string", "minLength", 1, "maxLength", 100))).buildOrThrow(), "action", "operationKey"))));
         context.memory().ifPresent(ignored -> tools.add(memoryTool(false)));
         context.discussionContext().ifPresent(ignored -> tools.add(new ToolDefinition(DiscussionContextBridge.TOOL_NAME,
                 "Read saved context for this private discussion only. Use source, history or discussion and follow nextOffset for more reference text",
@@ -1371,12 +1339,21 @@ public final class PermissionBroker
                 context.codeQueries().stream().map(ignored -> CodeQueryBridge.TOOL_NAME));
     }
 
+    /**
+     * A task tool not marked for subagents is served only where the provider proves the root called it.
+     * A restricted session's tools follow its access instead: a tools-only session starts no children at all.
+     */
+    private static boolean rootTools(PermissionContext context)
+    {
+        return !context.scope().access().restricted() && context.sessionTools().stream().anyMatch(tool -> !tool.subagents());
+    }
+
     /** Without a review, a child may call every tool except the operations kept for the root. */
     private static Stream<String> childReadable(PermissionContext context)
     {
         Set<String> rootOnly = context.sessionTools().stream().filter(tool -> !tool.subagents()).map(Tool::name).collect(ImmutableSet.toImmutableSet());
         return tools(context).stream().map(ToolDefinition::name)
-                .filter(name -> !name.equals(RelatedWorkspaceBridge.TOOL_NAME) && !name.equals(TaskPullRequestReplacementBridge.TOOL_NAME)
+                .filter(name -> !name.equals(TaskPullRequestReplacementBridge.TOOL_NAME)
                         && !name.equals(TaskPublicationBridge.PUSH_TOOL_NAME) && !name.equals(TaskPublicationBridge.CLOSE_TOOL_NAME) && !rootOnly.contains(name));
     }
 
@@ -1448,7 +1425,6 @@ public final class PermissionBroker
             Optional<TaskPullRequestReplacementBridge> pullRequestReplacement,
             Optional<TaskPublicationBridge> publication,
             Optional<MemoryBridge> memory,
-            Optional<RelatedWorkspaceBridge> relatedWork,
             boolean reviewChildren,
             AtomicReference<CodexRootTools> codexReviewTools)
     {
@@ -1469,7 +1445,6 @@ public final class PermissionBroker
             requireNonNull(pullRequestReplacement, "pullRequestReplacement is null");
             requireNonNull(publication, "publication is null");
             requireNonNull(memory, "memory is null");
-            requireNonNull(relatedWork, "relatedWork is null");
         }
     }
 
