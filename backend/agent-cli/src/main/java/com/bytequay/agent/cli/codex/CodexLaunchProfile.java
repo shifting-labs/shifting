@@ -122,7 +122,7 @@ final class CodexLaunchProfile
                 "-c",
                 "shell_environment_policy.experimental_use_profile=false",
                 "-c",
-                "sandbox_workspace_write.network_access=" + (options.githubCommands() || options.review() || ci),
+                "sandbox_workspace_write.network_access=" + options.network(),
                 "-c",
                 "approval_policy=" + tomlString(textOnly ? "never" : "on-request"),
                 "-c",
@@ -211,7 +211,7 @@ final class CodexLaunchProfile
                     .put("approvals_reviewer", "auto_review")
                     .put("sandbox_workspace_write", ciSandboxConfig(options.ciWritableRoots()));
         }
-        else if (options.githubCommands() || options.review()) {
+        else if (options.network()) {
             config.put("sandbox_workspace_write", ImmutableMap.of("network_access", true));
         }
         if (!codeQueries) {
@@ -300,7 +300,7 @@ final class CodexLaunchProfile
             ChildProfile childProfile,
             boolean textOnly,
             List<String> ciWritableRoots,
-            boolean githubCommands,
+            boolean network,
             boolean review,
             boolean asksUser,
             Optional<DeepSeekProfile> deepSeek,
@@ -314,14 +314,14 @@ final class CodexLaunchProfile
             requireNonNull(gatewayUrl, "gatewayUrl is null");
             checkArgument(deepSeek.isEmpty() || gatewayUrl.isEmpty(), "A launch uses one provider");
             boolean ci = !ciWritableRoots.isEmpty();
-            checkArgument(!githubCommands || (!textOnly && !ci && !review), "Restricted Codex profiles cannot use attended network scope");
+            checkArgument(!network || !textOnly, "A text-only Codex profile has no network");
             checkArgument(!review || (!textOnly && !ci), "Restricted Codex profiles cannot run private review");
         }
 
-        Options(ChildProfile childProfile, boolean textOnly, List<String> ciWritableRoots, boolean githubCommands, boolean review, boolean asksUser,
+        Options(ChildProfile childProfile, boolean textOnly, List<String> ciWritableRoots, boolean network, boolean review, boolean asksUser,
                 Optional<DeepSeekProfile> deepSeek)
         {
-            this(childProfile, textOnly, ciWritableRoots, githubCommands, review, asksUser, deepSeek, Optional.empty());
+            this(childProfile, textOnly, ciWritableRoots, network, review, asksUser, deepSeek, Optional.empty());
         }
 
         boolean ci()

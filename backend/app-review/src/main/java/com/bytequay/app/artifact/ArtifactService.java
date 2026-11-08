@@ -32,6 +32,7 @@ import com.bytequay.agent.spi.AgentDriverRegistry;
 import com.bytequay.agent.spi.AgentEventSink;
 import com.bytequay.agent.spi.AgentLaneId;
 import com.bytequay.agent.spi.AgentPermissionPolicy;
+import com.bytequay.agent.spi.AgentPermissionScope;
 import com.bytequay.agent.spi.AgentSessionContext;
 import com.bytequay.agent.spi.AgentSessionRef;
 import com.bytequay.agent.spi.AgentTurnResult;
@@ -449,12 +450,13 @@ public class ArtifactService
     {
         AgentLaneId lane = new AgentLaneId(model.configId());
         return OneShotSession.run(resources, drivers.require(lane), (scratchId, scratch) -> new AgentSessionContext(
-                        scratchId.toString(), checkout.folder(), scratch.runtimeDirectory(), scratch.providerDirectory(), AgentPermissionPolicy.AUTO,
+                        scratchId.toString(), checkout.folder(), scratch.runtimeDirectory(), scratch.providerDirectory(),
+                        new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.READ_ONLY, false),
                         resume.map(value -> new AgentSessionRef(lane, value.contractVersion(), value.providerValue())),
                         (request, timeout) -> ask(run, artifact, lane, request, timeout), Optional.of(model.model()), model.effort(),
-                        SessionAccess.READ_ONLY, Optional.empty(), INSTRUCTIONS, Optional.empty(),
+                        Optional.empty(), INSTRUCTIONS, Optional.empty(),
                         ImmutableList.of(ArtifactTools.offer(mapper, offer -> offer(run, artifact, offer)),
-                                ArtifactTools.save(mapper, page -> save(run, artifact, checkout.commit(), page))), true, false, false),
+                                ArtifactTools.save(mapper, page -> save(run, artifact, checkout.commit(), page))), true),
                 prompt, MAXIMUM_RUNTIME, run::started, events(run, artifact));
     }
 

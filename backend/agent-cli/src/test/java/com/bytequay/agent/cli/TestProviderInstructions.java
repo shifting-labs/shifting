@@ -27,7 +27,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class TestProviderInstructions
 {
     private static final String TOOLS = "ab".repeat(32);
-    private static final AgentPermissionScope FULL = new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.FULL, false);
+    private static final AgentPermissionScope FULL = new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.FULL, false, false, true);
     private static final AgentPermissionScope READ_ONLY = new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.READ_ONLY, false);
 
     @Test

@@ -25,7 +25,9 @@ class TestAgentPermissionScope
         var scope = new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.FULL, false, true);
         assertThat(scope.githubCommands()).isFalse();
         assertThat(scope.remoteReads()).isFalse();
-        assertThat(scope.buildNetwork()).isTrue();
+        // Settings are off until ByteQuay turns them on.
+        assertThat(scope.network()).isFalse();
+        assertThat(scope.withNetwork(true).network()).isTrue();
     }
 
     private static final String DEVELOPMENT_POLICY = AgentCommandPolicy.instructions(new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.FULL, false));
@@ -63,8 +65,6 @@ class TestAgentPermissionScope
         assertThat(scope.githubCommands()).as("GitHub commands for %s / %s / review=%s", policy, access, review).isEqualTo(githubCommands);
         assertThat(scope.remoteReads()).as("remote reads for %s / %s / review=%s", policy, access, review).isEqualTo(remoteReads);
         assertThat(scope.reviewReads()).as("review reads for %s / %s / review=%s", policy, access, review).isEqualTo(reviewReads);
-        assertThat(scope.buildNetwork()).as("build network for %s / %s / review=%s", policy, access, review)
-                .isEqualTo(access == SessionAccess.FULL && policy != AgentPermissionPolicy.CHERRY_PICK);
         assertThat(scope.unattended()).as("unattended for %s / %s / review=%s", policy, access, review).isEqualTo(unattended);
         if (policy == AgentPermissionPolicy.CI_AUTOFIX) {
             assertThat(AgentCommandPolicy.instructions(scope)).contains("Never push", "Do not read or expose", "GitHub or GitLab credentials");

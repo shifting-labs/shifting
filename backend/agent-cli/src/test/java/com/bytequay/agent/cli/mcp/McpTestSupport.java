@@ -29,15 +29,21 @@ final class McpTestSupport
 {
     private McpTestSupport() {}
 
+    /** A task session's scope with ByteQuay's settings: development and CI repair build with the network, a cherry-pick never needs it. */
+    static AgentPermissionScope taskScope(AgentPermissionPolicy policy, boolean review)
+    {
+        return new AgentPermissionScope(policy, SessionAccess.FULL, review, false, policy != AgentPermissionPolicy.CHERRY_PICK);
+    }
+
     static Optional<McpRegistration> registerCodex(PermissionBroker broker, String taskId, Path directory, AgentPermissionPolicy policy, SecretRedactor redactor)
     {
-        return registerCodex(broker, taskId, directory, new AgentPermissionScope(policy, SessionAccess.FULL, false, false), redactor);
+        return registerCodex(broker, taskId, directory, taskScope(policy, false), redactor);
     }
 
     /** A Codex registration for a task ByteQuay runs as a review. */
     static Optional<McpRegistration> registerReviewCodex(PermissionBroker broker, String taskId, Path directory, AgentPermissionPolicy policy, SecretRedactor redactor)
     {
-        return registerCodex(broker, taskId, directory, new AgentPermissionScope(policy, SessionAccess.FULL, true, false), redactor);
+        return registerCodex(broker, taskId, directory, taskScope(policy, true), redactor);
     }
 
     static Optional<McpRegistration> registerCodex(PermissionBroker broker, String taskId, Path directory, AgentPermissionScope scope, SecretRedactor redactor)
@@ -49,13 +55,13 @@ final class McpTestSupport
 
     static McpRegistration registerClaude(PermissionBroker broker, String taskId, Path directory, AgentPermissionPolicy policy, SecretRedactor redactor)
     {
-        return registerClaude(broker, taskId, directory, new AgentPermissionScope(policy, SessionAccess.FULL, false, false), redactor);
+        return registerClaude(broker, taskId, directory, taskScope(policy, false), redactor);
     }
 
     /** A Claude registration for a task ByteQuay runs as a review. */
     static McpRegistration registerReviewClaude(PermissionBroker broker, String taskId, Path directory, AgentPermissionPolicy policy, SecretRedactor redactor)
     {
-        return registerClaude(broker, taskId, directory, new AgentPermissionScope(policy, SessionAccess.FULL, true, false), redactor);
+        return registerClaude(broker, taskId, directory, taskScope(policy, true), redactor);
     }
 
     static McpRegistration registerClaude(PermissionBroker broker, String taskId, Path directory, AgentPermissionScope scope, SecretRedactor redactor)

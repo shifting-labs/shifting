@@ -114,7 +114,7 @@ import static org.assertj.core.api.Assertions.tuple;
 @Execution(ExecutionMode.CONCURRENT)
 class TestCodexCliDriver
 {
-    private static final String DEVELOPMENT_POLICY = AgentCommandPolicy.instructions(new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.FULL, false));
+    private static final String DEVELOPMENT_POLICY = AgentCommandPolicy.instructions(new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.FULL, false, false, true));
     private static final String MCP_ENDPOINT = "http://127.0.0.1:9000/internal/agent/claude/mcp";
     private static final String TASK_CONTEXT = "This task continues the existing pull request owner/repo#7.";
     private final ObjectMapper objectMapper = new ObjectMapper();
@@ -679,9 +679,9 @@ class TestCodexCliDriver
             throws Exception
     {
         AgentSessionContext linked = ciContext(Optional.empty());
-        AgentSessionContext attended = new AgentSessionContext(
+        AgentSessionContext attended = development(new AgentSessionContext(
                 "development-task", linked.worktree(), linked.runtimeDirectory(), linked.providerDirectory(),
-                AgentPermissionPolicy.AUTO, Optional.empty(), linked.approvals(), Optional.empty(), Optional.empty(), SessionAccess.FULL, Optional.empty(), "");
+                AgentPermissionPolicy.AUTO, Optional.empty(), linked.approvals(), Optional.empty(), Optional.empty(), SessionAccess.FULL, Optional.empty(), ""));
         try (AgentSession session = driver(supervisor).open(attended, event -> {})) {
             RunningTurn turn = session.start(command("commit local changes"));
             JsonNode roots = supervisor.server().turnRequests.getFirst().path("sandboxPolicy").path("writableRoots");
@@ -801,9 +801,9 @@ class TestCodexCliDriver
         Files.writeString(gitDirectory.resolve("commondir"), "../..\n");
         Files.writeString(gitDirectory.resolve("HEAD"), "ref: refs/heads/bytequay/task\n");
         Path runtime = Files.createDirectories(worktree.resolve("runtime"));
-        return new AgentSessionContext(
+        return development(new AgentSessionContext(
                 "ci-task", taskWorktree, runtime, runtime.resolve("provider"), AgentPermissionPolicy.CI_AUTOFIX, reference,
-                handler, Optional.empty(), Optional.empty(), SessionAccess.FULL, Optional.empty(), "", Optional.empty(), ImmutableList.of(catalogTool("read_ci_memory")));
+                handler, Optional.empty(), Optional.empty(), SessionAccess.FULL, Optional.empty(), "", Optional.empty(), ImmutableList.of(catalogTool("read_ci_memory"))));
     }
 
     @Test
@@ -1491,12 +1491,12 @@ class TestCodexCliDriver
     {
         CodexCliDriver driver = driver(supervisor);
         List<ProviderApprovalRequest> approvals = new CopyOnWriteArrayList<>();
-        AgentSession session = driver.open(context(Optional.empty(), (request, timeout) -> {
+        AgentSession session = driver.open(asking(context(Optional.empty(), (request, timeout) -> {
             approvals.add(request);
             return CompletableFuture.completedFuture(request.source().providerItemId().equals(Optional.of("ask-declined"))
                     ? ProviderApprovalDecision.deny()
                     : ProviderApprovalDecision.allow(Optional.empty(), ImmutableMap.of("Which path?", "Read path")));
-        }).withTaskScope(false, false, true), event -> {});
+        })), event -> {});
         session.start(command("questions"));
         AppServerProcess server = supervisor.server();
         // A task's turn may ask, so the launch turns on Codex's question tool, and config/read must report it.
@@ -3438,7 +3438,7 @@ class TestCodexCliDriver
         Optional<AgentSessionRef> reference = Optional.empty();
         for (int index = 0; index < 2; index++) {
             AtomicReference<ProviderApprovalRequest> approval = new AtomicReference<>();
-            try (AgentSession session = driver.open(context(reference, approval).withTaskScope(true, false, false), event -> {})) {
+            try (AgentSession session = driver.open(reviewing(context(reference, approval)), event -> {})) {
                 AppServerProcess server = supervisor.servers.getLast();
                 JsonNode thread = server.threadRequests.getFirst();
                 assertThat(thread.path("developerInstructions").asText())
@@ -3557,7 +3557,7 @@ class TestCodexCliDriver
         CodexHome.prepare(codexHome());
         CodexCliDriver driver = new CodexCliDriver("/fake/codex", "0.153.4", objectMapper, supervisor,
                 ImmutableMap.of("HOME", worktree.toString()), codexHome(), broker, Duration.ofSeconds(30));
-        try (AgentSession session = driver.open(context(Optional.empty(), new AtomicReference<>()).withTaskScope(true, false, false), event -> {})) {
+        try (AgentSession session = driver.open(reviewing(context(Optional.empty(), new AtomicReference<>())), event -> {})) {
             RunningTurn turn = session.start(command("Review privately"));
             AppServerProcess server = supervisor.servers.getLast();
             server.emit("""
@@ -3597,7 +3597,7 @@ class TestCodexCliDriver
         Optional<AgentSessionRef> reference = Optional.empty();
         for (int index = 0; index < 2; index++) {
             AtomicReference<ProviderApprovalRequest> approval = new AtomicReference<>();
-            try (AgentSession session = driver.open(context(reference, approval).withTaskScope(true, false, false), event -> {})) {
+            try (AgentSession session = driver.open(reviewing(context(reference, approval)), event -> {})) {
                 assertThat(session.reference().contractVersion()).isEqualTo(3);
                 assertThat(driver.reviewChildAgents(Optional.of(session.reference()), Optional.empty())).isTrue();
                 assertThat(driver.reviewChildAgents(Optional.of(new AgentSessionRef(
@@ -3725,7 +3725,7 @@ class TestCodexCliDriver
         List<List<ProviderAgentEvent>> events = new ArrayList<>();
         List<ProviderAgentEvent> firstEvents = new CopyOnWriteArrayList<>();
         List<Integer> eventCounts = new ArrayList<>();
-        try (AgentSession session = driver.open(reusableContext(Optional.empty()).withTaskScope(true, false, false), firstEvents::add)) {
+        try (AgentSession session = driver.open(reviewing(reusableContext(Optional.empty())), firstEvents::add)) {
             session.allowReuse();
             AppServerProcess server = supervisor.server();
             String token = supervisor.environments.getLast().get("BYTEQUAY_TOOL_TOKEN");
@@ -3734,7 +3734,7 @@ class TestCodexCliDriver
                 List<ProviderAgentEvent> currentEvents = index == 0 ? firstEvents : new CopyOnWriteArrayList<>();
                 events.add(currentEvents);
                 if (index > 0) {
-                    assertThat(session.prepareTurn(reusableContext(Optional.of(session.reference())).withTaskScope(true, false, false), currentEvents::add)).isTrue();
+                    assertThat(session.prepareTurn(reviewing(reusableContext(Optional.of(session.reference()))), currentEvents::add)).isTrue();
                 }
                 RunningTurn turn = session.start(command("message-" + index));
                 server.emit("""
@@ -3847,12 +3847,13 @@ class TestCodexCliDriver
             }
             AgentSessionContext next = new AgentSessionContext(
                     change.equals("task") ? "another-task" : original.taskId(), change.equals("worktree") ? worktree.resolve("other") : original.worktree(),
-                    original.runtimeDirectory(), original.providerDirectory(), original.permissionPolicy(), original.sessionReference(), original.approvals(),
+                    original.runtimeDirectory(), original.providerDirectory(),
+                    change.equals("questions") ? new AgentPermissionScope(original.permissionPolicy(), SessionAccess.READ_ONLY, false) : original.scope(),
+                    original.sessionReference(), original.approvals(),
                     change.equals("model") ? Optional.of("another-model") : original.model(), change.equals("effort") ? Optional.of("high") : original.effort(),
-                    change.equals("questions") ? SessionAccess.READ_ONLY : original.access(), original.codeQueries(),
-                    change.equals("instructions") ? "new instructions" : original.managedInstructions(),
+                    original.codeQueries(), change.equals("instructions") ? "new instructions" : original.managedInstructions(),
                     // A read-only session cannot hold the task's root-only tool.
-                    original.discussionContext(), change.equals("questions") ? ImmutableList.of() : original.sessionTools(), change.equals("questions"), false, false);
+                    original.discussionContext(), change.equals("questions") ? ImmutableList.of() : original.sessionTools(), change.equals("questions"));
             assertThat(session.prepareTurn(next, event -> {})).isFalse();
             assertThat(supervisor.server().turnRequests).hasSize(1);
         }
@@ -4215,7 +4216,7 @@ class TestCodexCliDriver
                 ImmutableMap.of("HOME", worktree.toString()), codexHome(), broker, Duration.ofSeconds(30));
         Optional<AgentSessionRef> reference = Optional.empty();
         for (int index = 0; index < 2; index++) {
-            try (AgentSession session = driver.open(context(reference, new AtomicReference<>()).withTaskScope(true, false, false), event -> {})) {
+            try (AgentSession session = driver.open(reviewing(context(reference, new AtomicReference<>())), event -> {})) {
                 List<String> arguments = supervisor.serverArgv.getLast();
                 assertThat(arguments).filteredOn(argument -> argument.startsWith("mcp_servers.bytequay.tools="))
                         .containsExactly("mcp_servers.bytequay.tools={"
@@ -4441,7 +4442,7 @@ class TestCodexCliDriver
 
     private AgentSessionContext context(Optional<AgentSessionRef> reference, AgentApprovalHandler approvals, Optional<String> model, Optional<String> effort)
     {
-        return new AgentSessionContext(
+        return development(new AgentSessionContext(
                 "task-1",
                 worktree,
                 worktree,
@@ -4453,12 +4454,12 @@ class TestCodexCliDriver
                 effort,
                 SessionAccess.FULL,
                 Optional.empty(),
-                "");
+                ""));
     }
 
     private static AgentSessionContext context(String taskId, Path taskWorktree, Optional<AgentSessionRef> reference, AgentApprovalHandler approvals)
     {
-        return new AgentSessionContext(
+        return development(new AgentSessionContext(
                 taskId,
                 taskWorktree,
                 taskWorktree,
@@ -4470,7 +4471,7 @@ class TestCodexCliDriver
                 Optional.empty(),
                 SessionAccess.FULL,
                 Optional.empty(),
-                "");
+                ""));
     }
 
     private static AgentTurnCommand command(String message)
@@ -5039,7 +5040,7 @@ class TestCodexCliDriver
                     || (!textOnlyProfile() && hasArguments("--disable", "guardian_approval"));
             ObjectNode config = objectMapper.valueToTree(
                     CodexLaunchProfile.threadConfig(
-                            new CodexLaunchProfile.Options(childProfile(), textOnlyProfile(), ciWritableRoots(), allowsGitHubCommands() && !review, review,
+                            new CodexLaunchProfile.Options(childProfile(), textOnlyProfile(), ciWritableRoots(), networkProfile(), review,
                                     hasArguments("--enable", CodexLaunchProfile.ASK_USER_FEATURE), deepSeekProfile(), gatewayUrl()),
                             false));
             for (String argument : argv) {
@@ -5093,10 +5094,9 @@ class TestCodexCliDriver
             return hasArguments("--disable", "shell_tool");
         }
 
-        private boolean allowsGitHubCommands()
+        private boolean networkProfile()
         {
-            return argv.contains("sandbox_workspace_write.network_access=true")
-                    && argv.stream().noneMatch(argument -> argument.startsWith("sandbox_workspace_write.writable_roots="));
+            return argv.contains("sandbox_workspace_write.network_access=true");
         }
 
         private List<String> ciWritableRoots()
@@ -5715,10 +5715,29 @@ class TestCodexCliDriver
     /** A task session carrying one of ByteQuay's catalog tools, the way the turn service hands it over. */
     private static AgentSessionContext withTaskTools(AgentSessionContext context, String instruction, Tool... tools)
     {
-        return new AgentSessionContext(context.taskId(), context.worktree(), context.runtimeDirectory(), context.providerDirectory(), context.permissionPolicy(),
-                context.sessionReference(), context.approvals(), context.model(), context.effort(), context.access(), context.codeQueries(),
-                context.managedInstructions() + "\n\n" + instruction, Optional.empty(), ImmutableList.copyOf(tools), context.asksUser(), context.review(),
-                context.publicationProtected());
+        return new AgentSessionContext(context.taskId(), context.worktree(), context.runtimeDirectory(), context.providerDirectory(), context.scope(),
+                context.sessionReference(), context.approvals(), context.model(), context.effort(), context.codeQueries(),
+                context.managedInstructions() + "\n\n" + instruction, Optional.empty(), ImmutableList.copyOf(tools), context.asksUser());
+    }
+
+    /** The session of a task ByteQuay runs as a review, which keeps the network a development turn has. */
+    private static AgentSessionContext reviewing(AgentSessionContext context)
+    {
+        return context.withTaskScope(new AgentPermissionScope(context.permissionPolicy(), context.access(), true, false, true), false);
+    }
+
+    /** A task's turn with ByteQuay's settings: development and CI repair build with the network, a cherry-pick never needs it. */
+    private static AgentSessionContext development(AgentSessionContext context)
+    {
+        return context.withTaskScope(
+                context.scope().withNetwork(context.access() == SessionAccess.FULL && context.permissionPolicy() != AgentPermissionPolicy.CHERRY_PICK),
+                context.asksUser());
+    }
+
+    /** A task's own attended turn, whose agent may ask the user. */
+    private static AgentSessionContext asking(AgentSessionContext context)
+    {
+        return context.withTaskScope(context.scope(), true);
     }
 
     private static Tool catalogTool(String name)

@@ -97,8 +97,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class TestClaudeCliDriver
 {
-    private static final String DEVELOPMENT_POLICY = AgentCommandPolicy.instructions(new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.FULL, false));
-    private static final String DEVELOPMENT_SANDBOX = PermissionBroker.sandboxInstruction(new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.FULL, false));
+    private static final String DEVELOPMENT_POLICY = AgentCommandPolicy.instructions(new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.FULL, false, false, true));
+    private static final String DEVELOPMENT_SANDBOX = PermissionBroker.sandboxInstruction(
+            new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.FULL, false, false, true).withNetwork(true));
     private static final String TASK_CONTEXT = "This task continues the existing pull request owner/repo#7.";
     private final ObjectMapper objectMapper = new ObjectMapper();
     private final ScriptedProcessSupervisor supervisor = new ScriptedProcessSupervisor();
@@ -180,9 +181,9 @@ class TestClaudeCliDriver
         AgentSessionContext plain = context(Optional.empty(), AgentPermissionPolicy.AUTO);
         Path checkout = Files.createDirectories(runtimeDirectory().resolveSibling("artifacts").resolve("ws1"));
         AgentSessionContext writer = new AgentSessionContext(plain.taskId(), checkout, plain.runtimeDirectory(), plain.providerDirectory(),
-                plain.permissionPolicy(), plain.sessionReference(), plain.approvals(), plain.model(), plain.effort(), SessionAccess.READ_ONLY,
-                Optional.empty(), "Write the page.", Optional.empty(),
-                ImmutableList.of(ReviewTool.of("artifact_save", "Save the page", ImmutableMap.of("type", "object"), page -> "Saved")), true, false, false);
+                new AgentPermissionScope(plain.permissionPolicy(), SessionAccess.READ_ONLY, false), plain.sessionReference(), plain.approvals(), plain.model(),
+                plain.effort(), Optional.empty(), "Write the page.", Optional.empty(),
+                ImmutableList.of(ReviewTool.of("artifact_save", "Save the page", ImmutableMap.of("type", "object"), page -> "Saved")), true);
         try (AgentSession session = driver.open(writer, event -> {})) {
             assertThat(await(session.start(command("teach me delete files"))).state()).isEqualTo(AgentTurnResult.State.COMPLETED);
             ProcessSpec spec = supervisor.turns.getLast().spec;
@@ -412,7 +413,7 @@ class TestClaudeCliDriver
                 ImmutableMap.of("HOME", worktree.toString(), "PATH", "/usr/bin:/bin"))) {
             AgentProviderStatus status = driver.probe();
             assertThat(status.readiness()).as(status.diagnostic()).isEqualTo(AgentProviderStatus.Readiness.READY);
-            AgentSession session = driver.open(context(Optional.empty()).withTaskScope(true, false, false), events::add);
+            AgentSession session = driver.open(reviewing(context(Optional.empty())), events::add);
             for (String prompt : ImmutableList.of("first-real-turn", "failed-real-turn", "second-real-turn")) {
                 AgentTurnResult result = session.start(command(prompt)).completion().toCompletableFuture().get(15, TimeUnit.SECONDS);
                 boolean failed = prompt.equals("failed-real-turn");
@@ -1652,7 +1653,7 @@ class TestClaudeCliDriver
         try (ClaudeCliDriver driver = driver(supervisor, taskId -> Optional.of(review))) {
             Optional<AgentSessionRef> reference = Optional.empty();
             for (int index = 0; index < 2; index++) {
-                try (AgentSession session = driver.open(context(reference).withTaskScope(true, false, false), event -> {})) {
+                try (AgentSession session = driver.open(reviewing(context(reference)), event -> {})) {
                     await(session.start(command("private review")));
                     reference = Optional.of(session.reference());
                 }
@@ -1706,7 +1707,7 @@ class TestClaudeCliDriver
                 driver.probe();
                 boolean verified = version.equals("2.1.278");
                 assertThat(driver.reviewChildAgents()).isEqualTo(verified);
-                try (AgentSession session = driver.open(context(Optional.empty()).withTaskScope(true, false, false), event -> {})) {
+                try (AgentSession session = driver.open(reviewing(context(Optional.empty())), event -> {})) {
                     await(session.start(command("review")));
                 }
                 List<String> argv = supervisor.turns.getLast().spec.argv();
@@ -1745,11 +1746,11 @@ class TestClaudeCliDriver
                 ReviewTool.of("review_finish", "Finish review", ImmutableMap.of("type", "object"), arguments -> "{}"),
                 ReviewTool.of("review_extra_evidence", "Read more evidence", ImmutableMap.of("type", "object"), arguments -> "{}")), "Review this PR");
         ClaudeCliDriver driver = driver(supervisor, taskId -> Optional.of(review));
-        AgentSession session = driver.open(context(Optional.empty(), "Keep explanations concise").withTaskScope(true, false, false), event -> {});
+        AgentSession session = driver.open(reviewing(context(Optional.empty(), "Keep explanations concise")), event -> {});
         await(session.start(command("review")));
         AgentSessionRef reference = session.reference();
         session.close();
-        AgentSession resumed = driver.open(context(Optional.of(reference), "Keep explanations concise").withTaskScope(true, false, false), event -> {});
+        AgentSession resumed = driver.open(reviewing(context(Optional.of(reference), "Keep explanations concise")), event -> {});
         await(resumed.start(command("review-again")));
 
         for (ScriptedTurn turn : supervisor.turns) {
@@ -2155,8 +2156,9 @@ class TestClaudeCliDriver
     {
         AgentSessionContext plain = context(reference);
         return new AgentSessionContext(
-                plain.taskId(), plain.worktree(), plain.runtimeDirectory(), plain.providerDirectory(), plain.permissionPolicy(),
-                plain.sessionReference(), plain.approvals(), plain.model(), plain.effort(), plain.access(), plain.codeQueries(), managedInstructions);
+                plain.taskId(), plain.worktree(), plain.runtimeDirectory(), plain.providerDirectory(), plain.scope(),
+                plain.sessionReference(), plain.approvals(), plain.model(), plain.effort(), plain.codeQueries(), managedInstructions, Optional.empty(),
+                ImmutableList.of(), false);
     }
 
     private AgentSessionContext context(Optional<AgentSessionRef> reference, AgentPermissionPolicy permissionPolicy)
@@ -2177,7 +2179,7 @@ class TestClaudeCliDriver
             SessionAccess access)
     {
         Path sessionWorktree = access == SessionAccess.TEXT_ONLY ? runtimeDirectory().resolve("text-worktree") : worktree;
-        return new AgentSessionContext(
+        AgentSessionContext context = new AgentSessionContext(
                 "task-1",
                 sessionWorktree,
                 runtimeDirectory(),
@@ -2190,6 +2192,8 @@ class TestClaudeCliDriver
                 access,
                 Optional.empty(),
                 "");
+        // ByteQuay's settings: development and CI repair build with the network, a cherry-pick never needs it.
+        return context.withTaskScope(context.scope().withNetwork(access == SessionAccess.FULL && permissionPolicy != AgentPermissionPolicy.CHERRY_PICK), false);
     }
 
     private Path runtimeDirectory()
@@ -2774,10 +2778,15 @@ class TestClaudeCliDriver
     /** A task session carrying one of ByteQuay's catalog tools, the way the turn service hands it over. */
     private static AgentSessionContext withTaskTools(AgentSessionContext context, String instruction, Tool... tools)
     {
-        return new AgentSessionContext(context.taskId(), context.worktree(), context.runtimeDirectory(), context.providerDirectory(), context.permissionPolicy(),
-                context.sessionReference(), context.approvals(), context.model(), context.effort(), context.access(), context.codeQueries(),
-                context.managedInstructions() + "\n\n" + instruction, Optional.empty(), ImmutableList.copyOf(tools), context.asksUser(), context.review(),
-                context.publicationProtected());
+        return new AgentSessionContext(context.taskId(), context.worktree(), context.runtimeDirectory(), context.providerDirectory(), context.scope(),
+                context.sessionReference(), context.approvals(), context.model(), context.effort(), context.codeQueries(),
+                context.managedInstructions() + "\n\n" + instruction, Optional.empty(), ImmutableList.copyOf(tools), context.asksUser());
+    }
+
+    /** The session of a task ByteQuay runs as a review, which keeps the network a development turn has. */
+    private static AgentSessionContext reviewing(AgentSessionContext context)
+    {
+        return context.withTaskScope(new AgentPermissionScope(context.permissionPolicy(), context.access(), true, false, true), false);
     }
 
     private static Tool catalogTool(String name)

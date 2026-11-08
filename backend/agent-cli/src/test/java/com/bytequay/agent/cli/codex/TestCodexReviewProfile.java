@@ -48,23 +48,23 @@ class TestCodexReviewProfile
         for (CodexLaunchProfile.ChildProfile profile : ImmutableList.of(CodexLaunchProfile.ChildProfile.V1, CodexLaunchProfile.ChildProfile.V2)) {
             assertThat(CodexLaunchProfile.arguments(
                     "codex",
-                    new CodexLaunchProfile.Options(profile, false, ImmutableList.of(), false, true, false, Optional.empty()),
+                    new CodexLaunchProfile.Options(profile, false, ImmutableList.of(), true, true, false, Optional.empty()),
                     Optional.of(tools)))
                     .contains("--enable", "hooks")
                     .anyMatch(argument -> argument.startsWith("hooks.PreToolUse=") && argument.contains(gate.toString()));
             assertThat(CodexLaunchProfile.expectedFeatures(profile, false, true, false)).containsEntry("hooks", true);
-            assertThat(CodexLaunchProfile.threadConfig(new CodexLaunchProfile.Options(profile, false, ImmutableList.of(), false, true, false, Optional.empty()), true))
+            assertThat(CodexLaunchProfile.threadConfig(new CodexLaunchProfile.Options(profile, false, ImmutableList.of(), true, true, false, Optional.empty()), true))
                     .containsEntry("bypass_hook_trust", true);
         }
         assertThat(CodexLaunchProfile.arguments(
                 "codex",
-                new CodexLaunchProfile.Options(CodexLaunchProfile.ChildProfile.NONE, false, ImmutableList.of(), false, true, false, Optional.empty()),
+                new CodexLaunchProfile.Options(CodexLaunchProfile.ChildProfile.NONE, false, ImmutableList.of(), true, true, false, Optional.empty()),
                 Optional.of(tools)))
                 .containsSequence("--disable", "multi_agent")
                 .containsSequence("--disable", "multi_agent_v2")
                 .doesNotContainSequence("--enable", "hooks");
         assertThat(CodexLaunchProfile.threadConfig(
-                new CodexLaunchProfile.Options(CodexLaunchProfile.ChildProfile.NONE, false, ImmutableList.of(), false, true, false, Optional.empty()),
+                new CodexLaunchProfile.Options(CodexLaunchProfile.ChildProfile.NONE, false, ImmutableList.of(), true, true, false, Optional.empty()),
                 true))
                 .doesNotContainKey("bypass_hook_trust");
     }

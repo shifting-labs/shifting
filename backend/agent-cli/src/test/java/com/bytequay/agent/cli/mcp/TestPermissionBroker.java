@@ -172,7 +172,7 @@ class TestPermissionBroker
         PermissionBroker broker = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/internal/agent/claude/mcp"), objectMapper).build();
         SecretRedactor redactor = SecretRedactor.fromEnvironment(ImmutableMap.of("OPENAI_API_KEY", "known-secret"));
         AgentApprovalHandler approvals = (request, timeout) -> CompletableFuture.completedFuture(ProviderApprovalDecision.deny());
-        AgentPermissionScope issueBound = new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.FULL, false, true);
+        AgentPermissionScope issueBound = new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.FULL, false, true, true);
         String codexToken;
         String claudeToken;
         try (McpRegistration codex = broker.registerTools("task-1", temporaryDirectory, issueBound, approvals, redactor, Optional.empty(), Optional.empty(),
@@ -245,7 +245,7 @@ class TestPermissionBroker
             assertThat(failed.at("/result/isError").booleanValue()).isTrue();
             assertThat(failed.at("/result/content/0/text").textValue()).isEqualTo("Memory call failed: IllegalStateException");
         }
-        try (McpRegistration unbound = broker.register("task-2", temporaryDirectory, temporaryDirectory, temporaryDirectory, new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.FULL, false, false), approvals, redactor, Optional.empty(), ImmutableMap.of(), Optional.empty(), ImmutableList.of())) {
+        try (McpRegistration unbound = broker.register("task-2", temporaryDirectory, temporaryDirectory, temporaryDirectory, new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.FULL, false, false, true), approvals, redactor, Optional.empty(), ImmutableMap.of(), Optional.empty(), ImmutableList.of())) {
             assertThat(unbound.toolNames()).isEmpty();
             assertThat(localReviewCall(broker, unbound.token(), MemoryBridge.TOOL_NAME, "{\"action\":\"SEARCH\"}").at("/error/code").intValue()).isEqualTo(-32602);
         }
@@ -268,7 +268,7 @@ class TestPermissionBroker
         }).forSubagents();
         PermissionBroker broker = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/internal/agent/claude/mcp"), objectMapper).build();
         SecretRedactor redactor = SecretRedactor.fromEnvironment(ImmutableMap.of("OPENAI_API_KEY", "known-secret"));
-        AgentPermissionScope scope = new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.FULL, false, false);
+        AgentPermissionScope scope = new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.FULL, false, false, true);
         AgentApprovalHandler approvals = (request, timeout) -> CompletableFuture.completedFuture(ProviderApprovalDecision.deny());
         try (McpRegistration codex = broker.registerTools("task-1", temporaryDirectory, scope, approvals, redactor, Optional.empty(), Optional.empty(),
                 ImmutableList.of(reply)).orElseThrow();
@@ -307,7 +307,7 @@ class TestPermissionBroker
     {
         PermissionBroker broker = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/internal/agent/claude/mcp"), objectMapper).build();
         SecretRedactor redactor = SecretRedactor.fromEnvironment(ImmutableMap.of("ANTHROPIC_API_KEY", "known-secret"));
-        McpRegistration bridged = broker.register("task-1", temporaryDirectory, temporaryDirectory, temporaryDirectory, new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.FULL, false, false), (request, timeout) -> CompletableFuture.completedFuture(ProviderApprovalDecision.deny()), redactor,
+        McpRegistration bridged = broker.register("task-1", temporaryDirectory, temporaryDirectory, temporaryDirectory, new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.FULL, false, false, true), (request, timeout) -> CompletableFuture.completedFuture(ProviderApprovalDecision.deny()), redactor,
                 Optional.of(new CodeQueryBridge(query -> "symbols for " + query.query().orElseThrow() + " known-secret", "use the graph")), ImmutableMap.of(),
                 Optional.empty(), ImmutableList.of());
         McpRegistration plain = McpTestSupport.registerClaude(broker, "task-2", temporaryDirectory, AgentPermissionPolicy.AUTO, redactor);
@@ -357,7 +357,7 @@ class TestPermissionBroker
             throws Exception
     {
         PermissionBroker broker = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/internal/agent/claude/mcp"), objectMapper).build();
-        McpRegistration registration = broker.registerTools("task-3", temporaryDirectory, new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.FULL, false, false), (request, timeout) -> CompletableFuture.completedFuture(ProviderApprovalDecision.deny()), SecretRedactor.fromEnvironment(ImmutableMap.of()), Optional.of(new CodeQueryBridge(
+        McpRegistration registration = broker.registerTools("task-3", temporaryDirectory, new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.FULL, false, false, true), (request, timeout) -> CompletableFuture.completedFuture(ProviderApprovalDecision.deny()), SecretRedactor.fromEnvironment(ImmutableMap.of()), Optional.of(new CodeQueryBridge(
                 query -> "symbols for " + query.query().orElseThrow(),
                 "use the graph")), Optional.empty(), ImmutableList.of()).orElseThrow();
         assertThat(registration.endpoint()).isEqualTo(URI.create("http://127.0.0.1:9000/internal/agent/claude/mcp"));
@@ -393,10 +393,10 @@ class TestPermissionBroker
             throw new AssertionError("Codex must not invoke Claude permission callbacks");
         };
         try (McpRegistration first = broker.registerTools("task-ci-first", temporaryDirectory,
-                new AgentPermissionScope(AgentPermissionPolicy.CI_AUTOFIX, SessionAccess.FULL, false, false), approvals, redactor, Optional.empty(), Optional.empty(),
+                new AgentPermissionScope(AgentPermissionPolicy.CI_AUTOFIX, SessionAccess.FULL, false, false, true), approvals, redactor, Optional.empty(), Optional.empty(),
                 ImmutableList.of(memory("task-ci-first", memoryReads))).orElseThrow();
                 McpRegistration second = broker.registerTools("task-ci-second", temporaryDirectory,
-                        new AgentPermissionScope(AgentPermissionPolicy.CI_AUTOFIX, SessionAccess.FULL, false, false), approvals, redactor, Optional.empty(), Optional.empty(),
+                        new AgentPermissionScope(AgentPermissionPolicy.CI_AUTOFIX, SessionAccess.FULL, false, false, true), approvals, redactor, Optional.empty(), Optional.empty(),
                         ImmutableList.of(memory("task-ci-second", memoryReads))).orElseThrow()) {
             JsonNode listRequest = objectMapper.readTree("""
                     {"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}
@@ -576,7 +576,7 @@ class TestPermissionBroker
             assertThat(starts).hasValue(1);
         }
         Path runtime = Files.createDirectories(temporaryDirectory.resolve("related runtime"));
-        try (var registration = broker.register("task-related", temporaryDirectory, runtime, runtime.resolve("provider"), new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.FULL, false, false), (request, timeout) -> CompletableFuture.completedFuture(ProviderApprovalDecision.deny()), redactor, Optional.empty(),
+        try (var registration = broker.register("task-related", temporaryDirectory, runtime, runtime.resolve("provider"), new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.FULL, false, false, true), (request, timeout) -> CompletableFuture.completedFuture(ProviderApprovalDecision.deny()), redactor, Optional.empty(),
                 ImmutableMap.of(), Optional.empty(), ImmutableList.of(related))) {
             assertThat(registration.rootTools()).isTrue();
             String hook = objectMapper.readTree(Files.readString(registration.settingsFile().orElseThrow())).at("/hooks/PreToolUse/0/hooks/0/command").asText();
@@ -603,7 +603,7 @@ class TestPermissionBroker
                 temporaryDirectory,
                 temporaryDirectory,
                 temporaryDirectory,
-                new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.FULL, false, false),
+                new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.FULL, false, false, true),
                 (request, timeout) -> {
                     approval.set(request);
                     approvalTimeout.set(timeout);
@@ -663,7 +663,7 @@ class TestPermissionBroker
     {
         PermissionBroker broker = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/internal/agent/claude/mcp"), objectMapper).build();
         Map<String, String> answers = ImmutableMap.of("Which issue should I work on?", "Both", "Never asked", "Ignored");
-        try (McpRegistration registration = broker.register("task-1", temporaryDirectory, temporaryDirectory, temporaryDirectory, new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.FULL, false, false), (request, timeout) -> CompletableFuture.completedFuture(ProviderApprovalDecision.allow(Optional.empty(), answers)),
+        try (McpRegistration registration = broker.register("task-1", temporaryDirectory, temporaryDirectory, temporaryDirectory, new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.FULL, false, false, true), (request, timeout) -> CompletableFuture.completedFuture(ProviderApprovalDecision.allow(Optional.empty(), answers)),
                 SecretRedactor.fromEnvironment(ImmutableMap.of()), Optional.empty(), ImmutableMap.of(), Optional.empty(), ImmutableList.of())) {
             String token = objectMapper.readTree(Files.readString(registration.configFile().orElseThrow()))
                     .at("/mcpServers/bytequay/headers/Authorization").asText().substring("Bearer ".length());
@@ -704,7 +704,7 @@ class TestPermissionBroker
                 worktree,
                 temporaryDirectory,
                 provider,
-                new AgentPermissionScope(AgentPermissionPolicy.CI_AUTOFIX, SessionAccess.FULL, false, false),
+                new AgentPermissionScope(AgentPermissionPolicy.CI_AUTOFIX, SessionAccess.FULL, false, false, true),
                 (request, timeout) -> {
                     requestedApproval.set(request);
                     approvalCount.incrementAndGet();
@@ -776,7 +776,7 @@ class TestPermissionBroker
                 worktree,
                 temporaryDirectory,
                 temporaryDirectory.resolve("ci-approval-provider"),
-                new AgentPermissionScope(AgentPermissionPolicy.CI_AUTOFIX, SessionAccess.FULL, false, false),
+                new AgentPermissionScope(AgentPermissionPolicy.CI_AUTOFIX, SessionAccess.FULL, false, false, true),
                 (request, timeout) -> {
                     requestedApproval.set(request);
                     return CompletableFuture.completedFuture(ProviderApprovalDecision.allow(Optional.empty()));
@@ -864,7 +864,7 @@ class TestPermissionBroker
                 worktree,
                 temporaryDirectory,
                 temporaryDirectory.resolve("auto-provider"),
-                new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.FULL, false, false),
+                new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.FULL, false, false, true),
                 (request, timeout) -> {
                     approval.set(request);
                     return CompletableFuture.completedFuture(ProviderApprovalDecision.deny());
@@ -1022,7 +1022,7 @@ class TestPermissionBroker
             }
         }
         var linkedEnvironment = ImmutableMap.of("HOME", linkedHome.toString());
-        try (McpRegistration registration = broker.register("linked-build", worktree, runtime, runtime.resolve("linked-provider"), new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.FULL, false, false), (request, timeout) -> CompletableFuture.completedFuture(ProviderApprovalDecision.deny()),
+        try (McpRegistration registration = broker.register("linked-build", worktree, runtime, runtime.resolve("linked-provider"), new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.FULL, false, false, true), (request, timeout) -> CompletableFuture.completedFuture(ProviderApprovalDecision.deny()),
                 SecretRedactor.fromEnvironment(linkedEnvironment), Optional.empty(), linkedEnvironment, Optional.empty(), ImmutableList.of())) {
             JsonNode settings = objectMapper.readTree(Files.readString(registration.settingsFile().orElseThrow()));
             List<String> expected = ImmutableList.<String>builder().add(linkedHome.resolve(".gradle").toString(),
@@ -1104,7 +1104,7 @@ class TestPermissionBroker
         Path runtime = Files.createDirectory(root.resolve("malformed-runtime"));
         Path provider = root.resolve("malformed-provider");
         PermissionBroker broker = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/internal/agent/claude/mcp"), objectMapper).build();
-        assertThatThrownBy(() -> broker.register("malformed", worktree, runtime, provider, new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.FULL, false, false),
+        assertThatThrownBy(() -> broker.register("malformed", worktree, runtime, provider, new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.FULL, false, false, true),
                 (request, timeout) -> CompletableFuture.completedFuture(ProviderApprovalDecision.deny()), SecretRedactor.fromEnvironment(ImmutableMap.of()),
                 Optional.empty(), ImmutableMap.of(), Optional.empty(), ImmutableList.of()))
                 .hasMessageContaining("regular file");
@@ -1134,7 +1134,7 @@ class TestPermissionBroker
                     for (String loginVariable : ImmutableList.of("ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN")) {
                         var environment = ImmutableMap.of(loginVariable, "provider-secret", "GH_TOKEN", "github-secret",
                                 "SSH_AUTH_SOCK", socket, "GH_CONFIG_DIR", ghConfig, "XDG_CONFIG_HOME", xdgConfig);
-                        try (var registration = broker.register("task-auth", worktree, runtime, runtime.resolve("provider"), new AgentPermissionScope(policy, access, reviewSession, false),
+                        try (var registration = broker.register("task-auth", worktree, runtime, runtime.resolve("provider"), taskScope(policy, access, reviewSession),
                                 (request, timeout) -> CompletableFuture.completedFuture(ProviderApprovalDecision.deny()),
                                 SecretRedactor.fromEnvironment(environment), Optional.empty(), environment, Optional.empty(), ImmutableList.of())) {
                             String json = Files.readString(registration.settingsFile().orElseThrow());
@@ -1166,7 +1166,7 @@ class TestPermissionBroker
                                     && (policy == AgentPermissionPolicy.AUTO || policy == AgentPermissionPolicy.CI_AUTOFIX);
                             assertThat(settings.at("/sandbox/excludedCommands"))
                                     .isEqualTo(objectMapper.valueToTree(unsandboxedMaven ? ImmutableList.of("mvn *", "./mvnw *", "mvnd *") : ImmutableList.of()));
-                            assertThat(PermissionBroker.sandboxInstruction(new AgentPermissionScope(policy, access, reviewSession)).contains("Maven call alone"))
+                            assertThat(PermissionBroker.sandboxInstruction(taskScope(policy, access, reviewSession)).contains("Maven call alone"))
                                     .isEqualTo(unsandboxedMaven);
                             if (interactive) {
                                 assertThat(settings.at("/sandbox/network/allowedDomains"))
@@ -1246,7 +1246,7 @@ class TestPermissionBroker
         PermissionBroker broker = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/internal/agent/claude/mcp"), objectMapper)
                 .reviews(taskId -> Optional.of(review)).build();
         Path gate;
-        try (var registration = broker.register("task-gate", worktree, runtime, runtime.resolve("provider"), new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.FULL, true, false),
+        try (var registration = broker.register("task-gate", worktree, runtime, runtime.resolve("provider"), new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.FULL, true, false, true),
                 (request, timeout) -> CompletableFuture.completedFuture(ProviderApprovalDecision.deny()), SecretRedactor.fromEnvironment(ImmutableMap.of()),
                 Optional.of(new CodeQueryBridge(query -> "graph", "Use the graph")), ImmutableMap.of(), Optional.empty(), ImmutableList.of())) {
             gate = registration.settingsFile().orElseThrow().resolveSibling("review-child-gate.sh");
@@ -1278,9 +1278,15 @@ class TestPermissionBroker
 
     private McpRegistration registerCodexTask(PermissionBroker broker, String taskId, SecretRedactor redactor, Tool tool)
     {
-        return broker.registerTools(taskId, temporaryDirectory, new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.FULL, false, false),
+        return broker.registerTools(taskId, temporaryDirectory, new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.FULL, false, false, true),
                 (request, timeout) -> CompletableFuture.completedFuture(ProviderApprovalDecision.deny()), redactor, Optional.empty(), Optional.empty(),
                 ImmutableList.of(tool)).orElseThrow();
+    }
+
+    /** A task session's scope with ByteQuay's settings: development and CI repair build with the network, a cherry-pick never needs it. */
+    private static AgentPermissionScope taskScope(AgentPermissionPolicy policy, SessionAccess access, boolean review)
+    {
+        return new AgentPermissionScope(policy, access, review, false).withNetwork(access == SessionAccess.FULL && policy != AgentPermissionPolicy.CHERRY_PICK);
     }
 
     /** A task tool kept for the root agent, as related work is. */
@@ -1291,13 +1297,13 @@ class TestPermissionBroker
 
     private McpRegistration registerCodexTask(PermissionBroker broker, AgentApprovalHandler approvals, SecretRedactor redactor)
     {
-        return broker.registerTools("task-1", temporaryDirectory, new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.FULL, false, false), approvals, redactor,
+        return broker.registerTools("task-1", temporaryDirectory, new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.FULL, false, false, true), approvals, redactor,
                 Optional.empty(), Optional.empty(), ImmutableList.of()).orElseThrow();
     }
 
     private McpRegistration registerClaudeTask(PermissionBroker broker, AgentApprovalHandler approvals, SecretRedactor redactor)
     {
-        return broker.register("task-1", temporaryDirectory, temporaryDirectory, temporaryDirectory, new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.FULL, false, false), approvals, redactor, Optional.empty(), ImmutableMap.of(), Optional.empty(), ImmutableList.of());
+        return broker.register("task-1", temporaryDirectory, temporaryDirectory, temporaryDirectory, new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.FULL, false, false, true), approvals, redactor, Optional.empty(), ImmutableMap.of(), Optional.empty(), ImmutableList.of());
     }
 
     private JsonNode listTools(PermissionBroker broker, String token)

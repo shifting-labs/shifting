@@ -15,12 +15,22 @@ package com.bytequay.agent.spi;
 
 import static java.util.Objects.requireNonNull;
 
-/** Provider-independent permissions selected for one task session. */
-public record AgentPermissionScope(AgentPermissionPolicy policy, SessionAccess access, boolean review, boolean publicationProtected)
+/**
+ * Provider-independent permissions selected for one task session.
+ *
+ * @param network whether sandboxed commands may use the network, as a build that downloads dependencies does; ByteQuay decides it
+ */
+public record AgentPermissionScope(AgentPermissionPolicy policy, SessionAccess access, boolean review, boolean publicationProtected, boolean network)
 {
     public AgentPermissionScope(AgentPermissionPolicy policy, SessionAccess access, boolean review)
     {
         this(policy, access, review, false);
+    }
+
+    /** A scope with every setting the session must be given off. */
+    public AgentPermissionScope(AgentPermissionPolicy policy, SessionAccess access, boolean review, boolean publicationProtected)
+    {
+        this(policy, access, review, publicationProtected, false);
     }
 
     public AgentPermissionScope
@@ -41,10 +51,9 @@ public record AgentPermissionScope(AgentPermissionPolicy policy, SessionAccess a
         return policy == AgentPermissionPolicy.AUTO && !access.restricted() && !publicationProtected;
     }
 
-    /** Full development and CI repair turns can fetch dependencies while building and testing. */
-    public boolean buildNetwork()
+    public AgentPermissionScope withNetwork(boolean network)
     {
-        return !access.restricted() && (policy == AgentPermissionPolicy.AUTO || policy == AgentPermissionPolicy.CI_AUTOFIX);
+        return new AgentPermissionScope(policy, access, review, publicationProtected, network);
     }
 
     /** Private review can read remotes but cannot write to them. */

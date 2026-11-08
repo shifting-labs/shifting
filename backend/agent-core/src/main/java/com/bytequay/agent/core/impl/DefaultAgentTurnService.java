@@ -2026,8 +2026,10 @@ public final class DefaultAgentTurnService
         SessionAccess access = task.taskWorktree().isPresent() && !task.ownsWorktree() && settings.permissionPolicy() != AgentPermissionPolicy.CI_AUTOFIX
                 ? SessionAccess.REVIEW_READ_ONLY : SessionAccess.FULL;
         String taskId = task.id().toString();
+        // Development and CI repair download dependencies while they build; a cherry-pick never needs the network.
+        boolean network = access == SessionAccess.FULL && settings.permissionPolicy() != AgentPermissionPolicy.CHERRY_PICK;
         AgentPermissionScope scope = new AgentPermissionScope(settings.permissionPolicy(), access, taskTools.review(taskId),
-                access == SessionAccess.FULL && taskTools.issueBound(taskId));
+                access == SessionAccess.FULL && taskTools.issueBound(taskId), network);
         AgentApprovalHandler approvals = (request, timeout) -> requestApproval(task.id(), turnId, request, timeout);
         TaskToolCatalog.SessionTools offered = taskTools.forSession(taskId, scope, approvals);
         String instructions = managedInstructions.apply(task) + developmentInstructions(settings);
@@ -2047,7 +2049,7 @@ public final class DefaultAgentTurnService
                 Optional.empty(),
                 offered.tools())
                 // A review or an unattended turn has nobody to answer a question.
-                .withTaskScope(scope.review(), scope.publicationProtected(), access == SessionAccess.FULL && !scope.review() && !scope.unattended());
+                .withTaskScope(scope, access == SessionAccess.FULL && !scope.review() && !scope.unattended());
         timing("turn.session_context.end", task.id(), turnId);
         return context;
     }

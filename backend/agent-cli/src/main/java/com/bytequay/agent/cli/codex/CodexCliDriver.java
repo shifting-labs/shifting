@@ -391,7 +391,7 @@ public final class CodexCliDriver
             SessionAccess access,
             Optional<String> savedKey,
             List<String> ciWritableRoots,
-            boolean allowGitHubCommands,
+            boolean network,
             boolean review,
             boolean asksUser,
             Optional<PermissionBroker.CodexRootTools> guardedReviewTools,
@@ -423,7 +423,7 @@ public final class CodexCliDriver
             // Only sessions without a checkout strip the shell and code tools: a read-only session must
             // keep them to read the checkout at all, and is contained by its sandbox.
             CodexLaunchProfile.Options options = new CodexLaunchProfile.Options(
-                    childProfile, shellOff(access), ciWritableRoots, allowGitHubCommands, review, asksUser, deepSeek, gateway.map(CodexGateway::baseUrl));
+                    childProfile, shellOff(access), ciWritableRoots, network, review, asksUser, deepSeek, gateway.map(CodexGateway::baseUrl));
             return new ClientLaunch(new CodexAppServerClient(
                     supervisor,
                     new ProcessSpec(
@@ -706,7 +706,7 @@ public final class CodexCliDriver
             throw new AgentUnavailableException("This Codex version cannot resume the guarded review tools");
         }
         AgentPermissionScope scope = context.scope();
-        boolean allowGitHubCommands = scope.githubCommands();
+        boolean network = scope.network();
         // CI runs the single-agent profile verified by the native sandbox probe, and a cherry-pick has one agent to hold to its rule.
         CodexLaunchProfile.ChildProfile childProfile = ciWritableRoots.isEmpty() && context.permissionPolicy() != AgentPermissionPolicy.CHERRY_PICK
                 ? childProfile(modelProfile.childProfile(), context.restricted(), review, runningVersion)
@@ -733,7 +733,7 @@ public final class CodexCliDriver
                     context.access(),
                     savedKey,
                     ciWritableRoots,
-                    allowGitHubCommands,
+                    network,
                     review,
                     // The same rule as Claude's: a task's turn may ask the user, and a read-only session that opts in.
                     context.asksUser(),
@@ -1354,7 +1354,7 @@ public final class CodexCliDriver
             return ImmutableMap.of(
                     "type", "workspaceWrite",
                     "writableRoots", writableRoots,
-                    "networkAccess", permissionScope.buildNetwork(),
+                    "networkAccess", permissionScope.network(),
                     "excludeTmpdirEnvVar", permissionScope.unattended(),
                     "excludeSlashTmp", permissionScope.unattended());
         }
@@ -1375,7 +1375,7 @@ public final class CodexCliDriver
             }
             return Stream.concat(
                     Stream.concat(Stream.of(worktree.toString()), gitRoots.stream()),
-                    permissionScope.buildNetwork() ? BuildCacheRoots.buildCaches(permissionScope, environment).stream().map(Path::toString) : Stream.empty())
+                    permissionScope.network() ? BuildCacheRoots.buildCaches(permissionScope, environment).stream().map(Path::toString) : Stream.empty())
                     .collect(toImmutableList());
         }
 

@@ -128,7 +128,7 @@ class TestDeepSeekLoopback
         try (McpRegistration registration = permissions.registerTools(
                 "task",
                 temporary,
-                new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.FULL, false, false),
+                new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.FULL, false, false, true),
                 (request, timeout) -> CompletableFuture.completedFuture(ProviderApprovalDecision.deny()),
                 SecretRedactor.fromEnvironment(ImmutableMap.of()),
                 Optional.empty(),
@@ -171,7 +171,7 @@ class TestDeepSeekLoopback
         try (McpRegistration registration = permissions.registerTools(
                 "ci-task",
                 temporary,
-                new AgentPermissionScope(AgentPermissionPolicy.CI_AUTOFIX, SessionAccess.FULL, false, false),
+                new AgentPermissionScope(AgentPermissionPolicy.CI_AUTOFIX, SessionAccess.FULL, false, false, true),
                 (request, timeout) -> CompletableFuture.completedFuture(ProviderApprovalDecision.deny()),
                 SecretRedactor.fromEnvironment(ImmutableMap.of()),
                 Optional.empty(),

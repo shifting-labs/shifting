@@ -112,7 +112,7 @@ class TestReviewToolBroker
         SecretRedactor redactor = SecretRedactor.fromEnvironment(ImmutableMap.of());
         try (McpRegistration codex = McpTestSupport.registerReviewCodex(broker, "development-task", temporaryDirectory, AgentPermissionPolicy.AUTO, redactor).orElseThrow();
                 McpRegistration claude = broker.register("development-task", temporaryDirectory, temporaryDirectory, temporaryDirectory,
-                        new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.FULL, true, false),
+                        new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.FULL, true, false, true),
                         (request, timeout) -> CompletableFuture.completedFuture(ProviderApprovalDecision.allow(Optional.empty())), redactor, Optional.empty(),
                         ImmutableMap.of(), Optional.empty(), ImmutableList.of())) {
             assertThat(codex.review()).contains(review);
@@ -148,7 +148,7 @@ class TestReviewToolBroker
         PermissionBroker broker = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/internal/agent/claude/mcp"), objectMapper)
                 .reviews(taskId -> Optional.of(bridge(new AtomicReference<>()))).build();
         SecretRedactor redactor = SecretRedactor.fromEnvironment(ImmutableMap.of());
-        AgentPermissionScope review = new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.FULL, true, false);
+        AgentPermissionScope review = new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.FULL, true, false, true);
         try (McpRegistration registration = broker.registerTools("review-task", temporaryDirectory, review,
                 (request, timeout) -> CompletableFuture.completedFuture(ProviderApprovalDecision.deny()), redactor, Optional.empty(), Optional.empty(),
                 ImmutableList.of(reply)).orElseThrow()) {
@@ -223,7 +223,7 @@ class TestReviewToolBroker
                 temporaryDirectory,
                 temporaryDirectory,
                 temporaryDirectory,
-                new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.FULL, true, false),
+                new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.FULL, true, false, true),
                 (request, timeout) -> {
                     approvals.incrementAndGet();
                     return CompletableFuture.completedFuture(ProviderApprovalDecision.allow(Optional.empty()));

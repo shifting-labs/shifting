@@ -97,7 +97,7 @@ class TestDiscussionContextTool
         assertThatThrownBy(() -> broker.registerTools(
                 "same-task",
                 directory,
-                new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.FULL, false, false),
+                new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.FULL, false, false, true),
                 approvals,
                 redactor,
                 Optional.empty(),

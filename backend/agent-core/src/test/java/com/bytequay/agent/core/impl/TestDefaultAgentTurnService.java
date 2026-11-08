@@ -259,8 +259,9 @@ class TestDefaultAgentTurnService
         assertThat(driver.openedContexts().getLast().scope())
                 .isEqualTo(new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.REVIEW_READ_ONLY, true, false));
         assertThat(driver.openedContexts().getLast().sessionTools()).isEmpty();
-        // Nobody answers a review's questions.
+        // Nobody answers a review's questions, and a borrowed checkout gets no network.
         assertThat(driver.openedContexts().getLast().asksUser()).isFalse();
+        assertThat(driver.openedContexts().getLast().scope().network()).isFalse();
     }
 
     @Test
@@ -271,9 +272,10 @@ class TestDefaultAgentTurnService
         service.start(new StartAgentTurnCommand(task.id(), "Fix the bug", ImmutableList.of(), "issue-turn"));
 
         AgentSessionContext context = driver.openedContexts().getLast();
-        assertThat(context.scope()).isEqualTo(new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.FULL, false, true));
-        // The user attends their own task's turn, so the agent may ask them.
+        assertThat(context.scope()).isEqualTo(new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.FULL, false, true, true));
+        // The user attends their own task's turn, so the agent may ask them; its builds may download dependencies.
         assertThat(context.asksUser()).isTrue();
+        assertThat(context.scope().network()).isTrue();
         assertThat(context.sessionTools()).extracting(Tool::name).containsExactly(IssueContextBridge.TOOL_NAME);
         assertThat(context.managedInstructions()).contains("\n\nRead the issue first");
     }
@@ -289,8 +291,9 @@ class TestDefaultAgentTurnService
         service.start(new StartAgentTurnCommand(repairId, "Fix CI", ImmutableList.of(), "ci-repair"));
 
         assertThat(driver.openedContexts().getLast().access()).isEqualTo(SessionAccess.FULL);
-        // An unattended repair has nobody to answer a question.
+        // An unattended repair has nobody to answer a question, but it builds.
         assertThat(driver.openedContexts().getLast().asksUser()).isFalse();
+        assertThat(driver.openedContexts().getLast().scope().network()).isTrue();
     }
 
     @Test

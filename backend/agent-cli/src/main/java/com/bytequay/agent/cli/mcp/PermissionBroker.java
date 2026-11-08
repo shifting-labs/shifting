@@ -1049,7 +1049,7 @@ public final class PermissionBroker
             deny.add("WebFetch", "WebSearch");
         }
         // Build tools such as Testcontainers connect directly to Docker, without invoking its CLI.
-        SandboxNetwork network = scope.buildNetwork()
+        SandboxNetwork network = scope.network()
                 ? new SandboxNetwork(ImmutableList.of("*"), Optional.of(true), Optional.of(ImmutableList.of(
                         "/var/run/docker.sock", "~/.docker/run/docker.sock", "~/.orbstack/run/docker.sock")))
                 : new SandboxNetwork(ImmutableList.of(), Optional.empty(), Optional.empty());
@@ -1061,7 +1061,7 @@ public final class PermissionBroker
                 allowUnsandboxedRetry,
                 unsandboxedMaven(scope) ? UNSANDBOXED_MAVEN : ImmutableList.of(),
                 // gh and other Go tools verify TLS through macOS's trust agent; an open network loses nothing by reaching it.
-                scope.buildNetwork(),
+                scope.network(),
                 filesystem,
                 network);
         Optional<AutoMode> autoMode = Optional.empty();
@@ -1093,7 +1093,7 @@ public final class PermissionBroker
     /** Development and CI repair build the task's own code; a review keeps Maven, and the code under review, in the sandbox. */
     private static boolean unsandboxedMaven(AgentPermissionScope scope)
     {
-        return scope.buildNetwork() && !scope.review();
+        return scope.network() && !scope.review();
     }
 
     /** Fills the gate's allowlist with the tools that only read: a tool stays root-only until it is marked child-callable. */

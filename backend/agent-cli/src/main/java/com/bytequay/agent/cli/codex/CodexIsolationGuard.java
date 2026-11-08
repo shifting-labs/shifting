@@ -62,7 +62,7 @@ final class CodexIsolationGuard
     private final Optional<URI> codeQueriesEndpoint;
     private final boolean textOnly;
     private final List<String> ciWritableRoots;
-    private final boolean allowGitHubCommands;
+    private final boolean network;
     private final boolean review;
     private final boolean asksUser;
     private final Optional<CodexLaunchProfile.DeepSeekProfile> deepSeek;
@@ -79,7 +79,7 @@ final class CodexIsolationGuard
         this.childProfile = options.childProfile();
         this.textOnly = options.textOnly();
         this.ciWritableRoots = options.ciWritableRoots();
-        this.allowGitHubCommands = options.githubCommands();
+        this.network = options.network();
         this.review = options.review();
         this.asksUser = options.asksUser();
         this.deepSeek = options.deepSeek();
@@ -300,7 +300,7 @@ final class CodexIsolationGuard
                 }
             }
         }
-        else if (allowGitHubCommands || review) {
+        else if (network) {
             requireBooleanValue(config.path("sandbox_workspace_write"), "network_access", true);
         }
 
