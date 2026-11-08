@@ -13,11 +13,11 @@
  */
 package com.bytequay.agent.cli.mcp;
 
+import com.bytequay.agent.Tool;
 import com.bytequay.agent.cli.process.SecretRedactor;
 import com.bytequay.agent.spi.AgentPermissionPolicy;
 import com.bytequay.agent.spi.AgentPermissionScope;
 import com.bytequay.agent.spi.CodeQueryBridge;
-import com.bytequay.agent.spi.LocalReviewBridge;
 import com.bytequay.agent.spi.ProviderApprovalDecision;
 import com.bytequay.agent.spi.ReviewBridge;
 import com.bytequay.agent.spi.ReviewTool;
@@ -103,17 +103,15 @@ class TestReviewToolBroker
     }
 
     @Test
-    void privateReviewPolicyRetainsDiscussionsAndExcludesDeliveryToolsForBothProviders()
+    void privateReviewPolicyExcludesDeliveryToolsForBothProviders()
             throws Exception
     {
         ReviewBridge review = new ReviewBridge(ImmutableList.of(), "Keep private experiments uncommitted");
-        LocalReviewBridge local = new LocalReviewBridge((id, contextOffset) -> "[]", reply -> "saved", resolution -> "resolved", LocalReviewBridge.INSTRUCTION);
         PermissionBroker broker = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/internal/agent/claude/mcp"), objectMapper)
                 .reviews(taskId -> Optional.of(review))
                 .developments(taskId -> {
                     throw new AssertionError("Private reviews cannot expose development delivery");
-                })
-                .localReviews(taskId -> Optional.of(local)).build();
+                }).build();
         SecretRedactor redactor = SecretRedactor.fromEnvironment(ImmutableMap.of());
         try (McpRegistration codex = McpTestSupport.registerReviewCodex(broker, "development-task", temporaryDirectory, AgentPermissionPolicy.AUTO, redactor).orElseThrow();
                 McpRegistration claude = broker.register("development-task", temporaryDirectory, temporaryDirectory, temporaryDirectory,
@@ -122,16 +120,14 @@ class TestReviewToolBroker
                         ImmutableMap.of(), Optional.empty(), ImmutableList.of())) {
             assertThat(codex.review()).contains(review);
             assertThat(claude.review()).contains(review);
-            assertThat(codex.instruction()).hasValueSatisfying(instruction -> assertThat(instruction).contains(review.instruction(), local.instruction()));
-            assertThat(claude.instruction()).hasValueSatisfying(instruction -> assertThat(instruction).contains(review.instruction(), local.instruction()));
+            assertThat(codex.instruction()).hasValueSatisfying(instruction -> assertThat(instruction).contains(review.instruction()));
+            assertThat(claude.instruction()).hasValueSatisfying(instruction -> assertThat(instruction).contains(review.instruction()));
             for (String token : ImmutableList.of(codex.token(), claude.token())) {
                 JsonNode listed = broker.handle(token, objectMapper.readTree("""
                         {"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}
                         """)).body().orElseThrow();
                 assertThat(listed.at("/result/tools").findValues("name").stream().filter(JsonNode::isTextual).map(JsonNode::asText).toList())
-                        .containsAll(ImmutableList.of(LocalReviewBridge.LIST_TOOL, LocalReviewBridge.REPLY_TOOL, LocalReviewBridge.RESOLVE_TOOL))
-                        .allMatch(name -> ImmutableList.of(LocalReviewBridge.LIST_TOOL, LocalReviewBridge.REPLY_TOOL, LocalReviewBridge.RESOLVE_TOOL).contains(name)
-                                || ImmutableList.of("permission_prompt", "bytequay_list_tools", "bytequay_get_tool", PermissionBroker.CALL_TOOL).contains(name));
+                        .allMatch(name -> ImmutableList.of("permission_prompt", "bytequay_list_tools", "bytequay_get_tool", PermissionBroker.CALL_TOOL).contains(name));
                 JsonNode unavailable = broker.handle(token, objectMapper.readTree("""
                         {"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"review_finish","arguments":{}}}
                         """)).body().orElseThrow();
@@ -148,27 +144,30 @@ class TestReviewToolBroker
     }
 
     @Test
-    void reviewSessionsRetainTheirLocalDiscussionToolsForBothProviders()
+    void reviewSessionsServeTheirTaskToolsForBothProviders()
             throws Exception
     {
-        LocalReviewBridge local = new LocalReviewBridge((id, contextOffset) -> "[]", reply -> "saved", resolution -> "resolved", LocalReviewBridge.INSTRUCTION);
+        Tool reply = Tool.withSchema("reply_local_review_comment", "Reply privately", "{\"type\":\"object\"}", arguments -> "saved").forSubagents();
         PermissionBroker broker = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/internal/agent/claude/mcp"), objectMapper)
-                .reviews(taskId -> Optional.of(bridge(new AtomicReference<>())))
-                .localReviews(taskId -> Optional.of(local)).build();
+                .reviews(taskId -> Optional.of(bridge(new AtomicReference<>()))).build();
         SecretRedactor redactor = SecretRedactor.fromEnvironment(ImmutableMap.of());
-        try (McpRegistration registration = McpTestSupport.registerReviewCodex(broker, "review-task", temporaryDirectory, AgentPermissionPolicy.AUTO, redactor).orElseThrow()) {
+        AgentPermissionScope review = new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.FULL, true, false);
+        try (McpRegistration registration = broker.registerTools("review-task", temporaryDirectory, review,
+                (request, timeout) -> CompletableFuture.completedFuture(ProviderApprovalDecision.deny()), redactor, Optional.empty(), Optional.empty(),
+                ImmutableList.of(reply)).orElseThrow()) {
             assertThat(registration.review()).isPresent();
-            assertThat(registration.instruction()).hasValueSatisfying(instruction -> assertThat(instruction).contains(LocalReviewBridge.INSTRUCTION));
-            JsonNode reply = broker.handle(registration.token(), objectMapper.readTree("""
+            JsonNode called = broker.handle(registration.token(), objectMapper.readTree("""
                     {"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"reply_local_review_comment",
                     "arguments":{"commentId":"local-1","body":"An explanation","operationKey":"reply"}}}
                     """)).body().orElseThrow();
-            assertThat(reply.at("/result/isError").asBoolean()).isFalse();
-            assertThat(reply.at("/result/content/0/text").asText()).isEqualTo("saved");
+            assertThat(called.at("/result/isError").asBoolean()).isFalse();
+            assertThat(called.at("/result/content/0/text").asText()).isEqualTo("saved");
         }
-        try (McpRegistration registration = McpTestSupport.registerReviewClaude(broker, "review-task", temporaryDirectory, AgentPermissionPolicy.AUTO, redactor)) {
+        try (McpRegistration registration = broker.register("review-task", temporaryDirectory, temporaryDirectory, temporaryDirectory, review,
+                (request, timeout) -> CompletableFuture.completedFuture(ProviderApprovalDecision.deny()), redactor, Optional.empty(), ImmutableMap.of(), Optional.empty(),
+                ImmutableList.of(reply))) {
             assertThat(registration.review()).isPresent();
-            assertThat(registration.toolNames()).containsAll(ImmutableList.of(LocalReviewBridge.LIST_TOOL, LocalReviewBridge.REPLY_TOOL, LocalReviewBridge.RESOLVE_TOOL));
+            assertThat(registration.toolNames()).contains("reply_local_review_comment");
         }
     }
 

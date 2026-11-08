@@ -156,7 +156,6 @@ public class AgentConfiguration
             BridgeResolver<DevelopmentResultBridge> developmentResults,
             BridgeResolver<TaskPullRequestReplacementBridge> pullRequestReplacements,
             BridgeResolver<TaskPublicationBridge> taskPublications,
-            BridgeResolver<LocalReviewBridge> localReviews,
             BridgeResolver<MemoryBridge> memories,
             BridgeResolver<RelatedWorkspaceBridge> relatedWork,
             ObjectProvider<DevelopmentFollowupCoordinator> developmentFollowups)
@@ -168,7 +167,6 @@ public class AgentConfiguration
                 .pullRequestReplacements(pullRequestReplacements)
                 .taskPublications(taskPublications)
                 .draftPullRequests((taskId, title, body) -> developmentFollowups.getObject().publishDraftPullRequest(taskId, title, body))
-                .localReviews(localReviews)
                 .memories(memories)
                 .relatedWork(relatedWork).build();
     }
@@ -370,6 +368,7 @@ public class AgentConfiguration
             BridgeResolver<GoogleWorkspaceBridge> googleWorkspace,
             BridgeResolver<PullRequestCiBridge> pullRequestChecks,
             ObjectProvider<CiMemoryService> ciMemory,
+            BridgeResolver<LocalReviewBridge> localReviews,
             @Qualifier(IO_EXECUTOR) Executor ioExecutor)
     {
         return new DefaultAgentTurnService(
@@ -397,6 +396,7 @@ public class AgentConfiguration
                         .googleWorkspace(googleWorkspace)
                         .pullRequestChecks(pullRequestChecks)
                         .ciMemory((taskId, query) -> ciMemory.getObject().read(new ReadCiMemoryCommand(TaskId.valueOf(taskId), query)).markdown())
+                        .localReviews(localReviews)
                         .build(),
                 new ReviewTurnInputResolver()
                 {

@@ -110,7 +110,7 @@ class TestIndependentReviewContextTool
             throws Exception
     {
         PermissionBroker broker = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/mcp"), mapper)
-                .reviews(unresolved()).developments(unresolved()).localReviews(unresolved())
+                .reviews(unresolved()).developments(unresolved())
                 .memories(unresolved()).relatedWork(unresolved()).build();
         AgentApprovalHandler noCards = (request, timeout) -> { throw new AssertionError("A tools-only session has nothing to approve"); };
         List<String> acted = new CopyOnWriteArrayList<>();

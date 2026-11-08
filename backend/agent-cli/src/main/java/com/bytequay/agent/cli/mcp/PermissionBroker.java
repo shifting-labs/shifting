@@ -33,7 +33,6 @@ import com.bytequay.agent.spi.DevelopmentResultBridge;
 import com.bytequay.agent.spi.DevelopmentResultReport;
 import com.bytequay.agent.spi.DiscussionContextBridge;
 import com.bytequay.agent.spi.DraftPullRequestPublisher;
-import com.bytequay.agent.spi.LocalReviewBridge;
 import com.bytequay.agent.spi.MemoryBridge;
 import com.bytequay.agent.spi.ProviderApprovalDecision;
 import com.bytequay.agent.spi.ProviderApprovalRequest;
@@ -53,7 +52,9 @@ import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
+import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.fasterxml.jackson.databind.node.TextNode;
 import com.fasterxml.jackson.datatype.jdk8.Jdk8Module;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
@@ -174,7 +175,6 @@ public final class PermissionBroker
     private final DraftPullRequestPublisher draftPullRequests;
     private final BridgeResolver<TaskPullRequestReplacementBridge> pullRequestReplacements;
     private final BridgeResolver<TaskPublicationBridge> taskPublications;
-    private final BridgeResolver<LocalReviewBridge> localReviews;
     private final BridgeResolver<MemoryBridge> memories;
     private final BridgeResolver<RelatedWorkspaceBridge> relatedWork;
     private final Map<String, PermissionContext> contexts = new ConcurrentHashMap<>();
@@ -192,7 +192,6 @@ public final class PermissionBroker
         private DraftPullRequestPublisher draftPullRequests = DraftPullRequestPublisher.NONE;
         private BridgeResolver<TaskPullRequestReplacementBridge> pullRequestReplacements = BridgeResolver.none();
         private BridgeResolver<TaskPublicationBridge> taskPublications = BridgeResolver.none();
-        private BridgeResolver<LocalReviewBridge> localReviews = BridgeResolver.none();
         private BridgeResolver<MemoryBridge> memories = BridgeResolver.none();
         private BridgeResolver<RelatedWorkspaceBridge> relatedWork = BridgeResolver.none();
 
@@ -203,7 +202,7 @@ public final class PermissionBroker
     private PermissionBroker(Supplier<URI> endpoint, ObjectMapper objectMapper,
             BridgeResolver<ReviewBridge> reviews, BridgeResolver<DevelopmentResultBridge> developments,
             DraftPullRequestPublisher draftPullRequests, BridgeResolver<TaskPullRequestReplacementBridge> pullRequestReplacements,
-            BridgeResolver<TaskPublicationBridge> taskPublications, BridgeResolver<LocalReviewBridge> localReviews,
+            BridgeResolver<TaskPublicationBridge> taskPublications,
             BridgeResolver<MemoryBridge> memories, BridgeResolver<RelatedWorkspaceBridge> relatedWork)
     {
         this.relatedWork = requireNonNull(relatedWork, "relatedWork is null");
@@ -217,7 +216,6 @@ public final class PermissionBroker
         this.draftPullRequests = requireNonNull(draftPullRequests, "draftPullRequests is null");
         this.pullRequestReplacements = requireNonNull(pullRequestReplacements, "pullRequestReplacements is null");
         this.taskPublications = requireNonNull(taskPublications, "taskPublications is null");
-        this.localReviews = requireNonNull(localReviews, "localReviews is null");
         this.memories = requireNonNull(memories, "memories is null");
     }
 
@@ -404,7 +402,6 @@ public final class PermissionBroker
         // ByteQuay decides whether the task is a review; a review that ended since then has no tools left to offer.
         Optional<ReviewBridge> review = scope.review() ? reviews.resolve(taskId) : Optional.empty();
         Optional<DevelopmentResultBridge> development = restricted || review.isPresent() ? Optional.empty() : developments.resolve(taskId);
-        Optional<LocalReviewBridge> localReview = restricted ? Optional.empty() : localReviews.resolve(taskId);
         Optional<MemoryBridge> memory = restricted ? Optional.empty() : memories.resolve(taskId);
         Optional<RelatedWorkspaceBridge> related = restricted || review.isPresent() ? Optional.empty() : relatedWork.resolve(taskId);
         Optional<TaskPullRequestReplacementBridge> replacement = restricted || review.isPresent() || permissionPolicy != AgentPermissionPolicy.AUTO
@@ -418,7 +415,7 @@ public final class PermissionBroker
                 .map(home -> ImmutableMap.of("HOME", home)).orElse(ImmutableMap.of());
         return new PermissionContext(
                 taskId, worktree, scope, fileWriteEnvironment, approvals, redactor, permissionTools,
-                codeQueries, discussionContext, sessionTools, review, development, replacement, publication, localReview, memory,
+                codeQueries, discussionContext, sessionTools, review, development, replacement, publication, memory,
                 related, reviewChildren, new AtomicReference<>());
     }
 
@@ -434,7 +431,6 @@ public final class PermissionBroker
                         context.development().map(DevelopmentResultBridge::instruction),
                         context.pullRequestReplacement().map(ignored -> TaskPullRequestReplacementBridge.INSTRUCTION),
                         context.publication().map(ignored -> TaskPublicationBridge.INSTRUCTION),
-                        context.localReview().map(LocalReviewBridge::instruction),
                         context.memory().map(ignored -> MemoryBridge.INSTRUCTION),
                         context.relatedWork().map(ignored -> RelatedWorkspaceBridge.INSTRUCTION))
                 .flatMap(Optional::stream)
@@ -519,7 +515,6 @@ public final class PermissionBroker
             case TaskPullRequestReplacementBridge.TOOL_NAME -> replaceTaskPullRequest(request.id(), params.arguments(), context);
             case TaskPublicationBridge.PUSH_TOOL_NAME, TaskPublicationBridge.CLOSE_TOOL_NAME -> publishForTask(request.id(), params.name(), params.arguments(), context);
             case DevelopmentResultBridge.RENAME_TASK_TOOL_NAME -> renameTask(request.id(), params.arguments(), context);
-            case LocalReviewBridge.LIST_TOOL, LocalReviewBridge.REPLY_TOOL, LocalReviewBridge.RESOLVE_TOOL -> localReviewTool(request.id(), params, context);
             default -> reviewTool(request.id(), params, context);
         };
     }
@@ -571,73 +566,6 @@ public final class PermissionBroker
     {
         return runTool(id, context, () -> context.memory().orElseThrow().call().apply(objectMapper.writeValueAsString(arguments)),
                 failure -> context.redactor().redact("Memory call failed: " + failureReason(failure)));
-    }
-
-    private McpHttpResponse localReviewTool(JsonNode id, ToolCallParams params, PermissionContext context)
-    {
-        Optional<LocalReviewBridge> bridge;
-        try {
-            bridge = localReviews.resolve(context.taskId());
-        }
-        catch (RuntimeException failure) {
-            return error(id, -32602, "Local review is unavailable for this task");
-        }
-        if (bridge.isEmpty()) {
-            return error(id, -32602, "Local review is unavailable for this task");
-        }
-        Supplier<String> action;
-        try {
-            JsonNode arguments = params.arguments();
-            checkArgument(arguments != null && arguments.isObject(), "arguments must be an object");
-            Set<String> fields = switch (params.name()) {
-                case LocalReviewBridge.LIST_TOOL -> arguments.has("contextOffset") ? ImmutableSet.of("commentId", "contextOffset")
-                        : arguments.has("commentId") ? ImmutableSet.of("commentId") : ImmutableSet.of();
-                case LocalReviewBridge.REPLY_TOOL -> ImmutableSet.of("commentId", "body", "operationKey");
-                case LocalReviewBridge.RESOLVE_TOOL -> ImmutableSet.of("commentId", "resolved", "operationKey");
-                default -> throw new IllegalArgumentException("Unknown local review tool");
-            };
-            checkArgument(arguments.size() == fields.size(), "arguments do not match the tool schema");
-            fields.forEach(field -> checkArgument(arguments.has(field), "missing argument: %s", field));
-            if (params.name().equals(LocalReviewBridge.LIST_TOOL)) {
-                Optional<String> commentId = Optional.empty();
-                if (arguments.has("commentId")) {
-                    checkArgument(arguments.get("commentId").isTextual(), "commentId must be a string");
-                    String value = arguments.get("commentId").textValue();
-                    checkArgument(!value.isBlank() && value.length() <= LocalReviewBridge.MAXIMUM_ID_LENGTH, "Invalid commentId");
-                    commentId = Optional.of(value);
-                }
-                if (arguments.has("contextOffset")) {
-                    JsonNode offset = arguments.get("contextOffset");
-                    checkArgument(offset.isIntegralNumber() && offset.canConvertToInt() && offset.intValue() >= 0 && offset.intValue() <= 60_000,
-                            "contextOffset must be an integer from 0 to 60000");
-                }
-                int contextOffset = arguments.path("contextOffset").asInt(0);
-                Optional<String> selectedComment = commentId;
-                action = () -> bridge.orElseThrow().list().apply(selectedComment, contextOffset);
-            }
-            else {
-                checkArgument(arguments.path("commentId").isTextual(), "commentId must be a string");
-                checkArgument(arguments.path("operationKey").isTextual(), "operationKey must be a string");
-                String commentId = arguments.get("commentId").textValue();
-                String operationKey = arguments.get("operationKey").textValue();
-                if (params.name().equals(LocalReviewBridge.REPLY_TOOL)) {
-                    checkArgument(arguments.path("body").isTextual(), "body must be a string");
-                    checkArgument(arguments.get("body").textValue().length() <= LocalReviewBridge.MAXIMUM_BODY_LENGTH, "body is too long");
-                    LocalReviewBridge.Reply reply = new LocalReviewBridge.Reply(commentId, context.redactor().redact(arguments.get("body").textValue()), operationKey);
-                    action = () -> bridge.orElseThrow().reply().apply(reply);
-                }
-                else {
-                    checkArgument(arguments.path("resolved").isBoolean(), "resolved must be a boolean");
-                    LocalReviewBridge.Resolution resolution = new LocalReviewBridge.Resolution(commentId, arguments.get("resolved").booleanValue(), operationKey);
-                    action = () -> bridge.orElseThrow().resolve().apply(resolution);
-                }
-            }
-        }
-        catch (IllegalArgumentException failure) {
-            return error(id, -32602, "Invalid " + params.name() + " arguments: " + context.redactor().redact(failure.getMessage()));
-        }
-        return runTool(id, context, action::get,
-                failure -> "Local review operation failed: " + context.redactor().redact(failureReason(failure)));
     }
 
     private McpHttpResponse developmentResult(JsonNode id, JsonNode arguments, PermissionContext context)
@@ -817,7 +745,7 @@ public final class PermissionBroker
         if (tool.isEmpty()) {
             return error(id, -32602, "Unknown tool");
         }
-        JsonNode arguments = params.arguments().isObject() ? params.arguments() : objectMapper.createObjectNode();
+        JsonNode arguments = params.arguments().isObject() ? redacted(params.arguments().deepCopy(), context.redactor()) : objectMapper.createObjectNode();
         String json = objectMapper.writeValueAsString(arguments);
         String text;
         boolean failed = false;
@@ -1018,6 +946,23 @@ public final class PermissionBroker
         }
     }
 
+    // A task tool may store or publish what the agent sends, so the provider's own credentials never reach it.
+    private static JsonNode redacted(JsonNode node, SecretRedactor redactor)
+    {
+        if (node.isTextual()) {
+            return TextNode.valueOf(redactor.redact(node.textValue()));
+        }
+        if (node instanceof ObjectNode object) {
+            object.properties().forEach(field -> field.setValue(redacted(field.getValue(), redactor)));
+        }
+        else if (node instanceof ArrayNode array) {
+            for (int index = 0; index < array.size(); index++) {
+                array.set(index, redacted(array.get(index), redactor));
+            }
+        }
+        return node;
+    }
+
     private McpHttpResponse runTool(JsonNode id, PermissionContext context, ToolAction action, Function<Exception, String> failureText)
     {
         try {
@@ -1180,31 +1125,6 @@ public final class PermissionBroker
                 ToolSchemas.object(ImmutableMap.of(
                         "section", ImmutableMap.of("type", "string", "enum", ImmutableList.of("source", "history", "discussion")),
                         "offset", ImmutableMap.of("type", "integer", "minimum", 0, "maximum", Integer.MAX_VALUE)), "section"))));
-        context.localReview().ifPresent(ignored -> {
-            Map<String, Object> identifier = ImmutableMap.of("type", "string", "minLength", 1, "maxLength", LocalReviewBridge.MAXIMUM_ID_LENGTH);
-            tools.add(new ToolDefinition(
-                    LocalReviewBridge.LIST_TOOL,
-                    "Read bounded unresolved/recent summaries of this task's private comments and, for a development task, of the review findings on its changes " +
-                            "and pull request; or supply a comment's or finding's id as commentId for its code, evidence and recent discussion. " +
-                            "Omissions and excerpts are marked. " +
-                            "For selected code or saved learning cards, pass nextContextOffset as contextOffset with the same commentId to read the next page",
-                    ToolSchemas.object(ImmutableMap.of(
-                            "commentId", identifier,
-                            "contextOffset", ImmutableMap.of("type", "integer", "minimum", 0, "maximum", 60_000)))));
-            tools.add(new ToolDefinition(
-                    LocalReviewBridge.REPLY_TOOL,
-                    "Reply privately to one returned comment or review finding; reuse the operationKey when retrying the same reply",
-                    ToolSchemas.object(ImmutableMap.of(
-                            "commentId", identifier,
-                            "operationKey", identifier,
-                            "body", ImmutableMap.of("type", "string", "minLength", 1, "maxLength", LocalReviewBridge.MAXIMUM_BODY_LENGTH)),
-                            "commentId", "body", "operationKey")));
-            tools.add(new ToolDefinition(
-                    LocalReviewBridge.RESOLVE_TOOL,
-                    "Resolve or reopen one private comment, or a review finding you fixed and replied on; resolved is explicit and operationKey identifies this exact update",
-                    ToolSchemas.object(ImmutableMap.of("commentId", identifier, "operationKey", identifier, "resolved", ImmutableMap.of("type", "boolean")),
-                            "commentId", "resolved", "operationKey")));
-        });
         context.development().ifPresent(bridge -> tools.add(new ToolDefinition(
                 DevelopmentResultBridge.TOOL_NAME,
                 "Report current root development readiness; the user's accepted automation settings control delivery",
@@ -1527,7 +1447,6 @@ public final class PermissionBroker
             Optional<DevelopmentResultBridge> development,
             Optional<TaskPullRequestReplacementBridge> pullRequestReplacement,
             Optional<TaskPublicationBridge> publication,
-            Optional<LocalReviewBridge> localReview,
             Optional<MemoryBridge> memory,
             Optional<RelatedWorkspaceBridge> relatedWork,
             boolean reviewChildren,
@@ -1549,7 +1468,6 @@ public final class PermissionBroker
             requireNonNull(development, "development is null");
             requireNonNull(pullRequestReplacement, "pullRequestReplacement is null");
             requireNonNull(publication, "publication is null");
-            requireNonNull(localReview, "localReview is null");
             requireNonNull(memory, "memory is null");
             requireNonNull(relatedWork, "relatedWork is null");
         }

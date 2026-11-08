@@ -20,6 +20,7 @@ import com.bytequay.agent.spi.BridgeResolver;
 import com.bytequay.agent.spi.CiDescriptionProposal;
 import com.bytequay.agent.spi.GoogleWorkspaceBridge;
 import com.bytequay.agent.spi.IssueContextBridge;
+import com.bytequay.agent.spi.LocalReviewBridge;
 import com.bytequay.agent.spi.PullRequestCiBridge;
 import com.bytequay.agent.spi.PullRequestContextBridge;
 import com.bytequay.agent.spi.ReviewBridge;
@@ -31,11 +32,13 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.base.Ascii;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
+import com.google.common.collect.ImmutableSet;
 import lombok.Builder;
 
 import java.io.UncheckedIOException;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.BiFunction;
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -117,6 +120,21 @@ public final class TaskToolCatalog
     private static final String CI_MEMORY_TOOL = "read_ci_memory";
     private static final String CI_MEMORY_SCHEMA = json(ToolSchemas.object(ImmutableMap.of("query", ImmutableMap.of("type", "string", "maxLength", 200))));
     private static final String CI_EVIDENCE_TOO_LONG = "CI evidence exceeded the tool-response limit; no partial log was returned.";
+    private static final ImmutableMap<String, Object> COMMENT_ID = ImmutableMap.of("type", "string", "minLength", 1, "maxLength", LocalReviewBridge.MAXIMUM_ID_LENGTH);
+    private static final String LIST_COMMENTS_DESCRIPTION = "Read bounded unresolved/recent summaries of this task's private comments and, for a development task, "
+            + "of the review findings on its changes and pull request; or supply a comment's or finding's id as commentId for its code, evidence and recent discussion. "
+            + "Omissions and excerpts are marked. "
+            + "For selected code or saved learning cards, pass nextContextOffset as contextOffset with the same commentId to read the next page";
+    private static final String LIST_COMMENTS_SCHEMA = json(ToolSchemas.object(ImmutableMap.of(
+            "commentId", COMMENT_ID, "contextOffset", ImmutableMap.of("type", "integer", "minimum", 0, "maximum", 60_000))));
+    private static final String REPLY_DESCRIPTION = "Reply privately to one returned comment or review finding; reuse the operationKey when retrying the same reply";
+    private static final String REPLY_SCHEMA = json(ToolSchemas.object(ImmutableMap.of(
+            "commentId", COMMENT_ID, "operationKey", COMMENT_ID,
+            "body", ImmutableMap.of("type", "string", "minLength", 1, "maxLength", LocalReviewBridge.MAXIMUM_BODY_LENGTH)), "commentId", "body", "operationKey"));
+    private static final String RESOLVE_DESCRIPTION =
+            "Resolve or reopen one private comment, or a review finding you fixed and replied on; resolved is explicit and operationKey identifies this exact update";
+    private static final String RESOLVE_SCHEMA = json(ToolSchemas.object(ImmutableMap.of(
+            "commentId", COMMENT_ID, "operationKey", COMMENT_ID, "resolved", ImmutableMap.of("type", "boolean")), "commentId", "resolved", "operationKey"));
 
     private final BridgeResolver<ReviewBridge> reviews;
     private final BridgeResolver<IssueContextBridge> issueContexts;
@@ -125,6 +143,7 @@ public final class TaskToolCatalog
     private final BridgeResolver<GoogleWorkspaceBridge> googleWorkspace;
     private final BridgeResolver<PullRequestCiBridge> pullRequestChecks;
     private final CiMemoryReader ciMemory;
+    private final BridgeResolver<LocalReviewBridge> localReviews;
 
     public static TaskToolCatalogBuilder builder()
     {
@@ -141,6 +160,7 @@ public final class TaskToolCatalog
         private BridgeResolver<GoogleWorkspaceBridge> googleWorkspace = BridgeResolver.none();
         private BridgeResolver<PullRequestCiBridge> pullRequestChecks = BridgeResolver.none();
         private CiMemoryReader ciMemory = (taskId, query) -> "";
+        private BridgeResolver<LocalReviewBridge> localReviews = BridgeResolver.none();
 
         private TaskToolCatalogBuilder() {}
     }
@@ -148,7 +168,7 @@ public final class TaskToolCatalog
     @Builder(builderMethodName = "")
     private TaskToolCatalog(BridgeResolver<ReviewBridge> reviews, BridgeResolver<IssueContextBridge> issueContexts,
             BridgeResolver<PullRequestContextBridge> pullRequestContexts, BridgeResolver<WorkItemBridge> workItems, BridgeResolver<GoogleWorkspaceBridge> googleWorkspace,
-            BridgeResolver<PullRequestCiBridge> pullRequestChecks, CiMemoryReader ciMemory)
+            BridgeResolver<PullRequestCiBridge> pullRequestChecks, CiMemoryReader ciMemory, BridgeResolver<LocalReviewBridge> localReviews)
     {
         this.reviews = requireNonNull(reviews, "reviews is null");
         this.issueContexts = requireNonNull(issueContexts, "issueContexts is null");
@@ -157,6 +177,7 @@ public final class TaskToolCatalog
         this.googleWorkspace = requireNonNull(googleWorkspace, "googleWorkspace is null");
         this.pullRequestChecks = requireNonNull(pullRequestChecks, "pullRequestChecks is null");
         this.ciMemory = requireNonNull(ciMemory, "ciMemory is null");
+        this.localReviews = requireNonNull(localReviews, "localReviews is null");
     }
 
     /** Whether ByteQuay runs this task as a review. */
@@ -210,6 +231,12 @@ public final class TaskToolCatalog
         if (ciRepair) {
             tools.add(ciMemoryTool(taskId));
         }
+        localReviews.resolve(taskId).ifPresent(bridge -> {
+            tools.add(localReviewTool(taskId, LocalReviewBridge.LIST_TOOL, LIST_COMMENTS_DESCRIPTION, LIST_COMMENTS_SCHEMA, TaskToolCatalog::listComments));
+            tools.add(localReviewTool(taskId, LocalReviewBridge.REPLY_TOOL, REPLY_DESCRIPTION, REPLY_SCHEMA, TaskToolCatalog::replyToComment));
+            tools.add(localReviewTool(taskId, LocalReviewBridge.RESOLVE_TOOL, RESOLVE_DESCRIPTION, RESOLVE_SCHEMA, TaskToolCatalog::resolveComment));
+            instructions.add(bridge.instruction());
+        });
         return new SessionTools(tools.build(), String.join("\n\n", instructions.build()));
     }
 
@@ -263,7 +290,7 @@ public final class TaskToolCatalog
                 return bridge.call().apply(arguments);
             }
             catch (RuntimeException failure) {
-                throw new IllegalStateException("Work item call failed: " + Optional.ofNullable(failure.getMessage()).orElse(failure.getClass().getSimpleName()), failure);
+                throw new IllegalStateException("Work item call failed: " + reason(failure), failure);
             }
         }).forSubagents();
     }
@@ -314,7 +341,7 @@ public final class TaskToolCatalog
             text = read.get();
         }
         catch (RuntimeException failure) {
-            String message = "Unable to read pull-request CI: " + Optional.ofNullable(failure.getMessage()).orElse(failure.getClass().getSimpleName());
+            String message = "Unable to read pull-request CI: " + reason(failure);
             throw new IllegalStateException(message.length() > PullRequestCiBridge.MAXIMUM_OUTPUT_LENGTH ? CI_EVIDENCE_TOO_LONG : message, failure);
         }
         checkState(text.length() <= PullRequestCiBridge.MAXIMUM_OUTPUT_LENGTH, CI_EVIDENCE_TOO_LONG);
@@ -370,6 +397,91 @@ public final class TaskToolCatalog
                     .map(value -> Ascii.truncate(value, 200, ""))
                     .filter(value -> !value.isEmpty()));
         }).forSubagents();
+    }
+
+    private Tool localReviewTool(String taskId, String name, String description, String schema, Function<JsonNode, Function<LocalReviewBridge, String>> request)
+    {
+        return Tool.withSchema(name, description, schema, arguments -> {
+            LocalReviewBridge bridge;
+            try {
+                bridge = localReviews.resolve(taskId).orElseThrow();
+            }
+            catch (RuntimeException failure) {
+                throw new IllegalStateException("Local review is unavailable for this task", failure);
+            }
+            Function<LocalReviewBridge, String> call;
+            try {
+                call = request.apply(object(arguments));
+            }
+            catch (IllegalArgumentException failure) {
+                throw new IllegalArgumentException("Invalid " + name + " arguments: " + failure.getMessage(), failure);
+            }
+            try {
+                return call.apply(bridge);
+            }
+            catch (RuntimeException failure) {
+                throw new IllegalStateException("Local review operation failed: " + reason(failure), failure);
+            }
+        }).forSubagents();
+    }
+
+    private static Function<LocalReviewBridge, String> listComments(JsonNode arguments)
+    {
+        checkFields(arguments, arguments.has("contextOffset") ? ImmutableSet.of("commentId", "contextOffset")
+                : arguments.has("commentId") ? ImmutableSet.of("commentId") : ImmutableSet.of());
+        Optional<String> commentId = Optional.empty();
+        if (arguments.has("commentId")) {
+            checkArgument(arguments.get("commentId").isTextual(), "commentId must be a string");
+            String value = arguments.get("commentId").textValue();
+            checkArgument(!value.isBlank() && value.length() <= LocalReviewBridge.MAXIMUM_ID_LENGTH, "Invalid commentId");
+            commentId = Optional.of(value);
+        }
+        if (arguments.has("contextOffset")) {
+            JsonNode offset = arguments.get("contextOffset");
+            checkArgument(offset.isIntegralNumber() && offset.canConvertToInt() && offset.intValue() >= 0 && offset.intValue() <= 60_000,
+                    "contextOffset must be an integer from 0 to 60000");
+        }
+        int contextOffset = arguments.path("contextOffset").asInt(0);
+        Optional<String> selected = commentId;
+        return bridge -> bridge.list().apply(selected, contextOffset);
+    }
+
+    private static Function<LocalReviewBridge, String> replyToComment(JsonNode arguments)
+    {
+        checkFields(arguments, ImmutableSet.of("commentId", "body", "operationKey"));
+        checkUpdate(arguments);
+        checkArgument(arguments.path("body").isTextual(), "body must be a string");
+        checkArgument(arguments.get("body").textValue().length() <= LocalReviewBridge.MAXIMUM_BODY_LENGTH, "body is too long");
+        LocalReviewBridge.Reply reply = new LocalReviewBridge.Reply(
+                arguments.get("commentId").textValue(), arguments.get("body").textValue(), arguments.get("operationKey").textValue());
+        return bridge -> bridge.reply().apply(reply);
+    }
+
+    private static Function<LocalReviewBridge, String> resolveComment(JsonNode arguments)
+    {
+        checkFields(arguments, ImmutableSet.of("commentId", "resolved", "operationKey"));
+        checkUpdate(arguments);
+        checkArgument(arguments.path("resolved").isBoolean(), "resolved must be a boolean");
+        LocalReviewBridge.Resolution resolution = new LocalReviewBridge.Resolution(
+                arguments.get("commentId").textValue(), arguments.get("resolved").booleanValue(), arguments.get("operationKey").textValue());
+        return bridge -> bridge.resolve().apply(resolution);
+    }
+
+    private static void checkFields(JsonNode arguments, Set<String> fields)
+    {
+        checkArgument(arguments.size() == fields.size(), "arguments do not match the tool schema");
+        fields.forEach(field -> checkArgument(arguments.has(field), "missing argument: %s", field));
+    }
+
+    private static void checkUpdate(JsonNode arguments)
+    {
+        checkArgument(arguments.path("commentId").isTextual(), "commentId must be a string");
+        checkArgument(arguments.path("operationKey").isTextual(), "operationKey must be a string");
+    }
+
+    private static String reason(RuntimeException failure)
+    {
+        return Optional.ofNullable(failure.getMessage()).orElse(failure.getClass().getSimpleName());
     }
 
     private static JsonNode object(String arguments)

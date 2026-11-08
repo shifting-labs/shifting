@@ -4129,10 +4129,8 @@ class TestCodexCliDriver
         AtomicBoolean localReview = new AtomicBoolean();
         var related = new RelatedWorkspaceBridge(arguments -> "linked");
         ReviewBridge privateReview = new ReviewBridge(ImmutableList.of(), "This task is in private local review of commit abc.");
-        LocalReviewBridge local = new LocalReviewBridge((commentId, contextOffset) -> "[]", reply -> "{}", resolution -> "{}", LocalReviewBridge.INSTRUCTION);
         PermissionBroker broker = PermissionBroker.builder(() -> URI.create(MCP_ENDPOINT), objectMapper)
                 .reviews(taskId -> localReview.get() ? Optional.of(privateReview) : Optional.empty())
-                .localReviews(taskId -> localReview.get() ? Optional.of(local) : Optional.empty())
                 .relatedWork(taskId -> localReview.get() ? Optional.empty() : Optional.of(related)).build();
         CodexHome.prepare(codexHome());
         CodexCliDriver driver = new CodexCliDriver("/fake/codex", "0.153.4", objectMapper, supervisor,
@@ -4144,7 +4142,9 @@ class TestCodexCliDriver
         assertThat(reference.contractVersion()).isEqualTo(3);
 
         localReview.set(true);
-        try (AgentSession session = driver.open(context(Optional.of(reference), new AtomicReference<>()), event -> {})) {
+        AgentSessionContext reviewing = withTaskTools(context(Optional.of(reference), new AtomicReference<>()), LocalReviewBridge.INSTRUCTION,
+                catalogTool(LocalReviewBridge.LIST_TOOL), catalogTool(LocalReviewBridge.REPLY_TOOL), catalogTool(LocalReviewBridge.RESOLVE_TOOL));
+        try (AgentSession session = driver.open(reviewing, event -> {})) {
             // The task keeps the reference it saved, so the turn service accepts the resumed session.
             assertThat(session.reference()).isEqualTo(reference);
             AppServerProcess server = supervisor.servers.getLast();
@@ -4263,15 +4263,12 @@ class TestCodexCliDriver
                             catalogTool(PullRequestCiBridge.TOOL_NAME), catalogTool(PullRequestCiBridge.RAW_TOOL_NAME)),
                     PullRequestCiBridge.INSTRUCTION,
                     ImmutableList.of(PullRequestCiBridge.TOOL_NAME, PullRequestCiBridge.RAW_TOOL_NAME));
-            case LOCAL_REVIEW -> {
-                LocalReviewBridge local = new LocalReviewBridge((commentId, contextOffset) -> "[]", reply -> "{}", resolution -> "{}", LocalReviewBridge.INSTRUCTION);
-                yield new BridgedTool(
-                        PermissionBroker.builder(() -> URI.create(MCP_ENDPOINT), objectMapper)
-                                .localReviews(taskId -> Optional.of(local)).build(),
-                        UnaryOperator.identity(),
-                        LocalReviewBridge.INSTRUCTION,
-                        ImmutableList.of(LocalReviewBridge.LIST_TOOL, LocalReviewBridge.REPLY_TOOL, LocalReviewBridge.RESOLVE_TOOL));
-            }
+            case LOCAL_REVIEW -> new BridgedTool(
+                    PermissionBroker.builder(() -> URI.create(MCP_ENDPOINT), objectMapper).build(),
+                    context -> withTaskTools(context, LocalReviewBridge.INSTRUCTION,
+                            catalogTool(LocalReviewBridge.LIST_TOOL), catalogTool(LocalReviewBridge.REPLY_TOOL), catalogTool(LocalReviewBridge.RESOLVE_TOOL)),
+                    LocalReviewBridge.INSTRUCTION,
+                    ImmutableList.of(LocalReviewBridge.LIST_TOOL, LocalReviewBridge.REPLY_TOOL, LocalReviewBridge.RESOLVE_TOOL));
         };
         PermissionBroker broker = bridged.broker();
         CodexHome.prepare(codexHome());

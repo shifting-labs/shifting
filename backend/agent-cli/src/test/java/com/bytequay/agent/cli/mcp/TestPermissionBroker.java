@@ -100,12 +100,10 @@ class TestPermissionBroker
     {
         ReviewBridge review = new ReviewBridge(ImmutableList.of(ReviewTool.of(
                 "review_extra_evidence", "Read more evidence", ImmutableMap.of("type", "object"), arguments -> "evidence")), "Review this PR");
-        LocalReviewBridge local = new LocalReviewBridge((commentId, contextOffset) -> "[]", reply -> "{}", resolution -> "{}", LocalReviewBridge.INSTRUCTION);
         PermissionBroker broker = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/internal/agent/claude/mcp"), objectMapper)
                 .reviews(taskId -> taskId.equals("review") ? Optional.of(review) : Optional.empty())
                 .developments(taskId -> taskId.equals("development")
-                        ? Optional.of(new DevelopmentResultBridge("turn-1", DevelopmentResultBridge.INSTRUCTION, false, Optional.empty())) : Optional.empty())
-                .localReviews(taskId -> taskId.equals("development") ? Optional.of(local) : Optional.empty()).build();
+                        ? Optional.of(new DevelopmentResultBridge("turn-1", DevelopmentResultBridge.INSTRUCTION, false, Optional.empty())) : Optional.empty()).build();
         for (String taskId : ImmutableList.of("plain", "review", "development", "graph", "ci")) {
             AgentPermissionPolicy policy = taskId.equals("ci") ? AgentPermissionPolicy.CI_AUTOFIX : AgentPermissionPolicy.AUTO;
             Optional<CodeQueryBridge> graph = taskId.equals("graph") ? Optional.of(new CodeQueryBridge(query -> "graph", "Use the graph")) : Optional.empty();
@@ -263,115 +261,46 @@ class TestPermissionBroker
     }
 
     @Test
-    void privateLocalReviewToolsShareTheTaskScopeWithoutChangingItsDevelopmentProfile()
+    void taskToolsReceiveArgumentsAndAnswerWithoutTheProvidersCredentials()
             throws Exception
     {
-        List<String> operations = new ArrayList<>();
-        AtomicReference<Boolean> available = new AtomicReference<>(true);
-        LocalReviewBridge local = new LocalReviewBridge(
-                (commentId, contextOffset) -> "[{\"id\":\"" + commentId.orElse("comment-1") + "\",\"contextOffset\":" + contextOffset + "}]",
-                reply -> {
-                    if (!reply.commentId().equals("comment-1")) {
-                        throw new IllegalArgumentException("Comment belongs to another task known-secret");
-                    }
-                    operations.add(reply.commentId() + "|" + reply.body() + "|" + reply.operationKey());
-                    return "reply accepted";
-                },
-                resolution -> {
-                    operations.add(resolution.commentId() + "|" + resolution.resolved() + "|" + resolution.operationKey());
-                    return "resolution accepted";
-                },
-                LocalReviewBridge.INSTRUCTION);
+        List<String> received = new ArrayList<>();
+        Tool reply = Tool.withSchema(LocalReviewBridge.REPLY_TOOL, "Reply privately", "{\"type\":\"object\"}", arguments -> {
+            received.add(arguments);
+            if (arguments.contains("foreign")) {
+                throw new IllegalArgumentException("Comment belongs to another task known-secret");
+            }
+            return "saved known-secret";
+        }).forSubagents();
         PermissionBroker broker = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/internal/agent/claude/mcp"), objectMapper)
-                .developments(taskId -> taskId.equals("task-1")
-                        ? Optional.of(new DevelopmentResultBridge("turn-1", DevelopmentResultBridge.INSTRUCTION, false, Optional.empty())) : Optional.empty())
-                .localReviews(taskId -> taskId.equals("task-1") && available.get() ? Optional.of(local) : Optional.empty()).build();
+                .developments(taskId -> Optional.of(new DevelopmentResultBridge("turn-1", DevelopmentResultBridge.INSTRUCTION, false, Optional.empty()))).build();
         SecretRedactor redactor = SecretRedactor.fromEnvironment(ImmutableMap.of("OPENAI_API_KEY", "known-secret"));
+        AgentPermissionScope scope = new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.FULL, false, false);
         AgentApprovalHandler approvals = (request, timeout) -> CompletableFuture.completedFuture(ProviderApprovalDecision.deny());
-        String closedToken;
-        try (McpRegistration codex = registerCodexTask(broker, approvals, redactor);
-                McpRegistration claude = registerClaudeTask(broker, approvals, redactor)) {
-            closedToken = codex.token();
-            assertThat(codex.review()).isEmpty();
-            assertThat(claude.review()).isEmpty();
+        try (McpRegistration codex = broker.registerTools("task-1", temporaryDirectory, scope, approvals, redactor, Optional.empty(), Optional.empty(),
+                ImmutableList.of(reply)).orElseThrow();
+                McpRegistration claude = broker.register("task-1", temporaryDirectory, temporaryDirectory, temporaryDirectory, scope, approvals, redactor,
+                        Optional.empty(), ImmutableMap.of(), Optional.empty(), ImmutableList.of(reply))) {
+            // A task tool leaves the development profile as it was.
             assertThat(codex.development()).isPresent();
             assertThat(claude.development()).isPresent();
-            assertThat(codex.instruction()).hasValueSatisfying(instruction -> assertThat(instruction).contains(LocalReviewBridge.INSTRUCTION, DevelopmentResultBridge.INSTRUCTION));
             for (String token : ImmutableList.of(codex.token(), claude.token())) {
-                JsonNode listed = listTools(broker, token);
-                assertThat(listed.at("/result/tools").findValues("name").stream().filter(JsonNode::isTextual).map(JsonNode::asText).toList())
-                        .contains(LocalReviewBridge.LIST_TOOL, LocalReviewBridge.REPLY_TOOL, LocalReviewBridge.RESOLVE_TOOL, DevelopmentResultBridge.TOOL_NAME);
-                assertThat(localReviewCall(broker, token, LocalReviewBridge.LIST_TOOL, "{}").at("/result/content/0/text").textValue()).contains("comment-1");
-                assertThat(localReviewCall(broker, token, LocalReviewBridge.REPLY_TOOL, """
-                        {"commentId":"comment-1","body":"Answer known-secret","operationKey":"reply-1"}
-                        """).at("/result/isError").booleanValue()).isFalse();
-                for (boolean resolved : ImmutableList.of(true, false)) {
-                    assertThat(localReviewCall(broker, token, LocalReviewBridge.RESOLVE_TOOL, """
-                            {"commentId":"comment-1","resolved":%s,"operationKey":"resolve-%s"}
-                            """.formatted(resolved, resolved)).at("/result/isError").booleanValue()).isFalse();
-                }
-                for (String invalid : ImmutableList.of(
-                        "{}", "[]", "{\"commentId\":\"comment-1\",\"body\":\"Answer\",\"operationKey\":null}",
-                        "{\"commentId\":\"comment-1\",\"body\":\" \",\"operationKey\":\"reply-2\"}",
-                        "{\"commentId\":\"comment-1\",\"body\":\"Answer\",\"operationKey\":\"reply-2\",\"taskId\":\"task-2\"}",
-                        "{\"commentId\":\"comment-1\",\"body\":\"" + "a".repeat(LocalReviewBridge.MAXIMUM_BODY_LENGTH + 1) + "\",\"operationKey\":\"reply-2\"}")) {
-                    assertThat(localReviewCall(broker, token, LocalReviewBridge.REPLY_TOOL, invalid).at("/error/code").intValue()).isEqualTo(-32602);
-                }
-                assertThat(localReviewCall(
-                        broker,
-                        token,
-                        LocalReviewBridge.LIST_TOOL,
-                        "{\"commentId\":\"comment-1\"}").at("/result/content/0/text").textValue()).contains("comment-1");
-                JsonNode page = localReviewCall(broker, token, LocalReviewBridge.LIST_TOOL, "{\"commentId\":\"comment-1\",\"contextOffset\":4000}");
-                assertThat(objectMapper.readTree(page.at("/result/content/0/text").textValue()).get(0).path("contextOffset").intValue()).isEqualTo(4000);
-                for (String offset : ImmutableList.of("-1", "60001", "2147483648", "0.5", "null", "\"4000\"")) {
-                    String arguments = "{\"commentId\":\"comment-1\",\"contextOffset\":" + offset + "}";
-                    assertThat(localReviewCall(broker, token, LocalReviewBridge.LIST_TOOL, arguments).at("/error/code").intValue()).isEqualTo(-32602);
-                }
-                assertThat(localReviewCall(broker, token, LocalReviewBridge.LIST_TOOL, "{\"contextOffset\":0}").at("/error/code").intValue()).isEqualTo(-32602);
-                for (String invalid : ImmutableList.of(
-                        "{\"taskId\":\"task-2\"}",
-                        "{\"commentId\":null}",
-                        "{\"commentId\":\" \"}",
-                        "{\"commentId\":\"comment-1\",\"taskId\":\"task-2\"}")) {
-                    assertThat(localReviewCall(broker, token, LocalReviewBridge.LIST_TOOL, invalid).at("/error/code").intValue()).isEqualTo(-32602);
-                }
-                assertThat(localReviewCall(broker, token, LocalReviewBridge.RESOLVE_TOOL, """
-                        {"commentId":"comment-1","resolved":"true","operationKey":"wrong-type"}
-                        """).at("/error/code").intValue()).isEqualTo(-32602);
-                JsonNode foreign = localReviewCall(broker, token, LocalReviewBridge.REPLY_TOOL, """
-                        {"commentId":"foreign-comment","body":"Answer","operationKey":"foreign"}
+                assertThat(listTools(broker, token).at("/result/tools").findValues("name").stream().map(JsonNode::asText).toList())
+                        .contains(LocalReviewBridge.REPLY_TOOL, DevelopmentResultBridge.TOOL_NAME);
+                JsonNode saved = localReviewCall(broker, token, LocalReviewBridge.REPLY_TOOL, """
+                        {"commentId":"comment-1","body":"Answer known-secret","quotes":["known-secret",7],"nested":{"line":"see known-secret"},"retry":true}
                         """);
+                assertThat(saved.at("/result/isError").booleanValue()).isFalse();
+                assertThat(saved.at("/result/content/0/text").textValue()).isEqualTo("saved [REDACTED]");
+                JsonNode foreign = localReviewCall(broker, token, LocalReviewBridge.REPLY_TOOL, "{\"commentId\":\"foreign\"}");
                 assertThat(foreign.at("/result/isError").booleanValue()).isTrue();
-                assertThat(foreign.at("/result/content/0/text").textValue()).contains("another task", "[REDACTED]").doesNotContain("known-secret");
+                assertThat(foreign.at("/result/content/0/text").textValue()).isEqualTo("Comment belongs to another task [REDACTED]");
             }
-            assertThat(operations).containsExactly(
-                    "comment-1|Answer [REDACTED]|reply-1", "comment-1|true|resolve-true", "comment-1|false|resolve-false",
-                    "comment-1|Answer [REDACTED]|reply-1", "comment-1|true|resolve-true", "comment-1|false|resolve-false");
-            available.set(false);
-            assertThat(localReviewCall(broker, codex.token(), LocalReviewBridge.LIST_TOOL, "{}").at("/error/code").intValue()).isEqualTo(-32602);
         }
-        assertThat(broker.handle(closedToken, objectMapper.readTree("{}")).status()).isEqualTo(401);
-        assertThat(McpTestSupport.registerCodex(broker, "task-2", temporaryDirectory, AgentPermissionPolicy.AUTO, redactor)).isEmpty();
-        available.set(true);
-        try (McpRegistration helper = broker.register("task-1", temporaryDirectory, temporaryDirectory, temporaryDirectory, new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.TEXT_ONLY, false, false), (request, timeout) -> CompletableFuture.completedFuture(ProviderApprovalDecision.deny()), redactor, Optional.empty(),
-                ImmutableMap.of(), Optional.empty(), ImmutableList.of())) {
-            assertThat(helper.instruction()).isEmpty();
-            assertThat(helper.toolNames()).isEmpty();
-        }
-        PermissionBroker localOnly = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/internal/agent/claude/mcp"), objectMapper)
-                .localReviews(taskId -> Optional.of(local)).build();
-        try (McpRegistration registration = localOnly.registerTools(
-                "task-1",
-                temporaryDirectory,
-                new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.FULL, false, false),
-                (request, timeout) -> CompletableFuture.completedFuture(ProviderApprovalDecision.deny()),
-                redactor,
-                Optional.empty(),
-                Optional.empty(),
-                ImmutableList.of()).orElseThrow()) {
-            assertThat(registration.instruction()).hasValueSatisfying(value -> assertThat(value).contains(LocalReviewBridge.INSTRUCTION));
-        }
+        assertThat(received).hasSize(4).allMatch(arguments -> !arguments.contains("known-secret"));
+        assertThat(objectMapper.readTree(received.getFirst())).isEqualTo(objectMapper.readTree("""
+                {"commentId":"comment-1","body":"Answer [REDACTED]","quotes":["[REDACTED]",7],"nested":{"line":"see [REDACTED]"},"retry":true}
+                """));
     }
 
     private JsonNode localReviewCall(PermissionBroker broker, String token, String tool, String arguments)

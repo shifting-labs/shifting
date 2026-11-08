@@ -1616,18 +1616,17 @@ class TestClaudeCliDriver
     void privateLocalReviewToolsPreserveDevelopmentAndNativeDelegationOnResume(boolean apiKey)
             throws Exception
     {
-        LocalReviewBridge local = new LocalReviewBridge((commentId, contextOffset) -> "[]", reply -> "{}", resolution -> "{}", LocalReviewBridge.INSTRUCTION);
         PermissionBroker broker = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/internal/agent/claude/mcp"), objectMapper)
-                .developments(taskId -> Optional.of(new DevelopmentResultBridge("turn-1", DevelopmentResultBridge.INSTRUCTION, false, Optional.empty())))
-                .localReviews(taskId -> Optional.of(local)).build();
+                .developments(taskId -> Optional.of(new DevelopmentResultBridge("turn-1", DevelopmentResultBridge.INSTRUCTION, false, Optional.empty()))).build();
         Map<String, String> environment = apiKey ? ImmutableMap.of("ANTHROPIC_API_KEY", "test-api-key") : ImmutableMap.of();
         ClaudeCliDriver driver = new ClaudeCliDriver("/fake/claude", objectMapper, broker, supervisor, claudeHome(), environment);
+        Tool[] local = {catalogTool(LocalReviewBridge.LIST_TOOL), catalogTool(LocalReviewBridge.REPLY_TOOL), catalogTool(LocalReviewBridge.RESOLVE_TOOL)};
         AgentSessionRef reference;
-        try (AgentSession session = driver.open(context(Optional.empty()), event -> {})) {
+        try (AgentSession session = driver.open(withTaskTools(context(Optional.empty()), LocalReviewBridge.INSTRUCTION, local), event -> {})) {
             await(session.start(command("local-review")));
             reference = session.reference();
         }
-        try (AgentSession session = driver.open(context(Optional.of(reference)), event -> {})) {
+        try (AgentSession session = driver.open(withTaskTools(context(Optional.of(reference)), LocalReviewBridge.INSTRUCTION, local), event -> {})) {
             await(session.start(command("local-review-again")));
         }
         for (ScriptedTurn turn : supervisor.turns) {
