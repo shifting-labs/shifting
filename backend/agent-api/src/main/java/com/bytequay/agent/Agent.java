@@ -1,0 +1,75 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package com.bytequay.agent;
+
+import java.util.List;
+
+/**
+ * One provider account, such as a Codex login, a Claude login or a gateway. Each provider's builder
+ * makes one.
+ *
+ * <p>Building an agent starts nothing: each session starts its own CLI process. An agent is safe to
+ * share between threads, and one agent can run many sessions at once.
+ */
+public interface Agent
+        extends AutoCloseable
+{
+    /**
+     * Checks that the CLI is installed, its version is supported and the account is signed in.
+     *
+     * <p>Blocks while the CLI answers, usually for under a second. Never throws for a missing or
+     * unready CLI: the status says what is wrong and how to fix it.
+     *
+     * @return what the check found
+     */
+    AgentStatus status();
+
+    /**
+     * Lists the models this account can use, as the CLI reports them. Blocks while the CLI answers.
+     *
+     * @return the models, in the provider's order
+     * @throws AgentException when the agent is not {@linkplain AgentStatus#ready() ready}
+     */
+    List<Model> models();
+
+    /**
+     * Starts a new conversation. Blocks until its CLI process can take a first turn, usually a few
+     * seconds.
+     *
+     * @param options where and how the session runs
+     * @return the open session; close it to stop its process
+     * @throws AgentException when the agent is not ready or its process cannot start
+     */
+    Session startSession(SessionOptions options);
+
+    /**
+     * Continues a conversation saved with {@link Session#ref()}, also after this program restarted.
+     * The conversation keeps its history; {@code options} apply from its next turn.
+     *
+     * @param ref the saved conversation
+     * @param options where and how the session runs from now on
+     * @return the open session; close it to stop its process
+     * @throws IllegalArgumentException when {@code ref} belongs to another provider
+     * @throws AgentException when the provider no longer has the conversation or its process cannot start
+     */
+    Session resumeSession(SessionRef ref, SessionOptions options);
+
+    /**
+     * Closes every session this agent opened and waits for their processes to exit.
+     *
+     * @throws AgentException when a process could not be shown to have exited
+     */
+    @Override
+    void close();
+}

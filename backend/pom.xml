@@ -20,6 +20,7 @@
 
     <modules>
         <module>core</module>
+        <module>agent-api</module>
         <module>agent-spi</module>
         <module>agent-core</module>
         <module>agent-cli</module>
