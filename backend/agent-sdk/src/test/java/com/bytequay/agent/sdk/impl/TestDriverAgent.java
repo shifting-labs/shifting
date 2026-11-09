@@ -1,0 +1,378 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package com.bytequay.agent.sdk.impl;
+
+import com.bytequay.agent.Access;
+import com.bytequay.agent.AgentEvent;
+import com.bytequay.agent.AgentStatus;
+import com.bytequay.agent.Approval;
+import com.bytequay.agent.Decision;
+import com.bytequay.agent.Input;
+import com.bytequay.agent.Model;
+import com.bytequay.agent.Session;
+import com.bytequay.agent.SessionOptions;
+import com.bytequay.agent.SessionRef;
+import com.bytequay.agent.Source;
+import com.bytequay.agent.Turn;
+import com.bytequay.agent.TurnOptions;
+import com.bytequay.agent.TurnResult;
+import com.bytequay.agent.Usage;
+import com.bytequay.agent.cli.mcp.PermissionBroker;
+import com.bytequay.agent.spi.AgentLaneId;
+import com.bytequay.agent.spi.AgentProviderStatus;
+import com.bytequay.agent.spi.AgentSessionRef;
+import com.bytequay.agent.spi.AgentUnavailableException;
+import com.bytequay.agent.spi.ProviderAgentEvent;
+import com.bytequay.agent.spi.ProviderAgentEventSource;
+import com.bytequay.agent.spi.ProviderApprovalDecision;
+import com.bytequay.agent.spi.ProviderApprovalRequest;
+import com.bytequay.agent.spi.ProviderModel;
+import com.bytequay.agent.spi.ProviderUsageSample;
+import com.bytequay.agent.spi.SessionAccess;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableSet;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.nio.file.Path;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+import java.util.Optional;
+import java.util.OptionalInt;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.BooleanSupplier;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+class TestDriverAgent
+{
+    @TempDir
+    private Path state;
+    @TempDir
+    private Path checkout;
+
+    private final FakeDriver driver = new FakeDriver();
+    private DriverAgent agent;
+
+    @BeforeEach
+    void agent()
+    {
+        agent = new DriverAgent(driver, "codex", StateFolder.open(state), new PermissionBroker(new ObjectMapper()), command -> Thread.ofVirtual().start(command),
+                scope -> scope);
+    }
+
+    @AfterEach
+    void close()
+    {
+        agent.close();
+    }
+
+    @Test
+    void statusAndModelsComeFromTheDriver()
+    {
+        assertThat(agent.status().readiness()).isEqualTo(AgentStatus.Readiness.READY);
+        assertThat(agent.status().capabilities().attachmentTypes()).containsExactly("image/png");
+
+        driver.status = new AgentProviderStatus(AgentLaneId.CODEX_CLI, AgentProviderStatus.Readiness.AUTHENTICATION_REQUIRED, Optional.of("1.0"), "Sign in",
+                FakeDriver.defaultCapabilities(), Optional.of("codex login"));
+        AgentStatus signedOut = agent.status();
+        assertThat(signedOut.readiness()).isEqualTo(AgentStatus.Readiness.SIGN_IN_REQUIRED);
+        assertThat(signedOut.signInCommand()).contains("codex login");
+        assertThat(signedOut.detail()).isEqualTo("Sign in");
+
+        driver.models = ImmutableList.of(new ProviderModel("m1", "Model One", "Fast", ImmutableList.of("low", "high"), Optional.of("low"), true,
+                ImmutableList.of("text"), ImmutableList.of()));
+        assertThat(agent.models()).containsExactly(new Model("m1", "Model One", "Fast", ImmutableList.of("low", "high"), Optional.of("low"), true, ImmutableList.of()));
+    }
+
+    @Test
+    void aTurnDeliversItsEventsInOrderThenItsResult()
+            throws Exception
+    {
+        Session session = agent.startSession(SessionOptions.in(checkout).build());
+        List<AgentEvent> seen = new CopyOnWriteArrayList<>();
+        Turn turn = session.start(Input.text("Say hello"), event -> {
+            sleepBriefly();
+            seen.add(event);
+        });
+        FakeDriver.FakeSession.FakeTurn running = running(driver.last());
+        assertThat(running.command.message()).isEqualTo("Say hello");
+
+        emit(new ProviderAgentEvent.Message(Optional.empty(), ProviderAgentEvent.MessagePhase.PARTIAL, "Hel", ProviderAgentEventSource.item("answer")));
+        emit(new ProviderAgentEvent.Message(Optional.empty(), ProviderAgentEvent.MessagePhase.PARTIAL, "lo", ProviderAgentEventSource.item("answer")));
+        emit(new ProviderAgentEvent.Command(Optional.empty(), ProviderAgentEvent.ActivityState.STARTED, ImmutableList.of("ls", "-la"), Optional.empty(),
+                Optional.empty(), false, ProviderAgentEventSource.item("ls")));
+        emit(new ProviderAgentEvent.Command(Optional.empty(), ProviderAgentEvent.ActivityState.PROGRESS, ImmutableList.of(), Optional.of("a\n"), Optional.empty(), false,
+                ProviderAgentEventSource.item("ls")));
+        emit(new ProviderAgentEvent.Command(Optional.empty(), ProviderAgentEvent.ActivityState.PROGRESS, ImmutableList.of(), Optional.of("b\n"), Optional.empty(), false,
+                ProviderAgentEventSource.item("ls")));
+        emit(new ProviderAgentEvent.Usage(new ProviderUsageSample(Optional.empty(), ProviderUsageSample.Semantics.CUMULATIVE_FOR_INVOCATION, 10, 2, 5, Optional.empty())));
+        emit(new ProviderAgentEvent.Lifecycle(Optional.empty(), ProviderAgentEvent.LifecyclePhase.TURN_STARTED, "started"));
+        emit(new ProviderAgentEvent.Message(Optional.empty(), ProviderAgentEvent.MessagePhase.FINAL, "Hello", ProviderAgentEventSource.item("answer")));
+        running.complete("Hello");
+
+        TurnResult result = turn.await();
+        assertThat(result).isInstanceOf(TurnResult.Completed.class);
+        assertThat(((TurnResult.Completed) result).finalText()).isEqualTo("Hello");
+        assertThat(((TurnResult.Completed) result).usage()).isEqualTo(new Usage(10, 2, 5));
+        // The result completes only after the listener returned for the last event.
+        assertThat(seen).containsExactly(
+                new AgentEvent.MessageDelta(Source.root(), "answer", AgentEvent.MessageKind.ANSWER, "Hel"),
+                new AgentEvent.MessageDelta(Source.root(), "answer", AgentEvent.MessageKind.ANSWER, "lo"),
+                new AgentEvent.Command(Source.root(), "ls", "ls -la", AgentEvent.Activity.STARTED, "", OptionalInt.empty()),
+                new AgentEvent.Command(Source.root(), "ls", "ls -la", AgentEvent.Activity.PROGRESS, "a\n", OptionalInt.empty()),
+                new AgentEvent.Command(Source.root(), "ls", "ls -la", AgentEvent.Activity.PROGRESS, "a\nb\n", OptionalInt.empty()),
+                new AgentEvent.UsageUpdate(Source.root(), new Usage(10, 2, 5)),
+                new AgentEvent.Message(Source.root(), "answer", AgentEvent.MessageKind.ANSWER, "Hello"));
+        assertThat(turn.result().toCompletableFuture().complete(new TurnResult.Interrupted(Duration.ZERO))).isFalse();
+        assertThat(turn.await()).isEqualTo(result);
+    }
+
+    @Test
+    void aTurnReusesAKeptProcessOrResumesTheConversationInANewOne()
+            throws Exception
+    {
+        Session session = agent.startSession(SessionOptions.in(checkout).build());
+        FakeDriver.FakeSession first = driver.last();
+
+        driver.retains = true;
+        complete(session.start(Input.text("one"), _ -> {}), first, 1);
+        complete(session.start(Input.text("two"), _ -> {}), first, 2);
+        assertThat(driver.sessions).hasSize(1);
+
+        driver.retains = false;
+        complete(session.start(Input.text("three"), _ -> {}), first, 3);
+        assertThat(first.closed).isTrue();
+        Turn fourth = session.start(Input.text("four"), _ -> {});
+        eventually(() -> driver.sessions.size() == 2);
+        FakeDriver.FakeSession resumed = driver.last();
+        assertThat(resumed.context.sessionReference()).contains(first.reference);
+        complete(fourth, resumed, 1);
+        assertThat(session.ref()).isEqualTo(new SessionRef("codex", "3:" + first.reference.providerValue()));
+    }
+
+    @Test
+    void anotherTurnCannotStartWhileOneRuns()
+    {
+        Session session = agent.startSession(SessionOptions.in(checkout).build());
+        session.start(Input.text("one"), _ -> {});
+        assertThatThrownBy(() -> session.start(Input.text("two"), _ -> {}))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("Another turn is running");
+        assertThatThrownBy(() -> session.start(Input.text("three").withAttachment(checkout.resolve("a.pdf"), "application/pdf"), _ -> {}))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("application/pdf");
+    }
+
+    @Test
+    void interruptAndSteerReachTheProviderTurn()
+            throws Exception
+    {
+        Session session = agent.startSession(SessionOptions.in(checkout).build());
+        Turn turn = session.start(Input.text("work"), _ -> {});
+        turn.steer(Input.text("also this"));
+        FakeDriver.FakeSession.FakeTurn running = running(driver.last());
+        assertThat(running.steered).singleElement().satisfies(input -> assertThat(input.message()).isEqualTo("also this"));
+
+        assertThat(turn.interrupt().toCompletableFuture().get(5, TimeUnit.SECONDS)).isInstanceOf(TurnResult.Interrupted.class);
+        assertThat(running.cancelled).isTrue();
+        assertThatThrownBy(() -> turn.steer(Input.text("late"))).isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
+    void aTurnThatCannotStartEndsAsFailed()
+            throws Exception
+    {
+        Session session = agent.startSession(SessionOptions.in(checkout).build());
+        complete(session.start(Input.text("one"), _ -> {}), driver.last(), 1);
+        driver.openFailure = Optional.of(new AgentUnavailableException("The conversation is gone"));
+        TurnResult result = session.start(Input.text("two"), _ -> {}).await();
+        assertThat(result).isInstanceOfSatisfying(TurnResult.Failed.class, failed -> {
+            assertThat(failed.failure()).isEqualTo(TurnResult.Failure.PROVIDER_ERROR);
+            assertThat(failed.message()).isEqualTo("The conversation is gone");
+        });
+        session.close();
+        assertThatThrownBy(() -> session.start(Input.text("three"), _ -> {})).isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
+    void closingTheSessionInterruptsItsTurnAndClosesTheProvider()
+            throws Exception
+    {
+        Session session = agent.startSession(SessionOptions.in(checkout).build());
+        Turn turn = session.start(Input.text("work"), _ -> {});
+        FakeDriver.FakeSession.FakeTurn running = running(driver.last());
+        session.close();
+        assertThat(turn.await()).isInstanceOf(TurnResult.Interrupted.class);
+        assertThat(running.cancelled).isTrue();
+        assertThat(driver.last().closed).isTrue();
+        session.close();
+    }
+
+    @Test
+    void sessionsGetTheirAccessNetworkAndInstructions()
+    {
+        agent.startSession(SessionOptions.in(checkout).build());
+        assertThat(driver.last().context.access()).isEqualTo(SessionAccess.READ_ONLY);
+        assertThat(driver.last().context.scope().network()).isFalse();
+
+        agent.startSession(SessionOptions.in(checkout).access(Access.WORKSPACE_WRITE).allowNetwork().instructions("Be brief").build());
+        assertThat(driver.last().context.access()).isEqualTo(SessionAccess.FULL);
+        assertThat(driver.last().context.scope().network()).isTrue();
+        assertThat(driver.last().context.scope().commits()).isTrue();
+        assertThat(driver.last().context.managedInstructions()).isEqualTo("Be brief");
+        assertThat(driver.last().context.worktree()).isEqualTo(checkout.toAbsolutePath());
+
+        agent.startSession(SessionOptions.in(checkout).access(Access.TOOLS_ONLY).build());
+        assertThat(driver.last().context.access()).isEqualTo(SessionAccess.TEXT_ONLY);
+    }
+
+    @Test
+    void anEffortWithoutAModelUsesTheDefaultModel()
+    {
+        driver.models = ImmutableList.of(
+                new ProviderModel("other", "Other", "", ImmutableList.of("high"), Optional.empty(), false, ImmutableList.of(), ImmutableList.of()),
+                new ProviderModel("main", "Main", "", ImmutableList.of("high"), Optional.empty(), true, ImmutableList.of(), ImmutableList.of()));
+        agent.startSession(SessionOptions.in(checkout).effort("high").build());
+        assertThat(driver.last().context.model()).contains("main");
+        assertThat(driver.last().context.effort()).contains("high");
+    }
+
+    @Test
+    void aSavedConversationResumesOnlyWithItsProvider()
+    {
+        String saved = agent.startSession(SessionOptions.in(checkout).build()).ref().asString();
+        AgentSessionRef first = driver.last().reference;
+
+        agent.resumeSession(SessionRef.parse(saved), SessionOptions.in(checkout).build());
+        assertThat(driver.last().context.sessionReference()).contains(first);
+
+        assertThatThrownBy(() -> agent.resumeSession(new SessionRef("claude", "3:" + first.providerValue()), SessionOptions.in(checkout).build()))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("claude");
+        assertThatThrownBy(() -> agent.resumeSession(new SessionRef("codex", "thread"), SessionOptions.in(checkout).build()))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void approvalsAskTheHandlerAndDenyAnythingElse()
+            throws Exception
+    {
+        AtomicReference<Approval> asked = new AtomicReference<>();
+        Approvals allowing = new Approvals(approval -> {
+            asked.set(approval);
+            return CompletableFuture.completedStage(Decision.ALLOW_ONCE);
+        }, Duration.ofMinutes(1), checkout, Runnable::run);
+        assertThat(decide(allowing, command("git status")).decision()).isEqualTo(ProviderApprovalDecision.Decision.ALLOW);
+        assertThat(asked.get()).isEqualTo(new Approval.Command(Source.root(), "Allow command", ImmutableSet.of(Decision.ALLOW_ONCE, Decision.DENY), "git status", checkout));
+
+        Approvals throwing = new Approvals(_ -> {
+            throw new IllegalStateException("broken");
+        }, Duration.ofMinutes(1), checkout, Runnable::run);
+        assertThat(decide(throwing, command("ls")).decision()).isEqualTo(ProviderApprovalDecision.Decision.DENY);
+
+        Approvals silent = new Approvals(_ -> new CompletableFuture<>(), Duration.ofMillis(50), checkout, Runnable::run);
+        ProviderApprovalDecision late = decide(silent, command("ls"));
+        assertThat(late.decision()).isEqualTo(ProviderApprovalDecision.Decision.DENY);
+        // A denial, not an expiry: the agent is told and carries on.
+        assertThat(late.timedOut()).isFalse();
+
+        Approvals outside = new Approvals(_ -> CompletableFuture.completedStage(Decision.ALLOW_FOR_SESSION), Duration.ofMinutes(1), checkout, Runnable::run);
+        assertThat(decide(outside, command("ls")).decision()).isEqualTo(ProviderApprovalDecision.Decision.DENY);
+
+        AtomicReference<Approval> question = new AtomicReference<>();
+        Approvals noQuestions = new Approvals(approval -> {
+            question.set(approval);
+            return CompletableFuture.completedStage(Decision.ALLOW_ONCE);
+        }, Duration.ofMinutes(1), checkout, Runnable::run);
+        assertThat(decide(noQuestions, new ProviderApprovalRequest(ProviderApprovalRequest.Kind.TOOL, "Ask", "{}", ImmutableList.of(ProviderApprovalRequest.QUESTION_TOOL),
+                ImmutableList.of(ProviderApprovalRequest.Decision.ALLOW_ONCE, ProviderApprovalRequest.Decision.DENY), false, ProviderAgentEventSource.root(), Instant.now()))
+                .decision()).isEqualTo(ProviderApprovalDecision.Decision.DENY);
+        assertThat(question.get()).isNull();
+    }
+
+    private static ProviderApprovalRequest command(String command)
+    {
+        return new ProviderApprovalRequest(ProviderApprovalRequest.Kind.COMMAND, "Allow command", command, ImmutableList.of(command),
+                ImmutableList.of(ProviderApprovalRequest.Decision.ALLOW_ONCE, ProviderApprovalRequest.Decision.DENY), Optional.empty(), false,
+                ProviderAgentEventSource.root(), Instant.now(), Optional.empty(), Optional.of(command));
+    }
+
+    private static ProviderApprovalDecision decide(Approvals approvals, ProviderApprovalRequest request)
+            throws Exception
+    {
+        return approvals.request(request, Duration.ofMinutes(5)).toCompletableFuture().get(5, TimeUnit.SECONDS);
+    }
+
+    private void emit(ProviderAgentEvent event)
+    {
+        driver.last().events.emit(event);
+    }
+
+    private static void complete(Turn turn, FakeDriver.FakeSession session, int turns)
+            throws Exception
+    {
+        eventually(() -> session.turns.size() == turns);
+        session.turn().complete("done");
+        assertThat(turn.result().toCompletableFuture().get(5, TimeUnit.SECONDS)).isInstanceOf(TurnResult.Completed.class);
+    }
+
+    private static FakeDriver.FakeSession.FakeTurn running(FakeDriver.FakeSession session)
+            throws InterruptedException
+    {
+        eventually(() -> !session.turns.isEmpty());
+        return session.turn();
+    }
+
+    private static void eventually(BooleanSupplier condition)
+            throws InterruptedException
+    {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+        while (!condition.getAsBoolean()) {
+            assertThat(System.nanoTime()).as("condition within 5 seconds").isLessThan(deadline);
+            Thread.sleep(10);
+        }
+    }
+
+    private static void sleepBriefly()
+    {
+        try {
+            Thread.sleep(5);
+        }
+        catch (InterruptedException failure) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
+    @Test
+    void sessionOptionsTurnOptionsReachTheProvider()
+            throws Exception
+    {
+        driver.models = ImmutableList.of(new ProviderModel("main", "Main", "", ImmutableList.of(), Optional.empty(), true, ImmutableList.of(), ImmutableList.of()));
+        Session session = agent.startSession(SessionOptions.in(checkout).model("main").build());
+        session.start(Input.text("go"), TurnOptions.defaults().withTimeLimit(Duration.ofMinutes(2)).withServiceTier("priority"), _ -> {});
+        FakeDriver.FakeSession.FakeTurn running = running(driver.last());
+        assertThat(running.command.maximumRuntime()).isEqualTo(Duration.ofMinutes(2));
+        assertThat(running.command.serviceTier()).contains("priority");
+        assertThat(running.command.model()).contains("main");
+    }
+}

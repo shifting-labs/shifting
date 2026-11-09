@@ -342,9 +342,11 @@ Key creation and billing remain in Google AI Studio.
 .
 ├── backend/          # Maven reactor for the Spring Boot sidecar
 │   ├── core/         # Shared domain values and storage ports
+│   ├── agent-api/    # Public agent API: agents, sessions, turns, events, tools
 │   ├── agent-spi/    # Provider contracts and normalized events
 │   ├── agent-core/   # Agent task, turn, approval, queue, and retention logic
 │   ├── agent-cli/    # Codex App Server and Claude CLI adapters
+│   ├── agent-sdk/    # The public API over those adapters: Codex and Claude builders
 │   ├── persistence-sqlite/ # JPA, SQLite, and credential storage
 │   ├── plugins/      # Google, Jira, GitHub and GitLab integration modules
 │   ├── app-base/     # Agent helpers, model settings, text helpers, Git runner

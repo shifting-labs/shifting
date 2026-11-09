@@ -1,0 +1,280 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package com.bytequay.agent.sdk.impl;
+
+import com.bytequay.agent.AgentEvent;
+import com.bytequay.agent.AgentException;
+import com.bytequay.agent.Input;
+import com.bytequay.agent.Session;
+import com.bytequay.agent.SessionOptions;
+import com.bytequay.agent.SessionRef;
+import com.bytequay.agent.Turn;
+import com.bytequay.agent.TurnOptions;
+import com.bytequay.agent.spi.AgentDriver;
+import com.bytequay.agent.spi.AgentPermissionPolicy;
+import com.bytequay.agent.spi.AgentPermissionScope;
+import com.bytequay.agent.spi.AgentSession;
+import com.bytequay.agent.spi.AgentSessionContext;
+import com.bytequay.agent.spi.AgentSessionRef;
+import com.bytequay.agent.spi.AgentTurnCommand;
+import com.bytequay.agent.spi.ProviderAgentEvent;
+import com.bytequay.agent.spi.RunningTurn;
+import com.bytequay.agent.spi.SessionAccess;
+
+import java.nio.file.Path;
+import java.time.Duration;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.concurrent.CompletionException;
+import java.util.function.Consumer;
+
+import static com.google.common.base.Preconditions.checkArgument;
+import static com.google.common.base.Preconditions.checkState;
+import static java.util.Objects.requireNonNull;
+
+/**
+ * One conversation over a driver. A driver session may take one turn or, when the driver parks its process, more; each turn reuses a
+ * parked one or resumes the conversation in a new one, as ByteQuay's turn service does.
+ */
+final class DriverSession
+        implements Session
+{
+    private static final System.Logger log = System.getLogger(DriverSession.class.getName());
+
+    private final DriverAgent agent;
+    private final AgentDriver driver;
+    private final SessionOptions options;
+    private final String id = UUID.randomUUID().toString();
+    private final Path directory;
+    private final AgentPermissionScope scope;
+    private final Approvals approvals;
+
+    // Guarded by this.
+    private Optional<AgentSession> open = Optional.empty();
+    /** The settings the open driver session was opened with, while it has not run a turn. */
+    private Optional<AgentSessionContext> unused = Optional.empty();
+    private AgentSessionRef reference;
+    private volatile Optional<DriverTurn> current = Optional.empty();
+    private boolean closed;
+
+    private DriverSession(DriverAgent agent, SessionOptions options)
+    {
+        this.agent = requireNonNull(agent, "agent is null");
+        this.driver = agent.driver();
+        this.options = requireNonNull(options, "options is null");
+        this.directory = agent.state().sessionDirectory(id);
+        SessionAccess access = switch (options.access()) {
+            case TOOLS_ONLY -> options.tools().isEmpty() ? SessionAccess.TEXT_ONLY : SessionAccess.TOOLS_ONLY;
+            case READ_ONLY -> SessionAccess.READ_ONLY;
+            case WORKSPACE_WRITE -> SessionAccess.FULL;
+        };
+        this.scope = agent.sandbox().apply(new AgentPermissionScope(AgentPermissionPolicy.AUTO, access, false)
+                .withNetwork(options.network())
+                .withCommits(access == SessionAccess.FULL));
+        this.approvals = new Approvals(options.approvals(), options.approvalTimeout(), options.workingDirectory(), agent.callbacks());
+    }
+
+    static DriverSession start(DriverAgent agent, SessionOptions options, Optional<AgentSessionRef> resume)
+    {
+        DriverSession session = new DriverSession(agent, options);
+        try {
+            synchronized (session) {
+                AgentSessionContext context = session.context(resume, session.withDefault(options.model(), options.effort()), options.effort());
+                session.openDriverSession(context);
+                session.unused = Optional.of(context);
+            }
+            return session;
+        }
+        catch (RuntimeException failure) {
+            StateFolder.delete(session.directory);
+            throw agentException(failure);
+        }
+    }
+
+    @Override
+    public synchronized SessionRef ref()
+    {
+        return new SessionRef(agent.provider(), reference.contractVersion() + ":" + reference.providerValue());
+    }
+
+    static AgentSessionRef reference(AgentDriver driver, String provider, SessionRef ref)
+    {
+        checkArgument(ref.provider().equals(provider), "This conversation belongs to %s, not %s", ref.provider(), provider);
+        int separator = ref.id().indexOf(':');
+        checkArgument(separator > 0, "Not a conversation of this library: %s", ref.id());
+        try {
+            return new AgentSessionRef(driver.id(), Integer.parseInt(ref.id().substring(0, separator)), ref.id().substring(separator + 1));
+        }
+        catch (NumberFormatException failure) {
+            throw new IllegalArgumentException("Not a conversation of this library: " + ref.id(), failure);
+        }
+    }
+
+    @Override
+    public Turn start(Input input, TurnOptions turnOptions, Consumer<AgentEvent> listener)
+    {
+        requireNonNull(input, "input is null");
+        requireNonNull(turnOptions, "turnOptions is null");
+        requireNonNull(listener, "listener is null");
+        var capabilities = driver.capabilities();
+        input.attachments().forEach(attachment -> checkArgument(capabilities.attachmentMediaTypes().contains(attachment.mediaType()),
+                "This agent does not take %s attachments", attachment.mediaType()));
+        DriverTurn turn;
+        synchronized (this) {
+            checkState(!closed, "The session is closed");
+            checkState(current.map(DriverTurn::done).orElse(true), "Another turn is running");
+            turn = new DriverTurn(listener, agent.callbacks(), capabilities.steering(), turnOptions.timeLimit());
+            current = Optional.of(turn);
+        }
+        Thread.ofVirtual().name("agent-turn-" + id).start(() -> run(turn, input, turnOptions));
+        return turn;
+    }
+
+    private void run(DriverTurn turn, Input input, TurnOptions turnOptions)
+    {
+        try {
+            Optional<String> effort = turnOptions.effort().or(options::effort);
+            Optional<String> model = withDefault(turnOptions.model().or(options::model), effort);
+            AgentSession session = prepare(model, effort);
+            RunningTurn running = session.start(new AgentTurnCommand(UUID.randomUUID().toString(), input.text(), DriverTurn.attachments(input),
+                    turnOptions.timeLimit().orElse(Duration.ZERO), model, effort.filter(_ -> model.isPresent()), turnOptions.serviceTier()));
+            turn.running(running);
+            // Off the driver's thread: settling takes this session's lock, which a closing caller holds while the driver stops.
+            running.completion().whenCompleteAsync((outcome, failure) -> {
+                settle(session);
+                if (failure != null) {
+                    turn.fail(failure instanceof CompletionException wrapped && wrapped.getCause() != null ? wrapped.getCause() : failure);
+                }
+                else {
+                    turn.finish(outcome);
+                }
+            }, command -> Thread.ofVirtual().start(command));
+        }
+        catch (RuntimeException failure) {
+            turn.fail(failure);
+        }
+    }
+
+    /** The driver session for the next turn: the open one when it can take it, otherwise the conversation resumed in a new one. */
+    private synchronized AgentSession prepare(Optional<String> model, Optional<String> effort)
+    {
+        checkState(!closed, "The session is closed");
+        AgentSessionContext next = context(Optional.of(reference), model, effort);
+        if (open.isPresent()) {
+            AgentSession session = open.orElseThrow();
+            boolean fresh = unused.filter(context -> context.model().equals(next.model()) && context.effort().equals(next.effort())).isPresent();
+            unused = Optional.empty();
+            if (fresh || session.prepareTurn(next, this::emit)) {
+                return session;
+            }
+            closeDriverSession();
+        }
+        return openDriverSession(next);
+    }
+
+    /** A driver session that will not take another turn is closed now, so its process and tool token go with the turn. */
+    private synchronized void settle(AgentSession session)
+    {
+        if (open.equals(Optional.of(session)) && !session.retained()) {
+            try {
+                closeDriverSession();
+            }
+            catch (RuntimeException failure) {
+                log.log(System.Logger.Level.WARNING, "Could not confirm that a finished turn's process stopped", failure);
+            }
+        }
+    }
+
+    private AgentSession openDriverSession(AgentSessionContext context)
+    {
+        AgentSession session = driver.open(context, this::emit);
+        open = Optional.of(session);
+        session.allowReuse();
+        reference = session.reference();
+        return session;
+    }
+
+    private void closeDriverSession()
+    {
+        Optional<AgentSession> session = open;
+        open = Optional.empty();
+        session.ifPresent(AgentSession::close);
+    }
+
+    private void emit(ProviderAgentEvent event)
+    {
+        current.ifPresent(turn -> turn.deliver(event));
+    }
+
+    /** The drivers need a model to set an effort; the agent's default model takes it when the caller names none. */
+    private Optional<String> withDefault(Optional<String> model, Optional<String> effort)
+    {
+        return model.or(() -> effort.flatMap(_ -> agent.defaultModel()));
+    }
+
+    private AgentSessionContext context(Optional<AgentSessionRef> resume, Optional<String> model, Optional<String> effort)
+    {
+        return new AgentSessionContext(
+                id,
+                options.workingDirectory(),
+                directory,
+                directory.resolve("provider"),
+                scope,
+                resume,
+                approvals,
+                model,
+                effort.filter(_ -> model.isPresent()),
+                Optional.empty(),
+                options.instructions().orElse(""),
+                Optional.empty(),
+                options.tools(),
+                false);
+    }
+
+    @Override
+    public void close()
+    {
+        Optional<DriverTurn> running;
+        synchronized (this) {
+            if (closed) {
+                return;
+            }
+            closed = true;
+            running = current.filter(turn -> !turn.done());
+        }
+        running.ifPresent(DriverTurn::interrupt);
+        try {
+            synchronized (this) {
+                closeDriverSession();
+            }
+        }
+        catch (RuntimeException failure) {
+            throw new AgentException("The session's process could not be shown to have exited", failure);
+        }
+        finally {
+            agent.forget(this);
+            StateFolder.delete(directory);
+        }
+    }
+
+    static AgentException agentException(Throwable failure)
+    {
+        return failure instanceof AgentException agentFailure ? agentFailure : new AgentException(message(failure), failure);
+    }
+
+    static String message(Throwable failure)
+    {
+        return Optional.ofNullable(failure.getMessage()).orElse(failure.getClass().getSimpleName());
+    }
+}

@@ -1,0 +1,199 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package com.bytequay.agent.sdk.impl;
+
+import com.bytequay.agent.spi.AgentCapabilities;
+import com.bytequay.agent.spi.AgentDriver;
+import com.bytequay.agent.spi.AgentEventSink;
+import com.bytequay.agent.spi.AgentLaneId;
+import com.bytequay.agent.spi.AgentPermissionPolicy;
+import com.bytequay.agent.spi.AgentProviderStatus;
+import com.bytequay.agent.spi.AgentSession;
+import com.bytequay.agent.spi.AgentSessionContext;
+import com.bytequay.agent.spi.AgentSessionRef;
+import com.bytequay.agent.spi.AgentTurnCommand;
+import com.bytequay.agent.spi.AgentTurnInput;
+import com.bytequay.agent.spi.AgentTurnResult;
+import com.bytequay.agent.spi.ProviderModel;
+import com.bytequay.agent.spi.ProviderTurnRef;
+import com.bytequay.agent.spi.RunningTurn;
+import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableSet;
+
+import java.time.Duration;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionStage;
+import java.util.concurrent.CopyOnWriteArrayList;
+
+/** A driver whose sessions and turns a test finishes by hand. */
+final class FakeDriver
+        implements AgentDriver
+{
+    final List<FakeSession> sessions = new CopyOnWriteArrayList<>();
+    volatile AgentProviderStatus status = new AgentProviderStatus(AgentLaneId.CODEX_CLI, AgentProviderStatus.Readiness.READY, Optional.of("1.0"), "Signed in",
+            defaultCapabilities(), Optional.empty());
+    volatile List<ProviderModel> models = ImmutableList.of();
+    /** Whether a finished turn leaves its session able to take the next one. */
+    volatile boolean retains;
+    volatile Optional<RuntimeException> openFailure = Optional.empty();
+
+    static AgentCapabilities defaultCapabilities()
+    {
+        return new AgentCapabilities(true, true, true, ImmutableSet.of(AgentPermissionPolicy.AUTO), ImmutableSet.of("image/png"));
+    }
+
+    @Override
+    public AgentLaneId id()
+    {
+        return AgentLaneId.CODEX_CLI;
+    }
+
+    @Override
+    public AgentCapabilities capabilities()
+    {
+        return status.capabilities();
+    }
+
+    @Override
+    public AgentProviderStatus probe()
+    {
+        return status;
+    }
+
+    @Override
+    public List<ProviderModel> models()
+    {
+        return models;
+    }
+
+    @Override
+    public AgentSession open(AgentSessionContext context, AgentEventSink events)
+    {
+        openFailure.ifPresent(failure -> {
+            throw failure;
+        });
+        FakeSession session = new FakeSession(context, events, context.sessionReference().orElseGet(
+                () -> new AgentSessionRef(AgentLaneId.CODEX_CLI, 3, UUID.randomUUID().toString())));
+        sessions.add(session);
+        return session;
+    }
+
+    FakeSession last()
+    {
+        return sessions.getLast();
+    }
+
+    final class FakeSession
+            implements AgentSession
+    {
+        final AgentSessionContext context;
+        final AgentEventSink events;
+        final AgentSessionRef reference;
+        final List<FakeTurn> turns = new CopyOnWriteArrayList<>();
+        volatile boolean closed;
+        volatile boolean parked;
+
+        FakeSession(AgentSessionContext context, AgentEventSink events, AgentSessionRef reference)
+        {
+            this.context = context;
+            this.events = events;
+            this.reference = reference;
+        }
+
+        @Override
+        public AgentSessionRef reference()
+        {
+            return reference;
+        }
+
+        @Override
+        public boolean retained()
+        {
+            return parked;
+        }
+
+        @Override
+        public boolean prepareTurn(AgentSessionContext next, AgentEventSink sink)
+        {
+            return parked && next.model().equals(context.model());
+        }
+
+        @Override
+        public RunningTurn start(AgentTurnCommand command)
+        {
+            FakeTurn turn = new FakeTurn(command);
+            turns.add(turn);
+            return turn;
+        }
+
+        @Override
+        public void close()
+        {
+            closed = true;
+        }
+
+        FakeTurn turn()
+        {
+            return turns.getLast();
+        }
+
+        final class FakeTurn
+                implements RunningTurn
+        {
+            final AgentTurnCommand command;
+            final CompletableFuture<AgentTurnResult> completion = new CompletableFuture<>();
+            final List<AgentTurnInput> steered = new CopyOnWriteArrayList<>();
+            volatile boolean cancelled;
+
+            FakeTurn(AgentTurnCommand command)
+            {
+                this.command = command;
+            }
+
+            @Override
+            public ProviderTurnRef reference()
+            {
+                return new ProviderTurnRef(command.turnId());
+            }
+
+            @Override
+            public CompletionStage<AgentTurnResult> completion()
+            {
+                return completion;
+            }
+
+            @Override
+            public void steer(AgentTurnInput input)
+            {
+                steered.add(input);
+            }
+
+            @Override
+            public void cancel()
+            {
+                cancelled = true;
+                completion.complete(new AgentTurnResult(AgentTurnResult.State.INTERRUPTED, Optional.empty(), Optional.of("Interrupted"), Duration.ofMillis(5), true));
+            }
+
+            void complete(String answer)
+            {
+                parked = retains;
+                completion.complete(new AgentTurnResult(AgentTurnResult.State.COMPLETED, Optional.of(answer), Optional.empty(), Duration.ofMillis(5), true));
+            }
+        }
+    }
+}

@@ -24,6 +24,7 @@
         <module>agent-spi</module>
         <module>agent-core</module>
         <module>agent-cli</module>
+        <module>agent-sdk</module>
         <module>persistence-sqlite</module>
         <module>plugins/google</module>
         <module>plugins/jira</module>
