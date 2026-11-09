@@ -13,7 +13,6 @@
  */
 package com.bytequay.agent.cli;
 
-import com.bytequay.agent.spi.AgentCommandPolicy;
 import com.bytequay.agent.spi.AgentPermissionScope;
 import com.google.common.hash.Hashing;
 
@@ -35,7 +34,7 @@ public final class ProviderInstructions
     public static String compose(AgentPermissionScope scope, String planInstruction, String managedInstructions, String... toolInstructions)
     {
         return Stream.concat(
-                        Stream.of(AgentCommandPolicy.instructions(scope), scope.access().restricted() ? "" : planInstruction, managedInstructions),
+                        Stream.of(scope.standingInstructions(), scope.access().restricted() ? "" : planInstruction, managedInstructions),
                         Stream.of(toolInstructions))
                 .filter(part -> !part.isBlank())
                 .collect(joining("\n\n"));

@@ -71,6 +71,7 @@ import com.bytequay.agent.core.store.SteerDeliveryStore;
 import com.bytequay.agent.core.store.TaskLogStore;
 import com.bytequay.agent.spi.AgentApprovalHandler;
 import com.bytequay.agent.spi.AgentAttachment;
+import com.bytequay.agent.spi.AgentCommandPolicy;
 import com.bytequay.agent.spi.AgentDeliveryUncertainException;
 import com.bytequay.agent.spi.AgentDriver;
 import com.bytequay.agent.spi.AgentDriverRegistry;
@@ -2045,7 +2046,8 @@ public final class DefaultAgentTurnService
         boolean network = full && !cherryPick;
         boolean review = taskTools.review(taskId);
         AgentPermissionScope base = new AgentPermissionScope(settings.permissionPolicy(), access, review, full && taskTools.issueBound(taskId));
-        AgentPermissionScope scope = base
+        // ByteQuay's command rules lead the agent's instructions and tell Claude's own reviewer what to refuse.
+        AgentPermissionScope scope = AgentCommandPolicy.apply(base
                 // Development and CI repair download dependencies while they build; a cherry-pick never needs the network.
                 .withNetwork(network)
                 // Maven's resolver cannot log in to Claude's sandbox proxy, so a build runs Maven outside it; code under review stays in.
@@ -2070,7 +2072,9 @@ public final class DefaultAgentTurnService
                 // A repair's automatic approval reviewer must not widen an unattended sandbox, so it is fixed at launch.
                 .withFixedSandbox(settings.permissionPolicy() == AgentPermissionPolicy.CI_AUTOFIX)
                 // A private review's experiments stay uncommitted; every other task that writes its checkout may commit there.
-                .withCommits(full && !review);
+                .withCommits(full && !review)
+                // A private review's experiments each ask before they change the checkout.
+                .withApproveEveryEdit(review));
         AgentApprovalHandler approvals = (request, timeout) -> requestApproval(task.id(), turnId, request, timeout);
         TaskToolCatalog.SessionTools offered = taskTools.forSession(taskId, scope, approvals);
         // App Server cannot add a root-only tool to a Codex conversation that started without one; it waits for the next conversation.

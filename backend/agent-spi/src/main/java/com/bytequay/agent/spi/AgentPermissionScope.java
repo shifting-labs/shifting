@@ -38,11 +38,17 @@ import static java.util.Objects.requireNonNull;
  * @param unsandboxedCommands commands Claude runs outside its sandbox, as {@code mvn *}, for a build tool whose downloads its
  *         network proxy cannot carry; Codex has no such exemption
  * @param unixSockets local sockets sandboxed commands may connect to when they have the network, such as Docker's; Claude only
+ * @param standingInstructions the rules the agent works under, which lead its instructions and name its setup
+ * @param reviewerContext what Claude's own command reviewer is told about the session, besides its defaults
+ * @param reviewerRules what Claude's own command reviewer must refuse, besides its defaults; empty leaves its auto mode off
+ * @param reviewSandboxedCommands whether Claude's reviewer checks even sandboxed commands, which otherwise run unchecked
+ * @param approveEveryEdit whether every file edit goes to the approval handler, even inside the session's own folders
  */
 public record AgentPermissionScope(
         AgentPermissionPolicy policy, SessionAccess access, boolean review, boolean publicationProtected, boolean network, boolean webSearch, boolean noSubagents,
         boolean approveEveryCommand, boolean fixedSandbox, boolean commits,
-        boolean readOnlySubagents, List<Path> writableRoots, List<String> unsandboxedCommands, List<String> unixSockets)
+        boolean readOnlySubagents, List<Path> writableRoots, List<String> unsandboxedCommands, List<String> unixSockets, String standingInstructions,
+        List<String> reviewerContext, List<String> reviewerRules, boolean reviewSandboxedCommands, boolean approveEveryEdit)
 {
     // This one key opens every credential ByteQuay saves; no session, attended or not, has a reason to read it.
     public static final String CREDENTIAL_KEY = "~/Library/Application Support/ByteQuay/credentials.key";
@@ -67,7 +73,8 @@ public record AgentPermissionScope(
     /** A scope with every setting the session must be given off; ByteQuay turns on the ones a session gets. */
     public AgentPermissionScope(AgentPermissionPolicy policy, SessionAccess access, boolean review, boolean publicationProtected)
     {
-        this(policy, access, review, publicationProtected, false, false, false, false, false, false, false, ImmutableList.of(), ImmutableList.of(), ImmutableList.of());
+        this(policy, access, review, publicationProtected, false, false, false, false, false, false, false, ImmutableList.of(), ImmutableList.of(), ImmutableList.of(), "",
+                ImmutableList.of(), ImmutableList.of(), false, false);
     }
 
     public AgentPermissionScope
@@ -77,6 +84,9 @@ public record AgentPermissionScope(
         writableRoots = ImmutableList.copyOf(writableRoots);
         unsandboxedCommands = ImmutableList.copyOf(unsandboxedCommands);
         unixSockets = ImmutableList.copyOf(unixSockets);
+        requireNonNull(standingInstructions, "standingInstructions is null");
+        reviewerContext = ImmutableList.copyOf(reviewerContext);
+        reviewerRules = ImmutableList.copyOf(reviewerRules);
     }
 
     /** Attended development may use Git and GitHub commands under the shared authorization rules. */
@@ -94,19 +104,22 @@ public record AgentPermissionScope(
     public AgentPermissionScope withNetwork(boolean network)
     {
         return new AgentPermissionScope(policy, access, review, publicationProtected, network, webSearch, noSubagents, approveEveryCommand, fixedSandbox, commits,
-                readOnlySubagents, writableRoots, unsandboxedCommands, unixSockets);
+                readOnlySubagents, writableRoots, unsandboxedCommands, unixSockets, standingInstructions, reviewerContext, reviewerRules, reviewSandboxedCommands,
+                approveEveryEdit);
     }
 
     public AgentPermissionScope withWebSearch(boolean webSearch)
     {
         return new AgentPermissionScope(policy, access, review, publicationProtected, network, webSearch, noSubagents, approveEveryCommand, fixedSandbox, commits,
-                readOnlySubagents, writableRoots, unsandboxedCommands, unixSockets);
+                readOnlySubagents, writableRoots, unsandboxedCommands, unixSockets, standingInstructions, reviewerContext, reviewerRules, reviewSandboxedCommands,
+                approveEveryEdit);
     }
 
     public AgentPermissionScope withNoSubagents(boolean noSubagents)
     {
         return new AgentPermissionScope(policy, access, review, publicationProtected, network, webSearch, noSubagents, approveEveryCommand, fixedSandbox, commits,
-                readOnlySubagents, writableRoots, unsandboxedCommands, unixSockets);
+                readOnlySubagents, writableRoots, unsandboxedCommands, unixSockets, standingInstructions, reviewerContext, reviewerRules, reviewSandboxedCommands,
+                approveEveryEdit);
     }
 
     /**
@@ -149,43 +162,72 @@ public record AgentPermissionScope(
     public AgentPermissionScope withApproveEveryCommand(boolean approveEveryCommand)
     {
         return new AgentPermissionScope(policy, access, review, publicationProtected, network, webSearch, noSubagents, approveEveryCommand, fixedSandbox, commits,
-                readOnlySubagents, writableRoots, unsandboxedCommands, unixSockets);
+                readOnlySubagents, writableRoots, unsandboxedCommands, unixSockets, standingInstructions, reviewerContext, reviewerRules, reviewSandboxedCommands,
+                approveEveryEdit);
     }
 
     public AgentPermissionScope withFixedSandbox(boolean fixedSandbox)
     {
         return new AgentPermissionScope(policy, access, review, publicationProtected, network, webSearch, noSubagents, approveEveryCommand, fixedSandbox, commits,
-                readOnlySubagents, writableRoots, unsandboxedCommands, unixSockets);
+                readOnlySubagents, writableRoots, unsandboxedCommands, unixSockets, standingInstructions, reviewerContext, reviewerRules, reviewSandboxedCommands,
+                approveEveryEdit);
     }
 
     public AgentPermissionScope withCommits(boolean commits)
     {
         return new AgentPermissionScope(policy, access, review, publicationProtected, network, webSearch, noSubagents, approveEveryCommand, fixedSandbox, commits,
-                readOnlySubagents, writableRoots, unsandboxedCommands, unixSockets);
+                readOnlySubagents, writableRoots, unsandboxedCommands, unixSockets, standingInstructions, reviewerContext, reviewerRules, reviewSandboxedCommands,
+                approveEveryEdit);
     }
 
     public AgentPermissionScope withReadOnlySubagents(boolean readOnlySubagents)
     {
         return new AgentPermissionScope(policy, access, review, publicationProtected, network, webSearch, noSubagents, approveEveryCommand, fixedSandbox, commits,
-                readOnlySubagents, writableRoots, unsandboxedCommands, unixSockets);
+                readOnlySubagents, writableRoots, unsandboxedCommands, unixSockets, standingInstructions, reviewerContext, reviewerRules, reviewSandboxedCommands,
+                approveEveryEdit);
     }
 
     public AgentPermissionScope withUnsandboxedCommands(List<String> unsandboxedCommands)
     {
         return new AgentPermissionScope(policy, access, review, publicationProtected, network, webSearch, noSubagents, approveEveryCommand, fixedSandbox, commits,
-                readOnlySubagents, writableRoots, unsandboxedCommands, unixSockets);
+                readOnlySubagents, writableRoots, unsandboxedCommands, unixSockets, standingInstructions, reviewerContext, reviewerRules, reviewSandboxedCommands,
+                approveEveryEdit);
     }
 
     public AgentPermissionScope withUnixSockets(List<String> unixSockets)
     {
         return new AgentPermissionScope(policy, access, review, publicationProtected, network, webSearch, noSubagents, approveEveryCommand, fixedSandbox, commits,
-                readOnlySubagents, writableRoots, unsandboxedCommands, unixSockets);
+                readOnlySubagents, writableRoots, unsandboxedCommands, unixSockets, standingInstructions, reviewerContext, reviewerRules, reviewSandboxedCommands,
+                approveEveryEdit);
+    }
+
+    public AgentPermissionScope withStandingInstructions(String standingInstructions)
+    {
+        return new AgentPermissionScope(policy, access, review, publicationProtected, network, webSearch, noSubagents, approveEveryCommand, fixedSandbox, commits,
+                readOnlySubagents, writableRoots, unsandboxedCommands, unixSockets, standingInstructions, reviewerContext, reviewerRules, reviewSandboxedCommands,
+                approveEveryEdit);
+    }
+
+    /** Claude's own reviewer: what it is told about the session, what it must refuse, and whether it checks sandboxed commands too. */
+    public AgentPermissionScope withReviewer(List<String> reviewerContext, List<String> reviewerRules, boolean reviewSandboxedCommands)
+    {
+        return new AgentPermissionScope(policy, access, review, publicationProtected, network, webSearch, noSubagents, approveEveryCommand, fixedSandbox, commits,
+                readOnlySubagents, writableRoots, unsandboxedCommands, unixSockets, standingInstructions, reviewerContext, reviewerRules, reviewSandboxedCommands,
+                approveEveryEdit);
+    }
+
+    public AgentPermissionScope withApproveEveryEdit(boolean approveEveryEdit)
+    {
+        return new AgentPermissionScope(policy, access, review, publicationProtected, network, webSearch, noSubagents, approveEveryCommand, fixedSandbox, commits,
+                readOnlySubagents, writableRoots, unsandboxedCommands, unixSockets, standingInstructions, reviewerContext, reviewerRules, reviewSandboxedCommands,
+                approveEveryEdit);
     }
 
     public AgentPermissionScope withWritableRoots(List<Path> writableRoots)
     {
         return new AgentPermissionScope(policy, access, review, publicationProtected, network, webSearch, noSubagents, approveEveryCommand, fixedSandbox, commits,
-                readOnlySubagents, writableRoots, unsandboxedCommands, unixSockets);
+                readOnlySubagents, writableRoots, unsandboxedCommands, unixSockets, standingInstructions, reviewerContext, reviewerRules, reviewSandboxedCommands,
+                approveEveryEdit);
     }
 
     /** Private review can read remotes but cannot write to them. */

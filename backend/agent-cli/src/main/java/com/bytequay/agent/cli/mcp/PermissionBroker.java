@@ -19,7 +19,6 @@ import com.bytequay.agent.cli.process.ApprovalScopes;
 import com.bytequay.agent.cli.process.GitWorktreeWriteRoots;
 import com.bytequay.agent.cli.process.SecretRedactor;
 import com.bytequay.agent.spi.AgentApprovalHandler;
-import com.bytequay.agent.spi.AgentCommandPolicy;
 import com.bytequay.agent.spi.AgentPermissionScope;
 import com.bytequay.agent.spi.AgentUnavailableException;
 import com.bytequay.agent.spi.CodeQuery;
@@ -856,8 +855,6 @@ public final class PermissionBroker
             throws IOException
     {
         SessionAccess access = scope.access();
-        boolean reviewSession = scope.review();
-        boolean gitHubCommands = scope.githubCommands();
         List<String> denyRead = scope.deniedReads(environment);
         // git, gh and ssh read their own login files, so the sandbox may let them; the agent's Read tool never needs to.
         ImmutableSet.Builder<String> deny = ImmutableSet.<String>builder().addAll(CREDENTIAL_FILE_READS);
@@ -902,7 +899,7 @@ public final class PermissionBroker
         Sandbox sandbox = new Sandbox(
                 true,
                 true,
-                !gitHubCommands && !reviewSession && !scope.approveEveryCommand(),
+                !scope.reviewSandboxedCommands() && !scope.approveEveryCommand(),
                 // Native Auto mode reviews retries first; unresolved requests use the permission callback.
                 allowUnsandboxedRetry,
                 scope.unsandboxedCommands(),
@@ -910,20 +907,11 @@ public final class PermissionBroker
                 scope.network(),
                 filesystem,
                 network);
-        Optional<AutoMode> autoMode = Optional.empty();
-        if (scope.publicationProtected()) {
-            autoMode = Optional.of(new AutoMode(true, Optional.empty(),
-                    ImmutableList.of("$defaults", AgentCommandPolicy.instructions(scope))));
-        }
-        else if (gitHubCommands) {
-            // Native allow rules must not skip review, and native exceptions must not waive ByteQuay's authorization scope.
-            autoMode = Optional.of(new AutoMode(true, Optional.empty(), ImmutableList.<String>builder()
-                    .add("$defaults").addAll(AgentCommandPolicy.restrictions()).build()));
-        }
-        else if (reviewSession) {
-            autoMode = Optional.of(new AutoMode(true, Optional.of(ImmutableList.of("$defaults", AgentCommandPolicy.reviewInstructions())),
-                    ImmutableList.<String>builder().add("$defaults").addAll(AgentCommandPolicy.reviewRestrictions()).build()));
-        }
+        // Native allow rules must not skip review, and native exceptions must not waive the session's rules.
+        Optional<AutoMode> autoMode = scope.reviewerRules().isEmpty() ? Optional.empty() : Optional.of(new AutoMode(true,
+                Optional.of(scope.reviewerContext()).filter(context -> !context.isEmpty())
+                        .map(context -> ImmutableList.<String>builder().add("$defaults").addAll(context).build()),
+                ImmutableList.<String>builder().add("$defaults").addAll(scope.reviewerRules()).build()));
         // A hook sees agent_id on a child's tool call; the MCP request itself carries nothing that identifies the caller.
         Optional<Hooks> hooks = childGate.map(gate -> new Hooks(ImmutableList.of(new HookMatcher(CHILD_GATE_MATCHER,
                 ImmutableList.of(new CommandHook("command", "'" + gate.toString().replace("'", "'\\''") + "'"))))));

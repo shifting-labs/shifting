@@ -13,6 +13,7 @@
  */
 package com.bytequay.agent.cli;
 
+import com.bytequay.agent.spi.AgentCommandPolicy;
 import com.bytequay.agent.spi.AgentPermissionPolicy;
 import com.bytequay.agent.spi.AgentPermissionScope;
 import com.bytequay.agent.spi.AgentSessionContext;
@@ -35,7 +36,7 @@ public final class TaskScopes
     {
         boolean full = access == SessionAccess.FULL;
         AgentPermissionScope base = new AgentPermissionScope(policy, access, review, publicationProtected);
-        return base
+        return AgentCommandPolicy.apply(base
                 .withNetwork(full && policy != AgentPermissionPolicy.CHERRY_PICK)
                 .withUnsandboxedCommands(full && policy != AgentPermissionPolicy.CHERRY_PICK && !review ? ImmutableList.of("mvn *", "./mvnw *", "mvnd *") : ImmutableList.of())
                 .withUnixSockets(full && policy != AgentPermissionPolicy.CHERRY_PICK
@@ -45,7 +46,8 @@ public final class TaskScopes
                 .withReadOnlySubagents(review)
                 .withApproveEveryCommand(policy == AgentPermissionPolicy.CHERRY_PICK)
                 .withFixedSandbox(policy == AgentPermissionPolicy.CI_AUTOFIX)
-                .withCommits(full && !review);
+                .withCommits(full && !review)
+                .withApproveEveryEdit(review));
     }
 
     /** This context with the settings ByteQuay gives its scope. */

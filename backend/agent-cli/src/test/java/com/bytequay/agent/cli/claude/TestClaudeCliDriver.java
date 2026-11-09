@@ -470,7 +470,7 @@ class TestClaudeCliDriver
                 Optional.of(new CodeQueryBridge(query -> "graph:" + query, "use the graph")),
                 "");
 
-        AgentSession session = driver.open(bridged, event -> {});
+        AgentSession session = driver.open(TaskScopes.of(bridged), event -> {});
         await(session.start(command("first")));
         ProcessSpec spec = supervisor.turns.getFirst().spec;
         assertThat(spec.argv().get(spec.argv().indexOf("--append-system-prompt") + 1))

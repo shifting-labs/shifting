@@ -78,6 +78,7 @@ import com.bytequay.agent.core.WorktreeSnapshot;
 import com.bytequay.agent.core.store.TaskLogStore;
 import com.bytequay.agent.spi.AgentApprovalHandler;
 import com.bytequay.agent.spi.AgentAttachment;
+import com.bytequay.agent.spi.AgentCommandPolicy;
 import com.bytequay.agent.spi.AgentDeliveryUncertainException;
 import com.bytequay.agent.spi.AgentDriverRegistry;
 import com.bytequay.agent.spi.AgentEventSink;
@@ -264,8 +265,11 @@ class TestDefaultAgentTurnService
         service.start(new StartAgentTurnCommand(reviewerId, "Review the edits", ImmutableList.of(), "shared-review"));
 
         assertThat(driver.openedContexts().getLast().scope())
-                .isEqualTo(new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.REVIEW_READ_ONLY, true, false)
-                        .withReadOnlySubagents(true).withNoSubagents(true));
+                .isEqualTo(AgentCommandPolicy.apply(new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.REVIEW_READ_ONLY, true, false)
+                        .withReadOnlySubagents(true).withNoSubagents(true).withApproveEveryEdit(true)));
+        // Claude's own reviewer checks every command of a review, against the review's rules.
+        assertThat(driver.openedContexts().getLast().scope().reviewSandboxedCommands()).isTrue();
+        assertThat(driver.openedContexts().getLast().scope().reviewerRules()).isEqualTo(AgentCommandPolicy.reviewRestrictions());
         // A reviewer in a borrowed checkout keeps its review tools and nothing else.
         assertThat(driver.openedContexts().getLast().sessionTools()).extracting(Tool::name).containsExactly("review_get_context");
         assertThat(driver.openedContexts().getLast().managedInstructions()).contains("Review privately");
@@ -326,13 +330,16 @@ class TestDefaultAgentTurnService
 
         AgentSessionContext context = driver.openedContexts().getLast();
         assertThat(context.scope())
-                .isEqualTo(new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.FULL, false, true).withNetwork(true).withWebSearch(true).withCommits(true)
+                .isEqualTo(AgentCommandPolicy.apply(new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.FULL, false, true).withNetwork(true).withWebSearch(true)
+                        .withCommits(true)
                         .withUnsandboxedCommands(ImmutableList.of("mvn *", "./mvnw *", "mvnd *"))
                         .withUnixSockets(ImmutableList.of("/var/run/docker.sock", "~/.docker/run/docker.sock", "~/.orbstack/run/docker.sock"))
                         .withWritableRoots(ImmutableList.<Path>builder()
                                 .addAll(BuildCacheRoots.writableRoots(ImmutableMap.of("HOME", temporaryDirectory.toString())))
                                 .addAll(TemporaryRoots.temporary(ImmutableMap.of()))
-                                .build()));
+                                .build())));
+        // An issue-bound task's reviewer refuses publication, but its sandboxed commands run unchecked.
+        assertThat(driver.openedContexts().getLast().scope().reviewSandboxedCommands()).isFalse();
         // The user attends their own task's turn, so the agent may ask them; its builds may download dependencies.
         assertThat(context.asksUser()).isTrue();
         assertThat(context.scope().network()).isTrue();

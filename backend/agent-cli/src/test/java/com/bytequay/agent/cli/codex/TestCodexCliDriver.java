@@ -4359,7 +4359,7 @@ class TestCodexCliDriver
                 Optional.of(new CodeQueryBridge(query -> "graph:" + query, "use the graph")),
                 "Keep explanations concise");
 
-        AgentSession session = driver.open(bridged, event -> {});
+        AgentSession session = driver.open(development(bridged), event -> {});
         List<String> arguments = supervisor.serverArgv.getFirst();
         assertThat(arguments).containsSequence("-c", "mcp_servers.bytequay.url=\"" + MCP_ENDPOINT + "\"");
         assertThat(arguments).containsSequence("-c", "mcp_servers.bytequay.bearer_token_env_var=\"BYTEQUAY_TOOL_TOKEN\"");
@@ -4423,7 +4423,7 @@ class TestCodexCliDriver
             AgentSessionContext configured = new AgentSessionContext(
                     plain.taskId(), plain.worktree(), plain.runtimeDirectory(), plain.providerDirectory(), plain.permissionPolicy(),
                     plain.sessionReference(), plain.approvals(), plain.model(), plain.effort(), plain.access(), plain.codeQueries(), instruction);
-            AgentSession session = driver.open(configured, event -> {});
+            AgentSession session = driver.open(development(configured), event -> {});
             AppServerProcess server = supervisor.servers.getLast();
             JsonNode request = server.threadRequests.getFirst();
             assertThat(request.has("developerInstructions")).isTrue();

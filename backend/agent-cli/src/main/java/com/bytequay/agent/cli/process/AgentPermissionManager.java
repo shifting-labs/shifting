@@ -34,7 +34,7 @@ public final class AgentPermissionManager
         requireNonNull(requested, "requested is null");
         requireNonNull(worktree, "worktree is null");
         requireNonNull(scope, "scope is null");
-        if (!requested.isAbsolute() || scope.access() != SessionAccess.FULL || scope.review()) {
+        if (!requested.isAbsolute() || scope.access() != SessionAccess.FULL || scope.approveEveryEdit()) {
             return false;
         }
         try {
