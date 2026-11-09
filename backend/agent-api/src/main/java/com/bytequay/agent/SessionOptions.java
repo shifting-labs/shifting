@@ -38,6 +38,16 @@ import static java.util.Objects.requireNonNull;
  * @param approvals decides requests beyond {@code access}
  * @param approvalTimeout how long an approval or question may wait before it counts as denied or unanswered
  * @param questions answers the agent's questions; when empty, the agent is told it cannot ask
+ * @param writableRoots folders besides the working directory the agent may write, such as the caches a build fills
+ * @param deniedCommands command prefixes the agent may never run; they are refused without asking {@code approvals}
+ * @param deniedReads files and folders the agent may never read, such as credentials; Claude only, since Codex's sandbox has no
+ *         read rules
+ * @param webSearch whether the agent may search and fetch the web with its own tools, apart from its commands' network
+ * @param commits whether commands may commit, which makes a linked Git worktree's own metadata writable too
+ * @param subagents whether the agent may start subagents, and what they may do
+ * @param approveEveryCommand whether every command, sandboxed or not, goes to {@code approvals} first
+ * @param approveEveryEdit whether every file edit goes to {@code approvals} first, even inside the working directory
+ * @param fixedSandbox whether nothing during the session can widen its sandbox
  */
 public record SessionOptions(
         Path workingDirectory,
@@ -49,13 +59,22 @@ public record SessionOptions(
         List<Tool> tools,
         ApprovalHandler approvals,
         Duration approvalTimeout,
-        Optional<QuestionHandler> questions)
+        Optional<QuestionHandler> questions,
+        List<Path> writableRoots,
+        List<String> deniedCommands,
+        List<Path> deniedReads,
+        boolean webSearch,
+        boolean commits,
+        Subagents subagents,
+        boolean approveEveryCommand,
+        boolean approveEveryEdit,
+        boolean fixedSandbox)
 {
     /**
      * Creates options; copies {@code tools}.
      *
-     * @throws IllegalArgumentException when {@code workingDirectory} is relative, two tools share a name,
-     *         or {@code approvalTimeout} is not positive
+     * @throws IllegalArgumentException when {@code workingDirectory} or a path in {@code writableRoots} or {@code deniedReads} is
+     *         relative, two tools share a name, a denied command is blank, or {@code approvalTimeout} is not positive
      */
     public SessionOptions
     {
@@ -70,6 +89,24 @@ public record SessionOptions(
         requireNonNull(approvals, "approvals is null");
         checkArgument(approvalTimeout.isPositive(), "approvalTimeout is not positive: %s", approvalTimeout);
         requireNonNull(questions, "questions is null");
+        writableRoots = ImmutableList.copyOf(writableRoots);
+        writableRoots.forEach(root -> checkArgument(root.isAbsolute(), "A writable root is not absolute: %s", root));
+        deniedCommands = ImmutableList.copyOf(deniedCommands);
+        checkArgument(deniedCommands.stream().noneMatch(String::isBlank), "A denied command is blank");
+        deniedReads = ImmutableList.copyOf(deniedReads);
+        deniedReads.forEach(path -> checkArgument(path.isAbsolute(), "A denied path is not absolute: %s", path));
+        requireNonNull(subagents, "subagents is null");
+    }
+
+    /** Whether a session's agent may start subagents. */
+    public enum Subagents
+    {
+        /** It may, and they may do what the session may. */
+        ALLOWED,
+        /** It may, but they only read: they start nothing of their own, call only tools marked {@link Tool#forSubagents()}, and never ask for approval. */
+        READ_ONLY,
+        /** It works alone. */
+        NONE
     }
 
     /**
@@ -98,6 +135,15 @@ public record SessionOptions(
         private ApprovalHandler approvals = ApprovalHandler.DENY_ALL;
         private Duration approvalTimeout = Duration.ofMinutes(5);
         private Optional<QuestionHandler> questions = Optional.empty();
+        private final ImmutableList.Builder<Path> writableRoots = ImmutableList.builder();
+        private final ImmutableList.Builder<String> deniedCommands = ImmutableList.builder();
+        private final ImmutableList.Builder<Path> deniedReads = ImmutableList.builder();
+        private boolean webSearch;
+        private boolean commits;
+        private Subagents subagents = Subagents.ALLOWED;
+        private boolean approveEveryCommand;
+        private boolean approveEveryEdit;
+        private boolean fixedSandbox;
 
         private Builder(Path workingDirectory)
         {
@@ -212,14 +258,130 @@ public record SessionOptions(
         }
 
         /**
+         * Lets the agent write one more folder besides the working directory.
+         *
+         * @param folder an absolute path
+         * @return this builder
+         */
+        public Builder writableRoot(Path folder)
+        {
+            writableRoots.add(folder);
+            return this;
+        }
+
+        /**
+         * Refuses every command that starts with {@code prefix}, without asking the approval handler.
+         *
+         * @param prefix such as {@code git push}
+         * @return this builder
+         */
+        public Builder denyCommand(String prefix)
+        {
+            deniedCommands.add(prefix);
+            return this;
+        }
+
+        /**
+         * Keeps the agent from reading a file or folder. Claude only: Codex's sandbox has no read rules.
+         *
+         * @param path an absolute path
+         * @return this builder
+         */
+        public Builder denyRead(Path path)
+        {
+            deniedReads.add(path);
+            return this;
+        }
+
+        /**
+         * Lets the agent search and fetch the web with its own tools.
+         *
+         * @return this builder
+         */
+        public Builder allowWebSearch()
+        {
+            this.webSearch = true;
+            return this;
+        }
+
+        /**
+         * Lets commands commit, including in a linked Git worktree, whose metadata lives outside the working directory.
+         *
+         * @return this builder
+         */
+        public Builder allowCommits()
+        {
+            this.commits = true;
+            return this;
+        }
+
+        /**
+         * Keeps the agent from starting subagents.
+         *
+         * @return this builder
+         */
+        public Builder noSubagents()
+        {
+            this.subagents = Subagents.NONE;
+            return this;
+        }
+
+        /**
+         * Lets the agent start subagents that only read. When the provider cannot hold them to that, the agent starts none.
+         *
+         * @return this builder
+         */
+        public Builder readOnlySubagents()
+        {
+            this.subagents = Subagents.READ_ONLY;
+            return this;
+        }
+
+        /**
+         * Sends every command to the approval handler first, sandboxed or not.
+         *
+         * @return this builder
+         */
+        public Builder approveEveryCommand()
+        {
+            this.approveEveryCommand = true;
+            return this;
+        }
+
+        /**
+         * Sends every file edit to the approval handler first, even inside the working directory.
+         *
+         * @return this builder
+         */
+        public Builder approveEveryEdit()
+        {
+            this.approveEveryEdit = true;
+            return this;
+        }
+
+        /**
+         * Fixes the sandbox when the session starts, so nothing during it can widen the sandbox.
+         *
+         * @return this builder
+         */
+        public Builder fixedSandbox()
+        {
+            this.fixedSandbox = true;
+            return this;
+        }
+
+        /**
          * Builds the options.
          *
          * @return the options
-         * @throws IllegalArgumentException when two tools share a name or the approval timeout is not positive
+         * @throws IllegalArgumentException when two tools share a name, a path is relative, a denied command is blank, or the approval
+         *         timeout is not positive
          */
         public SessionOptions build()
         {
-            return new SessionOptions(workingDirectory, access, network, model, effort, instructions, tools.build(), approvals, approvalTimeout, questions);
+            return new SessionOptions(workingDirectory, access, network, model, effort, instructions, tools.build(), approvals, approvalTimeout, questions,
+                    writableRoots.build(), deniedCommands.build(), deniedReads.build(), webSearch, commits, subagents, approveEveryCommand, approveEveryEdit,
+                    fixedSandbox);
         }
     }
 }

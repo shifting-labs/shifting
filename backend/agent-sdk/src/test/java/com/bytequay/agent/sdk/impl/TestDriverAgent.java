@@ -32,6 +32,7 @@ import com.bytequay.agent.TurnResult;
 import com.bytequay.agent.Usage;
 import com.bytequay.agent.cli.mcp.PermissionBroker;
 import com.bytequay.agent.spi.AgentLaneId;
+import com.bytequay.agent.spi.AgentPermissionScope;
 import com.bytequay.agent.spi.AgentProviderStatus;
 import com.bytequay.agent.spi.AgentSessionRef;
 import com.bytequay.agent.spi.AgentTurnResult;
@@ -321,6 +322,33 @@ class TestDriverAgent
     }
 
     @Test
+    void aSessionsSettingsReachItsDriver()
+    {
+        Path cache = state.resolve("cache");
+        Path secrets = state.resolve("secrets");
+        agent.startSession(SessionOptions.in(checkout).access(Access.WORKSPACE_WRITE).writableRoot(cache).denyCommand("git push").denyRead(secrets)
+                .allowWebSearch().allowCommits().readOnlySubagents().approveEveryCommand().approveEveryEdit().fixedSandbox().build());
+        AgentPermissionScope scope = driver.last().context.scope();
+        assertThat(scope.writableRoots()).containsExactly(cache);
+        assertThat(scope.deniedCommands()).contains("git push");
+        assertThat(scope.deniedReads(ImmutableMap.of())).contains(secrets.toString());
+        assertThat(scope.webSearch()).isTrue();
+        assertThat(scope.commits()).isTrue();
+        assertThat(scope.readOnlySubagents()).isTrue();
+        assertThat(scope.noSubagents()).isFalse();
+        assertThat(scope.approveEveryCommand()).isTrue();
+        assertThat(scope.approveEveryEdit()).isTrue();
+        assertThat(scope.fixedSandbox()).isTrue();
+
+        agent.startSession(SessionOptions.in(checkout).noSubagents().build());
+        scope = driver.last().context.scope();
+        assertThat(scope.noSubagents()).isTrue();
+        assertThat(scope.readOnlySubagents()).isFalse();
+        assertThat(scope.webSearch()).isFalse();
+        assertThat(scope.writableRoots()).isEmpty();
+    }
+
+    @Test
     void sessionsGetTheirAccessNetworkAndInstructions()
     {
         agent.startSession(SessionOptions.in(checkout).build());
@@ -330,7 +358,7 @@ class TestDriverAgent
         agent.startSession(SessionOptions.in(checkout).access(Access.WORKSPACE_WRITE).allowNetwork().instructions("Be brief").build());
         assertThat(driver.last().context.access()).isEqualTo(SessionAccess.FULL);
         assertThat(driver.last().context.scope().network()).isTrue();
-        assertThat(driver.last().context.scope().commits()).isTrue();
+        assertThat(driver.last().context.scope().commits()).isFalse();
         assertThat(driver.last().context.managedInstructions()).isEqualTo("Be brief");
         assertThat(driver.last().context.worktree()).isEqualTo(checkout.toAbsolutePath());
 

@@ -43,6 +43,7 @@ import java.util.function.Consumer;
 
 import static com.google.common.base.Preconditions.checkArgument;
 import static com.google.common.base.Preconditions.checkState;
+import static com.google.common.collect.ImmutableList.toImmutableList;
 import static java.util.Objects.requireNonNull;
 
 /**
@@ -86,7 +87,15 @@ final class DriverSession
         };
         this.scope = agent.sandbox().apply(new AgentPermissionScope(AgentPermissionPolicy.AUTO, access, false)
                 .withNetwork(options.network())
-                .withCommits(access == SessionAccess.FULL));
+                .withWebSearch(options.webSearch())
+                .withCommits(options.commits())
+                .withNoSubagents(options.subagents() == SessionOptions.Subagents.NONE)
+                .withReadOnlySubagents(options.subagents() == SessionOptions.Subagents.READ_ONLY)
+                .withApproveEveryCommand(options.approveEveryCommand())
+                .withApproveEveryEdit(options.approveEveryEdit())
+                .withFixedSandbox(options.fixedSandbox())
+                .withWritableRoots(options.writableRoots())
+                .withSessionDenials(options.deniedCommands(), options.deniedReads().stream().map(Path::toString).collect(toImmutableList())));
         this.approvals = new Approvals(options.approvals(), options.questions(), options.approvalTimeout(), options.workingDirectory(), agent.callbacks());
         // A tools-only session has none of the provider's own tools, the question tool among them.
         this.asksUser = options.questions().isPresent() && (access == SessionAccess.FULL || access == SessionAccess.READ_ONLY);
