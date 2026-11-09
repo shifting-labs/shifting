@@ -90,16 +90,12 @@ public final class AgentRequestFilter
         filterChain.doFilter(request, response);
     }
 
-    /**
-     * Requests that cannot carry the session header. The renderer loads avatars as plain images, and Claude's permission MCP
-     * server authenticates each task with its own bearer token.
-     */
+    /** Requests that cannot carry the session header: the renderer loads avatars as plain images. */
     private static boolean isOpenRequest(HttpServletRequest request)
     {
         String path = requestPath(request);
         boolean read = request.getMethod().equals("GET") || request.getMethod().equals("HEAD");
-        return (read && (path.equals("/hello") || path.startsWith("/api/avatars/")))
-                || (request.getMethod().equals("POST") && path.equals("/internal/agent/claude/mcp"));
+        return read && (path.equals("/hello") || path.startsWith("/api/avatars/"));
     }
 
     private static boolean waitsForAgentRecovery(HttpServletRequest request)

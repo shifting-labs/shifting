@@ -69,7 +69,6 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 import java.io.IOException;
 import java.lang.reflect.Method;
-import java.net.URI;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -404,7 +403,7 @@ class TestClaudeCliDriver
         };
         Tool reviewContext = ReviewTool.of("review_get_context", "Read local review context", ImmutableMap.of("type", "object"), input -> "review context");
         String reviewInstruction = "Review the pull request";
-        PermissionBroker permissions = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/internal/agent/claude/mcp"), objectMapper).build();
+        PermissionBroker permissions = new PermissionBroker(objectMapper);
         try (ClaudeCliDriver driver = new ClaudeCliDriver(
                 executable.toString(), objectMapper, permissions, supervisor, claudeHome(),
                 ImmutableMap.of("HOME", worktree.toString(), "PATH", "/usr/bin:/bin"))) {
@@ -1034,7 +1033,7 @@ class TestClaudeCliDriver
         Path profile = worktree.resolve("ByteQuay's Claude home");
         String executable = worktree.resolve("Claude CLI's bin/claude").toString();
         supervisor.authentication("{\"loggedIn\":false}", "", 1);
-        PermissionBroker broker = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/internal/agent/claude/mcp"), objectMapper).build();
+        PermissionBroker broker = new PermissionBroker(objectMapper);
         try (ClaudeCliDriver driver = new ClaudeCliDriver(executable, objectMapper, broker, supervisor, profile,
                 ImmutableMap.of("HOME", worktree.resolve("ambient-home").toString(), "CLAUDE_CONFIG_DIR", worktree.resolve("ambient-config").toString()))) {
             AgentProviderStatus status = driver.probe();
@@ -1063,7 +1062,7 @@ class TestClaudeCliDriver
         ScriptedProcessSupervisor personalSupervisor = new ScriptedProcessSupervisor();
         workSupervisor.authentication("{\"loggedIn\":false}", "", 1);
         personalSupervisor.authentication("{\"loggedIn\":true,\"email\":\"personal@example.com\"}", "", 0);
-        PermissionBroker broker = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/internal/agent/claude/mcp"), objectMapper).build();
+        PermissionBroker broker = new PermissionBroker(objectMapper);
         Map<String, String> ambient = ImmutableMap.of(
                 "HOME", buildHome.toString(), "JAVA_HOME", System.getProperty("java.home"), "CLAUDE_CONFIG_DIR", "/ambient", "ANTHROPIC_API_KEY", "wrong-key",
                 "ANTHROPIC_AUTH_TOKEN", "wrong-token", "CLAUDE_CODE_OAUTH_TOKEN", "wrong-login", "ANTHROPIC_BASE_URL", "https://wrong.example");
@@ -1134,7 +1133,7 @@ class TestClaudeCliDriver
     {
         // A token-only login reports logged out, which must not mark the gateway as needing sign-in.
         supervisor.authentication("{\"loggedIn\":false}", "", 1);
-        PermissionBroker broker = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/internal/agent/claude/mcp"), objectMapper).build();
+        PermissionBroker broker = new PermissionBroker(objectMapper);
         Map<String, String> ambient = ImmutableMap.of("HOME", worktree.toString(), "ANTHROPIC_API_KEY", "wrong-key", "ANTHROPIC_AUTH_TOKEN", "wrong-token",
                 "ANTHROPIC_BASE_URL", "https://wrong.example");
         try (ClaudeCliDriver driver = new ClaudeCliDriver("/fake/claude", objectMapper, broker, supervisor, claudeHome(), new AgentLaneId("claude-account-work"),
@@ -1173,7 +1172,7 @@ class TestClaudeCliDriver
         Files.setPosixFilePermissions(executable, PosixFilePermissions.fromString("rwx------"));
         supervisor.authentication("{\"loggedIn\":false}", "", 1);
         Path profile = worktree.resolve("Work account's profile");
-        PermissionBroker broker = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/internal/agent/claude/mcp"), objectMapper).build();
+        PermissionBroker broker = new PermissionBroker(objectMapper);
         try (ClaudeCliDriver driver = new ClaudeCliDriver(executable.toString(), objectMapper, broker, supervisor, profile,
                 new AgentLaneId("claude-account-work"), "Claude · Work", Optional.of("o'connor+work@example.com"), Optional.empty(), ImmutableMap.of())) {
             ProcessBuilder shell = new ProcessBuilder("/bin/sh", "-c", driver.probe().signInCommand().orElseThrow());
@@ -1245,7 +1244,7 @@ class TestClaudeCliDriver
     {
         Tool replacement = Tool.withSchema(TaskPullRequestReplacementBridge.TOOL_NAME, "Replace this task's pull request; root agent only", "{\"type\":\"object\"}",
                 arguments -> "replaced");
-        PermissionBroker broker = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/internal/agent/claude/mcp"), objectMapper).build();
+        PermissionBroker broker = new PermissionBroker(objectMapper);
         try (ClaudeCliDriver driver = new ClaudeCliDriver("/fake/claude", objectMapper, broker, supervisor, claudeHome(), ImmutableMap.of())) {
             Optional<AgentSessionRef> reference = Optional.empty();
             for (int index = 0; index < 2; index++) {
@@ -1596,7 +1595,7 @@ class TestClaudeCliDriver
     void taskCatalogToolsAreAllowedAndInstructedOnOpenAndResumeWithoutRestrictingDelegation()
             throws Exception
     {
-        PermissionBroker broker = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/internal/agent/claude/mcp"), objectMapper).build();
+        PermissionBroker broker = new PermissionBroker(objectMapper);
         ClaudeCliDriver driver = new ClaudeCliDriver("/fake/claude", objectMapper, broker, supervisor, claudeHome(), ImmutableMap.of());
         Optional<AgentSessionRef> reference = Optional.empty();
         for (int index = 0; index < 2; index++) {
@@ -1617,7 +1616,7 @@ class TestClaudeCliDriver
     void privateLocalReviewToolsPreserveDevelopmentAndNativeDelegationOnResume(boolean apiKey)
             throws Exception
     {
-        PermissionBroker broker = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/internal/agent/claude/mcp"), objectMapper).build();
+        PermissionBroker broker = new PermissionBroker(objectMapper);
         Map<String, String> environment = apiKey ? ImmutableMap.of("ANTHROPIC_API_KEY", "test-api-key") : ImmutableMap.of();
         ClaudeCliDriver driver = new ClaudeCliDriver("/fake/claude", objectMapper, broker, supervisor, claudeHome(), environment);
         Tool[] tools = {catalogTool(LocalReviewBridge.LIST_TOOL), catalogTool(LocalReviewBridge.REPLY_TOOL), catalogTool(LocalReviewBridge.RESOLVE_TOOL),
@@ -1992,7 +1991,7 @@ class TestClaudeCliDriver
     void approvalTimeoutStopsItsTurnWhileAnExplicitDenialAllowsContinuation(boolean timedOut)
             throws Exception
     {
-        PermissionBroker broker = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/internal/agent/claude/mcp"), objectMapper).build();
+        PermissionBroker broker = new PermissionBroker(objectMapper);
         ClaudeCliDriver driver = new ClaudeCliDriver("/fake/claude", objectMapper, broker, supervisor, claudeHome(), ImmutableMap.of());
         AgentSessionContext plain = context(Optional.empty());
         AgentSessionContext context = new AgentSessionContext(
@@ -2034,7 +2033,7 @@ class TestClaudeCliDriver
     void anOldApprovalExpiryCannotCancelTheNextClaudeTurn()
             throws Exception
     {
-        PermissionBroker broker = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/internal/agent/claude/mcp"), objectMapper).build();
+        PermissionBroker broker = new PermissionBroker(objectMapper);
         ClaudeCliDriver driver = new ClaudeCliDriver("/fake/claude", objectMapper, broker, supervisor, claudeHome(), ImmutableMap.of());
         CompletableFuture<ProviderApprovalDecision> decision = new CompletableFuture<>();
         CountDownLatch requested = new CountDownLatch(1);
@@ -2127,7 +2126,7 @@ class TestClaudeCliDriver
 
     private ClaudeCliDriver driver(ProcessSupervisor supervisor)
     {
-        PermissionBroker permissions = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/internal/agent/claude/mcp"), objectMapper).build();
+        PermissionBroker permissions = new PermissionBroker(objectMapper);
         return new ClaudeCliDriver(
                 "/fake/claude",
                 objectMapper,

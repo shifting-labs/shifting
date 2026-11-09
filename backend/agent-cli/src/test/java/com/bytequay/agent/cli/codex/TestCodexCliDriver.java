@@ -121,7 +121,9 @@ import static org.assertj.core.api.Assertions.tuple;
 class TestCodexCliDriver
 {
     private static final String DEVELOPMENT_POLICY = AgentCommandPolicy.instructions(TaskScopes.of(AgentPermissionPolicy.AUTO, SessionAccess.FULL, false, false));
-    private static final String MCP_ENDPOINT = "http://127.0.0.1:9000/internal/agent/claude/mcp";
+    /** Stands for the tool endpoint a session launched with; the fake's config/read reports that URL, as Codex does. */
+    private static final String MCP_ENDPOINT = "@launched-mcp-endpoint@";
+    private static final String MCP_URL_ARGUMENT = "mcp_servers.bytequay.url=";
     private static final String TASK_CONTEXT = "This task continues the existing pull request owner/repo#7.";
     private final ObjectMapper objectMapper = new ObjectMapper();
     private final ScriptedProcessSupervisor supervisor = new ScriptedProcessSupervisor(objectMapper);
@@ -138,7 +140,7 @@ class TestCodexCliDriver
         supervisor.loggedIn = false;
         Path home = CodexHome.prepare(worktree.resolve("work-account-home"));
         CodexCliDriver driver = CodexCliDriver.account("/fake/codex", "0.164.0", objectMapper, supervisor, home,
-                PermissionBroker.builder(() -> URI.create(MCP_ENDPOINT), objectMapper).build(),
+                new PermissionBroker(objectMapper),
                 new AgentLaneId("codex-account-123e4567-e89b-12d3-a456-426614174000"), "Codex · Work", "work@example.com");
         AgentProviderStatus signedOut = driver.probe();
         assertThat(signedOut.readiness()).isEqualTo(AgentProviderStatus.Readiness.AUTHENTICATION_REQUIRED);
@@ -176,7 +178,7 @@ class TestCodexCliDriver
         CodexHome.prepare(codexHome());
         AtomicReference<Optional<String>> token = new AtomicReference<>(Optional.of("fake-gateway-secret"));
         CodexCliDriver driver = CodexCliDriver.gateway("/fake/codex", "0.164.0", objectMapper, supervisor, codexHome(),
-                PermissionBroker.builder(() -> URI.create(MCP_ENDPOINT), objectMapper).build(),
+                new PermissionBroker(objectMapper),
                 new AgentLaneId("codex-account-123e4567-e89b-12d3-a456-426614174000"), "Codex · Work",
                 new CodexGateway("https://llm.example.com/v1", token::get));
         assertThat(driver.probe().available()).isTrue();
@@ -338,7 +340,7 @@ class TestCodexCliDriver
         CodexCliDriver driver = CodexCliDriver.deepSeek(
                 "/fake/codex", "0.156.1", objectMapper, new ScriptedProcessSupervisor(objectMapper),
                 codexHome(),
-                PermissionBroker.builder(() -> URI.create(MCP_ENDPOINT), objectMapper).build(),
+                new PermissionBroker(objectMapper),
                 new AgentLaneId("deepseek-key-123e4567-e89b-12d3-a456-426614174000"), "DeepSeek", () -> Optional.of("fake-key"));
 
         assertThat(driver.capabilities().permissionPolicies())
@@ -352,7 +354,7 @@ class TestCodexCliDriver
         CodexCliDriver driver = CodexCliDriver.deepSeek(
                 "/fake/codex", "0.153.4", objectMapper, supervisor,
                 codexHome(),
-                PermissionBroker.builder(() -> URI.create(MCP_ENDPOINT), objectMapper).build(),
+                new PermissionBroker(objectMapper),
                 new AgentLaneId("deepseek-key-123e4567-e89b-12d3-a456-426614174000"), "DeepSeek", () -> Optional.of("fake-key"));
         supervisor.models = """
                 {"data":[
@@ -3341,7 +3343,7 @@ class TestCodexCliDriver
                         "GH_TOKEN", "github-sentinel",
                         "GH_CONFIG_DIR", worktree.resolve("gh-config").toString()),
                 codexHome(),
-                PermissionBroker.builder(() -> URI.create(MCP_ENDPOINT), objectMapper).build(),
+                new PermissionBroker(objectMapper),
                 quiescenceTimeout);
     }
 
@@ -3475,7 +3477,7 @@ class TestCodexCliDriver
         ScriptedProcessSupervisor supervisor = new ScriptedProcessSupervisor(objectMapper, "codex-cli 0.156.1", false);
         supervisor.reportModelVersion(Optional.of("v2"));
         String policy = "Keep private experiments uncommitted";
-        PermissionBroker broker = PermissionBroker.builder(() -> URI.create(MCP_ENDPOINT), objectMapper).build();
+        PermissionBroker broker = new PermissionBroker(objectMapper);
         CodexHome.prepare(codexHome());
         List<String> writableRoots = Stream.of(Stream.of(worktree.toRealPath()), TaskScopes.buildCaches(worktree).stream(), TaskScopes.temporary().stream()).flatMap(roots -> roots)
                 .map(Path::toString).toList();
@@ -3592,7 +3594,7 @@ class TestCodexCliDriver
                         throw new AgentUnavailableException("Tool interrupted", failure);
                     }
                 })};
-        PermissionBroker broker = PermissionBroker.builder(() -> URI.create(MCP_ENDPOINT), objectMapper).build();
+        PermissionBroker broker = new PermissionBroker(objectMapper);
         CodexHome.prepare(codexHome());
         CodexCliDriver driver = new CodexCliDriver("/fake/codex", "0.153.4", objectMapper, supervisor,
                 ImmutableMap.of("HOME", worktree.toString()), codexHome(), broker, Duration.ofSeconds(30));
@@ -3628,7 +3630,7 @@ class TestCodexCliDriver
         ReviewBridge review = new ReviewBridge(ImmutableList.of(
                 ReviewTool.of("review_get_context", "Read review context", ImmutableMap.of("type", "object"), arguments -> "context").forSubagents(),
                 ReviewTool.of("review_finish", "Finish review", ImmutableMap.of("type", "object"), arguments -> "finished")), "Review privately");
-        PermissionBroker broker = PermissionBroker.builder(() -> URI.create(MCP_ENDPOINT), objectMapper).build();
+        PermissionBroker broker = new PermissionBroker(objectMapper);
         CodexHome.prepare(codexHome());
         CodexCliDriver driver = new CodexCliDriver("/fake/codex", "0.153.4", objectMapper, supervisor,
                 ImmutableMap.of("HOME", worktree.toString()), codexHome(), broker, Duration.ofSeconds(30));
@@ -3702,7 +3704,7 @@ class TestCodexCliDriver
             calls.incrementAndGet();
             return "linked";
         });
-        PermissionBroker broker = PermissionBroker.builder(() -> URI.create(MCP_ENDPOINT), objectMapper).build();
+        PermissionBroker broker = new PermissionBroker(objectMapper);
         CodexHome.prepare(codexHome());
         CodexCliDriver driver = new CodexCliDriver("/fake/codex", "0.153.4", objectMapper, supervisor,
                 ImmutableMap.of("HOME", worktree.toString()), codexHome(), broker, Duration.ofSeconds(30));
@@ -3749,7 +3751,7 @@ class TestCodexCliDriver
         ScriptedProcessSupervisor supervisor = new ScriptedProcessSupervisor(objectMapper, "codex-cli 0.159.3", false);
         AtomicInteger generation = new AtomicInteger();
         List<Integer> writes = new CopyOnWriteArrayList<>();
-        PermissionBroker broker = PermissionBroker.builder(() -> URI.create(MCP_ENDPOINT), objectMapper).build();
+        PermissionBroker broker = new PermissionBroker(objectMapper);
         // ByteQuay hands each turn the tools it builds for that turn. Root calls use the turn's tools; the children's shared
         // token keeps the ones the session opened with, which in ByteQuay resolve the review on every call.
         IntFunction<Tool[]> reviewTools = bound -> new Tool[] {
@@ -3835,7 +3837,7 @@ class TestCodexCliDriver
             throws Exception
     {
         ScriptedProcessSupervisor supervisor = new ScriptedProcessSupervisor(objectMapper, "codex-cli 0.159.3", false);
-        PermissionBroker broker = PermissionBroker.builder(() -> URI.create(MCP_ENDPOINT), objectMapper).build();
+        PermissionBroker broker = new PermissionBroker(objectMapper);
         CodexCliDriver driver = reusableDriver(supervisor, broker);
         ReentrantLock taskLock = new ReentrantLock();
         CountDownLatch recording = new CountDownLatch(1);
@@ -3871,7 +3873,7 @@ class TestCodexCliDriver
             throws Exception
     {
         ScriptedProcessSupervisor supervisor = new ScriptedProcessSupervisor(objectMapper, "codex-cli 0.159.3", false);
-        PermissionBroker broker = PermissionBroker.builder(() -> URI.create(MCP_ENDPOINT), objectMapper).build();
+        PermissionBroker broker = new PermissionBroker(objectMapper);
         CodexCliDriver driver = reusableDriver(supervisor, broker);
         try (AgentSession session = driver.open(relatedContext(Optional.empty(), arguments -> "linked"), event -> {})) {
             session.allowReuse();
@@ -3906,7 +3908,7 @@ class TestCodexCliDriver
         CountDownLatch entered = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
         CountDownLatch returned = new CountDownLatch(1);
-        PermissionBroker broker = PermissionBroker.builder(() -> URI.create(MCP_ENDPOINT), objectMapper).build();
+        PermissionBroker broker = new PermissionBroker(objectMapper);
         Tool.Handler<String> slow = arguments -> {
             entered.countDown();
             boolean released = false;
@@ -3951,7 +3953,7 @@ class TestCodexCliDriver
             throws Exception
     {
         ScriptedProcessSupervisor supervisor = new ScriptedProcessSupervisor(objectMapper, "codex-cli 0.159.3", false);
-        PermissionBroker broker = PermissionBroker.builder(() -> URI.create(MCP_ENDPOINT), objectMapper).build();
+        PermissionBroker broker = new PermissionBroker(objectMapper);
         try (AgentSession session = reusableDriver(supervisor, broker).open(relatedContext(Optional.empty(), arguments -> "linked"), event -> {})) {
             session.allowReuse();
             RunningTurn turn = session.start(command("permission"));
@@ -4170,7 +4172,7 @@ class TestCodexCliDriver
         supervisor.reportModelVersion(Optional.of("v2"));
         Tool related = relatedTool(arguments -> "linked");
         String privateReview = "This task is in private local review of commit abc.";
-        PermissionBroker broker = PermissionBroker.builder(() -> URI.create(MCP_ENDPOINT), objectMapper).build();
+        PermissionBroker broker = new PermissionBroker(objectMapper);
         CodexHome.prepare(codexHome());
         CodexCliDriver driver = new CodexCliDriver("/fake/codex", "0.153.4", objectMapper, supervisor,
                 ImmutableMap.of("HOME", worktree.toString()), codexHome(), broker, Duration.ofSeconds(30));
@@ -4243,7 +4245,7 @@ class TestCodexCliDriver
         Tool[] specTools = names.stream()
                 .map(name -> ReviewTool.of(name, "Fixed task tool", ImmutableMap.of("type", "object"), arguments -> "captured"))
                 .toArray(Tool[]::new);
-        PermissionBroker broker = PermissionBroker.builder(() -> URI.create(MCP_ENDPOINT), objectMapper).build();
+        PermissionBroker broker = new PermissionBroker(objectMapper);
         CodexHome.prepare(codexHome());
         CodexCliDriver driver = new CodexCliDriver("/fake/codex", "0.153.4", objectMapper, supervisor,
                 ImmutableMap.of("HOME", worktree.toString()), codexHome(), broker, Duration.ofSeconds(30));
@@ -4297,18 +4299,18 @@ class TestCodexCliDriver
         supervisor.reportModelVersion(Optional.of("v2"));
         BridgedTool bridged = switch (tool) {
             case ISSUE_CONTEXT -> new BridgedTool(
-                    PermissionBroker.builder(() -> URI.create(MCP_ENDPOINT), objectMapper).build(),
+                    new PermissionBroker(objectMapper),
                     context -> withTaskTools(context, IssueContextBridge.INSTRUCTION, catalogTool(IssueContextBridge.TOOL_NAME)),
                     IssueContextBridge.INSTRUCTION,
                     ImmutableList.of(IssueContextBridge.TOOL_NAME));
             case PULL_REQUEST_CI -> new BridgedTool(
-                    PermissionBroker.builder(() -> URI.create(MCP_ENDPOINT), objectMapper).build(),
+                    new PermissionBroker(objectMapper),
                     context -> withTaskTools(context, PullRequestCiBridge.INSTRUCTION,
                             catalogTool(PullRequestCiBridge.TOOL_NAME), catalogTool(PullRequestCiBridge.RAW_TOOL_NAME)),
                     PullRequestCiBridge.INSTRUCTION,
                     ImmutableList.of(PullRequestCiBridge.TOOL_NAME, PullRequestCiBridge.RAW_TOOL_NAME));
             case LOCAL_REVIEW -> new BridgedTool(
-                    PermissionBroker.builder(() -> URI.create(MCP_ENDPOINT), objectMapper).build(),
+                    new PermissionBroker(objectMapper),
                     context -> withTaskTools(context, LocalReviewBridge.INSTRUCTION,
                             catalogTool(LocalReviewBridge.LIST_TOOL), catalogTool(LocalReviewBridge.REPLY_TOOL), catalogTool(LocalReviewBridge.RESOLVE_TOOL)),
                     LocalReviewBridge.INSTRUCTION,
@@ -4323,7 +4325,7 @@ class TestCodexCliDriver
             AgentSession session = driver.open(bridged.session().apply(context(reference, new AtomicReference<>())), event -> {});
             List<String> arguments = supervisor.serverArgv.getLast();
             assertThat(arguments).containsSequence("--enable", "multi_agent_v2");
-            assertThat(arguments).containsSequence("-c", "mcp_servers.bytequay.url=\"" + MCP_ENDPOINT + "\"");
+            assertThat(launchedEndpoint(arguments).orElseThrow()).matches("http://127\\.0\\.0\\.1:\\d+/mcp");
             assertThat(supervisor.servers.getLast().threadRequests.getFirst().path("developerInstructions").asText()).contains(bridged.instruction());
             String token = supervisor.environments.stream().filter(environment -> environment.containsKey("BYTEQUAY_TOOL_TOKEN"))
                     .reduce((previous, current) -> current).orElseThrow().get("BYTEQUAY_TOOL_TOKEN");
@@ -4361,7 +4363,7 @@ class TestCodexCliDriver
 
         AgentSession session = driver.open(development(bridged), event -> {});
         List<String> arguments = supervisor.serverArgv.getFirst();
-        assertThat(arguments).containsSequence("-c", "mcp_servers.bytequay.url=\"" + MCP_ENDPOINT + "\"");
+        assertThat(launchedEndpoint(arguments).orElseThrow()).matches("http://127\\.0\\.0\\.1:\\d+/mcp");
         assertThat(arguments).containsSequence("-c", "mcp_servers.bytequay.bearer_token_env_var=\"BYTEQUAY_TOOL_TOKEN\"");
         assertThat(arguments).anySatisfy(argument -> assertThat(argument).startsWith("developer_instructions=")
                 .contains("use the graph", "bytequay_list_tools", "bytequay_get_tool"));
@@ -4866,7 +4868,7 @@ class TestCodexCliDriver
                     () -> account,
                     () -> hooks,
                     () -> configLayers,
-                    () -> configBody,
+                    () -> launchedEndpoint(spec.argv()).map(url -> configBody.replace(MCP_ENDPOINT, url)).orElse(configBody),
                     () -> mcpStatuses,
                     () -> skills,
                     () -> backgroundTerminals,
@@ -5802,5 +5804,13 @@ class TestCodexCliDriver
     {
         return Tool.withSchema(name, "One of ByteQuay's task tools", "{\"type\":\"object\",\"properties\":{},\"additionalProperties\":false}", arguments -> "read")
                 .forSubagents();
+    }
+    /** The tool endpoint a launch's {@code -c} override names; the value is a TOML string of a URL, which needs no escapes. */
+    private static Optional<String> launchedEndpoint(List<String> arguments)
+    {
+        return arguments.stream()
+                .filter(argument -> argument.startsWith(MCP_URL_ARGUMENT))
+                .map(argument -> argument.substring(MCP_URL_ARGUMENT.length() + 1, argument.length() - 1))
+                .findFirst();
     }
 }

@@ -28,7 +28,6 @@ import com.google.common.collect.ImmutableMap;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Optional;
@@ -49,7 +48,7 @@ class TestDiscussionContextTool
     void bothProvidersExposeOnlyTheirBoundReadAndRejectCrossDiscussionOrWriteArguments()
             throws Exception
     {
-        PermissionBroker broker = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/mcp"), mapper).build();
+        PermissionBroker broker = new PermissionBroker(mapper);
         String closed;
         try (McpRegistration codex = broker.registerTools(
                 "same-task",

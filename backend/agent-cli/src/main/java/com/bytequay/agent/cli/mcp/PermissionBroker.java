@@ -48,7 +48,6 @@ import com.google.common.collect.ImmutableSet;
 import com.google.common.collect.Streams;
 import com.google.common.hash.Hashing;
 import com.google.common.io.Resources;
-import lombok.Builder;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -73,7 +72,6 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
-import java.util.function.Supplier;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -90,6 +88,7 @@ import static java.util.Objects.requireNonNull;
 
 /** Serves ByteQuay's task-scoped MCP tools. */
 public final class PermissionBroker
+        implements AutoCloseable
 {
     public static final String CALL_TOOL = "bytequay_call_tool";
     private static final ObjectMapper SCHEMAS = new ObjectMapper();
@@ -118,25 +117,14 @@ public final class PermissionBroker
     private static final int MAX_ANSWER_CHARACTERS = 8 * 1024;
     private static final SecureRandom RANDOM = new SecureRandom();
 
-    private final Supplier<URI> endpoint;
     private final ObjectMapper objectMapper;
     private final Map<String, PermissionContext> contexts = new ConcurrentHashMap<>();
     private final Set<String> nativeOnlyTokens = ConcurrentHashMap.newKeySet();
+    /** Runs while any token is registered, so no port is open between sessions. */
+    private Optional<McpLoopbackServer> server = Optional.empty();
 
-    public static PermissionBrokerBuilder builder(Supplier<URI> endpoint, ObjectMapper objectMapper)
+    public PermissionBroker(ObjectMapper objectMapper)
     {
-        return new PermissionBrokerBuilder().endpoint(endpoint).objectMapper(objectMapper);
-    }
-
-    public static class PermissionBrokerBuilder
-    {
-        private PermissionBrokerBuilder() {}
-    }
-
-    @Builder(builderMethodName = "")
-    private PermissionBroker(Supplier<URI> endpoint, ObjectMapper objectMapper)
-    {
-        this.endpoint = requireNonNull(endpoint, "endpoint is null");
         this.objectMapper = requireNonNull(objectMapper, "objectMapper is null")
                 .copy()
                 .registerModule(new Jdk8Module())
@@ -171,9 +159,9 @@ public final class PermissionBroker
                 true,
                 discussionContext,
                 sessionTools);
-        contexts.put(token, context);
+        URI uri = open(token, context);
         Runnable release = () -> {
-            contexts.remove(token);
+            forget(token);
             delete(configFile);
             delete(settingsFile);
             delete(childGateFile);
@@ -182,7 +170,6 @@ public final class PermissionBroker
                 ? Optional.of(childGateFile) : Optional.empty();
         try {
             Files.createDirectories(providerDirectory);
-            URI uri = requireNonNull(endpoint.get(), "endpoint URI is null");
             // Claude's HTTP first-response deadline otherwise expires after 60 seconds, before the approval card.
             String json = objectMapper.writeValueAsString(new McpConfiguration(ImmutableMap.of(
                     "bytequay",
@@ -234,15 +221,37 @@ public final class PermissionBroker
         if (tools(context).isEmpty()) {
             return Optional.empty();
         }
-        contexts.put(token, context);
+        URI uri = open(token, context);
         List<ToolDefinition> exposed = exposedTools(context);
         return Optional.of(new McpRegistration(
-                token, requireNonNull(endpoint.get(), "endpoint URI is null"), exposed.stream().map(ToolDefinition::name).collect(toImmutableList()), toolsDigest(exposed),
+                token, uri, exposed.stream().map(ToolDefinition::name).collect(toImmutableList()), toolsDigest(exposed),
                 rootTools(context), managedInstruction(context),
-                Optional.empty(), Optional.empty(), () -> {
-                    contexts.remove(token);
-                    nativeOnlyTokens.remove(token);
-                }));
+                Optional.empty(), Optional.empty(), () -> forget(token)));
+    }
+
+    private synchronized URI open(String token, PermissionContext context)
+    {
+        if (server.isEmpty()) {
+            server = Optional.of(McpLoopbackServer.start(this, objectMapper));
+        }
+        contexts.put(token, context);
+        return server.orElseThrow().endpoint();
+    }
+
+    private synchronized void forget(String token)
+    {
+        contexts.remove(token);
+        nativeOnlyTokens.remove(token);
+        if (contexts.isEmpty()) {
+            close();
+        }
+    }
+
+    @Override
+    public synchronized void close()
+    {
+        server.ifPresent(McpLoopbackServer::close);
+        server = Optional.empty();
     }
 
     /** Fresh turn authority is reachable only from an already validated native root call. */

@@ -26,7 +26,6 @@ import com.google.common.collect.ImmutableMap;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-import java.net.URI;
 import java.nio.file.Path;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
@@ -38,7 +37,7 @@ class TestTaskToolDiscovery
     private final ObjectMapper json = new ObjectMapper();
     private final AtomicInteger writes = new AtomicInteger();
     private final AtomicReference<ReviewBridge> review = new AtomicReference<>(review("review_finish", "complete"));
-    private final PermissionBroker broker = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/mcp"), json).build();
+    private final PermissionBroker broker = new PermissionBroker(json);
 
     @TempDir
     private Path directory;

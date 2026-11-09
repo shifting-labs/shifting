@@ -300,8 +300,7 @@ class TestAgentRequestFilter
     @CsvSource({
             "GET, /hello",
             "HEAD, /hello",
-            "GET, /api/avatars/repositories/owner",
-            "POST, /internal/agent/claude/mcp"})
+            "GET, /api/avatars/repositories/owner"})
     void leavesRequestsThatCannotCarryTheSessionOpen(String method, String path)
             throws Exception
     {

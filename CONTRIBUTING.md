@@ -71,9 +71,9 @@ The backend writes its ready port into that session's temporary directory;
 to the frontend. When starting the backend and frontend separately, set that
 variable for `npm start` if the backend selected a port other than `9527`.
 Also set the same non-empty `BYTEQUAY_DESKTOP_SESSION_TOKEN` in both processes.
-Every endpoint except `/hello`, avatar images, and Claude's permission server
-requires this secret in the `X-ByteQuay-Session` header, which Electron
-supplies automatically, and requests must address `127.0.0.1` or `localhost`.
+Every endpoint except `/hello` and avatar images requires this secret in the
+`X-ByteQuay-Session` header, which Electron supplies automatically, and
+requests must address `127.0.0.1` or `localhost`.
 `./dev.sh` and the packaged app configure the shared secret for you.
 
 Agent turns have no wall-clock limit by default. Use **Stop this turn** to cancel

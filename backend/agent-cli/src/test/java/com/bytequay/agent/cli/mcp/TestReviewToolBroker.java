@@ -30,7 +30,6 @@ import com.google.common.collect.ImmutableMap;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -82,7 +81,7 @@ class TestReviewToolBroker
                     called.set(name + ":" + arguments);
                     return "{\"accepted\":true}";
                 })).toList(), "Check the selected specs");
-        PermissionBroker broker = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/internal/agent/claude/mcp"), objectMapper).build();
+        PermissionBroker broker = new PermissionBroker(objectMapper);
         SecretRedactor redactor = SecretRedactor.fromEnvironment(ImmutableMap.of());
         try (McpRegistration codex = McpTestSupport.registerReviewCodex(
                 broker, "check-task", temporaryDirectory, AgentPermissionPolicy.AUTO, redactor, check.tools()).orElseThrow();
@@ -109,7 +108,7 @@ class TestReviewToolBroker
             throws Exception
     {
         ReviewBridge review = new ReviewBridge(ImmutableList.of(), "Keep private experiments uncommitted");
-        PermissionBroker broker = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/internal/agent/claude/mcp"), objectMapper).build();
+        PermissionBroker broker = new PermissionBroker(objectMapper);
         SecretRedactor redactor = SecretRedactor.fromEnvironment(ImmutableMap.of());
         // With no tools a Codex review registers nothing; its policy is ByteQuay's managed instruction, not the token's.
         assertThat(McpTestSupport.registerReviewCodex(broker, "development-task", temporaryDirectory, AgentPermissionPolicy.AUTO, redactor, review.tools())).isEmpty();
@@ -137,7 +136,7 @@ class TestReviewToolBroker
             throws Exception
     {
         Tool reply = Tool.withSchema("reply_local_review_comment", "Reply privately", "{\"type\":\"object\"}", arguments -> "saved").forSubagents();
-        PermissionBroker broker = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/internal/agent/claude/mcp"), objectMapper).build();
+        PermissionBroker broker = new PermissionBroker(objectMapper);
         SecretRedactor redactor = SecretRedactor.fromEnvironment(ImmutableMap.of());
         AgentPermissionScope review = TaskScopes.of(AgentPermissionPolicy.AUTO, SessionAccess.FULL, true, false);
         List<Tool> tools = ImmutableList.<Tool>builder().addAll(bridge(new AtomicReference<>()).tools()).add(reply).build();
@@ -164,7 +163,7 @@ class TestReviewToolBroker
             throws Exception
     {
         AtomicReference<String> received = new AtomicReference<>();
-        PermissionBroker broker = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/internal/agent/claude/mcp"), objectMapper).build();
+        PermissionBroker broker = new PermissionBroker(objectMapper);
         SecretRedactor redactor = SecretRedactor.fromEnvironment(ImmutableMap.of("ANTHROPIC_API_KEY", "known-secret"));
         assertThat(McpTestSupport.registerCodex(broker, "plain-task", temporaryDirectory, AgentPermissionPolicy.AUTO, redactor)).isEmpty();
         McpRegistration registration = McpTestSupport.registerReviewCodex(
@@ -207,7 +206,7 @@ class TestReviewToolBroker
             throws Exception
     {
         AtomicInteger approvals = new AtomicInteger();
-        PermissionBroker broker = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/internal/agent/claude/mcp"), objectMapper).build();
+        PermissionBroker broker = new PermissionBroker(objectMapper);
         McpRegistration registration = broker.register("review-task",
                 temporaryDirectory,
                 temporaryDirectory,
@@ -258,7 +257,7 @@ class TestReviewToolBroker
             throws Exception
     {
         AtomicInteger approvals = new AtomicInteger();
-        PermissionBroker broker = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/internal/agent/claude/mcp"), objectMapper).build();
+        PermissionBroker broker = new PermissionBroker(objectMapper);
         for (String taskId : ImmutableList.of("review-task", "plain-task")) {
             boolean review = taskId.equals("review-task");
             try (McpRegistration registration = broker.register(taskId,

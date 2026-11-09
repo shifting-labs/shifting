@@ -110,14 +110,11 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
-import org.springframework.boot.web.context.WebServerApplicationContext;
-import org.springframework.context.ApplicationContext;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Primary;
 
 import java.io.IOException;
-import java.net.URI;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.util.List;
@@ -149,12 +146,9 @@ public class AgentConfiguration
 
     // The managed tool endpoint also serves Codex tasks, so it must exist without the Claude lane.
     @Bean
-    public PermissionBroker permissionBroker(
-            ObjectMapper objectMapper,
-            ApplicationContext context)
+    public PermissionBroker permissionBroker(ObjectMapper objectMapper)
     {
-        return PermissionBroker.builder(() -> URI.create("http://127.0.0.1:" + ((WebServerApplicationContext) context).getWebServer().getPort()
-                        + "/internal/agent/claude/mcp"), objectMapper).build();
+        return new PermissionBroker(objectMapper);
     }
 
     @Bean(destroyMethod = "close")

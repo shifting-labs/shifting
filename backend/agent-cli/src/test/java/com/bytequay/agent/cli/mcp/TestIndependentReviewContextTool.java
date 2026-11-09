@@ -28,7 +28,6 @@ import com.google.common.collect.ImmutableMap;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -51,7 +50,7 @@ class TestIndependentReviewContextTool
     void contextReadersAreSessionBoundReadOnlyAndRevokedOnClose()
             throws Exception
     {
-        PermissionBroker broker = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/mcp"), mapper).build();
+        PermissionBroker broker = new PermissionBroker(mapper);
         String closed;
         try (McpRegistration codex = broker.registerTools("same-task", directory, new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.READ_ONLY, false, false),
                 approvals, redactor,
@@ -86,7 +85,7 @@ class TestIndependentReviewContextTool
     void anAgendaRunReadsItsDayThroughTheSameSlot()
             throws Exception
     {
-        PermissionBroker broker = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/mcp"), mapper).build();
+        PermissionBroker broker = new PermissionBroker(mapper);
         Tool agenda = ReviewTool.of("agenda_context", "Read the user's day", ImmutableMap.of("type", "object"), query -> "today").forSubagents();
         try (McpRegistration codex = broker.registerTools("agenda-run", directory, new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.READ_ONLY, false, false),
                 approvals, redactor,
@@ -105,7 +104,7 @@ class TestIndependentReviewContextTool
     void aToolsOnlySessionCarriesOnlyTheAssistantToolsAndApprovesNothing()
             throws Exception
     {
-        PermissionBroker broker = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/mcp"), mapper).build();
+        PermissionBroker broker = new PermissionBroker(mapper);
         AgentApprovalHandler noCards = (request, timeout) -> { throw new AssertionError("A tools-only session has nothing to approve"); };
         List<String> acted = new CopyOnWriteArrayList<>();
         Tool read = ReviewTool.of("assistant_context", "Read the user's day", ImmutableMap.of("type", "object"), query -> "today").forSubagents();

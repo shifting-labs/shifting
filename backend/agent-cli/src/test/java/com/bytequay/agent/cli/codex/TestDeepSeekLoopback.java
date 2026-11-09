@@ -124,7 +124,7 @@ class TestDeepSeekLoopback
     void servesOnlyItsRegisteredTaskToolsAndClosesWithTheSession()
             throws Exception
     {
-        PermissionBroker permissions = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9527/internal/agent/claude/mcp"), mapper).build();
+        PermissionBroker permissions = new PermissionBroker(mapper);
         try (McpRegistration registration = permissions.registerTools(
                 "task",
                 temporary,
@@ -166,8 +166,7 @@ class TestDeepSeekLoopback
     void routesCiToolCallsThroughTheRegisteredTaskContext()
             throws Exception
     {
-        PermissionBroker permissions = PermissionBroker.builder(
-                () -> URI.create("http://127.0.0.1:9527/internal/agent/claude/mcp"), mapper).build();
+        PermissionBroker permissions = new PermissionBroker(mapper);
         try (McpRegistration registration = permissions.registerTools(
                 "ci-task",
                 temporary,
@@ -192,7 +191,7 @@ class TestDeepSeekLoopback
 
     private PermissionBroker broker()
     {
-        return PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9527/internal/agent/claude/mcp"), mapper).build();
+        return new PermissionBroker(mapper);
     }
 
     private static Tool taskTool(String name)
