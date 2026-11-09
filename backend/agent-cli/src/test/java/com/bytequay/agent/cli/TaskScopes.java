@@ -37,6 +37,9 @@ public final class TaskScopes
         AgentPermissionScope base = new AgentPermissionScope(policy, access, review, publicationProtected);
         return base
                 .withNetwork(full && policy != AgentPermissionPolicy.CHERRY_PICK)
+                .withUnsandboxedCommands(full && policy != AgentPermissionPolicy.CHERRY_PICK && !review ? ImmutableList.of("mvn *", "./mvnw *", "mvnd *") : ImmutableList.of())
+                .withUnixSockets(full && policy != AgentPermissionPolicy.CHERRY_PICK
+                        ? ImmutableList.of("/var/run/docker.sock", "~/.docker/run/docker.sock", "~/.orbstack/run/docker.sock") : ImmutableList.of())
                 .withWebSearch(full && !policy.unattended())
                 .withNoSubagents(policy.unattended() || review && !base.reviewReads())
                 .withReadOnlySubagents(review)

@@ -114,19 +114,6 @@ public final class PermissionBroker
     private static final String CHILD_GATE_MATCHER = "^(Agent|Task|mcp__bytequay__.*)$";
     private static final Pattern SHELL_SAFE_TOOL_NAME = Pattern.compile("[A-Za-z0-9_]+");
     private static final List<String> CREDENTIAL_FILE_READS = ImmutableList.of("Read(~/.config/gh/**)", "Read(~/.git-credentials)", "Read(~/.netrc)", "Read(~/.ssh/**)");
-    /**
-     * Maven launchers that run outside Claude's sandbox: its network proxy needs a login that Maven's resolver never sends.
-     * Claude exempts only the command alone, optionally after {@code cd <dir> &&}; a pipe, redirect, chain, or subshell keeps
-     * it sandboxed, so the session is told to run Maven bare.
-     */
-    private static final List<String> UNSANDBOXED_MAVEN = ImmutableList.of("mvn *", "./mvnw *", "mvnd *");
-    private static final Pattern MAVEN_COMMAND = Pattern.compile("\\s*(cd\\s[^&]*&&\\s*)?(mvn|\\./mvnw|mvnd)(\\s|$)");
-    private static final String UNSANDBOXED_MAVEN_INSTRUCTION = """
-            Maven can download dependencies only outside the sandbox, and it runs there only when the Bash command is the
-            Maven call alone: `./mvnw ...`, `mvn ...` or `mvnd ...`, optionally after `cd <dir> &&`. A pipe, redirect, `;`,
-            a later `&&`, a subshell or a leading variable assignment keeps it in the sandbox, where every download fails.
-            For long output, add -q or run the command in the background and read its output afterwards.
-            """;
     private static final int MAX_DETAIL_CHARACTERS = 16 * 1024;
     /** Claude's own cap on one answer; a longer one would make it refuse the whole answered input. */
     private static final int MAX_ANSWER_CHARACTERS = 8 * 1024;
@@ -526,7 +513,7 @@ public final class PermissionBroker
                 .filter(JsonNode::isBoolean).map(JsonNode::asBoolean).orElse(false)
                 // Claude runs these outside the sandbox with no flag. Any command that starts like one is shown that way, since
                 // a card that says sandboxed may be approved by the Assistant in words.
-                || unsandboxedMaven(context.scope()) && MAVEN_COMMAND.matcher(arguments.input().path("command").asText("")).lookingAt());
+                || unsandboxedCommand(context.scope()).matcher(arguments.input().path("command").asText("")).lookingAt());
         Optional<PermissionResult> allowed = precheckedFileEditPermission(arguments, context);
         if (allowed.isPresent()) {
             return response(id, new ToolResult(ImmutableList.of(new TextContent("text", objectMapper.writeValueAsString(allowed.orElseThrow()))), false));
@@ -909,10 +896,8 @@ public final class PermissionBroker
         if (!scope.webSearch()) {
             deny.add("WebFetch", "WebSearch");
         }
-        // Build tools such as Testcontainers connect directly to Docker, without invoking its CLI.
         SandboxNetwork network = scope.network()
-                ? new SandboxNetwork(ImmutableList.of("*"), Optional.of(true), Optional.of(ImmutableList.of(
-                        "/var/run/docker.sock", "~/.docker/run/docker.sock", "~/.orbstack/run/docker.sock")))
+                ? new SandboxNetwork(ImmutableList.of("*"), Optional.of(true), Optional.of(scope.unixSockets()).filter(sockets -> !sockets.isEmpty()))
                 : new SandboxNetwork(ImmutableList.of(), Optional.empty(), Optional.empty());
         Sandbox sandbox = new Sandbox(
                 true,
@@ -920,7 +905,7 @@ public final class PermissionBroker
                 !gitHubCommands && !reviewSession && !scope.approveEveryCommand(),
                 // Native Auto mode reviews retries first; unresolved requests use the permission callback.
                 allowUnsandboxedRetry,
-                unsandboxedMaven(scope) ? UNSANDBOXED_MAVEN : ImmutableList.of(),
+                scope.unsandboxedCommands(),
                 // gh and other Go tools verify TLS through macOS's trust agent; an open network loses nothing by reaching it.
                 scope.network(),
                 filesystem,
@@ -945,16 +930,36 @@ public final class PermissionBroker
         return objectMapper.writeValueAsString(new ClaudeSettings(false, new Permissions(deny.build().asList()), sandbox, autoMode, hooks));
     }
 
-    /** How Claude must run Maven for the sandbox settings {@link #register} writes; empty when Maven stays sandboxed. */
+    /**
+     * How the agent must run the session's unsandboxed commands for Claude to exempt them; empty when every command stays sandboxed.
+     * Claude exempts only the command alone, optionally after {@code cd <dir> &&}; a pipe, redirect, chain, or subshell keeps it in.
+     */
     public static String sandboxInstruction(AgentPermissionScope scope)
     {
-        return unsandboxedMaven(scope) ? UNSANDBOXED_MAVEN_INSTRUCTION : "";
+        if (scope.unsandboxedCommands().isEmpty()) {
+            return "";
+        }
+        String commands = launchers(scope).map(command -> "`" + command + " ...`").collect(Collectors.joining(", "));
+        return """
+                These commands run outside the sandbox, where they can download dependencies, only when the Bash command is the
+                call alone: %s, optionally after `cd <dir> &&`. A pipe, redirect, `;`, a later `&&`, a subshell or a leading
+                variable assignment keeps it in the sandbox, where every download fails. For long output, run it quietly or in the
+                background and read its output afterwards.
+                """.formatted(commands);
     }
 
-    /** Development and CI repair build the task's own code; a review keeps Maven, and the code under review, in the sandbox. */
-    private static boolean unsandboxedMaven(AgentPermissionScope scope)
+    /** A Bash command Claude runs outside its sandbox: one of the session's unsandboxed commands, alone. */
+    private static Pattern unsandboxedCommand(AgentPermissionScope scope)
     {
-        return scope.network() && !scope.review();
+        if (scope.unsandboxedCommands().isEmpty()) {
+            return Pattern.compile("(?!)");
+        }
+        return Pattern.compile("\\s*(cd\\s[^&]*&&\\s*)?(" + launchers(scope).map(Pattern::quote).collect(Collectors.joining("|")) + ")(\\s|$)");
+    }
+
+    private static Stream<String> launchers(AgentPermissionScope scope)
+    {
+        return scope.unsandboxedCommands().stream().map(pattern -> pattern.endsWith(" *") ? pattern.substring(0, pattern.length() - 2) : pattern);
     }
 
     /** Fills the gate's allowlist with the tools that only read: a tool stays root-only until it is marked child-callable. */

@@ -300,8 +300,10 @@ class TestDefaultAgentTurnService
         assertThat(scope.access()).isEqualTo(SessionAccess.FULL);
         assertThat(scope.readOnlySubagents()).isTrue();
         assertThat(scope.noSubagents()).isFalse();
-        // Its experiments stay uncommitted.
+        // Its experiments stay uncommitted, and the code under review builds inside the sandbox.
         assertThat(scope.commits()).isFalse();
+        assertThat(scope.unsandboxedCommands()).isEmpty();
+        assertThat(scope.unixSockets()).isNotEmpty();
     }
 
     @Test
@@ -325,6 +327,8 @@ class TestDefaultAgentTurnService
         AgentSessionContext context = driver.openedContexts().getLast();
         assertThat(context.scope())
                 .isEqualTo(new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.FULL, false, true).withNetwork(true).withWebSearch(true).withCommits(true)
+                        .withUnsandboxedCommands(ImmutableList.of("mvn *", "./mvnw *", "mvnd *"))
+                        .withUnixSockets(ImmutableList.of("/var/run/docker.sock", "~/.docker/run/docker.sock", "~/.orbstack/run/docker.sock"))
                         .withWritableRoots(ImmutableList.<Path>builder()
                                 .addAll(BuildCacheRoots.writableRoots(ImmutableMap.of("HOME", temporaryDirectory.toString())))
                                 .addAll(TemporaryRoots.temporary(ImmutableMap.of()))

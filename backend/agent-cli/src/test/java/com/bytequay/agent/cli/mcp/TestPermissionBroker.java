@@ -1092,7 +1092,7 @@ class TestPermissionBroker
                                     && (policy == AgentPermissionPolicy.AUTO || policy == AgentPermissionPolicy.CI_AUTOFIX);
                             assertThat(settings.at("/sandbox/excludedCommands"))
                                     .isEqualTo(objectMapper.valueToTree(unsandboxedMaven ? ImmutableList.of("mvn *", "./mvnw *", "mvnd *") : ImmutableList.of()));
-                            assertThat(PermissionBroker.sandboxInstruction(taskScope(policy, access, reviewSession)).contains("Maven call alone"))
+                            assertThat(PermissionBroker.sandboxInstruction(taskScope(policy, access, reviewSession)).contains("`mvn ...`, `./mvnw ...`, `mvnd ...`"))
                                     .isEqualTo(unsandboxedMaven);
                             if (interactive) {
                                 assertThat(settings.at("/sandbox/network/allowedDomains"))

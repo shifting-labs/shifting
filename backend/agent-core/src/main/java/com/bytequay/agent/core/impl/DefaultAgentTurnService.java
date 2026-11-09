@@ -159,6 +159,8 @@ public final class DefaultAgentTurnService
             architecture search or a repository dependency graph. Use ordinary source search for those \
             questions and never describe text matches as semantic callers.""";
 
+    private static final List<String> UNSANDBOXED_MAVEN = ImmutableList.of("mvn *", "./mvnw *", "mvnd *");
+    private static final List<String> DOCKER_SOCKETS = ImmutableList.of("/var/run/docker.sock", "~/.docker/run/docker.sock", "~/.orbstack/run/docker.sock");
     private static final System.Logger log = System.getLogger(DefaultAgentTurnService.class.getName());
     private static final System.Logger sendTiming = System.getLogger("com.bytequay.agent.SendTiming");
 
@@ -2046,6 +2048,10 @@ public final class DefaultAgentTurnService
         AgentPermissionScope scope = base
                 // Development and CI repair download dependencies while they build; a cherry-pick never needs the network.
                 .withNetwork(network)
+                // Maven's resolver cannot log in to Claude's sandbox proxy, so a build runs Maven outside it; code under review stays in.
+                .withUnsandboxedCommands(network && !review ? UNSANDBOXED_MAVEN : ImmutableList.of())
+                // Build tools such as Testcontainers connect directly to Docker, without invoking its CLI.
+                .withUnixSockets(network ? DOCKER_SOCKETS : ImmutableList.of())
                 // A session that downloads dependencies fills the user's build caches; an attended one may also use the
                 // host's temporary folders, which an unattended one could leave scripts in for later builds.
                 .withWritableRoots(ImmutableList.<Path>builder()
