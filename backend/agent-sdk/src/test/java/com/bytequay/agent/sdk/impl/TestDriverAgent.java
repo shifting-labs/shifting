@@ -164,6 +164,46 @@ class TestDriverAgent
     }
 
     @Test
+    void subagentsPlansAndNoticesArriveAsTheirOwnEvents()
+            throws Exception
+    {
+        Session session = agent.startSession(SessionOptions.in(checkout).build());
+        List<AgentEvent> seen = new CopyOnWriteArrayList<>();
+        Turn turn = session.start(Input.text("Look around"), seen::add);
+        FakeDriver.FakeSession.FakeTurn running = running(driver.last());
+        ProviderAgentEventSource child = new ProviderAgentEventSource(Optional.of("child"), Optional.of("root-thread"), Optional.of("explorer"), Optional.empty(),
+                Optional.empty());
+
+        emit(new ProviderAgentEvent.Message(Optional.empty(), ProviderAgentEvent.MessageKind.PROMPT, ProviderAgentEvent.MessagePhase.FINAL, "Look around",
+                ProviderAgentEventSource.item("prompt")));
+        emit(new ProviderAgentEvent.Message(Optional.empty(), ProviderAgentEvent.MessageKind.PLAN_TEXT, ProviderAgentEvent.MessagePhase.FINAL, "1. Read the README",
+                ProviderAgentEventSource.item("plan")));
+        emit(new ProviderAgentEvent.Lifecycle(Optional.empty(), ProviderAgentEvent.LifecyclePhase.AGENT_STARTED, "explorer", child));
+        emit(new ProviderAgentEvent.Lifecycle(Optional.empty(), ProviderAgentEvent.LifecyclePhase.BACKFILL_STARTED, "", child));
+        emit(new ProviderAgentEvent.Message(Optional.empty(), ProviderAgentEvent.MessageKind.PROMPT, ProviderAgentEvent.MessagePhase.FINAL, "Find the tests",
+                child.withItem(Optional.of("asked"))));
+        emit(new ProviderAgentEvent.Lifecycle(Optional.empty(), ProviderAgentEvent.LifecyclePhase.BACKFILL_COMPLETED, "", child));
+        emit(new ProviderAgentEvent.Lifecycle(Optional.empty(), ProviderAgentEvent.LifecyclePhase.RETRYING, "Retrying in 2 s"));
+        emit(new ProviderAgentEvent.Tool(Optional.empty(), ProviderAgentEvent.Tool.CONTEXT_COMPACTION, ProviderAgentEvent.ActivityState.COMPLETED, "",
+                ProviderAgentEventSource.item("compact")));
+        emit(new ProviderAgentEvent.Lifecycle(Optional.empty(), ProviderAgentEvent.LifecyclePhase.AGENT_COMPLETED, "explorer", child));
+        running.complete("Done");
+        turn.await();
+
+        // The root's own prompt is the caller's input, so only the subagent's comes back.
+        Source explorer = new Source(Optional.of("child"), Optional.of("root-thread"), Optional.of("explorer"));
+        assertThat(seen).containsExactly(
+                new AgentEvent.Message(Source.root(), "plan", AgentEvent.MessageKind.PLAN, "1. Read the README"),
+                new AgentEvent.Subagent(explorer, AgentEvent.Activity.STARTED),
+                new AgentEvent.Replay(explorer, AgentEvent.Activity.STARTED),
+                new AgentEvent.Message(explorer, "asked", AgentEvent.MessageKind.PROMPT, "Find the tests"),
+                new AgentEvent.Replay(explorer, AgentEvent.Activity.COMPLETED),
+                new AgentEvent.Notice(Source.root(), AgentEvent.NoticeKind.RETRYING, "Retrying in 2 s"),
+                new AgentEvent.Notice(Source.root(), AgentEvent.NoticeKind.CONTEXT_COMPACTED, ProviderAgentEvent.Tool.CONTEXT_COMPACTION),
+                new AgentEvent.Subagent(explorer, AgentEvent.Activity.COMPLETED));
+    }
+
+    @Test
     void aTurnReusesAKeptProcessOrResumesTheConversationInANewOne()
             throws Exception
     {

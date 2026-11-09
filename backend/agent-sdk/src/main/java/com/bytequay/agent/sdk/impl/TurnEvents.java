@@ -48,7 +48,7 @@ final class TurnEvents
     {
         Source source = source(event.source());
         return switch (event) {
-            case ProviderAgentEvent.Message message -> messageKind(message.messageKind()).map(kind -> message.phase() == ProviderAgentEvent.MessagePhase.PARTIAL
+            case ProviderAgentEvent.Message message -> messageKind(message.messageKind(), source).map(kind -> message.phase() == ProviderAgentEvent.MessagePhase.PARTIAL
                     ? new AgentEvent.MessageDelta(source, id(event), kind, message.text())
                     : new AgentEvent.Message(source, id(event), kind, message.text()));
             case ProviderAgentEvent.Plan plan -> Optional.of(new AgentEvent.Plan(source, plan.items().stream()
@@ -59,7 +59,7 @@ final class TurnEvents
                     }))
                     .collect(toImmutableList())));
             case ProviderAgentEvent.Tool tool -> Optional.of(tool.name().equals(ProviderAgentEvent.Tool.CONTEXT_COMPACTION)
-                    ? new AgentEvent.Notice(source, tool.summary().isBlank() ? tool.name() : tool.summary())
+                    ? new AgentEvent.Notice(source, AgentEvent.NoticeKind.CONTEXT_COMPACTED, tool.summary().isBlank() ? tool.name() : tool.summary())
                     : new AgentEvent.ToolCall(source, id(event), tool.name(), activity(tool.state()), Optional.of(tool.summary()).filter(text -> !text.isBlank()),
                             tool.description(), tool.output().map(ProviderAgentEvent.ToolOutput::text)));
             case ProviderAgentEvent.Command command -> Optional.of(command(source, id(event), command));
@@ -71,8 +71,15 @@ final class TurnEvents
             }, change.diff()));
             case ProviderAgentEvent.Usage sample -> usage(source, sample.sample()).map(total -> new AgentEvent.UsageUpdate(source, total));
             case ProviderAgentEvent.Lifecycle lifecycle -> switch (lifecycle.phase()) {
-                case RETRYING, RATE_LIMITED -> Optional.<AgentEvent>of(new AgentEvent.Notice(source, lifecycle.message()));
-                default -> Optional.empty();
+                case RETRYING -> Optional.<AgentEvent>of(new AgentEvent.Notice(source, AgentEvent.NoticeKind.RETRYING, lifecycle.message()));
+                case RATE_LIMITED -> Optional.of(new AgentEvent.Notice(source, AgentEvent.NoticeKind.RATE_LIMITED, lifecycle.message()));
+                case AGENT_STARTED -> Optional.of(new AgentEvent.Subagent(source, AgentEvent.Activity.STARTED));
+                case AGENT_COMPLETED -> Optional.of(new AgentEvent.Subagent(source, AgentEvent.Activity.COMPLETED));
+                case AGENT_FAILED -> Optional.of(new AgentEvent.Subagent(source, AgentEvent.Activity.FAILED));
+                case BACKFILL_STARTED -> Optional.of(new AgentEvent.Replay(source, AgentEvent.Activity.STARTED));
+                case BACKFILL_COMPLETED -> Optional.of(new AgentEvent.Replay(source, AgentEvent.Activity.COMPLETED));
+                // The turn's own start and end are the caller's: it started the turn, and its result says how it ended.
+                case SESSION_OPENED, TURN_STARTED, TURN_COMPLETED, INTERRUPTED -> Optional.empty();
             };
             case ProviderAgentEvent.Error error -> Optional.of(new AgentEvent.Error(source, error.message(), error.retryable()));
         };
@@ -153,14 +160,15 @@ final class TurnEvents
         return Optional.of(total).filter(value -> !value.equals(before));
     }
 
-    private static Optional<AgentEvent.MessageKind> messageKind(ProviderAgentEvent.MessageKind kind)
+    private static Optional<AgentEvent.MessageKind> messageKind(ProviderAgentEvent.MessageKind kind, Source source)
     {
         return switch (kind) {
             case ANSWER -> Optional.of(AgentEvent.MessageKind.ANSWER);
             case COMMENTARY -> Optional.of(AgentEvent.MessageKind.COMMENTARY);
             case REASONING_SUMMARY -> Optional.of(AgentEvent.MessageKind.REASONING_SUMMARY);
-            // A plan arrives whole as its own event, and the prompt is the caller's own input.
-            case PLAN_TEXT, PROMPT -> Optional.empty();
+            case PLAN_TEXT -> Optional.of(AgentEvent.MessageKind.PLAN);
+            // The root agent's prompt is the caller's own input.
+            case PROMPT -> Optional.of(AgentEvent.MessageKind.PROMPT).filter(_ -> !source.isRoot());
         };
     }
 

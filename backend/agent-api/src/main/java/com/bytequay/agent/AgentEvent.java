@@ -164,9 +164,29 @@ public sealed interface AgentEvent
      * Progress worth showing that is not an item, such as a compacted context or a retried request.
      *
      * @param source the agent it concerns
+     * @param kind what happened
      * @param text what happened, to show the user
      */
-    record Notice(Source source, String text)
+    record Notice(Source source, NoticeKind kind, String text)
+            implements AgentEvent {}
+
+    /**
+     * A subagent started or ended. Its own events carry the same {@link Source}.
+     *
+     * @param source the subagent
+     * @param activity {@link Activity#STARTED}, then {@link Activity#COMPLETED} or {@link Activity#FAILED}
+     */
+    record Subagent(Source source, Activity activity)
+            implements AgentEvent {}
+
+    /**
+     * Brackets events read back from the conversation's saved history rather than seen as they
+     * happened, as when a subagent's work is recovered after the session resumed.
+     *
+     * @param source the agent whose events are read back
+     * @param activity {@link Activity#STARTED} before the first such event, {@link Activity#COMPLETED} after the last
+     */
+    record Replay(Source source, Activity activity)
             implements AgentEvent {}
 
     /**
@@ -187,7 +207,22 @@ public sealed interface AgentEvent
         /** Notes on progress while the agent works. */
         COMMENTARY,
         /** A summary of the model's reasoning. */
-        REASONING_SUMMARY
+        REASONING_SUMMARY,
+        /** A plan written as text, when the agent does not send a {@link Plan}. */
+        PLAN,
+        /** What a subagent was asked by the agent that started it. */
+        PROMPT
+    }
+
+    /** What a {@link Notice} reports. */
+    enum NoticeKind
+    {
+        /** The provider is trying a failed request again. */
+        RETRYING,
+        /** The account's rate limit is slowing the agent down. */
+        RATE_LIMITED,
+        /** The provider summarized the conversation to fit its context, so earlier input may no longer be in it word for word. */
+        CONTEXT_COMPACTED
     }
 
     /** Where a command or a tool call is. */
