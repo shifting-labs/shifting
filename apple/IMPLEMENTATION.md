@@ -48,7 +48,9 @@ also outstanding.
   Mac settings, watched repositories, Circles, and Recent history.
 - [x] Implement and test scoped Circle filtering and bounded phone-local
   Recent history; sample preview history remains separate.
-- [ ] Supply production app icon and final user-facing app metadata.
+- [x] Supply the existing ByteQuay brand as an opaque 1024-pixel app icon;
+  validate its generated bundle metadata with Apple's asset compiler.
+- [ ] Finalize release metadata and distribution/privacy descriptions.
 
 ## 2. Apple signing and CloudKit storage
 

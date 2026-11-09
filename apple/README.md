@@ -22,6 +22,8 @@ Open `apple/ByteQuay.xcodeproj`, select the **ByteQuay** scheme and an iPhone
 simulator, and run. The target supports iOS 17 and later. Xcode automatically
 includes source files under `apple/ByteQuay` and tests under
 `apple/ByteQuayTests` and `apple/ByteQuayUITests`; no project generator is needed.
+The app icon reuses [the ByteQuay logo](../assets/logo.svg), exported as an
+opaque 1024-pixel image with a full background so iOS applies its own icon mask.
 
 The app begins unpaired. Its explicit sample preview is for inspecting the
 native screens. Signed builds also support Mac-approved pairing and bounded
