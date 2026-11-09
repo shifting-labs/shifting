@@ -24,6 +24,7 @@ import { WorkItemPrompt } from '../../agents/WorkItemPrompt';
 import { ZOOM_REFERENCE, type ZoomedReference } from '../../githubReference';
 import { GOALS_CHANGED } from '../changes';
 import WorkspaceIssuesScreen from '../../workspaces/WorkspaceIssuesScreen';
+import WorkspaceItemLayer from '../../workspaces/WorkspaceItemLayer';
 import { workItemRoute } from '../contracts';
 import '../../css/base.css';
 import '../../css/pulls.css';
@@ -396,6 +397,59 @@ export async function finishLocalWork() {
     await until(() => status() === 'Finished', 'Closed work can be marked Finished directly');
     assert(states() === 'Open 0Done 1Closed 0' && rows().length === 0, 'Finishing closed work moves it from Closed to Done');
     assert(decisions.join(',') === 'FINISH,FINISH,REOPEN,DROP,FINISH', 'Only the intended lifecycle decisions were sent');
+    return true;
+  }
+  finally { root.unmount(); host.remove(); }
+}
+
+export async function localEpicScrolling() {
+  const parent = { ...local('parent', 'Private connector cleanup', 'Coordinate connector fixes.'), isEpic: true };
+  const record: EpicRecordDto = { id: 'LOCAL:parent', children: [], synced: [], former: [], childrenReadAt: null, childrenTruncated: false, offered: false,
+    concludedAt: null, outcome: '', breakingDown: false, breakdownError: null, breakdownNote: null, proposals: [{
+      id: 'proposal', title: 'Update connector behavior', description: Array.from({ length: 24 }, (_, index) =>
+        `### Step ${index + 1}\n\nRead the existing behavior, update the connector, and verify the result.`).join('\n\n'),
+      doneWhen: 'Every proposed change has been verified.', background: null, evidence: null, reproduceSteps: null,
+    }] };
+  Object.defineProperty(window, 'bridge', { configurable: true, value: {
+    getWorkspace: async () => workspace,
+    listUnifiedWorkItems: async () => [projected(parent)],
+    listWorkItems: async () => [parent],
+    getEpic: async () => record,
+    refreshEpicChildren: async () => record,
+    listJiraConnections: async () => [],
+  } satisfies Partial<Bridge> });
+  window.location.hash = workItemRoute(workspace.id, parent.id);
+  const host = document.createElement('main'); host.style.cssText = 'height:100vh'; document.body.append(host);
+  const root = createRoot(host);
+  const checkScroll = async (surface: string) => {
+    const header = element('.pull-detail__header');
+    const headerTop = header.getBoundingClientRect().top;
+    const body = element<HTMLElement>('.pull-detail__body', document, `${surface}: the Work tab has a scrollable body`);
+    const end = element('.epic-proposal__section:last-child');
+    assert(body.scrollHeight > body.clientHeight, `${surface}: the expanded proposal exceeds the available height`);
+    assert(end.getBoundingClientRect().bottom > body.getBoundingClientRect().bottom, `${surface}: the final section starts below the viewport`);
+    body.scrollTop = body.scrollHeight;
+    await settle();
+    const visible = body.getBoundingClientRect();
+    const finalSection = end.getBoundingClientRect();
+    assert(body.scrollTop > 0 && finalSection.top >= visible.top && finalSection.bottom <= visible.bottom,
+      `${surface}: scrolling reveals the full final section`);
+    assert(header.getBoundingClientRect().top === headerTop, `${surface}: scrolling keeps the header in place`);
+  };
+  try {
+    root.render(<LocalWorkItems workspace={workspace} />);
+    await until(() => document.querySelector('.epic-proposal__text') !== null, 'The local Epic loads its suggestion');
+    element<HTMLButtonElement>('.epic-proposal__text').click(); await settle();
+    await checkScroll('Detail pane');
+
+    root.render(<WorkspaceItemLayer target={{ kind: 'work', workspaceId: workspace.id, itemId: parent.id }} onClose={() => undefined} />);
+    await until(() => document.querySelector('.zoom-card .epic-proposal__text') !== null, 'The local Epic opens in its modal');
+    element<HTMLButtonElement>('.epic-proposal__text').click(); await settle();
+    await checkScroll('Modal');
+    element<HTMLButtonElement>('[aria-label="Enter full screen"]').click(); await settle();
+    element<HTMLElement>('.pull-detail__body').scrollTop = 0;
+    await settle();
+    await checkScroll('Full screen');
     return true;
   }
   finally { root.unmount(); host.remove(); }
