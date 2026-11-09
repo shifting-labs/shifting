@@ -84,6 +84,7 @@ public extension CloudKitConnection {
       return CloudDocumentPage(documents: documents,
                                deletedKeys: changes.deletions.map(\.recordID.recordName), cursor: next, moreComing: changes.moreComing)
     } catch let error as CKError where error.code == .changeTokenExpired {
+      subscriptions.invalidate(scope: accountScope)
       // A reset rebuilds only the bounded inbox; expired requests still cannot be admitted.
       return nil
     } catch { throw safeError(error) }

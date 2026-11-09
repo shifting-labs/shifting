@@ -25,6 +25,8 @@ public actor CloudKitConnection {
   private let accountChanges = AccountChangeMonitor()
   private var checking = false
   private var retry = CloudRetryGate()
+  var subscriptions = CloudSubscriptionState()
+  var subscriptionsChecking: Set<String> = []
   var cleanupToken: CKServerChangeToken?
   var cleanupScope: String?
   var disabledMacCleanupToken: CKServerChangeToken?
@@ -118,6 +120,7 @@ public actor CloudKitConnection {
     } catch let error as CKError where error.code == .zoneNotFound || error.code == .unknownItem {
       try await verifyAccount(account)
       zone = try await database.save(CKRecordZone(zoneID: ProbeRecords.zoneID))
+      try subscriptions.invalidate(scope: scope(account))
     }
     try await verifyAccount(account)
     guard zone.capabilities.contains(.atomic) else { throw CloudKitConnectionError.notConfigured }

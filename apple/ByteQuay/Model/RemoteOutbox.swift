@@ -118,6 +118,7 @@ final class RemoteOutbox {
   private var generation = UUID()
   private var busy: Set<UUID> = []
   private var storageReadable = true
+  private var reloadOnActivation = true
   private(set) var message: String?
   @ObservationIgnored private let file: URL?
   let isEnabled: Bool
@@ -125,6 +126,10 @@ final class RemoteOutbox {
   init(isEnabled: Bool = CloudConnectionService.buildEnablesCloudKit, file: URL? = RemoteOutbox.defaultFile) {
     self.isEnabled = isEnabled
     self.file = file
+    loadStorage()
+  }
+
+  private func loadStorage() {
     guard let file, FileManager.default.fileExists(atPath: file.path) else { return }
     do {
       let size = try file.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? Self.maximumBytes + 1
@@ -132,6 +137,8 @@ final class RemoteOutbox {
       let saved = try JSONDecoder().decode(Saved.self, from: Data(contentsOf: file))
       guard saved.version == 1, saved.entries.count <= Self.maximumCount, Set(saved.entries.map(\.id)).count == saved.entries.count else { throw OutboxError.storageUnavailable }
       entries = saved.entries
+      storageReadable = true
+      message = nil
     } catch {
       storageReadable = false
       message = OutboxError.storageUnavailable.localizedDescription
@@ -144,6 +151,11 @@ final class RemoteOutbox {
 
   func activate(accountScope: String) {
     guard accountScope.count == 64, accountScope.allSatisfy({ "0123456789abcdef".contains($0) }) else { suspend(); return }
+    // A cold background launch can precede the first unlock and readable protected files.
+    if reloadOnActivation || !storageReadable {
+      loadStorage()
+      reloadOnActivation = false
+    }
     if activeScope != accountScope {
       generation = UUID()
     }
@@ -220,24 +232,28 @@ final class RemoteOutbox {
     }
   }
 
-  func refresh(via cloud: any CompanionCloud, now: Date = .now) async {
-    guard isEnabled, let scope = activeScope else { return }
+  @discardableResult
+  func refresh(via cloud: any CompanionCloud, now: Date = .now) async -> Bool {
+    guard isEnabled, let scope = activeScope else { return false }
     let current = generation
+    var complete = true
     for entry in entries where entry.request.accountScope == scope && entry.delivery != .localUnsent {
-      guard !busy.contains(entry.id) else { continue }
+      guard !busy.contains(entry.id) else { complete = false; continue }
       busy.insert(entry.id)
       do {
         _ = try await readReceipt(entry, via: cloud, generation: current, now: now)
       } catch {
+        complete = false
         if generation == current {
           message = Self.safeMessage(error)
         }
       }
       busy.remove(entry.id)
       if generation != current || Task.isCancelled {
-        return
+        return false
       }
     }
+    return complete
   }
 
   /// Only a request never attempted in CloudKit can be discarded as unsent.

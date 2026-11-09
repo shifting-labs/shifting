@@ -55,6 +55,7 @@ export class CompanionHost {
   private cooldown: HelperCooldown;
   private timer?: ReturnType<typeof setInterval>;
   private continuation?: ReturnType<typeof setTimeout>;
+  private hinted = false;
   private synchronizing: Promise<void> | null = null;
   private mutations: Promise<unknown> = Promise.resolve();
 
@@ -78,6 +79,21 @@ export class CompanionHost {
     clearInterval(this.timer);
     clearTimeout(this.continuation);
     this.host.helper.stop();
+  }
+
+  refreshHint(): void {
+    if (this.timer === undefined || this.stopped || this.suspended || !this.state?.enabled && !this.cleanupPending) return;
+    this.hinted = true;
+    if (this.synchronizing === null) this.scheduleRefresh(this.generation);
+  }
+
+  private scheduleRefresh(generation: number): void {
+    if (this.continuation !== undefined || !this.current(generation) || this.cooldown.remainingSeconds() !== undefined) return;
+    this.continuation = setTimeout(() => {
+      this.continuation = undefined;
+      if (this.current(generation)) void this.synchronize();
+    }, 0);
+    this.continuation.unref();
   }
 
   async read(): Promise<CompanionView> {
@@ -189,8 +205,10 @@ export class CompanionHost {
       || !this.suspended && !force && !this.state?.enabled && !this.cleanupPending) return Promise.resolve();
     clearTimeout(this.continuation);
     this.continuation = undefined;
+    this.hinted = false;
     const generation = this.generation;
     let moreChanges = false;
+    let completed = false;
     const run = async () => {
       try {
         if (this.suspended) {
@@ -221,18 +239,14 @@ export class CompanionHost {
         this.publish({ availability: state.enabled ? 'ready' : 'disabled', lastSyncedAt: Date.now(), contentBytes: reply.contentBytes ?? null,
           message: requestMessage ?? reply.message ?? null });
         moreChanges = reply.moreChanges === true;
+        completed = true;
       }
       catch (failure) { if (this.current(generation)) await this.failed(failure); }
     };
     this.synchronizing = run().finally(() => {
       this.synchronizing = null;
-      if (moreChanges && this.activeState(generation) !== null && this.cooldown.remainingSeconds() === undefined) {
-        // Yield between bounded rounds so revocation and shutdown can interrupt catch-up.
-        this.continuation = setTimeout(() => {
-          this.continuation = undefined;
-          if (this.current(generation)) void this.synchronize();
-        }, 0);
-        this.continuation.unref();
+      if (completed && (moreChanges && this.activeState(generation) !== null || this.hinted)) {
+        this.scheduleRefresh(generation);
       }
     });
     return this.synchronizing;

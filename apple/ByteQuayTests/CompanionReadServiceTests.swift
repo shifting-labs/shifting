@@ -176,6 +176,8 @@ private actor ReadServiceCloud: CompanionCloud {
   private var blocked: CheckedContinuation<Void, Never>?
   private var waiter: CheckedContinuation<Void, Never>?
 
+  func ensureChangeSubscription(accountScope _: String) {}
+
   func accountScope() -> String {
     String(repeating: "a", count: 64)
   }

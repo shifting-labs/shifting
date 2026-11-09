@@ -297,6 +297,64 @@ it('defers catch-up while CloudKit requests a cooldown', async () => {
   expect(helper.request).toHaveBeenCalledTimes(2);
 });
 
+it('ignores wake hints before startup and coalesces a burst into one refresh', async () => {
+  vi.useFakeTimers();
+  const { host, helper, backend } = catchUpFixture();
+  host.refreshHint();
+  await vi.advanceTimersByTimeAsync(1);
+  expect(backend).not.toHaveBeenCalled();
+  await host.start();
+  for (let index = 0; index < 20; index += 1) host.refreshHint();
+  expect(helper.request).toHaveBeenCalledOnce();
+  await vi.advanceTimersByTimeAsync(1);
+  expect(helper.request).toHaveBeenCalledTimes(2);
+});
+
+it('remembers one hint during synchronization and waits for the current round', async () => {
+  vi.useFakeTimers();
+  const { host, helper } = catchUpFixture();
+  let finish!: (reply: HelperReply) => void;
+  helper.request.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+  const started = host.start();
+  await vi.advanceTimersByTimeAsync(1);
+  for (let index = 0; index < 20; index += 1) host.refreshHint();
+  await vi.advanceTimersByTimeAsync(1);
+  expect(helper.request).toHaveBeenCalledOnce();
+  finish({ id, status: 'ok' });
+  await started;
+  await vi.advanceTimersByTimeAsync(1);
+  expect(helper.request).toHaveBeenCalledTimes(2);
+});
+
+it('does not turn pending hints into immediate retries after failure', async () => {
+  vi.useFakeTimers();
+  const { host, helper } = catchUpFixture();
+  let fail!: (error: Error) => void;
+  helper.request.mockImplementationOnce(() => new Promise((_resolve, reject) => { fail = reject; }));
+  const started = host.start();
+  await vi.advanceTimersByTimeAsync(1);
+  host.refreshHint();
+  fail(new Error('Connection interrupted'));
+  await started;
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(helper.request).toHaveBeenCalledOnce();
+});
+
+it('does not let hints bypass throttling, disabled access, or shutdown', async () => {
+  vi.useFakeTimers();
+  const { host, helper } = catchUpFixture();
+  helper.request.mockRejectedValueOnce(new HelperFailure('Try again later.', 'cloudUnavailable', 60));
+  await host.start();
+  host.refreshHint();
+  await vi.advanceTimersByTimeAsync(1);
+  expect(helper.request).toHaveBeenCalledOnce();
+  await host.disable();
+  host.refreshHint();
+  host.stop();
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(helper.request).toHaveBeenCalledOnce();
+});
+
 it('forwards signed commands to the ledger and acknowledges only matching confirmed receipt publication', async () => {
   const { host, helper, backend, calls } = commandFixture();
   await host.start();

@@ -20,7 +20,7 @@ import {
 } from './teams/contracts';
 import type { TeamDirectory } from './teams/types';
 import { parseUnifiedWorkItem, parseWorkItemContextLink, type Publication, parseConcludedEpics, parseEpicDraftReply, parseEpicJoin, parseEpicRecord, type EpicDraftMessage, parseWorkItem, type CreateWorkItem, type WorkItemDecision, parseGoalItem, parseList, type GoalItemKind } from './workitems/contracts';
-import { app, BrowserWindow, clipboard, dialog, globalShortcut, ipcMain, Menu, nativeImage, nativeTheme, Notification, screen, session, shell, systemPreferences } from 'electron';
+import { app, BrowserWindow, clipboard, dialog, globalShortcut, ipcMain, Menu, nativeImage, nativeTheme, Notification, powerMonitor, screen, session, shell, systemPreferences } from 'electron';
 import fs from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import os from 'node:os';
@@ -666,14 +666,16 @@ function enabledCompanionHelper(): string | null {
   }
   catch { return null; }
 }
+const companionHelper = new HelperClient(enabledCompanionHelper());
 const companion = new CompanionHost({
-  helper: new HelperClient(enabledCompanionHelper()),
+  helper: companionHelper,
   backend: (suffix, body) => backendJson(`${backendBase()}/agent/companion${suffix}`, body === undefined ? undefined
     : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
   changed: value => {
     if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.webContents.isDestroyed()) mainWindow.webContents.send('companion:changed', value);
   },
 });
+companionHelper.onCloudChange = () => companion.refreshHint();
 
 const agentSubscriptions = new AgentSubscriptions((taskId, after, signal) => fetch(
   taskUrl(taskId, '/stream')
@@ -2297,6 +2299,7 @@ async function recoverBackend(): Promise<void> {
 
 app.on('ready', async () => {
   configureApplication();
+  powerMonitor.on('resume', () => companion.refreshHint());
   session.defaultSession.webRequest.onHeadersReceived({ urls: ['https://avatars.githubusercontent.com/*', 'https://github.com/*'] },
     (details, callback) => callback(avatarCacheHeaders(details)));
   nativeTheme.on('updated', () => {
@@ -2359,6 +2362,7 @@ app.on('before-quit', () => {
   killBackend();
 });
 app.on('activate', () => {
+  companion.refreshHint();
   if (mainWindow && !mainWindow.isDestroyed()) {
     mainWindow.focus();
   }

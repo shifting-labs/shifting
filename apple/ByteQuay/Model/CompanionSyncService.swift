@@ -18,13 +18,22 @@ import Observation
 
 protocol CompanionCloud: Sendable {
   func accountScope() async throws -> String
+  func ensureChangeSubscription(accountScope: String) async throws
   func document(for key: String, accountScope: String) async throws -> CloudDocument?
   func putDocument(_ document: CloudDocument, accountScope: String) async throws -> Int64
   func removeDocument(_ key: String, accountScope: String, matchingPayload: Data?) async throws -> Int64
   func contentBytes(accountScope: String) async throws -> Int64
 }
 
-extension CloudKitConnection: CompanionCloud {}
+extension CloudKitConnection: CompanionCloud {
+  func ensureChangeSubscription(accountScope: String) async throws {
+    try await ensureChangeSubscription(accountScope: accountScope, client: .phone)
+  }
+}
+
+enum CompanionRefreshResult: Equatable {
+  case newData, noData, deferred, failed
+}
 
 struct PendingPairing: Codable, Identifiable {
   let macID: UUID
@@ -76,21 +85,25 @@ final class CompanionSyncService {
   @ObservationIgnored private let defaults: UserDefaults
   @ObservationIgnored private let makeCloud: @Sendable () -> any CompanionCloud
   @ObservationIgnored private let identity: @Sendable () async throws -> DeviceIdentity
+  @ObservationIgnored private let publicIdentity: @Sendable () async throws -> DevicePublicIdentity?
   @ObservationIgnored private let cache: CompanionSnapshotCache
   @ObservationIgnored private var cacheRestored = false
   @ObservationIgnored private var cloud: (any CompanionCloud)?
 
   init(isEnabled: Bool = CloudConnectionService.buildEnablesCloudKit, defaults: UserDefaults = .standard, cacheDirectory: URL? = CompanionSnapshotCache.defaultDirectory,
+       outboxFile: URL? = RemoteOutbox.defaultFile,
        makeCloud: @escaping @Sendable () -> any CompanionCloud = { CloudKitConnection() },
-       identity: @escaping @Sendable () async throws -> DeviceIdentity = { try DeviceIdentityStore(role: .phone).loadOrCreate() })
+       identity: @escaping @Sendable () async throws -> DeviceIdentity = { try DeviceIdentityStore(role: .phone).loadOrCreate() },
+       publicIdentity: @escaping @Sendable () async throws -> DevicePublicIdentity? = { try DeviceIdentityStore(role: .phone).loadPublicIdentity() })
   {
     self.isEnabled = isEnabled
     reads = CompanionReadService(cacheDirectory: cacheDirectory == nil ? nil : CompanionReadService.defaultDirectory)
-    outbox = RemoteOutbox(isEnabled: isEnabled, file: cacheDirectory == nil ? nil : RemoteOutbox.defaultFile)
+    outbox = RemoteOutbox(isEnabled: isEnabled, file: cacheDirectory == nil ? nil : outboxFile)
     self.defaults = defaults
     cache = CompanionSnapshotCache(directory: cacheDirectory)
     self.makeCloud = makeCloud
     self.identity = identity
+    self.publicIdentity = publicIdentity
     if let data = defaults.data(forKey: "companionPairings"), data.count <= 128 * 1024,
        let saved = try? JSONDecoder().decode(SavedPairings.self, from: data), saved.isValid
     {
@@ -160,20 +173,37 @@ final class CompanionSyncService {
     }
   }
 
-  func refresh(store: AppStore) async {
-    guard isEnabled, !store.isPreview, hasLinks, !isRefreshing, !isPairing else { return }
+  @discardableResult
+  func refresh(store: AppStore, receiveOnly: Bool = false) async -> CompanionRefreshResult {
+    guard isEnabled, !store.isPreview, hasLinks else { return .noData }
+    guard !isRefreshing, !isPairing else { return .deferred }
     isRefreshing = true
     defer { isRefreshing = false }
     let current = generation
+    let oldSnapshots = snapshots
+    let oldGrants = paired.map(\.grant)
+    let oldReceipts = outbox.visibleEntries.compactMap(\.signedReceipt)
+    var complete = true
     do {
+      let phone: DevicePublicIdentity
+      if receiveOnly {
+        guard let saved = try await publicIdentity() else { return .deferred }
+        phone = saved
+      } else {
+        phone = try await identity().publicIdentity
+      }
+      try checkGeneration(current)
       let cloud = connection()
       let scope = try await cloud.accountScope()
       try checkGeneration(current)
       adopt(scope: scope, store: store)
-      let phone = try await identity().publicIdentity
-      try checkGeneration(current)
       restoreCache(scope: scope, phone: phone)
       message = nil
+      if !receiveOnly {
+        // Polling still works if notification registration is unavailable.
+        try? await cloud.ensureChangeSubscription(accountScope: scope)
+        try checkGeneration(current)
+      }
       for entry in pending {
         do {
           let claim = try PairingClaimPayload.decode(entry.claim.payload)
@@ -190,6 +220,7 @@ final class CompanionSyncService {
           persist()
         } catch {
           try checkGeneration(current)
+          complete = false
           message = Self.safeMessage(error)
         }
       }
@@ -200,11 +231,14 @@ final class CompanionSyncService {
           try checkGeneration(current)
           if error as? PairingError == .expired || error as? PairingError == .revoked {
             removeSnapshot(entry.id)
+          } else {
+            complete = false
           }
           message = Self.safeMessage(error)
         }
+        store.replaceConnectedSnapshots(Array(snapshots.values))
       }
-      await outbox.refresh(via: cloud)
+      let receiptsComplete = await outbox.refresh(via: cloud)
       try checkGeneration(current)
       contentBytes = try await cloud.contentBytes(accountScope: scope)
       try checkGeneration(current)
@@ -212,12 +246,24 @@ final class CompanionSyncService {
       store.replaceConnectedSnapshots(Array(snapshots.values))
       store.activateRecent(scope: scope)
       persist()
+      guard complete, receiptsComplete else { return .failed }
+      if oldSnapshots != snapshots || oldGrants != paired.map(\.grant) || oldReceipts != outbox.visibleEntries.compactMap(\.signedReceipt) {
+        return .newData
+      }
+      return .noData
     } catch {
+      if Task.isCancelled {
+        if generation == current {
+          expireSnapshots()
+          store.replaceConnectedSnapshots(Array(snapshots.values))
+        }
+        return .deferred
+      }
       if generation == current {
         if let error = error as? CloudKitConnectionError, [.accountChanged, .notSignedIn, .restricted].contains(error) {
           accountChanged(store: store)
           message = Self.safeMessage(error)
-          return
+          return .failed
         }
         expireSnapshots()
         store.replaceConnectedSnapshots(Array(snapshots.values))
@@ -226,6 +272,7 @@ final class CompanionSyncService {
         }
         message = Self.safeMessage(error)
       }
+      return .failed
     }
   }
 
@@ -241,6 +288,10 @@ final class CompanionSyncService {
     contentBytes = nil
     message = "Checking your iCloud account before reconnecting."
     store.clearConnectedData(clearHistory: true)
+  }
+
+  func cancelRefresh() {
+    generation = UUID()
   }
 
   func forget(_ macID: UUID, store: AppStore) {

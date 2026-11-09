@@ -127,6 +127,47 @@ interest. Both publication operations use the 512 KiB frame bound. Their public
 fields are explicitly selected before serialization; neither receives the
 desktop session secret or an arbitrary route supplied by the phone.
 
+Successful synchronization can return `moreChanges: true`. The host yields
+between bounded catch-up rounds and processes received requests between them;
+it stops continuation on failure, throttling, shutdown, or a full inbox. A
+`retryAfterSeconds` value preserves the service's cooldown across helper calls.
+
+## Push and background refresh
+
+Each native app registers a silent subscription for document changes in the
+private CloudKit zone. Subscription state is scoped to the account, environment,
+and client, and is rebuilt when the zone or change cursor is reset. Notifications
+are refresh hints; fetched records still pass the existing account, pairing,
+signature, version, and expiry checks.
+
+The signed, supervised Mac helper runs an AppKit event loop without a window.
+It can emit `{"version":1,"event":"cloudChanged"}` alongside correlated
+responses. One serialized writer protects stdout framing. Electron coalesces
+these hints, activation, and wake events through its existing guarded sync;
+they never launch the backend or execute commands directly. Unsigned and
+one-shot helper modes remain headless and exit on stdin EOF.
+
+The iPhone owns sync for the app's lifetime. A background notification reads
+status and receipts with a 20-second completion deadline. It never loads the
+private signing key, enqueues a command, or resends an outbox request. A separate
+device-only public identity is available after the first unlock; the private
+phone key remains available only while unlocked. Missing protected data,
+incomplete reads, and cancellation retain a refresh hint for unlock or the next
+foreground refresh. Confirmed revocations clear displayed Mac data promptly.
+
+Apple can delay, coalesce, or omit background notifications, so foreground
+polling and the Mac's periodic sync remain necessary. See Apple's
+[subscription documentation](https://developer.apple.com/documentation/cloudkit/ckrecordzonesubscription)
+and [background-delivery limits](https://developer.apple.com/documentation/usernotifications/pushing-background-updates-to-your-app).
+These silent updates do not implement user-visible notification alerts.
+
+The targets include the platform APNs entitlement and the iPhone remote
+notification background mode. Existing development profiles may need Xcode's
+normal automatic-provisioning refresh. APNs uses the environment selected by
+the signing profile independently of the CloudKit environment; inspect the
+emitted entitlements before deployment. Signed APNs delivery, locked physical
+iPhone behavior, and production export still require live verification.
+
 ## Signed CloudKit connection checks
 
 Both targets use `iCloud.com.bytequay.companion`, with the Development

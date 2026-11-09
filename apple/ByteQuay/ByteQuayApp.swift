@@ -16,13 +16,21 @@ import SwiftUI
 
 @main
 struct ByteQuayApp: App {
-  @State private var store = AppStore()
+  @UIApplicationDelegateAdaptor(CompanionAppDelegate.self) private var delegate
 
   var body: some Scene {
     WindowGroup {
-      CompanionView()
-        .environment(store)
+      CompanionView(background: delegate.background)
+        .environment(delegate.store)
+        .environment(delegate.sync)
+        .environment(delegate.connection)
         .tint(CompanionStyle.accent)
+        .onChange(of: delegate.store.isPreview) { _, preview in
+          if preview {
+            delegate.background.cancel()
+            delegate.sync.cancelRefresh()
+          }
+        }
     }
   }
 }
@@ -31,8 +39,9 @@ struct CompanionView: View {
   @Environment(AppStore.self) private var store
   @Environment(\.scenePhase) private var scenePhase
   @Environment(\.dynamicTypeSize) private var textSize
-  @State private var sync = CompanionSyncService()
-  @State private var connection = CloudConnectionService()
+  @Environment(CompanionSyncService.self) private var sync
+  @Environment(CloudConnectionService.self) private var connection
+  var background: CompanionBackgroundRefresh?
   @State private var tab = CompanionTab.assistant
 
   var body: some View {
@@ -75,13 +84,10 @@ struct CompanionView: View {
     .task(id: scenePhase == .active && !store.isPreview) {
       guard scenePhase == .active, !store.isPreview else { return }
       while !Task.isCancelled {
-        await sync.refresh(store: store)
+        let result = await sync.refresh(store: store)
+        background?.didRefresh(result)
         do { try await Task.sleep(for: .seconds(15)) } catch { return }
       }
-    }
-    .onReceive(NotificationCenter.default.publisher(for: .CKAccountChanged).receive(on: DispatchQueue.main)) { _ in
-      connection.accountChanged()
-      sync.accountChanged(store: store)
     }
   }
 }
@@ -91,13 +97,15 @@ enum CompanionTab: Hashable {
 }
 
 #Preview("Unpaired") {
-  CompanionView().environment(AppStore()).tint(CompanionStyle.accent)
+  CompanionView().environment(AppStore()).environment(CompanionSyncService(isEnabled: false))
+    .environment(CloudConnectionService()).tint(CompanionStyle.accent)
 }
 
 #Preview("Sample work") {
   let store = AppStore()
   store.enterPreview()
-  return CompanionView().environment(store).tint(CompanionStyle.accent)
+  return CompanionView().environment(store).environment(CompanionSyncService(isEnabled: false))
+    .environment(CloudConnectionService()).tint(CompanionStyle.accent)
 }
 
 #Preview("Dark · Large text") {
@@ -105,6 +113,8 @@ enum CompanionTab: Hashable {
   store.enterPreview()
   return CompanionView()
     .environment(store)
+    .environment(CompanionSyncService(isEnabled: false))
+    .environment(CloudConnectionService())
     .tint(CompanionStyle.accent)
     .preferredColorScheme(.dark)
     .environment(\.dynamicTypeSize, .accessibility2)

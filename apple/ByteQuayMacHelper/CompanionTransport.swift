@@ -115,6 +115,15 @@ actor CompanionTransport {
                            scope: String, cloud: CloudKitConnection) async throws -> HelperResponse
   {
     let now = milliseconds()
+    var maintenanceMessage: String?
+    if state.enabled {
+      do { try await cloud.ensureChangeSubscription(accountScope: scope, client: .mac) }
+      catch let error as CloudKitConnectionError where error == .accountChanged { throw error }
+      catch {
+        try Task.checkCancellation()
+        maintenanceMessage = "Push updates are unavailable. Periodic sync remains enabled."
+      }
+    }
     for grant in state.grants where grant.expiresAt > now {
       try grant.checkReceipt(mac: identity.publicIdentity,
                              phone: DevicePublicIdentity(id: grant.phoneID, publicKey: grant.phonePublicKey), accountScope: scope, now: now)
@@ -162,7 +171,6 @@ actor CompanionTransport {
     } else {
       invitation = nil
     }
-    var maintenanceMessage: String?
     if !state.enabled {
       if try await cloud.cleanDisabledMacDocuments(macID: identity.id, accountScope: scope) {
         maintenanceMessage = "iPhone access is disabled. Cloud copies are still being cleared."

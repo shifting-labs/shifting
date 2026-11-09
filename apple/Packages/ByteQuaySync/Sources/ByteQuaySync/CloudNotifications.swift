@@ -1,0 +1,130 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+import CloudKit
+import Foundation
+
+public enum CloudChangeClient: String, CaseIterable, Sendable {
+  case phone, mac
+
+  var subscriptionID: String {
+    switch self {
+    case .phone: "com.bytequay.iphone.documents.v1"
+    case .mac: "com.bytequay.companion-helper.documents.v1"
+    }
+  }
+
+  func subscription() -> CKRecordZoneSubscription {
+    let value = CKRecordZoneSubscription(zoneID: ProbeRecords.zoneID, subscriptionID: subscriptionID)
+    value.recordType = DocumentRecords.recordType
+    let notification = CKSubscription.NotificationInfo()
+    notification.shouldSendContentAvailable = true
+    value.notificationInfo = notification
+    return value
+  }
+
+  func matches(_ value: CKSubscription) -> Bool {
+    guard let zone = value as? CKRecordZoneSubscription, let info = zone.notificationInfo else { return false }
+    let alerts = [info.alertBody, info.alertLocalizationKey, info.alertActionLocalizationKey, info.alertLaunchImage,
+                  info.title, info.titleLocalizationKey, info.subtitle, info.subtitleLocalizationKey, info.soundName, info.category, info.collapseIDKey]
+    return zone.subscriptionID == subscriptionID && zone.zoneID == ProbeRecords.zoneID
+      && zone.recordType == DocumentRecords.recordType && info.shouldSendContentAvailable
+      && (info.desiredKeys?.isEmpty ?? true) && alerts.allSatisfy { $0 == nil }
+      && (info.alertLocalizationArgs?.isEmpty ?? true) && (info.titleLocalizationArgs?.isEmpty ?? true)
+      && (info.subtitleLocalizationArgs?.isEmpty ?? true)
+      && !info.shouldBadge && !info.shouldSendMutableContent
+  }
+}
+
+public extension CloudKitConnection {
+  func ensureChangeSubscription(accountScope: String, client: CloudChangeClient) async throws {
+    do {
+      let account = try await boundAccount(accountScope)
+      guard !subscriptions.isVerified(scope: accountScope, client: client) else { return }
+      let key = CloudSubscriptionState.key(scope: accountScope, client: client)
+      guard subscriptionsChecking.insert(key).inserted else { throw CloudKitConnectionError.busy }
+      defer { subscriptionsChecking.remove(key) }
+      try await ensureZone(account: account)
+      if subscriptions.wasCreated(scope: accountScope, client: client) {
+        do {
+          let existing = try await database.subscription(for: client.subscriptionID)
+          try await verifyAccount(account)
+          if client.matches(existing) {
+            subscriptions.verified(scope: accountScope, client: client)
+            return
+          }
+        } catch let error as CKError where error.code == .unknownItem {}
+      }
+      try await verifyAccount(account)
+      let result = try await database.modifySubscriptions(saving: [client.subscription()], deleting: [])
+      guard result.saveResults.count == 1, result.deleteResults.isEmpty,
+            let saved = result.saveResults[client.subscriptionID], try client.matches(saved.get())
+      else {
+        throw CloudKitConnectionError.invalidCloudData
+      }
+      try await verifyAccount(account)
+      subscriptions.verified(scope: accountScope, client: client)
+    } catch { throw safeError(error) }
+  }
+
+  nonisolated static func acceptsChangeNotification(_ userInfo: [AnyHashable: Any], client: CloudChangeClient) -> Bool {
+    guard let notification = CKNotification(fromRemoteNotificationDictionary: userInfo) as? CKRecordZoneNotification else { return false }
+    return matchesChangeNotification(container: notification.containerIdentifier, subscription: notification.subscriptionID,
+                                     zone: notification.recordZoneID, database: notification.databaseScope, client: client)
+  }
+}
+
+extension CloudKitConnection {
+  nonisolated static func matchesChangeNotification(container: String?, subscription: String?, zone: CKRecordZone.ID?,
+                                                    database: CKDatabase.Scope, client: CloudChangeClient) -> Bool
+  {
+    // Private-zone ownership is rechecked through the current account before fetching any data.
+    container == containerIdentifier && subscription == client.subscriptionID
+      && database == .private && zone?.zoneName == ProbeRecords.zoneID.zoneName
+  }
+}
+
+struct CloudSubscriptionState {
+  let defaults: UserDefaults
+  private var checked: Set<String> = []
+
+  init(defaults: UserDefaults = .standard) {
+    self.defaults = defaults
+  }
+
+  static func key(scope: String, client: CloudChangeClient) -> String {
+    "cloudSubscription.\(scope).\(client.subscriptionID)"
+  }
+
+  func wasCreated(scope: String, client: CloudChangeClient) -> Bool {
+    defaults.bool(forKey: Self.key(scope: scope, client: client))
+  }
+
+  func isVerified(scope: String, client: CloudChangeClient) -> Bool {
+    checked.contains(Self.key(scope: scope, client: client))
+  }
+
+  mutating func verified(scope: String, client: CloudChangeClient) {
+    let key = Self.key(scope: scope, client: client)
+    defaults.set(true, forKey: key)
+    checked.insert(key)
+  }
+
+  mutating func invalidate(scope: String) {
+    for client in CloudChangeClient.allCases {
+      let key = Self.key(scope: scope, client: client)
+      defaults.removeObject(forKey: key)
+      checked.remove(key)
+    }
+  }
+}

@@ -78,6 +78,7 @@ function reply(value: unknown): HelperReply {
 }
 
 export class HelperClient {
+  onCloudChange: (() => void) | null = null;
   private child: ChildProcessWithoutNullStreams | null = null;
   private cooldown: HelperCooldown;
   private pending = new Map<string, { resolve: (value: HelperReply) => void; reject: (failure: Error) => void; timer: ReturnType<typeof setTimeout> }>();
@@ -131,6 +132,12 @@ export class HelperClient {
       if (this.child !== child) return;
       try {
         frames.receive(chunk, value => {
+          if (value !== null && typeof value === 'object' && 'event' in value) {
+            const hint = value as Record<string, unknown>;
+            if (Object.keys(hint).length !== 2 || hint.version !== 1 || hint.event !== 'cloudChanged') throw new Error('Invalid companion change hint.');
+            this.onCloudChange?.();
+            return;
+          }
           const received = reply(value);
           const request = this.pending.get(received.id);
           if (request === undefined) throw new Error('Unexpected companion response.');

@@ -193,13 +193,18 @@
 				TargetAttributes = {
 					A10000000000000000000005 = {
 						CreatedOnToolsVersion = 16.0;
-						SystemCapabilities = {com.apple.iCloud = {enabled = 1; }; };
+						SystemCapabilities = {
+							com.apple.iCloud = {enabled = 1; };
+							com.apple.Push = {enabled = 1; };
+							com.apple.BackgroundModes = {enabled = 1; };
+						};
 					};
 					B10000000000000000000008 = {
 						CreatedOnToolsVersion = 16.0;
 						SystemCapabilities = {
 							com.apple.iCloud = {enabled = 1; };
 							com.apple.Sandbox = {enabled = 1; };
+							com.apple.Push = {enabled = 1; };
 						};
 					};
 					A10000000000000000000013 = {

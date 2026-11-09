@@ -113,6 +113,7 @@ public actor DeviceIdentityStore {
       return cached
     }
     if let identity = try existingIdentity() {
+      try retainPublicIdentity(identity)
       cached = identity
       return identity
     }
@@ -123,15 +124,69 @@ public actor DeviceIdentityStore {
       ? kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly : kSecAttrAccessibleWhenUnlockedThisDeviceOnly
     switch SecItemAdd(addition as CFDictionary, nil) {
     case errSecSuccess:
+      try retainPublicIdentity(identity)
       cached = identity
       return identity
     case errSecDuplicateItem:
       // Another process may have won creation; do not rotate an already paired identity.
       guard let existing = try existingIdentity() else { throw PairingError.keychainUnavailable }
+      try retainPublicIdentity(existing)
       cached = existing
       return existing
     default: throw PairingError.keychainUnavailable
     }
+  }
+
+  /// Background reads can identify this phone without loading or creating its signing key.
+  public func loadPublicIdentity() throws -> DevicePublicIdentity? {
+    var query = publicIdentityQuery
+    query[kSecReturnData as String] = true
+    query[kSecMatchLimit as String] = kSecMatchLimitOne
+    var value: CFTypeRef?
+    let status = SecItemCopyMatching(query as CFDictionary, &value)
+    if status == errSecItemNotFound {
+      return nil
+    }
+    guard status == errSecSuccess, let data = value as? Data else { throw PairingError.keychainUnavailable }
+    let stored = try PairingCodec.decode(StoredPublicIdentity.self, from: data, maximumBytes: 1024)
+    return try DevicePublicIdentity(id: stored.id, publicKey: stored.publicKey)
+  }
+
+  private func retainPublicIdentity(_ identity: DeviceIdentity) throws {
+    guard role == .phone else { return }
+    let phone = try identity.publicIdentity
+    let data = try PairingCodec.encode(StoredPublicIdentity(id: phone.id, publicKey: phone.publicKey))
+    var query = publicIdentityQuery
+    query[kSecReturnData as String] = true
+    var value: CFTypeRef?
+    let status = SecItemCopyMatching(query as CFDictionary, &value)
+    if status == errSecSuccess {
+      if value as? Data == data {
+        return
+      }
+      guard SecItemUpdate(publicIdentityQuery as CFDictionary, [kSecValueData as String: data] as CFDictionary) == errSecSuccess else {
+        throw PairingError.keychainUnavailable
+      }
+    } else if status == errSecItemNotFound {
+      var addition = publicIdentityQuery
+      addition[kSecValueData as String] = data
+      addition[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+      let added = SecItemAdd(addition as CFDictionary, nil)
+      guard added == errSecSuccess || added == errSecDuplicateItem else { throw PairingError.keychainUnavailable }
+    } else {
+      throw PairingError.keychainUnavailable
+    }
+  }
+
+  private struct StoredPublicIdentity: Codable {
+    let id: UUID
+    let publicKey: Data
+  }
+
+  private var publicIdentityQuery: [String: Any] {
+    var query = keychainQuery
+    query[kSecAttrService as String] = "com.bytequay.companion.public-identity.v1"
+    return query
   }
 
   private func existingIdentity() throws -> DeviceIdentity? {

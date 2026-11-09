@@ -239,8 +239,10 @@ maximum cannot be guaranteed. The 750 MB admission cap supplies headroom.
   remains, processing requests between rounds and stopping on failures.
 - [x] Honor CloudKit retry delays across the helper and desktop host using
   monotonic clocks, while keeping local disable and revocation immediate.
-- [ ] Implement change subscriptions and push-driven refresh, including
+- [x] Implement change subscriptions and push-driven refresh, including
   receive-only phone background handling and Mac wake recovery.
+- [ ] Verify signed APNs delivery, cold/locked iPhone refresh, and actual Mac
+  sleep/wake behavior; local subscription and lifecycle checks are insufficient.
 - [ ] Test foreground/background transitions, Mac sleep/wake, network loss,
   iCloud sign-out/change, full storage, and service throttling.
 - [ ] Finish end-to-end Assistant/task/approval/review/PR-action checks with
@@ -267,6 +269,7 @@ maximum cannot be guaranteed. The 750 MB admission cap supplies headroom.
 | Current native helper | Build succeeds; 43 framing, bounds, disabled-cloud, and correlation checks pass |
 | Current desktop integration | 51 focused tests across companion transport, settings, and Forge configuration, plus 4 build-script tests pass; full TypeScript checking and scoped lint pass |
 | Sync recovery and service throttling | The isolated recovery-only checkout passes 65 shared Swift tests and 61 desktop companion tests. The native helper builds and passes all 43 protocol cases; full TypeScript, scoped lint, SwiftFormat, and whitespace checks pass. Coverage includes invalid/expired cursors, retained pending IDs, page checkpoints, backlog continuation, full inboxes, and cooldown/revocation guards. Live throttling and physical-device recovery remain open. |
+| Push and app-lifetime refresh | The isolated push-only checkout passes 70 shared tests, 76 native model tests, and 70 desktop tests; the Mac helper builds and passes 43 protocol cases. TypeScript, scoped lint, and formatting pass. The combined native run passes 83 model tests and 5 UI cases, with one expected signed-only skip. Background tests cover receipt/partial-Mac failures, prompt revocation, deadlines, cancellation, public-only identity, and pending-request preservation after unlock. Signed delivery remains unverified. |
 | Native app models and UI | 57 model/service tests and 5 UI cases pass, with 1 expected unsigned-build skip. Final attachment/navigation guards and native composer rerun pass; SwiftFormat lint is clean. |
 | Native task follow-ups | All 67 model tests in 12 suites pass in the isolated committed checkout without pending recovery/runtime edits. This includes 8 follow-up tests covering task changes, revoked/replaced grants, lease renewal, and explicit draft review. The Work navigation UI case and SwiftFormat lint also pass; connected follow-up action/UI verification remains open. |
 | Signing and live service access | Signed Mac and simulator CloudKit checks pass; isolated backend pairing, signed status delivery, phone cache revocation, and cloud cleanup pass |

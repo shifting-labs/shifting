@@ -11,34 +11,54 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import AppKit
+import ByteQuaySync
 import Darwin
 import Foundation
+import OSLog
 
 @main
+@MainActor
 struct ConnectionHelper {
-  static let maximumFrameBytes = 512 * 1024
+  nonisolated static let maximumFrameBytes = 512 * 1024
 
-  static func main() async {
+  static func main() {
     signal(SIGPIPE, SIG_IGN)
     let transport = CompanionTransport()
+    let output = HelperOutput()
     let arguments = Array(CommandLine.arguments.dropFirst())
-    do {
-      if arguments == ["--check-cloudkit"] {
-        let response = await transport.perform(HelperRequest(id: UUID(), operation: .checkConnection))
-        try write(response)
-        if response.status != .ok {
-          exit(EXIT_FAILURE)
-        }
-      } else if arguments.isEmpty {
-        try await readRequests(transport)
-      } else {
-        try write(HelperResponse(status: .invalidRequest))
-        exit(EXIT_FAILURE)
+    if arguments.isEmpty, Bundle.main.object(forInfoDictionaryKey: "ByteQuayCloudKitEnabled") as? String == "YES" {
+      let application = NSApplication.shared
+      let delegate = HelperApplication(output: output)
+      application.setActivationPolicy(.prohibited)
+      application.delegate = delegate
+      Task {
+        do { try await readRequests(transport, output: output) }
+        catch { exit(EXIT_FAILURE) }
+        application.terminate(nil)
       }
-    } catch { exit(EXIT_FAILURE) }
+      withExtendedLifetime(delegate) { application.run() }
+    } else {
+      Task {
+        do {
+          if arguments == ["--check-cloudkit"] {
+            let response = await transport.perform(HelperRequest(id: UUID(), operation: .checkConnection))
+            try await output.reply(response)
+            exit(response.status == .ok ? EXIT_SUCCESS : EXIT_FAILURE)
+          } else if arguments.isEmpty {
+            try await readRequests(transport, output: output)
+          } else {
+            try await output.reply(HelperResponse(status: .invalidRequest))
+            exit(EXIT_FAILURE)
+          }
+          exit(EXIT_SUCCESS)
+        } catch { exit(EXIT_FAILURE) }
+      }
+      dispatchMain()
+    }
   }
 
-  private static func readRequests(_ transport: CompanionTransport) async throws {
+  private nonisolated static func readRequests(_ transport: CompanionTransport, output: HelperOutput) async throws {
     var line = Data()
     var discarding = false
     for try await byte in FileHandle.standardInput.bytes {
@@ -46,19 +66,22 @@ struct ConnectionHelper {
         if !discarding {
           if let request = try? JSONDecoder().decode(HelperRequest.self, from: line) {
             if request.operation.isControl, line.count > 64 * 1024 {
-              try write(HelperResponse(id: request.id, status: .requestTooLarge))
+              try await output.reply(HelperResponse(id: request.id, status: .requestTooLarge))
             } else {
-              try await write(transport.perform(request))
+              if case .synchronize = request.operation {
+                await output.beginSynchronization()
+              }
+              try await output.reply(transport.perform(request))
             }
           } else {
-            try write(HelperResponse(status: .invalidRequest))
+            try await output.reply(HelperResponse(status: .invalidRequest))
           }
         }
         line.removeAll(keepingCapacity: true)
         discarding = false
       } else if !discarding {
         if line.count == maximumFrameBytes {
-          try write(HelperResponse(status: .requestTooLarge))
+          try await output.reply(HelperResponse(status: .requestTooLarge))
           line.removeAll(keepingCapacity: true)
           discarding = true
         } else {
@@ -68,16 +91,57 @@ struct ConnectionHelper {
     }
     // A truncated frame must not trigger an operation when its writer exits.
     if !line.isEmpty {
-      try write(HelperResponse(status: .invalidRequest))
+      try await output.reply(HelperResponse(status: .invalidRequest))
+    }
+  }
+}
+
+@MainActor
+private final class HelperApplication: NSObject, NSApplicationDelegate {
+  let output: HelperOutput
+
+  init(output: HelperOutput) {
+    self.output = output
+  }
+
+  func applicationDidFinishLaunching(_: Notification) {
+    NSApplication.shared.registerForRemoteNotifications()
+  }
+
+  func application(_ application: NSApplication, didReceiveRemoteNotification userInfo: [String: Any]) {
+    guard CloudKitConnection.acceptsChangeNotification(userInfo, client: .mac) else { return }
+    Task {
+      do { try await output.changeHint() }
+      catch { application.terminate(nil) }
     }
   }
 
-  private static func write(_ response: HelperResponse) throws {
+  func application(_: NSApplication, didFailToRegisterForRemoteNotificationsWithError _: any Error) {
+    Logger(subsystem: "com.bytequay.companion", category: "PushNotifications")
+      .notice("Push registration is unavailable; periodic synchronization continues.")
+  }
+}
+
+/// Responses and push hints share one serialized writer; no concurrent frame can corrupt stdout.
+private actor HelperOutput {
+  private var hintOutstanding = false
+
+  func beginSynchronization() {
+    hintOutstanding = false
+  }
+
+  func changeHint() throws {
+    guard !hintOutstanding else { return }
+    try FileHandle.standardOutput.write(contentsOf: Data("{\"version\":1,\"event\":\"cloudChanged\"}\n".utf8))
+    hintOutstanding = true
+  }
+
+  func reply(_ response: HelperResponse) throws {
     let encoder = JSONEncoder()
     encoder.dateEncodingStrategy = .millisecondsSince1970
     encoder.outputFormatting = .sortedKeys
     var data = try encoder.encode(response)
-    guard data.count <= maximumFrameBytes else { throw HelperError.invalidRequest }
+    guard data.count <= ConnectionHelper.maximumFrameBytes else { throw HelperError.invalidRequest }
     data.append(10)
     try FileHandle.standardOutput.write(contentsOf: data)
   }

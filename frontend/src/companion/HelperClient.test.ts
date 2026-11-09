@@ -146,3 +146,33 @@ it('keeps large and longer retry delays without overflowing a timer', () => {
   for (const value of [-1, Infinity, NaN]) expect(() => cooldown.defer(value)).toThrow();
   expect(cooldown.remainingSeconds()).toBe(1e100);
 });
+
+it('accepts a data-free change hint without consuming the correlated response', async () => {
+  const { child, client } = fixture();
+  const changed = vi.fn();
+  client.onCloudChange = changed;
+  const pending = client.request('identity', { macName: 'Office Mac' });
+  const request = JSON.parse(child.stdin.read().toString());
+  child.stdout.write('{"version":1,"event":"cloudChanged"}\n');
+  expect(changed.mock.calls).toEqual([[]]);
+  child.stdout.write(JSON.stringify({ id: request.id, status: 'ok', identity: {} }) + '\n');
+  await expect(pending).resolves.toMatchObject({ id: request.id });
+  client.stop();
+  child.stdout.write('{"version":1,"event":"cloudChanged"}\n');
+  expect(changed).toHaveBeenCalledOnce();
+});
+
+it.each([
+  { version: 2, event: 'cloudChanged' },
+  { version: 1, event: 'runTask' },
+  { version: 1, event: 'cloudChanged', payload: { prompt: 'untrusted' } },
+])('rejects unknown or extended helper hints %j', async hint => {
+  const { child, client } = fixture();
+  const changed = vi.fn();
+  client.onCloudChange = changed;
+  const pending = expect(client.request('checkConnection')).rejects.toThrow('invalid response');
+  child.stdin.read();
+  child.stdout.write(JSON.stringify(hint) + '\n');
+  await pending;
+  expect(changed).not.toHaveBeenCalled();
+});

@@ -144,6 +144,113 @@ struct CompanionSyncServiceTests {
     cache.remove(documentID: id, scope: fixture.scope)
     #expect(cache.load(documentID: id, scope: fixture.scope) == nil)
   }
+
+  @Test func coldBackgroundRefreshUsesOnlyThePublicIdentityAndReads() async throws {
+    let fixture = try SyncFixture()
+    defer { fixture.clean() }
+    let foreground = fixture.service()
+    let store = fixture.store()
+    let claim = try await fixture.pair(foreground, store: store)
+    try await fixture.publish(claim: claim)
+    await foreground.refresh(store: store)
+    let cloud = fixture.cloud
+    let phone = try fixture.phone.publicIdentity
+    let writes = await cloud.writeCount
+    let subscriptions = await cloud.subscriptionCount
+    let background = CompanionSyncService(isEnabled: true, defaults: fixture.defaults, cacheDirectory: fixture.cache,
+                                          makeCloud: { cloud }, identity: { preconditionFailure("Background must not load a signing key") },
+                                          publicIdentity: { phone })
+    let coldStore = fixture.store()
+    #expect(await background.refresh(store: coldStore, receiveOnly: true) == .newData)
+    #expect(coldStore.tasks.count == 1 && background.accountVerified)
+    #expect(await cloud.writeCount == writes)
+    #expect(await cloud.subscriptionCount == subscriptions)
+    try await fixture.grant(claim: claim, status: .revoked, revision: 2)
+    #expect(await background.refresh(store: coldStore, receiveOnly: true) == .newData)
+    #expect(coldStore.tasks.isEmpty && background.activeGrant(fixture.mac.id) == nil)
+  }
+
+  @Test func backgroundWaitsForDeviceIdentityWithoutCreatingKeysOrCloud() async throws {
+    let fixture = try SyncFixture()
+    defer { fixture.clean() }
+    _ = try await fixture.pair(fixture.service(), store: fixture.store())
+    let background = CompanionSyncService(isEnabled: true, defaults: fixture.defaults, cacheDirectory: fixture.cache,
+                                          makeCloud: { preconditionFailure("No background cloud before device identity") },
+                                          identity: { preconditionFailure("No background signing key") }, publicIdentity: { nil })
+    #expect(await background.refresh(store: fixture.store(), receiveOnly: true) == .deferred)
+    #expect(!background.accountVerified)
+  }
+
+  @Test func cancelledBackgroundReadCannotRestoreLateData() async throws {
+    let fixture = try SyncFixture()
+    defer { fixture.clean() }
+    let foreground = fixture.service()
+    let store = fixture.store()
+    let claim = try await fixture.pair(foreground, store: store)
+    try await fixture.publish(claim: claim)
+    let cloud = fixture.cloud
+    let phone = try fixture.phone.publicIdentity
+    let background = CompanionSyncService(isEnabled: true, defaults: fixture.defaults, cacheDirectory: fixture.cache,
+                                          makeCloud: { cloud }, identity: { preconditionFailure("No background signing key") }, publicIdentity: { phone })
+    await cloud.pauseNextRead()
+    let task = Task { await background.refresh(store: store, receiveOnly: true) }
+    await cloud.waitForRead()
+    task.cancel()
+    await cloud.resumeRead()
+    #expect(await task.value == .deferred)
+    #expect(store.tasks.isEmpty && background.snapshots.isEmpty)
+  }
+
+  @Test func failedReceiptReadKeepsTheBackgroundRefreshIncomplete() async throws {
+    let fixture = try SyncFixture()
+    defer { fixture.clean() }
+    let service = fixture.service()
+    let store = fixture.store()
+    let claim = try await fixture.pair(service, store: store)
+    try await fixture.publish(claim: claim)
+    await service.refresh(store: store)
+    let grant = try #require(service.activeGrant(fixture.mac.id))
+    let id = try service.outbox.enqueue(.startTask(workspaceID: "workspace", prompt: "Inspect tests"), grant: grant, phone: fixture.phone)
+    await service.outbox.deliver(id, via: fixture.cloud, grant: grant)
+    await fixture.cloud.failRead(CloudDocument.key(.remoteReceipt, id: id))
+    #expect(await service.refresh(store: store, receiveOnly: true) == .failed)
+    await fixture.cloud.failRead(nil)
+    #expect(await service.refresh(store: store, receiveOnly: true) == .noData)
+  }
+
+  @Test func partialMacFailureRetainsRetryAndRevocationIsVisibleBeforeAnotherReadFinishes() async throws {
+    let first = try SyncFixture()
+    let second = try SyncFixture()
+    defer { first.clean(); second.clean() }
+    let service = first.service()
+    let store = first.store()
+    let firstClaim = try await first.pair(service, store: store)
+    try await first.publish(claim: firstClaim)
+    await service.refresh(store: store)
+    let secondClaim = try await second.pair(service, store: store)
+    try await second.publish(claim: secondClaim)
+    let secondGrantKey = CloudDocument.key(.pairingGrant, id: secondClaim.invitationID)
+    for key in [secondGrantKey, CloudDocument.key(.macSnapshot, id: second.mac.id)] {
+      let document = try #require(try await second.cloud.document(for: key, accountScope: second.scope))
+      await first.cloud.set(document)
+    }
+    await service.refresh(store: store)
+    #expect(store.tasks.count == 2)
+    try await first.snapshot(publishedAt: first.now + 1, title: "Updated first task")
+    await first.cloud.failRead(secondGrantKey)
+    #expect(await service.refresh(store: store, receiveOnly: true) == .failed)
+    #expect(store.tasks.contains { $0.macID == first.mac.id && $0.title == "Updated first task" })
+    await first.cloud.failRead(nil)
+    try await first.grant(claim: firstClaim, status: .revoked, revision: 2)
+    await first.cloud.pauseRead(secondGrantKey)
+    let refresh = Task { await service.refresh(store: store, receiveOnly: true) }
+    await first.cloud.waitForRead()
+    #expect(store.tasks.allSatisfy { $0.macID == second.mac.id })
+    refresh.cancel()
+    await first.cloud.resumeRead()
+    #expect(await refresh.value == .deferred)
+    #expect(store.tasks.allSatisfy { $0.macID == second.mac.id })
+  }
 }
 
 @MainActor
@@ -155,6 +262,10 @@ private struct SyncFixture {
   let suite = "ByteQuaySyncTests.\(UUID())"
   let defaults: UserDefaults
   let cache = FileManager.default.temporaryDirectory.appending(path: "companion-cache-\(UUID())")
+  var outboxFile: URL {
+    cache.appendingPathExtension("outbox")
+  }
+
   let cloud: TestCompanionCloud
   let invitation: PairingInvitation
 
@@ -167,7 +278,8 @@ private struct SyncFixture {
   func service() -> CompanionSyncService {
     let cloud = cloud
     let phone = phone
-    return CompanionSyncService(isEnabled: true, defaults: defaults, cacheDirectory: cache, makeCloud: { cloud }, identity: { phone })
+    return CompanionSyncService(isEnabled: true, defaults: defaults, cacheDirectory: cache, outboxFile: outboxFile,
+                                makeCloud: { cloud }, identity: { phone }, publicIdentity: { try phone.publicIdentity })
   }
 
   func store() -> AppStore {
@@ -177,6 +289,7 @@ private struct SyncFixture {
   func clean() {
     defaults.removePersistentDomain(forName: suite)
     try? FileManager.default.removeItem(at: cache)
+    try? FileManager.default.removeItem(at: outboxFile)
   }
 
   func pair(_ service: CompanionSyncService, store: AppStore) async throws -> PairingClaimPayload {
@@ -191,8 +304,8 @@ private struct SyncFixture {
 
   func grant(claim: PairingClaimPayload, status: PairingGrantStatus = .active, revision: Int64 = 1) async throws {
     let value = try PairingGrant(grantID: claim.invitationID, claimID: claim.claimID, macID: mac.id, accountScope: scope,
-                                 macName: "Test Mac", macPublicKey: mac.publicIdentity.publicKey, phoneID: phone.id, phoneName: "Test iPhone",
-                                 phonePublicKey: phone.publicIdentity.publicKey, issuedAt: now, expiresAt: now + 86_400_000, revision: revision, status: status)
+                                 macName: "Test Mac", macPublicKey: mac.publicIdentity.publicKey, phoneID: claim.phoneID, phoneName: "Test iPhone",
+                                 phonePublicKey: claim.phonePublicKey, issuedAt: now, expiresAt: now + 86_400_000, revision: revision, status: status)
     let signed = try mac.sign(payload: value.encoded(), purpose: .pairingGrant)
     let document = try CloudDocument(key: CloudDocument.key(.pairingGrant, id: value.grantID), kind: .pairingGrant, macID: mac.id,
                                      expiresAt: Date(timeIntervalSince1970: Double(value.expiresAt) / 1000), payload: signed.encoded())
@@ -216,12 +329,20 @@ private actor TestCompanionCloud: CompanionCloud {
   private var documents: [String: CloudDocument] = [:]
   private var failing = false
   private var pause = false
+  private var pausedKey: String?
+  private var failingKey: String?
   private var blocked: CheckedContinuation<Void, Never>?
   private var waiter: CheckedContinuation<Void, Never>?
   private(set) var readCount = 0
+  private(set) var writeCount = 0
+  private(set) var subscriptionCount = 0
 
   init(scope: String) {
     self.scope = scope
+  }
+
+  func ensureChangeSubscription(accountScope _: String) {
+    subscriptionCount += 1
   }
 
   func accountScope() -> String {
@@ -234,6 +355,14 @@ private actor TestCompanionCloud: CompanionCloud {
 
   func failReads(_ value: Bool) {
     failing = value
+  }
+
+  func failRead(_ key: String?) {
+    failingKey = key
+  }
+
+  func pauseRead(_ key: String) {
+    pausedKey = key
   }
 
   func set(_ document: CloudDocument) {
@@ -262,17 +391,19 @@ private actor TestCompanionCloud: CompanionCloud {
   func document(for key: String, accountScope _: String) async throws -> CloudDocument? {
     readCount += 1
     let value = documents[key]
-    if pause {
+    if pause || pausedKey == key {
       pause = false
+      pausedKey = nil
       await withCheckedContinuation { blocked = $0; waiter?.resume(); waiter = nil }
     }
-    if failing {
+    if failing || failingKey == key {
       throw CloudKitConnectionError.connectionFailed
     }
     return value
   }
 
   func putDocument(_ document: CloudDocument, accountScope _: String) -> Int64 {
+    writeCount += 1
     documents[document.key] = document; return 4096
   }
 

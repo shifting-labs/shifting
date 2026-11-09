@@ -18,6 +18,18 @@ import Testing
 
 @MainActor
 struct RemoteOutboxTests {
+  @Test func activationReloadsRequestsThatWereUnreadableAtColdLaunch() throws {
+    let f = try OutboxFixture()
+    defer { f.clean() }
+    let cold = RemoteOutbox(isEnabled: true, file: f.file)
+    let writer = f.outbox()
+    let id = try writer.enqueue(.startTask(workspaceID: "workspace", prompt: "Preserve pending input"), grant: f.grant, phone: f.phone, now: f.now)
+    cold.activate(accountScope: f.scope)
+    #expect(cold.visibleEntries.map(\.id) == [id])
+    _ = try cold.enqueue(.startTask(workspaceID: "workspace", prompt: "New input"), grant: f.grant, phone: f.phone, now: f.now)
+    #expect(f.outbox().visibleEntries.count == 2)
+  }
+
   @Test func taskFollowUpRetriesOriginalVersionAndExpiresAfterFiveMinutes() async throws {
     let f = try OutboxFixture()
     defer { f.clean() }
@@ -244,6 +256,8 @@ private actor OutboxCloud: CompanionCloud {
   private var blocked: CheckedContinuation<Void, Never>?
   private var waiter: CheckedContinuation<Void, Never>?
   private(set) var writes: [CloudDocument] = []
+
+  func ensureChangeSubscription(accountScope _: String) {}
 
   func accountScope() -> String {
     String(repeating: "a", count: 64)
