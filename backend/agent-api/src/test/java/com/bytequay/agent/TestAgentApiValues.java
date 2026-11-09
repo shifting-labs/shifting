@@ -153,6 +153,12 @@ class TestAgentApiValues
         }
 
         @Override
+        public boolean keepsProcess()
+        {
+            return false;
+        }
+
+        @Override
         public Turn start(Input input, TurnOptions options, Consumer<AgentEvent> listener)
         {
             return turn;

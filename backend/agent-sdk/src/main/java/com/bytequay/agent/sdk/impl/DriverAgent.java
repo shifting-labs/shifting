@@ -17,6 +17,7 @@ import com.bytequay.agent.Agent;
 import com.bytequay.agent.AgentException;
 import com.bytequay.agent.AgentStatus;
 import com.bytequay.agent.Capabilities;
+import com.bytequay.agent.Claude;
 import com.bytequay.agent.Codex;
 import com.bytequay.agent.Limits;
 import com.bytequay.agent.Model;
@@ -66,6 +67,7 @@ public final class DriverAgent
 {
     private static final Path DEFAULT_STATE = Path.of(System.getProperty("user.home"), "Library", "Application Support", "shifting-codej");
     private static final Executor VIRTUAL_THREADS = command -> Thread.ofVirtual().start(command);
+    private static final Executor DIRECT = Runnable::run;
 
     private final AgentDriver driver;
     private final String provider;
@@ -75,6 +77,8 @@ public final class DriverAgent
     /** What closing the agent closes after its sessions: the driver and broker it built, never a driver its caller keeps. */
     private final List<AutoCloseable> owned;
     private final Executor callbacks;
+    /** Where a finished driver turn is settled: off the driver's thread, since settling takes the session's lock. */
+    private final Executor settling;
     private final UnaryOperator<AgentPermissionScope> sandbox;
     /** Why no session can start, when the agent has no CLI to run. */
     private final Optional<String> unavailable;
@@ -130,17 +134,33 @@ public final class DriverAgent
         this.state = requireNonNull(state, "state is null");
         this.owned = ImmutableList.copyOf(owned);
         this.callbacks = requireNonNull(callbacks, "callbacks is null");
+        this.settling = callbacks == DIRECT ? DIRECT : VIRTUAL_THREADS;
         this.sandbox = requireNonNull(sandbox, "sandbox is null");
     }
 
     /**
      * An agent over a driver its caller built and keeps: closing the agent closes its sessions, not the driver. ByteQuay's lanes use this
-     * while its task turns still run on their drivers directly.
+     * until they build their agents with the public builders.
      */
     public static Agent over(AgentDriver driver, Path stateDirectory)
     {
-        return new DriverAgent(driver, provider(driver.id()), StateFolder.open(stateDirectory), ImmutableList.of(), VIRTUAL_THREADS,
-                UnaryOperator.identity(), Optional.empty(), Optional.empty());
+        return over(driver, stateDirectory, UnaryOperator.identity());
+    }
+
+    /** As {@link #over(AgentDriver, Path)}, with what every session's scope gets besides its options, as {@link Claude.Builder}'s extras. */
+    public static Agent over(AgentDriver driver, Path stateDirectory, UnaryOperator<AgentPermissionScope> setup)
+    {
+        return new DriverAgent(driver, provider(driver.id()), StateFolder.open(stateDirectory), ImmutableList.of(), VIRTUAL_THREADS, setup, Optional.empty(),
+                Optional.empty());
+    }
+
+    /**
+     * As {@link #over(AgentDriver, Path, UnaryOperator)}, running every callback and settlement on the thread that caused it, for a test
+     * whose driver answers on the test's own thread.
+     */
+    public static Agent overDirectly(AgentDriver driver, Path stateDirectory, UnaryOperator<AgentPermissionScope> setup)
+    {
+        return new DriverAgent(driver, provider(driver.id()), StateFolder.open(stateDirectory), ImmutableList.of(), DIRECT, setup, Optional.empty(), Optional.empty());
     }
 
     /** How {@link #over} names a conversation its lane's driver saved, for a caller that stores the driver's parts. */
@@ -369,6 +389,11 @@ public final class DriverAgent
     StateFolder state()
     {
         return state;
+    }
+
+    Executor settling()
+    {
+        return settling;
     }
 
     Executor callbacks()

@@ -123,6 +123,12 @@ final class DriverSession
     }
 
     @Override
+    public synchronized boolean keepsProcess()
+    {
+        return current.map(DriverTurn::done).orElse(true) && open.filter(AgentSession::retained).isPresent();
+    }
+
+    @Override
     public synchronized Optional<SessionRef> ref()
     {
         boolean resumable = saved || open.map(AgentSession::resumable).orElse(false);
@@ -167,7 +173,8 @@ final class DriverSession
             turn = new DriverTurn(listener, agent.callbacks(), capabilities.steering(), turnOptions.timeLimit(), total -> agent.state().costs().turnCost(conversation, total));
             current = Optional.of(turn);
         }
-        Thread.ofVirtual().name("agent-turn-" + id).start(() -> run(turn, input, turnOptions));
+        // On the caller's thread, as the drivers' own start runs: a caller that holds a lock its approval handler needs is not stuck behind it.
+        run(turn, input, turnOptions);
         return turn;
     }
 
@@ -189,7 +196,7 @@ final class DriverSession
                 else {
                     turn.finish(outcome);
                 }
-            }, command -> Thread.ofVirtual().start(command));
+            }, agent.settling());
         }
         catch (RuntimeException failure) {
             turn.fail(failure);

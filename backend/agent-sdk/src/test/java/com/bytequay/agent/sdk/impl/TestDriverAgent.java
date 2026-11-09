@@ -257,12 +257,15 @@ class TestDriverAgent
 
         driver.retains = true;
         complete(session.start(Input.text("one"), _ -> {}), first, 1);
+        // The kept process owns the working directory until the next turn or the close.
+        assertThat(session.keepsProcess()).isTrue();
         complete(session.start(Input.text("two"), _ -> {}), first, 2);
         assertThat(driver.sessions).hasSize(1);
 
         driver.retains = false;
         complete(session.start(Input.text("three"), _ -> {}), first, 3);
         assertThat(first.closed).isTrue();
+        assertThat(session.keepsProcess()).isFalse();
         Turn fourth = session.start(Input.text("four"), _ -> {});
         eventually(() -> driver.sessions.size() == 2);
         FakeDriver.FakeSession resumed = driver.last();

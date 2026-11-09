@@ -35,9 +35,10 @@ public interface Session
     Optional<SessionRef> ref();
 
     /**
-     * Sends {@code input} and returns at once. {@code listener} receives this turn's events in order,
-     * one at a time, on the agent's callback executor, starting with {@link AgentEvent.Started} once the
-     * provider has the turn; it receives none after {@link Turn#result()} completes.
+     * Sends {@code input} and returns once the provider has taken the turn, or could not: usually within a
+     * second, longer when the session must start or resume its process. {@code listener} receives this
+     * turn's events in order, one at a time, on the agent's callback executor, starting with
+     * {@link AgentEvent.Started} when the provider took it; it receives none after {@link Turn#result()} completes.
      *
      * <p>A turn's result comes only once everything the turn started has stopped. When the provider
      * cannot show that, the session stops its process first; if even that cannot be shown, the session
@@ -54,8 +55,8 @@ public interface Session
     Turn start(Input input, TurnOptions options, Consumer<AgentEvent> listener);
 
     /**
-     * Sends {@code input} with the session's own model and effort and no time limit, and returns at
-     * once.
+     * Sends {@code input} with the session's own model and effort and no time limit, and returns once
+     * the provider has taken the turn.
      *
      * @param input what to send
      * @param listener receives the turn's events
@@ -92,6 +93,14 @@ public interface Session
             throw interrupted;
         }
     }
+
+    /**
+     * Whether the session's CLI process is still running between turns, kept to take the next one. While
+     * it is, it owns the working directory, as a running turn does; {@link #close()} stops it.
+     *
+     * @return {@code true} when no turn runs and a process is kept
+     */
+    boolean keepsProcess();
 
     /**
      * Stops this session's CLI process, interrupting a running turn first, and returns once the
