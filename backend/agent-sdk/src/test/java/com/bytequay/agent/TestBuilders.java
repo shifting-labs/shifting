@@ -57,6 +57,30 @@ class TestBuilders
     }
 
     @Test
+    void codexWithoutItsBinaryJarSaysWhatToAdd()
+    {
+        try (Agent codex = Codex.builder().stateDirectory(folder.resolve("state")).build()) {
+            AgentStatus status = codex.status();
+            assertThat(status.readiness()).isEqualTo(AgentStatus.Readiness.CLI_MISSING);
+            assertThat(status.detail()).contains("io.github.shifting-labs:shifting-codej-binary:" + Codex.VERSION, "executable(path)");
+            assertThatThrownBy(() -> codex.startSession(SessionOptions.in(folder).build()))
+                    .isInstanceOf(AgentException.class)
+                    .hasMessage(status.detail());
+        }
+    }
+
+    @Test
+    void codexNotesANewerExecutableIsUntested()
+            throws IOException
+    {
+        try (Agent codex = Codex.builder().executable(codex("0.170.0")).stateDirectory(folder.resolve("state")).build()) {
+            AgentStatus status = codex.status();
+            assertThat(status.readiness()).isEqualTo(AgentStatus.Readiness.READY);
+            assertThat(status.detail()).endsWith("This library is tested with Codex " + Codex.VERSION + "; 0.170.0 is newer and untested.");
+        }
+    }
+
+    @Test
     void buildersRefuseTwoLogins()
     {
         assertThatThrownBy(() -> Codex.builder().account("me@example.com").gateway(URI.create("https://llm.example.com/v1"), () -> "token").build())

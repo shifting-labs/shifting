@@ -44,6 +44,7 @@ import java.io.IOException;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -68,6 +69,10 @@ public final class DriverAgent
     private final PermissionBroker broker;
     private final Executor callbacks;
     private final UnaryOperator<AgentPermissionScope> sandbox;
+    /** Why no session can start, when the agent has no CLI to run. */
+    private final Optional<String> unavailable;
+    /** The release this library is tested with, for a CLI the caller chose that may be newer. */
+    private final Optional<String> testedVersion;
     private final Set<DriverSession> sessions = ConcurrentHashMap.newKeySet();
     private volatile Optional<List<Model>> models = Optional.empty();
 
@@ -102,6 +107,14 @@ public final class DriverAgent
 
     DriverAgent(AgentDriver driver, String provider, StateFolder state, PermissionBroker broker, Executor callbacks, UnaryOperator<AgentPermissionScope> sandbox)
     {
+        this(driver, provider, state, broker, callbacks, sandbox, Optional.empty(), Optional.empty());
+    }
+
+    private DriverAgent(AgentDriver driver, String provider, StateFolder state, PermissionBroker broker, Executor callbacks, UnaryOperator<AgentPermissionScope> sandbox,
+            Optional<String> unavailable, Optional<String> testedVersion)
+    {
+        this.unavailable = requireNonNull(unavailable, "unavailable is null");
+        this.testedVersion = requireNonNull(testedVersion, "testedVersion is null");
         this.driver = requireNonNull(driver, "driver is null");
         this.provider = requireNonNull(provider, "provider is null");
         this.state = requireNonNull(state, "state is null");
@@ -114,7 +127,22 @@ public final class DriverAgent
     {
         StateFolder state = StateFolder.open(settings.stateDirectory().orElse(DEFAULT_STATE));
         Path home = settings.home().orElse(state.root().resolve("codex")).toAbsolutePath();
-        String executable = settings.executable().map(Path::toString).orElse("codex");
+        Optional<String> unavailable = Optional.empty();
+        Optional<Path> chosen = settings.executable();
+        if (chosen.isEmpty()) {
+            try {
+                chosen = CodexBinary.unpack();
+                if (chosen.isEmpty()) {
+                    unavailable = Optional.of("Codex " + Codex.VERSION + " is not on the classpath: add " + CodexBinary.coordinates()
+                            + ", or set Codex.builder().executable(path)");
+                }
+            }
+            catch (AgentException failure) {
+                unavailable = Optional.of(failure.getMessage());
+            }
+        }
+        // ponytail: without the binary the driver still needs a name; status() reports why before it would run.
+        String executable = chosen.map(Path::toString).orElse("codex");
         ObjectMapper mapper = new ObjectMapper();
         PermissionBroker broker = new PermissionBroker(mapper);
         CodexCliDriver driver;
@@ -142,7 +170,8 @@ public final class DriverAgent
         catch (IOException failure) {
             throw new AgentException("Codex's home could not be prepared: " + home, failure);
         }
-        return new DriverAgent(driver, "codex", state, broker, settings.callbackExecutor().orElse(VIRTUAL_THREADS), UnaryOperator.identity());
+        return new DriverAgent(driver, "codex", state, broker, settings.callbackExecutor().orElse(VIRTUAL_THREADS), UnaryOperator.identity(), unavailable,
+                settings.executable().map(_ -> Codex.VERSION));
     }
 
     public static Agent claude(ClaudeSettings settings)
@@ -178,6 +207,9 @@ public final class DriverAgent
     @Override
     public AgentStatus status()
     {
+        if (unavailable.isPresent()) {
+            return new AgentStatus(AgentStatus.Readiness.CLI_MISSING, Optional.empty(), unavailable.orElseThrow(), Optional.empty(), capabilities(driver.capabilities()));
+        }
         try {
             AgentProviderStatus status = driver.probe();
             AgentStatus.Readiness readiness = switch (status.readiness()) {
@@ -187,7 +219,11 @@ public final class DriverAgent
                 case UNSUPPORTED -> AgentStatus.Readiness.UNSUPPORTED_VERSION;
                 case TEMPORARILY_UNAVAILABLE -> AgentStatus.Readiness.UNAVAILABLE;
             };
-            return new AgentStatus(readiness, status.version(), status.diagnostic(), status.signInCommand(), capabilities(status.capabilities()));
+            String detail = status.diagnostic();
+            if (readiness == AgentStatus.Readiness.READY && status.version().filter(version -> newer(version, testedVersion)).isPresent()) {
+                detail += " This library is tested with Codex " + testedVersion.orElseThrow() + "; " + status.version().orElseThrow() + " is newer and untested.";
+            }
+            return new AgentStatus(readiness, status.version(), detail, status.signInCommand(), capabilities(status.capabilities()));
         }
         catch (RuntimeException failure) {
             return new AgentStatus(AgentStatus.Readiness.UNAVAILABLE, Optional.empty(), DriverSession.message(failure), Optional.empty(),
@@ -198,6 +234,7 @@ public final class DriverAgent
     @Override
     public List<Model> models()
     {
+        requireAvailable();
         try {
             List<Model> listed = driver.models().stream().map(DriverAgent::model).collect(toImmutableList());
             models = Optional.of(listed);
@@ -211,6 +248,7 @@ public final class DriverAgent
     @Override
     public Session startSession(SessionOptions options)
     {
+        requireAvailable();
         return remember(DriverSession.start(this, requireNonNull(options, "options is null"), Optional.empty()));
     }
 
@@ -218,6 +256,7 @@ public final class DriverAgent
     public Session resumeSession(SessionRef ref, SessionOptions options)
     {
         requireNonNull(options, "options is null");
+        requireAvailable();
         return remember(DriverSession.start(this, options, Optional.of(DriverSession.reference(driver, provider, requireNonNull(ref, "ref is null")))));
     }
 
@@ -293,6 +332,32 @@ public final class DriverAgent
     {
         sessions.add(session);
         return session;
+    }
+
+    private void requireAvailable()
+    {
+        if (unavailable.isPresent()) {
+            throw new AgentException(unavailable.orElseThrow());
+        }
+    }
+
+    /** Whether {@code version}'s release numbers come after {@code tested}'s; a suffix such as {@code -alpha} is ignored. */
+    static boolean newer(String version, Optional<String> tested)
+    {
+        if (tested.isEmpty()) {
+            return false;
+        }
+        int[] reported = release(version);
+        int[] pinned = release(tested.orElseThrow());
+        return Arrays.compare(reported, pinned) > 0;
+    }
+
+    private static int[] release(String version)
+    {
+        return Arrays.stream(version.split("[^0-9.]", 2)[0].split("\\."))
+                .filter(part -> !part.isEmpty())
+                .mapToInt(Integer::parseInt)
+                .toArray();
     }
 
     private static Capabilities capabilities(AgentCapabilities capabilities)
