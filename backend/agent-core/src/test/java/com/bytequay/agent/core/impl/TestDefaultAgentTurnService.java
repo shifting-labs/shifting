@@ -300,6 +300,24 @@ class TestDefaultAgentTurnService
     }
 
     @Test
+    void aCherryPickHasItsRuleAnswerEveryCommandWithoutACard()
+    {
+        TaskId cherryPickId = TaskId.random();
+        stores.insert(created(cherryPickId, false, "Cherry-pick", TitleSource.USER, task.laneId(), task.taskWorktree().orElseThrow(),
+                AgentTaskDefaults.forPermission(AgentPermissionPolicy.CHERRY_PICK), NOW));
+        resources.allocate(cherryPickId);
+
+        service.start(new StartAgentTurnCommand(cherryPickId, "Resolve the conflict", ImmutableList.of(), "cherry-pick"));
+
+        AgentSessionContext context = driver.openedContexts().getLast();
+        assertThat(context.scope().approveEveryCommand()).isTrue();
+        ProviderApprovalRequest push = new ProviderApprovalRequest(ProviderApprovalRequest.Kind.COMMAND, "Allow command", "git push", ImmutableList.of("Bash"),
+                ImmutableList.of(ALLOW_ONCE, DENY), Optional.empty(), true, root(), NOW, Optional.empty(), Optional.of("git push"));
+        assertThat(context.approvals().request(push, Duration.ofMinutes(5)).toCompletableFuture().join().decision()).isEqualTo(ProviderApprovalDecision.Decision.DENY);
+        assertThat(approvals.requests).isEmpty();
+    }
+
+    @Test
     void aReviewBetweenItsTurnsKeepsTheSharedCheckoutFromTheDeveloper()
     {
         TaskId reviewerId = TaskId.random();

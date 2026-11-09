@@ -17,12 +17,10 @@ import com.bytequay.agent.Tool;
 import com.bytequay.agent.cli.process.AgentPermissionManager;
 import com.bytequay.agent.cli.process.ApprovalScopes;
 import com.bytequay.agent.cli.process.BuildCacheRoots;
-import com.bytequay.agent.cli.process.CherryPickCommands;
 import com.bytequay.agent.cli.process.GitWorktreeWriteRoots;
 import com.bytequay.agent.cli.process.SecretRedactor;
 import com.bytequay.agent.spi.AgentApprovalHandler;
 import com.bytequay.agent.spi.AgentCommandPolicy;
-import com.bytequay.agent.spi.AgentPermissionPolicy;
 import com.bytequay.agent.spi.AgentPermissionScope;
 import com.bytequay.agent.spi.AgentUnavailableException;
 import com.bytequay.agent.spi.BridgeResolver;
@@ -580,10 +578,6 @@ public final class PermissionBroker
                 // Claude runs these outside the sandbox with no flag. Any command that starts like one is shown that way, since
                 // a card that says sandboxed may be approved by the Assistant in words.
                 || unsandboxedMaven(context.scope()) && MAVEN_COMMAND.matcher(arguments.input().path("command").asText("")).lookingAt());
-        if (context.scope().policy() == AgentPermissionPolicy.CHERRY_PICK) {
-            PermissionResult decision = sandboxedPermission(arguments, context, unsandboxed);
-            return response(id, new ToolResult(ImmutableList.of(new TextContent("text", objectMapper.writeValueAsString(decision))), false));
-        }
         Optional<PermissionResult> allowed = precheckedFileEditPermission(arguments, context);
         if (allowed.isPresent()) {
             return response(id, new ToolResult(ImmutableList.of(new TextContent("text", objectMapper.writeValueAsString(allowed.orElseThrow()))), false));
@@ -600,10 +594,12 @@ public final class PermissionBroker
                 ImmutableList.of(ALLOW_ONCE, DENY),
                 // Claude's sandbox covers only its shell, and that sandbox fails closed rather than running unsandboxed.
                 Optional.empty(),
-                arguments.toolName().equalsIgnoreCase("Bash") && !unsandboxed,
+                bash && !unsandboxed,
                 root(),
                 Instant.now(),
-                approvalScope(arguments));
+                approvalScope(arguments),
+                bash ? Optional.ofNullable(arguments.input().get("command")).filter(JsonNode::isTextual).map(JsonNode::asText).map(context.redactor()::redact)
+                        : Optional.empty());
         ProviderApprovalDecision decision = awaitApproval(approval, context);
 
         PermissionResult result = decision.decision() == ProviderApprovalDecision.Decision.ALLOW
@@ -910,29 +906,6 @@ public final class PermissionBroker
                                 .buildOrThrow(), "action"));
     }
 
-    private static PermissionResult sandboxedPermission(PermissionArguments arguments, PermissionContext context, boolean unsandboxed)
-    {
-        if (unsandboxed) {
-            return new PermissionResult("deny", Optional.empty(), Optional.of("Cherry-pick commands must remain sandboxed"));
-        }
-        Optional<PermissionResult> allowed = precheckedFileEditPermission(arguments, context);
-        if (allowed.isPresent()) {
-            return allowed.orElseThrow();
-        }
-        if (arguments.toolName().equalsIgnoreCase("Bash")) {
-            String command = Optional.ofNullable(arguments.input().get("command"))
-                    .filter(JsonNode::isTextual)
-                    .map(JsonNode::asText)
-                    .map(String::strip)
-                    .orElse("");
-            if (CherryPickCommands.allows(command)) {
-                return new PermissionResult("allow", Optional.of(arguments.input()), Optional.empty());
-            }
-            return new PermissionResult("deny", Optional.empty(), Optional.of("Cherry-pick tasks allow only the expected fixup-shaped history change"));
-        }
-        return new PermissionResult("deny", Optional.empty(), Optional.of("This task permits only sandboxed commands and file edits inside its leased worktree"));
-    }
-
     private static Optional<PermissionResult> precheckedFileEditPermission(PermissionArguments arguments, PermissionContext context)
     {
         Optional<Path> requested = requestedPath(arguments, context.worktree());
@@ -971,7 +944,6 @@ public final class PermissionBroker
     private String sandboxSettings(AgentPermissionScope scope, Path runtimeDirectory, Path worktree, Map<String, String> environment, Optional<Path> childGate)
             throws IOException
     {
-        AgentPermissionPolicy permissionPolicy = scope.policy();
         SessionAccess access = scope.access();
         boolean reviewSession = scope.review();
         boolean gitHubCommands = scope.githubCommands();
@@ -993,8 +965,7 @@ public final class PermissionBroker
             // A tools-only session's child would inherit every ByteQuay tool it holds, root-only ones included.
             deny.add("Agent", "Task", "Skill", "Workflow", "SendMessage");
         }
-        boolean allowUnsandboxedRetry = access == SessionAccess.FULL
-                && (permissionPolicy == AgentPermissionPolicy.AUTO || permissionPolicy == AgentPermissionPolicy.CI_AUTOFIX);
+        boolean allowUnsandboxedRetry = access == SessionAccess.FULL && !scope.approveEveryCommand();
         ImmutableList.Builder<String> allowWrite = ImmutableList.builder();
         // The runtime directory holds CI logs, the event log, and these settings; the agent must not rewrite its evidence.
         ImmutableList.Builder<String> denyWrite = ImmutableList.<String>builder().add(runtimeDirectory.toString());
@@ -1026,7 +997,7 @@ public final class PermissionBroker
         Sandbox sandbox = new Sandbox(
                 true,
                 true,
-                !gitHubCommands && !reviewSession && permissionPolicy != AgentPermissionPolicy.CHERRY_PICK,
+                !gitHubCommands && !reviewSession && !scope.approveEveryCommand(),
                 // Native Auto mode reviews retries first; unresolved requests use the permission callback.
                 allowUnsandboxedRetry,
                 unsandboxedMaven(scope) ? UNSANDBOXED_MAVEN : ImmutableList.of(),

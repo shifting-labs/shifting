@@ -36,7 +36,9 @@ public record ProviderApprovalRequest(
         boolean sandboxed,
         ProviderAgentEventSource source,
         Instant requestedAt,
-        Optional<ProviderApprovalScope> scope)
+        Optional<ProviderApprovalScope> scope,
+        /** A command request's command, redacted like {@code detail}, so a handler can judge it without parsing the card's text. */
+        Optional<String> command)
 {
     /**
      * The scope of a question with choices the agent asks the user. Every lane presents one this way, with the questions in the
@@ -56,12 +58,20 @@ public record ProviderApprovalRequest(
         requireNonNull(source, "source is null");
         requireNonNull(requestedAt, "requestedAt is null");
         requireNonNull(scope, "scope is null");
+        requireNonNull(command, "command is null");
+        checkArgument(command.isEmpty() || kind == Kind.COMMAND, "only a command request carries a command");
         checkArgument(scope.isEmpty() || (kind == Kind.COMMAND || kind == Kind.TOOL) && !requestedPermissions.contains(QUESTION_TOOL),
                 "only a concrete command or tool operation can carry an approval scope");
         checkArgument(requestedPermissions.stream().noneMatch(String::isBlank), "requestedPermissions contains a blank value");
         checkArgument(!availableDecisions.isEmpty(), "availableDecisions is empty");
         checkArgument(availableDecisions.contains(Decision.DENY), "availableDecisions does not contain DENY");
         checkArgument(!availableDecisions.contains(Decision.ALLOW_FOR_TASK) || taskScope.isPresent(), "ALLOW_FOR_TASK is offered without a taskScope");
+    }
+
+    public ProviderApprovalRequest(Kind kind, String title, String detail, List<String> requestedPermissions, List<Decision> availableDecisions,
+            Optional<String> taskScope, boolean sandboxed, ProviderAgentEventSource source, Instant requestedAt, Optional<ProviderApprovalScope> scope)
+    {
+        this(kind, title, detail, requestedPermissions, availableDecisions, taskScope, sandboxed, source, requestedAt, scope, Optional.empty());
     }
 
     public ProviderApprovalRequest(Kind kind, String title, String detail, List<String> requestedPermissions, List<Decision> availableDecisions,

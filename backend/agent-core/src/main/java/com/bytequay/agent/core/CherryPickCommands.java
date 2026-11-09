@@ -11,8 +11,15 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package com.bytequay.agent.cli.process;
+package com.bytequay.agent.core;
 
+import com.bytequay.agent.spi.ProviderApprovalDecision;
+import com.bytequay.agent.spi.ProviderApprovalRequest;
+
+import java.time.Duration;
+import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionStage;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -30,6 +37,16 @@ public final class CherryPickCommands
     private static final Pattern SHELL_WRAPPER = Pattern.compile("^(?:\\S*/)?(?:bash|zsh|sh)\\s+-l?c\\s+(.+)$", Pattern.DOTALL);
 
     private CherryPickCommands() {}
+
+    /**
+     * ByteQuay's answer to every approval a cherry-pick's agent asks for. A cherry-pick runs unattended, so nothing becomes a card:
+     * only a sandboxed command this rule allows runs, and extra permissions, network and edits outside the session's folders never do.
+     */
+    public static CompletionStage<ProviderApprovalDecision> decide(ProviderApprovalRequest request, Duration timeout)
+    {
+        boolean allowed = request.kind() == ProviderApprovalRequest.Kind.COMMAND && request.sandboxed() && request.command().filter(CherryPickCommands::allows).isPresent();
+        return CompletableFuture.completedFuture(allowed ? ProviderApprovalDecision.allow(Optional.empty()) : ProviderApprovalDecision.deny());
+    }
 
     public static boolean allows(String command)
     {

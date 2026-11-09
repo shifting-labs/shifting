@@ -52,6 +52,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
@@ -803,9 +804,15 @@ class TestPermissionBroker
         PermissionBroker broker = PermissionBroker.builder(
                 () -> URI.create("http://127.0.0.1:9000/internal/agent/claude/mcp"), objectMapper).build();
         Path worktree = Files.createDirectories(temporaryDirectory.resolve("cherry-pick-worktree"));
+        List<String> allowed = ImmutableList.of("mvn -q test", "git add src/Main.java", "git commit --fixup=" + "a".repeat(40), "git commit --amend --no-edit");
+        List<ProviderApprovalRequest> requests = new CopyOnWriteArrayList<>();
         McpRegistration registration = broker.register("task-cherry-pick", worktree, temporaryDirectory, temporaryDirectory.resolve("cherry-pick-provider"),
-                new AgentPermissionScope(AgentPermissionPolicy.CHERRY_PICK, SessionAccess.FULL, false, false),
-                (request, timeout) -> CompletableFuture.completedFuture(ProviderApprovalDecision.allow(Optional.empty())),
+                TaskScopes.of(AgentPermissionPolicy.CHERRY_PICK, SessionAccess.FULL, false, false),
+                (request, timeout) -> {
+                    requests.add(request);
+                    return CompletableFuture.completedFuture(request.sandboxed() && request.command().filter(allowed::contains).isPresent()
+                            ? ProviderApprovalDecision.allow(Optional.empty()) : ProviderApprovalDecision.deny());
+                },
                 SecretRedactor.fromEnvironment(ImmutableMap.of()), Optional.empty(), ImmutableMap.of(), Optional.empty(), ImmutableList.of());
         String token = token(registration);
 
@@ -830,9 +837,10 @@ class TestPermissionBroker
                 """));
         assertThat(memory.body().orElseThrow().at("/error/code").asInt()).isEqualTo(-32602);
 
-        // A sandboxed policy decides tool calls from a fixed rule, so the approval handler above never runs.
+        // Every command goes to the handler; an edit in the session's own folders does not.
         assertThat(permission(broker, token, "Edit", "file_path", worktree.resolve("core/Main.java").toString()))
                 .isEqualTo("allow");
+        assertThat(requests).isEmpty();
         assertThat(permission(broker, token, "Write", "file_path", temporaryDirectory.resolve("outside.txt").toString()))
                 .isEqualTo("deny");
         assertThat(permission(broker, token, "Bash", "command", "git push origin HEAD"))
@@ -851,6 +859,11 @@ class TestPermissionBroker
                 .isEqualTo("deny");
         Map<String, Object> unsandboxed = ImmutableMap.of("command", "mvn test", "dangerouslyDisableSandbox", true);
         assertThat(permission(broker, token, "Bash", unsandboxed)).isEqualTo("deny");
+        assertThat(requests).filteredOn(request -> request.kind() == ProviderApprovalRequest.Kind.COMMAND)
+                .extracting(request -> request.command().orElseThrow())
+                .containsExactly("git push origin HEAD", "mvn -q test", "git add src/Main.java", "git commit --fixup=" + "a".repeat(40),
+                        "git commit --amend --no-edit", "git commit -m unexpected", "git cherry-pick --continue", "mvn test");
+        assertThat(requests.getLast().sandboxed()).isFalse();
     }
 
     @Test

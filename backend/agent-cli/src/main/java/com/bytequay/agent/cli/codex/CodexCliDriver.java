@@ -18,7 +18,6 @@ import com.bytequay.agent.cli.mcp.McpRegistration;
 import com.bytequay.agent.cli.mcp.PermissionBroker;
 import com.bytequay.agent.cli.process.AgentPermissionManager;
 import com.bytequay.agent.cli.process.BuildCacheRoots;
-import com.bytequay.agent.cli.process.CherryPickCommands;
 import com.bytequay.agent.cli.process.GitCliEnvironment;
 import com.bytequay.agent.cli.process.GitWorktreeWriteRoots;
 import com.bytequay.agent.cli.process.ProcessOwner;
@@ -1317,19 +1316,19 @@ public final class CodexCliDriver
             return running;
         }
 
-        /** A cherry-pick asks before every command Codex does not know to be read-only, so ByteQuay's cherry-pick rule decides each one. */
+        /** Approving every command asks before each one Codex does not know to be read-only. */
         private String approvalPolicy()
         {
             if (context.restricted()) {
                 return "never";
             }
-            return permissionScope.policy() == AgentPermissionPolicy.CHERRY_PICK ? "untrusted" : "on-request";
+            return permissionScope.approveEveryCommand() ? "untrusted" : "on-request";
         }
 
-        /** Codex's own reviewer may approve a request; a cherry-pick sends every request to ByteQuay instead. */
+        /** Codex's own reviewer may approve a request, unless every command goes to the approval handler. */
         private String approvalsReviewer()
         {
-            return permissionScope.policy() == AgentPermissionPolicy.CHERRY_PICK ? "user" : "auto_review";
+            return permissionScope.approveEveryCommand() ? "user" : "auto_review";
         }
 
         private Map<String, Object> sandboxPolicy(Path worktree)
@@ -2160,15 +2159,10 @@ public final class CodexCliDriver
             if (codeQueries.flatMap(McpRegistration::review).isPresent()
                     && ReviewBridge.deniedReason(rawCommand).isPresent()) {
                 // A review session's remote-write guard answers before any card exists.
-                return cherryPickDecision(approval, false, expectedTurn);
+                return answer(approval, false, expectedTurn);
             }
             if (deniedCommand(rawCommand, permissionScope.deniedCommands())) {
-                return cherryPickDecision(approval, false, expectedTurn);
-            }
-            if (permissionScope.policy() == AgentPermissionPolicy.CHERRY_PICK) {
-                // Extra sandbox permissions and network are never part of a cherry-pick.
-                return cherryPickDecision(approval, approval.params().additionalPermissions().isEmpty() && approval.params().networkApprovalContext().isEmpty()
-                        && CherryPickCommands.allows(rawCommand), expectedTurn);
+                return answer(approval, false, expectedTurn);
             }
             StringBuilder requested = new StringBuilder(rawCommand);
             approval.params().reason().filter(value -> !value.isBlank())
@@ -2184,12 +2178,12 @@ public final class CodexCliDriver
             if (approval.params().grantRoot().filter(String::isBlank).isPresent()) {
                 return CompletableFuture.failedFuture(new AgentUnavailableException("Codex file approval has a blank write root"));
             }
-            if (permissionScope.policy() == AgentPermissionPolicy.CHERRY_PICK) {
-                // Only an edit whose announced paths all stay in the worktree; another write root is never granted.
-                return cherryPickDecision(approval, approval.params().grantRoot().isEmpty() && expectedTurn.fileChange(approval.params().itemId())
-                        .filter(paths -> !paths.isEmpty() && paths.stream()
-                                .allMatch(path -> AgentPermissionManager.allowsFileWrite(path, context.worktree(), environment, permissionScope)))
-                        .isPresent(), expectedTurn);
+            // Approving every command makes Codex ask even about edits in the session's own folders; those are the session's to make.
+            if (permissionScope.approveEveryCommand() && approval.params().grantRoot().isEmpty() && expectedTurn.fileChange(approval.params().itemId())
+                    .filter(paths -> !paths.isEmpty() && paths.stream()
+                            .allMatch(path -> AgentPermissionManager.allowsFileWrite(path, context.worktree(), environment, permissionScope)))
+                    .isPresent()) {
+                return answer(approval, true, expectedTurn);
             }
             if (approval.params().grantRoot().isPresent()) {
                 try {
@@ -2215,7 +2209,6 @@ public final class CodexCliDriver
                     ImmutableList.of(ALLOW_ONCE, DENY), approval.params().itemId(), approval.params().startedAtMs(), expectedTurn);
         }
 
-        /** A cherry-pick runs unattended under the rule every lane shares, so its requests are answered without a card. */
         /**
          * Whether a command in the shell line starts with a denied prefix. Like Claude's prefix rules it catches only the
          * plain form; a quote counts as a command start so {@code sh -c 'gh ...'} matches, and a quoted word fails closed.
@@ -2226,7 +2219,8 @@ public final class CodexCliDriver
                     .matcher(command).find());
         }
 
-        private CompletionStage<?> cherryPickDecision(CodexProtocol.ServerRequest request, boolean allowed, CodexRunningTurn expectedTurn)
+        /** Answers a request the session's own settings decide, before any card exists. */
+        private CompletionStage<?> answer(CodexProtocol.ServerRequest request, boolean allowed, CodexRunningTurn expectedTurn)
         {
             try {
                 return CompletableFuture.completedFuture(approvalResponse(request,
@@ -2239,9 +2233,6 @@ public final class CodexCliDriver
 
         private CompletionStage<?> askPermissions(CodexProtocol.PermissionsApprovalRequest approval, CodexRunningTurn expectedTurn)
         {
-            if (permissionScope.policy() == AgentPermissionPolicy.CHERRY_PICK) {
-                return cherryPickDecision(approval, false, expectedTurn);
-            }
             if (!approval.params().permissions().isObject()) {
                 return CompletableFuture.failedFuture(new AgentUnavailableException("Codex requested permissions have an unsupported shape"));
             }
@@ -2262,11 +2253,14 @@ public final class CodexCliDriver
                     ImmutableList.of(detail),
                     availableDecisions,
                     Optional.empty(),
-                    // On-request approval asks only for what the sandbox would not allow.
-                    false,
+                    // On-request approval asks only for what the sandbox would not allow; approving every command also asks about
+                    // commands that will run sandboxed, which are those with no extra permissions or network.
+                    serverRequest instanceof CodexProtocol.CommandApprovalRequest command && permissionScope.approveEveryCommand()
+                            && command.params().additionalPermissions().isEmpty() && command.params().networkApprovalContext().isEmpty(),
                     source(serverRequest, itemId),
                     Instant.ofEpochMilli(startedAtMs),
-                    serverRequest instanceof CodexProtocol.CommandApprovalRequest command ? CodexApprovalScopes.command(command.params(), objectMapper) : Optional.empty());
+                    serverRequest instanceof CodexProtocol.CommandApprovalRequest command ? CodexApprovalScopes.command(command.params(), objectMapper) : Optional.empty(),
+                    serverRequest instanceof CodexProtocol.CommandApprovalRequest command ? command.params().command().map(sessionRedactor::redact) : Optional.empty());
             return ask(approvalRequest, serverRequest).thenApply(value -> approvalResponse(serverRequest, value, expectedTurn));
         }
 

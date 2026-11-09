@@ -11,10 +11,19 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package com.bytequay.agent.cli.process;
+package com.bytequay.agent.core;
 
+import com.bytequay.agent.spi.ProviderAgentEventSource;
+import com.bytequay.agent.spi.ProviderApprovalDecision;
+import com.bytequay.agent.spi.ProviderApprovalRequest;
+import com.google.common.collect.ImmutableList;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -53,5 +62,25 @@ class TestCherryPickCommands
     void deniesEveryOtherHistoryChange(String command)
     {
         assertThat(CherryPickCommands.allows(command)).isFalse();
+    }
+
+    @Test
+    void decidesEveryRequestWithoutACard()
+    {
+        String fixup = "git commit --fixup=" + SHA;
+        assertThat(decision(ProviderApprovalRequest.Kind.COMMAND, true, Optional.of(fixup))).isEqualTo(ProviderApprovalDecision.Decision.ALLOW);
+        assertThat(decision(ProviderApprovalRequest.Kind.COMMAND, true, Optional.of("git push origin HEAD"))).isEqualTo(ProviderApprovalDecision.Decision.DENY);
+        // Outside the sandbox, even the fixup is refused.
+        assertThat(decision(ProviderApprovalRequest.Kind.COMMAND, false, Optional.of(fixup))).isEqualTo(ProviderApprovalDecision.Decision.DENY);
+        assertThat(decision(ProviderApprovalRequest.Kind.COMMAND, true, Optional.empty())).isEqualTo(ProviderApprovalDecision.Decision.DENY);
+        assertThat(decision(ProviderApprovalRequest.Kind.FILE_CHANGE, true, Optional.empty())).isEqualTo(ProviderApprovalDecision.Decision.DENY);
+    }
+
+    private static ProviderApprovalDecision.Decision decision(ProviderApprovalRequest.Kind kind, boolean sandboxed, Optional<String> command)
+    {
+        ProviderApprovalRequest request = new ProviderApprovalRequest(kind, "Allow command", command.orElse("edit"), ImmutableList.of("Bash"),
+                ImmutableList.of(ProviderApprovalRequest.Decision.ALLOW_ONCE, ProviderApprovalRequest.Decision.DENY), Optional.empty(), sandboxed,
+                ProviderAgentEventSource.root(), Instant.EPOCH, Optional.empty(), command);
+        return CherryPickCommands.decide(request, Duration.ofMinutes(5)).toCompletableFuture().join().decision();
     }
 }

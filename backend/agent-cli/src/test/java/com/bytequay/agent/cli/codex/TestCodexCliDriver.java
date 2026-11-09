@@ -593,15 +593,17 @@ class TestCodexCliDriver
     }
 
     @Test
-    void cherryPickAsksByteQuayBeforeEveryCommandAndAnswersWithTheSharedRule()
+    void approvingEveryCommandSendsEachOneToTheHandler()
             throws Exception
     {
-        // A cherry-pick has no task tools: its rule is applied to Codex's own approval requests.
         ScriptedProcessSupervisor supervisor = new ScriptedProcessSupervisor(objectMapper);
-        List<ProviderApprovalRequest> cards = new CopyOnWriteArrayList<>();
+        String fixup = "a".repeat(40);
+        List<String> allowed = ImmutableList.of("git commit --fixup=" + fixup, "/bin/zsh -lc 'git commit --fixup=" + fixup + "'", "git diff --check");
+        List<ProviderApprovalRequest> requests = new CopyOnWriteArrayList<>();
         AgentApprovalHandler handler = (request, timeout) -> {
-            cards.add(request);
-            return CompletableFuture.completedFuture(ProviderApprovalDecision.allow(Optional.empty()));
+            requests.add(request);
+            return CompletableFuture.completedFuture(request.sandboxed() && request.command().filter(allowed::contains).isPresent()
+                    ? ProviderApprovalDecision.allow(Optional.empty()) : ProviderApprovalDecision.deny());
         };
         AgentSessionContext linked = ciContext(Optional.empty(), handler);
         AgentSessionContext context = development(new AgentSessionContext(
@@ -622,7 +624,6 @@ class TestCodexCliDriver
             assertThat(sandbox.path("writableRoots")).isEqualTo(objectMapper.valueToTree(GitWorktreeWriteRoots.writableRoots(context.worktree())));
             assertThat(sandbox.path("networkAccess").asBoolean()).isFalse();
 
-            String fixup = "a".repeat(40);
             Map<Long, String> commands = ImmutableMap.of(
                     100L, "git commit --fixup=" + fixup,
                     101L, "/bin/zsh -lc 'git commit --fixup=" + fixup + "'",
@@ -671,8 +672,13 @@ class TestCodexCliDriver
             expected.forEach((id, decision) -> assertThat(server.results.get(id).path("decision").asText()).as("request %s", id).isEqualTo(decision));
             assertThat(server.results.get(114L).path("permissions").isEmpty()).isTrue();
             assertThat(server.results.get(114L).has("scope")).isFalse();
-            // A cherry-pick runs unattended: no request became a card.
-            assertThat(cards).isEmpty();
+            // Each command reached the handler as it will run, sandboxed, except the push the session denies outright;
+            // an edit in the session's own folders did not need to.
+            assertThat(requests.stream().filter(asked -> asked.kind() == ProviderApprovalRequest.Kind.COMMAND))
+                    .allMatch(ProviderApprovalRequest::sandboxed)
+                    .extracting(asked -> asked.command().orElseThrow())
+                    .containsExactlyInAnyOrderElementsOf(commands.entrySet().stream().filter(command -> command.getKey() != 104L).map(Map.Entry::getValue).toList());
+            assertThat(requests).filteredOn(asked -> asked.kind() != ProviderApprovalRequest.Kind.COMMAND).hasSize(4);
             server.completeTurn();
             assertThat(turn.completion().toCompletableFuture().get(5, TimeUnit.SECONDS).state()).isEqualTo(AgentTurnResult.State.COMPLETED);
         }

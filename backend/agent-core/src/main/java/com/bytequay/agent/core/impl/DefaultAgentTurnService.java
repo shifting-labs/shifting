@@ -35,6 +35,7 @@ import com.bytequay.agent.core.ApprovalDecision;
 import com.bytequay.agent.core.ApprovalId;
 import com.bytequay.agent.core.ApprovalRequest;
 import com.bytequay.agent.core.BlobRef;
+import com.bytequay.agent.core.CherryPickCommands;
 import com.bytequay.agent.core.CodeQueryService;
 import com.bytequay.agent.core.DevelopmentAutomation;
 import com.bytequay.agent.core.DevelopmentTurnCompletion;
@@ -2027,13 +2028,16 @@ public final class DefaultAgentTurnService
                 ? SessionAccess.REVIEW_READ_ONLY : SessionAccess.FULL;
         String taskId = task.id().toString();
         boolean full = access == SessionAccess.FULL;
+        boolean cherryPick = settings.permissionPolicy() == AgentPermissionPolicy.CHERRY_PICK;
         AgentPermissionScope scope = new AgentPermissionScope(settings.permissionPolicy(), access, taskTools.review(taskId), full && taskTools.issueBound(taskId))
                 // Development and CI repair download dependencies while they build; a cherry-pick never needs the network.
-                .withNetwork(full && settings.permissionPolicy() != AgentPermissionPolicy.CHERRY_PICK)
+                .withNetwork(full && !cherryPick)
                 // Only a turn someone attends browses the web; an unattended repair or cherry-pick works from what it was given.
                 .withWebSearch(full && !settings.permissionPolicy().unattended())
                 // An unattended repair or cherry-pick works alone, so one agent answers for every change it makes.
-                .withNoSubagents(settings.permissionPolicy().unattended());
+                .withNoSubagents(settings.permissionPolicy().unattended())
+                // A cherry-pick may change history only by its expected fixup, so ByteQuay judges every command it runs.
+                .withApproveEveryCommand(cherryPick);
         AgentApprovalHandler approvals = (request, timeout) -> requestApproval(task.id(), turnId, request, timeout);
         TaskToolCatalog.SessionTools offered = taskTools.forSession(taskId, scope, approvals);
         String instructions = managedInstructions.apply(task) + developmentInstructions(settings);
@@ -2044,7 +2048,8 @@ public final class DefaultAgentTurnService
                 resources.providerDirectory(),
                 settings.permissionPolicy(),
                 task.sessionReference(),
-                approvals,
+                // It runs unattended: its rule answers the agent's requests, and none becomes a card.
+                cherryPick ? CherryPickCommands::decide : approvals,
                 settings.model(),
                 settings.effort(),
                 access,

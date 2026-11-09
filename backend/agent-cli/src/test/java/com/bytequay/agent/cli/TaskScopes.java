@@ -29,7 +29,8 @@ public final class TaskScopes
         return new AgentPermissionScope(policy, access, review, publicationProtected)
                 .withNetwork(full && policy != AgentPermissionPolicy.CHERRY_PICK)
                 .withWebSearch(full && !policy.unattended())
-                .withNoSubagents(policy.unattended());
+                .withNoSubagents(policy.unattended())
+                .withApproveEveryCommand(policy == AgentPermissionPolicy.CHERRY_PICK);
     }
 
     /** This context with the settings ByteQuay gives its scope. */
