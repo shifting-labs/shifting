@@ -59,6 +59,7 @@ final class DriverSession
     private final Path directory;
     private final AgentPermissionScope scope;
     private final Approvals approvals;
+    private final boolean asksUser;
 
     // Guarded by this.
     private Optional<AgentSession> open = Optional.empty();
@@ -82,7 +83,9 @@ final class DriverSession
         this.scope = agent.sandbox().apply(new AgentPermissionScope(AgentPermissionPolicy.AUTO, access, false)
                 .withNetwork(options.network())
                 .withCommits(access == SessionAccess.FULL));
-        this.approvals = new Approvals(options.approvals(), options.approvalTimeout(), options.workingDirectory(), agent.callbacks());
+        this.approvals = new Approvals(options.approvals(), options.questions(), options.approvalTimeout(), options.workingDirectory(), agent.callbacks());
+        // A tools-only session has none of the provider's own tools, the question tool among them.
+        this.asksUser = options.questions().isPresent() && (access == SessionAccess.FULL || access == SessionAccess.READ_ONLY);
     }
 
     static DriverSession start(DriverAgent agent, SessionOptions options, Optional<AgentSessionRef> resume)
@@ -239,7 +242,7 @@ final class DriverSession
                 options.instructions().orElse(""),
                 Optional.empty(),
                 options.tools(),
-                false);
+                asksUser);
     }
 
     @Override

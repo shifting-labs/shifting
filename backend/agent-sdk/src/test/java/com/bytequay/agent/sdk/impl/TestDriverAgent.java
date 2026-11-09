@@ -17,9 +17,11 @@ import com.bytequay.agent.Access;
 import com.bytequay.agent.AgentEvent;
 import com.bytequay.agent.AgentStatus;
 import com.bytequay.agent.Approval;
+import com.bytequay.agent.ApprovalHandler;
 import com.bytequay.agent.Decision;
 import com.bytequay.agent.Input;
 import com.bytequay.agent.Model;
+import com.bytequay.agent.Question;
 import com.bytequay.agent.Session;
 import com.bytequay.agent.SessionOptions;
 import com.bytequay.agent.SessionRef;
@@ -42,6 +44,7 @@ import com.bytequay.agent.spi.ProviderUsageSample;
 import com.bytequay.agent.spi.SessionAccess;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -281,33 +284,76 @@ class TestDriverAgent
         Approvals allowing = new Approvals(approval -> {
             asked.set(approval);
             return CompletableFuture.completedStage(Decision.ALLOW_ONCE);
-        }, Duration.ofMinutes(1), checkout, Runnable::run);
+        }, Optional.empty(), Duration.ofMinutes(1), checkout, Runnable::run);
         assertThat(decide(allowing, command("git status")).decision()).isEqualTo(ProviderApprovalDecision.Decision.ALLOW);
         assertThat(asked.get()).isEqualTo(new Approval.Command(Source.root(), "Allow command", ImmutableSet.of(Decision.ALLOW_ONCE, Decision.DENY), "git status", checkout));
 
         Approvals throwing = new Approvals(_ -> {
             throw new IllegalStateException("broken");
-        }, Duration.ofMinutes(1), checkout, Runnable::run);
+        }, Optional.empty(), Duration.ofMinutes(1), checkout, Runnable::run);
         assertThat(decide(throwing, command("ls")).decision()).isEqualTo(ProviderApprovalDecision.Decision.DENY);
 
-        Approvals silent = new Approvals(_ -> new CompletableFuture<>(), Duration.ofMillis(50), checkout, Runnable::run);
+        Approvals silent = new Approvals(_ -> new CompletableFuture<>(), Optional.empty(), Duration.ofMillis(50), checkout, Runnable::run);
         ProviderApprovalDecision late = decide(silent, command("ls"));
         assertThat(late.decision()).isEqualTo(ProviderApprovalDecision.Decision.DENY);
         // A denial, not an expiry: the agent is told and carries on.
         assertThat(late.timedOut()).isFalse();
 
-        Approvals outside = new Approvals(_ -> CompletableFuture.completedStage(Decision.ALLOW_FOR_SESSION), Duration.ofMinutes(1), checkout, Runnable::run);
+        Approvals outside = new Approvals(_ -> CompletableFuture.completedStage(Decision.ALLOW_FOR_SESSION), Optional.empty(), Duration.ofMinutes(1), checkout, Runnable::run);
         assertThat(decide(outside, command("ls")).decision()).isEqualTo(ProviderApprovalDecision.Decision.DENY);
 
         AtomicReference<Approval> question = new AtomicReference<>();
         Approvals noQuestions = new Approvals(approval -> {
             question.set(approval);
             return CompletableFuture.completedStage(Decision.ALLOW_ONCE);
-        }, Duration.ofMinutes(1), checkout, Runnable::run);
+        }, Optional.empty(), Duration.ofMinutes(1), checkout, Runnable::run);
         assertThat(decide(noQuestions, new ProviderApprovalRequest(ProviderApprovalRequest.Kind.TOOL, "Ask", "{}", ImmutableList.of(ProviderApprovalRequest.QUESTION_TOOL),
                 ImmutableList.of(ProviderApprovalRequest.Decision.ALLOW_ONCE, ProviderApprovalRequest.Decision.DENY), false, ProviderAgentEventSource.root(), Instant.now()))
                 .decision()).isEqualTo(ProviderApprovalDecision.Decision.DENY);
         assertThat(question.get()).isNull();
+    }
+
+    @Test
+    void questionsGoToTheQuestionHandlerKeyedByTheirText()
+            throws Exception
+    {
+        AtomicReference<Question> asked = new AtomicReference<>();
+        Approvals answering = new Approvals(ApprovalHandler.DENY_ALL, Optional.of(question -> {
+            asked.set(question);
+            return CompletableFuture.completedStage(ImmutableMap.of("Which fruit?", ImmutableList.of("Banana"), "Which colors?", ImmutableList.of("Red", "Blue")));
+        }), Duration.ofMinutes(1), checkout, Runnable::run);
+        ProviderApprovalDecision decision = decide(answering, question());
+        assertThat(decision.decision()).isEqualTo(ProviderApprovalDecision.Decision.ALLOW);
+        assertThat(decision.answers()).containsExactlyInAnyOrderEntriesOf(ImmutableMap.of("Which fruit?", "Banana", "Which colors?", "Red, Blue"));
+        assertThat(asked.get().items()).containsExactly(
+                new Question.Item("Which fruit?", "Fruit", "Which fruit?", ImmutableList.of(new Question.Option("Apple", "Red"), new Question.Option("Banana", "Yellow")), false),
+                new Question.Item("Which colors?", "Colors", "Which colors?", ImmutableList.of(new Question.Option("Red", ""), new Question.Option("Blue", "")), true));
+
+        Approvals silent = new Approvals(ApprovalHandler.DENY_ALL, Optional.of(_ -> new CompletableFuture<>()), Duration.ofMillis(50), checkout, Runnable::run);
+        assertThat(decide(silent, question()).decision()).isEqualTo(ProviderApprovalDecision.Decision.DENY);
+        Approvals empty = new Approvals(ApprovalHandler.DENY_ALL, Optional.of(_ -> CompletableFuture.completedStage(ImmutableMap.of())), Duration.ofMinutes(1),
+                checkout, Runnable::run);
+        assertThat(decide(empty, question()).decision()).isEqualTo(ProviderApprovalDecision.Decision.DENY);
+    }
+
+    @Test
+    void onlyASessionWithAQuestionHandlerMayAsk()
+    {
+        agent.startSession(SessionOptions.in(checkout).build());
+        assertThat(driver.last().context.asksUser()).isFalse();
+        agent.startSession(SessionOptions.in(checkout).questions(_ -> new CompletableFuture<>()).build());
+        assertThat(driver.last().context.asksUser()).isTrue();
+    }
+
+    private static ProviderApprovalRequest question()
+    {
+        String detail = """
+                {"questions":[
+                  {"question":"Which fruit?","header":"Fruit","multiSelect":false,"options":[{"label":"Apple","description":"Red"},{"label":"Banana","description":"Yellow"}]},
+                  {"question":"Which colors?","header":"Colors","multiSelect":true,"options":[{"label":"Red"},{"label":"Blue"}]}]}
+                """;
+        return new ProviderApprovalRequest(ProviderApprovalRequest.Kind.TOOL, "Allow Codex AskUserQuestion", detail, ImmutableList.of(ProviderApprovalRequest.QUESTION_TOOL),
+                ImmutableList.of(ProviderApprovalRequest.Decision.ALLOW_ONCE, ProviderApprovalRequest.Decision.DENY), false, ProviderAgentEventSource.root(), Instant.now());
     }
 
     private static ProviderApprovalRequest command(String command)

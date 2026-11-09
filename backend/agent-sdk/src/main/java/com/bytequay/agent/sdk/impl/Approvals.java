@@ -16,6 +16,8 @@ package com.bytequay.agent.sdk.impl;
 import com.bytequay.agent.Approval;
 import com.bytequay.agent.ApprovalHandler;
 import com.bytequay.agent.Decision;
+import com.bytequay.agent.Question;
+import com.bytequay.agent.QuestionHandler;
 import com.bytequay.agent.Source;
 import com.bytequay.agent.spi.AgentApprovalHandler;
 import com.bytequay.agent.spi.ProviderApprovalDecision;
@@ -25,10 +27,12 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.Comparators;
 import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableMap;
 
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
@@ -39,20 +43,25 @@ import java.util.concurrent.TimeUnit;
 import static com.google.common.collect.ImmutableSet.toImmutableSet;
 import static java.util.Objects.requireNonNull;
 
-/** Asks a session's {@link ApprovalHandler} about each driver request, on the callback executor; no answer in time, or any failure, denies. */
+/**
+ * Asks a session's {@link ApprovalHandler} about each driver request, and its {@link QuestionHandler} each question, on the callback
+ * executor. No answer in time, or any failure, denies the request or leaves the question unanswered.
+ */
 final class Approvals
         implements AgentApprovalHandler
 {
     private static final ObjectMapper JSON = new ObjectMapper();
 
     private final ApprovalHandler handler;
+    private final Optional<QuestionHandler> questions;
     private final Duration timeout;
     private final Path workingDirectory;
     private final Executor callbacks;
 
-    Approvals(ApprovalHandler handler, Duration timeout, Path workingDirectory, Executor callbacks)
+    Approvals(ApprovalHandler handler, Optional<QuestionHandler> questions, Duration timeout, Path workingDirectory, Executor callbacks)
     {
         this.handler = requireNonNull(handler, "handler is null");
+        this.questions = requireNonNull(questions, "questions is null");
         this.timeout = requireNonNull(timeout, "timeout is null");
         this.workingDirectory = requireNonNull(workingDirectory, "workingDirectory is null");
         this.callbacks = requireNonNull(callbacks, "callbacks is null");
@@ -61,13 +70,22 @@ final class Approvals
     @Override
     public CompletionStage<ProviderApprovalDecision> request(ProviderApprovalRequest request, Duration driverTimeout)
     {
-        if (request.requestedPermissions().contains(ProviderApprovalRequest.QUESTION_TOOL)) {
-            // The session has no question handler, so its agent was told it cannot ask.
-            return CompletableFuture.completedFuture(ProviderApprovalDecision.deny());
-        }
-        Approval approval = approval(request);
         // The driver's own wait bounds the session's: past it, the provider stops listening for this answer.
         Duration wait = Comparators.min(timeout, driverTimeout);
+        if (request.requestedPermissions().contains(ProviderApprovalRequest.QUESTION_TOOL)) {
+            Optional<Question> question = question(request);
+            if (questions.isEmpty() || question.isEmpty()) {
+                // Without a handler the agent was told it cannot ask; a question this library cannot read goes unanswered.
+                return CompletableFuture.completedFuture(ProviderApprovalDecision.deny());
+            }
+            QuestionHandler answering = questions.orElseThrow();
+            return CompletableFuture.supplyAsync(() -> answering.answer(question.orElseThrow()), callbacks)
+                    .thenCompose(stage -> stage)
+                    .completeOnTimeout(ImmutableMap.of(), wait.toMillis(), TimeUnit.MILLISECONDS)
+                    .exceptionally(_ -> ImmutableMap.of())
+                    .thenApply(answers -> answers(question.orElseThrow(), answers));
+        }
+        Approval approval = approval(request);
         return CompletableFuture.supplyAsync(() -> handler.decide(approval), callbacks)
                 .thenCompose(stage -> stage)
                 .completeOnTimeout(Decision.DENY, wait.toMillis(), TimeUnit.MILLISECONDS)
@@ -95,6 +113,38 @@ final class Approvals
             case TOOL -> new Approval.ToolUse(source, reason, choices, tool(request.requestedPermissions()), request.detail());
             case OTHER -> new Approval.Other(source, reason, choices, request.detail());
         };
+    }
+
+    /** Both providers ask with Claude's {@code AskUserQuestion} input, whose questions are told apart by their text. */
+    private static Optional<Question> question(ProviderApprovalRequest request)
+    {
+        try {
+            ImmutableList.Builder<Question.Item> items = ImmutableList.builder();
+            for (JsonNode asked : JSON.readTree(request.detail()).path("questions")) {
+                ImmutableList.Builder<Question.Option> options = ImmutableList.builder();
+                asked.path("options").forEach(option -> options.add(new Question.Option(option.path("label").asText(""), option.path("description").asText(""))));
+                String text = asked.path("question").asText("");
+                items.add(new Question.Item(text, asked.path("header").asText(""), text, options.build(), asked.path("multiSelect").asBoolean(false)));
+            }
+            List<Question.Item> built = items.build();
+            return built.isEmpty() ? Optional.empty() : Optional.of(new Question(TurnEvents.source(request.source()), built));
+        }
+        catch (JsonProcessingException failure) {
+            return Optional.empty();
+        }
+    }
+
+    private static ProviderApprovalDecision answers(Question question, Map<String, List<String>> answers)
+    {
+        ImmutableMap.Builder<String, String> answered = ImmutableMap.builder();
+        for (Question.Item item : question.items()) {
+            Optional.ofNullable(answers.get(item.id()))
+                    .map(chosen -> String.join(", ", chosen))
+                    .filter(answer -> !answer.isBlank())
+                    .ifPresent(answer -> answered.put(item.id(), answer));
+        }
+        Map<String, String> built = answered.buildKeepingLast();
+        return built.isEmpty() ? ProviderApprovalDecision.deny() : ProviderApprovalDecision.allow(Optional.empty(), built);
     }
 
     private static String tool(List<String> requested)
