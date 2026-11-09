@@ -45,6 +45,84 @@ These are feature descriptions, not fixed screen layouts or promises about every
 provider and release. The app, source, tests, and release notes describe the
 available behavior. The website provides short guides and representative app views.
 
+## iOS companion direction
+
+The native iOS companion is approved product direction; this section does not
+describe a shipped feature. It brings the Assistant, work items, current task
+state, and pull-request decisions to the iPhone. The Mac continues to execute
+agent work and owns its repositories, credentials, conversations, and reviews.
+
+The person can talk or type to the Assistant, start and continue tasks, stop
+work, answer questions and approvals, and read the latest results. Pull-request
+views include descriptions, checks, discussion, changed files and requested
+patches, with actions to start a review, approve, merge, or close. These actions
+reuse the desktop's permissions and publication checks. A mobile approval must
+show the exact action being authorized; a short result summary cannot stand in
+for that decision.
+
+The phone presents current work. A task keeps its goal, state, current request,
+and latest answer or result. Older task turns, tool-activity history, expandable
+execution logs, and provider traces are outside the mobile experience. The
+Assistant can use retained context on the owning Mac to answer a question
+without sending that history to the phone. Recent Assistant messages provide
+conversational continuity within a bounded display window.
+
+Voice input becomes text on the iPhone, using on-device transcription where
+supported. The person sends the recognized text through the same Assistant
+path as typed input. Recordings and partial recognition results are not synced.
+Optional spoken replies are generated from the returned text on the phone.
+
+Multiple Macs are part of the first version. A combined inbox labels every
+task, result, and decision with its source Mac, and a computer selector narrows
+the view. Each Assistant conversation and task belongs to one Mac. New work
+names its destination before sending; later actions always return to the owning
+Mac, even after the person selects another computer. Two Macs using the same
+repository retain independent local work. An unavailable Mac never causes a
+command to move silently to another one.
+
+Mac settings show paired computers and their watched repositories. Pull-request
+lists can be filtered by Mac, repository, and the Mac's account-scoped Circles.
+Circle matches preserve the desktop's meaning: the author, or the person who
+explicitly requested the viewer's review, belongs to that Circle. Combining
+Circles preserves each complete account, server, repository, and member rule.
+Recent pull requests reflect browsing on the phone, with local retention and
+clear controls; desktop viewing history is separate.
+
+Remote access is enabled and paired separately for each Mac. Removing a pairing
+withdraws future command authority when the Mac receives the revocation and
+clears that phone's local views when it reconnects. Disabling remote access for
+a Mac schedules its shared cloud views for cleanup without deleting work on
+that Mac; removing one pairing does not remove views another pairing still
+needs. This does not revoke access to the underlying iCloud account or erase
+copies already downloaded by another device. Names can change without changing
+a computer's identity. Windows and Linux hosts are outside this companion's
+approved scope.
+
+Sync is opt-in through the user's private CloudKit database in ByteQuay's app
+container. The iPhone and paired Macs use the same iCloud account; users do not
+operate a separate cloud service. The synced content is a bounded view of local
+work and explicit commands. A Mac must be running ByteQuay and able to receive
+the request to execute it. The phone distinguishes unsent input, cloud delivery,
+Mac acceptance, and the operation's outcome. Cached views show their freshness;
+remote control does not promise immediate delivery or execution while a Mac is
+asleep. Pending decisions retain their deadlines.
+
+The storage budget is 1 GB per user across all paired computers, not an allowance
+for each Mac. The app admits at most 750 MB of its own synced content to leave
+headroom; Apple-managed storage overhead prevents a guarantee about the exact
+total shown by iCloud. Old results, inactive Assistant display messages, resolved
+notifications, and requested PR details expire. Tool logs and historical task
+turns do not enter the cache. Pending input, unresolved decisions, and uncertain
+action outcomes are protected; a full budget stops additional uploads instead
+of discarding them. The [companion architecture](architecture.md#ios-companion)
+defines accounting and stale-data cleanup.
+
+Mobile eviction removes a copy, not the source work. Explicit source deletion
+also removes the mobile copy, and reconnecting devices must not restore deleted
+history or replay expired actions. A detail evicted from the phone can be read
+again only when its Mac is reachable and still retains it; desktop retention
+continues to apply.
+
 ## Git hosting direction
 
 GitLab support keeps one ByteQuay workspace, review and work-item
@@ -132,13 +210,16 @@ visible and are not silently retried.
 
 ### Keep work local
 
-All ByteQuay app data is stored locally on the Mac, including conversations,
-reviews, settings, and working copies. Development tasks use separate local
-worktrees so their changes can be inspected independently. A task’s reviewer
-shares that task’s checkout and can inspect uncommitted changes. Its conversation
-and review permissions remain separate, and ending review preserves the checkout. Dictation
-turns speech into text on the Mac, so agents and model providers receive only the text a person
-sends, never audio. GitHub, model providers, and optional integrations remain external network services.
+Each Mac owns its application state and execution, including conversations,
+reviews, settings, and working copies. The approved iOS companion adds opt-in,
+bounded CloudKit copies and remote requests without moving execution or
+credentials off that Mac. Development tasks use separate local worktrees so
+their changes can be inspected independently. A task’s reviewer shares that
+task’s checkout and can inspect uncommitted changes. Its conversation and review
+permissions remain separate, and ending review preserves the checkout. Desktop
+dictation turns speech into text on the Mac, so agents and model providers
+receive only the text a person sends, never audio. GitHub, model providers,
+CloudKit when enabled, and optional integrations remain external network services.
 
 ### Keep the interface coherent
 

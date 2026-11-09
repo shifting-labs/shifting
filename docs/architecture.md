@@ -1,9 +1,11 @@
 # ByteQuay architecture
 
-ByteQuay has one desktop shell, one local application backend, one SQLite
-application database, and provider processes that execute agent work. The
+Each ByteQuay Mac has one desktop shell, one local application backend, one
+SQLite application database, and provider processes that execute agent work. The
 [product design](design.md) describes why these pieces exist; the
 [user guide](../website/documentation.md) describes what people can do with them.
+The approved iOS companion design below adds remote access to several Macs;
+it does not combine their databases or move execution into the cloud.
 
 ## Runtime boundaries
 
@@ -90,6 +92,266 @@ pairs; a pair downloads only after the user agrees in Apple's own sheet, which
 the helper shows in a small window of its own. The Voice switch and languages
 are a per-Mac setting kept by Electron main; the automatic send and its
 countdown are kept by the renderer, the only part that uses them.
+
+## iOS companion
+
+This is the approved architecture for an iOS companion, not a description of
+shipped mobile functionality. The companion uses the existing Assistant, work-item,
+task, approval, review, and PR services. It introduces no second agent engine,
+hosted execution service, or remotely exposed Spring backend.
+
+```mermaid
+flowchart LR
+    PHONE[Native iOS companion] <--> CLOUD[User's private CloudKit database]
+    CLOUD <--> A[Mac A native CloudKit transport]
+    CLOUD <--> B[Mac B native CloudKit transport]
+    A <--> EA[Mac A Electron main]
+    B <--> EB[Mac B Electron main]
+    EA <-->|Authenticated localhost| AA[Mac A application services]
+    EB <-->|Authenticated localhost| AB[Mac B application services]
+```
+
+The iOS client uses SwiftUI. On each Mac, Electron supervises a signed native
+Swift transport with the CloudKit capabilities. A bounded, typed local protocol
+connects that transport to Electron main, which retains the desktop session
+secret and calls only the admitted localhost operations. The backend owns
+application projections, command admission, and durable execution receipts;
+native transport owns CloudKit access and synchronization. Provider adapters
+remain unaware of mobile transport. No cloud message can choose an arbitrary
+backend URL, shell command outside an existing authorized action, or local path.
+
+The native targets live in `apple/ByteQuay.xcodeproj` and share the local
+`ByteQuaySync` Swift package. Both use the `iCloud.com.bytequay.companion`
+container, with Development data for Debug and Production data for Release.
+The standalone Mac helper accepts bounded JSON lines over stdin/stdout. Its
+connection-check operation writes, reads back, and deletes a synthetic private
+record using an atomic content/budget update. This diagnostic grants no command
+authority, publishes no application data, and does not establish cross-device
+delivery. Unsigned test hosts disable CloudKit construction explicitly.
+
+The desktop iPhone-access settings persist opt-in and pairing authority through
+the authenticated localhost backend. A five-minute invitation shares a random
+secret and the Mac's public key directly with the phone. The phone's signed
+claim also proves possession of that secret; only explicit approval on the Mac
+consumes the invitation and grants authority. Cloud acknowledgements and bounded
+task snapshots are signed by the pinned Mac key. Invitation secrets never enter
+CloudKit or backend storage. Active grants renew their 30-day cloud receipt
+lease daily without expiring the local pairing. Revocation remains authoritative
+locally even when publishing its acknowledgement must wait for connectivity.
+
+Current status publication replaces a bounded snapshot when its content changes,
+with a two-minute freshness heartbeat while remote access has an active pairing.
+The phone validates account, Mac identity, signature, expiry, and its last accepted
+publication timestamp before displaying a snapshot. Expensive task logs and
+conversation replay are not part of that snapshot. This initial connection
+surface does not itself admit remote commands.
+
+### Accounts, Macs, and authority
+
+ByteQuay configures one CloudKit container. Each user has a private database,
+accessed by their iPhone and Macs signed into the same iCloud account. Remote
+access is opt-in on each Mac and requires a revocable pairing grant for the
+phone. An iCloud account identifies the data owner; it does not by itself grant
+authority to execute every operation on a Mac. Pairing registers a device key
+with the Mac; authenticated requests prove possession of that key rather than
+trusting a device-ID field. Private pairing keys stay in device Keychains.
+Revocation withdraws ByteQuay command authority when the Mac receives it, not a
+device's underlying access to that Apple account's private database or copies
+already downloaded. Projections are shared within that user's database, not
+private to each phone. Revoking one phone clears its local views on reconnect
+without deleting shared views another pairing still needs. Disabling a Mac's
+remote access revokes its pairings and schedules its synced copies for deletion
+without deleting its local tasks or working copies.
+
+Every task, conversation, workspace reference, decision, and command carries its
+stable originating Mac identity. Names are display labels. The combined inbox
+labels that origin, while new work uses the explicitly selected Mac. Assistant
+conversations belong to one Mac; existing task actions keep their original
+destination even if the phone's selection changes. Two checkouts of the same
+repository on different Macs remain independent. A PR operation also names the
+owning workspace and hosting account. An unavailable Mac never causes automatic
+rerouting to another Mac.
+
+Watched repositories and Circle definitions retain their originating Mac,
+hosting account, provider, and server. Repository restrictions use the owning
+account's repository names; identical names on another account or Mac do not
+match. Circles match authors or explicit review-request actors, not the people
+listed as requested reviewers. The phone's Recent list stores bounded local
+visit metadata and does not change the desktop's viewed or reviewed state.
+
+Each Mac publishes its own projections and validates the requesting device's
+current grant before admitting a command. After reconnect, it refreshes pairing
+state before consuming waiting requests. Grants, queued cloud requests, cursors,
+and budget state belong to the iCloud account. An account change suspends
+transport and clears account-specific phone caches; authority and unsent cloud
+work do not transfer to the new account. Publishing Mac data under another
+account requires fresh opt-in and pairing. Already accepted local work keeps
+its existing lifecycle. Revoked or unsupported clients cannot submit work.
+Last contact is freshness evidence, not proof that the Mac is awake or that an
+operation was accepted. Execution requires the destination Mac to be awake and
+running ByteQuay.
+
+### Synced data and delivery
+
+CloudKit holds a bounded mobile projection and command inbox. SQLite, Git,
+provider sessions, and the existing task records remain authoritative on their
+owning Mac. The mobile projection includes:
+
+| Data | Mobile representation |
+| --- | --- |
+| Devices and workspaces | Stable IDs, labels, last contact, account labels, supported actions and model readiness; no credentials. |
+| Assistant | Recent user messages and replies, delivery state, current cards, Today and work references, proposals, and action receipts. |
+| Tasks and work items | Current state and goal, latest accepted request and latest result, current plan, queued-input state, linked PR/work, and compact subagent state/results. |
+| Decisions | Exact approval scope or question, choices, source task/turn, deadline, and current resolution. |
+| Pull requests | Overview, head/base identity, checks and reviewer summaries, current permissions, linked tasks/reviews, and unavailable sections. |
+| Requested detail | Paged discussion, selected PR patches, work-item descriptions, and review findings with relevant excerpts. |
+| Remote requests | Originating phone, destination Mac, stable request ID, accepted user text/action, target revision, expiry, and execution receipt. |
+
+Completed task turns, tool-activity rows, expandable output, provider traces,
+source trees, and voice recordings are excluded. A short current task status is
+enough; the phone cannot expand old tool activity. Each result is stored once
+and referenced by cards and notices. Large results have a bounded display copy
+that discloses omissions. Approval scope and pending user input are never
+silently shortened to fit that display budget. PR patches are requested content,
+not a reason to replicate agent file-read output or entire review investigations.
+The initial protocol uses bounded text records, including paged patches; it
+does not upload CloudKit assets or binary attachments.
+
+Publish changed records and replace current snapshots in place. Do not reproduce
+desktop polling snapshots, token deltas, or per-second elapsed-time updates in
+CloudKit. Push notifications indicate that records may have changed; persisted
+change cursors and fetches on launch, foreground, and reconnect recover missed
+notifications. A lost cursor rebuilds the bounded projection. CloudKit can delay
+or throttle delivery, so neither live streaming nor a fixed response time is
+promised. Missing or evicted detail is distinguished from a failed fetch and can
+be requested from the owning Mac while its source remains available.
+
+A remote request separates local unsent input, a successful cloud submission,
+Mac acceptance, and an eventual result or uncertain outcome. The Mac persists
+admission and reuses existing task/message request keys before acknowledging it.
+A duplicate delivery returns the existing receipt. Expired requests cannot
+start execution; accepted work follows its existing lifecycle rather than being
+cancelled when the transport envelope expires. An unknown external outcome is
+reconciled, never blindly replayed. Stop addresses the named task/turn or
+Assistant reply and takes effect only when the Mac accepts it.
+Unaccepted Assistant messages and task-start requests expire after 24 hours.
+PR writes and stop/steering requests expire after five minutes; decision replies
+expire at the earlier of that limit and their source decision's deadline.
+The same five-minute window applies when Assistant text requests a PR write;
+the message's longer delivery window does not extend that action's authority.
+Expiry is bounded by the operation's policy, not freely extended by a sender.
+Expired input remains visible as unexecuted and needs a new user submission.
+
+Assistant messages carry the phone-visible references and current selection.
+Navigation results go to that phone, not implicitly to the Mac's current screen.
+PR writes carry the head/revision actually displayed on the phone; the Mac's
+newer cache cannot stand in for the user's preview. Existing services refresh
+permissions, checks, state, and revision before writing. The cloud budget lock
+does not coordinate independent GitHub operations across Macs; hosting state
+and the existing expected-head checks remain authoritative. Merge queued on the
+host is distinct from merged. Approvals retain their source deadline, currently
+five minutes, and a delayed answer cannot revive an expired decision.
+
+Durable admission is distinct from dispatch into an existing application
+service. A revoked grant blocks requests that have not been dispatched. Once a
+task or message is created locally, its normal lifecycle continues; subsequent
+Assistant actions still check the original mobile authority and current grant.
+Receipts protect a running Assistant reply and any uncertain action separately,
+so completing message delivery cannot prematurely discard its authorization.
+
+Requested views use short-lived signed read interests outside the action
+outbox. Their fixed query kinds select bounded application projections, never
+arbitrary URLs or filesystem paths. Each Mac/phone/query has one replaceable
+cloud key, while every refresh has a distinct attempt ID; a late response cannot
+satisfy a newer attempt. The Mac signs the result and the phone validates its
+scope, query, attempt, and pinned key before decoding its typed display data.
+Only visible views refresh. A confirmed unavailable result replaces previous
+cached content. These reads do not replay task logs or full conversations.
+
+Voice input is transcribed on the iPhone on supported devices and languages.
+Only accepted text enters the normal message path. Partial speech results and
+temporary recordings stay local and are discarded after acceptance or cancel;
+retry audio does not outlive the recording session. Optional spoken replies use
+the returned text on the phone. Model assets and voice settings are device-local.
+
+### Storage budget and cleanup
+
+The mobile storage budget is **1 GB per user**, meaning 1,000,000,000 bytes across
+all paired Macs and phones together, not an allowance per computer. Writers
+enforce a stricter **750 MB admission cap** on serialized app-owned records,
+metadata, and outstanding storage reservations, leaving headroom below
+that budget. Apple-managed metadata and storage accounting are outside that
+counter: this is an enforceable content cap, not a guarantee that Apple's
+reported private-database usage stays below exactly 1 GB. Available user iCloud
+storage can also be smaller; failed admission leaves new input visibly unsent.
+A failure to publish a receipt does not turn already accepted work into an
+unsent request or authorize a retry of the operation.
+
+All budgeted records share one private custom record zone and one account-wide
+budget record. A content write, replacement, or deletion updates that budget in
+the same atomic operation with matching server change tags. Concurrent writers
+refetch and recalculate after a conflict; automatic sync cannot bypass admission.
+Use bounded batches and record sizes. A reservation remains charged until its
+write is settled or its deletion is confirmed, including after a lost response.
+The budget record, request receipts, and deletion markers also count. CloudKit's
+[atomic operations](https://developer.apple.com/documentation/cloudkit/ckmodifyrecordsoperation/isatomic)
+apply within a zone, and its
+[save policy](https://developer.apple.com/documentation/cloudkit/ckmodifyrecordsoperation/savepolicy)
+supplies the change-tag precondition.
+
+Cleanup starts at **500 MB** and evicts expired records, then the oldest
+reconstructible PR detail and completed-work copies. Requested patches and
+detailed discussion share a **100 MB** cache limit within the total. A bounded
+portion of the 750 MB cap is reserved for decisions, commands, and
+acknowledgements. Pending input, unresolved decisions, active-work essentials,
+and uncertain-operation receipts are protected. If safe eviction cannot admit
+a write, further uploads stop; the limit is not exceeded and protected work is
+not silently discarded. Offline input remains local until admitted.
+
+The current transport reserves 10 MB from ordinary projection growth. Requested
+views share a separate 100 MB accounting record inside the account total;
+creation, replacement, and deletion update both counters atomically. Its fixed
+metadata reserve is also charged. Cache cleanup starts at 90 MB to leave room
+for a replacement. View leases are at most 15 minutes, with explicitly stale
+phone copies bounded to 24 hours; these shorter caches fit within the retention
+ceilings below. Missing category accounting cannot be initialized over existing
+unaccounted views.
+
+| Mobile/cloud data | Retention rule |
+| --- | --- |
+| Task status | Replace one current snapshot; keep active-work essentials while needed. |
+| Old task turns and tool activity | Do not sync; remove superseded display text only after its replacement is accepted. |
+| Latest task result | Keep while active and for seven days after task completion. |
+| Assistant display history | Latest 50 messages per chat; evict after seven days of inactivity. Preserve pending input and decision context independently. |
+| Resolved/read notifications | Seven days after resolution or acknowledgement; unresolved decisions remain protected. |
+| Requested PR patches and detailed discussion | 24 hours after last viewing, or earlier under the cache budget. Changed revisions invalidate current selections. |
+| Closed PR and completed task cards | Compact identity and outcome for 30 days; active references keep the necessary identity. |
+| Review/work-item detail | Keep active or unresolved context; otherwise use the bounded requested-detail cache. |
+| Pending requests and decisions | Until settled or explicitly expired; preserve uncertain execution outcomes for reconciliation. |
+| Settled action receipts | 30 days after settlement and beyond the request's expiry/replay window. |
+| Audio and provider runtime data | Never store in CloudKit. |
+
+Each connected client applies expiry when reading cached content. Cloud cleanup
+runs on connection, before growth writes, and daily while a Mac is running;
+expiry alone does not delete server records when no client is online. Cleanup
+uses the shared budget and confirmed cloud versions, so one Mac cannot evict
+another's protected pending work or overwrite a newer result. Eviction removes
+mobile copies, not source tasks, GitHub data, or working copies.
+
+Explicit source deletion propagates to cloud and phone caches. Deletion markers,
+request expiry, and resettable change cursors prevent offline clients from
+restoring deleted snapshots or replaying old actions after receipt cleanup.
+Clients fetch current pairing, deletion, and retention state before uploading
+after reconnect. Deletion markers remain for 30 days; clients that have not
+synchronized within that window rebuild their cache before writing. Revoking a
+pairing disables further command admission for that relationship. Reconciliation
+of already accepted work remains with the Mac; publication continues only while
+remote access is enabled and an authorized companion still needs the projection.
+
+These policies do not extend desktop retention. In particular, Assistant
+conversations already have an inactivity policy with protections for followed
+work and queued/running messages. A mobile cache is not a permanent archive,
+and an evicted source that the Mac has also deleted cannot be reconstructed.
 
 ## Backend organization
 
@@ -339,6 +601,8 @@ SQLite stores durable application facts such as repository snapshots, settings,
 source associations, accepted planning outcomes, and task state. Task-owned files
 hold detailed runtime history, attachments, and bounded output. Git supplies
 commits, branches, patches, and working-copy state. Derived caches can be rebuilt.
+The opt-in [iOS companion](#ios-companion) adds bounded CloudKit copies and
+remote request receipts while preserving that ownership separately on each Mac.
 
 Views use local snapshots while independent refresh paths contact external
 services. Failed or partial refreshes preserve useful data and disclose missing
@@ -731,6 +995,10 @@ Local-first means local application state and execution; it does not mean offlin
 model inference. GitHub, selected model providers, and optional integrations
 receive the requests required for their features. Optional hosted authentication
 components retain their own secrets outside the desktop application.
+Enabling the iOS companion additionally sends the selected mobile projection,
+including user text and requested PR content, to the user's private CloudKit
+database. Hosting credentials, provider credentials, desktop session secrets,
+working copies, and execution logs remain outside that projection.
 
 Open Lab asks Electron to refresh the Lab's saved statistics and serve its
 Insights dashboard as an ordinary page in the embedded browser. The packaged
