@@ -49,7 +49,6 @@ import com.bytequay.agent.spi.ProviderModel;
 import com.bytequay.agent.spi.ProviderQuotaSnapshot;
 import com.bytequay.agent.spi.ProviderServiceTier;
 import com.bytequay.agent.spi.ProviderTurnRef;
-import com.bytequay.agent.spi.ReviewBridge;
 import com.bytequay.agent.spi.RunningTurn;
 import com.bytequay.agent.spi.SessionAccess;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -2153,11 +2152,6 @@ public final class CodexCliDriver
                 return CompletableFuture.failedFuture(new AgentUnavailableException("Codex command approval has no displayable command"));
             }
             String rawCommand = command.orElseThrow();
-            if (codeQueries.flatMap(McpRegistration::review).isPresent()
-                    && ReviewBridge.deniedReason(rawCommand).isPresent()) {
-                // A review session's remote-write guard answers before any card exists.
-                return answer(approval, false, expectedTurn);
-            }
             if (deniedCommand(rawCommand, permissionScope.deniedCommands())) {
                 return answer(approval, false, expectedTurn);
             }

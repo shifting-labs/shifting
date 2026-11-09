@@ -558,9 +558,6 @@ public final class PermissionBroker
                     || arguments.toolName().equalsIgnoreCase("SendMessage")) {
                 refused = Optional.of("Review sessions cannot start or resume subagents because review tools require the root agent");
             }
-            else if (arguments.toolName().equalsIgnoreCase("Bash")) {
-                refused = ReviewBridge.deniedReason(Optional.ofNullable(arguments.input().get("command")).filter(JsonNode::isTextual).map(JsonNode::asText).orElse(""));
-            }
         }
         if (refused.isPresent()) {
             // Refused before any card exists: review authority is not extended by a tool approval.
@@ -599,7 +596,7 @@ public final class PermissionBroker
 
         PermissionResult result = decision.decision() == ProviderApprovalDecision.Decision.ALLOW
                 ? new PermissionResult("allow", Optional.of(answered(arguments, decision.answers())), Optional.empty())
-                : new PermissionResult("deny", Optional.empty(), Optional.of(decision.timedOut() ? "Approval timed out" : "Denied by user"));
+                : new PermissionResult("deny", Optional.empty(), decision.reason().or(() -> Optional.of(decision.timedOut() ? "Approval timed out" : "Denied by user")));
         String text = objectMapper.writeValueAsString(result);
         return response(id, new ToolResult(ImmutableList.of(new TextContent("text", text)), false));
     }

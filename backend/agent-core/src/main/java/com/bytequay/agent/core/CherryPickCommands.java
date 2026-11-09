@@ -44,8 +44,20 @@ public final class CherryPickCommands
      */
     public static CompletionStage<ProviderApprovalDecision> decide(ProviderApprovalRequest request, Duration timeout)
     {
-        boolean allowed = request.kind() == ProviderApprovalRequest.Kind.COMMAND && request.sandboxed() && request.command().filter(CherryPickCommands::allows).isPresent();
-        return CompletableFuture.completedFuture(allowed ? ProviderApprovalDecision.allow(Optional.empty()) : ProviderApprovalDecision.deny());
+        ProviderApprovalDecision decision;
+        if (request.kind() != ProviderApprovalRequest.Kind.COMMAND || request.command().isEmpty()) {
+            decision = ProviderApprovalDecision.deny("This task permits only sandboxed commands and file edits inside its leased worktree");
+        }
+        else if (!request.sandboxed()) {
+            decision = ProviderApprovalDecision.deny("Cherry-pick commands must remain sandboxed");
+        }
+        else if (!allows(request.command().orElseThrow())) {
+            decision = ProviderApprovalDecision.deny("Cherry-pick tasks allow only the expected fixup-shaped history change");
+        }
+        else {
+            decision = ProviderApprovalDecision.allow(Optional.empty());
+        }
+        return CompletableFuture.completedFuture(decision);
     }
 
     public static boolean allows(String command)

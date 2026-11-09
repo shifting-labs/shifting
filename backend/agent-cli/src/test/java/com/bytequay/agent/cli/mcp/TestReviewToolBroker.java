@@ -131,13 +131,6 @@ class TestReviewToolBroker
                         """)).body().orElseThrow();
                 assertThat(unavailable.at("/error/code").asInt()).isEqualTo(-32602);
             }
-            JsonNode denied = broker.handle(claude.token(), objectMapper.readTree("""
-                    {"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"permission_prompt",
-                    "arguments":{"tool_name":"Bash","input":{"command":"git commit -am experiment"}}}}
-                    """)).body().orElseThrow();
-            JsonNode decision = objectMapper.readTree(denied.at("/result/content/0/text").asText());
-            assertThat(decision.path("behavior").asText()).isEqualTo("deny");
-            assertThat(decision.path("message").asText()).contains("uncommitted");
         }
     }
 
@@ -214,7 +207,7 @@ class TestReviewToolBroker
     }
 
     @Test
-    void claudeRegistrationsCombineInstructionsAndRefuseRemoteWritesBeforeApproval()
+    void claudeRegistrationsCombineInstructionsAndRelayARefusalsReason()
             throws Exception
     {
         AtomicInteger approvals = new AtomicInteger();
@@ -225,9 +218,11 @@ class TestReviewToolBroker
                 temporaryDirectory,
                 temporaryDirectory,
                 TaskScopes.of(AgentPermissionPolicy.AUTO, SessionAccess.FULL, true, false),
+                // ByteQuay's review handler refuses a push before any card, saying why.
                 (request, timeout) -> {
                     approvals.incrementAndGet();
-                    return CompletableFuture.completedFuture(ProviderApprovalDecision.allow(Optional.empty()));
+                    return CompletableFuture.completedFuture(request.command().flatMap(ReviewBridge::deniedReason).map(ProviderApprovalDecision::deny)
+                            .orElse(ProviderApprovalDecision.allow(Optional.empty())));
                 },
                 SecretRedactor.fromEnvironment(ImmutableMap.of()),
                 Optional.of(new CodeQueryBridge(query -> "graph", "use the graph")),
@@ -248,7 +243,7 @@ class TestReviewToolBroker
         JsonNode refusedResult = objectMapper.readTree(refused.at("/result/content/0/text").asText());
         assertThat(refusedResult.get("behavior").asText()).isEqualTo("deny");
         assertThat(refusedResult.get("message").asText()).contains("cannot push");
-        assertThat(approvals).hasValue(0);
+        assertThat(approvals).hasValue(1);
 
         ImmutableList<String> experimentCommands = ImmutableList.of("./mvnw test", "git add TestExperiment.java", "git reset HEAD -- TestExperiment.java",
                 "git restore --staged TestExperiment.java", "git apply --cached experiment.patch", "git symbolic-ref --short HEAD", "git write-tree", "git update-index --refresh");
@@ -259,7 +254,7 @@ class TestReviewToolBroker
             JsonNode allowed = broker.handle(registration.token(), request).body().orElseThrow();
             assertThat(objectMapper.readTree(allowed.at("/result/content/0/text").asText()).get("behavior").asText()).as(command).isEqualTo("allow");
         }
-        assertThat(approvals).hasValue(experimentCommands.size());
+        assertThat(approvals).hasValue(1 + experimentCommands.size());
         registration.close();
     }
 

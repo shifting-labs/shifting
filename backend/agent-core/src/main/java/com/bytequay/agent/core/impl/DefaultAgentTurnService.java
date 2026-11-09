@@ -91,6 +91,7 @@ import com.bytequay.agent.spi.DevelopmentResultReport;
 import com.bytequay.agent.spi.ProviderApprovalDecision;
 import com.bytequay.agent.spi.ProviderApprovalRequest;
 import com.bytequay.agent.spi.ProviderTurnRef;
+import com.bytequay.agent.spi.ReviewBridge;
 import com.bytequay.agent.spi.RunningTurn;
 import com.bytequay.agent.spi.SessionAccess;
 import com.google.common.collect.ImmutableList;
@@ -2069,8 +2070,8 @@ public final class DefaultAgentTurnService
                 resources.providerDirectory(),
                 settings.permissionPolicy(),
                 task.sessionReference(),
-                // It runs unattended: its rule answers the agent's requests, and none becomes a card.
-                cherryPick ? CherryPickCommands::decide : approvals,
+                // A cherry-pick runs unattended: its rule answers the agent's requests, and none becomes a card.
+                cherryPick ? CherryPickCommands::decide : review ? reviewApprovals(approvals) : approvals,
                 settings.model(),
                 settings.effort(),
                 access,
@@ -2082,6 +2083,14 @@ public final class DefaultAgentTurnService
                 .withTaskScope(scope, access == SessionAccess.FULL && !scope.review() && !scope.unattended());
         timing("turn.session_context.end", task.id(), turnId);
         return context;
+    }
+
+    /** A review's remote and history writes are refused before any card: review authority is never extended by an approval. */
+    private static AgentApprovalHandler reviewApprovals(AgentApprovalHandler approvals)
+    {
+        return (request, timeout) -> request.command().flatMap(ReviewBridge::deniedReason)
+                .<CompletionStage<ProviderApprovalDecision>>map(reason -> CompletableFuture.completedFuture(ProviderApprovalDecision.deny(reason)))
+                .orElseGet(() -> approvals.request(request, timeout));
     }
 
     private AgentSession session(AgentTask task, TurnId turnId, AgentSessionContext context, Optional<AgentSession> prepared)

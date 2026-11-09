@@ -76,6 +76,7 @@ import com.bytequay.agent.core.WorktreeMutationClaim;
 import com.bytequay.agent.core.WorktreeService;
 import com.bytequay.agent.core.WorktreeSnapshot;
 import com.bytequay.agent.core.store.TaskLogStore;
+import com.bytequay.agent.spi.AgentApprovalHandler;
 import com.bytequay.agent.spi.AgentAttachment;
 import com.bytequay.agent.spi.AgentDeliveryUncertainException;
 import com.bytequay.agent.spi.AgentDriverRegistry;
@@ -264,6 +265,20 @@ class TestDefaultAgentTurnService
         // Nobody answers a review's questions, and a borrowed checkout gets no network.
         assertThat(driver.openedContexts().getLast().asksUser()).isFalse();
         assertThat(driver.openedContexts().getLast().scope().network()).isFalse();
+        // A push is refused before any card, with the reason the agent is told; an experiment still asks.
+        AgentApprovalHandler reviewApprovals = driver.openedContexts().getLast().approvals();
+        ProviderApprovalDecision push = reviewApprovals.request(command("git push origin HEAD"), Duration.ofMinutes(5)).toCompletableFuture().join();
+        assertThat(push.decision()).isEqualTo(ProviderApprovalDecision.Decision.DENY);
+        assertThat(push.reason()).hasValueSatisfying(reason -> assertThat(reason).contains("cannot push"));
+        assertThat(approvals.requests).isEmpty();
+        reviewApprovals.request(command("git add TestExperiment.java"), Duration.ofMinutes(5));
+        assertThat(approvals.requests).hasSize(1);
+    }
+
+    private static ProviderApprovalRequest command(String command)
+    {
+        return new ProviderApprovalRequest(ProviderApprovalRequest.Kind.COMMAND, "Allow command", command, ImmutableList.of("Bash"),
+                ImmutableList.of(ALLOW_ONCE, DENY), Optional.empty(), true, root(), NOW, Optional.empty(), Optional.of(command));
     }
 
     @Test
@@ -323,9 +338,9 @@ class TestDefaultAgentTurnService
         assertThat(context.scope().approveEveryCommand()).isTrue();
         // It downloads nothing, so no build cache is writable.
         assertThat(context.scope().writableRoots()).isEmpty();
-        ProviderApprovalRequest push = new ProviderApprovalRequest(ProviderApprovalRequest.Kind.COMMAND, "Allow command", "git push", ImmutableList.of("Bash"),
-                ImmutableList.of(ALLOW_ONCE, DENY), Optional.empty(), true, root(), NOW, Optional.empty(), Optional.of("git push"));
-        assertThat(context.approvals().request(push, Duration.ofMinutes(5)).toCompletableFuture().join().decision()).isEqualTo(ProviderApprovalDecision.Decision.DENY);
+        ProviderApprovalDecision push = context.approvals().request(command("git push"), Duration.ofMinutes(5)).toCompletableFuture().join();
+        assertThat(push.decision()).isEqualTo(ProviderApprovalDecision.Decision.DENY);
+        assertThat(push.reason()).contains("Cherry-pick tasks allow only the expected fixup-shaped history change");
         assertThat(approvals.requests).isEmpty();
     }
 
