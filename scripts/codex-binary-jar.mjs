@@ -27,7 +27,7 @@ const FILES = ["codex-package.json", "bin/codex", "bin/codex-code-mode-host", "c
 const { values } = parseArgs({
   options: {
     arch: { type: "string" },
-    out: { type: "string", default: join("build", "codex-binary") },
+    out: { type: "string", default: join("target", "codex-binary") },
     install: { type: "boolean", default: false },
   },
 });
