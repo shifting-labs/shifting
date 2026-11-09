@@ -14,6 +14,7 @@
 package com.bytequay.app.review;
 
 import com.bytequay.agent.Tool;
+import com.bytequay.agent.Turn;
 import com.bytequay.agent.core.AgentTask;
 import com.bytequay.agent.core.AgentTaskDefaults;
 import com.bytequay.agent.core.RepositoryIdentity;
@@ -22,7 +23,6 @@ import com.bytequay.agent.core.TaskWorktree;
 import com.bytequay.agent.core.TitleSource;
 import com.bytequay.agent.spi.AgentLaneId;
 import com.bytequay.agent.spi.AgentPermissionPolicy;
-import com.bytequay.agent.spi.RunningTurn;
 import com.bytequay.app.git.command.GitCommandRunner;
 import com.bytequay.app.memory.MemoryDelivery;
 import com.bytequay.app.service.hosting.HostingReadSession;
@@ -228,7 +228,7 @@ class TestReviewSweep
     {
         when(git.runLocalBoundedStdout(eq(CHECKOUT), any(Duration.class), anyInt(), anyList())).thenReturn(new GitCommandRunner.Result(128, "", false));
         List<Runnable> queued = new ArrayList<>();
-        RunningTurn turn = mock(RunningTurn.class);
+        Turn turn = mock(Turn.class);
         ReviewSweep sweep = new ReviewSweep(git, pullRequests, memories, queued::add, (task, prompt, context, started) -> {
             started.accept(turn);
             return Optional.empty();
@@ -240,11 +240,11 @@ class TestReviewSweep
         assertThat(sweep.pending("review", "other-run")).isFalse();
         assertThat(sweep.take("review", "run")).isEmpty();
         sweep.cancel("review");
-        verify(turn, never()).cancel();
+        verify(turn, never()).interrupt();
 
         queued.getFirst().run();
 
-        verify(turn, never()).cancel();
+        verify(turn, never()).interrupt();
         verify(git, never()).runLocalBoundedStdout(any(), any(), anyInt(), anyList());
         assertThat(sweep.pending("review", "run")).isFalse();
         assertThat(settled).hasValue(1);
@@ -256,7 +256,7 @@ class TestReviewSweep
     {
         when(git.runLocalBoundedStdout(eq(CHECKOUT), any(Duration.class), anyInt(), anyList())).thenReturn(new GitCommandRunner.Result(128, "", false));
         CountDownLatch entered = new CountDownLatch(1);
-        RunningTurn turn = mock(RunningTurn.class);
+        Turn turn = mock(Turn.class);
         try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
             ReviewSweep sweep = new ReviewSweep(git, pullRequests, memories, executor, (task, prompt, context, started) -> {
                 started.accept(turn);
@@ -277,7 +277,7 @@ class TestReviewSweep
                 sweep.close();
             }
             assertThat(executor.awaitTermination(5, SECONDS)).isTrue();
-            verify(turn).cancel();
+            verify(turn).interrupt();
             assertThat(sweep.pending("review", "run")).isFalse();
             assertThat(sweep.take("review", "run")).isEmpty();
             assertThat(settled).hasValue(0);

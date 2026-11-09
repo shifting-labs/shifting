@@ -28,14 +28,18 @@ import java.time.Duration;
 import java.util.concurrent.CompletableFuture;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.CALLS_REAL_METHODS;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.withSettings;
 
 /** Lane agents whose one session answers its turn as a test says; an interrupt ends the turn interrupted. */
 final class FakeTextAgent
 {
-    final LaneAgents agents = mock(LaneAgents.class);
+    /** The real one-turn runner over a stubbed lane. */
+    final LaneAgents agents = mock(LaneAgents.class, withSettings().defaultAnswer(CALLS_REAL_METHODS));
     final Agent agent = mock(Agent.class);
     final Session session = mock(Session.class);
     final Turn turn = mock(Turn.class);
@@ -43,7 +47,7 @@ final class FakeTextAgent
 
     FakeTextAgent()
     {
-        when(agents.require(any())).thenReturn(agent);
+        doReturn(agent).when(agents).require(any());
         when(agent.startSession(any())).thenReturn(session);
         when(session.start(any(), any(), any())).thenReturn(turn);
         when(turn.result()).thenReturn(result);

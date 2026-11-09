@@ -14,6 +14,14 @@
 package com.bytequay.app.agent.runtime;
 
 import com.bytequay.agent.Agent;
+import com.bytequay.agent.AgentException;
+import com.bytequay.agent.Input;
+import com.bytequay.agent.Session;
+import com.bytequay.agent.SessionOptions;
+import com.bytequay.agent.SessionRef;
+import com.bytequay.agent.Turn;
+import com.bytequay.agent.TurnOptions;
+import com.bytequay.agent.TurnResult;
 import com.bytequay.agent.sdk.impl.DriverAgent;
 import com.bytequay.agent.spi.AgentDriver;
 import com.bytequay.agent.spi.AgentDriverRegistry;
@@ -23,8 +31,14 @@ import com.google.common.collect.ImmutableList;
 import org.springframework.stereotype.Component;
 
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import java.util.function.Consumer;
 
 import static java.util.Objects.requireNonNull;
 
@@ -52,6 +66,54 @@ public class LaneAgents
     public Agent require(AgentLaneId lane)
     {
         return agents.computeIfAbsent(drivers.require(lane), driver -> DriverAgent.over(driver, state));
+    }
+
+    /** How one turn ended, and the conversation it belongs to, to resume later. */
+    public record Answer(TurnResult result, SessionRef reference) {}
+
+    /**
+     * Runs one turn on the lane's agent and closes its session, which shows its process stopped. The driver stops the turn at
+     * {@code limit}, and this waits no longer either; {@code started} receives the turn, so another thread can interrupt it. Every way a
+     * turn ends is a result, so an exception means its process may still run.
+     *
+     * @throws AgentUnavailableException when the session cannot start, or its process cannot be shown stopped
+     */
+    public Answer answer(AgentLaneId lane, SessionOptions options, Optional<SessionRef> resume, String prompt, Duration limit, Consumer<Turn> started)
+    {
+        try {
+            Agent agent = require(lane);
+            Session session = resume.isPresent() ? agent.resumeSession(resume.orElseThrow(), options) : agent.startSession(options);
+            try {
+                Turn turn = session.start(Input.text(prompt), TurnOptions.defaults().withTimeLimit(limit), _ -> {});
+                started.accept(turn);
+                return new Answer(await(turn, limit), session.ref());
+            }
+            finally {
+                session.close();
+            }
+        }
+        catch (AgentException failure) {
+            throw new AgentUnavailableException(failure.getMessage(), failure);
+        }
+    }
+
+    private static TurnResult await(Turn turn, Duration limit)
+    {
+        try {
+            return turn.result().toCompletableFuture().get(limit.toMillis(), TimeUnit.MILLISECONDS);
+        }
+        catch (TimeoutException timeout) {
+            turn.interrupt();
+            return new TurnResult.Failed(TurnResult.Failure.TIME_LIMIT, "The model did not answer in time", false, limit);
+        }
+        catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            turn.interrupt();
+            return new TurnResult.Interrupted(Duration.ZERO);
+        }
+        catch (ExecutionException impossible) {
+            throw new IllegalStateException("A turn's result never fails", impossible);
+        }
     }
 
     @Override

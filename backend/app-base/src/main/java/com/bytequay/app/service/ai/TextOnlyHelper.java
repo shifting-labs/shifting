@@ -14,12 +14,8 @@
 package com.bytequay.app.service.ai;
 
 import com.bytequay.agent.Access;
-import com.bytequay.agent.AgentException;
-import com.bytequay.agent.Input;
-import com.bytequay.agent.Session;
 import com.bytequay.agent.SessionOptions;
 import com.bytequay.agent.Turn;
-import com.bytequay.agent.TurnOptions;
 import com.bytequay.agent.TurnResult;
 import com.bytequay.agent.core.AgentResourceService;
 import com.bytequay.agent.core.OneShotSession;
@@ -36,9 +32,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ExecutionException;
-import java.util.concurrent.TimeUnit;
-import java.util.concurrent.TimeoutException;
 
 import static java.util.Objects.requireNonNull;
 
@@ -154,22 +147,14 @@ public class TextOnlyHelper
             if (!managedInstructions.isBlank()) {
                 options.instructions(managedInstructions);
             }
-            Session session = agents.require(laneId).startSession(options.build());
-            try {
-                Turn turn = session.start(Input.text(prompt), TurnOptions.defaults().withTimeLimit(maximumRuntime), _ -> {});
-                current.started(turn);
-                result = await(turn, maximumRuntime);
-            }
-            finally {
-                // Closing shows the process stopped, however the turn ended; only then is the scratch free to go.
-                session.close();
-                stopped = true;
-            }
+            result = agents.answer(laneId, options.build(), Optional.empty(), prompt, maximumRuntime, current::started).result();
+            stopped = true;
         }
-        catch (AgentException | AgentUnavailableException unavailable) {
+        catch (AgentUnavailableException unavailable) {
             throw new AgentUnavailableException(failure + ": " + unavailable.getMessage(), unavailable);
         }
         finally {
+            // A turn that ended, however it ended, freed its scratch; one whose process may still run keeps it.
             if (stopped) {
                 resources.delete(scratchId);
             }
@@ -183,25 +168,5 @@ public class TextOnlyHelper
                     + (failed.failure() == TurnResult.Failure.TIME_LIMIT ? "The model did not answer in time" : failed.message()));
             case TurnResult.Interrupted _ -> throw new AgentUnavailableException(failure + ": cancelled");
         };
-    }
-
-    /** The driver stops the turn at its limit; this wait is the backstop if that never reports. */
-    private static TurnResult await(Turn turn, Duration maximumRuntime)
-    {
-        try {
-            return turn.result().toCompletableFuture().get(maximumRuntime.toMillis(), TimeUnit.MILLISECONDS);
-        }
-        catch (TimeoutException timeout) {
-            turn.interrupt();
-            throw new AgentUnavailableException("The model did not answer in time", timeout);
-        }
-        catch (InterruptedException interrupted) {
-            Thread.currentThread().interrupt();
-            turn.interrupt();
-            throw new AgentUnavailableException("Interrupted while the model answered", interrupted);
-        }
-        catch (ExecutionException impossible) {
-            throw new IllegalStateException("A turn's result never fails", impossible);
-        }
     }
 }
