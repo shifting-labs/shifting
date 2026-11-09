@@ -684,14 +684,18 @@ class TestCodexCliDriver
         }
     }
 
-    @Test
-    void attendedDevelopmentCanWriteItsLinkedWorktreeGitMetadata()
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void attendedDevelopmentCanWriteItsLinkedWorktreeGitMetadata(boolean publicationProtected)
             throws Exception
     {
         AgentSessionContext linked = ciContext(Optional.empty());
-        AgentSessionContext attended = TaskScopes.of(new AgentSessionContext(
+        AgentSessionContext plain = TaskScopes.of(new AgentSessionContext(
                 "development-task", linked.worktree(), linked.runtimeDirectory(), linked.providerDirectory(),
                 AgentPermissionPolicy.AUTO, Optional.empty(), linked.approvals(), Optional.empty(), Optional.empty(), SessionAccess.FULL, Optional.empty(), ""), worktree);
+        // An issue-bound task publishes only through ByteQuay, but it commits locally like any other.
+        AgentSessionContext attended = plain.withTaskScope(TaskScopes.of(AgentPermissionPolicy.AUTO, SessionAccess.FULL, false, publicationProtected)
+                .withWritableRoots(plain.scope().writableRoots()), false);
         try (AgentSession session = driver(supervisor).open(attended, event -> {})) {
             RunningTurn turn = session.start(command("commit local changes"));
             JsonNode roots = supervisor.server().turnRequests.getFirst().path("sandboxPolicy").path("writableRoots");

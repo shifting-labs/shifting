@@ -965,8 +965,7 @@ public final class PermissionBroker
         // The runtime directory holds CI logs, the event log, and these settings; the agent must not rewrite its evidence.
         ImmutableList.Builder<String> denyWrite = ImmutableList.<String>builder().add(runtimeDirectory.toString());
         allowWrite.addAll(scope.writableRoots().stream().map(Path::toString).collect(toImmutableList()));
-        if (access == SessionAccess.FULL && !reviewSession
-                && Files.exists(worktree.resolve(".git"), LinkOption.NOFOLLOW_LINKS)) {
+        if (scope.commits() && Files.exists(worktree.resolve(".git"), LinkOption.NOFOLLOW_LINKS)) {
             List<String> gitRoots = GitWorktreeWriteRoots.writableRoots(worktree);
             allowWrite.addAll(gitRoots.subList(1, gitRoots.size()));
             Path gitDirectory = Path.of(gitRoots.get(1));

@@ -1068,7 +1068,8 @@ class TestPermissionBroker
                 .reviews(taskId -> taskId.equals("review") ? Optional.of(review) : Optional.empty()).build();
         for (AgentPermissionPolicy policy : AgentPermissionPolicy.values()) {
             String taskId = policy.name().toLowerCase();
-            try (McpRegistration registration = broker.register(taskId, worktree, runtime, root.resolve("provider-" + taskId), new AgentPermissionScope(policy, SessionAccess.FULL, false, false),
+            try (McpRegistration registration = broker.register(taskId, worktree, runtime, root.resolve("provider-" + taskId),
+                    new AgentPermissionScope(policy, SessionAccess.FULL, false, false).withCommits(true),
                     (request, timeout) -> CompletableFuture.completedFuture(ProviderApprovalDecision.deny()), SecretRedactor.fromEnvironment(ImmutableMap.of()),
                     Optional.empty(), ImmutableMap.of(), Optional.empty(), ImmutableList.of())) {
                 JsonNode settings = objectMapper.readTree(Files.readString(registration.settingsFile().orElseThrow()));

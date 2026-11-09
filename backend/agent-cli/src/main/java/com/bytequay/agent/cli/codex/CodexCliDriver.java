@@ -766,10 +766,21 @@ public final class CodexCliDriver
         }
     }
 
+    /** A fixed sandbox's roots are checked once and must not change, so Git metadata that cannot be verified stops the session. */
     private static List<String> fixedWritableRoots(Path worktree, AgentPermissionScope scope)
     {
-        return Stream.concat(GitWorktreeWriteRoots.writableRoots(worktree).stream(), scope.writableRoots().stream().map(Path::toString))
-                .collect(toImmutableList());
+        List<String> base = scope.commits() ? GitWorktreeWriteRoots.writableRoots(worktree) : ImmutableList.of(canonical(worktree).toString());
+        return Stream.concat(base.stream(), scope.writableRoots().stream().map(Path::toString)).collect(toImmutableList());
+    }
+
+    private static Path canonical(Path worktree)
+    {
+        try {
+            return worktree.toRealPath();
+        }
+        catch (IOException failure) {
+            throw new AgentUnavailableException("Unable to resolve the task worktree", failure);
+        }
     }
 
     private static OptionalInt compareVersion(String reported, Version requiredRelease)
@@ -1332,30 +1343,19 @@ public final class CodexCliDriver
             if (context.restricted()) {
                 return ImmutableMap.of("type", "readOnly", "networkAccess", false);
             }
-            List<String> writableRoots;
-            if (!fixedWritableRoots.isEmpty()) {
-                writableRoots = fixedWritableRoots;
-            }
-            else if (permissionScope.policy() == AgentPermissionPolicy.CHERRY_PICK) {
-                // The fixup commit is recorded in the linked worktree's Git metadata; no build cache is writable.
-                writableRoots = GitWorktreeWriteRoots.writableRoots(worktree);
-            }
-            else {
-                writableRoots = attendedWritableRoots(worktree);
-            }
             return ImmutableMap.of(
                     "type", "workspaceWrite",
-                    "writableRoots", writableRoots,
+                    "writableRoots", fixedWritableRoots.isEmpty() ? writableRoots(worktree) : fixedWritableRoots,
                     "networkAccess", permissionScope.network(),
                     // Temporary folders are writable only when listed, like any other folder.
                     "excludeTmpdirEnvVar", true,
                     "excludeSlashTmp", true);
         }
 
-        private List<String> attendedWritableRoots(Path worktree)
+        private List<String> writableRoots(Path worktree)
         {
             List<String> gitRoots = ImmutableList.of();
-            if (permissionScope.githubCommands() && Files.isRegularFile(worktree.resolve(".git"))) {
+            if (permissionScope.commits() && Files.isRegularFile(worktree.resolve(".git"))) {
                 try {
                     // Linked-worktree Git metadata is outside the worktree directory. Recheck it on
                     // every turn; an invalid or changed layout falls back to native approval.
@@ -1363,7 +1363,7 @@ public final class CodexCliDriver
                     gitRoots = verified.subList(1, verified.size());
                 }
                 catch (RuntimeException failure) {
-                    log.debug("Attended Git metadata cannot be granted without approval", failure);
+                    log.debug("Git metadata cannot be granted without approval", failure);
                 }
             }
             return Stream.concat(

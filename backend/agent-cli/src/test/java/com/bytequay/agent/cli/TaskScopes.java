@@ -39,7 +39,8 @@ public final class TaskScopes
                 .withWebSearch(full && !policy.unattended())
                 .withNoSubagents(policy.unattended())
                 .withApproveEveryCommand(policy == AgentPermissionPolicy.CHERRY_PICK)
-                .withFixedSandbox(policy == AgentPermissionPolicy.CI_AUTOFIX);
+                .withFixedSandbox(policy == AgentPermissionPolicy.CI_AUTOFIX)
+                .withCommits(full && !review);
     }
 
     /** This context with the settings ByteQuay gives its scope. */

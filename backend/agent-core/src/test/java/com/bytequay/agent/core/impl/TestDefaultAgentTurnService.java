@@ -275,7 +275,7 @@ class TestDefaultAgentTurnService
 
         AgentSessionContext context = driver.openedContexts().getLast();
         assertThat(context.scope())
-                .isEqualTo(new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.FULL, false, true).withNetwork(true).withWebSearch(true)
+                .isEqualTo(new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.FULL, false, true).withNetwork(true).withWebSearch(true).withCommits(true)
                         .withWritableRoots(ImmutableList.<Path>builder()
                                 .addAll(BuildCacheRoots.writableRoots(ImmutableMap.of("HOME", temporaryDirectory.toString())))
                                 .addAll(TemporaryRoots.temporary(ImmutableMap.of()))

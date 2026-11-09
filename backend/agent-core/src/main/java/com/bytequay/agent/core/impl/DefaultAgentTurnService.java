@@ -2039,7 +2039,8 @@ public final class DefaultAgentTurnService
         boolean full = access == SessionAccess.FULL;
         boolean cherryPick = settings.permissionPolicy() == AgentPermissionPolicy.CHERRY_PICK;
         boolean network = full && !cherryPick;
-        AgentPermissionScope scope = new AgentPermissionScope(settings.permissionPolicy(), access, taskTools.review(taskId), full && taskTools.issueBound(taskId))
+        boolean review = taskTools.review(taskId);
+        AgentPermissionScope scope = new AgentPermissionScope(settings.permissionPolicy(), access, review, full && taskTools.issueBound(taskId))
                 // Development and CI repair download dependencies while they build; a cherry-pick never needs the network.
                 .withNetwork(network)
                 // A session that downloads dependencies fills the user's build caches; an attended one may also use the
@@ -2055,7 +2056,9 @@ public final class DefaultAgentTurnService
                 // A cherry-pick may change history only by its expected fixup, so ByteQuay judges every command it runs.
                 .withApproveEveryCommand(cherryPick)
                 // A repair's automatic approval reviewer must not widen an unattended sandbox, so it is fixed at launch.
-                .withFixedSandbox(settings.permissionPolicy() == AgentPermissionPolicy.CI_AUTOFIX);
+                .withFixedSandbox(settings.permissionPolicy() == AgentPermissionPolicy.CI_AUTOFIX)
+                // A private review's experiments stay uncommitted; every other task that writes its checkout may commit there.
+                .withCommits(full && !review);
         AgentApprovalHandler approvals = (request, timeout) -> requestApproval(task.id(), turnId, request, timeout);
         TaskToolCatalog.SessionTools offered = taskTools.forSession(taskId, scope, approvals);
         String instructions = managedInstructions.apply(task) + developmentInstructions(settings);
