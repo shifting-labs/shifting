@@ -70,6 +70,9 @@ class TestTaskToolCatalogLocalReview
                 .containsExactly(LocalReviewBridge.LIST_TOOL, LocalReviewBridge.REPLY_TOOL, LocalReviewBridge.RESOLVE_TOOL);
         // A child may read and answer the task's private comments like the root.
         assertThat(offered.tools()).allMatch(Tool::subagents);
+        // Where subagents only read, they may list comments but only the main agent replies or resolves.
+        assertThat(catalog.forSession("task-1", FULL.withReadOnlySubagents(true), NO_APPROVALS).tools()).extracting(Tool::subagents)
+                .containsExactly(true, false, false);
         assertThat(offered.instructions()).isEqualTo(bridge.instruction());
         assertThat(new ObjectMapper().readTree(offered.tools().get(1).inputSchema()).path("required").toString()).isEqualTo("[\"commentId\",\"body\",\"operationKey\"]");
         assertThat(catalog.forSession("task-2", FULL, NO_APPROVALS)).isEqualTo(TaskToolCatalog.SessionTools.NONE);

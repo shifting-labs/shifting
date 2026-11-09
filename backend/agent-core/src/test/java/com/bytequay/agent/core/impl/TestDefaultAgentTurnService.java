@@ -107,6 +107,7 @@ import com.bytequay.agent.spi.ProviderApprovalRequest;
 import com.bytequay.agent.spi.ProviderTurnRef;
 import com.bytequay.agent.spi.ProviderUsageSample;
 import com.bytequay.agent.spi.ReviewBridge;
+import com.bytequay.agent.spi.ReviewTool;
 import com.bytequay.agent.spi.SessionAccess;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
@@ -191,6 +192,7 @@ class TestDefaultAgentTurnService
     private final Set<String> reviewTasks = ConcurrentHashMap.newKeySet();
     private final Set<String> issueBoundTasks = ConcurrentHashMap.newKeySet();
     private final Set<String> memoryTasks = ConcurrentHashMap.newKeySet();
+    private final Set<String> contextlessReviewTasks = ConcurrentHashMap.newKeySet();
     private boolean codeQueryUnavailable;
     private TaskWorktree queriedWorktree;
     private Optional<Consumer<DevelopmentTurnCompletion>> developmentListener = Optional.empty();
@@ -264,7 +266,9 @@ class TestDefaultAgentTurnService
         assertThat(driver.openedContexts().getLast().scope())
                 .isEqualTo(new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.REVIEW_READ_ONLY, true, false)
                         .withReadOnlySubagents(true).withNoSubagents(true));
-        assertThat(driver.openedContexts().getLast().sessionTools()).isEmpty();
+        // A reviewer in a borrowed checkout keeps its review tools and nothing else.
+        assertThat(driver.openedContexts().getLast().sessionTools()).extracting(Tool::name).containsExactly("review_get_context");
+        assertThat(driver.openedContexts().getLast().managedInstructions()).contains("Review privately");
         // Nobody answers a review's questions, and a borrowed checkout gets no network. A review in a borrowed checkout
         // works alone; one in its own checkout may start helpers, which only read.
         assertThat(driver.openedContexts().getLast().asksUser()).isFalse();
@@ -298,6 +302,17 @@ class TestDefaultAgentTurnService
         assertThat(scope.noSubagents()).isFalse();
         // Its experiments stay uncommitted.
         assertThat(scope.commits()).isFalse();
+    }
+
+    @Test
+    void aReviewWithoutContextForItsHelpersWorksAlone()
+    {
+        reviewTasks.add(task.id().toString());
+        contextlessReviewTasks.add(task.id().toString());
+
+        service.start(new StartAgentTurnCommand(task.id(), "Review the change", ImmutableList.of(), "contextless-review"));
+
+        assertThat(driver.openedContexts().getLast().scope().noSubagents()).isTrue();
     }
 
     @Test
@@ -4654,7 +4669,9 @@ class TestDefaultAgentTurnService
                     return managedInstructions.get();
                 },
                 TaskToolCatalog.builder()
-                        .reviews(taskId -> reviewTasks.contains(taskId) ? Optional.of(new ReviewBridge(ImmutableList.of(), "Review privately")) : Optional.empty())
+                        .reviews(taskId -> reviewTasks.contains(taskId) ? Optional.of(new ReviewBridge(contextlessReviewTasks.contains(taskId) ? ImmutableList.of()
+                                : ImmutableList.of(ReviewTool.of("review_get_context", "Read the review", ImmutableMap.of("type", "object"), arguments -> "diff").forSubagents()),
+                                "Review privately")) : Optional.empty())
                         .issueContexts(taskId -> issueBoundTasks.contains(taskId)
                                 ? Optional.of(new IssueContextBridge(() -> "Fix the reported crash", "Read the issue first")) : Optional.empty())
                         .memories(taskId -> memoryTasks.contains(taskId) ? Optional.of(new MemoryBridge(arguments -> "memory")) : Optional.empty())

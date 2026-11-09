@@ -696,32 +696,30 @@ public final class CodexCliDriver
                 context.taskId(), context.worktree(), context.scope(), context.approvals(), toolRedactor,
                 deepSeekSecret.isPresent() ? Optional.empty() : context.codeQueries(), context.discussionContext(), context.sessionTools());
         boolean readOnlySubagents = context.scope().readOnlySubagents();
-        // Restricted research can carry a review boundary without any reporting tools.
-        boolean reviewTools = codeQueries.flatMap(McpRegistration::review).filter(bridge -> !bridge.tools().isEmpty()).isPresent();
-        if (reviewTools && context.sessionReference().stream().anyMatch(reference -> reference.contractVersion() == REVIEW_DYNAMIC_CONTRACT_VERSION)
+        boolean rootTools = codeQueries.stream().anyMatch(McpRegistration::rootTools);
+        boolean resumesFirstContract = context.sessionReference().stream().anyMatch(reference -> reference.contractVersion() == CONTRACT_VERSION);
+        if (readOnlySubagents && rootTools && context.sessionReference().stream().anyMatch(reference -> reference.contractVersion() == REVIEW_DYNAMIC_CONTRACT_VERSION)
                 && compareVersion(runningVersion, REVIEW_CHILD_GATE_MINIMUM_RELEASE).orElse(-1) < 0) {
             codeQueries.ifPresent(McpRegistration::close);
-            throw new AgentUnavailableException("This Codex version cannot resume the guarded review tools");
+            throw new AgentUnavailableException("This Codex version cannot resume the gated root tools");
         }
         AgentPermissionScope scope = context.scope();
         boolean network = scope.network();
         CodexLaunchProfile.ChildProfile childProfile = !scope.noSubagents()
                 ? childProfile(modelProfile.childProfile(), context.restricted(), readOnlySubagents, runningVersion)
                 : CodexLaunchProfile.ChildProfile.NONE;
-        if (readOnlySubagents && codeQueries.stream().noneMatch(registration -> registration.toolNames().contains("review_get_context"))) {
+        if (readOnlySubagents && codeQueries.isEmpty()) {
+            // The hook that holds read-only children to reads rides on the session's tool launch; without tools there is none.
             childProfile = CodexLaunchProfile.ChildProfile.NONE;
         }
-        if (readOnlySubagents && context.sessionReference().stream().anyMatch(reference -> reference.contractVersion() == CONTRACT_VERSION)) {
-            // Existing reviews have MCP-only tools in their saved thread and resume as single-agent.
+        if (rootTools && resumesFirstContract) {
+            // A thread saved before root tools existed cannot gain them; its root-only tools stay on MCP, safe only without children.
             childProfile = CodexLaunchProfile.ChildProfile.NONE;
         }
-        boolean dynamicReview = reviewTools && (childProfile != CodexLaunchProfile.ChildProfile.NONE
-                || context.sessionReference().stream().anyMatch(reference -> reference.contractVersion() == REVIEW_DYNAMIC_CONTRACT_VERSION));
         ClientLaunch launch;
         Optional<PermissionBroker.CodexRootTools> guardedReviewTools;
         try {
-            guardedReviewTools = (dynamicReview || codeQueries.stream().anyMatch(McpRegistration::rootTools))
-                    ? codeQueries.map(permissions::guardCodexRootTools) : Optional.empty();
+            guardedReviewTools = rootTools && !resumesFirstContract ? codeQueries.map(permissions::guardCodexRootTools) : Optional.empty();
             launch = appServerClient(
                     new ProcessOwner(ownerKind(context), context.taskId()),
                     context.worktree(),
@@ -1181,7 +1179,7 @@ public final class CodexCliDriver
             McpRegistration tools = fresh.orElseThrow();
             McpRegistration initial = codeQueries.orElseThrow();
             if (!tools.toolsDigest().equals(initial.toolsDigest()) || !tools.instruction().equals(initial.instruction())
-                    || tools.review().isPresent() != initial.review().isPresent()) {
+                    || tools.rootTools() != initial.rootTools()) {
                 tools.close();
                 return false;
             }

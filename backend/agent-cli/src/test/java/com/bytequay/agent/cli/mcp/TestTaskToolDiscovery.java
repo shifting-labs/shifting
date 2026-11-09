@@ -28,7 +28,6 @@ import org.junit.jupiter.api.io.TempDir;
 
 import java.net.URI;
 import java.nio.file.Path;
-import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -39,8 +38,7 @@ class TestTaskToolDiscovery
     private final ObjectMapper json = new ObjectMapper();
     private final AtomicInteger writes = new AtomicInteger();
     private final AtomicReference<ReviewBridge> review = new AtomicReference<>(review("review_finish", "complete"));
-    private final PermissionBroker broker = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/mcp"), json)
-            .reviews(task -> task.equals("review") ? Optional.of(review.get()) : Optional.empty()).build();
+    private final PermissionBroker broker = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/mcp"), json).build();
 
     @TempDir
     private Path directory;
@@ -150,7 +148,8 @@ class TestTaskToolDiscovery
     private McpRegistration register()
     {
         return McpTestSupport.registerReviewCodex(
-                broker, "review", directory, AgentPermissionPolicy.AUTO, SecretRedactor.fromEnvironment(ImmutableMap.of("OPENAI_API_KEY", "known-secret"))).orElseThrow();
+                broker, "review", directory, AgentPermissionPolicy.AUTO, SecretRedactor.fromEnvironment(ImmutableMap.of("OPENAI_API_KEY", "known-secret")),
+                review.get().tools()).orElseThrow();
     }
 
     private JsonNode call(McpRegistration registration, String name, String arguments)

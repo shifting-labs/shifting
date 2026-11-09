@@ -13,7 +13,6 @@
  */
 package com.bytequay.agent.cli.mcp;
 
-import com.bytequay.agent.spi.ReviewBridge;
 import com.google.common.collect.ImmutableList;
 
 import java.net.URI;
@@ -29,7 +28,6 @@ import static java.util.Objects.requireNonNull;
  *
  * @param toolNames agent-facing tools exposed by the token, excluding the provider's permission callback
  * @param instruction the managed guidance for the session's instruction channel, if any tool needs one
- * @param review the review capability resolved from the task when it registered
  * @param configFile Claude's MCP configuration, absent for a provider with its own configuration
  * @param settingsFile Claude's sandbox settings, absent for a provider with its own configuration
  */
@@ -42,7 +40,6 @@ public record McpRegistration(
         /** Whether a task tool stays with the root agent, so the provider must prove each caller. */
         boolean rootTools,
         Optional<String> instruction,
-        Optional<ReviewBridge> review,
         Optional<Path> configFile,
         Optional<Path> settingsFile,
         Runnable release)
@@ -55,7 +52,6 @@ public record McpRegistration(
         toolNames = ImmutableList.copyOf(toolNames);
         requireNonNull(toolsDigest, "toolsDigest is null");
         requireNonNull(instruction, "instruction is null");
-        requireNonNull(review, "review is null");
         requireNonNull(configFile, "configFile is null");
         requireNonNull(settingsFile, "settingsFile is null");
         requireNonNull(release, "release is null");

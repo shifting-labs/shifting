@@ -287,6 +287,12 @@ public final class TaskToolCatalog
         this.draftPullRequests = requireNonNull(draftPullRequests, "draftPullRequests is null");
     }
 
+    /** Whether a review offers its subagents the context they read; a review that does not works alone. */
+    public boolean reviewChildContext(String taskId)
+    {
+        return reviews.resolve(taskId).flatMap(review -> review.tool("review_get_context")).filter(Tool::subagents).isPresent();
+    }
+
     /** Whether ByteQuay runs this task as a review. */
     public boolean review(String taskId)
     {
@@ -306,12 +312,21 @@ public final class TaskToolCatalog
     public SessionTools forSession(String taskId, AgentPermissionScope scope, AgentApprovalHandler approvals)
     {
         requireNonNull(approvals, "approvals is null");
-        if (scope.access().restricted()) {
-            return SessionTools.NONE;
-        }
-        Optional<IssueContextBridge> issueContext = issueContexts.resolve(taskId);
         ImmutableList.Builder<Tool> tools = ImmutableList.builder();
         ImmutableList.Builder<String> instructions = ImmutableList.builder();
+        if (scope.review()) {
+            reviews.resolve(taskId).ifPresent(review -> {
+                review.tools().forEach(tool -> tools.add(reviewTool(taskId, tool)));
+                instructions.add(review.instruction());
+            });
+        }
+        if (scope.access().restricted()) {
+            // A reviewer reading a borrowed checkout keeps its review tools and nothing else.
+            return new SessionTools(tools.build(), String.join("\n\n", instructions.build()));
+        }
+        Optional<IssueContextBridge> issueContext = issueContexts.resolve(taskId);
+        // A session whose subagents only read keeps every tool that writes with its main agent.
+        boolean childWrites = !scope.readOnlySubagents();
         issueContext.ifPresent(bridge -> {
             tools.add(issueContextTool(taskId));
             instructions.add(bridge.instruction());
@@ -325,7 +340,7 @@ public final class TaskToolCatalog
         Optional<WorkItemBridge> work = workItems.resolve(taskId);
         google.ifPresent(bridge -> tools.add(googleWorkspaceTool(bridge)));
         work.ifPresent(bridge -> {
-            tools.add(workItemsTool(bridge));
+            tools.add(forSubagentsIf(workItemsTool(bridge), childWrites));
             instructions.add(WorkItemBridge.INSTRUCTION);
         });
         google.ifPresent(ignored -> instructions.add(GoogleWorkspaceBridge.INSTRUCTION));
@@ -343,9 +358,9 @@ public final class TaskToolCatalog
             tools.add(ciMemoryTool(taskId));
         }
         localReviews.resolve(taskId).ifPresent(bridge -> {
-            tools.add(localReviewTool(taskId, LocalReviewBridge.LIST_TOOL, LIST_COMMENTS_DESCRIPTION, LIST_COMMENTS_SCHEMA, TaskToolCatalog::listComments));
-            tools.add(localReviewTool(taskId, LocalReviewBridge.REPLY_TOOL, REPLY_DESCRIPTION, REPLY_SCHEMA, TaskToolCatalog::replyToComment));
-            tools.add(localReviewTool(taskId, LocalReviewBridge.RESOLVE_TOOL, RESOLVE_DESCRIPTION, RESOLVE_SCHEMA, TaskToolCatalog::resolveComment));
+            tools.add(localReviewTool(taskId, LocalReviewBridge.LIST_TOOL, LIST_COMMENTS_DESCRIPTION, LIST_COMMENTS_SCHEMA, TaskToolCatalog::listComments).forSubagents());
+            tools.add(forSubagentsIf(localReviewTool(taskId, LocalReviewBridge.REPLY_TOOL, REPLY_DESCRIPTION, REPLY_SCHEMA, TaskToolCatalog::replyToComment), childWrites));
+            tools.add(forSubagentsIf(localReviewTool(taskId, LocalReviewBridge.RESOLVE_TOOL, RESOLVE_DESCRIPTION, RESOLVE_SCHEMA, TaskToolCatalog::resolveComment), childWrites));
             instructions.add(bridge.instruction());
         });
         if (memories.resolve(taskId).isPresent()) {
@@ -380,6 +395,21 @@ public final class TaskToolCatalog
             });
         }
         return new SessionTools(tools.build(), String.join("\n\n", instructions.build()));
+    }
+
+    private static Tool forSubagentsIf(Tool tool, boolean children)
+    {
+        return children ? tool.forSubagents() : tool;
+    }
+
+    /** A review's own tool, found again on each call: a review that ended or moved on answers for itself. */
+    private Tool reviewTool(String taskId, Tool tool)
+    {
+        Tool current = Tool.withSchema(tool.name(), tool.description(), tool.inputSchema(), arguments -> reviews.resolve(taskId)
+                .flatMap(review -> review.tool(tool.name()))
+                .orElseThrow(() -> new IllegalStateException("The review is no longer available"))
+                .call(arguments));
+        return forSubagentsIf(current, tool.subagents());
     }
 
     // The root agent and the task's native subagents read the same task-bound context.
@@ -434,7 +464,7 @@ public final class TaskToolCatalog
             catch (RuntimeException failure) {
                 throw new IllegalStateException("Work item call failed: " + reason(failure), failure);
             }
-        }).forSubagents();
+        });
     }
 
     private Tool pullRequestCiTool(String taskId)
@@ -756,7 +786,7 @@ public final class TaskToolCatalog
             catch (RuntimeException failure) {
                 throw new IllegalStateException("Local review operation failed: " + reason(failure), failure);
             }
-        }).forSubagents();
+        });
     }
 
     private static Function<LocalReviewBridge, String> listComments(JsonNode arguments)

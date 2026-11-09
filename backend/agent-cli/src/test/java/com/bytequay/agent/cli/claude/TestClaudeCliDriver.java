@@ -44,7 +44,6 @@ import com.bytequay.agent.spi.AgentTurnFailureKind;
 import com.bytequay.agent.spi.AgentTurnInput;
 import com.bytequay.agent.spi.AgentTurnResult;
 import com.bytequay.agent.spi.AgentUnavailableException;
-import com.bytequay.agent.spi.BridgeResolver;
 import com.bytequay.agent.spi.CodeQueryBridge;
 import com.bytequay.agent.spi.DevelopmentResultBridge;
 import com.bytequay.agent.spi.DiscussionContextBridge;
@@ -53,7 +52,6 @@ import com.bytequay.agent.spi.LocalReviewBridge;
 import com.bytequay.agent.spi.ProviderAgentEvent;
 import com.bytequay.agent.spi.ProviderApprovalDecision;
 import com.bytequay.agent.spi.ProviderUsageSample;
-import com.bytequay.agent.spi.ReviewBridge;
 import com.bytequay.agent.spi.ReviewTool;
 import com.bytequay.agent.spi.RunningTurn;
 import com.bytequay.agent.spi.SessionAccess;
@@ -90,7 +88,6 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Predicate;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -405,16 +402,15 @@ class TestClaudeCliDriver
                 realSupervisor.acknowledge(launchId);
             }
         };
-        ReviewBridge review = new ReviewBridge(ImmutableList.of(ReviewTool.of(
-                "review_get_context", "Read local review context", ImmutableMap.of("type", "object"), input -> "review context")), "Review the pull request");
-        PermissionBroker permissions = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/internal/agent/claude/mcp"), objectMapper)
-                .reviews(taskId -> Optional.of(review)).build();
+        Tool reviewContext = ReviewTool.of("review_get_context", "Read local review context", ImmutableMap.of("type", "object"), input -> "review context");
+        String reviewInstruction = "Review the pull request";
+        PermissionBroker permissions = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/internal/agent/claude/mcp"), objectMapper).build();
         try (ClaudeCliDriver driver = new ClaudeCliDriver(
                 executable.toString(), objectMapper, permissions, supervisor, claudeHome(),
                 ImmutableMap.of("HOME", worktree.toString(), "PATH", "/usr/bin:/bin"))) {
             AgentProviderStatus status = driver.probe();
             assertThat(status.readiness()).as(status.diagnostic()).isEqualTo(AgentProviderStatus.Readiness.READY);
-            AgentSession session = driver.open(reviewing(context(Optional.empty())), events::add);
+            AgentSession session = driver.open(reviewing(withTaskTools(context(Optional.empty()), reviewInstruction, reviewContext)), events::add);
             for (String prompt : ImmutableList.of("first-real-turn", "failed-real-turn", "second-real-turn")) {
                 AgentTurnResult result = session.start(command(prompt)).completion().toCompletableFuture().get(15, TimeUnit.SECONDS);
                 boolean failed = prompt.equals("failed-real-turn");
@@ -444,7 +440,7 @@ class TestClaudeCliDriver
             assertThat(turnSpecs.getLast().argv()).containsSequence("--resume", session.reference().providerValue());
             List<String> argv = turnSpecs.getLast().argv();
             assertThat(argv.get(argv.indexOf("--append-system-prompt") + 1))
-                    .contains(AgentCommandPolicy.reviewInstructions(), ClaudeCliDriver.PLAN_INSTRUCTION, review.instruction(), "bytequay_list_tools");
+                    .contains(AgentCommandPolicy.reviewInstructions(), ClaudeCliDriver.PLAN_INSTRUCTION, reviewInstruction, "bytequay_list_tools");
             assertThat(events).filteredOn(event -> event instanceof ProviderAgentEvent.Command command
                             && command.state() == ProviderAgentEvent.ActivityState.COMPLETED)
                     .hasSize(2);
@@ -1654,18 +1650,19 @@ class TestClaudeCliDriver
     void privateReviewPolicyNeedsNoReportingToolsOnInitialOrResumedSessions()
             throws Exception
     {
-        ReviewBridge review = new ReviewBridge(ImmutableList.of(), "Keep private experiments uncommitted");
-        try (ClaudeCliDriver driver = driver(supervisor, taskId -> Optional.of(review))) {
+        // ByteQuay hands a review's policy over as a managed instruction, with or without reporting tools.
+        String policy = "Keep private experiments uncommitted";
+        try (ClaudeCliDriver driver = driver(supervisor)) {
             Optional<AgentSessionRef> reference = Optional.empty();
             for (int index = 0; index < 2; index++) {
-                try (AgentSession session = driver.open(reviewing(context(reference)), event -> {})) {
+                try (AgentSession session = driver.open(reviewing(context(reference, policy)), event -> {})) {
                     await(session.start(command("private review")));
                     reference = Optional.of(session.reference());
                 }
                 List<String> argv = supervisor.turns.getLast().spec.argv();
                 assertThat(argv).contains("--disable-slash-commands");
                 assertThat(argv).containsSequence("--permission-mode", "auto");
-                assertThat(argv).containsSequence("--append-system-prompt", AgentCommandPolicy.reviewInstructions() + "\n\n" + ClaudeCliDriver.PLAN_INSTRUCTION + "\n\n" + review.instruction());
+                assertThat(argv).containsSequence("--append-system-prompt", AgentCommandPolicy.reviewInstructions() + "\n\n" + ClaudeCliDriver.PLAN_INSTRUCTION + "\n\n" + policy);
                 assertThat(argv).doesNotContain("--allowedTools");
                 assertThat(argv.get(argv.indexOf("--tools") + 1).split(","))
                         .contains("Bash", "Read", "Edit", "Write")
@@ -1679,14 +1676,12 @@ class TestClaudeCliDriver
     void restoresDevelopmentScopeOnAFormerlyRestrictedSession()
             throws Exception
     {
-        AtomicReference<Optional<ReviewBridge>> review = new AtomicReference<>(Optional.of(new ReviewBridge(ImmutableList.of(), "Keep experiments uncommitted")));
-        try (ClaudeCliDriver driver = driver(supervisor, taskId -> review.get())) {
+        try (ClaudeCliDriver driver = driver(supervisor)) {
             AgentSessionRef reference;
             try (AgentSession session = driver.open(context(Optional.empty()), event -> {})) {
                 await(session.start(command("Review this change")));
                 reference = session.reference();
             }
-            review.set(Optional.empty());
             try (AgentSession session = driver.open(context(Optional.of(reference)), event -> {})) {
                 assertThat(session.reference()).isEqualTo(reference);
                 await(session.start(command("Push the changes and update the PR description")));
@@ -1703,11 +1698,10 @@ class TestClaudeCliDriver
     void offersReviewChildrenOnlyOnAReleaseWithTheVerifiedGateInput()
             throws Exception
     {
-        ReviewBridge review = new ReviewBridge(ImmutableList.of(), "Review this PR");
         for (String version : ImmutableList.of("2.1.277", "2.1.278")) {
             ScriptedProcessSupervisor supervisor = new ScriptedProcessSupervisor();
             supervisor.versionOutput = version + " (Claude Code)";
-            try (ClaudeCliDriver driver = driver(supervisor, taskId -> Optional.of(review))) {
+            try (ClaudeCliDriver driver = driver(supervisor)) {
                 assertThat(driver.reviewChildAgents()).isFalse();
                 driver.probe();
                 boolean verified = version.equals("2.1.278");
@@ -1747,15 +1741,15 @@ class TestClaudeCliDriver
     void restrictsNativeReviewToolsOnInitialAndResumedSessions()
             throws Exception
     {
-        ReviewBridge review = new ReviewBridge(ImmutableList.of(
+        Tool[] reviewTools = {
                 ReviewTool.of("review_finish", "Finish review", ImmutableMap.of("type", "object"), arguments -> "{}"),
-                ReviewTool.of("review_extra_evidence", "Read more evidence", ImmutableMap.of("type", "object"), arguments -> "{}")), "Review this PR");
-        ClaudeCliDriver driver = driver(supervisor, taskId -> Optional.of(review));
-        AgentSession session = driver.open(reviewing(context(Optional.empty(), "Keep explanations concise")), event -> {});
+                ReviewTool.of("review_extra_evidence", "Read more evidence", ImmutableMap.of("type", "object"), arguments -> "{}")};
+        ClaudeCliDriver driver = driver(supervisor);
+        AgentSession session = driver.open(reviewing(withTaskTools(context(Optional.empty(), "Keep explanations concise"), "Review this PR", reviewTools)), event -> {});
         await(session.start(command("review")));
         AgentSessionRef reference = session.reference();
         session.close();
-        AgentSession resumed = driver.open(reviewing(context(Optional.of(reference), "Keep explanations concise")), event -> {});
+        AgentSession resumed = driver.open(reviewing(withTaskTools(context(Optional.of(reference), "Keep explanations concise"), "Review this PR", reviewTools)), event -> {});
         await(resumed.start(command("review-again")));
 
         for (ScriptedTurn turn : supervisor.turns) {
@@ -2133,13 +2127,7 @@ class TestClaudeCliDriver
 
     private ClaudeCliDriver driver(ProcessSupervisor supervisor)
     {
-        return driver(supervisor, taskId -> Optional.empty());
-    }
-
-    private ClaudeCliDriver driver(ProcessSupervisor supervisor, BridgeResolver<ReviewBridge> reviews)
-    {
-        PermissionBroker permissions = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/internal/agent/claude/mcp"), objectMapper)
-                .reviews(reviews).build();
+        PermissionBroker permissions = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/internal/agent/claude/mcp"), objectMapper).build();
         return new ClaudeCliDriver(
                 "/fake/claude",
                 objectMapper,

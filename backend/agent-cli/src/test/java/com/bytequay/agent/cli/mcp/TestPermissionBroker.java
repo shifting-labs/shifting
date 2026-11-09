@@ -98,14 +98,14 @@ class TestPermissionBroker
     {
         ReviewBridge review = new ReviewBridge(ImmutableList.of(ReviewTool.of(
                 "review_extra_evidence", "Read more evidence", ImmutableMap.of("type", "object"), arguments -> "evidence")), "Review this PR");
-        PermissionBroker broker = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/internal/agent/claude/mcp"), objectMapper)
-                .reviews(taskId -> taskId.equals("review") ? Optional.of(review) : Optional.empty()).build();
+        PermissionBroker broker = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/internal/agent/claude/mcp"), objectMapper).build();
         for (String taskId : ImmutableList.of("plain", "review", "graph", "ci")) {
             AgentPermissionPolicy policy = taskId.equals("ci") ? AgentPermissionPolicy.CI_AUTOFIX : AgentPermissionPolicy.AUTO;
             Optional<CodeQueryBridge> graph = taskId.equals("graph") ? Optional.of(new CodeQueryBridge(query -> "graph", "Use the graph")) : Optional.empty();
+            List<Tool> sessionTools = taskId.equals("review") ? review.tools() : ImmutableList.of();
             try (McpRegistration registration = broker.register(taskId, temporaryDirectory, temporaryDirectory, temporaryDirectory, new AgentPermissionScope(policy, SessionAccess.FULL, taskId.equals("review"), false),
                     (request, timeout) -> CompletableFuture.completedFuture(ProviderApprovalDecision.deny()), SecretRedactor.fromEnvironment(ImmutableMap.of()),
-                    graph, ImmutableMap.of(), Optional.empty(), ImmutableList.of())) {
+                    graph, ImmutableMap.of(), Optional.empty(), sessionTools)) {
                 JsonNode listed = listTools(broker, registration.token());
                 assertThat(registration.toolNames()).as(taskId)
                         .containsExactlyElementsOf(listed.at("/result/tools").findValues("name").stream().filter(JsonNode::isTextual).map(JsonNode::asText).toList().stream()
@@ -123,7 +123,7 @@ class TestPermissionBroker
                         SecretRedactor.fromEnvironment(ImmutableMap.of()),
                         graph,
                         Optional.empty(),
-                        ImmutableList.of());
+                        sessionTools);
                 // A plain task and a CI repair get their tools from ByteQuay's catalog, which this broker test leaves out.
                 if (taskId.equals("plain") || taskId.equals("ci")) {
                     assertThat(codex).isEmpty();
@@ -143,16 +143,12 @@ class TestPermissionBroker
     @Test
     void toolsDigestFollowsTheToolsAndNotTheSession()
     {
-        PermissionBroker broker = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/internal/agent/codex/mcp"), objectMapper)
-                .reviews(taskId -> Optional.of(new ReviewBridge(ImmutableList.of(ReviewTool.of(
-                        "review_extra_evidence", taskId.equals("changed") ? "Read more of the evidence" : "Read more evidence", ImmutableMap.of(
-                                "type",
-                                "object"), arguments -> "evidence")),
-                        "Review this PR")))
-                .build();
+        PermissionBroker broker = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/internal/agent/codex/mcp"), objectMapper).build();
         Function<String, String> digest = taskId -> {
+            List<Tool> evidence = ImmutableList.of(ReviewTool.of(
+                    "review_extra_evidence", taskId.equals("changed") ? "Read more of the evidence" : "Read more evidence", ImmutableMap.of("type", "object"), arguments -> "evidence"));
             try (McpRegistration tools = McpTestSupport.registerReviewCodex(
-                    broker, taskId, temporaryDirectory, AgentPermissionPolicy.AUTO, SecretRedactor.fromEnvironment(ImmutableMap.of())).orElseThrow()) {
+                    broker, taskId, temporaryDirectory, AgentPermissionPolicy.AUTO, SecretRedactor.fromEnvironment(ImmutableMap.of()), evidence).orElseThrow()) {
                 return tools.toolsDigest();
             }
         };
@@ -386,10 +382,9 @@ class TestPermissionBroker
     {
         ReviewBridge review = new ReviewBridge(ImmutableList.of(ReviewTool.of(
                 "review_context", "Read review context", ImmutableMap.of("type", "object"), arguments -> "review context")), "Review this pull request");
-        PermissionBroker broker = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/internal/agent/claude/mcp"), objectMapper)
-                .reviews(taskId -> Optional.of(review)).build();
+        PermissionBroker broker = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/internal/agent/claude/mcp"), objectMapper).build();
         try (McpRegistration registration = McpTestSupport.registerReviewCodex(
-                broker, "task-review", temporaryDirectory, AgentPermissionPolicy.AUTO, SecretRedactor.fromEnvironment(ImmutableMap.of())).orElseThrow()) {
+                broker, "task-review", temporaryDirectory, AgentPermissionPolicy.AUTO, SecretRedactor.fromEnvironment(ImmutableMap.of()), review.tools()).orElseThrow()) {
             JsonNode listed = listTools(broker, registration.token());
             assertThat(listed.at("/result/tools").findValues("name").stream().filter(JsonNode::isTextual).map(JsonNode::asText).toList()).containsExactly(
                     "review_context",
@@ -419,12 +414,11 @@ class TestPermissionBroker
                     writes.incrementAndGet();
                     return "saved known-secret";
                 })), "Review only");
-        PermissionBroker broker = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/mcp"), objectMapper)
-                .reviews(taskId -> Optional.of(review)).build();
+        PermissionBroker broker = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/mcp"), objectMapper).build();
         String token;
         try (McpRegistration registration = McpTestSupport.registerReviewCodex(
                 broker, "task-review", temporaryDirectory, AgentPermissionPolicy.AUTO,
-                SecretRedactor.fromEnvironment(ImmutableMap.of("OPENAI_API_KEY", "known-secret"))).orElseThrow()) {
+                SecretRedactor.fromEnvironment(ImmutableMap.of("OPENAI_API_KEY", "known-secret")), review.tools()).orElseThrow()) {
             token = registration.token();
             PermissionBroker.CodexRootTools guarded = broker.guardCodexRootTools(registration);
             assertThat(guarded.mcpNames()).containsExactly("review_get_context", "bytequay_list_tools", "bytequay_get_tool");
@@ -476,14 +470,14 @@ class TestPermissionBroker
         });
         ReviewBridge review = new ReviewBridge(ImmutableList.of(
                 ReviewTool.of("review_get_context", "Read context", ImmutableMap.of("type", "object"), arguments -> "context").forSubagents()), "Review");
-        PermissionBroker broker = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/mcp"), objectMapper)
-                .reviews(taskId -> Optional.of(review)).build();
+        PermissionBroker broker = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/mcp"), objectMapper).build();
+        List<Tool> sessionTools = ImmutableList.<Tool>builder().addAll(review.tools()).add(search, save).build();
         try (McpRegistration registration = broker.registerTools("task-review", temporaryDirectory, McpTestSupport.taskScope(AgentPermissionPolicy.AUTO, true),
                 (request, timeout) -> CompletableFuture.completedFuture(ProviderApprovalDecision.deny()), SecretRedactor.fromEnvironment(ImmutableMap.of()),
-                Optional.empty(), Optional.empty(), ImmutableList.of(search, save)).orElseThrow()) {
+                Optional.empty(), Optional.empty(), sessionTools).orElseThrow()) {
             PermissionBroker.CodexRootTools guarded = broker.guardCodexRootTools(registration);
             // Children read memory through MCP; saving is a root-only tool, served by the root dispatcher alone.
-            assertThat(guarded.mcpNames()).containsExactly(MemoryBridge.TOOL_NAME, "review_get_context", "bytequay_list_tools", "bytequay_get_tool");
+            assertThat(guarded.mcpNames()).containsExactly("review_get_context", MemoryBridge.TOOL_NAME, "bytequay_list_tools", "bytequay_get_tool");
             assertThat(localReviewCall(broker, registration.token(), MemoryBridge.TOOL_NAME, "{\"action\":\"SEARCH\"}")
                     .at("/result/content/0/text").asText()).isEqualTo("memory result");
             assertThat(localReviewCall(broker, registration.token(), MemoryBridge.SAVE_TOOL_NAME, "{\"action\":\"REMEMBER\"}").at("/error/code").asInt()).isEqualTo(-32602);
@@ -905,12 +899,10 @@ class TestPermissionBroker
         Path runtime = Files.createDirectory(temporaryDirectory.resolve("shared-runtime"));
         ReviewBridge review = new ReviewBridge(ImmutableList.of(ReviewTool.of(
                 "review_save_finding", "Save a finding", ImmutableMap.of("type", "object"), input -> "saved")), "Review only");
-        PermissionBroker broker = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/internal/agent/claude/mcp"), objectMapper)
-                .reviews(taskId -> Optional.of(review)).build();
+        PermissionBroker broker = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/internal/agent/claude/mcp"), objectMapper).build();
         try (McpRegistration registration = broker.register("shared-review", worktree, runtime, runtime.resolve("provider"), new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.REVIEW_READ_ONLY, true, false), (request, timeout) -> CompletableFuture.completedFuture(ProviderApprovalDecision.deny()),
-                SecretRedactor.fromEnvironment(ImmutableMap.of()), Optional.empty(), ImmutableMap.of(), Optional.empty(), ImmutableList.of())) {
+                SecretRedactor.fromEnvironment(ImmutableMap.of()), Optional.empty(), ImmutableMap.of(), Optional.empty(), review.tools())) {
             assertThat(registration.toolNames()).contains("review_save_finding");
-            assertThat(registration.review()).contains(review);
             JsonNode settings = objectMapper.readTree(Files.readString(registration.settingsFile().orElseThrow()));
             assertThat(settings.at("/sandbox/filesystem/denyWrite")).isEqualTo(objectMapper.valueToTree(ImmutableList.of(
                     runtime.toRealPath().toString(),
@@ -1002,8 +994,7 @@ class TestPermissionBroker
         Path runtime = Files.createDirectory(root.resolve("linked-runtime"));
         ReviewBridge review = new ReviewBridge(ImmutableList.of(ReviewTool.of(
                 "review_context", "Read review context", ImmutableMap.of("type", "object"), input -> "context")), "Review only");
-        PermissionBroker broker = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/internal/agent/claude/mcp"), objectMapper)
-                .reviews(taskId -> taskId.equals("review") ? Optional.of(review) : Optional.empty()).build();
+        PermissionBroker broker = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/internal/agent/claude/mcp"), objectMapper).build();
         for (AgentPermissionPolicy policy : AgentPermissionPolicy.values()) {
             String taskId = policy.name().toLowerCase();
             try (McpRegistration registration = broker.register(taskId, worktree, runtime, root.resolve("provider-" + taskId),
@@ -1021,7 +1012,7 @@ class TestPermissionBroker
         for (String taskId : ImmutableList.of("review", "read-only")) {
             SessionAccess access = taskId.equals("read-only") ? SessionAccess.READ_ONLY : SessionAccess.FULL;
             try (McpRegistration registration = broker.register(taskId, worktree, runtime, root.resolve("provider-" + taskId), new AgentPermissionScope(AgentPermissionPolicy.AUTO, access, taskId.equals("review"), false), (request, timeout) -> CompletableFuture.completedFuture(ProviderApprovalDecision.deny()),
-                    SecretRedactor.fromEnvironment(ImmutableMap.of()), Optional.empty(), ImmutableMap.of(), Optional.empty(), ImmutableList.of())) {
+                    SecretRedactor.fromEnvironment(ImmutableMap.of()), Optional.empty(), ImmutableMap.of(), Optional.empty(), taskId.equals("review") ? review.tools() : ImmutableList.of())) {
                 JsonNode settings = objectMapper.readTree(Files.readString(registration.settingsFile().orElseThrow()));
                 // A session that may change nothing writes no cache or temporary file a later build would run.
                 assertThat(settings.at("/sandbox/filesystem/allowWrite"))
@@ -1059,13 +1050,10 @@ class TestPermissionBroker
         String socket = temporaryDirectory.resolve("ssh-agent.sock").toString();
         String ghConfig = temporaryDirectory.resolve("github-config").toString();
         String xdgConfig = temporaryDirectory.resolve("xdg-config").toString();
-        ReviewBridge review = new ReviewBridge(ImmutableList.of(ReviewTool.of(
-                "review_context", "Read review context", ImmutableMap.of("type", "object"), arguments -> "review context")), "Review only");
+        PermissionBroker broker = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/internal/agent/claude/mcp"), objectMapper).build();
         for (AgentPermissionPolicy policy : AgentPermissionPolicy.values()) {
             for (SessionAccess access : SessionAccess.values()) {
                 for (boolean requestedReview : ImmutableList.of(false, true)) {
-                    PermissionBroker broker = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/internal/agent/claude/mcp"), objectMapper)
-                            .reviews(taskId -> requestedReview ? Optional.of(review) : Optional.empty()).build();
                     boolean reviewSession = requestedReview && access != SessionAccess.READ_ONLY && access != SessionAccess.TOOLS_ONLY;
                     boolean interactive = policy == AgentPermissionPolicy.AUTO && access == SessionAccess.FULL && !reviewSession;
                     Optional<JsonNode> previous = Optional.empty();
@@ -1183,12 +1171,11 @@ class TestPermissionBroker
         ReviewBridge review = new ReviewBridge(ImmutableList.of(
                 ReviewTool.of("review_get_context", "Read review context", ImmutableMap.of("type", "object"), arguments -> "context").forSubagents(),
                 ReviewTool.of("review_finish", "Finish the review", ImmutableMap.of("type", "object"), arguments -> "{}")), "Review only");
-        PermissionBroker broker = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/internal/agent/claude/mcp"), objectMapper)
-                .reviews(taskId -> Optional.of(review)).build();
+        PermissionBroker broker = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/internal/agent/claude/mcp"), objectMapper).build();
         Path gate;
         try (var registration = broker.register("task-gate", worktree, runtime, runtime.resolve("provider"), TaskScopes.of(AgentPermissionPolicy.AUTO, SessionAccess.FULL, true, false),
                 (request, timeout) -> CompletableFuture.completedFuture(ProviderApprovalDecision.deny()), SecretRedactor.fromEnvironment(ImmutableMap.of()),
-                Optional.of(new CodeQueryBridge(query -> "graph", "Use the graph")), ImmutableMap.of(), Optional.empty(), ImmutableList.of())) {
+                Optional.of(new CodeQueryBridge(query -> "graph", "Use the graph")), ImmutableMap.of(), Optional.empty(), review.tools())) {
             gate = registration.settingsFile().orElseThrow().resolveSibling("review-child-gate.sh");
             JsonNode hook = objectMapper.readTree(Files.readString(registration.settingsFile().orElseThrow())).at("/hooks/PreToolUse/0");
             assertThat(hook.path("matcher").asText()).isEqualTo("^(Agent|Task|mcp__bytequay__.*)$");

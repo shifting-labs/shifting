@@ -103,6 +103,7 @@ import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.function.IntFunction;
 import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
 import java.util.stream.Stream;
@@ -3465,11 +3466,11 @@ class TestCodexCliDriver
     void privateReviewPolicyRestrictsInitialAndResumedSessionsWithoutReportingTools()
             throws Exception
     {
-        ScriptedProcessSupervisor supervisor = new ScriptedProcessSupervisor(objectMapper, "codex-cli 0.156.1", false).withTaskTools();
+        // Without reporting tools the session has nothing for ByteQuay's MCP server to offer, so it launches without one.
+        ScriptedProcessSupervisor supervisor = new ScriptedProcessSupervisor(objectMapper, "codex-cli 0.156.1", false);
         supervisor.reportModelVersion(Optional.of("v2"));
-        ReviewBridge review = new ReviewBridge(ImmutableList.of(), "Keep private experiments uncommitted");
-        PermissionBroker broker = PermissionBroker.builder(() -> URI.create(MCP_ENDPOINT), objectMapper)
-                .reviews(taskId -> Optional.of(review)).build();
+        String policy = "Keep private experiments uncommitted";
+        PermissionBroker broker = PermissionBroker.builder(() -> URI.create(MCP_ENDPOINT), objectMapper).build();
         CodexHome.prepare(codexHome());
         List<String> writableRoots = Stream.of(Stream.of(worktree.toRealPath()), TaskScopes.buildCaches(worktree).stream(), TaskScopes.temporary().stream()).flatMap(roots -> roots)
                 .map(Path::toString).toList();
@@ -3480,11 +3481,14 @@ class TestCodexCliDriver
         Optional<AgentSessionRef> reference = Optional.empty();
         for (int index = 0; index < 2; index++) {
             AtomicReference<ProviderApprovalRequest> approval = new AtomicReference<>();
-            try (AgentSession session = driver.open(reviewing(context(reference, approval)), event -> {})) {
+            // Without tools there is no launch to carry the hook that keeps read-only children to reads, so it starts none.
+            AgentSessionContext review = reviewing(withTaskTools(context(reference, approval), policy));
+            assertThat(review.scope().noSubagents()).isFalse();
+            try (AgentSession session = driver.open(review, event -> {})) {
                 AppServerProcess server = supervisor.servers.getLast();
                 JsonNode thread = server.threadRequests.getFirst();
                 assertThat(thread.path("developerInstructions").asText())
-                        .startsWith(AgentCommandPolicy.reviewInstructions()).contains("native update_plan").endsWith(review.instruction())
+                        .startsWith(AgentCommandPolicy.reviewInstructions()).contains("native update_plan").endsWith(policy)
                         .doesNotContain(CodexReviewGate.INSTRUCTION);
                 assertThat(thread.path("approvalsReviewer").asText()).isEqualTo("auto_review");
                 assertThat(thread.path("config").has("auto_review")).isFalse();
@@ -3492,27 +3496,16 @@ class TestCodexCliDriver
                         .noneMatch(argument -> argument.startsWith("auto_review.policy="));
                 assertThat(supervisor.serverArgv.getLast()).containsSequence("--enable", "guardian_approval");
                 assertThat(thread.path("config").path("features").path("guardian_approval").asBoolean()).isTrue();
-                assertThat(supervisor.serverArgv.getLast()).contains("mcp_servers.bytequay.default_tools_approval_mode=\"approve\"");
+                assertThat(supervisor.serverArgv.getLast()).noneMatch(argument -> argument.startsWith("mcp_servers.bytequay."));
                 assertThat(thread.path("config").path("features").path("multi_agent_v2").asBoolean()).isFalse();
                 assertThat(thread.path("config").path("features").path("hooks").asBoolean()).isFalse();
                 assertThat(supervisor.environments.getLast())
                         .doesNotContainKeys("GH_CONFIG_DIR", "SSH_AUTH_SOCK", "GH_TOKEN", "GITHUB_TOKEN");
                 assertThat(thread.path("config").path("shell_environment_policy").path("include_only"))
                         .isEqualTo(objectMapper.valueToTree(CodexLaunchProfile.expectedShellEnvironmentIncludeOnly()));
-                String token = supervisor.environments.getLast().get("BYTEQUAY_TOOL_TOKEN");
-                assertThat(token).isNotBlank();
-                JsonNode listed = broker.handle(token, objectMapper.readTree("""
-                        {"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}
-                        """)).body().orElseThrow();
-                assertThat(listed.at("/result/tools")).isEmpty();
-                assertThat(supervisor.serverArgv.getLast()).contains("mcp_servers.bytequay.tools={}");
+                assertThat(supervisor.environments.getLast()).doesNotContainKey("BYTEQUAY_TOOL_TOKEN");
 
                 String admittedConfig = supervisor.configBody;
-                supervisor.configBody = admittedConfig.replace("approve", "prompt");
-                assertThatThrownBy(() -> session.start(command("private review")))
-                        .isInstanceOf(AgentUnavailableException.class)
-                        .hasMessageContaining("default_tools_approval_mode");
-                assertThat(server.turnRequests).isEmpty();
                 ObjectNode wrongScope = (ObjectNode) objectMapper.readTree(admittedConfig);
                 ObjectNode wrongFeatures = objectMapper.valueToTree(CodexLaunchProfile.expectedFeatures(CodexLaunchProfile.ChildProfile.NONE, false, true, false));
                 wrongFeatures.put("guardian_approval", false);
@@ -3580,7 +3573,7 @@ class TestCodexCliDriver
         CountDownLatch entered = new CountDownLatch(1);
         CountDownLatch interrupted = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
-        ReviewBridge review = new ReviewBridge(ImmutableList.of(
+        Tool[] reviewTools = {
                 ReviewTool.of("review_get_context", "Read review context", ImmutableMap.of("type", "object"), arguments -> "context").forSubagents(),
                 ReviewTool.of("review_finish", "Finish review", ImmutableMap.of("type", "object"), arguments -> {
                     entered.countDown();
@@ -3593,13 +3586,12 @@ class TestCodexCliDriver
                         interrupted.countDown();
                         throw new AgentUnavailableException("Tool interrupted", failure);
                     }
-                })), "Review privately");
-        PermissionBroker broker = PermissionBroker.builder(() -> URI.create(MCP_ENDPOINT), objectMapper)
-                .reviews(taskId -> Optional.of(review)).build();
+                })};
+        PermissionBroker broker = PermissionBroker.builder(() -> URI.create(MCP_ENDPOINT), objectMapper).build();
         CodexHome.prepare(codexHome());
         CodexCliDriver driver = new CodexCliDriver("/fake/codex", "0.153.4", objectMapper, supervisor,
                 ImmutableMap.of("HOME", worktree.toString()), codexHome(), broker, Duration.ofSeconds(30));
-        try (AgentSession session = driver.open(reviewing(context(Optional.empty(), new AtomicReference<>())), event -> {})) {
+        try (AgentSession session = driver.open(reviewing(withTaskTools(context(Optional.empty(), new AtomicReference<>()), "Review privately", reviewTools)), event -> {})) {
             RunningTurn turn = session.start(command("Review privately"));
             AppServerProcess server = supervisor.servers.getLast();
             server.emit("""
@@ -3631,15 +3623,14 @@ class TestCodexCliDriver
         ReviewBridge review = new ReviewBridge(ImmutableList.of(
                 ReviewTool.of("review_get_context", "Read review context", ImmutableMap.of("type", "object"), arguments -> "context").forSubagents(),
                 ReviewTool.of("review_finish", "Finish review", ImmutableMap.of("type", "object"), arguments -> "finished")), "Review privately");
-        PermissionBroker broker = PermissionBroker.builder(() -> URI.create(MCP_ENDPOINT), objectMapper)
-                .reviews(taskId -> Optional.of(review)).build();
+        PermissionBroker broker = PermissionBroker.builder(() -> URI.create(MCP_ENDPOINT), objectMapper).build();
         CodexHome.prepare(codexHome());
         CodexCliDriver driver = new CodexCliDriver("/fake/codex", "0.153.4", objectMapper, supervisor,
                 ImmutableMap.of("HOME", worktree.toString()), codexHome(), broker, Duration.ofSeconds(30));
         Optional<AgentSessionRef> reference = Optional.empty();
         for (int index = 0; index < 2; index++) {
             AtomicReference<ProviderApprovalRequest> approval = new AtomicReference<>();
-            try (AgentSession session = driver.open(reviewing(context(reference, approval)), event -> {})) {
+            try (AgentSession session = driver.open(reviewing(withTaskTools(context(reference, approval), review.instruction(), review.tools().toArray(Tool[]::new))), event -> {})) {
                 assertThat(session.reference().contractVersion()).isEqualTo(3);
                 assertThat(driver.reviewChildAgents(Optional.of(session.reference()), Optional.empty())).isTrue();
                 assertThat(driver.reviewChildAgents(Optional.of(new AgentSessionRef(
@@ -3753,21 +3744,20 @@ class TestCodexCliDriver
         ScriptedProcessSupervisor supervisor = new ScriptedProcessSupervisor(objectMapper, "codex-cli 0.159.3", false);
         AtomicInteger generation = new AtomicInteger();
         List<Integer> writes = new CopyOnWriteArrayList<>();
-        PermissionBroker broker = PermissionBroker.builder(() -> URI.create(MCP_ENDPOINT), objectMapper)
-                .reviews(taskId -> {
-                    int bound = generation.get();
-                    return Optional.of(new ReviewBridge(ImmutableList.of(
-                            ReviewTool.of("review_get_context", "Read context", ImmutableMap.of("type", "object"), arguments -> "context-" + bound).forSubagents(),
-                            ReviewTool.of("review_finish", "Finish review", ImmutableMap.of("type", "object"), arguments -> {
-                                writes.add(bound);
-                                return "finished";
-                            })), "Review privately"));
-                }).build();
+        PermissionBroker broker = PermissionBroker.builder(() -> URI.create(MCP_ENDPOINT), objectMapper).build();
+        // ByteQuay hands each turn the tools it builds for that turn. Root calls use the turn's tools; the children's shared
+        // token keeps the ones the session opened with, which in ByteQuay resolve the review on every call.
+        IntFunction<Tool[]> reviewTools = bound -> new Tool[] {
+                ReviewTool.of("review_get_context", "Read context", ImmutableMap.of("type", "object"), arguments -> "context-" + bound).forSubagents(),
+                ReviewTool.of("review_finish", "Finish review", ImmutableMap.of("type", "object"), arguments -> {
+                    writes.add(bound);
+                    return "finished";
+                })};
         CodexCliDriver driver = reusableDriver(supervisor, broker);
         List<List<ProviderAgentEvent>> events = new ArrayList<>();
         List<ProviderAgentEvent> firstEvents = new CopyOnWriteArrayList<>();
         List<Integer> eventCounts = new ArrayList<>();
-        try (AgentSession session = driver.open(reviewing(reusableContext(Optional.empty())), firstEvents::add)) {
+        try (AgentSession session = driver.open(reviewing(withTaskTools(reusableContext(Optional.empty()), "Review privately", reviewTools.apply(0))), firstEvents::add)) {
             session.allowReuse();
             AppServerProcess server = supervisor.server();
             String token = supervisor.environments.getLast().get("BYTEQUAY_TOOL_TOKEN");
@@ -3776,7 +3766,8 @@ class TestCodexCliDriver
                 List<ProviderAgentEvent> currentEvents = index == 0 ? firstEvents : new CopyOnWriteArrayList<>();
                 events.add(currentEvents);
                 if (index > 0) {
-                    assertThat(session.prepareTurn(reviewing(reusableContext(Optional.of(session.reference()))), currentEvents::add)).isTrue();
+                    assertThat(session.prepareTurn(reviewing(withTaskTools(reusableContext(Optional.of(session.reference())), "Review privately", reviewTools.apply(index))),
+                            currentEvents::add)).isTrue();
                 }
                 RunningTurn turn = session.start(command("message-" + index));
                 server.emit("""
@@ -3797,7 +3788,7 @@ class TestCodexCliDriver
                         """)).body().orElseThrow().has("error")).isTrue();
                 assertThat(broker.handle(token, objectMapper.readTree("""
                         {"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"review_get_context","arguments":{}}}
-                        """)).body().orElseThrow().at("/result/content/0/text").asText()).isEqualTo("context-" + index);
+                        """)).body().orElseThrow().at("/result/content/0/text").asText()).isEqualTo("context-0");
                 if (index > 0) {
                     int staleId = 800 + index;
                     server.emit("""
@@ -4172,11 +4163,9 @@ class TestCodexCliDriver
     {
         ScriptedProcessSupervisor supervisor = new ScriptedProcessSupervisor(objectMapper, "codex-cli 0.156.1", false).withTaskTools();
         supervisor.reportModelVersion(Optional.of("v2"));
-        AtomicBoolean localReview = new AtomicBoolean();
         Tool related = relatedTool(arguments -> "linked");
-        ReviewBridge privateReview = new ReviewBridge(ImmutableList.of(), "This task is in private local review of commit abc.");
-        PermissionBroker broker = PermissionBroker.builder(() -> URI.create(MCP_ENDPOINT), objectMapper)
-                .reviews(taskId -> localReview.get() ? Optional.of(privateReview) : Optional.empty()).build();
+        String privateReview = "This task is in private local review of commit abc.";
+        PermissionBroker broker = PermissionBroker.builder(() -> URI.create(MCP_ENDPOINT), objectMapper).build();
         CodexHome.prepare(codexHome());
         CodexCliDriver driver = new CodexCliDriver("/fake/codex", "0.153.4", objectMapper, supervisor,
                 ImmutableMap.of("HOME", worktree.toString()), codexHome(), broker, Duration.ofSeconds(30));
@@ -4186,7 +4175,6 @@ class TestCodexCliDriver
         }
         assertThat(reference.contractVersion()).isEqualTo(3);
 
-        localReview.set(true);
         AgentSessionContext reviewing = withTaskTools(context(Optional.of(reference), new AtomicReference<>()), LocalReviewBridge.INSTRUCTION,
                 catalogTool(LocalReviewBridge.LIST_TOOL), catalogTool(LocalReviewBridge.REPLY_TOOL), catalogTool(LocalReviewBridge.RESOLVE_TOOL));
         try (AgentSession session = driver.open(reviewing, event -> {})) {
@@ -4215,7 +4203,6 @@ class TestCodexCliDriver
             assertThat(server.result(302).path("success").asBoolean()).isTrue();
         }
 
-        localReview.set(false);
         AtomicReference<ProviderApprovalRequest> approval = new AtomicReference<>();
         try (AgentSession session = driver.open(withTaskTools(context(Optional.of(reference), approval), RelatedWorkspaceBridge.INSTRUCTION, related), event -> {})) {
             assertThat(session.reference()).isEqualTo(reference);
@@ -4224,7 +4211,7 @@ class TestCodexCliDriver
                     .startsWith(DEVELOPMENT_POLICY).doesNotContain(AgentCommandPolicy.reviewInstructions());
             session.start(command("Push the changes and update the PR description"));
             assertThat(server.turnRequests.getFirst().at("/additionalContext/bytequay_instructions/value").asText())
-                    .contains(DEVELOPMENT_POLICY, "replaces earlier ByteQuay private-review restrictions").doesNotContain(privateReview.instruction());
+                    .contains(DEVELOPMENT_POLICY, "replaces earlier ByteQuay private-review restrictions").doesNotContain(privateReview);
             for (String shellCommand : ImmutableList.of("git push origin HEAD", "gh pr edit 7 --body-file description.md")) {
                 approval.set(null);
                 ObjectNode params = objectMapper.createObjectNode()
@@ -4248,32 +4235,39 @@ class TestCodexCliDriver
     {
         ScriptedProcessSupervisor supervisor = new ScriptedProcessSupervisor(objectMapper, "codex-cli 0.156.1", false).withTaskTools();
         List<String> names = ImmutableList.of("repository_context_read", "repository_context_spec_search");
-        ReviewBridge review = new ReviewBridge(names.stream()
+        Tool[] specTools = names.stream()
                 .map(name -> ReviewTool.of(name, "Fixed task tool", ImmutableMap.of("type", "object"), arguments -> "captured"))
-                .collect(ImmutableList.toImmutableList()), "Check the selected specs");
-        PermissionBroker broker = PermissionBroker.builder(() -> URI.create(MCP_ENDPOINT), objectMapper)
-                .reviews(taskId -> Optional.of(review)).build();
+                .toArray(Tool[]::new);
+        PermissionBroker broker = PermissionBroker.builder(() -> URI.create(MCP_ENDPOINT), objectMapper).build();
         CodexHome.prepare(codexHome());
         CodexCliDriver driver = new CodexCliDriver("/fake/codex", "0.153.4", objectMapper, supervisor,
                 ImmutableMap.of("HOME", worktree.toString()), codexHome(), broker, Duration.ofSeconds(30));
         Optional<AgentSessionRef> reference = Optional.empty();
         for (int index = 0; index < 2; index++) {
-            try (AgentSession session = driver.open(reviewing(context(reference, new AtomicReference<>())), event -> {})) {
+            try (AgentSession session = driver.open(reviewing(withTaskTools(context(reference, new AtomicReference<>()), "Check the selected specs", specTools)), event -> {})) {
                 List<String> arguments = supervisor.serverArgv.getLast();
+                // The fixed tools stay with the root agent: its dispatcher serves them, and the shared MCP token only lists them.
                 assertThat(arguments).filteredOn(argument -> argument.startsWith("mcp_servers.bytequay.tools="))
                         .containsExactly("mcp_servers.bytequay.tools={"
-                                + "\"repository_context_read\"={approval_mode=\"approve\"},\"repository_context_spec_search\"={approval_mode=\"approve\"},"
-                                + "\"bytequay_list_tools\"={approval_mode=\"approve\"},\"bytequay_get_tool\"={approval_mode=\"approve\"},"
-                                + "\"bytequay_call_tool\"={approval_mode=\"approve\"}}");
+                                + "\"bytequay_list_tools\"={approval_mode=\"approve\"},\"bytequay_get_tool\"={approval_mode=\"approve\"}}");
                 assertThat(arguments).contains("mcp_servers.bytequay.default_tools_approval_mode=\"approve\"");
                 assertThat(arguments).contains("approval_policy=\"on-request\"");
+                JsonNode thread = supervisor.servers.getLast().threadRequests.getFirst();
+                if (index == 0) {
+                    assertThat(thread.path("dynamicTools").findValues("name").stream().filter(JsonNode::isTextual).map(JsonNode::asText).toList()).containsExactly(PermissionBroker.CALL_TOOL);
+                }
                 String token = supervisor.environments.getLast().get("BYTEQUAY_TOOL_TOKEN");
                 JsonNode listed = broker.handle(token, objectMapper.readTree("""
                         {"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}
                         """)).body().orElseThrow();
-                assertThat(listed.at("/result/tools").findValues("name").stream().filter(JsonNode::isTextual).map(JsonNode::asText).toList()).containsExactlyElementsOf(ImmutableList.<String>builder().addAll(names)
-                        .add("bytequay_list_tools", "bytequay_get_tool", PermissionBroker.CALL_TOOL).build());
-                assertThat(supervisor.servers.getLast().threadRequests.getFirst().path("approvalsReviewer").asText()).isEqualTo("auto_review");
+                assertThat(listed.at("/result/tools").findValues("name").stream().filter(JsonNode::isTextual).map(JsonNode::asText).toList())
+                        .containsExactly("bytequay_list_tools", "bytequay_get_tool");
+                for (String name : names) {
+                    JsonNode called = broker.handle(token, objectMapper.valueToTree(ImmutableMap.of("jsonrpc", "2.0", "id", 2, "method", "tools/call",
+                            "params", ImmutableMap.of("name", name, "arguments", ImmutableMap.of())))).body().orElseThrow();
+                    assertThat(called.at("/error/code").asInt()).as(name).isEqualTo(-32602);
+                }
+                assertThat(thread.path("approvalsReviewer").asText()).isEqualTo("auto_review");
                 reference = Optional.of(session.reference());
             }
         }

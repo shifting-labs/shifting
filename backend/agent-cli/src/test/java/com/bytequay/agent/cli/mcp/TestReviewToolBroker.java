@@ -33,6 +33,7 @@ import org.junit.jupiter.api.io.TempDir;
 import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
@@ -81,11 +82,11 @@ class TestReviewToolBroker
                     called.set(name + ":" + arguments);
                     return "{\"accepted\":true}";
                 })).toList(), "Check the selected specs");
-        PermissionBroker broker = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/internal/agent/claude/mcp"), objectMapper)
-                .reviews(taskId -> Optional.of(check)).build();
+        PermissionBroker broker = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/internal/agent/claude/mcp"), objectMapper).build();
         SecretRedactor redactor = SecretRedactor.fromEnvironment(ImmutableMap.of());
-        try (McpRegistration codex = McpTestSupport.registerReviewCodex(broker, "check-task", temporaryDirectory, AgentPermissionPolicy.AUTO, redactor).orElseThrow();
-                McpRegistration claude = McpTestSupport.registerReviewClaude(broker, "check-task", temporaryDirectory, AgentPermissionPolicy.AUTO, redactor)) {
+        try (McpRegistration codex = McpTestSupport.registerReviewCodex(
+                broker, "check-task", temporaryDirectory, AgentPermissionPolicy.AUTO, redactor, check.tools()).orElseThrow();
+                McpRegistration claude = McpTestSupport.registerReviewClaude(broker, "check-task", temporaryDirectory, AgentPermissionPolicy.AUTO, redactor, check.tools())) {
             for (McpRegistration registration : ImmutableList.of(codex, claude)) {
                 assertThat(registration.toolNames()).containsAll(names);
                 JsonNode listed = broker.handle(registration.token(), objectMapper.readTree("""
@@ -108,19 +109,16 @@ class TestReviewToolBroker
             throws Exception
     {
         ReviewBridge review = new ReviewBridge(ImmutableList.of(), "Keep private experiments uncommitted");
-        PermissionBroker broker = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/internal/agent/claude/mcp"), objectMapper)
-                .reviews(taskId -> Optional.of(review)).build();
+        PermissionBroker broker = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/internal/agent/claude/mcp"), objectMapper).build();
         SecretRedactor redactor = SecretRedactor.fromEnvironment(ImmutableMap.of());
-        try (McpRegistration codex = McpTestSupport.registerReviewCodex(broker, "development-task", temporaryDirectory, AgentPermissionPolicy.AUTO, redactor).orElseThrow();
-                McpRegistration claude = broker.register("development-task", temporaryDirectory, temporaryDirectory, temporaryDirectory,
-                        TaskScopes.of(AgentPermissionPolicy.AUTO, SessionAccess.FULL, true, false),
-                        (request, timeout) -> CompletableFuture.completedFuture(ProviderApprovalDecision.allow(Optional.empty())), redactor, Optional.empty(),
-                        ImmutableMap.of(), Optional.empty(), ImmutableList.of())) {
-            assertThat(codex.review()).contains(review);
-            assertThat(claude.review()).contains(review);
-            assertThat(codex.instruction()).hasValueSatisfying(instruction -> assertThat(instruction).contains(review.instruction()));
-            assertThat(claude.instruction()).hasValueSatisfying(instruction -> assertThat(instruction).contains(review.instruction()));
-            for (String token : ImmutableList.of(codex.token(), claude.token())) {
+        // With no tools a Codex review registers nothing; its policy is ByteQuay's managed instruction, not the token's.
+        assertThat(McpTestSupport.registerReviewCodex(broker, "development-task", temporaryDirectory, AgentPermissionPolicy.AUTO, redactor, review.tools())).isEmpty();
+        try (McpRegistration claude = broker.register("development-task", temporaryDirectory, temporaryDirectory, temporaryDirectory,
+                TaskScopes.of(AgentPermissionPolicy.AUTO, SessionAccess.FULL, true, false),
+                (request, timeout) -> CompletableFuture.completedFuture(ProviderApprovalDecision.allow(Optional.empty())), redactor, Optional.empty(),
+                ImmutableMap.of(), Optional.empty(), review.tools())) {
+            assertThat(claude.instruction().orElse("")).doesNotContain(review.instruction());
+            for (String token : ImmutableList.of(claude.token())) {
                 JsonNode listed = broker.handle(token, objectMapper.readTree("""
                         {"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}
                         """)).body().orElseThrow();
@@ -139,14 +137,14 @@ class TestReviewToolBroker
             throws Exception
     {
         Tool reply = Tool.withSchema("reply_local_review_comment", "Reply privately", "{\"type\":\"object\"}", arguments -> "saved").forSubagents();
-        PermissionBroker broker = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/internal/agent/claude/mcp"), objectMapper)
-                .reviews(taskId -> Optional.of(bridge(new AtomicReference<>()))).build();
+        PermissionBroker broker = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/internal/agent/claude/mcp"), objectMapper).build();
         SecretRedactor redactor = SecretRedactor.fromEnvironment(ImmutableMap.of());
         AgentPermissionScope review = TaskScopes.of(AgentPermissionPolicy.AUTO, SessionAccess.FULL, true, false);
+        List<Tool> tools = ImmutableList.<Tool>builder().addAll(bridge(new AtomicReference<>()).tools()).add(reply).build();
         try (McpRegistration registration = broker.registerTools("review-task", temporaryDirectory, review,
                 (request, timeout) -> CompletableFuture.completedFuture(ProviderApprovalDecision.deny()), redactor, Optional.empty(), Optional.empty(),
-                ImmutableList.of(reply)).orElseThrow()) {
-            assertThat(registration.review()).isPresent();
+                tools).orElseThrow()) {
+            assertThat(registration.toolNames()).contains("review_save_finding", "review_finish", "reply_local_review_comment");
             JsonNode called = broker.handle(registration.token(), objectMapper.readTree("""
                     {"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"reply_local_review_comment",
                     "arguments":{"commentId":"local-1","body":"An explanation","operationKey":"reply"}}}
@@ -156,9 +154,8 @@ class TestReviewToolBroker
         }
         try (McpRegistration registration = broker.register("review-task", temporaryDirectory, temporaryDirectory, temporaryDirectory, review,
                 (request, timeout) -> CompletableFuture.completedFuture(ProviderApprovalDecision.deny()), redactor, Optional.empty(), ImmutableMap.of(), Optional.empty(),
-                ImmutableList.of(reply))) {
-            assertThat(registration.review()).isPresent();
-            assertThat(registration.toolNames()).contains("reply_local_review_comment");
+                tools)) {
+            assertThat(registration.toolNames()).contains("review_save_finding", "review_finish", "reply_local_review_comment");
         }
     }
 
@@ -167,13 +164,12 @@ class TestReviewToolBroker
             throws Exception
     {
         AtomicReference<String> received = new AtomicReference<>();
-        PermissionBroker broker = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/internal/agent/claude/mcp"), objectMapper)
-                .reviews(taskId -> taskId.equals("review-task") ? Optional.of(bridge(received)) : Optional.empty()).build();
+        PermissionBroker broker = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/internal/agent/claude/mcp"), objectMapper).build();
         SecretRedactor redactor = SecretRedactor.fromEnvironment(ImmutableMap.of("ANTHROPIC_API_KEY", "known-secret"));
         assertThat(McpTestSupport.registerCodex(broker, "plain-task", temporaryDirectory, AgentPermissionPolicy.AUTO, redactor)).isEmpty();
-        McpRegistration registration = McpTestSupport.registerReviewCodex(broker, "review-task", temporaryDirectory, AgentPermissionPolicy.AUTO, redactor).orElseThrow();
-        assertThat(registration.review()).isPresent();
-        assertThat(registration.instruction()).hasValueSatisfying(value -> assertThat(value).contains("Review policy: report through the review tools."));
+        McpRegistration registration = McpTestSupport.registerReviewCodex(
+                broker, "review-task", temporaryDirectory, AgentPermissionPolicy.AUTO, redactor, bridge(received).tools()).orElseThrow();
+        assertThat(registration.instruction().orElse("")).doesNotContain("Review policy: report through the review tools.");
 
         JsonNode listed = broker.handle(registration.token(), objectMapper.readTree("""
                 {"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}
@@ -211,8 +207,7 @@ class TestReviewToolBroker
             throws Exception
     {
         AtomicInteger approvals = new AtomicInteger();
-        PermissionBroker broker = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/internal/agent/claude/mcp"), objectMapper)
-                .reviews(taskId -> Optional.of(bridge(new AtomicReference<>()))).build();
+        PermissionBroker broker = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/internal/agent/claude/mcp"), objectMapper).build();
         McpRegistration registration = broker.register("review-task",
                 temporaryDirectory,
                 temporaryDirectory,
@@ -228,9 +223,9 @@ class TestReviewToolBroker
                 Optional.of(new CodeQueryBridge(query -> "graph", "use the graph")),
                 ImmutableMap.of(),
                 Optional.empty(),
-                ImmutableList.of());
-        assertThat(registration.review()).isPresent();
-        assertThat(registration.instruction()).hasValueSatisfying(value -> assertThat(value).contains("Review policy: report through the review tools.\n\nuse the graph"));
+                bridge(new AtomicReference<>()).tools());
+        // The review policy reaches the session as ByteQuay's managed instruction; the token carries only its tools' guidance.
+        assertThat(registration.instruction()).hasValueSatisfying(value -> assertThat(value).contains("use the graph").doesNotContain("Review policy"));
 
         JsonNode listed = broker.handle(registration.token(), objectMapper.readTree("""
                 {"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}
@@ -263,14 +258,14 @@ class TestReviewToolBroker
             throws Exception
     {
         AtomicInteger approvals = new AtomicInteger();
-        PermissionBroker broker = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/internal/agent/claude/mcp"), objectMapper)
-                .reviews(taskId -> taskId.equals("review-task") ? Optional.of(bridge(new AtomicReference<>())) : Optional.empty()).build();
+        PermissionBroker broker = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/internal/agent/claude/mcp"), objectMapper).build();
         for (String taskId : ImmutableList.of("review-task", "plain-task")) {
+            boolean review = taskId.equals("review-task");
             try (McpRegistration registration = broker.register(taskId,
                     temporaryDirectory,
                     temporaryDirectory,
                     temporaryDirectory.resolve(taskId),
-                    TaskScopes.of(AgentPermissionPolicy.AUTO, SessionAccess.FULL, taskId.equals("review-task"), false),
+                    TaskScopes.of(AgentPermissionPolicy.AUTO, SessionAccess.FULL, review, false),
                     (request, timeout) -> {
                         approvals.incrementAndGet();
                         return CompletableFuture.completedFuture(ProviderApprovalDecision.allow(Optional.empty()));
@@ -279,9 +274,9 @@ class TestReviewToolBroker
                     Optional.empty(),
                     ImmutableMap.of(),
                     Optional.empty(),
-                    ImmutableList.of())) {
+                    review ? bridge(new AtomicReference<>()).tools() : ImmutableList.of())) {
                 JsonNode deniedTools = objectMapper.readTree(Files.readString(registration.settingsFile().orElseThrow())).at("/permissions/deny");
-                if (registration.review().isPresent()) {
+                if (review) {
                     // The child gate, not a blanket refusal, keeps review write tools with the root agent.
                     assertThat(deniedTools).extracting(JsonNode::asText).contains("Skill", "Workflow", "SendMessage").doesNotContain("Agent", "Task");
                 }
@@ -290,7 +285,7 @@ class TestReviewToolBroker
                 }
                 for (String tool : ImmutableList.of("Agent", "Task", "Skill", "Workflow", "SendMessage")) {
                     JsonNode permission = permission(broker, registration.token(), tool, ImmutableMap.of("prompt", "Investigate the change"));
-                    if (registration.review().isPresent()) {
+                    if (review) {
                         assertThat(permission.get("behavior").asText()).isEqualTo("deny");
                         assertThat(permission.get("message").asText()).contains(tool.equals("Agent") || tool.equals("Task") ? "may start only Explore subagents" : "only read; skills, workflows");
                         assertThat(approvals).hasValue(0);
@@ -299,7 +294,7 @@ class TestReviewToolBroker
                         assertThat(permission.get("behavior").asText()).isEqualTo("allow");
                     }
                 }
-                if (registration.review().isPresent()) {
+                if (review) {
                     assertThat(permission(broker, registration.token(), "Agent", ImmutableMap.of("subagent_type", "general-purpose", "prompt", "Fix it")).get("behavior").asText())
                             .isEqualTo("deny");
                     assertThat(approvals).hasValue(0);

@@ -151,12 +151,10 @@ public class AgentConfiguration
     @Bean
     public PermissionBroker permissionBroker(
             ObjectMapper objectMapper,
-            ApplicationContext context,
-            BridgeResolver<ReviewBridge> reviews)
+            ApplicationContext context)
     {
         return PermissionBroker.builder(() -> URI.create("http://127.0.0.1:" + ((WebServerApplicationContext) context).getWebServer().getPort()
-                        + "/internal/agent/claude/mcp"), objectMapper)
-                .reviews(reviews).build();
+                        + "/internal/agent/claude/mcp"), objectMapper).build();
     }
 
     @Bean(destroyMethod = "close")

@@ -22,15 +22,12 @@ import com.bytequay.agent.spi.AgentApprovalHandler;
 import com.bytequay.agent.spi.AgentCommandPolicy;
 import com.bytequay.agent.spi.AgentPermissionScope;
 import com.bytequay.agent.spi.AgentUnavailableException;
-import com.bytequay.agent.spi.BridgeResolver;
 import com.bytequay.agent.spi.CodeQuery;
 import com.bytequay.agent.spi.CodeQueryBridge;
 import com.bytequay.agent.spi.DiscussionContextBridge;
-import com.bytequay.agent.spi.MemoryBridge;
 import com.bytequay.agent.spi.ProviderApprovalDecision;
 import com.bytequay.agent.spi.ProviderApprovalRequest;
 import com.bytequay.agent.spi.ProviderApprovalScope;
-import com.bytequay.agent.spi.ReviewBridge;
 import com.bytequay.agent.spi.ReviewTool;
 import com.bytequay.agent.spi.SessionAccess;
 import com.bytequay.agent.spi.ToolSchemas;
@@ -137,7 +134,6 @@ public final class PermissionBroker
 
     private final Supplier<URI> endpoint;
     private final ObjectMapper objectMapper;
-    private final BridgeResolver<ReviewBridge> reviews;
     private final Map<String, PermissionContext> contexts = new ConcurrentHashMap<>();
     private final Set<String> nativeOnlyTokens = ConcurrentHashMap.newKeySet();
 
@@ -148,21 +144,17 @@ public final class PermissionBroker
 
     public static class PermissionBrokerBuilder
     {
-        private BridgeResolver<ReviewBridge> reviews = BridgeResolver.none();
-
         private PermissionBrokerBuilder() {}
     }
 
     @Builder(builderMethodName = "")
-    private PermissionBroker(Supplier<URI> endpoint, ObjectMapper objectMapper,
-            BridgeResolver<ReviewBridge> reviews)
+    private PermissionBroker(Supplier<URI> endpoint, ObjectMapper objectMapper)
     {
         this.endpoint = requireNonNull(endpoint, "endpoint is null");
         this.objectMapper = requireNonNull(objectMapper, "objectMapper is null")
                 .copy()
                 .registerModule(new Jdk8Module())
                 .disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES);
-        this.reviews = requireNonNull(reviews, "reviews is null");
     }
 
     public McpRegistration register(
@@ -221,7 +213,7 @@ public final class PermissionBroker
                     .filter(name -> !name.equals("permission_prompt"))
                     .collect(toImmutableList());
             return new McpRegistration(
-                    token, uri, toolNames, toolsDigest(exposed), rootTools(context), managedInstruction(context), context.review(),
+                    token, uri, toolNames, toolsDigest(exposed), rootTools(context), managedInstruction(context),
                     Optional.of(configFile), Optional.of(settingsFile), release);
         }
         catch (IOException e) {
@@ -253,15 +245,14 @@ public final class PermissionBroker
         String token = token();
         PermissionContext context = resolveContext(
                 taskId, worktree, scope, approvals, redactor.withSecret(token), codeQueries, false, discussionContext, sessionTools);
-        // A policy-only review still needs registration to select the provider's review execution profile.
-        if (context.review().isEmpty() && tools(context).isEmpty()) {
+        if (tools(context).isEmpty()) {
             return Optional.empty();
         }
         contexts.put(token, context);
         List<ToolDefinition> exposed = exposedTools(context);
         return Optional.of(new McpRegistration(
                 token, requireNonNull(endpoint.get(), "endpoint URI is null"), exposed.stream().map(ToolDefinition::name).collect(toImmutableList()), toolsDigest(exposed),
-                rootTools(context), managedInstruction(context), context.review(),
+                rootTools(context), managedInstruction(context),
                 Optional.empty(), Optional.empty(), () -> {
                     contexts.remove(token);
                     nativeOnlyTokens.remove(token);
@@ -275,17 +266,13 @@ public final class PermissionBroker
         nativeOnlyTokens.add(registration.token());
     }
 
-    /** Keeps a review child's shared MCP token read-only; the root receives other tools through App Server. */
+    /** Keeps the children's shared MCP token to the tools marked for them; the root receives the others through App Server. */
     public CodexRootTools guardCodexRootTools(McpRegistration registration)
     {
         requireNonNull(registration, "registration is null");
-        PermissionContext context = requireNonNull(contexts.get(registration.token()), "review token is not registered");
-        checkArgument(context.review().isPresent() || rootTools(context),
-                "No root-bound tools on this task");
-        Set<String> readable = childCallableNames(context)
-                .filter(name -> name.equals("review_get_context") || name.equals(CodeQueryBridge.TOOL_NAME) || name.equals(MemoryBridge.TOOL_NAME))
-                .collect(ImmutableSet.toImmutableSet());
-        checkArgument(context.review().isEmpty() || readable.contains("review_get_context"), "Review children need readable context");
+        PermissionContext context = requireNonNull(contexts.get(registration.token()), "task token is not registered");
+        checkArgument(rootTools(context), "No root-bound tools on this task");
+        Set<String> readable = childCallableNames(context).collect(ImmutableSet.toImmutableSet());
         // Shared HTTP requests carry no native turn identity; all mutating capabilities stay on the root dispatcher.
         List<String> mcpNames = tools(context).stream().map(ToolDefinition::name)
                 .filter(readable::contains)
@@ -341,14 +328,12 @@ public final class PermissionBroker
         boolean restricted = access.restricted();
         // A restricted session may carry a real task id, so every bridge is withheld by access
         // rather than by the caller having invented an id no bridge can resolve.
-        // ByteQuay decides whether the task is a review; a review that ended since then has no tools left to offer.
-        Optional<ReviewBridge> review = scope.review() ? reviews.resolve(taskId) : Optional.empty();
         // Claude's gate admits read-only children through this flag. Codex registers no permission tools and
         // gates its children through its own launch-time PreToolUse hook.
         boolean readOnlyChildren = permissionTools && scope.readOnlySubagents() && !scope.noSubagents();
         return new PermissionContext(
                 taskId, worktree, scope, approvals, redactor, permissionTools,
-                codeQueries, discussionContext, sessionTools, review,
+                codeQueries, discussionContext, sessionTools,
                 readOnlyChildren, new AtomicReference<>());
     }
 
@@ -358,7 +343,6 @@ public final class PermissionBroker
         String joined = Stream.of(
                         discovery(context) && tools(context).stream().anyMatch(tool -> !tool.name().equals("permission_prompt"))
                                 ? Optional.of(TOOL_DISCOVERY_INSTRUCTION) : Optional.<String>empty(),
-                        context.review().map(ReviewBridge::instruction),
                         context.codeQueries().map(CodeQueryBridge::instruction),
                         context.discussionContext().map(ignored -> DiscussionContextBridge.INSTRUCTION))
                 .flatMap(Optional::stream)
@@ -398,14 +382,6 @@ public final class PermissionBroker
                     String name = request.params().path("name").asText("");
                     if (guarded != null && !guarded.mcpNames().contains(name)) {
                         yield error(request.id(), -32602, "Unknown tool");
-                    }
-                    if (guarded != null && name.equals("review_get_context")) {
-                        // Only this read is resolved anew; the token's original permissions and write callbacks never change.
-                        yield runTool(request.id(), context, () -> reviews.resolve(context.taskId())
-                                .flatMap(review -> review.tool("review_get_context")).filter(Tool::subagents)
-                                .orElseThrow(() -> new IllegalStateException("Review context is no longer available"))
-                                .call(objectMapper.writeValueAsString(request.params().path("arguments"))),
-                                failure -> "Review context is unavailable");
                     }
                     yield callTool(request, context);
                 }
@@ -493,8 +469,7 @@ public final class PermissionBroker
     private McpHttpResponse reviewTool(JsonNode id, ToolCallParams params, PermissionContext context)
             throws JsonProcessingException
     {
-        Optional<Tool> tool = context.sessionTools().stream().filter(value -> value.name().equals(params.name())).findFirst()
-                .or(() -> context.review().flatMap(bridge -> bridge.tool(params.name())));
+        Optional<Tool> tool = context.sessionTools().stream().filter(value -> value.name().equals(params.name())).findFirst();
         if (tool.isEmpty()) {
             return error(id, -32602, "Unknown tool");
         }
@@ -847,7 +822,6 @@ public final class PermissionBroker
             tools.add(codeQueriesTool());
         }
         context.sessionTools().forEach(tool -> tools.add(new ToolDefinition(tool.name(), tool.description(), schema(tool))));
-        context.review().ifPresent(review -> review.tools().forEach(tool -> tools.add(new ToolDefinition(tool.name(), tool.description(), schema(tool)))));
         context.discussionContext().ifPresent(ignored -> tools.add(new ToolDefinition(DiscussionContextBridge.TOOL_NAME,
                 "Read saved context for this private discussion only. Use source, history or discussion and follow nextOffset for more reference text",
                 ToolSchemas.object(ImmutableMap.of(
@@ -995,11 +969,9 @@ public final class PermissionBroker
 
     private static Stream<String> childCallableNames(PermissionContext context)
     {
-        return Stream.of(
-                        context.review().stream().flatMap(review -> review.tools().stream()).filter(Tool::subagents).map(Tool::name),
-                        context.codeQueries().stream().map(ignored -> CodeQueryBridge.TOOL_NAME),
-                        context.sessionTools().stream().filter(Tool::subagents).map(Tool::name).filter(MemoryBridge.TOOL_NAME::equals))
-                .flatMap(names -> names);
+        return Stream.concat(
+                context.sessionTools().stream().filter(Tool::subagents).map(Tool::name),
+                context.codeQueries().stream().map(ignored -> CodeQueryBridge.TOOL_NAME));
     }
 
     /**
@@ -1080,7 +1052,6 @@ public final class PermissionBroker
             Optional<CodeQueryBridge> codeQueries,
             Optional<DiscussionContextBridge> discussionContext,
             List<Tool> sessionTools,
-            Optional<ReviewBridge> review,
             boolean readOnlyChildren,
             AtomicReference<CodexRootTools> codexReviewTools)
     {
@@ -1095,7 +1066,6 @@ public final class PermissionBroker
             requireNonNull(codeQueries, "codeQueries is null");
             sessionTools = ImmutableList.copyOf(sessionTools);
             requireNonNull(discussionContext, "discussionContext is null");
-            requireNonNull(review, "review is null");
         }
     }
 

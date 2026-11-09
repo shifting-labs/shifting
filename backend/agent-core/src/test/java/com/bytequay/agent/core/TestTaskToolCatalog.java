@@ -234,6 +234,41 @@ class TestTaskToolCatalog
     }
 
     @Test
+    void aReviewGetsItsOwnToolsFoundAgainOnEachCallAndKeepsWritesFromItsHelpers()
+            throws Exception
+    {
+        AtomicReference<String> context = new AtomicReference<>("first diff");
+        Tool read = Tool.withSchema("review_get_context", "Read the review", "{\"type\":\"object\"}", arguments -> context.get()).forSubagents();
+        Tool finish = Tool.withSchema("review_finish", "Finish the review", "{\"type\":\"object\"}", arguments -> "finished");
+        AtomicReference<Optional<ReviewBridge>> review = new AtomicReference<>(Optional.of(new ReviewBridge(ImmutableList.of(read, finish), "Review privately")));
+        TaskToolCatalog reviews = TaskToolCatalog.builder()
+                .reviews(taskId -> review.get())
+                .workItems(taskId -> Optional.of(new WorkItemBridge(raw -> "items")))
+                .build();
+        AgentPermissionScope reviewing = new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.FULL, true, false).withReadOnlySubagents(true);
+        TaskToolCatalog.SessionTools offered = reviews.forSession("review", reviewing, NO_APPROVALS);
+
+        assertThat(offered.instructions()).startsWith("Review privately");
+        assertThat(offered.tools()).extracting(Tool::name).containsExactly("review_get_context", "review_finish", WorkItemBridge.TOOL_NAME);
+        assertThat(offered.tools()).extracting(Tool::subagents).containsExactly(true, false, false);
+        assertThat(reviews.reviewChildContext("review")).isTrue();
+        Tool offeredRead = offered.tools().getFirst();
+        assertThat(offeredRead.call("{}")).isEqualTo("first diff");
+        context.set("moved diff");
+        assertThat(offeredRead.call("{}")).isEqualTo("moved diff");
+        review.set(Optional.empty());
+        assertThatThrownBy(() -> offeredRead.call("{}")).hasMessage("The review is no longer available");
+        assertThat(reviews.reviewChildContext("review")).isFalse();
+
+        // A reviewer in a borrowed checkout keeps its review tools, and only those.
+        review.set(Optional.of(new ReviewBridge(ImmutableList.of(read, finish), "Review privately")));
+        AgentPermissionScope borrowed = new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.REVIEW_READ_ONLY, true, false).withReadOnlySubagents(true);
+        assertThat(reviews.forSession("review", borrowed, NO_APPROVALS).tools()).extracting(Tool::name).containsExactly("review_get_context", "review_finish");
+        // Outside a review, a work item's links are for subagents too.
+        assertThat(reviews.forSession("task-1", FULL, NO_APPROVALS).tools()).extracting(Tool::subagents).containsExactly(true);
+    }
+
+    @Test
     void unboundAndRestrictedSessionsGetNothing()
     {
         assertThat(catalog.forSession("task-2", FULL, NO_APPROVALS)).isEqualTo(TaskToolCatalog.SessionTools.NONE);

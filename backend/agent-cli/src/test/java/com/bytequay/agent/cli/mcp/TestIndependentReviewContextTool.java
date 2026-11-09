@@ -18,7 +18,6 @@ import com.bytequay.agent.cli.process.SecretRedactor;
 import com.bytequay.agent.spi.AgentApprovalHandler;
 import com.bytequay.agent.spi.AgentPermissionPolicy;
 import com.bytequay.agent.spi.AgentPermissionScope;
-import com.bytequay.agent.spi.BridgeResolver;
 import com.bytequay.agent.spi.ProviderApprovalDecision;
 import com.bytequay.agent.spi.ReviewTool;
 import com.bytequay.agent.spi.SessionAccess;
@@ -52,8 +51,7 @@ class TestIndependentReviewContextTool
     void contextReadersAreSessionBoundReadOnlyAndRevokedOnClose()
             throws Exception
     {
-        PermissionBroker broker = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/mcp"), mapper)
-                .reviews(task -> { throw new AssertionError("Independent reviews must not resolve task write capabilities"); }).build();
+        PermissionBroker broker = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/mcp"), mapper).build();
         String closed;
         try (McpRegistration codex = broker.registerTools("same-task", directory, new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.READ_ONLY, false, false),
                 approvals, redactor,
@@ -64,7 +62,6 @@ class TestIndependentReviewContextTool
             closed = codex.token();
             assertThat(codex.toolNames()).containsExactly("review_get_context", "bytequay_list_tools", "bytequay_get_tool", "bytequay_call_tool");
             assertThat(claude.toolNames()).isEqualTo(codex.toolNames());
-            assertThat(codex.review()).isEmpty();
             assertThat(call(broker, codex.token(), "review_get_context", "{}").at("/result/content/0/text").asText())
                     .startsWith("first ").doesNotContain("known-secret", "second");
             assertThat(call(broker, claude.token(), "review_get_context", "{}").at("/result/content/0/text").asText()).isEqualTo("second");
@@ -89,8 +86,7 @@ class TestIndependentReviewContextTool
     void anAgendaRunReadsItsDayThroughTheSameSlot()
             throws Exception
     {
-        PermissionBroker broker = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/mcp"), mapper)
-                .reviews(task -> { throw new AssertionError("An agenda run must not resolve task write capabilities"); }).build();
+        PermissionBroker broker = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/mcp"), mapper).build();
         Tool agenda = ReviewTool.of("agenda_context", "Read the user's day", ImmutableMap.of("type", "object"), query -> "today").forSubagents();
         try (McpRegistration codex = broker.registerTools("agenda-run", directory, new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.READ_ONLY, false, false),
                 approvals, redactor,
@@ -109,8 +105,7 @@ class TestIndependentReviewContextTool
     void aToolsOnlySessionCarriesOnlyTheAssistantToolsAndApprovesNothing()
             throws Exception
     {
-        PermissionBroker broker = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/mcp"), mapper)
-                .reviews(unresolved()).build();
+        PermissionBroker broker = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/mcp"), mapper).build();
         AgentApprovalHandler noCards = (request, timeout) -> { throw new AssertionError("A tools-only session has nothing to approve"); };
         List<String> acted = new CopyOnWriteArrayList<>();
         Tool read = ReviewTool.of("assistant_context", "Read the user's day", ImmutableMap.of("type", "object"), query -> "today").forSubagents();
@@ -156,11 +151,6 @@ class TestIndependentReviewContextTool
         assertThatThrownBy(() -> broker.registerTools("assistant-run", day, new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.TOOLS_ONLY, false, false), approvals,
                 redactor,
                 Optional.empty(), Optional.empty(), ImmutableList.of(context("context")))).hasMessageContaining("Only assistant tools");
-    }
-
-    private static <B> BridgeResolver<B> unresolved()
-    {
-        return task -> { throw new AssertionError("A tools-only session must not resolve task capabilities"); };
     }
 
     private static Tool context(String text)

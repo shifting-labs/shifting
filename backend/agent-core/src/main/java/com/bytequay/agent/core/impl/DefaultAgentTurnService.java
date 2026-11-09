@@ -2056,7 +2056,7 @@ public final class DefaultAgentTurnService
                 .withWebSearch(full && !settings.permissionPolicy().unattended())
                 // An unattended repair or cherry-pick works alone, so one agent answers for every change it makes. A review starts
                 // helpers only when it is attended in its own checkout; any other review works alone too.
-                .withNoSubagents(settings.permissionPolicy().unattended() || review && !base.reviewReads())
+                .withNoSubagents(settings.permissionPolicy().unattended() || review && (!base.reviewReads() || !taskTools.reviewChildContext(taskId)))
                 // A private review's helpers only read, so every finding it reports is the reviewer's own.
                 .withReadOnlySubagents(review)
                 // A cherry-pick may change history only by its expected fixup, so ByteQuay judges every command it runs.
@@ -2068,7 +2068,9 @@ public final class DefaultAgentTurnService
         AgentApprovalHandler approvals = (request, timeout) -> requestApproval(task.id(), turnId, request, timeout);
         TaskToolCatalog.SessionTools offered = taskTools.forSession(taskId, scope, approvals);
         // App Server cannot add a root-only tool to a Codex conversation that started without one; it waits for the next conversation.
-        boolean rootTools = task.laneId().usesClaude() || task.sessionReference().stream().noneMatch(reference -> reference.contractVersion() == 1);
+        // A session whose subagents only read resumes such a conversation alone instead, so its root-only tools stay.
+        boolean rootTools = task.laneId().usesClaude() || scope.readOnlySubagents()
+                || task.sessionReference().stream().noneMatch(reference -> reference.contractVersion() == 1);
         List<Tool> tools = rootTools ? offered.tools() : offered.tools().stream().filter(Tool::subagents).collect(toImmutableList());
         String instructions = managedInstructions.apply(task) + developmentInstructions(settings);
         AgentSessionContext context = new AgentSessionContext(

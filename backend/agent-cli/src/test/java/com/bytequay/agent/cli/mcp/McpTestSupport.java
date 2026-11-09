@@ -13,6 +13,7 @@
  */
 package com.bytequay.agent.cli.mcp;
 
+import com.bytequay.agent.Tool;
 import com.bytequay.agent.cli.TaskScopes;
 import com.bytequay.agent.cli.process.SecretRedactor;
 import com.bytequay.agent.spi.AgentPermissionPolicy;
@@ -23,6 +24,7 @@ import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 
@@ -41,17 +43,24 @@ final class McpTestSupport
         return registerCodex(broker, taskId, directory, taskScope(policy, false), redactor);
     }
 
-    /** A Codex registration for a task ByteQuay runs as a review. */
-    static Optional<McpRegistration> registerReviewCodex(PermissionBroker broker, String taskId, Path directory, AgentPermissionPolicy policy, SecretRedactor redactor)
+    /** A Codex registration for a task ByteQuay runs as a review, holding the session tools ByteQuay gives it. */
+    static Optional<McpRegistration> registerReviewCodex(
+            PermissionBroker broker, String taskId, Path directory, AgentPermissionPolicy policy, SecretRedactor redactor, List<Tool> sessionTools)
     {
-        return registerCodex(broker, taskId, directory, taskScope(policy, true), redactor);
+        return registerCodex(broker, taskId, directory, taskScope(policy, true), redactor, sessionTools);
     }
 
     static Optional<McpRegistration> registerCodex(PermissionBroker broker, String taskId, Path directory, AgentPermissionScope scope, SecretRedactor redactor)
     {
+        return registerCodex(broker, taskId, directory, scope, redactor, ImmutableList.of());
+    }
+
+    static Optional<McpRegistration> registerCodex(
+            PermissionBroker broker, String taskId, Path directory, AgentPermissionScope scope, SecretRedactor redactor, List<Tool> sessionTools)
+    {
         return broker.registerTools(taskId, directory, scope,
                 (request, timeout) -> CompletableFuture.completedFuture(ProviderApprovalDecision.deny()), redactor,
-                Optional.empty(), Optional.empty(), ImmutableList.of());
+                Optional.empty(), Optional.empty(), sessionTools);
     }
 
     static McpRegistration registerClaude(PermissionBroker broker, String taskId, Path directory, AgentPermissionPolicy policy, SecretRedactor redactor)
@@ -59,16 +68,23 @@ final class McpTestSupport
         return registerClaude(broker, taskId, directory, taskScope(policy, false), redactor);
     }
 
-    /** A Claude registration for a task ByteQuay runs as a review. */
-    static McpRegistration registerReviewClaude(PermissionBroker broker, String taskId, Path directory, AgentPermissionPolicy policy, SecretRedactor redactor)
+    /** A Claude registration for a task ByteQuay runs as a review, holding the session tools ByteQuay gives it. */
+    static McpRegistration registerReviewClaude(
+            PermissionBroker broker, String taskId, Path directory, AgentPermissionPolicy policy, SecretRedactor redactor, List<Tool> sessionTools)
     {
-        return registerClaude(broker, taskId, directory, taskScope(policy, true), redactor);
+        return registerClaude(broker, taskId, directory, taskScope(policy, true), redactor, sessionTools);
     }
 
     static McpRegistration registerClaude(PermissionBroker broker, String taskId, Path directory, AgentPermissionScope scope, SecretRedactor redactor)
     {
+        return registerClaude(broker, taskId, directory, scope, redactor, ImmutableList.of());
+    }
+
+    static McpRegistration registerClaude(
+            PermissionBroker broker, String taskId, Path directory, AgentPermissionScope scope, SecretRedactor redactor, List<Tool> sessionTools)
+    {
         return broker.register(taskId, directory, directory, directory, scope,
                 (request, timeout) -> CompletableFuture.completedFuture(ProviderApprovalDecision.deny()), redactor,
-                Optional.empty(), ImmutableMap.of(), Optional.empty(), ImmutableList.of());
+                Optional.empty(), ImmutableMap.of(), Optional.empty(), sessionTools);
     }
 }
