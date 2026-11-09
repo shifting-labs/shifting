@@ -41,6 +41,7 @@ import java.util.function.Predicate;
 
 import static com.bytequay.agent.core.AgentEventOutboxEntry.pendingInline;
 import static com.google.common.base.Preconditions.checkArgument;
+import static com.google.common.collect.ImmutableList.toImmutableList;
 import static java.util.Objects.requireNonNull;
 
 /** Routes provider callbacks without letting a finished session update a replacement turn. */
@@ -98,7 +99,7 @@ final class AgentTurnEventRouter
                 ProviderAgentEventAdapter.CanonicalEvent update = ProviderAgentEventAdapter.adapt(plan);
                 eventCommitter.commitIfAbsent(
                         pendingInline(EventId.random(), taskId, Optional.of(turn.id()), update.source(), update.payload(), Instant.now(clock)),
-                        () -> turnStore.update(turn.withPlan(plan.items())));
+                        () -> turnStore.update(turn.withPlan(plan.items().stream().map(ProviderAgentEventAdapter::planItem).collect(toImmutableList()))));
             }
             return;
         }

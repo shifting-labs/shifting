@@ -13,6 +13,7 @@
  */
 package com.bytequay.persistence.sqlite.entity;
 
+import com.bytequay.agent.core.AgentEventPayload.PlanItem;
 import com.bytequay.agent.core.AgentStorageException;
 import com.bytequay.agent.core.AgentTurn;
 import com.bytequay.agent.core.DevelopmentTurnOrigin;
@@ -22,7 +23,6 @@ import com.bytequay.agent.core.TurnMemory;
 import com.bytequay.agent.core.TurnState;
 import com.bytequay.agent.spi.AgentTurnFailureKind;
 import com.bytequay.agent.spi.DevelopmentResultReport;
-import com.bytequay.agent.spi.ProviderAgentEvent.PlanItem;
 import com.bytequay.agent.spi.ProviderTurnRef;
 import com.bytequay.persistence.sqlite.converter.DevelopmentResultReportConverter;
 import com.fasterxml.jackson.core.type.TypeReference;

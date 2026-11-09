@@ -13,9 +13,9 @@
  */
 package com.bytequay.agent.core;
 
+import com.bytequay.agent.core.AgentEventPayload.PlanItem;
 import com.bytequay.agent.spi.AgentTurnFailureKind;
 import com.bytequay.agent.spi.DevelopmentResultReport;
-import com.bytequay.agent.spi.ProviderAgentEvent.PlanItem;
 import com.bytequay.agent.spi.ProviderTurnRef;
 import com.google.common.collect.ImmutableList;
 import lombok.AccessLevel;

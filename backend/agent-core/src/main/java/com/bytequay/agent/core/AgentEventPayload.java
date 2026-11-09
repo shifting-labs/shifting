@@ -15,13 +15,6 @@ package com.bytequay.agent.core;
 
 import com.bytequay.agent.spi.DevelopmentLearningSummary;
 import com.bytequay.agent.spi.DevelopmentResultReport;
-import com.bytequay.agent.spi.ProviderAgentEvent.ActivityState;
-import com.bytequay.agent.spi.ProviderAgentEvent.ChangeKind;
-import com.bytequay.agent.spi.ProviderAgentEvent.CommandAction;
-import com.bytequay.agent.spi.ProviderAgentEvent.MessageKind;
-import com.bytequay.agent.spi.ProviderAgentEvent.MessagePhase;
-import com.bytequay.agent.spi.ProviderAgentEvent.PlanItem;
-import com.bytequay.agent.spi.ProviderUsageSample;
 import com.bytequay.core.domain.RuleAuthorization;
 import com.google.common.collect.ImmutableList;
 
@@ -210,7 +203,7 @@ public sealed interface AgentEventPayload
         }
     }
 
-    record UsageUpdated(ProviderUsageSample.Semantics semantics, long inputTokens, long cachedInputTokens, long outputTokens, Optional<BigDecimal> cost)
+    record UsageUpdated(UsageSemantics semantics, long inputTokens, long cachedInputTokens, long outputTokens, Optional<BigDecimal> cost)
             implements AgentEventPayload
     {
         public UsageUpdated
@@ -320,5 +313,87 @@ public sealed interface AgentEventPayload
         AGENT_FAILED,
         BACKFILL_STARTED,
         BACKFILL_COMPLETED
+    }
+
+    enum MessageKind
+    {
+        ANSWER,
+        /** An assistant observation that is not the turn's terminal answer. */
+        COMMENTARY,
+        REASONING_SUMMARY,
+        PLAN_TEXT,
+        /** The message an agent was given; on a subagent, the prompt its parent spawned it with. */
+        PROMPT
+    }
+
+    enum MessagePhase
+    {
+        PARTIAL,
+        FINAL
+    }
+
+    enum ActivityState
+    {
+        STARTED,
+        PROGRESS,
+        COMPLETED,
+        FAILED
+    }
+
+    enum ChangeKind
+    {
+        ADDED,
+        MODIFIED,
+        DELETED,
+        RENAMED
+    }
+
+    /** What a shell command did, with the provider's display name and any worktree-relative path. */
+    record CommandAction(CommandActionKind kind, Optional<String> name, Optional<String> path, Optional<String> query)
+    {
+        public CommandAction
+        {
+            requireNonNull(kind, "kind is null");
+            checkOptionalText(name, "name");
+            checkOptionalText(path, "path");
+            checkOptionalText(query, "query");
+        }
+    }
+
+    enum CommandActionKind
+    {
+        READ,
+        LIST_FILES,
+        SEARCH,
+        OTHER
+    }
+
+    record PlanItem(String text, PlanItemState state)
+    {
+        public PlanItem
+        {
+            checkText(text, "text");
+            requireNonNull(state, "state is null");
+        }
+    }
+
+    enum PlanItemState
+    {
+        PENDING,
+        IN_PROGRESS,
+        COMPLETED
+    }
+
+    /** What a saved usage sample's counts cover. */
+    enum UsageSemantics
+    {
+        /** Totals across the task's provider session, including earlier turns. */
+        CUMULATIVE,
+        /** Totals of the current invocation alone: whatever its provider counted before it is already taken out. */
+        CUMULATIVE_FOR_INVOCATION,
+        DELTA,
+        FINAL_FOR_INVOCATION,
+        /** The tokens of one finished invocation, with a cost the provider counts across the task's whole session, earlier turns included. */
+        FINAL_WITH_SESSION_COST
     }
 }

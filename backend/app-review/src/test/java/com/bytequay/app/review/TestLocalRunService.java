@@ -15,6 +15,7 @@ package com.bytequay.app.review;
 
 import com.bytequay.agent.core.AgentEventEnvelope;
 import com.bytequay.agent.core.AgentEventPayload;
+import com.bytequay.agent.core.AgentEventPayload.ActivityState;
 import com.bytequay.agent.core.AgentEventSource;
 import com.bytequay.agent.core.AgentTask;
 import com.bytequay.agent.core.AgentTaskDefaults;
@@ -35,7 +36,6 @@ import com.bytequay.agent.core.TurnId;
 import com.bytequay.agent.core.WorktreeMutationClaim;
 import com.bytequay.agent.spi.AgentLaneId;
 import com.bytequay.agent.spi.AgentPermissionPolicy;
-import com.bytequay.agent.spi.ProviderAgentEvent.ActivityState;
 import com.bytequay.app.agent.runtime.AgentProperties;
 import com.bytequay.app.git.ReviewExperiments;
 import com.bytequay.app.git.command.GitCommandRunner;

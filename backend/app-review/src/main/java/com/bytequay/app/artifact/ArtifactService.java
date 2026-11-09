@@ -386,7 +386,7 @@ public class ArtifactService
             if (!run.replied && result.state() == AgentTurnResult.State.COMPLETED) {
                 result.finalResponse().map(String::strip).filter(text -> !text.isEmpty())
                         .ifPresent(text -> record(run, artifact, AgentEventSource.root(),
-                                new AgentEventPayload.AssistantMessage(ProviderAgentEvent.MessageKind.ANSWER, ProviderAgentEvent.MessagePhase.FINAL, text)));
+                                new AgentEventPayload.AssistantMessage(AgentEventPayload.MessageKind.ANSWER, AgentEventPayload.MessagePhase.FINAL, text)));
             }
             failure = run.stopped ? Optional.of("Stopped") : result.state() == AgentTurnResult.State.COMPLETED ? Optional.empty()
                     : Optional.of(result.terminalReason().orElse("The agent stopped before it finished"));
@@ -633,7 +633,7 @@ public class ArtifactService
             }
             switch (event.payload()) {
                 case AgentEventPayload.UserMessage message -> lines.add("[user] " + clip(message.text(), SEED_TEXT));
-                case AgentEventPayload.AssistantMessage message when message.messageKind() == ProviderAgentEvent.MessageKind.ANSWER -> lines.add("[you] " + clip(message.text(), SEED_TEXT));
+                case AgentEventPayload.AssistantMessage message when message.messageKind() == AgentEventPayload.MessageKind.ANSWER -> lines.add("[you] " + clip(message.text(), SEED_TEXT));
                 case AgentEventPayload.Error error -> lines.add("[no answer] " + error.message());
                 case AgentEventPayload.Lifecycle lifecycle when lifecycle.phase() == AgentEventPayload.LifecyclePhase.INTERRUPTED -> lines.add("[no answer] " + lifecycle.message());
                 default -> {

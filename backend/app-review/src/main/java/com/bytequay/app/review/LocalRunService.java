@@ -15,13 +15,13 @@ package com.bytequay.app.review;
 
 import com.bytequay.agent.core.AgentEventEnvelope;
 import com.bytequay.agent.core.AgentEventPayload;
+import com.bytequay.agent.core.AgentEventPayload.ActivityState;
 import com.bytequay.agent.core.AgentTask;
 import com.bytequay.agent.core.AgentTurnService;
 import com.bytequay.agent.core.TaskId;
 import com.bytequay.agent.core.TaskWorktree;
 import com.bytequay.agent.core.TurnId;
 import com.bytequay.agent.core.WorktreeMutationClaim;
-import com.bytequay.agent.spi.ProviderAgentEvent.ActivityState;
 import com.bytequay.app.review.ReviewCodeService.WorkingCopySource;
 import com.bytequay.app.workspace.ManagedWorktreeService;
 import com.bytequay.core.review.AgentReview;

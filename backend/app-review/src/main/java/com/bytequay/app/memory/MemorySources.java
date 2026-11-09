@@ -24,7 +24,6 @@ import com.bytequay.agent.core.TaskWorktree;
 import com.bytequay.agent.core.TurnId;
 import com.bytequay.agent.core.store.AgentTurnStore;
 import com.bytequay.agent.core.store.TaskLogStore;
-import com.bytequay.agent.spi.ProviderAgentEvent;
 import com.bytequay.app.git.command.GitCommandRunner;
 import com.bytequay.app.review.MavenCommands;
 import com.bytequay.app.review.ReviewToolAssignment;
@@ -136,7 +135,7 @@ public class MemorySources
     private static boolean passed(AgentEventEnvelope envelope, String typed)
     {
         return envelope.payload() instanceof AgentEventPayload.CommandActivity command
-                && (command.state() == ProviderAgentEvent.ActivityState.COMPLETED || command.state() == ProviderAgentEvent.ActivityState.FAILED)
+                && (command.state() == AgentEventPayload.ActivityState.COMPLETED || command.state() == AgentEventPayload.ActivityState.FAILED)
                 && command.exitCode().equals(Optional.of(0)) && !command.background() && MavenCommands.typedCommand(command.argv()).equals(typed);
     }
 

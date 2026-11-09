@@ -21,7 +21,6 @@ import com.bytequay.agent.core.AgentTask;
 import com.bytequay.agent.core.AgentTurn;
 import com.bytequay.agent.core.TaskId;
 import com.bytequay.agent.core.TurnId;
-import com.bytequay.agent.spi.ProviderAgentEvent;
 import com.bytequay.app.review.MavenCommands;
 import com.bytequay.app.utils.ContextText;
 import com.bytequay.core.memory.Memory;
@@ -136,7 +135,7 @@ public class RecipeChecks
     private static boolean failed(AgentEventEnvelope envelope)
     {
         return envelope.payload() instanceof AgentEventPayload.CommandActivity command
-                && (command.state() == ProviderAgentEvent.ActivityState.COMPLETED || command.state() == ProviderAgentEvent.ActivityState.FAILED)
+                && (command.state() == AgentEventPayload.ActivityState.COMPLETED || command.state() == AgentEventPayload.ActivityState.FAILED)
                 && command.exitCode().filter(code -> code != 0).isPresent() && !command.background();
     }
 

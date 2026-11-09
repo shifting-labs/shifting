@@ -15,10 +15,10 @@ package com.bytequay.app.web.agent;
 
 import com.bytequay.agent.core.AgentEventEnvelope;
 import com.bytequay.agent.core.AgentEventPayload;
+import com.bytequay.agent.core.AgentEventPayload.MessageKind;
+import com.bytequay.agent.core.AgentEventPayload.MessagePhase;
 import com.bytequay.agent.core.EventId;
 import com.bytequay.agent.core.TaskId;
-import com.bytequay.agent.spi.ProviderAgentEvent.MessageKind;
-import com.bytequay.agent.spi.ProviderAgentEvent.MessagePhase;
 import org.junit.jupiter.api.Test;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 

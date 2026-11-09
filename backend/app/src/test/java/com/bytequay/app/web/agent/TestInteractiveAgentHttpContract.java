@@ -13,6 +13,7 @@
  */
 package com.bytequay.app.web.agent;
 
+import com.bytequay.agent.core.AgentEventPayload;
 import com.bytequay.agent.core.AgentMetrics;
 import com.bytequay.agent.core.AgentTask;
 import com.bytequay.agent.core.AgentTaskDefaults;
@@ -30,7 +31,6 @@ import com.bytequay.agent.spi.AgentPermissionPolicy;
 import com.bytequay.agent.spi.AgentSessionRef;
 import com.bytequay.agent.spi.AgentTurnFailureKind;
 import com.bytequay.agent.spi.DevelopmentResultReport;
-import com.bytequay.agent.spi.ProviderAgentEvent;
 import com.bytequay.agent.spi.ProviderTurnRef;
 import com.bytequay.app.agent.IssueSourceInput;
 import com.bytequay.app.agent.JiraSourceInput;
@@ -98,7 +98,7 @@ class TestInteractiveAgentHttpContract
                 new AgentTurnSettings(Optional.empty(), Optional.empty(), AgentPermissionPolicy.AUTO, Duration.ofMinutes(5),
                         ImmutableList.of(), Optional.empty(), Optional.empty()), Instant.EPOCH);
         assertThat(objectMapper.valueToTree(InteractiveAgentHttpContract.turn(turn)).get("plan").isNull()).isTrue();
-        AgentTurn planned = turn.withPlan(ImmutableList.of(new ProviderAgentEvent.PlanItem("Verify", ProviderAgentEvent.PlanItemState.IN_PROGRESS)));
+        AgentTurn planned = turn.withPlan(ImmutableList.of(new AgentEventPayload.PlanItem("Verify", AgentEventPayload.PlanItemState.IN_PROGRESS)));
         JsonNode plan = objectMapper.valueToTree(InteractiveAgentHttpContract.turn(planned)).path("plan");
         assertThat(plan.get(0).path("text").asText()).isEqualTo("Verify");
         assertThat(plan.get(0).path("state").asText()).isEqualTo("IN_PROGRESS");

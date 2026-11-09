@@ -21,7 +21,6 @@ import com.bytequay.agent.core.TurnId;
 import com.bytequay.agent.core.WorktreeService;
 import com.bytequay.agent.core.store.AgentTaskStore;
 import com.bytequay.agent.core.store.TaskLogStore;
-import com.bytequay.agent.spi.ProviderAgentEvent;
 import com.bytequay.app.context.ContextSpecCheck.Candidate;
 import com.bytequay.app.context.ContextSpecCheck.Draft;
 import com.bytequay.app.context.ContextSpecCheck.Duplicate;
@@ -420,7 +419,7 @@ public class ContextSpecCheckService
     private static boolean ranCommand(AgentEventEnvelope envelope, TurnId turn, List<String> words)
     {
         return envelope.turnId().filter(turn::equals).isPresent() && envelope.payload() instanceof AgentEventPayload.CommandActivity command
-                && (command.state() == ProviderAgentEvent.ActivityState.COMPLETED || command.state() == ProviderAgentEvent.ActivityState.FAILED)
+                && (command.state() == AgentEventPayload.ActivityState.COMPLETED || command.state() == AgentEventPayload.ActivityState.FAILED)
                 && command.exitCode().isPresent() && !command.background() && MavenCommands.loneCommand(command.argv()).filter(words::equals).isPresent();
     }
 

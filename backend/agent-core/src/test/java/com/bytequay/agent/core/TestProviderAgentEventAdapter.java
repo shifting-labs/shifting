@@ -58,7 +58,7 @@ class TestProviderAgentEventAdapter
                 Optional.of(new ProviderAgentEvent.ToolOutput("read_issue_context", "The whole issue text")));
 
         assertThat(ProviderAgentEventAdapter.adapt(call).payload()).isEqualTo(new AgentEventPayload.ToolActivity(
-                "bytequay/read_issue_context", ProviderAgentEvent.ActivityState.COMPLETED, "read_issue_context", Optional.empty(), Optional.empty()));
+                "bytequay/read_issue_context", AgentEventPayload.ActivityState.COMPLETED, "read_issue_context", Optional.empty(), Optional.empty()));
     }
 
     @Test
@@ -67,7 +67,7 @@ class TestProviderAgentEventAdapter
         for (ProviderUsageSample.Semantics semantics : ProviderUsageSample.Semantics.values()) {
             ProviderUsageSample sample = new ProviderUsageSample(Optional.empty(), semantics, 3, 2, 1, Optional.of(new BigDecimal("0.5")));
             assertThat(ProviderAgentEventAdapter.adapt(new ProviderAgentEvent.Usage(sample)).payload())
-                    .isEqualTo(new AgentEventPayload.UsageUpdated(semantics, 3, 2, 1, sample.cost()));
+                    .isEqualTo(new AgentEventPayload.UsageUpdated(AgentEventPayload.UsageSemantics.valueOf(semantics.name()), 3, 2, 1, sample.cost()));
         }
     }
 
@@ -124,7 +124,7 @@ class TestProviderAgentEventAdapter
                 "why",
                 ProviderAgentEventSource.root());
         assertThat(((AgentEventPayload.AssistantMessage) ProviderAgentEventAdapter.adapt(summary).payload()).messageKind())
-                .isEqualTo(ProviderAgentEvent.MessageKind.REASONING_SUMMARY);
+                .isEqualTo(AgentEventPayload.MessageKind.REASONING_SUMMARY);
 
         ProviderAgentEvent.Command command = new ProviderAgentEvent.Command(
                 Optional.of("event-2"),
@@ -144,8 +144,8 @@ class TestProviderAgentEventAdapter
         AgentEventPayload.CommandActivity activity = (AgentEventPayload.CommandActivity) ProviderAgentEventAdapter.adapt(command).payload();
         assertThat(activity.cwd()).contains("backend");
         assertThat(activity.durationMs()).contains(1450L);
-        assertThat(activity.actions()).containsExactly(new ProviderAgentEvent.CommandAction(
-                ProviderAgentEvent.CommandActionKind.SEARCH,
+        assertThat(activity.actions()).containsExactly(new AgentEventPayload.CommandAction(
+                AgentEventPayload.CommandActionKind.SEARCH,
                 Optional.of("TODO references"),
                 Optional.empty(),
                 Optional.of("TODO")));

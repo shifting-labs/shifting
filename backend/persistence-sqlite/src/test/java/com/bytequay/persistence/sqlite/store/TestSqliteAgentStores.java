@@ -73,7 +73,6 @@ import com.bytequay.agent.spi.AgentTurnCommand;
 import com.bytequay.agent.spi.AgentTurnFailureKind;
 import com.bytequay.agent.spi.AgentTurnResult;
 import com.bytequay.agent.spi.DevelopmentResultReport;
-import com.bytequay.agent.spi.ProviderAgentEvent;
 import com.bytequay.agent.spi.ProviderTurnRef;
 import com.bytequay.agent.spi.RunningTurn;
 import com.bytequay.core.domain.PullRequestTask;
@@ -611,7 +610,7 @@ class TestSqliteAgentStores
         assertThat(turnStore.find(turn.id()).orElseThrow().guidelines()).isEmpty();
         assertThat(turnStore.find(turn.id()).orElseThrow().memories()).isEmpty();
 
-        List<ProviderAgentEvent.PlanItem> items = ImmutableList.of(new ProviderAgentEvent.PlanItem("Verify", ProviderAgentEvent.PlanItemState.IN_PROGRESS));
+        List<AgentEventPayload.PlanItem> items = ImmutableList.of(new AgentEventPayload.PlanItem("Verify", AgentEventPayload.PlanItemState.IN_PROGRESS));
         AgentTurn running = turnStore.update(turnStore.find(turn.id()).orElseThrow().markDeliveryStarted(now)
                 .withReference(ImmutableList.of("CONTRIBUTING.md"), ImmutableList.of(new TurnMemory("m12", "Document every new table property.")))
                 .running(new ProviderTurnRef("provider-plan"), Optional.of("model")).withPlan(items));

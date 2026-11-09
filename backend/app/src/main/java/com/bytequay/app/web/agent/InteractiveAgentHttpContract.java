@@ -14,6 +14,7 @@
 package com.bytequay.app.web.agent;
 
 import com.bytequay.agent.core.AgentAttachmentReference;
+import com.bytequay.agent.core.AgentEventPayload.PlanItem;
 import com.bytequay.agent.core.AgentInputDelivery;
 import com.bytequay.agent.core.AgentMetrics;
 import com.bytequay.agent.core.AgentTask;
@@ -29,7 +30,6 @@ import com.bytequay.agent.spi.AgentLaneId;
 import com.bytequay.agent.spi.AgentPermissionPolicy;
 import com.bytequay.agent.spi.AgentTurnFailureKind;
 import com.bytequay.agent.spi.DevelopmentLearningSummary;
-import com.bytequay.agent.spi.ProviderAgentEvent.PlanItem;
 import com.bytequay.app.agent.IssueSourceInput;
 import com.bytequay.app.agent.JiraSourceInput;
 import com.bytequay.app.discussion.ReviewFixService;

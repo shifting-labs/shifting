@@ -31,7 +31,6 @@ import com.bytequay.agent.core.store.AgentTurnStore;
 import com.bytequay.agent.core.store.TaskLogStore;
 import com.bytequay.agent.spi.AgentLaneId;
 import com.bytequay.agent.spi.AgentPermissionPolicy;
-import com.bytequay.agent.spi.ProviderAgentEvent;
 import com.bytequay.app.git.command.GitCommandRunner;
 import com.bytequay.app.review.ReviewToolAssignment;
 import com.bytequay.core.memory.MemorySource;
@@ -163,7 +162,7 @@ class TestMemorySources
     private void command(String command, int exitCode, String directory)
     {
         log.add(new AgentEventEnvelope(AgentEventEnvelope.CURRENT_SCHEMA_VERSION, EventId.random(), log.size() + 1, taskId, Optional.of(turnId), root(), NOW,
-                new AgentEventPayload.CommandActivity(exitCode == 0 ? ProviderAgentEvent.ActivityState.COMPLETED : ProviderAgentEvent.ActivityState.FAILED,
+                new AgentEventPayload.CommandActivity(exitCode == 0 ? AgentEventPayload.ActivityState.COMPLETED : AgentEventPayload.ActivityState.FAILED,
                         ImmutableList.of(command), Optional.empty(), Optional.of(exitCode), false, Optional.of(directory).filter(value -> !value.isEmpty()), Optional.empty(),
                         ImmutableList.of(), false,
                         Optional.empty())));

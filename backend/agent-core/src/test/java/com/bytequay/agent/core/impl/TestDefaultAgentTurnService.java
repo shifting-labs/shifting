@@ -47,6 +47,7 @@ import com.bytequay.agent.core.DevelopmentTurnOrigin;
 import com.bytequay.agent.core.EventId;
 import com.bytequay.agent.core.InputDeliveryId;
 import com.bytequay.agent.core.InvalidAgentRequestException;
+import com.bytequay.agent.core.ProviderAgentEventAdapter;
 import com.bytequay.agent.core.ProvisionWorktreeCommand;
 import com.bytequay.agent.core.QueueAgentInputCommand;
 import com.bytequay.agent.core.QueuedAgentInput;
@@ -1488,7 +1489,7 @@ class TestDefaultAgentTurnService
         });
         AgentTurn running = service.start(command("Implement", "early-plan"));
         assertThat(running.state()).isEqualTo(TurnState.RUNNING);
-        assertThat(running.plan()).contains(items);
+        assertThat(running.plan()).contains(saved(items));
         driver.complete("Finished");
     }
 
@@ -1506,10 +1507,10 @@ class TestDefaultAgentTurnService
         assertThat(events.readAfter(task.id(), 0, 100)).filteredOn(event -> event.type() == AgentEventPayload.Kind.PLAN_UPDATED).isEmpty();
 
         driver.emit(update);
-        assertThat(stores.find(running.id()).orElseThrow().plan()).contains(initial);
+        assertThat(stores.find(running.id()).orElseThrow().plan()).contains(saved(initial));
         List<ProviderAgentEvent.PlanItem> completed = ImmutableList.of(new ProviderAgentEvent.PlanItem("Implement", ProviderAgentEvent.PlanItemState.COMPLETED));
         driver.emit(new ProviderAgentEvent.Plan(Optional.of("plan"), completed, source));
-        assertThat(stores.find(running.id()).orElseThrow().plan()).contains(completed);
+        assertThat(stores.find(running.id()).orElseThrow().plan()).contains(saved(completed));
         driver.emit(new ProviderAgentEvent.Plan(Optional.of("plan"), ImmutableList.of(), source));
         assertThat(stores.find(running.id()).orElseThrow().plan()).contains(ImmutableList.of());
         assertThat(events.readAfter(task.id(), 0, 100)).filteredOn(event -> event.type() == AgentEventPayload.Kind.PLAN_UPDATED).hasSize(3);
@@ -1531,16 +1532,16 @@ class TestDefaultAgentTurnService
                 Optional.of("child-thread"), Optional.of("root-thread"), Optional.of("/reviewer"), Optional.of("child-turn"), Optional.empty());
         List<ProviderAgentEvent.PlanItem> childItems = ImmutableList.of(new ProviderAgentEvent.PlanItem("Review", ProviderAgentEvent.PlanItemState.PENDING));
         driver.emit(new ProviderAgentEvent.Plan(Optional.empty(), childItems, child));
-        assertThat(stores.find(running.id()).orElseThrow().plan()).contains(rootItems);
+        assertThat(stores.find(running.id()).orElseThrow().plan()).contains(saved(rootItems));
         assertThat(events.readAfter(task.id(), 0, 100)).filteredOn(event -> event.type() == AgentEventPayload.Kind.PLAN_UPDATED)
                 .anySatisfy(event -> assertThat(event.source().parentProviderThreadId()).contains("root-thread"));
 
         ProviderAgentEventSource stale = new ProviderAgentEventSource(Optional.of("root-thread"), Optional.empty(), Optional.of("/"), Optional.of("older-turn"), Optional.empty());
         assertThatThrownBy(() -> driver.emit(new ProviderAgentEvent.Plan(Optional.empty(), childItems, stale)))
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("another provider turn");
-        assertThat(stores.find(running.id()).orElseThrow().plan()).contains(rootItems);
+        assertThat(stores.find(running.id()).orElseThrow().plan()).contains(saved(rootItems));
         driver.complete("Finished");
-        assertThat(stores.find(running.id()).orElseThrow().plan()).contains(rootItems);
+        assertThat(stores.find(running.id()).orElseThrow().plan()).contains(saved(rootItems));
     }
 
     @Test
@@ -4931,5 +4932,10 @@ class TestDefaultAgentTurnService
         {
             return delegate.subscribe(taskId, afterSequence);
         }
+    }
+
+    private static List<AgentEventPayload.PlanItem> saved(List<ProviderAgentEvent.PlanItem> items)
+    {
+        return items.stream().map(ProviderAgentEventAdapter::planItem).collect(toImmutableList());
     }
 }

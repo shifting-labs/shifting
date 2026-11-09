@@ -15,12 +15,12 @@ package com.bytequay.agent.core.impl;
 
 import com.bytequay.agent.core.AgentEventEnvelope;
 import com.bytequay.agent.core.AgentEventPayload;
+import com.bytequay.agent.core.AgentEventPayload.MessageKind;
+import com.bytequay.agent.core.AgentEventPayload.MessagePhase;
 import com.bytequay.agent.core.AgentEventSource;
 import com.bytequay.agent.core.ChildSummary;
 import com.bytequay.agent.core.TaskId;
 import com.bytequay.agent.core.store.TaskLogStore;
-import com.bytequay.agent.spi.ProviderAgentEvent.MessageKind;
-import com.bytequay.agent.spi.ProviderAgentEvent.MessagePhase;
 import com.google.common.collect.ImmutableList;
 
 import java.time.Instant;

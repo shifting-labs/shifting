@@ -28,7 +28,6 @@ import com.bytequay.agent.core.store.AgentTaskStore;
 import com.bytequay.agent.core.store.TaskLogStore;
 import com.bytequay.agent.spi.AgentLaneId;
 import com.bytequay.agent.spi.AgentPermissionPolicy;
-import com.bytequay.agent.spi.ProviderAgentEvent;
 import com.bytequay.app.context.ContextSpecCheck.Candidate;
 import com.bytequay.app.context.ContextSpecCheck.Duplicate;
 import com.bytequay.app.context.ContextSpecCheck.Predicted;
@@ -505,8 +504,8 @@ class TestContextSpecCheckService
     private void ran(TurnId turn, String command, int exitCode, String output)
     {
         events.add(new AgentEventEnvelope(AgentEventEnvelope.CURRENT_SCHEMA_VERSION, EventId.random(), events.size() + 1, TASK, Optional.of(turn),
-                AgentEventSource.root(), NOW, new AgentEventPayload.CommandActivity(exitCode == 0 ? ProviderAgentEvent.ActivityState.COMPLETED
-                : ProviderAgentEvent.ActivityState.FAILED, ImmutableList.of(command), Optional.of(output), Optional.of(exitCode), false, Optional.empty(),
+                AgentEventSource.root(), NOW, new AgentEventPayload.CommandActivity(exitCode == 0 ? AgentEventPayload.ActivityState.COMPLETED
+                : AgentEventPayload.ActivityState.FAILED, ImmutableList.of(command), Optional.of(output), Optional.of(exitCode), false, Optional.empty(),
                 Optional.empty(), ImmutableList.of(), false, Optional.empty())));
     }
 

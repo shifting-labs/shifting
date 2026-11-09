@@ -13,8 +13,8 @@
  */
 package com.bytequay.agent.core;
 
-import com.bytequay.agent.spi.ProviderAgentEvent.MessageKind;
-import com.bytequay.agent.spi.ProviderAgentEvent.MessagePhase;
+import com.bytequay.agent.core.AgentEventPayload.MessageKind;
+import com.bytequay.agent.core.AgentEventPayload.MessagePhase;
 
 import java.time.Instant;
 import java.util.Optional;

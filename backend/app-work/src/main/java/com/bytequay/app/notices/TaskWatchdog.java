@@ -49,10 +49,10 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-import static com.bytequay.agent.spi.ProviderAgentEvent.ActivityState.COMPLETED;
-import static com.bytequay.agent.spi.ProviderAgentEvent.ActivityState.FAILED;
-import static com.bytequay.agent.spi.ProviderAgentEvent.ActivityState.PROGRESS;
-import static com.bytequay.agent.spi.ProviderAgentEvent.ActivityState.STARTED;
+import static com.bytequay.agent.core.AgentEventPayload.ActivityState.COMPLETED;
+import static com.bytequay.agent.core.AgentEventPayload.ActivityState.FAILED;
+import static com.bytequay.agent.core.AgentEventPayload.ActivityState.PROGRESS;
+import static com.bytequay.agent.core.AgentEventPayload.ActivityState.STARTED;
 import static com.google.common.collect.ImmutableList.toImmutableList;
 import static com.google.common.collect.ImmutableSet.toImmutableSet;
 import static java.util.Objects.requireNonNull;

@@ -15,12 +15,12 @@ package com.bytequay.app.review;
 
 import com.bytequay.agent.core.AgentEventEnvelope;
 import com.bytequay.agent.core.AgentEventPayload;
+import com.bytequay.agent.core.AgentEventPayload.ActivityState;
 import com.bytequay.agent.core.AgentEventService;
 import com.bytequay.agent.core.AgentEventSource;
 import com.bytequay.agent.core.AgentHistoryPage;
 import com.bytequay.agent.core.EventId;
 import com.bytequay.agent.core.TaskId;
-import com.bytequay.agent.spi.ProviderAgentEvent.ActivityState;
 import com.bytequay.app.service.pr.PullRequestDetailRefreshed;
 import com.bytequay.app.service.pr.PullRequestRefreshService;
 import com.bytequay.app.service.pr.PullRequestsRefreshed;

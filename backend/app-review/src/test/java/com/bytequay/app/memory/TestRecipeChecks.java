@@ -27,7 +27,6 @@ import com.bytequay.agent.core.TaskId;
 import com.bytequay.agent.core.TurnId;
 import com.bytequay.agent.spi.AgentLaneId;
 import com.bytequay.agent.spi.AgentPermissionPolicy;
-import com.bytequay.agent.spi.ProviderAgentEvent;
 import com.bytequay.app.service.InMemoryAppSettingsStore;
 import com.bytequay.core.memory.Memory;
 import com.bytequay.core.memory.MemorySource;
@@ -96,7 +95,7 @@ class TestRecipeChecks
     private void command(String command, int exitCode, String directory, Instant at)
     {
         log.add(new AgentEventEnvelope(AgentEventEnvelope.CURRENT_SCHEMA_VERSION, EventId.random(), log.size() + 1, taskId, Optional.of(turnId), root(), at,
-                new AgentEventPayload.CommandActivity(ProviderAgentEvent.ActivityState.FAILED, ImmutableList.of(command), Optional.empty(), Optional.of(exitCode), false,
+                new AgentEventPayload.CommandActivity(AgentEventPayload.ActivityState.FAILED, ImmutableList.of(command), Optional.empty(), Optional.of(exitCode), false,
                         Optional.of(directory), Optional.empty(), ImmutableList.of(), false, Optional.empty())));
     }
 }

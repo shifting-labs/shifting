@@ -16,6 +16,8 @@ package com.bytequay.agent.core.impl;
 import com.bytequay.agent.core.AgentConflictException;
 import com.bytequay.agent.core.AgentEventEnvelope;
 import com.bytequay.agent.core.AgentEventPayload;
+import com.bytequay.agent.core.AgentEventPayload.ActivityState;
+import com.bytequay.agent.core.AgentEventPayload.CommandActionKind;
 import com.bytequay.agent.core.AgentHistoryPage;
 import com.bytequay.agent.core.AgentMetrics;
 import com.bytequay.agent.core.AgentMetricsService;
@@ -32,8 +34,6 @@ import com.bytequay.agent.core.store.AgentTurnStore;
 import com.bytequay.agent.core.store.TaskLogStore;
 import com.bytequay.agent.spi.AgentLaneId;
 import com.bytequay.agent.spi.ProviderAgentEvent;
-import com.bytequay.agent.spi.ProviderAgentEvent.ActivityState;
-import com.bytequay.agent.spi.ProviderAgentEvent.CommandActionKind;
 import com.bytequay.agent.spi.ProviderUsageSample;
 import com.google.common.collect.ImmutableSet;
 
