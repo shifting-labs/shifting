@@ -105,6 +105,9 @@ public final class DriverAgent
             Optional<Gateway> gateway,
             List<String> outsideSandbox,
             List<Path> unixSockets,
+            List<String> autoModeContext,
+            List<String> autoModeRules,
+            boolean reviewSandboxedCommands,
             Optional<Executor> callbackExecutor) {}
 
     DriverAgent(AgentDriver driver, String provider, StateFolder state, PermissionBroker broker, Executor callbacks, UnaryOperator<AgentPermissionScope> sandbox)
@@ -227,8 +230,11 @@ public final class DriverAgent
         }
         List<String> outside = settings.outsideSandbox().stream().map(program -> program + " *").collect(toImmutableList());
         List<String> sockets = settings.unixSockets().stream().map(Path::toString).collect(toImmutableList());
-        // As ByteQuay does: these reach past the sandbox, so only a session that may use the network gets them.
-        UnaryOperator<AgentPermissionScope> sandbox = scope -> scope.network() ? scope.withUnsandboxedCommands(outside).withUnixSockets(sockets) : scope;
+        UnaryOperator<AgentPermissionScope> sandbox = scope -> {
+            AgentPermissionScope reviewed = scope.withReviewer(settings.autoModeContext(), settings.autoModeRules(), settings.reviewSandboxedCommands());
+            // These reach past the sandbox, so only a session that may use the network gets them.
+            return reviewed.network() ? reviewed.withUnsandboxedCommands(outside).withUnixSockets(sockets) : reviewed;
+        };
         return new DriverAgent(driver, "claude", state, broker, settings.callbackExecutor().orElse(VIRTUAL_THREADS), sandbox);
     }
 

@@ -18,6 +18,7 @@ import com.google.common.collect.ImmutableList;
 
 import java.net.URI;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.Executor;
 import java.util.function.Supplier;
@@ -61,6 +62,9 @@ public final class Claude
         private Optional<Supplier<String>> gatewayToken = Optional.empty();
         private final ImmutableList.Builder<String> outsideSandbox = ImmutableList.builder();
         private final ImmutableList.Builder<Path> unixSockets = ImmutableList.builder();
+        private final ImmutableList.Builder<String> autoModeContext = ImmutableList.builder();
+        private final ImmutableList.Builder<String> autoModeRules = ImmutableList.builder();
+        private boolean reviewSandboxedCommands;
         private Optional<Executor> callbackExecutor = Optional.empty();
 
         private Builder() {}
@@ -162,6 +166,43 @@ public final class Claude
         }
 
         /**
+         * Adds rules for Claude's auto-mode reviewer, which checks the agent's actions before they run. Claude's own
+         * default rules stay. With a rule, the reviewer checks every session of this agent.
+         *
+         * @param rules what the reviewer must refuse, in plain words
+         * @return this builder
+         */
+        public Builder autoModeRules(String... rules)
+        {
+            autoModeRules.add(rules);
+            return this;
+        }
+
+        /**
+         * Tells Claude's auto-mode reviewer more about the sessions it checks, besides its default context. Needs
+         * {@link #autoModeRules}.
+         *
+         * @param context what the reviewer should know, such as which hosts the work may reach
+         * @return this builder
+         */
+        public Builder autoModeContext(String... context)
+        {
+            autoModeContext.add(context);
+            return this;
+        }
+
+        /**
+         * Has Claude's reviewer check commands that run inside the sandbox too; without it, they run unchecked.
+         *
+         * @return this builder
+         */
+        public Builder reviewSandboxedCommands()
+        {
+            this.reviewSandboxedCommands = true;
+            return this;
+        }
+
+        /**
          * Sets where callbacks run, as {@link Codex.Builder#callbackExecutor(Executor)} does.
          *
          * @param executor runs the callbacks
@@ -177,15 +218,19 @@ public final class Claude
          * Builds the agent. Starts no process.
          *
          * @return the agent; close it to stop its sessions
-         * @throws IllegalStateException when both {@link #account} and {@link #gateway} are set
+         * @throws IllegalStateException when both {@link #account} and {@link #gateway} are set, or
+         *         {@link #autoModeContext} is set without {@link #autoModeRules}
          * @throws AgentException when the config folder or the state folder cannot be prepared
          */
         public Agent build()
         {
             checkState(account.isEmpty() || gatewayUrl.isEmpty(), "Choose one of account and gateway");
+            List<String> rules = autoModeRules.build();
+            List<String> context = autoModeContext.build();
+            checkState(!rules.isEmpty() || context.isEmpty(), "Auto-mode context needs a rule");
             return DriverAgent.claude(new DriverAgent.ClaudeSettings(
                     executable, configDir, stateDirectory, account, gatewayUrl.map(url -> new DriverAgent.Gateway(url, gatewayToken.orElseThrow())),
-                    outsideSandbox.build(), unixSockets.build(), callbackExecutor));
+                    outsideSandbox.build(), unixSockets.build(), context, rules, reviewSandboxedCommands, callbackExecutor));
         }
     }
 }
