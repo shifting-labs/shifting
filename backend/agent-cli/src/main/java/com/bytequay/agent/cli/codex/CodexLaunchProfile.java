@@ -83,7 +83,7 @@ final class CodexLaunchProfile
         requireNonNull(codeQueries, "codeQueries is null");
         ChildProfile childProfile = options.childProfile();
         boolean textOnly = options.textOnly();
-        boolean ci = options.ci();
+        boolean fixed = options.fixedSandbox();
         boolean reviewChildren = options.review() && childProfile != ChildProfile.NONE;
         checkArgument(!reviewChildren || codeQueries.flatMap(ManagedToolsLaunch::reviewGate).isPresent(), "Review children require the ByteQuay hook gate");
         ImmutableList.Builder<String> arguments = ImmutableList.<String>builder().add(executable);
@@ -141,9 +141,9 @@ final class CodexLaunchProfile
             // Outside plan mode, request_user_input is off unless this feature is on.
             arguments.add("--enable", ASK_USER_FEATURE);
         }
-        if (ci) {
+        if (fixed) {
             arguments.add(
-                    "-c", "sandbox_workspace_write.writable_roots=" + quotedList(options.ciWritableRoots()),
+                    "-c", "sandbox_workspace_write.writable_roots=" + quotedList(options.fixedWritableRoots()),
                     "-c", "sandbox_workspace_write.exclude_tmpdir_env_var=true",
                     "-c", "sandbox_workspace_write.exclude_slash_tmp=true");
         }
@@ -188,7 +188,7 @@ final class CodexLaunchProfile
     {
         requireNonNull(options, "options is null");
         ChildProfile childProfile = options.childProfile();
-        boolean ci = options.ci();
+        boolean fixed = options.fixedSandbox();
         ImmutableMap.Builder<String, Object> config = ImmutableMap.<String, Object>builder()
                 .put("web_search", webSearch(options))
                 .put("features", expectedFeatures(childProfile, options.textOnly(), options.review(), options.asksUser()))
@@ -206,10 +206,10 @@ final class CodexLaunchProfile
                 .put("model_providers", ImmutableMap.of("deepseek", deepSeekProviderConfig(deepSeek.baseUrl()))));
         options.gatewayUrl().ifPresent(url -> config.put("model_provider", "bytequay_gateway")
                 .put("model_providers", ImmutableMap.of("bytequay_gateway", gatewayProviderConfig(url))));
-        if (ci) {
+        if (fixed) {
             config.put("approval_policy", "on-request")
                     .put("approvals_reviewer", "auto_review")
-                    .put("sandbox_workspace_write", ciSandboxConfig(options.ciWritableRoots()));
+                    .put("sandbox_workspace_write", fixedSandboxConfig(options.fixedWritableRoots(), options.network()));
         }
         else if (options.network()) {
             config.put("sandbox_workspace_write", ImmutableMap.of("network_access", true));
@@ -249,9 +249,9 @@ final class CodexLaunchProfile
         return options.webSearch() && options.gatewayUrl().isEmpty() ? "live" : "disabled";
     }
 
-    static Map<String, Object> ciSandboxConfig(List<String> writableRoots)
+    static Map<String, Object> fixedSandboxConfig(List<String> writableRoots, boolean network)
     {
-        return ImmutableMap.of("writable_roots", ImmutableList.copyOf(writableRoots), "network_access", true, "exclude_tmpdir_env_var", true, "exclude_slash_tmp", true);
+        return ImmutableMap.of("writable_roots", ImmutableList.copyOf(writableRoots), "network_access", network, "exclude_tmpdir_env_var", true, "exclude_slash_tmp", true);
     }
 
     static Map<String, Object> deepSeekProviderConfig(URI baseUrl)
@@ -305,7 +305,7 @@ final class CodexLaunchProfile
     record Options(
             ChildProfile childProfile,
             boolean textOnly,
-            List<String> ciWritableRoots,
+            List<String> fixedWritableRoots,
             boolean network,
             boolean webSearch,
             boolean review,
@@ -316,25 +316,25 @@ final class CodexLaunchProfile
         Options
         {
             requireNonNull(childProfile, "childProfile is null");
-            ciWritableRoots = ImmutableList.copyOf(ciWritableRoots);
+            fixedWritableRoots = ImmutableList.copyOf(fixedWritableRoots);
             requireNonNull(deepSeek, "deepSeek is null");
             requireNonNull(gatewayUrl, "gatewayUrl is null");
             checkArgument(deepSeek.isEmpty() || gatewayUrl.isEmpty(), "A launch uses one provider");
-            boolean ci = !ciWritableRoots.isEmpty();
+            boolean fixed = !fixedWritableRoots.isEmpty();
             checkArgument(!network || !textOnly, "A text-only Codex profile has no network");
             checkArgument(!webSearch || !textOnly, "A text-only Codex profile has no web search");
-            checkArgument(!review || (!textOnly && !ci), "Restricted Codex profiles cannot run private review");
+            checkArgument(!review || (!textOnly && !fixed), "Restricted Codex profiles cannot run private review");
         }
 
-        Options(ChildProfile childProfile, boolean textOnly, List<String> ciWritableRoots, boolean network, boolean webSearch, boolean review, boolean asksUser,
+        Options(ChildProfile childProfile, boolean textOnly, List<String> fixedWritableRoots, boolean network, boolean webSearch, boolean review, boolean asksUser,
                 Optional<DeepSeekProfile> deepSeek)
         {
-            this(childProfile, textOnly, ciWritableRoots, network, webSearch, review, asksUser, deepSeek, Optional.empty());
+            this(childProfile, textOnly, fixedWritableRoots, network, webSearch, review, asksUser, deepSeek, Optional.empty());
         }
 
-        boolean ci()
+        boolean fixedSandbox()
         {
-            return !ciWritableRoots.isEmpty();
+            return !fixedWritableRoots.isEmpty();
         }
     }
 

@@ -559,7 +559,7 @@ class TestCodexCliDriver
                 assertThat(request.path("approvalPolicy").asText()).isEqualTo("on-request");
                 assertThat(request.path("approvalsReviewer").asText()).isEqualTo("auto_review");
                 JsonNode sandbox = request.path("sandboxPolicy");
-                assertThat(sandbox.path("writableRoots")).isEqualTo(objectMapper.valueToTree(ciWritableRoots(context.worktree())));
+                assertThat(sandbox.path("writableRoots")).isEqualTo(objectMapper.valueToTree(fixedWritableRoots(context.worktree())));
                 assertThat(sandbox.path("networkAccess").asBoolean()).isTrue();
                 assertThat(sandbox.path("excludeTmpdirEnvVar").asBoolean()).isTrue();
                 assertThat(sandbox.path("excludeSlashTmp").asBoolean()).isTrue();
@@ -773,7 +773,7 @@ class TestCodexCliDriver
             assertCiDriftRejected(override.getValue(), override.getKey());
         }
         for (String field : ImmutableList.of("network_access", "exclude_tmpdir_env_var", "exclude_slash_tmp")) {
-            ObjectNode sandbox = objectMapper.valueToTree(CodexLaunchProfile.ciSandboxConfig(ciWritableRoots(ciContext(Optional.empty()).worktree())));
+            ObjectNode sandbox = objectMapper.valueToTree(CodexLaunchProfile.fixedSandboxConfig(fixedWritableRoots(ciContext(Optional.empty()).worktree()), true));
             sandbox.put(field, false);
             assertCiDriftRejected(objectMapper.createObjectNode().set("sandbox_workspace_write", sandbox).toString(), field);
         }
@@ -3282,7 +3282,7 @@ class TestCodexCliDriver
         return driver(supervisor, Duration.ofSeconds(30));
     }
 
-    private List<String> ciWritableRoots(Path taskWorktree)
+    private List<String> fixedWritableRoots(Path taskWorktree)
     {
         return Stream.concat(
                         GitWorktreeWriteRoots.writableRoots(taskWorktree).stream(),
@@ -5077,7 +5077,7 @@ class TestCodexCliDriver
                     || (!textOnlyProfile() && hasArguments("--disable", "guardian_approval"));
             ObjectNode config = objectMapper.valueToTree(
                     CodexLaunchProfile.threadConfig(
-                            new CodexLaunchProfile.Options(childProfile(), textOnlyProfile(), ciWritableRoots(), networkProfile(), webSearchProfile(), review,
+                            new CodexLaunchProfile.Options(childProfile(), textOnlyProfile(), fixedWritableRoots(), networkProfile(), webSearchProfile(), review,
                                     hasArguments("--enable", CodexLaunchProfile.ASK_USER_FEATURE), deepSeekProfile(), gatewayUrl()),
                             false));
             for (String argument : argv) {
@@ -5141,7 +5141,7 @@ class TestCodexCliDriver
             return argv.contains("web_search=\"live\"");
         }
 
-        private List<String> ciWritableRoots()
+        private List<String> fixedWritableRoots()
                 throws IOException
         {
             String prefix = "sandbox_workspace_write.writable_roots=";

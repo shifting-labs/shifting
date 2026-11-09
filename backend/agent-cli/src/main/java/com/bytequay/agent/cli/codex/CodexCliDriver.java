@@ -389,7 +389,7 @@ public final class CodexCliDriver
             Optional<McpRegistration> registration,
             SessionAccess access,
             Optional<String> savedKey,
-            List<String> ciWritableRoots,
+            List<String> fixedWritableRoots,
             boolean network,
             boolean webSearch,
             boolean review,
@@ -423,7 +423,7 @@ public final class CodexCliDriver
             // Only sessions without a checkout strip the shell and code tools: a read-only session must
             // keep them to read the checkout at all, and is contained by its sandbox.
             CodexLaunchProfile.Options options = new CodexLaunchProfile.Options(
-                    childProfile, shellOff(access), ciWritableRoots, network, webSearch, review, asksUser, deepSeek, gateway.map(CodexGateway::baseUrl));
+                    childProfile, shellOff(access), fixedWritableRoots, network, webSearch, review, asksUser, deepSeek, gateway.map(CodexGateway::baseUrl));
             return new ClientLaunch(new CodexAppServerClient(
                     supervisor,
                     new ProcessSpec(
@@ -691,7 +691,7 @@ public final class CodexCliDriver
             throw new AgentUnavailableException("DeepSeek key removed or unavailable");
         }
         SecretRedactor toolRedactor = savedKey.or(() -> gateway.flatMap(value -> value.token().get())).map(redactor::withSecret).orElse(redactor);
-        List<String> ciWritableRoots = context.permissionPolicy() == AgentPermissionPolicy.CI_AUTOFIX ? ciWritableRoots(context.worktree()) : ImmutableList.of();
+        List<String> fixedWritableRoots = context.scope().fixedSandbox() ? fixedWritableRoots(context.worktree()) : ImmutableList.of();
         // A task tool token lives exactly as long as this session; the App Server reaches the
         // ByteQuay task MCP endpoint with it and never learns the task's filesystem identity.
         Optional<McpRegistration> codeQueries = context.restricted() && context.access() != SessionAccess.REVIEW_READ_ONLY && context.discussionContext().isEmpty() && context.sessionTools().isEmpty() ? Optional.empty() : permissions.registerTools(
@@ -731,7 +731,7 @@ public final class CodexCliDriver
                     codeQueries,
                     context.access(),
                     savedKey,
-                    ciWritableRoots,
+                    fixedWritableRoots,
                     network,
                     scope.webSearch(),
                     review,
@@ -767,11 +767,10 @@ public final class CodexCliDriver
         }
     }
 
-    private List<String> ciWritableRoots(Path worktree)
+    private List<String> fixedWritableRoots(Path worktree)
     {
         return Stream.concat(
                         GitWorktreeWriteRoots.writableRoots(worktree).stream(),
-                        // CI repair always has full access, which is what BuildCacheRoots grants caches to.
                         BuildCacheRoots.writableRoots(environment).stream().map(Path::toString))
                 .collect(toImmutableList());
     }
@@ -946,7 +945,7 @@ public final class CodexCliDriver
         private final ModelProfile modelProfile;
         private final CodexLaunchProfile.Options launchOptions;
         private final CodexLaunchProfile.ChildProfile childProfile;
-        private final List<String> ciWritableRoots;
+        private final List<String> fixedWritableRoots;
         private final AgentPermissionScope permissionScope;
         private final String developerInstructions;
         private final String setup;
@@ -994,7 +993,7 @@ public final class CodexCliDriver
             this.codeQueries = requireNonNull(codeQueries, "codeQueries is null");
             this.turnTools = codeQueries;
             this.guardedReviewTools = requireNonNull(guardedReviewTools, "guardedReviewTools is null");
-            this.ciWritableRoots = launchOptions.ciWritableRoots();
+            this.fixedWritableRoots = launchOptions.fixedWritableRoots();
             this.permissionScope = requireNonNull(permissionScope, "permissionScope is null");
             this.configurationIdentity = configurationIdentity();
             String[] toolInstructions = {codeQueries.flatMap(McpRegistration::instruction).orElse(""),
@@ -1133,7 +1132,7 @@ public final class CodexCliDriver
         @Override
         public synchronized void allowReuse()
         {
-            reuseAllowed = gateway.isEmpty() && deepSeekSecret.isEmpty() && ciWritableRoots.isEmpty()
+            reuseAllowed = gateway.isEmpty() && deepSeekSecret.isEmpty() && fixedWritableRoots.isEmpty()
                     && reference.contractVersion() == REVIEW_DYNAMIC_CONTRACT_VERSION && guardedReviewTools.isPresent()
                     && !context.scratchWorktree() && context.discussionContext().isEmpty()
                     // A task's own session may carry ByteQuay's catalog tools; one-shot sessions never keep their process.
@@ -1337,8 +1336,8 @@ public final class CodexCliDriver
                 return ImmutableMap.of("type", "readOnly", "networkAccess", false);
             }
             List<String> writableRoots;
-            if (!ciWritableRoots.isEmpty()) {
-                writableRoots = ciWritableRoots;
+            if (!fixedWritableRoots.isEmpty()) {
+                writableRoots = fixedWritableRoots;
             }
             else if (permissionScope.policy() == AgentPermissionPolicy.CHERRY_PICK) {
                 // The fixup commit is recorded in the linked worktree's Git metadata; no build cache is writable.
@@ -1387,8 +1386,8 @@ public final class CodexCliDriver
 
         private void verifyCiWorktree(Path worktree)
         {
-            if (!ciWritableRoots.isEmpty() && !ciWritableRoots.equals(CodexCliDriver.this.ciWritableRoots(worktree))) {
-                throw new AgentUnavailableException("CI worktree Git metadata or branch changed during the Codex session");
+            if (!fixedWritableRoots.isEmpty() && !fixedWritableRoots.equals(CodexCliDriver.this.fixedWritableRoots(worktree))) {
+                throw new AgentUnavailableException("Fixed sandbox Git metadata or branch changed during the Codex session");
             }
         }
 

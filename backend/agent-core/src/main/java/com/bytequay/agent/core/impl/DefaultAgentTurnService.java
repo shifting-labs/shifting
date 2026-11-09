@@ -2037,7 +2037,9 @@ public final class DefaultAgentTurnService
                 // An unattended repair or cherry-pick works alone, so one agent answers for every change it makes.
                 .withNoSubagents(settings.permissionPolicy().unattended())
                 // A cherry-pick may change history only by its expected fixup, so ByteQuay judges every command it runs.
-                .withApproveEveryCommand(cherryPick);
+                .withApproveEveryCommand(cherryPick)
+                // A repair's automatic approval reviewer must not widen an unattended sandbox, so it is fixed at launch.
+                .withFixedSandbox(settings.permissionPolicy() == AgentPermissionPolicy.CI_AUTOFIX);
         AgentApprovalHandler approvals = (request, timeout) -> requestApproval(task.id(), turnId, request, timeout);
         TaskToolCatalog.SessionTools offered = taskTools.forSession(taskId, scope, approvals);
         String instructions = managedInstructions.apply(task) + developmentInstructions(settings);

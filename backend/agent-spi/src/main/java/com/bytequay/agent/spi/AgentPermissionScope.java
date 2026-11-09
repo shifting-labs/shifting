@@ -30,10 +30,11 @@ import static java.util.Objects.requireNonNull;
  * @param webSearch whether the agent may search and fetch the web with its own tools, apart from its commands' network
  * @param noSubagents whether the agent must work alone, starting no subagents
  * @param approveEveryCommand whether every command the agent runs, sandboxed or not, goes to the approval handler first
+ * @param fixedSandbox whether the sandbox is fixed when the session starts, so nothing during the session can widen it
  */
 public record AgentPermissionScope(
         AgentPermissionPolicy policy, SessionAccess access, boolean review, boolean publicationProtected, boolean network, boolean webSearch, boolean noSubagents,
-        boolean approveEveryCommand)
+        boolean approveEveryCommand, boolean fixedSandbox)
 {
     // This one key opens every credential ByteQuay saves; no session, attended or not, has a reason to read it.
     public static final String CREDENTIAL_KEY = "~/Library/Application Support/ByteQuay/credentials.key";
@@ -58,7 +59,7 @@ public record AgentPermissionScope(
     /** A scope with every setting the session must be given off; ByteQuay turns on the ones a session gets. */
     public AgentPermissionScope(AgentPermissionPolicy policy, SessionAccess access, boolean review, boolean publicationProtected)
     {
-        this(policy, access, review, publicationProtected, false, false, false, false);
+        this(policy, access, review, publicationProtected, false, false, false, false, false);
     }
 
     public AgentPermissionScope
@@ -81,17 +82,17 @@ public record AgentPermissionScope(
 
     public AgentPermissionScope withNetwork(boolean network)
     {
-        return new AgentPermissionScope(policy, access, review, publicationProtected, network, webSearch, noSubagents, approveEveryCommand);
+        return new AgentPermissionScope(policy, access, review, publicationProtected, network, webSearch, noSubagents, approveEveryCommand, fixedSandbox);
     }
 
     public AgentPermissionScope withWebSearch(boolean webSearch)
     {
-        return new AgentPermissionScope(policy, access, review, publicationProtected, network, webSearch, noSubagents, approveEveryCommand);
+        return new AgentPermissionScope(policy, access, review, publicationProtected, network, webSearch, noSubagents, approveEveryCommand, fixedSandbox);
     }
 
     public AgentPermissionScope withNoSubagents(boolean noSubagents)
     {
-        return new AgentPermissionScope(policy, access, review, publicationProtected, network, webSearch, noSubagents, approveEveryCommand);
+        return new AgentPermissionScope(policy, access, review, publicationProtected, network, webSearch, noSubagents, approveEveryCommand, fixedSandbox);
     }
 
     /**
@@ -133,7 +134,12 @@ public record AgentPermissionScope(
 
     public AgentPermissionScope withApproveEveryCommand(boolean approveEveryCommand)
     {
-        return new AgentPermissionScope(policy, access, review, publicationProtected, network, webSearch, noSubagents, approveEveryCommand);
+        return new AgentPermissionScope(policy, access, review, publicationProtected, network, webSearch, noSubagents, approveEveryCommand, fixedSandbox);
+    }
+
+    public AgentPermissionScope withFixedSandbox(boolean fixedSandbox)
+    {
+        return new AgentPermissionScope(policy, access, review, publicationProtected, network, webSearch, noSubagents, approveEveryCommand, fixedSandbox);
     }
 
     /** Private review can read remotes but cannot write to them. */

@@ -61,7 +61,7 @@ final class CodexIsolationGuard
     private final CodexLaunchProfile.ChildProfile childProfile;
     private final Optional<URI> codeQueriesEndpoint;
     private final boolean textOnly;
-    private final List<String> ciWritableRoots;
+    private final List<String> fixedWritableRoots;
     private final boolean network;
     private final String webSearch;
     private final boolean review;
@@ -79,7 +79,7 @@ final class CodexIsolationGuard
         this.codeQueriesEndpoint = requireNonNull(codeQueriesEndpoint, "codeQueriesEndpoint is null");
         this.childProfile = options.childProfile();
         this.textOnly = options.textOnly();
-        this.ciWritableRoots = options.ciWritableRoots();
+        this.fixedWritableRoots = options.fixedWritableRoots();
         this.network = options.network();
         this.webSearch = CodexLaunchProfile.webSearch(options);
         this.review = options.review();
@@ -239,7 +239,7 @@ final class CodexIsolationGuard
         if (!config.isObject()) {
             throw unavailable("config/read omitted the launch policy");
         }
-        boolean ci = !ciWritableRoots.isEmpty();
+        boolean fixed = !fixedWritableRoots.isEmpty();
         requireTextValue(config, "web_search", webSearch);
         requireTextValue(config, "approval_policy", textOnly ? "never" : "on-request");
         requireTextValue(config, "approvals_reviewer", "auto_review");
@@ -284,21 +284,24 @@ final class CodexIsolationGuard
                 throw unavailable("Codex gateway inherited additional authentication settings");
             }
         }
-        if (ci) {
+        if (fixed) {
             JsonNode sandbox = config.path("sandbox_workspace_write");
             JsonNode roots = sandbox.path("writable_roots");
-            if (!roots.isArray() || roots.size() != ciWritableRoots.size()) {
-                throw unavailable("Codex CI writable roots do not match the task's Git scope");
+            if (!roots.isArray() || roots.size() != fixedWritableRoots.size()) {
+                throw unavailable("Codex fixed writable roots do not match the launch profile");
             }
-            for (int index = 0; index < ciWritableRoots.size(); index++) {
-                if (!roots.get(index).isTextual() || !roots.get(index).asText().equals(ciWritableRoots.get(index))) {
-                    throw unavailable("Codex CI writable roots do not match the task's Git scope");
+            for (int index = 0; index < fixedWritableRoots.size(); index++) {
+                if (!roots.get(index).isTextual() || !roots.get(index).asText().equals(fixedWritableRoots.get(index))) {
+                    throw unavailable("Codex fixed writable roots do not match the launch profile");
                 }
             }
-            for (String field : ImmutableList.of("network_access", "exclude_tmpdir_env_var", "exclude_slash_tmp")) {
+            if (!sandbox.path("network_access").isBoolean() || sandbox.path("network_access").asBoolean() != network) {
+                throw unavailable("Codex fixed sandbox network_access does not match the launch profile");
+            }
+            for (String field : ImmutableList.of("exclude_tmpdir_env_var", "exclude_slash_tmp")) {
                 JsonNode value = sandbox.path(field);
                 if (!value.isBoolean() || !value.asBoolean()) {
-                    throw unavailable("Codex CI sandbox " + field + " does not match the launch profile");
+                    throw unavailable("Codex fixed sandbox " + field + " does not match the launch profile");
                 }
             }
         }

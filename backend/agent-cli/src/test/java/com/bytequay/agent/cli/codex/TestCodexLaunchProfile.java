@@ -377,7 +377,7 @@ class TestCodexLaunchProfile
                     .containsEntry("approval_policy", "on-request")
                     .containsEntry("approvals_reviewer", "auto_review")
                     .containsEntry("web_search", "disabled")
-                    .containsEntry("sandbox_workspace_write", CodexLaunchProfile.ciSandboxConfig(roots))
+                    .containsEntry("sandbox_workspace_write", CodexLaunchProfile.fixedSandboxConfig(roots, true))
                     .containsEntry("project_doc_max_bytes", 0)
                     .doesNotContainKey("auto_review");
             assertThat(CodexLaunchProfile.expectedFeatures(childProfile, false, false, false)).containsEntry("guardian_approval", true);

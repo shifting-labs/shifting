@@ -30,7 +30,8 @@ public final class TaskScopes
                 .withNetwork(full && policy != AgentPermissionPolicy.CHERRY_PICK)
                 .withWebSearch(full && !policy.unattended())
                 .withNoSubagents(policy.unattended())
-                .withApproveEveryCommand(policy == AgentPermissionPolicy.CHERRY_PICK);
+                .withApproveEveryCommand(policy == AgentPermissionPolicy.CHERRY_PICK)
+                .withFixedSandbox(policy == AgentPermissionPolicy.CI_AUTOFIX);
     }
 
     /** This context with the settings ByteQuay gives its scope. */

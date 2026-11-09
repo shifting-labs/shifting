@@ -297,6 +297,7 @@ class TestDefaultAgentTurnService
         assertThat(driver.openedContexts().getLast().scope().network()).isTrue();
         assertThat(driver.openedContexts().getLast().scope().webSearch()).isFalse();
         assertThat(driver.openedContexts().getLast().scope().noSubagents()).isTrue();
+        assertThat(driver.openedContexts().getLast().scope().fixedSandbox()).isTrue();
     }
 
     @Test
