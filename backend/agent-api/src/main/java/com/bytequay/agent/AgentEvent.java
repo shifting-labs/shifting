@@ -16,6 +16,7 @@ package com.bytequay.agent;
 import com.google.common.collect.ImmutableList;
 
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
 import java.util.OptionalInt;
@@ -77,17 +78,52 @@ public sealed interface AgentEvent
     }
 
     /**
-     * A shell command.
+     * A shell command. Each event carries everything known about it so far.
      *
      * @param source the agent running it
      * @param id the command's id across its events
      * @param command the command line
      * @param activity where the command is
      * @param output what the command has printed so far
+     * @param outputTruncated whether {@code output} leaves out part of what it printed
      * @param exitCode its exit code, once it has ended
+     * @param workingDirectory where it runs, when the provider says
+     * @param actions what it does, when the provider can tell, such as reading one file
+     * @param description what it is for, in the agent's words
+     * @param background whether the agent left it running in the background, as for a server, and went on
+     * @param duration how long it ran, once it has ended
      */
-    record Command(Source source, String id, String command, Activity activity, String output, OptionalInt exitCode)
-            implements AgentEvent {}
+    record Command(
+            Source source,
+            String id,
+            String command,
+            Activity activity,
+            String output,
+            boolean outputTruncated,
+            OptionalInt exitCode,
+            Optional<Path> workingDirectory,
+            List<Action> actions,
+            Optional<String> description,
+            boolean background,
+            Optional<Duration> duration)
+            implements AgentEvent
+    {
+        /** Creates a command event; copies {@code actions}. */
+        public Command
+        {
+            actions = ImmutableList.copyOf(actions);
+        }
+    }
+
+    /**
+     * Something a {@link Command} does, as the provider reads the command line.
+     *
+     * @param kind what kind of action it is
+     * @param name the provider's short name for it, such as the file it reads
+     * @param path the file or folder it reads, lists or searches, relative to the working directory
+     * @param query what it searches for
+     */
+    record Action(ActionKind kind, Optional<String> name, Optional<Path> path, Optional<String> query) {}
 
     /**
      * A file the agent added, edited, deleted or renamed.
@@ -162,6 +198,19 @@ public sealed interface AgentEvent
         COMPLETED,
         /** It ended with an error. */
         FAILED
+    }
+
+    /** What kind of thing a command does. */
+    enum ActionKind
+    {
+        /** Reads a file. */
+        READ,
+        /** Lists files. */
+        LIST_FILES,
+        /** Searches files. */
+        SEARCH,
+        /** Anything else. */
+        OTHER
     }
 
     /** What happened to a file. */

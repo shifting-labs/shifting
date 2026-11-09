@@ -19,12 +19,16 @@ import com.bytequay.agent.Usage;
 import com.bytequay.agent.spi.ProviderAgentEvent;
 import com.bytequay.agent.spi.ProviderAgentEventSource;
 import com.bytequay.agent.spi.ProviderUsageSample;
+import com.google.common.collect.ImmutableList;
 
 import java.nio.file.Path;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalInt;
+import java.util.Set;
 import java.util.UUID;
 
 import static com.google.common.collect.ImmutableList.toImmutableList;
@@ -35,8 +39,9 @@ final class TurnEvents
     /** Keeps a command's reported output bounded however much it prints. */
     private static final int MAX_OUTPUT_CHARACTERS = 1024 * 1024;
 
-    private final Map<String, String> commands = new HashMap<>();
+    private final Map<String, KnownCommand> commands = new HashMap<>();
     private final Map<String, StringBuilder> outputs = new HashMap<>();
+    private final Set<String> truncated = new HashSet<>();
     private final Map<Source, Usage> usage = new HashMap<>();
 
     Optional<AgentEvent> map(ProviderAgentEvent event)
@@ -80,19 +85,54 @@ final class TurnEvents
 
     private AgentEvent command(Source source, String id, ProviderAgentEvent.Command command)
     {
-        if (!command.argv().isEmpty()) {
-            commands.put(id, String.join(" ", command.argv()));
-        }
+        KnownCommand known = commands.getOrDefault(id, KnownCommand.NOTHING).merge(command);
+        commands.put(id, known);
         StringBuilder output = outputs.computeIfAbsent(id, _ -> new StringBuilder());
         command.output().ifPresent(text -> {
             // A finished command reports its whole output; progress reports carry the next piece.
             if (command.state() != ProviderAgentEvent.ActivityState.PROGRESS) {
                 output.setLength(0);
+                truncated.remove(id);
             }
-            output.append(text, 0, Math.min(text.length(), Math.max(0, MAX_OUTPUT_CHARACTERS - output.length())));
+            int room = Math.max(0, MAX_OUTPUT_CHARACTERS - output.length());
+            if (text.length() > room) {
+                truncated.add(id);
+            }
+            output.append(text, 0, Math.min(text.length(), room));
         });
-        return new AgentEvent.Command(source, id, commands.getOrDefault(id, ""), activity(command.state()), output.toString(),
-                command.exitCode().map(OptionalInt::of).orElse(OptionalInt.empty()));
+        if (command.truncated()) {
+            truncated.add(id);
+        }
+        return new AgentEvent.Command(source, id, known.command(), activity(command.state()), output.toString(), truncated.contains(id),
+                command.exitCode().map(OptionalInt::of).orElse(OptionalInt.empty()), known.workingDirectory(), known.actions(), known.description(), known.background(),
+                command.duration());
+    }
+
+    /** What a command's events have said so far; a later event may leave out what an earlier one told. */
+    private record KnownCommand(String command, Optional<Path> workingDirectory, List<AgentEvent.Action> actions, Optional<String> description, boolean background)
+    {
+        static final KnownCommand NOTHING = new KnownCommand("", Optional.empty(), ImmutableList.of(), Optional.empty(), false);
+
+        KnownCommand merge(ProviderAgentEvent.Command event)
+        {
+            return new KnownCommand(
+                    event.argv().isEmpty() ? command : String.join(" ", event.argv()),
+                    event.cwd().map(Path::of).or(() -> workingDirectory),
+                    event.actions().isEmpty() ? actions : event.actions().stream().map(TurnEvents::action).collect(toImmutableList()),
+                    event.description().or(() -> description),
+                    background || event.background());
+        }
+    }
+
+    private static AgentEvent.Action action(ProviderAgentEvent.CommandAction action)
+    {
+        AgentEvent.ActionKind kind = switch (action.kind()) {
+            case READ -> AgentEvent.ActionKind.READ;
+            case LIST_FILES -> AgentEvent.ActionKind.LIST_FILES;
+            case SEARCH -> AgentEvent.ActionKind.SEARCH;
+            case OTHER -> AgentEvent.ActionKind.OTHER;
+        };
+        return new AgentEvent.Action(kind, action.name(), action.path().map(Path::of), action.query());
     }
 
     private Optional<Usage> usage(Source source, ProviderUsageSample sample)

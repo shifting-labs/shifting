@@ -69,6 +69,10 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class TestDriverAgent
 {
+    private static final List<ProviderAgentEvent.CommandAction> LISTING = ImmutableList.of(
+            new ProviderAgentEvent.CommandAction(ProviderAgentEvent.CommandActionKind.LIST_FILES, Optional.empty(), Optional.of("."), Optional.empty()));
+    private static final AgentEvent.Action LISTED = new AgentEvent.Action(AgentEvent.ActionKind.LIST_FILES, Optional.empty(), Optional.of(Path.of(".")), Optional.empty());
+
     @TempDir
     private Path state;
     @TempDir
@@ -124,11 +128,11 @@ class TestDriverAgent
         emit(new ProviderAgentEvent.Message(Optional.empty(), ProviderAgentEvent.MessagePhase.PARTIAL, "Hel", ProviderAgentEventSource.item("answer")));
         emit(new ProviderAgentEvent.Message(Optional.empty(), ProviderAgentEvent.MessagePhase.PARTIAL, "lo", ProviderAgentEventSource.item("answer")));
         emit(new ProviderAgentEvent.Command(Optional.empty(), ProviderAgentEvent.ActivityState.STARTED, ImmutableList.of("ls", "-la"), Optional.empty(),
-                Optional.empty(), false, ProviderAgentEventSource.item("ls")));
+                Optional.empty(), false, ProviderAgentEventSource.item("ls"), Optional.of("."), Optional.empty(), LISTING, false, Optional.of("List the folder")));
         emit(new ProviderAgentEvent.Command(Optional.empty(), ProviderAgentEvent.ActivityState.PROGRESS, ImmutableList.of(), Optional.of("a\n"), Optional.empty(), false,
                 ProviderAgentEventSource.item("ls")));
-        emit(new ProviderAgentEvent.Command(Optional.empty(), ProviderAgentEvent.ActivityState.PROGRESS, ImmutableList.of(), Optional.of("b\n"), Optional.empty(), false,
-                ProviderAgentEventSource.item("ls")));
+        emit(new ProviderAgentEvent.Command(Optional.empty(), ProviderAgentEvent.ActivityState.COMPLETED, ImmutableList.of(), Optional.of("a\nb\n"), Optional.of(0), true,
+                ProviderAgentEventSource.item("ls"), Optional.empty(), Optional.of(Duration.ofSeconds(2)), ImmutableList.of()));
         emit(new ProviderAgentEvent.Usage(new ProviderUsageSample(Optional.empty(), ProviderUsageSample.Semantics.CUMULATIVE_FOR_INVOCATION, 10, 2, 5, Optional.empty())));
         emit(new ProviderAgentEvent.Lifecycle(Optional.empty(), ProviderAgentEvent.LifecyclePhase.TURN_STARTED, "started"));
         emit(new ProviderAgentEvent.Message(Optional.empty(), ProviderAgentEvent.MessagePhase.FINAL, "Hello", ProviderAgentEventSource.item("answer")));
@@ -142,9 +146,13 @@ class TestDriverAgent
         assertThat(seen).containsExactly(
                 new AgentEvent.MessageDelta(Source.root(), "answer", AgentEvent.MessageKind.ANSWER, "Hel"),
                 new AgentEvent.MessageDelta(Source.root(), "answer", AgentEvent.MessageKind.ANSWER, "lo"),
-                new AgentEvent.Command(Source.root(), "ls", "ls -la", AgentEvent.Activity.STARTED, "", OptionalInt.empty()),
-                new AgentEvent.Command(Source.root(), "ls", "ls -la", AgentEvent.Activity.PROGRESS, "a\n", OptionalInt.empty()),
-                new AgentEvent.Command(Source.root(), "ls", "ls -la", AgentEvent.Activity.PROGRESS, "a\nb\n", OptionalInt.empty()),
+                // Later events keep what the first one told about the command.
+                new AgentEvent.Command(Source.root(), "ls", "ls -la", AgentEvent.Activity.STARTED, "", false, OptionalInt.empty(), Optional.of(Path.of(".")),
+                        ImmutableList.of(LISTED), Optional.of("List the folder"), false, Optional.empty()),
+                new AgentEvent.Command(Source.root(), "ls", "ls -la", AgentEvent.Activity.PROGRESS, "a\n", false, OptionalInt.empty(), Optional.of(Path.of(".")),
+                        ImmutableList.of(LISTED), Optional.of("List the folder"), false, Optional.empty()),
+                new AgentEvent.Command(Source.root(), "ls", "ls -la", AgentEvent.Activity.COMPLETED, "a\nb\n", true, OptionalInt.of(0), Optional.of(Path.of(".")),
+                        ImmutableList.of(LISTED), Optional.of("List the folder"), false, Optional.of(Duration.ofSeconds(2))),
                 new AgentEvent.UsageUpdate(Source.root(), new Usage(10, 2, 5)),
                 new AgentEvent.Message(Source.root(), "answer", AgentEvent.MessageKind.ANSWER, "Hello"));
         assertThat(turn.result().toCompletableFuture().complete(new TurnResult.Interrupted(Duration.ZERO))).isFalse();
