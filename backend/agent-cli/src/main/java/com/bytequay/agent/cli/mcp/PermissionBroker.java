@@ -317,7 +317,8 @@ public final class PermissionBroker
     {
         SessionAccess access = scope.access();
         requireNonNull(discussionContext, "discussionContext is null");
-        checkArgument(discussionContext.isEmpty() || access == SessionAccess.READ_ONLY, "Discussion context requires a read-only session");
+        // A discussion's saved context reaches its session as an ordinary session tool, served below like any other.
+        checkArgument(discussionContext.isEmpty(), "A discussion's saved context is a session tool");
         boolean restricted = access.restricted();
         // A restricted session may carry a real task id, so every bridge is withheld by access
         // rather than by the caller having invented an id no bridge can resolve.
@@ -336,8 +337,7 @@ public final class PermissionBroker
         String joined = Stream.of(
                         discovery(context) && tools(context).stream().anyMatch(tool -> !tool.name().equals("permission_prompt"))
                                 ? Optional.of(TOOL_DISCOVERY_INSTRUCTION) : Optional.<String>empty(),
-                        context.codeQueries().map(CodeQueryBridge::instruction),
-                        context.discussionContext().map(ignored -> DiscussionContextBridge.INSTRUCTION))
+                        context.codeQueries().map(CodeQueryBridge::instruction))
                 .flatMap(Optional::stream)
                 .collect(Collectors.joining("\n\n"));
         return joined.isBlank() ? Optional.empty() : Optional.of(joined);
@@ -399,7 +399,6 @@ public final class PermissionBroker
             case CALL_TOOL -> callDiscoveredTool(request.id(), params.arguments(), context);
             case "permission_prompt" -> permission(request.id(), params.arguments(), context);
             case CodeQueryBridge.TOOL_NAME -> codeQueriesExplore(request.id(), params.arguments(), context);
-            case DiscussionContextBridge.TOOL_NAME -> readDiscussionContext(request.id(), params.arguments(), context);
             default -> reviewTool(request.id(), params, context);
         };
     }
@@ -608,22 +607,6 @@ public final class PermissionBroker
         return ((ObjectNode) input.deepCopy()).set("answers", accepted);
     }
 
-    private McpHttpResponse readDiscussionContext(JsonNode id, JsonNode arguments, PermissionContext context)
-    {
-        DiscussionContextBridge.Query query;
-        try {
-            checkArgument(arguments != null && arguments.isObject() && arguments.path("section").isTextual(), "section is required");
-            checkArgument(arguments.size() == (arguments.has("offset") ? 2 : 1), "Unexpected arguments");
-            checkArgument(!arguments.has("offset") || arguments.get("offset").isIntegralNumber() && arguments.get("offset").canConvertToInt(), "offset must be an integer");
-            query = new DiscussionContextBridge.Query(arguments.get("section").textValue(), arguments.path("offset").asInt(0));
-        }
-        catch (IllegalArgumentException failure) {
-            return error(id, -32602, "Invalid read_discussion_context arguments");
-        }
-        return runTool(id, context, () -> context.discussionContext().orElseThrow().read().apply(query),
-                failure -> context.redactor().redact(Optional.ofNullable(failure.getMessage()).orElse("Saved context is unavailable")));
-    }
-
     private McpHttpResponse codeQueriesExplore(JsonNode id, JsonNode arguments, PermissionContext context)
     {
         Optional<CodeQuery> query = codeQuery(arguments);
@@ -815,11 +798,6 @@ public final class PermissionBroker
             tools.add(codeQueriesTool());
         }
         context.sessionTools().forEach(tool -> tools.add(new ToolDefinition(tool.name(), tool.description(), schema(tool))));
-        context.discussionContext().ifPresent(ignored -> tools.add(new ToolDefinition(DiscussionContextBridge.TOOL_NAME,
-                "Read saved context for this private discussion only. Use source, history or discussion and follow nextOffset for more reference text",
-                ToolSchemas.object(ImmutableMap.of(
-                        "section", ImmutableMap.of("type", "string", "enum", ImmutableList.of("source", "history", "discussion")),
-                        "offset", ImmutableMap.of("type", "integer", "minimum", 0, "maximum", Integer.MAX_VALUE)), "section"))));
         return tools.build();
     }
 

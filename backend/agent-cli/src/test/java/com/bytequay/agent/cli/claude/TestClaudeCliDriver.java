@@ -113,7 +113,7 @@ class TestClaudeCliDriver
         AgentSessionContext plain = context(Optional.empty(), AgentPermissionPolicy.AUTO);
         AgentSessionContext discussion = new AgentSessionContext(plain.taskId(), plain.worktree(), plain.runtimeDirectory(), plain.providerDirectory(),
                 plain.permissionPolicy(), plain.sessionReference(), plain.approvals(), plain.model(), plain.effort(), SessionAccess.READ_ONLY,
-                Optional.empty(), TASK_CONTEXT, Optional.of(new DiscussionContextBridge(query -> "saved context")));
+                Optional.empty(), TASK_CONTEXT, Optional.empty(), ImmutableList.of(new DiscussionContextBridge(query -> "saved context").tool()));
         try (AgentSession session = driver.open(discussion, event -> {})) {
             RunningTurn turn = session.start(command("explain this"));
             assertThat(await(turn).state()).isEqualTo(AgentTurnResult.State.COMPLETED);
@@ -126,7 +126,6 @@ class TestClaudeCliDriver
             assertThat(turn.setup().orElseThrow()).matches("[0-9a-f]{8}-[0-9a-f]{8}").startsWith(own.substring(0, 8) + "-");
             assertThat(spec.argv()).containsSequence("--tools", "Bash,Glob,Grep,Read");
             assertThat(spec.argv()).anyMatch(argument -> argument.contains("mcp__bytequay__read_discussion_context"));
-            assertThat(spec.argv()).anyMatch(argument -> argument.contains(DiscussionContextBridge.INSTRUCTION));
             assertThat(spec.argv()).noneMatch(argument -> argument.contains("Edit") || argument.contains("Write"));
         }
         driver.close();

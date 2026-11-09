@@ -219,7 +219,7 @@ class TestCodexCliDriver
         AgentSessionContext plain = context(Optional.empty(), new AtomicReference<>());
         AgentSessionContext discussion = new AgentSessionContext(plain.taskId(), plain.worktree(), plain.runtimeDirectory(), plain.providerDirectory(),
                 plain.permissionPolicy(), plain.sessionReference(), plain.approvals(), plain.model(), plain.effort(), SessionAccess.READ_ONLY,
-                Optional.empty(), TASK_CONTEXT, Optional.of(new DiscussionContextBridge(query -> "saved context")));
+                Optional.empty(), TASK_CONTEXT, Optional.empty(), ImmutableList.of(new DiscussionContextBridge(query -> "saved context").tool()));
         try (AgentSession session = driver.open(discussion, event -> {})) {
             assertThat(supervisor.serverArgv.getLast()).anyMatch(argument -> argument.contains("read_discussion_context"));
             // A discussion reads what it was given; only a turn someone attends gets web search.
@@ -227,7 +227,7 @@ class TestCodexCliDriver
             assertThat(supervisor.server().threadRequests.getFirst().at("/config/web_search").asText()).isEqualTo("disabled");
             JsonNode thread = supervisor.server().threadRequests.getFirst();
             String instructions = thread.path("developerInstructions").asText();
-            assertThat(instructions).contains(DiscussionContextBridge.INSTRUCTION).startsWith(TASK_CONTEXT + "\n\n");
+            assertThat(instructions).startsWith(TASK_CONTEXT + "\n\n");
             RunningTurn turn = session.start(command("explain this"));
             // The setup's first half names the instructions the thread was given, all but the task's own context, which a
             // read-only session starts with.

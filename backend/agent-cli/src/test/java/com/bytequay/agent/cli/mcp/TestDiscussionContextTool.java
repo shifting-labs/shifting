@@ -45,7 +45,7 @@ class TestDiscussionContextTool
     private final SecretRedactor redactor = SecretRedactor.fromEnvironment(ImmutableMap.of("OPENAI_API_KEY", "known-secret"));
 
     @Test
-    void bothProvidersExposeOnlyTheirBoundReadAndRejectCrossDiscussionOrWriteArguments()
+    void bothProvidersServeTheSessionsOwnReadAndRejectCrossDiscussionOrWriteArguments()
             throws Exception
     {
         PermissionBroker broker = new PermissionBroker(mapper);
@@ -57,15 +57,14 @@ class TestDiscussionContextTool
                 approvals,
                 redactor,
                 Optional.empty(),
-                Optional.of(new DiscussionContextBridge(query -> "first known-secret")),
-                ImmutableList.of()).orElseThrow();
+                Optional.empty(),
+                ImmutableList.of(new DiscussionContextBridge(query -> "first known-secret").tool())).orElseThrow();
                 McpRegistration claude = broker.register("same-task", directory, directory, directory.resolve("provider"),
                         new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.READ_ONLY, false, false), approvals, redactor, Optional.empty(), ImmutableMap.of(),
-                        Optional.of(new DiscussionContextBridge(query -> "second")), ImmutableList.of())) {
+                        Optional.empty(), ImmutableList.of(new DiscussionContextBridge(query -> "second").tool()))) {
             closed = codex.token();
             assertThat(codex.toolNames()).containsExactly(DiscussionContextBridge.TOOL_NAME, "bytequay_list_tools", "bytequay_get_tool", "bytequay_call_tool");
             assertThat(claude.toolNames()).isEqualTo(codex.toolNames());
-            assertThat(codex.instruction()).hasValueSatisfying(text -> assertThat(text).contains(DiscussionContextBridge.INSTRUCTION));
             assertThat(call(broker, codex.token(), "read_discussion_context", "{\"section\":\"history\"}").at("/result/content/0/text").asText())
                     .startsWith("first ").doesNotContain("known-secret", "second");
             assertThat(call(broker, claude.token(), "read_discussion_context", "{\"section\":\"history\",\"offset\":0}").at("/result/content/0/text").asText()).isEqualTo("second");
@@ -73,7 +72,7 @@ class TestDiscussionContextTool
                 for (String invalid : ImmutableList.of("{}", "{\"section\":\"other-task\"}", "{\"section\":\"history\",\"taskId\":\"other\"}",
                         "{\"section\":\"history\",\"offset\":-1}", "{\"section\":\"history\",\"offset\":0.5}",
                         "{\"section\":\"history\",\"offset\":2147483648}", "{\"section\":\"history\",\"offset\":0,\"discussionId\":\"other\"}")) {
-                    assertThat(call(broker, token, "read_discussion_context", invalid).at("/error/code").asInt()).isEqualTo(-32602);
+                    assertThat(call(broker, token, "read_discussion_context", invalid).at("/result/isError").asBoolean()).as(invalid).isTrue();
                 }
                 assertThat(call(broker, token, "resolve_local_review_comment", "{}").has("error")).isTrue();
                 assertThat(call(broker, token, "bytequay_call_tool", "{\"name\":\"read_discussion_context\",\"arguments\":{\"section\":\"source\"}}")
@@ -93,16 +92,17 @@ class TestDiscussionContextTool
                 Optional.empty(),
                 Optional.empty(),
                 ImmutableList.of())).isEmpty();
+        // The drivers' own discussion route is gone: the context comes only as the session's tool.
         assertThatThrownBy(() -> broker.registerTools(
                 "same-task",
                 directory,
-                TaskScopes.of(AgentPermissionPolicy.AUTO, SessionAccess.FULL, false, false),
+                TaskScopes.of(AgentPermissionPolicy.AUTO, SessionAccess.READ_ONLY, false, false),
                 approvals,
                 redactor,
                 Optional.empty(),
                 Optional.of(new DiscussionContextBridge(query -> "context")),
                 ImmutableList.of()))
-                .hasMessageContaining("read-only");
+                .hasMessageContaining("is a session tool");
     }
 
     private JsonNode call(PermissionBroker broker, String token, String name, String arguments)
