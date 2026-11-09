@@ -66,6 +66,7 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.concurrent.CompletableFuture;
@@ -503,11 +504,20 @@ class TestDriverAgent
         }, Optional.empty(), Duration.ofMinutes(1), checkout, Runnable::run);
         assertThat(decide(throwing, command("ls")).decision()).isEqualTo(ProviderApprovalDecision.Decision.DENY);
 
-        Approvals silent = new Approvals(_ -> new CompletableFuture<>(), Optional.empty(), Duration.ofMillis(50), checkout, Runnable::run);
+        CompletableFuture<Decision> unanswered = new CompletableFuture<>();
+        Approvals silent = new Approvals(_ -> unanswered, Optional.empty(), Duration.ofMillis(50), checkout, Runnable::run);
         ProviderApprovalDecision late = decide(silent, command("ls"));
         assertThat(late.decision()).isEqualTo(ProviderApprovalDecision.Decision.DENY);
         // A denial, not an expiry: the agent is told and carries on.
         assertThat(late.timedOut()).isFalse();
+        // The handler learns that nobody needs its answer any more.
+        eventually(unanswered::isCancelled);
+
+        CompletableFuture<Decision> pending = new CompletableFuture<>();
+        Approvals waiting = new Approvals(_ -> pending, Optional.empty(), Duration.ofMinutes(1), checkout, Runnable::run);
+        waiting.request(command("ls"), Duration.ofMinutes(5)).toCompletableFuture().cancel(false);
+        // A request the provider settled itself withdraws the handler's too.
+        eventually(pending::isCancelled);
 
         Approvals outside = new Approvals(_ -> CompletableFuture.completedStage(Decision.ALLOW_FOR_SESSION), Optional.empty(), Duration.ofMinutes(1), checkout, Runnable::run);
         assertThat(decide(outside, command("ls")).decision()).isEqualTo(ProviderApprovalDecision.Decision.DENY);
@@ -539,8 +549,10 @@ class TestDriverAgent
                 new Question.Item("Which fruit?", "Fruit", "Which fruit?", ImmutableList.of(new Question.Option("Apple", "Red"), new Question.Option("Banana", "Yellow")), false),
                 new Question.Item("Which colors?", "Colors", "Which colors?", ImmutableList.of(new Question.Option("Red", ""), new Question.Option("Blue", "")), true));
 
-        Approvals silent = new Approvals(ApprovalHandler.DENY_ALL, Optional.of(_ -> new CompletableFuture<>()), Duration.ofMillis(50), checkout, Runnable::run);
+        CompletableFuture<Map<String, List<String>>> unanswered = new CompletableFuture<>();
+        Approvals silent = new Approvals(ApprovalHandler.DENY_ALL, Optional.of(_ -> unanswered), Duration.ofMillis(50), checkout, Runnable::run);
         assertThat(decide(silent, question()).decision()).isEqualTo(ProviderApprovalDecision.Decision.DENY);
+        eventually(unanswered::isCancelled);
         Approvals empty = new Approvals(ApprovalHandler.DENY_ALL, Optional.of(_ -> CompletableFuture.completedStage(ImmutableMap.of())), Duration.ofMinutes(1),
                 checkout, Runnable::run);
         assertThat(decide(empty, question()).decision()).isEqualTo(ProviderApprovalDecision.Decision.DENY);

@@ -40,6 +40,8 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.Executor;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Function;
+import java.util.function.Supplier;
 
 import static com.google.common.collect.ImmutableSet.toImmutableSet;
 import static java.util.Objects.requireNonNull;
@@ -80,18 +82,42 @@ final class Approvals
                 return CompletableFuture.completedFuture(ProviderApprovalDecision.deny());
             }
             QuestionHandler answering = questions.orElseThrow();
-            return CompletableFuture.supplyAsync(() -> answering.answer(question.orElseThrow()), callbacks)
-                    .thenCompose(stage -> stage)
-                    .completeOnTimeout(ImmutableMap.of(), wait.toMillis(), TimeUnit.MILLISECONDS)
-                    .exceptionally(_ -> ImmutableMap.of())
-                    .thenApply(answers -> answers(question.orElseThrow(), answers));
+            return ask(() -> answering.answer(question.orElseThrow()), wait, answers -> answers(question.orElseThrow(), answers), ProviderApprovalDecision::deny);
         }
         Approval approval = approval(request);
-        return CompletableFuture.supplyAsync(() -> handler.decide(approval), callbacks)
-                .thenCompose(stage -> stage)
-                .completeOnTimeout(Decision.DENY, wait.toMillis(), TimeUnit.MILLISECONDS)
-                .exceptionally(_ -> Decision.DENY)
-                .thenApply(decision -> decision(approval, decision));
+        return ask(() -> handler.decide(approval), wait, decision -> decision(approval, decision), ProviderApprovalDecision::deny);
+    }
+
+    /**
+     * Asks the handler on the callback executor, and answers the driver with what it says, or with {@code unanswered} when it fails or
+     * the wait runs out. A request that ends without the handler's answer, by the wait or by the driver withdrawing it, cancels the
+     * handler's stage.
+     */
+    private <T> CompletableFuture<ProviderApprovalDecision> ask(Supplier<CompletionStage<T>> handler, Duration wait, Function<T, ProviderApprovalDecision> answered,
+            Supplier<ProviderApprovalDecision> unanswered)
+    {
+        CompletableFuture<ProviderApprovalDecision> answer = new CompletableFuture<>();
+        callbacks.execute(() -> {
+            CompletableFuture<T> stage;
+            try {
+                stage = handler.get().toCompletableFuture();
+            }
+            catch (RuntimeException failure) {
+                answer.complete(unanswered.get());
+                return;
+            }
+            stage.whenComplete((value, failure) -> {
+                try {
+                    answer.complete(failure == null ? answered.apply(value) : unanswered.get());
+                }
+                catch (RuntimeException broken) {
+                    // Such as a stage completed with null.
+                    answer.complete(unanswered.get());
+                }
+            });
+            answer.whenComplete((_, _) -> stage.cancel(false));
+        });
+        return answer.completeOnTimeout(unanswered.get(), wait.toMillis(), TimeUnit.MILLISECONDS);
     }
 
     /** Anything but an allowing decision the provider offered denies, and a denial's reason reaches the agent. */

@@ -23,6 +23,9 @@ import java.util.concurrent.CompletionStage;
  * when a person decides. A stage that does not complete within {@link SessionOptions#approvalTimeout()},
  * completes exceptionally, or holds a decision outside {@link Approval#choices()} counts as
  * {@link Decision#DENY}, and so does a handler that throws.
+ *
+ * <p>When the request ends without the handler's decision, because the wait ran out or the provider
+ * withdrew it, the stage the handler returned is cancelled, so a person need not answer it any more.
  */
 @FunctionalInterface
 public interface ApprovalHandler

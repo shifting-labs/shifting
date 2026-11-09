@@ -23,6 +23,9 @@ import java.util.concurrent.CompletionStage;
  * <p>Runs on the agent's callback executor. A question left out of the answers, a stage that does not
  * complete within {@link SessionOptions#approvalTimeout()}, or a failed stage tells the agent the user
  * did not answer.
+ *
+ * <p>When the question ends without the handler's answers, because the wait ran out or the provider
+ * withdrew it, the stage the handler returned is cancelled, so the user need not answer it any more.
  */
 @FunctionalInterface
 public interface QuestionHandler
