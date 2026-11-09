@@ -186,6 +186,8 @@ class TestAssistantConversation
         });
         // A resumed session goes on in the conversation it resumed, as a provider's does.
         when(session.reference()).thenAnswer(call -> opened.getLast().sessionReference().orElseGet(() -> new AgentSessionRef(LANE, 1, "session-" + opened.size())));
+        // Its provider has saved the conversation, so its ref resumes.
+        when(session.resumable()).thenReturn(true);
         when(session.start(any())).thenAnswer(call -> {
             prompts.add(call.<AgentTurnCommand>getArgument(0).message());
             return turn;

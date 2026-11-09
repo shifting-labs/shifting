@@ -75,6 +75,8 @@ final class DriverSession
     private boolean closed;
     /** Whether a process of this session could not be shown stopped, which ends the session. */
     private boolean stuck;
+    /** Whether the provider has saved the conversation, as a driver session that ended may have told before it closed. */
+    private boolean saved;
 
     private DriverSession(DriverAgent agent, SessionOptions options)
     {
@@ -121,9 +123,10 @@ final class DriverSession
     }
 
     @Override
-    public synchronized SessionRef ref()
+    public synchronized Optional<SessionRef> ref()
     {
-        return ref(agent.provider(), reference);
+        boolean resumable = saved || open.map(AgentSession::resumable).orElse(false);
+        return resumable ? Optional.of(ref(agent.provider(), reference)) : Optional.empty();
     }
 
     /** A driver's conversation as the API names it: its contract version and provider id, for its provider. */
@@ -242,6 +245,7 @@ final class DriverSession
     {
         Optional<AgentSession> session = open;
         open = Optional.empty();
+        saved |= session.map(AgentSession::resumable).orElse(false);
         session.ifPresent(AgentSession::close);
     }
 

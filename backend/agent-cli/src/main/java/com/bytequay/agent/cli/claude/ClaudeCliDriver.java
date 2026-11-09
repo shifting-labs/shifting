@@ -776,11 +776,14 @@ public final class ClaudeCliDriver
             return reference;
         }
 
-        /** Claude writes a new session's transcript only once it has begun answering, which its first message with the session ID shows. */
+        /**
+         * Claude writes a new session's transcript only once it has begun answering, which its first message with the session ID shows.
+         * A text-only session runs without session persistence, so it never writes one.
+         */
         @Override
         public boolean resumable()
         {
-            return resume;
+            return resume && permissionScope.access() != SessionAccess.TEXT_ONLY;
         }
 
         @Override

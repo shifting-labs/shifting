@@ -52,6 +52,8 @@ final class FakeDriver
     volatile Optional<RuntimeException> openFailure = Optional.empty();
     /** Whether a session's process cannot be shown to have stopped. */
     volatile boolean stopFails;
+    /** Whether a new conversation is saved only once a turn has answered in it, as Claude saves one. */
+    volatile boolean savesOnAnswer;
 
     static AgentCapabilities defaultCapabilities()
     {
@@ -108,6 +110,7 @@ final class FakeDriver
         final List<FakeTurn> turns = new CopyOnWriteArrayList<>();
         volatile boolean closed;
         volatile boolean parked;
+        volatile boolean answered;
 
         FakeSession(AgentSessionContext context, AgentEventSink events, AgentSessionRef reference)
         {
@@ -126,6 +129,12 @@ final class FakeDriver
         public boolean retained()
         {
             return parked;
+        }
+
+        @Override
+        public boolean resumable()
+        {
+            return !savesOnAnswer || answered || context.sessionReference().isPresent();
         }
 
         @Override
@@ -212,6 +221,7 @@ final class FakeDriver
 
             void complete(String answer)
             {
+                answered = true;
                 parked = retains;
                 completion.complete(new AgentTurnResult(AgentTurnResult.State.COMPLETED, Optional.of(answer), Optional.empty(), Duration.ofMillis(5), true));
             }

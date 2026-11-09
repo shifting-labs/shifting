@@ -618,8 +618,9 @@ public class AssistantService
             }
             Prompt fresh = resumed.isEmpty() ? prompt(message, true, stored.reportCursor()) : request;
             LaneAgents.Answer answer = resumed.orElseGet(() -> converse(run, message, model, context, Optional.empty(), fresh.text()));
-            AgentSessionRef saved = agents.reference(new AgentLaneId(lane), answer.reference());
-            session = Optional.of(new DiscussionSession(saved.contractVersion(), saved.providerValue()));
+            // A conversation the provider never saved cannot resume, so the next question starts a fresh one.
+            session = answer.reference().map(ref -> agents.reference(new AgentLaneId(lane), ref)).map(saved -> new DiscussionSession(saved.contractVersion(),
+                    saved.providerValue()));
             complete(message, item(id, answer.result(), context.served()));
             if (answer.result() instanceof TurnResult.Completed) {
                 consumed = fresh.reportCursor();

@@ -146,9 +146,9 @@ class TestAgentApiValues
             implements Session
     {
         @Override
-        public SessionRef ref()
+        public Optional<SessionRef> ref()
         {
-            return new SessionRef("test", "1");
+            return Optional.of(new SessionRef("test", "1"));
         }
 
         @Override

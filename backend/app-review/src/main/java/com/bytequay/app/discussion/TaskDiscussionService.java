@@ -779,7 +779,7 @@ public class TaskDiscussionService
         model.ifPresent(options::model);
         LaneAgents.Answer answer = agents.answer(task.laneId(), options.build(),
                 resume.map(saved -> agents.ref(new AgentSessionRef(task.laneId(), saved.contractVersion(), saved.providerValue()))), prompt, limit, _ -> {});
-        return new Answered(answer.result(), agents.reference(task.laneId(), answer.reference()));
+        return new Answered(answer.result(), answer.reference().map(ref -> agents.reference(task.laneId(), ref)));
     }
 
     private static List<DiscussionMessage> earlier(TaskDiscussion discussion)
@@ -793,7 +793,7 @@ public class TaskDiscussionService
         return discussion.messages().getLast().body();
     }
 
-    private void record(String discussionId, TurnResult result, AgentSessionRef reference)
+    private void record(String discussionId, TurnResult result, Optional<AgentSessionRef> reference)
     {
         String answer = result instanceof TurnResult.Completed completed ? completed.finalText().strip() : "";
         if (answer.isEmpty()) {
@@ -817,7 +817,7 @@ public class TaskDiscussionService
                             .addAll(discussion.messages())
                             .add(new DiscussionMessage(UUID.randomUUID().toString(), DiscussionMessage.Author.AGENT, body, clock.instant(), Optional.empty()))
                             .build(),
-                    Optional.of(new DiscussionSession(reference.contractVersion(), reference.providerValue())),
+                    reference.map(saved -> new DiscussionSession(saved.contractVersion(), saved.providerValue())),
                     clock.instant()));
         });
     }
@@ -869,7 +869,7 @@ public class TaskDiscussionService
      */
     private record Seeded(String text, String answer) {}
 
-    private record Answered(TurnResult result, AgentSessionRef reference) {}
+    private record Answered(TurnResult result, Optional<AgentSessionRef> reference) {}
 
     @PreDestroy
     public void close()

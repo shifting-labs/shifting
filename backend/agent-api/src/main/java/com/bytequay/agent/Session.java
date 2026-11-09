@@ -13,6 +13,7 @@
  */
 package com.bytequay.agent;
 
+import java.util.Optional;
 import java.util.function.Consumer;
 
 /**
@@ -25,11 +26,13 @@ public interface Session
         extends AutoCloseable
 {
     /**
-     * Identifies this conversation, so it can be {@linkplain Agent#resumeSession resumed} later.
+     * Identifies this conversation, so it can be {@linkplain Agent#resumeSession resumed} later. It is
+     * empty until the provider has saved the conversation: Claude saves a new one once it begins
+     * answering, and never saves a {@link Access#TOOLS_ONLY} session without tools.
      *
-     * @return the conversation's ref; store {@link SessionRef#asString()}
+     * @return the conversation's ref, to store as {@link SessionRef#asString()}; empty while it cannot be resumed
      */
-    SessionRef ref();
+    Optional<SessionRef> ref();
 
     /**
      * Sends {@code input} and returns at once. {@code listener} receives this turn's events in order,

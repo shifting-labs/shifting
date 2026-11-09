@@ -90,8 +90,8 @@ public class LaneAgents
         return DriverAgent.reference(lane, ref);
     }
 
-    /** How one turn ended, and the conversation it belongs to, to resume later. */
-    public record Answer(TurnResult result, SessionRef reference) {}
+    /** How one turn ended, and the conversation it belongs to, to resume later; empty when the provider never saved it. */
+    public record Answer(TurnResult result, Optional<SessionRef> reference) {}
 
     /**
      * Runs one turn on the lane's agent and closes its session, which shows its process stopped. The driver stops the turn at

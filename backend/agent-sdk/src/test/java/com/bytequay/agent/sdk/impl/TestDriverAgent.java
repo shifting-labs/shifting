@@ -230,7 +230,7 @@ class TestDriverAgent
         FakeDriver.FakeSession resumed = driver.last();
         assertThat(resumed.context.sessionReference()).contains(first.reference);
         complete(fourth, resumed, 1);
-        assertThat(session.ref()).isEqualTo(new SessionRef("codex", "3:" + first.reference.providerValue()));
+        assertThat(session.ref()).contains(new SessionRef("codex", "3:" + first.reference.providerValue()));
     }
 
     @Test
@@ -241,7 +241,7 @@ class TestDriverAgent
         Session session = agent.startSession(SessionOptions.in(checkout).build());
         assertThat(turnCost(session, 1, "0.30")).contains(new BigDecimal("0.30"));
         assertThat(turnCost(session, 2, "0.50")).contains(new BigDecimal("0.20"));
-        SessionRef ref = session.ref();
+        SessionRef ref = session.ref().orElseThrow();
         session.close();
         // The provider's total runs on across the resume, so the resumed turn costs what it grew by.
         try (Session resumed = agent.resumeSession(ref, SessionOptions.in(checkout).build())) {
@@ -281,6 +281,20 @@ class TestDriverAgent
         assertThatThrownBy(() -> session.start(Input.text("Again"), _ -> {})).isInstanceOf(IllegalStateException.class);
         assertThatThrownBy(session::close).isInstanceOf(AgentException.class);
         driver.stopFails = false;
+    }
+
+    @Test
+    void aConversationHasARefOnlyOnceTheProviderSavedIt()
+            throws Exception
+    {
+        driver.savesOnAnswer = true;
+        Session session = agent.startSession(SessionOptions.in(checkout).build());
+        assertThat(session.ref()).isEmpty();
+        complete(session.start(Input.text("one"), _ -> {}), driver.last(), 1);
+        // The driver session closed with its turn, after telling that the conversation was saved.
+        assertThat(driver.last().closed).isTrue();
+        assertThat(session.ref()).contains(new SessionRef("codex", "3:" + driver.last().reference.providerValue()));
+        session.close();
     }
 
     @Test
@@ -426,7 +440,7 @@ class TestDriverAgent
     @Test
     void aSavedConversationResumesOnlyWithItsProvider()
     {
-        String saved = agent.startSession(SessionOptions.in(checkout).build()).ref().asString();
+        String saved = agent.startSession(SessionOptions.in(checkout).build()).ref().orElseThrow().asString();
         AgentSessionRef first = driver.last().reference;
 
         agent.resumeSession(SessionRef.parse(saved), SessionOptions.in(checkout).build());

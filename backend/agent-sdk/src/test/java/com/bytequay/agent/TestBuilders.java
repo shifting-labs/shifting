@@ -107,8 +107,9 @@ class TestBuilders
                     assertThat(completed.usage().outputTokens()).isEqualTo(3);
                 });
                 assertThat(events).anySatisfy(event -> assertThat(event).isInstanceOf(AgentEvent.Message.class));
-                assertThat(SessionRef.parse(session.ref().asString())).isEqualTo(session.ref());
-                assertThat(session.ref().provider()).isEqualTo("claude");
+                SessionRef ref = session.ref().orElseThrow();
+                assertThat(SessionRef.parse(ref.asString())).isEqualTo(ref);
+                assertThat(ref.provider()).isEqualTo("claude");
             }
             assertThat(folder.resolve("state/sessions")).isEmptyDirectory();
         }

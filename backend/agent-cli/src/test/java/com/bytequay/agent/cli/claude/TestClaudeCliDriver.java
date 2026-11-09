@@ -699,6 +699,8 @@ class TestClaudeCliDriver
         assertThat(textSpec.argv()).contains("--tools=");
         assertThat(textSpec.argv()).noneMatch(argument -> argument.contains("TaskCreate"));
         assertThat(textSpec.argv()).contains("--disable-slash-commands", "--no-session-persistence");
+        // Without persistence there is no transcript to resume, even after Claude answered.
+        assertThat(textSession.resumable()).isFalse();
         assertThat(textSpec.argv()).containsSequence("--model", "sonnet");
         assertThat(textSpec.argv()).containsSequence("--effort", "xhigh");
         assertThat(settingsFile).exists();
