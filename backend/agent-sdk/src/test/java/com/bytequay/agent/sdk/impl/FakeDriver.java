@@ -162,6 +162,7 @@ final class FakeDriver
             final AgentTurnCommand command;
             final CompletableFuture<AgentTurnResult> completion = new CompletableFuture<>();
             final List<AgentTurnInput> steered = new CopyOnWriteArrayList<>();
+            volatile Optional<RuntimeException> steerFailure = Optional.empty();
             volatile boolean cancelled;
 
             FakeTurn(AgentTurnCommand command)
@@ -184,6 +185,9 @@ final class FakeDriver
             @Override
             public void steer(AgentTurnInput input)
             {
+                steerFailure.ifPresent(failure -> {
+                    throw failure;
+                });
                 steered.add(input);
             }
 

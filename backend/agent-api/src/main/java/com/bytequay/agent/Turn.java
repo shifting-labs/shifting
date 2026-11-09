@@ -48,6 +48,8 @@ public interface Turn
      * @param input what to add
      * @throws UnsupportedOperationException when the agent's {@link Capabilities#steering()} is false
      * @throws IllegalStateException when the turn has ended
+     * @throws DeliveryUncertainException when the provider may or may not have received {@code input}
+     * @throws AgentException when the provider refused {@code input}
      */
     void steer(Input input);
 

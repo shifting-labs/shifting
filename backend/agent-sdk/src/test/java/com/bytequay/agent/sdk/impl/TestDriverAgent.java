@@ -20,6 +20,7 @@ import com.bytequay.agent.AgentStatus;
 import com.bytequay.agent.Approval;
 import com.bytequay.agent.ApprovalHandler;
 import com.bytequay.agent.Decision;
+import com.bytequay.agent.DeliveryUncertainException;
 import com.bytequay.agent.Input;
 import com.bytequay.agent.Model;
 import com.bytequay.agent.Question;
@@ -32,6 +33,7 @@ import com.bytequay.agent.TurnOptions;
 import com.bytequay.agent.TurnResult;
 import com.bytequay.agent.Usage;
 import com.bytequay.agent.cli.mcp.PermissionBroker;
+import com.bytequay.agent.spi.AgentDeliveryUncertainException;
 import com.bytequay.agent.spi.AgentLaneId;
 import com.bytequay.agent.spi.AgentPermissionScope;
 import com.bytequay.agent.spi.AgentProviderStatus;
@@ -55,6 +57,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import java.io.IOException;
 import java.math.BigDecimal;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -302,6 +305,13 @@ class TestDriverAgent
         turn.steer(Input.text("also this"));
         FakeDriver.FakeSession.FakeTurn running = running(driver.last());
         assertThat(running.steered).singleElement().satisfies(input -> assertThat(input.message()).isEqualTo("also this"));
+
+        // The driver's own failures arrive as the API's: maybe delivered, or refused.
+        running.steerFailure = Optional.of(new AgentDeliveryUncertainException("The connection dropped", new IOException("reset")));
+        assertThatThrownBy(() -> turn.steer(Input.text("maybe"))).isExactlyInstanceOf(DeliveryUncertainException.class).hasMessage("The connection dropped");
+        running.steerFailure = Optional.of(new AgentUnavailableException("Codex refused the input"));
+        assertThatThrownBy(() -> turn.steer(Input.text("no"))).isExactlyInstanceOf(AgentException.class).hasMessage("Codex refused the input");
+        running.steerFailure = Optional.empty();
 
         assertThat(turn.interrupt().toCompletableFuture().get(5, TimeUnit.SECONDS)).isInstanceOf(TurnResult.Interrupted.class);
         assertThat(running.cancelled).isTrue();

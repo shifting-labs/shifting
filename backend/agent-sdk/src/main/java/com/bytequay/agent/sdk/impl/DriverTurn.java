@@ -14,6 +14,8 @@
 package com.bytequay.agent.sdk.impl;
 
 import com.bytequay.agent.AgentEvent;
+import com.bytequay.agent.AgentException;
+import com.bytequay.agent.DeliveryUncertainException;
 import com.bytequay.agent.Input;
 import com.bytequay.agent.Turn;
 import com.bytequay.agent.TurnResult;
@@ -115,7 +117,15 @@ final class DriverTurn
             checkState(!ended, "The turn has ended");
             turn = running.orElseThrow();
         }
-        turn.steer(new AgentTurnInput(input.text(), attachments(input)));
+        try {
+            turn.steer(new AgentTurnInput(input.text(), attachments(input)));
+        }
+        catch (AgentDeliveryUncertainException uncertain) {
+            throw new DeliveryUncertainException(DriverSession.message(uncertain), uncertain);
+        }
+        catch (RuntimeException refused) {
+            throw new AgentException(DriverSession.message(refused), refused);
+        }
     }
 
     @Override
