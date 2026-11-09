@@ -38,6 +38,7 @@ import com.bytequay.agent.spi.AgentDeliveryUncertainException;
 import com.bytequay.agent.spi.AgentLaneId;
 import com.bytequay.agent.spi.AgentPermissionScope;
 import com.bytequay.agent.spi.AgentProviderStatus;
+import com.bytequay.agent.spi.AgentSessionContext;
 import com.bytequay.agent.spi.AgentSessionRef;
 import com.bytequay.agent.spi.AgentTurnResult;
 import com.bytequay.agent.spi.AgentUnavailableException;
@@ -321,7 +322,14 @@ class TestDriverAgent
         assertThat(agent.unconfirmedDirectories()).containsExactly(checkout.toAbsolutePath());
         assertThatThrownBy(() -> session.start(Input.text("Again"), _ -> {})).isInstanceOf(IllegalStateException.class);
         assertThatThrownBy(session::close).isInstanceOf(AgentException.class);
+        assertThatThrownBy(session::close).isInstanceOf(AgentException.class);
+        assertThat(agent.unconfirmedDirectories()).containsExactly(checkout.toAbsolutePath());
+        // Closing again checks the process once more; once it is shown stopped, the directory is free.
         driver.stopFails = false;
+        session.close();
+        assertThat(first.closed).isTrue();
+        assertThat(agent.unconfirmedDirectories()).isEmpty();
+        session.close();
     }
 
     @Test
@@ -495,6 +503,39 @@ class TestDriverAgent
                 .hasMessageContaining("claude");
         assertThatThrownBy(() -> agent.resumeSession(new SessionRef("codex", "thread"), SessionOptions.in(checkout).build()))
                 .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void aSessionThatFailsAsItOpensStopsItsProcess()
+    {
+        driver.referenceFailure = Optional.of(new IllegalStateException("No conversation id"));
+        assertThatThrownBy(() -> agent.startSession(SessionOptions.in(checkout).build())).isInstanceOf(AgentException.class).hasMessageContaining("No conversation id");
+        assertThat(driver.last().closed).isTrue();
+        assertThat(agent.unconfirmedDirectories()).isEmpty();
+
+        driver.stopFails = true;
+        assertThatThrownBy(() -> agent.startSession(SessionOptions.in(checkout).build())).isInstanceOf(AgentException.class);
+        // A process that may still run keeps its directory listed.
+        assertThat(agent.unconfirmedDirectories()).containsExactly(checkout.toAbsolutePath());
+        driver.stopFails = false;
+        driver.referenceFailure = Optional.empty();
+    }
+
+    @Test
+    void aClosedSessionAsksNothing()
+            throws Exception
+    {
+        AtomicReference<Approval> asked = new AtomicReference<>();
+        Session session = agent.startSession(SessionOptions.in(checkout).approvals(approval -> {
+            asked.set(approval);
+            return CompletableFuture.completedStage(Decision.ALLOW_ONCE);
+        }).build());
+        AgentSessionContext context = driver.last().context;
+        session.close();
+        // A late request from the stopped process belongs to no turn.
+        ProviderApprovalDecision late = context.approvals().request(command("ls"), Duration.ofMinutes(5)).toCompletableFuture().get(5, TimeUnit.SECONDS);
+        assertThat(late.decision()).isEqualTo(ProviderApprovalDecision.Decision.DENY);
+        assertThat(asked.get()).isNull();
     }
 
     @Test

@@ -72,8 +72,8 @@ public final class DriverAgent
     private final AgentDriver driver;
     private final String provider;
     private final StateFolder state;
-    /** Working directories of this run's sessions whose process could not be shown stopped; the next run's recovery checks them again. */
-    private final Set<Path> unconfirmed = ConcurrentHashMap.newKeySet();
+    /** This run's sessions whose process could not be shown stopped, until a later close shows it; the next run's recovery checks the rest. */
+    private final Set<DriverSession> unstopped = ConcurrentHashMap.newKeySet();
     /** What closing the agent closes after its sessions: the driver and broker it built, never a driver its caller keeps. */
     private final List<AutoCloseable> owned;
     private final Executor callbacks;
@@ -342,13 +342,22 @@ public final class DriverAgent
     @Override
     public Set<Path> unconfirmedDirectories()
     {
-        return ImmutableSet.<Path>builder().addAll(state.unconfirmedDirectories()).addAll(unconfirmed).build();
+        return ImmutableSet.<Path>builder()
+                .addAll(state.unconfirmedDirectories())
+                .addAll(unstopped.stream().map(DriverSession::workingDirectory).iterator())
+                .build();
     }
 
-    /** A session of this run whose process could not be shown stopped works in {@code workingDirectory}. */
-    void unconfirmed(Path workingDirectory)
+    /** A session of this run whose process could not be shown stopped. */
+    void unconfirmed(DriverSession session)
     {
-        unconfirmed.add(workingDirectory);
+        unstopped.add(session);
+    }
+
+    /** A session whose process a later close showed stopped. */
+    void stopped(DriverSession session)
+    {
+        unstopped.remove(session);
     }
 
     @Override

@@ -82,7 +82,7 @@ public interface Agent
      *
      * <p>Building the first agent on a state folder stops the processes an earlier run left in it; this lists the ones it could not.
      * Each call checks those again and leaves out the ones now shown stopped. A session of this run whose stop failed stays listed
-     * until the next run checks it.
+     * until its {@link Session#close()} shows the process stopped, or the next run checks it.
      *
      * @return the directories; empty when every process is accounted for
      */

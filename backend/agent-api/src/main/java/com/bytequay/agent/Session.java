@@ -105,7 +105,7 @@ public interface Session
     /**
      * Stops this session's CLI process, interrupting a running turn first, and returns once the
      * process has exited. The conversation can still be resumed from {@link #ref()}. Closing it
-     * again does nothing.
+     * again does nothing, unless the process could not be shown to have exited: then it checks again.
      *
      * @throws AgentException when the process could not be shown to have exited
      */

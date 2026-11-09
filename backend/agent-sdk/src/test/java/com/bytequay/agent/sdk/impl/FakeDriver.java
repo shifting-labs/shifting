@@ -53,6 +53,8 @@ final class FakeDriver
     /** Whether a finished turn leaves its session able to take the next one. */
     volatile boolean retains;
     volatile Optional<RuntimeException> openFailure = Optional.empty();
+    /** What a session's reference throws, as a driver that started its process but lost its conversation id. */
+    volatile Optional<RuntimeException> referenceFailure = Optional.empty();
     /** Whether a session's process cannot be shown to have stopped. */
     volatile boolean stopFails;
     /** Whether a new conversation is saved only once a turn has answered in it, as Claude saves one. */
@@ -134,6 +136,9 @@ final class FakeDriver
         @Override
         public AgentSessionRef reference()
         {
+            referenceFailure.ifPresent(failure -> {
+                throw failure;
+            });
             return reference;
         }
 

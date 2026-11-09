@@ -73,8 +73,8 @@ final class DriverSession
     private AgentSessionRef reference;
     private volatile Optional<DriverTurn> current = Optional.empty();
     private boolean closed;
-    /** Whether a process of this session could not be shown stopped, which ends the session. */
-    private boolean stuck;
+    /** The driver session whose process could not be shown stopped, which ends this session; a later close tries the stop again. */
+    private Optional<AgentSession> unstopped = Optional.empty();
     /** Whether the provider has saved the conversation, as a driver session that ended may have told before it closed. */
     private boolean saved;
 
@@ -117,7 +117,10 @@ final class DriverSession
             return session;
         }
         catch (RuntimeException failure) {
-            StateFolder.delete(session.directory);
+            // A process not shown stopped keeps its session's folder, so the next run's recovery can name the directory it works in.
+            if (session.unstopped.isEmpty()) {
+                StateFolder.delete(session.directory);
+            }
             throw agentException(failure);
         }
     }
@@ -166,7 +169,7 @@ final class DriverSession
         DriverTurn turn;
         synchronized (this) {
             checkState(!closed, "The session is closed");
-            checkState(!stuck, "The session's process could not be shown to have stopped, so it takes no more turns");
+            checkState(unstopped.isEmpty(), "The session's process could not be shown to have stopped, so it takes no more turns");
             checkState(current.map(DriverTurn::done).orElse(true), "Another turn is running");
             // A resumed conversation keeps its provider id, so the cost it counts across resumes splits by it.
             String conversation = reference.providerValue();
@@ -233,8 +236,7 @@ final class DriverSession
             }
             catch (RuntimeException failure) {
                 log.log(System.Logger.Level.WARNING, "Could not confirm that a finished turn's process stopped", failure);
-                stuck = true;
-                agent.unconfirmed(options.workingDirectory());
+                agent.unconfirmed(this);
             }
         }
     }
@@ -242,9 +244,25 @@ final class DriverSession
     private AgentSession openDriverSession(AgentSessionContext context)
     {
         AgentSession session = driver.open(context, this::emit);
+        try {
+            session.allowReuse();
+            reference = session.reference();
+        }
+        catch (RuntimeException failure) {
+            // Its process may have started, so it goes with the failed open.
+            try {
+                session.close();
+            }
+            catch (RuntimeException closeFailure) {
+                if (closeFailure != failure) {
+                    failure.addSuppressed(closeFailure);
+                }
+                unstopped = Optional.of(session);
+                agent.unconfirmed(this);
+            }
+            throw failure;
+        }
         open = Optional.of(session);
-        session.allowReuse();
-        reference = session.reference();
         return session;
     }
 
@@ -253,7 +271,18 @@ final class DriverSession
         Optional<AgentSession> session = open;
         open = Optional.empty();
         saved |= session.map(AgentSession::resumable).orElse(false);
-        session.ifPresent(AgentSession::close);
+        try {
+            session.ifPresent(AgentSession::close);
+        }
+        catch (RuntimeException failure) {
+            unstopped = session;
+            throw failure;
+        }
+    }
+
+    Path workingDirectory()
+    {
+        return options.workingDirectory();
     }
 
     private void emit(ProviderAgentEvent event)
@@ -290,35 +319,43 @@ final class DriverSession
     public void close()
     {
         Optional<DriverTurn> running;
+        Optional<AgentSession> earlier;
         synchronized (this) {
-            if (closed) {
+            if (closed && unstopped.isEmpty()) {
                 return;
             }
             closed = true;
+            approvals.close();
             running = current.filter(turn -> !turn.done());
+            earlier = unstopped;
         }
         running.ifPresent(DriverTurn::interrupt);
-        boolean stopped = false;
+        boolean failedNow;
         try {
             synchronized (this) {
-                closeDriverSession();
-                stopped = !stuck;
+                // The interrupted turn's own stop just failed, so this close is that attempt; a later one tries again.
+                failedNow = unstopped.isPresent() && earlier.isEmpty();
+                if (!failedNow) {
+                    // A stop that failed in an earlier close is tried again; the driver checks the process once more.
+                    earlier.ifPresent(AgentSession::close);
+                    unstopped = Optional.empty();
+                    closeDriverSession();
+                }
             }
         }
         catch (RuntimeException failure) {
-            agent.unconfirmed(options.workingDirectory());
+            agent.unconfirmed(this);
+            // A process not shown stopped keeps its session's folder, so the next run's recovery can name the directory it works in.
             throw new AgentException("The session's process could not be shown to have exited", failure);
         }
         finally {
             agent.forget(this);
-            // A process not shown stopped keeps its session's folder, so the next run's recovery can name the directory it works in.
-            if (stopped) {
-                StateFolder.delete(directory);
-            }
         }
-        if (!stopped) {
+        if (failedNow) {
             throw new AgentException("The session's process could not be shown to have exited");
         }
+        agent.stopped(this);
+        StateFolder.delete(directory);
     }
 
     static AgentException agentException(Throwable failure)

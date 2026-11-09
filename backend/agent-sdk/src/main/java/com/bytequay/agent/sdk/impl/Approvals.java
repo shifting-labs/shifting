@@ -60,6 +60,7 @@ final class Approvals
     private final Duration timeout;
     private final Path workingDirectory;
     private final Executor callbacks;
+    private volatile boolean closed;
 
     Approvals(ApprovalHandler handler, Optional<QuestionHandler> questions, Duration timeout, Path workingDirectory, Executor callbacks)
     {
@@ -73,6 +74,10 @@ final class Approvals
     @Override
     public CompletionStage<ProviderApprovalDecision> request(ProviderApprovalRequest request, Duration driverTimeout)
     {
+        if (closed) {
+            // A closed session's turns are over, so a late request from its process asks nobody.
+            return CompletableFuture.completedFuture(ProviderApprovalDecision.deny());
+        }
         // The driver's own wait bounds the session's: past it, the provider stops listening for this answer.
         Duration wait = Comparators.min(timeout, driverTimeout);
         if (request.requestedPermissions().contains(ProviderApprovalRequest.QUESTION_TOOL)) {
@@ -86,6 +91,12 @@ final class Approvals
         }
         Approval approval = approval(request);
         return ask(() -> handler.decide(approval), wait, decision -> decision(approval, decision), ProviderApprovalDecision::deny);
+    }
+
+    /** The session closed: later requests are denied without asking. */
+    void close()
+    {
+        closed = true;
     }
 
     /**
