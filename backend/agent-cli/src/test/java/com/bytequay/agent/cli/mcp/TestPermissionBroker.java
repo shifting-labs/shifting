@@ -890,7 +890,8 @@ class TestPermissionBroker
         assertThat(settings.at("/sandbox/filesystem/allowWrite"))
                 .isEqualTo(objectMapper.valueToTree(temporaryRoots(ImmutableMap.of())));
         assertThat(settings.at("/permissions/allow").isMissingNode()).isTrue();
-        assertThat(settings.at("/permissions/deny")).isEqualTo(objectMapper.valueToTree(ImmutableList.of("Read(" + PermissionBroker.CREDENTIAL_KEY + ")")));
+        assertThat(settings.at("/permissions/deny")).isEqualTo(objectMapper.valueToTree(ImmutableList.of(
+                "Read(" + PermissionBroker.CREDENTIAL_KEY + ")", "Read(~/.config/gh/**)", "Read(~/.git-credentials)", "Read(~/.netrc)", "Read(~/.ssh/**)")));
         assertThat(settings.at("/sandbox/filesystem/denyRead")).isEqualTo(objectMapper.valueToTree(ImmutableList.of(PermissionBroker.CREDENTIAL_KEY)));
         assertThat(settings.at("/autoMode/classifyAllShell").asBoolean()).isTrue();
         assertThat(settings.at("/autoMode/hard_deny"))
@@ -1172,7 +1173,8 @@ class TestPermissionBroker
                             if (interactive) {
                                 assertThat(settings.at("/sandbox/network/allowedDomains"))
                                         .isEqualTo(objectMapper.valueToTree(ImmutableList.of("*")));
-                                assertThat(settings.at("/permissions/deny")).isEqualTo(objectMapper.valueToTree(ImmutableList.of("Read(" + PermissionBroker.CREDENTIAL_KEY + ")")));
+                                assertThat(settings.at("/permissions/deny")).isEqualTo(objectMapper.valueToTree(ImmutableList.of(
+                                        "Read(" + PermissionBroker.CREDENTIAL_KEY + ")", "Read(~/.config/gh/**)", "Read(~/.git-credentials)", "Read(~/.netrc)", "Read(~/.ssh/**)")));
                                 assertThat(settings.at("/sandbox/filesystem/denyRead")).isEqualTo(objectMapper.valueToTree(ImmutableList.of(PermissionBroker.CREDENTIAL_KEY)));
                                 assertThat(settings.at("/autoMode/classifyAllShell").asBoolean()).isTrue();
                                 assertThat(settings.at("/autoMode/environment").isMissingNode()).isTrue();

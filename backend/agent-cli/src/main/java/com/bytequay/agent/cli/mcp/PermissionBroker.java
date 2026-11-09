@@ -992,14 +992,14 @@ public final class PermissionBroker
         boolean gitHubCommands = scope.githubCommands();
         // An attended review reads remotes with the user's stored Git and gh login; it never writes to them.
         boolean reviewReads = scope.reviewReads();
-        ImmutableList.Builder<String> deny = ImmutableList.<String>builder().add("Read(" + CREDENTIAL_KEY + ")");
+        // git, gh and ssh read their own login files, so the sandbox may let them; the agent's Read tool never needs to.
+        ImmutableList.Builder<String> deny = ImmutableList.<String>builder().add("Read(" + CREDENTIAL_KEY + ")").addAll(CREDENTIAL_FILE_READS);
         ImmutableList.Builder<String> denyRead = ImmutableList.<String>builder().add(CREDENTIAL_KEY);
         if (reviewReads) {
-            // git, gh and ssh read their own login files, so the sandbox lets them; the agent's Read tool still may not.
-            deny.addAll(REVIEW_REMOTE_WRITES).addAll(CREDENTIAL_FILE_READS);
+            deny.addAll(REVIEW_REMOTE_WRITES);
         }
         else if (!gitHubCommands) {
-            deny.add("Bash(git credential)", "Bash(git credential:*)", "Bash(git push:*)", "Bash(gh:*)").addAll(CREDENTIAL_FILE_READS);
+            deny.add("Bash(git credential)", "Bash(git credential:*)", "Bash(git push:*)", "Bash(gh:*)");
             denyRead.add("~/.config/gh", "~/.git-credentials", "~/.netrc", "~/.ssh");
             // Custom CLI config locations must not evade the restricted session's credential boundary.
             Optional.ofNullable(environment.get("XDG_CONFIG_HOME")).filter(value -> !value.isBlank())
