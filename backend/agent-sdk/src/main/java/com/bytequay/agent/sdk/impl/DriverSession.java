@@ -22,6 +22,7 @@ import com.bytequay.agent.SessionRef;
 import com.bytequay.agent.Turn;
 import com.bytequay.agent.TurnOptions;
 import com.bytequay.agent.spi.AgentDriver;
+import com.bytequay.agent.spi.AgentLaneId;
 import com.bytequay.agent.spi.AgentPermissionPolicy;
 import com.bytequay.agent.spi.AgentPermissionScope;
 import com.bytequay.agent.spi.AgentSession;
@@ -111,16 +112,22 @@ final class DriverSession
     @Override
     public synchronized SessionRef ref()
     {
-        return new SessionRef(agent.provider(), reference.contractVersion() + ":" + reference.providerValue());
+        return ref(agent.provider(), reference);
     }
 
-    static AgentSessionRef reference(AgentDriver driver, String provider, SessionRef ref)
+    /** A driver's conversation as the API names it: its contract version and provider id, for its provider. */
+    static SessionRef ref(String provider, AgentSessionRef reference)
+    {
+        return new SessionRef(provider, reference.contractVersion() + ":" + reference.providerValue());
+    }
+
+    static AgentSessionRef reference(AgentLaneId lane, String provider, SessionRef ref)
     {
         checkArgument(ref.provider().equals(provider), "This conversation belongs to %s, not %s", ref.provider(), provider);
         int separator = ref.id().indexOf(':');
         checkArgument(separator > 0, "Not a conversation of this library: %s", ref.id());
         try {
-            return new AgentSessionRef(driver.id(), Integer.parseInt(ref.id().substring(0, separator)), ref.id().substring(separator + 1));
+            return new AgentSessionRef(lane, Integer.parseInt(ref.id().substring(0, separator)), ref.id().substring(separator + 1));
         }
         catch (NumberFormatException failure) {
             throw new IllegalArgumentException("Not a conversation of this library: " + ref.id(), failure);

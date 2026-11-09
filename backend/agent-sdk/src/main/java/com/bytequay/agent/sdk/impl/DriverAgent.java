@@ -34,6 +34,7 @@ import com.bytequay.agent.spi.AgentDriver;
 import com.bytequay.agent.spi.AgentLaneId;
 import com.bytequay.agent.spi.AgentPermissionScope;
 import com.bytequay.agent.spi.AgentProviderStatus;
+import com.bytequay.agent.spi.AgentSessionRef;
 import com.bytequay.agent.spi.ProviderModel;
 import com.bytequay.agent.spi.ProviderServiceTier;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -130,8 +131,25 @@ public final class DriverAgent
      */
     public static Agent over(AgentDriver driver, Path stateDirectory)
     {
-        return new DriverAgent(driver, driver.id().usesClaude() ? "claude" : "codex", StateFolder.open(stateDirectory), ImmutableList.of(), VIRTUAL_THREADS,
+        return new DriverAgent(driver, provider(driver.id()), StateFolder.open(stateDirectory), ImmutableList.of(), VIRTUAL_THREADS,
                 UnaryOperator.identity(), Optional.empty(), Optional.empty());
+    }
+
+    /** How {@link #over} names a conversation its lane's driver saved, for a caller that stores the driver's parts. */
+    public static SessionRef ref(AgentSessionRef reference)
+    {
+        return DriverSession.ref(provider(reference.laneId()), reference);
+    }
+
+    /** The driver's parts of a conversation an agent from {@link #over} names. */
+    public static AgentSessionRef reference(AgentLaneId lane, SessionRef ref)
+    {
+        return DriverSession.reference(lane, provider(lane), ref);
+    }
+
+    private static String provider(AgentLaneId lane)
+    {
+        return lane.usesClaude() ? "claude" : "codex";
     }
 
     private static List<AutoCloseable> owned(AgentDriver driver, PermissionBroker broker)
@@ -273,7 +291,7 @@ public final class DriverAgent
     {
         requireNonNull(options, "options is null");
         requireAvailable();
-        return remember(DriverSession.start(this, options, Optional.of(DriverSession.reference(driver, provider, requireNonNull(ref, "ref is null")))));
+        return remember(DriverSession.start(this, options, Optional.of(DriverSession.reference(driver.id(), provider, requireNonNull(ref, "ref is null")))));
     }
 
     @Override

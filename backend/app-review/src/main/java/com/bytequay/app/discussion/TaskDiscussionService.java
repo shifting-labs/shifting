@@ -13,27 +13,23 @@
  */
 package com.bytequay.app.discussion;
 
+import com.bytequay.agent.SessionOptions;
+import com.bytequay.agent.TurnResult;
 import com.bytequay.agent.core.AgentConflictException;
 import com.bytequay.agent.core.AgentEventEnvelope;
 import com.bytequay.agent.core.AgentEventPayload;
-import com.bytequay.agent.core.AgentResourceService;
 import com.bytequay.agent.core.AgentTask;
 import com.bytequay.agent.core.AgentTaskService;
-import com.bytequay.agent.core.OneShotSession;
 import com.bytequay.agent.core.TaskId;
 import com.bytequay.agent.core.TurnId;
 import com.bytequay.agent.core.TurnState;
 import com.bytequay.agent.core.store.AgentTurnStore;
 import com.bytequay.agent.core.store.TaskLogStore;
 import com.bytequay.agent.spi.AgentDriverRegistry;
-import com.bytequay.agent.spi.AgentPermissionPolicy;
-import com.bytequay.agent.spi.AgentSessionContext;
 import com.bytequay.agent.spi.AgentSessionRef;
-import com.bytequay.agent.spi.AgentTurnResult;
 import com.bytequay.agent.spi.AgentUnavailableException;
 import com.bytequay.agent.spi.DiscussionContextBridge;
-import com.bytequay.agent.spi.ProviderApprovalDecision;
-import com.bytequay.agent.spi.SessionAccess;
+import com.bytequay.app.agent.runtime.LaneAgents;
 import com.bytequay.app.service.ai.BetterWordsService;
 import com.bytequay.app.service.ai.BetterWordsService.ReplyVoice;
 import com.bytequay.app.service.pr.PullRequestService;
@@ -69,7 +65,6 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.Executor;
@@ -116,7 +111,7 @@ public class TaskDiscussionService
 
     private final TaskDiscussionStore store;
     private final AgentTaskService tasks;
-    private final AgentResourceService resources;
+    private final LaneAgents agents;
     private final AgentDriverRegistry drivers;
     private final TaskLogStore logStore;
     private final AgentTurnStore turns;
@@ -136,7 +131,7 @@ public class TaskDiscussionService
     public TaskDiscussionService(
             TaskDiscussionStore store,
             AgentTaskService tasks,
-            AgentResourceService resources,
+            LaneAgents agents,
             AgentDriverRegistry drivers,
             TaskLogStore logStore,
             AgentTurnStore turns,
@@ -147,14 +142,14 @@ public class TaskDiscussionService
             BetterWordsService writer,
             AgentReviewStore reviews)
     {
-        this(store, tasks, resources, drivers, logStore, turns, clock, ownership, pullRequests, comments, writer, reviews, Executors.newVirtualThreadPerTaskExecutor());
+        this(store, tasks, agents, drivers, logStore, turns, clock, ownership, pullRequests, comments, writer, reviews, Executors.newVirtualThreadPerTaskExecutor());
     }
 
     /** Lets a test run the answer on the calling thread rather than waiting on a virtual one. */
     TaskDiscussionService(
             TaskDiscussionStore store,
             AgentTaskService tasks,
-            AgentResourceService resources,
+            LaneAgents agents,
             AgentDriverRegistry drivers,
             TaskLogStore logStore,
             AgentTurnStore turns,
@@ -169,7 +164,7 @@ public class TaskDiscussionService
         this.answers = requireNonNull(answers, "answers is null");
         this.store = requireNonNull(store, "store is null");
         this.tasks = requireNonNull(tasks, "tasks is null");
-        this.resources = requireNonNull(resources, "resources is null");
+        this.agents = requireNonNull(agents, "agents is null");
         this.drivers = requireNonNull(drivers, "drivers is null");
         this.logStore = requireNonNull(logStore, "logStore is null");
         this.turns = requireNonNull(turns, "turns is null");
@@ -778,13 +773,13 @@ public class TaskDiscussionService
     private Answered converse(AgentTask task, Optional<String> model, Optional<DiscussionSession> resume, String prompt, DiscussionContextBridge context, Duration limit)
     {
         drivers.checkWorkspaceAccess(task.laneId(), task.workspaceId());
-        OneShotSession.Answer answer = OneShotSession.run(resources, drivers.require(task.laneId()), (scratchId, scratch) -> new AgentSessionContext(
-                        task.id().toString(), task.taskWorktree().orElseThrow().canonicalWorktree(), scratch.runtimeDirectory(), scratch.providerDirectory(),
-                        AgentPermissionPolicy.AUTO, resume.map(reference -> new AgentSessionRef(task.laneId(), reference.contractVersion(), reference.providerValue())),
-                        (request, timeout) -> CompletableFuture.completedFuture(ProviderApprovalDecision.deny()),
-                        model, Optional.empty(), SessionAccess.READ_ONLY, Optional.empty(), "", Optional.of(context)),
-                prompt, limit, turn -> {});
-        return new Answered(answer.result(), answer.reference());
+        SessionOptions.Builder options = SessionOptions.in(task.taskWorktree().orElseThrow().canonicalWorktree())
+                .instructions(DiscussionContextBridge.INSTRUCTION)
+                .tool(context.tool());
+        model.ifPresent(options::model);
+        LaneAgents.Answer answer = agents.answer(task.laneId(), options.build(),
+                resume.map(saved -> agents.ref(new AgentSessionRef(task.laneId(), saved.contractVersion(), saved.providerValue()))), prompt, limit, _ -> {});
+        return new Answered(answer.result(), agents.reference(task.laneId(), answer.reference()));
     }
 
     private static List<DiscussionMessage> earlier(TaskDiscussion discussion)
@@ -798,11 +793,11 @@ public class TaskDiscussionService
         return discussion.messages().getLast().body();
     }
 
-    private void record(String discussionId, AgentTurnResult result, AgentSessionRef reference)
+    private void record(String discussionId, TurnResult result, AgentSessionRef reference)
     {
-        String answer = result.finalResponse().orElse("").strip();
-        if (result.state() != AgentTurnResult.State.COMPLETED || answer.isEmpty()) {
-            fail(discussionId, result.terminalReason().orElse("The answer could not be produced"));
+        String answer = result instanceof TurnResult.Completed completed ? completed.finalText().strip() : "";
+        if (answer.isEmpty()) {
+            fail(discussionId, result instanceof TurnResult.Failed failed ? failed.message() : "The answer could not be produced");
             return;
         }
         store.find(discussionId).ifPresent(discussion -> {
@@ -874,7 +869,7 @@ public class TaskDiscussionService
      */
     private record Seeded(String text, String answer) {}
 
-    private record Answered(AgentTurnResult result, AgentSessionRef reference) {}
+    private record Answered(TurnResult result, AgentSessionRef reference) {}
 
     @PreDestroy
     public void close()

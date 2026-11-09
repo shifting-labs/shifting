@@ -13,6 +13,7 @@
  */
 package com.bytequay.app.discussion;
 
+import com.bytequay.agent.Tool;
 import com.bytequay.agent.core.AgentConflictException;
 import com.bytequay.agent.core.AgentEventEnvelope;
 import com.bytequay.agent.core.AgentEventPayload;
@@ -53,6 +54,8 @@ import com.bytequay.agent.spi.ProviderAgentEvent.MessagePhase;
 import com.bytequay.agent.spi.ProviderTurnRef;
 import com.bytequay.agent.spi.RunningTurn;
 import com.bytequay.agent.spi.SessionAccess;
+import com.bytequay.app.agent.runtime.AgentProperties;
+import com.bytequay.app.agent.runtime.LaneAgents;
 import com.bytequay.app.service.ai.BetterWordsService;
 import com.bytequay.app.service.ai.BetterWordsService.ReplyVoice;
 import com.bytequay.app.service.pr.PullRequestService;
@@ -168,8 +171,8 @@ class TestTaskDiscussionAnswers
     private String savedContext(String section)
     {
         try {
-            return new ObjectMapper().readTree(driver.lastContext.discussionContext().orElseThrow().read()
-                    .apply(new DiscussionContextBridge.Query(section, 0))).path("text").asText();
+            Tool context = driver.lastContext.sessionTools().stream().filter(tool -> tool.name().equals(DiscussionContextBridge.TOOL_NAME)).findFirst().orElseThrow();
+            return new ObjectMapper().readTree(context.call("{\"section\":\"" + section + "\"}")).path("text").asText();
         }
         catch (Exception failure) {
             throw new AssertionError(failure);
@@ -191,7 +194,7 @@ class TestTaskDiscussionAnswers
         assertThat(openedResult.quote()).isEqualTo(DiscussionQuotes.normalize(answer).substring(0, 600));
         assertThat(savedContext("history")).contains(answer.strip());
         assertThat(driver.lastContext.access()).isEqualTo(SessionAccess.READ_ONLY);
-        assertThat(driver.lastContext.sessionTools()).isEmpty();
+        assertThat(driver.lastContext.sessionTools()).extracting(Tool::name).containsExactly(DiscussionContextBridge.TOOL_NAME);
         assertThat(events).hasSize(2);
         assertThat(service.openResult(target, turn.toString(), "What are the limitations?").id()).isEqualTo(openedResult.id());
         assertThat(rows).hasSize(1);
@@ -249,7 +252,7 @@ class TestTaskDiscussionAnswers
 
         assertThat(discussion.quote()).isEqualTo("The review's saved final answer.");
         assertThat(discussion.turnId()).isEqualTo(turn.toString());
-        assertThat(driver.lastContext.taskId()).isEqualTo(REVIEW_TASK.toString());
+        assertThat(driver.lastContext.worktree()).isEqualTo(reviewTask().taskWorktree().orElseThrow().canonicalWorktree());
         assertThat(driver.lastContext.access()).isEqualTo(SessionAccess.READ_ONLY);
         verify(tasks, never()).getInteractive(any(), eq(REVIEW_TASK));
     }
@@ -374,7 +377,6 @@ class TestTaskDiscussionAnswers
 
         AgentSessionContext context = driver.lastContext;
         assertThat(context.access()).isEqualTo(SessionAccess.READ_ONLY);
-        assertThat(context.taskId()).isEqualTo(TASK.toString());
         assertThat(context.worktree()).isEqualTo(worktree().canonicalWorktree());
         // Scratch is its own, so the task's provider configuration is never clobbered.
         assertThat(context.runtimeDirectory()).isNotEqualTo(worktree().canonicalWorktree());
@@ -703,7 +705,7 @@ class TestTaskDiscussionAnswers
         assertThat(savedContext("history")).contains("The cache leaks entries").doesNotContain("Saved the investigation.");
         assertThat(savedContext("source")).contains("Please rename this flag.");
         assertThat(driver.lastContext.access()).isEqualTo(SessionAccess.READ_ONLY);
-        assertThat(driver.lastContext.taskId()).isEqualTo(REVIEW_TASK.toString());
+        assertThat(driver.lastContext.worktree()).isEqualTo(reviewTask().taskWorktree().orElseThrow().canonicalWorktree());
         assertThat(service.listReviewThreads(REVIEW)).extracting(TaskDiscussionView::id).containsExactly(view.id());
         verify(tasks, never()).getInteractive(any(), eq(REVIEW_TASK));
 
@@ -930,7 +932,9 @@ class TestTaskDiscussionAnswers
         when(pullRequests.findWorkspaceStored("w1", REPO, 12)).thenReturn(Optional.of(pullRequest));
         PrDetailStore details = mock(PrDetailStore.class);
         when(details.find(12L)).thenReturn(Optional.of(detail()));
-        return new TaskDiscussionService(store, tasks, resources, drivers, logStore, turns, Clock.fixed(NOW, ZoneOffset.UTC), ownership, pullRequests,
+        LaneAgents agents = new LaneAgents(drivers, new AgentProperties(Path.of("/tmp/bytequay-discussion-agents"), Duration.ZERO, "token", "codex", "0.164.0",
+                Path.of("/tmp/bytequay-discussion-codex"), "claude", Path.of("/tmp/bytequay-discussion-claude")), resources);
+        return new TaskDiscussionService(store, tasks, agents, drivers, logStore, turns, Clock.fixed(NOW, ZoneOffset.UTC), ownership, pullRequests,
                 new ReviewCommentReader(mock(PullRequestStore.class), details), writer, reviews, executor);
     }
 
@@ -1043,8 +1047,8 @@ class TestTaskDiscussionAnswers
             return AgentLaneId.CLAUDE_CLI;
         }
 
-        // A discussion never probes or inspects capabilities, so a fixture that pretends to
-        // answer either is claiming more than this test knows.
+        // A discussion never probes, so a fixture that pretends to answer is claiming more than this test knows. Its session reads
+        // the capabilities only to know it can't steer or attach.
         @Override
         public AgentProviderStatus probe()
         {
@@ -1054,7 +1058,7 @@ class TestTaskDiscussionAnswers
         @Override
         public AgentCapabilities capabilities()
         {
-            throw new UnsupportedOperationException("This scripted provider declares no capabilities");
+            return AgentCapabilities.none();
         }
 
         @Override

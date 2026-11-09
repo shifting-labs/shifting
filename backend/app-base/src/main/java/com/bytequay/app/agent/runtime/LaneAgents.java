@@ -30,6 +30,7 @@ import com.bytequay.agent.sdk.impl.DriverAgent;
 import com.bytequay.agent.spi.AgentDriver;
 import com.bytequay.agent.spi.AgentDriverRegistry;
 import com.bytequay.agent.spi.AgentLaneId;
+import com.bytequay.agent.spi.AgentSessionRef;
 import com.bytequay.agent.spi.AgentUnavailableException;
 import com.google.common.collect.ImmutableList;
 import org.springframework.stereotype.Component;
@@ -75,6 +76,18 @@ public class LaneAgents
     public Agent require(AgentLaneId lane)
     {
         return agents.computeIfAbsent(drivers.require(lane), driver -> DriverAgent.over(driver, state));
+    }
+
+    /** The API's name for a conversation ByteQuay saved by its lane, contract version and provider id. */
+    public SessionRef ref(AgentSessionRef saved)
+    {
+        return DriverAgent.ref(saved);
+    }
+
+    /** The lane, contract version and provider id ByteQuay saves for a conversation an agent of {@code lane} named. */
+    public AgentSessionRef reference(AgentLaneId lane, SessionRef ref)
+    {
+        return DriverAgent.reference(lane, ref);
     }
 
     /** How one turn ended, and the conversation it belongs to, to resume later. */
