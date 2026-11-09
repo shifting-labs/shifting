@@ -47,9 +47,9 @@ public sealed interface Approval
     /**
      * The decisions the provider accepts for this request.
      *
-     * @return the accepted decisions; always contains {@link Decision#DENY}
+     * @return the accepted decisions; always contains {@link Decision.Kind#DENY}
      */
-    Set<Decision> choices();
+    Set<Decision.Kind> choices();
 
     /**
      * Run a shell command.
@@ -59,18 +59,21 @@ public sealed interface Approval
      * @param choices the decisions the provider accepts
      * @param command the command line
      * @param workingDirectory where it would run
+     * @param sandboxed whether it would run inside the sandbox; outside it, it has the user's file and network access
+     * @param hosts the hosts it would reach, when the provider names them
      */
-    record Command(Source source, String reason, Set<Decision> choices, String command, Path workingDirectory)
+    record Command(Source source, String reason, Set<Decision.Kind> choices, String command, Path workingDirectory, boolean sandboxed, List<String> hosts)
             implements Approval
     {
         /**
-         * Creates the request; copies {@code choices}.
+         * Creates the request; copies its collections.
          *
-         * @throws IllegalArgumentException when {@code choices} lacks {@link Decision#DENY}
+         * @throws IllegalArgumentException when {@code choices} lacks {@link Decision.Kind#DENY}
          */
         public Command
         {
             choices = copyChoices(choices);
+            hosts = ImmutableList.copyOf(hosts);
         }
     }
 
@@ -82,13 +85,13 @@ public sealed interface Approval
      * @param choices the decisions the provider accepts
      * @param paths the files it would change
      */
-    record FileChange(Source source, String reason, Set<Decision> choices, List<Path> paths)
+    record FileChange(Source source, String reason, Set<Decision.Kind> choices, List<Path> paths)
             implements Approval
     {
         /**
          * Creates the request; copies its collections.
          *
-         * @throws IllegalArgumentException when {@code choices} lacks {@link Decision#DENY}
+         * @throws IllegalArgumentException when {@code choices} lacks {@link Decision.Kind#DENY}
          */
         public FileChange
         {
@@ -106,13 +109,13 @@ public sealed interface Approval
      * @param tool the tool's name
      * @param arguments the call's arguments, as JSON
      */
-    record ToolUse(Source source, String reason, Set<Decision> choices, String tool, String arguments)
+    record ToolUse(Source source, String reason, Set<Decision.Kind> choices, String tool, String arguments)
             implements Approval
     {
         /**
          * Creates the request; copies {@code choices}.
          *
-         * @throws IllegalArgumentException when {@code choices} lacks {@link Decision#DENY}
+         * @throws IllegalArgumentException when {@code choices} lacks {@link Decision.Kind#DENY}
          */
         public ToolUse
         {
@@ -128,13 +131,13 @@ public sealed interface Approval
      * @param choices the decisions the provider accepts
      * @param detail what the provider asks for, to show the user
      */
-    record Other(Source source, String reason, Set<Decision> choices, String detail)
+    record Other(Source source, String reason, Set<Decision.Kind> choices, String detail)
             implements Approval
     {
         /**
          * Creates the request; copies {@code choices}.
          *
-         * @throws IllegalArgumentException when {@code choices} lacks {@link Decision#DENY}
+         * @throws IllegalArgumentException when {@code choices} lacks {@link Decision.Kind#DENY}
          */
         public Other
         {
@@ -142,10 +145,10 @@ public sealed interface Approval
         }
     }
 
-    private static Set<Decision> copyChoices(Set<Decision> choices)
+    private static Set<Decision.Kind> copyChoices(Set<Decision.Kind> choices)
     {
-        Set<Decision> copy = ImmutableSet.copyOf(choices);
-        checkArgument(copy.contains(Decision.DENY), "choices does not contain DENY: %s", copy);
+        Set<Decision.Kind> copy = ImmutableSet.copyOf(choices);
+        checkArgument(copy.contains(Decision.Kind.DENY), "choices does not contain DENY: %s", copy);
         return copy;
     }
 }

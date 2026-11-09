@@ -22,6 +22,7 @@ import com.bytequay.agent.Source;
 import com.bytequay.agent.spi.AgentApprovalHandler;
 import com.bytequay.agent.spi.ProviderApprovalDecision;
 import com.bytequay.agent.spi.ProviderApprovalRequest;
+import com.bytequay.agent.spi.ProviderApprovalScope;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -90,25 +91,33 @@ final class Approvals
                 .thenCompose(stage -> stage)
                 .completeOnTimeout(Decision.DENY, wait.toMillis(), TimeUnit.MILLISECONDS)
                 .exceptionally(_ -> Decision.DENY)
-                .thenApply(decision -> approval.choices().contains(decision) && decision != Decision.DENY
-                        ? ProviderApprovalDecision.allow(Optional.empty())
-                        : ProviderApprovalDecision.deny());
+                .thenApply(decision -> decision(approval, decision));
+    }
+
+    /** Anything but an allowing decision the provider offered denies, and a denial's reason reaches the agent. */
+    private static ProviderApprovalDecision decision(Approval approval, Decision decision)
+    {
+        if (decision.kind() != Decision.Kind.DENY && approval.choices().contains(decision.kind())) {
+            return ProviderApprovalDecision.allow(Optional.empty());
+        }
+        return decision.reason().map(ProviderApprovalDecision::deny).orElseGet(ProviderApprovalDecision::deny);
     }
 
     private Approval approval(ProviderApprovalRequest request)
     {
         Source source = TurnEvents.source(request.source());
         String reason = request.title();
-        Set<Decision> choices = request.availableDecisions().stream()
+        Set<Decision.Kind> choices = request.availableDecisions().stream()
                 .map(decision -> switch (decision) {
-                    case ALLOW_ONCE -> Decision.ALLOW_ONCE;
+                    case ALLOW_ONCE -> Decision.Kind.ALLOW_ONCE;
                     // ponytail: no driver offers a task-wide grant yet; one that does needs the session to remember what it allowed.
-                    case ALLOW_FOR_TASK -> Decision.ALLOW_ONCE;
-                    case DENY -> Decision.DENY;
+                    case ALLOW_FOR_TASK -> Decision.Kind.ALLOW_ONCE;
+                    case DENY -> Decision.Kind.DENY;
                 })
                 .collect(toImmutableSet());
         return switch (request.kind()) {
-            case COMMAND -> new Approval.Command(source, reason, choices, request.command().orElse(request.detail()), workingDirectory);
+            case COMMAND -> new Approval.Command(source, reason, choices, request.command().orElse(request.detail()), workingDirectory, request.sandboxed(),
+                    request.scope().map(ProviderApprovalScope::hosts).orElse(ImmutableList.of()));
             case FILE_CHANGE -> new Approval.FileChange(source, reason, choices, filePath(request.detail()).map(ImmutableList::of).orElse(ImmutableList.of()));
             case TOOL -> new Approval.ToolUse(source, reason, choices, tool(request.requestedPermissions()), request.detail());
             case OTHER -> new Approval.Other(source, reason, choices, request.detail());

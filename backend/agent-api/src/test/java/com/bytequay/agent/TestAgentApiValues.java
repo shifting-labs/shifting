@@ -51,7 +51,7 @@ class TestAgentApiValues
         assertThat(options.approvals()).isSameAs(ApprovalHandler.DENY_ALL);
         assertThat(options.approvalTimeout()).isEqualTo(Duration.ofMinutes(5));
         assertThat(options.questions()).isEmpty();
-        Approval request = new Approval.Other(Source.root(), "wider access", ImmutableSet.of(Decision.ALLOW_ONCE, Decision.DENY), "network");
+        Approval request = new Approval.Other(Source.root(), "wider access", ImmutableSet.of(Decision.Kind.ALLOW_ONCE, Decision.Kind.DENY), "network");
         assertThat(ApprovalHandler.DENY_ALL.decide(request).toCompletableFuture().join()).isEqualTo(Decision.DENY);
     }
 
@@ -88,8 +88,10 @@ class TestAgentApiValues
         assertThatThrownBy(() -> new Usage(1, 2, 0, Optional.empty())).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> new Usage(1, 0, 0, Optional.of(new BigDecimal("-0.01")))).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> new Question(Source.root(), ImmutableList.of())).isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> new Approval.Command(Source.root(), "build", ImmutableSet.of(Decision.ALLOW_ONCE), "mvn -q verify", Path.of("/work")))
-                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new Approval.Command(Source.root(), "build", ImmutableSet.of(Decision.Kind.ALLOW_ONCE), "mvn -q verify", Path.of("/work"), true,
+                ImmutableList.of())).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new Decision(Decision.Kind.ALLOW_ONCE, Optional.of("why"))).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> Decision.deny(" ")).isInstanceOf(IllegalArgumentException.class);
         assertThat(new Source(Optional.of("agent-1"), Optional.empty(), Optional.empty()).isRoot()).isFalse();
         assertThat(Source.root().isRoot()).isTrue();
     }

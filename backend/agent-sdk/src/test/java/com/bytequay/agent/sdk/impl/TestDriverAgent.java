@@ -41,6 +41,7 @@ import com.bytequay.agent.spi.ProviderAgentEvent;
 import com.bytequay.agent.spi.ProviderAgentEventSource;
 import com.bytequay.agent.spi.ProviderApprovalDecision;
 import com.bytequay.agent.spi.ProviderApprovalRequest;
+import com.bytequay.agent.spi.ProviderApprovalScope;
 import com.bytequay.agent.spi.ProviderModel;
 import com.bytequay.agent.spi.ProviderUsageSample;
 import com.bytequay.agent.spi.SessionAccess;
@@ -403,7 +404,14 @@ class TestDriverAgent
             return CompletableFuture.completedStage(Decision.ALLOW_ONCE);
         }, Optional.empty(), Duration.ofMinutes(1), checkout, Runnable::run);
         assertThat(decide(allowing, command("git status")).decision()).isEqualTo(ProviderApprovalDecision.Decision.ALLOW);
-        assertThat(asked.get()).isEqualTo(new Approval.Command(Source.root(), "Allow command", ImmutableSet.of(Decision.ALLOW_ONCE, Decision.DENY), "git status", checkout));
+        assertThat(asked.get()).isEqualTo(new Approval.Command(Source.root(), "Allow command", ImmutableSet.of(Decision.Kind.ALLOW_ONCE, Decision.Kind.DENY), "git status",
+                checkout, false, ImmutableList.of("github.com")));
+
+        Approvals refusing = new Approvals(_ -> CompletableFuture.completedStage(Decision.deny("Use ./mvnw instead")), Optional.empty(), Duration.ofMinutes(1), checkout,
+                Runnable::run);
+        ProviderApprovalDecision refused = decide(refusing, command("mvn verify"));
+        assertThat(refused.decision()).isEqualTo(ProviderApprovalDecision.Decision.DENY);
+        assertThat(refused.reason()).contains("Use ./mvnw instead");
 
         Approvals throwing = new Approvals(_ -> {
             throw new IllegalStateException("broken");
@@ -477,7 +485,8 @@ class TestDriverAgent
     {
         return new ProviderApprovalRequest(ProviderApprovalRequest.Kind.COMMAND, "Allow command", command, ImmutableList.of(command),
                 ImmutableList.of(ProviderApprovalRequest.Decision.ALLOW_ONCE, ProviderApprovalRequest.Decision.DENY), Optional.empty(), false,
-                ProviderAgentEventSource.root(), Instant.now(), Optional.empty(), Optional.of(command));
+                ProviderAgentEventSource.root(), Instant.now(), Optional.of(new ProviderApprovalScope(ProviderApprovalScope.Operation.NETWORK_ACCESS,
+                        ImmutableList.of("github.com"), Optional.empty())), Optional.of(command));
     }
 
     private static ProviderApprovalDecision decide(Approvals approvals, ProviderApprovalRequest request)
