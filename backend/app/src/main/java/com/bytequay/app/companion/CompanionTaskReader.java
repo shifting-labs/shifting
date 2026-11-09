@@ -129,6 +129,7 @@ public class CompanionTaskReader
                 || result.map(Result::truncated).orElse(false);
         while (true) {
             Detail detail = new Detail(1, now, workspaceId, taskId, text(task.title(), 2000), text(task.repository().toString(), 1600), task.state().name(),
+                    task.version(), task.interactive(), CompanionTaskInput.availability(task, active.isPresent(), !queued.isEmpty()),
                     task.updatedAt().toEpochMilli(), Optional.empty(), Optional.empty(), current, result, inputs, queueTruncated,
                     subagents, subagentsTruncated, decisions, unavailable, truncated || queueTruncated || subagentsTruncated || unavailable);
             if (fits(mapper, detail)) {

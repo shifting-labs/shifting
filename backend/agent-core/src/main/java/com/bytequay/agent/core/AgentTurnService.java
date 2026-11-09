@@ -41,6 +41,9 @@ public interface AgentTurnService
      */
     AgentTurn start(StartAgentTurnCommand command);
 
+    /** Rechecks a caller's expiring authority after readiness and preparation, immediately before accepting new work. */
+    AgentTurn start(StartAgentTurnCommand command, Runnable authorize);
+
     /**
      * Continues unfinished local work once, using the original request and its frozen settings. The observed latest turn
      * and task version must still match. Failed, cancelled, held, queued or uncertain work cannot be resumed this way.

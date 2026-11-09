@@ -109,6 +109,7 @@ Each operation has an explicit `kind` string:
 | --- | --- |
 | `assistantMessage` | `conversationID`, `text`, `context` |
 | `startTask` | `workspaceID`, `prompt` |
+| `continueTask` | `workspaceID`, `taskID`, `expectedTaskVersion`, `text` |
 | `startReview` | `target` (complete PR identity and displayed head) |
 | `writePullRequest` | `action` (`merge`, `close`, `approve`), `target` |
 | `stop` | `target` (execution identity) |
@@ -131,10 +132,15 @@ answers, choices, and the original decision deadline before admission.
 
 Request admission and displayed-head context permit at most 30 seconds of
 future clock skew; expiry and source deadlines have no grace period.
-Assistant/task-start delivery expires within 24 hours. Reviews, PR writes,
+Assistant/task-start delivery expires within 24 hours. Task follow-ups, reviews, PR writes,
 stop, steer, and decision replies expire within five minutes; decisions cannot
 extend their source deadline. A longer Assistant delivery window does not
 extend permission to write a PR based on its phone-visible head.
+
+A task follow-up retains the nonnegative Int64 task version shown on the phone.
+It starts a new user turn only on an open interactive task; it does not reopen a
+finalized task or resume an internal automation. The Mac checks the original
+version, current turn and working-copy ownership before accepting the turn.
 
 `Tests/ByteQuaySyncTests/Fixtures/remote-request.json` uses the same synthetic
 phone key and pairing IDs as the claim fixture. It signs the authorization

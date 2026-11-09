@@ -16,20 +16,26 @@ package com.bytequay.app.companion;
 import com.bytequay.agent.core.AgentApproval;
 import com.bytequay.agent.core.AgentApprovalService;
 import com.bytequay.agent.core.AgentInputDelivery;
+import com.bytequay.agent.core.AgentTask;
 import com.bytequay.agent.core.AgentTurn;
 import com.bytequay.agent.core.AgentTurnService;
 import com.bytequay.agent.core.ApprovalDecision;
 import com.bytequay.agent.core.ApprovalId;
 import com.bytequay.agent.core.ResolveApprovalCommand;
+import com.bytequay.agent.core.StartAgentTurnCommand;
 import com.bytequay.agent.core.SteerAgentTurnCommand;
 import com.bytequay.agent.core.TaskId;
 import com.bytequay.agent.core.TurnId;
 import com.bytequay.agent.core.store.AgentApprovalStore;
+import com.bytequay.agent.core.store.AgentTaskStore;
+import com.bytequay.agent.core.store.AgentTurnStore;
+import com.bytequay.agent.core.store.QueuedInputStore;
 import com.bytequay.agent.spi.ProviderApprovalRequest;
 import com.bytequay.app.agenda.ItemTaskStarter;
 import com.bytequay.app.assistant.AssistantService;
 import com.bytequay.app.companion.CompanionRequestContract.ApprovalAnswer;
 import com.bytequay.app.companion.CompanionRequestContract.AssistantMessage;
+import com.bytequay.app.companion.CompanionRequestContract.ContinueTask;
 import com.bytequay.app.companion.CompanionRequestContract.ExecutionTarget;
 import com.bytequay.app.companion.CompanionRequestContract.PullRequestTarget;
 import com.bytequay.app.companion.CompanionRequestContract.QuestionAnswer;
@@ -66,6 +72,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Supplier;
 
 import static com.bytequay.app.companion.CompanionRequestContract.MESSAGE_PREFIX;
@@ -81,6 +88,10 @@ public class CompanionCommandExecutor
     private final ItemTaskStarter starts;
     private final AgentReviewService reviews;
     private final AgentTurnService turns;
+    private final AgentTaskStore tasks;
+    private final AgentTurnStore turnStore;
+    private final QueuedInputStore queues;
+    private final CompanionCatalogService catalog;
     private final AgentApprovalStore approvals;
     private final AgentApprovalService decisions;
     private final WorkspaceHostingService hosting;
@@ -91,6 +102,7 @@ public class CompanionCommandExecutor
     private final Clock clock;
 
     public CompanionCommandExecutor(AssistantService assistant, SetupSettingsService setup, ItemTaskStarter starts, AgentReviewService reviews, AgentTurnService turns,
+            AgentTaskStore tasks, AgentTurnStore turnStore, QueuedInputStore queues, CompanionCatalogService catalog,
             AgentApprovalStore approvals, AgentApprovalService decisions, WorkspaceHostingService hosting, PullRequestService pulls,
             ReviewPublicationService publications, CompanionPairingService pairing, ObjectMapper mapper, Clock clock)
     {
@@ -99,6 +111,10 @@ public class CompanionCommandExecutor
         this.starts = requireNonNull(starts, "starts is null");
         this.reviews = requireNonNull(reviews, "reviews is null");
         this.turns = requireNonNull(turns, "turns is null");
+        this.tasks = requireNonNull(tasks, "tasks is null");
+        this.turnStore = requireNonNull(turnStore, "turnStore is null");
+        this.queues = requireNonNull(queues, "queues is null");
+        this.catalog = requireNonNull(catalog, "catalog is null");
         this.approvals = requireNonNull(approvals, "approvals is null");
         this.decisions = requireNonNull(decisions, "decisions is null");
         this.hosting = requireNonNull(hosting, "hosting is null");
@@ -147,11 +163,42 @@ public class CompanionCommandExecutor
                         () -> authorize(request, accepted)).review().id();
                 yield done("Review accepted by the Mac", "review", id, Optional.of(review.target().workspaceId()));
             }
+            case ContinueTask task -> continueTask(request, accepted, task, key);
             case WritePullRequest write -> write(request, accepted, write);
             case Stop stop -> stop(request, accepted, stop.target());
             case Steer steer -> steer(request, accepted, steer.target(), steer.text(), key);
             case ReplyToDecision answer -> answer(request, accepted, answer);
         };
+    }
+
+    private Outcome continueTask(Request request, CompanionRequest accepted, ContinueTask input, String key)
+    {
+        checked(() -> catalog.watchedWorkspace(input.workspaceId()), "This workspace is no longer available");
+        TaskId id = TaskId.valueOf(input.taskId());
+        AgentTask task = checked(() -> tasks.find(id).orElseThrow(), "That task is no longer available");
+        require(task.workspaceId().filter(input.workspaceId()::equals).isPresent(), "That task belongs to another workspace");
+        require(task.version() == input.expectedTaskVersion(), "The task changed; refresh it before sending a follow-up");
+        require(CompanionTaskInput.availability(task, turnStore.findActive(id).isPresent(), !queues.pending(id, 1).isEmpty()).equals("available"),
+                "This task cannot accept a follow-up now; refresh its current status");
+        authorize(request, accepted);
+        AtomicBoolean admissionStarted = new AtomicBoolean();
+        try {
+            AgentTurn turn = turns.start(new StartAgentTurnCommand(id, input.expectedTaskVersion(), input.text(), ImmutableList.of(), key), () -> {
+                authorize(request, accepted);
+                admissionStarted.set(true);
+            });
+            return done("Follow-up accepted by the task", "turn", turn.id().toString(), Optional.of(input.workspaceId()));
+        }
+        catch (Refused refused) {
+            throw refused;
+        }
+        catch (RuntimeException failure) {
+            // The callback is before durable acceptance; failures after it may already have started provider work.
+            if (!admissionStarted.get()) {
+                throw new Refused("The task is not ready for a follow-up; refresh its status on the Mac");
+            }
+            throw failure;
+        }
     }
 
     private Outcome stop(Request request, CompanionRequest accepted, ExecutionTarget target)

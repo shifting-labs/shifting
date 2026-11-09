@@ -15,6 +15,7 @@ import { expect, it } from 'vitest';
 import { parseTaskRead } from './taskReadTransport';
 
 const task = { version: 1, generatedAt: 2, workspaceID: 'workspace', taskID: 'task', title: 'Task', repository: 'example/project', state: 'OPEN', updatedAt: 1,
+  taskVersion: 3, interactive: true, followUpAvailability: 'running',
   goal: null, currentPrompt: null, currentTurn: { turnID: 'current', state: 'RUNNING', createdAt: 1, startedAt: 1, elapsedMilliseconds: 1, cancellationRequested: false },
   latestResult: { turnID: 'previous', text: 'Earlier result', readyForDelivery: true, updatedAt: 1, truncated: false }, queuedInputs: [], queueTruncated: false,
   subagents: [], subagentsTruncated: false, decisions: [], decisionsUnavailable: false, truncated: false };
@@ -43,4 +44,13 @@ it('rejects authorization beyond the complete display budget rather than shorten
   expect(() => parseTaskRead({ ...task, decisions: [{ ...decision, detail: 'x'.repeat(65537) }] })).toThrow();
   expect(() => parseTaskRead({ ...task, decisions: [{ ...decision, availableDecisions: ['allowForTask', 'deny'] }] })).toThrow();
   expect(() => parseTaskRead({ ...task, decisions: [{ ...decision, kind: 'question' }] })).toThrow();
+});
+
+it('validates the observed task version and refuses inconsistent follow-up availability', () => {
+  const idle = { ...task, currentTurn: null, followUpAvailability: 'available' };
+  expect(parseTaskRead(idle)).toEqual(idle);
+  for (const changed of [{ taskVersion: -1 }, { taskVersion: 1.5 }, { taskVersion: Number.MAX_SAFE_INTEGER + 1 }, { interactive: false },
+    { state: 'COMPLETED' }, { state: 'FAILED' }, { currentTurn: task.currentTurn }, { queueTruncated: true }, { followUpAvailability: 'unknown' }]) {
+    expect(() => parseTaskRead({ ...idle, ...changed })).toThrow();
+  }
 });

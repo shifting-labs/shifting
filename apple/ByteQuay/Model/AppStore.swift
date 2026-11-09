@@ -77,6 +77,10 @@ final class AppStore {
     workItems.filter { selectedMacID == nil || $0.macID == selectedMacID }
   }
 
+  func workItems(in workspaceID: String) -> [WorkItemSummary] {
+    visibleWorkItems.filter { isPreview || $0.workspaceID == workspaceID }
+  }
+
   func macName(_ id: UUID) -> String {
     macs.first { $0.id == id }?.name ?? String(localized: "Unavailable Mac")
   }

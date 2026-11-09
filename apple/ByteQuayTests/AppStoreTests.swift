@@ -12,11 +12,40 @@
  * limitations under the License.
  */
 @testable import ByteQuay
+import ByteQuaySync
 import Foundation
 import Testing
 
 @MainActor
 struct AppStoreTests {
+  @Test func selectedRepositoryKeepsWorkItemsOnTheirOriginMac() throws {
+    let suite = "ByteQuayWorkScope.\(UUID())"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let store = AppStore(defaults: defaults)
+    let macs = [UUID(), UUID()]
+    let now = Date.now
+    let milliseconds = Int64(now.timeIntervalSince1970 * 1000)
+    try store.replaceConnectedSnapshots(macs.map {
+      try MacSnapshot(macID: $0, accountScope: String(repeating: "a", count: 64), macName: "Test Mac", publishedAt: milliseconds,
+                      expiresAt: milliseconds + 86_400_000, snapshot: SnapshotProjection(tasks: [], truncated: false))
+    }, now: now)
+    for macID in macs {
+      for workspaceID in ["app", "library"] {
+        let item = ReadWorkItem(id: "item", title: "Work", kind: "DEVELOP", state: "PLANNED", priority: "NORMAL", revision: 1, updatedAt: milliseconds, taskIDs: [], truncated: false)
+        let value = ReadWorkItems(version: 1, generatedAt: milliseconds, workspaceID: workspaceID, workItems: [item], truncated: false)
+        store.apply(ReadViewState(data: .workItems(value), generatedAt: now), query: .workItems(workspaceID: workspaceID), macID: macID)
+      }
+    }
+    store.selectedMacID = macs[0]
+    #expect(store.workItems(in: "app").count == 1)
+    #expect(store.workItems(in: "app").first?.macID == macs[0])
+    #expect(store.workItems(in: "app").first?.workspaceID == "app")
+    #expect(store.workItems(in: "").isEmpty)
+    store.selectedMacID = macs[1]
+    #expect(store.workItems(in: "library").first?.macID == macs[1])
+  }
+
   @Test func draftsStayWithTheirMacWithoutSilentlyTruncatingInput() throws {
     let store = try AppStore(defaults: #require(UserDefaults(suiteName: "ByteQuayDraftTests.\(UUID())")))
     store.enterPreview()

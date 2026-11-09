@@ -169,6 +169,7 @@ public enum DecisionAnswer: Codable, Equatable, Sendable {
 public enum RemoteOperation: Codable, Equatable, Sendable {
   case assistantMessage(conversationID: String, text: String, context: AssistantContext = AssistantContext())
   case startTask(workspaceID: String, prompt: String)
+  case continueTask(workspaceID: String, taskID: String, expectedTaskVersion: Int64, text: String)
   case startReview(target: PullRequestTarget)
   case writePullRequest(action: PullRequestAction, target: PullRequestTarget)
   case stop(target: ExecutionTarget)
@@ -176,10 +177,10 @@ public enum RemoteOperation: Codable, Equatable, Sendable {
   case replyToDecision(decisionID: String, taskID: String, turnID: String, sourceDeadline: Int64, answer: DecisionAnswer)
 
   private enum CodingKeys: String, CodingKey {
-    case kind, conversationID, text, context, workspaceID, prompt, action, target, decisionID, taskID, turnID, sourceDeadline, answer
+    case kind, conversationID, text, context, workspaceID, prompt, action, target, decisionID, taskID, turnID, sourceDeadline, answer, expectedTaskVersion
   }
 
-  private enum Kind: String, Codable { case assistantMessage, startTask, startReview, writePullRequest, stop, steer, replyToDecision }
+  private enum Kind: String, Codable { case assistantMessage, startTask, continueTask, startReview, writePullRequest, stop, steer, replyToDecision }
 
   public init(from decoder: any Decoder) throws {
     let v = try decoder.container(keyedBy: CodingKeys.self)
@@ -188,6 +189,9 @@ public enum RemoteOperation: Codable, Equatable, Sendable {
       self = try .assistantMessage(conversationID: v.decode(String.self, forKey: .conversationID), text: v.decode(String.self, forKey: .text), context: v.decode(AssistantContext.self, forKey: .context))
     case .startTask:
       self = try .startTask(workspaceID: v.decode(String.self, forKey: .workspaceID), prompt: v.decode(String.self, forKey: .prompt))
+    case .continueTask:
+      self = try .continueTask(workspaceID: v.decode(String.self, forKey: .workspaceID), taskID: v.decode(String.self, forKey: .taskID),
+                               expectedTaskVersion: v.decode(Int64.self, forKey: .expectedTaskVersion), text: v.decode(String.self, forKey: .text))
     case .startReview:
       self = try .startReview(target: v.decode(PullRequestTarget.self, forKey: .target))
     case .writePullRequest:
@@ -214,6 +218,12 @@ public enum RemoteOperation: Codable, Equatable, Sendable {
       try v.encode(Kind.startTask, forKey: .kind)
       try v.encode(workspaceID, forKey: .workspaceID)
       try v.encode(prompt, forKey: .prompt)
+    case let .continueTask(workspaceID, taskID, expectedTaskVersion, text):
+      try v.encode(Kind.continueTask, forKey: .kind)
+      try v.encode(workspaceID, forKey: .workspaceID)
+      try v.encode(taskID, forKey: .taskID)
+      try v.encode(expectedTaskVersion, forKey: .expectedTaskVersion)
+      try v.encode(text, forKey: .text)
     case let .startReview(target):
       try v.encode(Kind.startReview, forKey: .kind)
       try v.encode(target, forKey: .target)
@@ -241,7 +251,7 @@ public enum RemoteOperation: Codable, Equatable, Sendable {
   public var maximumLifetime: TimeInterval {
     switch self {
     case .assistantMessage, .startTask: 24 * 60 * 60
-    case .startReview, .writePullRequest, .stop, .steer, .replyToDecision: 5 * 60
+    case .continueTask, .startReview, .writePullRequest, .stop, .steer, .replyToDecision: 5 * 60
     }
   }
 
@@ -254,6 +264,11 @@ public enum RemoteOperation: Codable, Equatable, Sendable {
     case let .startTask(workspaceID, prompt):
       try validateID(workspaceID, field: "workspaceID")
       try validateText(prompt, field: "prompt")
+    case let .continueTask(workspaceID, taskID, expectedTaskVersion, text):
+      try validateID(workspaceID, field: "workspaceID")
+      guard let id = UUID(uuidString: taskID), id.uuidString.caseInsensitiveCompare(taskID) == .orderedSame else { throw RequestError.invalidField("taskID") }
+      guard expectedTaskVersion >= 0 else { throw RequestError.invalidField("expectedTaskVersion") }
+      try validateText(text, field: "text")
     case let .startReview(target), let .writePullRequest(_, target):
       try target.validate()
     case let .stop(target):

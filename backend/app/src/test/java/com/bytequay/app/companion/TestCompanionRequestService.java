@@ -13,6 +13,7 @@
  */
 package com.bytequay.app.companion;
 
+import com.bytequay.app.companion.CompanionRequestContract.ContinueTask;
 import com.bytequay.app.companion.CompanionRequestContract.Request;
 import com.bytequay.app.companion.CompanionRequestContract.SignedRequest;
 import com.bytequay.core.domain.CompanionRequest;
@@ -177,6 +178,25 @@ class TestCompanionRequestService
             assertThatThrownBy(() -> test.ledger.decode(value.getBytes(StandardCharsets.UTF_8), CompanionRequestContract.Authorization.class))
                     .isInstanceOf(IllegalArgumentException.class);
         }
+    }
+
+    @Test
+    void followUpsRequireAnExactIntegralVersionAndFiveMinuteLifetime()
+            throws Exception
+    {
+        CompanionRequestsFixture test = new CompanionRequestsFixture();
+        ContinueTask operation = new ContinueTask("workspace", MAC, 7, "Follow up");
+        Request request = new Request(1, ID, PHONE, MAC, ACCOUNT, NOW, NOW + 300_000, operation);
+        SignedRequest signed = CompanionRequestsFixture.signed(request);
+        assertThat(test.service.accept(signed).status()).isEqualTo("accepted");
+        assertThat(test.service.accept(signed).status()).isEqualTo("accepted");
+        assertThat(test.rows).hasSize(1);
+        assertThatThrownBy(() -> new Request(1, ID, PHONE, MAC, ACCOUNT, NOW, NOW + 300_001, operation)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new ContinueTask("workspace", MAC, -1, "Follow up")).isInstanceOf(IllegalArgumentException.class);
+        byte[] fractional = CompanionRequestsFixture.MAPPER.writeValueAsString(request).replace("\"expectedTaskVersion\":7", "\"expectedTaskVersion\":7.5")
+                .getBytes(StandardCharsets.UTF_8);
+        assertThatThrownBy(() -> test.ledger.decode(fractional, Request.class)).isInstanceOf(IllegalArgumentException.class);
+        verifyNoInteractions(test.commands);
     }
 
     private static Request request(String account, long created, long expires, String prompt)

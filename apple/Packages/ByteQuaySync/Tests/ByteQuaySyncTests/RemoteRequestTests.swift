@@ -118,6 +118,7 @@ private func fixture(replacing old: String = "", with new: String = "") throws -
   let operations: [RemoteOperation] = [
     .assistantMessage(conversationID: "conversation", text: "Hello"),
     .startTask(workspaceID: "workspace", prompt: "Fix the test"),
+    .continueTask(workspaceID: "workspace", taskID: requestID.uuidString, expectedTaskVersion: 7, text: "Add a regression test"),
     .writePullRequest(action: .merge, target: PullRequestTarget(
       workspaceID: "workspace", hostingAccountID: "hosting-account", number: 42,
       expectedHead: String(repeating: "c", count: 40)
@@ -133,6 +134,27 @@ private func fixture(replacing old: String = "", with new: String = "") throws -
   #expect(throws: RequestError.invalidExpiry) {
     try RemoteRequest.decode(fixture(replacing: "1800086400000", with: "1800086401000"))
   }
+}
+
+@Test func taskFollowUpPreservesExactIdentityVersionAndTextOnTheWire() throws {
+  let operation = RemoteOperation.continueTask(workspaceID: "workspace", taskID: requestID.uuidString, expectedTaskVersion: 9_007_199_254_740_993, text: "Keep the current approach")
+  let value = try request(operation)
+  #expect(value.operation.maximumLifetime == 300)
+  #expect(try RemoteRequest.decode(value.encoded()) == value)
+  let wire = try String(decoding: value.encoded(), as: UTF8.self)
+  #expect(wire.contains("\"expectedTaskVersion\":9007199254740993"))
+  #expect(wire.contains("\"kind\":\"continueTask\""))
+  for replacement in ["-1", "1.5", "true", "null", "9223372036854775808"] {
+    #expect(throws: (any Error).self) {
+      try RemoteRequest.decode(Data(wire.replacingOccurrences(of: "9007199254740993", with: replacement).utf8))
+    }
+  }
+  #expect(throws: (any Error).self) {
+    try RemoteRequest.decode(Data(wire.replacingOccurrences(of: "\"expectedTaskVersion\":9007199254740993", with: "\"expectedTaskVersion\":1,\"expectedTaskVersion\":2").utf8))
+  }
+  #expect(throws: RequestError.invalidField("taskID")) { try request(.continueTask(workspaceID: "workspace", taskID: "task", expectedTaskVersion: 0, text: "Continue")) }
+  #expect(throws: RequestError.invalidField("expectedTaskVersion")) { try request(.continueTask(workspaceID: "workspace", taskID: requestID.uuidString, expectedTaskVersion: -1, text: "Continue")) }
+  #expect(throws: RequestError.invalidField("text")) { try request(.continueTask(workspaceID: "workspace", taskID: requestID.uuidString, expectedTaskVersion: 0, text: " ")) }
 }
 
 @Test func decisionRepliesCannotExtendTheSourceDeadline() throws {

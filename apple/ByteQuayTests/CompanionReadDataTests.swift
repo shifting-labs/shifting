@@ -100,7 +100,7 @@ struct CompanionReadDataTests {
                                    "scope": NSNull(), "sandboxed": true, "command": "true", "availableDecisions": ["allowOnce", "deny"],
                                    "sourceDeadline": 100, "questions": []]
     var value: [String: Any] = ["version": 1, "generatedAt": 2, "workspaceID": "selected", "taskID": taskID, "title": "Task", "repository": "example/project",
-                                "state": "RUNNING", "updatedAt": 1, "goal": NSNull(), "currentPrompt": NSNull(),
+                                "state": "OPEN", "taskVersion": 2, "interactive": true, "followUpAvailability": "running", "updatedAt": 1, "goal": NSNull(), "currentPrompt": NSNull(),
                                 "currentTurn": ["turnID": turnID, "state": "RUNNING", "createdAt": 1, "startedAt": 1, "elapsedMilliseconds": 1, "cancellationRequested": false],
                                 "latestResult": NSNull(), "queuedInputs": [], "queueTruncated": false, "subagents": [], "subagentsTruncated": false,
                                 "decisions": [decision], "decisionsUnavailable": false, "truncated": false]

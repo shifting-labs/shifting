@@ -81,6 +81,9 @@ class TestCompanionTaskReader
         when(turns.findLatestDevelopmentResults(ImmutableSet.of(id))).thenReturn(ImmutableMap.of(id, historical));
         var result = reader.detail("workspace", id.toString());
         assertThat(result.currentTurn().orElseThrow().turnId()).isEqualTo(active.id().toString());
+        assertThat(result.taskVersion()).isEqualTo(task.version());
+        assertThat(result.interactive()).isTrue();
+        assertThat(result.followUpAvailability()).isEqualTo("running");
         assertThat(result.latestResult().orElseThrow().turnId()).contains(historical.id().toString());
         assertThat(result.goal()).isEmpty();
         assertThat(result.currentPrompt()).isEmpty();
@@ -98,6 +101,7 @@ class TestCompanionTaskReader
         when(tasks.find(id)).thenReturn(Optional.of(completed));
         var result = reader.detail("workspace", id.toString());
         assertThat(result.currentTurn()).isEmpty();
+        assertThat(result.followUpAvailability()).isEqualTo("terminal");
         assertThat(result.latestResult()).get().satisfies(summary -> {
             assertThat(summary.text()).isEqualTo("Completed task result");
             assertThat(summary.turnId()).isEmpty();
@@ -111,6 +115,17 @@ class TestCompanionTaskReader
         when(tasks.find(id)).thenReturn(Optional.of(task));
         assertThatThrownBy(() -> reader.detail("other", id.toString())).isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
         verify(turns, never()).findActive(id);
+    }
+
+    @Test
+    void exposesIdleEligibilityWithoutClaimingProviderReadiness()
+    {
+        when(tasks.find(id)).thenReturn(Optional.of(task.withVersion(7)));
+        var detail = reader.detail("workspace", id.toString());
+        assertThat(detail.taskVersion()).isEqualTo(7);
+        assertThat(detail.followUpAvailability()).isEqualTo("available");
+        when(tasks.find(id)).thenReturn(Optional.of(task.withDevelopmentContinuation(true, NOW)));
+        assertThat(reader.detail("workspace", id.toString()).followUpAvailability()).isEqualTo("automation");
     }
 
     @Test

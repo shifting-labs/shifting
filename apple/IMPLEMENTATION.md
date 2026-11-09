@@ -135,9 +135,14 @@ provider execution or a GitHub mutation.
   browsing Recent must not silently authorize another PR as chat context.
 - [x] Start tasks, steer running work, and stop the named task/turn
   or Assistant reply without affecting another Mac or newer execution.
-- [ ] Continue completed tasks and start tasks from linked work items.
+- [x] Send follow-ups to idle interactive tasks after a turn completes, with
+  the composing task version and pairing held fixed until explicitly reviewed.
+  Finalized tasks remain closed; follow-ups expire after five minutes.
+- [ ] Start tasks from linked work items using their owning source and revision.
 - [x] Show bounded work/task cards, latest stored results, current turn,
   queued input, and stored subagent summaries without historical tool activity.
+- [x] Load older stored task results by Mac and repository in Completed;
+  exclude duplicate snapshot cards and disclose a truncated selection.
 - [ ] Supply authoritative compact current goals/prompts/plans and live subagent
   state where the Mac does not yet store them; do not infer them from titles.
 - [x] Show exact pending approvals and questions; deliver answers with their
@@ -250,11 +255,13 @@ maximum cannot be guaranteed. The 750 MB admission cap supplies headroom.
 | Shared Swift contracts, crypto, storage records, snapshots, commands, and reads | 53 tests pass, including exact decision deadlines |
 | Standalone backend and affected consumers | Isolated staged sources pass all 17 affected modules: 6,413 tests pass, zero failures/errors; one opt-in log benchmark is skipped. Checkstyle, license checks, and packaging pass. |
 | Current backend command/read/Assistant consumers | The complete isolated run includes app 544, app-work 924, app-review 849, and persistence 380 tests; scoped companion/navigation checks also pass. |
+| Task follow-up admission and recovery | The isolated nine-module affected-consumer gate passes 5,036 tests, with zero failures/errors and one optional benchmark skipped; app 550 and agent-core 510 tests are included. The final app rerun also passes Checkstyle and packaging. Frontend transport: 16 tests, lint, and full TypeScript checking pass. |
 | Desktop host/settings/helper contracts | 37 focused tests, 2 Chromium interaction scenarios, and 4 build-script tests pass |
 | Desktop assembly | Full unsigned app package succeeds; bundled helper passes 31 protocol checks |
 | Current native helper | Build succeeds; 43 framing, bounds, disabled-cloud, and correlation checks pass |
 | Current desktop integration | 51 focused tests across companion transport, settings, and Forge configuration, plus 4 build-script tests pass; full TypeScript checking and scoped lint pass |
 | Native app models and UI | 57 model/service tests and 5 UI cases pass, with 1 expected unsigned-build skip. Final attachment/navigation guards and native composer rerun pass; SwiftFormat lint is clean. |
+| Native task follow-ups | 64 model tests and the Work navigation UI case pass before the composer refinement. The final captured-context implementation rebuilds the iPhone app and passes all 8 focused follow-up tests, including task changes, revoked/replaced grants, lease renewal, and explicit draft review; SwiftFormat lint passes. Connected action/UI verification remains open. |
 | Signing and live service access | Signed Mac and simulator CloudKit checks pass; isolated backend pairing, signed status delivery, phone cache revocation, and cloud cleanup pass |
 | Live command/read delivery | Actual phone Assistant request reaches the real Electron host and isolated backend; duplicate is deduplicated, signed disabled-Assistant rejection is visible on phone, catalog/conversation reads reach backend, revocation clears phone data. Fixture cleanup restores the 8 KiB accounting-only baseline and stops the isolated backend. |
 | Live concurrent diagnostic writes | Three simultaneous probes fail closed on conflicting content; a following check confirms the 4 KiB accounting baseline is restored. Distinct-document multi-writer and failure-injection checks remain open. |
@@ -270,7 +277,7 @@ overlapping; they are not a total of unique tests.
 
 ## Current next steps
 
-1. Finish remaining task continuation controls and bounded work/Assistant details;
+1. Finish source-aware work-item starts and bounded work/Assistant details;
    verify successful Assistant/task/decision/review execution with controlled
    fixtures, including restart and lost-response recovery.
 2. Exercise two Macs, finish deletion propagation and notification/reconnect

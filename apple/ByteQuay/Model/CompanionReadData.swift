@@ -406,6 +406,11 @@ struct ReadTaskResults: Decodable, Equatable, Sendable {
   let results: [ReadTaskResult]
   let truncated: Bool
 
+  func excludingSnapshotTasks(_ tasks: [TaskSummary], macID: UUID) -> [ReadTaskResult] {
+    let current = Set(tasks.filter { $0.macID == macID && $0.workspaceID == workspaceID }.map(\.id))
+    return results.filter { !current.contains($0.taskID) }
+  }
+
   fileprivate func validate() throws {
     try ReadBounds.envelope(version, generatedAt)
     try ReadBounds.id(workspaceID)

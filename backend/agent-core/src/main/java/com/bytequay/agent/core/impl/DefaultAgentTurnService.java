@@ -304,7 +304,14 @@ public final class DefaultAgentTurnService
     @Override
     public AgentTurn start(StartAgentTurnCommand command)
     {
+        return start(command, () -> {});
+    }
+
+    @Override
+    public AgentTurn start(StartAgentTurnCommand command, Runnable authorize)
+    {
         requireNonNull(command, "command is null");
+        requireNonNull(authorize, "authorize is null");
         timing("turn.recovery.begin", command.taskId(), "-");
         retryCompletedTurn(command.taskId());
         AgentTask beforeAdmission = taskStore.require(command.taskId());
@@ -336,6 +343,7 @@ public final class DefaultAgentTurnService
             // Recovery may update the saved branch; the caller's version describes the task before that internal repair.
             AgentTask task = requireStartableTask(command);
             timing("turn.preflight.end", command.taskId(), "-");
+            authorize.run();
             acceptance = acceptTurnLocked(task, command);
         }
         return launchAccepted(acceptance);

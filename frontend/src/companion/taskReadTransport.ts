@@ -29,6 +29,10 @@ const time: Parse = value => {
   if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0 || value > 253402300799999) throw new Error('Invalid task display time.');
   return value;
 };
+const taskVersion: Parse = value => {
+  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0) throw new Error('Invalid task version.');
+  return value;
+};
 const flag: Parse = value => {
   if (typeof value !== 'boolean') throw new Error('Invalid task display flag.');
   return value;
@@ -62,6 +66,7 @@ const decision = fields({ decisionID: id, taskID: id, turnID: id, kind: oneOf('a
   requestedPermissions: list(text(65536), 32), scope: nullable(scope), sandboxed: flag, command: nullable(text(65536)),
   availableDecisions: list(oneOf('allowOnce', 'deny'), 2), sourceDeadline: time, questions: list(question, 16) });
 const detail = fields({ version, generatedAt: time, workspaceID: id, taskID: id, title: text(2000), repository: text(1600), state: oneOf('OPEN', 'COMPLETED', 'FAILED'),
+  taskVersion, interactive: flag, followUpAvailability: oneOf('available', 'nonInteractive', 'terminal', 'running', 'queued', 'automation', 'worktreeBusy'),
   updatedAt: time, goal: nullable(text(16384)), currentPrompt: nullable(text(16384)), currentTurn: nullable(currentTurn), latestResult: nullable(result),
   queuedInputs: list(queued, 32), queueTruncated: flag, subagents: list(subagent, 32), subagentsTruncated: flag,
   decisions: list(decision, 16), decisionsUnavailable: flag, truncated: flag });
@@ -70,6 +75,8 @@ const detail = fields({ version, generatedAt: time, workspaceID: id, taskID: id,
 export function parseTaskRead(value: unknown): unknown {
   const parsed = object(detail(value));
   const current = parsed.currentTurn === null ? null : object(parsed.currentTurn);
+  if (parsed.followUpAvailability === 'available' && (parsed.state !== 'OPEN' || parsed.interactive !== true || current !== null
+    || (parsed.queuedInputs as unknown[]).length > 0 || parsed.queueTruncated)) throw new Error('Task cannot accept a follow-up.');
   const seen = new Set<string>();
   for (const entry of parsed.decisions as unknown[]) {
     const card = object(entry);

@@ -15,20 +15,30 @@ package com.bytequay.app.companion;
 
 import com.bytequay.agent.core.AgentApproval;
 import com.bytequay.agent.core.AgentApprovalService;
+import com.bytequay.agent.core.AgentTask;
+import com.bytequay.agent.core.AgentTaskDefaults;
 import com.bytequay.agent.core.AgentTurn;
 import com.bytequay.agent.core.AgentTurnService;
 import com.bytequay.agent.core.ApprovalId;
 import com.bytequay.agent.core.ApprovalRequest;
+import com.bytequay.agent.core.RepositoryIdentity;
 import com.bytequay.agent.core.ResolveApprovalCommand;
+import com.bytequay.agent.core.StartAgentTurnCommand;
 import com.bytequay.agent.core.TaskId;
 import com.bytequay.agent.core.TurnId;
 import com.bytequay.agent.core.store.AgentApprovalStore;
+import com.bytequay.agent.core.store.AgentTaskStore;
+import com.bytequay.agent.core.store.AgentTurnStore;
+import com.bytequay.agent.core.store.QueuedInputStore;
+import com.bytequay.agent.spi.AgentLaneId;
+import com.bytequay.agent.spi.AgentPermissionPolicy;
 import com.bytequay.agent.spi.ProviderApprovalRequest;
 import com.bytequay.app.agenda.ItemTaskStarter;
 import com.bytequay.app.assistant.AssistantService;
 import com.bytequay.app.companion.CompanionRequestContract.ApprovalAnswer;
 import com.bytequay.app.companion.CompanionRequestContract.AssistantContext;
 import com.bytequay.app.companion.CompanionRequestContract.AssistantMessage;
+import com.bytequay.app.companion.CompanionRequestContract.ContinueTask;
 import com.bytequay.app.companion.CompanionRequestContract.Operation;
 import com.bytequay.app.companion.CompanionRequestContract.QuestionAnswer;
 import com.bytequay.app.companion.CompanionRequestContract.ReplyTarget;
@@ -49,11 +59,13 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.MockMakers;
 
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
 
+import static com.bytequay.agent.core.AgentTaskFixtures.created;
 import static com.bytequay.app.companion.CompanionRequestsFixture.ACCOUNT;
 import static com.bytequay.app.companion.CompanionRequestsFixture.ID;
 import static com.bytequay.app.companion.CompanionRequestsFixture.MAC;
@@ -62,6 +74,7 @@ import static com.bytequay.app.companion.CompanionRequestsFixture.PHONE;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
@@ -77,6 +90,10 @@ class TestCompanionCommandExecutor
     private final AssistantService assistant = mock(AssistantService.class);
     private final SetupSettingsService setup = mock(SetupSettingsService.class);
     private final AgentTurnService turns = mock(AgentTurnService.class);
+    private final AgentTaskStore tasks = mock(AgentTaskStore.class);
+    private final AgentTurnStore turnStore = mock(AgentTurnStore.class);
+    private final QueuedInputStore queues = mock(QueuedInputStore.class);
+    private final CompanionCatalogService catalog = mock(CompanionCatalogService.class);
     private final AgentApprovalStore approvals = mock(AgentApprovalStore.class);
     private final AgentApprovalService decisions = mock(AgentApprovalService.class);
 
@@ -194,6 +211,91 @@ class TestCompanionCommandExecutor
         verify(turns, never()).cancel(any());
     }
 
+    @Test
+    void followUpUsesTheExactTaskVersionAndStableRequestKey()
+            throws Exception
+    {
+        CompanionRequestsFixture test = new CompanionRequestsFixture();
+        AgentTask task = task();
+        Request request = request(new ContinueTask("workspace", task.id().toString(), task.version(), "Please explain the change"));
+        test.service.accept(CompanionRequestsFixture.signed(request));
+        when(tasks.find(task.id())).thenReturn(Optional.of(task));
+        AgentTurn accepted = mock(AgentTurn.class, withSettings().mockMaker(MockMakers.INLINE));
+        when(accepted.id()).thenReturn(TurnId.valueOf(PHONE));
+        when(turns.start(any(), any())).thenReturn(accepted);
+        assertThat(executor(test).execute(request, test.rows.get(ID)).result().id()).isEqualTo(PHONE);
+        ArgumentCaptor<StartAgentTurnCommand> command = ArgumentCaptor.forClass(StartAgentTurnCommand.class);
+        verify(turns).start(command.capture(), any());
+        assertThat(command.getValue().taskId()).isEqualTo(task.id());
+        assertThat(command.getValue().expectedTaskVersion()).hasValue(task.version());
+        assertThat(command.getValue().idempotencyKey()).isEqualTo("companion:" + ID);
+        assertThat(command.getValue().useTrustedTaskCreationReadiness()).isFalse();
+        verify(turns, never()).continueDevelopment(any(), anyLong(), any());
+    }
+
+    @Test
+    void followUpRefusesStaleWrongWorkspaceAndTerminalTasksBeforeStarting()
+            throws Exception
+    {
+        CompanionRequestsFixture test = new CompanionRequestsFixture();
+        AgentTask task = task();
+        Request request = request(new ContinueTask("workspace", task.id().toString(), task.version(), "Follow up"));
+        test.service.accept(CompanionRequestsFixture.signed(request));
+        when(tasks.find(task.id())).thenReturn(Optional.of(task.withVersion(1)));
+        assertThatThrownBy(() -> executor(test).execute(request, test.rows.get(ID))).isInstanceOf(CompanionCommandExecutor.Refused.class);
+        when(tasks.find(task.id())).thenReturn(Optional.of(task));
+        Request wrongWorkspace = request(new ContinueTask("other", task.id().toString(), task.version(), "Follow up"));
+        assertThatThrownBy(() -> executor(test).execute(wrongWorkspace, test.rows.get(ID))).isInstanceOf(CompanionCommandExecutor.Refused.class);
+        Instant now = Instant.ofEpochMilli(NOW);
+        when(tasks.find(task.id())).thenReturn(Optional.of(task.fail("Finished", now, now.plusSeconds(3600))));
+        assertThatThrownBy(() -> executor(test).execute(request, test.rows.get(ID))).isInstanceOf(CompanionCommandExecutor.Refused.class);
+        when(tasks.find(task.id())).thenReturn(Optional.of(task.withDevelopmentContinuation(true, now)));
+        assertThatThrownBy(() -> executor(test).execute(request, test.rows.get(ID))).isInstanceOf(CompanionCommandExecutor.Refused.class);
+        verifyNoInteractions(turns);
+    }
+
+    @Test
+    void followUpRechecksExpiryAndRevocationAfterReadinessAndPreservesAmbiguousFailures()
+            throws Exception
+    {
+        CompanionRequestsFixture test = new CompanionRequestsFixture();
+        AgentTask task = task();
+        Request request = request(new ContinueTask("workspace", task.id().toString(), task.version(), "Follow up"));
+        test.service.accept(CompanionRequestsFixture.signed(request));
+        when(tasks.find(task.id())).thenReturn(Optional.of(task));
+        Clock clock = mock(Clock.class);
+        when(clock.millis()).thenReturn(NOW);
+        doAnswer(call -> {
+            when(clock.millis()).thenReturn(NOW + 2000);
+            call.<Runnable>getArgument(1).run();
+            throw new AssertionError("Expired request reached admission");
+        }).when(turns).start(any(), any());
+        assertThatThrownBy(() -> executor(test, clock).execute(request, test.rows.get(ID))).isInstanceOf(CompanionCommandExecutor.Refused.class);
+        when(clock.millis()).thenReturn(NOW);
+        doAnswer(call -> {
+            doThrow(new IllegalStateException("revoked")).when(test.pairing).authorized(anyString(), any());
+            call.<Runnable>getArgument(1).run();
+            throw new AssertionError("Revoked request reached admission");
+        }).when(turns).start(any(), any());
+        assertThatThrownBy(() -> executor(test, clock).execute(request, test.rows.get(ID))).isInstanceOf(CompanionCommandExecutor.Refused.class);
+        CompanionRequestsFixture ready = new CompanionRequestsFixture();
+        ready.service.accept(CompanionRequestsFixture.signed(request));
+        doThrow(new IllegalStateException("Readiness failed")).when(turns).start(any(), any());
+        assertThatThrownBy(() -> executor(ready).execute(request, ready.rows.get(ID))).isInstanceOf(CompanionCommandExecutor.Refused.class);
+        doAnswer(call -> {
+            call.<Runnable>getArgument(1).run();
+            throw new IllegalStateException("Lost acceptance response");
+        }).when(turns).start(any(), any());
+        assertThatThrownBy(() -> executor(ready).execute(request, ready.rows.get(ID)))
+                .isInstanceOf(IllegalStateException.class).hasMessage("Lost acceptance response");
+    }
+
+    private static AgentTask task()
+    {
+        return created(TaskId.valueOf(MAC), Optional.of("workspace"), true, "Task", AgentLaneId.CODEX_CLI, RepositoryIdentity.valueOf("example/project"),
+                Path.of("/tmp/task-worktree"), AgentTaskDefaults.forPermission(AgentPermissionPolicy.AUTO), Instant.ofEpochMilli(NOW));
+    }
+
     private CompanionCommandExecutor executor(CompanionRequestsFixture test)
     {
         return executor(test, test.clock);
@@ -201,7 +303,8 @@ class TestCompanionCommandExecutor
 
     private CompanionCommandExecutor executor(CompanionRequestsFixture test, Clock clock)
     {
-        return new CompanionCommandExecutor(assistant, setup, mock(ItemTaskStarter.class), mock(AgentReviewService.class), turns, approvals, decisions,
+        return new CompanionCommandExecutor(assistant, setup, mock(ItemTaskStarter.class), mock(AgentReviewService.class), turns, tasks, turnStore, queues, catalog,
+                approvals, decisions,
                 mock(WorkspaceHostingService.class), mock(PullRequestService.class), mock(ReviewPublicationService.class), test.pairing,
                 CompanionRequestsFixture.MAPPER, clock);
     }

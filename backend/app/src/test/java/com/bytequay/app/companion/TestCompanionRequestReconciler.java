@@ -16,10 +16,12 @@ package com.bytequay.app.companion;
 import com.bytequay.agent.core.AgentTask;
 import com.bytequay.agent.core.AgentTurn;
 import com.bytequay.agent.core.TaskId;
+import com.bytequay.agent.core.TurnId;
 import com.bytequay.agent.core.store.AgentTaskStore;
 import com.bytequay.agent.core.store.AgentTurnStore;
 import com.bytequay.app.companion.CompanionRequestContract.AssistantContext;
 import com.bytequay.app.companion.CompanionRequestContract.AssistantMessage;
+import com.bytequay.app.companion.CompanionRequestContract.ContinueTask;
 import com.bytequay.app.companion.CompanionRequestContract.Request;
 import com.bytequay.app.companion.CompanionRequestContract.StartTask;
 import com.bytequay.core.domain.AssistantItem;
@@ -113,6 +115,36 @@ class TestCompanionRequestReconciler
         test.ledger.settle(ID, CompanionRequest.State.UNCERTAIN, "Unknown", Optional.empty());
         assertThat(reconciler(test).check(ID).state()).isEqualTo(CompanionRequest.State.UNCERTAIN);
         verifyNoInteractions(assistant, tasks, turns, test.commands);
+    }
+
+    @Test
+    void confirmsOnlyTheOriginalFollowUpTurnWithoutRepeatingItsDelivery()
+            throws Exception
+    {
+        CompanionRequestsFixture test = new CompanionRequestsFixture();
+        Request request = new Request(1, ID, PHONE, MAC, ACCOUNT, NOW, NOW + 1000, new ContinueTask("workspace", MAC, 7, "Follow up"));
+        test.service.accept(CompanionRequestsFixture.signed(request));
+        test.ledger.settle(ID, CompanionRequest.State.UNCERTAIN, "Lost response", Optional.empty());
+        CompanionRequestReconciler reconciler = reconciler(test);
+        AgentTask task = mock(AgentTask.class, withSettings().mockMaker(MockMakers.INLINE));
+        when(task.workspaceId()).thenReturn(Optional.of("workspace"));
+        when(tasks.find(TaskId.valueOf(MAC))).thenReturn(Optional.of(task));
+        assertThat(reconciler.check(ID).state()).isEqualTo(CompanionRequest.State.UNCERTAIN);
+        AgentTurn turn = mock(AgentTurn.class, withSettings().mockMaker(MockMakers.INLINE));
+        when(turn.id()).thenReturn(TurnId.valueOf(PHONE));
+        when(turn.taskId()).thenReturn(TaskId.valueOf(MAC));
+        when(turns.findByIdempotencyKey(TaskId.valueOf(MAC), "companion:" + ID)).thenReturn(Optional.of(turn));
+        when(task.workspaceId()).thenReturn(Optional.of("other"));
+        assertThat(reconciler.check(ID).state()).isEqualTo(CompanionRequest.State.UNCERTAIN);
+        when(task.workspaceId()).thenReturn(Optional.of("workspace"));
+        CompanionRequest confirmed = reconciler.check(ID);
+        assertThat(confirmed.state()).isEqualTo(CompanionRequest.State.COMPLETED);
+        assertThat(confirmed.result()).contains(new CompanionRequest.Result("turn", PHONE, Optional.of("workspace")));
+        assertThat(confirmed.protectedOutcome()).isFalse();
+        assertThat(test.service.accept(CompanionRequestsFixture.signed(request)).status()).isEqualTo("completed");
+        test.service.recover();
+        test.service.dispatch();
+        verifyNoInteractions(test.commands);
     }
 
     private CompanionRequestReconciler reconciler(CompanionRequestsFixture test)

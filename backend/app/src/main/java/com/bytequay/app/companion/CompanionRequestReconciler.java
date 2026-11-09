@@ -18,6 +18,7 @@ import com.bytequay.agent.core.TaskId;
 import com.bytequay.agent.core.store.AgentTaskStore;
 import com.bytequay.agent.core.store.AgentTurnStore;
 import com.bytequay.app.companion.CompanionRequestContract.AssistantMessage;
+import com.bytequay.app.companion.CompanionRequestContract.ContinueTask;
 import com.bytequay.app.companion.CompanionRequestContract.StartTask;
 import com.bytequay.core.domain.AssistantAction;
 import com.bytequay.core.domain.AssistantReceipt;
@@ -92,6 +93,13 @@ public class CompanionRequestReconciler
         if (request.operation() instanceof StartTask start) {
             task(key, key).filter(task -> task.workspaceId().filter(start.workspaceId()::equals).isPresent()).ifPresent(task ->
                     ledger.settle(source.id(), CompanionRequest.State.COMPLETED, "The original task acceptance is confirmed", Optional.of(result(task))));
+        }
+        if (request.operation() instanceof ContinueTask followUp) {
+            TaskId id = TaskId.valueOf(followUp.taskId());
+            tasks.find(id).filter(task -> task.workspaceId().filter(followUp.workspaceId()::equals).isPresent()).ifPresent(task ->
+                    turns.findByIdempotencyKey(id, key).filter(turn -> turn.taskId().equals(id)).ifPresent(turn ->
+                            ledger.settle(source.id(), CompanionRequest.State.COMPLETED, "The original follow-up acceptance is confirmed",
+                                    Optional.of(new CompanionRequest.Result("turn", turn.id().toString(), task.workspaceId())))));
         }
         if (request.operation() instanceof AssistantMessage message) {
             String conversation = CompanionRequestContract.uuid(message.conversationId());

@@ -18,6 +18,25 @@ import Testing
 
 @MainActor
 struct RemoteOutboxTests {
+  @Test func taskFollowUpRetriesOriginalVersionAndExpiresAfterFiveMinutes() async throws {
+    let f = try OutboxFixture()
+    defer { f.clean() }
+    let outbox = f.outbox()
+    let operation = RemoteOperation.continueTask(workspaceID: "workspace", taskID: UUID().uuidString, expectedTaskVersion: 12, text: "Add a test")
+    let id = try outbox.enqueue(operation, grant: f.grant, phone: f.phone, now: f.now)
+    await f.cloud.loseNextReply()
+    await outbox.deliver(id, via: f.cloud, grant: f.grant, now: f.now)
+    let reloaded = f.outbox()
+    await reloaded.deliver(id, via: f.cloud, grant: f.grant, now: f.now.addingTimeInterval(60))
+    let writes = await f.cloud.writes
+    #expect(writes.count == 2 && writes[0] == writes[1])
+    #expect(reloaded.visibleEntries.first?.request.operation == operation)
+    #expect(reloaded.visibleEntries.first?.request.destinationMacID == f.mac.id)
+    #expect(reloaded.visibleEntries.first?.state(now: f.now.addingTimeInterval(301)) == .outcomeUnknown)
+    await reloaded.deliver(id, via: f.cloud, grant: f.grant, now: f.now.addingTimeInterval(301))
+    #expect(await f.cloud.writes.count == 2)
+  }
+
   @Test func persistsBeforeDeliveryAndRetainsUnknownOutcomeAfterLostReply() async throws {
     let f = try OutboxFixture()
     defer { f.clean() }

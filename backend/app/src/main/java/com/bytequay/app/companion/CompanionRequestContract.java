@@ -87,13 +87,14 @@ public final class CompanionRequestContract
     @JsonSubTypes({
             @JsonSubTypes.Type(value = AssistantMessage.class, name = "assistantMessage"),
             @JsonSubTypes.Type(value = StartTask.class, name = "startTask"),
+            @JsonSubTypes.Type(value = ContinueTask.class, name = "continueTask"),
             @JsonSubTypes.Type(value = StartReview.class, name = "startReview"),
             @JsonSubTypes.Type(value = WritePullRequest.class, name = "writePullRequest"),
             @JsonSubTypes.Type(value = Stop.class, name = "stop"),
             @JsonSubTypes.Type(value = Steer.class, name = "steer"),
             @JsonSubTypes.Type(value = ReplyToDecision.class, name = "replyToDecision")})
     public sealed interface Operation
-            permits AssistantMessage, StartTask, StartReview, WritePullRequest, Stop, Steer, ReplyToDecision {}
+            permits AssistantMessage, StartTask, ContinueTask, StartReview, WritePullRequest, Stop, Steer, ReplyToDecision {}
 
     public record AssistantMessage(@JsonProperty("conversationID") String conversationId, String text, AssistantContext context)
             implements Operation
@@ -140,6 +141,18 @@ public final class CompanionRequestContract
             identifier(workspaceId);
             identifier(hostingAccountId);
             checkArgument(number > 0 && expectedHead != null && expectedHead.matches("(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{64})"), "Invalid pull request target");
+        }
+    }
+
+    public record ContinueTask(@JsonProperty("workspaceID") String workspaceId, @JsonProperty("taskID") String taskId, long expectedTaskVersion, String text)
+            implements Operation
+    {
+        public ContinueTask
+        {
+            identifier(workspaceId);
+            taskId = uuid(taskId);
+            checkArgument(expectedTaskVersion >= 0, "Invalid task version");
+            CompanionRequestContract.text(text, 32 * 1024);
         }
     }
 

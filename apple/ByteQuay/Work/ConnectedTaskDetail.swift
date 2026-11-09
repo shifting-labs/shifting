@@ -40,11 +40,23 @@ struct ConnectedTaskDetail: View {
   }
 
   @State private var steer = ""
+  @State private var followUp = ""
+  @State private var followUpContext: TaskFollowUp?
+  @State private var followUpSaved = false
   @State private var stopTarget: ExecutionTarget?
   @State private var sending = false
 
   private var query: ReadQuery {
     .task(workspaceID: workspaceID, taskID: taskID)
+  }
+
+  private var address: ReadAddress {
+    ReadAddress(macID: macID, query: query)
+  }
+
+  private var followUpNeedsReview: Bool {
+    guard let followUpContext else { return false }
+    return followUpContext.needsReview(read: read, address: address, grant: sync.activeGrant(macID))
   }
 
   private var read: ReadViewState {
@@ -138,6 +150,9 @@ struct ConnectedTaskDetail: View {
               Button("Stop this turn", role: .destructive) { stopTarget = target }.disabled(target == nil || sending)
             }
           }
+          if detail.currentTurn == nil || followUpContext != nil {
+            followUpComposer(detail)
+          }
         }
         NavigationLink("Request status") { RequestOutboxView(macID: macID) }
         if let message = sync.message {
@@ -156,6 +171,69 @@ struct ConnectedTaskDetail: View {
         Button("Stop on \(store.macName(macID))", role: .destructive) { send(.stop(target: stopTarget)) {} }
       }
     } message: { Text(title) }
+    .onChange(of: detail) { _, _ in observeFollowUp() }
+    .onChange(of: sync.activeGrant(macID)) { _, _ in observeFollowUp() }
+    .onChange(of: sync.navigationID) { _, _ in observeFollowUp() }
+  }
+
+  private func followUpComposer(_ detail: ReadTaskDetail) -> some View {
+    Surface {
+      Text("Follow up on \(store.macName(macID))").font(.headline)
+      Text(detail.followUpAvailability.explanation).font(.subheadline).foregroundStyle(.secondary)
+      if followUpContext != nil {
+        TextEditor(text: $followUp).frame(minHeight: 120)
+          .accessibilityLabel("Task follow-up").accessibilityIdentifier("taskFollowUp")
+        if followUpNeedsReview {
+          Text("The task or pairing changed while you were composing. Your draft is unchanged. Review the latest result above before using the current task state.")
+            .font(.subheadline).foregroundStyle(.orange)
+          Button("Use current task state") { beginFollowUp() }
+            .disabled(sending || read.isStale || detail.followUpAvailability != .available || sync.activeGrant(macID) == nil)
+        }
+        Button("Send follow-up") { sendFollowUp() }
+          .disabled(sending || followUpNeedsReview || read.isStale || followUp.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || followUp.utf8.count > RemoteRequest.maximumTextBytes)
+      } else if detail.followUpAvailability == .available {
+        Button("Begin follow-up") { beginFollowUp() }.disabled(sending || read.isStale || sync.activeGrant(macID) == nil)
+      }
+      if read.isStale {
+        Text("Waiting for current task details before sending.").font(.caption).foregroundStyle(.secondary)
+      }
+      if followUpSaved {
+        Label("Previous follow-up saved on this iPhone · Waiting for Mac", systemImage: "clock").font(.caption)
+      }
+    }
+  }
+
+  private func beginFollowUp() {
+    guard let grant = sync.activeGrant(macID), let context = try? TaskFollowUp(read: read, address: address, grant: grant) else { return }
+    followUpContext = context
+    followUpSaved = false
+  }
+
+  private func observeFollowUp() {
+    followUpContext?.observe(read: read, address: address, grant: sync.activeGrant(macID))
+  }
+
+  private func sendFollowUp() {
+    observeFollowUp()
+    guard let captured = followUpContext,
+          let operation = try? captured.operation(text: followUp, read: read, address: address, grant: sync.activeGrant(macID)) else { return }
+    let text = followUp
+    sending = true
+    followUpSaved = false
+    Task {
+      defer { sending = false }
+      guard captured.matches(read: read, address: address, grant: sync.activeGrant(captured.macID)) else {
+        observeFollowUp()
+        return
+      }
+      if await sync.send(operation, macID: captured.macID, store: store) != nil {
+        followUpSaved = true
+        if followUp == text {
+          followUp = ""
+          followUpContext = nil
+        }
+      }
+    }
   }
 
   private func send(_ operation: RemoteOperation, saved: @escaping @MainActor () -> Void) {

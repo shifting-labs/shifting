@@ -617,6 +617,44 @@ class TestDefaultAgentTurnService
     }
 
     @Test
+    void checksExpiringCallerAuthorityAfterReadinessBeforeAcceptingATurn()
+            throws Exception
+    {
+        CountDownLatch checking = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        AtomicBoolean allowed = new AtomicBoolean(true);
+        driver.beforeProbe(() -> {
+            checking.countDown();
+            awaitUninterruptibly(release);
+        });
+        CompletableFuture<AgentTurn> started = CompletableFuture.supplyAsync(() -> service.start(command("follow-up", "phone-key"), () -> {
+            if (!allowed.get()) {
+                throw new IllegalStateException("Caller authority expired");
+            }
+        }));
+        try {
+            assertThat(checking.await(5, TimeUnit.SECONDS)).isTrue();
+            allowed.set(false);
+        }
+        finally {
+            release.countDown();
+        }
+        assertThatThrownBy(() -> started.get(5, TimeUnit.SECONDS)).hasCauseInstanceOf(IllegalStateException.class);
+        assertThat(service.findTurnByIdempotencyKey(task.id(), "phone-key")).isEmpty();
+        assertThat(driver.commands()).isEmpty();
+    }
+
+    @Test
+    void alreadyAcceptedKeyDoesNotRequireRenewedCallerAuthority()
+    {
+        AgentTurn accepted = service.start(command("follow-up", "phone-key"));
+        assertThat(service.start(command("follow-up", "phone-key"), () -> {
+            throw new IllegalStateException("Caller authority expired");
+        }).id()).isEqualTo(accepted.id());
+        assertThat(driver.commands()).hasSize(1);
+    }
+
+    @Test
     void aKeyNamesOneMessageWhicheverWayItIsSent()
     {
         AgentTurn sent = service.start(command("first", "draft-1"));

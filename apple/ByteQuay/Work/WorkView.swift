@@ -29,7 +29,10 @@ struct WorkView: View {
 
   private var tasks: [TaskSummary] {
     store.visibleTasks.filter { task in
-      switch filter {
+      if !store.isPreview, filter == .completed, !workspaceID.isEmpty, task.workspaceID != workspaceID {
+        return false
+      }
+      return switch filter {
       case .active: task.status == .running || task.status == .needsInput
       case .needsYou: task.status == .needsInput || task.status == .failed
       case .completed: task.status == .completed || task.status == .stopped
@@ -48,20 +51,28 @@ struct WorkView: View {
             Text("Work items").tag(true)
           }
           .pickerStyle(.segmented)
+          if !showItems {
+            Picker("Work status", selection: $filter) {
+              ForEach(WorkFilter.allCases, id: \.self) { Text($0.title).tag($0) }
+            }
+            .pickerStyle(.segmented)
+          }
+          if !store.isPreview, showItems || filter == .completed {
+            Picker("Repository", selection: $workspaceID) {
+              Text("Choose a repository").tag("")
+              ForEach(store.repositories.filter { $0.macID == store.selectedMacID }, id: \.scopedID) { Text($0.name).tag($0.id) }
+            }
+            if store.selectedMacID == nil {
+              Text("Choose a Mac to load its work items and older task results.").foregroundStyle(.secondary)
+            }
+          }
           if showItems {
             if !store.isPreview {
-              Picker("Repository", selection: $workspaceID) {
-                Text("Choose a repository").tag("")
-                ForEach(store.repositories.filter { $0.macID == store.selectedMacID }, id: \.scopedID) { Text($0.name).tag($0.id) }
-              }
-              if store.selectedMacID == nil {
-                Text("Choose a Mac to load its work items.").foregroundStyle(.secondary)
-              }
               if let id = store.selectedMacID, !workspaceID.isEmpty {
                 ReadStatusView(state: sync.reads.state(.workItems(workspaceID: workspaceID), macID: id))
               }
             }
-            ForEach(store.visibleWorkItems, id: \.scopedID) { item in
+            ForEach(store.workItems(in: workspaceID), id: \.scopedID) { item in
               NavigationLink { WorkItemDetailView(item: item) } label: {
                 Surface {
                   Text(item.title).font(.headline).foregroundStyle(.primary)
@@ -73,16 +84,33 @@ struct WorkView: View {
               .buttonStyle(.plain)
             }
           } else {
-            Picker("Work status", selection: $filter) {
-              ForEach(WorkFilter.allCases, id: \.self) { Text($0.title).tag($0) }
-            }
-            .pickerStyle(.segmented)
-            if tasks.isEmpty {
+            if tasks.isEmpty, olderResults.isEmpty {
               ContentUnavailableView("Nothing here yet", systemImage: "checkmark.circle", description: Text("Tasks for this Mac and status will appear here."))
             }
             ForEach(tasks, id: \.scopedID) { task in
               NavigationLink { TaskDetailView(task: task) } label: { TaskRow(task: task) }
                 .buttonStyle(.plain)
+            }
+            if !store.isPreview, filter == .completed, let macID = store.selectedMacID, !workspaceID.isEmpty {
+              ReadStatusView(state: sync.reads.state(.taskResults(workspaceID: workspaceID), macID: macID))
+              ForEach(olderResults, id: \.taskID) { result in
+                let originWorkspaceID = results?.workspaceID ?? workspaceID
+                NavigationLink {
+                  ConnectedTaskDetail(taskID: result.taskID, macID: macID, workspaceID: originWorkspaceID)
+                } label: {
+                  Surface {
+                    Text(result.title).font(.headline).foregroundStyle(.primary)
+                    Text(result.text).font(.subheadline).foregroundStyle(.secondary).lineLimit(3)
+                    Text(result.state == "OPEN" ? "Latest turn result" : "Finalized task").font(.caption).foregroundStyle(.secondary)
+                    OriginLabel(macID: macID)
+                    Text(Date(timeIntervalSince1970: Double(result.updatedAt) / 1000).formatted(.relative(presentation: .numeric)))
+                      .font(.caption).foregroundStyle(.secondary)
+                  }
+                }.buttonStyle(.plain)
+              }
+              if results?.truncated == true {
+                Text("Showing a bounded selection of recent results. Older work remains on your Mac.").font(.caption).foregroundStyle(.secondary)
+              }
             }
           }
         }
@@ -111,8 +139,21 @@ struct WorkView: View {
     var values = [ReadAddress(macID: macID, query: .catalog)]
     if showItems, !workspaceID.isEmpty {
       values.append(ReadAddress(macID: macID, query: .workItems(workspaceID: workspaceID)))
+    } else if filter == .completed, !workspaceID.isEmpty {
+      values.append(ReadAddress(macID: macID, query: .taskResults(workspaceID: workspaceID)))
     }
     return values
+  }
+
+  private var results: ReadTaskResults? {
+    guard let macID = store.selectedMacID, !workspaceID.isEmpty,
+          case let .taskResults(value) = sync.reads.state(.taskResults(workspaceID: workspaceID), macID: macID).data else { return nil }
+    return value
+  }
+
+  private var olderResults: [ReadTaskResult] {
+    guard filter == .completed, let macID = store.selectedMacID else { return [] }
+    return results?.excludingSnapshotTasks(store.tasks, macID: macID) ?? []
   }
 }
 

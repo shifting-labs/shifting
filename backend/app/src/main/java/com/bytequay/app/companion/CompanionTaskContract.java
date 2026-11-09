@@ -25,7 +25,8 @@ public final class CompanionTaskContract
     private CompanionTaskContract() {}
 
     public record Detail(int version, long generatedAt, @JsonProperty("workspaceID") String workspaceId, @JsonProperty("taskID") String taskId,
-            String title, String repository, String state, long updatedAt, Optional<String> goal, Optional<String> currentPrompt,
+            String title, String repository, String state, long taskVersion, boolean interactive, String followUpAvailability,
+            long updatedAt, Optional<String> goal, Optional<String> currentPrompt,
             Optional<CurrentTurn> currentTurn, Optional<Result> latestResult, List<QueuedInput> queuedInputs, boolean queueTruncated,
             List<Subagent> subagents, boolean subagentsTruncated, List<Decision> decisions, boolean decisionsUnavailable, boolean truncated)
     {

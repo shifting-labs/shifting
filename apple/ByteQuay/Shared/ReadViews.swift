@@ -102,6 +102,7 @@ extension OutboxEntry {
     switch request.operation {
     case .assistantMessage: "Assistant message"
     case .startTask: "Start task"
+    case .continueTask: "Task follow-up"
     case .startReview: "Start private review"
     case let .writePullRequest(action, _): "\(action.rawValue.capitalized) pull request"
     case .stop: "Stop turn"
