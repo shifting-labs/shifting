@@ -1,0 +1,127 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+@testable import ByteQuay
+import ByteQuaySync
+import Foundation
+import Testing
+
+struct CompanionReadDataTests {
+  private let conversationID = "d8d2cb88-1636-48bd-8221-e45d0d3fdf9e"
+
+  @Test func catalogRetainsAccountScopedCirclesWithIdenticalNames() throws {
+    let circle: [String: Any] = ["id": "same-circle", "hostingAccountID": 7, "provider": "GITHUB", "serverHost": "github.com", "name": "Reviewers",
+                                 "repositories": ["example/project"], "memberLogins": ["alice"]]
+    var other = circle
+    other["hostingAccountID"] = 8
+    let data = try json(["version": 1, "generatedAt": 1, "truncated": false, "workspaces": [], "circles": [circle, other]])
+    guard case let .catalog(value) = try ReadData.decode(data, query: .catalog) else { Issue.record("Expected catalog"); return }
+    #expect(value.circles.map(\.hostingAccountID) == [7, 8])
+    #expect(value.circles.first?.repositories == ["example/project"])
+  }
+
+  @Test func limitsBytesBeforeDecodingAndRequiresVersionAndQueryScope() throws {
+    #expect(throws: (any Error).self) { try ReadData.decode(Data(repeating: 32, count: 128 * 1024 + 1), query: .catalog) }
+    #expect(throws: (any Error).self) { try ReadData.decode(json(["version": 2, "generatedAt": 1, "truncated": false, "workspaces": [], "circles": []]), query: .catalog) }
+    let work = try json(["version": 1, "generatedAt": 1, "truncated": false, "workspaceID": "other", "workItems": []])
+    #expect(throws: (any Error).self) { try ReadData.decode(work, query: .workItems(workspaceID: "selected")) }
+    let page = try json(["version": 1, "generatedAt": 1, "truncated": false, "workspaceID": "selected", "hostingAccountID": 7,
+                         "hostingRepositoryID": 70, "provider": "GITHUB", "serverHost": "github.com", "lastMetadataSyncAt": NSNull(),
+                         "page": 2, "pageSize": 40, "pullRequests": [], "hasNext": false])
+    #expect(throws: (any Error).self) { try ReadData.decode(page, query: .pullRequests(workspaceID: "selected", page: 1, pageSize: 40)) }
+  }
+
+  @Test func latestMessagesRetainRunningIdentityAndRespectTheRequestedLimit() throws {
+    let message: [String: Any] = ["id": "reply-1", "kind": "REPLY", "text": "The result is ready", "at": 2, "truncated": false]
+    var value: [String: Any] = ["version": 1, "generatedAt": 3, "truncated": true,
+                                "conversation": ["id": conversationID, "title": "Current work", "updatedAt": 2, "runningReplyID": "running-user-message"],
+                                "messages": [message]]
+    guard case let .messages(read) = try ReadData.decode(json(value), query: .messages(conversationID: conversationID, limit: 1)) else {
+      Issue.record("Expected latest messages"); return
+    }
+    #expect(read.conversation.runningReplyID == "running-user-message")
+    #expect(read.messages.first?.kind == "REPLY")
+    #expect(read.truncated)
+    var second = message
+    second["id"] = "reply-2"
+    value["messages"] = [message, second]
+    #expect(throws: (any Error).self) { try ReadData.decode(json(value), query: .messages(conversationID: conversationID, limit: 1)) }
+  }
+
+  @Test func boundsUnicodeFieldsAndKeepsRecipientsSeparateFromReviewRequester() throws {
+    let row: [String: Any] = ["id": 42, "number": 7, "repository": "example/project", "title": "Change", "author": "alice", "state": "open",
+                              "draft": false, "updatedAt": 1, "origin": "REVIEW_REQUESTED", "requestedReviewers": ["bob"], "reviewRequester": "carol",
+                              "ciStatus": NSNull(), "expectedHead": NSNull(), "truncated": false]
+    var value: [String: Any] = ["version": 1, "generatedAt": 1, "truncated": false, "workspaceID": "selected", "hostingAccountID": 7,
+                                "hostingRepositoryID": 70, "provider": "GITHUB", "serverHost": "github.com", "lastMetadataSyncAt": NSNull(),
+                                "page": 1, "pageSize": 40, "pullRequests": [row], "hasNext": false]
+    let query = ReadQuery.pullRequests(workspaceID: "selected", page: 1, pageSize: 40)
+    guard case let .pullRequests(read) = try ReadData.decode(json(value), query: query) else { Issue.record("Expected PR page"); return }
+    #expect(read.pullRequests.first?.requestedReviewers == ["bob"])
+    #expect(read.pullRequests.first?.reviewRequester == "carol")
+    #expect(read.pullRequests.first?.expectedHead == nil)
+    var oversized = row
+    oversized["title"] = String(repeating: "🧭", count: 501)
+    value["pullRequests"] = [oversized]
+    #expect(throws: (any Error).self) { try ReadData.decode(json(value), query: query) }
+  }
+
+  @Test func selectedPatchRequiresExactHeadAndOpaquePath() throws {
+    let head = String(repeating: "a", count: 40)
+    var value: [String: Any] = ["version": 1, "generatedAt": 2, "truncated": true, "workspaceID": "selected", "hostingAccountID": 8,
+                                "hostingRepositoryID": 70, "number": 7, "expectedHead": head, "validatedAt": 1, "stale": false,
+                                "path": "folder/../file name.java", "patch": "+changed", "unavailableReason": NSNull()]
+    let query = ReadQuery.pullRequestPatch(workspaceID: "selected", number: 7, expectedHead: head, path: "folder/../file name.java")
+    guard case let .pullRequestPatch(patch) = try ReadData.decode(json(value), query: query) else { Issue.record("Expected patch"); return }
+    #expect(patch.truncated)
+    #expect(patch.path == "folder/../file name.java")
+    value["path"] = "file name.java"
+    #expect(throws: (any Error).self) { try ReadData.decode(json(value), query: query) }
+    value["path"] = "folder/../file name.java"
+    value["expectedHead"] = String(repeating: "b", count: 40)
+    #expect(throws: (any Error).self) { try ReadData.decode(json(value), query: query) }
+  }
+
+  @Test func taskDecisionMustMatchCurrentTaskTurnAndDeadline() throws {
+    let taskID = "11111111-1111-4111-8111-111111111111"
+    let turnID = "22222222-2222-4222-8222-222222222222"
+    var decision: [String: Any] = ["decisionID": "33333333-3333-4333-8333-333333333333", "taskID": taskID, "turnID": turnID,
+                                   "kind": "approval", "title": "Run command", "detail": "Complete authorization context", "requestedPermissions": ["command"],
+                                   "scope": NSNull(), "sandboxed": true, "command": "true", "availableDecisions": ["allowOnce", "deny"],
+                                   "sourceDeadline": 100, "questions": []]
+    var value: [String: Any] = ["version": 1, "generatedAt": 2, "workspaceID": "selected", "taskID": taskID, "title": "Task", "repository": "example/project",
+                                "state": "RUNNING", "updatedAt": 1, "goal": NSNull(), "currentPrompt": NSNull(),
+                                "currentTurn": ["turnID": turnID, "state": "RUNNING", "createdAt": 1, "startedAt": 1, "elapsedMilliseconds": 1, "cancellationRequested": false],
+                                "latestResult": NSNull(), "queuedInputs": [], "queueTruncated": false, "subagents": [], "subagentsTruncated": false,
+                                "decisions": [decision], "decisionsUnavailable": false, "truncated": false]
+    let query = ReadQuery.task(workspaceID: "selected", taskID: taskID)
+    guard case let .task(task) = try ReadData.decode(json(value), query: query) else { Issue.record("Expected task"); return }
+    #expect(task.decisions.first?.availableDecisions == ["allowOnce", "deny"])
+    value["latestResult"] = ["turnID": NSNull(), "text": "Task completion summary", "readyForDelivery": NSNull(), "updatedAt": 1, "truncated": false]
+    guard case let .task(summary) = try ReadData.decode(json(value), query: query) else { Issue.record("Expected task summary"); return }
+    #expect(summary.latestResult?.turnID == nil)
+    #expect(summary.latestResult?.readyForDelivery == nil)
+
+    decision["turnID"] = "44444444-4444-4444-8444-444444444444"
+    value["decisions"] = [decision]
+    #expect(throws: (any Error).self) { try ReadData.decode(json(value), query: query) }
+    decision["turnID"] = turnID
+    decision["sourceDeadline"] = 2
+    value["decisions"] = [decision]
+    #expect(throws: (any Error).self) { try ReadData.decode(json(value), query: query) }
+  }
+
+  private func json(_ object: [String: Any]) throws -> Data {
+    try JSONSerialization.data(withJSONObject: object)
+  }
+}

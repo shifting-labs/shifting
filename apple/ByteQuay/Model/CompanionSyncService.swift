@@ -1,0 +1,472 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+import ByteQuaySync
+import CryptoKit
+import Foundation
+import Observation
+
+protocol CompanionCloud: Sendable {
+  func accountScope() async throws -> String
+  func document(for key: String, accountScope: String) async throws -> CloudDocument?
+  func putDocument(_ document: CloudDocument, accountScope: String) async throws -> Int64
+  func removeDocument(_ key: String, accountScope: String, matchingPayload: Data?) async throws -> Int64
+  func contentBytes(accountScope: String) async throws -> Int64
+}
+
+extension CloudKitConnection: CompanionCloud {}
+
+struct PendingPairing: Codable, Identifiable {
+  let macID: UUID
+  let macName: String
+  let macPublicKey: Data
+  let claim: PairingClaim
+  var submitted: Bool
+  var id: UUID {
+    (try? PairingClaimPayload.decode(claim.payload).invitationID) ?? macID
+  }
+
+  var expiresAt: Date {
+    Date(timeIntervalSince1970: Double((try? PairingClaimPayload.decode(claim.payload).expiresAt) ?? 0) / 1000)
+  }
+
+  var fingerprint: String {
+    guard let payload = try? PairingClaimPayload.decode(claim.payload) else { return "" }
+    let hex = SHA256.hash(data: payload.phonePublicKey).prefix(8).map { String(format: "%02x", $0) }
+    return stride(from: 0, to: hex.count, by: 2).map { hex[$0 ..< min($0 + 2, hex.count)].joined() }.joined(separator: " ")
+  }
+}
+
+struct PairedMac: Codable, Identifiable {
+  var grant: PairingGrant
+  var lastPublishedAt: Int64?
+  var lastDigest: Data?
+  var id: UUID {
+    grant.macID
+  }
+}
+
+@MainActor
+@Observable
+final class CompanionSyncService {
+  let isEnabled: Bool
+  let reads: CompanionReadService
+  let outbox: RemoteOutbox
+  private(set) var pending: [PendingPairing] = []
+  private(set) var paired: [PairedMac] = []
+  private(set) var isRefreshing = false
+  private(set) var isPairing = false
+  private(set) var message: String?
+  private(set) var contentBytes: Int64?
+  private(set) var snapshots: [UUID: MacSnapshot] = [:]
+  private(set) var accountVerified = false
+  private(set) var navigationID = UUID()
+  private var savedScope: String?
+  private var generation = UUID()
+  @ObservationIgnored private let defaults: UserDefaults
+  @ObservationIgnored private let makeCloud: @Sendable () -> any CompanionCloud
+  @ObservationIgnored private let identity: @Sendable () async throws -> DeviceIdentity
+  @ObservationIgnored private let cache: CompanionSnapshotCache
+  @ObservationIgnored private var cacheRestored = false
+  @ObservationIgnored private var cloud: (any CompanionCloud)?
+
+  init(isEnabled: Bool = CloudConnectionService.buildEnablesCloudKit, defaults: UserDefaults = .standard, cacheDirectory: URL? = CompanionSnapshotCache.defaultDirectory,
+       makeCloud: @escaping @Sendable () -> any CompanionCloud = { CloudKitConnection() },
+       identity: @escaping @Sendable () async throws -> DeviceIdentity = { try DeviceIdentityStore(role: .phone).loadOrCreate() })
+  {
+    self.isEnabled = isEnabled
+    reads = CompanionReadService(cacheDirectory: cacheDirectory == nil ? nil : CompanionReadService.defaultDirectory)
+    outbox = RemoteOutbox(isEnabled: isEnabled, file: cacheDirectory == nil ? nil : RemoteOutbox.defaultFile)
+    self.defaults = defaults
+    cache = CompanionSnapshotCache(directory: cacheDirectory)
+    self.makeCloud = makeCloud
+    self.identity = identity
+    if let data = defaults.data(forKey: "companionPairings"), data.count <= 128 * 1024,
+       let saved = try? JSONDecoder().decode(SavedPairings.self, from: data), saved.isValid
+    {
+      savedScope = saved.scope
+      pending = saved.pending
+      paired = saved.paired
+    }
+  }
+
+  var hasLinks: Bool {
+    !pending.isEmpty || !paired.isEmpty
+  }
+
+  /// Returns true once the nonsecret claim is retained, even if cloud submission is uncertain.
+  func pair(code: String, phoneName: String, store: AppStore) async -> Bool {
+    guard isEnabled, !store.isPreview, !isPairing, !isRefreshing else { return false }
+    guard pending.count < 8, paired.count < 32 else {
+      message = "Remove an old pairing before adding another Mac."
+      return false
+    }
+    isPairing = true
+    defer { isPairing = false }
+    let current = generation
+    do {
+      let cloud = connection()
+      let scope = try await cloud.accountScope()
+      try checkGeneration(current)
+      adopt(scope: scope, store: store)
+      let phone = try await identity()
+      try checkGeneration(current)
+      let now = Self.now
+      let invitation = try PairingInvitation.decodeInvite(code, accountScope: scope, now: now)
+      if pending.contains(where: { $0.id == invitation.invitationID }) {
+        message = "This invitation already has a pending request. Refresh its status or retry the same request."
+        return true
+      }
+      let claim = try PairingClaim.create(invitation: invitation, phone: phone, name: phoneName, now: now)
+      let entry = PendingPairing(macID: invitation.macID, macName: invitation.macName, macPublicKey: invitation.macPublicKey, claim: claim, submitted: false)
+      pending.append(entry)
+      persist()
+      await submit(entry, scope: scope, generation: current)
+      return true
+    } catch {
+      if generation == current {
+        message = Self.safeMessage(error)
+      }
+      return false
+    }
+  }
+
+  func retry(_ entry: PendingPairing, store: AppStore) async {
+    guard isEnabled, !store.isPreview, !isPairing, !isRefreshing else { return }
+    isPairing = true
+    defer { isPairing = false }
+    let current = generation
+    do {
+      let scope = try await connection().accountScope()
+      try checkGeneration(current)
+      adopt(scope: scope, store: store)
+      let claim = try PairingClaimPayload.decode(entry.claim.payload)
+      guard claim.accountScope == scope, entry.expiresAt > .now, pending.contains(where: { $0.id == entry.id }) else { throw PairingError.expired }
+      await submit(entry, scope: scope, generation: current)
+    } catch {
+      if generation == current {
+        message = Self.safeMessage(error)
+      }
+    }
+  }
+
+  func refresh(store: AppStore) async {
+    guard isEnabled, !store.isPreview, hasLinks, !isRefreshing, !isPairing else { return }
+    isRefreshing = true
+    defer { isRefreshing = false }
+    let current = generation
+    do {
+      let cloud = connection()
+      let scope = try await cloud.accountScope()
+      try checkGeneration(current)
+      adopt(scope: scope, store: store)
+      let phone = try await identity().publicIdentity
+      try checkGeneration(current)
+      restoreCache(scope: scope, phone: phone)
+      message = nil
+      for entry in pending {
+        do {
+          let claim = try PairingClaimPayload.decode(entry.claim.payload)
+          guard claim.accountScope == scope, claim.phoneID == phone.id, claim.phonePublicKey == phone.publicKey else { throw PairingError.wrongDevice }
+          let document = try await cloud.document(for: CloudDocument.key(.pairingGrant, id: entry.id), accountScope: scope)
+          try checkGeneration(current)
+          guard let document else { continue }
+          let mac = try DevicePublicIdentity(id: entry.macID, publicKey: entry.macPublicKey)
+          let grant = try verifiedGrant(document, mac: mac, phone: phone, scope: scope, grantID: entry.id)
+          try grant.checkAcknowledgement(claim: claim)
+          paired.removeAll { $0.id == mac.id }
+          paired.append(PairedMac(grant: grant))
+          pending.removeAll { $0.id == entry.id }
+          persist()
+        } catch {
+          try checkGeneration(current)
+          message = Self.safeMessage(error)
+        }
+      }
+      for entry in paired {
+        do {
+          try await refresh(entry, phone: phone, scope: scope, generation: current, cloud: cloud)
+        } catch {
+          try checkGeneration(current)
+          if error as? PairingError == .expired || error as? PairingError == .revoked {
+            removeSnapshot(entry.id)
+          }
+          message = Self.safeMessage(error)
+        }
+      }
+      await outbox.refresh(via: cloud)
+      try checkGeneration(current)
+      contentBytes = try await cloud.contentBytes(accountScope: scope)
+      try checkGeneration(current)
+      expireSnapshots()
+      store.replaceConnectedSnapshots(Array(snapshots.values))
+      store.activateRecent(scope: scope)
+      persist()
+    } catch {
+      if generation == current {
+        if let error = error as? CloudKitConnectionError, [.accountChanged, .notSignedIn, .restricted].contains(error) {
+          accountChanged(store: store)
+          message = Self.safeMessage(error)
+          return
+        }
+        expireSnapshots()
+        store.replaceConnectedSnapshots(Array(snapshots.values))
+        if let savedScope, accountVerified {
+          store.activateRecent(scope: savedScope)
+        }
+        message = Self.safeMessage(error)
+      }
+    }
+  }
+
+  func accountChanged(store: AppStore) {
+    generation = UUID()
+    cloud = nil
+    accountVerified = false
+    reads.suspend()
+    outbox.suspend()
+    cacheRestored = false
+    navigationID = UUID()
+    snapshots = [:]
+    contentBytes = nil
+    message = "Checking your iCloud account before reconnecting."
+    store.clearConnectedData(clearHistory: true)
+  }
+
+  func forget(_ macID: UUID, store: AppStore) {
+    generation = UUID()
+    paired.removeAll { $0.id == macID }
+    store.removeSavedData(macID: macID)
+    removeSnapshot(macID)
+    store.replaceConnectedSnapshots(Array(snapshots.values))
+    persist()
+  }
+
+  func dismissExpired(_ invitationID: UUID) {
+    generation = UUID()
+    pending.removeAll { $0.id == invitationID && $0.expiresAt <= .now }
+    persist()
+  }
+
+  func load(_ query: ReadQuery, macID: UUID, store: AppStore) async {
+    guard isEnabled, !store.isPreview, accountVerified, let grant = activeGrant(macID) else { return }
+    let current = generation
+    do {
+      let phone = try await identity()
+      try checkGeneration(current)
+      await reads.load(query, grant: grant, phone: phone, via: connection())
+      try checkGeneration(current)
+      store.apply(reads.state(query, macID: macID), query: query, macID: macID)
+    } catch {}
+  }
+
+  func release(_ query: ReadQuery, macID: UUID) async {
+    guard isEnabled, let cloud else { return }
+    await reads.release(query, macID: macID, via: cloud)
+  }
+
+  func activeGrant(_ macID: UUID) -> PairingGrant? {
+    guard accountVerified, let grant = paired.first(where: { $0.id == macID })?.grant,
+          grant.status == .active, grant.accountScope == savedScope, grant.expiresAt > Self.now else { return nil }
+    return grant
+  }
+
+  /// Success means the exact request was saved locally; its receipt supplies execution status.
+  func send(_ operation: RemoteOperation, macID: UUID, store: AppStore) async -> UUID? {
+    guard isEnabled, !store.isPreview, let grant = activeGrant(macID) else { return nil }
+    let current = generation
+    do {
+      let phone = try await identity()
+      try checkGeneration(current)
+      let id = try outbox.enqueue(operation, grant: grant, phone: phone)
+      Task { await outbox.deliver(id, via: connection(), grant: grant) }
+      return id
+    } catch {
+      if generation == current {
+        message = (error as? OutboxError)?.localizedDescription ?? Self.safeMessage(error)
+      }
+      return nil
+    }
+  }
+
+  func retryRequest(_ id: UUID) async {
+    guard let entry = outbox.visibleEntries.first(where: { $0.id == id }), let grant = activeGrant(entry.request.destinationMacID) else { return }
+    await outbox.deliver(id, via: connection(), grant: grant)
+  }
+
+  private func submit(_ entry: PendingPairing, scope: String, generation current: UUID) async {
+    do {
+      let document = try CloudDocument(key: CloudDocument.key(.pairingClaim, id: entry.id), kind: .pairingClaim,
+                                       macID: entry.macID, expiresAt: entry.expiresAt, payload: entry.claim.encoded())
+      let bytes = try await connection().putDocument(document, accountScope: scope)
+      try checkGeneration(current)
+      if let index = pending.firstIndex(where: { $0.id == entry.id }) {
+        pending[index].submitted = true
+      }
+      contentBytes = bytes
+      message = "Request delivered to iCloud. Approve this iPhone in ByteQuay on your Mac."
+      persist()
+    } catch {
+      if generation == current {
+        message = Self.safeMessage(error)
+      }
+    }
+  }
+
+  private func refresh(_ entry: PairedMac, phone: DevicePublicIdentity, scope: String, generation current: UUID, cloud: any CompanionCloud) async throws {
+    let mac = try DevicePublicIdentity(id: entry.id, publicKey: entry.grant.macPublicKey)
+    let document = try await cloud.document(for: CloudDocument.key(.pairingGrant, id: entry.grant.grantID), accountScope: scope)
+    try checkGeneration(current)
+    guard let document else {
+      removeSnapshot(entry.id)
+      throw PairingError.expired
+    }
+    let grant = try verifiedGrant(document, mac: mac, phone: phone, scope: scope, grantID: entry.grant.grantID)
+    guard grant.revision >= entry.grant.revision, entry.grant.status != .revoked || grant.status == .revoked else { throw PairingError.invalidData }
+    guard let grantIndex = paired.firstIndex(where: { $0.id == entry.id }) else { return }
+    paired[grantIndex].grant = grant
+    if grant.status == .revoked {
+      removeSnapshot(entry.id)
+      throw PairingError.revoked
+    }
+    let snapshotDocument = try await cloud.document(for: CloudDocument.key(.macSnapshot, id: entry.id), accountScope: scope)
+    try checkGeneration(current)
+    guard let snapshotDocument else {
+      removeSnapshot(entry.id)
+      return
+    }
+    guard snapshotDocument.kind == .macSnapshot, snapshotDocument.macID == mac.id, snapshotDocument.expiresAt > .now else { throw PairingError.invalidData }
+    let signed = try SignedPayload.decode(snapshotDocument.payload)
+    let snapshot = try signed.verifiedSnapshot(mac: mac, accountScope: scope, now: Self.now)
+    guard snapshotDocument.expiresAt == Date(timeIntervalSince1970: Double(snapshot.expiresAt) / 1000) else { throw PairingError.invalidData }
+    let digest = Data(SHA256.hash(data: signed.payload))
+    if let previous = entry.lastPublishedAt {
+      guard snapshot.publishedAt > previous || snapshot.publishedAt == previous && entry.lastDigest == digest else { throw PairingError.invalidData }
+    }
+    guard let index = paired.firstIndex(where: { $0.id == entry.id }) else { return }
+    paired[index].lastPublishedAt = snapshot.publishedAt
+    paired[index].lastDigest = digest
+    snapshots[entry.id] = snapshot
+    persist()
+    cache.save(snapshotDocument.payload, documentID: entry.id, scope: scope)
+  }
+
+  private func verifiedGrant(_ document: CloudDocument, mac: DevicePublicIdentity, phone: DevicePublicIdentity,
+                             scope: String, grantID: UUID) throws -> PairingGrant
+  {
+    guard document.kind == .pairingGrant, document.macID == mac.id, document.expiresAt > .now else { throw PairingError.expired }
+    let value = try SignedPayload.decode(document.payload).verifiedGrant(mac: mac, phone: phone, accountScope: scope, now: Self.now)
+    guard document.expiresAt == Date(timeIntervalSince1970: Double(value.expiresAt) / 1000) else { throw PairingError.invalidData }
+    guard value.grantID == grantID else { throw PairingError.wrongDevice }
+    return value
+  }
+
+  private func connection() -> any CompanionCloud {
+    if let cloud {
+      return cloud
+    }
+    let value = makeCloud()
+    cloud = value
+    return value
+  }
+
+  private func adopt(scope: String, store: AppStore) {
+    if let savedScope, savedScope != scope {
+      pending = []
+      paired = []
+      snapshots = [:]
+      cache.removeAll()
+      cacheRestored = false
+      navigationID = UUID()
+      store.clearConnectedData(clearHistory: true)
+    }
+    savedScope = scope
+    reads.activate(accountScope: scope)
+    outbox.activate(accountScope: scope)
+    accountVerified = true
+    persist()
+  }
+
+  private func checkGeneration(_ current: UUID) throws {
+    try Task.checkCancellation()
+    guard generation == current else { throw CloudKitConnectionError.accountChanged }
+  }
+
+  private func expireSnapshots() {
+    for (id, snapshot) in snapshots where snapshot.expiresAt <= Self.now {
+      removeSnapshot(id)
+    }
+  }
+
+  private func removeSnapshot(_ macID: UUID) {
+    reads.clear(macID: macID)
+    if snapshots.removeValue(forKey: macID) != nil {
+      navigationID = UUID()
+    }
+    if let scope = savedScope {
+      cache.remove(documentID: macID, scope: scope)
+    }
+  }
+
+  private func restoreCache(scope: String, phone: DevicePublicIdentity) {
+    guard !cacheRestored else { return }
+    cacheRestored = true
+    for entry in paired {
+      do {
+        let mac = try DevicePublicIdentity(id: entry.id, publicKey: entry.grant.macPublicKey)
+        try entry.grant.checkReceipt(mac: mac, phone: phone, accountScope: scope, now: Self.now)
+        guard entry.grant.status == .active, let data = cache.load(documentID: entry.id, scope: scope) else { continue }
+        let signed = try SignedPayload.decode(data)
+        let snapshot = try signed.verifiedSnapshot(mac: mac, accountScope: scope, now: Self.now)
+        guard snapshot.publishedAt == entry.lastPublishedAt, Data(SHA256.hash(data: signed.payload)) == entry.lastDigest else { throw PairingError.invalidData }
+        snapshots[entry.id] = snapshot
+      } catch { cache.remove(documentID: entry.id, scope: scope) }
+    }
+  }
+
+  private struct SavedPairings: Codable {
+    let scope: String?
+    let pending: [PendingPairing]
+    let paired: [PairedMac]
+    var isValid: Bool {
+      guard let scope, scope.count == 64, scope.allSatisfy({ "0123456789abcdef".contains($0) }),
+            pending.count <= 8, paired.count <= 32,
+            Set(pending.map(\.id)).count == pending.count, Set(paired.map(\.id)).count == paired.count else { return false }
+      return pending.allSatisfy { entry in
+        guard let value = try? PairingClaimPayload.decode(entry.claim.payload), value.accountScope == scope,
+              value.macID == entry.macID, (try? DevicePublicIdentity(id: entry.macID, publicKey: entry.macPublicKey)) != nil else { return false }
+        return entry.macName.utf8.count <= 120
+      } && paired.allSatisfy { $0.grant.accountScope == scope && ($0.lastPublishedAt == nil && $0.lastDigest == nil || $0.lastPublishedAt != nil && $0.lastDigest?.count == 32) }
+    }
+  }
+
+  private func persist() {
+    if let data = try? JSONEncoder().encode(SavedPairings(scope: savedScope, pending: pending, paired: paired)), data.count <= 128 * 1024 {
+      defaults.set(data, forKey: "companionPairings")
+    }
+  }
+
+  private static var now: Int64 {
+    Int64(Date.now.timeIntervalSince1970 * 1000)
+  }
+
+  private static func safeMessage(_ error: any Error) -> String {
+    if let error = error as? PairingError {
+      return error.localizedDescription
+    }
+    if let error = error as? CloudKitConnectionError {
+      return error.localizedDescription
+    }
+    return "The connection could not be refreshed. Try again when your Mac and iCloud are available."
+  }
+}

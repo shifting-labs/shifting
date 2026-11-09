@@ -1,0 +1,361 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+import ByteQuaySync
+import Foundation
+
+actor CompanionTransport {
+  private let identities = DeviceIdentityStore(role: .mac)
+  private var cloud: CloudKitConnection?
+  private var invitation: PairingInvitation?
+  private var currentScope: String?
+  private var authorityRevision: Int64 = -1
+  private var publishedGrants: [UUID: Data] = [:]
+  private var publishedReceipts: [UUID: Data] = [:]
+  private var inbox: RequestInbox?
+  private var lastProjection: Data?
+  private var lastSnapshotAt = Date.distantPast
+  private var snapshotAbsent = false
+  private var lastCleanupAt = Date.distantPast
+  private var cleanupContinues = true
+
+  func perform(_ request: HelperRequest) async -> HelperResponse {
+    guard Bundle.main.object(forInfoDictionaryKey: "ByteQuayCloudKitEnabled") as? String == "YES" else {
+      return HelperResponse(id: request.id, status: .unavailable, message: "CloudKit is disabled in this build.")
+    }
+    let cloud = connection()
+    do {
+      var response: HelperResponse
+      switch request.operation {
+      case .checkConnection:
+        let defaults = UserDefaults.standard
+        let probeID = defaults.string(forKey: "connectionProbeID").flatMap(UUID.init(uuidString:)) ?? UUID()
+        defaults.set(probeID.uuidString, forKey: "connectionProbeID")
+        let check = try await cloud.checkConnection(probeID: probeID)
+        response = HelperResponse(status: .ok, check: HelperCheck(verifiedAt: check.verifiedAt,
+                                                                  roundTripMilliseconds: check.roundTripMilliseconds, contentBytes: check.contentBytes))
+      case let .identity(name):
+        let scope = try await cloud.accountScope()
+        let identity = try await identities.loadOrCreate().publicIdentity
+        response = HelperResponse(status: .ok, identity: HelperIdentity(macID: identity.id,
+                                                                        accountScope: scope, macName: name, macPublicKey: identity.publicKey))
+      case let .createInvitation(state):
+        let (identity, scope) = try await validate(state, cloud: cloud)
+        guard state.enabled, let name = state.macName else { throw HelperError.invalidRequest }
+        let created = try PairingInvitation.create(mac: identity.publicIdentity, name: name, accountScope: scope, now: milliseconds())
+        invitation = created
+        response = try HelperResponse(status: .ok, invitation: HelperInvitation(invitationID: created.invitationID,
+                                                                                issuedAt: created.issuedAt, expiresAt: created.expiresAt, code: created.encodedInvite()))
+      case let .synchronize(state, snapshot):
+        let (identity, scope) = try await validate(state, cloud: cloud)
+        response = try await synchronize(state, snapshot: snapshot, identity: identity, scope: scope, cloud: cloud)
+      case let .publishReceipts(state, receipts):
+        let (identity, scope) = try await validate(state, cloud: cloud)
+        guard state.enabled, state.grants.contains(where: { $0.status == .active }) else { throw HelperError.invalidRequest }
+        try await publishReceipts(receipts, state: state, identity: identity, scope: scope, cloud: cloud)
+        response = HelperResponse(status: .ok, publishedReceipts: receipts.map {
+          ReceiptAcknowledgement(requestID: $0.requestID, revision: $0.revision, expiresAt: $0.expiresAt, wireHash: $0.wireHash)
+        })
+      case let .publishReadResult(state, result):
+        let (identity, scope) = try await validate(state, cloud: cloud)
+        try await publishReadResult(result, state: state, identity: identity, scope: scope, cloud: cloud)
+        response = HelperResponse(status: .ok)
+      }
+      response.id = request.id
+      return response
+    } catch let error as CloudKitConnectionError {
+      if error == .accountChanged {
+        resetAccount()
+      }
+      return HelperResponse(id: request.id, status: .error, message: error.errorDescription,
+                            code: error == .accountChanged ? "accountChanged" : "cloudUnavailable")
+    } catch let error as PairingError {
+      return HelperResponse(id: request.id, status: .error, message: error.errorDescription, code: "pairingInvalid")
+    } catch is HelperError {
+      return HelperResponse(id: request.id, status: .invalidRequest, message: "The companion request is invalid.")
+    } catch {
+      return HelperResponse(id: request.id, status: .error, message: "Companion synchronization could not complete. Try again.")
+    }
+  }
+
+  private func connection() -> CloudKitConnection {
+    if let cloud {
+      return cloud
+    }
+    let created = CloudKitConnection()
+    cloud = created
+    return created
+  }
+
+  private func validate(_ state: HelperState, cloud: CloudKitConnection) async throws -> (DeviceIdentity, String) {
+    let scope = try await cloud.accountScope()
+    let identity = try await identities.loadOrCreate()
+    try state.validate(identity: identity.publicIdentity, scope: scope)
+    if let currentScope, currentScope != scope {
+      throw CloudKitConnectionError.accountChanged
+    }
+    guard state.revision >= authorityRevision else { throw HelperError.invalidRequest }
+    currentScope = scope
+    authorityRevision = state.revision
+    return (identity, scope)
+  }
+
+  private func synchronize(_ state: HelperState, snapshot: SnapshotProjection?, identity: DeviceIdentity,
+                           scope: String, cloud: CloudKitConnection) async throws -> HelperResponse
+  {
+    let now = milliseconds()
+    for grant in state.grants where grant.expiresAt > now {
+      try grant.checkReceipt(mac: identity.publicIdentity,
+                             phone: DevicePublicIdentity(id: grant.phoneID, publicKey: grant.phonePublicKey), accountScope: scope, now: now)
+      let payload = try grant.encoded()
+      if publishedGrants[grant.grantID] != payload {
+        let signed = try identity.sign(payload: payload, purpose: .pairingGrant)
+        let document = try CloudDocument(key: CloudDocument.key(.pairingGrant, id: grant.grantID),
+                                         kind: .pairingGrant, macID: identity.id, expiresAt: date(grant.expiresAt), payload: signed.encoded())
+        try await cloud.putDocument(document, accountScope: scope)
+        // The signed acknowledgement replaces the short-lived claim after local approval.
+        try await cloud.removeDocument(CloudDocument.key(.pairingClaim, id: grant.grantID), accountScope: scope)
+        publishedGrants[grant.grantID] = payload
+      }
+    }
+    let currentGrantIDs = Set(state.grants.map(\.grantID))
+    publishedGrants = publishedGrants.filter { currentGrantIDs.contains($0.key) }
+
+    let authorized = state.enabled && state.grants.contains { $0.status == .active }
+    if authorized {
+      guard let snapshot, let name = state.macName else { throw HelperError.invalidRequest }
+      try await publish(snapshot, name: name, identity: identity, scope: scope, cloud: cloud)
+    } else {
+      guard snapshot == nil else { throw HelperError.invalidRequest }
+      if !snapshotAbsent {
+        try await cloud.removeDocument(CloudDocument.key(.macSnapshot, id: identity.id), accountScope: scope)
+        snapshotAbsent = true
+      }
+      lastProjection = nil
+      lastSnapshotAt = .distantPast
+    }
+
+    var claim: PairingClaim?
+    if let invitation, state.enabled, state.invitation?.invitationID == invitation.invitationID,
+       invitation.expiresAt > now
+    {
+      if state.pendingClaim == nil,
+         let document = try await cloud.document(for: CloudDocument.key(.pairingClaim, id: invitation.invitationID), accountScope: scope)
+      {
+        guard document.kind == .pairingClaim, document.macID == identity.id else { throw PairingError.wrongDevice }
+        let candidate = try PairingClaim.decode(document.payload)
+        let payload = try candidate.verify(invitation: invitation, now: milliseconds())
+        guard document.expiresAt == date(payload.expiresAt) else { throw PairingError.invalidData }
+        claim = candidate
+      }
+    } else {
+      invitation = nil
+    }
+    var maintenanceMessage: String?
+    if !state.enabled {
+      if try await cloud.cleanDisabledMacDocuments(macID: identity.id, accountScope: scope) {
+        maintenanceMessage = "iPhone access is disabled. Cloud copies are still being cleared."
+      }
+    }
+    if cleanupContinues || Date.now.timeIntervalSince(lastCleanupAt) >= 86400 {
+      do {
+        cleanupContinues = try await cloud.cleanExpiredDocuments(accountScope: scope)
+        if !cleanupContinues {
+          lastCleanupAt = .now
+        }
+      } catch let error as CloudKitConnectionError where error == .accountChanged { throw error }
+      catch {
+        try Task.checkCancellation()
+        maintenanceMessage = "Sync completed. Stale cloud data cleanup will retry."
+      }
+    }
+    let incoming = authorized ? try await incoming(state: state, identity: identity, scope: scope, cloud: cloud) : ([], [])
+    return try await HelperResponse(status: .ok, message: maintenanceMessage, claim: claim,
+                                    contentBytes: cloud.contentBytes(accountScope: scope), requests: incoming.0, readRequests: incoming.1)
+  }
+
+  private func publishReceipts(_ receipts: [RequestReceipt], state: HelperState, identity: DeviceIdentity,
+                               scope: String, cloud: CloudKitConnection) async throws
+  {
+    for receipt in receipts {
+      guard receipt.macID == identity.id, receipt.accountScope == scope,
+            state.grants.contains(where: { $0.status == .active && $0.grantID == receipt.grantID && $0.phoneID == receipt.phoneID })
+      else { throw HelperError.invalidRequest }
+      try receipt.checkCurrent(now: milliseconds())
+      let payload = try receipt.encoded()
+      if publishedReceipts[receipt.requestID] == payload {
+        continue
+      }
+      let signed = try identity.sign(payload: payload, purpose: .remoteReceipt)
+      let document = try CloudDocument(key: CloudDocument.key(.remoteReceipt, id: receipt.requestID), kind: .remoteReceipt,
+                                       macID: identity.id, expiresAt: date(receipt.expiresAt), retainWhileActive: receipt.protectedOutcome, payload: signed.encoded())
+      try await cloud.putDocument(document, accountScope: scope)
+      // Backend admission is durable and the cloud receipt is confirmed before the inbox copy is removed.
+      let requestKey = CloudDocument.key(.remoteRequest, id: receipt.requestID)
+      try await cloud.removeDocument(requestKey, accountScope: scope)
+      if let inbox {
+        try saveInbox(inbox.removing([requestKey]))
+      }
+      publishedReceipts[receipt.requestID] = payload
+    }
+    if publishedReceipts.count > 128 {
+      let current = Set(receipts.map(\.requestID))
+      publishedReceipts = publishedReceipts.filter { current.contains($0.key) }
+    }
+  }
+
+  private func incoming(state: HelperState, identity: DeviceIdentity, scope: String, cloud: CloudKitConnection) async throws -> ([SignedPayload], [HelperReadRequest]) {
+    var checkpoint = try inbox ?? InboxStore.load(scope: scope, macID: identity.id)
+    let limit = checkpoint.nextPageLimit()
+    if limit > 0 {
+      if let page = try await cloud.documentChanges(since: checkpoint.cursor, limit: limit, accountScope: scope) {
+        checkpoint = try checkpoint.applying(page)
+      } else {
+        checkpoint = try RequestInbox(accountScope: scope, macID: identity.id)
+      }
+      try saveInbox(checkpoint)
+    }
+    var requests: [SignedPayload] = []
+    var reads: [HelperReadRequest] = []
+    let pending = checkpoint.pendingKeys()
+    let candidates = Array(pending.filter { $0.hasPrefix("request-") }.prefix(8)) + Array(pending.filter { $0.hasPrefix("read-") }.prefix(4))
+    for key in candidates {
+      if key.hasPrefix("request-"), requests.count == 2 {
+        continue
+      }
+      if key.hasPrefix("read-"), reads.count == 1 {
+        continue
+      }
+      guard let document = try await cloud.document(for: key, accountScope: scope) else {
+        checkpoint = checkpoint.removing([key])
+        continue
+      }
+      do {
+        guard document.macID == identity.id else { throw PairingError.wrongDevice }
+        let signed = try SignedPayload.decode(document.payload)
+        if document.kind == .readInterest {
+          let interest = try verifyInterest(signed, state: state, identity: identity, scope: scope)
+          guard try key == CloudDocument.key(.readInterest, id: interest.cacheID), document.expiresAt == date(interest.expiresAt) else {
+            throw PairingError.invalidData
+          }
+          reads.append(HelperReadRequest(request: signed, query: interest.query))
+          continue
+        }
+        guard document.kind == .remoteRequest else { throw PairingError.invalidData }
+        let authorization = try RemoteRequestAuthorization.decode(signed.payload)
+        guard let grant = state.grants.first(where: { $0.grantID == authorization.grantID && $0.status == .active }) else {
+          throw PairingError.revoked
+        }
+        let request = try signed.verifiedRequest(grant: grant, accountScope: scope, destinationMacID: identity.id, now: .now)
+        guard key == CloudDocument.key(.remoteRequest, id: request.requestID), document.expiresAt == request.expiresAt else {
+          throw PairingError.invalidData
+        }
+        requests.append(signed)
+      } catch RequestError.notYetValid {
+        // A slightly fast phone clock delays admission; it must not lose the queued request.
+        continue
+      } catch PairingError.notYetValid {
+        continue
+      } catch {
+        // Invalid input never gains execution authority or stalls the bounded inbox.
+        checkpoint = checkpoint.removing([key])
+      }
+    }
+    try saveInbox(checkpoint)
+    return (requests, reads)
+  }
+
+  private func verifyInterest(_ signed: SignedPayload, state: HelperState, identity: DeviceIdentity, scope: String) throws -> ReadInterest {
+    guard state.enabled else { throw PairingError.revoked }
+    let interest = try ReadInterest.decode(signed.payload)
+    guard let grant = state.grants.first(where: { $0.grantID == interest.grantID && $0.status == .active }) else { throw PairingError.revoked }
+    return try signed.verifiedReadInterest(grant: grant, accountScope: scope, destinationMacID: identity.id, now: milliseconds())
+  }
+
+  private func publishReadResult(_ result: HelperReadResult, state: HelperState, identity: DeviceIdentity,
+                                 scope: String, cloud: CloudKitConnection) async throws
+  {
+    let interest = try verifyInterest(result.request, state: state, identity: identity, scope: scope)
+    let cacheID = try interest.cacheID
+    let interestKey = CloudDocument.key(.readInterest, id: cacheID)
+    let original = try result.request.encoded()
+    guard let current = try await cloud.document(for: interestKey, accountScope: scope), current.payload == original else { return }
+    let projection = try ReadProjection(interest: interest, generatedAt: milliseconds(), status: result.status,
+                                        data: result.data, message: result.status == .unavailable ? "This view is unavailable on the Mac. Refresh it there and try again." : nil)
+    let signed = try identity.sign(payload: projection.encoded(), purpose: .readProjection)
+    let document = try CloudDocument(key: CloudDocument.key(.readProjection, id: cacheID), kind: .readProjection,
+                                     macID: identity.id, expiresAt: date(projection.expiresAt), payload: signed.encoded())
+    try await cloud.putDocument(document, accountScope: scope)
+    try await cloud.removeDocument(interestKey, accountScope: scope, matchingPayload: original)
+    if let inbox {
+      try saveInbox(inbox.removing([interestKey]))
+    }
+  }
+
+  private func saveInbox(_ checkpoint: RequestInbox) throws {
+    try InboxStore.save(checkpoint)
+    inbox = checkpoint
+  }
+
+  private func publish(_ projection: SnapshotProjection, name: String, identity: DeviceIdentity,
+                       scope: String, cloud: CloudKitConnection) async throws
+  {
+    let encoder = JSONEncoder()
+    encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+    let data = try encoder.encode(projection)
+    guard data != lastProjection || Date.now.timeIntervalSince(lastSnapshotAt) >= 120 else { return }
+    let defaults = UserDefaults.standard
+    let key = "publishedAt.\(scope).\(identity.id.uuidString)"
+    let previous = defaults.object(forKey: key) as? Int64 ?? 0
+    let now = milliseconds()
+    guard previous < Int64.max, previous <= now + 30000 else { throw PairingError.notYetValid }
+    let publishedAt = max(now, previous + 1)
+    let expiry = publishedAt + 30 * 86400 * 1000
+    let snapshot = try MacSnapshot(macID: identity.id, accountScope: scope, macName: name,
+                                   publishedAt: publishedAt, expiresAt: expiry, snapshot: projection)
+    let signed = try identity.sign(payload: snapshot.encoded(), purpose: .macSnapshot)
+    // Save the replay watermark before publishing; an interrupted write can safely leave a gap.
+    defaults.set(publishedAt, forKey: key)
+    guard defaults.synchronize() else { throw HelperError.invalidRequest }
+    let document = try CloudDocument(key: CloudDocument.key(.macSnapshot, id: identity.id), kind: .macSnapshot,
+                                     macID: identity.id, expiresAt: date(expiry), retainWhileActive: projection.tasks.contains {
+                                       ["RUNNING", "WAITING", "BLOCKED"].contains($0.status.rawValue)
+                                     }, payload: signed.encoded())
+    try await cloud.putDocument(document, accountScope: scope)
+    snapshotAbsent = false
+    lastProjection = data
+    lastSnapshotAt = .now
+  }
+
+  private func resetAccount() {
+    invitation = nil
+    currentScope = nil
+    authorityRevision = -1
+    publishedGrants.removeAll()
+    publishedReceipts.removeAll()
+    inbox = nil
+    lastProjection = nil
+    lastSnapshotAt = .distantPast
+    snapshotAbsent = false
+    lastCleanupAt = .distantPast
+    cleanupContinues = true
+  }
+
+  private func milliseconds() -> Int64 {
+    Int64(Date.now.timeIntervalSince1970 * 1000)
+  }
+
+  private func date(_ milliseconds: Int64) -> Date {
+    Date(timeIntervalSince1970: Double(milliseconds) / 1000)
+  }
+}

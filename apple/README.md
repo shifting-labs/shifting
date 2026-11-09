@@ -1,0 +1,262 @@
+# Apple development
+
+Read [AGENTS.md](AGENTS.md) for the Swift conventions and the pinned Ice Cubes
+reference. The Apple code follows the repository's existing
+[companion architecture](../docs/architecture.md#ios-companion).
+Track completed work and remaining features in the
+[implementation checklist](IMPLEMENTATION.md).
+
+## Tools
+
+- Swift 6 or newer for the dependency-free `ByteQuaySync` package.
+- SwiftFormat **0.64.6** for formatting; `swiftformat` and Apple's
+  `swift-format` are different tools.
+- Xcode 16 or newer with an iOS SDK and simulator runtime for iPhone builds and UI
+  verification. Command Line Tools alone cannot perform those checks.
+- Apple signing and a configured CloudKit container for device sync tests.
+  Keep personal signing settings outside tracked files.
+
+## iPhone app
+
+Open `apple/ByteQuay.xcodeproj`, select the **ByteQuay** scheme and an iPhone
+simulator, and run. The target supports iOS 17 and later. Xcode automatically
+includes source files under `apple/ByteQuay` and tests under
+`apple/ByteQuayTests` and `apple/ByteQuayUITests`; no project generator is needed.
+
+The app begins unpaired. Its explicit sample preview is for inspecting the
+native screens. Signed builds also support Mac-approved pairing and bounded
+current task status. Remote commands and requested Assistant/work/PR views are
+being connected and verified; the checklist distinguishes implementation from
+completed end-to-end checks. The separate connection check uses a synthetic
+record; that diagnostic alone does not establish pairing or remote execution.
+
+From the repository root, compile the app and its tests without signing:
+
+```sh
+export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
+xcodebuild build-for-testing \
+  -project apple/ByteQuay.xcodeproj -scheme ByteQuay \
+  -configuration Debug -destination 'generic/platform=iOS Simulator' \
+  -derivedDataPath /tmp/bytequay-iphone-build \
+  CODE_SIGNING_ALLOWED=NO BYTEQUAY_CLOUDKIT_ENABLED=NO
+```
+
+To execute tests, select an installed iPhone from `xcrun simctl list devices
+available` and substitute its ID below:
+
+```sh
+xcodebuild test \
+  -project apple/ByteQuay.xcodeproj -scheme ByteQuay \
+  -destination 'platform=iOS Simulator,id=<simulator-id>' \
+  -derivedDataPath /tmp/bytequay-iphone-build \
+  CODE_SIGNING_ALLOWED=NO BYTEQUAY_CLOUDKIT_ENABLED=NO
+```
+
+The `DEVELOPER_DIR` override selects full Xcode without changing the machine's
+global Command Line Tools setting. Install an iOS simulator runtime through
+Xcode's component settings; Xcode also uses it to resolve the simulator build
+destination before compiling.
+
+For a physical-device build, put `DEVELOPMENT_TEAM = <your-team-id>` in the
+ignored `apple/Local.xcconfig`. Device provisioning and CloudKit configuration
+remain separate from simulator verification.
+
+## Mac connection helper
+
+The **ByteQuayMacHelper** scheme builds a sandboxed macOS 14+ app-like helper
+with no window. It has a stable random installation ID and a P-256 signing key
+in the device Keychain. Electron owns its lifetime and talks to it over bounded
+stdin/stdout frames; the backend session secret never enters the helper.
+
+In the desktop app, **Settings → Personal → iPhone access** enables publication
+for this Mac. Create a pairing code, paste it on the phone, compare the displayed
+phone-key fingerprints, and approve that phone on the Mac. Pair each additional
+Mac separately. The backend stores authority locally; a cloud record cannot
+approve a phone. Disable or revoke withdraws local authority immediately and
+retries cloud cleanup if offline. Task views carry their Mac and freshness.
+
+To develop with CloudKit enabled, build the signed helper as described below,
+then launch the desktop with `BYTEQUAY_COMPANION_HELPER_APP` set to the absolute
+path of that `.app`. Forge copies the complete bundle and embedded profile
+without re-signing it. A default local package uses an unsigned, CloudKit-disabled
+helper. Development profiles are not accepted as release distribution signing.
+
+To compile and test its local protocol without signing or contacting CloudKit:
+
+```sh
+xcodebuild build \
+  -project apple/ByteQuay.xcodeproj -scheme ByteQuayMacHelper \
+  -configuration Debug -destination 'platform=macOS' \
+  -derivedDataPath /tmp/bytequay-mac-helper-build \
+  CODE_SIGNING_ALLOWED=NO BYTEQUAY_CLOUDKIT_ENABLED=NO
+python3 apple/Config/verify-helper-protocol.py \
+  /tmp/bytequay-mac-helper-build/Build/Products/Debug/ByteQuayMacHelper.app
+```
+
+The helper accepts one JSON object per stdin line, at most 512 KiB before the
+newline. Control requests additionally have a 64 KiB limit:
+
+```json
+{"id":"00000000-0000-4000-8000-000000000001","operation":"checkConnection"}
+```
+
+Each complete request receives one JSON response line. A successful check
+has `status: "ok"`, the request `id`, and `check` containing
+`verifiedAt` (Unix milliseconds), `roundTripMilliseconds`, and `contentBytes`.
+That status verifies this client's synthetic CloudKit round trip only.
+Failures use `error` or `unavailable` with a fixed safe message, or
+`invalidRequest` / `requestTooLarge` for rejected input. Oversized lines are
+discarded through the next newline without buffering their contents. EOF exits;
+an incomplete final line is rejected. No request supplies a URL, shell command,
+local path, or credential. Other allowlisted operations are `identity`
+(`payload.macName`), `createInvitation` (`payload.state`), and `synchronize`
+(`payload.state`, optionally `payload.snapshot`). The typed local authority
+comes from the authenticated backend. The helper validates its account and
+device key before signing grants or status snapshots, and verifies a claim's
+invitation proof before forwarding it for explicit approval. Full task logs,
+history, and provider data are absent from the bounded task projection.
+
+`synchronize` can also return two signed commands and one signed read interest.
+Electron submits commands to the backend's durable admission ledger, then sends
+pending signed-receipt inputs through `publishReceipts` before acknowledging
+their exact revisions. Lost acknowledgements repeat publication, not execution.
+`publishReadResult` returns a typed requested view for the original signed read
+interest. Both publication operations use the 512 KiB frame bound. Their public
+fields are explicitly selected before serialization; neither receives the
+desktop session secret or an arbitrary route supplied by the phone.
+
+## Signed CloudKit connection checks
+
+Both targets use `iCloud.com.bytequay.companion`, with the Development
+environment in Debug and Production in Release. Select the same development
+team for both explicit app IDs: `com.bytequay.iphone` and
+`com.bytequay.companion-helper`. An Account Holder or Admin must associate
+both IDs with that container and enable the CloudKit capability; Xcode automatic
+signing can then obtain matching development profiles. Container registration
+is persistent, so confirm its identifier before creating it.
+
+Provision the iPhone target as well as the Mac helper before testing CloudKit.
+A simulator-only build does not establish the iPhone App ID's association with
+the container. With automatic signing configured, a device build performs that
+registration and obtains a matching profile:
+
+```sh
+xcodebuild build \
+  -project apple/ByteQuay.xcodeproj -scheme ByteQuay \
+  -configuration Debug -destination 'generic/platform=iOS' \
+  -derivedDataPath /tmp/bytequay-iphone-device \
+  -allowProvisioningUpdates
+```
+
+Development provisioning requires a registered compatible test device. If
+provisioning cannot complete, verify the App ID's iCloud container assignment in
+the developer portal; do not change the bundle or container identifier to work
+around it. A successful device build is not a test run on a physical iPhone.
+
+Build the helper in Debug with signing enabled and a valid profile, then run:
+
+```sh
+xcodebuild build \
+  -project apple/ByteQuay.xcodeproj -scheme ByteQuayMacHelper \
+  -configuration Debug -destination 'platform=macOS' \
+  -derivedDataPath /tmp/bytequay-mac-helper-signed \
+  -allowProvisioningUpdates -allowProvisioningDeviceRegistration
+/tmp/bytequay-mac-helper-signed/Build/Products/Debug/ByteQuayMacHelper.app/Contents/MacOS/ByteQuayMacHelper --check-cloudkit
+```
+
+The check requires an iCloud account on the running device. It writes, reads,
+and removes a small synthetic record under the shared storage budget. It sends
+no task, repository, prompt, credential, recording, or Mac name. Run the iPhone
+check separately on a signed build using the same iCloud account and CloudKit
+environment; two successful local round trips do not establish pairing or
+cross-device command delivery.
+
+A simulator has its own iCloud sign-in in the simulated Settings app. Signing
+into Xcode or CloudKit Console does not sign that device in. For a manual
+simulator connection check, build with signing enabled and the default
+`BYTEQUAY_CLOUDKIT_ENABLED=YES`; keep automated tests on the disabled flag.
+
+The synthetic record expires after 24 hours, but CloudKit does not remove it
+automatically. An interrupted check remains charged until a later check or an
+account-wide expiry sweep confirms its deletion. Sync sweeps bounded pages on
+connection, before growth writes, and daily, using atomic content/budget updates.
+Claims expire after five minutes; grant receipts have a renewable 30-day lease;
+inactive status copies expire after 30 days. Active status is protected until its
+owning Mac replaces or removes it. Local pairing authority lasts until revoked,
+independently of the cloud receipt lease. The empty shared budget retains its
+4 KiB accounting reserve, plus 4 KiB once requested-view accounting is created.
+Requested views use five-minute interests and 15-minute cloud results, with
+at most 24 hours of explicitly stale phone caching. They share a 100 MB subcap
+inside the account cap, with cleanup beginning at 90 MB. Ordinary display
+growth cannot consume the last 10 MB reserved for commands and receipts.
+Pressure cleanup removes reconstructible views and unprotected completed status
+copies, never pending commands or uncertain receipts. Disabling a Mac removes
+its cloud copies while retaining local execution records and revocation receipts.
+
+The phone action outbox keeps the exact signed input before attempting upload.
+Its 64-entry/8 MiB local bound reserves space for later receipts. Under pressure
+it can discard old, settled, unprotected local entries; pending or uncertain
+input remains. The Mac retains deduplication and settled receipts for 30 days
+and beyond the request's replay window. Assistant replies and outstanding actions
+are protected independently of successful message dispatch.
+
+If a validly signed helper reports a container configuration failure, inspect
+its `com.bytequay.companion` / `CloudKitConnection` unified log category. It logs
+only CloudKit's numeric error code, never server payloads or record identities.
+For `badContainer` (code 5), verify the container and team in CloudKit Console;
+an embedded provisioning profile alone does not establish service availability.
+For permission failure (code 10), also verify the iPhone App ID's selected
+container in Certificates, Identifiers & Profiles. Apple documents an
+[unsynchronized app/container association](https://developer.apple.com/documentation/technotes/tn3164-debugging-the-synchronization-of-nspersistentcloudkitcontainer)
+as a possible cause even when the portal assignment is correct. Restart the
+test app after registration; a continuing failure needs service-side diagnosis,
+not broader entitlements or another iCloud sign-in.
+
+Unsigned builds must use `BYTEQUAY_CLOUDKIT_ENABLED=NO`, as the commands and CI
+do above. The flag prevents constructing CloudKit without the required signed
+entitlements. Adding entitlement text alone does not grant access. Release
+distribution additionally needs production schema deployment, matching
+distribution profiles, and signed-device verification.
+
+## Shared package checks
+
+From the repository root:
+
+```sh
+swiftformat apple --config apple/.swiftformat --lint
+swift test --package-path apple/Packages/ByteQuaySync
+```
+
+Format changed files before the lint check:
+
+```sh
+swiftformat apple --config apple/.swiftformat
+```
+
+CI builds the pinned formatter source and runs these checks on macOS. To build
+the same formatter without installing a global tool:
+
+```sh
+git clone --depth 1 --branch 0.64.6 https://github.com/nicklockwood/SwiftFormat.git /tmp/bytequay-swiftformat-0.64.6
+swift build --package-path /tmp/bytequay-swiftformat-0.64.6 -c release --product swiftformat
+/tmp/bytequay-swiftformat-0.64.6/.build/release/swiftformat apple --config apple/.swiftformat --lint
+```
+
+## What these checks establish
+
+Package tests validate data and policy without an iCloud account. Request
+validation does not authenticate a phone, grant execution authority, or execute
+an operation. Budget arithmetic is not a distributed CloudKit quota: transport
+must atomically update content and the shared budget before uploads are admitted.
+
+`checkPullRequestWriteContext(target:now:)` defines the preview and time limits
+for PR writes, including actions derived from Assistant text. A message may
+arrive within 24 hours, but its PR-write intent expires after five minutes and
+must match the phone's original preview. The Java backend must enforce the
+same predicate at durable first admission, alongside pairing, intent, and fresh
+hosting-state checks; a Swift transport precheck is insufficient. This does not
+cancel already accepted work or authorize replay of uncertain operations.
+
+An iOS simulator build and signed-device CloudKit tests are separate checks.
+Report them separately from package results; do not infer that remote control
+works from a passing package test suite.

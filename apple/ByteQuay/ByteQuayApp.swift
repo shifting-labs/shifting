@@ -1,0 +1,111 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+import CloudKit
+import SwiftUI
+
+@main
+struct ByteQuayApp: App {
+  @State private var store = AppStore()
+
+  var body: some Scene {
+    WindowGroup {
+      CompanionView()
+        .environment(store)
+        .tint(CompanionStyle.accent)
+    }
+  }
+}
+
+struct CompanionView: View {
+  @Environment(AppStore.self) private var store
+  @Environment(\.scenePhase) private var scenePhase
+  @Environment(\.dynamicTypeSize) private var textSize
+  @State private var sync = CompanionSyncService()
+  @State private var connection = CloudConnectionService()
+  @State private var tab = CompanionTab.assistant
+
+  var body: some View {
+    VStack(spacing: 0) {
+      if store.isPreview {
+        HStack {
+          Label("Preview · Sample data", systemImage: "eye")
+            .font(.caption)
+            .lineLimit(nil)
+            .fixedSize(horizontal: false, vertical: true)
+          Spacer()
+          Button("Exit") { store.exitPreview() }
+            .font(.caption.weight(.semibold))
+            .accessibilityIdentifier("exitPreview")
+            .frame(minWidth: 44, minHeight: 44)
+        }
+        .padding(.horizontal)
+        .padding(.vertical, textSize.isAccessibilitySize ? 8 : 0)
+        .background(CompanionStyle.accent.opacity(0.08))
+      }
+      TabView(selection: $tab) {
+        NavigationStack { AssistantView() }
+          .tabItem { Label("Assistant", systemImage: "sparkles") }
+          .tag(CompanionTab.assistant)
+        NavigationStack { WorkView() }
+          .tabItem { Label("Work", systemImage: "checklist") }
+          .tag(CompanionTab.work)
+        NavigationStack { PullRequestsView() }
+          .tabItem { Label("Pull requests", systemImage: "arrow.triangle.pull") }
+          .tag(CompanionTab.pullRequests)
+        NavigationStack { SettingsView() }
+          .tabItem { Label("Settings", systemImage: "gearshape") }
+          .tag(CompanionTab.settings)
+      }
+      .id("\(store.isPreview)-\(sync.navigationID)")
+    }
+    .background(CompanionStyle.background)
+    .environment(connection)
+    .environment(sync)
+    .task(id: scenePhase == .active && !store.isPreview) {
+      guard scenePhase == .active, !store.isPreview else { return }
+      while !Task.isCancelled {
+        await sync.refresh(store: store)
+        do { try await Task.sleep(for: .seconds(15)) } catch { return }
+      }
+    }
+    .onReceive(NotificationCenter.default.publisher(for: .CKAccountChanged).receive(on: DispatchQueue.main)) { _ in
+      connection.accountChanged()
+      sync.accountChanged(store: store)
+    }
+  }
+}
+
+enum CompanionTab: Hashable {
+  case assistant, work, pullRequests, settings
+}
+
+#Preview("Unpaired") {
+  CompanionView().environment(AppStore()).tint(CompanionStyle.accent)
+}
+
+#Preview("Sample work") {
+  let store = AppStore()
+  store.enterPreview()
+  return CompanionView().environment(store).tint(CompanionStyle.accent)
+}
+
+#Preview("Dark · Large text") {
+  let store = AppStore()
+  store.enterPreview()
+  return CompanionView()
+    .environment(store)
+    .tint(CompanionStyle.accent)
+    .preferredColorScheme(.dark)
+    .environment(\.dynamicTypeSize, .accessibility2)
+}

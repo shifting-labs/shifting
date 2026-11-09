@@ -1,0 +1,164 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+import SwiftUI
+
+struct PairingView: View {
+  @Environment(AppStore.self) private var store
+  @Environment(CompanionSyncService.self) private var sync
+  @State private var code = ""
+  @State private var phoneName = "iPhone"
+
+  var body: some View {
+    Form {
+      Section {
+        Label("Connect your Macs", systemImage: "laptopcomputer.and.iphone").font(.headline)
+        Text("On your Mac, open ByteQuay Settings → Personal → iPhone access. Enable access, then create an invitation. Use the same iCloud account on both devices.")
+      }
+      if !sync.isEnabled || store.isPreview {
+        Section {
+          Text(store.isPreview ? "Exit the sample preview to pair a real Mac." : "iCloud pairing is not available in this build.")
+            .foregroundStyle(.secondary)
+        }
+      } else {
+        Section {
+          TextField("Name for this iPhone", text: $phoneName)
+            .textContentType(.nickname)
+          TextField("Paste invitation code", text: $code)
+            .font(.caption.monospaced())
+            .accessibilityLabel("Invitation code")
+            .textInputAutocapitalization(.never)
+            .autocorrectionDisabled()
+            .privacySensitive()
+            .accessibilityIdentifier("pairingCode")
+          PasteButton(payloadType: String.self) { values in code = values.first ?? "" }
+          Button {
+            Task {
+              if await sync.pair(code: code, phoneName: phoneName, store: store) {
+                code = ""
+              }
+              await sync.refresh(store: store)
+            }
+          } label: {
+            HStack {
+              Text("Request pairing")
+              if sync.isPairing {
+                ProgressView()
+              }
+            }
+          }
+          .disabled(code.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || sync.isPairing || sync.isRefreshing)
+          .accessibilityIdentifier("requestPairing")
+        } header: {
+          Text("Invitation from your Mac")
+        } footer: {
+          Text("Invitations expire after five minutes. Your Mac must approve this iPhone before its work appears here.")
+        }
+      }
+      if !store.isPreview {
+        ForEach(sync.accountVerified ? sync.pending : []) { entry in
+          Section(entry.macName) {
+            Label(entry.submitted ? "Waiting for Mac approval" : "Delivery not confirmed", systemImage: "clock")
+            LabeledContent("iPhone fingerprint", value: entry.fingerprint)
+              .font(.subheadline.monospaced())
+            Text("Compare this fingerprint with the request on your Mac before approving.")
+              .font(.footnote).foregroundStyle(.secondary)
+            if entry.expiresAt > .now {
+              Text("Invitation expires \(entry.expiresAt.formatted(.relative(presentation: .numeric)))")
+                .font(.footnote).foregroundStyle(.secondary)
+              if !entry.submitted {
+                Button("Retry same request") { Task { await sync.retry(entry, store: store) } }
+                  .disabled(sync.isPairing || sync.isRefreshing)
+              }
+            } else {
+              Text("The invitation expired. Refresh once to check for a grant already approved on your Mac, or create a new invitation.")
+                .foregroundStyle(.secondary)
+              Button("Dismiss expired request") { sync.dismissExpired(entry.id) }
+            }
+          }
+        }
+        if let message = sync.message {
+          Section { Text(message).font(.footnote).foregroundStyle(.secondary) }
+        }
+        if sync.hasLinks {
+          Section {
+            Button("Refresh pairing and status") { Task { await sync.refresh(store: store) } }
+              .disabled(sync.isRefreshing || sync.isPairing)
+            ForEach(sync.accountVerified ? sync.paired : []) { entry in
+              NavigationLink { PairedMacDetailView(macID: entry.id) } label: {
+                Label(entry.grant.macName, systemImage: entry.grant.status == .active ? "checkmark.circle" : "xmark.circle")
+              }
+            }
+          }
+        }
+      }
+    }
+    .navigationTitle("Add a Mac")
+    .navigationBarTitleDisplayMode(.inline)
+    .onDisappear { code = "" }
+  }
+}
+
+struct PairedMacDetailView: View {
+  @Environment(AppStore.self) private var store
+  @Environment(CompanionSyncService.self) private var sync
+  @Environment(\.dismiss) private var dismiss
+  let macID: UUID
+  @State private var confirmForget = false
+
+  var body: some View {
+    List {
+      if sync.accountVerified, let entry = sync.paired.first(where: { $0.id == macID }) {
+        Section {
+          Label(entry.grant.macName, systemImage: "desktopcomputer").font(.headline)
+          LabeledContent("Pairing", value: entry.grant.status == .active ? "Approved by Mac" : "Revoked by Mac")
+          if let snapshot = sync.snapshots[macID] {
+            LabeledContent("Last received", value: Date(timeIntervalSince1970: Double(snapshot.publishedAt) / 1000).formatted(.relative(presentation: .numeric)))
+            LabeledContent("Task cards", value: "\(snapshot.snapshot.tasks.count)")
+            if snapshot.snapshot.truncated {
+              Text("Some task cards were omitted to keep the phone copy small. Your Mac keeps the full view.")
+                .font(.footnote).foregroundStyle(.secondary)
+            }
+          } else {
+            Text(entry.grant.status == .active ? "Waiting for current task status from this Mac." : "Cached work from this Mac has been cleared.")
+              .foregroundStyle(.secondary)
+          }
+          Text("Last contact does not guarantee that the Mac is awake. ByteQuay must be running to publish updates.")
+            .font(.footnote).foregroundStyle(.secondary)
+        }
+        Section {
+          Button("Refresh status") { Task { await sync.refresh(store: store) } }
+            .disabled(sync.isRefreshing || sync.isPairing)
+          Button("Forget on this iPhone", role: .destructive) { confirmForget = true }
+        } footer: {
+          Text("To revoke this iPhone's access, remove it in ByteQuay Settings → Personal → iPhone access on your Mac.")
+        }
+      } else {
+        ContentUnavailableView("Mac no longer paired", systemImage: "desktopcomputer")
+      }
+      if let message = sync.message {
+        Section { Text(message).font(.footnote).foregroundStyle(.secondary) }
+      }
+    }
+    .navigationTitle("Mac")
+    .navigationBarTitleDisplayMode(.inline)
+    .confirmationDialog("Forget this Mac on this iPhone?", isPresented: $confirmForget, titleVisibility: .visible) {
+      Button("Forget Mac", role: .destructive) {
+        sync.forget(macID, store: store)
+        dismiss()
+      }
+    } message: {
+      Text("This clears this iPhone's local view. Revoke the grant on your Mac to withdraw its permission as well.")
+    }
+  }
+}

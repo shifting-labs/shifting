@@ -1,0 +1,280 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+@testable import ByteQuay
+import ByteQuaySync
+import Foundation
+import Testing
+
+@MainActor
+struct RemoteOutboxTests {
+  @Test func persistsBeforeDeliveryAndRetainsUnknownOutcomeAfterLostReply() async throws {
+    let f = try OutboxFixture()
+    defer { f.clean() }
+    let outbox = f.outbox()
+    let id = try outbox.enqueue(.startTask(workspaceID: "workspace", prompt: "Inspect tests"), grant: f.grant, phone: f.phone, now: f.now)
+    let reloaded = f.outbox()
+    #expect(reloaded.visibleEntries.first?.id == id)
+    #expect(reloaded.visibleEntries.first?.state(now: f.now) == .localUnsent)
+    await f.cloud.loseNextReply()
+    await outbox.deliver(id, via: f.cloud, grant: f.grant, now: f.now)
+    #expect(await f.cloud.writes.count == 1)
+    let afterLoss = f.outbox()
+    #expect(afterLoss.visibleEntries.first?.state(now: f.now) == .deliveryUnconfirmed)
+    #expect(afterLoss.visibleEntries.first?.state(now: f.now.addingTimeInterval(86400)) == .outcomeUnknown)
+    #expect(throws: (any Error).self) { try afterLoss.discardUnsent(id) }
+    await afterLoss.deliver(id, via: f.cloud, grant: f.grant, now: f.now)
+    let writes = await f.cloud.writes
+    #expect(writes.count == 2 && writes[0] == writes[1])
+    #expect(afterLoss.visibleEntries.first?.state(now: f.now) == .cloudSubmitted)
+  }
+
+  @Test func receiptMustMatchOriginalRequestAndSurvivesRestartWithoutClaimingAgentCompletion() async throws {
+    let f = try OutboxFixture()
+    defer { f.clean() }
+    let outbox = f.outbox()
+    let id = try outbox.enqueue(.startTask(workspaceID: "workspace", prompt: "Inspect tests"), grant: f.grant, phone: f.phone, now: f.now)
+    await outbox.deliver(id, via: f.cloud, grant: f.grant, now: f.now)
+    let entry = try #require(outbox.visibleEntries.first)
+    try await f.publish(entry, status: .accepted, wrongHash: true)
+    await outbox.refresh(via: f.cloud, now: f.now)
+    #expect(outbox.visibleEntries.first?.state(now: f.now) == .cloudSubmitted)
+    try await f.publish(entry, status: .accepted)
+    await outbox.refresh(via: f.cloud, now: f.now)
+    #expect(outbox.visibleEntries.first?.state(now: f.now) == .accepted)
+    let reloaded = f.outbox()
+    #expect(reloaded.visibleEntries.first?.receipt?.status == .accepted)
+    try await f.publish(entry, status: .completed, revision: 2)
+    await reloaded.refresh(via: f.cloud, now: f.now)
+    #expect(reloaded.visibleEntries.first?.receipt?.result?.id == "task-1")
+    #expect(reloaded.visibleEntries.first?.state(now: f.now) == .completed)
+    await reloaded.deliver(id, via: f.cloud, grant: f.grant, now: f.now)
+    #expect(await f.cloud.writes.count == 1)
+  }
+
+  @Test func completedDispatchStillPollsForProtectedAssistantActions() async throws {
+    let f = try OutboxFixture()
+    defer { f.clean() }
+    let outbox = f.outbox()
+    let id = try outbox.enqueue(.assistantMessage(conversationID: "conversation", text: "Inspect the task"), grant: f.grant, phone: f.phone, now: f.now)
+    await outbox.deliver(id, via: f.cloud, grant: f.grant, now: f.now)
+    let entry = try #require(outbox.visibleEntries.first)
+    try await f.publish(entry, status: .completed, revision: 2)
+    await outbox.refresh(via: f.cloud, now: f.now)
+    #expect(outbox.visibleEntries.first?.receipt?.protectedOutcome == false)
+    try await f.publish(entry, status: .completed, revision: 3, protectedOutcome: true, message: "The Assistant accepted the message; an action needs checking")
+    await outbox.refresh(via: f.cloud, now: f.now)
+    #expect(outbox.visibleEntries.first?.receipt?.protectedOutcome == true)
+    #expect(outbox.visibleEntries.first?.receipt?.revision == 3)
+    try await f.publish(entry, status: .completed, revision: 2)
+    await outbox.refresh(via: f.cloud, now: f.now)
+    #expect(outbox.visibleEntries.first?.receipt?.protectedOutcome == true)
+    #expect(f.outbox().visibleEntries.first?.receipt?.protectedOutcome == true)
+  }
+
+  @Test func admissionReservesSpaceForReceiptsAtTheByteLimit() async throws {
+    let f = try OutboxFixture()
+    defer { f.clean() }
+    let outbox = f.outbox()
+    let prompt = String(repeating: "\u{1}", count: 10700)
+    for _ in 0 ..< RemoteOutbox.maximumCount {
+      do { try outbox.enqueue(.startTask(workspaceID: "workspace", prompt: prompt), grant: f.grant, phone: f.phone, now: f.now) }
+      catch OutboxError.full { break }
+    }
+    #expect(!outbox.visibleEntries.isEmpty && outbox.visibleEntries.count < RemoteOutbox.maximumCount)
+    let entry = try #require(outbox.visibleEntries.first)
+    await outbox.deliver(entry.id, via: f.cloud, grant: f.grant, now: f.now)
+    try await f.publish(entry, status: .accepted, message: String(repeating: "\u{1}", count: 1300))
+    await outbox.refresh(via: f.cloud, now: f.now)
+    #expect(outbox.visibleEntries.first(where: { $0.id == entry.id })?.receipt?.status == .accepted)
+    #expect(try Data(contentsOf: f.file).count <= RemoteOutbox.maximumBytes)
+  }
+
+  @Test func accountSwitchHidesPendingInputAndDiscardsLateCompletion() async throws {
+    let f = try OutboxFixture()
+    defer { f.clean() }
+    let outbox = f.outbox()
+    let id = try outbox.enqueue(.startTask(workspaceID: "workspace", prompt: "Inspect tests"), grant: f.grant, phone: f.phone, now: f.now)
+    await f.cloud.pauseNextWrite()
+    let operation = Task { await outbox.deliver(id, via: f.cloud, grant: f.grant, now: f.now) }
+    await f.cloud.waitForWrite()
+    outbox.suspend()
+    #expect(outbox.visibleEntries.isEmpty)
+    outbox.activate(accountScope: String(repeating: "b", count: 64))
+    await f.cloud.resumeWrite()
+    await operation.value
+    #expect(outbox.visibleEntries.isEmpty)
+    outbox.activate(accountScope: f.scope)
+    #expect(outbox.visibleEntries.first?.state(now: f.now) == .deliveryUnconfirmed)
+    #expect(outbox.visibleEntries.first?.request.destinationMacID == f.mac.id)
+  }
+
+  @Test func unreadableStorageAndFullQueueNeverLosePendingInputOrSendAnything() async throws {
+    let f = try OutboxFixture()
+    defer { f.clean() }
+    try FileManager.default.createDirectory(at: f.file.deletingLastPathComponent(), withIntermediateDirectories: true)
+    try Data("{".utf8).write(to: f.file)
+    let unreadable = f.outbox()
+    #expect(throws: (any Error).self) { try unreadable.enqueue(.startTask(workspaceID: "workspace", prompt: "Inspect tests"), grant: f.grant, phone: f.phone, now: f.now) }
+    #expect(try Data(contentsOf: f.file) == Data("{".utf8))
+    try FileManager.default.removeItem(at: f.file)
+    let outbox = f.outbox()
+    for _ in 0 ..< RemoteOutbox.maximumCount {
+      try outbox.enqueue(.startTask(workspaceID: "workspace", prompt: "Inspect tests"), grant: f.grant, phone: f.phone, now: f.now)
+    }
+    let before = try Data(contentsOf: f.file)
+    #expect(throws: (any Error).self) { try outbox.enqueue(.startTask(workspaceID: "workspace", prompt: "Another request"), grant: f.grant, phone: f.phone, now: f.now) }
+    #expect(try Data(contentsOf: f.file) == before)
+    #expect(outbox.visibleEntries.count == RemoteOutbox.maximumCount)
+    #expect(await f.cloud.writes.isEmpty)
+  }
+
+  @Test func pressureEvictsOnlySettledUnprotectedLocalCopies() async throws {
+    let f = try OutboxFixture()
+    defer { f.clean() }
+    let outbox = f.outbox()
+    let settled = try outbox.enqueue(.startTask(workspaceID: "workspace", prompt: "Settled task"), grant: f.grant, phone: f.phone, now: f.now)
+    await outbox.deliver(settled, via: f.cloud, grant: f.grant, now: f.now)
+    try await f.publish(#require(outbox.visibleEntries.first), status: .completed, revision: 2)
+    await outbox.refresh(via: f.cloud, now: f.now)
+    let protected = try outbox.enqueue(.assistantMessage(conversationID: "conversation", text: "Pending Assistant work"), grant: f.grant, phone: f.phone, now: f.now)
+    await outbox.deliver(protected, via: f.cloud, grant: f.grant, now: f.now)
+    try await f.publish(#require(outbox.visibleEntries.first(where: { $0.id == protected })), status: .completed, revision: 2, protectedOutcome: true)
+    await outbox.refresh(via: f.cloud, now: f.now)
+    for _ in 0 ..< RemoteOutbox.maximumCount - 1 {
+      try outbox.enqueue(.startTask(workspaceID: "workspace", prompt: "Pending task"), grant: f.grant, phone: f.phone, now: f.now)
+    }
+    #expect(!outbox.visibleEntries.contains { $0.id == settled })
+    #expect(outbox.visibleEntries.contains { $0.id == protected && $0.receipt?.protectedOutcome == true })
+    #expect(outbox.visibleEntries.count == RemoteOutbox.maximumCount)
+    let before = try Data(contentsOf: f.file)
+    #expect(throws: (any Error).self) { try outbox.enqueue(.startTask(workspaceID: "workspace", prompt: "No safe eviction"), grant: f.grant, phone: f.phone, now: f.now) }
+    #expect(try Data(contentsOf: f.file) == before)
+  }
+
+  @Test func unsignedAndExpiredUnsentRequestsNeverReachCloud() async throws {
+    let f = try OutboxFixture()
+    defer { f.clean() }
+    let disabled = RemoteOutbox(isEnabled: false, file: f.file)
+    disabled.activate(accountScope: f.scope)
+    #expect(throws: (any Error).self) { try disabled.enqueue(.startTask(workspaceID: "workspace", prompt: "Inspect tests"), grant: f.grant, phone: f.phone, now: f.now) }
+    let outbox = f.outbox()
+    let id = try outbox.enqueue(.stop(target: .task(taskID: "task", turnID: "turn")), grant: f.grant, phone: f.phone, now: f.now)
+    await outbox.deliver(id, via: f.cloud, grant: f.grant, now: f.now.addingTimeInterval(300))
+    #expect(outbox.visibleEntries.first?.state(now: f.now.addingTimeInterval(300)) == .expiredUnsent)
+    #expect(await f.cloud.writes.isEmpty)
+    try outbox.discardUnsent(id)
+    #expect(f.outbox().visibleEntries.isEmpty)
+  }
+}
+
+@MainActor
+private struct OutboxFixture {
+  let mac = DeviceIdentity()
+  let phone = DeviceIdentity()
+  let scope = String(repeating: "a", count: 64)
+  let now = Date.now
+  let file = FileManager.default.temporaryDirectory.appending(path: "outbox-\(UUID())", directoryHint: .isDirectory).appending(path: "requests.json")
+  let cloud = OutboxCloud()
+  let grant: PairingGrant
+
+  init() throws {
+    let milliseconds = Int64(now.timeIntervalSince1970 * 1000)
+    grant = try PairingGrant(grantID: UUID(), claimID: UUID(), macID: mac.id, accountScope: scope, macName: "Test Mac", macPublicKey: mac.publicIdentity.publicKey,
+                             phoneID: phone.id, phoneName: "Test iPhone", phonePublicKey: phone.publicIdentity.publicKey, issuedAt: milliseconds,
+                             expiresAt: milliseconds + 30 * 86_400_000, revision: 1, status: .active)
+  }
+
+  func outbox() -> RemoteOutbox {
+    let value = RemoteOutbox(isEnabled: true, file: file)
+    value.activate(accountScope: scope)
+    return value
+  }
+
+  func clean() {
+    try? FileManager.default.removeItem(at: file.deletingLastPathComponent())
+  }
+
+  func publish(_ entry: OutboxEntry, status: RequestReceipt.Status, revision: Int64 = 1, wrongHash: Bool = false, protectedOutcome: Bool? = nil, message: String = "Request dispatched") async throws {
+    let milliseconds = Int64(now.timeIntervalSince1970 * 1000)
+    let receipt = try RequestReceipt(requestID: entry.id, grantID: grant.grantID, phoneID: phone.id, macID: mac.id, accountScope: scope,
+                                     wireHash: wrongHash ? String(repeating: "b", count: 64) : RequestReceipt.hash(of: entry.signedRequest), requestExpiresAt: Int64((entry.request.expiresAt.timeIntervalSince1970 * 1000).rounded()),
+                                     revision: revision, status: status, protectedOutcome: protectedOutcome ?? !status.isTerminal, message: message, acceptedAt: milliseconds, updatedAt: milliseconds + revision,
+                                     expiresAt: milliseconds + 30 * 86_400_000, result: status == .completed ? RequestReceipt.Result(kind: .task, id: "task-1", workspaceID: "workspace") : nil)
+    let document = try CloudDocument(key: CloudDocument.key(.remoteReceipt, id: entry.id), kind: .remoteReceipt, macID: mac.id,
+                                     expiresAt: Date(timeIntervalSince1970: Double(receipt.expiresAt) / 1000), retainWhileActive: !status.isTerminal,
+                                     payload: mac.sign(payload: receipt.encoded(), purpose: .remoteReceipt).encoded())
+    await cloud.publish(document)
+  }
+}
+
+private actor OutboxCloud: CompanionCloud {
+  private var documents: [String: CloudDocument] = [:]
+  private var loseReply = false
+  private var pauseWrite = false
+  private var blocked: CheckedContinuation<Void, Never>?
+  private var waiter: CheckedContinuation<Void, Never>?
+  private(set) var writes: [CloudDocument] = []
+
+  func accountScope() -> String {
+    String(repeating: "a", count: 64)
+  }
+
+  func removeDocument(_: String, accountScope _: String, matchingPayload _: Data?) async throws -> Int64 {
+    0
+  }
+
+  func contentBytes(accountScope _: String) -> Int64 {
+    4096
+  }
+
+  func document(for key: String, accountScope _: String) -> CloudDocument? {
+    documents[key]
+  }
+
+  func publish(_ document: CloudDocument) {
+    documents[document.key] = document
+  }
+
+  func loseNextReply() {
+    loseReply = true
+  }
+
+  func pauseNextWrite() {
+    pauseWrite = true
+  }
+
+  func waitForWrite() async {
+    if blocked != nil {
+      return
+    }
+    await withCheckedContinuation { waiter = $0 }
+  }
+
+  func resumeWrite() {
+    blocked?.resume(); blocked = nil
+  }
+
+  func putDocument(_ document: CloudDocument, accountScope _: String) async throws -> Int64 {
+    writes.append(document)
+    documents[document.key] = document
+    if pauseWrite {
+      pauseWrite = false
+      await withCheckedContinuation { blocked = $0; waiter?.resume(); waiter = nil }
+    }
+    if loseReply {
+      loseReply = false; throw CloudKitConnectionError.uncertainOutcome
+    }
+    return 4096
+  }
+}

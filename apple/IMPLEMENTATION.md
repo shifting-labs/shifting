@@ -1,0 +1,279 @@
+# iPhone companion implementation checklist
+
+This is the working checklist for the approved iPhone companion, maintained
+alongside the implementation. Product intent and trust boundaries remain in
+[design](../docs/design.md#ios-companion-direction) and
+[architecture](../docs/architecture.md#ios-companion). Build and signing
+instructions are in [README](README.md).
+
+Checked items are implemented with the verification stated below. An unchecked
+item marked **in progress** has code or investigation underway but has not met
+its completion checks. Preview screens and data contracts do not count as a
+working remote feature.
+
+The app is under development, not ready for everyday remote use. Pairing,
+status delivery, real read requests, command delivery/deduplication, a signed
+rejection receipt, and revocation have passed a live signed simulator check.
+Successful Assistant/task execution and PR mutations still need controlled
+end-to-end checks. Production deployment and physical-iPhone verification are
+also outstanding.
+
+## 0. Design and development contract
+
+- [x] Record the approved mobile scope: Assistant, work items, tasks, and PRs;
+  the Mac retains execution, credentials, repositories, and full history.
+- [x] Review the hosted iPhone prototype and establish the native four-tab
+  layout: Assistant, Work, Pull requests, Settings.
+- [x] Include multiple Macs, watched repositories, Circles, and Recent PRs in
+  the design; preserve Mac and hosting-account scope on references.
+- [x] Define the 1 GB per-account product budget, stricter 750 MB content
+  admission, 500 MB cleanup threshold, and data-specific retention.
+- [x] Research and pin Ice Cubes as the Swift style/development reference;
+  record Swift 6, Observation, native controls, and formatting conventions.
+- [x] Keep the iPhone target and native Mac helper in this repository, with
+  actual shared wire, validation, crypto, and storage code in `ByteQuaySync`.
+- [ ] Complete visual and accessibility review of connected screens as their
+  real data and actions replace preview content.
+
+## 1. Native app and shared foundations
+
+- [x] Create the iPhone Xcode target, native SwiftUI navigation, preview mode,
+  model tests, UI smoke tests, and Apple CI checks.
+- [x] Create the separate sandboxed native Mac helper target.
+- [x] Implement bounded request contracts, originating-Mac/account binding,
+  operation expiry, decision deadlines, and phone-visible PR-head validation.
+- [x] Implement P-256 device identities, device-local Keychain storage,
+  domain-separated signatures, and cross-language Swift/Java verification.
+- [x] Implement native preview screens for task/work detail, PR overview,
+  Mac settings, watched repositories, Circles, and Recent history.
+- [x] Implement and test scoped Circle filtering and bounded phone-local
+  Recent history; sample preview history remains separate.
+- [ ] Supply production app icon and final user-facing app metadata.
+
+## 2. Apple signing and CloudKit storage
+
+- [x] Configure the shared CloudKit container, separate app identities,
+  development signing, and Development/Production environment selection.
+- [x] Build the signed Mac helper, signed simulator app, and physical-device
+  app product; resolve Apple's iPhone/container registration failure.
+- [x] Verify independent live private-CloudKit write/read/delete checks from
+  the Mac and signed iPhone simulator.
+- [x] Implement shared-zone atomic content/budget updates, conflict retries,
+  bounded records, account checks, and uncertain-write/delete reconciliation.
+- [x] Implement expiry sweeps for current record types, with protected active
+  snapshots and confirmed deletion before reclaiming their storage charge.
+- [x] Keep unsigned builds and automated tests from constructing CloudKit.
+- [ ] Verify multi-writer budget behavior under live CloudKit contention and
+  failure injection; unit checks alone do not establish this behavior.
+- [ ] Deploy and verify the production CloudKit schema and distribution setup.
+
+## 3. Pair Macs and show current task status — in progress
+
+- [x] Implement persistent Mac opt-in, short-lived invitations, verified phone
+  claims, explicit Mac approval, revocation, and renewable grant receipts.
+- [x] Implement desktop Settings → Personal → iPhone access, including code
+  transfer, fingerprint comparison, paired phones, storage, and errors.
+- [x] Implement Electron helper supervision, trusted-main-frame-only IPC,
+  bounded framing, timeouts, account-change suspension, and cleanup retry.
+- [x] Package the complete unsigned helper; support an explicitly supplied
+  signed local development bundle and reject development helpers in signed
+  releases.
+- [x] Project bounded current task cards from existing backend services,
+  excluding logs, task history, provider traces, and local paths.
+- [x] Implement signed Mac status snapshots and shared validation of identity,
+  signature, expiry, size, task state, and publication time.
+- [x] Implement and test phone pairing, approval-wait state,
+  multiple-Mac status display, replay rejection, and account-change handling.
+- [x] Implement protected, bounded phone status caching and
+  removal on expiry, confirmed cloud deletion, forgetting, and revocation.
+- [x] Run the complete signed phone → CloudKit → Mac/backend
+  pairing and status test, then verify revocation and cloud cleanup.
+- [ ] Exercise two independent Macs, including identical repository names,
+  offline Macs, and switching the selected Mac without redirecting work.
+
+## 4. Remote command delivery and durable outcomes — in progress
+
+- [x] Add the bounded phone outbox, Mac inbox, and signed command receipts.
+- [x] Persist local unsent input and display cloud submission, Mac acceptance,
+  and terminal or uncertain outcomes as distinct states.
+- [x] Verify the current local pairing grant and signed request at backend
+  admission, including origin, destination, expiry, and operation scope.
+- [x] Persist admission and deduplication before execution; reuse existing
+  service request keys and recover safely after process restart.
+- [x] Reconcile stable local task/message outcomes using read-only checks;
+  preserve unknown external outcomes without replaying GitHub writes.
+- [ ] Finish user-facing resolution of outcomes that cannot be established
+  automatically; acknowledging uncertainty must not claim execution succeeded.
+- [x] Enforce five-minute limits for PR writes, stop/steer, and decisions;
+  enforce 24-hour unaccepted Assistant/task-start limits and source deadlines.
+- [x] Cover duplicate delivery, lost acknowledgement, revoked phones, expired
+  requests, clock differences, account changes, and restart recovery in scoped
+  shared, host, and backend tests.
+- [x] Verify live signed phone command delivery, backend deduplication, a
+  provider-disabled rejection receipt on the phone, and access revocation.
+- [ ] Exercise successful execution, process interruption, and lost responses
+  through the complete signed phone/CloudKit/Mac path.
+
+The live command fixture uses the real Electron host and an isolated backend
+with providers disabled. It proves delivery and safe refusal, not successful
+provider execution or a GitHub mutation.
+
+## 5. Assistant, tasks, and work items — in progress
+
+- [x] Sync bounded Assistant conversations and latest replies: at most 50
+  display messages per chat, excluding inactive chats after seven days from
+  the mobile view without deleting the Mac's source conversation.
+- [x] Connect typed Assistant messages to the existing Mac Assistant, with
+  stable conversation ownership, original phone context, and request keys.
+- [ ] Complete bounded Assistant Today/cards, proposals, linked references,
+  and action-result presentation beyond the current display-text messages.
+- [x] Carry mobile-origin authorization through eventual Assistant actions;
+  PR writes must use the head shown on the phone and the original deadline.
+- [x] Add explicit visible PR context attachment to the Assistant composer;
+  browsing Recent must not silently authorize another PR as chat context.
+- [x] Start tasks, steer running work, and stop the named task/turn
+  or Assistant reply without affecting another Mac or newer execution.
+- [ ] Continue completed tasks and start tasks from linked work items.
+- [x] Show bounded work/task cards, latest stored results, current turn,
+  queued input, and stored subagent summaries without historical tool activity.
+- [ ] Supply authoritative compact current goals/prompts/plans and live subagent
+  state where the Mac does not yet store them; do not infer them from titles.
+- [x] Show exact pending approvals and questions; deliver answers with their
+  source task/turn, choices, deadlines, and resolution state.
+- [x] Connect work-item lists to real data.
+- [ ] Complete bounded requested work-item detail and its linked task/PR views.
+- [x] Keep navigation results on the requesting phone; do not change the
+  desktop's active screen implicitly.
+- [ ] Verify successful Assistant replies, task execution, steering/stopping,
+  and approval/question answers end to end using controlled providers.
+
+Typed, signed read requests and bounded responses connect the native helper
+and phone screens to fixed backend routes.
+Browsing uses a separate replaceable cache rather than the durable action queue.
+An old response cannot satisfy a newer request for the same view.
+
+Assistant navigation carries the original phone, grant, Mac, account, and
+request identity. The phone offers an explicit Open action only for its own
+matching request and current pairing; desktop chat does not automatically follow
+phone-origin navigation. Unsupported desktop destinations are identified as
+Mac-only. Component checks pass; live navigation verification remains part of
+the successful Assistant end-to-end check.
+
+## 6. Pull requests, repositories, Circles, and Recent
+
+- [x] Sync bounded real PR lists and identities from each Mac/account.
+- [x] Show paired Macs, watched repositories, and phone-local repository
+  visibility using real catalog data; support pairing and forgetting a Mac.
+- [ ] Add any approved watched-repository and Circle edits through the owning
+  Mac; current catalog settings are read-only apart from phone-local visibility.
+- [x] Connect Circle display and filters to real Mac/account-scoped data;
+  “All circles” remains the union of received complete Circle predicates.
+- [ ] Show catalog/list truncation, including omitted whole Circles; do not
+  imply the phone has every Mac entry when its bounded response is incomplete.
+- [x] Connect the existing phone-local Recent behavior to real PR visits,
+  with retention controls and explicit clearing.
+- [x] Load PR descriptions, observed head, checks, permission checks, and
+  requested-reviewer data, with freshness/unavailable states.
+- [ ] Finish visible reviewer/head/base summaries and linked task/review
+  navigation beyond the current overview and requested sections.
+- [x] Load paged discussion, selected changed-file patches, and requested
+  review findings; do not replicate entire task investigations.
+- [x] Wire starting a review and reading its current status and bounded result.
+  The current projection covers the current open private review.
+- [x] Wire explicit approve, merge, and close actions with fresh permissions,
+  exact phone-visible head checks, durable receipts, and stale-state handling.
+- [ ] Distinguish merge queued, merged, rejected, expired, and unknown outcomes.
+- [ ] Verify connected browsing, review execution, and confirmed PR mutations
+  end to end with controlled fixtures and explicit action authorization.
+- [ ] Finish phone refresh/retry controls and stale/unavailable explanations;
+  transient read failures must not be presented as confirmed source deletion.
+
+## 7. Voice — in progress
+
+- [x] Implement supported on-device speech recognition,
+  microphone/recognition permission handling, and clear unavailable states.
+- [x] Put recognized text in a bounded per-Mac Assistant draft.
+  Cancel/background/account changes stop capture and discard partials.
+- [x] Send the accepted voice draft through the same immutable Assistant
+  command outbox as typed text.
+- [ ] Keep audio and partial transcription off CloudKit and out of persistent
+  task history; test lifecycle and failure paths on a real iPhone.
+- [ ] Add optional local spoken replies and their stop/play controls.
+
+## 8. Complete retention and storage pressure handling
+
+- [ ] Apply each retention policy when its data type enters real sync: latest
+  results active + seven days; read/resolved notifications seven days; compact
+  completed/closed cards 30 days; requested PR detail 24 hours.
+- [x] Enforce the 100 MB requested-detail cache inside the total content cap,
+  with a separate counter updated atomically with the account budget.
+- [x] At 500 MB, evict expired data, then oldest reconstructible detail and
+  completed copies; stop growth when safe eviction cannot admit a write.
+- [x] Reserve 10 MB against ordinary projection growth for control traffic;
+  preserve pending input, unresolved decisions, and uncertain receipts.
+- [x] Keep settled receipts beyond replay expiry and for 30 days; retain
+  uncertain outcomes until reconciliation.
+- [ ] Propagate source deletion, retain deletion markers for 30 days, and
+  rebuild stale clients before they can write or restore deleted content.
+- [ ] Test stale-data cleanup across multiple Macs and interrupted deletion;
+  mobile eviction must never delete the original Mac work.
+
+The enforced cap measures app-owned content and accounting reserves. Apple's
+storage overhead is outside that counter, so an exact iCloud-reported 1 GB
+maximum cannot be guaranteed. The 750 MB admission cap supplies headroom.
+
+## 9. Reconnect, notifications, and release verification
+
+- [ ] Build the bounded cross-Mac notification/attention inbox for task results
+  and pending decisions, including read/resolved state and source-Mac labels.
+- [ ] Implement change subscriptions, push-driven refresh, bounded change
+  cursors, and recovery from missed notifications or expired cursors.
+- [ ] Test foreground/background transitions, Mac sleep/wake, network loss,
+  iCloud sign-out/change, full storage, and service throttling.
+- [ ] Finish end-to-end Assistant/task/approval/review/PR-action checks with
+  controlled fixtures; real GitHub writes require direct user action.
+- [ ] Review connected screens in light/dark modes, large text, VoiceOver,
+  keyboard interactions, and permission/error states.
+- [ ] Test signed physical iPhone behavior; simulator success is insufficient
+  for microphone, background delivery, and distribution verification.
+- [ ] Finish production signing, provisioning, privacy descriptions, release
+  packaging, and the intended personal-device/TestFlight installation path.
+- [ ] Update the user guide and remove obsolete preview-only explanations as
+  each real feature becomes available.
+
+## Verified evidence so far
+
+| Area | Last completed check |
+| --- | --- |
+| Shared Swift contracts, crypto, storage records, snapshots, commands, and reads | 53 tests pass, including exact decision deadlines |
+| Backend pairing and bounded task projection, affected app consumers | 491 tests pass; Checkstyle and license gates pass |
+| Current backend command/read/Assistant consumers | 96 scoped app tests and 144 scoped Assistant tests pass after navigation changes; earlier full app-work 923 and app-review 849 tests pass |
+| Desktop host/settings/helper contracts | 37 focused tests, 2 Chromium interaction scenarios, and 4 build-script tests pass |
+| Desktop assembly | Full unsigned app package succeeds; bundled helper passes 31 protocol checks |
+| Current native helper | Build succeeds; 43 framing, bounds, disabled-cloud, and correlation checks pass |
+| Current desktop integration | 51 focused tests across companion transport, settings, and Forge configuration, plus 4 build-script tests pass; full TypeScript checking and scoped lint pass |
+| Native app models and UI | 57 model/service tests and 5 UI cases pass, with 1 expected unsigned-build skip. Final attachment/navigation guards and native composer rerun pass; SwiftFormat lint is clean. |
+| Signing and live service access | Signed Mac and simulator CloudKit checks pass; isolated backend pairing, signed status delivery, phone cache revocation, and cloud cleanup pass |
+| Live command/read delivery | Actual phone Assistant request reaches the real Electron host and isolated backend; duplicate is deduplicated, signed disabled-Assistant rejection is visible on phone, catalog/conversation reads reach backend, revocation clears phone data. Fixture cleanup restores the 8 KiB accounting-only baseline and stops the isolated backend. |
+| Live concurrent diagnostic writes | Three simultaneous probes fail closed on conflicting content; a following check confirms the 4 KiB accounting baseline is restored. Distinct-document multi-writer and failure-injection checks remain open. |
+| Physical iPhone | App product builds; no physical-device run verified |
+
+The full backend affected-consumer gates are not green: current agent lifecycle
+tests include an approval/start deadlock, a queue-restart active-turn error, and
+agent/CI integration failures outside the companion slice. The companion's
+scoped gates pass; these broader failures remain recorded rather than being
+counted as successful verification. Test counts above describe separate runs,
+some overlapping; they are not a total of unique tests.
+
+## Current next steps
+
+1. Finish remaining task continuation controls and bounded work/Assistant details;
+   verify successful Assistant/task/decision/review execution with controlled
+   fixtures, including restart and lost-response recovery.
+2. Exercise two Macs, finish deletion propagation and notification/reconnect
+   behavior, and complete live storage-pressure/failure-injection checks.
+3. Finish connected UI/accessibility review, optional spoken replies, app assets,
+   physical-iPhone checks, and production/distribution setup.
+
+Update this checklist when a feature or its verification changes. Do not mark
+the companion complete merely because a connection probe, preview, or build passes.

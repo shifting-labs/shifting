@@ -1,0 +1,321 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+import ByteQuaySync
+import Foundation
+import Observation
+
+struct OutboxEntry: Codable, Identifiable, Sendable {
+  enum Delivery: String, Codable, Sendable { case localUnsent, unconfirmed, cloudSubmitted }
+  enum State: Equatable { case localUnsent, deliveryUnconfirmed, cloudSubmitted, accepted, completed, rejected, uncertain, expiredUnsent, outcomeUnknown }
+
+  let signedRequest: SignedPayload
+  let macPublicKey: Data
+  let phonePublicKey: Data
+  let request: RemoteRequest
+  let grantID: UUID
+  var delivery: Delivery
+  var signedReceipt: SignedPayload?
+  var receipt: RequestReceipt?
+  var id: UUID {
+    request.requestID
+  }
+
+  init(signedRequest: SignedPayload, macPublicKey: Data, phonePublicKey: Data,
+       delivery: Delivery = .localUnsent, signedReceipt: SignedPayload? = nil) throws
+  {
+    let authorization = try RemoteRequestAuthorization.decode(signedRequest.payload)
+    let request = try RemoteRequest.decode(authorization.request)
+    let mac = try DevicePublicIdentity(id: request.destinationMacID, publicKey: macPublicKey)
+    _ = try DevicePublicIdentity(id: request.phoneID, publicKey: phonePublicKey)
+    try signedRequest.verify(publicKey: phonePublicKey, purpose: .remoteRequest)
+    self.signedRequest = signedRequest
+    self.macPublicKey = macPublicKey
+    self.phonePublicKey = phonePublicKey
+    self.request = request
+    grantID = authorization.grantID
+    self.delivery = delivery
+    self.signedReceipt = signedReceipt
+    if let signedReceipt {
+      try signedReceipt.verify(publicKey: macPublicKey, purpose: .remoteReceipt)
+      let receipt = try RequestReceipt.decode(signedReceipt.payload)
+      try receipt.check(request: signedRequest, mac: mac, accountScope: request.accountScope)
+      self.receipt = receipt
+    }
+  }
+
+  func state(now: Date = .now) -> State {
+    if let receipt {
+      switch receipt.status {
+      case .accepted: return .accepted
+      case .completed: return .completed
+      case .rejected: return .rejected
+      case .uncertain: return .uncertain
+      }
+    }
+    if request.expiresAt <= now {
+      return delivery == .localUnsent ? .expiredUnsent : .outcomeUnknown
+    }
+    switch delivery {
+    case .localUnsent: return .localUnsent
+    case .unconfirmed: return .deliveryUnconfirmed
+    case .cloudSubmitted: return .cloudSubmitted
+    }
+  }
+
+  private enum CodingKeys: String, CodingKey { case signedRequest, macPublicKey, phonePublicKey, delivery, signedReceipt }
+  init(from decoder: any Decoder) throws {
+    let v = try decoder.container(keyedBy: CodingKeys.self)
+    try self.init(signedRequest: v.decode(SignedPayload.self, forKey: .signedRequest), macPublicKey: v.decode(Data.self, forKey: .macPublicKey),
+                  phonePublicKey: v.decode(Data.self, forKey: .phonePublicKey), delivery: v.decode(Delivery.self, forKey: .delivery), signedReceipt: v.decodeIfPresent(SignedPayload.self, forKey: .signedReceipt))
+  }
+
+  func encode(to encoder: any Encoder) throws {
+    var v = encoder.container(keyedBy: CodingKeys.self)
+    try v.encode(signedRequest, forKey: .signedRequest)
+    try v.encode(macPublicKey, forKey: .macPublicKey)
+    try v.encode(phonePublicKey, forKey: .phonePublicKey)
+    try v.encode(delivery, forKey: .delivery)
+    try v.encodeIfPresent(signedReceipt, forKey: .signedReceipt)
+  }
+}
+
+enum OutboxError: Error, LocalizedError {
+  case storageUnavailable, full, unavailable, expired, invalidReceipt
+  var errorDescription: String? {
+    switch self {
+    case .storageUnavailable: "Pending requests could not be saved or read on this iPhone. Nothing new was sent."
+    case .full: "The pending request storage is full. Resolve existing requests before adding another."
+    case .unavailable: "Reconnect this Mac and verify its pairing before sending a request."
+    case .expired: "This request's delivery deadline has passed. Check its outcome before starting another."
+    case .invalidReceipt: "The Mac's response could not be matched to this request. Its previous status has been kept."
+    }
+  }
+}
+
+@MainActor
+@Observable
+final class RemoteOutbox {
+  static let maximumCount = 64
+  static let maximumBytes = 8 * 1024 * 1024
+  static var defaultFile: URL? {
+    FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first?
+      .appending(path: "CompanionOutbox", directoryHint: .isDirectory).appending(path: "requests.json")
+  }
+
+  private var entries: [OutboxEntry] = []
+  private var activeScope: String?
+  private var generation = UUID()
+  private var busy: Set<UUID> = []
+  private var storageReadable = true
+  private(set) var message: String?
+  @ObservationIgnored private let file: URL?
+  let isEnabled: Bool
+
+  init(isEnabled: Bool = CloudConnectionService.buildEnablesCloudKit, file: URL? = RemoteOutbox.defaultFile) {
+    self.isEnabled = isEnabled
+    self.file = file
+    guard let file, FileManager.default.fileExists(atPath: file.path) else { return }
+    do {
+      let size = try file.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? Self.maximumBytes + 1
+      guard size <= Self.maximumBytes else { throw OutboxError.storageUnavailable }
+      let saved = try JSONDecoder().decode(Saved.self, from: Data(contentsOf: file))
+      guard saved.version == 1, saved.entries.count <= Self.maximumCount, Set(saved.entries.map(\.id)).count == saved.entries.count else { throw OutboxError.storageUnavailable }
+      entries = saved.entries
+    } catch {
+      storageReadable = false
+      message = OutboxError.storageUnavailable.localizedDescription
+    }
+  }
+
+  var visibleEntries: [OutboxEntry] {
+    entries.filter { $0.request.accountScope == activeScope }.sorted { $0.request.createdAt > $1.request.createdAt }
+  }
+
+  func activate(accountScope: String) {
+    guard accountScope.count == 64, accountScope.allSatisfy({ "0123456789abcdef".contains($0) }) else { suspend(); return }
+    if activeScope != accountScope {
+      generation = UUID()
+    }
+    activeScope = accountScope
+  }
+
+  func suspend() {
+    generation = UUID(); activeScope = nil
+  }
+
+  @discardableResult
+  func enqueue(_ operation: RemoteOperation, grant: PairingGrant, phone: DeviceIdentity, now: Date = .now) throws -> UUID {
+    guard isEnabled, activeScope == grant.accountScope, grant.status == .active else { throw OutboxError.unavailable }
+    let publicPhone = try phone.publicIdentity
+    let mac = try DevicePublicIdentity(id: grant.macID, publicKey: grant.macPublicKey)
+    try grant.checkReceipt(mac: mac, phone: publicPhone, accountScope: grant.accountScope, now: Self.milliseconds(now))
+    let expiry: Date = if case let .replyToDecision(_, _, _, deadline, _) = operation {
+      min(now.addingTimeInterval(operation.maximumLifetime), Date(timeIntervalSince1970: Double(deadline) / 1000))
+    } else {
+      now.addingTimeInterval(operation.maximumLifetime)
+    }
+    let request = try RemoteRequest(requestID: UUID(), phoneID: phone.id, destinationMacID: grant.macID, accountScope: grant.accountScope,
+                                    createdAt: now, expiresAt: expiry, operation: operation)
+    let signed = try phone.sign(request: request, grantID: grant.grantID)
+    let entry = try OutboxEntry(signedRequest: signed, macPublicKey: grant.macPublicKey, phonePublicKey: publicPhone.publicKey)
+    let kept = entries.filter { entry in
+      guard let receipt = entry.receipt, receipt.status.isTerminal, !receipt.protectedOutcome else { return true }
+      return max(entry.request.expiresAt.timeIntervalSince1970, Double(receipt.updatedAt) / 1000) + 30 * 86400 > now.timeIntervalSince1970
+    }
+    var replacement = kept + [entry]
+    while true {
+      do {
+        try save(replacement, reservingReceipts: true)
+        return request.requestID
+      } catch OutboxError.full {
+        guard let oldest = replacement.filter({ $0.receipt?.status.isTerminal == true && $0.receipt?.protectedOutcome == false })
+          .min(by: { ($0.receipt?.updatedAt ?? 0, $0.id.uuidString) < ($1.receipt?.updatedAt ?? 0, $1.id.uuidString) }) else { throw OutboxError.full }
+        replacement.removeAll { $0.id == oldest.id }
+      }
+    }
+  }
+
+  func deliver(_ requestID: UUID, via cloud: any CompanionCloud, grant: PairingGrant, now: Date = .now) async {
+    guard isEnabled, !busy.contains(requestID), let entry = entries.first(where: { $0.id == requestID }), activeScope == entry.request.accountScope else { return }
+    busy.insert(requestID)
+    defer { busy.remove(requestID) }
+    let current = generation
+    do {
+      guard grant.grantID == entry.grantID, grant.status == .active, grant.macID == entry.request.destinationMacID,
+            grant.macPublicKey == entry.macPublicKey else { throw OutboxError.unavailable }
+      try grant.checkReceipt(mac: DevicePublicIdentity(id: grant.macID, publicKey: entry.macPublicKey),
+                             phone: DevicePublicIdentity(id: entry.request.phoneID, publicKey: entry.phonePublicKey), accountScope: entry.request.accountScope, now: Self.milliseconds(now))
+      if entry.receipt != nil {
+        return
+      }
+      if entry.delivery != .localUnsent, try await readReceipt(entry, via: cloud, generation: current, now: now) {
+        return
+      }
+      guard entry.request.expiresAt > now else { throw OutboxError.expired }
+      var attempted = entry
+      attempted.delivery = .unconfirmed
+      try replace(attempted)
+      let document = try CloudDocument(key: CloudDocument.key(.remoteRequest, id: entry.id), kind: .remoteRequest,
+                                       macID: entry.request.destinationMacID, expiresAt: entry.request.expiresAt, payload: entry.signedRequest.encoded())
+      _ = try await cloud.putDocument(document, accountScope: entry.request.accountScope)
+      try check(current)
+      attempted.delivery = .cloudSubmitted
+      try replace(attempted)
+      message = nil
+    } catch {
+      if generation == current {
+        message = Self.safeMessage(error)
+      }
+    }
+  }
+
+  func refresh(via cloud: any CompanionCloud, now: Date = .now) async {
+    guard isEnabled, let scope = activeScope else { return }
+    let current = generation
+    for entry in entries where entry.request.accountScope == scope && entry.delivery != .localUnsent {
+      guard !busy.contains(entry.id) else { continue }
+      busy.insert(entry.id)
+      do {
+        _ = try await readReceipt(entry, via: cloud, generation: current, now: now)
+      } catch {
+        if generation == current {
+          message = Self.safeMessage(error)
+        }
+      }
+      busy.remove(entry.id)
+      if generation != current || Task.isCancelled {
+        return
+      }
+    }
+  }
+
+  /// Only a request never attempted in CloudKit can be discarded as unsent.
+  func discardUnsent(_ id: UUID) throws {
+    guard let entry = entries.first(where: { $0.id == id }), entry.request.accountScope == activeScope,
+          entry.delivery == .localUnsent, entry.receipt == nil, !busy.contains(id) else { throw OutboxError.unavailable }
+    try save(entries.filter { $0.id != id })
+  }
+
+  private func readReceipt(_ entry: OutboxEntry, via cloud: any CompanionCloud, generation current: UUID, now: Date) async throws -> Bool {
+    let document = try await cloud.document(for: CloudDocument.key(.remoteReceipt, id: entry.id), accountScope: entry.request.accountScope)
+    try check(current)
+    guard let document else { return false }
+    guard document.kind == .remoteReceipt, document.macID == entry.request.destinationMacID else { throw OutboxError.invalidReceipt }
+    let signed = try SignedPayload.decode(document.payload)
+    let receipt = try signed.verifiedReceipt(request: entry.signedRequest, mac: DevicePublicIdentity(id: entry.request.destinationMacID, publicKey: entry.macPublicKey),
+                                             accountScope: entry.request.accountScope, now: Self.milliseconds(now))
+    guard Int64((document.expiresAt.timeIntervalSince1970 * 1000).rounded()) == receipt.expiresAt else { throw OutboxError.invalidReceipt }
+    if let previous = entry.receipt {
+      try receipt.checkSupersedes(previous)
+      if receipt == previous {
+        return true
+      }
+    }
+    var updated = entry
+    updated.signedReceipt = signed
+    updated.receipt = receipt
+    try replace(updated)
+    return true
+  }
+
+  private func replace(_ entry: OutboxEntry) throws {
+    guard let index = entries.firstIndex(where: { $0.id == entry.id }) else { throw OutboxError.unavailable }
+    var updated = entries
+    updated[index] = entry
+    try save(updated)
+  }
+
+  private struct Saved: Codable { let version: Int; let entries: [OutboxEntry] }
+
+  private func save(_ updated: [OutboxEntry], reservingReceipts: Bool = false) throws {
+    guard storageReadable, let file else { throw OutboxError.storageUnavailable }
+    guard updated.count <= Self.maximumCount else { throw OutboxError.full }
+    let encoder = JSONEncoder()
+    encoder.outputFormatting = [.withoutEscapingSlashes]
+    let data = try encoder.encode(Saved(version: 1, entries: updated))
+    // Admission reserves enough space to retain a maximum-sized receipt for every accepted local request.
+    let reserve = reservingReceipts ? try updated.reduce(0) { total, entry in
+      try total + max(0, 18 * 1024 - (entry.signedReceipt?.encoded().count ?? 0))
+    } : 0
+    guard data.count + reserve <= Self.maximumBytes else { throw OutboxError.full }
+    do {
+      var folder = file.deletingLastPathComponent()
+      try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+      var excluded = URLResourceValues()
+      excluded.isExcludedFromBackup = true
+      try folder.setResourceValues(excluded)
+      try data.write(to: file, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+      entries = updated
+    } catch { throw OutboxError.storageUnavailable }
+  }
+
+  private func check(_ current: UUID) throws {
+    try Task.checkCancellation()
+    guard generation == current else { throw CloudKitConnectionError.accountChanged }
+  }
+
+  private static func milliseconds(_ date: Date) -> Int64 {
+    Int64((date.timeIntervalSince1970 * 1000).rounded())
+  }
+
+  private static func safeMessage(_ error: any Error) -> String {
+    if let error = error as? OutboxError {
+      return error.localizedDescription
+    }
+    if let error = error as? CloudKitConnectionError {
+      return error.localizedDescription
+    }
+    return "The request's outcome could not be verified. Its original identity has been kept for reconciliation."
+  }
+}

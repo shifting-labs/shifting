@@ -1,0 +1,226 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+@testable import ByteQuay
+import ByteQuaySync
+import Foundation
+import Testing
+
+@MainActor
+struct CompanionReadServiceTests {
+  @Test func waitingRetriesKeepExactInterestAndRejectPriorAttemptResponse() async throws {
+    let f = try ReadServiceFixture()
+    defer { f.clean() }
+    let service = f.service()
+    await service.load(.catalog, grant: f.grant, phone: f.phone, via: f.cloud, now: f.now)
+    await service.load(.catalog, grant: f.grant, phone: f.phone, via: f.cloud, now: f.now.addingTimeInterval(1))
+    #expect(await f.cloud.writes.count == 1)
+    #expect(service.state(.catalog, macID: f.mac.id).isWaiting)
+    try await f.publish(status: .ok)
+    await service.load(.catalog, grant: f.grant, phone: f.phone, via: f.cloud, now: f.now.addingTimeInterval(2))
+    #expect(service.state(.catalog, macID: f.mac.id).data != nil)
+    #expect(!service.state(.catalog, macID: f.mac.id).isWaiting)
+    await service.load(.catalog, grant: f.grant, phone: f.phone, via: f.cloud, now: f.now.addingTimeInterval(23))
+    let writes = await f.cloud.writes
+    #expect(writes.count == 2 && writes[0].key == writes[1].key && writes[0].payload != writes[1].payload)
+    #expect(service.state(.catalog, macID: f.mac.id).isWaiting)
+    // The old projection still in CloudKit is not accepted for the second attempt.
+    #expect(service.state(.catalog, macID: f.mac.id).generatedAt == f.now)
+    try await f.publish(status: .ok, now: f.now.addingTimeInterval(24))
+    await service.load(.catalog, grant: f.grant, phone: f.phone, via: f.cloud, now: f.now.addingTimeInterval(25))
+    #expect(!service.state(.catalog, macID: f.mac.id).isWaiting)
+    #expect(service.state(.catalog, macID: f.mac.id).generatedAt == f.now.addingTimeInterval(24))
+  }
+
+  @Test func signatureFailureNeverReplacesValidDataAndUnavailableSurvivesRestart() async throws {
+    let f = try ReadServiceFixture()
+    defer { f.clean() }
+    let service = f.service()
+    await service.load(.catalog, grant: f.grant, phone: f.phone, via: f.cloud, now: f.now)
+    try await f.publish(status: .ok, signer: DeviceIdentity())
+    await service.load(.catalog, grant: f.grant, phone: f.phone, via: f.cloud, now: f.now)
+    #expect(service.state(.catalog, macID: f.mac.id).data == nil)
+    #expect(service.state(.catalog, macID: f.mac.id).message != nil)
+    try await f.publish(status: .ok)
+    await service.load(.catalog, grant: f.grant, phone: f.phone, via: f.cloud, now: f.now)
+    #expect(service.state(.catalog, macID: f.mac.id).data != nil)
+    await service.load(.catalog, grant: f.grant, phone: f.phone, via: f.cloud, now: f.now.addingTimeInterval(21))
+    try await f.publish(status: .unavailable, now: f.now.addingTimeInterval(22))
+    await service.load(.catalog, grant: f.grant, phone: f.phone, via: f.cloud, now: f.now.addingTimeInterval(23))
+    #expect(service.state(.catalog, macID: f.mac.id).isUnavailable)
+    #expect(service.state(.catalog, macID: f.mac.id).data == nil)
+    let restored = f.service()
+    await restored.load(.catalog, grant: f.grant, phone: f.phone, via: f.cloud, now: f.now.addingTimeInterval(60))
+    #expect(restored.state(.catalog, macID: f.mac.id).isUnavailable)
+    #expect(restored.state(.catalog, macID: f.mac.id).data == nil)
+  }
+
+  @Test func staleCacheIsExplicitAndExpiresWithoutExtendingCloudAuthority() async throws {
+    let f = try ReadServiceFixture()
+    defer { f.clean() }
+    let service = f.service()
+    await service.load(.catalog, grant: f.grant, phone: f.phone, via: f.cloud, now: f.now)
+    try await f.publish(status: .ok)
+    await service.load(.catalog, grant: f.grant, phone: f.phone, via: f.cloud, now: f.now)
+    let cached = f.service()
+    await cached.load(.catalog, grant: f.grant, phone: f.phone, via: f.cloud, now: f.now.addingTimeInterval(3600))
+    #expect(cached.state(.catalog, macID: f.mac.id).data != nil)
+    #expect(cached.state(.catalog, macID: f.mac.id).isCached)
+    #expect(cached.state(.catalog, macID: f.mac.id).isStale)
+    let expired = f.service()
+    await expired.load(.catalog, grant: f.grant, phone: f.phone, via: f.cloud, now: f.now.addingTimeInterval(86401))
+    #expect(expired.state(.catalog, macID: f.mac.id).data == nil)
+  }
+
+  @Test func accountSwitchDiscardsLateWriteAndReleaseCannotDeleteNewerInterest() async throws {
+    let f = try ReadServiceFixture()
+    defer { f.clean() }
+    let service = f.service()
+    await f.cloud.pauseNextWrite()
+    let loading = Task { await service.load(.catalog, grant: f.grant, phone: f.phone, via: f.cloud, now: f.now) }
+    await f.cloud.waitForWrite()
+    service.activate(accountScope: String(repeating: "b", count: 64))
+    await f.cloud.resumeWrite()
+    await loading.value
+    #expect(service.states.isEmpty)
+    #expect(await f.cloud.documents.isEmpty)
+    service.activate(accountScope: f.scope)
+    await service.load(.catalog, grant: f.grant, phone: f.phone, via: f.cloud, now: f.now)
+    let old = try #require(await f.cloud.writes.last)
+    let replacement = try CloudDocument(key: old.key, kind: .readInterest, macID: f.mac.id,
+                                        expiresAt: old.expiresAt, payload: Data("newer signed request".utf8))
+    await f.cloud.set(replacement)
+    await service.release(.catalog, macID: f.mac.id, via: f.cloud)
+    #expect(await f.cloud.documents[old.key] == replacement)
+  }
+
+  @Test func clearingOneMacPreservesAnotherMacCache() async throws {
+    let f = try ReadServiceFixture()
+    let second = try ReadServiceFixture(phone: f.phone, directory: f.directory)
+    defer { f.clean() }
+    let service = f.service()
+    for fixture in [f, second] {
+      await service.load(.catalog, grant: fixture.grant, phone: fixture.phone, via: fixture.cloud, now: fixture.now)
+      try await fixture.publish(status: .ok)
+      await service.load(.catalog, grant: fixture.grant, phone: fixture.phone, via: fixture.cloud, now: fixture.now)
+    }
+    service.clear(macID: f.mac.id)
+    #expect(service.state(.catalog, macID: f.mac.id).data == nil)
+    #expect(service.state(.catalog, macID: second.mac.id).data != nil)
+    let restarted = second.service()
+    await restarted.load(.catalog, grant: second.grant, phone: second.phone, via: second.cloud, now: second.now.addingTimeInterval(60))
+    #expect(restarted.state(.catalog, macID: second.mac.id).data != nil)
+    #expect(restarted.state(.catalog, macID: second.mac.id).isCached)
+    await restarted.load(.catalog, grant: f.grant, phone: f.phone, via: f.cloud, now: f.now.addingTimeInterval(60))
+    #expect(restarted.state(.catalog, macID: f.mac.id).data == nil)
+  }
+}
+
+@MainActor
+private struct ReadServiceFixture {
+  let mac = DeviceIdentity()
+  let phone: DeviceIdentity
+  let scope = String(repeating: "a", count: 64)
+  let now = Date(timeIntervalSince1970: 2_000_000_000)
+  let grant: PairingGrant
+  let cloud = ReadServiceCloud()
+  let directory: URL
+
+  init(phone: DeviceIdentity = DeviceIdentity(), directory: URL? = nil) throws {
+    self.phone = phone
+    self.directory = directory ?? FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    let milliseconds = Int64(now.timeIntervalSince1970 * 1000)
+    grant = try PairingGrant(grantID: UUID(), claimID: UUID(), macID: mac.id, accountScope: scope, macName: "Fixture Mac", macPublicKey: mac.publicIdentity.publicKey,
+                             phoneID: phone.id, phoneName: "Fixture phone", phonePublicKey: phone.publicIdentity.publicKey,
+                             issuedAt: milliseconds, expiresAt: milliseconds + 30 * 86_400_000, revision: 1, status: .active)
+  }
+
+  func service() -> CompanionReadService {
+    let service = CompanionReadService(cacheDirectory: directory)
+    service.activate(accountScope: scope)
+    return service
+  }
+
+  func publish(status: ReadProjection.Status, now: Date? = nil, signer: DeviceIdentity? = nil) async throws {
+    let submitted = try #require(await cloud.writes.last)
+    let interest = try ReadInterest.decode(SignedPayload.decode(submitted.payload).payload)
+    let timestamp = Int64((now ?? self.now).timeIntervalSince1970 * 1000)
+    let data = status == .ok ? try JSONSerialization.data(withJSONObject: ["version": 1, "generatedAt": timestamp, "truncated": false,
+                                                                           "workspaces": [], "circles": []]) : nil
+    let projection = try ReadProjection(interest: interest, generatedAt: timestamp, status: status, data: data)
+    let document = try CloudDocument(key: CloudDocument.key(.readProjection, id: interest.cacheID), kind: .readProjection, macID: mac.id,
+                                     expiresAt: Date(timeIntervalSince1970: Double(projection.expiresAt) / 1000),
+                                     payload: (signer ?? mac).sign(payload: projection.encoded(), purpose: .readProjection).encoded())
+    await cloud.set(document)
+  }
+
+  func clean() {
+    try? FileManager.default.removeItem(at: directory)
+  }
+}
+
+private actor ReadServiceCloud: CompanionCloud {
+  var documents: [String: CloudDocument] = [:]
+  var writes: [CloudDocument] = []
+  private var pauseWrite = false
+  private var blocked: CheckedContinuation<Void, Never>?
+  private var waiter: CheckedContinuation<Void, Never>?
+
+  func accountScope() -> String {
+    String(repeating: "a", count: 64)
+  }
+
+  func contentBytes(accountScope _: String) -> Int64 {
+    4096
+  }
+
+  func document(for key: String, accountScope _: String) -> CloudDocument? {
+    documents[key]
+  }
+
+  func set(_ document: CloudDocument) {
+    documents[document.key] = document
+  }
+
+  func removeDocument(_ key: String, accountScope _: String, matchingPayload: Data?) -> Int64 {
+    if matchingPayload == nil || documents[key]?.payload == matchingPayload {
+      documents.removeValue(forKey: key)
+    }
+    return 4096
+  }
+
+  func pauseNextWrite() {
+    pauseWrite = true
+  }
+
+  func waitForWrite() async {
+    if blocked != nil {
+      return
+    }
+    await withCheckedContinuation { waiter = $0 }
+  }
+
+  func resumeWrite() {
+    blocked?.resume(); blocked = nil
+  }
+
+  func putDocument(_ document: CloudDocument, accountScope _: String) async -> Int64 {
+    writes.append(document)
+    documents[document.key] = document
+    if pauseWrite {
+      pauseWrite = false
+      await withCheckedContinuation { blocked = $0; waiter?.resume(); waiter = nil }
+    }
+    return 4096
+  }
+}

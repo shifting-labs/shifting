@@ -1,0 +1,173 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+@testable import ByteQuay
+import Foundation
+import Testing
+
+@MainActor
+struct AppStoreTests {
+  @Test func draftsStayWithTheirMacWithoutSilentlyTruncatingInput() throws {
+    let store = try AppStore(defaults: #require(UserDefaults(suiteName: "ByteQuayDraftTests.\(UUID())")))
+    store.enterPreview()
+    let first = store.macs[0].id
+    let second = store.macs[1].id
+    store.setDraft(String(repeating: "界", count: 12000), for: first)
+    store.setDraft("Another Mac", for: second)
+    #expect(store.draft(for: first) == String(repeating: "界", count: 12000))
+    #expect(!store.draft(for: first).contains("�"))
+    #expect(store.draft(for: second) == "Another Mac")
+    store.selectedMacID = second
+    #expect(store.draft(for: first) != store.draft(for: second))
+    store.exitPreview()
+    #expect(store.drafts.isEmpty)
+  }
+
+  @Test func circlesKeepPeopleRepositoryAccountAndMacTogether() {
+    let fixture = PreviewContent(now: .now)
+    let product = fixture.circles[0]
+    let platform = fixture.circles[1]
+    let candidate = makePR(author: "SAM", workspaceID: "app")
+    #expect(product.matches(candidate))
+    #expect(!platform.matches(candidate))
+    #expect(product.matches(makePR(author: "someone", requester: "JuLeS")))
+    #expect(!product.matches(makePR(author: "someone", requester: "jules", reviewRequested: false)))
+    #expect(!product.matches(makePR(account: "another-account")))
+    #expect(!product.matches(makePR(provider: "GITLAB")))
+    #expect(!product.matches(makePR(serverHost: "github.example.com")))
+    #expect(!product.matches(makePR(author: "someone", reviewers: ["sam", "jules"])))
+    #expect(product.matches(makePR(author: "someone", requester: "jules", reviewers: ["another-person", "alex"])))
+    #expect(!product.matches(makePR(macID: fixture.macs[1].id)))
+
+    let wrongCombination = makePR(author: "sam", workspaceID: "engine")
+    #expect(![product, platform].contains { $0.matches(wrongCombination) })
+    let unrestricted = CircleSummary(
+      id: "unrestricted", macID: candidate.macID, name: "People", hostingAccountID: candidate.hostingAccountID, provider: candidate.provider, serverHost: candidate.serverHost,
+      accountLabel: "GitHub", members: ["sam"], repositoryNames: []
+    )
+    #expect(unrestricted.matches(wrongCombination))
+  }
+
+  @Test func recentHistoryKeepsMacIdentityDeduplicatesAndExpires() {
+    let now = Date(timeIntervalSince1970: 2_000_000_000)
+    let first = makePR()
+    let otherMac = makePR(macID: UUID())
+    let otherWorkspace = makePR(workspaceID: "another-workspace")
+    var history = RecentHistory()
+    history.record(first, now: now.addingTimeInterval(-3600), days: 14)
+    history.record(otherMac, now: now, days: 14)
+    history.record(first, now: now, days: 14)
+    history.record(otherWorkspace, now: now, days: 14)
+    #expect(history.visits.count == 3)
+    #expect(history.lastVisit(to: first, now: now, days: 14) == now)
+    history.prune(now: now.addingTimeInterval(14 * 86400), days: 14)
+    #expect(history.visits.isEmpty)
+  }
+
+  @Test func recentHistoryHasBoundedCountAndRejectsFutureVisits() {
+    let now = Date(timeIntervalSince1970: 2_000_000_000)
+    var history = RecentHistory()
+    for index in 0 ... RecentHistory.maximumCount {
+      history.record(makePR(id: "pr-\(index)"), now: now.addingTimeInterval(Double(index)), days: 14)
+    }
+    #expect(history.visits.count == RecentHistory.maximumCount)
+    history.prune(now: now, days: 14)
+    #expect(history.visits.isEmpty)
+  }
+
+  @Test func previewIsOptInAndNeverPersistsSampleHistoryOrDrafts() throws {
+    let suite = "ByteQuayTests.\(UUID().uuidString)"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    defaults.set(30, forKey: "recentDays")
+    let store = AppStore(defaults: defaults)
+    #expect(!store.isPreview)
+    #expect(store.macs.isEmpty && store.tasks.isEmpty && store.workItems.isEmpty && store.pullRequests.isEmpty)
+
+    store.enterPreview()
+    let origin = try #require(store.macs.first)
+    let other = store.macs[1]
+    let task = try #require(store.tasks.first)
+    store.setDraft("Continue on this Mac", for: origin.id)
+    store.selectedMacID = other.id
+    #expect(store.draft(for: origin.id) == "Continue on this Mac")
+    #expect(store.draft(for: other.id).isEmpty)
+    #expect(task.macID == origin.id)
+    #expect(store.visibleTasks.allSatisfy { $0.macID == other.id })
+    #expect(store.visibleWorkItems.count == 1)
+    #expect(store.visibleWorkItems.allSatisfy { $0.macID == other.id })
+    store.recentDays = 7
+    store.clearRecent()
+    store.visit(store.pullRequests[0])
+    #expect(defaults.integer(forKey: "recentDays") == 30)
+    #expect(defaults.data(forKey: "recentVisits") == nil)
+
+    store.exitPreview()
+    #expect(!store.isPreview && store.macs.isEmpty && store.tasks.isEmpty && store.workItems.isEmpty)
+    #expect(store.drafts.isEmpty && store.pullRequests.isEmpty && store.messages.isEmpty)
+    #expect(store.selectedMacID == nil && store.recentDays == 30)
+    #expect(AppStore(defaults: defaults).macs.isEmpty)
+  }
+
+  @Test func launchRemovesExpiredPersistedHistory() throws {
+    let suite = "ByteQuayTests.\(UUID().uuidString)"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    var history = RecentHistory()
+    history.record(makePR(), now: Date.now.addingTimeInterval(-15 * 86400), days: 14)
+    try defaults.set(JSONEncoder().encode(history), forKey: "recentVisits")
+    _ = AppStore(defaults: defaults)
+    let persisted = try #require(defaults.data(forKey: "recentVisits"))
+    #expect(try JSONDecoder().decode(RecentHistory.self, from: persisted).visits.isEmpty)
+
+    defaults.set(Data(repeating: 0, count: 256_001), forKey: "recentVisits")
+    _ = AppStore(defaults: defaults)
+    #expect(defaults.data(forKey: "recentVisits") == nil)
+  }
+
+  @Test func filtersComposeWithoutRedirectingOrHidingRecentClosedPRs() throws {
+    let suite = "ByteQuayTests.\(UUID().uuidString)"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let store = AppStore(defaults: defaults)
+    store.enterPreview()
+    #expect(Set(store.filteredPullRequests(section: .recent).map(\.state)) == [.open, .merged, .closed])
+    #expect(store.filteredPullRequests(section: .recent, circle: .all).count == 3)
+    let productID = store.circles[0].scopedID
+    #expect(store.filteredPullRequests(section: .recent, circle: .circle(productID), search: "pagination").isEmpty)
+    #expect(store.filteredPullRequests(section: .recent, circle: .circle(productID), search: "#142").count == 1)
+    #expect(store.filteredPullRequests(section: .reviewRequested).count == 2)
+    #expect(store.filteredPullRequests(section: .yours).count == 2)
+
+    let studio = store.macs[0].id
+    store.setRepositoryVisible(false, id: "app", macID: studio)
+    #expect(!store.filteredPullRequests(section: .watched).contains { $0.workspaceID == "app" && $0.macID == studio })
+    #expect(store.filteredPullRequests(section: .recent).count == 5)
+    #expect(store.repositories.first { $0.id == "app" && $0.macID != studio }?.isVisible == true)
+    store.selectedMacID = studio
+    #expect(store.filteredPullRequests(section: .recent).count == 4)
+  }
+
+  private func makePR(
+    id: String = "pr", macID: UUID = UUID(uuidString: "00000000-0000-0000-0000-000000000001")!,
+    author: String = "sam", workspaceID: String = "app", requester: String? = nil,
+    reviewRequested: Bool = true, account: String = "github-alex", provider: String = "GITHUB", serverHost: String = "github.com", reviewers: [String] = []
+  ) -> PullRequestSummary {
+    PullRequestSummary(
+      id: id, macID: macID, workspaceID: workspaceID, repository: "sample/\(workspaceID)",
+      hostingAccountID: account, provider: provider, serverHost: serverHost, number: 1, title: "Improve search", author: author,
+      reviewRequester: requester, requestedReviewers: reviewers, reviewRequested: reviewRequested, isMine: false, isWatched: true,
+      state: .open, summary: "Summary", checksSummary: "Passed", headSHA: String(repeating: "a", count: 40), updatedAt: .now
+    )
+  }
+}

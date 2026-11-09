@@ -1,0 +1,216 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+import ByteQuaySync
+import Foundation
+
+struct ReadTaskDetail: Decodable, Equatable, Sendable {
+  let version: Int
+  let generatedAt: Int64
+  let workspaceID: String
+  let taskID: String
+  let title: String
+  let repository: String
+  let state: String
+  let updatedAt: Int64
+  let goal: String?
+  let currentPrompt: String?
+  let currentTurn: ReadTaskCurrentTurn?
+  let latestResult: ReadTaskLatestResult?
+  let queuedInputs: [ReadTaskQueuedInput]
+  let queueTruncated: Bool
+  let subagents: [ReadTaskSubagent]
+  let subagentsTruncated: Bool
+  let decisions: [ReadTaskDecision]
+  let decisionsUnavailable: Bool
+  let truncated: Bool
+
+  func validate() throws {
+    try ReadBounds.envelope(version, generatedAt)
+    try ReadBounds.id(workspaceID)
+    try taskUUID(taskID)
+    try ReadBounds.text(title, 2000)
+    try ReadBounds.text(repository, 1600)
+    try ReadBounds.text(state, 32)
+    try ReadBounds.time(updatedAt)
+    if let goal {
+      try ReadBounds.text(goal, 16 * 1024)
+    }
+    if let currentPrompt {
+      try ReadBounds.text(currentPrompt, 16 * 1024)
+    }
+    try currentTurn?.validate()
+    try latestResult?.validate()
+    try ReadBounds.count(queuedInputs, 32)
+    try ReadBounds.count(subagents, 32)
+    try ReadBounds.count(decisions, 16)
+    try ReadBounds.unique(queuedInputs.map(\.id))
+    try ReadBounds.unique(subagents.map(\.id))
+    try ReadBounds.unique(decisions.map(\.decisionID))
+    try queuedInputs.forEach { try $0.validate() }
+    try subagents.forEach { try $0.validate() }
+    for decision in decisions {
+      try decision.validate()
+      guard decision.taskID == taskID, decision.turnID == currentTurn?.turnID, decision.sourceDeadline > generatedAt else { throw PairingError.invalidData }
+    }
+  }
+}
+
+struct ReadTaskCurrentTurn: Decodable, Equatable, Sendable {
+  let turnID: String
+  let state: String
+  let createdAt: Int64
+  let startedAt: Int64?
+  let elapsedMilliseconds: Int64
+  let cancellationRequested: Bool
+
+  fileprivate func validate() throws {
+    try taskUUID(turnID)
+    try ReadBounds.text(state, 32)
+    try ReadBounds.time(createdAt)
+    try ReadBounds.optionalTime(startedAt)
+    try ReadBounds.time(elapsedMilliseconds)
+  }
+}
+
+struct ReadTaskLatestResult: Decodable, Equatable, Sendable {
+  let turnID: String?
+  let text: String
+  let readyForDelivery: Bool?
+  let updatedAt: Int64
+  let truncated: Bool
+
+  fileprivate func validate() throws {
+    if let turnID {
+      try taskUUID(turnID)
+    }
+    try ReadBounds.text(text, 16 * 1024)
+    try ReadBounds.time(updatedAt)
+  }
+}
+
+struct ReadTaskQueuedInput: Decodable, Equatable, Sendable {
+  let id: String
+  let state: String
+  let createdAt: Int64
+  let updatedAt: Int64
+
+  fileprivate func validate() throws {
+    try taskUUID(id)
+    try ReadBounds.text(state, 32)
+    try ReadBounds.time(createdAt)
+    try ReadBounds.time(updatedAt)
+  }
+}
+
+struct ReadTaskSubagent: Decodable, Equatable, Sendable {
+  let id: String
+  let label: String
+  let state: String
+  let startedAt: Int64?
+  let endedAt: Int64?
+
+  fileprivate func validate() throws {
+    try ReadBounds.id(id)
+    try ReadBounds.text(label, 2000)
+    try ReadBounds.text(state, 32)
+    try ReadBounds.optionalTime(startedAt)
+    try ReadBounds.optionalTime(endedAt)
+  }
+}
+
+struct ReadTaskDecision: Decodable, Equatable, Sendable {
+  let decisionID: String
+  let taskID: String
+  let turnID: String
+  let kind: String
+  let title: String
+  let detail: String
+  let requestedPermissions: [String]
+  let scope: ReadTaskScope?
+  let sandboxed: Bool
+  let command: String?
+  let availableDecisions: [String]
+  let sourceDeadline: Int64
+  let questions: [ReadTaskQuestion]
+
+  fileprivate func validate() throws {
+    try taskUUID(decisionID)
+    try taskUUID(taskID)
+    try taskUUID(turnID)
+    guard ["approval", "question"].contains(kind), availableDecisions.allSatisfy({ ["allowOnce", "deny"].contains($0) }) else { throw PairingError.invalidData }
+    try ReadBounds.text(title, 64 * 1024)
+    try ReadBounds.text(detail, 64 * 1024)
+    try ReadBounds.count(requestedPermissions, 32)
+    try requestedPermissions.forEach { try ReadBounds.text($0, 64 * 1024) }
+    try scope?.validate()
+    if let command {
+      try ReadBounds.text(command, 64 * 1024)
+    }
+    try ReadBounds.count(availableDecisions, 2)
+    try ReadBounds.unique(availableDecisions)
+    try ReadBounds.time(sourceDeadline)
+    try ReadBounds.count(questions, 16)
+    try ReadBounds.unique(questions.map(\.id))
+    try questions.forEach { try $0.validate() }
+    guard (kind == "question") == !questions.isEmpty else { throw PairingError.invalidData }
+  }
+}
+
+struct ReadTaskScope: Decodable, Equatable, Sendable {
+  let operation: String
+  let hosts: [String]
+  let repository: String?
+
+  fileprivate func validate() throws {
+    try ReadBounds.text(operation, 256)
+    try ReadBounds.count(hosts, 32)
+    try hosts.forEach { try ReadBounds.text($0, 64 * 1024) }
+    if let repository {
+      try ReadBounds.text(repository, 64 * 1024)
+    }
+  }
+}
+
+struct ReadTaskQuestion: Decodable, Equatable, Sendable {
+  let id: String
+  let text: String
+  let header: String
+  let multiSelect: Bool
+  let required: Bool
+  let options: [ReadTaskOption]
+
+  fileprivate func validate() throws {
+    try taskUUID(id)
+    try ReadBounds.text(text, 64 * 1024)
+    try ReadBounds.text(header, 64 * 1024)
+    guard !text.isEmpty else { throw PairingError.invalidData }
+    try ReadBounds.count(options, 32)
+    try options.forEach { try $0.validate() }
+  }
+}
+
+struct ReadTaskOption: Decodable, Equatable, Sendable {
+  let label: String
+  let description: String
+
+  fileprivate func validate() throws {
+    try ReadBounds.text(label, 64 * 1024)
+    try ReadBounds.text(description, 64 * 1024)
+    guard !label.isEmpty else { throw PairingError.invalidData }
+  }
+}
+
+private func taskUUID(_ value: String) throws {
+  guard UUID(uuidString: value) != nil else { throw PairingError.invalidData }
+}

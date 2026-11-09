@@ -1,0 +1,183 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+import Foundation
+
+struct CompanionMac: Identifiable, Hashable, Sendable {
+  let id: UUID
+  let name: String
+  let accountLabel: String
+  let lastContact: Date
+}
+
+enum TaskStatus: String, CaseIterable, Sendable {
+  case running, needsInput, completed, failed, stopped
+}
+
+struct TaskSummary: Identifiable, Hashable, Sendable {
+  let id: String
+  let macID: UUID
+  let title: String
+  let repository: String
+  let status: TaskStatus
+  let currentRequest: String
+  let latestResult: String?
+  let updatedAt: Date
+  let elapsedSeconds: Int
+  var workspaceID: String?
+  var scopedID: String {
+    "\(macID.uuidString)/\(id)"
+  }
+}
+
+struct WorkItemSummary: Identifiable, Hashable, Sendable {
+  let id: String
+  let macID: UUID
+  let title: String
+  let repository: String
+  let summary: String
+  let sourceLabel: String
+  let statusLabel: String
+  var workspaceID: String?
+  var scopedID: String {
+    "\(macID.uuidString)/\(id)"
+  }
+}
+
+enum PullRequestState: String, Codable, CaseIterable, Sendable {
+  case open, merged, closed, unknown
+}
+
+struct PullRequestSummary: Codable, Identifiable, Hashable, Sendable {
+  let id: String
+  let macID: UUID
+  let workspaceID: String
+  let repository: String
+  let hostingAccountID: String
+  let provider: String
+  let serverHost: String
+  let number: Int
+  let title: String
+  let author: String
+  let reviewRequester: String?
+  let requestedReviewers: [String]
+  let reviewRequested: Bool
+  let isMine: Bool
+  let isWatched: Bool
+  let state: PullRequestState
+  let summary: String
+  let checksSummary: String
+  let headSHA: String
+  let updatedAt: Date
+  var scopedID: String {
+    "\(macID.uuidString)/\(workspaceID)/\(id)"
+  }
+}
+
+struct CircleSummary: Identifiable, Hashable, Sendable {
+  let id: String
+  let macID: UUID
+  let name: String
+  let hostingAccountID: String
+  let provider: String
+  let serverHost: String
+  let accountLabel: String
+  let members: [String]
+  let repositoryNames: Set<String>
+  var scopedID: String {
+    "\(macID.uuidString)/\(hostingAccountID)/\(provider)/\(serverHost)/\(id)"
+  }
+
+  func matches(_ pullRequest: PullRequestSummary) -> Bool {
+    guard macID == pullRequest.macID,
+          hostingAccountID == pullRequest.hostingAccountID,
+          provider == pullRequest.provider, serverHost.caseInsensitiveCompare(pullRequest.serverHost) == .orderedSame,
+          repositoryNames.isEmpty || repositoryNames.contains(where: { $0.caseInsensitiveCompare(pullRequest.repository) == .orderedSame })
+    else { return false }
+    let people = Set(members.map { $0.lowercased() })
+    return people.contains(pullRequest.author.lowercased())
+      || (pullRequest.reviewRequested && pullRequest.reviewRequester.map { people.contains($0.lowercased()) } == true)
+  }
+}
+
+enum PRSection: String, CaseIterable, Identifiable, Sendable {
+  case recent, reviewRequested, yours, watched
+  var id: Self {
+    self
+  }
+}
+
+enum CircleFilter: Hashable, Sendable {
+  case none, all, circle(String)
+}
+
+struct WatchedRepository: Identifiable, Hashable, Sendable {
+  let id: String
+  let macID: UUID
+  let name: String
+  let accountLabel: String
+  var isVisible: Bool
+  var scopedID: String {
+    "\(macID.uuidString)/\(id)"
+  }
+}
+
+enum MessageRole: Sendable {
+  case user, assistant
+}
+
+struct AssistantMessage: Identifiable, Hashable, Sendable {
+  let id: String
+  let macID: UUID
+  let role: MessageRole
+  let text: String
+  var scopedID: String {
+    "\(macID.uuidString)/\(id)"
+  }
+}
+
+struct RecentVisit: Codable, Equatable, Sendable {
+  let macID: UUID
+  let workspaceID: String
+  let pullRequestID: String
+  let viewedAt: Date
+}
+
+struct RecentHistory: Codable, Equatable, Sendable {
+  static let maximumCount = 500
+  private(set) var visits: [RecentVisit] = []
+
+  mutating func record(_ pullRequest: PullRequestSummary, now: Date, days: Int) {
+    visits.removeAll { $0.macID == pullRequest.macID && $0.workspaceID == pullRequest.workspaceID && $0.pullRequestID == pullRequest.id }
+    visits.insert(RecentVisit(macID: pullRequest.macID, workspaceID: pullRequest.workspaceID, pullRequestID: pullRequest.id, viewedAt: now), at: 0)
+    prune(now: now, days: days)
+  }
+
+  mutating func remove(macID: UUID) {
+    visits.removeAll { $0.macID == macID }
+  }
+
+  mutating func prune(now: Date, days: Int) {
+    let cutoff = now.addingTimeInterval(-Double(days) * 86400)
+    visits = Array(visits.filter { $0.viewedAt > cutoff && $0.viewedAt <= now }
+      .sorted { $0.viewedAt > $1.viewedAt }.prefix(Self.maximumCount))
+  }
+
+  func lastVisit(to pullRequest: PullRequestSummary, now: Date, days: Int) -> Date? {
+    let cutoff = now.addingTimeInterval(-Double(days) * 86400)
+    return visits.first {
+      $0.macID == pullRequest.macID && $0.workspaceID == pullRequest.workspaceID && $0.pullRequestID == pullRequest.id
+        && $0.viewedAt > cutoff && $0.viewedAt <= now
+    }?.viewedAt
+  }
+}

@@ -1,0 +1,102 @@
+name: Apple
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'apple/**'
+      - '.github/workflows/apple.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'apple/**'
+      - '.github/workflows/apple.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  shared:
+    name: Shared Swift contracts
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+      - name: Fetch SwiftFormat 0.64.6
+        uses: actions/checkout@v6
+        with:
+          repository: nicklockwood/SwiftFormat
+          ref: 1bd6e843cfeb89b42088f663d9ae4c7ebcb3c143
+          path: .tools/swiftformat
+          persist-credentials: false
+      - name: Build formatter
+        run: swift build --package-path .tools/swiftformat -c release --product swiftformat
+      - name: Check formatting
+        run: .tools/swiftformat/.build/release/swiftformat apple --config apple/.swiftformat --lint
+      - name: Test shared contracts
+        run: swift test --package-path apple/Packages/ByteQuaySync
+  iphone:
+    name: iPhone app
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+      - name: Build app and tests for the simulator
+        run: >-
+          xcodebuild build-for-testing
+          -project apple/ByteQuay.xcodeproj -scheme ByteQuay
+          -configuration Debug -destination 'generic/platform=iOS Simulator'
+          -derivedDataPath /tmp/bytequay-iphone-build
+          CODE_SIGNING_ALLOWED=NO BYTEQUAY_CLOUDKIT_ENABLED=NO
+      - name: Choose an installed iPhone simulator
+        run: |
+          xcrun simctl list devices available --json > /tmp/bytequay-simulators.json
+          python3 - <<'PY'
+          import json
+          import os
+
+          with open('/tmp/bytequay-simulators.json') as source:
+              devices = json.load(source)['devices']
+          phone = next(device for runtime in devices.values() for device in runtime
+                       if device['name'].startswith('iPhone'))
+          with open(os.environ['GITHUB_ENV'], 'a') as target:
+              target.write(f"BYTEQUAY_SIMULATOR_ID={phone['udid']}\n")
+          PY
+      - name: Test iPhone behavior
+        run: >-
+          xcodebuild test-without-building
+          -project apple/ByteQuay.xcodeproj -scheme ByteQuay
+          -destination "platform=iOS Simulator,id=$BYTEQUAY_SIMULATOR_ID"
+          -derivedDataPath /tmp/bytequay-iphone-build
+          -resultBundlePath /tmp/bytequay-iphone-tests.xcresult
+          CODE_SIGNING_ALLOWED=NO BYTEQUAY_CLOUDKIT_ENABLED=NO
+      - name: Retain test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: iphone-test-results
+          path: /tmp/bytequay-iphone-tests.xcresult
+          if-no-files-found: ignore
+          retention-days: 7
+  mac-helper:
+    name: Mac connection helper
+    runs-on: macos-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - name: Build helper without signing
+        run: >-
+          xcodebuild build
+          -project apple/ByteQuay.xcodeproj -scheme ByteQuayMacHelper
+          -configuration Debug -destination 'platform=macOS'
+          -derivedDataPath /tmp/bytequay-mac-helper-build
+          CODE_SIGNING_ALLOWED=NO BYTEQUAY_CLOUDKIT_ENABLED=NO
+      - name: Check local protocol without CloudKit
+        run: >-
+          python3 apple/Config/verify-helper-protocol.py
+          /tmp/bytequay-mac-helper-build/Build/Products/Debug/ByteQuayMacHelper.app

@@ -1,0 +1,266 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+import ByteQuaySync
+import SwiftUI
+
+struct ConnectedTaskDetail: View {
+  @Environment(AppStore.self) private var store
+  @Environment(CompanionSyncService.self) private var sync
+  let taskID: String
+  let macID: UUID
+  let title: String
+  let repository: String
+  let workspaceID: String
+
+  init(task: TaskSummary, workspaceID: String) {
+    taskID = task.id
+    macID = task.macID
+    title = task.title
+    repository = task.repository
+    self.workspaceID = workspaceID
+  }
+
+  init(taskID: String, macID: UUID, workspaceID: String) {
+    self.taskID = taskID
+    self.macID = macID
+    self.workspaceID = workspaceID
+    title = "Task"
+    repository = ""
+  }
+
+  @State private var steer = ""
+  @State private var stopTarget: ExecutionTarget?
+  @State private var sending = false
+
+  private var query: ReadQuery {
+    .task(workspaceID: workspaceID, taskID: taskID)
+  }
+
+  private var read: ReadViewState {
+    sync.reads.state(query, macID: macID)
+  }
+
+  private var detail: ReadTaskDetail? {
+    if case let .task(value) = read.data {
+      return value
+    }
+    return nil
+  }
+
+  private var target: ExecutionTarget? {
+    guard !read.isStale, let turn = detail?.currentTurn, !turn.cancellationRequested else { return nil }
+    return .task(taskID: taskID, turnID: turn.turnID)
+  }
+
+  var body: some View {
+    ScrollView {
+      VStack(alignment: .leading, spacing: 16) {
+        Text(detail?.title ?? title).font(.title2.weight(.semibold))
+        Text(detail?.repository ?? repository).foregroundStyle(.secondary)
+        OriginLabel(macID: macID)
+        ReadStatusView(state: read)
+        if let detail {
+          Surface {
+            Text(detail.state.capitalized).font(.headline)
+            if let turn = detail.currentTurn {
+              Text("\(turn.state.capitalized) · \(turn.elapsedMilliseconds / 60000) min elapsed")
+              if turn.cancellationRequested {
+                Label("Stop requested", systemImage: "stop.circle")
+              }
+            }
+            if let goal = detail.goal {
+              Text(goal).textSelection(.enabled)
+            }
+            if let prompt = detail.currentPrompt {
+              Text(prompt).textSelection(.enabled)
+            }
+          }
+          if let result = detail.latestResult {
+            Surface {
+              Text("Latest result").font(.headline)
+              Text(result.text).textSelection(.enabled)
+              if result.truncated {
+                Text("Result shortened on iPhone.").font(.caption).foregroundStyle(.secondary)
+              }
+            }
+          }
+          if detail.decisionsUnavailable {
+            Label("A decision needs the full details on your Mac.", systemImage: "exclamationmark.circle").foregroundStyle(.orange)
+          }
+          ForEach(detail.decisions, id: \.decisionID) { decision in
+            TaskDecisionView(decision: decision, macID: macID, current: !read.isStale)
+          }
+          if !detail.queuedInputs.isEmpty {
+            Surface {
+              Text("Queued inputs").font(.headline)
+              ForEach(detail.queuedInputs, id: \.id) { input in
+                Text("\(input.state.capitalized) · \(Date(timeIntervalSince1970: Double(input.createdAt) / 1000).formatted(.relative(presentation: .numeric)))")
+              }
+              if detail.queueTruncated {
+                Text("More queued inputs remain on the Mac.").font(.caption)
+              }
+            }
+          }
+          if !detail.subagents.isEmpty {
+            Surface {
+              Text("Completed subagents").font(.headline)
+              ForEach(detail.subagents, id: \.id) { agent in LabeledContent(agent.label, value: agent.state.capitalized) }
+              if detail.subagentsTruncated {
+                Text("Older subagents remain on the Mac.").font(.caption)
+              }
+            }
+          }
+          if detail.currentTurn != nil {
+            Surface {
+              Text("Steer the current turn").font(.headline)
+              TextField("Add guidance…", text: $steer, axis: .vertical).lineLimit(2 ... 5)
+              Button("Send guidance") {
+                if let target {
+                  let text = steer
+                  send(.steer(target: target, text: text)) {
+                    if steer == text {
+                      steer = ""
+                    }
+                  }
+                }
+              }.disabled(target == nil || sending || steer.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || steer.utf8.count > 32 * 1024)
+              Button("Stop this turn", role: .destructive) { stopTarget = target }.disabled(target == nil || sending)
+            }
+          }
+        }
+        NavigationLink("Request status") { RequestOutboxView(macID: macID) }
+        if let message = sync.message {
+          Text(message).font(.footnote).foregroundStyle(.secondary)
+        }
+      }.padding(16)
+    }
+    .background(CompanionStyle.background).navigationTitle("Task").navigationBarTitleDisplayMode(.inline)
+    .modifier(ReadPolling(addresses: [ReadAddress(macID: macID, query: query)]))
+    .confirmationDialog("Stop the observed turn?", isPresented: Binding(get: { stopTarget != nil }, set: {
+      if !$0 {
+        stopTarget = nil
+      }
+    }), titleVisibility: .visible) {
+      if let stopTarget {
+        Button("Stop on \(store.macName(macID))", role: .destructive) { send(.stop(target: stopTarget)) {} }
+      }
+    } message: { Text(title) }
+  }
+
+  private func send(_ operation: RemoteOperation, saved: @escaping @MainActor () -> Void) {
+    sending = true
+    Task {
+      if await sync.send(operation, macID: macID, store: store) != nil {
+        saved()
+      }
+      sending = false
+    }
+  }
+}
+
+private struct TaskDecisionView: View {
+  @Environment(AppStore.self) private var store
+  @Environment(CompanionSyncService.self) private var sync
+  let decision: ReadTaskDecision
+  let macID: UUID
+  let current: Bool
+  @State private var answers: [String: String] = [:]
+  @State private var choices: [String: Set<String>] = [:]
+  @State private var sending = false
+  @State private var saved = false
+  @State private var allowConfirmation = false
+
+  private var available: Bool {
+    current && !saved && !sending && Double(decision.sourceDeadline) > Date.now.timeIntervalSince1970 * 1000
+  }
+
+  private var completeAnswers: Bool {
+    decision.questions.allSatisfy { !$0.required || !(answers[$0.id] ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+      && answers.values.reduce(0) { $0 + $1.utf8.count } <= 32 * 1024
+  }
+
+  var body: some View {
+    Surface {
+      Label(decision.title, systemImage: "questionmark.circle").font(.headline)
+      if decision.kind == "approval" {
+        Text(decision.detail).textSelection(.enabled)
+      }
+      if let command = decision.command {
+        Text(command).font(.body.monospaced()).textSelection(.enabled)
+      }
+      if !decision.requestedPermissions.isEmpty {
+        Text("Permissions: \(decision.requestedPermissions.joined(separator: ", "))").font(.subheadline)
+      }
+      if let scope = decision.scope {
+        Text("\(scope.operation) · \(scope.hosts.joined(separator: ", "))").font(.subheadline)
+        if let repository = scope.repository {
+          Text(repository).font(.subheadline)
+        }
+      }
+      Text(decision.sandboxed ? "Runs within the requested sandbox" : "May run outside the sandbox").font(.caption).foregroundStyle(.secondary)
+      Text("Expires \(Date(timeIntervalSince1970: Double(decision.sourceDeadline) / 1000).formatted(date: .omitted, time: .shortened))").font(.caption)
+      ForEach(decision.questions, id: \.id) { question in
+        Text(question.text).font(.headline)
+        ForEach(question.options, id: \.label) { option in
+          Button {
+            if question.multiSelect {
+              var selected = choices[question.id, default: []]
+              if selected.contains(option.label) {
+                selected.remove(option.label)
+              } else {
+                selected.insert(option.label)
+              }
+              choices[question.id] = selected
+              answers[question.id] = question.options.map(\.label).filter { selected.contains($0) }.joined(separator: ", ")
+            } else {
+              answers[question.id] = option.label
+            }
+          } label: {
+            VStack(alignment: .leading) {
+              Label(option.label, systemImage: question.multiSelect && choices[question.id, default: []].contains(option.label) ? "checkmark.square" : "square")
+              if !option.description.isEmpty {
+                Text(option.description).font(.caption).foregroundStyle(.secondary)
+              }
+            }
+          }.disabled(!available)
+        }
+        TextField(question.multiSelect ? "Your choices or another answer" : "Your answer", text: Binding(get: { answers[question.id] ?? "" }, set: { answers[question.id] = $0 }), axis: .vertical)
+          .textFieldStyle(.roundedBorder).disabled(!available)
+      }
+      if saved {
+        Label("Response queued · Waiting for Mac", systemImage: "clock")
+      }
+      if decision.kind == "question" {
+        Button("Send answers") { send(.question(answers: answers)) }.disabled(!available || !completeAnswers)
+      } else if decision.availableDecisions.contains("allowOnce") {
+        Button("Allow once") { allowConfirmation = true }.disabled(!available)
+      }
+      if decision.availableDecisions.contains("deny") {
+        Button("Deny", role: .destructive) { send(.approval(decision: .deny)) }.disabled(!available)
+      }
+    }
+    .confirmationDialog("Allow this request once?", isPresented: $allowConfirmation, titleVisibility: .visible) {
+      Button("Allow once on \(store.macName(macID))") { send(.approval(decision: .allowOnce)) }.disabled(!available)
+    } message: { Text(decision.title) }
+  }
+
+  private func send(_ answer: DecisionAnswer) {
+    sending = true
+    Task {
+      saved = await sync.send(.replyToDecision(decisionID: decision.decisionID, taskID: decision.taskID, turnID: decision.turnID,
+                                               sourceDeadline: decision.sourceDeadline, answer: answer), macID: macID, store: store) != nil
+      sending = false
+    }
+  }
+}

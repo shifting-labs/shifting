@@ -1,0 +1,222 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+import ByteQuaySync
+import Foundation
+import Observation
+
+struct ReadAddress: Hashable {
+  let macID: UUID
+  let query: ReadQuery
+}
+
+struct ReadViewState {
+  var data: ReadData?
+  var generatedAt: Date?
+  var isWaiting = false
+  var isUnavailable = false
+  var message: String?
+  var isCached = false
+  var isStale: Bool {
+    isCached || generatedAt.map { Date.now.timeIntervalSince($0) > 60 } ?? true
+  }
+}
+
+/// Reads are short-lived interests, separate from the durable action outbox.
+@MainActor
+@Observable
+final class CompanionReadService {
+  private(set) var states: [ReadAddress: ReadViewState] = [:]
+  private var scope: String?
+  private var generation = UUID()
+  @ObservationIgnored private var pending: [ReadAddress: PendingRead] = [:]
+  @ObservationIgnored private var active: Set<ReadAddress> = []
+  @ObservationIgnored private var busy: Set<ReadAddress> = []
+  @ObservationIgnored private var touched: [ReadAddress: Date] = [:]
+  @ObservationIgnored private let clock: @Sendable () -> Date
+  @ObservationIgnored private let cache: CompanionSnapshotCache
+
+  static var defaultDirectory: URL? {
+    FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first?
+      .appending(path: "CompanionViews", directoryHint: .isDirectory)
+  }
+
+  init(cacheDirectory: URL? = CompanionReadService.defaultDirectory, clock: @escaping @Sendable () -> Date = { .now }) {
+    self.clock = clock
+    cache = CompanionSnapshotCache(directory: cacheDirectory)
+  }
+
+  func activate(accountScope: String) {
+    guard scope != accountScope else { return }
+    suspend()
+    scope = accountScope
+    cache.retainOnly(scope: accountScope)
+  }
+
+  func suspend() {
+    generation = UUID()
+    scope = nil
+    states = [:]
+    pending = [:]
+    active = []
+    busy = []
+    touched = [:]
+  }
+
+  func state(_ query: ReadQuery, macID: UUID) -> ReadViewState {
+    states[ReadAddress(macID: macID, query: query)] ?? ReadViewState()
+  }
+
+  func clear(macID: UUID) {
+    let addresses = Set(states.keys).union(pending.keys).filter { $0.macID == macID }
+    for address in addresses {
+      if let scope, let record = pending[address], let id = try? record.interest.cacheID {
+        cache.remove(documentID: id, scope: scope)
+      }
+      states.removeValue(forKey: address)
+      pending.removeValue(forKey: address)
+      active.remove(address)
+      touched.removeValue(forKey: address)
+    }
+    // Previously cached views for this Mac must not return after revocation or forgetting.
+    if let scope {
+      cache.remove(scope: scope) { data in
+        (try? JSONDecoder().decode(StoredRead.self, from: data).interest.destinationMacID) == macID
+      }
+    }
+  }
+
+  func load(_ query: ReadQuery, grant: PairingGrant, phone: DeviceIdentity, via cloud: any CompanionCloud, now: Date = .now) async {
+    let address = ReadAddress(macID: grant.macID, query: query)
+    guard scope == grant.accountScope, !busy.contains(address), active.contains(address) || (active.count < 32 && active.filter { $0.macID == grant.macID }.count < 8) else { return }
+    active.insert(address)
+    busy.insert(address)
+    let current = generation
+    defer {
+      if generation == current {
+        busy.remove(address)
+      }
+    }
+    let milliseconds = Int64(now.timeIntervalSince1970 * 1000)
+    do {
+      let mac = try DevicePublicIdentity(id: grant.macID, publicKey: grant.macPublicKey)
+      try grant.checkReceipt(mac: mac, phone: phone.publicIdentity, accountScope: grant.accountScope, now: milliseconds)
+      guard grant.status == .active else { throw PairingError.revoked }
+      let id = try query.cacheID(accountScope: grant.accountScope, macID: mac.id, phoneID: phone.id)
+      if states[address] == nil {
+        states[address] = restored(id: id, query: query, grant: grant, mac: mac, now: milliseconds)
+      }
+      if let generated = states[address]?.generatedAt, now.timeIntervalSince(generated) >= 86400 {
+        states[address] = ReadViewState()
+        cache.remove(documentID: id, scope: grant.accountScope)
+      }
+      touched[address] = now
+      trimMemory()
+      if let previous = pending[address], previous.interest.expiresAt > milliseconds, let completed = previous.completedAt, now.timeIntervalSince(completed) < 20 {
+        return
+      }
+      if pending[address] == nil || pending[address]?.completedAt != nil || pending[address]!.interest.expiresAt <= milliseconds {
+        let interest = try ReadInterest(grantID: grant.grantID, phoneID: phone.id, destinationMacID: mac.id,
+                                        accountScope: grant.accountScope, createdAt: milliseconds, expiresAt: milliseconds + 300_000, query: query)
+        pending[address] = try PendingRead(interest: interest, signed: phone.sign(interest: interest))
+      }
+      guard var record = pending[address] else { return }
+      states[address]?.isWaiting = true
+      states[address]?.message = nil
+      if !record.submitted {
+        let document = try CloudDocument(key: CloudDocument.key(.readInterest, id: id), kind: .readInterest, macID: mac.id,
+                                         expiresAt: Date(timeIntervalSince1970: Double(record.interest.expiresAt) / 1000), payload: record.signed.encoded())
+        _ = try await cloud.putDocument(document, accountScope: grant.accountScope)
+        guard generation == current, active.contains(address), pending[address]?.interest.requestID == record.interest.requestID else {
+          _ = try? await cloud.removeDocument(document.key, accountScope: grant.accountScope, matchingPayload: document.payload)
+          return
+        }
+        record.submitted = true
+        pending[address] = record
+      }
+      let document = try await cloud.document(for: CloudDocument.key(.readProjection, id: id), accountScope: grant.accountScope)
+      guard generation == current, active.contains(address), pending[address]?.interest.requestID == record.interest.requestID, let document else { return }
+      let signed = try SignedPayload.decode(document.payload)
+      let decoded = try ReadProjection.decode(signed.payload)
+      // A prior response may still occupy this deterministic cache key while the Mac handles this attempt.
+      guard decoded.requestID == record.interest.requestID else { return }
+      let projection = try signed.verifiedReadProjection(interest: record.interest, mac: mac, accountScope: grant.accountScope, now: max(milliseconds, Int64(clock().timeIntervalSince1970 * 1000)))
+      guard document.kind == .readProjection, document.macID == mac.id,
+            document.expiresAt == Date(timeIntervalSince1970: Double(projection.expiresAt) / 1000) else { throw PairingError.invalidData }
+      let value = try projection.data.map { try ReadData.decode($0, query: query) }
+      let stored = StoredRead(interest: record.interest, projection: signed)
+      // Persist unavailable too: an older cached success must never reappear after a confirmed deletion.
+      if projection.status == .unavailable {
+        cache.remove(documentID: id, scope: grant.accountScope)
+      }
+      try cache.save(JSONEncoder().encode(stored), documentID: id, scope: grant.accountScope)
+      states[address] = ReadViewState(data: value, generatedAt: Date(timeIntervalSince1970: Double(projection.generatedAt) / 1000),
+                                      isUnavailable: projection.status == .unavailable)
+      record.completedAt = now
+      pending[address] = record
+    } catch {
+      guard generation == current, active.contains(address) else { return }
+      states[address, default: ReadViewState()].message = "This view could not be refreshed. Showing the last received data, if available."
+      states[address]?.isWaiting = false
+      let hasCachedData = states[address]?.data != nil
+      states[address]?.isCached = hasCachedData
+    }
+  }
+
+  func release(_ query: ReadQuery, macID: UUID, via cloud: any CompanionCloud) async {
+    let address = ReadAddress(macID: macID, query: query)
+    active.remove(address)
+    guard let record = pending.removeValue(forKey: address), let id = try? record.interest.cacheID,
+          let bytes = try? record.signed.encoded() else { return }
+    states[address]?.isWaiting = false
+    _ = try? await cloud.removeDocument(CloudDocument.key(.readInterest, id: id), accountScope: record.interest.accountScope, matchingPayload: bytes)
+  }
+
+  private func restored(id: UUID, query: ReadQuery, grant: PairingGrant, mac: DevicePublicIdentity, now: Int64) -> ReadViewState {
+    do {
+      guard let data = cache.load(documentID: id, scope: grant.accountScope) else { return ReadViewState() }
+      let saved = try JSONDecoder().decode(StoredRead.self, from: data)
+      guard saved.interest.grantID == grant.grantID, saved.interest.phoneID == grant.phoneID, saved.interest.query == query else { throw PairingError.wrongDevice }
+      try saved.projection.verify(publicKey: mac.publicKey, purpose: .readProjection)
+      let projection = try ReadProjection.decode(saved.projection.payload)
+      try projection.check(interest: saved.interest, mac: mac, accountScope: grant.accountScope)
+      guard projection.generatedAt <= now + 30000, projection.generatedAt > now - 86_400_000 else { throw PairingError.expired }
+      return try ReadViewState(data: projection.data.map { try ReadData.decode($0, query: query) },
+                               generatedAt: Date(timeIntervalSince1970: Double(projection.generatedAt) / 1000),
+                               isUnavailable: projection.status == .unavailable, isCached: true)
+    } catch {
+      cache.remove(documentID: id, scope: grant.accountScope)
+      return ReadViewState()
+    }
+  }
+
+  private func trimMemory() {
+    for address in touched.keys.sorted(by: { touched[$0, default: .distantPast] < touched[$1, default: .distantPast] }) where states.count > 32 && !active.contains(address) {
+      states.removeValue(forKey: address)
+      pending.removeValue(forKey: address)
+      touched.removeValue(forKey: address)
+    }
+  }
+
+  private struct PendingRead {
+    let interest: ReadInterest
+    let signed: SignedPayload
+    var submitted = false
+    var completedAt: Date?
+  }
+
+  private struct StoredRead: Codable {
+    let interest: ReadInterest
+    let projection: SignedPayload
+  }
+}

@@ -1,0 +1,368 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+import ByteQuaySync
+import Foundation
+import Observation
+
+@MainActor
+@Observable
+final class AppStore {
+  private(set) var isPreview = false
+  var selectedMacID: UUID?
+  private(set) var macs: [CompanionMac] = []
+  private(set) var tasks: [TaskSummary] = []
+  private(set) var workItems: [WorkItemSummary] = []
+  private(set) var pullRequests: [PullRequestSummary] = []
+  private(set) var circles: [CircleSummary] = []
+  private(set) var repositories: [WatchedRepository] = []
+  private(set) var messages: [AssistantMessage] = []
+  private(set) var drafts: [UUID: String] = [:]
+  private var recent = RecentHistory()
+  private var recentCards: [PullRequestSummary] = []
+  private var recentScope: String?
+  private var hiddenRepositories: Set<String> = []
+  @ObservationIgnored private let recentCache: RecentCardsCache
+  private var previewRecent = RecentHistory()
+  private var previewRecentDays = 14
+  private var savedRecentDays: Int
+  @ObservationIgnored private let defaults: UserDefaults
+
+  init(defaults: UserDefaults = .standard, recentFile: URL? = RecentCardsCache.defaultFile) {
+    self.defaults = defaults
+    recentCache = RecentCardsCache(file: recentFile)
+    hiddenRepositories = Set((defaults.stringArray(forKey: "hiddenRepositories") ?? []).prefix(500).filter { $0.utf8.count <= 1024 })
+    let days = defaults.integer(forKey: "recentDays")
+    savedRecentDays = [7, 14, 30, 90].contains(days) ? days : 14
+    if let data = defaults.data(forKey: "recentVisits") {
+      if data.count <= 256_000, let history = try? JSONDecoder().decode(RecentHistory.self, from: data) {
+        recent = history
+        recent.prune(now: .now, days: savedRecentDays)
+        persistRecent()
+      } else {
+        defaults.removeObject(forKey: "recentVisits")
+      }
+    }
+  }
+
+  var recentDays: Int {
+    get { isPreview ? previewRecentDays : savedRecentDays }
+    set {
+      guard [7, 14, 30, 90].contains(newValue) else { return }
+      if isPreview {
+        previewRecentDays = newValue
+      } else {
+        savedRecentDays = newValue
+        defaults.set(newValue, forKey: "recentDays")
+      }
+      cleanupRecent()
+    }
+  }
+
+  var visibleTasks: [TaskSummary] {
+    tasks.filter { selectedMacID == nil || $0.macID == selectedMacID }
+  }
+
+  var visibleWorkItems: [WorkItemSummary] {
+    workItems.filter { selectedMacID == nil || $0.macID == selectedMacID }
+  }
+
+  func macName(_ id: UUID) -> String {
+    macs.first { $0.id == id }?.name ?? String(localized: "Unavailable Mac")
+  }
+
+  func filteredPullRequests(
+    section: PRSection,
+    circle: CircleFilter = .none,
+    search: String = "",
+    now: Date = .now
+  ) -> [PullRequestSummary] {
+    let history = isPreview ? previewRecent : recent
+    let selectedCircles = circles.filter {
+      switch circle {
+      case .none: false
+      case .all: true
+      case let .circle(id): $0.scopedID == id
+      }
+    }
+    let query = search.trimmingCharacters(in: .whitespacesAndNewlines)
+    return pullRequests.filter { pr in
+      guard selectedMacID == nil || pr.macID == selectedMacID, circle == .none || selectedCircles.contains(where: { $0.matches(pr) }),
+            query.isEmpty || "\(pr.title) \(pr.repository) \(pr.author) #\(pr.number)"
+              .localizedCaseInsensitiveContains(query) else { return false }
+      switch section {
+      case .recent: return history.lastVisit(to: pr, now: now, days: recentDays) != nil
+      case .reviewRequested: return pr.reviewRequested && pr.state == .open
+      case .yours: return pr.isMine
+      case .watched:
+        return pr.isWatched && repositories.contains {
+          $0.id == pr.workspaceID && $0.macID == pr.macID && $0.isVisible
+        }
+      }
+    }.sorted {
+      if section == .recent {
+        return (history.lastVisit(to: $0, now: now, days: recentDays) ?? .distantPast)
+          > (history.lastVisit(to: $1, now: now, days: recentDays) ?? .distantPast)
+      }
+      return $0.updatedAt > $1.updatedAt
+    }
+  }
+
+  func visit(_ pullRequest: PullRequestSummary, now: Date = .now) {
+    guard pullRequests.contains(where: { $0.scopedID == pullRequest.scopedID }) else { return }
+    if isPreview {
+      previewRecent.record(pullRequest, now: now, days: recentDays)
+    } else {
+      recent.record(pullRequest, now: now, days: recentDays)
+      recentCards.removeAll { $0.scopedID == pullRequest.scopedID }
+      recentCards.insert(pullRequest.recentCard, at: 0)
+      persistRecent(now: now)
+    }
+  }
+
+  func recentVisitDate(for pullRequest: PullRequestSummary, now: Date = .now) -> Date? {
+    (isPreview ? previewRecent : recent).lastVisit(to: pullRequest, now: now, days: recentDays)
+  }
+
+  func cleanupRecent(now: Date = .now) {
+    if isPreview {
+      previewRecent.prune(now: now, days: recentDays)
+    } else {
+      recent.prune(now: now, days: recentDays)
+      persistRecent(now: now)
+    }
+  }
+
+  func clearRecent() {
+    if isPreview {
+      previewRecent = RecentHistory()
+    } else {
+      recent = RecentHistory()
+      recentCards = []
+      recentCache.clear()
+      defaults.removeObject(forKey: "recentVisits")
+    }
+  }
+
+  func draft(for macID: UUID) -> String {
+    drafts[macID] ?? ""
+  }
+
+  func setDraft(_ text: String, for macID: UUID) {
+    guard macs.contains(where: { $0.id == macID }) else { return }
+    drafts[macID] = text
+  }
+
+  func setRepositoryVisible(_ visible: Bool, id: String, macID: UUID) {
+    guard let index = repositories.firstIndex(where: { $0.id == id && $0.macID == macID })
+    else { return }
+    repositories[index].isVisible = visible
+    if !isPreview {
+      let key = repositories[index].scopedID
+      if visible {
+        hiddenRepositories.remove(key)
+      } else if hiddenRepositories.count < 500 {
+        hiddenRepositories.insert(key)
+      }
+      defaults.set(Array(hiddenRepositories), forKey: "hiddenRepositories")
+    }
+  }
+
+  func enterPreview(now: Date = .now) {
+    guard !isPreview else { return }
+    let preview = PreviewContent(now: now)
+    macs = preview.macs
+    tasks = preview.tasks
+    workItems = preview.workItems
+    pullRequests = preview.pullRequests
+    circles = preview.circles
+    repositories = preview.repositories
+    messages = preview.messages
+    selectedMacID = nil
+    isPreview = true
+    previewRecent = RecentHistory()
+    previewRecentDays = 14
+    for (index, pullRequest) in pullRequests.enumerated().reversed() {
+      previewRecent.record(pullRequest, now: now.addingTimeInterval(-Double(index) * 12 * 3600), days: recentDays)
+    }
+  }
+
+  func exitPreview() {
+    isPreview = false
+    selectedMacID = nil
+    macs = []
+    tasks = []
+    workItems = []
+    pullRequests = []
+    circles = []
+    repositories = []
+    messages = []
+    drafts = [:]
+    previewRecent = RecentHistory()
+  }
+
+  func clearConnectedData(clearHistory: Bool = false) {
+    if clearHistory {
+      recentScope = nil
+      recent = RecentHistory()
+      recentCards = []
+      recentCache.clear()
+      defaults.removeObject(forKey: "recentVisits")
+    }
+    guard !isPreview else { return }
+    macs = []
+    tasks = []
+    workItems = []
+    pullRequests = []
+    circles = []
+    repositories = []
+    messages = []
+    drafts = [:]
+    selectedMacID = nil
+  }
+
+  func replaceConnectedSnapshots(_ snapshots: [MacSnapshot], now: Date = .now) {
+    guard !isPreview else { return }
+    let millis = Int64(now.timeIntervalSince1970 * 1000)
+    let current = snapshots.filter { $0.expiresAt > millis }
+    macs = current.map {
+      CompanionMac(id: $0.macID, name: $0.macName, accountLabel: "iCloud", lastContact: Date(timeIntervalSince1970: Double($0.publishedAt) / 1000))
+    }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    tasks = current.flatMap { snapshot in
+      snapshot.snapshot.tasks.filter { $0.expiresAt.map { $0 > millis } ?? true }.map { task in
+        let status: TaskStatus = switch task.status {
+        case .running: .running
+        case .waiting, .blocked: .needsInput
+        case .completed: .completed
+        case .failed: .failed
+        case .stopped: .stopped
+        }
+        return TaskSummary(id: task.id, macID: snapshot.macID, title: task.title, repository: task.repository,
+                           status: status, currentRequest: "\(task.kind.rawValue.replacingOccurrences(of: "_", with: " ").capitalized) · \(task.status.rawValue.capitalized)",
+                           latestResult: nil, updatedAt: Date(timeIntervalSince1970: Double(snapshot.publishedAt) / 1000),
+                           elapsedSeconds: Int(max(0, (snapshot.publishedAt - task.startedAt) / 1000)), workspaceID: task.workspaceID)
+      }
+    }
+    let macIDs = Set(macs.map(\.id))
+    repositories.removeAll { !macIDs.contains($0.macID) }
+    circles.removeAll { !macIDs.contains($0.macID) }
+    pullRequests.removeAll { !macIDs.contains($0.macID) }
+    workItems.removeAll { !macIDs.contains($0.macID) }
+    if let selectedMacID, !macs.contains(where: { $0.id == selectedMacID }) {
+      self.selectedMacID = nil
+    }
+  }
+
+  func apply(_ state: ReadViewState, query: ReadQuery, macID: UUID) {
+    guard !isPreview, macs.contains(where: { $0.id == macID }) else { return }
+    if state.isUnavailable {
+      switch query {
+      case .catalog:
+        repositories.removeAll { $0.macID == macID }
+        circles.removeAll { $0.macID == macID }
+        pullRequests.removeAll { $0.macID == macID }
+        recentCards.removeAll { $0.macID == macID }
+      case let .pullRequests(workspaceID, _, _):
+        pullRequests.removeAll { $0.macID == macID && $0.workspaceID == workspaceID }
+        recentCards.removeAll { $0.macID == macID && $0.workspaceID == workspaceID }
+      case let .pullRequest(workspaceID, number):
+        pullRequests.removeAll { $0.macID == macID && $0.workspaceID == workspaceID && $0.number == number }
+        recentCards.removeAll { $0.macID == macID && $0.workspaceID == workspaceID && $0.number == number }
+      case let .workItems(workspaceID): workItems.removeAll { $0.macID == macID && $0.workspaceID == workspaceID }
+      default: break
+      }
+      persistRecent()
+      return
+    }
+    switch state.data {
+    case let .catalog(value):
+      repositories.removeAll { $0.macID == macID }
+      repositories += value.workspaces.map { WatchedRepository(id: $0.id, macID: macID, name: $0.repository,
+                                                               accountLabel: "\($0.serverHost) · \($0.hostingAccountID.map(String.init) ?? "Unlinked")", isVisible: !hiddenRepositories.contains("\(macID.uuidString)/\($0.id)")) }
+      circles.removeAll { $0.macID == macID }
+      circles += value.circles.map { CircleSummary(id: $0.id, macID: macID, name: $0.name, hostingAccountID: String($0.hostingAccountID),
+                                                   provider: $0.provider, serverHost: $0.serverHost, accountLabel: $0.serverHost,
+                                                   members: $0.memberLogins, repositoryNames: Set($0.repositories)) }
+      let ids = Set(value.workspaces.map(\.id))
+      pullRequests.removeAll { $0.macID == macID && !ids.contains($0.workspaceID) }
+    case let .pullRequests(value):
+      if value.page == 1 {
+        pullRequests.removeAll { $0.macID == macID && $0.workspaceID == value.workspaceID }
+      }
+      for row in value.pullRequests {
+        pullRequests.removeAll { $0.macID == macID && $0.workspaceID == value.workspaceID && $0.id == String(row.id) }
+        pullRequests.append(PullRequestSummary(id: String(row.id), macID: macID, workspaceID: value.workspaceID, repository: row.repository,
+                                               hostingAccountID: String(value.hostingAccountID), provider: value.provider, serverHost: value.serverHost,
+                                               number: row.number, title: row.title, author: row.author, reviewRequester: row.reviewRequester,
+                                               requestedReviewers: row.requestedReviewers, reviewRequested: row.origin == "REVIEW_REQUESTED", isMine: row.origin == "AUTHORED", isWatched: true,
+                                               state: PullRequestState(rawValue: row.state.lowercased()) ?? .unknown, summary: "Open to load the current description and checks.",
+                                               checksSummary: row.ciStatus ?? "Checks not loaded", headSHA: row.expectedHead ?? "", updatedAt: Date(timeIntervalSince1970: Double(row.updatedAt) / 1000)))
+      }
+      for card in pullRequests where recent.lastVisit(to: card, now: .now, days: recentDays) != nil {
+        recentCards.removeAll { $0.scopedID == card.scopedID }
+        recentCards.append(card.recentCard)
+      }
+      persistRecent()
+      if pullRequests.count > 500 {
+        pullRequests = Array(pullRequests.sorted { $0.updatedAt > $1.updatedAt }.prefix(500))
+      }
+    case let .workItems(value):
+      workItems.removeAll { $0.macID == macID && $0.workspaceID == value.workspaceID }
+      let name = repositories.first { $0.macID == macID && $0.id == value.workspaceID }?.name ?? value.workspaceID
+      workItems += value.workItems.map { WorkItemSummary(id: $0.id, macID: macID, title: $0.title, repository: name,
+                                                         summary: "\($0.taskIDs.count) linked tasks", sourceLabel: $0.kind, statusLabel: $0.state, workspaceID: value.workspaceID) }
+    default: break
+    }
+  }
+
+  func rememberOpenedPullRequest(_ request: PullRequestSummary) {
+    guard !isPreview, macs.contains(where: { $0.id == request.macID }) else { return }
+    pullRequests.removeAll { $0.scopedID == request.scopedID }
+    pullRequests.insert(request, at: 0)
+    pullRequests = Array(pullRequests.prefix(500))
+  }
+
+  func removeSavedData(macID: UUID) {
+    guard !isPreview else { return }
+    recent.remove(macID: macID)
+    recentCards.removeAll { $0.macID == macID }
+    drafts.removeValue(forKey: macID)
+    hiddenRepositories = hiddenRepositories.filter { !$0.hasPrefix(macID.uuidString + "/") }
+    defaults.set(Array(hiddenRepositories), forKey: "hiddenRepositories")
+    persistRecent()
+  }
+
+  func activateRecent(scope: String) {
+    guard !isPreview else { return }
+    if recentScope != scope {
+      recentCards = recentCache.load(scope: scope)
+      recentScope = scope
+    }
+    recent.prune(now: .now, days: recentDays)
+    let available = Set(macs.map(\.id))
+    recentCards.removeAll { !available.contains($0.macID) || recent.lastVisit(to: $0, now: .now, days: recentDays) == nil }
+    let existing = Set(pullRequests.map(\.scopedID))
+    pullRequests += recentCards.filter { !existing.contains($0.scopedID) }
+    persistRecent()
+  }
+
+  private func persistRecent(now: Date = .now) {
+    recentCards.removeAll { recent.lastVisit(to: $0, now: now, days: recentDays) == nil }
+    if let recentScope {
+      recentCache.save(recentCards, scope: recentScope)
+    }
+    if let data = try? JSONEncoder().encode(recent) {
+      defaults.set(data, forKey: "recentVisits")
+    }
+  }
+}
