@@ -17,14 +17,12 @@ import com.bytequay.agent.core.AgentEventEnvelope;
 import com.bytequay.agent.core.AgentEventPayload;
 import com.bytequay.agent.core.AgentEventSource;
 import com.bytequay.agent.core.AgentHistoryPage;
-import com.bytequay.agent.core.AgentResourceService;
 import com.bytequay.agent.core.AgentTask;
 import com.bytequay.agent.core.AgentTaskDefaults;
 import com.bytequay.agent.core.AgentTurn;
 import com.bytequay.agent.core.AgentTurnSettings;
 import com.bytequay.agent.core.EventId;
 import com.bytequay.agent.core.TaskId;
-import com.bytequay.agent.core.TaskResources;
 import com.bytequay.agent.core.TaskState;
 import com.bytequay.agent.core.TurnId;
 import com.bytequay.agent.core.TurnState;
@@ -32,21 +30,14 @@ import com.bytequay.agent.core.store.AgentApprovalStore;
 import com.bytequay.agent.core.store.AgentTaskStore;
 import com.bytequay.agent.core.store.AgentTurnStore;
 import com.bytequay.agent.core.store.TaskLogStore;
-import com.bytequay.agent.spi.AgentDriver;
 import com.bytequay.agent.spi.AgentDriverRegistry;
 import com.bytequay.agent.spi.AgentLaneId;
 import com.bytequay.agent.spi.AgentPermissionPolicy;
-import com.bytequay.agent.spi.AgentSession;
-import com.bytequay.agent.spi.AgentSessionContext;
-import com.bytequay.agent.spi.AgentSessionRef;
-import com.bytequay.agent.spi.AgentTurnCommand;
-import com.bytequay.agent.spi.AgentTurnResult;
 import com.bytequay.agent.spi.DevelopmentResultReport;
-import com.bytequay.agent.spi.RunningTurn;
-import com.bytequay.agent.spi.SessionAccess;
 import com.bytequay.app.agent.TaskPublicationService;
 import com.bytequay.app.notices.AppNotice;
 import com.bytequay.app.notices.AppNoticeService;
+import com.bytequay.app.service.ai.TextOnlyHelper;
 import com.bytequay.app.service.settings.SetupPreferences;
 import com.bytequay.app.service.settings.SetupSettingsService;
 import com.bytequay.core.domain.AssistantAssessment;
@@ -72,7 +63,6 @@ import org.junit.jupiter.api.io.TempDir;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.ObjectProvider;
 
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
@@ -85,7 +75,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.UUID;
-import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 
 import static com.google.common.collect.ImmutableList.toImmutableList;
@@ -95,6 +84,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.MockMakers.INLINE;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
@@ -122,16 +112,13 @@ class TestAssistantFollowing
     private final AppNoticeService notices = mock(AppNoticeService.class);
     private final SetupSettingsService setup = mock(SetupSettingsService.class);
     private final AgentDriverRegistry drivers = mock(AgentDriverRegistry.class);
-    private final AgentResourceService resources = mock(AgentResourceService.class);
+    private final TextOnlyHelper textOnly = mock(TextOnlyHelper.class);
     private final ObjectProvider<TaskPublicationService> publications = mock();
     private final TaskPublicationService publication = mock(TaskPublicationService.class);
     private final ExecutorService executor = mock(ExecutorService.class);
     private final List<Runnable> queued = new ArrayList<>();
     private final AgentTask task = mock(AgentTask.class, withSettings().mockMaker(INLINE));
     private final AgentTurn turn = mock(AgentTurn.class, withSettings().mockMaker(INLINE));
-    private final AgentDriver driver = mock(AgentDriver.class);
-    private final AgentSession session = mock(AgentSession.class);
-    private final RunningTurn running = mock(RunningTurn.class);
     private AssistantFollowing following;
 
     @TempDir
@@ -158,15 +145,7 @@ class TestAssistantFollowing
         SetupPreferences preferences = mock(SetupPreferences.class, withSettings().mockMaker(INLINE));
         when(preferences.assistantEnabled()).thenReturn(true);
         when(setup.preferences()).thenReturn(preferences);
-        when(drivers.require(any())).thenReturn(driver);
-        when(resources.allocate(any())).thenAnswer(call -> {
-            Path scratch = Files.createDirectories(directory.resolve(call.getArgument(0).toString()));
-            return new TaskResources(scratch, scratch.resolve("events.jsonl"), scratch.resolve("blobs"), scratch.resolve("provider"));
-        });
-        when(driver.open(any(), any())).thenReturn(session);
-        when(session.start(any())).thenReturn(running);
-        when(session.reference()).thenReturn(new AgentSessionRef(new AgentLaneId("claude"), 1, "background-session"));
-        when(running.completion()).thenReturn(CompletableFuture.completedFuture(answer("The observed checks passed.", true)));
+        answering(answer("The observed checks passed.", true));
         doAnswer(call -> queued.add(call.getArgument(0))).when(executor).execute(any());
         when(publications.getObject()).thenReturn(publication);
         conversations.save(AssistantConversation.start(CONVERSATION, "Fix the test", NOW.minus(Duration.ofDays(40))));
@@ -177,7 +156,7 @@ class TestAssistantFollowing
     private AssistantFollowing create()
     {
         return new AssistantFollowing(follows, conversations, tasks, turns, logs, workItems, approvals, reviews, continuation, new ObjectMapper(), notices, setup,
-                drivers, resources, publications, Clock.fixed(NOW, ZoneOffset.UTC), executor);
+                drivers, textOnly, publications, Clock.fixed(NOW, ZoneOffset.UTC), executor);
     }
 
     @Test
@@ -242,16 +221,11 @@ class TestAssistantFollowing
         following.poll(conversations::add);
         assertThat(conversations.items(CONVERSATION)).isEmpty();
         assertThat(following.assessing(CONVERSATION)).isEqualTo(1);
-        verify(driver, never()).open(any(), any());
-        doAnswer(call -> {
-            AgentSessionContext context = call.getArgument(0);
-            assertThat(context.access()).isEqualTo(SessionAccess.TEXT_ONLY);
-            assertThat(context.sessionReference()).isEmpty();
-            assertThat(context.sessionTools()).isEmpty();
-            return session;
-        }).when(driver).open(any(), any());
+        verify(textOnly, never()).answer(any(), any(), any(), any(), any(), any(), any());
 
+        // A tool-free text answer, with no earlier conversation to resume.
         queued.removeFirst().run();
+        verify(textOnly).answer(any(), any(), any(), any(), any(), any(), any());
         AssistantReport report = conversations.items(CONVERSATION).getFirst().report().orElseThrow();
         assertThat(report.state()).isEqualTo(AssistantReport.State.RESULT_READY);
         assertThat(report.assessment()).contains("The observed checks passed.");
@@ -263,9 +237,9 @@ class TestAssistantFollowing
     void discardsAnInterpretationWhenTheSourceChangesDuringInference()
     {
         following.poll(conversations::add);
-        when(running.completion()).thenAnswer(call -> {
+        when(textOnly.answer(any(), any(), any(), any(), any(), any(), any())).thenAnswer(call -> {
             when(turn.version()).thenReturn(2L);
-            return CompletableFuture.completedFuture(answer("Old result", true));
+            return answer("Old result", true);
         });
         queued.removeFirst().run();
         assertThat(conversations.items(CONVERSATION)).isEmpty();
@@ -277,7 +251,7 @@ class TestAssistantFollowing
     @Test
     void directCompletionIsVisibleWithoutAnInterruptionAndExplicitQuestionsAreAnswered()
     {
-        when(running.completion()).thenReturn(CompletableFuture.completedFuture(answer("No useful change", false)));
+        answering(answer("No useful change", false));
         following.poll(conversations::add);
         queued.removeFirst().run();
         assertThat(conversations.items(CONVERSATION)).singleElement().satisfies(item ->
@@ -419,18 +393,14 @@ class TestAssistantFollowing
         assertThat(conversations.items(CONVERSATION)).isEmpty();
         queued.removeFirst().run();
 
-        ArgumentCaptor<AgentTurnCommand> input = ArgumentCaptor.forClass(AgentTurnCommand.class);
-        verify(session).start(input.capture());
-        assertThat(input.getValue().message()).contains("Avoid duplicate rows", "The join now groups by key", "F-1 [OPEN; P1]", "Rows can be lost", "RESOLVED")
+        ArgumentCaptor<String> prompt = ArgumentCaptor.forClass(String.class);
+        verify(textOnly).answer(any(), any(), any(), prompt.capture(), any(), any(), any());
+        assertThat(prompt.getValue()).contains("Avoid duplicate rows", "The join now groups by key", "F-1 [OPEN; P1]", "Rows can be lost", "RESOLVED")
                 .doesNotContain("Outdated finding");
         verify(logs, never()).readHistory(any(), any(), any());
         verify(setup, never()).requireUsableDevelopmentAgent();
         verify(drivers).checkWorkspaceAccess(new AgentLaneId("codex-account-review"), Optional.of("workspace"));
-        verify(drivers).require(new AgentLaneId("codex-account-review"));
-        ArgumentCaptor<AgentSessionContext> context = ArgumentCaptor.forClass(AgentSessionContext.class);
-        verify(driver).open(context.capture(), any());
-        assertThat(context.getValue().model()).contains("review-model");
-        assertThat(context.getValue().access()).isEqualTo(SessionAccess.TEXT_ONLY);
+        verify(textOnly).answer(eq(new AgentLaneId("codex-account-review")), eq(Optional.of("review-model")), any(), any(), any(), any(), any());
         assertThat(follows.jobs.values()).singleElement().satisfies(job -> {
             assertThat(job.state()).isEqualTo(AssistantAssessment.State.PUBLISHED);
             assertThat(job.report().assessment()).contains("The observed checks passed.");
@@ -457,7 +427,7 @@ class TestAssistantFollowing
     @Test
     void seriousResultsInterruptAndNeverAutomaticallyContinue()
     {
-        when(running.completion()).thenReturn(CompletableFuture.completedFuture(interpretation("Publication outcome is uncertain", "RISK", "SAFE_CONTINUE")));
+        answering(interpretation("Publication outcome is uncertain", "RISK", "SAFE_CONTINUE"));
         following.poll(conversations::add);
         queued.removeFirst().run();
         assertThat(conversations.items(CONVERSATION)).singleElement().satisfies(item ->
@@ -468,7 +438,7 @@ class TestAssistantFollowing
     @Test
     void aStepLeftToTheUserByHandIsABlockerThatByteQuayOffersToDo()
     {
-        when(running.completion()).thenReturn(CompletableFuture.completedFuture(handedBack("Run git push to publish the branch", "PUSH")));
+        answering(handedBack("Run git push to publish the branch", "PUSH"));
         when(publication.offered(TASK)).thenReturn(Optional.of(task));
         following.poll(conversations::add);
         queued.removeFirst().run();
@@ -482,7 +452,7 @@ class TestAssistantFollowing
     @Test
     void aHandedBackStepByteQuayCannotDoStillInterruptsWithoutAnOffer()
     {
-        when(running.completion()).thenReturn(CompletableFuture.completedFuture(handedBack("Close the pull request with gh", "CLOSE")));
+        answering(handedBack("Close the pull request with gh", "CLOSE"));
         when(publication.offered(TASK)).thenReturn(Optional.empty());
         following.poll(conversations::add);
         queued.removeFirst().run();
@@ -491,7 +461,7 @@ class TestAssistantFollowing
         assertThat(report.offer()).isEmpty();
 
         when(turn.version()).thenReturn(2L);
-        when(running.completion()).thenReturn(CompletableFuture.completedFuture(handedBack("Install the CLI and log in", "OTHER")));
+        answering(handedBack("Install the CLI and log in", "OTHER"));
         when(publication.offered(TASK)).thenReturn(Optional.of(task));
         following.poll(conversations::add);
         queued.removeFirst().run();
@@ -519,7 +489,7 @@ class TestAssistantFollowing
     @Test
     void routineUnfinishedWorkContinuesQuietlyAndExhaustedRecoveryNeedsAttention()
     {
-        when(running.completion()).thenReturn(CompletableFuture.completedFuture(interpretation("The requested regression check is still missing", "NONE", "SAFE_CONTINUE")));
+        answering(interpretation("The requested regression check is still missing", "NONE", "SAFE_CONTINUE"));
         when(continuation.continueWork(any())).thenAnswer(_ -> {
             assertThat(Thread.holdsLock(following)).isFalse();
             return AssistantContinuation.Outcome.STARTED;
@@ -545,9 +515,9 @@ class TestAssistantFollowing
     @Test
     void disablingAssistantDuringAssessmentPreventsContinuation()
     {
-        when(running.completion()).thenAnswer(_ -> {
+        when(textOnly.answer(any(), any(), any(), any(), any(), any(), any())).thenAnswer(_ -> {
             when(setup.preferences().assistantEnabled()).thenReturn(false);
-            return CompletableFuture.completedFuture(interpretation("A regression check remains", "NONE", "SAFE_CONTINUE"));
+            return interpretation("A regression check remains", "NONE", "SAFE_CONTINUE");
         });
         following.poll(conversations::add);
         queued.removeFirst().run();
@@ -578,7 +548,7 @@ class TestAssistantFollowing
     void keepsUnhelpfulRuleReviewsQuietAcrossRestartAndReplaysPendingAssessment()
     {
         ruleReview();
-        when(running.completion()).thenReturn(CompletableFuture.completedFuture(answer("No useful change since the previous review", false)));
+        answering(answer("No useful change since the previous review", false));
         following.poll(conversations::add);
         queued.clear();
         AssistantFollowing restarted = create();
@@ -597,9 +567,9 @@ class TestAssistantFollowing
     void discardsRuleReviewSummaryIfANewerHeadArrivesDuringAssessment()
     {
         ruleReview();
-        when(running.completion()).thenAnswer(call -> {
+        when(textOnly.answer(any(), any(), any(), any(), any(), any(), any())).thenAnswer(call -> {
             when(notices.current(anyCollection())).thenReturn(ImmutableList.of());
-            return CompletableFuture.completedFuture(answer("This result belongs to the previous head", true));
+            return answer("This result belongs to the previous head", true);
         });
         following.poll(conversations::add);
         queued.removeFirst().run();
@@ -613,13 +583,13 @@ class TestAssistantFollowing
     {
         ruleReview();
         AppNotice original = notices.current(ImmutableList.of(TASK)).getFirst();
-        when(running.completion()).thenAnswer(call -> {
+        when(textOnly.answer(any(), any(), any(), any(), any(), any(), any())).thenAnswer(call -> {
             when(notices.current(anyCollection())).thenReturn(ImmutableList.of());
-            return CompletableFuture.completedFuture(answer("Conversation is active", true));
+            return answer("Conversation is active", true);
         });
         following.poll(conversations::add);
         queued.removeFirst().run();
-        when(running.completion()).thenReturn(CompletableFuture.completedFuture(answer("Review findings need inspection", true)));
+        answering(answer("Review findings need inspection", true));
         when(notices.current(anyCollection())).thenReturn(ImmutableList.of(original));
         create().poll(conversations::add);
         queued.removeFirst().run();
@@ -638,20 +608,20 @@ class TestAssistantFollowing
         when(notices.ruleReviews()).thenReturn(ImmutableMap.of(TASK.toString(), origin));
         AppNotice original = notices.current(ImmutableList.of(TASK)).getFirst();
         ReviewFinding finding = reviews.listFindings("review-1").getFirst();
-        when(running.completion()).thenAnswer(call -> {
+        when(textOnly.answer(any(), any(), any(), any(), any(), any(), any())).thenAnswer(call -> {
             when(finding.state()).thenReturn(ReviewFinding.State.RESOLVED);
             when(finding.version()).thenReturn(1L);
             AppNotice changed = new AppNotice(original.id() + ":resolved", original.kind(), original.taskId(), original.workspaceId(), original.turnId(), original.reviewId(),
                     original.title(), original.pullRequest(), original.pullRequestTitle(), original.branch(), original.changes(), original.message(), original.repository(),
                     original.laneId(), original.workItemId(), original.occurredAt(), original.expiresAt(), original.ruleRun());
             when(notices.current(anyCollection())).thenReturn(ImmutableList.of(changed));
-            return CompletableFuture.completedFuture(answer("Inspect the open finding", true));
+            return answer("Inspect the open finding", true);
         });
         following.poll(conversations::add);
         assertThat(follows.follows()).singleElement().satisfies(follow -> assertThat(follow.conversationId()).isEmpty());
         queued.removeFirst().run();
         assertThat(follows.jobs.values()).singleElement().extracting(AssistantAssessment::state).isEqualTo(AssistantAssessment.State.SUPERSEDED);
-        when(running.completion()).thenReturn(CompletableFuture.completedFuture(answer("The finding was already resolved", false)));
+        answering(answer("The finding was already resolved", false));
         following.poll(conversations::add);
         queued.removeFirst().run();
         assertThat(follows.jobs.values()).filteredOn(job -> job.state() == AssistantAssessment.State.QUIET).hasSize(1);
@@ -665,7 +635,7 @@ class TestAssistantFollowing
         doThrow(new IllegalArgumentException("The review account no longer permits this repository")).when(drivers).checkWorkspaceAccess(any(), any());
         following.poll(conversations::add);
         queued.removeFirst().run();
-        verify(driver, never()).open(any(), any());
+        verify(textOnly, never()).answer(any(), any(), any(), any(), any(), any(), any());
         verify(setup, never()).requireUsableDevelopmentAgent();
         assertThat(follows.jobs.values()).singleElement().satisfies(job -> {
             assertThat(job.state()).isEqualTo(AssistantAssessment.State.PUBLISHED);
@@ -678,8 +648,7 @@ class TestAssistantFollowing
     void invalidRuleReviewAssessmentFallsBackAndDisabledAssistantDoesNotRunAModel()
     {
         ruleReview();
-        when(running.completion()).thenReturn(CompletableFuture.completedFuture(new AgentTurnResult(AgentTurnResult.State.COMPLETED, Optional.of("Invalid JSON"),
-                Optional.empty(), Duration.ofSeconds(1), true)));
+        answering("Invalid JSON");
         following.poll(conversations::add);
         queued.removeFirst().run();
         assertThat(follows.jobs.values()).singleElement().satisfies(job -> {
@@ -765,25 +734,28 @@ class TestAssistantFollowing
         assertThat(conversations.items(CONVERSATION)).hasSize(1);
     }
 
-    private static AgentTurnResult interpretation(String text, String attention, String nextStep)
+    private void answering(String text)
     {
-        return new AgentTurnResult(AgentTurnResult.State.COMPLETED, Optional.of("{\"summary\":\"" + text + "\",\"attention\":\"" + attention
-                + "\",\"reason\":\"Delivery reflects the observed outcome.\",\"nextStep\":\"" + nextStep + "\"}"), Optional.empty(), Duration.ofSeconds(1), true);
+        when(textOnly.answer(any(), any(), any(), any(), any(), any(), any())).thenReturn(text);
+    }
+
+    private static String interpretation(String text, String attention, String nextStep)
+    {
+        return "{\"summary\":\"" + text + "\",\"attention\":\"" + attention
+                + "\",\"reason\":\"Delivery reflects the observed outcome.\",\"nextStep\":\"" + nextStep + "\"}";
     }
 
     // An assessor that misses the blocker rule still says NONE and SAFE_CONTINUE; the app treats the hand-back as the blocker itself.
-    private static AgentTurnResult handedBack(String text, String step)
+    private static String handedBack(String text, String step)
     {
-        return new AgentTurnResult(AgentTurnResult.State.COMPLETED, Optional.of("{\"summary\":\"" + text + "\",\"attention\":\"NONE\","
-                + "\"reason\":\"The result asks the user to act.\",\"nextStep\":\"SAFE_CONTINUE\",\"handBack\":\"" + step + "\"}"), Optional.empty(),
-                Duration.ofSeconds(1), true);
+        return "{\"summary\":\"" + text + "\",\"attention\":\"NONE\","
+                + "\"reason\":\"The result asks the user to act.\",\"nextStep\":\"SAFE_CONTINUE\",\"handBack\":\"" + step + "\"}";
     }
 
-    private static AgentTurnResult answer(String text, boolean notifyUser)
+    private static String answer(String text, boolean notifyUser)
     {
-        return new AgentTurnResult(AgentTurnResult.State.COMPLETED, Optional.of("{\"summary\":\"" + text + "\",\"attention\":\""
-                + (notifyUser ? "REQUESTED_NOTIFICATION" : "NONE") + "\",\"reason\":\"Result delivery follows the request.\",\"nextStep\":\"NONE\"}"), Optional.empty(),
-                Duration.ofSeconds(1), true);
+        return "{\"summary\":\"" + text + "\",\"attention\":\""
+                + (notifyUser ? "REQUESTED_NOTIFICATION" : "NONE") + "\",\"reason\":\"Result delivery follows the request.\",\"nextStep\":\"NONE\"}";
     }
 
     // A finished turn's question, as a report that is not ready for delivery asks it.

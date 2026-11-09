@@ -16,12 +16,10 @@ package com.bytequay.app.assistant;
 import com.bytequay.agent.core.AgentEventEnvelope;
 import com.bytequay.agent.core.AgentEventPayload;
 import com.bytequay.agent.core.AgentHistoryPage;
-import com.bytequay.agent.core.AgentResourceService;
 import com.bytequay.agent.core.AgentTask;
 import com.bytequay.agent.core.AgentTurn;
 import com.bytequay.agent.core.AgentTurnSettings;
 import com.bytequay.agent.core.ApprovalId;
-import com.bytequay.agent.core.OneShotSession;
 import com.bytequay.agent.core.TaskId;
 import com.bytequay.agent.core.TaskState;
 import com.bytequay.agent.core.TurnId;
@@ -31,16 +29,12 @@ import com.bytequay.agent.core.store.AgentTurnStore;
 import com.bytequay.agent.core.store.TaskLogStore;
 import com.bytequay.agent.spi.AgentDriverRegistry;
 import com.bytequay.agent.spi.AgentLaneId;
-import com.bytequay.agent.spi.AgentPermissionPolicy;
-import com.bytequay.agent.spi.AgentSessionContext;
-import com.bytequay.agent.spi.AgentTurnResult;
 import com.bytequay.agent.spi.DevelopmentResultReport;
-import com.bytequay.agent.spi.ProviderApprovalDecision;
-import com.bytequay.agent.spi.SessionAccess;
 import com.bytequay.agent.spi.TaskPublicationBridge;
 import com.bytequay.app.agent.TaskPublicationService;
 import com.bytequay.app.notices.AppNotice;
 import com.bytequay.app.notices.AppNoticeService;
+import com.bytequay.app.service.ai.TextOnlyHelper;
 import com.bytequay.app.service.settings.SetupSettingsService;
 import com.bytequay.core.domain.AgendaTarget;
 import com.bytequay.core.domain.AssistantAssessment;
@@ -77,7 +71,6 @@ import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Semaphore;
@@ -134,7 +127,7 @@ class AssistantFollowing
     private final AppNoticeService notices;
     private final SetupSettingsService setup;
     private final AgentDriverRegistry drivers;
-    private final AgentResourceService resources;
+    private final TextOnlyHelper textOnly;
     private final ObjectProvider<TaskPublicationService> publications;
     private final Clock clock;
     private final ExecutorService executor;
@@ -144,7 +137,7 @@ class AssistantFollowing
 
     AssistantFollowing(AssistantFollowStore follows, AssistantStore conversations, AgentTaskStore tasks, AgentTurnStore turns, TaskLogStore logs,
             WorkItemStore workItems, AgentApprovalStore approvals, AgentReviewStore reviews, AssistantContinuation continuation, ObjectMapper mapper,
-            AppNoticeService notices, SetupSettingsService setup, AgentDriverRegistry drivers, AgentResourceService resources,
+            AppNoticeService notices, SetupSettingsService setup, AgentDriverRegistry drivers, TextOnlyHelper textOnly,
             ObjectProvider<TaskPublicationService> publications, Clock clock, @Qualifier(IO_EXECUTOR) ExecutorService executor)
     {
         this.follows = requireNonNull(follows, "follows is null");
@@ -160,7 +153,7 @@ class AssistantFollowing
         this.notices = requireNonNull(notices, "notices is null");
         this.setup = requireNonNull(setup, "setup is null");
         this.drivers = requireNonNull(drivers, "drivers is null");
-        this.resources = requireNonNull(resources, "resources is null");
+        this.textOnly = requireNonNull(textOnly, "textOnly is null");
         this.publications = requireNonNull(publications, "publications is null");
         this.clock = requireNonNull(clock, "clock is null");
         this.executor = requireNonNull(executor, "executor is null");
@@ -438,19 +431,16 @@ class AssistantFollowing
         // Private evidence stays with its originating account, including after repository defaults change.
         drivers.checkWorkspaceAccess(lane, task.workspaceId());
         String evidence = review.map(this::reviewEvidence).orElseGet(() -> evidence(TaskId.valueOf(job.taskId())));
-        AgentTurnResult result = OneShotSession.run(resources, drivers.require(lane), (id, scratch) -> new AgentSessionContext(
-                        id.toString(), OneShotSession.scratchWorktree(scratch, "assessment"), scratch.runtimeDirectory(), scratch.providerDirectory(), AgentPermissionPolicy.AUTO,
-                        Optional.empty(), (request, timeout) -> CompletableFuture.completedFuture(ProviderApprovalDecision.deny()), model, effort,
-                        SessionAccess.TEXT_ONLY, Optional.empty(), INSTRUCTIONS, Optional.empty(), ImmutableList.of()),
+        String answered = textOnly.answer(lane, model, effort,
                 "User request or activated rule: " + clip(job.context(), 4000) + "\nApp facts: " + job.sourceLine() + "\nCard state: " + job.report().state()
                         + "\nRule actions already recorded (bounded): " + clip(resultReport(job).ruleActions().toString(), 8000)
                         + "\nRetained evidence (bounded, not a complete transcript):\n" + evidence,
-                Duration.ofMinutes(2), _ -> {}).result();
-        if (result.state() != AgentTurnResult.State.COMPLETED || result.finalResponse().isEmpty()) {
+                INSTRUCTIONS, "The Assistant could not read the result", Duration.ofMinutes(2));
+        if (answered.isEmpty()) {
             return Optional.empty();
         }
         try {
-            Interpretation answer = mapper.readValue(result.finalResponse().orElseThrow(), Interpretation.class);
+            Interpretation answer = mapper.readValue(answered, Interpretation.class);
             return answer.summary() == null || answer.summary().isBlank() || answer.summary().length() > 4000 || answer.attention() == null
                     || answer.reason() == null || answer.reason().isBlank() || answer.reason().length() > 500 || answer.nextStep() == null
                     ? Optional.empty() : Optional.of(answer);
