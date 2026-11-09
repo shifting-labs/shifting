@@ -412,11 +412,14 @@ public final class CodexCliDriver
         SecretRedactor launchRedactor = registration.map(value -> baseRedactor.withSecret(value.token())).orElse(baseRedactor);
         Optional<DeepSeekLoopback> loopback = key.map(value -> DeepSeekLoopback.start(value, permissions, registration, objectMapper));
         try {
-            Optional<Path> reviewGate = readOnlySubagents && childProfile != CodexLaunchProfile.ChildProfile.NONE ? Optional.of(CodexReviewGate.install(codexHome)) : Optional.empty();
+            // Children see the MCP tools; read-only children are held to exactly those by the gate.
+            List<String> childTools = guardedReviewTools.map(PermissionBroker.CodexRootTools::mcpNames)
+                    .orElseGet(() -> registration.map(McpRegistration::toolNames).orElse(ImmutableList.of()));
+            Optional<Path> reviewGate = readOnlySubagents && childProfile != CodexLaunchProfile.ChildProfile.NONE
+                    ? Optional.of(CodexReviewGate.install(codexHome, childTools)) : Optional.empty();
             Optional<CodexLaunchProfile.ManagedToolsLaunch> tools = registration.map(value -> new CodexLaunchProfile.ManagedToolsLaunch(
                     loopback.map(DeepSeekLoopback::mcpEndpoint).orElse(value.endpoint()), value.instruction().orElse(""),
-                    guardedReviewTools.map(PermissionBroker.CodexRootTools::mcpNames).orElse(value.toolNames()),
-                    deepSeekSecret.isEmpty(), reviewGate));
+                    childTools, deepSeekSecret.isEmpty(), reviewGate));
             Optional<CodexLaunchProfile.DeepSeekProfile> deepSeek = loopback.map(value -> new CodexLaunchProfile.DeepSeekProfile(deepSeekCatalog.orElseThrow(), value.baseUrl()));
             // Only sessions without a checkout strip the shell and code tools: a read-only session must
             // keep them to read the checkout at all, and is contained by its sandbox.
@@ -435,7 +438,7 @@ public final class CodexCliDriver
                             PROCESS_CANCELLATION_GRACE),
                     objectMapper,
                     launchRedactor,
-                    loopback), launchRedactor, options, tools.map(CodexLaunchProfile.ManagedToolsLaunch::endpoint));
+                    loopback), launchRedactor, options, tools.map(CodexLaunchProfile.ManagedToolsLaunch::endpoint), reviewGate);
         }
         catch (RuntimeException failure) {
             loopback.ifPresent(DeepSeekLoopback::close);
@@ -744,7 +747,7 @@ public final class CodexCliDriver
         }
         try {
             return new CodexSession(launch.client(), launch.redactor(), context, events, modelProfile, launch.options(),
-                    codeQueries, guardedReviewTools, scope, launch.mcpEndpoint());
+                    codeQueries, guardedReviewTools, scope, launch.mcpEndpoint(), launch.childGate());
         }
         catch (RuntimeException failure) {
             // The process is running by the time anything below it can fail, and nothing else
@@ -895,7 +898,8 @@ public final class CodexCliDriver
             CodexAppServerClient client,
             SecretRedactor redactor,
             CodexLaunchProfile.Options options,
-            Optional<URI> mcpEndpoint) {}
+            Optional<URI> mcpEndpoint,
+            Optional<Path> childGate) {}
 
     private record ModelCatalog(List<CodexProtocol.ModelEntry> entries)
     {
@@ -986,7 +990,8 @@ public final class CodexCliDriver
                 Optional<McpRegistration> codeQueries,
                 Optional<PermissionBroker.CodexRootTools> guardedReviewTools,
                 AgentPermissionScope permissionScope,
-                Optional<URI> mcpEndpoint)
+                Optional<URI> mcpEndpoint,
+                Optional<Path> childGate)
         {
             this.client = requireNonNull(client, "client is null");
             this.sessionRedactor = requireNonNull(sessionRedactor, "sessionRedactor is null");
@@ -1006,7 +1011,7 @@ public final class CodexCliDriver
             this.developerInstructions = ProviderInstructions.compose(permissionScope, PLAN_INSTRUCTION, context.managedInstructions(), toolInstructions);
             this.setup = ProviderInstructions.setup(permissionScope, PLAN_INSTRUCTION, codeQueries.map(McpRegistration::toolsDigest), toolInstructions);
             this.eventMapper = new CodexEventMapper(context.worktree(), sessionRedactor, deepSeekSecret.isEmpty());
-            this.isolation = new CodexIsolationGuard(client, codexHome, launchOptions, mcpEndpoint, loginEmail);
+            this.isolation = new CodexIsolationGuard(client, codexHome, launchOptions, mcpEndpoint, childGate, loginEmail);
             // Attached before the process is started, so nothing App Server emits can arrive
             // before there is a session to receive it.
             client.listen(this);

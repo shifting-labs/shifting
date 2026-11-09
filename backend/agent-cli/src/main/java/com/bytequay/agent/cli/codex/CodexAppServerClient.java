@@ -134,7 +134,7 @@ final class CodexAppServerClient
     {
         // A successful policy denial is expected; hook failures and other provider diagnostics remain visible.
         String router = "codex_core::tools::router: error=";
-        String denial = " blocked by PreToolUse hook: ByteQuay review child scope:";
+        String denial = " blocked by PreToolUse hook: ByteQuay subagent scope:";
         return line.contains(router + "Tool call" + denial) || line.contains(router + "Command" + denial) ? Level.DEBUG : Level.WARN;
     }
 

@@ -60,6 +60,7 @@ final class CodexIsolationGuard
     private final Path codexHome;
     private final CodexLaunchProfile.ChildProfile childProfile;
     private final Optional<URI> codeQueriesEndpoint;
+    private final Optional<Path> childGate;
     private final boolean textOnly;
     private final List<String> fixedWritableRoots;
     private final boolean network;
@@ -72,11 +73,13 @@ final class CodexIsolationGuard
     private boolean accountVerified;
 
     /** Checks the launch {@code options} described, the same value its process flags and thread config were built from. */
-    CodexIsolationGuard(CodexAppServerClient client, Path codexHome, CodexLaunchProfile.Options options, Optional<URI> codeQueriesEndpoint, Optional<String> loginEmail)
+    CodexIsolationGuard(CodexAppServerClient client, Path codexHome, CodexLaunchProfile.Options options, Optional<URI> codeQueriesEndpoint, Optional<Path> childGate,
+            Optional<String> loginEmail)
     {
         this.client = requireNonNull(client, "client is null");
         this.codexHome = requireNonNull(codexHome, "codexHome is null").toAbsolutePath().normalize();
         this.codeQueriesEndpoint = requireNonNull(codeQueriesEndpoint, "codeQueriesEndpoint is null");
+        this.childGate = requireNonNull(childGate, "childGate is null");
         this.childProfile = options.childProfile();
         this.textOnly = options.textOnly();
         this.fixedWritableRoots = options.fixedWritableRoots();
@@ -553,21 +556,22 @@ final class CodexIsolationGuard
             throw unavailable("Codex hook discovery failed for the task worktree");
         }
         if (readOnlySubagents && childProfile != CodexLaunchProfile.ChildProfile.NONE) {
-            CodexReviewGate.verify(codexHome);
+            Path gate = childGate.orElseThrow(() -> unavailable("Codex read-only children launched without their gate"));
+            CodexReviewGate.verify(gate);
             if (!entry.warnings().isEmpty() || entry.hooks().size() != 1) {
-                throw unavailable("Codex review child gate is not the only lifecycle hook");
+                throw unavailable("Codex child gate is not the only lifecycle hook");
             }
             JsonNode hook = entry.hooks().getFirst();
             if (!hook.path("eventName").asText("").equals("preToolUse")
                     || !hook.path("handlerType").asText("").equals("command")
-                    || !hook.path("command").asText("").equals(CodexReviewGate.command(CodexReviewGate.path(codexHome)))
+                    || !hook.path("command").asText("").equals(CodexReviewGate.command(gate))
                     || !hook.path("matcher").asText("").equals(".*")
                     || !hook.path("source").asText("").equals("sessionFlags")
                     || !hook.path("sourcePath").asText("").equals("/<session-flags>/config.toml")
                     || !hook.path("enabled").asBoolean(false)
                     || hook.path("async").asBoolean(true)
                     || hook.path("timeoutSec").asInt() != 5) {
-                throw unavailable("Codex review child gate does not match the launch profile");
+                throw unavailable("Codex child gate does not match the launch profile");
             }
             return;
         }

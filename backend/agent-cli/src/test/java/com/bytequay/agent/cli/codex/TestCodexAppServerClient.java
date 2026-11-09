@@ -141,7 +141,7 @@ class TestCodexAppServerClient
     void expectedReviewChildDenialsAreDebugDiagnostics(String call)
     {
         String line = "2026-10-05T01:39:19.940429Z ERROR codex_core::tools::router: error=" + call
-                + " blocked by PreToolUse hook: ByteQuay review child scope: use context, CodeGraph, memory SEARCH/READ, sandboxed source searches, or messages to the main agent.";
+                + " blocked by PreToolUse hook: ByteQuay subagent scope: use the tools listed for subagents, sandboxed source searches, or messages to the main agent.";
         assertThat(CodexAppServerClient.diagnosticLevel(line)).isEqualTo(Level.DEBUG);
     }
 

@@ -57,6 +57,7 @@ import com.bytequay.agent.spi.ReviewBridge;
 import com.bytequay.agent.spi.ReviewTool;
 import com.bytequay.agent.spi.RunningTurn;
 import com.bytequay.agent.spi.SessionAccess;
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
@@ -74,6 +75,7 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.net.URI;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
@@ -106,8 +108,11 @@ import java.util.function.Function;
 import java.util.function.IntFunction;
 import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
+import static com.google.common.base.Preconditions.checkState;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
@@ -3638,7 +3643,7 @@ class TestCodexCliDriver
                 assertThat(driver.reviewChildAgents(Optional.of(session.reference()), Optional.of("unknown-model"))).isFalse();
                 JsonNode thread = supervisor.servers.getLast().threadRequests.getFirst();
                 assertThat(thread.path("developerInstructions").asText())
-                        .contains(review.instruction(), "repository_memory SEARCH/READ", "read-only source searches", "send_message",
+                        .contains(review.instruction(), "tools on its MCP server", "read-only source searches", "send_message",
                                 "in each child's self-contained assignment", "in your final answer", "must not edit files", "request broader permissions")
                         .endsWith(CodexReviewGate.INSTRUCTION);
                 assertThat(thread.path("config").path("bypass_hook_trust").asBoolean()).isTrue();
@@ -5156,6 +5161,20 @@ class TestCodexCliDriver
             return ImmutableList.of();
         }
 
+        /** The command the launch put in its PreToolUse hook, as App Server would report it. */
+        private String hookCommand()
+        {
+            String hook = argv.stream().filter(argument -> argument.startsWith("hooks.PreToolUse=")).findFirst().orElseThrow();
+            Matcher command = Pattern.compile("command=(\"(?:[^\"\\\\]|\\\\.)*\")").matcher(hook);
+            checkState(command.find(), "hook has no command");
+            try {
+                return objectMapper.readValue(command.group(1), String.class);
+            }
+            catch (JsonProcessingException failure) {
+                throw new UncheckedIOException(failure);
+            }
+        }
+
         private boolean hasArguments(String first, String second)
         {
             for (int index = 0; index + 1 < argv.size(); index++) {
@@ -5175,7 +5194,7 @@ class TestCodexCliDriver
             inventory.addObject()
                     .put("eventName", "preToolUse")
                     .put("handlerType", "command")
-                    .put("command", CodexReviewGate.command(CodexReviewGate.path(codexHome)))
+                    .put("command", hookCommand())
                     .put("matcher", ".*")
                     .put("source", "sessionFlags")
                     .put("sourcePath", "/<session-flags>/config.toml")

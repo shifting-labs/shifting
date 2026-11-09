@@ -25,6 +25,7 @@ import java.nio.file.Path;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /** The shared task MCP token needs a child-aware hook before review sessions may spawn agents. */
 class TestCodexReviewProfile
@@ -41,7 +42,7 @@ class TestCodexReviewProfile
                     .isEqualTo(configured);
             assertThat(CodexCliDriver.childProfile(configured, false, true, "0.155.9")).isEqualTo(CodexLaunchProfile.ChildProfile.NONE);
         }
-        Path gate = CodexReviewGate.install(codexHome);
+        Path gate = CodexReviewGate.install(codexHome, ImmutableList.of("review_get_context"));
         CodexLaunchProfile.ManagedToolsLaunch tools = new CodexLaunchProfile.ManagedToolsLaunch(
                 URI.create("http://127.0.0.1:9000/mcp"), "Review", ImmutableList.of("review_get_context", "review_save_finding"),
                 true, Optional.of(gate));
@@ -81,13 +82,15 @@ class TestCodexReviewProfile
     }
 
     @Test
-    void childCanExploreAndCommunicateWithoutSavingReviewOrMemoryChanges()
+    void childCanCallItsListedToolsExploreAndCommunicateButNothingElse()
             throws Exception
     {
-        Path gate = CodexReviewGate.install(codexHome);
+        Path gate = CodexReviewGate.install(codexHome, ImmutableList.of("review_get_context", "code_query", "repository_memory", "bytequay_list_tools", "bytequay_get_tool"));
         assertThat(runGate(gate, "{\"tool_name\":\"mcp__bytequay__review_save_finding\"}")).isZero();
-        assertThat(runGate(gate, "{\"agent_id\":\"child\",\"tool_name\":\"mcp__bytequay__review_get_context\"}")).isZero();
-        assertThat(runGate(gate, "{\"agent_id\":\"child\",\"tool_name\":\"mcp__bytequay__code_query\"}")).isZero();
+        for (String tool : ImmutableList.of("review_get_context", "code_query", "repository_memory", "bytequay_list_tools")) {
+            assertThat(runGate(gate, "{\"agent_id\":\"child\",\"tool_name\":\"mcp__bytequay__" + tool + "\"}")).as("listed tool %s", tool).isZero();
+        }
+        assertThat(runGate(gate, "{\"agent_id\":\"child\",\"tool_name\":\"repository_memory\",\"tool_input\":{\"action\":\"SEARCH\"}}")).isZero();
         for (String tool : ImmutableList.of("Bash", "write_stdin")) {
             assertThat(runGate(gate, "{\"agent_id\":\"child\",\"tool_name\":\"" + tool + "\",\"tool_input\":{\"command\":\"rg -n decimal src\"}}"))
                     .as("child exploration tool %s", tool).isZero();
@@ -97,14 +100,9 @@ class TestCodexReviewProfile
                     {"session_id":"root-id","agent_id":"child","tool_name":"collaborationsend_message","tool_input":{"target":"%s","message":"Findings"}}
                     """.formatted(target))).isEqualTo(target.equals("/root") || target.equals("root-id") ? 0 : 2);
         }
-        for (String tool : ImmutableList.of("repository_memory", "mcp__bytequay__repository_memory")) {
-            for (String action : ImmutableList.of("SEARCH", "READ", "REPORT", "REMEMBER")) {
-                assertThat(runGate(gate, "{\"agent_id\":\"child\",\"tool_name\":\"" + tool + "\",\"tool_input\":{\"action\":\"" + action + "\"}}"))
-                        .as("child memory action %s", action).isEqualTo(action.equals("SEARCH") || action.equals("READ") ? 0 : 2);
-            }
-        }
         for (String tool : ImmutableList.of(
-                "mcp__bytequay__review_save_finding", "repository_memory", "apply_patch", "Agent", "collaborationspawn_agent")) {
+                "mcp__bytequay__review_save_finding", "mcp__bytequay__repository_memory_save", "repository_memory_save", "mcp__bytequay__bytequay_call_tool",
+                "apply_patch", "Agent", "collaborationspawn_agent")) {
             assertThat(runGate(gate, "{\"agent_id\":\"child\",\"tool_name\":\"" + tool + "\"}"))
                     .as("child tool %s", tool)
                     .isEqualTo(2);
@@ -113,15 +111,29 @@ class TestCodexReviewProfile
     }
 
     @Test
+    void eachChildToolListGetsItsOwnGateAndAChangedGateFailsItsCheck()
+            throws Exception
+    {
+        Path review = CodexReviewGate.install(codexHome, ImmutableList.of("review_get_context"));
+        Path other = CodexReviewGate.install(codexHome, ImmutableList.of("code_query"));
+        assertThat(other).isNotEqualTo(review);
+        assertThat(CodexReviewGate.install(codexHome, ImmutableList.of("review_get_context"))).isEqualTo(review);
+        assertThat(runGate(review, "{\"agent_id\":\"child\",\"tool_name\":\"mcp__bytequay__code_query\"}")).isEqualTo(2);
+        CodexReviewGate.verify(review);
+        Files.writeString(review, Files.readString(review).replace("exit 2", "exit 0"));
+        assertThatThrownBy(() -> CodexReviewGate.verify(review)).hasMessage("Codex child gate changed after installation");
+    }
+
+    @Test
     void childDenialExplainsHowToReturnResultsWithoutAnotherToolCall()
             throws Exception
     {
-        Process process = new ProcessBuilder(CodexReviewGate.install(codexHome).toString()).start();
-        process.getOutputStream().write("{\"agent_id\":\"child\",\"tool_name\":\"repository_memory\"}".getBytes(StandardCharsets.UTF_8));
+        Process process = new ProcessBuilder(CodexReviewGate.install(codexHome, ImmutableList.of("review_get_context")).toString()).start();
+        process.getOutputStream().write("{\"agent_id\":\"child\",\"tool_name\":\"repository_memory_save\"}".getBytes(StandardCharsets.UTF_8));
         process.getOutputStream().close();
         String denial = new String(process.getErrorStream().readAllBytes(), StandardCharsets.UTF_8).strip();
         assertThat(process.waitFor()).isEqualTo(2);
-        assertThat(denial).contains("in your final answer", "memory SEARCH/READ", "messages to the main agent", "do not retry denied calls");
+        assertThat(denial).contains("in your final answer", "tools listed for subagents", "messages to the main agent", "do not retry denied calls");
         assertThat(CodexAppServerClient.diagnosticLevel("codex_core::tools::router: error=Tool call blocked by PreToolUse hook: " + denial)).isEqualTo(Level.DEBUG);
     }
 
@@ -130,7 +142,7 @@ class TestCodexReviewProfile
             throws Exception
     {
         Path home = Files.createDirectory(codexHome.resolve("profile with Sam's name"));
-        Path gate = CodexReviewGate.install(home);
+        Path gate = CodexReviewGate.install(home, ImmutableList.of("review_get_context"));
         Process process = new ProcessBuilder("/bin/sh", "-c", CodexReviewGate.command(gate)).start();
         process.getOutputStream().write("{\"tool_name\":\"mcp__bytequay__review_save_finding\"}".getBytes(StandardCharsets.UTF_8));
         process.getOutputStream().close();

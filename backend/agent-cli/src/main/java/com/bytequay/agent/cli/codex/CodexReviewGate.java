@@ -14,6 +14,7 @@
 package com.bytequay.agent.cli.codex;
 
 import com.bytequay.agent.spi.AgentUnavailableException;
+import com.google.common.hash.Hashing;
 import com.google.common.io.Resources;
 
 import java.io.IOException;
@@ -21,64 +22,83 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
+import java.util.List;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import static java.nio.file.LinkOption.NOFOLLOW_LINKS;
 import static java.util.Objects.requireNonNull;
 
-/** The one review hook ByteQuay permits inside its isolated Codex home. */
+/** The one hook ByteQuay permits inside its isolated Codex home: it holds read-only children to the tools listed for them. */
 final class CodexReviewGate
 {
     static final String INSTRUCTION = """
-            In this Codex review, children may use review_get_context, code_query and repository_memory SEARCH/READ
-            when listed, native shell tools for read-only source searches, and send_message to share findings with the main agent.
-            Use the MCP repository_memory tool for reads; the unqualified bytequay_call_tool belongs to the main agent.
-            Children may inspect bytequay_list_tools and bytequay_get_tool, but discovery does not expand this scope.
-            Shell commands retain the native sandbox. Children must not edit files, run tests, commit, publish, save review
-            results, REPORT or REMEMBER repository memory, request broader permissions, or delegate further work.
+            In this Codex session, subagents only read. A subagent may call the ByteQuay tools on its MCP server, use native shell
+            tools for read-only source searches, and use send_message to share findings with the main agent; the unqualified
+            bytequay_call_tool belongs to the main agent. Discovery with bytequay_list_tools and bytequay_get_tool does not expand
+            this scope. Shell commands retain the native sandbox. Subagents must not edit files, run tests, commit, publish, save
+            results or memories, request broader permissions, or delegate further work.
             Include this exploration scope in each child's self-contained assignment. Return conclusions, source references
             and missing evidence in your final answer; it is also delivered to the main agent automatically.
             If a call is denied, report the limitation instead of retrying it or working around the restriction.
             """;
-    private static final String SCRIPT = readScript();
-    private static final String FILE_NAME = "bytequay-review-child-gate.sh";
+    private static final String TEMPLATE = readScript();
+    private static final Pattern SAFE_NAME = Pattern.compile("[A-Za-z0-9_]+");
+    private static final Pattern FILE_NAME = Pattern.compile("bytequay-child-gate-([0-9a-f]{16})\\.sh");
 
     private CodexReviewGate() {}
-
-    static Path path(Path codexHome)
-    {
-        return requireNonNull(codexHome, "codexHome is null").resolve(FILE_NAME);
-    }
 
     static String command(Path gate)
     {
         return "'" + requireNonNull(gate, "gate is null").toString().replace("'", "'\\''") + "'";
     }
 
-    static Path install(Path codexHome)
+    /** Installs the gate for these child tools under a name its content decides, so sessions with other tools never share it. */
+    static Path install(Path codexHome, List<String> childTools)
     {
-        Path target = path(codexHome);
+        String script = script(childTools);
+        Path target = requireNonNull(codexHome, "codexHome is null").resolve("bytequay-child-gate-" + digest(script) + ".sh");
         try {
-            CodexHome.writeAtomically(target, SCRIPT.getBytes(StandardCharsets.UTF_8), PosixFilePermissions.fromString("rwx------"));
+            CodexHome.writeAtomically(target, script.getBytes(StandardCharsets.UTF_8), PosixFilePermissions.fromString("rwx------"));
             return target;
         }
         catch (IOException e) {
-            throw new AgentUnavailableException("Unable to install Codex review child gate", e);
+            throw new AgentUnavailableException("Unable to install Codex child gate", e);
         }
     }
 
-    static void verify(Path codexHome)
+    /** Checks that a gate still holds the script its name was given for. */
+    static void verify(Path gate)
     {
-        Path gate = path(codexHome);
+        Matcher name = FILE_NAME.matcher(requireNonNull(gate, "gate is null").getFileName().toString());
         try {
-            if (!Files.isRegularFile(gate, NOFOLLOW_LINKS)
+            if (!name.matches()
+                    || !Files.isRegularFile(gate, NOFOLLOW_LINKS)
                     || !Files.getPosixFilePermissions(gate, NOFOLLOW_LINKS).equals(PosixFilePermissions.fromString("rwx------"))
-                    || !Files.readString(gate, StandardCharsets.UTF_8).equals(SCRIPT)) {
-                throw new AgentUnavailableException("Codex review child gate changed after installation");
+                    || !digest(Files.readString(gate, StandardCharsets.UTF_8)).equals(name.group(1))) {
+                throw new AgentUnavailableException("Codex child gate changed after installation");
             }
         }
         catch (IOException e) {
-            throw new AgentUnavailableException("Unable to verify Codex review child gate", e);
+            throw new AgentUnavailableException("Unable to verify Codex child gate", e);
         }
+    }
+
+    static String script(List<String> childTools)
+    {
+        String names = childTools.stream()
+                .filter(SAFE_NAME.asMatchPredicate())
+                .flatMap(tool -> Stream.of("mcp__bytequay__" + tool, tool))
+                .collect(Collectors.joining("|"));
+        // An empty case pattern is a shell syntax error; this one names no tool.
+        return TEMPLATE.replace("@CHILD_TOOLS@", names.isEmpty() ? "mcp__bytequay__" : names);
+    }
+
+    private static String digest(String script)
+    {
+        return Hashing.sha256().hashString(script, StandardCharsets.UTF_8).toString().substring(0, 16);
     }
 
     private static String readScript()
