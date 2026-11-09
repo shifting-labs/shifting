@@ -1,0 +1,94 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+export type CompanionIdentity = { macID: string; accountScope: string; macName: string; macPublicKey: string };
+export type CompanionInvitation = { invitationID: string; issuedAt: number; expiresAt: number };
+export type CompanionClaim = { payload: string; signature: string; authenticationCode: string };
+export type CompanionGrant = CompanionIdentity & { version: 1; grantID: string; claimID: string; phoneID: string; phoneName: string;
+  phonePublicKey: string; issuedAt: number; expiresAt: number; revision: number; status: 'active' | 'revoked' };
+export type CompanionState = { version: 1; enabled: boolean; macID: string | null; accountScope: string | null; macName: string | null;
+  macPublicKey: string | null; revision: number; invitation: CompanionInvitation | null; pendingClaim: CompanionClaim | null; grants: CompanionGrant[] };
+export type CompanionView = {
+  enabled: boolean;
+  availability: 'unavailable' | 'disabled' | 'connecting' | 'ready' | 'error';
+  macName: string | null;
+  invitation: (CompanionInvitation & { code: string }) | null;
+  pendingPhone: { invitationID: string; claimID: string; name: string; fingerprint: string; expiresAt: number } | null;
+  phones: { grantID: string; name: string }[];
+  lastSyncedAt: number | null;
+  contentBytes: number | null;
+  message: string | null;
+};
+export interface CompanionBridge {
+  readCompanion(): Promise<CompanionView>;
+  checkCompanion(): Promise<CompanionView>;
+  enableCompanion(macName: string): Promise<CompanionView>;
+  disableCompanion(): Promise<CompanionView>;
+  createCompanionInvitation(): Promise<CompanionView>;
+  approveCompanion(invitationID: string, claimID: string): Promise<CompanionView>;
+  revokeCompanion(grantID: string): Promise<CompanionView>;
+  onCompanionChanged(listener: (value: CompanionView) => void): () => void;
+}
+
+export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export function companionID(value: unknown): string {
+  if (typeof value !== 'string' || !UUID.test(value)) throw new Error('Invalid companion identifier.');
+  return value.toLowerCase();
+}
+export function companionName(value: unknown): string {
+  if (typeof value !== 'string' || !value.trim() || value !== value.trim() || new TextEncoder().encode(value).length > 120
+    || Array.from(value).some(character => character.charCodeAt(0) < 32 || character.charCodeAt(0) >= 127 && character.charCodeAt(0) <= 159)) {
+    throw new Error('Choose a Mac name between 1 and 120 bytes without control characters.');
+  }
+  return value;
+}
+export function object(value: unknown): Record<string, unknown> {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) throw new Error('Invalid companion data.');
+  return value as Record<string, unknown>;
+}
+function count(value: unknown): value is number { return Number.isSafeInteger(value) && (value as number) >= 0; }
+function encoded(value: unknown, maximum: number): value is string {
+  return typeof value === 'string' && value.length > 0 && value.length <= maximum && /^[A-Za-z0-9+/]+={0,2}$/.test(value);
+}
+export function parseIdentity(value: unknown): CompanionIdentity {
+  const data = object(value);
+  companionID(data.macID); companionName(data.macName);
+  if (typeof data.accountScope !== 'string' || !/^[0-9a-f]{64}$/.test(data.accountScope) || !encoded(data.macPublicKey, 344)) throw new Error('Invalid companion identity.');
+  return { macID: companionID(data.macID), accountScope: data.accountScope, macName: companionName(data.macName), macPublicKey: data.macPublicKey };
+}
+export function parseInvitation(value: unknown): CompanionInvitation {
+  const data = object(value);
+  companionID(data.invitationID);
+  if (!count(data.issuedAt) || !count(data.expiresAt) || data.expiresAt <= data.issuedAt || data.expiresAt - data.issuedAt > 300_000) throw new Error('Invalid pairing invitation.');
+  return { invitationID: companionID(data.invitationID), issuedAt: data.issuedAt, expiresAt: data.expiresAt };
+}
+export function parseClaim(value: unknown): CompanionClaim {
+  const data = object(value);
+  if (!encoded(data.payload, 10924) || !encoded(data.signature, 172) || !encoded(data.authenticationCode, 44)) throw new Error('Invalid pairing claim.');
+  return { payload: data.payload, signature: data.signature, authenticationCode: data.authenticationCode };
+}
+export function parseState(value: unknown): CompanionState {
+  const data = object(value);
+  if (data.version !== 1 || typeof data.enabled !== 'boolean' || !count(data.revision) || !Array.isArray(data.grants) || data.grants.length > 32) throw new Error('Invalid companion state.');
+  if (data.macID !== null) parseIdentity(data);
+  else if (data.enabled || data.accountScope !== null || data.macName !== null || data.macPublicKey !== null) throw new Error('Incomplete companion identity.');
+  if (data.invitation !== null) parseInvitation(data.invitation);
+  if (data.pendingClaim !== null) parseClaim(data.pendingClaim);
+  for (const item of data.grants) {
+    const grant = object(item);
+    parseIdentity(grant); companionID(grant.grantID); companionID(grant.claimID); companionID(grant.phoneID); companionName(grant.phoneName);
+    if (grant.version !== 1 || !encoded(grant.phonePublicKey, 344) || !count(grant.issuedAt) || !count(grant.expiresAt) || !count(grant.revision)
+      || !['active', 'revoked'].includes(String(grant.status)) || grant.macID !== data.macID || grant.accountScope !== data.accountScope) throw new Error('Invalid companion grant.');
+  }
+  return data as CompanionState;
+}

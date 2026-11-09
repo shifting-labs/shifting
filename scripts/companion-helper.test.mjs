@@ -1,0 +1,82 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { buildArguments, prebuiltApp, prepareCompanion } from './companion-helper.mjs';
+
+test('builds unsigned with iCloud disabled and never provisions an account', () => {
+  const args = buildArguments('/source with spaces', 'arm64', '/tmp/build');
+  assert.ok(args.includes('CODE_SIGNING_ALLOWED=NO'));
+  assert.ok(args.includes('BYTEQUAY_CLOUDKIT_ENABLED=NO'));
+  assert.ok(args.includes('ARCHS=arm64'));
+  assert.ok(args.includes('/source with spaces/apple/ByteQuay.xcodeproj'));
+  assert.ok(!args.some(value => /Provision|Registration/.test(value)));
+  assert.throws(() => buildArguments('/source', 'unknown', '/tmp/build'));
+});
+
+test('requires an explicit complete app and rejects development helper release packaging', () => {
+  assert.equal(prebuiltApp({}), null);
+  assert.equal(prebuiltApp({ BYTEQUAY_COMPANION_HELPER_APP: '/tmp/Signed Helper.app' }), '/tmp/Signed Helper.app');
+  assert.throws(() => prebuiltApp({ BYTEQUAY_COMPANION_HELPER_APP: '/tmp/Helper' }), /complete signed/);
+  assert.throws(() => prebuiltApp({ BYTEQUAY_COMPANION_HELPER_APP: '/tmp/Helper.app', BYTEQUAY_SIGN_RELEASE: '1' }), /Production helper provisioning/);
+});
+
+async function fixture(t) {
+  const root = await mkdtemp(join(tmpdir(), 'bytequay-companion-build-test-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const tools = join(root, 'tools');
+  await mkdir(tools);
+  for (const folder of ['ByteQuayMacHelper', 'Packages/ByteQuaySync', 'ByteQuay.xcodeproj', 'Config']) await mkdir(join(root, 'apple', folder), { recursive: true });
+  const source = join(root, 'apple', 'ByteQuayMacHelper', 'Helper.swift');
+  await writeFile(source, 'print("fixture")');
+  await writeFile(join(tools, 'xcodebuild'), `#!${process.execPath}
+const fs = require('node:fs');
+const path = require('node:path');
+const args = process.argv.slice(2);
+if (process.env.FAKE_XCODE_MISSING) process.exit(1);
+if (args[0] === '-version') { console.log('Xcode fixture'); process.exit(0); }
+fs.appendFileSync(path.join(process.env.FAKE_ROOT, 'calls'), JSON.stringify(args) + '\\n');
+if (process.env.FAKE_BUILD_FAILURE) process.exit(1);
+const app = path.join(args[args.indexOf('-derivedDataPath') + 1], 'Build', 'Products', 'Debug', 'ByteQuayMacHelper.app');
+fs.mkdirSync(path.join(app, 'Contents'), { recursive: true });
+fs.writeFileSync(path.join(app, 'Contents', 'Info.plist'), 'unsigned fixture');
+`, { mode: 0o755 });
+  const env = { PATH: tools, FAKE_ROOT: root, DEVELOPER_DIR: '/fixture' };
+  return { root, source, env, target: join(root, 'frontend', 'vendor', 'companion') };
+}
+
+test('caches unsigned builds, rebuilds changed sources, and preserves the previous app if compilation fails', { skip: process.platform !== 'darwin' }, async t => {
+  const { root, source, env, target } = await fixture(t);
+  await prepareCompanion(root, 'darwin-arm64', false, env);
+  const marker = await readFile(join(target, '.manifest'), 'utf8');
+  await prepareCompanion(root, 'darwin-arm64', false, env);
+  assert.equal((await readFile(join(root, 'calls'), 'utf8')).trim().split('\n').length, 1);
+  await writeFile(source, 'changed source');
+  await assert.rejects(prepareCompanion(root, 'darwin-arm64', true, { ...env, FAKE_BUILD_FAILURE: '1' }));
+  assert.equal(await readFile(join(target, '.manifest'), 'utf8'), marker);
+  assert.deepEqual(await readdir(join(root, 'frontend', 'vendor')), ['companion']);
+  await prepareCompanion(root, 'darwin-arm64', false, env);
+  assert.notEqual(await readFile(join(target, '.manifest'), 'utf8'), marker);
+});
+
+test('missing optional Xcode removes a stale signed helper instead of silently retaining access', { skip: process.platform !== 'darwin' }, async t => {
+  const { root, env, target } = await fixture(t);
+  await mkdir(join(target, 'ByteQuayMacHelper.app'), { recursive: true });
+  await prepareCompanion(root, 'darwin-arm64', true, { ...env, FAKE_XCODE_MISSING: '1' });
+  assert.deepEqual(await readdir(target), []);
+  await assert.rejects(prepareCompanion(root, 'darwin-arm64', false, { ...env, FAKE_XCODE_MISSING: '1' }), /requires full Xcode/);
+});

@@ -1,0 +1,120 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { companionID } from './contracts';
+
+export const FRAME_BYTES = 512 * 1024;
+export type HelperOperation = 'checkConnection' | 'identity' | 'createInvitation' | 'synchronize' | 'publishReceipts' | 'publishReadResult';
+export type HelperReply = { id: string; status: 'ok' | 'error' | 'unavailable' | 'invalidRequest' | 'requestTooLarge';
+  message?: string; code?: string; identity?: unknown; invitation?: unknown; check?: unknown; claim?: unknown; contentBytes?: number;
+  requests?: unknown; publishedReceipts?: unknown; readRequests?: unknown };
+
+export class HelperFailure extends Error {
+  constructor(message: string, readonly code?: string) { super(message); }
+}
+
+/** Bounds bytes before decoding; readline would retain an unlimited unfinished line. */
+export class HelperFrames {
+  private held = Buffer.alloc(0);
+
+  receive(chunk: Buffer, line: (value: unknown) => void): void {
+    let offset = 0;
+    while (offset < chunk.length) {
+      const newline = chunk.indexOf(10, offset);
+      const end = newline < 0 ? chunk.length : newline;
+      if (this.held.length + end - offset > FRAME_BYTES) throw new Error('The companion helper sent too much data.');
+      this.held = Buffer.concat([this.held, chunk.subarray(offset, end)]);
+      if (newline < 0) return;
+      const text = this.held.toString('utf8');
+      this.held = Buffer.alloc(0);
+      line(JSON.parse(text));
+      offset = newline + 1;
+    }
+  }
+}
+
+function reply(value: unknown): HelperReply {
+  if (value === null || typeof value !== 'object') throw new Error('Invalid companion helper response.');
+  const result = value as Record<string, unknown>;
+  if (typeof result.id !== 'string' || typeof result.status !== 'string'
+    || !['ok', 'error', 'unavailable', 'invalidRequest', 'requestTooLarge'].includes(result.status)
+    || result.message !== undefined && (typeof result.message !== 'string' || result.message.length > 1024)
+    || result.code !== undefined && (typeof result.code !== 'string' || result.code.length > 64)) throw new Error('Invalid companion helper response.');
+  return { ...result, id: companionID(result.id).toLowerCase() } as HelperReply;
+}
+
+export class HelperClient {
+  private child: ChildProcessWithoutNullStreams | null = null;
+  private pending = new Map<string, { resolve: (value: HelperReply) => void; reject: (failure: Error) => void; timer: ReturnType<typeof setTimeout> }>();
+
+  constructor(private readonly executable: string | null, private readonly launch = spawn, private readonly timeout = 60_000) {}
+
+  get available(): boolean { return this.executable !== null; }
+
+  request(operation: HelperOperation, payload?: object): Promise<HelperReply> {
+    if (this.executable === null) return Promise.reject(new HelperFailure('This build does not include the iPhone connection helper.', 'unavailable'));
+    const id = randomUUID();
+    const encoded = Buffer.from(JSON.stringify({ id, operation, ...(payload === undefined ? {} : { payload }) }) + '\n');
+    if (encoded.length > FRAME_BYTES || !['synchronize', 'publishReceipts', 'publishReadResult'].includes(operation) && encoded.length > 64 * 1024) {
+      return Promise.reject(new Error('The companion request is too large.'));
+    }
+    if (this.pending.size >= 4) return Promise.reject(new Error('The companion helper is busy.'));
+    try { this.start(); }
+    catch { return Promise.reject(new HelperFailure('The companion helper could not start.')); }
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => this.stop(new Error('The companion helper did not respond. Try again.')), this.timeout);
+      timer.unref();
+      this.pending.set(id, { resolve, reject, timer });
+      const child = this.child;
+      child?.stdin.write(encoded, error => { if (error && this.child === child) this.stop(new Error('The companion helper disconnected.')); });
+    });
+  }
+
+  stop(reason = new Error('The companion helper stopped.')): void {
+    const child = this.child;
+    this.child = null;
+    for (const request of this.pending.values()) { clearTimeout(request.timer); request.reject(reason); }
+    this.pending.clear();
+    if (child !== null) { child.stdin.end(); child.kill(); }
+  }
+
+  private start(): void {
+    if (this.child !== null || this.executable === null) return;
+    // Only the native transport gets iCloud access. No desktop secret, provider token, or user shell environment crosses this boundary.
+    const child = this.launch(this.executable, [], { stdio: 'pipe', env: { PATH: '/usr/bin:/bin', HOME: process.env.HOME, TMPDIR: process.env.TMPDIR } });
+    this.child = child;
+    const frames = new HelperFrames();
+    const failed = () => { if (this.child === child) this.stop(new Error('The companion helper disconnected. Try again.')); };
+    child.once('error', failed);
+    child.once('exit', failed);
+    child.stdin.on('error', failed);
+    child.stderr.resume();
+    child.stdout.on('data', (chunk: Buffer) => {
+      if (this.child !== child) return;
+      try {
+        frames.receive(chunk, value => {
+          const received = reply(value);
+          const request = this.pending.get(received.id);
+          if (request === undefined) throw new Error('Unexpected companion response.');
+          this.pending.delete(received.id);
+          clearTimeout(request.timer);
+          if (received.status === 'ok') request.resolve(received);
+          else request.reject(new HelperFailure(received.message ?? 'The iPhone connection is unavailable. Try again.', received.code ?? received.status));
+        });
+      }
+      catch { this.stop(new Error('The companion helper sent an invalid response.')); }
+    });
+  }
+}

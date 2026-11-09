@@ -55,6 +55,14 @@ function streamSubscriber(prefix: 'agent' | 'review'): Bridge['subscribeAgentTas
 const invoke = (channel: string) => (...args: unknown[]) => ipcInvoke(channel, ...args);
 
 const bridge: Bridge = {
+  readCompanion: invoke('companion:read'),
+  checkCompanion: invoke('companion:check'),
+  enableCompanion: invoke('companion:enable'),
+  disableCompanion: invoke('companion:disable'),
+  createCompanionInvitation: invoke('companion:pairing-create'),
+  approveCompanion: invoke('companion:pairing-approve'),
+  revokeCompanion: invoke('companion:pairing-revoke'),
+  onCompanionChanged: callback => subscribe('companion:changed', callback),
   readAppUpdate: invoke('app:update-read'),
   installAppUpdate: invoke('app:update-install'),
   onAppUpdate: callback => subscribe('app:update-changed', callback),

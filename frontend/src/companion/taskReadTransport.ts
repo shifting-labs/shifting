@@ -1,0 +1,86 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+import { object } from './contracts';
+
+type Parse = (value: unknown) => unknown;
+function text(maximum: number): Parse {
+  return value => {
+    if (typeof value !== 'string' || Buffer.byteLength(value) > maximum || Buffer.from(value).toString('utf8') !== value) throw new Error('Invalid task display text.');
+    return value;
+  };
+}
+const id: Parse = value => {
+  const result = text(256)(value) as string;
+  if (!result || /[\s\p{Cc}]/u.test(result)) throw new Error('Invalid task display identifier.');
+  return result;
+};
+const time: Parse = value => {
+  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0 || value > 253402300799999) throw new Error('Invalid task display time.');
+  return value;
+};
+const flag: Parse = value => {
+  if (typeof value !== 'boolean') throw new Error('Invalid task display flag.');
+  return value;
+};
+const oneOf = (...choices: string[]): Parse => value => {
+  if (typeof value !== 'string' || !choices.includes(value)) throw new Error('Invalid task display state.');
+  return value;
+};
+const nullable = (parse: Parse): Parse => value => value === null ? null : parse(value);
+const list = (parse: Parse, maximum: number): Parse => value => {
+  if (!Array.isArray(value) || value.length > maximum) throw new Error('Too much task display data.');
+  return value.map(parse);
+};
+const fields = (schema: Record<string, Parse>): Parse => value => {
+  const source = object(value);
+  return Object.fromEntries(Object.entries(schema).map(([key, parse]) => [key, parse(source[key])]));
+};
+const version: Parse = value => {
+  if (value !== 1) throw new Error('Unsupported task display version.');
+  return value;
+};
+const currentTurn = fields({ turnID: id, state: oneOf('ACCEPTED', 'RUNNING'), createdAt: time, startedAt: nullable(time),
+  elapsedMilliseconds: time, cancellationRequested: flag });
+const result = fields({ turnID: nullable(id), text: text(16384), readyForDelivery: nullable(flag), updatedAt: time, truncated: flag });
+const queued = fields({ id, state: oneOf('QUEUED', 'STARTING', 'PAUSED', 'UNCERTAIN'), createdAt: time, updatedAt: time });
+const subagent = fields({ id, label: text(2000), state: oneOf('COMPLETED', 'FAILED', 'UNKNOWN'), startedAt: nullable(time), endedAt: nullable(time) });
+const scope = fields({ operation: oneOf('network-access', 'github-read'), hosts: list(text(253), 32), repository: nullable(text(65536)) });
+const option = fields({ label: text(65536), description: text(65536) });
+const question = fields({ id, text: text(65536), header: text(65536), multiSelect: flag, required: flag, options: list(option, 32) });
+const decision = fields({ decisionID: id, taskID: id, turnID: id, kind: oneOf('approval', 'question'), title: text(65536), detail: text(65536),
+  requestedPermissions: list(text(65536), 32), scope: nullable(scope), sandboxed: flag, command: nullable(text(65536)),
+  availableDecisions: list(oneOf('allowOnce', 'deny'), 2), sourceDeadline: time, questions: list(question, 16) });
+const detail = fields({ version, generatedAt: time, workspaceID: id, taskID: id, title: text(2000), repository: text(1600), state: oneOf('OPEN', 'COMPLETED', 'FAILED'),
+  updatedAt: time, goal: nullable(text(16384)), currentPrompt: nullable(text(16384)), currentTurn: nullable(currentTurn), latestResult: nullable(result),
+  queuedInputs: list(queued, 32), queueTruncated: flag, subagents: list(subagent, 32), subagentsTruncated: flag,
+  decisions: list(decision, 16), decisionsUnavailable: flag, truncated: flag });
+
+/** Reconstruct the public contract and reject incomplete or differently scoped authorization cards before cloud publication. */
+export function parseTaskRead(value: unknown): unknown {
+  const parsed = object(detail(value));
+  const current = parsed.currentTurn === null ? null : object(parsed.currentTurn);
+  const seen = new Set<string>();
+  for (const entry of parsed.decisions as unknown[]) {
+    const card = object(entry);
+    if (card.taskID !== parsed.taskID || current === null || card.turnID !== current.turnID || (card.sourceDeadline as number) <= (parsed.generatedAt as number)
+      || seen.has(card.decisionID as string)) throw new Error('Decision does not belong to the current task turn.');
+    seen.add(card.decisionID as string);
+    const questions = card.questions as unknown[];
+    if ((card.kind === 'question') !== (questions.length > 0) || !(card.availableDecisions as unknown[]).includes('deny')) throw new Error('Incomplete task decision.');
+    const questionIDs = questions.map(item => object(item).id);
+    if (new Set(questionIDs).size !== questions.length) throw new Error('Duplicate task question.');
+  }
+  if (Buffer.byteLength(JSON.stringify(parsed)) > 128 * 1024) throw new Error('Task display exceeds its limit.');
+  return parsed;
+}

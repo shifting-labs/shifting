@@ -15,6 +15,7 @@
 /** Every page of the settings window, in sidebar order. */
 export type SettingsSection =
   | 'general'
+  | 'remote-access'
   | 'appearance'
   | 'browser'
   | 'shortcuts'
@@ -66,6 +67,7 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
       'Keep detailed task runtime', 'Keep what you touched', 'Clear history', 'Recent', 'Old workspace folders'],
   },
   { section: 'appearance', group: 'Personal', label: 'Appearance', slug: 'appearance', rows: ['Theme'] },
+  { section: 'remote-access', group: 'Personal', label: 'iPhone access', slug: 'iphone', rows: ['Remote access', 'iCloud', 'Pair an iPhone', 'Paired iPhones', 'Mac name'] },
   { section: 'browser', group: 'Personal', label: 'Browser', slug: 'browser', rows: ['Full screen behavior', 'Zoom'] },
   { section: 'shortcuts', group: 'Personal', label: 'Keyboard shortcuts', slug: 'shortcuts', rows: ['Navigation', 'Home', 'Workspaces', 'Circles', 'Recent', 'Pull requests', 'Assistant', 'Find', 'Task overview', 'Editor', 'Jira', 'Mail'] },
   {

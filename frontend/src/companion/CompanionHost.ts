@@ -1,0 +1,301 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+import { createHash } from 'node:crypto';
+import { companionID, companionName, object, parseClaim, parseIdentity, parseInvitation, parseState, type CompanionState, type CompanionView } from './contracts';
+import { HelperFailure, type HelperClient } from './HelperClient';
+import { publishedReceipts, requestReceipts, signedRequests } from './requestTransport';
+import { readProjection, readRequests, readRoute } from './readTransport';
+
+interface Host {
+  helper: Pick<HelperClient, 'available' | 'request' | 'stop'>;
+  backend(path: string, body?: object): Promise<unknown>;
+  changed(view: CompanionView): void;
+}
+
+export function taskSnapshot(value: unknown): object {
+  const data = object(value);
+  if (data.version !== 1 || !Array.isArray(data.tasks) || data.tasks.length > 200 || typeof data.truncated !== 'boolean') throw new Error('Invalid mobile task snapshot.');
+  const tasks = data.tasks.map(item => {
+    const row = object(item);
+    const result: Record<string, unknown> = {};
+    for (const key of ['id', 'workspaceID', 'title', 'repository', 'kind', 'targetID', 'status']) {
+      if (typeof row[key] !== 'string' || (row[key] as string).length > 8192) throw new Error('Invalid mobile task summary.');
+      result[key] = row[key];
+    }
+    for (const key of ['startedAt', 'expiresAt', 'pullRequestNumber']) {
+      if (!(key !== 'startedAt' && row[key] === null) && (!Number.isSafeInteger(row[key]) || (row[key] as number) < 0)) throw new Error('Invalid mobile task time.');
+      result[key] = row[key];
+    }
+    return result;
+  });
+  const snapshot = { version: 1, tasks, truncated: data.truncated };
+  if (Buffer.byteLength(JSON.stringify(snapshot)) > 256 * 1024) throw new Error('The mobile task snapshot is too large.');
+  return snapshot;
+}
+
+export class CompanionHost {
+  private state: CompanionState | null = null;
+  private view: CompanionView;
+  private generation = 0;
+  private stopped = false;
+  private suspended = false;
+  private suspensionRevoked = false;
+  private cleanupPending = false;
+  private timer?: ReturnType<typeof setInterval>;
+  private synchronizing: Promise<void> | null = null;
+  private mutations: Promise<unknown> = Promise.resolve();
+
+  constructor(private readonly host: Host) {
+    this.view = { enabled: false, availability: host.helper.available ? 'disabled' : 'unavailable', macName: null, invitation: null,
+      pendingPhone: null, phones: [], lastSyncedAt: null, contentBytes: null, message: null };
+  }
+
+  async start(): Promise<void> {
+    if (this.timer !== undefined || this.stopped) return;
+    this.timer = setInterval(() => { void this.synchronize(); }, 20_000);
+    this.timer.unref();
+    await this.read();
+    if (this.state?.enabled || this.cleanupPending) await this.synchronize();
+  }
+
+  stop(): void {
+    this.stopped = true;
+    this.generation += 1;
+    clearInterval(this.timer);
+    this.host.helper.stop();
+  }
+
+  async read(): Promise<CompanionView> {
+    const generation = this.generation;
+    try {
+      const state = parseState(await this.host.backend('/state'));
+      if (this.current(generation)) this.receive(state);
+    }
+    catch { if (this.current(generation)) this.publish({ message: 'Could not read iPhone access settings. Try again.', availability: 'error' }); }
+    return this.view;
+  }
+
+  check(): Promise<CompanionView> {
+    return this.mutate(async generation => {
+      this.publish({ availability: 'connecting', message: null });
+      await this.host.helper.request('checkConnection');
+      if (this.current(generation)) this.publish({ availability: this.state?.enabled ? 'ready' : 'disabled', message: 'iCloud connection verified.' });
+    });
+  }
+
+  enable(name: unknown): Promise<CompanionView> {
+    const macName = companionName(name);
+    this.generation += 1;
+    this.host.helper.stop();
+    return this.mutate(async generation => {
+      await this.synchronizing;
+      if (!this.current(generation)) return;
+      this.publish({ availability: 'connecting', message: null });
+      const reply = await this.host.helper.request('identity', { macName });
+      if (!this.current(generation)) return;
+      const state = parseState(await this.host.backend('/enable', parseIdentity(reply.identity)));
+      if (this.current(generation)) { this.suspended = false; this.receive(state); }
+    }, true);
+  }
+
+  disable(): Promise<CompanionView> {
+    // Invalidate a pending cloud reply before waiting for the durable local revocation.
+    this.generation += 1;
+    this.host.helper.stop();
+    this.publish({ invitation: null, pendingPhone: null });
+    return this.mutate(async generation => {
+      const state = parseState(await this.host.backend('/disable', {}));
+      if (this.current(generation)) this.receive(state);
+    }, true);
+  }
+
+  invite(): Promise<CompanionView> {
+    return this.mutate(async generation => {
+      const state = parseState(await this.host.backend('/state'));
+      if (!state.enabled || !this.current(generation)) throw new Error('Enable iPhone access first.');
+      this.publish({ invitation: null });
+      const reply = await this.host.helper.request('createInvitation', { state });
+      const value = object(reply.invitation);
+      const invitation = parseInvitation(value);
+      if (typeof value.code !== 'string' || value.code.length > 8192 || !value.code) throw new Error('Invalid pairing code.');
+      if (!this.current(generation)) return;
+      const saved = parseState(await this.host.backend('/invitation', invitation));
+      if (this.current(generation)) {
+        this.receive(saved);
+        this.publish({ invitation: { ...invitation, code: value.code } });
+      }
+    }, true);
+  }
+
+  approve(invitationID: unknown, claimID: unknown): Promise<CompanionView> {
+    const approval = { invitationID: companionID(invitationID), claimID: companionID(claimID) };
+    return this.mutate(async generation => {
+      const state = parseState(await this.host.backend('/approve', approval));
+      if (this.current(generation)) this.receive(state);
+    }, true);
+  }
+
+  revoke(grantID: unknown): Promise<CompanionView> {
+    const revocation = { grantID: companionID(grantID) };
+    this.generation += 1;
+    this.host.helper.stop();
+    this.publish({ invitation: null });
+    return this.mutate(async generation => {
+      const state = parseState(await this.host.backend('/revoke', revocation));
+      if (this.current(generation)) this.receive(state);
+    }, true);
+  }
+
+  private current(generation: number): boolean { return !this.stopped && generation === this.generation; }
+
+  private mutate(operation: (generation: number) => Promise<void>, sync = false): Promise<CompanionView> {
+    const generation = this.generation;
+    const next = this.mutations.then(async () => {
+      if (!this.current(generation)) return this.view;
+      try {
+        await operation(generation);
+        if (sync && this.current(generation)) {
+          // A pre-mutation sync may still be settling after the helper was stopped.
+          await this.synchronizing;
+          await this.synchronize(true);
+        }
+      }
+      catch (failure) { if (this.current(generation)) await this.failed(failure); }
+      return this.view;
+    });
+    this.mutations = next;
+    return next;
+  }
+
+  private synchronize(force = false): Promise<void> {
+    if (this.synchronizing !== null) return this.synchronizing;
+    if (this.stopped || this.suspended && this.suspensionRevoked || !this.host.helper.available
+      || !this.suspended && !force && !this.state?.enabled && !this.cleanupPending) return Promise.resolve();
+    const generation = this.generation;
+    const run = async () => {
+      try {
+        if (this.suspended) {
+          const disabled = parseState(await this.host.backend('/disable', {}));
+          if (this.current(generation)) { this.receive(disabled); this.suspensionRevoked = true; }
+          return;
+        }
+        const state = parseState(await this.host.backend('/state'));
+        if (!this.current(generation) || state.macID === null) return;
+        this.receive(state);
+        const snapshot = state.enabled && state.grants.some(grant => grant.status === 'active')
+          ? taskSnapshot(await this.host.backend('/snapshot')) : undefined;
+        if (!this.current(generation)) return;
+        const reply = await this.host.helper.request('synchronize', { state, ...(snapshot === undefined ? {} : { snapshot }) });
+        if (!this.current(generation)) return;
+        if (state.enabled && reply.claim !== undefined && reply.claim !== null) {
+          const saved = parseState(await this.host.backend('/claim', parseClaim(reply.claim)));
+          if (!this.current(generation)) return;
+          this.receive(saved);
+        }
+        const requestMessage = await this.exchangeRequests(generation, reply.requests);
+        if (!this.current(generation)) return;
+        await this.exchangeReads(generation, reply.readRequests);
+        if (!this.current(generation)) return;
+        if (reply.contentBytes !== undefined && (!Number.isSafeInteger(reply.contentBytes) || reply.contentBytes < 0)) throw new Error('Invalid companion storage usage.');
+        if (!state.enabled) this.cleanupPending = reply.message !== undefined;
+        this.publish({ availability: state.enabled ? 'ready' : 'disabled', lastSyncedAt: Date.now(), contentBytes: reply.contentBytes ?? null,
+          message: requestMessage ?? reply.message ?? null });
+      }
+      catch (failure) { if (this.current(generation)) await this.failed(failure); }
+    };
+    this.synchronizing = run().finally(() => { this.synchronizing = null; });
+    return this.synchronizing;
+  }
+
+  private activeState(generation: number): CompanionState | null {
+    return this.current(generation) && !this.suspended && this.state?.enabled && this.state.grants.some(grant => grant.status === 'active') ? this.state : null;
+  }
+
+  private async exchangeRequests(generation: number, requests: unknown): Promise<string | null> {
+    if (this.activeState(generation) === null) return null;
+    let message: string | null = null;
+    for (const request of signedRequests(requests)) {
+      if (this.activeState(generation) === null) return null;
+      try { await this.host.backend('/requests', request); }
+      catch { message = 'Some iPhone requests could not be accepted. They will retry.'; }
+    }
+    if (this.activeState(generation) === null) return null;
+    const feed = await this.host.backend('/receipts');
+    const state = this.activeState(generation);
+    if (state === null) return null;
+    const receipts = requestReceipts(feed, state);
+    if (receipts.length === 0) return message;
+    const reply = await this.host.helper.request('publishReceipts', { state, receipts });
+    if (this.activeState(generation) === null) return null;
+    const acknowledgements = publishedReceipts(reply.publishedReceipts, receipts);
+    if (acknowledgements.length > 0) await this.host.backend('/receipts/ack', { acknowledgements });
+    return message;
+  }
+
+  private async exchangeReads(generation: number, requests: unknown): Promise<void> {
+    if (this.activeState(generation) === null) return;
+    for (const read of readRequests(requests)) {
+      if (this.activeState(generation) === null) return;
+      let result: { status: 'ok'; data: string } | { status: 'unavailable'; message: string };
+      try {
+        const source = await this.host.backend(readRoute(read.query));
+        if (this.activeState(generation) === null) return;
+        result = { status: 'ok', data: readProjection(read.query, source) };
+      }
+      catch { result = { status: 'unavailable', message: 'This view is unavailable. Refresh it to check the current Mac and repository state.' }; }
+      const state = this.activeState(generation);
+      if (state === null) return;
+      await this.host.helper.request('publishReadResult', { state, request: read.request, ...result });
+    }
+  }
+
+  private async failed(failure: unknown): Promise<void> {
+    if (failure instanceof HelperFailure && failure.code === 'accountChanged') {
+      this.generation += 1;
+      this.suspended = true;
+      this.suspensionRevoked = false;
+      this.host.helper.stop();
+      // Local authority is withdrawn even when the old iCloud account is no longer reachable for cleanup.
+      try { this.receive(parseState(await this.host.backend('/disable', {}))); this.suspensionRevoked = true; }
+      catch { this.publish({ enabled: false, invitation: null, pendingPhone: null, phones: [] }); }
+      this.publish({ availability: 'error', message: 'The iCloud account changed. Enable iPhone access again and pair your phone.' });
+      return;
+    }
+    this.publish({ availability: failure instanceof HelperFailure && failure.code === 'unavailable' ? 'unavailable' : 'error',
+      invitation: null,
+      message: failure instanceof Error ? failure.message : 'The iPhone connection failed. Try again.' });
+  }
+
+  private receive(state: CompanionState): void {
+    if (this.state !== null && state.revision < this.state.revision) return;
+    if (state.enabled) this.cleanupPending = false;
+    else if (state.macID !== null && (this.state === null || this.state.revision !== state.revision || this.state.enabled)) this.cleanupPending = true;
+    this.state = state;
+    let pendingPhone: CompanionView['pendingPhone'] = null;
+    if (state.pendingClaim !== null && state.invitation !== null) {
+      const claim = object(JSON.parse(Buffer.from(state.pendingClaim.payload, 'base64').toString('utf8')));
+      const claimID = companionID(claim.claimID);
+      const name = companionName(claim.phoneName);
+      if (typeof claim.phonePublicKey !== 'string') throw new Error('Invalid pairing phone key.');
+      pendingPhone = { invitationID: state.invitation.invitationID, claimID, name, expiresAt: state.invitation.expiresAt,
+        fingerprint: createHash('sha256').update(Buffer.from(claim.phonePublicKey, 'base64')).digest('hex').slice(0, 16).replace(/(.{4})(?=.)/g, '$1 ') };
+    }
+    this.publish({ enabled: state.enabled, macName: state.macName, pendingPhone,
+      phones: state.grants.filter(grant => grant.status === 'active').map(grant => ({ grantID: grant.grantID, name: grant.phoneName })),
+      invitation: state.invitation?.invitationID === this.view.invitation?.invitationID && state.invitation !== null ? this.view.invitation : null,
+      availability: !this.host.helper.available ? 'unavailable' : state.enabled ? this.view.availability === 'disabled' ? 'connecting' : this.view.availability : 'disabled' });
+  }
+
+  private publish(change: Partial<CompanionView>): void { this.view = { ...this.view, ...change }; this.host.changed(this.view); }
+}

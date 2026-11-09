@@ -1,0 +1,314 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+import { afterEach, expect, it, vi } from 'vitest';
+import { CompanionHost, taskSnapshot } from './CompanionHost';
+import { HelperFailure, type HelperReply, type HelperOperation } from './HelperClient';
+import type { CompanionState, CompanionView } from './contracts';
+
+const id = '11111111-1111-4111-8111-111111111111';
+const state: CompanionState = { version: 1, enabled: true, macID: id, accountScope: 'a'.repeat(64), macName: 'Office Mac', macPublicKey: 'YQ==',
+  revision: 1, invitation: null, pendingClaim: null, grants: [] };
+const hosts: CompanionHost[] = [];
+afterEach(() => { for (const host of hosts.splice(0)) host.stop(); vi.useRealTimers(); });
+
+function fixture() {
+  let saved = { ...state };
+  const calls: string[] = [];
+  let view: CompanionView | undefined;
+  const backend = vi.fn(async (path: string, _body?: object): Promise<unknown> => {
+    calls.push(path);
+    if (path === '/disable') saved = { ...saved, enabled: false, invitation: null, pendingClaim: null, grants: [] };
+    return saved;
+  });
+  const helper = { available: true, stop: vi.fn(), request: vi.fn(async (_operation: HelperOperation, _payload?: object): Promise<HelperReply> => ({ id, status: 'ok', contentBytes: 0 })) };
+  const host = new CompanionHost({ helper, backend, changed: value => { view = value; } });
+  hosts.push(host);
+  return { host, helper, backend, calls, view: () => view };
+}
+
+it('does not read or publish task summaries before a phone is approved', async () => {
+  const { host, calls, helper } = fixture();
+  await host.start();
+  expect(calls).not.toContain('/snapshot');
+  expect(helper.request).toHaveBeenCalledWith('synchronize', { state });
+});
+
+it('ignores a delayed claim after disable and revokes locally before cloud cleanup', async () => {
+  const { host, helper, calls, view } = fixture();
+  let resolve!: (value: HelperReply) => void;
+  helper.request.mockImplementationOnce(() => new Promise<HelperReply>(done => { resolve = done; }));
+  const started = host.start();
+  await vi.waitFor(() => expect(helper.request).toHaveBeenCalledOnce());
+  const disabled = host.disable();
+  await vi.waitFor(() => expect(calls).toContain('/disable'));
+  resolve({ id, status: 'ok', claim: { payload: 'YQ==', signature: 'YQ==', authenticationCode: 'YQ==' } });
+  await Promise.all([started, disabled]);
+  expect(calls).not.toContain('/claim');
+  expect(view()?.enabled).toBe(false);
+  expect(helper.request).toHaveBeenLastCalledWith('synchronize', { state: { ...state, enabled: false } });
+});
+
+it('suspends after an account change even if durable disable temporarily fails', async () => {
+  vi.useFakeTimers();
+  const { host, backend, helper, view } = fixture();
+  backend.mockImplementation(async path => { if (path === '/disable') throw new Error('offline'); return state; });
+  helper.request.mockRejectedValueOnce(new HelperFailure('Account changed', 'accountChanged'));
+  await host.start();
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(helper.request).toHaveBeenCalledOnce();
+  expect(view()?.availability).toBe('error');
+  expect(backend.mock.calls.filter(([path]) => path === '/disable')).toHaveLength(4);
+});
+
+it('retries interrupted cleanup after a restart without re-enabling task uploads', async () => {
+  vi.useFakeTimers();
+  const { host, backend, helper } = fixture();
+  backend.mockResolvedValue({ ...state, enabled: false });
+  helper.request.mockRejectedValueOnce(new Error('Connection interrupted'));
+  await host.start();
+  expect(helper.request).toHaveBeenCalledOnce();
+  await vi.advanceTimersByTimeAsync(20_000);
+  expect(helper.request).toHaveBeenCalledTimes(2);
+  expect(helper.request).toHaveBeenLastCalledWith('synchronize', { state: { ...state, enabled: false } });
+  await vi.advanceTimersByTimeAsync(40_000);
+  expect(helper.request).toHaveBeenCalledTimes(2);
+  expect(backend.mock.calls.some(([path]) => path === '/snapshot')).toBe(false);
+});
+
+it('does not launch native transport for a Mac that has never opted in', async () => {
+  const { host, backend, helper } = fixture();
+  backend.mockResolvedValue({ ...state, enabled: false, macID: null, accountScope: null, macName: null, macPublicKey: null });
+  await host.start();
+  expect(helper.request).not.toHaveBeenCalled();
+});
+
+it('reports a completed revocation while retrying stale cloud cleanup', async () => {
+  vi.useFakeTimers();
+  const { host, backend, helper, view } = fixture();
+  backend.mockResolvedValue({ ...state, enabled: false });
+  helper.request.mockResolvedValueOnce({ id, status: 'ok', contentBytes: 0, message: 'Sync completed. Stale cloud data cleanup will retry.' });
+  await host.start();
+  expect(view()?.enabled).toBe(false);
+  expect(view()?.message).toContain('cleanup will retry');
+  await vi.advanceTimersByTimeAsync(20_000);
+  expect(helper.request).toHaveBeenCalledTimes(2);
+  expect(view()?.message).toBeNull();
+});
+
+it('keeps a Swift invitation code visible when the backend canonicalizes UUID casing', async () => {
+  const { host, backend, helper, view } = fixture();
+  const invitationID = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+  let saved = { ...state };
+  backend.mockImplementation(async path => {
+    if (path === '/invitation') saved = { ...state, invitation: { invitationID, issuedAt: 1, expiresAt: 300_001 } };
+    return saved;
+  });
+  helper.request.mockImplementation(async operation => operation === 'createInvitation'
+    ? { id, status: 'ok', invitation: { invitationID: invitationID.toUpperCase(), issuedAt: 1, expiresAt: 300_001, code: 'pair-code' } }
+    : { id, status: 'ok', contentBytes: 0 });
+  await host.invite();
+  expect(view()?.invitation).toEqual({ invitationID, issuedAt: 1, expiresAt: 300_001, code: 'pair-code' });
+});
+
+it('settles old cleanup before enabling a freshly checked identity', async () => {
+  const { host, backend, helper, view } = fixture();
+  let saved = { ...state, enabled: false };
+  backend.mockImplementation(async path => {
+    if (path === '/enable') saved = { ...state, revision: 2 };
+    return saved;
+  });
+  let finishCleanup!: (value: HelperReply) => void;
+  helper.request.mockImplementationOnce(() => new Promise(resolve => { finishCleanup = resolve; }));
+  helper.request.mockImplementation(async operation => operation === 'identity'
+    ? { id, status: 'ok', identity: { macID: state.macID, accountScope: state.accountScope, macName: state.macName, macPublicKey: state.macPublicKey } }
+    : { id, status: 'ok', contentBytes: 0 });
+  const started = host.start();
+  await vi.waitFor(() => expect(helper.request).toHaveBeenCalledOnce());
+  const enabled = host.enable('Office Mac');
+  expect(helper.stop).toHaveBeenCalledOnce();
+  finishCleanup({ id, status: 'ok', contentBytes: 0 });
+  await Promise.all([started, enabled]);
+  expect(view()?.enabled).toBe(true);
+  expect(helper.request.mock.calls.map(([operation]) => operation)).toEqual(['synchronize', 'identity', 'synchronize']);
+});
+
+it('does not enable local authority when native identity verification fails', async () => {
+  const { host, helper, calls } = fixture();
+  helper.request.mockRejectedValueOnce(new HelperFailure('Sign in to iCloud.', 'unavailable'));
+  const view = await host.enable('Office Mac');
+  expect(view.enabled).toBe(false);
+  expect(view.availability).toBe('unavailable');
+  expect(calls).not.toContain('/enable');
+});
+
+it('allowlists task fields and rejects unbounded snapshots', () => {
+  const task = { id, workspaceID: id, title: 'Check the build', repository: 'sample/project', kind: 'development', targetID: id,
+    status: 'RUNNING', startedAt: 1, expiresAt: null, pullRequestNumber: null, logs: 'private tool trace' };
+  expect(taskSnapshot({ version: 1, tasks: [task], truncated: false })).toEqual({ version: 1, tasks: [{ ...task, logs: undefined }], truncated: false });
+  expect(JSON.stringify(taskSnapshot({ version: 1, tasks: [task], truncated: false }))).not.toContain('private tool trace');
+  expect(() => taskSnapshot({ version: 1, tasks: Array(201).fill(task), truncated: false })).toThrow();
+});
+
+
+const phoneID = '22222222-2222-4222-8222-222222222222';
+const grantID = '33333333-3333-4333-8333-333333333333';
+const requestID = '44444444-4444-4444-8444-444444444444';
+const paired: CompanionState = { ...state, grants: [{ version: 1, grantID, claimID: requestID, macID: id, accountScope: 'a'.repeat(64), macName: 'Office Mac',
+  macPublicKey: 'YQ==', phoneID, phoneName: 'My iPhone', phonePublicKey: 'YQ==', issuedAt: 1, expiresAt: 100_000_000, revision: 1, status: 'active' }] };
+const signed = { payload: 'YQ==', signature: 'YQ==' };
+const receipt = { version: 1, requestID, grantID, phoneID, macID: id, accountScope: state.accountScope, wireHash: 'b'.repeat(64), requestExpiresAt: 300_000,
+  revision: 1, status: 'accepted', protectedOutcome: true, message: 'Accepted by the Mac', acceptedAt: 10, updatedAt: 10, expiresAt: 100_000_000, result: null };
+const acknowledgement = { requestID, revision: receipt.revision, expiresAt: receipt.expiresAt, wireHash: receipt.wireHash };
+
+function commandFixture() {
+  const base = fixture();
+  let saved = paired;
+  base.backend.mockImplementation(async path => {
+    base.calls.push(path);
+    if (path === '/disable') saved = { ...paired, enabled: false, grants: [], revision: 2 };
+    if (path === '/snapshot') return { version: 1, tasks: [], truncated: false };
+    if (path === '/receipts') return { version: 1, receipts: [receipt], truncated: false };
+    if (path === '/receipts/ack') return { acknowledged: 1 };
+    return saved;
+  });
+  base.helper.request.mockImplementation(async operation => operation === 'publishReceipts'
+    ? { id, status: 'ok', publishedReceipts: [acknowledgement] }
+    : { id, status: 'ok', requests: [signed], contentBytes: 0 });
+  return base;
+}
+
+it('forwards signed commands to the ledger and acknowledges only matching confirmed receipt publication', async () => {
+  const { host, helper, backend, calls } = commandFixture();
+  await host.start();
+  expect(calls).toEqual(['/state', '/state', '/snapshot', '/requests', '/receipts', '/receipts/ack']);
+  expect(backend).toHaveBeenCalledWith('/requests', signed);
+  expect(helper.request).toHaveBeenLastCalledWith('publishReceipts', { state: paired, receipts: [receipt] });
+  expect(backend).toHaveBeenCalledWith('/receipts/ack', { acknowledgements: [acknowledgement] });
+});
+
+it('does not forward a delayed signed command after access is disabled', async () => {
+  const { host, helper, calls } = commandFixture();
+  let finish!: (value: HelperReply) => void;
+  helper.request.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+  const started = host.start();
+  await vi.waitFor(() => expect(helper.request).toHaveBeenCalledOnce());
+  const disabled = host.disable();
+  await vi.waitFor(() => expect(calls).toContain('/disable'));
+  finish({ id, status: 'ok', requests: [signed] });
+  await Promise.all([started, disabled]);
+  expect(calls).not.toContain('/requests');
+  expect(calls).not.toContain('/receipts/ack');
+});
+
+it('does not acknowledge a receipt publication that finishes after disable', async () => {
+  const { host, helper, calls } = commandFixture();
+  let published!: (value: HelperReply) => void;
+  helper.request.mockImplementation(async operation => operation === 'publishReceipts'
+    ? new Promise(resolve => { published = resolve; }) : { id, status: 'ok', requests: [] });
+  const started = host.start();
+  await vi.waitFor(() => expect(helper.request).toHaveBeenCalledWith('publishReceipts', expect.anything()));
+  const disabled = host.disable();
+  await vi.waitFor(() => expect(calls).toContain('/disable'));
+  published({ id, status: 'ok', publishedReceipts: [acknowledgement] });
+  await Promise.all([started, disabled]);
+  expect(calls).not.toContain('/receipts/ack');
+});
+
+it('rejects a mismatched publication confirmation instead of clearing the pending receipt', async () => {
+  const { host, helper, calls, view } = commandFixture();
+  helper.request.mockImplementation(async operation => operation === 'publishReceipts'
+    ? { id, status: 'ok', publishedReceipts: [{ ...acknowledgement, revision: 2 }] } : { id, status: 'ok', requests: [] });
+  await host.start();
+  expect(calls).not.toContain('/receipts/ack');
+  expect(view()?.availability).toBe('error');
+});
+
+it('retries the same receipt after an acknowledgement is lost without retrying command dispatch in the helper', async () => {
+  vi.useFakeTimers();
+  const { host, helper, backend } = commandFixture();
+  const normal = backend.getMockImplementation();
+  if (!normal) throw new Error('Missing backend fixture.');
+  let lost = true;
+  backend.mockImplementation(async path => {
+    if (path === '/receipts/ack' && lost) { lost = false; throw new Error('Lost acknowledgement'); }
+    return normal(path);
+  });
+  await host.start();
+  await vi.advanceTimersByTimeAsync(20_000);
+  expect(helper.request.mock.calls.filter(([operation]) => operation === 'publishReceipts')).toEqual([
+    ['publishReceipts', { state: paired, receipts: [receipt] }], ['publishReceipts', { state: paired, receipts: [receipt] }],
+  ]);
+  expect(backend.mock.calls.filter(([path]) => path === '/requests')).toHaveLength(2);
+  expect(backend).toHaveBeenLastCalledWith('/receipts/ack', { acknowledgements: [acknowledgement] });
+});
+
+it('never publishes receipts from another Mac or a revoked grant', async () => {
+  const { host, backend, helper } = commandFixture();
+  const normal = backend.getMockImplementation();
+  if (!normal) throw new Error('Missing backend fixture.');
+  backend.mockImplementation(async path => path === '/receipts'
+    ? { version: 1, receipts: [{ ...receipt, macID: phoneID }], truncated: false } : normal(path));
+  await host.start();
+  expect(helper.request.mock.calls.some(([operation]) => operation === 'publishReceipts')).toBe(false);
+  expect(backend.mock.calls.some(([path]) => path === '/receipts/ack')).toBe(false);
+});
+
+
+function readFixture() {
+  const base = commandFixture();
+  const normal = base.backend.getMockImplementation();
+  if (!normal) throw new Error('Missing backend fixture.');
+  base.backend.mockImplementation(async path => {
+    if (path === '/receipts') return { version: 1, receipts: [], truncated: false };
+    if (path === '/catalog') return { version: 1, generatedAt: 1, workspaces: [], circles: [], truncated: false, privateField: 'private' };
+    return normal(path);
+  });
+  base.helper.request.mockImplementation(async () => ({ id, status: 'ok', readRequests: [{ request: signed, query: { kind: 'catalog' } }] }));
+  return base;
+}
+
+it('publishes only the bounded selected read without consuming a durable action slot', async () => {
+  const { host, helper, backend } = readFixture();
+  await host.start();
+  expect(backend).toHaveBeenCalledWith('/catalog');
+  expect(backend.mock.calls.some(([path]) => path === '/requests')).toBe(false);
+  const publication = helper.request.mock.calls.find(([operation]) => operation === 'publishReadResult')?.[1];
+  expect(publication).toEqual({ state: paired, request: signed, status: 'ok', data: Buffer.from(JSON.stringify({ version: 1, generatedAt: 1, truncated: false,
+    workspaces: [], circles: [] })).toString('base64') });
+});
+
+it('replaces an unavailable selected view with a safe tombstone, never a raw backend error', async () => {
+  const { host, helper, backend } = readFixture();
+  const normal = backend.getMockImplementation();
+  if (!normal) throw new Error('Missing backend fixture.');
+  backend.mockImplementation(async path => { if (path === '/catalog') throw new Error('private database details'); return normal(path); });
+  await host.start();
+  expect(helper.request).toHaveBeenLastCalledWith('publishReadResult', { state: paired, request: signed, status: 'unavailable',
+    message: 'This view is unavailable. Refresh it to check the current Mac and repository state.' });
+});
+
+it('drops a pending read response after access is disabled', async () => {
+  const { host, helper, backend, calls } = readFixture();
+  const normal = backend.getMockImplementation();
+  if (!normal) throw new Error('Missing backend fixture.');
+  let resolve!: (value: unknown) => void;
+  backend.mockImplementation(async path => path === '/catalog' ? new Promise(done => { resolve = done; }) : normal(path));
+  const started = host.start();
+  await vi.waitFor(() => expect(backend).toHaveBeenCalledWith('/catalog'));
+  const disabled = host.disable();
+  await vi.waitFor(() => expect(calls).toContain('/disable'));
+  resolve({ version: 1, generatedAt: 1, workspaces: [], circles: [], truncated: false });
+  await Promise.all([started, disabled]);
+  expect(helper.request.mock.calls.some(([operation]) => operation === 'publishReadResult')).toBe(false);
+});

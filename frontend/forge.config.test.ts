@@ -48,3 +48,17 @@ it('builds the dictation helper when it can, requires it in a package, and ships
   expect(config.packagerConfig?.extraResource).toContain(join(__dirname, 'vendor', 'dictation'));
   expect(config.packagerConfig?.extendInfo).toMatchObject({ NSMicrophoneUsageDescription: expect.stringContaining('dictation') });
 });
+
+it('builds the optional development companion and includes the whole app bundle in packages', async () => {
+  const generate = config.hooks?.generateAssets;
+  const prePackage = config.hooks?.prePackage;
+  if (typeof generate !== 'function' || typeof prePackage !== 'function') throw new Error('Missing packaging hooks');
+  const helper = (...flags: string[]) => [process.execPath, ['scripts/companion-helper.mjs', 'darwin-arm64', ...flags],
+    { cwd: join(__dirname, '..'), stdio: 'inherit' }];
+  await generate(config as Parameters<typeof generate>[0], 'darwin', 'arm64');
+  expect(execFileSync).toHaveBeenCalledWith(...helper('--optional'));
+  vi.mocked(execFileSync).mockClear();
+  await prePackage(config as Parameters<typeof prePackage>[0], 'darwin', 'arm64');
+  expect(execFileSync).toHaveBeenCalledWith(...helper());
+  expect(config.packagerConfig?.extraResource).toContain(join(__dirname, 'vendor', 'companion'));
+});

@@ -17,6 +17,7 @@ import type { LabBridge } from '@bytequay/lab/contracts';
 import type { ArtifactBridge } from './artifacts/contracts';
 import type { FocusBreakBackground } from './focus/contracts';
 import type { VoiceBridge } from './dictation/contracts';
+import type { CompanionBridge } from './companion/contracts';
 import type { WorkItemBridge, CreateWorkItem, EpicDraftMessage, EpicDraftReply, EpicJoinDto, EpicRecordDto, WorkItemDto, WorkItemDecision, GoalItemDto, GoalItemKind } from './workitems/contracts';
 import type { NoticeSnapshot } from './notices/contracts';
 import type { DigestRequest } from './assistant/results';
@@ -1656,7 +1657,7 @@ export type AssistantItemDto = {
   draft: AssistantDraftDto | null;
   /** What a task the conversation started or sent words to raised: a decision, a result, or why it failed. */
   report: AssistantReportDto | null;
-  /** The sender's key; a receipt answering an offered rule carries `rule-offer:` and the offer's id. */
+  /** The sender's key, retained by OPEN receipts for device ownership; rule receipts use `rule-offer:` and the offer's id. */
   key?: string | null;
   /** An offered rule's file, which only the user's Save stores. */
   rule?: string | null;
@@ -1813,7 +1814,7 @@ export type RecentDraftRequest = {
   body: string;
 };
 
-export type Bridge = LabBridge & WorkItemBridge & JiraBridge & GoogleBridge & ArtifactBridge & VoiceBridge & {
+export type Bridge = LabBridge & WorkItemBridge & JiraBridge & GoogleBridge & ArtifactBridge & VoiceBridge & CompanionBridge & {
   readAppUpdate: () => Promise<import('./updates/contracts').AppUpdateState>;
   installAppUpdate: () => Promise<void>;
   onAppUpdate: (callback: (state: import('./updates/contracts').AppUpdateState) => void) => () => void;

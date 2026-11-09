@@ -23,6 +23,7 @@ service within the documented architecture and explicitly approved product scope
 | uv | Current | Prepares the pinned Python runtime and dependencies bundled with Lab. |
 | macOS | 14+ | Required for the packaged desktop app. |
 | Command Line Tools | 26+ | The macOS 26 SDK builds the dictation helper. `npm start` runs without it, with dictation unavailable; packaging requires it. |
+| Xcode | 16+ | Full Xcode builds the native iPhone connection helper for packaging. Ordinary development can run without it, with iPhone access unavailable. |
 
 No Docker or PostgreSQL installation is required. Runtime data is stored in a
 local SQLite database.
@@ -515,6 +516,17 @@ SDK changes. The helper uses only macOS 26 frameworks, so installed users need
 no developer tools. Run `node --test scripts/dictation-helper.test.mjs` to check
 the build script and, after packaging, `node scripts/test-packaged-dictation.mjs`
 to check the bundled helper.
+
+Forge also bundles the native iPhone connection helper from
+`apple/ByteQuay.xcodeproj`. Ordinary builds compile it without signing and keep
+CloudKit disabled. For signed local development, set
+`BYTEQUAY_COMPANION_HELPER_APP` to the complete, already provisioned
+`ByteQuayMacHelper.app`; development and packaging copy that app without changing
+its signature or embedded profile. The build scripts never create certificates
+or profiles. A development helper cannot be included in a signed release;
+production CloudKit provisioning remains separate. See the
+[Apple development guide](apple/README.md) for signing and pairing setup.
+Run `node --test scripts/companion-helper.test.mjs` for the build-script checks.
 
 Choose **Settings → Integrations → Lab → Open Lab** to start its dashboard
 with refreshed local statistics. Later opens immediately reuse a healthy

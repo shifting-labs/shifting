@@ -22,6 +22,7 @@ import type { TeamDirectory } from './teams/types';
 import { parseUnifiedWorkItem, parseWorkItemContextLink, type Publication, parseConcludedEpics, parseEpicDraftReply, parseEpicJoin, parseEpicRecord, type EpicDraftMessage, parseWorkItem, type CreateWorkItem, type WorkItemDecision, parseGoalItem, parseList, type GoalItemKind } from './workitems/contracts';
 import { app, BrowserWindow, clipboard, dialog, globalShortcut, ipcMain, Menu, nativeImage, nativeTheme, Notification, screen, session, shell, systemPreferences } from 'electron';
 import fs from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import os from 'node:os';
 import { spawn as spawnPty } from 'node-pty';
 import { IdeViews } from './ideViews';
@@ -100,6 +101,9 @@ import { AgentSubscriptions } from './agents/subscriptions';
 import { parseRunningTasks } from './agents/runningTaskModel';
 import { CodeTerminals, parseTerminalLaunch, terminalEnvironment } from './terminals';
 import { Dictation } from './dictation/dictation';
+import { HelperClient } from './companion/HelperClient';
+import { CompanionHost } from './companion/CompanionHost';
+import { registerCompanionIpc } from './companion/ipc';
 import { clipboardImagePng, MAX_ATTACHMENT_BYTES } from './agents/clipboardImage';
 import type {
   AppPreferencesDto,
@@ -649,6 +653,28 @@ const dictation = new Dictation({
 });
 dictation.clearRecordings();
 
+const companionApp = !app.isPackaged && process.env.BYTEQUAY_COMPANION_HELPER_APP
+  ? path.resolve(process.env.BYTEQUAY_COMPANION_HELPER_APP)
+  : path.join(app.isPackaged ? process.resourcesPath : path.join(app.getAppPath(), 'vendor'), 'companion', 'ByteQuayMacHelper.app');
+const companionExecutable = path.join(companionApp, 'Contents', 'MacOS', 'ByteQuayMacHelper');
+function enabledCompanionHelper(): string | null {
+  if (process.platform !== 'darwin' || !fs.existsSync(companionExecutable)) return null;
+  try {
+    const enabled = execFileSync('/usr/libexec/PlistBuddy', ['-c', 'Print :ByteQuayCloudKitEnabled', path.join(companionApp, 'Contents', 'Info.plist')],
+      { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 2000 }).trim();
+    return enabled === 'YES' ? companionExecutable : null;
+  }
+  catch { return null; }
+}
+const companion = new CompanionHost({
+  helper: new HelperClient(enabledCompanionHelper()),
+  backend: (suffix, body) => backendJson(`${backendBase()}/agent/companion${suffix}`, body === undefined ? undefined
+    : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
+  changed: value => {
+    if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.webContents.isDestroyed()) mainWindow.webContents.send('companion:changed', value);
+  },
+});
+
 const agentSubscriptions = new AgentSubscriptions((taskId, after, signal) => fetch(
   taskUrl(taskId, '/stream')
     + `?${new URLSearchParams({ after: String(after) })}`,
@@ -689,6 +715,7 @@ function prDiffUrl(pathname: string, repo: string, number: number, baseSha?: str
 let stopGoogle = () => {};
 
 function registerIpc(): void {
+  registerCompanionIpc(ipcMain, () => mainWindow, companion);
   ipcMain.handle('window:fullscreen', () => mainWindow?.isFullScreen() ?? false);
   ipcMain.handle('window:control', (_event, action: string) => {
     if (!mainWindow) return;
@@ -2245,6 +2272,7 @@ function registerIpc(): void {
 function startBackendServices(): void {
   if (backendServicesStarted || quitting) return;
   backendServicesStarted = true;
+  void companion.start();
   ideViews.startQueries();
   appNotices.start();
   refreshDashboardInBackground();
@@ -2314,6 +2342,7 @@ function stopDesktopServices(): void {
   if (quitting) return;
   quitting = true;
   clearTimeout(backendRecoveryTimer);
+  companion.stop();
   stopLab();
   appNotices.stop();
   stopGoogle();

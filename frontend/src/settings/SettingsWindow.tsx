@@ -35,6 +35,7 @@ import RulesPage from './RulesPage';
 import ShortcutsPage from './ShortcutsPage';
 import WorkflowPage from './WorkflowPage';
 import FeaturesPage from './FeaturesPage';
+import RemoteAccessPage from './RemoteAccessPage';
 import GitLabSettings from '../hosting/GitLabSettings';
 import { WorkspaceHostingAccount } from '../hosting/WorkspaceHostingAccount';
 import GitHubPage from './GitHubPage';
@@ -410,6 +411,7 @@ export default function SettingsWindow({ section, workspace, onWorkspacesChanged
             <AppearancePage preferences={preferences} error={error} onChange={savePreferences} />
           )}
           {section === 'browser' && <BrowserPage />}
+          {section === 'remote-access' && <RemoteAccessPage />}
           {section === 'shortcuts' && <ShortcutsPage />}
           {section === 'models' && (models === null || modelsScope !== modelWorkspaceId) && (
             <div className="setw-page">
