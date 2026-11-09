@@ -17,6 +17,13 @@ import com.bytequay.agent.spi.AgentPermissionPolicy;
 import com.bytequay.agent.spi.AgentPermissionScope;
 import com.bytequay.agent.spi.AgentSessionContext;
 import com.bytequay.agent.spi.SessionAccess;
+import com.google.common.collect.ImmutableList;
+
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
 
 /** The settings ByteQuay's turn service gives a task session, for driver tests that read them. */
 public final class TaskScopes
@@ -38,5 +45,27 @@ public final class TaskScopes
     public static AgentSessionContext of(AgentSessionContext context)
     {
         return context.withTaskScope(of(context.permissionPolicy(), context.access(), context.review(), context.publicationProtected()), context.asksUser());
+    }
+
+    /** This context as ByteQuay gives it, whose builds may fill the caches under {@code home} when they may download. */
+    public static AgentSessionContext of(AgentSessionContext context, Path home)
+    {
+        AgentSessionContext task = of(context);
+        return task.scope().network() ? task.withTaskScope(task.scope().withWritableRoots(buildCaches(home)), task.asksUser()) : task;
+    }
+
+    /** The build caches ByteQuay lists under {@code home}. */
+    public static List<Path> buildCaches(Path home)
+    {
+        try {
+            ImmutableList.Builder<Path> caches = ImmutableList.builder();
+            for (String cache : ImmutableList.of(".m2", ".gradle", ".npm")) {
+                caches.add(Files.createDirectories(home.resolve(cache)).toRealPath());
+            }
+            return caches.build();
+        }
+        catch (IOException failure) {
+            throw new UncheckedIOException(failure);
+        }
     }
 }

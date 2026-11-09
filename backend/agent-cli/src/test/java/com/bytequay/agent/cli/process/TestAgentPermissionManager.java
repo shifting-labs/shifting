@@ -17,12 +17,13 @@ import com.bytequay.agent.cli.TaskScopes;
 import com.bytequay.agent.spi.AgentPermissionPolicy;
 import com.bytequay.agent.spi.AgentPermissionScope;
 import com.bytequay.agent.spi.SessionAccess;
-import com.google.common.collect.ImmutableMap;
+import com.google.common.collect.ImmutableList;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -39,22 +40,22 @@ class TestAgentPermissionManager
         Path home = Files.createDirectory(temporary.resolve("home"));
         Path outside = Files.createDirectory(temporary.resolve("outside"));
         Files.createSymbolicLink(worktree.resolve("escape"), outside);
-        var environment = ImmutableMap.of("HOME", home.toString());
-        AgentPermissionScope development = TaskScopes.of(AgentPermissionPolicy.AUTO, SessionAccess.FULL, false, false);
-        AgentPermissionScope ci = TaskScopes.of(AgentPermissionPolicy.CI_AUTOFIX, SessionAccess.FULL, false, false);
-        AgentPermissionScope cherryPick = new AgentPermissionScope(AgentPermissionPolicy.CHERRY_PICK, SessionAccess.FULL, false);
+        List<Path> caches = TaskScopes.buildCaches(home);
+        AgentPermissionScope development = TaskScopes.of(AgentPermissionPolicy.AUTO, SessionAccess.FULL, false, false).withWritableRoots(caches);
+        AgentPermissionScope ci = TaskScopes.of(AgentPermissionPolicy.CI_AUTOFIX, SessionAccess.FULL, false, false).withWritableRoots(caches);
+        AgentPermissionScope cherryPick = TaskScopes.of(AgentPermissionPolicy.CHERRY_PICK, SessionAccess.FULL, false, false);
 
-        assertThat(AgentPermissionManager.allowsFileWrite(worktree.resolve("new/source.java"), worktree, environment, development)).isTrue();
-        assertThat(AgentPermissionManager.allowsFileWrite(home.resolve(".m2/settings.xml"), worktree, environment, ci)).isTrue();
-        assertThat(AgentPermissionManager.allowsFileWrite(worktree.resolve("escape/secret"), worktree, environment, development)).isFalse();
-        assertThat(AgentPermissionManager.allowsFileWrite(outside.resolve("secret"), worktree, environment, ci)).isFalse();
-        assertThat(AgentPermissionManager.allowsFileWrite(home.resolve(".ssh/id_ed25519"), worktree, environment, development)).isFalse();
-        assertThat(AgentPermissionManager.allowsFileWrite(worktree.resolve("new/source.java"), worktree, environment, cherryPick)).isTrue();
-        assertThat(AgentPermissionManager.allowsFileWrite(home.resolve(".m2/repository/test.pom"), worktree, environment, cherryPick)).isFalse();
-        assertThat(AgentPermissionManager.allowsFileWrite(Path.of("relative"), worktree, environment, development)).isFalse();
-        assertThat(AgentPermissionManager.allowsFileWrite(worktree.resolve("new/source.java"), worktree, environment,
+        assertThat(AgentPermissionManager.allowsFileWrite(worktree.resolve("new/source.java"), worktree, development)).isTrue();
+        assertThat(AgentPermissionManager.allowsFileWrite(home.resolve(".m2/settings.xml"), worktree, ci)).isTrue();
+        assertThat(AgentPermissionManager.allowsFileWrite(worktree.resolve("escape/secret"), worktree, development)).isFalse();
+        assertThat(AgentPermissionManager.allowsFileWrite(outside.resolve("secret"), worktree, ci)).isFalse();
+        assertThat(AgentPermissionManager.allowsFileWrite(home.resolve(".ssh/id_ed25519"), worktree, development)).isFalse();
+        assertThat(AgentPermissionManager.allowsFileWrite(worktree.resolve("new/source.java"), worktree, cherryPick)).isTrue();
+        assertThat(AgentPermissionManager.allowsFileWrite(home.resolve(".m2/repository/test.pom"), worktree, cherryPick)).isFalse();
+        assertThat(AgentPermissionManager.allowsFileWrite(Path.of("relative"), worktree, development)).isFalse();
+        assertThat(AgentPermissionManager.allowsFileWrite(worktree.resolve("new/source.java"), worktree,
                 TaskScopes.of(AgentPermissionPolicy.AUTO, SessionAccess.FULL, true, false))).isFalse();
-        assertThat(AgentPermissionManager.allowsFileWrite(worktree.resolve("new/source.java"), worktree, environment,
+        assertThat(AgentPermissionManager.allowsFileWrite(worktree.resolve("new/source.java"), worktree,
                 new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.READ_ONLY, false))).isFalse();
     }
 
@@ -68,7 +69,6 @@ class TestAgentPermissionManager
         Files.createSymbolicLink(home.resolve(".m2"), outside);
 
         assertThat(AgentPermissionManager.allowsFileWrite(home.resolve(".m2/settings.xml"), worktree,
-                ImmutableMap.of("HOME", home.toString()),
-                TaskScopes.of(AgentPermissionPolicy.AUTO, SessionAccess.FULL, false, false))).isFalse();
+                TaskScopes.of(AgentPermissionPolicy.AUTO, SessionAccess.FULL, false, false).withWritableRoots(ImmutableList.of(home.resolve(".m2"))))).isFalse();
     }
 }

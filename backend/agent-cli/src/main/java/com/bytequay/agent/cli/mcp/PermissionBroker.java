@@ -16,9 +16,9 @@ package com.bytequay.agent.cli.mcp;
 import com.bytequay.agent.Tool;
 import com.bytequay.agent.cli.process.AgentPermissionManager;
 import com.bytequay.agent.cli.process.ApprovalScopes;
-import com.bytequay.agent.cli.process.BuildCacheRoots;
 import com.bytequay.agent.cli.process.GitWorktreeWriteRoots;
 import com.bytequay.agent.cli.process.SecretRedactor;
+import com.bytequay.agent.cli.process.TemporaryRoots;
 import com.bytequay.agent.spi.AgentApprovalHandler;
 import com.bytequay.agent.spi.AgentCommandPolicy;
 import com.bytequay.agent.spi.AgentPermissionScope;
@@ -196,7 +196,6 @@ public final class PermissionBroker
                 redactor.withSecret(token),
                 codeQueries,
                 true,
-                environment,
                 discussionContext,
                 sessionTools);
         contexts.put(token, context);
@@ -258,7 +257,7 @@ public final class PermissionBroker
         requireNonNull(codeQueries, "codeQueries is null");
         String token = token();
         PermissionContext context = resolveContext(
-                taskId, worktree, scope, approvals, redactor.withSecret(token), codeQueries, false, ImmutableMap.of(), discussionContext, sessionTools);
+                taskId, worktree, scope, approvals, redactor.withSecret(token), codeQueries, false, discussionContext, sessionTools);
         // A policy-only review still needs registration to select the provider's review execution profile.
         if (context.review().isEmpty() && tools(context).isEmpty()) {
             return Optional.empty();
@@ -338,7 +337,6 @@ public final class PermissionBroker
             SecretRedactor redactor,
             Optional<CodeQueryBridge> codeQueries,
             boolean permissionTools,
-            Map<String, String> environment,
             Optional<DiscussionContextBridge> discussionContext, List<Tool> sessionTools)
     {
         SessionAccess access = scope.access();
@@ -354,10 +352,8 @@ public final class PermissionBroker
         // Claude's attended review gate uses this flag. Codex registers no permission tools and
         // gates its children through its own launch-time PreToolUse hook.
         boolean reviewChildren = permissionTools && scope.reviewReads();
-        Map<String, String> fileWriteEnvironment = Optional.ofNullable(environment.get("HOME"))
-                .map(home -> ImmutableMap.of("HOME", home)).orElse(ImmutableMap.of());
         return new PermissionContext(
-                taskId, worktree, scope, fileWriteEnvironment, approvals, redactor, permissionTools,
+                taskId, worktree, scope, approvals, redactor, permissionTools,
                 codeQueries, discussionContext, sessionTools, review, memory,
                 reviewChildren, new AtomicReference<>());
     }
@@ -910,7 +906,7 @@ public final class PermissionBroker
     {
         Optional<Path> requested = requestedPath(arguments, context.worktree());
         if (requested.isPresent() && AgentPermissionManager.allowsFileWrite(
-                requested.orElseThrow(), context.worktree(), context.fileWriteEnvironment(), context.scope())) {
+                requested.orElseThrow(), context.worktree(), context.scope())) {
             return Optional.of(new PermissionResult("allow", Optional.of(arguments.input()), Optional.empty()));
         }
         return Optional.empty();
@@ -969,8 +965,7 @@ public final class PermissionBroker
         ImmutableList.Builder<String> allowWrite = ImmutableList.builder();
         // The runtime directory holds CI logs, the event log, and these settings; the agent must not rewrite its evidence.
         ImmutableList.Builder<String> denyWrite = ImmutableList.<String>builder().add(runtimeDirectory.toString());
-        allowWrite.addAll(BuildCacheRoots.buildCaches(scope, environment).stream().map(Path::toString).collect(toImmutableList()));
-        denyWrite.addAll(BuildCacheRoots.protectedConfiguration(scope, environment).stream().map(Path::toString).collect(toImmutableList()));
+        allowWrite.addAll(scope.writableRoots().stream().map(Path::toString).collect(toImmutableList()));
         if (access == SessionAccess.FULL && !reviewSession
                 && Files.exists(worktree.resolve(".git"), LinkOption.NOFOLLOW_LINKS)) {
             List<String> gitRoots = GitWorktreeWriteRoots.writableRoots(worktree);
@@ -978,7 +973,7 @@ public final class PermissionBroker
             Path gitDirectory = Path.of(gitRoots.get(1));
             GitWorktreeWriteRoots.PROTECTED_METADATA.forEach(name -> denyWrite.add(gitDirectory.resolve(name).toString()));
         }
-        allowWrite.addAll(BuildCacheRoots.temporary(scope, environment).stream().map(Path::toString).collect(toImmutableList()));
+        allowWrite.addAll(TemporaryRoots.temporary(scope, environment).stream().map(Path::toString).collect(toImmutableList()));
         // Claude's private scratch allowance does not cover /tmp or macOS Java's host temp root.
         // A read-only session's Bash is auto-approved, so denying the worktree is its containment boundary.
         // A text-only worktree is already inside the runtime directory, and need not exist on disk.
@@ -1126,7 +1121,6 @@ public final class PermissionBroker
             String taskId,
             Path worktree,
             AgentPermissionScope scope,
-            Map<String, String> fileWriteEnvironment,
             AgentApprovalHandler approvals,
             SecretRedactor redactor,
             boolean permissionTools,
@@ -1143,7 +1137,6 @@ public final class PermissionBroker
             requireNonNull(taskId, "taskId is null");
             requireNonNull(worktree, "worktree is null");
             requireNonNull(scope, "scope is null");
-            fileWriteEnvironment = ImmutableMap.copyOf(fileWriteEnvironment);
             requireNonNull(approvals, "approvals is null");
             requireNonNull(redactor, "redactor is null");
             requireNonNull(codexReviewTools, "codexReviewTools is null");

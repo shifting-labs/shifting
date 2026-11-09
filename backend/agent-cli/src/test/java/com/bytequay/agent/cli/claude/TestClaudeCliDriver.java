@@ -2120,8 +2120,10 @@ class TestClaudeCliDriver
         AgentSessionContext base = context(reference);
         Path checkout = Files.createDirectories(worktree.resolve(repository).resolve("task-worktree"));
         Path runtime = Files.createDirectories(worktree.resolve(repository).resolve("runtime"));
-        return new AgentSessionContext(repository, checkout, runtime, runtime.resolve("provider"), base.permissionPolicy(), reference,
+        AgentSessionContext account = new AgentSessionContext(repository, checkout, runtime, runtime.resolve("provider"), base.permissionPolicy(), reference,
                 base.approvals(), base.model(), base.effort(), base.access(), base.codeQueries(), base.managedInstructions());
+        // ByteQuay lists the caches under the user's home, which every account shares.
+        return account.withTaskScope(account.scope().withWritableRoots(TaskScopes.buildCaches(worktree.resolve("user-home"))), account.asksUser());
     }
 
     private Path claudeHome()

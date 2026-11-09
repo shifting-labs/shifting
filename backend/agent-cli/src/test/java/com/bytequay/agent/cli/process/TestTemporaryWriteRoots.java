@@ -32,14 +32,14 @@ class TestTemporaryWriteRoots
     void includesHostAndConfiguredTemporaryDirectoriesWithoutGrantingInvalidPaths()
             throws Exception
     {
-        var baseline = BuildCacheRoots.temporary(ImmutableMap.of());
+        var baseline = TemporaryRoots.temporary(ImmutableMap.of());
         assertThat(baseline).contains(Path.of("/tmp").toRealPath(), Path.of(System.getProperty("java.io.tmpdir")).toRealPath()).doesNotHaveDuplicates();
         Path custom = Files.createDirectory(temporary.resolve("custom"));
         Path link = Files.createSymbolicLink(temporary.resolve("tmp-link"), custom);
-        assertThat(BuildCacheRoots.temporary(ImmutableMap.of("TMPDIR", link.toString())))
+        assertThat(TemporaryRoots.temporary(ImmutableMap.of("TMPDIR", link.toString())))
                 .contains(custom.toRealPath()).doesNotContain(link);
         for (String invalid : ImmutableList.of("relative/path", "invalid\0path", temporary.resolve("missing").toString(), Files.createFile(temporary.resolve("file")).toString())) {
-            assertThat(BuildCacheRoots.temporary(ImmutableMap.of("TMPDIR", invalid))).isEqualTo(baseline);
+            assertThat(TemporaryRoots.temporary(ImmutableMap.of("TMPDIR", invalid))).isEqualTo(baseline);
         }
     }
 }

@@ -15,8 +15,8 @@ package com.bytequay.agent.cli.mcp;
 
 import com.bytequay.agent.Tool;
 import com.bytequay.agent.cli.TaskScopes;
-import com.bytequay.agent.cli.process.BuildCacheRoots;
 import com.bytequay.agent.cli.process.SecretRedactor;
+import com.bytequay.agent.cli.process.TemporaryRoots;
 import com.bytequay.agent.spi.AgentApprovalHandler;
 import com.bytequay.agent.spi.AgentCommandPolicy;
 import com.bytequay.agent.spi.AgentPermissionPolicy;
@@ -984,13 +984,11 @@ class TestPermissionBroker
     }
 
     @Test
-    void grantsClaudeOnlyTheSharedValidatedBuildCaches()
+    void grantsClaudeOnlyTheListedBuildCaches()
             throws Exception
     {
         Path home = Files.createDirectories(temporaryDirectory.resolve("build-home")).toRealPath();
         Path external = Files.createDirectories(temporaryDirectory.resolve("external"));
-        Path linkedHome = Files.createDirectories(temporaryDirectory.resolve("linked-build-home")).toRealPath();
-        Files.createSymbolicLink(linkedHome.resolve(".m2"), external);
         var environment = ImmutableMap.of("HOME", home.toString(), "TMPDIR", Files.createDirectory(temporaryDirectory.resolve("host-tmp")).toString());
         PermissionBroker broker = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/internal/agent/claude/mcp"), objectMapper).build();
         Path worktree = Files.createDirectories(temporaryDirectory.resolve("build-worktree"));
@@ -1002,7 +1000,7 @@ class TestPermissionBroker
                     worktree,
                     runtime,
                     runtime.resolve("build-provider-" + policy),
-                    new AgentPermissionScope(policy, SessionAccess.FULL, false, false),
+                    TaskScopes.of(policy, SessionAccess.FULL, false, false).withWritableRoots(TaskScopes.buildCaches(home)),
                     (request, timeout) -> {
                         approvalCount.incrementAndGet();
                         return CompletableFuture.completedFuture(ProviderApprovalDecision.deny());
@@ -1037,26 +1035,12 @@ class TestPermissionBroker
                 assertThat(approvalCount).hasValue(3);
             }
         }
-        var linkedEnvironment = ImmutableMap.of("HOME", linkedHome.toString());
-        try (McpRegistration registration = broker.register("linked-build", worktree, runtime, runtime.resolve("linked-provider"), TaskScopes.of(AgentPermissionPolicy.AUTO, SessionAccess.FULL, false, false), (request, timeout) -> CompletableFuture.completedFuture(ProviderApprovalDecision.deny()),
-                SecretRedactor.fromEnvironment(linkedEnvironment), Optional.empty(), linkedEnvironment, Optional.empty(), ImmutableList.of())) {
-            JsonNode settings = objectMapper.readTree(Files.readString(registration.settingsFile().orElseThrow()));
-            List<String> expected = ImmutableList.<String>builder().add(linkedHome.resolve(".gradle").toString(),
-                    linkedHome.resolve(".npm").toString()).addAll(temporaryRoots(linkedEnvironment)).build();
-            assertThat(settings.at("/sandbox/filesystem/allowWrite"))
-                    .isEqualTo(objectMapper.valueToTree(expected));
-            assertThat(expected).doesNotContain(linkedHome.resolve(".m2").toString(), external.toString());
-            assertThat(permission(broker, token(registration), "Write", "file_path", linkedHome.resolve(".m2/test.pom").toString()))
-                    .isEqualTo("deny");
-        }
-        try (McpRegistration registration = broker.register("cherry-pick-build", worktree, runtime, runtime.resolve("cherry-pick-provider"), new AgentPermissionScope(AgentPermissionPolicy.CHERRY_PICK, SessionAccess.FULL, false, false), (request, timeout) -> CompletableFuture.completedFuture(ProviderApprovalDecision.deny()),
+        // A cherry-pick downloads nothing, so ByteQuay lists no caches and none is writable.
+        try (McpRegistration registration = broker.register("cherry-pick-build", worktree, runtime, runtime.resolve("cherry-pick-provider"),
+                TaskScopes.of(AgentPermissionPolicy.CHERRY_PICK, SessionAccess.FULL, false, false), (request, timeout) -> CompletableFuture.completedFuture(ProviderApprovalDecision.deny()),
                 SecretRedactor.fromEnvironment(environment), Optional.empty(), environment, Optional.empty(), ImmutableList.of())) {
             JsonNode settings = objectMapper.readTree(Files.readString(registration.settingsFile().orElseThrow()));
-            // It builds with the shared caches, but cannot plant configuration that later builds outside the sandbox would run.
-            assertThat(settings.at("/sandbox/filesystem/allowWrite").toString()).contains(home.resolve(".m2").toString(), home.resolve(".gradle").toString());
-            assertThat(settings.at("/sandbox/filesystem/denyWrite").toString()).contains(
-                    home.resolve(".m2/settings.xml").toString(), home.resolve(".m2/extensions.xml").toString(),
-                    home.resolve(".gradle/init.d").toString(), home.resolve(".gradle/gradle.properties").toString());
+            assertThat(settings.at("/sandbox/filesystem/allowWrite").toString()).doesNotContain(home.resolve(".m2").toString(), home.resolve(".gradle").toString());
         }
     }
 
@@ -1376,6 +1360,6 @@ class TestPermissionBroker
 
     private static List<String> temporaryRoots(Map<String, String> environment)
     {
-        return BuildCacheRoots.temporary(environment).stream().map(Path::toString).collect(ImmutableList.toImmutableList());
+        return TemporaryRoots.temporary(environment).stream().map(Path::toString).collect(ImmutableList.toImmutableList());
     }
 }

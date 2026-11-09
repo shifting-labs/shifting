@@ -17,7 +17,6 @@ import com.bytequay.agent.cli.ProviderInstructions;
 import com.bytequay.agent.cli.mcp.McpRegistration;
 import com.bytequay.agent.cli.mcp.PermissionBroker;
 import com.bytequay.agent.cli.process.AgentPermissionManager;
-import com.bytequay.agent.cli.process.BuildCacheRoots;
 import com.bytequay.agent.cli.process.GitCliEnvironment;
 import com.bytequay.agent.cli.process.GitWorktreeWriteRoots;
 import com.bytequay.agent.cli.process.ProcessOwner;
@@ -691,7 +690,7 @@ public final class CodexCliDriver
             throw new AgentUnavailableException("DeepSeek key removed or unavailable");
         }
         SecretRedactor toolRedactor = savedKey.or(() -> gateway.flatMap(value -> value.token().get())).map(redactor::withSecret).orElse(redactor);
-        List<String> fixedWritableRoots = context.scope().fixedSandbox() ? fixedWritableRoots(context.worktree()) : ImmutableList.of();
+        List<String> fixedWritableRoots = context.scope().fixedSandbox() ? fixedWritableRoots(context.worktree(), context.scope()) : ImmutableList.of();
         // A task tool token lives exactly as long as this session; the App Server reaches the
         // ByteQuay task MCP endpoint with it and never learns the task's filesystem identity.
         Optional<McpRegistration> codeQueries = context.restricted() && context.access() != SessionAccess.REVIEW_READ_ONLY && context.discussionContext().isEmpty() && context.sessionTools().isEmpty() ? Optional.empty() : permissions.registerTools(
@@ -767,11 +766,9 @@ public final class CodexCliDriver
         }
     }
 
-    private List<String> fixedWritableRoots(Path worktree)
+    private static List<String> fixedWritableRoots(Path worktree, AgentPermissionScope scope)
     {
-        return Stream.concat(
-                        GitWorktreeWriteRoots.writableRoots(worktree).stream(),
-                        BuildCacheRoots.writableRoots(environment).stream().map(Path::toString))
+        return Stream.concat(GitWorktreeWriteRoots.writableRoots(worktree).stream(), scope.writableRoots().stream().map(Path::toString))
                 .collect(toImmutableList());
     }
 
@@ -1370,7 +1367,7 @@ public final class CodexCliDriver
             }
             return Stream.concat(
                     Stream.concat(Stream.of(worktree.toString()), gitRoots.stream()),
-                    permissionScope.network() ? BuildCacheRoots.buildCaches(permissionScope, environment).stream().map(Path::toString) : Stream.empty())
+                    permissionScope.writableRoots().stream().map(Path::toString))
                     .collect(toImmutableList());
         }
 
@@ -1386,7 +1383,7 @@ public final class CodexCliDriver
 
         private void verifyCiWorktree(Path worktree)
         {
-            if (!fixedWritableRoots.isEmpty() && !fixedWritableRoots.equals(CodexCliDriver.this.fixedWritableRoots(worktree))) {
+            if (!fixedWritableRoots.isEmpty() && !fixedWritableRoots.equals(CodexCliDriver.fixedWritableRoots(worktree, permissionScope))) {
                 throw new AgentUnavailableException("Fixed sandbox Git metadata or branch changed during the Codex session");
             }
         }
@@ -2180,14 +2177,14 @@ public final class CodexCliDriver
             // Approving every command makes Codex ask even about edits in the session's own folders; those are the session's to make.
             if (permissionScope.approveEveryCommand() && approval.params().grantRoot().isEmpty() && expectedTurn.fileChange(approval.params().itemId())
                     .filter(paths -> !paths.isEmpty() && paths.stream()
-                            .allMatch(path -> AgentPermissionManager.allowsFileWrite(path, context.worktree(), environment, permissionScope)))
+                            .allMatch(path -> AgentPermissionManager.allowsFileWrite(path, context.worktree(), permissionScope)))
                     .isPresent()) {
                 return answer(approval, true, expectedTurn);
             }
             if (approval.params().grantRoot().isPresent()) {
                 try {
                     Path requested = Path.of(approval.params().grantRoot().orElseThrow());
-                    if (AgentPermissionManager.allowsFileWrite(requested, context.worktree(), environment, permissionScope)) {
+                    if (AgentPermissionManager.allowsFileWrite(requested, context.worktree(), permissionScope)) {
                         return CompletableFuture.completedFuture(approvalResponse(approval, ProviderApprovalDecision.allow(Optional.empty()), expectedTurn));
                     }
                 }

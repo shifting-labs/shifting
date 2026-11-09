@@ -36,6 +36,7 @@ import com.bytequay.agent.core.ApprovalId;
 import com.bytequay.agent.core.ApprovalRequest;
 import com.bytequay.agent.core.AutomationLevel;
 import com.bytequay.agent.core.BlobRef;
+import com.bytequay.agent.core.BuildCacheRoots;
 import com.bytequay.agent.core.CompleteAgentTaskCommand;
 import com.bytequay.agent.core.CreateAgentTaskCommand;
 import com.bytequay.agent.core.CreateInteractiveAgentTaskCommand;
@@ -273,7 +274,8 @@ class TestDefaultAgentTurnService
 
         AgentSessionContext context = driver.openedContexts().getLast();
         assertThat(context.scope())
-                .isEqualTo(new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.FULL, false, true).withNetwork(true).withWebSearch(true));
+                .isEqualTo(new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.FULL, false, true).withNetwork(true).withWebSearch(true)
+                        .withWritableRoots(BuildCacheRoots.writableRoots(ImmutableMap.of("HOME", temporaryDirectory.toString()))));
         // The user attends their own task's turn, so the agent may ask them; its builds may download dependencies.
         assertThat(context.asksUser()).isTrue();
         assertThat(context.scope().network()).isTrue();
@@ -312,6 +314,8 @@ class TestDefaultAgentTurnService
 
         AgentSessionContext context = driver.openedContexts().getLast();
         assertThat(context.scope().approveEveryCommand()).isTrue();
+        // It downloads nothing, so no build cache is writable.
+        assertThat(context.scope().writableRoots()).isEmpty();
         ProviderApprovalRequest push = new ProviderApprovalRequest(ProviderApprovalRequest.Kind.COMMAND, "Allow command", "git push", ImmutableList.of("Bash"),
                 ImmutableList.of(ALLOW_ONCE, DENY), Optional.empty(), true, root(), NOW, Optional.empty(), Optional.of("git push"));
         assertThat(context.approvals().request(push, Duration.ofMinutes(5)).toCompletableFuture().join().decision()).isEqualTo(ProviderApprovalDecision.Decision.DENY);
@@ -4625,7 +4629,8 @@ class TestDefaultAgentTurnService
                 (acceptedTask, turn) -> developmentAccepted.accept(acceptedTask, turn),
                 completion -> developmentListener.orElseThrow().accept(completion),
                 stoppedTask -> stopChildren.accept(stoppedTask),
-                task -> idleWorktreePreparation.apply(task));
+                task -> idleWorktreePreparation.apply(task),
+                ImmutableMap.of("HOME", temporaryDirectory.toString()));
     }
 
     private DefaultAgentCompletionService completionService()

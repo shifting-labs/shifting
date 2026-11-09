@@ -16,7 +16,6 @@ package com.bytequay.agent.cli.codex;
 import com.bytequay.agent.Tool;
 import com.bytequay.agent.cli.TaskScopes;
 import com.bytequay.agent.cli.mcp.PermissionBroker;
-import com.bytequay.agent.cli.process.BuildCacheRoots;
 import com.bytequay.agent.cli.process.GitWorktreeWriteRoots;
 import com.bytequay.agent.cli.process.ManagedProcess;
 import com.bytequay.agent.cli.process.OwnedProcessRecovery;
@@ -414,7 +413,7 @@ class TestCodexCliDriver
             throws Exception
     {
         CodexCliDriver driver = driver(supervisor);
-        List<String> writableRoots = Stream.concat(Stream.of(worktree.toRealPath()), BuildCacheRoots.writableRoots(ImmutableMap.of("HOME", worktree.toString())).stream())
+        List<String> writableRoots = Stream.concat(Stream.of(worktree.toRealPath()), TaskScopes.buildCaches(worktree).stream())
                 .map(Path::toString).toList();
         AtomicReference<ProviderApprovalRequest> approval = new AtomicReference<>();
 
@@ -689,15 +688,15 @@ class TestCodexCliDriver
             throws Exception
     {
         AgentSessionContext linked = ciContext(Optional.empty());
-        AgentSessionContext attended = development(new AgentSessionContext(
+        AgentSessionContext attended = TaskScopes.of(new AgentSessionContext(
                 "development-task", linked.worktree(), linked.runtimeDirectory(), linked.providerDirectory(),
-                AgentPermissionPolicy.AUTO, Optional.empty(), linked.approvals(), Optional.empty(), Optional.empty(), SessionAccess.FULL, Optional.empty(), ""));
+                AgentPermissionPolicy.AUTO, Optional.empty(), linked.approvals(), Optional.empty(), Optional.empty(), SessionAccess.FULL, Optional.empty(), ""), worktree);
         try (AgentSession session = driver(supervisor).open(attended, event -> {})) {
             RunningTurn turn = session.start(command("commit local changes"));
             JsonNode roots = supervisor.server().turnRequests.getFirst().path("sandboxPolicy").path("writableRoots");
             assertThat(roots).isEqualTo(objectMapper.valueToTree(Stream.concat(
                     GitWorktreeWriteRoots.writableRoots(attended.worktree()).stream(),
-                    BuildCacheRoots.writableRoots(ImmutableMap.of("HOME", worktree.toString())).stream().map(Path::toString))
+                    TaskScopes.buildCaches(worktree).stream().map(Path::toString))
                     .toList()));
             supervisor.server().completeTurn();
             assertThat(turn.completion().toCompletableFuture().get(5, TimeUnit.SECONDS).state())
@@ -811,9 +810,9 @@ class TestCodexCliDriver
         Files.writeString(gitDirectory.resolve("commondir"), "../..\n");
         Files.writeString(gitDirectory.resolve("HEAD"), "ref: refs/heads/bytequay/task\n");
         Path runtime = Files.createDirectories(worktree.resolve("runtime"));
-        return development(new AgentSessionContext(
+        return TaskScopes.of(new AgentSessionContext(
                 "ci-task", taskWorktree, runtime, runtime.resolve("provider"), AgentPermissionPolicy.CI_AUTOFIX, reference,
-                handler, Optional.empty(), Optional.empty(), SessionAccess.FULL, Optional.empty(), "", Optional.empty(), ImmutableList.of(catalogTool("read_ci_memory"))));
+                handler, Optional.empty(), Optional.empty(), SessionAccess.FULL, Optional.empty(), "", Optional.empty(), ImmutableList.of(catalogTool("read_ci_memory"))), worktree);
     }
 
     @Test
@@ -3286,7 +3285,7 @@ class TestCodexCliDriver
     {
         return Stream.concat(
                         GitWorktreeWriteRoots.writableRoots(taskWorktree).stream(),
-                        BuildCacheRoots.writableRoots(ImmutableMap.of("HOME", worktree.toString())).stream().map(Path::toString))
+                        TaskScopes.buildCaches(worktree).stream().map(Path::toString))
                 .toList();
     }
 
@@ -3466,7 +3465,7 @@ class TestCodexCliDriver
         PermissionBroker broker = PermissionBroker.builder(() -> URI.create(MCP_ENDPOINT), objectMapper)
                 .reviews(taskId -> Optional.of(review)).build();
         CodexHome.prepare(codexHome());
-        List<String> writableRoots = Stream.concat(Stream.of(worktree.toRealPath()), BuildCacheRoots.writableRoots(ImmutableMap.of("HOME", worktree.toString())).stream())
+        List<String> writableRoots = Stream.concat(Stream.of(worktree.toRealPath()), TaskScopes.buildCaches(worktree).stream())
                 .map(Path::toString).toList();
         CodexCliDriver driver = new CodexCliDriver("/fake/codex", "0.153.4", objectMapper, supervisor,
                 ImmutableMap.of("HOME", worktree.toString(), "GH_TOKEN", "github-sentinel",
@@ -4474,12 +4473,12 @@ class TestCodexCliDriver
 
     private AgentSessionContext context(Optional<AgentSessionRef> reference, AgentApprovalHandler approvals)
     {
-        return context("task-1", worktree, reference, approvals);
+        return TaskScopes.of(context("task-1", worktree, reference, approvals), worktree);
     }
 
     private AgentSessionContext context(Optional<AgentSessionRef> reference, AgentApprovalHandler approvals, Optional<String> model, Optional<String> effort)
     {
-        return development(new AgentSessionContext(
+        return TaskScopes.of(new AgentSessionContext(
                 "task-1",
                 worktree,
                 worktree,
@@ -4491,7 +4490,7 @@ class TestCodexCliDriver
                 effort,
                 SessionAccess.FULL,
                 Optional.empty(),
-                ""));
+                ""), worktree);
     }
 
     private static AgentSessionContext context(String taskId, Path taskWorktree, Optional<AgentSessionRef> reference, AgentApprovalHandler approvals)
@@ -5765,7 +5764,7 @@ class TestCodexCliDriver
     /** The session of a task ByteQuay runs as a review. */
     private static AgentSessionContext reviewing(AgentSessionContext context)
     {
-        return context.withTaskScope(TaskScopes.of(context.permissionPolicy(), context.access(), true, false), false);
+        return context.withTaskScope(TaskScopes.of(context.permissionPolicy(), context.access(), true, false).withWritableRoots(context.scope().writableRoots()), false);
     }
 
     /** A task's turn with the settings ByteQuay gives it. */

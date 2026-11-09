@@ -1121,7 +1121,8 @@ class TestSqliteAgentStores
                 (task, turn) -> {},
                 outcome -> {},
                 ignored -> {},
-                task -> task);
+                task -> task,
+                ImmutableMap.of());
     }
 
     private static QueuedAgentInput queuedInput(TaskId taskId, long position, String idempotencyKey, Instant now)

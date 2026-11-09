@@ -439,7 +439,8 @@ public class AgentConfiguration
                 (task, turn) -> development.getObject().accepted(task, turn),
                 outcome -> development.getObject().completed(outcome),
                 taskId -> ci.getObject().stopWriters(taskId),
-                task -> branches.getObject().recover(task));
+                task -> branches.getObject().recover(task),
+                System.getenv());
     }
 
     @Bean

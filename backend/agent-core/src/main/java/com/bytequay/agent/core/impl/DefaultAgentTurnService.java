@@ -35,6 +35,7 @@ import com.bytequay.agent.core.ApprovalDecision;
 import com.bytequay.agent.core.ApprovalId;
 import com.bytequay.agent.core.ApprovalRequest;
 import com.bytequay.agent.core.BlobRef;
+import com.bytequay.agent.core.BuildCacheRoots;
 import com.bytequay.agent.core.CherryPickCommands;
 import com.bytequay.agent.core.CodeQueryService;
 import com.bytequay.agent.core.DevelopmentAutomation;
@@ -92,6 +93,7 @@ import com.bytequay.agent.spi.ProviderTurnRef;
 import com.bytequay.agent.spi.RunningTurn;
 import com.bytequay.agent.spi.SessionAccess;
 import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableMap;
 
 import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;
@@ -99,6 +101,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.concurrent.CancellationException;
@@ -184,6 +187,8 @@ public final class DefaultAgentTurnService
     /** Stops linked CI repairs still writing an interactive task's branch, before a user's turn or once its automation stops. */
     private final Consumer<TaskId> stopChildren;
     private final UnaryOperator<AgentTask> idleWorktreePreparation;
+    /** The backend's own environment, which locates the user's build caches. */
+    private final Map<String, String> environment;
     /**
      * Each turn from its launch until its terminal state is saved, with the log sequence of its first event. A provider
      * event for a turn missing here came too late, and counting a turn's tools reads back no further than its first event.
@@ -243,7 +248,8 @@ public final class DefaultAgentTurnService
             BiConsumer<AgentTask, AgentTurn> developmentAccepted,
             Consumer<DevelopmentTurnCompletion> developmentCompletion,
             Consumer<TaskId> stopChildren,
-            UnaryOperator<AgentTask> idleWorktreePreparation)
+            UnaryOperator<AgentTask> idleWorktreePreparation,
+            Map<String, String> environment)
     {
         this.taskStore = requireNonNull(taskStore, "taskStore is null");
         this.turnStore = requireNonNull(turnStore, "turnStore is null");
@@ -272,6 +278,7 @@ public final class DefaultAgentTurnService
         this.developmentCompletion = requireNonNull(developmentCompletion, "developmentCompletion is null");
         this.stopChildren = requireNonNull(stopChildren, "stopChildren is null");
         this.idleWorktreePreparation = requireNonNull(idleWorktreePreparation, "idleWorktreePreparation is null");
+        this.environment = ImmutableMap.copyOf(environment);
         this.eventRouter = new AgentTurnEventRouter(turnStore, eventService, eventCommitter, metricsService, runtimeRegistry, launchedTurns::containsKey, clock);
         this.retryWait = (delay, retry) -> CompletableFuture.delayedExecutor(delay.toMillis(), TimeUnit.MILLISECONDS, this.queueStarter).execute(retry);
     }
@@ -2029,9 +2036,12 @@ public final class DefaultAgentTurnService
         String taskId = task.id().toString();
         boolean full = access == SessionAccess.FULL;
         boolean cherryPick = settings.permissionPolicy() == AgentPermissionPolicy.CHERRY_PICK;
+        boolean network = full && !cherryPick;
         AgentPermissionScope scope = new AgentPermissionScope(settings.permissionPolicy(), access, taskTools.review(taskId), full && taskTools.issueBound(taskId))
                 // Development and CI repair download dependencies while they build; a cherry-pick never needs the network.
-                .withNetwork(full && !cherryPick)
+                .withNetwork(network)
+                // A session that downloads dependencies fills the user's build caches.
+                .withWritableRoots(network ? BuildCacheRoots.writableRoots(environment) : ImmutableList.of())
                 // Only a turn someone attends browses the web; an unattended repair or cherry-pick works from what it was given.
                 .withWebSearch(full && !settings.permissionPolicy().unattended())
                 // An unattended repair or cherry-pick works alone, so one agent answers for every change it makes.
