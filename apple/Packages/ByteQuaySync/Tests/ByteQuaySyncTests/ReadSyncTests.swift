@@ -1,0 +1,131 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+@testable import ByteQuaySync
+import Foundation
+import Testing
+
+@Test func readInterestsBindCurrentGrantMacPhoneAndDeadline() throws {
+  let f = try ReadFixture()
+  let interest = try f.interest(.catalog)
+  let signed = try f.phone.sign(interest: interest)
+  #expect(try signed.verifiedReadInterest(grant: f.grant, accountScope: f.scope, destinationMacID: f.mac.id, now: f.now) == interest)
+  #expect(throws: PairingError.wrongAccount) {
+    try signed.verifiedReadInterest(grant: f.grant, accountScope: String(repeating: "b", count: 64), destinationMacID: f.mac.id, now: f.now)
+  }
+  #expect(throws: PairingError.wrongDevice) {
+    try signed.verifiedReadInterest(grant: f.grant, accountScope: f.scope, destinationMacID: UUID(), now: f.now)
+  }
+  #expect(throws: PairingError.expired) {
+    try signed.verifiedReadInterest(grant: f.grant, accountScope: f.scope, destinationMacID: f.mac.id, now: interest.expiresAt)
+  }
+  #expect(throws: PairingError.notYetValid) {
+    try signed.verifiedReadInterest(grant: f.grant, accountScope: f.scope, destinationMacID: f.mac.id, now: f.now - 30001)
+  }
+  let confusion = try f.phone.sign(payload: interest.encoded(), purpose: .remoteRequest)
+  #expect(throws: PairingError.invalidSignature) {
+    try confusion.verifiedReadInterest(grant: f.grant, accountScope: f.scope, destinationMacID: f.mac.id, now: f.now)
+  }
+  let wrongPhone = try DeviceIdentity().sign(payload: interest.encoded(), purpose: .readInterest)
+  #expect(throws: PairingError.invalidSignature) {
+    try wrongPhone.verifiedReadInterest(grant: f.grant, accountScope: f.scope, destinationMacID: f.mac.id, now: f.now)
+  }
+}
+
+@Test func readCacheIdentityIsStableWithoutAcceptingAnOldAttempt() throws {
+  let f = try ReadFixture()
+  let first = try f.interest(.pullRequests(workspaceID: "workspace", page: 1, pageSize: 30))
+  let second = try f.interest(first.query)
+  #expect(try first.cacheID == second.cacheID)
+  #expect(first.requestID != second.requestID)
+  #expect(try first.cacheID != first.query.cacheID(accountScope: f.scope, macID: UUID(), phoneID: f.phone.id))
+  #expect(try first.cacheID != first.query.cacheID(accountScope: f.scope, macID: f.mac.id, phoneID: UUID()))
+  #expect(try first.cacheID != f.interest(.pullRequests(workspaceID: "workspace", page: 2, pageSize: 30)).cacheID)
+  let projection = try ReadProjection(interest: first, generatedAt: f.now, status: .ok, data: Data("{\"version\":1}".utf8))
+  let signed = try f.mac.sign(payload: projection.encoded(), purpose: .readProjection)
+  #expect(try signed.verifiedReadProjection(interest: first, mac: f.mac.publicIdentity, accountScope: f.scope, now: f.now) == projection)
+  #expect(throws: PairingError.wrongDevice) {
+    try signed.verifiedReadProjection(interest: second, mac: f.mac.publicIdentity, accountScope: f.scope, now: f.now)
+  }
+  #expect(throws: PairingError.expired) {
+    try signed.verifiedReadProjection(interest: first, mac: f.mac.publicIdentity, accountScope: f.scope, now: projection.expiresAt)
+  }
+  // Binding can be revalidated for explicitly stale local display; it does not extend the cloud lease.
+  try ReadProjection.decode(signed.payload).check(interest: first, mac: f.mac.publicIdentity, accountScope: f.scope)
+}
+
+@Test func readWireRejectsUnknownFieldsOversizedDataAndUnsafeQueries() throws {
+  let f = try ReadFixture()
+  let interest = try f.interest(.catalog)
+  let wire = try interest.encoded()
+  let duplicate = Data(("{\"version\":1," + String(decoding: wire, as: UTF8.self).dropFirst()).utf8)
+  #expect(throws: PairingError.invalidData) { try ReadInterest.decode(duplicate) }
+  var fields = try #require(JSONSerialization.jsonObject(with: wire) as? [String: Any])
+  fields["query"] = ["kind": "catalog", "url": "https://example.com"]
+  let unknown = try JSONSerialization.data(withJSONObject: fields, options: [.sortedKeys, .withoutEscapingSlashes])
+  #expect(throws: PairingError.invalidData) { try ReadInterest.decode(unknown) }
+  for query in [ReadQuery.pullRequests(workspaceID: "workspace", page: 0, pageSize: 100),
+                .messages(conversationID: "../history", limit: 50), .messages(conversationID: UUID().uuidString, limit: 51),
+                .workItems(workspaceID: "a\nsecond-field")]
+  {
+    #expect(throws: PairingError.invalidData) { try f.interest(query) }
+  }
+  #expect(throws: PairingError.invalidData) {
+    try ReadProjection(interest: interest, generatedAt: f.now, status: .ok, data: Data(repeating: 0, count: ReadProjection.maximumDataBytes + 1))
+  }
+  #expect(throws: PairingError.invalidData) {
+    try ReadProjection(interest: interest, generatedAt: f.now, status: .unavailable, data: Data("{}".utf8))
+  }
+  let large = try ReadProjection(interest: interest, generatedAt: f.now, status: .ok,
+                                 data: JSONSerialization.data(withJSONObject: ["text": String(repeating: "x", count: 128_000)]))
+  let signed = try f.mac.sign(payload: large.encoded(), purpose: .readProjection)
+  #expect(try signed.encoded().count < 384 * 1024)
+  let document = try CloudDocument(key: CloudDocument.key(.readProjection, id: interest.cacheID), kind: .readProjection,
+                                   macID: f.mac.id, expiresAt: Date(timeIntervalSince1970: Double(large.expiresAt) / 1000), payload: signed.encoded())
+  #expect(!document.retainWhileActive)
+}
+
+@Test func readInterestCheckpointIncludesReplacementAndDeletionWithoutContent() throws {
+  let f = try ReadFixture()
+  let interest = try f.interest(.conversations)
+  let now = Date(timeIntervalSince1970: Double(f.now) / 1000)
+  let key = try CloudDocument.key(.readInterest, id: interest.cacheID)
+  let document = try CloudDocument(key: key, kind: .readInterest, macID: f.mac.id, expiresAt: now.addingTimeInterval(300),
+                                   payload: f.phone.sign(interest: interest).encoded())
+  let initial = try RequestInbox(accountScope: f.scope, macID: f.mac.id, now: now)
+  let checkpoint = try initial.applying(CloudDocumentPage(documents: [document], deletedKeys: [], cursor: Data([1]), moreComing: false), now: now)
+  #expect(checkpoint.pendingKeys(now: now) == [key])
+  #expect(try RequestInbox.decode(checkpoint.encoded(), accountScope: f.scope, macID: f.mac.id, now: now) == checkpoint)
+  #expect(try !String(decoding: checkpoint.encoded(), as: UTF8.self).contains("conversations"))
+  let deleted = try checkpoint.applying(CloudDocumentPage(documents: [], deletedKeys: [key], cursor: Data([2]), moreComing: false), now: now)
+  #expect(deleted.pendingKeys(now: now).isEmpty)
+  #expect(checkpoint.pendingKeys(now: now.addingTimeInterval(300)).isEmpty)
+}
+
+private struct ReadFixture {
+  let mac = DeviceIdentity()
+  let phone = DeviceIdentity()
+  let scope = String(repeating: "a", count: 64)
+  let now: Int64 = 1_800_000_000_000
+  let grant: PairingGrant
+
+  init() throws {
+    grant = try PairingGrant(grantID: UUID(), claimID: UUID(), macID: mac.id, accountScope: scope, macName: "Fixture Mac", macPublicKey: mac.publicIdentity.publicKey,
+                             phoneID: phone.id, phoneName: "Fixture phone", phonePublicKey: phone.publicIdentity.publicKey,
+                             issuedAt: now, expiresAt: now + 86_400_000, revision: 1, status: .active)
+  }
+
+  func interest(_ query: ReadQuery) throws -> ReadInterest {
+    try ReadInterest(grantID: grant.grantID, phoneID: phone.id, destinationMacID: mac.id, accountScope: scope, createdAt: now, expiresAt: now + 300_000, query: query)
+  }
+}

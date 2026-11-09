@@ -1,0 +1,162 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+import CryptoKit
+import Foundation
+
+public enum ReadQuery: Equatable, Hashable, Sendable, Codable {
+  case catalog
+  case conversations
+  case messages(conversationID: String, limit: Int)
+  case pullRequests(workspaceID: String, page: Int, pageSize: Int)
+  case pullRequest(workspaceID: String, number: Int)
+  case workItems(workspaceID: String)
+  case taskResults(workspaceID: String)
+  case task(workspaceID: String, taskID: String)
+  case pullRequestDiscussion(workspaceID: String, number: Int, expectedHead: String, page: Int, pageSize: Int)
+  case pullRequestFiles(workspaceID: String, number: Int, expectedHead: String, page: Int, pageSize: Int)
+  case pullRequestPatch(workspaceID: String, number: Int, expectedHead: String, path: String)
+  case pullRequestReview(workspaceID: String, number: Int, expectedHead: String, page: Int, pageSize: Int)
+
+  private enum Field: String, CodingKey { case kind, conversationID, limit, workspaceID, page, pageSize, number, taskID, expectedHead, path }
+  private enum Kind: String, Codable { case catalog, conversations, messages, pullRequests, pullRequest, workItems, taskResults, task, pullRequestDiscussion, pullRequestFiles, pullRequestPatch, pullRequestReview }
+
+  public init(from decoder: any Decoder) throws {
+    let v = try decoder.container(keyedBy: Field.self)
+    switch try v.decode(Kind.self, forKey: .kind) {
+    case .catalog: self = .catalog
+    case .conversations: self = .conversations
+    case .messages: self = try .messages(conversationID: v.decode(String.self, forKey: .conversationID), limit: v.decode(Int.self, forKey: .limit))
+    case .pullRequests: self = try .pullRequests(workspaceID: v.decode(String.self, forKey: .workspaceID), page: v.decode(Int.self, forKey: .page), pageSize: v.decode(Int.self, forKey: .pageSize))
+    case .pullRequest: self = try .pullRequest(workspaceID: v.decode(String.self, forKey: .workspaceID), number: v.decode(Int.self, forKey: .number))
+    case .workItems: self = try .workItems(workspaceID: v.decode(String.self, forKey: .workspaceID))
+    case .taskResults: self = try .taskResults(workspaceID: v.decode(String.self, forKey: .workspaceID))
+    case .task: self = try .task(workspaceID: v.decode(String.self, forKey: .workspaceID), taskID: v.decode(String.self, forKey: .taskID))
+    case .pullRequestDiscussion:
+      self = try .pullRequestDiscussion(workspaceID: v.decode(String.self, forKey: .workspaceID), number: v.decode(Int.self, forKey: .number),
+                                        expectedHead: v.decode(String.self, forKey: .expectedHead), page: v.decode(Int.self, forKey: .page), pageSize: v.decode(Int.self, forKey: .pageSize))
+    case .pullRequestFiles:
+      self = try .pullRequestFiles(workspaceID: v.decode(String.self, forKey: .workspaceID), number: v.decode(Int.self, forKey: .number),
+                                   expectedHead: v.decode(String.self, forKey: .expectedHead), page: v.decode(Int.self, forKey: .page), pageSize: v.decode(Int.self, forKey: .pageSize))
+    case .pullRequestPatch:
+      self = try .pullRequestPatch(workspaceID: v.decode(String.self, forKey: .workspaceID), number: v.decode(Int.self, forKey: .number),
+                                   expectedHead: v.decode(String.self, forKey: .expectedHead), path: v.decode(String.self, forKey: .path))
+    case .pullRequestReview:
+      self = try .pullRequestReview(workspaceID: v.decode(String.self, forKey: .workspaceID), number: v.decode(Int.self, forKey: .number),
+                                    expectedHead: v.decode(String.self, forKey: .expectedHead), page: v.decode(Int.self, forKey: .page), pageSize: v.decode(Int.self, forKey: .pageSize))
+    }
+    try validate()
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    try validate()
+    var v = encoder.container(keyedBy: Field.self)
+    switch self {
+    case .catalog: try v.encode(Kind.catalog, forKey: .kind)
+    case .conversations: try v.encode(Kind.conversations, forKey: .kind)
+    case let .messages(id, limit):
+      try v.encode(Kind.messages, forKey: .kind)
+      try v.encode(id, forKey: .conversationID)
+      try v.encode(limit, forKey: .limit)
+    case let .pullRequests(id, page, pageSize):
+      try v.encode(Kind.pullRequests, forKey: .kind)
+      try v.encode(id, forKey: .workspaceID)
+      try v.encode(page, forKey: .page)
+      try v.encode(pageSize, forKey: .pageSize)
+    case let .pullRequest(id, number):
+      try v.encode(Kind.pullRequest, forKey: .kind)
+      try v.encode(id, forKey: .workspaceID)
+      try v.encode(number, forKey: .number)
+    case let .workItems(id):
+      try v.encode(Kind.workItems, forKey: .kind)
+      try v.encode(id, forKey: .workspaceID)
+    case let .taskResults(id):
+      try v.encode(Kind.taskResults, forKey: .kind)
+      try v.encode(id, forKey: .workspaceID)
+    case let .task(id, taskID):
+      try v.encode(Kind.task, forKey: .kind)
+      try v.encode(id, forKey: .workspaceID)
+      try v.encode(taskID, forKey: .taskID)
+    case let .pullRequestDiscussion(id, number, head, page, pageSize), let .pullRequestFiles(id, number, head, page, pageSize),
+         let .pullRequestReview(id, number, head, page, pageSize):
+      let kind: Kind = switch self {
+      case .pullRequestDiscussion: .pullRequestDiscussion
+      case .pullRequestFiles: .pullRequestFiles
+      default: .pullRequestReview
+      }
+      try v.encode(kind, forKey: .kind)
+      try v.encode(id, forKey: .workspaceID)
+      try v.encode(number, forKey: .number)
+      try v.encode(head, forKey: .expectedHead)
+      try v.encode(page, forKey: .page)
+      try v.encode(pageSize, forKey: .pageSize)
+    case let .pullRequestPatch(id, number, head, path):
+      try v.encode(Kind.pullRequestPatch, forKey: .kind)
+      try v.encode(id, forKey: .workspaceID)
+      try v.encode(number, forKey: .number)
+      try v.encode(head, forKey: .expectedHead)
+      try v.encode(path, forKey: .path)
+    }
+  }
+
+  public func validate() throws {
+    switch self {
+    case .catalog, .conversations: break
+    case let .messages(id, limit):
+      guard UUID(uuidString: id) != nil, (1 ... 50).contains(limit) else { throw PairingError.invalidData }
+    case let .pullRequests(id, page, pageSize):
+      try readID(id)
+      guard (1 ... 10000).contains(page), (1 ... 100).contains(pageSize) else { throw PairingError.invalidData }
+    case let .pullRequest(id, number):
+      try readID(id)
+      guard (1 ... 2_147_483_647).contains(number) else { throw PairingError.invalidData }
+    case let .workItems(id), let .taskResults(id): try readID(id)
+    case let .task(id, taskID):
+      try readID(id)
+      guard UUID(uuidString: taskID) != nil else { throw PairingError.invalidData }
+    case let .pullRequestDiscussion(id, number, head, page, pageSize), let .pullRequestFiles(id, number, head, page, pageSize),
+         let .pullRequestReview(id, number, head, page, pageSize):
+      try readPullRequest(id, number: number, head: head)
+      guard (1 ... 10000).contains(page), (1 ... 50).contains(pageSize) else { throw PairingError.invalidData }
+    case let .pullRequestPatch(id, number, head, path):
+      try readPullRequest(id, number: number, head: head)
+      guard !path.isEmpty, path.utf8.count <= 2048, !path.unicodeScalars.contains(where: CharacterSet.controlCharacters.contains) else { throw PairingError.invalidData }
+    }
+  }
+
+  public func encoded() throws -> Data {
+    try PairingCodec.encode(self)
+  }
+
+  /// Stable per-phone copies replace the same view without mixing identically named work on different Macs.
+  public func cacheID(accountScope: String, macID: UUID, phoneID: UUID) throws -> UUID {
+    try PairingValidation.account(accountScope)
+    let prefix = "ByteQuay.readCache.v1\n\(accountScope)\n\(macID.uuidString.lowercased())\n\(phoneID.uuidString.lowercased())\n"
+    var bytes = try Array(SHA256.hash(data: Data(prefix.utf8) + encoded()).prefix(16))
+    bytes[6] = (bytes[6] & 0x0F) | 0x50
+    bytes[8] = (bytes[8] & 0x3F) | 0x80
+    return UUID(uuid: (bytes[0], bytes[1], bytes[2], bytes[3], bytes[4], bytes[5], bytes[6], bytes[7],
+                       bytes[8], bytes[9], bytes[10], bytes[11], bytes[12], bytes[13], bytes[14], bytes[15]))
+  }
+}
+
+private func readPullRequest(_ workspaceID: String, number: Int, head: String) throws {
+  try readID(workspaceID)
+  guard (1 ... 2_147_483_647).contains(number), [40, 64].contains(head.utf8.count),
+        head.utf8.allSatisfy({ (48 ... 57).contains($0) || (65 ... 70).contains($0) || (97 ... 102).contains($0) }) else { throw PairingError.invalidData }
+}
+
+private func readID(_ value: String) throws {
+  guard !value.isEmpty, value.utf8.count <= 256,
+        !value.unicodeScalars.contains(where: CharacterSet.whitespacesAndNewlines.union(.controlCharacters).contains) else { throw PairingError.invalidData }
+}

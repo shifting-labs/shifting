@@ -1,0 +1,414 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+import Foundation
+
+public enum RequestError: Error, Equatable, Sendable {
+  case unsupportedVersion
+  case invalidField(String)
+  case oversizedRecord
+  case invalidExpiry
+  case wrongAccount
+  case wrongMac
+  case notYetValid
+  case expired
+}
+
+public enum PullRequestAction: String, Codable, CaseIterable, Sendable {
+  case merge, close, approve
+}
+
+public struct PullRequestTarget: Codable, Equatable, Sendable {
+  public let workspaceID: String
+  public let hostingAccountID: String
+  public let number: Int64
+  public let expectedHead: String
+
+  public init(workspaceID: String, hostingAccountID: String, number: Int64, expectedHead: String) {
+    self.workspaceID = workspaceID
+    self.hostingAccountID = hostingAccountID
+    self.number = number
+    self.expectedHead = expectedHead
+  }
+
+  fileprivate func validate() throws {
+    try validateID(workspaceID, field: "workspaceID")
+    try validateID(hostingAccountID, field: "hostingAccountID")
+    guard number > 0 else { throw RequestError.invalidField("number") }
+    let bytes = expectedHead.utf8
+    guard [40, 64].contains(bytes.count), bytes.allSatisfy({
+      (48 ... 57).contains($0) || (65 ... 70).contains($0) || (97 ... 102).contains($0)
+    }) else { throw RequestError.invalidField("expectedHead") }
+  }
+}
+
+/// References belong to the request's destination Mac, including heads actually displayed on the phone.
+public struct AssistantContext: Codable, Equatable, Sendable {
+  public let visible: [String]
+  public let onScreen: String?
+  public let observedPullRequests: [PullRequestTarget]
+
+  public init(visible: [String] = [], onScreen: String? = nil, observedPullRequests: [PullRequestTarget] = []) {
+    self.visible = visible
+    self.onScreen = onScreen
+    self.observedPullRequests = observedPullRequests
+  }
+
+  fileprivate func validate() throws {
+    guard visible.count <= 32, observedPullRequests.count <= 16 else {
+      throw RequestError.invalidField("context")
+    }
+    for ref in visible {
+      try validateID(ref, field: "visible")
+    }
+    if let onScreen {
+      try validateID(onScreen, field: "onScreen")
+    }
+    for (index, target) in observedPullRequests.enumerated() {
+      try target.validate()
+      guard !observedPullRequests.prefix(index).contains(where: {
+        $0.workspaceID == target.workspaceID && $0.hostingAccountID == target.hostingAccountID && $0.number == target.number
+      }) else { throw RequestError.invalidField("observedPullRequests") }
+    }
+  }
+}
+
+public enum ExecutionTarget: Codable, Equatable, Sendable {
+  case task(taskID: String, turnID: String)
+  case assistantReply(conversationID: String, replyID: String)
+
+  private enum CodingKeys: String, CodingKey { case kind, taskID, turnID, conversationID, replyID }
+  private enum Kind: String, Codable { case task, assistantReply }
+
+  public init(from decoder: any Decoder) throws {
+    let values = try decoder.container(keyedBy: CodingKeys.self)
+    switch try values.decode(Kind.self, forKey: .kind) {
+    case .task: self = try .task(taskID: values.decode(String.self, forKey: .taskID), turnID: values.decode(String.self, forKey: .turnID))
+    case .assistantReply: self = try .assistantReply(conversationID: values.decode(String.self, forKey: .conversationID), replyID: values.decode(String.self, forKey: .replyID))
+    }
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var values = encoder.container(keyedBy: CodingKeys.self)
+    switch self {
+    case let .task(taskID, turnID):
+      try values.encode(Kind.task, forKey: .kind)
+      try values.encode(taskID, forKey: .taskID)
+      try values.encode(turnID, forKey: .turnID)
+    case let .assistantReply(conversationID, replyID):
+      try values.encode(Kind.assistantReply, forKey: .kind)
+      try values.encode(conversationID, forKey: .conversationID)
+      try values.encode(replyID, forKey: .replyID)
+    }
+  }
+
+  fileprivate func validate() throws {
+    switch self {
+    case let .task(taskID, turnID):
+      try validateID(taskID, field: "taskID")
+      try validateID(turnID, field: "turnID")
+    case let .assistantReply(conversationID, replyID):
+      try validateID(conversationID, field: "conversationID")
+      try validateID(replyID, field: "replyID")
+    }
+  }
+}
+
+public enum DecisionAnswer: Codable, Equatable, Sendable {
+  public enum Approval: String, Codable, Sendable { case allowOnce, deny }
+  case approval(decision: Approval)
+  case question(answers: [String: String])
+
+  private enum CodingKeys: String, CodingKey { case kind, decision, answers }
+  private enum Kind: String, Codable { case approval, question }
+
+  public init(from decoder: any Decoder) throws {
+    let values = try decoder.container(keyedBy: CodingKeys.self)
+    switch try values.decode(Kind.self, forKey: .kind) {
+    case .approval: self = try .approval(decision: values.decode(Approval.self, forKey: .decision))
+    case .question: self = try .question(answers: values.decode([String: String].self, forKey: .answers))
+    }
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var values = encoder.container(keyedBy: CodingKeys.self)
+    switch self {
+    case let .approval(decision):
+      try values.encode(Kind.approval, forKey: .kind)
+      try values.encode(decision, forKey: .decision)
+    case let .question(answers):
+      try values.encode(Kind.question, forKey: .kind)
+      try values.encode(answers, forKey: .answers)
+    }
+  }
+
+  fileprivate func validate() throws {
+    if case let .question(answers) = self {
+      guard !answers.isEmpty, answers.count <= 16 else { throw RequestError.invalidField("answers") }
+      var size = 0
+      for (key, value) in answers {
+        try validateID(key, field: "questionID")
+        size += value.utf8.count
+        guard size <= RemoteRequest.maximumTextBytes else { throw RequestError.invalidField("answers") }
+      }
+      // Required questions and permitted choices are checked against the current card on the Mac.
+    }
+  }
+}
+
+public enum RemoteOperation: Codable, Equatable, Sendable {
+  case assistantMessage(conversationID: String, text: String, context: AssistantContext = AssistantContext())
+  case startTask(workspaceID: String, prompt: String)
+  case startReview(target: PullRequestTarget)
+  case writePullRequest(action: PullRequestAction, target: PullRequestTarget)
+  case stop(target: ExecutionTarget)
+  case steer(target: ExecutionTarget, text: String)
+  case replyToDecision(decisionID: String, taskID: String, turnID: String, sourceDeadline: Int64, answer: DecisionAnswer)
+
+  private enum CodingKeys: String, CodingKey {
+    case kind, conversationID, text, context, workspaceID, prompt, action, target, decisionID, taskID, turnID, sourceDeadline, answer
+  }
+
+  private enum Kind: String, Codable { case assistantMessage, startTask, startReview, writePullRequest, stop, steer, replyToDecision }
+
+  public init(from decoder: any Decoder) throws {
+    let v = try decoder.container(keyedBy: CodingKeys.self)
+    switch try v.decode(Kind.self, forKey: .kind) {
+    case .assistantMessage:
+      self = try .assistantMessage(conversationID: v.decode(String.self, forKey: .conversationID), text: v.decode(String.self, forKey: .text), context: v.decode(AssistantContext.self, forKey: .context))
+    case .startTask:
+      self = try .startTask(workspaceID: v.decode(String.self, forKey: .workspaceID), prompt: v.decode(String.self, forKey: .prompt))
+    case .startReview:
+      self = try .startReview(target: v.decode(PullRequestTarget.self, forKey: .target))
+    case .writePullRequest:
+      self = try .writePullRequest(action: v.decode(PullRequestAction.self, forKey: .action), target: v.decode(PullRequestTarget.self, forKey: .target))
+    case .stop:
+      self = try .stop(target: v.decode(ExecutionTarget.self, forKey: .target))
+    case .steer:
+      self = try .steer(target: v.decode(ExecutionTarget.self, forKey: .target), text: v.decode(String.self, forKey: .text))
+    case .replyToDecision:
+      self = try .replyToDecision(decisionID: v.decode(String.self, forKey: .decisionID), taskID: v.decode(String.self, forKey: .taskID), turnID: v.decode(String.self, forKey: .turnID),
+                                  sourceDeadline: v.decode(Int64.self, forKey: .sourceDeadline), answer: v.decode(DecisionAnswer.self, forKey: .answer))
+    }
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var v = encoder.container(keyedBy: CodingKeys.self)
+    switch self {
+    case let .assistantMessage(conversationID, text, context):
+      try v.encode(Kind.assistantMessage, forKey: .kind)
+      try v.encode(conversationID, forKey: .conversationID)
+      try v.encode(text, forKey: .text)
+      try v.encode(context, forKey: .context)
+    case let .startTask(workspaceID, prompt):
+      try v.encode(Kind.startTask, forKey: .kind)
+      try v.encode(workspaceID, forKey: .workspaceID)
+      try v.encode(prompt, forKey: .prompt)
+    case let .startReview(target):
+      try v.encode(Kind.startReview, forKey: .kind)
+      try v.encode(target, forKey: .target)
+    case let .writePullRequest(action, target):
+      try v.encode(Kind.writePullRequest, forKey: .kind)
+      try v.encode(action, forKey: .action)
+      try v.encode(target, forKey: .target)
+    case let .stop(target):
+      try v.encode(Kind.stop, forKey: .kind)
+      try v.encode(target, forKey: .target)
+    case let .steer(target, text):
+      try v.encode(Kind.steer, forKey: .kind)
+      try v.encode(target, forKey: .target)
+      try v.encode(text, forKey: .text)
+    case let .replyToDecision(decisionID, taskID, turnID, sourceDeadline, answer):
+      try v.encode(Kind.replyToDecision, forKey: .kind)
+      try v.encode(decisionID, forKey: .decisionID)
+      try v.encode(taskID, forKey: .taskID)
+      try v.encode(turnID, forKey: .turnID)
+      try v.encode(sourceDeadline, forKey: .sourceDeadline)
+      try v.encode(answer, forKey: .answer)
+    }
+  }
+
+  public var maximumLifetime: TimeInterval {
+    switch self {
+    case .assistantMessage, .startTask: 24 * 60 * 60
+    case .startReview, .writePullRequest, .stop, .steer, .replyToDecision: 5 * 60
+    }
+  }
+
+  fileprivate func validate(expiresAt: Date) throws {
+    switch self {
+    case let .assistantMessage(conversationID, text, context):
+      try validateID(conversationID, field: "conversationID")
+      try validateText(text, field: "text")
+      try context.validate()
+    case let .startTask(workspaceID, prompt):
+      try validateID(workspaceID, field: "workspaceID")
+      try validateText(prompt, field: "prompt")
+    case let .startReview(target), let .writePullRequest(_, target):
+      try target.validate()
+    case let .stop(target):
+      try target.validate()
+    case let .steer(target, text):
+      try target.validate()
+      try validateText(text, field: "text")
+    case let .replyToDecision(decisionID, taskID, turnID, sourceDeadline, answer):
+      try validateID(decisionID, field: "decisionID")
+      try validateID(taskID, field: "taskID")
+      try validateID(turnID, field: "turnID")
+      try answer.validate()
+      guard (0 ... 253_402_300_799_999).contains(sourceDeadline),
+            try requestMilliseconds(expiresAt) <= sourceDeadline
+      else {
+        throw RequestError.invalidExpiry
+      }
+    }
+  }
+}
+
+public struct RemoteRequest: Codable, Equatable, Sendable {
+  public static let currentVersion = 1
+  public static let maximumTextBytes = 32 * 1024
+  public static let maximumRecordBytes = 64 * 1024
+
+  public let version: Int
+  public let requestID: UUID
+  public let phoneID: UUID
+  public let destinationMacID: UUID
+  public let accountScope: String
+  public let createdAt: Date
+  public let expiresAt: Date
+  public let operation: RemoteOperation
+
+  public init(
+    version: Int = currentVersion, requestID: UUID, phoneID: UUID, destinationMacID: UUID,
+    accountScope: String, createdAt: Date, expiresAt: Date, operation: RemoteOperation
+  ) throws {
+    try self.init(version: version, requestID: requestID, phoneID: phoneID, destinationMacID: destinationMacID,
+                  accountScope: accountScope, createdMilliseconds: requestMilliseconds(createdAt, rounding: .down),
+                  expiryMilliseconds: requestMilliseconds(expiresAt, rounding: .down), operation: operation)
+  }
+
+  private init(version: Int, requestID: UUID, phoneID: UUID, destinationMacID: UUID, accountScope: String,
+               createdMilliseconds: Int64, expiryMilliseconds: Int64, operation: RemoteOperation) throws
+  {
+    guard version == Self.currentVersion else { throw RequestError.unsupportedVersion }
+    guard accountScope.count == 64, accountScope.allSatisfy({ "0123456789abcdef".contains($0) }) else { throw RequestError.invalidField("accountScope") }
+    let createdAt = try requestDate(createdMilliseconds)
+    let expiresAt = try requestDate(expiryMilliseconds)
+    guard expiryMilliseconds > createdMilliseconds, expiryMilliseconds - createdMilliseconds <= Int64(operation.maximumLifetime * 1000)
+    else { throw RequestError.invalidExpiry }
+    try operation.validate(expiresAt: expiresAt)
+    self.version = version
+    self.requestID = requestID
+    self.phoneID = phoneID
+    self.destinationMacID = destinationMacID
+    self.accountScope = accountScope
+    self.createdAt = createdAt
+    self.expiresAt = expiresAt
+    self.operation = operation
+    _ = try encoded()
+  }
+
+  private enum CodingKeys: String, CodingKey {
+    case version, requestID, phoneID, destinationMacID, accountScope, createdAt, expiresAt, operation
+  }
+
+  public init(from decoder: any Decoder) throws {
+    let values = try decoder.container(keyedBy: CodingKeys.self)
+    try self.init(
+      version: values.decode(Int.self, forKey: .version),
+      requestID: values.decode(UUID.self, forKey: .requestID),
+      phoneID: values.decode(UUID.self, forKey: .phoneID),
+      destinationMacID: values.decode(UUID.self, forKey: .destinationMacID),
+      accountScope: values.decode(String.self, forKey: .accountScope),
+      createdMilliseconds: values.decode(Int64.self, forKey: .createdAt),
+      expiryMilliseconds: values.decode(Int64.self, forKey: .expiresAt),
+      operation: values.decode(RemoteOperation.self, forKey: .operation)
+    )
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var values = encoder.container(keyedBy: CodingKeys.self)
+    try values.encode(version, forKey: .version)
+    try values.encode(requestID, forKey: .requestID)
+    try values.encode(phoneID, forKey: .phoneID)
+    try values.encode(destinationMacID, forKey: .destinationMacID)
+    try values.encode(accountScope, forKey: .accountScope)
+    try values.encode(requestMilliseconds(createdAt), forKey: .createdAt)
+    try values.encode(requestMilliseconds(expiresAt), forKey: .expiresAt)
+    try values.encode(operation, forKey: .operation)
+  }
+
+  /// Use this wire boundary before accepting CloudKit data; timestamps are Unix milliseconds.
+  public static func decode(_ data: Data) throws -> Self {
+    guard data.count <= maximumRecordBytes else { throw RequestError.oversizedRecord }
+    let value = try JSONDecoder().decode(Self.self, from: data)
+    guard try value.encoded() == data else { throw RequestError.invalidField("record") }
+    return value
+  }
+
+  public func encoded() throws -> Data {
+    let encoder = JSONEncoder()
+    encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+    let data = try encoder.encode(self)
+    guard data.count <= Self.maximumRecordBytes else { throw RequestError.oversizedRecord }
+    return data
+  }
+
+  /// Check before first admission only. Accepted work continues after expiry; this does not verify a pairing grant.
+  public func checkAdmission(accountScope: String, destinationMacID: UUID, now: Date) throws {
+    guard self.accountScope == accountScope else { throw RequestError.wrongAccount }
+    guard self.destinationMacID == destinationMacID else { throw RequestError.wrongMac }
+    guard now.timeIntervalSince1970.isFinite, now.timeIntervalSince(createdAt) >= -30 else { throw RequestError.notYetValid }
+    guard now < expiresAt else { throw RequestError.expired }
+  }
+
+  /// Before first admitting a PR write, also check the backend's grant, user intent, and current revision.
+  /// An Assistant message's longer delivery window cannot extend its permission to act on a phone preview.
+  public func checkPullRequestWriteContext(target: PullRequestTarget, now: Date) throws {
+    guard now.timeIntervalSince1970.isFinite, now.timeIntervalSince(createdAt) >= -30 else { throw RequestError.notYetValid }
+    let deadline = min(expiresAt, createdAt.addingTimeInterval(5 * 60))
+    guard now < deadline else { throw RequestError.expired }
+    switch operation {
+    case let .writePullRequest(_, original):
+      guard target == original else { throw RequestError.invalidField("target") }
+    case let .assistantMessage(_, _, context):
+      guard context.observedPullRequests.contains(target) else { throw RequestError.invalidField("target") }
+    default:
+      throw RequestError.invalidField("operation")
+    }
+  }
+}
+
+private func validateID(_ value: String, field: String) throws {
+  guard !value.isEmpty, value.utf8.count <= 256,
+        !value.unicodeScalars.contains(where: { CharacterSet.whitespacesAndNewlines.union(.controlCharacters).contains($0) })
+  else { throw RequestError.invalidField(field) }
+}
+
+private func validateText(_ value: String, field: String) throws {
+  guard !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+        value.utf8.count <= RemoteRequest.maximumTextBytes
+  else { throw RequestError.invalidField(field) }
+}
+
+private func requestMilliseconds(_ date: Date, rounding: FloatingPointRoundingRule = .toNearestOrAwayFromZero) throws -> Int64 {
+  let value = (date.timeIntervalSince1970 * 1000).rounded(rounding)
+  guard value.isFinite, value >= 0, value <= 253_402_300_799_999 else { throw RequestError.invalidExpiry }
+  return Int64(value)
+}
+
+private func requestDate(_ milliseconds: Int64) throws -> Date {
+  guard milliseconds >= 0, milliseconds <= 253_402_300_799_999 else { throw RequestError.invalidExpiry }
+  return Date(timeIntervalSince1970: Double(milliseconds) / 1000)
+}

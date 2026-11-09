@@ -1,0 +1,9 @@
+.build/
+.swiftpm/
+DerivedData/
+*.xcuserstate
+xcuserdata/
+Local.xcconfig
+
+# Keep the Apple development contract shared with contributors.
+!AGENTS.md

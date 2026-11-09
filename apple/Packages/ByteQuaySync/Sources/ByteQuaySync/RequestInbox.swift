@@ -1,0 +1,104 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+import Foundation
+
+/// A cursor and pending identifiers are one checkpoint. Prompts stay in their cloud records until admission.
+public struct RequestInbox: Codable, Equatable, Sendable {
+  public static let maximumPending = 128
+  public let version: Int
+  public let accountScope: String
+  public let macID: UUID
+  public private(set) var cursor: Data?
+  public private(set) var lastSynchronizedAt: Date
+  private var pending: [String: Date]
+
+  public init(accountScope: String, macID: UUID, now: Date = .now) throws {
+    try PairingValidation.account(accountScope)
+    guard now.timeIntervalSince1970.isFinite else { throw PairingError.invalidData }
+    version = 1
+    self.accountScope = accountScope
+    self.macID = macID
+    cursor = nil
+    lastSynchronizedAt = now
+    pending = [:]
+  }
+
+  public func nextPageLimit(now: Date = .now) -> Int {
+    min(20, Self.maximumPending - pending.filter { $0.value > now }.count)
+  }
+
+  public func pendingKeys(now: Date = .now) -> [String] {
+    pending.filter { $0.value > now }.sorted {
+      $0.value == $1.value ? $0.key < $1.key : $0.value < $1.value
+    }.map(\.key)
+  }
+
+  public func applying(_ page: CloudDocumentPage, now: Date = .now) throws -> Self {
+    var next = self
+    next.pending = next.pending.filter { $0.value > now }
+    for key in page.deletedKeys {
+      next.pending.removeValue(forKey: key)
+    }
+    for document in page.documents where [.remoteRequest, .readInterest].contains(document.kind) && document.macID == macID {
+      if document.expiresAt > now {
+        next.pending[document.key] = document.expiresAt
+      } else {
+        next.pending.removeValue(forKey: document.key)
+      }
+    }
+    guard next.pending.count <= Self.maximumPending, !page.cursor.isEmpty, page.cursor.count <= 32 * 1024,
+          now.timeIntervalSince1970.isFinite else { throw PairingError.invalidData }
+    next.cursor = page.cursor
+    next.lastSynchronizedAt = now
+    return next
+  }
+
+  public func removing(_ keys: [String]) -> Self {
+    var next = self
+    for key in keys {
+      next.pending.removeValue(forKey: key)
+    }
+    return next
+  }
+
+  public func encoded() throws -> Data {
+    let encoder = JSONEncoder()
+    encoder.dateEncodingStrategy = .millisecondsSince1970
+    let data = try encoder.encode(self)
+    guard data.count <= 64 * 1024 else { throw PairingError.invalidData }
+    return data
+  }
+
+  /// Rebuild a stale checkpoint; never let a device's old cursor resurrect an expired command.
+  public static func decode(_ data: Data, accountScope: String, macID: UUID, now: Date = .now) throws -> Self {
+    guard data.count <= 64 * 1024 else { throw PairingError.invalidData }
+    let decoder = JSONDecoder()
+    decoder.dateDecodingStrategy = .millisecondsSince1970
+    let value = try decoder.decode(Self.self, from: data)
+    guard value.version == 1, value.accountScope == accountScope, value.macID == macID,
+          value.cursor.map({ !$0.isEmpty && $0.count <= 32 * 1024 }) ?? true,
+          value.pending.count <= maximumPending, value.lastSynchronizedAt.timeIntervalSince1970.isFinite,
+          value.pending.allSatisfy({ key, expiry in
+            guard expiry.timeIntervalSince1970.isFinite else { return false }
+            return [CloudDocument.Kind.remoteRequest, .readInterest].contains { kind in
+              guard key.hasPrefix(kind.prefix), let id = UUID(uuidString: String(key.dropFirst(kind.prefix.count))) else { return false }
+              return key == CloudDocument.key(kind, id: id)
+            }
+          }) else { throw PairingError.invalidData }
+    guard now >= value.lastSynchronizedAt, now.timeIntervalSince(value.lastSynchronizedAt) < 30 * 86400 else {
+      return try Self(accountScope: accountScope, macID: macID, now: now)
+    }
+    return value
+  }
+}

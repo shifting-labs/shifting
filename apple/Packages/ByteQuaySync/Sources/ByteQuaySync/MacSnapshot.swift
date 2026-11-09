@@ -1,0 +1,146 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+import Foundation
+
+public struct SnapshotProjection: Codable, Equatable, Sendable {
+  public let version: Int
+  public let tasks: [Task]
+  public let truncated: Bool
+
+  public init(version: Int = 1, tasks: [Task], truncated: Bool) throws {
+    try PairingValidation.version(version)
+    guard tasks.count <= 200, Set(tasks.map(\.id)).count == tasks.count else { throw PairingError.invalidData }
+    self.version = version
+    self.tasks = tasks
+    self.truncated = truncated
+    guard try PairingCodec.encode(self).count <= 240 * 1024 else { throw PairingError.invalidData }
+  }
+
+  private enum CodingKeys: String, CodingKey { case version, tasks, truncated }
+
+  public init(from decoder: any Decoder) throws {
+    let values = try decoder.container(keyedBy: CodingKeys.self)
+    try self.init(version: values.decode(Int.self, forKey: .version), tasks: values.decode([Task].self, forKey: .tasks),
+                  truncated: values.decode(Bool.self, forKey: .truncated))
+  }
+
+  public struct Task: Codable, Equatable, Sendable {
+    public enum Kind: String, Codable, Sendable { case task = "TASK", review = "REVIEW", cherryPick = "CHERRY_PICK", ciFix = "CI_FIX" }
+    public enum Status: String, Codable, Sendable {
+      case running = "RUNNING", waiting = "WAITING", completed = "COMPLETED", failed = "FAILED", stopped = "STOPPED", blocked = "BLOCKED"
+    }
+
+    public let id: String
+    public let workspaceID: String
+    public let title: String
+    public let repository: String
+    public let kind: Kind
+    public let targetID: String
+    public let status: Status
+    public let startedAt: Int64
+    public let expiresAt: Int64?
+    public let pullRequestNumber: Int?
+
+    public init(id: String, workspaceID: String, title: String, repository: String, kind: Kind, targetID: String,
+                status: Status, startedAt: Int64, expiresAt: Int64? = nil, pullRequestNumber: Int? = nil) throws
+    {
+      for value in [id, workspaceID, targetID] {
+        guard !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, value.utf8.count <= 256,
+              !value.unicodeScalars.contains(where: CharacterSet.controlCharacters.contains) else { throw PairingError.invalidData }
+      }
+      guard title.utf8.count <= 2000, repository.utf8.count <= 1600, startedAt >= 0,
+            expiresAt.map({ $0 >= startedAt }) ?? true, pullRequestNumber.map({ $0 > 0 }) ?? true else { throw PairingError.invalidData }
+      self.id = id
+      self.workspaceID = workspaceID
+      self.title = title
+      self.repository = repository
+      self.kind = kind
+      self.targetID = targetID
+      self.status = status
+      self.startedAt = startedAt
+      self.expiresAt = expiresAt
+      self.pullRequestNumber = pullRequestNumber
+    }
+
+    private enum CodingKeys: String, CodingKey { case id, workspaceID, title, repository, kind, targetID, status, startedAt, expiresAt, pullRequestNumber }
+
+    public init(from decoder: any Decoder) throws {
+      let v = try decoder.container(keyedBy: CodingKeys.self)
+      try self.init(id: v.decode(String.self, forKey: .id), workspaceID: v.decode(String.self, forKey: .workspaceID),
+                    title: v.decode(String.self, forKey: .title), repository: v.decode(String.self, forKey: .repository),
+                    kind: v.decode(Kind.self, forKey: .kind), targetID: v.decode(String.self, forKey: .targetID),
+                    status: v.decode(Status.self, forKey: .status), startedAt: v.decode(Int64.self, forKey: .startedAt),
+                    expiresAt: v.decodeIfPresent(Int64.self, forKey: .expiresAt), pullRequestNumber: v.decodeIfPresent(Int.self, forKey: .pullRequestNumber))
+    }
+  }
+}
+
+public struct MacSnapshot: Codable, Equatable, Sendable {
+  public let version: Int
+  public let macID: UUID
+  public let accountScope: String
+  public let macName: String
+  public let publishedAt: Int64
+  public let expiresAt: Int64
+  public let snapshot: SnapshotProjection
+
+  public init(version: Int = 1, macID: UUID, accountScope: String, macName: String, publishedAt: Int64,
+              expiresAt: Int64, snapshot: SnapshotProjection) throws
+  {
+    try PairingValidation.version(version)
+    try PairingValidation.account(accountScope)
+    try PairingValidation.name(macName)
+    try PairingValidation.lifetime(issuedAt: publishedAt, expiresAt: expiresAt, maximum: PairingValidation.receiptLifetime)
+    guard snapshot.tasks.allSatisfy({ $0.startedAt <= publishedAt || $0.startedAt - publishedAt <= PairingValidation.clockSkew }) else {
+      throw PairingError.invalidData
+    }
+    self.version = version
+    self.macID = macID
+    self.accountScope = accountScope
+    self.macName = macName
+    self.publishedAt = publishedAt
+    self.expiresAt = expiresAt
+    self.snapshot = snapshot
+    guard try PairingCodec.encode(self).count <= SignedPayload.maximumPayloadBytes else { throw PairingError.invalidData }
+  }
+
+  private enum CodingKeys: String, CodingKey { case version, macID, accountScope, macName, publishedAt, expiresAt, snapshot }
+
+  public init(from decoder: any Decoder) throws {
+    let v = try decoder.container(keyedBy: CodingKeys.self)
+    try self.init(version: v.decode(Int.self, forKey: .version), macID: v.decode(UUID.self, forKey: .macID),
+                  accountScope: v.decode(String.self, forKey: .accountScope), macName: v.decode(String.self, forKey: .macName),
+                  publishedAt: v.decode(Int64.self, forKey: .publishedAt), expiresAt: v.decode(Int64.self, forKey: .expiresAt),
+                  snapshot: v.decode(SnapshotProjection.self, forKey: .snapshot))
+  }
+
+  public func encoded() throws -> Data {
+    try PairingCodec.encode(self)
+  }
+
+  public static func decode(_ data: Data) throws -> Self {
+    try PairingCodec.decode(Self.self, from: data, maximumBytes: SignedPayload.maximumPayloadBytes)
+  }
+}
+
+public extension SignedPayload {
+  func verifiedSnapshot(mac: DevicePublicIdentity, accountScope: String, now: Int64) throws -> MacSnapshot {
+    try verify(publicKey: mac.publicKey, purpose: .macSnapshot)
+    let value = try MacSnapshot.decode(payload)
+    guard value.macID == mac.id else { throw PairingError.wrongDevice }
+    guard value.accountScope == accountScope else { throw PairingError.wrongAccount }
+    try PairingValidation.current(issuedAt: value.publishedAt, expiresAt: value.expiresAt, now: now)
+    return value
+  }
+}

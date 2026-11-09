@@ -1,0 +1,191 @@
+# Pairing wire contract
+
+Pairing requires a direct Mac action, proof of an invitation secret and phone
+key, and explicit approval on that Mac. The backend atomically consumes the
+invitation and stores the grant. Verifying a claim does not grant authority.
+Cloud grant records are signed receipts, never the Mac's authority store.
+
+## Keys and signatures
+
+Each installation keeps one random device UUID and P-256 signing key in a
+non-synchronizing, device-only Keychain item. The Mac uses the data-protection
+Keychain and permits access after first unlock for its background helper. The
+phone uses access while unlocked. Keychain failures never fall back to a file
+or silently rotate a paired identity.
+
+Public keys use DER SubjectPublicKeyInfo, compatible with Java
+`X509EncodedKeySpec`. Signatures use ASN.1 DER ECDSA, compatible with Java
+`SHA256withECDSA`. Signatures cover a domain prefix followed immediately by the
+**original payload bytes**. Do not decode and re-encode incoming data before
+verifying it. Prefixes are UTF-8 and end with one LF byte:
+
+| Purpose | Prefix |
+| --- | --- |
+| Pairing claim | `ByteQuay.pairingClaim.v1\n` |
+| Pairing grant receipt | `ByteQuay.pairingGrant.v1\n` |
+| Mac snapshot | `ByteQuay.macSnapshot.v1\n` |
+| Remote request | `ByteQuay.remoteRequest.v1\n` |
+| Remote receipt | `ByteQuay.remoteReceipt.v1\n` |
+| Read interest | `ByteQuay.readInterest.v1\n` |
+| Read projection | `ByteQuay.readProjection.v1\n` |
+
+The invitation has a cryptographically random 32-byte secret. Its HMAC-SHA256
+authenticates the same domain-prefixed claim bytes as the phone signature,
+binding the offered public key to the invitation. The secret appears only in
+the user-transferred invitation and the native helper's pending in-memory
+invitation. Never upload or log it. Restarting the helper invalidates that
+invitation; issue a new one. Expiry is at most five minutes.
+
+## Values and wire boundaries
+
+Version is `1`. IDs use standard 36-character hyphenated UUIDs; Swift encodes
+uppercase, and Java accepts either case and compares UUID values. Names are
+nonempty, at most 120 UTF-8 bytes, contain no control characters, and have no
+leading or trailing whitespace. Public keys must parse as P-256 keys.
+
+Times are Int64 Unix milliseconds. Pairing accepts at most 30 seconds of clock
+skew for issue times. A claim cannot extend its invitation's expiry. The Mac
+checks its own pending invitation and rechecks the claim before approval.
+
+Account scope is lowercase SHA-256 hex of UTF-8:
+`ByteQuay.account.v1\n<container>\n<environment>\n<userRecordName>`.
+Environment is exactly `Development` or `Production`. Container and opaque
+CloudKit user-record name are bounded and cannot contain control characters.
+Account changes cancel pending work; an old scope cannot authorize another
+account or CloudKit environment.
+
+`PairingClaim` is `{payload, signature, authenticationCode}`, with each value
+base64-encoded bytes. `SignedPayload` is `{payload, signature}`. Payloads use
+sorted-key JSON without escaped slashes. The Swift wire `decode` methods
+require canonical encoding, rejecting duplicate and unknown fields. Backend
+logical grant responses may be decoded with `JSONDecoder` into `PairingGrant`
+and then encoded canonically before the helper signs them. This does not change
+the requirement to verify exact bytes for incoming signed records.
+
+`PairingGrant` carries both identities and keys, account scope, claim ID,
+grant ID equal to invitation ID, revision, status, and a receipt lease of at
+most 30 days. Active receipts can refresh their lease without changing their
+authority revision. Local authority lasts until revocation; expiry of a cloud
+receipt does not silently revoke the Mac's local grant. A revoked receipt is
+still verifiable so the phone can clear the associated views.
+
+`RemoteRequestAuthorization` binds `{version, grantID, request}`; request is
+base64 of the canonical `RemoteRequest` bytes. Its signature uses the remote
+request prefix. Verification requires the current local active grant, matching
+account/Mac/phone identities, the existing operation-specific expiry checks,
+and durable idempotent admission. A cloud save is not execution acceptance.
+
+All claim, grant, request, and snapshot cloud records must use the common atomic
+content/budget transaction. These pure cryptographic APIs perform no CloudKit
+writes, approve no grants, and execute no commands.
+
+## Cross-language fixture
+
+`Tests/ByteQuaySyncTests/Fixtures/pairing-claim.json` is an exact synthetic wire
+envelope for both Swift and Java tests. The phone test private key is 32 bytes
+of `0x11`; the invitation HMAC test secret is 32 bytes of `0x22`. These are
+fixture-only values. The payload contains the public DER key and fixed test
+identifiers/timestamps. The fixture verifies the DER encodings, exact domain
+prefix, original signed bytes, and HMAC independently of Keychain or iCloud.
+
+Keychain accessibility, signed-app permissions, and live cross-device delivery
+still require signed-device checks; pure fixture tests do not establish them.
+
+## Remote request fields
+
+`RemoteRequest` contains `version`, `requestID`, `phoneID`, `destinationMacID`,
+`accountScope`, `createdAt`, `expiresAt`, and `operation`. Times on this wire are
+integer Unix milliseconds, independent of the decoder's date strategy. The
+Swift Date API floors supplied creation/expiry timestamps to milliseconds before signing.
+Decision source deadlines remain Int64 from the verified card through encoding;
+converting through a floating-point Date could change the exact deadline.
+Its signed decode boundary rejects unknown/duplicate keys, explicit nulls,
+fractional timestamps, and alternate encodings. Timestamps are nonnegative
+and bounded through year 9999.
+
+Each operation has an explicit `kind` string:
+
+| Kind | Other fields |
+| --- | --- |
+| `assistantMessage` | `conversationID`, `text`, `context` |
+| `startTask` | `workspaceID`, `prompt` |
+| `startReview` | `target` (complete PR identity and displayed head) |
+| `writePullRequest` | `action` (`merge`, `close`, `approve`), `target` |
+| `stop` | `target` (execution identity) |
+| `steer` | `target` (execution identity), `text` |
+| `replyToDecision` | `decisionID`, `taskID`, `turnID`, `sourceDeadline`, `answer` |
+
+An execution target is `{kind:"task",taskID,turnID}` or
+`{kind:"assistantReply",conversationID,replyID}`. A PR target carries
+`workspaceID`, `hostingAccountID`, `number`, and `expectedHead`.
+Assistant context contains `visible` and `observedPullRequests` arrays, plus
+optional `onScreen`; omit `onScreen` when absent. IDs remain scoped to the
+request's destination Mac.
+
+A decision answer is `{kind:"approval",decision:"allowOnce"|"deny"}` or
+`{kind:"question",answers:{questionID:answer}}`. Question maps contain 1–16
+entries with a combined 32 KiB UTF-8 answer-text limit. Empty answers are
+permitted by the wire because only the Mac's current card knows which
+questions are optional. The Mac must validate current question IDs, required
+answers, choices, and the original decision deadline before admission.
+
+Request admission and displayed-head context permit at most 30 seconds of
+future clock skew; expiry and source deadlines have no grace period.
+Assistant/task-start delivery expires within 24 hours. Reviews, PR writes,
+stop, steer, and decision replies expire within five minutes; decisions cannot
+extend their source deadline. A longer Assistant delivery window does not
+extend permission to write a PR based on its phone-visible head.
+
+`Tests/ByteQuaySyncTests/Fixtures/remote-request.json` uses the same synthetic
+phone key and pairing IDs as the claim fixture. It signs the authorization
+wrapper with request ID ending `0005`, a canonical Assistant message, and
+fixed integer timestamps. Java verifies its exact domain-prefixed wrapper
+bytes before decoding the nested request.
+
+## Request receipts
+
+The Mac signs one `RequestReceipt` per request using the remote-receipt prefix.
+Fields are `version`, `requestID`, `grantID`, `phoneID`, `macID`, `accountScope`,
+`wireHash`, `requestExpiresAt`, `revision`, `status`, `protectedOutcome`,
+`message`, `acceptedAt`, `updatedAt`, `expiresAt`, and optional `result`.
+`wireHash` is lowercase SHA-256 of the original request's authorization
+`SignedPayload.payload` bytes, excluding its ECDSA signature. The phone checks
+all identities, the original request deadline, and that hash against its
+immutable local outbox entry.
+
+Status is `accepted`, `completed`, `rejected`, or `uncertain`. Completion means
+the request was dispatched; a task or Assistant turn can continue afterward.
+Results contain `kind`, `id`, and optional `workspaceID`. Kinds are
+`assistantMessage`, `task`, `review`, `pullRequest`, `turn`, `assistantReply`,
+and `decision`. Every reference stays on the receipt's originating Mac.
+
+`protectedOutcome` is true while admission, execution, or an Assistant action
+needs reconciliation, including after message dispatch completed. Protected
+receipts renew a bounded 30-day cloud lease without changing their revision.
+Protection/content changes require a higher revision. Phones reject older
+revisions, same-revision content changes, terminal-status/result reversals,
+and uncertain-to-accepted rollback. They retain protected outcomes during
+cleanup and do not treat missing receipts or expired delivery as proof that a
+submitted command never executed.
+
+Logical backend receipt JSON may contain null optional values. The native
+helper decodes the typed value and re-encodes canonical JSON before signing;
+canonical signed receipts omit absent `result` and `workspaceID` keys.
+
+## Requested views
+
+`ReadInterest` binds a unique attempt `requestID`, active `grantID`, phone and
+Mac IDs, account scope, a typed `query`, and a maximum five-minute lifetime.
+Its deterministic `cacheID` hashes the account, Mac, phone, and canonical query;
+cloud keys use this cache ID, while replies echo the unique attempt ID. Keep
+an outstanding interest unchanged until a response or its expiry so polling
+cannot continually invalidate the Mac's reply.
+
+The Mac signs a `ReadProjection` with those same identities and query, a
+15-minute lease, and either a bounded typed JSON `data` object or `unavailable`.
+An unavailable response removes prior content. Phone caches reverify the Mac
+key, scope, grant, query, and attempt before showing a cached response, retain
+it for at most 24 hours, and mark it stale. A cache never authorizes a write.
+Current task controls use `currentTurn.turnID`, never a completed result's turn.
+PR sections and patches include the exact viewed head; only the selected patch
+is requested. Full task logs, audio, and repository files are excluded.
