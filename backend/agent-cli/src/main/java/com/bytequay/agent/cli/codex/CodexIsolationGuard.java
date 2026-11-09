@@ -64,7 +64,7 @@ final class CodexIsolationGuard
     private final List<String> fixedWritableRoots;
     private final boolean network;
     private final String webSearch;
-    private final boolean review;
+    private final boolean readOnlySubagents;
     private final boolean asksUser;
     private final Optional<CodexLaunchProfile.DeepSeekProfile> deepSeek;
     private final Optional<String> gatewayUrl;
@@ -82,7 +82,7 @@ final class CodexIsolationGuard
         this.fixedWritableRoots = options.fixedWritableRoots();
         this.network = options.network();
         this.webSearch = CodexLaunchProfile.webSearch(options);
-        this.review = options.review();
+        this.readOnlySubagents = options.readOnlySubagents();
         this.asksUser = options.asksUser();
         this.deepSeek = options.deepSeek();
         this.gatewayUrl = options.gatewayUrl();
@@ -313,7 +313,7 @@ final class CodexIsolationGuard
         if (!features.isObject()) {
             throw unavailable("config/read omitted the feature policy");
         }
-        for (Map.Entry<String, Boolean> feature : CodexLaunchProfile.expectedFeatures(childProfile, textOnly, review, asksUser).entrySet()) {
+        for (Map.Entry<String, Boolean> feature : CodexLaunchProfile.expectedFeatures(childProfile, textOnly, readOnlySubagents, asksUser).entrySet()) {
             JsonNode value = features.path(feature.getKey());
             if (feature.getKey().equals("network_proxy") && value.isObject()) {
                 value = value.path("enabled");
@@ -552,7 +552,7 @@ final class CodexIsolationGuard
         if (!entry.errors().isEmpty()) {
             throw unavailable("Codex hook discovery failed for the task worktree");
         }
-        if (review && childProfile != CodexLaunchProfile.ChildProfile.NONE) {
+        if (readOnlySubagents && childProfile != CodexLaunchProfile.ChildProfile.NONE) {
             CodexReviewGate.verify(codexHome);
             if (!entry.warnings().isEmpty() || entry.hooks().size() != 1) {
                 throw unavailable("Codex review child gate is not the only lifecycle hook");

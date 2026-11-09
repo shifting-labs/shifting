@@ -368,9 +368,9 @@ public final class CodexCliDriver
         return access == SessionAccess.TEXT_ONLY || access == SessionAccess.TOOLS_ONLY;
     }
 
-    static CodexLaunchProfile.ChildProfile childProfile(CodexLaunchProfile.ChildProfile configured, boolean restricted, boolean review, String version)
+    static CodexLaunchProfile.ChildProfile childProfile(CodexLaunchProfile.ChildProfile configured, boolean restricted, boolean readOnlySubagents, String version)
     {
-        return restricted || (review && compareVersion(version, REVIEW_CHILD_GATE_MINIMUM_RELEASE).orElse(-1) < 0) ? CodexLaunchProfile.ChildProfile.NONE : configured;
+        return restricted || (readOnlySubagents && compareVersion(version, REVIEW_CHILD_GATE_MINIMUM_RELEASE).orElse(-1) < 0) ? CodexLaunchProfile.ChildProfile.NONE : configured;
     }
 
     private CodexAppServerClient appServerClient(String ownerId, Path workingDirectory, CodexLaunchProfile.ChildProfile childProfile)
@@ -390,7 +390,7 @@ public final class CodexCliDriver
             List<String> fixedWritableRoots,
             boolean network,
             boolean webSearch,
-            boolean review,
+            boolean readOnlySubagents,
             boolean asksUser,
             Optional<PermissionBroker.CodexRootTools> guardedReviewTools,
             Map<String, String> sessionEnvironment)
@@ -412,7 +412,7 @@ public final class CodexCliDriver
         SecretRedactor launchRedactor = registration.map(value -> baseRedactor.withSecret(value.token())).orElse(baseRedactor);
         Optional<DeepSeekLoopback> loopback = key.map(value -> DeepSeekLoopback.start(value, permissions, registration, objectMapper));
         try {
-            Optional<Path> reviewGate = review && childProfile != CodexLaunchProfile.ChildProfile.NONE ? Optional.of(CodexReviewGate.install(codexHome)) : Optional.empty();
+            Optional<Path> reviewGate = readOnlySubagents && childProfile != CodexLaunchProfile.ChildProfile.NONE ? Optional.of(CodexReviewGate.install(codexHome)) : Optional.empty();
             Optional<CodexLaunchProfile.ManagedToolsLaunch> tools = registration.map(value -> new CodexLaunchProfile.ManagedToolsLaunch(
                     loopback.map(DeepSeekLoopback::mcpEndpoint).orElse(value.endpoint()), value.instruction().orElse(""),
                     guardedReviewTools.map(PermissionBroker.CodexRootTools::mcpNames).orElse(value.toolNames()),
@@ -421,7 +421,7 @@ public final class CodexCliDriver
             // Only sessions without a checkout strip the shell and code tools: a read-only session must
             // keep them to read the checkout at all, and is contained by its sandbox.
             CodexLaunchProfile.Options options = new CodexLaunchProfile.Options(
-                    childProfile, shellOff(access), fixedWritableRoots, network, webSearch, review, asksUser, deepSeek, gateway.map(CodexGateway::baseUrl));
+                    childProfile, shellOff(access), fixedWritableRoots, network, webSearch, readOnlySubagents, asksUser, deepSeek, gateway.map(CodexGateway::baseUrl));
             return new ClientLaunch(new CodexAppServerClient(
                     supervisor,
                     new ProcessSpec(
@@ -695,7 +695,7 @@ public final class CodexCliDriver
         Optional<McpRegistration> codeQueries = context.restricted() && context.access() != SessionAccess.REVIEW_READ_ONLY && context.discussionContext().isEmpty() && context.sessionTools().isEmpty() ? Optional.empty() : permissions.registerTools(
                 context.taskId(), context.worktree(), context.scope(), context.approvals(), toolRedactor,
                 deepSeekSecret.isPresent() ? Optional.empty() : context.codeQueries(), context.discussionContext(), context.sessionTools());
-        boolean review = context.review();
+        boolean readOnlySubagents = context.scope().readOnlySubagents();
         // Restricted research can carry a review boundary without any reporting tools.
         boolean reviewTools = codeQueries.flatMap(McpRegistration::review).filter(bridge -> !bridge.tools().isEmpty()).isPresent();
         if (reviewTools && context.sessionReference().stream().anyMatch(reference -> reference.contractVersion() == REVIEW_DYNAMIC_CONTRACT_VERSION)
@@ -706,12 +706,12 @@ public final class CodexCliDriver
         AgentPermissionScope scope = context.scope();
         boolean network = scope.network();
         CodexLaunchProfile.ChildProfile childProfile = !scope.noSubagents()
-                ? childProfile(modelProfile.childProfile(), context.restricted(), review, runningVersion)
+                ? childProfile(modelProfile.childProfile(), context.restricted(), readOnlySubagents, runningVersion)
                 : CodexLaunchProfile.ChildProfile.NONE;
-        if (review && codeQueries.stream().noneMatch(registration -> registration.toolNames().contains("review_get_context"))) {
+        if (readOnlySubagents && codeQueries.stream().noneMatch(registration -> registration.toolNames().contains("review_get_context"))) {
             childProfile = CodexLaunchProfile.ChildProfile.NONE;
         }
-        if (review && context.sessionReference().stream().anyMatch(reference -> reference.contractVersion() == CONTRACT_VERSION)) {
+        if (readOnlySubagents && context.sessionReference().stream().anyMatch(reference -> reference.contractVersion() == CONTRACT_VERSION)) {
             // Existing reviews have MCP-only tools in their saved thread and resume as single-agent.
             childProfile = CodexLaunchProfile.ChildProfile.NONE;
         }
@@ -732,7 +732,7 @@ public final class CodexCliDriver
                     fixedWritableRoots,
                     network,
                     scope.webSearch(),
-                    review,
+                    readOnlySubagents,
                     // The same rule as Claude's: a task's turn may ask the user, and a read-only session that opts in.
                     context.asksUser(),
                     guardedReviewTools,
@@ -1004,7 +1004,7 @@ public final class CodexCliDriver
             this.permissionScope = requireNonNull(permissionScope, "permissionScope is null");
             this.configurationIdentity = configurationIdentity();
             String[] toolInstructions = {codeQueries.flatMap(McpRegistration::instruction).orElse(""),
-                    permissionScope.review() && childProfile != CodexLaunchProfile.ChildProfile.NONE ? CodexReviewGate.INSTRUCTION : ""};
+                    permissionScope.readOnlySubagents() && childProfile != CodexLaunchProfile.ChildProfile.NONE ? CodexReviewGate.INSTRUCTION : ""};
             this.developerInstructions = ProviderInstructions.compose(permissionScope, PLAN_INSTRUCTION, context.managedInstructions(), toolInstructions);
             this.setup = ProviderInstructions.setup(permissionScope, PLAN_INSTRUCTION, codeQueries.map(McpRegistration::toolsDigest), toolInstructions);
             this.eventMapper = new CodexEventMapper(context.worktree(), sessionRedactor, deepSeekSecret.isEmpty());
@@ -2082,8 +2082,8 @@ public final class CodexCliDriver
                 }
                 return callReviewRootTool(dynamic, expectedTurn);
             }
-            if (permissionScope.review() && guardedReviewTools.isPresent() && !serverRequest.threadId().equals(reference.providerValue())) {
-                return CompletableFuture.failedFuture(new AgentUnavailableException("Review children cannot approve tool access"));
+            if (permissionScope.readOnlySubagents() && guardedReviewTools.isPresent() && !serverRequest.threadId().equals(reference.providerValue())) {
+                return CompletableFuture.failedFuture(new AgentUnavailableException("Read-only subagents cannot approve tool access"));
             }
             // Approval registration crosses into agent-core and may take the task lock.
             // Never hold provider session/turn monitors across that callback.

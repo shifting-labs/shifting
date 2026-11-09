@@ -200,7 +200,7 @@ public final class PermissionBroker
             delete(settingsFile);
             delete(childGateFile);
         };
-        Optional<Path> childGate = (context.reviewChildren() || rootTools(context))
+        Optional<Path> childGate = (context.readOnlyChildren() || rootTools(context))
                 ? Optional.of(childGateFile) : Optional.empty();
         try {
             Files.createDirectories(providerDirectory);
@@ -343,13 +343,13 @@ public final class PermissionBroker
         // rather than by the caller having invented an id no bridge can resolve.
         // ByteQuay decides whether the task is a review; a review that ended since then has no tools left to offer.
         Optional<ReviewBridge> review = scope.review() ? reviews.resolve(taskId) : Optional.empty();
-        // Claude's attended review gate uses this flag. Codex registers no permission tools and
+        // Claude's gate admits read-only children through this flag. Codex registers no permission tools and
         // gates its children through its own launch-time PreToolUse hook.
-        boolean reviewChildren = permissionTools && scope.reviewReads();
+        boolean readOnlyChildren = permissionTools && scope.readOnlySubagents() && !scope.noSubagents();
         return new PermissionContext(
                 taskId, worktree, scope, approvals, redactor, permissionTools,
                 codeQueries, discussionContext, sessionTools, review,
-                reviewChildren, new AtomicReference<>());
+                readOnlyChildren, new AtomicReference<>());
     }
 
     /** Combines the fixed capabilities' guidance for the session's instruction channel. */
@@ -524,21 +524,21 @@ public final class PermissionBroker
             // Its ByteQuay tools need no approval, and it has no others; whatever asks is outside what the session was given.
             refused = Optional.of("This session has nothing to approve");
         }
-        else if (context.review().isPresent()) {
+        else if (context.scope().readOnlySubagents()) {
             if (arguments.toolName().equalsIgnoreCase("Agent") || arguments.toolName().equalsIgnoreCase("Task")) {
                 boolean explore = Optional.ofNullable(arguments.input().get("subagent_type")).filter(JsonNode::isTextual).map(JsonNode::asText)
                         .filter("Explore"::equals).isPresent();
-                if (!context.reviewChildren()) {
-                    refused = Optional.of("Review sessions cannot start or resume subagents because review tools require the root agent");
+                if (!context.readOnlyChildren()) {
+                    refused = Optional.of("This session starts no subagents; its tools are for the main agent");
                 }
                 else if (!explore) {
-                    refused = Optional.of("Review sessions may start only read-only Explore subagents, for searching and exploring");
+                    refused = Optional.of("This session's subagents only read, so it may start only Explore subagents, for searching and exploring");
                 }
             }
             else if (arguments.toolName().equalsIgnoreCase("Skill")
                     || arguments.toolName().equalsIgnoreCase("Workflow")
                     || arguments.toolName().equalsIgnoreCase("SendMessage")) {
-                refused = Optional.of("Review sessions cannot start or resume subagents because review tools require the root agent");
+                refused = Optional.of("This session's subagents only read; skills, workflows and messages to subagents would start or steer other kinds");
             }
         }
         if (refused.isPresent()) {
@@ -902,9 +902,9 @@ public final class PermissionBroker
         ImmutableSet.Builder<String> deny = ImmutableSet.<String>builder().addAll(CREDENTIAL_FILE_READS);
         denyRead.forEach(path -> deny.add("Read(" + path + ")", "Read(" + path + "/**)"));
         scope.deniedCommands().forEach(command -> deny.add("Bash(" + command + ")", "Bash(" + command + ":*)"));
-        if (reviewSession) {
+        if (scope.readOnlySubagents()) {
             // This task's MCP token does not distinguish a root agent from a child caller, so a child is
-            // admitted only behind the gate below, which keeps every ByteQuay write tool with the root.
+            // admitted only behind the gate below, which keeps every write tool with the root.
             // Skills and workflows start other kinds of children; SendMessage can resume earlier children.
             deny.add("Skill", "Workflow", "SendMessage");
             if (childGate.isEmpty()) {
@@ -987,9 +987,9 @@ public final class PermissionBroker
     private static String childGateScript(PermissionContext context)
     {
         Stream<String> readable = Stream.concat(
-                (context.review().isPresent() ? childCallableNames(context) : childReadable(context)).filter(name -> SHELL_SAFE_TOOL_NAME.matcher(name).matches()),
+                (context.scope().readOnlySubagents() ? childCallableNames(context) : childReadable(context)).filter(name -> SHELL_SAFE_TOOL_NAME.matcher(name).matches()),
                 Stream.of(LIST_TOOLS, GET_TOOL));
-        return CHILD_GATE_SCRIPT.replace("@REVIEW_ONLY@", String.valueOf(context.review().isPresent()))
+        return CHILD_GATE_SCRIPT.replace("@REVIEW_ONLY@", String.valueOf(context.scope().readOnlySubagents()))
                 .replace("@CHILD_TOOLS@", readable.map(name -> "mcp__bytequay__" + name).collect(Collectors.joining("|")));
     }
 
@@ -1081,7 +1081,7 @@ public final class PermissionBroker
             Optional<DiscussionContextBridge> discussionContext,
             List<Tool> sessionTools,
             Optional<ReviewBridge> review,
-            boolean reviewChildren,
+            boolean readOnlyChildren,
             AtomicReference<CodexRootTools> codexReviewTools)
     {
         private PermissionContext

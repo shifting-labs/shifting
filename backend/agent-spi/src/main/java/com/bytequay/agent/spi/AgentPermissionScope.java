@@ -32,11 +32,14 @@ import static java.util.Objects.requireNonNull;
  * @param approveEveryCommand whether every command the agent runs, sandboxed or not, goes to the approval handler first
  * @param fixedSandbox whether the sandbox is fixed when the session starts, so nothing during the session can widen it
  * @param commits whether the agent may commit in its linked Git worktree, which makes that worktree's own Git metadata writable
+ * @param readOnlySubagents whether the agent's subagents may only read: they start nothing of their own, call only the tools
+ *         marked for subagents, and never ask for approval
  * @param writableRoots folders besides the working directory the agent may write, such as the build caches a build fills
  */
 public record AgentPermissionScope(
         AgentPermissionPolicy policy, SessionAccess access, boolean review, boolean publicationProtected, boolean network, boolean webSearch, boolean noSubagents,
-        boolean approveEveryCommand, boolean fixedSandbox, boolean commits, List<Path> writableRoots)
+        boolean approveEveryCommand, boolean fixedSandbox, boolean commits,
+        boolean readOnlySubagents, List<Path> writableRoots)
 {
     // This one key opens every credential ByteQuay saves; no session, attended or not, has a reason to read it.
     public static final String CREDENTIAL_KEY = "~/Library/Application Support/ByteQuay/credentials.key";
@@ -61,7 +64,7 @@ public record AgentPermissionScope(
     /** A scope with every setting the session must be given off; ByteQuay turns on the ones a session gets. */
     public AgentPermissionScope(AgentPermissionPolicy policy, SessionAccess access, boolean review, boolean publicationProtected)
     {
-        this(policy, access, review, publicationProtected, false, false, false, false, false, false, ImmutableList.of());
+        this(policy, access, review, publicationProtected, false, false, false, false, false, false, false, ImmutableList.of());
     }
 
     public AgentPermissionScope
@@ -85,17 +88,20 @@ public record AgentPermissionScope(
 
     public AgentPermissionScope withNetwork(boolean network)
     {
-        return new AgentPermissionScope(policy, access, review, publicationProtected, network, webSearch, noSubagents, approveEveryCommand, fixedSandbox, commits, writableRoots);
+        return new AgentPermissionScope(policy, access, review, publicationProtected, network, webSearch, noSubagents, approveEveryCommand, fixedSandbox, commits,
+                readOnlySubagents, writableRoots);
     }
 
     public AgentPermissionScope withWebSearch(boolean webSearch)
     {
-        return new AgentPermissionScope(policy, access, review, publicationProtected, network, webSearch, noSubagents, approveEveryCommand, fixedSandbox, commits, writableRoots);
+        return new AgentPermissionScope(policy, access, review, publicationProtected, network, webSearch, noSubagents, approveEveryCommand, fixedSandbox, commits,
+                readOnlySubagents, writableRoots);
     }
 
     public AgentPermissionScope withNoSubagents(boolean noSubagents)
     {
-        return new AgentPermissionScope(policy, access, review, publicationProtected, network, webSearch, noSubagents, approveEveryCommand, fixedSandbox, commits, writableRoots);
+        return new AgentPermissionScope(policy, access, review, publicationProtected, network, webSearch, noSubagents, approveEveryCommand, fixedSandbox, commits,
+                readOnlySubagents, writableRoots);
     }
 
     /**
@@ -137,22 +143,32 @@ public record AgentPermissionScope(
 
     public AgentPermissionScope withApproveEveryCommand(boolean approveEveryCommand)
     {
-        return new AgentPermissionScope(policy, access, review, publicationProtected, network, webSearch, noSubagents, approveEveryCommand, fixedSandbox, commits, writableRoots);
+        return new AgentPermissionScope(policy, access, review, publicationProtected, network, webSearch, noSubagents, approveEveryCommand, fixedSandbox, commits,
+                readOnlySubagents, writableRoots);
     }
 
     public AgentPermissionScope withFixedSandbox(boolean fixedSandbox)
     {
-        return new AgentPermissionScope(policy, access, review, publicationProtected, network, webSearch, noSubagents, approveEveryCommand, fixedSandbox, commits, writableRoots);
+        return new AgentPermissionScope(policy, access, review, publicationProtected, network, webSearch, noSubagents, approveEveryCommand, fixedSandbox, commits,
+                readOnlySubagents, writableRoots);
     }
 
     public AgentPermissionScope withCommits(boolean commits)
     {
-        return new AgentPermissionScope(policy, access, review, publicationProtected, network, webSearch, noSubagents, approveEveryCommand, fixedSandbox, commits, writableRoots);
+        return new AgentPermissionScope(policy, access, review, publicationProtected, network, webSearch, noSubagents, approveEveryCommand, fixedSandbox, commits,
+                readOnlySubagents, writableRoots);
+    }
+
+    public AgentPermissionScope withReadOnlySubagents(boolean readOnlySubagents)
+    {
+        return new AgentPermissionScope(policy, access, review, publicationProtected, network, webSearch, noSubagents, approveEveryCommand, fixedSandbox, commits,
+                readOnlySubagents, writableRoots);
     }
 
     public AgentPermissionScope withWritableRoots(List<Path> writableRoots)
     {
-        return new AgentPermissionScope(policy, access, review, publicationProtected, network, webSearch, noSubagents, approveEveryCommand, fixedSandbox, commits, writableRoots);
+        return new AgentPermissionScope(policy, access, review, publicationProtected, network, webSearch, noSubagents, approveEveryCommand, fixedSandbox, commits,
+                readOnlySubagents, writableRoots);
     }
 
     /** Private review can read remotes but cannot write to them. */

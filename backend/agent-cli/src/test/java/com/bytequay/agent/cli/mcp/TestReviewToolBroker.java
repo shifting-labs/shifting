@@ -270,7 +270,7 @@ class TestReviewToolBroker
                     temporaryDirectory,
                     temporaryDirectory,
                     temporaryDirectory.resolve(taskId),
-                    new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.FULL, taskId.equals("review-task"), false),
+                    TaskScopes.of(AgentPermissionPolicy.AUTO, SessionAccess.FULL, taskId.equals("review-task"), false),
                     (request, timeout) -> {
                         approvals.incrementAndGet();
                         return CompletableFuture.completedFuture(ProviderApprovalDecision.allow(Optional.empty()));
@@ -292,7 +292,7 @@ class TestReviewToolBroker
                     JsonNode permission = permission(broker, registration.token(), tool, ImmutableMap.of("prompt", "Investigate the change"));
                     if (registration.review().isPresent()) {
                         assertThat(permission.get("behavior").asText()).isEqualTo("deny");
-                        assertThat(permission.get("message").asText()).contains(tool.equals("Agent") || tool.equals("Task") ? "only read-only Explore subagents" : "require the root agent");
+                        assertThat(permission.get("message").asText()).contains(tool.equals("Agent") || tool.equals("Task") ? "may start only Explore subagents" : "only read; skills, workflows");
                         assertThat(approvals).hasValue(0);
                     }
                     else {

@@ -262,9 +262,11 @@ class TestDefaultAgentTurnService
         service.start(new StartAgentTurnCommand(reviewerId, "Review the edits", ImmutableList.of(), "shared-review"));
 
         assertThat(driver.openedContexts().getLast().scope())
-                .isEqualTo(new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.REVIEW_READ_ONLY, true, false));
+                .isEqualTo(new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.REVIEW_READ_ONLY, true, false)
+                        .withReadOnlySubagents(true).withNoSubagents(true));
         assertThat(driver.openedContexts().getLast().sessionTools()).isEmpty();
-        // Nobody answers a review's questions, and a borrowed checkout gets no network.
+        // Nobody answers a review's questions, and a borrowed checkout gets no network. A review in a borrowed checkout
+        // works alone; one in its own checkout may start helpers, which only read.
         assertThat(driver.openedContexts().getLast().asksUser()).isFalse();
         assertThat(driver.openedContexts().getLast().scope().network()).isFalse();
         // A push is refused before any card, with the reason the agent is told; an experiment still asks.
@@ -281,6 +283,21 @@ class TestDefaultAgentTurnService
     {
         return new ProviderApprovalRequest(ProviderApprovalRequest.Kind.COMMAND, "Allow command", command, ImmutableList.of("Bash"),
                 ImmutableList.of(ALLOW_ONCE, DENY), Optional.empty(), true, root(), NOW, Optional.empty(), Optional.of(command));
+    }
+
+    @Test
+    void aReviewInItsOwnCheckoutStartsOnlyReadOnlyHelpers()
+    {
+        reviewTasks.add(task.id().toString());
+
+        service.start(new StartAgentTurnCommand(task.id(), "Review the change", ImmutableList.of(), "own-review"));
+
+        AgentPermissionScope scope = driver.openedContexts().getLast().scope();
+        assertThat(scope.access()).isEqualTo(SessionAccess.FULL);
+        assertThat(scope.readOnlySubagents()).isTrue();
+        assertThat(scope.noSubagents()).isFalse();
+        // Its experiments stay uncommitted.
+        assertThat(scope.commits()).isFalse();
     }
 
     @Test

@@ -84,8 +84,8 @@ final class CodexLaunchProfile
         ChildProfile childProfile = options.childProfile();
         boolean textOnly = options.textOnly();
         boolean fixed = options.fixedSandbox();
-        boolean reviewChildren = options.review() && childProfile != ChildProfile.NONE;
-        checkArgument(!reviewChildren || codeQueries.flatMap(ManagedToolsLaunch::reviewGate).isPresent(), "Review children require the ByteQuay hook gate");
+        boolean reviewChildren = options.readOnlySubagents() && childProfile != ChildProfile.NONE;
+        checkArgument(!reviewChildren || codeQueries.flatMap(ManagedToolsLaunch::reviewGate).isPresent(), "Read-only children require the hook gate");
         ImmutableList.Builder<String> arguments = ImmutableList.<String>builder().add(executable);
         arguments.add("app-server", "--listen", "stdio://", "--strict-config", "--enable", "skip_host_skill_discovery");
         if (options.deepSeek().isPresent()) {
@@ -191,13 +191,13 @@ final class CodexLaunchProfile
         boolean fixed = options.fixedSandbox();
         ImmutableMap.Builder<String, Object> config = ImmutableMap.<String, Object>builder()
                 .put("web_search", webSearch(options))
-                .put("features", expectedFeatures(childProfile, options.textOnly(), options.review(), options.asksUser()))
+                .put("features", expectedFeatures(childProfile, options.textOnly(), options.readOnlySubagents(), options.asksUser()))
                 .put("shell_environment_policy", expectedShellEnvironmentPolicy())
                 .put("project_doc_max_bytes", 0);
         if (!options.textOnly()) {
             config.put("tools", ImmutableMap.of("update_plan", ImmutableMap.of("enabled", true)));
         }
-        if (options.review() && childProfile != ChildProfile.NONE) {
+        if (options.readOnlySubagents() && childProfile != ChildProfile.NONE) {
             // App Server applies hook trust to each thread, not to its process flags.
             config.put("bypass_hook_trust", true);
         }
@@ -224,7 +224,7 @@ final class CodexLaunchProfile
     }
 
     /** The features a launch sets, which config/read must report back; the question feature is named only when it is on. */
-    static Map<String, Boolean> expectedFeatures(ChildProfile childProfile, boolean textOnly, boolean review, boolean asksUser)
+    static Map<String, Boolean> expectedFeatures(ChildProfile childProfile, boolean textOnly, boolean readOnlySubagents, boolean asksUser)
     {
         requireNonNull(childProfile, "childProfile is null");
         ImmutableMap.Builder<String, Boolean> features = ImmutableMap.builder();
@@ -234,7 +234,7 @@ final class CodexLaunchProfile
             features.put(ASK_USER_FEATURE, true);
         }
         DISABLED_FEATURES.forEach(feature -> features.put(feature, false));
-        features.put("hooks", review && childProfile != ChildProfile.NONE);
+        features.put("hooks", readOnlySubagents && childProfile != ChildProfile.NONE);
         if (textOnly) {
             TEXT_ONLY_DISABLED_FEATURES.forEach(feature -> features.put(feature, false));
         }
@@ -308,7 +308,7 @@ final class CodexLaunchProfile
             List<String> fixedWritableRoots,
             boolean network,
             boolean webSearch,
-            boolean review,
+            boolean readOnlySubagents,
             boolean asksUser,
             Optional<DeepSeekProfile> deepSeek,
             Optional<String> gatewayUrl)
@@ -323,13 +323,13 @@ final class CodexLaunchProfile
             boolean fixed = !fixedWritableRoots.isEmpty();
             checkArgument(!network || !textOnly, "A text-only Codex profile has no network");
             checkArgument(!webSearch || !textOnly, "A text-only Codex profile has no web search");
-            checkArgument(!review || (!textOnly && !fixed), "Restricted Codex profiles cannot run private review");
+            checkArgument(!readOnlySubagents || (!textOnly && !fixed), "A text-only or fixed Codex profile cannot gate read-only subagents");
         }
 
-        Options(ChildProfile childProfile, boolean textOnly, List<String> fixedWritableRoots, boolean network, boolean webSearch, boolean review, boolean asksUser,
-                Optional<DeepSeekProfile> deepSeek)
+        Options(ChildProfile childProfile, boolean textOnly, List<String> fixedWritableRoots, boolean network, boolean webSearch, boolean readOnlySubagents,
+                boolean asksUser, Optional<DeepSeekProfile> deepSeek)
         {
-            this(childProfile, textOnly, fixedWritableRoots, network, webSearch, review, asksUser, deepSeek, Optional.empty());
+            this(childProfile, textOnly, fixedWritableRoots, network, webSearch, readOnlySubagents, asksUser, deepSeek, Optional.empty());
         }
 
         boolean fixedSandbox()

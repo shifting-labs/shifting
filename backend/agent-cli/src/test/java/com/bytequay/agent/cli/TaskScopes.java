@@ -34,10 +34,12 @@ public final class TaskScopes
     public static AgentPermissionScope of(AgentPermissionPolicy policy, SessionAccess access, boolean review, boolean publicationProtected)
     {
         boolean full = access == SessionAccess.FULL;
-        return new AgentPermissionScope(policy, access, review, publicationProtected)
+        AgentPermissionScope base = new AgentPermissionScope(policy, access, review, publicationProtected);
+        return base
                 .withNetwork(full && policy != AgentPermissionPolicy.CHERRY_PICK)
                 .withWebSearch(full && !policy.unattended())
-                .withNoSubagents(policy.unattended())
+                .withNoSubagents(policy.unattended() || review && !base.reviewReads())
+                .withReadOnlySubagents(review)
                 .withApproveEveryCommand(policy == AgentPermissionPolicy.CHERRY_PICK)
                 .withFixedSandbox(policy == AgentPermissionPolicy.CI_AUTOFIX)
                 .withCommits(full && !review);

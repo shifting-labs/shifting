@@ -2042,7 +2042,8 @@ public final class DefaultAgentTurnService
         boolean cherryPick = settings.permissionPolicy() == AgentPermissionPolicy.CHERRY_PICK;
         boolean network = full && !cherryPick;
         boolean review = taskTools.review(taskId);
-        AgentPermissionScope scope = new AgentPermissionScope(settings.permissionPolicy(), access, review, full && taskTools.issueBound(taskId))
+        AgentPermissionScope base = new AgentPermissionScope(settings.permissionPolicy(), access, review, full && taskTools.issueBound(taskId));
+        AgentPermissionScope scope = base
                 // Development and CI repair download dependencies while they build; a cherry-pick never needs the network.
                 .withNetwork(network)
                 // A session that downloads dependencies fills the user's build caches; an attended one may also use the
@@ -2053,8 +2054,11 @@ public final class DefaultAgentTurnService
                         .build())
                 // Only a turn someone attends browses the web; an unattended repair or cherry-pick works from what it was given.
                 .withWebSearch(full && !settings.permissionPolicy().unattended())
-                // An unattended repair or cherry-pick works alone, so one agent answers for every change it makes.
-                .withNoSubagents(settings.permissionPolicy().unattended())
+                // An unattended repair or cherry-pick works alone, so one agent answers for every change it makes. A review starts
+                // helpers only when it is attended in its own checkout; any other review works alone too.
+                .withNoSubagents(settings.permissionPolicy().unattended() || review && !base.reviewReads())
+                // A private review's helpers only read, so every finding it reports is the reviewer's own.
+                .withReadOnlySubagents(review)
                 // A cherry-pick may change history only by its expected fixup, so ByteQuay judges every command it runs.
                 .withApproveEveryCommand(cherryPick)
                 // A repair's automatic approval reviewer must not widen an unattended sandbox, so it is fixed at launch.

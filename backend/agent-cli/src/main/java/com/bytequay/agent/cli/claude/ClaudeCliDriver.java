@@ -465,9 +465,9 @@ public final class ClaudeCliDriver
             // stays on: a discussion resumes its own conversation for every later question.
             argv.add("--disable-slash-commands", "--tools", "Bash,Glob,Grep,Read" + (asksUser ? ",AskUserQuestion" : ""));
         }
-        else if (permissionScope.review()) {
-            // Keep new provider workflow/delegation tools out of review sessions. Agent starts only the read-only Explore
-            // children the broker's gate admits, in an attended review on a release where that gate was verified.
+        else if (permissionScope.readOnlySubagents()) {
+            // Keep new provider workflow/delegation tools out of a session whose children only read. Agent starts only the
+            // read-only Explore children the broker's gate admits, on a release where that gate was verified.
             argv.add("--disable-slash-commands", "--tools", "Bash,Glob,Grep,Read,Edit,Write,NotebookEdit,WebFetch,WebSearch,TaskCreate,TaskUpdate,TaskList,TaskGet,TaskOutput,TaskStop"
                     + (reviewChildAgents && !permissionScope.noSubagents() ? ",Agent" : ""));
         }
