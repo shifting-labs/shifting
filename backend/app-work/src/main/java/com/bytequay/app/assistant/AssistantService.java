@@ -676,7 +676,7 @@ public class AssistantService
         model.effort().ifPresent(options::effort);
         tools.build().forEach(options::tool);
         return agents.answer(lane, options.build(), resume.map(value -> agents.ref(new AgentSessionRef(lane, value.contractVersion(), value.providerValue()))), prompt,
-                MAXIMUM_RUNTIME, run::started);
+                MAXIMUM_RUNTIME, run::started, _ -> {});
     }
 
     /**

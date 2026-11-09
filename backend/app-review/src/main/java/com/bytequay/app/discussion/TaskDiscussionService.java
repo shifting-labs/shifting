@@ -778,7 +778,7 @@ public class TaskDiscussionService
                 .tool(context.tool());
         model.ifPresent(options::model);
         LaneAgents.Answer answer = agents.answer(task.laneId(), options.build(),
-                resume.map(saved -> agents.ref(new AgentSessionRef(task.laneId(), saved.contractVersion(), saved.providerValue()))), prompt, limit, _ -> {});
+                resume.map(saved -> agents.ref(new AgentSessionRef(task.laneId(), saved.contractVersion(), saved.providerValue()))), prompt, limit, _ -> {}, _ -> {});
         return new Answered(answer.result(), answer.reference().map(ref -> agents.reference(task.laneId(), ref)));
     }
 

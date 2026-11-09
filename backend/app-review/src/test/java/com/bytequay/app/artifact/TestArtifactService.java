@@ -39,6 +39,7 @@ import com.bytequay.agent.spi.ProviderApprovalRequest;
 import com.bytequay.agent.spi.RunningTurn;
 import com.bytequay.agent.spi.SessionAccess;
 import com.bytequay.app.agent.runtime.AgentProperties;
+import com.bytequay.app.agent.runtime.LaneAgents;
 import com.bytequay.app.context.ContextBuildService;
 import com.bytequay.app.git.command.GitCommandRunner;
 import com.bytequay.app.service.settings.AgentModelSetting;
@@ -74,6 +75,7 @@ import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BooleanSupplier;
 import java.util.function.Function;
@@ -121,6 +123,7 @@ class TestArtifactService
     private Path runtime;
     private String commit;
     private ArtifactService artifacts;
+    private LaneAgents agents;
 
     /** What the fake agent has in a turn: its session's tools and the sink its events go to. */
     private record Turn(AgentSessionContext context, AgentEventSink events)
@@ -169,6 +172,7 @@ class TestArtifactService
         when(models.agentModel(AgentModelType.DEVELOPMENT, Optional.of(WORKSPACE)))
                 .thenReturn(new AgentModelSetting(AgentModelType.DEVELOPMENT, true, "claude", "Claude", "sonnet", "Sonnet", Optional.empty()));
         when(drivers.require(LANE)).thenReturn(driver);
+        when(driver.id()).thenReturn(LANE);
         when(driver.capabilities()).thenReturn(AgentCapabilities.none());
         when(driver.probe()).thenReturn(new AgentProviderStatus(LANE, AgentProviderStatus.Readiness.READY, Optional.empty(), "Ready", AgentCapabilities.none()));
         when(resources.allocate(any())).thenAnswer(call -> {
@@ -186,6 +190,7 @@ class TestArtifactService
             return session;
         });
         when(session.reference()).thenAnswer(call -> new AgentSessionRef(LANE, 1, "session-" + opened.size()));
+        when(session.resumable()).thenReturn(true);
         when(session.start(any())).thenAnswer(call -> {
             prompts.add(call.<AgentTurnCommand>getArgument(0).message());
             RunningTurn turn = mock(RunningTurn.class);
@@ -194,9 +199,8 @@ class TestArtifactService
             turns.add(turn);
             return turn;
         });
-        artifacts = new ArtifactService(store, models, drivers, resources, repositories, builds, git,
-                new AgentProperties(runtime, Duration.ZERO, "", "codex", "0.159.3", temporaryDirectory.resolve("codex-home"), "claude", temporaryDirectory.resolve("claude-home")),
-                new ObjectMapper(), Clock.systemUTC(), executor);
+        agents = new LaneAgents(drivers, properties(), resources);
+        artifacts = new ArtifactService(store, models, drivers, agents, repositories, builds, git, properties(), new ObjectMapper(), Clock.systemUTC(), executor);
     }
 
     @AfterEach
@@ -204,6 +208,7 @@ class TestArtifactService
     {
         executor.shutdownNow();
         executor.close();
+        agents.close();
     }
 
     @Test
@@ -278,7 +283,6 @@ class TestArtifactService
         AgentSessionContext first = opened.getFirst();
         assertThat(first.access()).isEqualTo(SessionAccess.READ_ONLY);
         assertThat(first.worktree()).isEqualTo(runtime.resolve("artifacts").resolve(WORKSPACE));
-        assertThat(first.scratchWorktree()).isTrue();
         assertThat(first.sessionTools()).extracting(Tool::name, Tool::subagents)
                 .containsExactly(tuple("artifact_offer", false), tuple("artifact_save", false));
         assertThat(prompts.getFirst()).contains("main at commit " + commit, "Teach me how Iceberg position deletes work").doesNotContain("Earlier in this conversation");
@@ -355,7 +359,7 @@ class TestArtifactService
         assertThat(requested.actionable()).isTrue();
 
         artifacts.answerQuestion(WORKSPACE, id, question, true, ImmutableMap.of("Which path?", "Read path"));
-        assertThat(answered.join()).extracting(ProviderApprovalDecision::decision, ProviderApprovalDecision::answers)
+        assertThat(answered.orTimeout(20, TimeUnit.SECONDS).join()).extracting(ProviderApprovalDecision::decision, ProviderApprovalDecision::answers)
                 .containsExactly(ProviderApprovalDecision.Decision.ALLOW, ImmutableMap.of("Which path?", "Read path"));
         waitUntilAnswered(id);
         assertThat(transcript(id)).endsWith("approval_requested", "approval_resolved", "answer: Then the read path.", "turn_completed: Turn completed");
@@ -387,7 +391,8 @@ class TestArtifactService
         String id = artifacts.start(WORKSPACE, "Teach me position deletes").artifact().id();
         ArtifactView ended = waitUntilAnswered(id);
 
-        assertThat(decided.join().timedOut()).isTrue();
+        // The agent hears that nobody answered, and goes on.
+        assertThat(decided.orTimeout(20, TimeUnit.SECONDS).join().decision()).isEqualTo(ProviderApprovalDecision.Decision.DENY);
         assertThat(transcript(id)).endsWith("approval_requested", "approval_resolved", "answer: Nobody answered, so I stop here.", "turn_completed: Turn completed");
         assertThat(artifacts.events(WORKSPACE, id, OptionalLong.empty(), OptionalLong.of(0)).events())
                 .filteredOn(event -> event.payload() instanceof AgentEventPayload.ApprovalResolved)
@@ -438,9 +443,8 @@ class TestArtifactService
         waitUntil(() -> !artifacts.view(WORKSPACE, id).questions().isEmpty());
 
         // ByteQuay starts again on the same store; the turn and its waiting question are gone.
-        ArtifactService restarted = new ArtifactService(store, models, drivers, resources, repositories, builds, git,
-                new AgentProperties(runtime, Duration.ZERO, "", "codex", "0.159.3", temporaryDirectory.resolve("codex-home"), "claude", temporaryDirectory.resolve("claude-home")),
-                new ObjectMapper(), Clock.systemUTC(), executor);
+        ArtifactService restarted = new ArtifactService(store, models, drivers, agents, repositories, builds, git, properties(), new ObjectMapper(), Clock.systemUTC(),
+                executor);
         restarted.settleInterrupted();
 
         List<AgentEventEnvelope> events = restarted.events(WORKSPACE, id, OptionalLong.empty(), OptionalLong.of(0)).events();
@@ -550,6 +554,11 @@ class TestArtifactService
                     default -> event.type().name().toLowerCase(Locale.ROOT);
                 })
                 .collect(toImmutableList());
+    }
+
+    private AgentProperties properties()
+    {
+        return new AgentProperties(runtime, Duration.ZERO, "", "codex", "0.159.3", temporaryDirectory.resolve("codex-home"), "claude", temporaryDirectory.resolve("claude-home"));
     }
 
     private static ProviderApprovalRequest approval(String tool, String input)

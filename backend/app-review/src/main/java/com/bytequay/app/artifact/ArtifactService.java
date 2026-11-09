@@ -13,36 +13,33 @@
  */
 package com.bytequay.app.artifact;
 
+import com.bytequay.agent.AgentEvent;
+import com.bytequay.agent.Question;
+import com.bytequay.agent.SessionOptions;
+import com.bytequay.agent.Turn;
+import com.bytequay.agent.TurnResult;
 import com.bytequay.agent.core.AgentApprovalEvents;
 import com.bytequay.agent.core.AgentConflictException;
+import com.bytequay.agent.core.AgentEventAdapter;
 import com.bytequay.agent.core.AgentEventEnvelope;
 import com.bytequay.agent.core.AgentEventJson;
 import com.bytequay.agent.core.AgentEventPayload;
 import com.bytequay.agent.core.AgentEventSource;
 import com.bytequay.agent.core.AgentHistoryPage;
-import com.bytequay.agent.core.AgentResourceService;
 import com.bytequay.agent.core.ApprovalId;
 import com.bytequay.agent.core.ApprovalRequest;
 import com.bytequay.agent.core.EventId;
-import com.bytequay.agent.core.OneShotSession;
-import com.bytequay.agent.core.ProviderAgentEventAdapter;
 import com.bytequay.agent.core.TaskId;
 import com.bytequay.agent.core.TurnId;
 import com.bytequay.agent.spi.AgentDriverRegistry;
-import com.bytequay.agent.spi.AgentEventSink;
 import com.bytequay.agent.spi.AgentLaneId;
 import com.bytequay.agent.spi.AgentPermissionPolicy;
-import com.bytequay.agent.spi.AgentPermissionScope;
-import com.bytequay.agent.spi.AgentSessionContext;
 import com.bytequay.agent.spi.AgentSessionRef;
-import com.bytequay.agent.spi.AgentTurnResult;
 import com.bytequay.agent.spi.AgentUnavailableException;
-import com.bytequay.agent.spi.ProviderAgentEvent;
-import com.bytequay.agent.spi.ProviderApprovalDecision;
+import com.bytequay.agent.spi.ProviderAgentEventSource;
 import com.bytequay.agent.spi.ProviderApprovalRequest;
-import com.bytequay.agent.spi.RunningTurn;
-import com.bytequay.agent.spi.SessionAccess;
 import com.bytequay.app.agent.runtime.AgentProperties;
+import com.bytequay.app.agent.runtime.LaneAgents;
 import com.bytequay.app.agent.runtime.WorkflowAgentTasks;
 import com.bytequay.app.context.ContextBuildService;
 import com.bytequay.app.git.command.GitCommandRunner;
@@ -59,7 +56,11 @@ import com.bytequay.core.domain.ArtifactSession;
 import com.bytequay.core.store.ArtifactStore;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableMap;
+import com.google.common.collect.Maps;
 import com.google.common.io.MoreFiles;
 import com.google.common.io.RecursiveDeleteOption;
 import org.slf4j.Logger;
@@ -84,10 +85,12 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.UUID;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionStage;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
 
 import static com.bytequay.agent.spi.ProviderApprovalRequest.QUESTION_TOOL;
 import static com.bytequay.app.config.AsyncConfig.IO_EXECUTOR;
@@ -110,6 +113,8 @@ public class ArtifactService
     public static final int MAXIMUM_MESSAGE = 4000;
     static final String MAKE_THE_PAGE = "Make the page.";
     private static final Duration MAXIMUM_RUNTIME = Duration.ofMinutes(20);
+    /** How long a question waits for the user, as a task's approvals do. */
+    private static final Duration QUESTION_WAIT = Duration.ofMinutes(5);
     private static final int REASON = 200;
     // Events the window reads at once; it asks again from the last one it has.
     private static final int EVENT_PAGE = 500;
@@ -155,7 +160,7 @@ public class ArtifactService
     private final ArtifactStore store;
     private final ModelSettingsService models;
     private final AgentDriverRegistry drivers;
-    private final AgentResourceService resources;
+    private final LaneAgents agents;
     private final WorkspaceRepositoryService repositories;
     private final ContextBuildService builds;
     private final GitCommandRunner git;
@@ -166,13 +171,13 @@ public class ArtifactService
     // ponytail: one turn per workspace, held in memory; startup records any turn a restart cut short as failed.
     private final Map<String, Run> running = new ConcurrentHashMap<>();
 
-    ArtifactService(ArtifactStore store, ModelSettingsService models, AgentDriverRegistry drivers, AgentResourceService resources, WorkspaceRepositoryService repositories,
+    ArtifactService(ArtifactStore store, ModelSettingsService models, AgentDriverRegistry drivers, LaneAgents agents, WorkspaceRepositoryService repositories,
             ContextBuildService builds, GitCommandRunner git, AgentProperties properties, ObjectMapper mapper, Clock clock, @Qualifier(IO_EXECUTOR) ExecutorService executor)
     {
         this.store = requireNonNull(store, "store is null");
         this.models = requireNonNull(models, "models is null");
         this.drivers = requireNonNull(drivers, "drivers is null");
-        this.resources = requireNonNull(resources, "resources is null");
+        this.agents = requireNonNull(agents, "agents is null");
         this.repositories = requireNonNull(repositories, "repositories is null");
         this.builds = requireNonNull(builds, "builds is null");
         this.git = requireNonNull(git, "git is null");
@@ -196,7 +201,7 @@ public class ArtifactService
         Artifact artifact = require(workspaceId, artifactId);
         // ponytail: open questions live with the turn in memory; a restart ends the turn and records them as cancelled.
         List<ApprovalRequest> questions = Optional.ofNullable(running.get(workspaceId)).filter(run -> run.artifactId.equals(artifactId))
-                .map(run -> run.questions.values().stream().map(Question::request).collect(toImmutableList())).orElse(ImmutableList.of());
+                .map(run -> run.questions.values().stream().map(Asked::request).collect(toImmutableList())).orElse(ImmutableList.of());
         return new ArtifactView(artifact, store.offers(workspaceId, artifactId), store.pages(workspaceId, artifactId), questions);
     }
 
@@ -270,10 +275,10 @@ public class ArtifactService
         Artifact artifact = require(workspaceId, artifactId);
         Run run = Optional.ofNullable(running.get(workspaceId)).filter(value -> value.artifactId.equals(artifactId))
                 .orElseThrow(() -> new IllegalArgumentException("This question is no longer open"));
-        Question question = Optional.ofNullable(run.questions.remove(approvalId)).orElseThrow(() -> new IllegalArgumentException("This question is no longer open"));
+        Asked question = Optional.ofNullable(run.questions.remove(approvalId)).orElseThrow(() -> new IllegalArgumentException("This question is no longer open"));
         record(run, artifact, question.source(), new AgentEventPayload.ApprovalResolved(approvalId,
                 allow ? AgentEventPayload.ApprovalOutcome.ALLOWED : AgentEventPayload.ApprovalOutcome.DENIED, false));
-        question.answer().complete(allow ? ProviderApprovalDecision.allow(Optional.empty(), answers) : ProviderApprovalDecision.deny());
+        question.answer().complete(allow ? ImmutableMap.copyOf(Maps.transformValues(answers, ImmutableList::of)) : ImmutableMap.of());
     }
 
     /** Stops the agent's answer; anything it already said or saved stays. */
@@ -375,21 +380,24 @@ public class ArtifactService
             Checkout checkout = checkout(artifact.workspaceId());
             // A conversation belongs to its agent; on another one it goes on in a fresh session.
             Optional<ArtifactSession> session = artifact.session().filter(value -> value.laneId().equals(lane.value()));
-            Optional<OneShotSession.Answer> resumed = session.flatMap(value -> resume(run, artifact, model, checkout, value, prompt(checkout, message, Optional.empty())));
+            Optional<LaneAgents.Answer> resumed = session.flatMap(value -> resume(run, artifact, model, checkout, value, prompt(checkout, message, Optional.empty())));
             if (session.isPresent() && resumed.isEmpty()) {
                 log.info("The provider lost artifact conversation {}; it goes on in a fresh session", artifact.id());
             }
-            OneShotSession.Answer answer = resumed.orElseGet(() -> converse(run, artifact, model, checkout, Optional.empty(),
+            LaneAgents.Answer answer = resumed.orElseGet(() -> converse(run, artifact, model, checkout, Optional.empty(),
                     prompt(checkout, message, first ? Optional.empty() : Optional.of(seed(artifact)))));
-            conversation = Optional.of(new ArtifactSession(lane.value(), new DiscussionSession(answer.reference().contractVersion(), answer.reference().providerValue())));
-            AgentTurnResult result = answer.result();
-            if (!run.replied && result.state() == AgentTurnResult.State.COMPLETED) {
-                result.finalResponse().map(String::strip).filter(text -> !text.isEmpty())
-                        .ifPresent(text -> record(run, artifact, AgentEventSource.root(),
-                                new AgentEventPayload.AssistantMessage(AgentEventPayload.MessageKind.ANSWER, AgentEventPayload.MessagePhase.FINAL, text)));
+            // A conversation the provider never saved goes on in a fresh session next time.
+            conversation = answer.reference().map(ref -> agents.reference(lane, ref))
+                    .map(saved -> new ArtifactSession(lane.value(), new DiscussionSession(saved.contractVersion(), saved.providerValue())));
+            if (!run.replied && answer.result() instanceof TurnResult.Completed completed && !completed.finalText().isBlank()) {
+                record(run, artifact, AgentEventSource.root(),
+                        new AgentEventPayload.AssistantMessage(AgentEventPayload.MessageKind.ANSWER, AgentEventPayload.MessagePhase.FINAL, completed.finalText().strip()));
             }
-            failure = run.stopped ? Optional.of("Stopped") : result.state() == AgentTurnResult.State.COMPLETED ? Optional.empty()
-                    : Optional.of(result.terminalReason().orElse("The agent stopped before it finished"));
+            failure = run.stopped ? Optional.of("Stopped") : switch (answer.result()) {
+                case TurnResult.Completed ignored -> Optional.empty();
+                case TurnResult.Failed failed -> Optional.of(failed.message());
+                case TurnResult.Interrupted ignored -> Optional.of("The agent stopped before it finished");
+            };
         }
         catch (RuntimeException thrown) {
             log.warn("Could not answer in artifact conversation {}", artifact.id(), thrown);
@@ -411,7 +419,7 @@ public class ArtifactService
         Optional<TurnId> turn = Optional.of(run.turnId);
         // A question the turn ended without an answer to is closed, so its card no longer asks.
         run.questions.forEach((id, question) -> {
-            question.answer().complete(ProviderApprovalDecision.deny());
+            question.answer().complete(ImmutableMap.of());
             write(artifact, turn, question.source(), new AgentEventPayload.ApprovalResolved(id, AgentEventPayload.ApprovalOutcome.CANCELLED, false));
         });
         run.questions.clear();
@@ -430,11 +438,11 @@ public class ArtifactService
      * The answer in the conversation's own session, or empty when the provider no longer has it: Claude ends such a resume as a failed turn,
      * and Codex refuses the thread before any turn starts.
      */
-    private Optional<OneShotSession.Answer> resume(Run run, Artifact artifact, AgentModelSetting model, Checkout checkout, ArtifactSession session, String prompt)
+    private Optional<LaneAgents.Answer> resume(Run run, Artifact artifact, AgentModelSetting model, Checkout checkout, ArtifactSession session, String prompt)
     {
         try {
-            OneShotSession.Answer answer = converse(run, artifact, model, checkout, Optional.of(session.conversation()), prompt);
-            boolean lost = answer.result().state() == AgentTurnResult.State.FAILED && !run.replied && !run.wrote && !run.stopped;
+            LaneAgents.Answer answer = converse(run, artifact, model, checkout, Optional.of(session.conversation()), prompt);
+            boolean lost = answer.result() instanceof TurnResult.Failed && !run.replied && !run.wrote && !run.stopped;
             return lost ? Optional.empty() : Optional.of(answer);
         }
         catch (RuntimeException failure) {
@@ -446,59 +454,78 @@ public class ArtifactService
         }
     }
 
-    private OneShotSession.Answer converse(Run run, Artifact artifact, AgentModelSetting model, Checkout checkout, Optional<DiscussionSession> resume, String prompt)
+    /** One turn in a read-only session on the artifact's checkout; any request beyond reading is refused, and questions go to the user. */
+    private LaneAgents.Answer converse(Run run, Artifact artifact, AgentModelSetting model, Checkout checkout, Optional<DiscussionSession> resume, String prompt)
     {
         AgentLaneId lane = new AgentLaneId(model.configId());
-        return OneShotSession.run(resources, drivers.require(lane), (scratchId, scratch) -> new AgentSessionContext(
-                        scratchId.toString(), checkout.folder(), scratch.runtimeDirectory(), scratch.providerDirectory(),
-                        new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.READ_ONLY, false),
-                        resume.map(value -> new AgentSessionRef(lane, value.contractVersion(), value.providerValue())),
-                        (request, timeout) -> ask(run, artifact, lane, request, timeout), Optional.of(model.model()), model.effort(),
-                        Optional.empty(), INSTRUCTIONS, Optional.empty(),
-                        ImmutableList.of(ArtifactTools.offer(mapper, offer -> offer(run, artifact, offer)),
-                                ArtifactTools.save(mapper, page -> save(run, artifact, checkout.commit(), page))), true),
-                prompt, MAXIMUM_RUNTIME, run::started, events(run, artifact));
+        SessionOptions.Builder options = SessionOptions.in(checkout.folder())
+                .model(model.model())
+                .instructions(INSTRUCTIONS)
+                .tool(ArtifactTools.offer(mapper, offer -> offer(run, artifact, offer)))
+                .tool(ArtifactTools.save(mapper, page -> save(run, artifact, checkout.commit(), page)))
+                .approvalTimeout(QUESTION_WAIT)
+                .questions(question -> ask(run, artifact, lane, question));
+        model.effort().ifPresent(options::effort);
+        return agents.answer(lane, options.build(), resume.map(value -> agents.ref(new AgentSessionRef(lane, value.contractVersion(), value.providerValue()))), prompt,
+                MAXIMUM_RUNTIME, run::started, events(run, artifact));
     }
 
     /** Records the session's events as a task records its turn's, so the conversation renders as a task's transcript does. */
-    private AgentEventSink events(Run run, Artifact artifact)
+    private Consumer<AgentEvent> events(Run run, Artifact artifact)
     {
+        AgentEventAdapter adapter = new AgentEventAdapter();
         return event -> {
             if (!shown(event)) {
                 return;
             }
-            if (event instanceof ProviderAgentEvent.Message message && message.messageKind() == ProviderAgentEvent.MessageKind.ANSWER
-                    && event.source().parentProviderThreadId().isEmpty()) {
+            if (event instanceof AgentEvent.Message message && message.kind() == AgentEvent.MessageKind.ANSWER && message.source().isRoot()) {
                 run.replied = true;
             }
-            ProviderAgentEventAdapter.CanonicalEvent canonical = ProviderAgentEventAdapter.adapt(event);
-            record(run, artifact, canonical.source(), canonical.payload());
+            AgentEventAdapter.CanonicalEvent logged = adapter.adapt(event);
+            record(run, artifact, logged.source(), logged.payload());
         };
     }
 
-    /**
-     * A question the agent asks with choices waits for the user's answer, shown as a task's question card, until its timeout; anything else
-     * asks for something a read-only session does not grant, and is refused.
-     */
-    private CompletableFuture<ProviderApprovalDecision> ask(Run run, Artifact artifact, AgentLaneId lane, ProviderApprovalRequest request, Duration timeout)
+    /** A question the agent asks with choices waits for the user's answer, shown as a task's question card. */
+    private CompletionStage<Map<String, List<String>>> ask(Run run, Artifact artifact, AgentLaneId lane, Question asked)
     {
-        if (!request.requestedPermissions().contains(QUESTION_TOOL)) {
-            return CompletableFuture.completedFuture(ProviderApprovalDecision.deny());
-        }
         ApprovalId approvalId = ApprovalId.random();
         String id = approvalId.toString();
-        Question question = new Question(new ApprovalRequest(approvalId, TaskId.valueOf(artifact.id()), run.turnId, request, clock.instant()), new CompletableFuture<>());
+        AgentEventSource from = AgentEventAdapter.source(asked.source());
+        ProviderApprovalRequest request = new ProviderApprovalRequest(ProviderApprovalRequest.Kind.TOOL, "Question", questions(asked), ImmutableList.of(QUESTION_TOOL),
+                ImmutableList.of(ProviderApprovalRequest.Decision.ALLOW_ONCE, ProviderApprovalRequest.Decision.DENY), false,
+                new ProviderAgentEventSource(from.providerThreadId(), from.parentProviderThreadId(), from.logicalAgentPath(), Optional.empty(), Optional.empty()),
+                clock.instant());
+        Asked question = new Asked(new ApprovalRequest(approvalId, TaskId.valueOf(artifact.id()), run.turnId, request, clock.instant()), new CompletableFuture<>());
         synchronized (this) {
             if (run.ended || run.stopped) {
-                return CompletableFuture.completedFuture(ProviderApprovalDecision.deny());
+                return CompletableFuture.completedFuture(ImmutableMap.of());
             }
             // Recorded before it opens, so a card that can be answered always has its question in the log.
             record(run, artifact, question.source(), AgentApprovalEvents.requested(id, request));
             run.questions.put(id, question);
         }
-        // The asker owns the timeout, as a task's approvals do; Codex sets no wait of its own.
-        CompletableFuture.delayedExecutor(timeout.toMillis(), TimeUnit.MILLISECONDS, executor).execute(() -> expire(run, artifact, lane, id));
+        // The agent stopped waiting: its wait ran out, or the turn ended.
+        question.answer().whenComplete((_, failure) -> {
+            if (failure instanceof CancellationException) {
+                expire(run, artifact, lane, id);
+            }
+        });
         return question.answer();
+    }
+
+    /** The questions as the card reads them: Claude's AskUserQuestion input, keyed by each question's text. */
+    private String questions(Question asked)
+    {
+        ArrayNode items = mapper.createArrayNode();
+        for (Question.Item item : asked.items()) {
+            ObjectNode question = items.addObject().put("question", item.text()).put("header", item.header()).put("multiSelect", item.multiSelect());
+            ArrayNode options = question.putArray("options");
+            item.options().forEach(option -> options.addObject().put("label", option.label()).put("description", option.description()));
+        }
+        ObjectNode input = mapper.createObjectNode();
+        input.set("questions", items);
+        return input.toString();
     }
 
     /** Closes a question nobody answered in time and keeps it on the conversation, which alerts the user until they write again. */
@@ -507,7 +534,7 @@ public class ArtifactService
         if (run.ended || run.stopped) {
             return;
         }
-        Question question = run.questions.remove(approvalId);
+        Asked question = run.questions.remove(approvalId);
         if (question == null) {
             return;
         }
@@ -515,10 +542,10 @@ public class ArtifactService
         Instant now = clock.instant();
         store.find(artifact.workspaceId(), artifact.id()).ifPresent(current -> store.save(current.missing(
                 Optional.of(new Artifact.MissedQuestion(approvalId, lane.value(), question.request().providerRequest().detail(), now)), now)));
-        question.answer().complete(ProviderApprovalDecision.expired());
     }
 
-    private record Question(ApprovalRequest request, CompletableFuture<ProviderApprovalDecision> answer)
+    /** A question waiting for the user, as a task's approval card shows it, and the answers it waits for. */
+    private record Asked(ApprovalRequest request, CompletableFuture<Map<String, List<String>>> answer)
     {
         AgentEventSource source()
         {
@@ -527,19 +554,15 @@ public class ArtifactService
     }
 
     /**
-     * What a transcript shows: whole messages and each step's start and end. A message is whole when it is final or names its item, as
-     * Codex's commentary does once complete; a streamed piece names none.
+     * What a transcript shows: whole messages and each step's start and end.
      * ponytail: streamed pieces and progress ticks stay out, a row each would be thousands per turn; the answer shows once it is whole.
      */
-    private static boolean shown(ProviderAgentEvent event)
+    private static boolean shown(AgentEvent event)
     {
         return switch (event) {
-            case ProviderAgentEvent.Message message -> message.phase() == ProviderAgentEvent.MessagePhase.FINAL || message.providerEventId().isPresent();
-            case ProviderAgentEvent.Tool tool -> tool.state() != ProviderAgentEvent.ActivityState.PROGRESS;
-            case ProviderAgentEvent.Command command -> command.state() != ProviderAgentEvent.ActivityState.PROGRESS;
-            // The turn's start and end are recorded once, by the service, as a task's are.
-            case ProviderAgentEvent.Lifecycle lifecycle -> lifecycle.phase() != ProviderAgentEvent.LifecyclePhase.TURN_STARTED
-                    && lifecycle.phase() != ProviderAgentEvent.LifecyclePhase.TURN_COMPLETED && lifecycle.phase() != ProviderAgentEvent.LifecyclePhase.INTERRUPTED;
+            case AgentEvent.MessageDelta ignored -> false;
+            case AgentEvent.ToolCall call -> call.activity() != AgentEvent.Activity.PROGRESS;
+            case AgentEvent.Command command -> command.activity() != AgentEvent.Activity.PROGRESS;
             default -> true;
         };
     }
@@ -736,25 +759,25 @@ public class ArtifactService
     private static final class Run
     {
         private final String artifactId;
-        private volatile Optional<RunningTurn> turn = Optional.empty();
+        private volatile Optional<Turn> turn = Optional.empty();
         private volatile boolean stopped;
         private volatile boolean ended;
         private volatile boolean replied;
         private volatile boolean wrote;
         private final TurnId turnId = TurnId.random();
         // Questions the agent asked with choices, by approval id, until the user answers or the turn ends.
-        private final Map<String, Question> questions = new ConcurrentHashMap<>();
+        private final Map<String, Asked> questions = new ConcurrentHashMap<>();
 
         Run(String artifactId)
         {
             this.artifactId = artifactId;
         }
 
-        void started(RunningTurn started)
+        void started(Turn started)
         {
             turn = Optional.of(started);
             if (stopped) {
-                started.cancel();
+                started.interrupt();
             }
         }
 
@@ -767,8 +790,8 @@ public class ArtifactService
         {
             stopped = true;
             // An open question stops waiting at once; the turn's end records it as cancelled.
-            questions.values().forEach(question -> question.answer().complete(ProviderApprovalDecision.deny()));
-            turn.ifPresent(RunningTurn::cancel);
+            questions.values().forEach(question -> question.answer().complete(ImmutableMap.of()));
+            turn.ifPresent(Turn::interrupt);
         }
     }
 }

@@ -33,7 +33,6 @@ import com.bytequay.agent.core.store.AgentTaskStore;
 import com.bytequay.agent.core.store.AgentTurnStore;
 import com.bytequay.agent.core.store.TaskLogStore;
 import com.bytequay.agent.spi.AgentLaneId;
-import com.bytequay.agent.spi.ProviderAgentEvent;
 import com.bytequay.agent.spi.ProviderUsageSample;
 import com.google.common.collect.ImmutableSet;
 
@@ -265,7 +264,7 @@ public final class DefaultAgentMetricsService
                     exploreActions++;
                 }
                 // A subagent compacting its own context leaves the task's conversation as it was.
-                if (tool.name().equals(ProviderAgentEvent.Tool.CONTEXT_COMPACTION) && event.source().parentProviderThreadId().isEmpty()) {
+                if (tool.name().equals(AgentEventPayload.CONTEXT_COMPACTION) && event.source().parentProviderThreadId().isEmpty()) {
                     compactions++;
                 }
             }

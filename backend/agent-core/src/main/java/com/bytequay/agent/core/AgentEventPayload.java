@@ -37,6 +37,9 @@ public sealed interface AgentEventPayload
         AgentEventPayload.UsageUpdated, AgentEventPayload.Lifecycle, AgentEventPayload.Error,
         AgentEventPayload.DevelopmentResult
 {
+    /** The tool name a compaction of the conversation's context is saved under; the task view and the metrics know it by this name. */
+    String CONTEXT_COMPACTION = "Context compaction";
+
     default Kind kind()
     {
         return switch (this) {

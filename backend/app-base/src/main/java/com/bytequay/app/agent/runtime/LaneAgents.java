@@ -14,6 +14,7 @@
 package com.bytequay.app.agent.runtime;
 
 import com.bytequay.agent.Agent;
+import com.bytequay.agent.AgentEvent;
 import com.bytequay.agent.AgentException;
 import com.bytequay.agent.Input;
 import com.bytequay.agent.Session;
@@ -95,18 +96,20 @@ public class LaneAgents
 
     /**
      * Runs one turn on the lane's agent and closes its session, which shows its process stopped. The driver stops the turn at
-     * {@code limit}, and this waits no longer either; {@code started} receives the turn, so another thread can interrupt it. Every way a
+     * {@code limit}, and this waits no longer either; {@code started} receives the turn, so another thread can interrupt it, and
+     * {@code listener} its events. Every way a
      * turn ends is a result, so an exception means its process may still run.
      *
      * @throws AgentUnavailableException when the session cannot start, or its process cannot be shown stopped
      */
-    public Answer answer(AgentLaneId lane, SessionOptions options, Optional<SessionRef> resume, String prompt, Duration limit, Consumer<Turn> started)
+    public Answer answer(AgentLaneId lane, SessionOptions options, Optional<SessionRef> resume, String prompt, Duration limit, Consumer<Turn> started,
+            Consumer<AgentEvent> listener)
     {
         try {
             Agent agent = require(lane);
             Session session = resume.isPresent() ? agent.resumeSession(resume.orElseThrow(), options) : agent.startSession(options);
             try {
-                Turn turn = session.start(Input.text(prompt), TurnOptions.defaults().withTimeLimit(limit), _ -> {});
+                Turn turn = session.start(Input.text(prompt), TurnOptions.defaults().withTimeLimit(limit), listener);
                 started.accept(turn);
                 return new Answer(await(turn, limit), session.ref());
             }
@@ -129,7 +132,7 @@ public class LaneAgents
         TaskResources scratch = resources.allocate(scratchId);
         boolean stopped = false;
         try {
-            Answer answer = answer(lane, options.apply(OneShotSession.scratchWorktree(scratch, folder)), Optional.empty(), prompt, limit, started);
+            Answer answer = answer(lane, options.apply(OneShotSession.scratchWorktree(scratch, folder)), Optional.empty(), prompt, limit, started, _ -> {});
             stopped = true;
             return answer;
         }
