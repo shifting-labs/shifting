@@ -204,58 +204,6 @@ class TestPermissionBroker
     }
 
     @Test
-    void memoryToolCallsTheTaskBridgeAndReturnsRejectionsAsToolErrors()
-            throws Exception
-    {
-        List<String> calls = new ArrayList<>();
-        MemoryBridge bridge = new MemoryBridge(arguments -> {
-            calls.add(arguments);
-            if (arguments.contains("EDIT")) {
-                throw new IllegalArgumentException("action must be SEARCH, READ or REPORT: known-secret");
-            }
-            if (arguments.contains("FAIL")) {
-                throw new IllegalStateException();
-            }
-            return "{\"memories\":[],\"activityLine\":\"Searched memory for “docs” · 0 memories\"}";
-        });
-        PermissionBroker broker = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/internal/agent/claude/mcp"), objectMapper)
-                .memories(taskId -> taskId.equals("task-1") ? Optional.of(bridge) : Optional.empty()).build();
-        SecretRedactor redactor = SecretRedactor.fromEnvironment(ImmutableMap.of("OPENAI_API_KEY", "known-secret"));
-        AgentApprovalHandler approvals = (request, timeout) -> CompletableFuture.completedFuture(ProviderApprovalDecision.deny());
-        try (McpRegistration claude = registerClaudeTask(broker, approvals, redactor)) {
-            assertThat(claude.toolNames()).containsExactly(MemoryBridge.TOOL_NAME, "bytequay_list_tools", "bytequay_get_tool", PermissionBroker.CALL_TOOL);
-            assertThat(claude.instruction()).hasValueSatisfying(value -> assertThat(value).contains(MemoryBridge.INSTRUCTION));
-            JsonNode listed = listTools(broker, claude.token());
-            JsonNode definition = listed.at("/result/tools").findParents("name").stream()
-                    .filter(tool -> tool.path("name").asText().equals(MemoryBridge.TOOL_NAME)).findFirst().orElseThrow();
-            assertThat(definition.at("/inputSchema/properties/action/enum").toString()).isEqualTo("[\"SEARCH\",\"READ\",\"REPORT\",\"REMEMBER\"]");
-            assertThat(definition.at("/inputSchema/properties/kind/enum").toString()).isEqualTo("[\"RULE\",\"RECIPE\"]");
-
-            assertThat(definition.at("/inputSchema/properties/workspaceId/type").asText()).isEqualTo("string");
-            assertThat(definition.at("/inputSchema/properties/page/maximum").isMissingNode()).isTrue();
-
-            JsonNode searched = localReviewCall(broker, claude.token(), MemoryBridge.TOOL_NAME, "{\"action\":\"SEARCH\",\"query\":\"docs\",\"workspaceId\":\"iceberg\"}");
-            assertThat(searched.at("/result/isError").booleanValue()).isFalse();
-            assertThat(searched.at("/result/content/0/text").textValue()).contains("Searched memory for “docs”");
-            assertThat(calls).containsExactly("{\"action\":\"SEARCH\",\"query\":\"docs\",\"workspaceId\":\"iceberg\"}");
-
-            JsonNode rejected = localReviewCall(broker, claude.token(), MemoryBridge.TOOL_NAME, "{\"action\":\"EDIT\"}");
-            assertThat(rejected.at("/result/isError").booleanValue()).isTrue();
-            assertThat(rejected.at("/result/content/0/text").textValue()).isEqualTo("Memory call failed: action must be SEARCH, READ or REPORT: [REDACTED]");
-            JsonNode failed = localReviewCall(broker, claude.token(), MemoryBridge.TOOL_NAME, "{\"action\":\"FAIL\"}");
-            assertThat(failed.at("/result/isError").booleanValue()).isTrue();
-            assertThat(failed.at("/result/content/0/text").textValue()).isEqualTo("Memory call failed: IllegalStateException");
-        }
-        try (McpRegistration unbound = broker.register("task-2", temporaryDirectory, temporaryDirectory, temporaryDirectory, TaskScopes.of(AgentPermissionPolicy.AUTO, SessionAccess.FULL, false, false), approvals, redactor, Optional.empty(), ImmutableMap.of(), Optional.empty(), ImmutableList.of())) {
-            assertThat(unbound.toolNames()).isEmpty();
-            assertThat(localReviewCall(broker, unbound.token(), MemoryBridge.TOOL_NAME, "{\"action\":\"SEARCH\"}").at("/error/code").intValue()).isEqualTo(-32602);
-        }
-        try (McpRegistration helper = broker.register("task-1", temporaryDirectory, temporaryDirectory, temporaryDirectory, new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.TEXT_ONLY, false, false), approvals, redactor, Optional.empty(), ImmutableMap.of(), Optional.empty(), ImmutableList.of())) {
-            assertThat(helper.toolNames()).isEmpty();
-        }
-    }
-
-    @Test
     void taskToolsReceiveArgumentsAndAnswerWithoutTheProvidersCredentials()
             throws Exception
     {
@@ -514,44 +462,34 @@ class TestPermissionBroker
     }
 
     @Test
-    void codexReviewChildrenReadMemoryWhileOnlyRootDynamicCallsCanChangeIt()
+    void codexReviewChildrenReadMemoryWhileOnlyRootDynamicCallsCanSaveIt()
             throws Exception
     {
         List<String> calls = new ArrayList<>();
-        MemoryBridge memory = new MemoryBridge(arguments -> {
-            calls.add(arguments);
+        Tool search = Tool.withSchema(MemoryBridge.TOOL_NAME, "Search memory", "{\"type\":\"object\"}", arguments -> {
+            calls.add("search " + arguments);
             return "memory result";
+        }).forSubagents();
+        Tool save = Tool.withSchema(MemoryBridge.SAVE_TOOL_NAME, "Save memory", "{\"type\":\"object\"}", arguments -> {
+            calls.add("save " + arguments);
+            return "saved";
         });
         ReviewBridge review = new ReviewBridge(ImmutableList.of(
                 ReviewTool.of("review_get_context", "Read context", ImmutableMap.of("type", "object"), arguments -> "context").forSubagents()), "Review");
         PermissionBroker broker = PermissionBroker.builder(() -> URI.create("http://127.0.0.1:9000/mcp"), objectMapper)
-                .reviews(taskId -> Optional.of(review))
-                .memories(taskId -> Optional.of(memory)).build();
-        try (McpRegistration registration = McpTestSupport.registerReviewCodex(
-                broker, "task-review", temporaryDirectory, AgentPermissionPolicy.AUTO, SecretRedactor.fromEnvironment(ImmutableMap.of())).orElseThrow()) {
+                .reviews(taskId -> Optional.of(review)).build();
+        try (McpRegistration registration = broker.registerTools("task-review", temporaryDirectory, McpTestSupport.taskScope(AgentPermissionPolicy.AUTO, true),
+                (request, timeout) -> CompletableFuture.completedFuture(ProviderApprovalDecision.deny()), SecretRedactor.fromEnvironment(ImmutableMap.of()),
+                Optional.empty(), Optional.empty(), ImmutableList.of(search, save)).orElseThrow()) {
             PermissionBroker.CodexRootTools guarded = broker.guardCodexRootTools(registration);
-            assertThat(guarded.mcpNames()).containsExactly("review_get_context", MemoryBridge.TOOL_NAME, "bytequay_list_tools", "bytequay_get_tool");
-            JsonNode listed = listTools(broker, registration.token());
-            assertThat(listed.at("/result/tools/1/inputSchema/properties/action/enum")).isEqualTo(objectMapper.valueToTree(ImmutableList.of("SEARCH", "READ")));
-            assertThat(objectMapper.readTree(localReviewCall(broker, registration.token(), "bytequay_get_tool",
-                    "{\"name\":\"repository_memory\"}").at("/result/content/0/text").asText()).at("/inputSchema/properties/action/enum"))
-                    .isEqualTo(objectMapper.valueToTree(ImmutableList.of("SEARCH", "READ", "REPORT", "REMEMBER")));
-            for (String action : ImmutableList.of("SEARCH", "READ")) {
-                assertThat(localReviewCall(broker, registration.token(), MemoryBridge.TOOL_NAME, "{\"action\":\"" + action + "\"}")
-                        .at("/result/content/0/text").asText()).isEqualTo("memory result");
-            }
-            for (String arguments : ImmutableList.of("{}", "{\"action\":null}", "{\"action\":{}}", "{\"action\":\"REPORT\"}", "{\"action\":\"REMEMBER\"}")) {
-                assertThat(localReviewCall(broker, registration.token(), MemoryBridge.TOOL_NAME, arguments).at("/error/code").asInt()).isEqualTo(-32602);
-            }
-            assertThat(calls).containsExactly("{\"action\":\"SEARCH\"}", "{\"action\":\"READ\"}");
-            for (String action : ImmutableList.of("REPORT", "REMEMBER")) {
-                assertThat(rootToolCall(
-                        broker,
-                        registration.token(),
-                        MemoryBridge.TOOL_NAME,
-                        "{\"action\":\"" + action + "\"}").at("/result/content/0/text").asText()).isEqualTo("memory result");
-            }
-            assertThat(calls).hasSize(4);
+            // Children read memory through MCP; saving is a root-only tool, served by the root dispatcher alone.
+            assertThat(guarded.mcpNames()).containsExactly(MemoryBridge.TOOL_NAME, "review_get_context", "bytequay_list_tools", "bytequay_get_tool");
+            assertThat(localReviewCall(broker, registration.token(), MemoryBridge.TOOL_NAME, "{\"action\":\"SEARCH\"}")
+                    .at("/result/content/0/text").asText()).isEqualTo("memory result");
+            assertThat(localReviewCall(broker, registration.token(), MemoryBridge.SAVE_TOOL_NAME, "{\"action\":\"REMEMBER\"}").at("/error/code").asInt()).isEqualTo(-32602);
+            assertThat(rootToolCall(broker, registration.token(), MemoryBridge.SAVE_TOOL_NAME, "{\"action\":\"REMEMBER\"}")
+                    .at("/result/content/0/text").asText()).isEqualTo("saved");
+            assertThat(calls).containsExactly("search {\"action\":\"SEARCH\"}", "save {\"action\":\"REMEMBER\"}");
         }
     }
 

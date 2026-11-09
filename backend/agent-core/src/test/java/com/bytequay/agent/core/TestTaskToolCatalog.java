@@ -19,6 +19,7 @@ import com.bytequay.agent.spi.AgentPermissionPolicy;
 import com.bytequay.agent.spi.AgentPermissionScope;
 import com.bytequay.agent.spi.GoogleWorkspaceBridge;
 import com.bytequay.agent.spi.IssueContextBridge;
+import com.bytequay.agent.spi.MemoryBridge;
 import com.bytequay.agent.spi.PullRequestContextBridge;
 import com.bytequay.agent.spi.RelatedWorkspaceBridge;
 import com.bytequay.agent.spi.ReviewBridge;
@@ -29,6 +30,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.ImmutableList;
 import org.junit.jupiter.api.Test;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
@@ -200,6 +203,34 @@ class TestTaskToolCatalog
         assertThatThrownBy(() -> work.call("{\"action\":\"START\"}")).hasMessage("Related work failed: Request rejected");
         assertThat(related.forSession("task-1", new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.FULL, true, false), NO_APPROVALS))
                 .isEqualTo(TaskToolCatalog.SessionTools.NONE);
+    }
+
+    @Test
+    void memoryReadsAreForEveryAgentAndSavesForTheRoot()
+            throws Exception
+    {
+        List<String> calls = new ArrayList<>();
+        TaskToolCatalog memory = TaskToolCatalog.builder().memories(taskId -> Optional.of(new MemoryBridge(arguments -> {
+            calls.add(arguments);
+            return "memory " + arguments;
+        }))).build();
+        TaskToolCatalog.SessionTools offered = memory.forSession("task-1", FULL, NO_APPROVALS);
+
+        assertThat(offered.instructions()).isEqualTo(MemoryBridge.INSTRUCTION);
+        Tool search = offered.tools().get(0);
+        Tool save = offered.tools().get(1);
+        assertThat(search.name()).isEqualTo(MemoryBridge.TOOL_NAME);
+        assertThat(search.subagents()).isTrue();
+        assertThat(save.name()).isEqualTo(MemoryBridge.SAVE_TOOL_NAME);
+        assertThat(save.subagents()).isFalse();
+        assertThat(new ObjectMapper().readTree(search.inputSchema()).at("/properties/action/enum").toString()).isEqualTo("[\"SEARCH\",\"READ\"]");
+        assertThat(new ObjectMapper().readTree(save.inputSchema()).at("/properties/action/enum").toString()).isEqualTo("[\"REPORT\",\"REMEMBER\"]");
+        assertThat(search.call("{\"action\":\"SEARCH\",\"query\":\"docs\"}")).isEqualTo("memory {\"action\":\"SEARCH\",\"query\":\"docs\"}");
+        assertThat(save.call("{\"action\":\"REMEMBER\"}")).isEqualTo("memory {\"action\":\"REMEMBER\"}");
+        // Each tool keeps to its own actions, whatever the provider let through its schema.
+        assertThatThrownBy(() -> search.call("{\"action\":\"REMEMBER\"}")).hasMessage("repository_memory takes only SEARCH or READ");
+        assertThatThrownBy(() -> save.call("{\"action\":\"READ\"}")).hasMessage("repository_memory_save takes only REPORT or REMEMBER");
+        assertThat(calls).hasSize(2);
     }
 
     @Test

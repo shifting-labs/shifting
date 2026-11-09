@@ -138,7 +138,6 @@ public final class PermissionBroker
     private final Supplier<URI> endpoint;
     private final ObjectMapper objectMapper;
     private final BridgeResolver<ReviewBridge> reviews;
-    private final BridgeResolver<MemoryBridge> memories;
     private final Map<String, PermissionContext> contexts = new ConcurrentHashMap<>();
     private final Set<String> nativeOnlyTokens = ConcurrentHashMap.newKeySet();
 
@@ -150,15 +149,13 @@ public final class PermissionBroker
     public static class PermissionBrokerBuilder
     {
         private BridgeResolver<ReviewBridge> reviews = BridgeResolver.none();
-        private BridgeResolver<MemoryBridge> memories = BridgeResolver.none();
 
         private PermissionBrokerBuilder() {}
     }
 
     @Builder(builderMethodName = "")
     private PermissionBroker(Supplier<URI> endpoint, ObjectMapper objectMapper,
-            BridgeResolver<ReviewBridge> reviews,
-            BridgeResolver<MemoryBridge> memories)
+            BridgeResolver<ReviewBridge> reviews)
     {
         this.endpoint = requireNonNull(endpoint, "endpoint is null");
         this.objectMapper = requireNonNull(objectMapper, "objectMapper is null")
@@ -166,7 +163,6 @@ public final class PermissionBroker
                 .registerModule(new Jdk8Module())
                 .disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES);
         this.reviews = requireNonNull(reviews, "reviews is null");
-        this.memories = requireNonNull(memories, "memories is null");
     }
 
     public McpRegistration register(
@@ -287,12 +283,12 @@ public final class PermissionBroker
         checkArgument(context.review().isPresent() || rootTools(context),
                 "No root-bound tools on this task");
         Set<String> readable = childCallableNames(context)
-                .filter(name -> name.equals("review_get_context") || name.equals(CodeQueryBridge.TOOL_NAME))
+                .filter(name -> name.equals("review_get_context") || name.equals(CodeQueryBridge.TOOL_NAME) || name.equals(MemoryBridge.TOOL_NAME))
                 .collect(ImmutableSet.toImmutableSet());
         checkArgument(context.review().isEmpty() || readable.contains("review_get_context"), "Review children need readable context");
         // Shared HTTP requests carry no native turn identity; all mutating capabilities stay on the root dispatcher.
         List<String> mcpNames = tools(context).stream().map(ToolDefinition::name)
-                .filter(name -> readable.contains(name) || (context.review().isPresent() && name.equals(MemoryBridge.TOOL_NAME)))
+                .filter(readable::contains)
                 .collect(toImmutableList());
         mcpNames = ImmutableList.<String>builder().addAll(mcpNames).add(LIST_TOOLS, GET_TOOL).build();
         // Codex persists this schema for the conversation. Concrete tools and their schemas are discovered at call time.
@@ -347,13 +343,12 @@ public final class PermissionBroker
         // rather than by the caller having invented an id no bridge can resolve.
         // ByteQuay decides whether the task is a review; a review that ended since then has no tools left to offer.
         Optional<ReviewBridge> review = scope.review() ? reviews.resolve(taskId) : Optional.empty();
-        Optional<MemoryBridge> memory = restricted ? Optional.empty() : memories.resolve(taskId);
         // Claude's attended review gate uses this flag. Codex registers no permission tools and
         // gates its children through its own launch-time PreToolUse hook.
         boolean reviewChildren = permissionTools && scope.reviewReads();
         return new PermissionContext(
                 taskId, worktree, scope, approvals, redactor, permissionTools,
-                codeQueries, discussionContext, sessionTools, review, memory,
+                codeQueries, discussionContext, sessionTools, review,
                 reviewChildren, new AtomicReference<>());
     }
 
@@ -365,8 +360,7 @@ public final class PermissionBroker
                                 ? Optional.of(TOOL_DISCOVERY_INSTRUCTION) : Optional.<String>empty(),
                         context.review().map(ReviewBridge::instruction),
                         context.codeQueries().map(CodeQueryBridge::instruction),
-                        context.discussionContext().map(ignored -> DiscussionContextBridge.INSTRUCTION),
-                        context.memory().map(ignored -> MemoryBridge.INSTRUCTION))
+                        context.discussionContext().map(ignored -> DiscussionContextBridge.INSTRUCTION))
                 .flatMap(Optional::stream)
                 .collect(Collectors.joining("\n\n"));
         return joined.isBlank() ? Optional.empty() : Optional.of(joined);
@@ -399,16 +393,11 @@ public final class PermissionBroker
                 case "ping" -> response(request.id(), ImmutableMap.of());
                 case "tools/list" -> response(request.id(), new ToolsResult(exposedTools(context).stream()
                         .filter(tool -> guarded == null || guarded.mcpNames().contains(tool.name()))
-                        .map(tool -> guarded != null && context.review().isPresent() && tool.name().equals(MemoryBridge.TOOL_NAME) ? memoryTool(true) : tool)
                         .collect(toImmutableList())));
                 case "tools/call" -> {
                     String name = request.params().path("name").asText("");
                     if (guarded != null && !guarded.mcpNames().contains(name)) {
                         yield error(request.id(), -32602, "Unknown tool");
-                    }
-                    if (guarded != null && context.review().isPresent() && name.equals(MemoryBridge.TOOL_NAME)
-                            && !ImmutableSet.of("SEARCH", "READ").contains(request.params().path("arguments").path("action").asText(""))) {
-                        yield error(request.id(), -32602, "Review child memory access permits only SEARCH and READ");
                     }
                     if (guarded != null && name.equals("review_get_context")) {
                         // Only this read is resolved anew; the token's original permissions and write callbacks never change.
@@ -442,7 +431,6 @@ public final class PermissionBroker
             case "permission_prompt" -> permission(request.id(), params.arguments(), context);
             case CodeQueryBridge.TOOL_NAME -> codeQueriesExplore(request.id(), params.arguments(), context);
             case DiscussionContextBridge.TOOL_NAME -> readDiscussionContext(request.id(), params.arguments(), context);
-            case MemoryBridge.TOOL_NAME -> memory(request.id(), params.arguments(), context);
             default -> reviewTool(request.id(), params, context);
         };
     }
@@ -482,12 +470,6 @@ public final class PermissionBroker
             return error(id, -32602, "Unknown tool in this task. Use bytequay_list_tools to discover available tools");
         }
         return callTool(new McpRequest("2.0", id, "tools/call", arguments), context);
-    }
-
-    private McpHttpResponse memory(JsonNode id, JsonNode arguments, PermissionContext context)
-    {
-        return runTool(id, context, () -> context.memory().orElseThrow().call().apply(objectMapper.writeValueAsString(arguments)),
-                failure -> context.redactor().redact("Memory call failed: " + failureReason(failure)));
     }
 
     /**
@@ -866,36 +848,12 @@ public final class PermissionBroker
         }
         context.sessionTools().forEach(tool -> tools.add(new ToolDefinition(tool.name(), tool.description(), schema(tool))));
         context.review().ifPresent(review -> review.tools().forEach(tool -> tools.add(new ToolDefinition(tool.name(), tool.description(), schema(tool)))));
-        context.memory().ifPresent(ignored -> tools.add(memoryTool(false)));
         context.discussionContext().ifPresent(ignored -> tools.add(new ToolDefinition(DiscussionContextBridge.TOOL_NAME,
                 "Read saved context for this private discussion only. Use source, history or discussion and follow nextOffset for more reference text",
                 ToolSchemas.object(ImmutableMap.of(
                         "section", ImmutableMap.of("type", "string", "enum", ImmutableList.of("source", "history", "discussion")),
                         "offset", ImmutableMap.of("type", "integer", "minimum", 0, "maximum", Integer.MAX_VALUE)), "section"))));
         return tools.build();
-    }
-
-    private static ToolDefinition memoryTool(boolean readOnly)
-    {
-        return new ToolDefinition(
-                MemoryBridge.TOOL_NAME,
-                readOnly ? "Search or read repository memory and its sources. Only SEARCH and READ are available to review children." : MemoryBridge.DESCRIPTION,
-                ToolSchemas.object(ImmutableMap.<String, Object>builder()
-                                .put("action", ImmutableMap.of("type", "string", "enum", readOnly
-                                        ? ImmutableList.of("SEARCH", "READ") : ImmutableList.of("SEARCH", "READ", "REPORT", "REMEMBER")))
-                                .put("workspaceId", ImmutableMap.of("type", "string", "minLength", 1, "maxLength", 100))
-                                .put("kind", ImmutableMap.of("type", "string", "enum", ImmutableList.of("RULE", "RECIPE")))
-                                .put("title", ImmutableMap.of("type", "string", "minLength", 1, "maxLength", 80))
-                                .put("text", ImmutableMap.of("type", "string", "minLength", 1, "maxLength", 600))
-                                .put("scope", ImmutableMap.of("type", "array", "maxItems", 8, "items", ImmutableMap.of("type", "string", "maxLength", 300)))
-                                .put("command", ImmutableMap.of("type", "string", "maxLength", 2000))
-                                .put("query", ImmutableMap.of("type", "string", "maxLength", 200))
-                                .put("path", ImmutableMap.of("type", "string", "maxLength", 300))
-                                .put("page", ImmutableMap.of("type", "integer", "minimum", 1))
-                                .put("id", ImmutableMap.of("type", "string", "pattern", "^m[1-9][0-9]*$"))
-                                .put("reason", ImmutableMap.of("type", "string", "minLength", 1, "maxLength", 500))
-                                .put("quote", ImmutableMap.of("type", "string", "maxLength", 300))
-                                .buildOrThrow(), "action"));
     }
 
     private static Optional<PermissionResult> precheckedFileEditPermission(PermissionArguments arguments, PermissionContext context)
@@ -1037,9 +995,11 @@ public final class PermissionBroker
 
     private static Stream<String> childCallableNames(PermissionContext context)
     {
-        return Stream.concat(
-                context.review().stream().flatMap(review -> review.tools().stream()).filter(Tool::subagents).map(Tool::name),
-                context.codeQueries().stream().map(ignored -> CodeQueryBridge.TOOL_NAME));
+        return Stream.of(
+                        context.review().stream().flatMap(review -> review.tools().stream()).filter(Tool::subagents).map(Tool::name),
+                        context.codeQueries().stream().map(ignored -> CodeQueryBridge.TOOL_NAME),
+                        context.sessionTools().stream().filter(Tool::subagents).map(Tool::name).filter(MemoryBridge.TOOL_NAME::equals))
+                .flatMap(names -> names);
     }
 
     /**
@@ -1121,7 +1081,6 @@ public final class PermissionBroker
             Optional<DiscussionContextBridge> discussionContext,
             List<Tool> sessionTools,
             Optional<ReviewBridge> review,
-            Optional<MemoryBridge> memory,
             boolean reviewChildren,
             AtomicReference<CodexRootTools> codexReviewTools)
     {
@@ -1137,7 +1096,6 @@ public final class PermissionBroker
             sessionTools = ImmutableList.copyOf(sessionTools);
             requireNonNull(discussionContext, "discussionContext is null");
             requireNonNull(review, "review is null");
-            requireNonNull(memory, "memory is null");
         }
     }
 

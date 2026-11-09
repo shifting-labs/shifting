@@ -13,6 +13,7 @@
  */
 package com.bytequay.agent.core.impl;
 
+import com.bytequay.agent.Tool;
 import com.bytequay.agent.core.AgentApprovalService;
 import com.bytequay.agent.core.AgentAttachmentReference;
 import com.bytequay.agent.core.AgentConflictException;
@@ -2062,6 +2063,9 @@ public final class DefaultAgentTurnService
                 .withCommits(full && !review);
         AgentApprovalHandler approvals = (request, timeout) -> requestApproval(task.id(), turnId, request, timeout);
         TaskToolCatalog.SessionTools offered = taskTools.forSession(taskId, scope, approvals);
+        // App Server cannot add a root-only tool to a Codex conversation that started without one; it waits for the next conversation.
+        boolean rootTools = task.laneId().usesClaude() || task.sessionReference().stream().noneMatch(reference -> reference.contractVersion() == 1);
+        List<Tool> tools = rootTools ? offered.tools() : offered.tools().stream().filter(Tool::subagents).collect(toImmutableList());
         String instructions = managedInstructions.apply(task) + developmentInstructions(settings);
         AgentSessionContext context = new AgentSessionContext(
                 taskId,
@@ -2078,7 +2082,7 @@ public final class DefaultAgentTurnService
                 codeQueriesBridge(task),
                 offered.instructions().isEmpty() ? instructions : instructions + "\n\n" + offered.instructions(),
                 Optional.empty(),
-                offered.tools())
+                tools)
                 // A review or an unattended turn has nobody to answer a question.
                 .withTaskScope(scope, access == SessionAccess.FULL && !scope.review() && !scope.unattended());
         timing("turn.session_context.end", task.id(), turnId);

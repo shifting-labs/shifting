@@ -152,13 +152,11 @@ public class AgentConfiguration
     public PermissionBroker permissionBroker(
             ObjectMapper objectMapper,
             ApplicationContext context,
-            BridgeResolver<ReviewBridge> reviews,
-            BridgeResolver<MemoryBridge> memories)
+            BridgeResolver<ReviewBridge> reviews)
     {
         return PermissionBroker.builder(() -> URI.create("http://127.0.0.1:" + ((WebServerApplicationContext) context).getWebServer().getPort()
                         + "/internal/agent/claude/mcp"), objectMapper)
-                .reviews(reviews)
-                .memories(memories).build();
+                .reviews(reviews).build();
     }
 
     @Bean(destroyMethod = "close")
@@ -359,6 +357,7 @@ public class AgentConfiguration
             BridgeResolver<PullRequestCiBridge> pullRequestChecks,
             ObjectProvider<CiMemoryService> ciMemory,
             BridgeResolver<LocalReviewBridge> localReviews,
+            BridgeResolver<MemoryBridge> memories,
             BridgeResolver<RelatedWorkspaceBridge> relatedWork,
             BridgeResolver<TaskPullRequestReplacementBridge> pullRequestReplacements,
             BridgeResolver<TaskPublicationBridge> taskPublications,
@@ -392,6 +391,7 @@ public class AgentConfiguration
                         .pullRequestChecks(pullRequestChecks)
                         .ciMemory((taskId, query) -> ciMemory.getObject().read(new ReadCiMemoryCommand(TaskId.valueOf(taskId), query)).markdown())
                         .localReviews(localReviews)
+                        .memories(memories)
                         .relatedWork(relatedWork)
                         .pullRequestReplacements(pullRequestReplacements)
                         .taskPublications(taskPublications)

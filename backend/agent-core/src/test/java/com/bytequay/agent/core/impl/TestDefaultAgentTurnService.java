@@ -99,6 +99,7 @@ import com.bytequay.agent.spi.DevelopmentLearningSummary;
 import com.bytequay.agent.spi.DevelopmentResultBridge;
 import com.bytequay.agent.spi.DevelopmentResultReport;
 import com.bytequay.agent.spi.IssueContextBridge;
+import com.bytequay.agent.spi.MemoryBridge;
 import com.bytequay.agent.spi.ProviderAgentEvent;
 import com.bytequay.agent.spi.ProviderAgentEventSource;
 import com.bytequay.agent.spi.ProviderApprovalDecision;
@@ -189,6 +190,7 @@ class TestDefaultAgentTurnService
     private final List<AgentTask> instructionTasks = new CopyOnWriteArrayList<>();
     private final Set<String> reviewTasks = ConcurrentHashMap.newKeySet();
     private final Set<String> issueBoundTasks = ConcurrentHashMap.newKeySet();
+    private final Set<String> memoryTasks = ConcurrentHashMap.newKeySet();
     private boolean codeQueryUnavailable;
     private TaskWorktree queriedWorktree;
     private Optional<Consumer<DevelopmentTurnCompletion>> developmentListener = Optional.empty();
@@ -506,6 +508,21 @@ class TestDefaultAgentTurnService
 
         assertThat(driver.probeCount()).isEqualTo(probesBeforeStart);
         assertThat(stores.list(task.id())).isEmpty();
+    }
+
+    @Test
+    void anOldCodexConversationKeepsItsReadToolsButNotRootOnlyOnes()
+    {
+        memoryTasks.add(task.id().toString());
+        service.start(command("first", "key-1"));
+        assertThat(driver.openedContexts().getLast().sessionTools()).extracting(Tool::name)
+                .containsExactly(MemoryBridge.TOOL_NAME, MemoryBridge.SAVE_TOOL_NAME);
+        driver.complete("first done");
+
+        // This lane's saved conversation uses Codex's first tool contract, which cannot gain a root-only tool.
+        service.start(command("second", "key-2"));
+        assertThat(driver.openedContexts().getLast().sessionReference()).hasValueSatisfying(reference -> assertThat(reference.contractVersion()).isEqualTo(1));
+        assertThat(driver.openedContexts().getLast().sessionTools()).extracting(Tool::name).containsExactly(MemoryBridge.TOOL_NAME);
     }
 
     @Test
@@ -4623,6 +4640,7 @@ class TestDefaultAgentTurnService
                         .reviews(taskId -> reviewTasks.contains(taskId) ? Optional.of(new ReviewBridge(ImmutableList.of(), "Review privately")) : Optional.empty())
                         .issueContexts(taskId -> issueBoundTasks.contains(taskId)
                                 ? Optional.of(new IssueContextBridge(() -> "Fix the reported crash", "Read the issue first")) : Optional.empty())
+                        .memories(taskId -> memoryTasks.contains(taskId) ? Optional.of(new MemoryBridge(arguments -> "memory")) : Optional.empty())
                         .build(),
                 new ReviewTurnInputResolver()
                 {

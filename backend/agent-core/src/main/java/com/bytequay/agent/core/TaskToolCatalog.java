@@ -25,6 +25,7 @@ import com.bytequay.agent.spi.DraftPullRequestPublisher;
 import com.bytequay.agent.spi.GoogleWorkspaceBridge;
 import com.bytequay.agent.spi.IssueContextBridge;
 import com.bytequay.agent.spi.LocalReviewBridge;
+import com.bytequay.agent.spi.MemoryBridge;
 import com.bytequay.agent.spi.ProviderAgentEventSource;
 import com.bytequay.agent.spi.ProviderApprovalDecision;
 import com.bytequay.agent.spi.ProviderApprovalRequest;
@@ -137,6 +138,27 @@ public final class TaskToolCatalog
             "reason", ImmutableMap.of("type", "string", "minLength", 1, "maxLength", 4000)), "jobId", "reason"));
     private static final String CI_MEMORY_TOOL = "read_ci_memory";
     private static final String CI_MEMORY_SCHEMA = json(ToolSchemas.object(ImmutableMap.of("query", ImmutableMap.of("type", "string", "maxLength", 200))));
+    private static final ImmutableSet<String> MEMORY_READS = ImmutableSet.of("SEARCH", "READ");
+    private static final ImmutableSet<String> MEMORY_SAVES = ImmutableSet.of("REPORT", "REMEMBER");
+    private static final String MEMORY_SCHEMA = json(ToolSchemas.object(ImmutableMap.<String, Object>builder()
+            .put("action", ImmutableMap.of("type", "string", "enum", MEMORY_READS.asList()))
+            .put("workspaceId", ImmutableMap.of("type", "string", "minLength", 1, "maxLength", 100))
+            .put("query", ImmutableMap.of("type", "string", "maxLength", 200))
+            .put("path", ImmutableMap.of("type", "string", "maxLength", 300))
+            .put("page", ImmutableMap.of("type", "integer", "minimum", 1))
+            .put("id", ImmutableMap.of("type", "string", "pattern", "^m[1-9][0-9]*$"))
+            .buildOrThrow(), "action"));
+    private static final String MEMORY_SAVE_SCHEMA = json(ToolSchemas.object(ImmutableMap.<String, Object>builder()
+            .put("action", ImmutableMap.of("type", "string", "enum", MEMORY_SAVES.asList()))
+            .put("kind", ImmutableMap.of("type", "string", "enum", ImmutableList.of("RULE", "RECIPE")))
+            .put("title", ImmutableMap.of("type", "string", "minLength", 1, "maxLength", 80))
+            .put("text", ImmutableMap.of("type", "string", "minLength", 1, "maxLength", 600))
+            .put("scope", ImmutableMap.of("type", "array", "maxItems", 8, "items", ImmutableMap.of("type", "string", "maxLength", 300)))
+            .put("command", ImmutableMap.of("type", "string", "maxLength", 2000))
+            .put("id", ImmutableMap.of("type", "string", "pattern", "^m[1-9][0-9]*$"))
+            .put("reason", ImmutableMap.of("type", "string", "minLength", 1, "maxLength", 500))
+            .put("quote", ImmutableMap.of("type", "string", "maxLength", 300))
+            .buildOrThrow(), "action"));
     private static final String CI_EVIDENCE_TOO_LONG = "CI evidence exceeded the tool-response limit; no partial log was returned.";
     private static final String RELATED_WORK_DESCRIPTION =
             "Start explicitly requested work in a related workspace, or read the linked conversation's result; root agent only";
@@ -209,6 +231,7 @@ public final class TaskToolCatalog
     private final BridgeResolver<PullRequestCiBridge> pullRequestChecks;
     private final CiMemoryReader ciMemory;
     private final BridgeResolver<LocalReviewBridge> localReviews;
+    private final BridgeResolver<MemoryBridge> memories;
     private final BridgeResolver<RelatedWorkspaceBridge> relatedWork;
     private final BridgeResolver<TaskPullRequestReplacementBridge> pullRequestReplacements;
     private final BridgeResolver<TaskPublicationBridge> taskPublications;
@@ -231,6 +254,7 @@ public final class TaskToolCatalog
         private BridgeResolver<PullRequestCiBridge> pullRequestChecks = BridgeResolver.none();
         private CiMemoryReader ciMemory = (taskId, query) -> "";
         private BridgeResolver<LocalReviewBridge> localReviews = BridgeResolver.none();
+        private BridgeResolver<MemoryBridge> memories = BridgeResolver.none();
         private BridgeResolver<RelatedWorkspaceBridge> relatedWork = BridgeResolver.none();
         private BridgeResolver<TaskPullRequestReplacementBridge> pullRequestReplacements = BridgeResolver.none();
         private BridgeResolver<TaskPublicationBridge> taskPublications = BridgeResolver.none();
@@ -243,7 +267,7 @@ public final class TaskToolCatalog
     @Builder(builderMethodName = "")
     private TaskToolCatalog(BridgeResolver<ReviewBridge> reviews, BridgeResolver<IssueContextBridge> issueContexts,
             BridgeResolver<PullRequestContextBridge> pullRequestContexts, BridgeResolver<WorkItemBridge> workItems, BridgeResolver<GoogleWorkspaceBridge> googleWorkspace,
-            BridgeResolver<PullRequestCiBridge> pullRequestChecks, CiMemoryReader ciMemory, BridgeResolver<LocalReviewBridge> localReviews,
+            BridgeResolver<PullRequestCiBridge> pullRequestChecks, CiMemoryReader ciMemory, BridgeResolver<LocalReviewBridge> localReviews, BridgeResolver<MemoryBridge> memories,
             BridgeResolver<RelatedWorkspaceBridge> relatedWork, BridgeResolver<TaskPullRequestReplacementBridge> pullRequestReplacements,
             BridgeResolver<TaskPublicationBridge> taskPublications, BridgeResolver<DevelopmentResultBridge> developments, DraftPullRequestPublisher draftPullRequests)
     {
@@ -255,6 +279,7 @@ public final class TaskToolCatalog
         this.pullRequestChecks = requireNonNull(pullRequestChecks, "pullRequestChecks is null");
         this.ciMemory = requireNonNull(ciMemory, "ciMemory is null");
         this.localReviews = requireNonNull(localReviews, "localReviews is null");
+        this.memories = requireNonNull(memories, "memories is null");
         this.relatedWork = requireNonNull(relatedWork, "relatedWork is null");
         this.pullRequestReplacements = requireNonNull(pullRequestReplacements, "pullRequestReplacements is null");
         this.taskPublications = requireNonNull(taskPublications, "taskPublications is null");
@@ -323,6 +348,12 @@ public final class TaskToolCatalog
             tools.add(localReviewTool(taskId, LocalReviewBridge.RESOLVE_TOOL, RESOLVE_DESCRIPTION, RESOLVE_SCHEMA, TaskToolCatalog::resolveComment));
             instructions.add(bridge.instruction());
         });
+        if (memories.resolve(taskId).isPresent()) {
+            // Any agent may read; saving stays with the main agent, which answers for what the task leaves behind.
+            tools.add(memoryTool(taskId, MemoryBridge.TOOL_NAME, MemoryBridge.DESCRIPTION, MEMORY_SCHEMA, MEMORY_READS).forSubagents());
+            tools.add(memoryTool(taskId, MemoryBridge.SAVE_TOOL_NAME, MemoryBridge.SAVE_DESCRIPTION, MEMORY_SAVE_SCHEMA, MEMORY_SAVES));
+            instructions.add(MemoryBridge.INSTRUCTION);
+        }
         // A review stays within the code under review.
         if (!scope.review()) {
             developments.resolve(taskId).ifPresent(bridge -> {
@@ -492,6 +523,15 @@ public final class TaskToolCatalog
                 throw new IllegalStateException("Rerun request was not accepted. Read current CI before trying again.", failure);
             }
         }).forSubagents();
+    }
+
+    private Tool memoryTool(String taskId, String name, String description, String schema, Set<String> actions)
+    {
+        return Tool.withSchema(name, description, schema, arguments -> {
+            String action = object(arguments).path("action").asText("");
+            checkArgument(actions.contains(action), "%s takes only %s", name, String.join(" or ", actions));
+            return memories.resolve(taskId).orElseThrow(() -> new IllegalStateException("Repository memory is no longer available")).call().apply(arguments);
+        });
     }
 
     private Tool ciMemoryTool(String taskId)
