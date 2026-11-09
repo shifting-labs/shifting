@@ -91,6 +91,24 @@ class TestBuilders
         assertThat(launchRecords()).isEmpty();
     }
 
+    @Test
+    @EnabledOnOs(OS.MAC)
+    void claudeCallsTheSessionsOwnTool()
+            throws Exception
+    {
+        List<String> calls = new CopyOnWriteArrayList<>();
+        Tool echo = Tool.withSchema("echo", "Repeats its text", "{\"type\":\"object\",\"properties\":{\"text\":{\"type\":\"string\"}}}", arguments -> {
+            calls.add(arguments);
+            return "echoed";
+        });
+        try (Agent claude = Claude.builder().executable(claude()).stateDirectory(folder.resolve("state")).build();
+                Session session = claude.startSession(SessionOptions.in(Files.createDirectories(folder.resolve("assistant"))).access(Access.TOOLS_ONLY).tool(echo).build())) {
+            TurnResult result = session.start(Input.text("call echo"), _ -> {}).await();
+            assertThat(result).isInstanceOfSatisfying(TurnResult.Completed.class, completed -> assertThat(completed.finalText()).contains("echoed"));
+        }
+        assertThat(calls).containsExactly("{\"text\":\"hi\"}");
+    }
+
     private List<Path> launchRecords()
             throws IOException
     {
@@ -129,16 +147,28 @@ class TestBuilders
                   auto-mode) printf '{"allow":[],"hard_deny":[]}\\n'; exit 0 ;;
                 esac
                 while [ "$#" -gt 0 ]; do
-                  case "$1" in --session-id|--resume) session_id="$2"; shift ;; esac
+                  case "$1" in
+                    --session-id|--resume) session_id="$2"; shift ;;
+                    --mcp-config) mcp_config="$2"; shift ;;
+                  esac
                   shift
                 done
                 IFS= read -r prompt
+                answer="Hello from Claude"
+                if [ "$prompt" = "call echo" ]; then
+                  # Call the session's tool the way Claude's MCP client does: the URL and bearer from its MCP config.
+                  url=$(sed -n 's/.*"url":"\\([^"]*\\)".*/\\1/p' "$mcp_config")
+                  bearer=$(sed -n 's/.*"Authorization":"\\([^"]*\\)".*/\\1/p' "$mcp_config")
+                  reply=$(curl -s -X POST "$url" -H "Authorization: $bearer" -H 'Content-Type: application/json' \\
+                    -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"echo","arguments":{"text":"hi"}}}')
+                  answer=$(printf '%s' "$reply" | sed -n 's/.*"text":"\\([^"]*\\)".*/\\1/p')
+                fi
                 printf '{"type":"system","subtype":"init","session_id":"%s","uuid":"init"}\\n' "$session_id"
-                printf '{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"Hello from Claude"}]},'
+                printf '{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"%s"}]},' "$answer"
                 printf '"session_id":"%s","uuid":"answer"}\\n' "$session_id"
                 printf '{"type":"result","is_error":false,"duration_ms":1,"duration_api_ms":1,"num_turns":1,"session_id":"%s",' "$session_id"
                 printf '"usage":{"input_tokens":5,"cache_creation_input_tokens":0,"cache_read_input_tokens":0,"output_tokens":3},'
-                printf '"subtype":"success","result":"Hello from Claude","uuid":"result"}\\n'
+                printf '"subtype":"success","result":"%s","uuid":"result"}\\n' "$answer"
                 """);
     }
 

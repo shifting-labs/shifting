@@ -90,7 +90,7 @@ public record AgentSessionContext(
         requireNonNull(codeQueries, "codeQueries is null");
         requireNonNull(managedInstructions, "managedInstructions is null");
         sessionTools = ImmutableList.copyOf(sessionTools);
-        ReviewTool.checkSessionTools(access, sessionTools);
+        checkArgument(sessionTools.isEmpty() || access != SessionAccess.TEXT_ONLY, "A text-only session has no tools");
         requireNonNull(discussionContext, "discussionContext is null");
         checkArgument(discussionContext.isEmpty() || access == SessionAccess.READ_ONLY, "Discussion context requires a read-only session");
         checkArgument(model.isPresent() || effort.isEmpty(), "effort requires a model");

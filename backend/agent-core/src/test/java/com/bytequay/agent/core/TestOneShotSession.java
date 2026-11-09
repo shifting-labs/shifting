@@ -13,6 +13,7 @@
  */
 package com.bytequay.agent.core;
 
+import com.bytequay.agent.Tool;
 import com.bytequay.agent.spi.AgentDriver;
 import com.bytequay.agent.spi.AgentEventSink;
 import com.bytequay.agent.spi.AgentSession;
@@ -22,6 +23,7 @@ import com.bytequay.agent.spi.AgentTurnResult;
 import com.bytequay.agent.spi.AgentUnavailableException;
 import com.bytequay.agent.spi.RunningTurn;
 import com.bytequay.agent.spi.SessionAccess;
+import com.google.common.collect.ImmutableList;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -54,6 +56,19 @@ class TestOneShotSession
         when(context.access()).thenReturn(SessionAccess.TEXT_ONLY);
         when(context.runtimeDirectory()).thenReturn(Path.of("/runtime/run"));
         when(context.worktree()).thenReturn(Path.of("/runtime/run/scratch"));
+        when(context.sessionTools()).thenReturn(ImmutableList.of());
+    }
+
+    @Test
+    void carriesOnlyTheToolsByteQuayMadeForTheSession()
+    {
+        when(resources.allocate(any())).thenReturn(null);
+        when(context.access()).thenReturn(SessionAccess.READ_ONLY);
+        when(context.sessionTools()).thenReturn(ImmutableList.of(Tool.withSchema("assistant_act", "Act", "{\"type\":\"object\"}", arguments -> "done")));
+
+        assertThatThrownBy(() -> OneShotSession.run(resources, driver, (id, scratch) -> context, "prompt", Duration.ofSeconds(1), turn -> {}))
+                .hasMessageContaining("Only context reads");
+        verifyNoInteractions(driver);
     }
 
     @Test

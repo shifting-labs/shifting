@@ -27,7 +27,6 @@ import com.bytequay.agent.spi.DiscussionContextBridge;
 import com.bytequay.agent.spi.ProviderApprovalDecision;
 import com.bytequay.agent.spi.ProviderApprovalRequest;
 import com.bytequay.agent.spi.ProviderApprovalScope;
-import com.bytequay.agent.spi.ReviewTool;
 import com.bytequay.agent.spi.SessionAccess;
 import com.bytequay.agent.spi.ToolSchemas;
 import com.fasterxml.jackson.annotation.JsonInclude;
@@ -317,7 +316,6 @@ public final class PermissionBroker
             Optional<DiscussionContextBridge> discussionContext, List<Tool> sessionTools)
     {
         SessionAccess access = scope.access();
-        ReviewTool.checkSessionTools(access, sessionTools);
         requireNonNull(discussionContext, "discussionContext is null");
         checkArgument(discussionContext.isEmpty() || access == SessionAccess.READ_ONLY, "Discussion context requires a read-only session");
         boolean restricted = access.restricted();

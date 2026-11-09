@@ -36,7 +36,6 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class TestIndependentReviewContextTool
 {
@@ -74,11 +73,6 @@ class TestIndependentReviewContextTool
             assertThat(settings.at("/sandbox/allowUnsandboxedCommands").asBoolean()).isFalse();
         }
         assertThat(broker.handle(closed, mapper.createObjectNode()).status()).isEqualTo(401);
-        assertThatThrownBy(() -> broker.registerTools("same-task", directory, new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.READ_ONLY, false, false),
-                approvals, redactor,
-                Optional.empty(), Optional.empty(),
-                ImmutableList.of(ReviewTool.of("review_save_finding", "Write", ImmutableMap.of(), query -> ""))))
-                .hasMessageContaining("Only context reads");
     }
 
     @Test
@@ -93,11 +87,6 @@ class TestIndependentReviewContextTool
             assertThat(codex.toolNames()).containsExactly("agenda_context", "bytequay_list_tools", "bytequay_get_tool", "bytequay_call_tool");
             assertThat(call(broker, codex.token(), "agenda_context", "{}").at("/result/content/0/text").asText()).isEqualTo("today");
         }
-        assertThatThrownBy(() -> broker.registerTools("agenda-run", directory, new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.READ_ONLY, false, false),
-                approvals, redactor,
-                Optional.empty(), Optional.empty(),
-                ImmutableList.of(ReviewTool.of("agenda_context", "Read the user's day", ImmutableMap.of(), query -> ""))))
-                .hasMessageContaining("Only context reads");
     }
 
     @Test
@@ -143,13 +132,6 @@ class TestIndependentReviewContextTool
             assertThat(settings.has("hooks")).isFalse();
         }
         assertThat(acted).containsExactly("{\"op\":\"reply_to_task\"}");
-        // The assistant's tools go only to a tools-only session, which has no children to hand a root-only tool to, and it holds no other tool.
-        assertThatThrownBy(() -> broker.registerTools("agenda-run", directory, new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.READ_ONLY, false, false),
-                approvals, redactor,
-                Optional.empty(), Optional.empty(), ImmutableList.of(read))).hasMessageContaining("Only context reads");
-        assertThatThrownBy(() -> broker.registerTools("assistant-run", day, new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.TOOLS_ONLY, false, false), approvals,
-                redactor,
-                Optional.empty(), Optional.empty(), ImmutableList.of(context("context")))).hasMessageContaining("Only assistant tools");
     }
 
     private static Tool context(String text)
