@@ -21,9 +21,12 @@ import com.bytequay.agent.spi.AgentSessionRef;
 import com.bytequay.agent.spi.AgentTurnResult;
 import com.bytequay.agent.spi.AgentUnavailableException;
 import com.bytequay.agent.spi.RunningTurn;
+import com.bytequay.agent.spi.SessionAccess;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import java.nio.file.Path;
 import java.time.Duration;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
@@ -44,6 +47,42 @@ class TestOneShotSession
     private final AgentDriver driver = mock(AgentDriver.class);
     private final AgentSessionContext context = mock(AgentSessionContext.class);
     private final AgentSession session = mock(AgentSession.class);
+
+    @BeforeEach
+    void scratchFolders()
+    {
+        when(context.access()).thenReturn(SessionAccess.TEXT_ONLY);
+        when(context.runtimeDirectory()).thenReturn(Path.of("/runtime/run"));
+        when(context.worktree()).thenReturn(Path.of("/runtime/run/scratch"));
+    }
+
+    @Test
+    void keepsATextOnlySessionInItsScratch()
+    {
+        when(resources.allocate(any())).thenReturn(null);
+        when(context.worktree()).thenReturn(Path.of("/runtime/elsewhere"));
+
+        assertThatThrownBy(() -> OneShotSession.run(resources, driver, (id, scratch) -> context, "prompt", Duration.ofSeconds(1), turn -> {}))
+                .hasMessageContaining("text-only worktree escapes runtimeDirectory");
+        verifyNoInteractions(driver);
+    }
+
+    @Test
+    void keepsAToolsOnlySessionInAnAssistantFolder()
+    {
+        when(resources.allocate(any())).thenReturn(null);
+        when(context.access()).thenReturn(SessionAccess.TOOLS_ONLY);
+        when(context.worktree()).thenReturn(Path.of("/runtime/run/assistant"));
+
+        assertThatThrownBy(() -> OneShotSession.run(resources, driver, (id, scratch) -> context, "prompt", Duration.ofSeconds(1), turn -> {}))
+                .hasMessageContaining("tools-only worktree is not an assistant folder");
+        verifyNoInteractions(driver);
+
+        when(context.worktree()).thenReturn(Path.of("/runtime/assistant/2026-11-09"));
+        when(driver.open(any(), any())).thenThrow(new AgentUnavailableException("opened"));
+        assertThatThrownBy(() -> OneShotSession.run(resources, driver, (id, scratch) -> context, "prompt", Duration.ofSeconds(1), turn -> {}))
+                .hasMessageContaining("opened");
+    }
 
     @AfterEach
     void clearInterruption()

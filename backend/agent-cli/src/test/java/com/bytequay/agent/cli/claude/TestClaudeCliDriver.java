@@ -227,10 +227,6 @@ class TestClaudeCliDriver
             assertThat(await(session.start(command("start it"))).state()).isEqualTo(AgentTurnResult.State.COMPLETED);
             assertThat(supervisor.turns.getLast().spec.argv()).containsSequence("--resume", reference.providerValue());
         }
-        // Claude finds the conversation by its folder, so only a stable assistant folder outside the run's scratch may hold it.
-        assertThatThrownBy(() -> toolsOnly(plain, Files.createDirectories(runtimeDirectory().resolve("assistant/2026-10-17")), Optional.empty(), tools))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("tools-only worktree is not an assistant folder");
         driver.close();
     }
 

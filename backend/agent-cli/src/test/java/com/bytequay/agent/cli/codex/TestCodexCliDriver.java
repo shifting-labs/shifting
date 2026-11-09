@@ -899,22 +899,6 @@ class TestCodexCliDriver
         assertThat(supervisor.server().historyRequests).isNotEmpty();
         session.close();
 
-        assertThatThrownBy(() -> new AgentSessionContext(
-                plain.taskId(),
-                plain.worktree(),
-                plain.runtimeDirectory().resolve("scratch"),
-                plain.runtimeDirectory().resolve("scratch/provider"),
-                plain.permissionPolicy(),
-                plain.sessionReference(),
-                plain.approvals(),
-                plain.model(),
-                plain.effort(),
-                SessionAccess.TEXT_ONLY,
-                Optional.empty(),
-                ""))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("text-only worktree escapes runtimeDirectory");
-
         ScriptedProcessSupervisor poisoned = new ScriptedProcessSupervisor(objectMapper);
         ObjectNode config = objectMapper.valueToTree(CodexLaunchProfile.threadConfig(
                 new CodexLaunchProfile.Options(CodexLaunchProfile.ChildProfile.NONE, true, ImmutableList.of(), false, false, false, false, Optional.empty()),

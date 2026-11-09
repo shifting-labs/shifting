@@ -22,6 +22,7 @@ import com.bytequay.agent.spi.AgentTurnCommand;
 import com.bytequay.agent.spi.AgentTurnResult;
 import com.bytequay.agent.spi.AgentUnavailableException;
 import com.bytequay.agent.spi.RunningTurn;
+import com.bytequay.agent.spi.SessionAccess;
 import com.google.common.collect.ImmutableList;
 
 import java.io.IOException;
@@ -83,6 +84,7 @@ public final class OneShotSession
         AgentSession session = null;
         try {
             AgentSessionContext sessionContext = context.apply(scratchId, resources.allocate(scratchId));
+            checkFolder(sessionContext);
             checkInterrupted();
             processMayBeRunning = true;
             session = driver.open(sessionContext, events);
@@ -145,6 +147,19 @@ public final class OneShotSession
                 }
             }
         }
+    }
+
+    /**
+     * A text-only session works in its own scratch. Claude finds a saved session by its working directory, so a tools-only folder outlives
+     * the run's runtime directory: it is {@code <runtime root>/assistant/<conversation>}, beside the run's directory.
+     */
+    private static void checkFolder(AgentSessionContext context)
+    {
+        Path worktree = context.worktree().toAbsolutePath().normalize();
+        Path runtime = context.runtimeDirectory().toAbsolutePath().normalize();
+        checkArgument(context.access() != SessionAccess.TEXT_ONLY || worktree.startsWith(runtime), "text-only worktree escapes runtimeDirectory");
+        checkArgument(context.access() != SessionAccess.TOOLS_ONLY || runtime.resolveSibling("assistant").equals(worktree.getParent()),
+                "tools-only worktree is not an assistant folder");
     }
 
     private static void checkInterrupted()
