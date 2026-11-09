@@ -66,7 +66,8 @@ public final class DriverAgent
     private final AgentDriver driver;
     private final String provider;
     private final StateFolder state;
-    private final PermissionBroker broker;
+    /** What closing the agent closes after its sessions: the driver and broker it built, never a driver its caller keeps. */
+    private final List<AutoCloseable> owned;
     private final Executor callbacks;
     private final UnaryOperator<AgentPermissionScope> sandbox;
     /** Why no session can start, when the agent has no CLI to run. */
@@ -107,10 +108,10 @@ public final class DriverAgent
 
     DriverAgent(AgentDriver driver, String provider, StateFolder state, PermissionBroker broker, Executor callbacks, UnaryOperator<AgentPermissionScope> sandbox)
     {
-        this(driver, provider, state, broker, callbacks, sandbox, Optional.empty(), Optional.empty());
+        this(driver, provider, state, owned(driver, broker), callbacks, sandbox, Optional.empty(), Optional.empty());
     }
 
-    private DriverAgent(AgentDriver driver, String provider, StateFolder state, PermissionBroker broker, Executor callbacks, UnaryOperator<AgentPermissionScope> sandbox,
+    private DriverAgent(AgentDriver driver, String provider, StateFolder state, List<AutoCloseable> owned, Executor callbacks, UnaryOperator<AgentPermissionScope> sandbox,
             Optional<String> unavailable, Optional<String> testedVersion)
     {
         this.unavailable = requireNonNull(unavailable, "unavailable is null");
@@ -118,9 +119,24 @@ public final class DriverAgent
         this.driver = requireNonNull(driver, "driver is null");
         this.provider = requireNonNull(provider, "provider is null");
         this.state = requireNonNull(state, "state is null");
-        this.broker = requireNonNull(broker, "broker is null");
+        this.owned = ImmutableList.copyOf(owned);
         this.callbacks = requireNonNull(callbacks, "callbacks is null");
         this.sandbox = requireNonNull(sandbox, "sandbox is null");
+    }
+
+    /**
+     * An agent over a driver its caller built and keeps: closing the agent closes its sessions, not the driver. ByteQuay's lanes use this
+     * while its task turns still run on their drivers directly.
+     */
+    public static Agent over(AgentDriver driver, Path stateDirectory)
+    {
+        return new DriverAgent(driver, driver.id().usesClaude() ? "claude" : "codex", StateFolder.open(stateDirectory), ImmutableList.of(), VIRTUAL_THREADS,
+                UnaryOperator.identity(), Optional.empty(), Optional.empty());
+    }
+
+    private static List<AutoCloseable> owned(AgentDriver driver, PermissionBroker broker)
+    {
+        return driver instanceof AutoCloseable closeable ? ImmutableList.of(closeable, broker) : ImmutableList.of(broker);
     }
 
     public static Agent codex(CodexSettings settings)
@@ -170,7 +186,7 @@ public final class DriverAgent
         catch (IOException failure) {
             throw new AgentException("Codex's home could not be prepared: " + home, failure);
         }
-        return new DriverAgent(driver, "codex", state, broker, settings.callbackExecutor().orElse(VIRTUAL_THREADS), UnaryOperator.identity(), unavailable,
+        return new DriverAgent(driver, "codex", state, owned(driver, broker), settings.callbackExecutor().orElse(VIRTUAL_THREADS), UnaryOperator.identity(), unavailable,
                 settings.executable().map(_ -> Codex.VERSION));
     }
 
@@ -278,15 +294,14 @@ public final class DriverAgent
                 failure = failure.or(() -> Optional.of(DriverSession.agentException(closing)));
             }
         }
-        if (driver instanceof AutoCloseable closeable) {
+        for (AutoCloseable resource : owned) {
             try {
-                closeable.close();
+                resource.close();
             }
             catch (Exception closing) {
                 failure = failure.or(() -> Optional.of(DriverSession.agentException(closing)));
             }
         }
-        broker.close();
         if (failure.isPresent()) {
             throw failure.orElseThrow();
         }

@@ -13,21 +13,14 @@
  */
 package com.bytequay.app.service.ai;
 
+import com.bytequay.agent.Access;
+import com.bytequay.agent.AgentException;
+import com.bytequay.agent.Input;
 import com.bytequay.agent.core.AgentResourceService;
 import com.bytequay.agent.core.TaskId;
 import com.bytequay.agent.core.TaskResources;
-import com.bytequay.agent.spi.AgentDriver;
-import com.bytequay.agent.spi.AgentDriverRegistry;
-import com.bytequay.agent.spi.AgentEventSink;
 import com.bytequay.agent.spi.AgentLaneId;
-import com.bytequay.agent.spi.AgentPermissionPolicy;
-import com.bytequay.agent.spi.AgentSession;
-import com.bytequay.agent.spi.AgentSessionContext;
-import com.bytequay.agent.spi.AgentSessionRef;
-import com.bytequay.agent.spi.AgentTurnCommand;
-import com.bytequay.agent.spi.AgentTurnResult;
 import com.bytequay.agent.spi.AgentUnavailableException;
-import com.bytequay.agent.spi.RunningTurn;
 import com.bytequay.app.service.ai.BetterWordsService.ReplyVoice;
 import com.bytequay.app.service.settings.AgentModelSetting;
 import com.bytequay.app.service.settings.AgentModelType;
@@ -47,7 +40,6 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Optional;
-import java.util.concurrent.CompletableFuture;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -69,12 +61,9 @@ class TestBetterWordsService
 
     private final AgentSkillService skills = mock(AgentSkillService.class);
 
-    private final AgentDriver driver = mock(AgentDriver.class);
-    private final AgentDriverRegistry drivers = mock(AgentDriverRegistry.class);
+    private final FakeTextAgent agent = new FakeTextAgent();
     private final AgentResourceService resources = mock(AgentResourceService.class);
-    private final AgentSession session = mock(AgentSession.class);
     private final ModelSettingsService settings = mock(ModelSettingsService.class);
-    private final RunningTurn turn = mock(RunningTurn.class);
 
     @BeforeEach
     void setUp()
@@ -93,33 +82,20 @@ class TestBetterWordsService
         Files.createDirectories(provider);
         when(resources.allocate(any())).thenReturn(new TaskResources(runtime, runtime.resolve("events.jsonl"), runtime.resolve("blobs"), provider));
 
-        when(drivers.require(new AgentLaneId("claude"))).thenReturn(driver);
-        when(driver.open(any(), any())).thenReturn(session);
-        when(session.reference()).thenReturn(new AgentSessionRef(new AgentLaneId("codex"), 1, "session"));
-        when(session.start(any())).thenReturn(turn);
-        when(turn.completion()).thenReturn(CompletableFuture.completedFuture(new AgentTurnResult(
-                AgentTurnResult.State.COMPLETED,
-                Optional.of("Could we rename this for clarity?"),
-                Optional.empty(),
-                Duration.ofMillis(20),
-                true)));
+        agent.answering("Could we rename this for clarity?");
 
-        BetterWordsService service = service(settings, workspaceStore("ws-1", RepoRef.of("owner", "repo")), drivers, resources);
+        BetterWordsService service = service(settings, workspaceStore("ws-1", RepoRef.of("owner", "repo")), resources);
         assertThat(service.improve("rename this var pls", REPOSITORY, Optional.of("ws-1")))
                 .isEqualTo("Could we rename this for clarity?");
 
-        ArgumentCaptor<AgentSessionContext> context = ArgumentCaptor.forClass(AgentSessionContext.class);
-        verify(driver).open(context.capture(), any(AgentEventSink.class));
-        assertThat(context.getValue().permissionPolicy()).isEqualTo(AgentPermissionPolicy.AUTO);
-        assertThat(context.getValue().textOnly()).isTrue();
-        assertThat(context.getValue().model()).contains("sonnet");
-        assertThat(context.getValue().effort()).contains("Low");
-        assertThat(context.getValue().managedInstructions()).isEqualTo("Use plain language.");
-        assertThat(context.getValue().worktree()).startsWith(runtime);
+        assertThat(agent.options().access()).isEqualTo(Access.TOOLS_ONLY);
+        assertThat(agent.options().tools()).isEmpty();
+        assertThat(agent.options().model()).contains("sonnet");
+        assertThat(agent.options().effort()).contains("Low");
+        assertThat(agent.options().instructions()).contains("Use plain language.");
+        assertThat(agent.options().workingDirectory()).startsWith(runtime);
 
-        ArgumentCaptor<AgentTurnCommand> command = ArgumentCaptor.forClass(AgentTurnCommand.class);
-        verify(session).start(command.capture());
-        assertThat(command.getValue().message())
+        assertThat(agent.input().text())
                 .contains(
                         "code review or issue discussion in GitHub, GitLab or Jira",
                         "professional, friendly, and concise",
@@ -128,7 +104,7 @@ class TestBetterWordsService
                         "These rewrite requirements take precedence over style preferences",
                         "rename this var pls")
                 .contains("Do not use tools");
-        verify(session).close();
+        verify(agent.session).close();
         verify(skills).instructions();
 
         ArgumentCaptor<TaskId> taskId = ArgumentCaptor.forClass(TaskId.class);
@@ -169,33 +145,25 @@ class TestBetterWordsService
             Files.createDirectories(runtime.resolve("provider"));
             return new TaskResources(runtime, runtime.resolve("events.jsonl"), runtime.resolve("blobs"), runtime.resolve("provider"));
         });
-        when(drivers.require(new AgentLaneId("claude"))).thenReturn(driver);
-        when(driver.open(any(), any())).thenReturn(session);
-        when(session.reference()).thenReturn(new AgentSessionRef(new AgentLaneId("codex"), 1, "session"));
-        when(session.start(any())).thenReturn(turn);
-        when(turn.completion()).thenReturn(CompletableFuture.completedFuture(
-                new AgentTurnResult(AgentTurnResult.State.COMPLETED, Optional.of("  Good catch, I will rename it.\n"), Optional.empty(), Duration.ofMillis(20), true)));
-        BetterWordsService service = service(settings, workspaceStore("ws-1", RepoRef.of("owner", "repo")), drivers, resources);
+        agent.answering("  Good catch, I will rename it.\n");
+        BetterWordsService service = service(settings, workspaceStore("ws-1", RepoRef.of("owner", "repo")), resources);
         String context = "{\"comment\":{\"kind\":\"review_comment\",\"body\":\"Rename it.\"},\"thread\":[{\"from\":\"agent\",\"text\":\"It holds.\"}]}";
 
         assertThat(service.draftReply(context, REPOSITORY, Optional.of("ws-1"), ReplyVoice.AUTHOR)).isEqualTo("Good catch, I will rename it.");
 
-        ArgumentCaptor<AgentSessionContext> sessionContext = ArgumentCaptor.forClass(AgentSessionContext.class);
-        verify(driver).open(sessionContext.capture(), any(AgentEventSink.class));
-        assertThat(sessionContext.getValue().textOnly()).isTrue();
-        assertThat(sessionContext.getValue().model()).contains("sonnet");
-        ArgumentCaptor<AgentTurnCommand> command = ArgumentCaptor.forClass(AgentTurnCommand.class);
-        verify(session).start(command.capture());
-        assertThat(command.getValue().message())
+        assertThat(agent.options().access()).isEqualTo(Access.TOOLS_ONLY);
+        assertThat(agent.options().model()).contains("sonnet");
+        assertThat(agent.input().text())
                 .contains("Draft a reply that the pull request author will post", "Do not start\nwith an @mention", "<reply-context>\n" + context + "\n</reply-context>")
                 .doesNotContain("Rewrite the developer-authored comment");
-        assertThat(command.getValue().maximumRuntime()).isEqualTo(Duration.ofSeconds(45));
+        assertThat(agent.turnOptions().timeLimit()).contains(Duration.ofSeconds(45));
         verify(resources).delete(any());
 
         // A reviewer answers someone else's comment, so it neither promises a change nor speaks for the author.
         assertThat(service.draftReply(context, REPOSITORY, Optional.of("ws-1"), ReplyVoice.REVIEWER)).isEqualTo("Good catch, I will rename it.");
-        verify(session, times(2)).start(command.capture());
-        assertThat(command.getValue().message())
+        ArgumentCaptor<Input> input = ArgumentCaptor.forClass(Input.class);
+        verify(agent.session, times(2)).start(input.capture(), any(), any());
+        assertThat(input.getValue().text())
                 .contains("Draft a reply that a reviewer of this pull request will post", "Reply in the reviewer's voice", "<reply-context>\n" + context)
                 .doesNotContain("the pull request author will post");
 
@@ -214,20 +182,13 @@ class TestBetterWordsService
         Path runtime = temporaryDirectory.resolve("deepseek-runtime");
         Files.createDirectories(runtime.resolve("provider"));
         when(resources.allocate(any())).thenReturn(new TaskResources(runtime, runtime.resolve("events.jsonl"), runtime.resolve("blobs"), runtime.resolve("provider")));
-        when(drivers.require(new AgentLaneId("deepseek-key-7"))).thenReturn(driver);
-        when(driver.open(any(), any())).thenReturn(session);
-        when(session.reference()).thenReturn(new AgentSessionRef(new AgentLaneId("codex"), 1, "session"));
-        when(session.start(any())).thenReturn(turn);
-        when(turn.completion()).thenReturn(CompletableFuture.completedFuture(
-                new AgentTurnResult(AgentTurnResult.State.COMPLETED, Optional.of("Could you explain this change?"), Optional.empty(), Duration.ofMillis(20), true)));
+        agent.answering("Could you explain this change?");
 
-        BetterWordsService service = service(settings, workspaceStore("ws-1", RepoRef.of("owner", "repo")), drivers, resources);
+        BetterWordsService service = service(settings, workspaceStore("ws-1", RepoRef.of("owner", "repo")), resources);
 
         assertThat(service.improve("why u do this?", REPOSITORY, Optional.of("ws-1"))).isEqualTo("Could you explain this change?");
-        ArgumentCaptor<AgentSessionContext> context = ArgumentCaptor.forClass(AgentSessionContext.class);
-        verify(driver).open(context.capture(), any(AgentEventSink.class));
-        assertThat(context.getValue().model()).contains("deepseek-v4-pro");
-        verify(drivers).require(new AgentLaneId("deepseek-key-7"));
+        assertThat(agent.options().model()).contains("deepseek-v4-pro");
+        verify(agent.agents).require(new AgentLaneId("deepseek-key-7"));
         verify(settings, never()).agentModel(eq(AgentModelType.REVIEW), any());
     }
 
@@ -241,30 +202,21 @@ class TestBetterWordsService
         Files.createDirectories(provider);
         when(resources.allocate(any())).thenReturn(new TaskResources(runtime, runtime.resolve("events.jsonl"), runtime.resolve("blobs"), provider));
 
-        when(drivers.require(new AgentLaneId("claude"))).thenReturn(driver);
-        when(driver.open(any(), any())).thenReturn(session);
-        when(session.reference()).thenReturn(new AgentSessionRef(new AgentLaneId("codex"), 1, "session"));
-        when(session.start(any())).thenReturn(turn);
-        when(turn.completion()).thenReturn(CompletableFuture.completedFuture(new AgentTurnResult(
-                AgentTurnResult.State.COMPLETED,
-                Optional.of("Rewritten comment"),
-                Optional.empty(),
-                Duration.ofMillis(20),
-                true)));
-        doThrow(new AgentUnavailableException("unverifiable process tree")).when(session).close();
+        agent.answering("Rewritten comment");
+        doThrow(new AgentException("unverifiable process tree")).when(agent.session).close();
 
-        BetterWordsService service = service(settings, mock(WorkspaceStore.class), drivers, resources);
+        BetterWordsService service = service(settings, mock(WorkspaceStore.class), resources);
 
         assertThatThrownBy(() -> service.improve("rewrite this", REPOSITORY, Optional.empty()))
                 .isInstanceOf(AgentUnavailableException.class)
-                .hasMessageContaining("could not be verified stopped");
+                .hasMessageContaining("unverifiable process tree");
         verify(resources, never()).delete(any());
     }
 
     @Test
     void rejectsInvalidInput()
     {
-        BetterWordsService service = service(settings, mock(WorkspaceStore.class), mock(AgentDriverRegistry.class), resources);
+        BetterWordsService service = service(settings, mock(WorkspaceStore.class), resources);
 
         assertThatThrownBy(() -> service.improve(null, REPOSITORY, Optional.empty()))
                 .isInstanceOf(IllegalArgumentException.class)
@@ -285,7 +237,7 @@ class TestBetterWordsService
     void rejectsMissingOrMismatchedWorkspaceContext()
     {
         WorkspaceStore workspaces = workspaceStore("wrong-repo", RepoRef.of("other", "repo"));
-        BetterWordsService service = service(settings, workspaces, mock(AgentDriverRegistry.class), mock(AgentResourceService.class));
+        BetterWordsService service = service(settings, workspaces, mock(AgentResourceService.class));
 
         assertThatThrownBy(() -> service.improve("Please clarify this.", REPOSITORY, Optional.of("removed")))
                 .isInstanceOf(IllegalArgumentException.class)
@@ -305,7 +257,6 @@ class TestBetterWordsService
         BetterWordsService service = service(
                 settings,
                 linkedWorkspaceStore("fork-workspace", RepoRef.of("user", "fork"), RepoRef.of("owner", "repo")),
-                mock(AgentDriverRegistry.class),
                 resources);
 
         assertThatThrownBy(() -> service.improve("Please clarify this.", "OWNER/REPO", Optional.of("fork-workspace")))
@@ -316,9 +267,9 @@ class TestBetterWordsService
                 .hasMessageContaining("does not belong");
     }
 
-    private BetterWordsService service(ModelSettingsService settings, WorkspaceStore workspaces, AgentDriverRegistry drivers, AgentResourceService resources)
+    private BetterWordsService service(ModelSettingsService settings, WorkspaceStore workspaces, AgentResourceService resources)
     {
-        return new BetterWordsService(settings, workspaces, new TextOnlyHelper(drivers, resources), skills);
+        return new BetterWordsService(settings, workspaces, new TextOnlyHelper(agent.agents, resources), skills);
     }
 
     private static WorkspaceStore workspaceStore(String workspaceId, RepoRef repository)

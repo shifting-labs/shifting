@@ -13,17 +13,12 @@
  */
 package com.bytequay.app.service.ai;
 
+import com.bytequay.agent.Access;
+import com.bytequay.agent.AgentException;
 import com.bytequay.agent.core.AgentResourceService;
 import com.bytequay.agent.core.TaskResources;
-import com.bytequay.agent.spi.AgentDriver;
-import com.bytequay.agent.spi.AgentDriverRegistry;
 import com.bytequay.agent.spi.AgentLaneId;
-import com.bytequay.agent.spi.AgentSession;
-import com.bytequay.agent.spi.AgentSessionRef;
-import com.bytequay.agent.spi.AgentTurnResult;
 import com.bytequay.agent.spi.AgentUnavailableException;
-import com.bytequay.agent.spi.RunningTurn;
-import com.bytequay.agent.spi.SessionAccess;
 import com.bytequay.app.service.settings.AgentModelSetting;
 import com.bytequay.app.service.settings.AgentModelType;
 import org.junit.jupiter.api.BeforeEach;
@@ -43,8 +38,7 @@ import java.util.concurrent.TimeUnit;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.argThat;
-import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.timeout;
@@ -58,13 +52,9 @@ class TestTextOnlyHelper
     @TempDir
     private Path temporaryDirectory;
 
-    private final AgentDriverRegistry drivers = mock(AgentDriverRegistry.class);
     private final AgentResourceService resources = mock(AgentResourceService.class);
-    private final AgentDriver driver = mock(AgentDriver.class);
-    private final AgentSession session = mock(AgentSession.class);
-    private final RunningTurn turn = mock(RunningTurn.class);
-    private final CompletableFuture<AgentTurnResult> completion = new CompletableFuture<>();
-    private final TextOnlyHelper helper = new TextOnlyHelper(drivers, resources);
+    private final FakeTextAgent agent = new FakeTextAgent();
+    private final TextOnlyHelper helper = new TextOnlyHelper(agent.agents, resources);
 
     @BeforeEach
     void setUp()
@@ -73,13 +63,6 @@ class TestTextOnlyHelper
         Path runtime = temporaryDirectory.resolve("runtime");
         Files.createDirectories(runtime.resolve("provider"));
         when(resources.allocate(any())).thenReturn(new TaskResources(runtime, runtime.resolve("events.jsonl"), runtime.resolve("blobs"), runtime.resolve("provider")));
-        when(drivers.require(new AgentLaneId("codex"))).thenReturn(driver);
-        when(driver.open(any(), any())).thenReturn(session);
-        when(session.reference()).thenReturn(new AgentSessionRef(new AgentLaneId("codex"), 1, "session"));
-        when(session.start(any())).thenReturn(turn);
-        when(turn.completion()).thenReturn(completion);
-        doAnswer(call -> completion.complete(new AgentTurnResult(AgentTurnResult.State.CANCELLED, Optional.empty(), Optional.of("cancelled"), Duration.ZERO, true)))
-                .when(turn).cancel();
     }
 
     @Test
@@ -87,11 +70,11 @@ class TestTextOnlyHelper
             throws Exception
     {
         CompletableFuture<String> answer = CompletableFuture.supplyAsync(() -> helper.answer(MODEL, "Answer slowly", "", "No answer", Duration.ofMinutes(10), "exchange-1"));
-        verify(session, timeout(5_000)).start(any());
+        verify(agent.session, timeout(5_000)).start(any(), any(), any());
         helper.cancel("someone-else");
-        verify(turn, never()).cancel();
+        verify(agent.turn, never()).interrupt();
         helper.cancel("exchange-1");
-        verify(turn).cancel();
+        verify(agent.turn, timeout(5_000)).interrupt();
         assertThatThrownBy(() -> answer.get(5, TimeUnit.SECONDS)).hasCauseInstanceOf(AgentUnavailableException.class).hasMessageContaining("No answer");
     }
 
@@ -101,36 +84,47 @@ class TestTextOnlyHelper
     {
         CountDownLatch opening = new CountDownLatch(1);
         CountDownLatch cancelled = new CountDownLatch(1);
-        when(driver.open(any(), any())).thenAnswer(call -> {
+        when(agent.agent.startSession(any())).thenAnswer(call -> {
             opening.countDown();
             assertThat(cancelled.await(5, TimeUnit.SECONDS)).isTrue();
-            return session;
+            return agent.session;
         });
         CompletableFuture<String> answer = CompletableFuture.supplyAsync(() -> helper.answer(MODEL, "Answer slowly", "", "No answer", Duration.ofMinutes(10), "exchange-1"));
         assertThat(opening.await(5, TimeUnit.SECONDS)).isTrue();
         helper.cancel("exchange-1");
         cancelled.countDown();
         assertThatThrownBy(() -> answer.get(5, TimeUnit.SECONDS)).hasCauseInstanceOf(AgentUnavailableException.class);
-        verify(turn).cancel();
+        verify(agent.turn).interrupt();
     }
 
     @Test
-    void aTimedOutAnswerCancelsTheTurnAndReleasesScratch()
+    void aTimedOutAnswerStopsTheTurnAndReleasesScratch()
     {
         assertThatThrownBy(() -> helper.answer(MODEL, "Answer slowly", "", "No answer", Duration.ofMillis(10), "timeout"))
                 .isInstanceOf(AgentUnavailableException.class)
                 .hasMessageContaining("No answer")
                 .hasMessageContaining("did not answer in time");
-        verify(turn).cancel();
-        verify(session).close();
+        verify(agent.turn).interrupt();
+        verify(agent.session).close();
         verify(resources).delete(any());
+    }
+
+    @Test
+    void aSessionWhoseProcessMayStillRunKeepsItsScratch()
+    {
+        agent.answering("SAFE");
+        doThrow(new AgentException("The session's process could not be shown to have exited")).when(agent.session).close();
+        assertThatThrownBy(() -> helper.answer(MODEL, "Review", "", "No answer", Duration.ofMinutes(1), "unconfirmed"))
+                .isInstanceOf(AgentUnavailableException.class)
+                .hasMessageContaining("could not be shown to have exited");
+        verify(resources, never()).delete(any());
     }
 
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void taskSelectedAnswersUseTheirRequestedRuntime(boolean extended)
     {
-        completion.complete(new AgentTurnResult(AgentTurnResult.State.COMPLETED, Optional.of("SAFE"), Optional.empty(), Duration.ZERO, true));
+        agent.answering("SAFE");
         AgentLaneId lane = new AgentLaneId("codex");
         Optional<String> model = Optional.of("selected-model");
         Optional<String> effort = Optional.of("high");
@@ -138,9 +132,14 @@ class TestTextOnlyHelper
                 ? helper.answer(lane, model, effort, "Review", "Review instructions", "No answer", Duration.ofMinutes(10))
                 : helper.answer(lane, model, effort, "Review", "Review instructions", "No answer");
         assertThat(answer).isEqualTo("SAFE");
-        verify(driver).open(argThat(context -> context.model().equals(model) && context.effort().equals(effort) && context.access() == SessionAccess.TEXT_ONLY), any());
-        verify(session).start(argThat(command -> command.maximumRuntime().equals(extended ? Duration.ofMinutes(10) : Duration.ofSeconds(45))));
-        verify(session).close();
+        verify(agent.agents).require(lane);
+        assertThat(agent.options().model()).isEqualTo(model);
+        assertThat(agent.options().effort()).isEqualTo(effort);
+        assertThat(agent.options().access()).isEqualTo(Access.TOOLS_ONLY);
+        assertThat(agent.options().tools()).isEmpty();
+        assertThat(agent.options().instructions()).contains("Review instructions");
+        assertThat(agent.turnOptions().timeLimit()).contains(extended ? Duration.ofMinutes(10) : Duration.ofSeconds(45));
+        verify(agent.session).close();
         verify(resources).delete(any());
     }
 }
