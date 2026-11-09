@@ -37,6 +37,7 @@ import java.time.Duration;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletionException;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 
 import static com.google.common.base.Preconditions.checkArgument;
@@ -56,6 +57,8 @@ final class DriverSession
     private final AgentDriver driver;
     private final SessionOptions options;
     private final String id = UUID.randomUUID().toString();
+    /** Turn ids start with the session's, so a process a turn owns leads back to the session's working directory after a crash. */
+    private final AtomicInteger turns = new AtomicInteger();
     private final Path directory;
     private final AgentPermissionScope scope;
     private final Approvals approvals;
@@ -74,7 +77,7 @@ final class DriverSession
         this.agent = requireNonNull(agent, "agent is null");
         this.driver = agent.driver();
         this.options = requireNonNull(options, "options is null");
-        this.directory = agent.state().sessionDirectory(id);
+        this.directory = agent.state().sessionDirectory(id, options.workingDirectory());
         SessionAccess access = switch (options.access()) {
             case TOOLS_ONLY -> options.tools().isEmpty() ? SessionAccess.TEXT_ONLY : SessionAccess.TOOLS_ONLY;
             case READ_ONLY -> SessionAccess.READ_ONLY;
@@ -150,7 +153,7 @@ final class DriverSession
             Optional<String> effort = turnOptions.effort().or(options::effort);
             Optional<String> model = withDefault(turnOptions.model().or(options::model), effort);
             AgentSession session = prepare(model, effort);
-            RunningTurn running = session.start(new AgentTurnCommand(UUID.randomUUID().toString(), input.text(), DriverTurn.attachments(input),
+            RunningTurn running = session.start(new AgentTurnCommand(id + "-" + turns.incrementAndGet(), input.text(), DriverTurn.attachments(input),
                     turnOptions.timeLimit().orElse(Duration.ZERO), model, effort.filter(_ -> model.isPresent()), turnOptions.serviceTier()));
             turn.running(running);
             // Off the driver's thread: settling takes this session's lock, which a closing caller holds while the driver stops.

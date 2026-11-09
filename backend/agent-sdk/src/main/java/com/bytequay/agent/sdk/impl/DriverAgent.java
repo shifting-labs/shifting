@@ -222,6 +222,12 @@ public final class DriverAgent
     }
 
     @Override
+    public Set<Path> unconfirmedDirectories()
+    {
+        return state.unconfirmedDirectories();
+    }
+
+    @Override
     public void close()
     {
         Optional<AgentException> failure = Optional.empty();

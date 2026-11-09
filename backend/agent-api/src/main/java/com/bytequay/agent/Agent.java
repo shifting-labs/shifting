@@ -13,7 +13,9 @@
  */
 package com.bytequay.agent;
 
+import java.nio.file.Path;
 import java.util.List;
+import java.util.Set;
 
 /**
  * One provider account, such as a Codex login, a Claude login or a gateway. Each provider's builder
@@ -64,6 +66,17 @@ public interface Agent
      * @throws AgentException when the provider no longer has the conversation or its process cannot start
      */
     Session resumeSession(SessionRef ref, SessionOptions options);
+
+    /**
+     * The working directories of sessions whose CLI process, left behind by an earlier run of this program, could not be
+     * shown to have stopped. Such a process may still change files there, so keep other work out of them.
+     *
+     * <p>Building the first agent on a state folder stops the processes an earlier run left in it; this lists the ones it
+     * could not. Each call checks those again and leaves out the ones now shown stopped.
+     *
+     * @return the directories; empty when every earlier process is accounted for
+     */
+    Set<Path> unconfirmedDirectories();
 
     /**
      * Closes every session this agent opened and waits for their processes to exit.
