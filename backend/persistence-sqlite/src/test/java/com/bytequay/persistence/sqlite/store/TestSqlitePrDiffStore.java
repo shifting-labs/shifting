@@ -40,6 +40,35 @@ class TestSqlitePrDiffStore
     private EntityManager entities;
 
     @Test
+    void readsBoundedMetadataAndOnlyTheSelectedPatchAtMatchingCoordinates()
+    {
+        String base = "a".repeat(40);
+        String head = "b".repeat(40);
+        String huge = "界".repeat(70_000);
+        store.saveDefault(42, new StoredPrDiff(ImmutableList.of(
+                new DiffFile("first.txt", "modified", 1, 2, huge), new DiffFile("folder/../second.txt", "added", 3, 0, "+second"),
+                new DiffFile("image.png", "added", 0, 0, null)), ImmutableList.of(), ImmutableMap.of(), Optional.of(base), Optional.of(head),
+                Optional.of(Instant.parse("2026-09-20T00:00:00Z"))), PrDiffEtags.none());
+        entities.flush();
+        entities.clear();
+
+        assertThat(store.defaultFiles(42, base, head, 1, 1)).singleElement().satisfies(file -> {
+            assertThat(file.path()).isEqualTo("folder/../second.txt");
+            assertThat(file.patchAvailable()).isTrue();
+            assertThat(file.additions()).isEqualTo(3);
+        });
+        assertThat(store.defaultFiles(42, "c".repeat(40), head, 0, 10)).isEmpty();
+        assertThat(store.defaultPatch(42, base, "d".repeat(40), "first.txt")).isEmpty();
+        assertThat(store.defaultPatch(42, base, head, "first.txt")).get().satisfies(patch -> {
+            assertThat(patch.patch().orElseThrow()).hasSize(65536);
+            assertThat(patch.truncated()).isTrue();
+        });
+        assertThat(store.defaultPatch(42, base, head, "second.txt")).isEmpty();
+        assertThat(store.defaultPatch(42, base, head, "folder/../second.txt").orElseThrow().patch()).contains("+second");
+        assertThat(store.defaultPatch(42, base, head, "image.png").orElseThrow().patch()).isEmpty();
+    }
+
+    @Test
     void bindsDefaultFileBodiesToTheirFetchedCommits()
     {
         long prId = 88;
@@ -52,6 +81,7 @@ class TestSqlitePrDiffStore
 
         assertThat(store.find(prId, null, null)).contains(diff);
         assertThat(store.defaultDiffValidated(prId, base, head)).isTrue();
+        assertThat(store.defaultValidatedAt(prId, base, head)).contains(validated);
         // A same head with a different base is another diff.
         assertThat(store.defaultDiffValidated(prId, "d".repeat(40), head)).isFalse();
         assertThat(store.saveDefaultFileContent(prId, base, "c".repeat(40), "file.txt", content)).isFalse();

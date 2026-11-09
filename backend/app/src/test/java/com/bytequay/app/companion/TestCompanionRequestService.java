@@ -1,0 +1,186 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package com.bytequay.app.companion;
+
+import com.bytequay.app.companion.CompanionRequestContract.Request;
+import com.bytequay.app.companion.CompanionRequestContract.SignedRequest;
+import com.bytequay.core.domain.CompanionRequest;
+import com.google.common.collect.ImmutableList;
+import org.junit.jupiter.api.Test;
+
+import java.nio.charset.StandardCharsets;
+import java.util.Base64;
+import java.util.Optional;
+
+import static com.bytequay.app.companion.CompanionRequestsFixture.ACCOUNT;
+import static com.bytequay.app.companion.CompanionRequestsFixture.ID;
+import static com.bytequay.app.companion.CompanionRequestsFixture.MAC;
+import static com.bytequay.app.companion.CompanionRequestsFixture.NOW;
+import static com.bytequay.app.companion.CompanionRequestsFixture.PHONE;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+class TestCompanionRequestService
+{
+    @Test
+    void acceptsSwiftSignatureAndReturnsTheSameDurableAdmissionForRepeatedDelivery()
+            throws Exception
+    {
+        CompanionRequestsFixture test = new CompanionRequestsFixture();
+        SignedRequest golden = CompanionRequestsFixture.golden();
+        CompanionRequestContract.Receipt receipt = test.service.accept(golden);
+        assertThat(receipt.status()).isEqualTo("accepted");
+        assertThat(receipt.wireHash()).isEqualTo(CompanionRequestLedger.hash(Base64.getDecoder().decode(golden.payload())));
+        assertThat(test.service.accept(golden)).isEqualTo(receipt);
+        assertThat(test.rows).hasSize(1);
+        verify(test.store, times(1)).insert(any());
+        verifyNoInteractions(test.commands);
+    }
+
+    @Test
+    void rejectsTamperingWrongScopeExpiryAndChangedInputUnderAnExistingIdentifier()
+            throws Exception
+    {
+        CompanionRequestsFixture test = new CompanionRequestsFixture();
+        SignedRequest golden = CompanionRequestsFixture.golden();
+        String payload = new String(Base64.getDecoder().decode(golden.payload()), StandardCharsets.UTF_8).replace("AAAAAAAA", "BBBBBBBB");
+        assertThatThrownBy(() -> test.service.accept(new SignedRequest(Base64.getEncoder().encodeToString(payload.getBytes(StandardCharsets.UTF_8)), golden.signature())))
+                .isInstanceOf(RuntimeException.class);
+        assertThatThrownBy(() -> test.service.accept(CompanionRequestsFixture.signed(request("b".repeat(64), NOW, NOW + 1000, "first"))))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> test.service.accept(CompanionRequestsFixture.signed(request(ACCOUNT, NOW - 2000, NOW - 1000, "first"))))
+                .isInstanceOf(IllegalArgumentException.class);
+        test.service.accept(CompanionRequestsFixture.signed(request(ACCOUNT, NOW, NOW + 1000, "first")));
+        assertThatThrownBy(() -> test.service.accept(CompanionRequestsFixture.signed(request(ACCOUNT, NOW, NOW + 1000, "changed"))))
+                .isInstanceOf(IllegalStateException.class);
+        verifyNoInteractions(test.commands);
+    }
+
+    @Test
+    void neverDispatchesWithoutDurableAdmissionAndDoesNotRepeatUnknownExecution()
+            throws Exception
+    {
+        CompanionRequestsFixture failed = new CompanionRequestsFixture();
+        doThrow(new IllegalStateException("database unavailable")).when(failed.store).insert(any());
+        assertThatThrownBy(() -> failed.service.accept(CompanionRequestsFixture.golden())).isInstanceOf(IllegalStateException.class);
+        verifyNoInteractions(failed.commands);
+        CompanionRequestsFixture test = new CompanionRequestsFixture();
+        test.service.accept(CompanionRequestsFixture.golden());
+        when(test.commands.execute(any(), any())).thenThrow(new IllegalStateException("private arbitrary provider error"));
+        test.service.recover();
+        test.service.dispatch();
+        assertThat(test.service.accept(CompanionRequestsFixture.golden()).status()).isEqualTo("uncertain");
+        assertThat(test.service.receipts().receipts().getFirst().message()).doesNotContain("private arbitrary");
+        test.service.dispatch();
+        verify(test.commands, times(1)).execute(any(), any());
+    }
+
+    @Test
+    void knownPreflightRefusalClearsReplyProtectionWithoutClaimingAnOutcome()
+            throws Exception
+    {
+        CompanionRequestsFixture test = new CompanionRequestsFixture();
+        test.service.accept(CompanionRequestsFixture.golden());
+        when(test.commands.execute(any(), any())).thenThrow(new CompanionCommandExecutor.Refused("Enable Assistant on the Mac before sending a message"));
+        test.service.recover();
+        test.service.dispatch();
+        CompanionRequestContract.Receipt receipt = test.service.receipts().receipts().getFirst();
+        assertThat(receipt.status()).isEqualTo("rejected");
+        assertThat(receipt.protectedOutcome()).isFalse();
+        assertThat(receipt.result()).isEmpty();
+    }
+
+    @Test
+    void returnsDispatchedTargetAndKeepsThirtyDayReceiptWithinCloudLease()
+            throws Exception
+    {
+        CompanionRequestsFixture test = new CompanionRequestsFixture();
+        test.service.accept(CompanionRequestsFixture.golden());
+        when(test.commands.execute(any(), any())).thenReturn(new CompanionCommandExecutor.Outcome("Message accepted by Assistant",
+                new CompanionRequest.Result("assistantMessage", "message", Optional.empty()), false));
+        test.service.recover();
+        test.service.dispatch();
+        assertThat(test.service.receipts().receipts().getFirst().protectedOutcome()).isTrue();
+        new CompanionAssistantGuard(test.ledger, test.pairing, test.clock).finished("companion:" + ID);
+        CompanionRequestContract.Receipt receipt = test.service.receipts().receipts().getFirst();
+        assertThat(receipt.protectedOutcome()).isFalse();
+        assertThat(receipt.status()).isEqualTo("completed");
+        assertThat(receipt.result().orElseThrow().id()).isEqualTo("message");
+        assertThat(receipt.expiresAt()).isEqualTo(NOW + CompanionRequestContract.RECEIPT_LIFETIME);
+    }
+
+    @Test
+    void recoversReservedExecutionAsUncertainWithoutCallingTheProvider()
+            throws Exception
+    {
+        CompanionRequestsFixture test = new CompanionRequestsFixture();
+        test.service.accept(CompanionRequestsFixture.golden());
+        test.ledger.settle(ID, CompanionRequest.State.EXECUTING, "dispatching", Optional.empty());
+        test.service.recover();
+        test.service.dispatch();
+        assertThat(test.rows.get(ID).state()).isEqualTo(CompanionRequest.State.UNCERTAIN);
+        verifyNoInteractions(test.commands);
+    }
+
+    @Test
+    void acknowledgesOnlyPublishedRevisionAndFeedsEveryUnpublishedReceiptInBoundedBatches()
+            throws Exception
+    {
+        CompanionRequestsFixture test = new CompanionRequestsFixture();
+        for (int index = 0; index < 40; index++) {
+            String id = String.format("aaaaaaaa-0000-0000-0000-%012d", index);
+            Request request = new Request(1, id, PHONE, MAC, ACCOUNT, NOW, NOW + 1000, new CompanionRequestContract.StartTask("workspace", "Start fixture"));
+            test.service.accept(CompanionRequestsFixture.signed(request));
+        }
+        CompanionRequestContract.Receipts first = test.service.receipts();
+        assertThat(first.receipts()).hasSize(32);
+        assertThat(first.truncated()).isTrue();
+        CompanionRequestContract.Receipt stale = first.receipts().getFirst();
+        test.ledger.settle(stale.requestId(), CompanionRequest.State.COMPLETED, "Dispatched", Optional.empty());
+        assertThat(test.service.acknowledge(new CompanionRequestContract.Acknowledgements(first.receipts().stream()
+                .map(value -> new CompanionRequestContract.Acknowledgement(value.requestId(), value.revision(), value.expiresAt(), value.wireHash())).toList())).acknowledged())
+                .isEqualTo(31);
+        CompanionRequestContract.Receipts rest = test.service.receipts();
+        assertThat(rest.receipts()).hasSize(9);
+        assertThat(rest.receipts()).extracting(CompanionRequestContract.Receipt::requestId).contains(stale.requestId());
+        CompanionRequestContract.Receipt changed = rest.receipts().stream().filter(value -> value.requestId().equals(stale.requestId())).findFirst().orElseThrow();
+        assertThatThrownBy(() -> test.service.acknowledge(new CompanionRequestContract.Acknowledgements(ImmutableList.of(
+                new CompanionRequestContract.Acknowledgement(changed.requestId(), changed.revision(), changed.expiresAt(), "f".repeat(64))))))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void rejectsUnknownDuplicateAndNonIntegralAuthenticatedFields()
+            throws Exception
+    {
+        CompanionRequestsFixture test = new CompanionRequestsFixture();
+        for (String value : new String[] {"{\"version\":1,\"grantID\":\"" + CompanionRequestsFixture.INVITE + "\",\"request\":\"e30=\",\"extra\":true}",
+                "{\"version\":1,\"version\":1,\"grantID\":\"" + CompanionRequestsFixture.INVITE + "\",\"request\":\"e30=\"}",
+                "{\"version\":1.5,\"grantID\":\"" + CompanionRequestsFixture.INVITE + "\",\"request\":\"e30=\"}"}) {
+            assertThatThrownBy(() -> test.ledger.decode(value.getBytes(StandardCharsets.UTF_8), CompanionRequestContract.Authorization.class))
+                    .isInstanceOf(IllegalArgumentException.class);
+        }
+    }
+
+    private static Request request(String account, long created, long expires, String prompt)
+    {
+        return new Request(1, ID, PHONE, MAC, account, created, expires, new CompanionRequestContract.StartTask("workspace", prompt));
+    }
+}

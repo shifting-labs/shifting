@@ -66,6 +66,12 @@ public class TeamService
         return accounts.all().stream().map(this::read).collect(toImmutableList());
     }
 
+    /** Known accounts and their private circles, without verifying a sign-in over the network. */
+    public List<TeamDirectory> cachedDirectories()
+    {
+        return accounts.cached().stream().map(this::read).collect(toImmutableList());
+    }
+
     /**
      * The circles of the accounts known without contacting a provider, for read paths that must answer offline; the desktop sign-in's
      * appear once a read has verified it.

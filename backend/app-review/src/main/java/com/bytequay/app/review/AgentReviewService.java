@@ -303,7 +303,7 @@ public class AgentReviewService
      */
     public AgentReviewProjection start(String workspaceId, String repo, int number, List<String> commits)
     {
-        return prepare(workspaceId, repo, number, true, commits, Optional.empty());
+        return prepare(workspaceId, repo, number, true, commits, Optional.empty(), Optional.empty(), () -> {});
     }
 
     /** A rule may create a review, but cannot claim or resume one the user opened concurrently. */
@@ -314,17 +314,25 @@ public class AgentReviewService
             if (store.findOpenReview(workspaceId, repository, number).isPresent() || !authorized.getAsBoolean()) {
                 return Optional.empty();
             }
-            return Optional.of(prepare(workspaceId, repository, number, true, ImmutableList.of(), Optional.of(focus)));
+            return Optional.of(prepare(workspaceId, repository, number, true, ImmutableList.of(), Optional.of(focus), Optional.empty(), () -> {}));
         });
     }
 
     /** Prepares the PR working copy for exploration without starting an agent review. */
     public AgentReviewProjection prepare(String workspaceId, String repo, int number)
     {
-        return prepare(workspaceId, repo, number, false, ImmutableList.of(), Optional.empty());
+        return prepare(workspaceId, repo, number, false, ImmutableList.of(), Optional.empty(), Optional.empty(), () -> {});
     }
 
-    private AgentReviewProjection prepare(String workspaceId, String repo, int number, boolean startReview, List<String> commits, Optional<String> focus)
+    /** Starts only the revision the remote user previewed; the snapshot, not an earlier cache read, supplies the comparison. */
+    public AgentReviewProjection startAtHead(String workspaceId, String repo, int number, String expectedHead, Runnable authorize)
+    {
+        checkArgument(expectedHead != null && expectedHead.matches("(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{64})"), "Invalid review head");
+        return prepare(workspaceId, repo, number, true, ImmutableList.of(), Optional.empty(), Optional.of(expectedHead), requireNonNull(authorize, "authorize is null"));
+    }
+
+    private AgentReviewProjection prepare(String workspaceId, String repo, int number, boolean startReview, List<String> commits, Optional<String> focus,
+            Optional<String> expectedHead, Runnable authorize)
     {
         String repository = normalize(repo);
         Lock lock = startLocks.get(workspaceId + "/" + repository + "#" + number);
@@ -337,6 +345,14 @@ public class AgentReviewService
             Optional<AgentReview> existing = store.findOpenReview(workspaceId, repository, number);
             if (existing.isPresent()) {
                 String reviewId = existing.orElseThrow().id();
+                if (expectedHead.isPresent()) {
+                    List<ReviewRun> runs = store.listRuns(reviewId);
+                    if (runs.isEmpty()) {
+                        return resumeAtHead(reviewId, expectedHead.orElseThrow(), authorize);
+                    }
+                    checkArgument(expectedHead.orElseThrow().equalsIgnoreCase(runs.getLast().headSha()), "The open review is at another revision; refresh the pull request");
+                    authorize.run();
+                }
                 return withLock(locks.lock(reviewId), () -> startReview && store.listRuns(reviewId).isEmpty() ? resume(reviewId, commits) : projection(reviewId));
             }
             ModelSelection selection = selectModel(workspaceId);
@@ -344,6 +360,8 @@ public class AgentReviewService
                 WorkflowAgentTasks.requireReady(lanes, selection.laneId());
             }
             Snapshot snapshot = snapshots.pullRequest(workspace, repository, number);
+            checkArgument(expectedHead.map(head -> head.equalsIgnoreCase(snapshot.headSha())).orElse(true), "The pull request changed; refresh it before starting a review");
+            authorize.run();
             return createReview(workspace, selection, snapshot, "Review " + repository + "#" + number, OptionalInt.of(number),
                     Optional.empty(), Optional.empty(), startReview, selectCommits(snapshot, commits), focus);
         });
@@ -451,6 +469,22 @@ public class AgentReviewService
                 // A cancelled turn still holds the working copy; its settling reconciles this review, which starts the developer then.
                 startDeveloperQueue(reviewId);
             }
+            return projection(reviewId);
+        });
+    }
+
+    private AgentReviewProjection resumeAtHead(String reviewId, String expectedHead, Runnable authorize)
+    {
+        return withLock(locks.lock(reviewId), () -> {
+            AgentReview review = requireOpen(reviewId);
+            TaskId taskId = TaskId.valueOf(review.taskId());
+            checkArgument(idle(tasks.get(taskId)) && turns.queued(taskId).isEmpty(), "The prepared review is busy; wait before starting it");
+            WorkspaceRepositoryContext workspace = workspaces.requireReadyRepository(review.workspaceId());
+            Snapshot snapshot = snapshots.pullRequest(workspace, review.repo(), review.number().orElseThrow());
+            checkArgument(expectedHead.equalsIgnoreCase(snapshot.headSha()), "The pull request changed; refresh it before starting a review");
+            authorize.run();
+            AgentReview resumed = store.updateReview(review.withFollowUpPaused(false, Instant.now(clock)));
+            followHead(resumed, true, ImmutableList.of(), Optional.of(snapshot));
             return projection(reviewId);
         });
     }
@@ -1552,6 +1586,11 @@ public class AgentReviewService
      */
     private void followHead(AgentReview review, boolean retry, List<String> commits)
     {
+        followHead(review, retry, commits, Optional.empty());
+    }
+
+    private void followHead(AgentReview review, boolean retry, List<String> commits, Optional<Snapshot> authorizedSnapshot)
+    {
         List<ReviewRun> runs = store.listRuns(review.id());
         Optional<ReviewRun> latest = latestFindingsRun(runs);
         if (runs.stream().anyMatch(ReviewRun::active) || review.observedHeadSha().isEmpty()) {
@@ -1568,9 +1607,9 @@ public class AgentReviewService
             throw new ReviewConflictException("A question is still waiting in the queue; resume or remove it in the conversation first");
         }
         WorkspaceRepositoryContext workspace = workspaces.requireReadyRepository(review.workspaceId());
-        Snapshot snapshot = review.replay().isPresent() ? ReviewSnapshots.frozen(runs.getFirst()) : review.sourceTaskId()
+        Snapshot snapshot = authorizedSnapshot.orElseGet(() -> review.replay().isPresent() ? ReviewSnapshots.frozen(runs.getFirst()) : review.sourceTaskId()
                 .map(ignored -> localSnapshot(sourceTask(review), workspace, review.number()))
-                .orElseGet(() -> snapshots.pullRequest(workspace, review.repo(), review.number().orElseThrow()));
+                .orElseGet(() -> snapshots.pullRequest(workspace, review.repo(), review.number().orElseThrow())));
         // A retry at the same head keeps its commit selection; any other run covers the whole change.
         List<ReviewCommit> selected = !commits.isEmpty() ? selectCommits(snapshot, commits) : latest
                 .filter(run -> retry && run.scope() == ReviewRun.Scope.COMMITS && run.headSha().equals(snapshot.headSha()))

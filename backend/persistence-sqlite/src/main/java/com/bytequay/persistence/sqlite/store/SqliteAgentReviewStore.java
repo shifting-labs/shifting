@@ -29,6 +29,7 @@ import com.bytequay.persistence.sqlite.repository.AgentReviewJpaRepository;
 import com.bytequay.persistence.sqlite.repository.AgentReviewMessageJpaRepository;
 import com.bytequay.persistence.sqlite.repository.AgentReviewRunJpaRepository;
 import com.google.common.collect.ImmutableMap;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
@@ -45,6 +46,7 @@ import java.util.function.Supplier;
 import java.util.function.ToLongFunction;
 
 import static com.bytequay.persistence.sqlite.store.StoreWrites.REVIEW;
+import static com.google.common.base.Preconditions.checkArgument;
 import static com.google.common.collect.ImmutableList.toImmutableList;
 import static com.google.common.collect.ImmutableMap.toImmutableMap;
 import static java.util.Objects.requireNonNull;
@@ -154,6 +156,13 @@ public class SqliteAgentReviewStore
         ReviewFinding saved = insert ? insertFinding(finding) : updateFinding(finding);
         updateRun(run);
         return saved;
+    }
+
+    @Override
+    public List<ReviewFinding> pageFindings(String reviewId, int page, int size)
+    {
+        checkArgument(page >= 0 && page < 10000 && size > 0 && size <= 50, "Invalid finding page");
+        return findings.findByReviewIdOrderByOrdinalAsc(reviewId, PageRequest.of(page, size)).stream().map(AgentReviewFindingEntity::toDomain).collect(toImmutableList());
     }
 
     @Override

@@ -15,8 +15,12 @@ package com.bytequay.core.store;
 
 import com.bytequay.core.domain.DiffFileContent;
 import com.bytequay.core.domain.PrDiffEtags;
+import com.bytequay.core.domain.PrDiffFileSummary;
+import com.bytequay.core.domain.PrDiffPatch;
 import com.bytequay.core.domain.StoredPrDiff;
 
+import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 
@@ -24,10 +28,19 @@ public interface PrDiffStore
 {
     Optional<StoredPrDiff> find(long prId, String baseSha, String headSha);
 
+    /** Metadata only from the default artifact at the exact coordinates; offset >= 0, limit <= 51. */
+    List<PrDiffFileSummary> defaultFiles(long prId, String baseSha, String headSha, int offset, int limit);
+
+    /** Exact provider path in the matching cached diff, never a local filesystem read. */
+    Optional<PrDiffPatch> defaultPatch(long prId, String baseSha, String headSha, String path);
+
     void save(long prId, String baseSha, String headSha, StoredPrDiff diff);
 
     /** Whether the default diff was validated at these commit coordinates; reads three columns, not the diff. */
     boolean defaultDiffValidated(long prId, String baseSha, String headSha);
+
+    /** Successful validation time at these exact coordinates, without hydrating the diff. */
+    Optional<Instant> defaultValidatedAt(long prId, String baseSha, String headSha);
 
     /** The ETags stored alongside the default diff, or none when it was never fetched conditionally. */
     PrDiffEtags findDefaultEtags(long prId);

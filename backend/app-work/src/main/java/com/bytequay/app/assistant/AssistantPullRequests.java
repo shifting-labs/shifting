@@ -89,10 +89,17 @@ class AssistantPullRequests
         this.integrations = requireNonNull(integrations, "integrations is null");
     }
 
+    @FunctionalInterface
+    interface WriteGuard
+    {
+        void check(String workspaceId, long accountId, int number, String head);
+    }
+
     /** Closes it, as its page's Close pull request does. */
-    AssistantWork.Done close(String ref)
+    AssistantWork.Done close(String ref, WriteGuard guard)
     {
         Read pr = open(resolve(ref));
+        guard.check(pr.found().workspace().id(), pr.found().route().session().accountId(), pr.found().number(), pr.detail().headSha());
         service.closePullRequest(pr.found().route());
         return pr.done("Closed", Optional.empty());
     }
@@ -182,7 +189,7 @@ class AssistantPullRequests
      * Approves it as its card's Approve does: through an empty review draft, bound to the head commit ByteQuay held when the user asked, so
      * commits that arrived since are never approved unseen.
      */
-    AssistantWork.Done approve(String ref)
+    AssistantWork.Done approve(String ref, WriteGuard guard)
     {
         Found found = resolve(ref);
         Read pr = openAsSeen(found);
@@ -191,8 +198,13 @@ class AssistantPullRequests
         ReviewDraft draft = reviews.draft(found.route());
         checkState(draft.reviewPublication().isEmpty(), "A review you sent has no answer yet; open the pull request to settle it first");
         checkState(draft.body().isBlank() && draft.items().isEmpty(), "Your review draft has comments; send it from the pull request");
+        guard.check(found.workspace().id(), found.route().session().accountId(), found.number(), head);
         ReviewDraft saved = reviews.saveReview(found.route(), draft.version(), draft.body(), "APPROVE");
-        reviews.submit(found.route(), saved.version(), saved.body().strip(), "APPROVE", head);
+        guard.check(found.workspace().id(), found.route().session().accountId(), found.number(), head);
+        ReviewPublicationService.Publication sent = reviews.submit(found.route(), saved.version(), saved.body().strip(), "APPROVE", head);
+        if (sent.uncertainReason().isPresent()) {
+            throw new AssistantWork.Refused("The approval outcome is not confirmed; check the pull request before trying again", Optional.of(found.target()));
+        }
         return pr.done("Approved", Optional.empty());
     }
 
@@ -236,7 +248,7 @@ class AssistantPullRequests
      * one the card uses, or the squash, rebase or merge commit the user's words name; a branch with a merge queue merges through the queue
      * when it is ready, with the queue's own method.
      */
-    AssistantWork.Done merge(String ref, String words)
+    AssistantWork.Done merge(String ref, String words, WriteGuard guard)
     {
         Found found = resolve(ref);
         Read pr = openAsSeen(found);
@@ -259,6 +271,7 @@ class AssistantPullRequests
                 : UserWords.names(words, "merge commit") ? "merge" : "default";
         refuseUnless(!method.equals("rebase") || found.route().session().access().server().provider() != HostingProvider.GITLAB,
                 "GitLab merges with the project's own method; ask to merge it without naming rebase", Optional.empty());
+        guard.check(found.workspace().id(), found.route().session().accountId(), found.number(), detail.headSha());
         MergeResult result = service.mergePullRequest(found.route(), found.id(), method, detail.headSha());
         String title = clip(detail.title(), TITLE);
         String into = Optional.ofNullable(detail.baseRef()).orElse("its base branch");

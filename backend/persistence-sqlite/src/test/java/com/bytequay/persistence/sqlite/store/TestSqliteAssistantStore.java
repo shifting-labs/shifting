@@ -44,7 +44,9 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.NoSuchElementException;
 import java.util.Optional;
+import java.util.stream.IntStream;
 
+import static com.google.common.collect.ImmutableList.toImmutableList;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -95,6 +97,21 @@ class TestSqliteAssistantStore
     }
 
     @Test
+    void findsOneExactSenderKeyWithItsDurableDeliveryState()
+    {
+        AssistantItem message = AssistantItem.user(CONVERSATION, AT, "Current request", ImmutableList.of(), Optional.empty(), "companion:request");
+        store.save(AssistantConversation.start(CONVERSATION, "Conversation", AT));
+        store.enqueue(message);
+        assertThat(store.delivery(CONVERSATION, "companion:request").orElseThrow().pending()).isTrue();
+        assertThat(store.delivery(OTHER, "companion:request")).isEmpty();
+        assertThat(store.delivery(CONVERSATION, "another-key")).isEmpty();
+        assertThat(store.begin(message.id())).isTrue();
+        store.complete(message.id(), AssistantItem.reply(CONVERSATION, AT.plusSeconds(1), "Done", ImmutableMap.of()));
+        assertThat(store.delivery(CONVERSATION, "companion:request").orElseThrow().pending()).isFalse();
+        assertThat(store.delivery(CONVERSATION, "companion:request").orElseThrow().message()).isEqualTo(message);
+    }
+
+    @Test
     void keepsAConversationWithItsSessionAndServedRefs()
     {
         store.save(AssistantConversation.start(CONVERSATION, "what's waiting on me?", AT));
@@ -108,6 +125,25 @@ class TestSqliteAssistantStore
 
         assertThat(store.find(CONVERSATION)).contains(replied);
         assertThat(store.find(OTHER)).isEmpty();
+    }
+
+    @Test
+    void recentIndexKeepsOldPendingRepliesButDropsInactiveHistory()
+    {
+        store.save(AssistantConversation.start(CONVERSATION, "old pending", AT));
+        store.save(AssistantConversation.start(OTHER, "old idle", AT));
+        store.save(AssistantConversation.start(THIRD, "recent", AT.plus(Duration.ofDays(8))));
+        AssistantItem message = AssistantItem.user(CONVERSATION, AT, "Queued request", ImmutableList.of(), Optional.empty(), "key");
+        store.enqueue(message);
+        assertThat(store.recentConversations(AT.plus(Duration.ofDays(1)), 51)).extracting(AssistantConversation::id).containsExactly(THIRD, CONVERSATION);
+        assertThat(store.recentConversations(AT.plus(Duration.ofDays(1)), 1)).extracting(AssistantConversation::id).containsExactly(THIRD);
+        assertThat(store.hasPendingItems(CONVERSATION)).isTrue();
+        assertThat(store.hasPendingItems(OTHER)).isFalse();
+        assertThat(store.begin(message.id())).isTrue();
+        assertThat(store.recentConversations(AT.plus(Duration.ofDays(1)), 51)).extracting(AssistantConversation::id).contains(CONVERSATION);
+        store.complete(message.id(), AssistantItem.reply(CONVERSATION, AT.plusSeconds(1), "Done", ImmutableMap.of()));
+        assertThat(store.hasPendingItems(CONVERSATION)).isFalse();
+        assertThat(store.recentConversations(AT.plus(Duration.ofDays(1)), 51)).extracting(AssistantConversation::id).containsExactly(THIRD);
     }
 
     @Test
@@ -200,6 +236,26 @@ class TestSqliteAssistantStore
         assertThat(store.items(CONVERSATION)).containsExactly(message, failure, reply, receipt, opened);
         assertThat(store.queued()).isEmpty();
         assertThat(store.interrupted()).isEmpty();
+    }
+
+    @Test
+    void latestItemsLimitTheDatabaseTailAndKeepInsertionOrderWithinOneMillisecond()
+    {
+        var all = IntStream.range(0, 55)
+                .mapToObj(index -> AssistantItem.user(CONVERSATION, AT, "message " + index, ImmutableList.of(), Optional.empty(), "key-" + index))
+                .collect(toImmutableList());
+        all.forEach(store::add);
+        store.add(AssistantItem.user(OTHER, AT, "other conversation", ImmutableList.of(), Optional.empty(), "other-key"));
+        entities.flush();
+        entities.clear();
+
+        assertThat(store.latestItems(CONVERSATION, 3).items()).containsExactlyElementsOf(all.subList(52, 55));
+        assertThat(store.latestItems(CONVERSATION, 3).hasEarlier()).isTrue();
+        assertThat(store.latestItems(CONVERSATION, 50).items()).hasSize(50).first().isEqualTo(all.get(5));
+        assertThat(store.latestItems(OTHER, 50).hasEarlier()).isFalse();
+        assertThat(store.latestItems(THIRD, 50).items()).isEmpty();
+        assertThatThrownBy(() -> store.latestItems(CONVERSATION, 0)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> store.latestItems(CONVERSATION, 51)).isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test

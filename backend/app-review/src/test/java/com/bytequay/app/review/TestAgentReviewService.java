@@ -686,6 +686,34 @@ class TestAgentReviewService
     }
 
     @Test
+    void remoteReviewChecksTheActualSnapshotAndLateAuthorityBeforeCreatingWork()
+    {
+        assertThatThrownBy(() -> fixture.service.startAtHead(WORKSPACE, REPO, NUMBER, NEW_HEAD, () -> {})).hasMessageContaining("pull request changed");
+        verify(fixture.tasks, never()).create(any());
+        assertThatThrownBy(() -> fixture.service.startAtHead(WORKSPACE, REPO, NUMBER, HEAD, () -> { throw new IllegalStateException("phone request expired"); }))
+                .hasMessage("phone request expired");
+        verify(fixture.tasks, never()).create(any());
+        AgentReviewProjection started = fixture.service.startAtHead(WORKSPACE, REPO, NUMBER, HEAD, () -> {});
+        assertThat(started.runs()).hasSize(1);
+        assertThatThrownBy(() -> fixture.service.startAtHead(WORKSPACE, REPO, NUMBER, NEW_HEAD, () -> {})).hasMessageContaining("another revision");
+        assertThat(fixture.service.startAtHead(WORKSPACE, REPO, NUMBER, HEAD, () -> {}).review().id()).isEqualTo(started.review().id());
+        verify(fixture.tasks, times(1)).create(any());
+    }
+
+    @Test
+    void remoteStartResumesAPreparedReviewOnlyAtItsAuthorizedSnapshot()
+    {
+        when(fixture.tasks.prepare(any(CreateAgentTaskCommand.class))).thenReturn(idleTask());
+        AgentReviewProjection prepared = fixture.service.prepare(WORKSPACE, REPO, NUMBER);
+        assertThat(prepared.runs()).isEmpty();
+        assertThatThrownBy(() -> fixture.service.startAtHead(WORKSPACE, REPO, NUMBER, NEW_HEAD, () -> {})).hasMessageContaining("pull request changed");
+        assertThat(fixture.store.findReview(prepared.review().id()).orElseThrow().followUpPaused()).isTrue();
+        AgentReviewProjection started = fixture.service.startAtHead(WORKSPACE, REPO, NUMBER, HEAD, () -> {});
+        assertThat(started.review().id()).isEqualTo(prepared.review().id());
+        assertThat(started.runs()).hasSize(1);
+    }
+
+    @Test
     void listingReviewsDoesNotInspectEveryWorkingCopy()
     {
         AgentReviewProjection started = fixture.service.start(WORKSPACE, REPO, NUMBER);

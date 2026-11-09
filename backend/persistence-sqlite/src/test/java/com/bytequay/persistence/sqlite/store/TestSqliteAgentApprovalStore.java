@@ -142,6 +142,7 @@ class TestSqliteAgentApprovalStore
         assertThat(approvals.listPending(turnId))
                 .extracting(approval -> approval.request().id())
                 .containsExactly(first.request().id(), second.request().id());
+        assertThat(approvals.listPending(turnId, 1)).containsExactly(first);
         assertThat(approvals.listPending())
                 .extracting(approval -> approval.request().id())
                 .containsExactlyInAnyOrder(first.request().id(), second.request().id(), otherTurn.request().id());

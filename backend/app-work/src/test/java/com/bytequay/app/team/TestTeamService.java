@@ -257,8 +257,10 @@ class TestTeamService
     {
         TeamCircle circle = service.create(1, "Local", "", Avatar.DEFAULT, ImmutableList.of(), ImmutableList.of()).circles().getFirst();
         assertThat(service.cachedCircles()).containsExactly(circle);
+        assertThat(service.cachedDirectories()).containsExactly(new TeamDirectory(1, "alice", GITHUB_COM, ImmutableList.of(circle)));
         when(accounts.cached()).thenReturn(ImmutableList.of());
         assertThat(service.cachedCircles()).isEmpty();
+        assertThat(service.cachedDirectories()).isEmpty();
         verify(accounts, never()).all();
         verifyNoInteractions(reader);
     }

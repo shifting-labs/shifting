@@ -79,6 +79,7 @@ import static org.mockito.Mockito.withSettings;
 
 class TestAssistantPullRequests
 {
+    private static final AssistantPullRequests.WriteGuard ALLOW_WRITE = (workspace, account, number, head) -> {};
     private static final Instant NOW = Instant.parse("2026-11-06T09:00:00Z");
     private static final String REPO = "owner/repository";
     private static final String REF = "pr:owner/repository#58";
@@ -110,22 +111,23 @@ class TestAssistantPullRequests
         when(workspaces.isWatched("ws1")).thenReturn(true);
         when(service.prepareRead("ws1", REPO, 58)).thenReturn(route);
         when(route.login()).thenReturn("viewer");
+        hosted(HostingServer.GITHUB_COM);
     }
 
     @Test
     void closesAnOpenPullRequestAfterReadingItAgain()
     {
         fresh("open", false, "octocat", HEAD, ImmutableList.of());
-        AssistantWork.Done done = pulls.close(REF);
+        AssistantWork.Done done = pulls.close(REF, ALLOW_WRITE);
 
         verify(service).closePullRequest(route);
         assertThat(done).isEqualTo(new AssistantWork.Done("Closed “Fix the cache”", Optional.of("owner/repository#58"), Optional.of(TARGET), "owner/repository#58"));
 
         fresh("closed", false, "octocat", HEAD, ImmutableList.of());
-        assertThatThrownBy(() -> pulls.close(REF)).hasMessage("That pull request is not open");
-        assertThatThrownBy(() -> pulls.close("pr:owner/repository#59")).hasMessage("ByteQuay no longer holds that pull request");
+        assertThatThrownBy(() -> pulls.close(REF, ALLOW_WRITE)).hasMessage("That pull request is not open");
+        assertThatThrownBy(() -> pulls.close("pr:owner/repository#59", ALLOW_WRITE)).hasMessage("ByteQuay no longer holds that pull request");
         when(workspaces.isWatched("ws1")).thenReturn(false);
-        assertThatThrownBy(() -> pulls.close(REF)).hasMessage("That pull request's repository is not watched");
+        assertThatThrownBy(() -> pulls.close(REF, ALLOW_WRITE)).hasMessage("That pull request's repository is not watched");
     }
 
     @Test
@@ -334,13 +336,13 @@ class TestAssistantPullRequests
         mergeable();
         when(service.mergePullRequest(eq(route), eq(5L), anyString(), eq(HEAD))).thenReturn(new MergeResult("m1", true, "Merged"));
 
-        assertThat(pulls.merge(REF, "merge #58")).isEqualTo(new AssistantWork.Done("Merged “Fix the cache” into main", Optional.of("owner/repository#58"),
+        assertThat(pulls.merge(REF, "merge #58", ALLOW_WRITE)).isEqualTo(new AssistantWork.Done("Merged “Fix the cache” into main", Optional.of("owner/repository#58"),
                 Optional.of(TARGET), "owner/repository#58"));
         verify(service).mergePullRequest(route, 5L, "default", HEAD);
         // The method the words name, where the host takes it per request.
-        assertThat(pulls.merge(REF, "squash and merge it").detail()).contains("owner/repository#58 · squash");
+        assertThat(pulls.merge(REF, "squash and merge it", ALLOW_WRITE).detail()).contains("owner/repository#58 · squash");
         verify(service).mergePullRequest(route, 5L, "squash", HEAD);
-        pulls.merge(REF, "merge it with a merge commit");
+        pulls.merge(REF, "merge it with a merge commit", ALLOW_WRITE);
         verify(service).mergePullRequest(route, 5L, "merge", HEAD);
 
         // A branch with a merge queue merges through it once its checks pass, so running checks, and the block they hold, don't stop it.
@@ -348,7 +350,7 @@ class TestAssistantPullRequests
         when(service.refreshForAction(route).ciStatus()).thenReturn(PullRequestDetail.CiStatus.PENDING);
         when(service.refreshForAction(route).mergeableState()).thenReturn("blocked");
         when(service.mergePullRequest(route, 5L, "when-ready", HEAD)).thenReturn(new MergeResult(null, false, "Will enter the merge queue when required checks and reviews pass"));
-        assertThat(pulls.merge(REF, "rebase and merge #58")).isEqualTo(new AssistantWork.Done("Set “Fix the cache” to merge into main through its merge queue",
+        assertThat(pulls.merge(REF, "rebase and merge #58", ALLOW_WRITE)).isEqualTo(new AssistantWork.Done("Set “Fix the cache” to merge into main through its merge queue",
                 Optional.of("owner/repository#58 · Will enter the merge queue when required checks and reviews pass"), Optional.of(TARGET), "owner/repository#58"));
 
         // Anything else that did not merge is a failure, in the host's words.
@@ -356,7 +358,7 @@ class TestAssistantPullRequests
         when(service.refreshForAction(route).ciStatus()).thenReturn(PullRequestDetail.CiStatus.PASSING);
         when(service.refreshForAction(route).mergeableState()).thenReturn("clean");
         when(service.mergePullRequest(route, 5L, "default", HEAD)).thenReturn(new MergeResult(null, false, "Base branch was modified"));
-        assertThatThrownBy(() -> pulls.merge(REF, "merge #58")).isInstanceOf(IllegalStateException.class).hasMessage("Base branch was modified");
+        assertThatThrownBy(() -> pulls.merge(REF, "merge #58", ALLOW_WRITE)).isInstanceOf(IllegalStateException.class).hasMessage("Base branch was modified");
     }
 
     @Test
@@ -402,7 +404,7 @@ class TestAssistantPullRequests
 
     private void assertRefusedMerge(String words, String reason, Optional<AgendaTarget> opens)
     {
-        assertThatThrownBy(() -> pulls.merge(REF, words)).isInstanceOfSatisfying(AssistantWork.Refused.class, refused -> assertThat(refused.opens()).isEqualTo(opens))
+        assertThatThrownBy(() -> pulls.merge(REF, words, ALLOW_WRITE)).isInstanceOfSatisfying(AssistantWork.Refused.class, refused -> assertThat(refused.opens()).isEqualTo(opens))
                 .hasMessage(reason);
     }
 
@@ -432,18 +434,35 @@ class TestAssistantPullRequests
         when(reviews.draft(route)).thenReturn(draft);
         when(reviews.saveReview(route, 3, "", "APPROVE")).thenReturn(draft.withReview("", "APPROVE", NOW).withVersion(4));
 
-        assertThat(pulls.approve(REF).line()).isEqualTo("Approved “Fix the cache”");
+        when(reviews.submit(route, 4, "", "APPROVE", HEAD)).thenReturn(new ReviewPublicationService.Publication(draft, ImmutableList.of(), Optional.empty()));
+
+        assertThat(pulls.approve(REF, ALLOW_WRITE).line()).isEqualTo("Approved “Fix the cache”");
         verify(reviews).submit(route, 4, "", "APPROVE", HEAD);
 
         fresh("open", false, "viewer", HEAD, ImmutableList.of());
-        assertThatThrownBy(() -> pulls.approve(REF)).hasMessage("You can't approve your own pull request");
+        assertThatThrownBy(() -> pulls.approve(REF, ALLOW_WRITE)).hasMessage("You can't approve your own pull request");
         fresh("open", false, "octocat", "b".repeat(40), ImmutableList.of());
-        assertThatThrownBy(() -> pulls.approve(REF)).hasMessage("New commits arrived since you last saw it; open the pull request to check them");
+        assertThatThrownBy(() -> pulls.approve(REF, ALLOW_WRITE)).hasMessage("New commits arrived since you last saw it; open the pull request to check them");
         fresh("open", false, "octocat", HEAD, ImmutableList.of());
         ReviewDraftItem comment = mock(ReviewDraftItem.class, withSettings().mockMaker(MockMakers.INLINE));
         when(reviews.draft(route)).thenReturn(draft.withItems(ImmutableList.of(comment), NOW));
-        assertThatThrownBy(() -> pulls.approve(REF)).hasMessage("Your review draft has comments; send it from the pull request");
+        assertThatThrownBy(() -> pulls.approve(REF, ALLOW_WRITE)).hasMessage("Your review draft has comments; send it from the pull request");
         verify(reviews, times(1)).submit(any(), anyLong(), anyString(), anyString(), anyString());
+    }
+
+    @Test
+    void checksMobileAuthorityAfterRefreshBeforeAnyApprovalAndReportsUnknownPublication()
+    {
+        stored(HEAD);
+        fresh("open", false, "octocat", HEAD, ImmutableList.of());
+        ReviewDraft draft = ReviewDraft.empty("d1", REPO, 58, NOW).withVersion(3);
+        when(reviews.draft(route)).thenReturn(draft);
+        assertThatThrownBy(() -> pulls.approve(REF, (workspace, account, number, head) -> { throw new AssistantActionGuard.Refused("phone preview expired"); }))
+                .hasMessage("phone preview expired");
+        verify(reviews, never()).saveReview(any(), anyLong(), anyString(), anyString());
+        when(reviews.saveReview(route, 3, "", "APPROVE")).thenReturn(draft.withReview("", "APPROVE", NOW).withVersion(4));
+        when(reviews.submit(route, 4, "", "APPROVE", HEAD)).thenReturn(new ReviewPublicationService.Publication(draft, ImmutableList.of(), Optional.of("unknown")));
+        assertThatThrownBy(() -> pulls.approve(REF, ALLOW_WRITE)).hasMessageContaining("outcome is not confirmed");
     }
 
     @Test

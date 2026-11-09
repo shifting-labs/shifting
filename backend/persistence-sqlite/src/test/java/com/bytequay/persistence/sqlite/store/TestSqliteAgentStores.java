@@ -972,6 +972,7 @@ class TestSqliteAgentStores
         QueuedAgentInput removed = queueStore.update(second.removed(now.plusSeconds(4)));
         assertThat(removed.version()).isEqualTo(1);
         assertThat(removed.state()).isEqualTo(QueuedAgentInput.State.REMOVED);
+        assertThat(queueStore.pending(task.id(), 1)).extracting(QueuedAgentInput::id).containsExactly(first.id());
         assertThatThrownBy(() -> queueStore.update(second.removed(now.plusSeconds(5))))
                 .isInstanceOf(AgentConflictException.class);
         // Last, because the rejected row stays in the persistence context and would be flushed again.

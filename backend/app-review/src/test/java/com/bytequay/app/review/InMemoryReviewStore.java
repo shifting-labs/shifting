@@ -211,6 +211,12 @@ class InMemoryReviewStore
     }
 
     @Override
+    public List<ReviewFinding> pageFindings(String reviewId, int page, int size)
+    {
+        return listFindings(reviewId).stream().skip((long) page * size).limit(size).collect(toImmutableList());
+    }
+
+    @Override
     public List<ReviewFinding> listFindings(String reviewId)
     {
         return findings.values().stream()

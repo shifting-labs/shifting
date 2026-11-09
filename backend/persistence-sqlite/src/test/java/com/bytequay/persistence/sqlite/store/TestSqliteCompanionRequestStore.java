@@ -1,0 +1,68 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package com.bytequay.persistence.sqlite.store;
+
+import com.bytequay.core.domain.CompanionRequest;
+import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableMap;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+
+import java.util.Optional;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+class TestSqliteCompanionRequestStore
+        extends AbstractTestTransactionalSqliteStore
+{
+    @Autowired
+    private SqliteCompanionRequestStore store;
+
+    @Test
+    void persistsAdmissionAndConditionallySettlesWithoutLosingAnotherReservation()
+    {
+        CompanionRequest request = request("request", 1000);
+        store.insert(request);
+        assertThat(store.find("request")).contains(request);
+        CompanionRequest done = request.outcome(CompanionRequest.State.COMPLETED, "Task accepted",
+                Optional.of(new CompanionRequest.Result("task", "task", Optional.empty())), 2000);
+        assertThat(store.replace(done, 1)).isTrue();
+        assertThat(store.replace(request.outcome(CompanionRequest.State.UNCERTAIN, "unknown", Optional.empty(), 3000), 1)).isFalse();
+        assertThat(store.find("request")).contains(done);
+        assertThat(store.awaitingPublication(ImmutableList.of("grant"), 10_000, 0, 10)).containsExactly(done);
+    }
+
+    @Test
+    void deletesOnlySettledExpiredReceiptsAndProtectsUncertainActions()
+    {
+        CompanionRequest pending = request("pending", 1000);
+        CompanionRequest uncertain = request("uncertain", 1000).outcome(CompanionRequest.State.UNCERTAIN, "unknown", Optional.empty(), 2000);
+        CompanionRequest completed = request("completed", 1000).outcome(CompanionRequest.State.COMPLETED, "done", Optional.empty(), 2000);
+        CompanionRequest action = request("action", 1000).outcome(CompanionRequest.State.COMPLETED, "sent", Optional.empty(), 2000)
+                .actions(ImmutableMap.of("action", "executing"), 2001);
+        ImmutableList.of(pending, uncertain, completed, action).forEach(store::insert);
+        assertThat(store.countProtected()).isEqualTo(3);
+        store.deleteSettledBefore(3000, 10_000);
+        assertThat(store.find("completed")).isEmpty();
+        assertThat(store.find("pending")).isPresent();
+        assertThat(store.find("uncertain")).isPresent();
+        assertThat(store.find("action")).isPresent();
+    }
+
+    private static CompanionRequest request(String id, long now)
+    {
+        return new CompanionRequest(id, "grant", "phone", "mac", "a".repeat(64), "b".repeat(64), "e30=", now + 100, now, now, 1,
+                CompanionRequest.State.ACCEPTED, "accepted", Optional.empty(), ImmutableMap.of(), 0, 0, 0);
+    }
+}

@@ -34,6 +34,9 @@ public interface AgentApprovalStore
 
     List<AgentApproval> listPending(TurnId turnId);
 
+    /** Bounded current cards for a display projection, oldest first. */
+    List<AgentApproval> listPending(TurnId turnId, int limit);
+
     List<AgentApproval> listPending();
 
     /** Whether an earlier "allow for this task" decision on the task covers {@code taskScope}. */

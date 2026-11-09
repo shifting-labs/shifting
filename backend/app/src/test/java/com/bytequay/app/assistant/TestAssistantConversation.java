@@ -83,6 +83,7 @@ import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
@@ -688,6 +689,34 @@ class TestAssistantConversation
         assistant.send(C2, "another topic", ImmutableList.of(), Optional.empty(), "other-key");
         waitForReply();
         assertThat(store.items(C2)).extracting(AssistantItem::kind).containsExactly(USER, REPLY);
+    }
+
+    @Test
+    void phoneStopNamesOneReplyAndPreservesQueuedMessages()
+            throws Exception
+    {
+        CompletableFuture<AgentTurnResult> slow = new CompletableFuture<>();
+        CompletableFuture<Void> began = new CompletableFuture<>();
+        results.add(slow);
+        doAnswer(call -> {
+            prompts.add(call.<AgentTurnCommand>getArgument(0).message());
+            began.complete(null);
+            return turn;
+        }).when(session).start(any());
+        doAnswer(call -> slow.complete(new AgentTurnResult(AgentTurnResult.State.CANCELLED, Optional.empty(), Optional.of("Stopped"),
+                Duration.ofSeconds(2), true))).when(turn).cancel();
+        String message = assistant.send(C1, "First question", ImmutableList.of(), Optional.empty(), "first");
+        began.get(10, TimeUnit.SECONDS);
+        assertThat(assistant.runningReplyId(C1)).contains(message);
+        assistant.send(C1, "Second question", ImmutableList.of(), Optional.empty(), "second");
+        assertThatThrownBy(() -> assistant.stopReply(C1, "another-message")).isInstanceOf(AgentConflictException.class);
+        assertThatThrownBy(() -> assistant.steerReply(C1, "another-message", "Stop here")).isInstanceOf(AgentConflictException.class);
+        verify(turn, never()).cancel();
+        assistant.stopReply(C1, message);
+        waitForReply();
+        assertThat(store.items(C1)).extracting(AssistantItem::text).contains("Second question");
+        assertThat(prompts).hasSize(2);
+        assertThatThrownBy(() -> assistant.stopReply(C1, message)).isInstanceOf(AgentConflictException.class);
     }
 
     @Test

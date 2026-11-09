@@ -214,6 +214,9 @@ describe('opens', () => {
     expect(arrivedOpen(items, opened, new Set())?.id).toBe('second');
     expect(arrivedOpen(items, opened, new Set(['second']))?.id).toBe('first');
     expect(arrivedOpen(items.slice(0, 1), opened, new Set())).toBeNull();
+    const phone = { ...receipt('phone', '2026-10-17T09:01:00Z', 'DONE'), key: 'companion:request-id' };
+    expect(arrivedOpen([...items, phone], opened, new Set())?.id).toBe('second');
+    expect(arrivedOpen([phone], opened, new Set())).toBeNull();
   });
 });
 

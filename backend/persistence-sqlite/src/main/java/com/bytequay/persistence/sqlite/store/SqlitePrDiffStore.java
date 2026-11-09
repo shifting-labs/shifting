@@ -15,6 +15,8 @@ package com.bytequay.persistence.sqlite.store;
 
 import com.bytequay.core.domain.DiffFileContent;
 import com.bytequay.core.domain.PrDiffEtags;
+import com.bytequay.core.domain.PrDiffFileSummary;
+import com.bytequay.core.domain.PrDiffPatch;
 import com.bytequay.core.domain.StoredPrDiff;
 import com.bytequay.core.store.PrDiffStore;
 import com.bytequay.persistence.sqlite.entity.PrDiffEntity;
@@ -23,12 +25,15 @@ import com.google.common.collect.ImmutableMap;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 
 import static com.google.common.base.Preconditions.checkArgument;
+import static com.google.common.collect.ImmutableList.toImmutableList;
 import static java.util.Objects.requireNonNull;
 
 @Repository
@@ -52,6 +57,22 @@ public class SqlitePrDiffStore
     }
 
     @Override
+    public List<PrDiffFileSummary> defaultFiles(long prId, String baseSha, String headSha, int offset, int limit)
+    {
+        checkArgument(offset >= 0 && limit > 0 && limit <= 51, "Invalid diff page");
+        return repository.defaultFiles(snapshotId(prId, null, null), baseSha, headSha, offset, limit).stream()
+                .map(row -> new PrDiffFileSummary(row.getPath(), row.getStatus(), row.getAdditions(), row.getDeletions(), Integer.valueOf(1).equals(row.getPatchAvailable())))
+                .collect(toImmutableList());
+    }
+
+    @Override
+    public Optional<PrDiffPatch> defaultPatch(long prId, String baseSha, String headSha, String path)
+    {
+        return repository.defaultPatch(snapshotId(prId, null, null), baseSha, headSha, requireNonNull(path, "path is null"))
+                .map(row -> new PrDiffPatch(row.getPath(), Optional.ofNullable(row.getPatch()), Integer.valueOf(1).equals(row.getTruncated())));
+    }
+
+    @Override
     @Transactional
     public void save(long prId, String baseSha, String headSha, StoredPrDiff diff)
     {
@@ -62,6 +83,12 @@ public class SqlitePrDiffStore
     public boolean defaultDiffValidated(long prId, String baseSha, String headSha)
     {
         return repository.existsByIdAndBaseShaAndHeadShaAndValidatedAtIsNotNull(snapshotId(prId, null, null), requireNonNull(baseSha), requireNonNull(headSha));
+    }
+
+    @Override
+    public Optional<Instant> defaultValidatedAt(long prId, String baseSha, String headSha)
+    {
+        return repository.defaultValidatedAt(snapshotId(prId, null, null), baseSha, headSha);
     }
 
     @Override

@@ -124,6 +124,21 @@ class TestSqlitePrDetailStore
     }
 
     @Test
+    void discussionPagesAreNewestFirstAndKeepStableIdentities()
+    {
+        for (int index = 0; index < 5; index++) {
+            store.recordLocalTimelineEvent(PULL_REQUEST, new PrTimelineEvent(null, "commented", "alice", NOW.plusSeconds(index), "Comment " + index,
+                    Optional.of("companion-test-" + index)));
+        }
+        var first = store.timelinePage(prId, 0, 2);
+        var second = store.timelinePage(prId, 1, 2);
+        assertThat(first).extracting(entry -> entry.event().body()).containsExactly("Comment 4", "Comment 3");
+        assertThat(second).extracting(entry -> entry.event().body()).containsExactly("Comment 2", "Comment 1");
+        assertThat(store.timelinePage(prId, 0, 2)).extracting(entry -> entry.id()).containsExactlyElementsOf(first.stream().map(entry -> entry.id()).toList());
+        assertThat(store.timelinePage(prId, 3, 2)).isEmpty();
+    }
+
+    @Test
     void recordsSuccessfulGroupValidationsIndependentlyAndDoesNotValidateLocalPatches()
     {
         StoredPrDetail original = detail(ImmutableList.of(remote(1, NOW)));
@@ -151,6 +166,20 @@ class TestSqlitePrDetailStore
 
         store.saveCached(prId, original);
         assertThat(store.findFreshness(prId)).isEqualTo(afterDiscussion);
+    }
+
+    @Test
+    void readsCachedMetadataWithItsExactCredentialScopeAndPermission()
+    {
+        StoredPrDetail original = detail(ImmutableList.of(remote(1, NOW)));
+        store.save(prId, original);
+        store.setCredentialScope(prId, "7:hosting-account:70");
+        var metadata = store.findMetadata(prId).orElseThrow();
+        assertThat(metadata.raw()).isEqualTo(store.find(prId).orElseThrow().raw());
+        assertThat(metadata.credentialScope()).contains("7:hosting-account:70");
+        assertThat(metadata.viewerCanWrite()).contains(original.viewerCanWrite());
+        assertThat(metadata.unavailableSections()).isEqualTo(original.unavailableSections());
+        assertThat(store.findMetadata(Long.MAX_VALUE)).isEmpty();
     }
 
     @Test

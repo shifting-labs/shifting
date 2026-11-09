@@ -73,6 +73,21 @@ class TestSqliteWorkItemStore
     }
 
     @Test
+    void recentLimitsOneWorkspaceInUpdatedOrderWithoutReadingEveryWorkItem()
+    {
+        String workspace = UUID.randomUUID().toString();
+        for (int index = 0; index < 4; index++) {
+            store.insert(new WorkItem("recent-" + index, workspace, "Work " + index, WorkItem.Kind.DEVELOP, "", WorkItem.CompletionRule.ACCEPTED_RESULT,
+                    WorkItem.State.PLANNED, 0, ImmutableList.of(), ImmutableList.of(), NOW, NOW.plusSeconds(index), WorkItem.Priority.NORMAL,
+                    ImmutableList.of(), Optional.empty(), 0, ImmutableList.of()));
+        }
+        assertThat(store.recent(workspace, 2)).extracting(WorkItem::id).containsExactly("recent-3", "recent-2");
+        assertThat(store.recent("absent-workspace", 2)).isEmpty();
+        assertThatThrownBy(() -> store.recent(workspace, 0)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> store.recent(workspace, 102)).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     void ownershipConflictRollsBackTheEntireNewItemAcrossWorkspaces()
     {

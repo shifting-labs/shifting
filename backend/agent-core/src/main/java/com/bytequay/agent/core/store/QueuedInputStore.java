@@ -43,6 +43,9 @@ public interface QueuedInputStore
     /** Every input ever queued on a task, in queue order, whatever became of it. */
     List<QueuedAgentInput> listQueued(TaskId taskId);
 
+    /** Bounded non-historical queue metadata, without opening prompt blobs. */
+    List<QueuedAgentInput> pending(TaskId taskId, int limit);
+
     /**
      * Replaces an input using optimistic version checking.
      *

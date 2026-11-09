@@ -245,7 +245,7 @@ export function pageRoute(page: string): string | null {
  */
 export function arrivedOpen(items: AssistantItemDto[], openedAt: number, followed: ReadonlySet<string>): AssistantItemDto | null {
   return items.findLast(item => item.kind === 'RECEIPT' && item.receipt?.operation === 'OPEN' && item.receipt.outcome === 'DONE'
-    && Date.parse(item.at) > openedAt && !followed.has(item.id)) ?? null;
+    && !item.key?.startsWith('companion:') && Date.parse(item.at) > openedAt && !followed.has(item.id)) ?? null;
 }
 
 /** The work items of the day's drafts that the user created, named by the receipts their clicks left. */

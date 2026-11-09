@@ -19,6 +19,8 @@ import com.bytequay.core.domain.AssistantConversation;
 import com.bytequay.core.domain.AssistantFollow;
 import com.bytequay.core.domain.AssistantItem;
 import com.bytequay.core.domain.AssistantReceipt;
+import com.bytequay.core.store.AssistantDelivery;
+import com.bytequay.core.store.AssistantItems;
 import com.bytequay.core.store.AssistantStore;
 import com.bytequay.persistence.sqlite.entity.AssistantActionEntity;
 import com.bytequay.persistence.sqlite.entity.AssistantConversationEntity;
@@ -91,9 +93,41 @@ public class SqliteAssistantStore
 
     @Override
     @Transactional(readOnly = true)
+    public List<AssistantConversation> recentConversations(Instant since, int limit)
+    {
+        checkArgument(limit > 0 && limit <= 51, "Conversation page limit must be between 1 and 51");
+        return conversations.findRecentOrPending(since, PageRequest.of(0, limit)).stream().map(AssistantConversationEntity::toDomain).collect(toImmutableList());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public boolean hasPendingItems(String conversationId)
+    {
+        return items.existsByConversationIdAndDeliveryIsNotNull(conversationId);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public List<AssistantItem> items(String conversationId)
     {
         return items.findByConversationIdOrderByOrdinalAsc(conversationId).stream().map(AssistantItemEntity::toDomain).collect(toImmutableList());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public AssistantItems latestItems(String conversationId, int limit)
+    {
+        checkArgument(limit > 0 && limit <= 50, "Assistant history limit must be between 1 and 50");
+        List<AssistantItemEntity> latest = items.findByConversationIdOrderByOrdinalDesc(conversationId, PageRequest.of(0, limit + 1));
+        return new AssistantItems(latest.subList(0, Math.min(limit, latest.size())).reversed().stream()
+                .map(AssistantItemEntity::toDomain).collect(toImmutableList()), latest.size() > limit);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<AssistantDelivery> delivery(String conversationId, String key)
+    {
+        return items.findDelivery(conversationId, key).map(item -> new AssistantDelivery(item.toDomain(), item.delivery().isPresent()));
     }
 
     @Override

@@ -246,8 +246,8 @@ maximum cannot be guaranteed. The 750 MB admission cap supplies headroom.
 | Area | Last completed check |
 | --- | --- |
 | Shared Swift contracts, crypto, storage records, snapshots, commands, and reads | 53 tests pass, including exact decision deadlines |
-| Backend pairing and bounded task projection, affected app consumers | 491 tests pass; Checkstyle and license gates pass |
-| Current backend command/read/Assistant consumers | 96 scoped app tests and 144 scoped Assistant tests pass after navigation changes; earlier full app-work 923 and app-review 849 tests pass |
+| Standalone backend and affected consumers | Isolated staged sources pass all 17 affected modules: 6,413 tests pass, zero failures/errors; one opt-in log benchmark is skipped. Checkstyle, license checks, and packaging pass. |
+| Current backend command/read/Assistant consumers | The complete isolated run includes app 544, app-work 924, app-review 849, and persistence 380 tests; scoped companion/navigation checks also pass. |
 | Desktop host/settings/helper contracts | 37 focused tests, 2 Chromium interaction scenarios, and 4 build-script tests pass |
 | Desktop assembly | Full unsigned app package succeeds; bundled helper passes 31 protocol checks |
 | Current native helper | Build succeeds; 43 framing, bounds, disabled-cloud, and correlation checks pass |
@@ -258,12 +258,13 @@ maximum cannot be guaranteed. The 750 MB admission cap supplies headroom.
 | Live concurrent diagnostic writes | Three simultaneous probes fail closed on conflicting content; a following check confirms the 4 KiB accounting baseline is restored. Distinct-document multi-writer and failure-injection checks remain open. |
 | Physical iPhone | App product builds; no physical-device run verified |
 
-The full backend affected-consumer gates are not green: current agent lifecycle
-tests include an approval/start deadlock, a queue-restart active-turn error, and
-agent/CI integration failures outside the companion slice. The companion's
-scoped gates pass; these broader failures remain recorded rather than being
-counted as successful verification. Test counts above describe separate runs,
-some overlapping; they are not a total of unique tests.
+The shared working directory also contains unrelated agent-runtime edits. An
+earlier combined verification hit approval/start, queue-restart, and agent/CI
+failures. The companion changes were therefore tested in an isolated checkout
+without those edits; its complete affected-consumer gate passes, including the
+previously failing functional tests. The one skipped case is the opt-in log
+performance benchmark. Test counts above describe separate runs, some
+overlapping; they are not a total of unique tests.
 
 ## Current next steps
 

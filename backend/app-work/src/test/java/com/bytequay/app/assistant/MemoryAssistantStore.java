@@ -16,6 +16,8 @@ package com.bytequay.app.assistant;
 import com.bytequay.core.domain.AssistantAction;
 import com.bytequay.core.domain.AssistantConversation;
 import com.bytequay.core.domain.AssistantItem;
+import com.bytequay.core.store.AssistantDelivery;
+import com.bytequay.core.store.AssistantItems;
 import com.bytequay.core.store.AssistantStore;
 
 import java.time.Instant;
@@ -57,9 +59,37 @@ final class MemoryAssistantStore
     }
 
     @Override
+    public synchronized List<AssistantConversation> recentConversations(Instant since, int limit)
+    {
+        return conversations.values().stream().filter(value -> !value.updatedAt().isBefore(since) || hasPendingItems(value.id()))
+                .sorted(Comparator.comparing(AssistantConversation::updatedAt).reversed()).limit(limit).collect(toImmutableList());
+    }
+
+    @Override
+    public synchronized boolean hasPendingItems(String conversationId)
+    {
+        return queued().stream().anyMatch(item -> item.conversationId().equals(conversationId))
+                || interrupted().stream().anyMatch(item -> item.conversationId().equals(conversationId));
+    }
+
+    @Override
     public synchronized List<AssistantItem> items(String conversationId)
     {
         return items.stream().filter(item -> item.conversationId().equals(conversationId)).collect(toImmutableList());
+    }
+
+    @Override
+    public synchronized AssistantItems latestItems(String conversationId, int limit)
+    {
+        List<AssistantItem> all = items(conversationId);
+        return new AssistantItems(all.subList(Math.max(0, all.size() - limit), all.size()), all.size() > limit);
+    }
+
+    @Override
+    public synchronized Optional<AssistantDelivery> delivery(String conversationId, String key)
+    {
+        return items.stream().filter(item -> item.conversationId().equals(conversationId) && item.kind() == AssistantItem.Kind.USER && item.key().filter(key::equals).isPresent())
+                .findFirst().map(item -> new AssistantDelivery(item, deliveries.containsKey(item.id())));
     }
 
     @Override

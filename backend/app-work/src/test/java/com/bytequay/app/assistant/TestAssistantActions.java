@@ -166,6 +166,7 @@ class TestAssistantActions
     private final AssistantRows rows = mock(AssistantRows.class);
     private final AttentionMarkService attentionMarks = mock(AttentionMarkService.class);
     private final AssistantPullRequests pulls = mock(AssistantPullRequests.class);
+    private final AssistantActionGuard guard = mock(AssistantActionGuard.class);
     private final AssistantFindings findings = mock(AssistantFindings.class);
     private final ObjectMapper mapper = AgendaFixtures.mapper();
     private final AtomicReference<AssistantPermissions> allowed = new AtomicReference<>(new AssistantPermissions(true, true, true, true, true));
@@ -211,7 +212,7 @@ class TestAssistantActions
         Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
         work = new AssistantWork(issueDevelopment, jira, epics, workItemService, workItems, workspaces, rows, attentionMarks);
         actions = new AssistantActions(store, permissions, approvals, approvalService, tasks, turns, new ItemTaskStarter(starter, models, settings, workspaces, workItems,
-                issues, jira), pullRequestTasks, pullRequests, workspaces, notices, reviews, work, pulls, findings, mapper, clock);
+                issues, jira), pullRequestTasks, pullRequests, workspaces, notices, reviews, work, pulls, findings, mapper, clock, guard);
     }
 
     @Test
@@ -406,7 +407,7 @@ class TestAssistantActions
     {
         String pr = "pr:owner/repository#31402";
         AgendaTarget opens = AgendaTarget.pull(5, "owner/repository", 31402, Optional.of("ws1"));
-        when(pulls.close(pr)).thenReturn(new AssistantWork.Done("Closed “Retry Iceberg commit”", Optional.of("owner/repository#31402"), Optional.of(opens),
+        when(pulls.close(eq(pr), any())).thenReturn(new AssistantWork.Done("Closed “Retry Iceberg commit”", Optional.of("owner/repository#31402"), Optional.of(opens),
                 "owner/repository#31402"));
         AssistantItem message = message("close #31402, it's superseded", ImmutableList.of(), Optional.of(pr));
 
@@ -495,9 +496,21 @@ class TestAssistantActions
         allowed.set(new AssistantPermissions(true, true, true, true, false));
         act(message("close #31402", ImmutableList.of(), Optional.of(pr)), "{\"op\":\"close_pull_request\",\"pr\":\"" + pr + "\",\"words\":\"close #31402\"}");
         assertRefused("Changing pull requests is off", Optional.of(SETTINGS));
-        verify(pulls, never()).close(any());
+        verify(pulls, never()).close(any(), any());
         verify(pulls, never()).setLabels(any(), any(), any());
         verify(pulls, never()).comment(any(), any());
+    }
+
+    @Test
+    void aTypedPreEffectPhoneRefusalResolvesItsReservationWithoutAnUnknownOutcome()
+    {
+        String pr = "pr:example/project#12";
+        AssistantItem message = message("merge #12", ImmutableList.of(), Optional.of(pr));
+        when(pulls.merge(eq(pr), eq("merge #12"), any())).thenThrow(new AssistantActionGuard.Refused("Open the new head on your phone"));
+        act(message, "{\"op\":\"merge\",\"pr\":\"" + pr + "\",\"words\":\"merge #12\"}");
+        assertRefused("Open the new head on your phone", Optional.empty());
+        verify(guard).refused(eq(message.key().orElseThrow()), anyString());
+        verify(guard, never()).after(anyString(), anyString(), anyBoolean());
     }
 
     @Test
@@ -505,7 +518,8 @@ class TestAssistantActions
     {
         String pr = "pr:example/harbor#12";
         AgendaTarget opens = AgendaTarget.pull(5, "example/harbor", 12, Optional.of("ws1"));
-        when(pulls.merge(pr, "squash and merge #12")).thenReturn(new AssistantWork.Done("Merged “Fix cache eviction” into main", Optional.of("example/harbor#12 · squash"),
+        when(pulls.merge(eq(pr), eq("squash and merge #12"), any())).thenReturn(new AssistantWork.Done("Merged “Fix cache eviction” into main",
+                Optional.of("example/harbor#12 · squash"),
                 Optional.of(opens), "example/harbor#12"));
 
         act(message("looks ready, ship #12", ImmutableList.of(), Optional.of(pr)), "{\"op\":\"merge\",\"pr\":\"" + pr + "\",\"words\":\"ship #12\"}");
@@ -516,7 +530,7 @@ class TestAssistantActions
         assertRefused("Your words name another pull request", Optional.empty());
         act(message("merge #12", ImmutableList.of()), "{\"op\":\"merge\",\"pr\":\"" + pr + "\",\"words\":\"merge #12\"}");
         assertRefused("That isn't on screen", Optional.empty());
-        verify(pulls, never()).merge(any(), any());
+        verify(pulls, never()).merge(any(), any(), any());
 
         act(message("squash and merge #12", ImmutableList.of(), Optional.of(pr)), "{\"op\":\"merge\",\"pr\":\"" + pr + "\",\"words\":\"squash and merge #12\"}");
         assertThat(receipts.getLast().receipt().orElseThrow()).isEqualTo(new AssistantReceipt(AssistantReceipt.Operation.MERGE, DONE, Optional.of("example/harbor#12 · squash"),
@@ -526,7 +540,7 @@ class TestAssistantActions
         act(message("merge #12", ImmutableList.of(), Optional.of(pr)), "{\"op\":\"merge\",\"pr\":\"" + pr + "\",\"words\":\"merge #12\"}");
         assertRefused("Changing pull requests is off", Optional.of(SETTINGS));
         assertThat(act(message("merge it", ImmutableList.of()), "{\"op\":\"merge\",\"words\":\"merge it\"}")).contains("merge needs a pr: ref");
-        verify(pulls, times(1)).merge(any(), any());
+        verify(pulls, times(1)).merge(any(), any(), any());
     }
 
     @Test

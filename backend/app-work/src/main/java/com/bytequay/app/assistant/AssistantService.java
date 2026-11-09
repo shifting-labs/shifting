@@ -14,6 +14,7 @@
 package com.bytequay.app.assistant;
 
 import com.bytequay.agent.Access;
+import com.bytequay.agent.Input;
 import com.bytequay.agent.SessionOptions;
 import com.bytequay.agent.Tool;
 import com.bytequay.agent.Turn;
@@ -263,6 +264,7 @@ public class AssistantService
             }
             AssistantItem message = items.reversed().stream().filter(item -> item.kind() == AssistantItem.Kind.USER).findFirst()
                     .orElseThrow(() -> new AgentConflictException("There is no failed reply to retry"));
+            actions.retry(message);
             store.enqueue(message);
             return message;
         });
@@ -272,9 +274,47 @@ public class AssistantService
     public void stop(String conversationId)
     {
         synchronized (slot) {
+            List<AssistantItem> cancelled = store.queued().stream().filter(message -> message.conversationId().equals(conversationId)).toList();
             store.cancelQueued(conversationId);
+            cancelled.forEach(actions::finished);
             Optional.ofNullable(running.get(conversationId)).ifPresent(Run::stop);
         }
+    }
+
+    /** The message whose reply is currently running; a completed reply never names its successor. */
+    public Optional<String> runningReplyId(String conversationId)
+    {
+        synchronized (slot) {
+            return Optional.ofNullable(running.get(conversationId)).map(run -> run.messageId);
+        }
+    }
+
+    /** Stops only the observed reply, leaving queued messages and later replies untouched. */
+    public void stopReply(String conversationId, String messageId)
+    {
+        synchronized (slot) {
+            requireReply(conversationId, messageId).stop();
+        }
+    }
+
+    /** Steering preserves the original message's action authority; new actions require a new message. */
+    public void steerReply(String conversationId, String messageId, String text)
+    {
+        Turn observed;
+        synchronized (slot) {
+            observed = requireReply(conversationId, messageId).turn.orElseThrow(() -> new AgentConflictException("The reply has not started yet"));
+        }
+        // This immutable turn reference cannot become a later reply while provider delivery waits.
+        observed.steer(Input.text(text));
+    }
+
+    private Run requireReply(String conversationId, String messageId)
+    {
+        Run run = running.get(conversationId);
+        if (run == null || !run.messageId.equals(messageId) || run.stopped) {
+            throw new AgentConflictException("That reply is no longer running");
+        }
+        return run;
     }
 
     /**
@@ -455,6 +495,7 @@ public class AssistantService
     private synchronized void complete(AssistantItem message, AssistantItem outcome)
     {
         store.complete(message.id(), outcome);
+        actions.finished(message);
     }
 
     /** Resumes only messages never started. A claimed message may have acted before shutdown, so retain that uncertainty without replay. */

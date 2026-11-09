@@ -13,7 +13,9 @@
  */
 package com.bytequay.persistence.sqlite.repository;
 
+import com.bytequay.agent.core.QueuedAgentInput;
 import com.bytequay.persistence.sqlite.entity.AgentQueuedInputEntity;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -28,6 +30,8 @@ public interface AgentQueuedInputJpaRepository
     Optional<AgentQueuedInputEntity> findByTaskIdAndIdempotencyKey(String taskId, String idempotencyKey);
 
     List<AgentQueuedInputEntity> findByTaskIdOrderByPositionAsc(String taskId);
+
+    List<AgentQueuedInputEntity> findByTaskIdAndStateInOrderByPositionAsc(String taskId, List<QueuedAgentInput.State> states, Pageable page);
 
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("DELETE FROM AgentQueuedInputEntity input WHERE input.taskId = :taskId")

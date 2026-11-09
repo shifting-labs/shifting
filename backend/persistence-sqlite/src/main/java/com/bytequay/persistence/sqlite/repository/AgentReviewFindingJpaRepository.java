@@ -14,6 +14,7 @@
 package com.bytequay.persistence.sqlite.repository;
 
 import com.bytequay.persistence.sqlite.entity.AgentReviewFindingEntity;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 import java.util.List;
@@ -22,4 +23,6 @@ public interface AgentReviewFindingJpaRepository
         extends JpaRepository<AgentReviewFindingEntity, String>
 {
     List<AgentReviewFindingEntity> findByReviewIdOrderByOrdinalAsc(String reviewId);
+
+    List<AgentReviewFindingEntity> findByReviewIdOrderByOrdinalAsc(String reviewId, Pageable page);
 }

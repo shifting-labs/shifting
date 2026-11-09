@@ -13,6 +13,7 @@
  */
 package com.bytequay.persistence.sqlite.store;
 
+import com.bytequay.core.domain.CachedPrMetadata;
 import com.bytequay.core.domain.PrActivitySummary;
 import com.bytequay.core.domain.PrChangeSnapshot;
 import com.bytequay.core.domain.PrCheckRunState;
@@ -21,6 +22,7 @@ import com.bytequay.core.domain.PrDetailFreshness;
 import com.bytequay.core.domain.PrRawDetail;
 import com.bytequay.core.domain.PrReviewState;
 import com.bytequay.core.domain.PrStateSummary;
+import com.bytequay.core.domain.PrTimelineEntry;
 import com.bytequay.core.domain.PrTimelineEvent;
 import com.bytequay.core.domain.PrTimelinePayload;
 import com.bytequay.core.domain.PullRequestRef;
@@ -50,6 +52,7 @@ import com.google.common.collect.ImmutableListMultimap;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
 import com.google.common.collect.Multimaps;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.repository.CrudRepository;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
@@ -153,6 +156,22 @@ public class SqlitePrDetailStore
                 checkRunRepo.findByPrId(prId).stream().map(PrCheckRunEntity::toDomain).collect(toImmutableList()),
                 detail.getUnavailableSections() != null ? detail.getUnavailableSections() : ImmutableList.of(),
                 Boolean.TRUE.equals(detail.getViewerCanWrite())));
+    }
+
+    @Override
+    public List<PrTimelineEntry> timelinePage(long prId, int page, int size)
+    {
+        checkArgument(prId > 0 && page >= 0 && page < 10000 && size > 0 && size <= 50, "Invalid discussion page");
+        return timelineRepo.findByPrIdOrderByTimestampDescIdDesc(prId, PageRequest.of(page, size)).getContent().stream()
+                .map(row -> new PrTimelineEntry(row.getId(), row.toDomain())).collect(toImmutableList());
+    }
+
+    @Override
+    public Optional<CachedPrMetadata> findMetadata(long prId)
+    {
+        checkArgument(prId > 0, "prId must be positive");
+        return detailRepo.findById(prId).map(detail -> new CachedPrMetadata(detail.toRawDetail(), Optional.ofNullable(detail.getCredentialScope()),
+                Optional.ofNullable(detail.getViewerCanWrite()), Optional.ofNullable(detail.getUnavailableSections()).orElse(ImmutableList.of())));
     }
 
     @Override

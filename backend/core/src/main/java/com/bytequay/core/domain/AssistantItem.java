@@ -34,7 +34,7 @@ import static java.util.Objects.requireNonNull;
  *         offered rule, or the failure's reason
  * @param visible a message's cards on screen when it was sent
  * @param onScreen a message's ref of the page the user was looking at
- * @param key a message's key from its sender, or a reply's to a task, so sending it again adds nothing
+ * @param key a message's sender key, retained by its OPEN receipt for device ownership, or a reply's key to a task for deduplication
  * @param targets where each ref a reply names opens; only refs the conversation served
  * @param notReady whether a failure is the model not being ready, which Settings fixes
  * @param receipt what a receipt's action was, and what it opens
@@ -102,7 +102,7 @@ public record AssistantItem(
                 false, Optional.of(receipt), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty());
     }
 
-    /** The receipt of a reply the user sent a task from its report, under the reply's key. */
+    /** A reply-to-task receipt or an OPEN receipt under the original sender's key. */
     public static AssistantItem receipt(String conversationId, Instant at, String text, AssistantReceipt receipt, String key)
     {
         return new AssistantItem(UUID.randomUUID().toString(), conversationId, at, Kind.RECEIPT, text, ImmutableList.of(), Optional.empty(), Optional.of(key),

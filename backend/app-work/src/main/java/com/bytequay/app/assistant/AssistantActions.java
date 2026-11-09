@@ -203,6 +203,7 @@ class AssistantActions
     private final AssistantFindings findings;
     private final ObjectMapper mapper;
     private final Clock clock;
+    private final AssistantActionGuard guard;
 
     AssistantActions(
             AssistantStore store,
@@ -221,7 +222,8 @@ class AssistantActions
             AssistantPullRequests pulls,
             AssistantFindings findings,
             ObjectMapper mapper,
-            Clock clock)
+            Clock clock,
+            AssistantActionGuard guard)
     {
         this.store = requireNonNull(store, "store is null");
         this.permissions = requireNonNull(permissions, "permissions is null");
@@ -240,6 +242,7 @@ class AssistantActions
         this.findings = requireNonNull(findings, "findings is null");
         this.mapper = requireNonNull(mapper, "mapper is null");
         this.clock = requireNonNull(clock, "clock is null");
+        this.guard = requireNonNull(guard, "guard is null");
     }
 
     /**
@@ -388,11 +391,38 @@ class AssistantActions
         checkArgument(matches.size() == 1, "More than one watched repository matches %s; start from its repository page", repository);
         Workspace workspace = matches.getFirst();
         String rest = text.substring(command.end()).strip();
+        guard.before(key, "command", Operation.START_TASK, "ws:" + workspace.id());
         String input = "assistant-command:" + conversationId + ":" + key;
         TaskId taskId = new TaskId(UUID.nameUUIDFromBytes(input.getBytes(StandardCharsets.UTF_8)));
         ItemTaskStarter.Started started = starts.start(starts.freeText(workspace.id(), rest.isEmpty() ? "@" + name : "@" + name + " " + rest), Optional.empty(), taskId, input)
                 .orElseThrow(() -> new AgentConflictException("The agent for " + workspace.monitoredRepository().fullName() + " isn't ready"));
+        guard.after(key, "command", true);
+        guard.finished(key);
         return AssistantItem.receipt(conversationId, clock.instant(), "Started @" + name, started(started, input).withWords(text));
+    }
+
+    void makeAgenda(AssistantItem message, Runnable action)
+    {
+        String sender = message.key().orElse("");
+        guard.before(sender, "make-agenda", Operation.MAKE_AGENDA, "home");
+        boolean completed = false;
+        try {
+            action.run();
+            completed = true;
+        }
+        finally {
+            guard.after(sender, "make-agenda", completed);
+        }
+    }
+
+    void retry(AssistantItem message)
+    {
+        message.key().ifPresent(guard::retry);
+    }
+
+    void finished(AssistantItem message)
+    {
+        message.key().ifPresent(guard::finished);
     }
 
     /** A task just started: where it runs, its agent and the automation it delivers with, and the turn it began. */
@@ -511,7 +541,10 @@ class AssistantActions
             }
             Result result;
             try {
-                result = check(request).orElseGet(() -> act(request));
+                result = check(request).orElseGet(() -> guarded(request));
+            }
+            catch (AssistantActionGuard.Refused refused) {
+                result = Result.refused(request.operation(), clip(refused.getMessage(), REASON));
             }
             catch (AssistantWork.Refused refused) {
                 // The operation's own rules said no; the receipt opens where to settle what stood in the way, when there is such a place.
@@ -796,6 +829,30 @@ class AssistantActions
             return Optional.empty();
         }
 
+        private Result guarded(Request request)
+        {
+            String sender = message.key().orElse("");
+            String actionKey = key(request);
+            guard.before(sender, actionKey, request.operation(), request.target());
+            boolean completed = false;
+            boolean refused = false;
+            try {
+                Result result = act(request);
+                completed = result.receipt().outcome() == Outcome.DONE;
+                return result;
+            }
+            catch (AssistantActionGuard.Refused rejected) {
+                guard.refused(sender, actionKey);
+                refused = true;
+                throw rejected;
+            }
+            finally {
+                if (!refused) {
+                    guard.after(sender, actionKey, completed);
+                }
+            }
+        }
+
         private Result act(Request request)
         {
             return switch (request.operation()) {
@@ -809,7 +866,8 @@ class AssistantActions
                         UUID.nameUUIDFromBytes(identity(request).getBytes(StandardCharsets.UTF_8)).toString()));
                 case ACKNOWLEDGE -> done(request, work.acknowledge(request.text("item")));
                 case SNOOZE -> done(request, work.snooze(request.text("item"), SNOOZES.get(request.text("until"))));
-                case CLOSE_PULL_REQUEST -> done(request, pulls.close(request.target()));
+                case CLOSE_PULL_REQUEST -> done(request, pulls.close(request.target(), (workspace, account, number, head) ->
+                        guard.pullRequest(message.key().orElse(""), request.operation(), workspace, account, number, head)));
                 case REOPEN_PULL_REQUEST -> done(request, pulls.reopen(request.target()));
                 case MARK_READY -> done(request, pulls.markReady(request.target()));
                 case MARK_DRAFT -> done(request, pulls.markDraft(request.target()));
@@ -819,9 +877,11 @@ class AssistantActions
                 case REQUEST_REVIEW -> done(request, pulls.requestReview(request.target(), names(request.body(), "add"), names(request.body(), "remove")));
                 case SET_LABELS -> done(request, pulls.setLabels(request.target(), names(request.body(), "add"), names(request.body(), "remove")));
                 case COMMENT -> done(request, pulls.comment(request.target(), request.text("body")));
-                case APPROVE -> done(request, pulls.approve(request.target()));
+                case APPROVE -> done(request, pulls.approve(request.target(), (workspace, account, number, head) ->
+                        guard.pullRequest(message.key().orElse(""), request.operation(), workspace, account, number, head)));
                 case EDIT_PULL_REQUEST -> done(request, pulls.edit(request.target(), request.optional("title"), request.optional("body")));
-                case MERGE -> done(request, pulls.merge(request.target(), request.words()));
+                case MERGE -> done(request, pulls.merge(request.target(), request.words(), (workspace, account, number, head) ->
+                        guard.pullRequest(message.key().orElse(""), request.operation(), workspace, account, number, head)));
                 case POST_FINDINGS -> done(request, findings.post(request.text("review"), names(request.body(), "findings")));
                 case FIX_FINDINGS -> done(request, findings.fix(request.text("review"), names(request.body(), "findings"), identity(request)));
                 case DISMISS_FINDINGS -> done(request, findings.dismiss(request.text("review"), names(request.body(), "findings")));

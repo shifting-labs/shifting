@@ -22,6 +22,9 @@ public interface WorkItemStore
 {
     List<WorkItem> list(String workspaceId);
 
+    /** Most recently updated items in one workspace, limited before their histories are decoded. */
+    List<WorkItem> recent(String workspaceId, int limit);
+
     Optional<WorkItem> find(String id);
 
     Optional<WorkItem> findByIdentity(String identity);

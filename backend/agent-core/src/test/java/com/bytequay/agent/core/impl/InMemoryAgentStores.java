@@ -411,6 +411,12 @@ final class InMemoryAgentStores
     }
 
     @Override
+    public synchronized List<AgentApproval> listPending(TurnId turnId, int limit)
+    {
+        return listPending(turnId).stream().limit(limit).collect(toImmutableList());
+    }
+
+    @Override
     public synchronized List<AgentApproval> listPending()
     {
         return approvals.values().stream()
@@ -518,6 +524,12 @@ final class InMemoryAgentStores
                 .filter(input -> input.taskId().equals(taskId))
                 .filter(input -> input.idempotencyKey().equals(idempotencyKey))
                 .findFirst();
+    }
+
+    @Override
+    public synchronized List<QueuedAgentInput> pending(TaskId taskId, int limit)
+    {
+        return listQueued(taskId).stream().filter(input -> !input.state().historical()).limit(limit).collect(toImmutableList());
     }
 
     @Override

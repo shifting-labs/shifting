@@ -20,6 +20,8 @@ import com.bytequay.agent.core.TaskId;
 import com.bytequay.agent.core.store.QueuedInputStore;
 import com.bytequay.persistence.sqlite.entity.AgentQueuedInputEntity;
 import com.bytequay.persistence.sqlite.repository.AgentQueuedInputJpaRepository;
+import com.google.common.collect.ImmutableList;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -28,6 +30,7 @@ import java.util.Optional;
 
 import static com.bytequay.core.domain.Checks.checkText;
 import static com.bytequay.persistence.sqlite.store.StoreWrites.AGENT;
+import static com.google.common.base.Preconditions.checkArgument;
 import static com.google.common.collect.ImmutableList.toImmutableList;
 import static java.util.Objects.requireNonNull;
 
@@ -74,6 +77,15 @@ public class SqliteQueuedInputStore
         return repository.findByTaskIdOrderByPositionAsc(taskId.toString()).stream()
                 .map(AgentQueuedInputEntity::toDomain)
                 .collect(toImmutableList());
+    }
+
+    @Override
+    public List<QueuedAgentInput> pending(TaskId taskId, int limit)
+    {
+        checkArgument(limit > 0 && limit <= 33, "Queue page limit must be between 1 and 33");
+        return repository.findByTaskIdAndStateInOrderByPositionAsc(taskId.toString(),
+                        ImmutableList.of(QueuedAgentInput.State.QUEUED, QueuedAgentInput.State.STARTING, QueuedAgentInput.State.PAUSED, QueuedAgentInput.State.UNCERTAIN),
+                        PageRequest.of(0, limit)).stream().map(AgentQueuedInputEntity::toDomain).collect(toImmutableList());
     }
 
     @Override

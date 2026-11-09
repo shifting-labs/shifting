@@ -55,6 +55,13 @@ public class SqliteWorkItemStore
     }
 
     @Override
+    public List<WorkItem> recent(String workspaceId, int limit)
+    {
+        checkArgument(limit > 0 && limit <= 101, "Work item limit must be between 1 and 101");
+        return items.findRecent(workspaceId, limit).stream().map(WorkItemEntity::toDomain).collect(toImmutableList());
+    }
+
+    @Override
     public Optional<WorkItem> find(String id)
     {
         return items.findById(id).map(WorkItemEntity::toDomain);

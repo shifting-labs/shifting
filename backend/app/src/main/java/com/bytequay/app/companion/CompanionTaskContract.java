@@ -1,0 +1,78 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package com.bytequay.app.companion;
+
+import com.fasterxml.jackson.annotation.JsonProperty;
+import com.google.common.collect.ImmutableList;
+
+import java.util.List;
+import java.util.Optional;
+
+/** Bounded current task facts. Decision text is complete authorization context or is omitted entirely. */
+public final class CompanionTaskContract
+{
+    private CompanionTaskContract() {}
+
+    public record Detail(int version, long generatedAt, @JsonProperty("workspaceID") String workspaceId, @JsonProperty("taskID") String taskId,
+            String title, String repository, String state, long updatedAt, Optional<String> goal, Optional<String> currentPrompt,
+            Optional<CurrentTurn> currentTurn, Optional<Result> latestResult, List<QueuedInput> queuedInputs, boolean queueTruncated,
+            List<Subagent> subagents, boolean subagentsTruncated, List<Decision> decisions, boolean decisionsUnavailable, boolean truncated)
+    {
+        public Detail
+        {
+            queuedInputs = ImmutableList.copyOf(queuedInputs);
+            subagents = ImmutableList.copyOf(subagents);
+            decisions = ImmutableList.copyOf(decisions);
+        }
+    }
+
+    public record CurrentTurn(@JsonProperty("turnID") String turnId, String state, long createdAt, Optional<Long> startedAt,
+            long elapsedMilliseconds, boolean cancellationRequested) {}
+
+    public record Result(@JsonProperty("turnID") Optional<String> turnId, String text, Optional<Boolean> readyForDelivery, long updatedAt, boolean truncated) {}
+
+    public record QueuedInput(String id, String state, long createdAt, long updatedAt) {}
+
+    public record Subagent(String id, String label, String state, Optional<Long> startedAt, Optional<Long> endedAt) {}
+
+    public record Decision(@JsonProperty("decisionID") String decisionId, @JsonProperty("taskID") String taskId, @JsonProperty("turnID") String turnId,
+            String kind, String title, String detail, List<String> requestedPermissions, Optional<Scope> scope, boolean sandboxed,
+            Optional<String> command, List<String> availableDecisions, long sourceDeadline, List<Question> questions)
+    {
+        public Decision
+        {
+            requestedPermissions = ImmutableList.copyOf(requestedPermissions);
+            availableDecisions = ImmutableList.copyOf(availableDecisions);
+            questions = ImmutableList.copyOf(questions);
+        }
+    }
+
+    public record Scope(String operation, List<String> hosts, Optional<String> repository)
+    {
+        public Scope
+        {
+            hosts = ImmutableList.copyOf(hosts);
+        }
+    }
+
+    public record Question(String id, String text, String header, boolean multiSelect, boolean required, List<Option> options)
+    {
+        public Question
+        {
+            options = ImmutableList.copyOf(options);
+        }
+    }
+
+    public record Option(String label, String description) {}
+}

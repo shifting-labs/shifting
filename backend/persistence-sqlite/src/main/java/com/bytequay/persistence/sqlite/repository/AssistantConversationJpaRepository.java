@@ -16,6 +16,7 @@ package com.bytequay.persistence.sqlite.repository;
 import com.bytequay.persistence.sqlite.entity.AssistantConversationEntity;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
 
 import java.time.Instant;
 import java.util.List;
@@ -26,4 +27,9 @@ public interface AssistantConversationJpaRepository
     List<AssistantConversationEntity> findAllByOrderByUpdatedAtDesc(Pageable page);
 
     List<AssistantConversationEntity> findByUpdatedAtBefore(Instant updatedAt);
+
+    @Query("SELECT conversation FROM AssistantConversationEntity conversation WHERE conversation.updatedAt >= :since "
+            + "OR EXISTS (SELECT item.id FROM AssistantItemEntity item WHERE item.conversationId = conversation.id AND item.delivery IS NOT NULL) "
+            + "ORDER BY conversation.updatedAt DESC, conversation.id")
+    List<AssistantConversationEntity> findRecentOrPending(Instant since, Pageable page);
 }

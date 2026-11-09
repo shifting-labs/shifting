@@ -31,8 +31,20 @@ public interface AssistantStore
     /** The most recently updated conversations, newest first. */
     List<AssistantConversation> conversations(int limit);
 
+    /** Recent conversations plus older queued or running replies, filtered before applying the bounded page. */
+    List<AssistantConversation> recentConversations(Instant since, int limit);
+
+    /** Whether this conversation still has queued or running delivery, without reading message bodies. */
+    boolean hasPendingItems(String conversationId);
+
     /** The conversation's items in the order they were added. */
     List<AssistantItem> items(String conversationId);
+
+    /** The latest 1–50 items, in display order, without loading earlier history. */
+    AssistantItems latestItems(String conversationId, int limit);
+
+    /** Finds one exact original sender key without hydrating conversation history. */
+    Optional<AssistantDelivery> delivery(String conversationId, String key);
 
     void add(AssistantItem item);
 

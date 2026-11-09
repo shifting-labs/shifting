@@ -27,6 +27,9 @@ public interface WorkItemJpaRepository
 {
     List<WorkItemEntity> findByWorkspaceId(String workspaceId);
 
+    @Query(value = "SELECT * FROM work_item WHERE workspace_id = :workspaceId ORDER BY json_extract(value, '$.updatedAt') DESC, id LIMIT :limit", nativeQuery = true)
+    List<WorkItemEntity> findRecent(@Param("workspaceId") String workspaceId, @Param("limit") int limit);
+
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("UPDATE WorkItemEntity w SET w.value = :value, w.revision = :next WHERE w.id = :id AND w.revision = :expected")
     int replace(@Param("id") String id, @Param("value") WorkItem value, @Param("next") long next, @Param("expected") long expected);

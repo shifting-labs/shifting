@@ -279,7 +279,11 @@ class AssistantShow
             return receipt(message, items, unsaid.orElseThrow(), AssistantReceipt.refused(Operation.MAKE_AGENDA, Optional.empty()), words);
         }
         try {
-            agenda.makeAgain();
+            actions.makeAgenda(message, agenda::makeAgain);
+        }
+        catch (IllegalStateException denied) {
+            return receipt(message, items, "This phone action is no longer authorized; send a new message after checking the Mac",
+                    AssistantReceipt.refused(Operation.MAKE_AGENDA, Optional.empty()), words);
         }
         catch (ResponseStatusException busy) {
             return receipt(message, items, Optional.ofNullable(busy.getReason()).orElse("Today's agenda can't be made now"),
@@ -297,7 +301,11 @@ class AssistantShow
     /** Leaves the receipt the user reads, with the words the assistant acted on, and tells the assistant the same line. */
     private String receipt(AssistantItem message, Consumer<AssistantItem> items, String line, AssistantReceipt receipt, String words)
     {
-        items.accept(AssistantItem.receipt(message.conversationId(), clock.instant(), line, receipt.withWords(words)));
+        AssistantReceipt spoken = receipt.withWords(words);
+        // OPEN belongs to the requesting device even when another device has this same conversation visible.
+        items.accept(receipt.operation() == Operation.OPEN && message.key().isPresent()
+                ? AssistantItem.receipt(message.conversationId(), clock.instant(), line, spoken, message.key().orElseThrow())
+                : AssistantItem.receipt(message.conversationId(), clock.instant(), line, spoken));
         return reply(receipt.outcome().name().toLowerCase(Locale.ROOT), line, ImmutableList.of());
     }
 

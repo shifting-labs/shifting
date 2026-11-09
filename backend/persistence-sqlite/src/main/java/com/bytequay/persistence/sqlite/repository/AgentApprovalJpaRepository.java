@@ -16,6 +16,7 @@ package com.bytequay.persistence.sqlite.repository;
 import com.bytequay.agent.core.AgentEventPayload;
 import com.bytequay.agent.core.ApprovalDecision;
 import com.bytequay.persistence.sqlite.entity.AgentApprovalEntity;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -51,6 +52,8 @@ public interface AgentApprovalJpaRepository
             AgentEventPayload.ApprovalOutcome outcome);
 
     List<AgentApprovalEntity> findByTurnIdAndDecisionIsNullOrderByRequestedAtAscIdAsc(String turnId);
+
+    List<AgentApprovalEntity> findByTurnIdAndDecisionIsNullOrderByRequestedAtAscIdAsc(String turnId, Pageable page);
 
     List<AgentApprovalEntity> findByDecisionIsNullOrderByRequestedAtAscIdAsc();
 

@@ -13,12 +13,14 @@
  */
 package com.bytequay.core.store;
 
+import com.bytequay.core.domain.CachedPrMetadata;
 import com.bytequay.core.domain.PrActivitySummary;
 import com.bytequay.core.domain.PrChangeSnapshot;
 import com.bytequay.core.domain.PrCheckRunState;
 import com.bytequay.core.domain.PrCommitLine;
 import com.bytequay.core.domain.PrDetailFreshness;
 import com.bytequay.core.domain.PrStateSummary;
+import com.bytequay.core.domain.PrTimelineEntry;
 import com.bytequay.core.domain.PrTimelineEvent;
 import com.bytequay.core.domain.PullRequestRef;
 import com.bytequay.core.domain.StoredPrDetail;
@@ -36,6 +38,12 @@ public interface PrDetailStore
     Optional<Instant> findSyncedAt(long prId);
 
     Optional<StoredPrDetail> find(long prId);
+
+    /** Metadata and its credential scope, without hydrating discussion or checks. */
+    Optional<CachedPrMetadata> findMetadata(long prId);
+
+    /** Newest-first cached discussion page; zero-based page and at most 50 rows. */
+    List<PrTimelineEntry> timelinePage(long prId, int page, int size);
 
     Optional<String> findCredentialScope(long prId);
 

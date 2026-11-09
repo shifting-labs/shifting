@@ -1,0 +1,307 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package com.bytequay.app.companion;
+
+import com.bytequay.core.domain.CompanionRequest;
+import com.fasterxml.jackson.annotation.JsonProperty;
+import com.fasterxml.jackson.annotation.JsonSubTypes;
+import com.fasterxml.jackson.annotation.JsonTypeInfo;
+import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableMap;
+
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+
+import static com.bytequay.app.companion.CompanionHttpContract.base64;
+import static com.google.common.base.Preconditions.checkArgument;
+import static java.util.Objects.requireNonNull;
+
+/** The exact, versioned remote command wire; opaque names never select credentials or filesystem paths. */
+public final class CompanionRequestContract
+{
+    public static final String MESSAGE_PREFIX = "companion:";
+    static final long DAY = 86_400_000;
+    static final long SHORT_LIFETIME = 300_000;
+    static final long RECEIPT_LIFETIME = 30 * DAY;
+
+    private CompanionRequestContract() {}
+
+    public record SignedRequest(String payload, String signature)
+    {
+        public SignedRequest
+        {
+            base64(payload, 96 * 1024);
+            base64(signature, 128);
+        }
+    }
+
+    public record Authorization(int version, @JsonProperty("grantID") String grantId, String request)
+    {
+        public Authorization
+        {
+            checkArgument(version == 1, "Unsupported request authorization");
+            grantId = uuid(grantId);
+            base64(request, 64 * 1024);
+        }
+    }
+
+    public record Request(int version, @JsonProperty("requestID") String requestId, @JsonProperty("phoneID") String phoneId,
+            @JsonProperty("destinationMacID") String destinationMacId, String accountScope, long createdAt, long expiresAt, Operation operation)
+    {
+        public Request
+        {
+            checkArgument(version == 1, "Unsupported request version");
+            requestId = uuid(requestId);
+            phoneId = uuid(phoneId);
+            destinationMacId = uuid(destinationMacId);
+            checkArgument(accountScope != null && accountScope.matches("[0-9a-f]{64}"), "Invalid account scope");
+            requireNonNull(operation, "operation is null");
+            long maximum = operation instanceof AssistantMessage || operation instanceof StartTask ? DAY : SHORT_LIFETIME;
+            checkArgument(createdAt >= 0 && expiresAt <= 253_402_300_799_999L && expiresAt > createdAt && expiresAt - createdAt <= maximum, "Invalid request lifetime");
+            if (operation instanceof ReplyToDecision reply) {
+                checkArgument(expiresAt <= reply.sourceDeadline(), "Request outlives its decision");
+            }
+        }
+
+        void current(long now)
+        {
+            checkArgument(createdAt <= now + 30_000 && now < expiresAt, "Remote request expired or is not yet valid");
+        }
+    }
+
+    @JsonTypeInfo(use = JsonTypeInfo.Id.NAME, property = "kind")
+    @JsonSubTypes({
+            @JsonSubTypes.Type(value = AssistantMessage.class, name = "assistantMessage"),
+            @JsonSubTypes.Type(value = StartTask.class, name = "startTask"),
+            @JsonSubTypes.Type(value = StartReview.class, name = "startReview"),
+            @JsonSubTypes.Type(value = WritePullRequest.class, name = "writePullRequest"),
+            @JsonSubTypes.Type(value = Stop.class, name = "stop"),
+            @JsonSubTypes.Type(value = Steer.class, name = "steer"),
+            @JsonSubTypes.Type(value = ReplyToDecision.class, name = "replyToDecision")})
+    public sealed interface Operation
+            permits AssistantMessage, StartTask, StartReview, WritePullRequest, Stop, Steer, ReplyToDecision {}
+
+    public record AssistantMessage(@JsonProperty("conversationID") String conversationId, String text, AssistantContext context)
+            implements Operation
+    {
+        public AssistantMessage
+        {
+            identifier(conversationId);
+            CompanionRequestContract.text(text, 32 * 1024);
+            requireNonNull(context, "context is null");
+        }
+    }
+
+    public record AssistantContext(@JsonProperty("visible") List<String> visibleReferences, @JsonProperty("onScreen") Optional<String> onScreenReference,
+            List<PullRequestTarget> observedPullRequests)
+    {
+        public AssistantContext
+        {
+            visibleReferences = ImmutableList.copyOf(visibleReferences);
+            requireNonNull(onScreenReference, "onScreenReference is null");
+            observedPullRequests = ImmutableList.copyOf(observedPullRequests);
+            checkArgument(visibleReferences.size() <= 32 && observedPullRequests.size() <= 16, "Too much Assistant context");
+            visibleReferences.forEach(CompanionRequestContract::identifier);
+            onScreenReference.ifPresent(CompanionRequestContract::identifier);
+            checkArgument(observedPullRequests.stream().map(target -> target.workspaceId() + ":" + target.hostingAccountId() + ":" + target.number())
+                    .distinct().count() == observedPullRequests.size(), "Duplicate observed pull request");
+        }
+    }
+
+    public record StartTask(@JsonProperty("workspaceID") String workspaceId, String prompt)
+            implements Operation
+    {
+        public StartTask
+        {
+            identifier(workspaceId);
+            text(prompt, 32 * 1024);
+        }
+    }
+
+    public record PullRequestTarget(@JsonProperty("workspaceID") String workspaceId, @JsonProperty("hostingAccountID") String hostingAccountId,
+            int number, String expectedHead)
+    {
+        public PullRequestTarget
+        {
+            identifier(workspaceId);
+            identifier(hostingAccountId);
+            checkArgument(number > 0 && expectedHead != null && expectedHead.matches("(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{64})"), "Invalid pull request target");
+        }
+    }
+
+    public record StartReview(PullRequestTarget target)
+            implements Operation
+    {
+        public StartReview
+        {
+            requireNonNull(target, "target is null");
+        }
+    }
+
+    public record WritePullRequest(String action, PullRequestTarget target)
+            implements Operation
+    {
+        public WritePullRequest
+        {
+            checkArgument(ImmutableList.of("merge", "close", "approve").contains(action), "Unsupported pull request action");
+            requireNonNull(target, "target is null");
+        }
+    }
+
+    @JsonTypeInfo(use = JsonTypeInfo.Id.NAME, property = "kind")
+    @JsonSubTypes({@JsonSubTypes.Type(value = TaskTarget.class, name = "task"), @JsonSubTypes.Type(value = ReplyTarget.class, name = "assistantReply")})
+    public sealed interface ExecutionTarget
+            permits TaskTarget, ReplyTarget {}
+
+    public record TaskTarget(@JsonProperty("taskID") String taskId, @JsonProperty("turnID") String turnId)
+            implements ExecutionTarget
+    {
+        public TaskTarget
+        {
+            identifier(taskId);
+            identifier(turnId);
+        }
+    }
+
+    public record ReplyTarget(@JsonProperty("conversationID") String conversationId, @JsonProperty("replyID") String replyId)
+            implements ExecutionTarget
+    {
+        public ReplyTarget
+        {
+            identifier(conversationId);
+            identifier(replyId);
+        }
+    }
+
+    public record Stop(ExecutionTarget target)
+            implements Operation
+    {
+        public Stop
+        {
+            requireNonNull(target, "target is null");
+        }
+    }
+
+    public record Steer(ExecutionTarget target, String text)
+            implements Operation
+    {
+        public Steer
+        {
+            requireNonNull(target, "target is null");
+            CompanionRequestContract.text(text, 32 * 1024);
+        }
+    }
+
+    @JsonTypeInfo(use = JsonTypeInfo.Id.NAME, property = "kind")
+    @JsonSubTypes({@JsonSubTypes.Type(value = ApprovalAnswer.class, name = "approval"), @JsonSubTypes.Type(value = QuestionAnswer.class, name = "question")})
+    public sealed interface DecisionAnswer
+            permits ApprovalAnswer, QuestionAnswer {}
+
+    public record ApprovalAnswer(String decision)
+            implements DecisionAnswer
+    {
+        public ApprovalAnswer
+        {
+            checkArgument(ImmutableList.of("allowOnce", "deny").contains(decision), "Unsupported decision");
+        }
+    }
+
+    public record QuestionAnswer(Map<String, String> answers)
+            implements DecisionAnswer
+    {
+        public QuestionAnswer
+        {
+            answers = ImmutableMap.copyOf(answers);
+            checkArgument(!answers.isEmpty() && answers.size() <= 16, "Invalid question count");
+            answers.keySet().forEach(CompanionRequestContract::identifier);
+            checkArgument(answers.values().stream().mapToLong(value -> value.getBytes(StandardCharsets.UTF_8).length).sum() <= 32 * 1024, "Answers are too large");
+        }
+    }
+
+    public record ReplyToDecision(@JsonProperty("decisionID") String decisionId, @JsonProperty("taskID") String taskId, @JsonProperty("turnID") String turnId,
+            long sourceDeadline, DecisionAnswer answer)
+            implements Operation
+    {
+        public ReplyToDecision
+        {
+            identifier(decisionId);
+            identifier(taskId);
+            identifier(turnId);
+            checkArgument(sourceDeadline > 0, "Invalid decision deadline");
+            requireNonNull(answer, "answer is null");
+        }
+    }
+
+    public record Result(String kind, String id, @JsonProperty("workspaceID") Optional<String> workspaceId)
+    {
+        static Result of(CompanionRequest.Result result)
+        {
+            return new Result(result.kind(), result.id(), result.workspaceId());
+        }
+    }
+
+    public record Receipt(int version, @JsonProperty("requestID") String requestId, @JsonProperty("grantID") String grantId,
+            @JsonProperty("phoneID") String phoneId, @JsonProperty("macID") String macId, String accountScope, String wireHash, long requestExpiresAt,
+            long revision, String status, boolean protectedOutcome, String message, long acceptedAt, long updatedAt, long expiresAt, Optional<Result> result) {}
+
+    public record Acknowledgement(@JsonProperty("requestID") String requestId, long revision, long expiresAt, String wireHash)
+    {
+        public Acknowledgement
+        {
+            requestId = uuid(requestId);
+            checkArgument(revision > 0 && expiresAt > 0 && wireHash != null && wireHash.matches("[0-9a-f]{64}"), "Invalid receipt acknowledgement");
+        }
+    }
+
+    public record Acknowledgements(List<Acknowledgement> acknowledgements)
+    {
+        public Acknowledgements
+        {
+            acknowledgements = ImmutableList.copyOf(acknowledgements);
+            checkArgument(acknowledgements.size() <= 32, "Too many receipt acknowledgements");
+        }
+    }
+
+    public record Acknowledged(int acknowledged) {}
+
+    public record Receipts(int version, List<Receipt> receipts, boolean truncated)
+    {
+        public Receipts
+        {
+            receipts = ImmutableList.copyOf(receipts);
+        }
+    }
+
+    static String uuid(String value)
+    {
+        checkArgument(value != null && value.matches("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"), "Invalid request identifier");
+        return UUID.fromString(value).toString();
+    }
+
+    static void identifier(String value)
+    {
+        checkArgument(value != null && !value.isBlank() && value.codePoints().noneMatch(point -> Character.isISOControl(point) || Character.isWhitespace(point)),
+                "Invalid remote identifier");
+        text(value, 256);
+    }
+
+    static void text(String value, int maximum)
+    {
+        checkArgument(value != null && !value.isBlank() && StandardCharsets.UTF_8.newEncoder().canEncode(value)
+                && value.getBytes(StandardCharsets.UTF_8).length <= maximum, "Remote text is empty or too large");
+    }
+}

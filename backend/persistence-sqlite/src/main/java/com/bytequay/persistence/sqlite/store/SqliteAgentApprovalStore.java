@@ -24,6 +24,7 @@ import com.bytequay.agent.core.store.AgentApprovalStore;
 import com.bytequay.persistence.sqlite.entity.AgentApprovalEntity;
 import com.bytequay.persistence.sqlite.repository.AgentApprovalJpaRepository;
 import org.springframework.dao.DataAccessException;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -94,6 +95,14 @@ public class SqliteAgentApprovalStore
         return repository.findByTurnIdAndDecisionIsNullOrderByRequestedAtAscIdAsc(turnId.toString()).stream()
                 .map(AgentApprovalEntity::toDomain)
                 .collect(toImmutableList());
+    }
+
+    @Override
+    public List<AgentApproval> listPending(TurnId turnId, int limit)
+    {
+        checkArgument(limit > 0 && limit <= 17, "Decision page limit must be between 1 and 17");
+        return repository.findByTurnIdAndDecisionIsNullOrderByRequestedAtAscIdAsc(turnId.toString(), PageRequest.of(0, limit)).stream()
+                .map(AgentApprovalEntity::toDomain).collect(toImmutableList());
     }
 
     @Override

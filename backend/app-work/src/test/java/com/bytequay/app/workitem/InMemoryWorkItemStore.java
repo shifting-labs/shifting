@@ -16,6 +16,7 @@ package com.bytequay.app.workitem;
 import com.bytequay.core.domain.WorkItem;
 import com.bytequay.core.store.WorkItemStore;
 
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -32,6 +33,13 @@ final class InMemoryWorkItemStore
     public List<WorkItem> list(String workspaceId)
     {
         return items.values().stream().filter(item -> item.workspaceId().equals(workspaceId)).collect(toImmutableList());
+    }
+
+    @Override
+    public List<WorkItem> recent(String workspaceId, int limit)
+    {
+        return list(workspaceId).stream().sorted(Comparator.comparing(WorkItem::updatedAt).reversed().thenComparing(WorkItem::id))
+                .limit(limit).collect(toImmutableList());
     }
 
     @Override

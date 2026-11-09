@@ -97,7 +97,7 @@ class TestAssistantShow
         AssistantActions actions = new AssistantActions(new MemoryAssistantStore(), mock(AssistantSettings.class), mock(AgentApprovalStore.class),
                 mock(AgentApprovalService.class), mock(AgentTaskStore.class), mock(AgentTurnService.class), mock(ItemTaskStarter.class),
                 mock(PullRequestTaskService.class), mock(PullRequestStore.class), workspaces, notices, mock(AgentReviewStore.class), mock(AssistantWork.class),
-                mock(AssistantPullRequests.class), mock(AssistantFindings.class), mapper, clock);
+                mock(AssistantPullRequests.class), mock(AssistantFindings.class), mapper, clock, mock(AssistantActionGuard.class));
         show = new AssistantShow(actions, rows, workspaces, agenda, mapper, clock);
         when(workspaces.findById("ws1")).thenReturn(Optional.of(new Workspace("ws1", "Repository", 1, RepoRef.of("owner", "repository"), Optional.empty(), Optional.empty(), 1,
                 RepoRef.of("owner", "repository"), Workspace.Topology.DIRECT, "master", "https://github.com/owner/repository.git", Optional.empty(), Optional.empty(),
@@ -178,9 +178,20 @@ class TestAssistantShow
         assertThat(answer.path("outcome").asText()).isEqualTo("done");
         AssistantItem receipt = shown.getLast();
         assertThat(receipt.kind()).isEqualTo(AssistantItem.Kind.RECEIPT);
+        assertThat(receipt.key()).isEqualTo(message.key());
         // Its name and where it opens come from the stores, and the words it acted on go on the receipt.
         assertThat(receipt.text()).isEqualTo("Opened “Retry Iceberg commit on conflict”");
         assertThat(receipt.receipt()).contains(AssistantReceipt.done(OPEN, Optional.of(AgendaTarget.pull(1, "owner/repository", 31402, Optional.of("ws1")))).withWords("open  IT"));
+    }
+
+    @Test
+    void keepsTheRequestingPhoneKeyOnItsNavigationReceipt()
+            throws Exception
+    {
+        AssistantItem phone = AssistantItem.user(CONVERSATION, NOW, "show my pull requests", ImmutableList.of(), Optional.empty(), "companion:original-request");
+        show(phone, "{\"op\":\"open\",\"page\":\"pulls\",\"words\":\"show my pull requests\"}");
+        assertThat(shown.getLast().key()).contains("companion:original-request");
+        assertThat(shown.getLast().receipt().orElseThrow().operation()).isEqualTo(OPEN);
     }
 
     @Test

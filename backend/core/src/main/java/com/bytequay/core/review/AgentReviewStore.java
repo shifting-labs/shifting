@@ -71,6 +71,9 @@ public interface AgentReviewStore
 
     List<ReviewFinding> listFindings(String reviewId);
 
+    /** A bounded ordinal page, with zero-based page and at most 50 rows. */
+    List<ReviewFinding> pageFindings(String reviewId, int page, int size);
+
     ReviewMessage insertMessage(ReviewMessage message);
 
     ReviewMessage updateMessage(ReviewMessage message);
