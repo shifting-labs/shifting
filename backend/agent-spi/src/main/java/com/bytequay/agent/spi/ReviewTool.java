@@ -18,7 +18,6 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.ImmutableSet;
 
-import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
@@ -28,7 +27,7 @@ import static com.google.common.base.Preconditions.checkArgument;
 import static java.util.Objects.requireNonNull;
 
 /**
- * Makes ByteQuay's own session tools, and checks which of them a one-shot session may carry.
+ * Makes ByteQuay's own session tools.
  *
  * <p>A tool's handler receives the arguments as one JSON object text and returns tool text. It
  * never throws for an invalid call: field-specific validation errors are tool text the model can
@@ -38,12 +37,6 @@ public final class ReviewTool
 {
     public static final String NAME_PREFIX = "review_";
     private static final ObjectMapper SCHEMAS = new ObjectMapper();
-    /** The reads a read-only one-shot session may carry: a review pass's captured context, or the user's day for an agenda. */
-    private static final Set<String> SESSION_CONTEXT_TOOLS = ImmutableSet.of("review_get_context", "agenda_context");
-    /** The writes a read-only session may carry, kept from its children: the artifact writer's offer of a page, and the page. */
-    private static final Set<String> SESSION_SAVE_TOOLS = ImmutableSet.of("artifact_offer", "artifact_save");
-    /** The tools a tools-only session may carry: the assistant's read, its action, what it shows the user, and the rules it offers. */
-    private static final Set<String> ASSISTANT_TOOLS = ImmutableSet.of("assistant_context", "assistant_act", "assistant_show", "assistant_rules");
     private static final Set<String> CONTEXT_TOOLS = ImmutableSet.of(
             "repository_context_read",
             "repository_context_spec_search",
@@ -77,28 +70,6 @@ public final class ReviewTool
         }
         catch (JsonProcessingException failure) {
             throw new IllegalArgumentException("Tool schema is not JSON: " + name, failure);
-        }
-    }
-
-    /**
-     * Checks the tools a session carries. A task's own session gets whatever ByteQuay's task catalog offers. A one-shot read-only
-     * session may start exploration children, so it carries context reads a child may also call, and the artifact writer's offer and
-     * save, which only its root agent may call; a tools-only session has no children; a text-only session has no tools.
-     */
-    public static void checkSessionTools(SessionAccess access, List<Tool> tools)
-    {
-        if (access == SessionAccess.FULL || access == SessionAccess.REVIEW_READ_ONLY) {
-            return;
-        }
-        checkArgument(tools.isEmpty() || access != SessionAccess.TEXT_ONLY, "A text-only session has no tools");
-        for (Tool tool : tools) {
-            if (access == SessionAccess.TOOLS_ONLY) {
-                checkArgument(ASSISTANT_TOOLS.contains(tool.name()), "Only assistant tools are allowed in a tools-only session");
-            }
-            else {
-                checkArgument(SESSION_CONTEXT_TOOLS.contains(tool.name()) && tool.subagents()
-                        || SESSION_SAVE_TOOLS.contains(tool.name()) && !tool.subagents(), "Only context reads and root-only artifact writes are allowed");
-            }
         }
     }
 }
