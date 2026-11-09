@@ -35,6 +35,7 @@ import com.bytequay.agent.spi.RunningTurn;
 import com.bytequay.agent.spi.SessionAccess;
 import com.bytequay.app.agenda.AgendaFixtures;
 import com.bytequay.app.agent.runtime.AgentProperties;
+import com.bytequay.app.agent.runtime.LaneAgents;
 import com.bytequay.app.service.InMemoryAppSettingsStore;
 import com.bytequay.app.service.credentials.CredentialService;
 import com.bytequay.app.service.rules.AgentRuleService;
@@ -159,6 +160,7 @@ class TestAssistantConversation
         when(models.agentModel(AgentModelType.DEVELOPMENT, Optional.empty()))
                 .thenReturn(new AgentModelSetting(AgentModelType.DEVELOPMENT, true, "claude", "Claude", "sonnet", "Sonnet", Optional.empty()));
         when(drivers.require(LANE)).thenReturn(driver);
+        when(driver.id()).thenReturn(LANE);
         when(driver.capabilities()).thenReturn(AgentCapabilities.none());
         when(driver.probe()).thenReturn(new AgentProviderStatus(LANE, AgentProviderStatus.Readiness.READY, Optional.empty(), "Ready", AgentCapabilities.none()));
         when(resources.allocate(any())).thenAnswer(call -> {
@@ -182,7 +184,8 @@ class TestAssistantConversation
             context.sessionTools().getFirst().call("{\"kind\":\"running\"}");
             return session;
         });
-        when(session.reference()).thenAnswer(call -> new AgentSessionRef(LANE, 1, "session-" + opened.size()));
+        // A resumed session goes on in the conversation it resumed, as a provider's does.
+        when(session.reference()).thenAnswer(call -> opened.getLast().sessionReference().orElseGet(() -> new AgentSessionRef(LANE, 1, "session-" + opened.size())));
         when(session.start(any())).thenAnswer(call -> {
             prompts.add(call.<AgentTurnCommand>getArgument(0).message());
             return turn;
@@ -211,9 +214,10 @@ class TestAssistantConversation
         InMemoryAppSettingsStore settings = new InMemoryAppSettingsStore();
         settings.put(CredentialService.GITHUB_ACCOUNT_SETTING, "7");
         setup = new SetupSettingsService(settings, mock(AppSettingsService.class), models, drivers, AgendaFixtures.mapper());
-        assistant = new AssistantService(store, reader, actions, show, rows, work, following, rules, ruleOffers, setup, drivers, resources,
-                new AgentProperties(runtime, Duration.ZERO, "", "codex", "0.159.3", temporaryDirectory.resolve("codex-home"), "claude", temporaryDirectory.resolve("claude-home")),
-                AgendaFixtures.mapper(), clock, executor);
+        AgentProperties properties = new AgentProperties(runtime, Duration.ZERO, "", "codex", "0.159.3", temporaryDirectory.resolve("codex-home"), "claude",
+                temporaryDirectory.resolve("claude-home"));
+        assistant = new AssistantService(store, reader, actions, show, rows, work, following, rules, ruleOffers, setup, drivers, new LaneAgents(drivers, properties, resources),
+                properties, AgendaFixtures.mapper(), clock, executor);
     }
 
     @AfterEach
@@ -442,7 +446,7 @@ class TestAssistantConversation
 
         assertThat(opened).hasSize(1);
         assertThat(store.items(C1).getLast().kind()).isEqualTo(FAILURE);
-        assertThat(store.items(C1).getLast().text()).isEqualTo("The model session failed");
+        assertThat(store.items(C1).getLast().text()).isEqualTo("stream closed");
         assertThat(store.conversations.get(C1).session()).contains(new DiscussionSession(1, "kept"));
     }
 
@@ -664,7 +668,7 @@ class TestAssistantConversation
     {
         CompletableFuture<AgentTurnResult> slow = new CompletableFuture<>();
         results.add(slow);
-        doAnswer(call -> slow.complete(new AgentTurnResult(AgentTurnResult.State.CANCELLED, Optional.empty(), Optional.of("Claude turn was cancelled"),
+        doAnswer(call -> slow.complete(new AgentTurnResult(AgentTurnResult.State.CANCELLED, Optional.empty(), Optional.of("The reply was stopped"),
                 Duration.ofSeconds(2), true))).when(turn).cancel();
         assistant.send(C1, "what's waiting on me?", ImmutableList.of(), Optional.empty(), "key-1");
         await().alias("assistant turn start").pollInSameThread().pollDelay(Duration.ZERO).pollInterval(Duration.ofMillis(10)).atMost(Duration.ofSeconds(10))
@@ -676,7 +680,7 @@ class TestAssistantConversation
 
         verify(turn, atLeastOnce()).cancel();
         assertThat(store.items(C1)).extracting(AssistantItem::text)
-                .containsExactly("what's waiting on me?", "and the reviews?", "Claude turn was cancelled");
+                .containsExactly("what's waiting on me?", "and the reviews?", "The reply was stopped");
         assertThat(store.queued()).isEmpty();
         assistant.resumeQueued();
         assertThat(prompts).hasSize(1);

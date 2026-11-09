@@ -13,23 +13,20 @@
  */
 package com.bytequay.app.assistant;
 
+import com.bytequay.agent.Access;
+import com.bytequay.agent.SessionOptions;
 import com.bytequay.agent.Tool;
+import com.bytequay.agent.Turn;
+import com.bytequay.agent.TurnResult;
 import com.bytequay.agent.core.AgentConflictException;
-import com.bytequay.agent.core.AgentResourceService;
 import com.bytequay.agent.core.ApprovalId;
-import com.bytequay.agent.core.OneShotSession;
 import com.bytequay.agent.core.TaskId;
 import com.bytequay.agent.spi.AgentDriverRegistry;
 import com.bytequay.agent.spi.AgentLaneId;
-import com.bytequay.agent.spi.AgentPermissionPolicy;
-import com.bytequay.agent.spi.AgentSessionContext;
 import com.bytequay.agent.spi.AgentSessionRef;
-import com.bytequay.agent.spi.AgentTurnResult;
 import com.bytequay.agent.spi.AgentUnavailableException;
-import com.bytequay.agent.spi.ProviderApprovalDecision;
-import com.bytequay.agent.spi.RunningTurn;
-import com.bytequay.agent.spi.SessionAccess;
 import com.bytequay.app.agent.runtime.AgentProperties;
+import com.bytequay.app.agent.runtime.LaneAgents;
 import com.bytequay.app.service.rules.AgentRule;
 import com.bytequay.app.service.rules.AgentRuleService;
 import com.bytequay.app.service.rules.RuleText;
@@ -67,7 +64,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
-import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.function.Supplier;
@@ -157,7 +153,7 @@ public class AssistantService
     private final AgentRuleService rules;
     private final AssistantRules ruleOffers;
     private final AgentDriverRegistry drivers;
-    private final AgentResourceService resources;
+    private final LaneAgents agents;
     private final ObjectMapper mapper;
     private final Clock clock;
     private final Path folders;
@@ -168,7 +164,7 @@ public class AssistantService
 
     AssistantService(AssistantStore store, AssistantReader reader, AssistantActions actions, AssistantShow show, AssistantRows rows, AssistantWork work,
             AssistantFollowing following, AgentRuleService rules, AssistantRules ruleOffers, SetupSettingsService setup, AgentDriverRegistry drivers,
-            AgentResourceService resources, AgentProperties properties, ObjectMapper mapper,
+            LaneAgents agents, AgentProperties properties, ObjectMapper mapper,
             Clock clock, @Qualifier(IO_EXECUTOR) ExecutorService executor)
     {
         this.store = requireNonNull(store, "store is null");
@@ -182,7 +178,7 @@ public class AssistantService
         this.ruleOffers = requireNonNull(ruleOffers, "ruleOffers is null");
         this.setup = requireNonNull(setup, "setup is null");
         this.drivers = requireNonNull(drivers, "drivers is null");
-        this.resources = requireNonNull(resources, "resources is null");
+        this.agents = requireNonNull(agents, "agents is null");
         this.mapper = requireNonNull(mapper, "mapper is null");
         this.clock = requireNonNull(clock, "clock is null");
         this.executor = requireNonNull(executor, "executor is null");
@@ -615,16 +611,17 @@ public class AssistantService
         long consumed = stored.reportCursor();
         try {
             Prompt request = prompt(message, session.isEmpty(), stored.reportCursor());
-            Optional<OneShotSession.Answer> resumed = session.flatMap(value -> resume(run, message, model, context, value, request.text()));
+            Optional<LaneAgents.Answer> resumed = session.flatMap(value -> resume(run, message, model, context, value, request.text()));
             if (session.isPresent() && resumed.isEmpty()) {
                 log.info("The provider lost the assistant's conversation {}; it goes on in a fresh session", id);
                 session = Optional.empty();
             }
             Prompt fresh = resumed.isEmpty() ? prompt(message, true, stored.reportCursor()) : request;
-            OneShotSession.Answer answer = resumed.orElseGet(() -> converse(run, message, model, context, Optional.empty(), fresh.text()));
-            session = Optional.of(new DiscussionSession(answer.reference().contractVersion(), answer.reference().providerValue()));
+            LaneAgents.Answer answer = resumed.orElseGet(() -> converse(run, message, model, context, Optional.empty(), fresh.text()));
+            AgentSessionRef saved = agents.reference(new AgentLaneId(lane), answer.reference());
+            session = Optional.of(new DiscussionSession(saved.contractVersion(), saved.providerValue()));
             complete(message, item(id, answer.result(), context.served()));
-            if (answer.result().state() == AgentTurnResult.State.COMPLETED) {
+            if (answer.result() instanceof TurnResult.Completed) {
                 consumed = fresh.reportCursor();
             }
         }
@@ -646,12 +643,11 @@ public class AssistantService
      * The reply in the conversation's own provider session, or empty when the provider no longer has it: Claude ends such a resume as a failed turn,
      * and Codex refuses the thread before any turn starts.
      */
-    private Optional<OneShotSession.Answer> resume(Run run, AssistantItem message, AgentModelSetting model, AssistantContext context, DiscussionSession session, String prompt)
+    private Optional<LaneAgents.Answer> resume(Run run, AssistantItem message, AgentModelSetting model, AssistantContext context, DiscussionSession session, String prompt)
     {
         try {
-            OneShotSession.Answer answer = converse(run, message, model, context, Optional.of(session), prompt);
-            boolean missingSession = answer.result().state() == AgentTurnResult.State.FAILED
-                    && answer.result().terminalReason().filter(reason -> reason.startsWith("No conversation found with session ID:")).isPresent();
+            LaneAgents.Answer answer = converse(run, message, model, context, Optional.of(session), prompt);
+            boolean missingSession = answer.result() instanceof TurnResult.Failed failed && failed.message().startsWith("No conversation found with session ID:");
             return missingSession ? Optional.empty() : Optional.of(answer);
         }
         catch (RuntimeException failure) {
@@ -664,7 +660,7 @@ public class AssistantService
         }
     }
 
-    private OneShotSession.Answer converse(Run run, AssistantItem message, AgentModelSetting model, AssistantContext context, Optional<DiscussionSession> resume, String prompt)
+    private LaneAgents.Answer converse(Run run, AssistantItem message, AgentModelSetting model, AssistantContext context, Optional<DiscussionSession> resume, String prompt)
     {
         if (run.stopped) {
             throw new AgentConflictException("The assistant reply was stopped");
@@ -675,12 +671,11 @@ public class AssistantService
         if (AssistantRules.asked(store.items(message.conversationId()))) {
             tools.add(ruleOffers.tool(message, this::append));
         }
-        return OneShotSession.run(resources, drivers.require(lane), (scratchId, scratch) -> new AgentSessionContext(
-                        scratchId.toString(), folder(message.conversationId()), scratch.runtimeDirectory(), scratch.providerDirectory(), AgentPermissionPolicy.AUTO,
-                        resume.map(value -> new AgentSessionRef(lane, value.contractVersion(), value.providerValue())),
-                        (request, timeout) -> CompletableFuture.completedFuture(ProviderApprovalDecision.deny()), Optional.of(model.model()), model.effort(),
-                        SessionAccess.TOOLS_ONLY, Optional.empty(), INSTRUCTIONS, Optional.empty(), tools.build()),
-                prompt, MAXIMUM_RUNTIME, run::started);
+        SessionOptions.Builder options = SessionOptions.in(folder(message.conversationId())).access(Access.TOOLS_ONLY).model(model.model()).instructions(INSTRUCTIONS);
+        model.effort().ifPresent(options::effort);
+        tools.build().forEach(options::tool);
+        return agents.answer(lane, options.build(), resume.map(value -> agents.ref(new AgentSessionRef(lane, value.contractVersion(), value.providerValue()))), prompt,
+                MAXIMUM_RUNTIME, run::started);
     }
 
     /**
@@ -742,13 +737,18 @@ public class AssistantService
         return "[" + who + " " + CLOCK.format(item.at().atZone(ZoneId.systemDefault())) + "] " + clip(text, SEED_TEXT);
     }
 
-    private AssistantItem item(String conversationId, AgentTurnResult result, Map<String, ServedRef> served)
+    private AssistantItem item(String conversationId, TurnResult result, Map<String, ServedRef> served)
     {
-        String text = result.finalResponse().map(String::strip).orElse("");
-        if (result.state() == AgentTurnResult.State.COMPLETED && !text.isEmpty()) {
+        String text = result instanceof TurnResult.Completed completed ? completed.finalText().strip() : "";
+        if (!text.isEmpty()) {
             return AssistantItem.reply(conversationId, clock.instant(), text, targets(text, served));
         }
-        return AssistantItem.failure(conversationId, clock.instant(), clip(result.terminalReason().orElse("The assistant ended without an answer"), REASON), false);
+        return AssistantItem.failure(conversationId, clock.instant(),
+                clip(switch (result) {
+                    case TurnResult.Failed failed -> failed.message();
+                    case TurnResult.Interrupted _ -> "The reply was stopped";
+                    case TurnResult.Completed _ -> "The assistant ended without an answer";
+                }, REASON), false);
     }
 
     /** Where each ref the reply names opens: only refs the conversation served, each named whole rather than as the start of a longer one. */
@@ -807,7 +807,7 @@ public class AssistantService
     private static final class Run
     {
         private final String messageId;
-        private volatile Optional<RunningTurn> turn = Optional.empty();
+        private volatile Optional<Turn> turn = Optional.empty();
         private volatile boolean stopped;
 
         Run(String messageId)
@@ -815,11 +815,11 @@ public class AssistantService
             this.messageId = requireNonNull(messageId, "messageId is null");
         }
 
-        void started(RunningTurn started)
+        void started(Turn started)
         {
             turn = Optional.of(started);
             if (stopped) {
-                started.cancel();
+                started.interrupt();
             }
         }
 
@@ -831,7 +831,7 @@ public class AssistantService
         void stop()
         {
             stopped = true;
-            turn.ifPresent(RunningTurn::cancel);
+            turn.ifPresent(Turn::interrupt);
         }
     }
 }
