@@ -178,6 +178,8 @@ class TestDriverAgent
         assertThat(((TurnResult.Completed) result).usage()).isEqualTo(new Usage(10, 2, 5, Optional.empty()));
         // The result completes only after the listener returned for the last event.
         assertThat(seen).containsExactly(
+                // First, that the provider took the turn.
+                new AgentEvent.Started(Source.root()),
                 new AgentEvent.MessageDelta(Source.root(), "answer", AgentEvent.MessageKind.ANSWER, "Hel"),
                 new AgentEvent.MessageDelta(Source.root(), "answer", AgentEvent.MessageKind.ANSWER, "lo"),
                 // Later events keep what the first one told about the command.
@@ -233,6 +235,7 @@ class TestDriverAgent
         // The root's own prompt is the caller's input, so only the subagent's comes back.
         Source explorer = new Source(Optional.of("child"), Optional.of("root-thread"), Optional.of("explorer"));
         assertThat(seen).containsExactly(
+                new AgentEvent.Started(Source.root()),
                 new AgentEvent.Message(Source.root(), "plan", AgentEvent.MessageKind.PLAN, "1. Read the README"),
                 new AgentEvent.Subagent(explorer, AgentEvent.Activity.STARTED),
                 new AgentEvent.Replay(explorer, AgentEvent.Activity.STARTED),
@@ -374,11 +377,14 @@ class TestDriverAgent
         Session session = agent.startSession(SessionOptions.in(checkout).build());
         complete(session.start(Input.text("one"), _ -> {}), driver.last(), 1);
         driver.openFailure = Optional.of(new AgentUnavailableException("The conversation is gone"));
-        TurnResult result = session.start(Input.text("two"), _ -> {}).await();
+        List<AgentEvent> seen = new CopyOnWriteArrayList<>();
+        TurnResult result = session.start(Input.text("two"), seen::add).await();
+        // The provider never had it, so sending it again is safe.
         assertThat(result).isInstanceOfSatisfying(TurnResult.Failed.class, failed -> {
-            assertThat(failed.failure()).isEqualTo(TurnResult.Failure.PROVIDER_ERROR);
+            assertThat(failed.failure()).isEqualTo(TurnResult.Failure.NOT_SENT);
             assertThat(failed.message()).isEqualTo("The conversation is gone");
         });
+        assertThat(seen).isEmpty();
         session.close();
         assertThatThrownBy(() -> session.start(Input.text("three"), _ -> {})).isInstanceOf(IllegalStateException.class);
     }

@@ -17,6 +17,7 @@ import com.bytequay.agent.AgentEvent;
 import com.bytequay.agent.AgentException;
 import com.bytequay.agent.DeliveryUncertainException;
 import com.bytequay.agent.Input;
+import com.bytequay.agent.Source;
 import com.bytequay.agent.Turn;
 import com.bytequay.agent.TurnResult;
 import com.bytequay.agent.Usage;
@@ -33,6 +34,7 @@ import com.google.common.util.concurrent.MoreExecutors;
 import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -66,6 +68,8 @@ final class DriverTurn
 
     // Guarded by this.
     private Optional<RunningTurn> running = Optional.empty();
+    /** Events the driver sent before its start returned, delivered after {@link AgentEvent.Started}. */
+    private final List<ProviderAgentEvent> early = new ArrayList<>();
     private boolean interrupted;
     private boolean ended;
 
@@ -158,6 +162,11 @@ final class DriverTurn
             running = Optional.of(turn);
             cancel = interrupted;
             notifyAll();
+            if (!ended) {
+                send(new AgentEvent.Started(Source.root()));
+                early.forEach(event -> events.map(event).ifPresent(this::send));
+            }
+            early.clear();
         }
         if (cancel) {
             turn.cancel();
@@ -169,14 +178,23 @@ final class DriverTurn
         if (ended) {
             return;
         }
-        events.map(event).ifPresent(mapped -> queue.execute(() -> {
+        if (running.isEmpty()) {
+            early.add(event);
+            return;
+        }
+        events.map(event).ifPresent(this::send);
+    }
+
+    private void send(AgentEvent event)
+    {
+        queue.execute(() -> {
             try {
-                listener.accept(mapped);
+                listener.accept(event);
             }
             catch (RuntimeException failure) {
                 log.log(System.Logger.Level.WARNING, "A turn listener failed", failure);
             }
-        }));
+        });
     }
 
     void finish(AgentTurnResult outcome)
@@ -203,8 +221,12 @@ final class DriverTurn
         }
         Throwable cause = Throwables.getRootCause(failure);
         boolean uncertain = Throwables.getCausalChain(failure).stream().anyMatch(AgentDeliveryUncertainException.class::isInstance);
+        boolean sent;
+        synchronized (this) {
+            sent = running.isPresent();
+        }
         finish(new TurnResult.Failed(
-                uncertain ? TurnResult.Failure.DELIVERY_UNCERTAIN : TurnResult.Failure.PROVIDER_ERROR,
+                uncertain ? TurnResult.Failure.DELIVERY_UNCERTAIN : sent ? TurnResult.Failure.PROVIDER_ERROR : TurnResult.Failure.NOT_SENT,
                 Optional.ofNullable(failure.getMessage()).or(() -> Optional.ofNullable(cause.getMessage())).orElse(cause.getClass().getSimpleName()),
                 false,
                 elapsed));

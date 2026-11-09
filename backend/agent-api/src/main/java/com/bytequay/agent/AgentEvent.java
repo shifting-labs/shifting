@@ -39,6 +39,15 @@ public sealed interface AgentEvent
     Source source();
 
     /**
+     * The provider took the turn. It is a turn's first event; a turn that ends without it never reached
+     * the provider, or may not have, as its {@link TurnResult.Failed} says.
+     *
+     * @param source the root agent
+     */
+    record Started(Source source)
+            implements AgentEvent {}
+
+    /**
      * A piece of a message being written. Append the deltas that share an {@code id}; the whole text
      * follows as a {@link Message}.
      *

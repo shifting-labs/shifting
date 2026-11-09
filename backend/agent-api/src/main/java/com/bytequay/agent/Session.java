@@ -36,8 +36,8 @@ public interface Session
 
     /**
      * Sends {@code input} and returns at once. {@code listener} receives this turn's events in order,
-     * one at a time, on the agent's callback executor; it receives none after {@link Turn#result()}
-     * completes.
+     * one at a time, on the agent's callback executor, starting with {@link AgentEvent.Started} once the
+     * provider has the turn; it receives none after {@link Turn#result()} completes.
      *
      * <p>A turn's result comes only once everything the turn started has stopped. When the provider
      * cannot show that, the session stops its process first; if even that cannot be shown, the session

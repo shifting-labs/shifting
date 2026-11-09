@@ -481,8 +481,7 @@ public class ArtifactService
             if (event instanceof AgentEvent.Message message && message.kind() == AgentEvent.MessageKind.ANSWER && message.source().isRoot()) {
                 run.replied = true;
             }
-            AgentEventAdapter.CanonicalEvent logged = adapter.adapt(event);
-            record(run, artifact, logged.source(), logged.payload());
+            adapter.adapt(event).ifPresent(logged -> record(run, artifact, logged.source(), logged.payload()));
         };
     }
 

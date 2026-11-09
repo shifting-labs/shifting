@@ -92,6 +92,8 @@ public sealed interface TurnResult
         TIME_LIMIT,
         /** The CLI process exited during the turn. */
         PROCESS_EXITED,
+        /** The turn never reached the provider, so sending it again does the work only once. */
+        NOT_SENT,
         /**
          * The CLI may or may not have received the turn. It is never sent again on its own, since that
          * could do the work twice; resume the session to see where it stands.

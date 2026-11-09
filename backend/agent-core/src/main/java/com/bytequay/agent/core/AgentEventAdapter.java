@@ -41,10 +41,14 @@ public final class AgentEventAdapter
     // How much of each command's output earlier events carried.
     private final Map<String, Integer> printed = new HashMap<>();
 
-    public CanonicalEvent adapt(AgentEvent event)
+    /**
+     * @return the log event, or empty for {@link AgentEvent.Started}, since ByteQuay logs a turn's start itself
+     */
+    public Optional<CanonicalEvent> adapt(AgentEvent event)
     {
         requireNonNull(event, "event is null");
         return switch (event) {
+            case AgentEvent.Started ignored -> Optional.empty();
             case AgentEvent.MessageDelta delta -> logged(delta.source(), Optional.of(delta.id()), false,
                     new AgentEventPayload.AssistantMessage(kind(delta.kind()), AgentEventPayload.MessagePhase.PARTIAL, delta.delta()));
             case AgentEvent.Message message -> logged(message.source(), Optional.of(message.id()), true,
@@ -123,9 +127,9 @@ public final class AgentEventAdapter
         return source(source, Optional.empty(), false);
     }
 
-    private static CanonicalEvent logged(Source source, Optional<String> item, boolean whole, AgentEventPayload payload)
+    private static Optional<CanonicalEvent> logged(Source source, Optional<String> item, boolean whole, AgentEventPayload payload)
     {
-        return new CanonicalEvent(source(source, item, whole), payload);
+        return Optional.of(new CanonicalEvent(source(source, item, whole), payload));
     }
 
     private static AgentEventSource source(Source source, Optional<String> item, boolean whole)

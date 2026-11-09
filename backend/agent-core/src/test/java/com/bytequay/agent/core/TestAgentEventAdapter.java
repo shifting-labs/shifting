@@ -35,10 +35,10 @@ class TestAgentEventAdapter
     void logsACommandsOutputInThePiecesItPrinted()
     {
         AgentEventAdapter adapter = new AgentEventAdapter();
-        assertThat(output(adapter.adapt(command(AgentEvent.Activity.STARTED, "", OptionalInt.empty())))).isEmpty();
-        assertThat(output(adapter.adapt(command(AgentEvent.Activity.PROGRESS, "a\n", OptionalInt.empty())))).contains("a\n");
-        assertThat(output(adapter.adapt(command(AgentEvent.Activity.PROGRESS, "a\nb\n", OptionalInt.empty())))).contains("b\n");
-        AgentEventAdapter.CanonicalEvent finished = adapter.adapt(command(AgentEvent.Activity.COMPLETED, "a\nb\n", OptionalInt.of(0)));
+        assertThat(output(adapter.adapt(command(AgentEvent.Activity.STARTED, "", OptionalInt.empty())).orElseThrow())).isEmpty();
+        assertThat(output(adapter.adapt(command(AgentEvent.Activity.PROGRESS, "a\n", OptionalInt.empty())).orElseThrow())).contains("a\n");
+        assertThat(output(adapter.adapt(command(AgentEvent.Activity.PROGRESS, "a\nb\n", OptionalInt.empty())).orElseThrow())).contains("b\n");
+        AgentEventAdapter.CanonicalEvent finished = adapter.adapt(command(AgentEvent.Activity.COMPLETED, "a\nb\n", OptionalInt.of(0))).orElseThrow();
         assertThat(finished.payload()).isEqualTo(new AgentEventPayload.CommandActivity(AgentEventPayload.ActivityState.COMPLETED, ImmutableList.of("mvn -q test"),
                 Optional.of("a\nb\n"), Optional.of(0), false, Optional.of("backend"), Optional.of(1500L),
                 ImmutableList.of(new AgentEventPayload.CommandAction(AgentEventPayload.CommandActionKind.SEARCH, Optional.empty(), Optional.of("src"), Optional.of("TODO"))),
@@ -50,15 +50,15 @@ class TestAgentEventAdapter
     void marksAWholeMessageAndASubagentsSource()
     {
         AgentEventAdapter adapter = new AgentEventAdapter();
-        AgentEventAdapter.CanonicalEvent piece = adapter.adapt(new AgentEvent.MessageDelta(Source.root(), "msg-1", AgentEvent.MessageKind.ANSWER, "Hel"));
+        AgentEventAdapter.CanonicalEvent piece = adapter.adapt(new AgentEvent.MessageDelta(Source.root(), "msg-1", AgentEvent.MessageKind.ANSWER, "Hel")).orElseThrow();
         assertThat(piece.payload()).isEqualTo(new AgentEventPayload.AssistantMessage(AgentEventPayload.MessageKind.ANSWER, AgentEventPayload.MessagePhase.PARTIAL, "Hel"));
         assertThat(piece.source().providerEventId()).isEmpty();
         // The task view keeps a message's text once an event names it whole, and drops the pieces before it.
-        AgentEventAdapter.CanonicalEvent whole = adapter.adapt(new AgentEvent.Message(CHILD, "msg-2", AgentEvent.MessageKind.PLAN, "1. Read"));
+        AgentEventAdapter.CanonicalEvent whole = adapter.adapt(new AgentEvent.Message(CHILD, "msg-2", AgentEvent.MessageKind.PLAN, "1. Read")).orElseThrow();
         assertThat(whole.payload()).isEqualTo(new AgentEventPayload.AssistantMessage(AgentEventPayload.MessageKind.PLAN_TEXT, AgentEventPayload.MessagePhase.FINAL, "1. Read"));
         assertThat(whole.source()).isEqualTo(new AgentEventSource(Optional.of("child-1"), Optional.of(AgentEventAdapter.ROOT_AGENT), Optional.of("/root/explorer"),
                 Optional.empty(), Optional.of("msg-2"), Optional.of("msg-2")));
-        assertThat(adapter.adapt(new AgentEvent.Subagent(CHILD, AgentEvent.Activity.STARTED)).payload())
+        assertThat(adapter.adapt(new AgentEvent.Subagent(CHILD, AgentEvent.Activity.STARTED)).orElseThrow().payload())
                 .isEqualTo(new AgentEventPayload.Lifecycle(AgentEventPayload.LifecyclePhase.AGENT_STARTED, "/root/explorer"));
     }
 
@@ -66,12 +66,14 @@ class TestAgentEventAdapter
     void logsNoticesAsTheTaskViewShowsThem()
     {
         AgentEventAdapter adapter = new AgentEventAdapter();
-        assertThat(adapter.adapt(new AgentEvent.Notice(Source.root(), AgentEvent.NoticeKind.CONTEXT_COMPACTED, "Compacted")).payload())
+        // ByteQuay logs a turn's start itself.
+        assertThat(adapter.adapt(new AgentEvent.Started(Source.root()))).isEmpty();
+        assertThat(adapter.adapt(new AgentEvent.Notice(Source.root(), AgentEvent.NoticeKind.CONTEXT_COMPACTED, "Compacted")).orElseThrow().payload())
                 .isEqualTo(new AgentEventPayload.ToolActivity(AgentEventPayload.CONTEXT_COMPACTION, AgentEventPayload.ActivityState.COMPLETED, "Compacted", Optional.empty(),
                         Optional.empty()));
-        assertThat(adapter.adapt(new AgentEvent.Notice(Source.root(), AgentEvent.NoticeKind.RETRYING, "Retrying")).payload())
+        assertThat(adapter.adapt(new AgentEvent.Notice(Source.root(), AgentEvent.NoticeKind.RETRYING, "Retrying")).orElseThrow().payload())
                 .isEqualTo(new AgentEventPayload.Lifecycle(AgentEventPayload.LifecyclePhase.RETRYING, "Retrying"));
-        assertThat(adapter.adapt(new AgentEvent.UsageUpdate(Source.root(), new Usage(10, 4, 2, Optional.of(new BigDecimal("0.30"))))).payload())
+        assertThat(adapter.adapt(new AgentEvent.UsageUpdate(Source.root(), new Usage(10, 4, 2, Optional.of(new BigDecimal("0.30"))))).orElseThrow().payload())
                 .isEqualTo(new AgentEventPayload.UsageUpdated(AgentEventPayload.UsageSemantics.CUMULATIVE_FOR_INVOCATION, 10, 4, 2, Optional.of(new BigDecimal("0.30"))));
     }
 
