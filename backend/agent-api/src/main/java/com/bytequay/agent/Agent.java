@@ -68,13 +68,14 @@ public interface Agent
     Session resumeSession(SessionRef ref, SessionOptions options);
 
     /**
-     * The working directories of sessions whose CLI process, left behind by an earlier run of this program, could not be
-     * shown to have stopped. Such a process may still change files there, so keep other work out of them.
+     * The working directories of sessions whose CLI process could not be shown to have stopped: ones an earlier run of this program
+     * left behind, and ones of this run whose stop failed. Such a process may still change files there, so keep other work out of them.
      *
-     * <p>Building the first agent on a state folder stops the processes an earlier run left in it; this lists the ones it
-     * could not. Each call checks those again and leaves out the ones now shown stopped.
+     * <p>Building the first agent on a state folder stops the processes an earlier run left in it; this lists the ones it could not.
+     * Each call checks those again and leaves out the ones now shown stopped. A session of this run whose stop failed stays listed
+     * until the next run checks it.
      *
-     * @return the directories; empty when every earlier process is accounted for
+     * @return the directories; empty when every process is accounted for
      */
     Set<Path> unconfirmedDirectories();
 

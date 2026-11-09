@@ -50,6 +50,8 @@ final class FakeDriver
     /** Whether a finished turn leaves its session able to take the next one. */
     volatile boolean retains;
     volatile Optional<RuntimeException> openFailure = Optional.empty();
+    /** Whether a session's process cannot be shown to have stopped. */
+    volatile boolean stopFails;
 
     static AgentCapabilities defaultCapabilities()
     {
@@ -143,6 +145,9 @@ final class FakeDriver
         @Override
         public void close()
         {
+            if (stopFails) {
+                throw new IllegalStateException("The process is still running");
+            }
             closed = true;
         }
 
@@ -192,6 +197,13 @@ final class FakeDriver
             void end(AgentTurnResult.State state, String reason)
             {
                 completion.complete(new AgentTurnResult(state, Optional.empty(), Optional.of(reason), Duration.ofMillis(5), true));
+            }
+
+            /** Completes, but with work the provider could not show stopped. */
+            void completeUnsettled(String answer)
+            {
+                parked = retains;
+                completion.complete(new AgentTurnResult(AgentTurnResult.State.COMPLETED, Optional.of(answer), Optional.empty(), Duration.ofMillis(5), false));
             }
 
             void complete(String answer)

@@ -39,6 +39,7 @@ import com.bytequay.agent.spi.ProviderModel;
 import com.bytequay.agent.spi.ProviderServiceTier;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableSet;
 import com.google.common.hash.Hashing;
 
 import java.io.IOException;
@@ -67,6 +68,8 @@ public final class DriverAgent
     private final AgentDriver driver;
     private final String provider;
     private final StateFolder state;
+    /** Working directories of this run's sessions whose process could not be shown stopped; the next run's recovery checks them again. */
+    private final Set<Path> unconfirmed = ConcurrentHashMap.newKeySet();
     /** What closing the agent closes after its sessions: the driver and broker it built, never a driver its caller keeps. */
     private final List<AutoCloseable> owned;
     private final Executor callbacks;
@@ -303,7 +306,13 @@ public final class DriverAgent
     @Override
     public Set<Path> unconfirmedDirectories()
     {
-        return state.unconfirmedDirectories();
+        return ImmutableSet.<Path>builder().addAll(state.unconfirmedDirectories()).addAll(unconfirmed).build();
+    }
+
+    /** A session of this run whose process could not be shown stopped works in {@code workingDirectory}. */
+    void unconfirmed(Path workingDirectory)
+    {
+        unconfirmed.add(workingDirectory);
     }
 
     @Override

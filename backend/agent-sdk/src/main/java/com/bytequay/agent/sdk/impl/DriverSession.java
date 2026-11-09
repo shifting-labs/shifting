@@ -73,6 +73,8 @@ final class DriverSession
     private AgentSessionRef reference;
     private volatile Optional<DriverTurn> current = Optional.empty();
     private boolean closed;
+    /** Whether a process of this session could not be shown stopped, which ends the session. */
+    private boolean stuck;
 
     private DriverSession(DriverAgent agent, SessionOptions options)
     {
@@ -155,6 +157,7 @@ final class DriverSession
         DriverTurn turn;
         synchronized (this) {
             checkState(!closed, "The session is closed");
+            checkState(!stuck, "The session's process could not be shown to have stopped, so it takes no more turns");
             checkState(current.map(DriverTurn::done).orElse(true), "Another turn is running");
             // A resumed conversation keeps its provider id, so the cost it counts across resumes splits by it.
             String conversation = reference.providerValue();
@@ -176,7 +179,7 @@ final class DriverSession
             turn.running(running);
             // Off the driver's thread: settling takes this session's lock, which a closing caller holds while the driver stops.
             running.completion().whenCompleteAsync((outcome, failure) -> {
-                settle(session);
+                settle(session, failure != null || !outcome.providerQuiescent());
                 if (failure != null) {
                     turn.fail(failure instanceof CompletionException wrapped && wrapped.getCause() != null ? wrapped.getCause() : failure);
                 }
@@ -207,15 +210,21 @@ final class DriverSession
         return openDriverSession(next);
     }
 
-    /** A driver session that will not take another turn is closed now, so its process and tool token go with the turn. */
-    private synchronized void settle(AgentSession session)
+    /**
+     * A driver session that will not take another turn is closed now, so its process and tool token go with the turn, as is one whose
+     * turn left work it could not show stopped. A process that cannot be shown stopped ends this session, and leaves its working
+     * directory unconfirmed. The turn reports its result only after this.
+     */
+    private synchronized void settle(AgentSession session, boolean unsettled)
     {
-        if (open.equals(Optional.of(session)) && !session.retained()) {
+        if (open.equals(Optional.of(session)) && (unsettled || !session.retained())) {
             try {
                 closeDriverSession();
             }
             catch (RuntimeException failure) {
                 log.log(System.Logger.Level.WARNING, "Could not confirm that a finished turn's process stopped", failure);
+                stuck = true;
+                agent.unconfirmed(options.workingDirectory());
             }
         }
     }
@@ -278,17 +287,26 @@ final class DriverSession
             running = current.filter(turn -> !turn.done());
         }
         running.ifPresent(DriverTurn::interrupt);
+        boolean stopped = false;
         try {
             synchronized (this) {
                 closeDriverSession();
+                stopped = !stuck;
             }
         }
         catch (RuntimeException failure) {
+            agent.unconfirmed(options.workingDirectory());
             throw new AgentException("The session's process could not be shown to have exited", failure);
         }
         finally {
             agent.forget(this);
-            StateFolder.delete(directory);
+            // A process not shown stopped keeps its session's folder, so the next run's recovery can name the directory it works in.
+            if (stopped) {
+                StateFolder.delete(directory);
+            }
+        }
+        if (!stopped) {
+            throw new AgentException("The session's process could not be shown to have exited");
         }
     }
 

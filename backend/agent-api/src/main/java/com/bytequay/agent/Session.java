@@ -36,11 +36,16 @@ public interface Session
      * one at a time, on the agent's callback executor; it receives none after {@link Turn#result()}
      * completes.
      *
+     * <p>A turn's result comes only once everything the turn started has stopped. When the provider
+     * cannot show that, the session stops its process first; if even that cannot be shown, the session
+     * takes no more turns, and its working directory is listed by {@link Agent#unconfirmedDirectories()}.
+     *
      * @param input what to send
      * @param options settings for this turn that differ from the session's
      * @param listener receives the turn's events
      * @return the running turn
-     * @throws IllegalStateException when another turn is running or the session is closed
+     * @throws IllegalStateException when another turn is running, or the session is closed or ended because its process could not be
+     *         shown to have stopped
      * @throws IllegalArgumentException when an attachment's type is not in {@link Capabilities#attachmentTypes()}
      */
     Turn start(Input input, TurnOptions options, Consumer<AgentEvent> listener);
@@ -52,7 +57,8 @@ public interface Session
      * @param input what to send
      * @param listener receives the turn's events
      * @return the running turn
-     * @throws IllegalStateException when another turn is running or the session is closed
+     * @throws IllegalStateException when another turn is running, or the session is closed or ended because its process could not be
+     *         shown to have stopped
      * @throws IllegalArgumentException when an attachment's type is not in {@link Capabilities#attachmentTypes()}
      * @see #start(Input, TurnOptions, Consumer)
      */
@@ -68,7 +74,8 @@ public interface Session
      * @return how the turn ended
      * @throws InterruptedException when the waiting thread is interrupted; the turn is interrupted too,
      *         since nothing else holds it
-     * @throws IllegalStateException when another turn is running or the session is closed
+     * @throws IllegalStateException when another turn is running, or the session is closed or ended because its process could not be
+     *         shown to have stopped
      */
     default TurnResult run(Input input)
             throws InterruptedException

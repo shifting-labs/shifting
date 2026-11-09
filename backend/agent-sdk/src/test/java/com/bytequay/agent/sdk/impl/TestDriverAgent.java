@@ -15,6 +15,7 @@ package com.bytequay.agent.sdk.impl;
 
 import com.bytequay.agent.Access;
 import com.bytequay.agent.AgentEvent;
+import com.bytequay.agent.AgentException;
 import com.bytequay.agent.AgentStatus;
 import com.bytequay.agent.Approval;
 import com.bytequay.agent.ApprovalHandler;
@@ -243,6 +244,40 @@ class TestDriverAgent
         try (Session resumed = agent.resumeSession(ref, SessionOptions.in(checkout).build())) {
             assertThat(turnCost(resumed, 1, "0.65")).contains(new BigDecimal("0.15"));
         }
+    }
+
+    @Test
+    void aTurnThatLeavesWorkRunningStopsItsProcessFirst()
+            throws Exception
+    {
+        driver.retains = true;
+        Session session = agent.startSession(SessionOptions.in(checkout).build());
+        FakeDriver.FakeSession first = driver.last();
+        Turn turn = session.start(Input.text("Start the server"), _ -> {});
+        eventually(() -> first.turns.size() == 1);
+        first.turn().completeUnsettled("Started");
+        assertThat(turn.await()).isInstanceOf(TurnResult.Completed.class);
+        // A kept process takes the next turn, but not one whose work could not be shown stopped.
+        assertThat(first.closed).isTrue();
+        assertThat(agent.unconfirmedDirectories()).isEmpty();
+        session.close();
+    }
+
+    @Test
+    void aSessionWhoseProcessCannotBeShownStoppedEnds()
+            throws Exception
+    {
+        Session session = agent.startSession(SessionOptions.in(checkout).build());
+        FakeDriver.FakeSession first = driver.last();
+        driver.stopFails = true;
+        Turn turn = session.start(Input.text("Start the server"), _ -> {});
+        eventually(() -> first.turns.size() == 1);
+        first.turn().completeUnsettled("Started");
+        turn.await();
+        assertThat(agent.unconfirmedDirectories()).containsExactly(checkout.toAbsolutePath());
+        assertThatThrownBy(() -> session.start(Input.text("Again"), _ -> {})).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(session::close).isInstanceOf(AgentException.class);
+        driver.stopFails = false;
     }
 
     @Test
