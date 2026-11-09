@@ -97,7 +97,7 @@ public class GitHubPullRequestSummaryClient
             author { login } repository { nameWithOwner }
             additions deletions comments { totalCount }
             headRefName headRefOid mergeable mergeStateStatus reviewDecision
-            latestOpinionatedReviews(first:100) { nodes { state } pageInfo { hasNextPage } }
+            latestOpinionatedReviews(first:100,writersOnly:true) { nodes { state } pageInfo { hasNextPage } }
             labels(first:100) { nodes { name color } pageInfo { hasNextPage } }
             reviewRequests(first:100) { nodes { requestedReviewer { __typename ... on User { login } } } pageInfo { hasNextPage } }
             viewerReviews:reviews(last:1,author:$login,states:[APPROVED,CHANGES_REQUESTED,COMMENTED,DISMISSED]) {
@@ -343,7 +343,7 @@ public class GitHubPullRequestSummaryClient
             throw incomplete("Unknown review decision");
         }
         if (decision.isEmpty()) {
-            // GitHub can leave reviewDecision null even with an approval while merging is still blocked.
+            // GitHub leaves reviewDecision null when no rule requires reviews; like its page, only reviewers who can push count.
             Set<String> verdicts = new HashSet<>();
             for (ReviewVerdict review : completeNodes(row.latestOpinionatedReviews(), "latestOpinionatedReviews")) {
                 String verdict = text(review.state());

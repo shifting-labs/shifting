@@ -73,7 +73,7 @@ class TestGitHubPullRequestSummaryClient
                     var payload = MAPPER.readTree(((MockClientHttpRequest) request).getBodyAsString());
                     assertThat(payload.path("query").asText()).contains("databaseId:fullDatabaseId", "reviews(last:1", "checkRunCountsByState", "reviewRequested:timelineItems(last:20")
                             .contains("activity:timelineItems(last:1)")
-                            .contains("latestOpinionatedReviews(first:100)")
+                            .contains("latestOpinionatedReviews(first:100,writersOnly:true)")
                             .doesNotContain("files(", "reviewThreads(", "on Team");
                     assertThat(payload.path("variables").path("login").asText()).isEqualTo("viewer");
                 }).andRespond(withSuccess(response(row), MediaType.APPLICATION_JSON));

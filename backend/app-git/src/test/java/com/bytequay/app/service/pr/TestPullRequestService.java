@@ -1720,12 +1720,27 @@ class TestPullRequestService
         assertThat(PullRequestService.reviewDecision(ImmutableList.of(
                 new PrReviewState(null, "reviewer", null, false, "CHANGES_REQUESTED", REVIEWED_AT, null, null, null),
                 new PrReviewState(null, "reviewer", null, false, "APPROVED", REVIEWED_AT.plusSeconds(1), null, null, null),
-                new PrReviewState(null, "reviewer", null, false, "COMMENTED", REVIEWED_AT.plusSeconds(2), null, null, null))))
+                new PrReviewState(null, "reviewer", null, false, "COMMENTED", REVIEWED_AT.plusSeconds(2), null, null, null)), ImmutableList.of()))
                 .contains("APPROVED");
         assertThat(PullRequestService.reviewDecision(ImmutableList.of(
                 new PrReviewState(null, "reviewer", null, false, "CHANGES_REQUESTED", REVIEWED_AT, null, null, null),
-                new PrReviewState(null, "reviewer", null, false, "DISMISSED", REVIEWED_AT.plusSeconds(1), null, null, null))))
+                new PrReviewState(null, "reviewer", null, false, "DISMISSED", REVIEWED_AT.plusSeconds(1), null, null, null)), ImmutableList.of()))
                 .isEmpty();
+    }
+
+    @Test
+    void reviewDecisionIgnoresReviewersWhoCannotPush()
+    {
+        List<PrReviewState> approvals = ImmutableList.of(
+                new PrReviewState(1L, "contributor", null, false, "APPROVED", REVIEWED_AT, null, null, null),
+                new PrReviewState(2L, "committer", null, false, "APPROVED", REVIEWED_AT, null, null, null));
+        PrTimelineEvent contributor = new PrTimelineEvent(1L, "reviewed", "contributor", REVIEWED_AT, null,
+                PrTimelinePayload.builder().authorCanPush(false).build(), Optional.empty());
+        PrTimelineEvent committer = new PrTimelineEvent(2L, "reviewed", "committer", REVIEWED_AT, null,
+                PrTimelinePayload.builder().authorCanPush(true).build(), Optional.empty());
+
+        assertThat(PullRequestService.reviewDecision(approvals.subList(0, 1), ImmutableList.of(contributor))).isEmpty();
+        assertThat(PullRequestService.reviewDecision(approvals, ImmutableList.of(contributor, committer))).contains("APPROVED");
     }
 
     @Test

@@ -87,7 +87,8 @@ describe('attentionKind', () => {
     expect(attentionKind(pr({ state: 'closed' }))).toBe('updated');
     expect(attentionKind(pr({ state: 'merged' }))).toBe('updated');
     expect(attentionKind(pr({ mergeableState: 'behind', ciStatus: 'PENDING' }))).toBe('updated');
-    expect(attentionKind(pr({}))).toBe('merge');
+    expect(attentionKind(pr({}))).toBe('updated');
+    expect(attentionKind(pr({ reviewDecision: 'APPROVED' }))).toBe('merge');
     expect(attentionKind(pr({ origin: 'OTHER', author: 'RILEY', ciStatus: 'FAILING' }), 'riley')).toBe('ci');
   });
 
@@ -118,7 +119,7 @@ describe('attentionKind', () => {
       { reviewedAt: '2026-08-14T00:00:00Z' },
       { reviewRequestedAt: '2026-08-14T00:00:00Z' },
     ]) {
-      const reviewed = pr({ origin: 'OTHER', handledAction: 'APPROVED', ...relationship });
+      const reviewed = pr({ origin: 'OTHER', handledAction: 'APPROVED', reviewDecision: 'APPROVED', ...relationship });
       expect(attentionKind(reviewed)).toBe('merge');
       expect(attentionKind({ ...reviewed, headPushedAt: '2026-08-14T06:00:00Z' })).toBe('commits');
       expect(attentionKind({ ...reviewed, ciStatus: 'FAILING' })).toBe('updated');

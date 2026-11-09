@@ -105,7 +105,8 @@ export function attentionKind(pr: PullRequestDto, viewerLogin?: string | null): 
   if (followsAllActivity && pr.ciStatus === 'FAILING') return 'ci';
   if (followsAllActivity && pr.mergeableState === 'blocked') return 'blocked';
   if ((followsAllActivity || reviewing) && hasCommitsSinceReview(pr)) return 'commits';
-  if ((followsAllActivity || reviewing) && pr.mergeable === true && pr.mergeableState === 'clean'
+  // Without a rule requiring reviews GitHub reports clean before anyone who can push has approved.
+  if ((followsAllActivity || reviewing) && pr.mergeable === true && pr.mergeableState === 'clean' && pr.reviewDecision === 'APPROVED'
     && pr.ciStatus !== 'FAILING' && pr.ciStatus !== 'PENDING') return 'merge';
   return 'updated';
 }

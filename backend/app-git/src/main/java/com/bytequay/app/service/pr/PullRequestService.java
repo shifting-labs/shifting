@@ -1767,7 +1767,7 @@ public class PullRequestService
                         .map(PrTimelineEvent::timestamp)
                         .filter(Objects::nonNull)
                         .max(Comparator.naturalOrder()),
-                detail.reviewsComplete() ? reviewDecision(detail.reviews()) : Optional.ofNullable(pullRequest.reviewDecision()),
+                detail.reviewsComplete() && detail.timelineComplete() ? reviewDecision(detail.reviews(), detail.timeline()) : Optional.ofNullable(pullRequest.reviewDecision()),
                 activityFingerprints(detail));
     }
 
@@ -1819,9 +1819,17 @@ public class PullRequestService
         return Hashing.sha256().hashString(value.toString(), StandardCharsets.UTF_8).toString();
     }
 
-    static Optional<String> reviewDecision(List<PrReviewState> reviews)
+    /** Like GitHub's page, a review from someone the timeline shows cannot push neither approves nor blocks the pull request. */
+    static Optional<String> reviewDecision(List<PrReviewState> reviews, List<PrTimelineEvent> timeline)
     {
-        Set<String> verdicts = PrReviewState.latestVerdicts(reviews).stream().map(PrReviewState::state).collect(toImmutableSet());
+        Set<Long> readOnly = timeline.stream()
+                .filter(event -> "reviewed".equals(event.event()) && event.remoteId() != null && Boolean.FALSE.equals(event.payload().authorCanPush()))
+                .map(PrTimelineEvent::remoteId)
+                .collect(toImmutableSet());
+        Set<String> verdicts = PrReviewState.latestVerdicts(reviews).stream()
+                .filter(review -> !readOnly.contains(review.remoteId()))
+                .map(PrReviewState::state)
+                .collect(toImmutableSet());
         if (verdicts.contains("CHANGES_REQUESTED")) {
             return Optional.of("CHANGES_REQUESTED");
         }
