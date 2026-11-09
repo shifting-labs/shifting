@@ -50,10 +50,11 @@ public record Source(Optional<String> agentId, Optional<String> parentId, Option
     /**
      * Whether this is the session's root agent.
      *
-     * @return {@code true} when {@link #agentId()} is empty
+     * @return {@code true} when both {@link #agentId()} and {@link #parentId()} are empty; a subagent the provider names only by
+     *         the agent that started it is not the root
      */
     public boolean isRoot()
     {
-        return agentId.isEmpty();
+        return agentId.isEmpty() && parentId.isEmpty();
     }
 }

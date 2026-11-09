@@ -215,6 +215,12 @@ class TestDriverAgent
         emit(new ProviderAgentEvent.Message(Optional.empty(), ProviderAgentEvent.MessageKind.PROMPT, ProviderAgentEvent.MessagePhase.FINAL, "Find the tests",
                 child.withItem(Optional.of("asked"))));
         emit(new ProviderAgentEvent.Lifecycle(Optional.empty(), ProviderAgentEvent.LifecyclePhase.BACKFILL_COMPLETED, "", child));
+        // A partial message with an event id is a whole one, as Codex marks a finished commentary item.
+        emit(new ProviderAgentEvent.Message(Optional.of("note:completed"), ProviderAgentEvent.MessageKind.COMMENTARY, ProviderAgentEvent.MessagePhase.PARTIAL,
+                "Looking at the tests", ProviderAgentEventSource.item("note")));
+        // A subagent the provider names only by its parent is still not the root.
+        emit(new ProviderAgentEvent.Message(Optional.empty(), ProviderAgentEvent.MessageKind.ANSWER, ProviderAgentEvent.MessagePhase.FINAL, "Notes",
+                new ProviderAgentEventSource(Optional.empty(), Optional.of("root-thread"), Optional.empty(), Optional.empty(), Optional.of("notes"))));
         emit(new ProviderAgentEvent.Lifecycle(Optional.empty(), ProviderAgentEvent.LifecyclePhase.RETRYING, "Retrying in 2 s"));
         emit(new ProviderAgentEvent.Tool(Optional.empty(), ProviderAgentEvent.Tool.CONTEXT_COMPACTION, ProviderAgentEvent.ActivityState.STARTED, "",
                 ProviderAgentEventSource.item("compact")));
@@ -232,6 +238,8 @@ class TestDriverAgent
                 new AgentEvent.Replay(explorer, AgentEvent.Activity.STARTED),
                 new AgentEvent.Message(explorer, "asked", AgentEvent.MessageKind.PROMPT, "Find the tests"),
                 new AgentEvent.Replay(explorer, AgentEvent.Activity.COMPLETED),
+                new AgentEvent.Message(Source.root(), "note", AgentEvent.MessageKind.COMMENTARY, "Looking at the tests"),
+                new AgentEvent.Message(new Source(Optional.empty(), Optional.of("root-thread"), Optional.empty()), "notes", AgentEvent.MessageKind.ANSWER, "Notes"),
                 new AgentEvent.Notice(Source.root(), AgentEvent.NoticeKind.RETRYING, "Retrying in 2 s"),
                 new AgentEvent.Notice(Source.root(), AgentEvent.NoticeKind.CONTEXT_COMPACTED, ProviderAgentEvent.Tool.CONTEXT_COMPACTION),
                 new AgentEvent.Subagent(explorer, AgentEvent.Activity.COMPLETED));

@@ -94,6 +94,7 @@ class TestAgentApiValues
         assertThatThrownBy(() -> Decision.deny(" ")).isInstanceOf(IllegalArgumentException.class);
         assertThat(new Source(Optional.of("agent-1"), Optional.empty(), Optional.empty()).isRoot()).isFalse();
         assertThat(Source.root().isRoot()).isTrue();
+        assertThat(new Source(Optional.empty(), Optional.of("agent-1"), Optional.empty()).isRoot()).isFalse();
     }
 
     @Test

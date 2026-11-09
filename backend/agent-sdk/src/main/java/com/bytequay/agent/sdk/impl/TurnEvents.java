@@ -60,7 +60,9 @@ final class TurnEvents
     {
         Source source = source(event.source());
         return switch (event) {
+            // Codex marks a commentary item whole with an event id while it stays partial; only a piece without one is part of a stream.
             case ProviderAgentEvent.Message message -> messageKind(message.messageKind(), source).map(kind -> message.phase() == ProviderAgentEvent.MessagePhase.PARTIAL
+                    && message.providerEventId().isEmpty()
                     ? new AgentEvent.MessageDelta(source, id(event), kind, message.text())
                     : new AgentEvent.Message(source, id(event), kind, message.text()));
             case ProviderAgentEvent.Plan plan -> Optional.of(new AgentEvent.Plan(source, plan.items().stream()
