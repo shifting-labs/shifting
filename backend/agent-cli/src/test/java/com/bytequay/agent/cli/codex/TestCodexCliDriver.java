@@ -1788,6 +1788,33 @@ class TestCodexCliDriver
         }
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"gh pr view 42", "git status && git push origin HEAD", "sh -lc 'git credential fill'"})
+    void declinesDeniedCommandsWithoutACard(String shellCommand)
+    {
+        CodexCliDriver driver = driver(supervisor);
+        AtomicReference<ProviderApprovalRequest> approval = new AtomicReference<>();
+        // A publication-protected task runs no GitHub commands.
+        AgentSessionContext context = context(Optional.empty(), approval).withTaskScope(TaskScopes.of(AgentPermissionPolicy.AUTO, SessionAccess.FULL, false, true), false);
+        try (AgentSession session = driver.open(context, event -> {})) {
+            session.start(command("Denied command"));
+            AppServerProcess server = supervisor.server();
+            ObjectNode params = objectMapper.createObjectNode()
+                    .put("threadId", "thread-1")
+                    .put("turnId", server.activeTurn)
+                    .put("itemId", "denied-command")
+                    .put("command", shellCommand)
+                    .put("startedAtMs", 1786884871461L);
+            params.set("availableDecisions", objectMapper.valueToTree(ImmutableList.of("accept", "decline")));
+            ObjectNode request = objectMapper.createObjectNode().put("id", 96).put("method", "item/commandExecution/requestApproval");
+            request.set("params", params);
+            server.emit(request.toString());
+            awaitCondition(() -> server.result(96) != null);
+            assertThat(server.result(96).path("decision").asText()).isEqualTo("decline");
+            assertThat(approval.get()).isNull();
+        }
+    }
+
     @Test
     void mapsOnlyOfferedUnscopedBinaryApprovalDecisions()
     {

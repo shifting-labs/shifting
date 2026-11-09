@@ -2162,6 +2162,9 @@ public final class CodexCliDriver
                 // A review session's remote-write guard answers before any card exists.
                 return cherryPickDecision(approval, false, expectedTurn);
             }
+            if (deniedCommand(rawCommand, permissionScope.deniedCommands())) {
+                return cherryPickDecision(approval, false, expectedTurn);
+            }
             if (permissionScope.policy() == AgentPermissionPolicy.CHERRY_PICK) {
                 // Extra sandbox permissions and network are never part of a cherry-pick.
                 return cherryPickDecision(approval, approval.params().additionalPermissions().isEmpty() && approval.params().networkApprovalContext().isEmpty()
@@ -2213,6 +2216,16 @@ public final class CodexCliDriver
         }
 
         /** A cherry-pick runs unattended under the rule every lane shares, so its requests are answered without a card. */
+        /**
+         * Whether a command in the shell line starts with a denied prefix. Like Claude's prefix rules it catches only the
+         * plain form; a quote counts as a command start so {@code sh -c 'gh ...'} matches, and a quoted word fails closed.
+         */
+        private static boolean deniedCommand(String command, List<String> denied)
+        {
+            return denied.stream().anyMatch(prefix -> Pattern.compile("(?:^|[;&|(`'\"])\\s*" + Pattern.quote(prefix) + "(?=$|[\\s;&|)`'\"])")
+                    .matcher(command).find());
+        }
+
         private CompletionStage<?> cherryPickDecision(CodexProtocol.ServerRequest request, boolean allowed, CodexRunningTurn expectedTurn)
         {
             try {
