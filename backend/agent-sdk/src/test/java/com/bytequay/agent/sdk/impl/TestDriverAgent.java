@@ -34,6 +34,7 @@ import com.bytequay.agent.cli.mcp.PermissionBroker;
 import com.bytequay.agent.spi.AgentLaneId;
 import com.bytequay.agent.spi.AgentProviderStatus;
 import com.bytequay.agent.spi.AgentSessionRef;
+import com.bytequay.agent.spi.AgentTurnResult;
 import com.bytequay.agent.spi.AgentUnavailableException;
 import com.bytequay.agent.spi.ProviderAgentEvent;
 import com.bytequay.agent.spi.ProviderAgentEventSource;
@@ -215,6 +216,25 @@ class TestDriverAgent
         });
         session.close();
         assertThatThrownBy(() -> session.start(Input.text("three"), _ -> {})).isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
+    void aTurnTheProviderStoppedOnItsOwnFailed()
+            throws Exception
+    {
+        Session session = agent.startSession(SessionOptions.in(checkout).build());
+        Turn lost = session.start(Input.text("one"), _ -> {});
+        running(driver.last()).end(AgentTurnResult.State.INTERRUPTED, "Codex disconnected");
+        assertThat(lost.await()).isInstanceOfSatisfying(TurnResult.Failed.class, failed -> {
+            assertThat(failed.failure()).isEqualTo(TurnResult.Failure.PROVIDER_ERROR);
+            assertThat(failed.message()).isEqualTo("Codex disconnected");
+        });
+
+        Turn limited = session.start(Input.text("two"), TurnOptions.defaults().withTimeLimit(Duration.ofMillis(20)), _ -> {});
+        eventually(() -> driver.sessions.size() == 2 && !driver.last().turns.isEmpty());
+        Thread.sleep(30);
+        driver.last().turn().end(AgentTurnResult.State.INTERRUPTED, "Codex turn timed out");
+        assertThat(limited.await()).isInstanceOfSatisfying(TurnResult.Failed.class, failed -> assertThat(failed.failure()).isEqualTo(TurnResult.Failure.TIME_LIMIT));
     }
 
     @Test

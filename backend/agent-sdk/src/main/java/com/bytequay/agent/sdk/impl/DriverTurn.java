@@ -169,14 +169,14 @@ final class DriverTurn
     void finish(AgentTurnResult outcome)
     {
         Duration elapsed = outcome.elapsed();
+        String reason = outcome.terminalReason().orElse("The turn failed");
         finish(switch (outcome.state()) {
             case COMPLETED -> new TurnResult.Completed(outcome.finalResponse().orElse(""), usage(), elapsed);
-            case CANCELLED, INTERRUPTED -> new TurnResult.Interrupted(elapsed);
-            case FAILED -> new TurnResult.Failed(
-                    failure(outcome, elapsed),
-                    outcome.terminalReason().orElse("The turn failed"),
-                    outcome.transientFailure(),
-                    elapsed);
+            // The drivers also stop a turn themselves, for its time limit, a lost process or an expired request; only the caller's stop is an interrupt.
+            case CANCELLED, INTERRUPTED -> interruptRequested()
+                    ? new TurnResult.Interrupted(elapsed)
+                    : new TurnResult.Failed(timeLimitReached() ? TurnResult.Failure.TIME_LIMIT : TurnResult.Failure.PROVIDER_ERROR, reason, false, elapsed);
+            case FAILED -> new TurnResult.Failed(failure(outcome), reason, outcome.transientFailure(), elapsed);
         });
     }
 
@@ -214,15 +214,19 @@ final class DriverTurn
         return events.rootUsage();
     }
 
-    private TurnResult.Failure failure(AgentTurnResult outcome, Duration elapsed)
+    private TurnResult.Failure failure(AgentTurnResult outcome)
     {
         if (outcome.failureKind().filter(AgentTurnFailureKind.AUTHENTICATION_REQUIRED::equals).isPresent()) {
             return TurnResult.Failure.SIGN_IN_REQUIRED;
         }
-        if (timeLimit.filter(limit -> elapsed.compareTo(limit) >= 0).isPresent()) {
-            return TurnResult.Failure.TIME_LIMIT;
-        }
-        return TurnResult.Failure.PROVIDER_ERROR;
+        // ponytail: the drivers tag only sign-in; a usage limit or a lost process stays a provider error until they say so.
+        return timeLimitReached() ? TurnResult.Failure.TIME_LIMIT : TurnResult.Failure.PROVIDER_ERROR;
+    }
+
+    /** Measured from this turn's start, before the driver's own timer starts, so a turn its driver stopped for the limit has reached it. */
+    private boolean timeLimitReached()
+    {
+        return timeLimit.filter(limit -> Duration.between(started, Instant.now()).compareTo(limit) >= 0).isPresent();
     }
 
     static List<AgentAttachment> attachments(Input input)

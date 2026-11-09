@@ -189,6 +189,11 @@ final class FakeDriver
                 completion.complete(new AgentTurnResult(AgentTurnResult.State.INTERRUPTED, Optional.empty(), Optional.of("Interrupted"), Duration.ofMillis(5), true));
             }
 
+            void end(AgentTurnResult.State state, String reason)
+            {
+                completion.complete(new AgentTurnResult(state, Optional.empty(), Optional.of(reason), Duration.ofMillis(5), true));
+            }
+
             void complete(String answer)
             {
                 parked = retains;
