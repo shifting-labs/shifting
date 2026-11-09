@@ -26,6 +26,7 @@ import com.bytequay.agent.spi.AgentTurnCommand;
 import com.bytequay.agent.spi.AgentTurnInput;
 import com.bytequay.agent.spi.AgentTurnResult;
 import com.bytequay.agent.spi.ProviderModel;
+import com.bytequay.agent.spi.ProviderQuotaSnapshot;
 import com.bytequay.agent.spi.ProviderTurnRef;
 import com.bytequay.agent.spi.RunningTurn;
 import com.google.common.collect.ImmutableList;
@@ -47,6 +48,8 @@ final class FakeDriver
     volatile AgentProviderStatus status = new AgentProviderStatus(AgentLaneId.CODEX_CLI, AgentProviderStatus.Readiness.READY, Optional.of("1.0"), "Signed in",
             defaultCapabilities(), Optional.empty());
     volatile List<ProviderModel> models = ImmutableList.of();
+    volatile ProviderQuotaSnapshot quota = ProviderQuotaSnapshot.unavailable("No limits");
+    volatile Optional<RuntimeException> quotaFailure = Optional.empty();
     /** Whether a finished turn leaves its session able to take the next one. */
     volatile boolean retains;
     volatile Optional<RuntimeException> openFailure = Optional.empty();
@@ -82,6 +85,15 @@ final class FakeDriver
     public List<ProviderModel> models()
     {
         return models;
+    }
+
+    @Override
+    public ProviderQuotaSnapshot quota()
+    {
+        quotaFailure.ifPresent(failure -> {
+            throw failure;
+        });
+        return quota;
     }
 
     @Override

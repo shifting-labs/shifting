@@ -59,6 +59,8 @@ public record AgentStatus(Readiness readiness, Optional<String> version, String 
         UNSUPPORTED_VERSION,
         /** The CLI runs, but the account is not signed in, or its token is gone. */
         SIGN_IN_REQUIRED,
+        /** The provider could not be reached just now, as when it is busy or offline; checking again later may succeed. */
+        TEMPORARILY_UNAVAILABLE,
         /** Anything else, such as a check that failed; {@link AgentStatus#detail()} says what. Checking again may help. */
         UNAVAILABLE
     }

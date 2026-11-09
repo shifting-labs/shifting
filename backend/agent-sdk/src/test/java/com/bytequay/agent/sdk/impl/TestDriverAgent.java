@@ -22,6 +22,7 @@ import com.bytequay.agent.ApprovalHandler;
 import com.bytequay.agent.Decision;
 import com.bytequay.agent.DeliveryUncertainException;
 import com.bytequay.agent.Input;
+import com.bytequay.agent.Limits;
 import com.bytequay.agent.Model;
 import com.bytequay.agent.Question;
 import com.bytequay.agent.Session;
@@ -46,6 +47,8 @@ import com.bytequay.agent.spi.ProviderApprovalDecision;
 import com.bytequay.agent.spi.ProviderApprovalRequest;
 import com.bytequay.agent.spi.ProviderApprovalScope;
 import com.bytequay.agent.spi.ProviderModel;
+import com.bytequay.agent.spi.ProviderQuotaSnapshot;
+import com.bytequay.agent.spi.ProviderQuotaWindow;
 import com.bytequay.agent.spi.ProviderUsageSample;
 import com.bytequay.agent.spi.SessionAccess;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -114,9 +117,30 @@ class TestDriverAgent
         assertThat(signedOut.signInCommand()).contains("codex login");
         assertThat(signedOut.detail()).isEqualTo("Sign in");
 
-        driver.models = ImmutableList.of(new ProviderModel("m1", "Model One", "Fast", ImmutableList.of("low", "high"), Optional.of("low"), true,
-                ImmutableList.of("text"), ImmutableList.of()));
-        assertThat(agent.models()).containsExactly(new Model("m1", "Model One", "Fast", ImmutableList.of("low", "high"), Optional.of("low"), true, ImmutableList.of()));
+        driver.status = new AgentProviderStatus(AgentLaneId.CODEX_CLI, AgentProviderStatus.Readiness.TEMPORARILY_UNAVAILABLE, Optional.of("1.0"), "Busy",
+                FakeDriver.defaultCapabilities(), Optional.empty());
+        assertThat(agent.status().readiness()).isEqualTo(AgentStatus.Readiness.TEMPORARILY_UNAVAILABLE);
+
+        driver.models = ImmutableList.of(
+                new ProviderModel("m1", "Model One", "Fast", ImmutableList.of("low", "high"), Optional.of("low"), true, ImmutableList.of("text", "image"), ImmutableList.of()),
+                new ProviderModel("m2", "Model Two", "Text", ImmutableList.of(), Optional.empty(), false, ImmutableList.of("text"), ImmutableList.of()));
+        assertThat(agent.models()).containsExactly(
+                new Model("m1", "Model One", "Fast", ImmutableList.of("low", "high"), Optional.of("low"), true, ImmutableList.of(), true),
+                new Model("m2", "Model Two", "Text", ImmutableList.of(), Optional.empty(), false, ImmutableList.of(), false));
+    }
+
+    @Test
+    void limitsComeFromTheDriversQuota()
+    {
+        Instant start = Instant.parse("2026-11-09T10:00:00Z");
+        Instant reset = start.plus(Duration.ofHours(5));
+        driver.quota = new ProviderQuotaSnapshot(Optional.of("Pro"), ImmutableList.of(new ProviderQuotaWindow("five-hour", "5 hours", 42.5, Optional.of(start),
+                Optional.of(reset), Optional.of(new ProviderQuotaWindow.Amount(new BigDecimal("1.50"), BigDecimal.TEN, "USD")))), Optional.empty());
+        assertThat(agent.limits()).isEqualTo(new Limits(Optional.of("Pro"), ImmutableList.of(new Limits.Window("five-hour", "5 hours", 42.5, Optional.of(start),
+                Optional.of(reset), Optional.of(new Limits.Amount(new BigDecimal("1.50"), BigDecimal.TEN, "USD")))), Optional.empty()));
+
+        driver.quotaFailure = Optional.of(new AgentUnavailableException("Codex did not answer"));
+        assertThat(agent.limits()).isEqualTo(new Limits(Optional.empty(), ImmutableList.of(), Optional.of("Codex did not answer")));
     }
 
     @Test

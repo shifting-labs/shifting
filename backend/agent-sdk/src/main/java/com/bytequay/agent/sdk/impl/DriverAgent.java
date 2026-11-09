@@ -18,6 +18,7 @@ import com.bytequay.agent.AgentException;
 import com.bytequay.agent.AgentStatus;
 import com.bytequay.agent.Capabilities;
 import com.bytequay.agent.Codex;
+import com.bytequay.agent.Limits;
 import com.bytequay.agent.Model;
 import com.bytequay.agent.Session;
 import com.bytequay.agent.SessionOptions;
@@ -36,6 +37,7 @@ import com.bytequay.agent.spi.AgentPermissionScope;
 import com.bytequay.agent.spi.AgentProviderStatus;
 import com.bytequay.agent.spi.AgentSessionRef;
 import com.bytequay.agent.spi.ProviderModel;
+import com.bytequay.agent.spi.ProviderQuotaSnapshot;
 import com.bytequay.agent.spi.ProviderServiceTier;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.ImmutableList;
@@ -260,7 +262,7 @@ public final class DriverAgent
                 case AUTHENTICATION_REQUIRED -> AgentStatus.Readiness.SIGN_IN_REQUIRED;
                 case CLI_MISSING -> AgentStatus.Readiness.CLI_MISSING;
                 case UNSUPPORTED -> AgentStatus.Readiness.UNSUPPORTED_VERSION;
-                case TEMPORARILY_UNAVAILABLE -> AgentStatus.Readiness.UNAVAILABLE;
+                case TEMPORARILY_UNAVAILABLE -> AgentStatus.Readiness.TEMPORARILY_UNAVAILABLE;
             };
             String detail = status.diagnostic();
             if (readiness == AgentStatus.Readiness.READY && status.version().filter(version -> newer(version, testedVersion)).isPresent()) {
@@ -285,6 +287,20 @@ public final class DriverAgent
         }
         catch (RuntimeException failure) {
             throw DriverSession.agentException(failure);
+        }
+    }
+
+    @Override
+    public Limits limits()
+    {
+        if (unavailable.isPresent()) {
+            return new Limits(Optional.empty(), ImmutableList.of(), unavailable);
+        }
+        try {
+            return limits(driver.quota());
+        }
+        catch (RuntimeException failure) {
+            return new Limits(Optional.empty(), ImmutableList.of(), Optional.of(DriverSession.message(failure)));
         }
     }
 
@@ -416,6 +432,14 @@ public final class DriverAgent
     private static Model model(ProviderModel model)
     {
         return new Model(model.id(), model.label(), model.description(), model.efforts(), model.defaultEffort(), model.isDefault(),
-                model.serviceTiers().stream().map(ProviderServiceTier::id).collect(toImmutableList()));
+                model.serviceTiers().stream().map(ProviderServiceTier::id).collect(toImmutableList()), model.inputModalities().contains("image"));
+    }
+
+    private static Limits limits(ProviderQuotaSnapshot quota)
+    {
+        return new Limits(quota.plan(), quota.windows().stream()
+                .map(window -> new Limits.Window(window.id(), window.label(), window.usedPercent(), window.startsAt(), window.resetsAt(),
+                        window.amount().map(amount -> new Limits.Amount(amount.used(), amount.total(), amount.currency()))))
+                .collect(toImmutableList()), quota.message());
     }
 }

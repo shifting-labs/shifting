@@ -30,8 +30,10 @@ import static java.util.Objects.requireNonNull;
  * @param defaultEffort the effort used when none is given
  * @param isDefault whether sessions use this model when none is given
  * @param serviceTiers the service tiers it accepts, such as a faster priority tier
+ * @param acceptsImages whether it reads images sent with a turn
  */
-public record Model(String id, String name, String description, List<String> efforts, Optional<String> defaultEffort, boolean isDefault, List<String> serviceTiers)
+public record Model(String id, String name, String description, List<String> efforts, Optional<String> defaultEffort, boolean isDefault, List<String> serviceTiers,
+        boolean acceptsImages)
 {
     /** Creates a model; copies the lists. */
     public Model

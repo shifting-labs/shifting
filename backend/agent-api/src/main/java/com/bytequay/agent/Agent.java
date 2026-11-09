@@ -46,6 +46,15 @@ public interface Agent
     List<Model> models();
 
     /**
+     * Reads the account's usage limits without making a model request. Blocks while the CLI answers.
+     *
+     * <p>Never throws: when the provider reports no limits, or cannot be asked, the message says so.
+     *
+     * @return the limits
+     */
+    Limits limits();
+
+    /**
      * Starts a new conversation. Blocks until its CLI process can take a first turn, usually a few
      * seconds.
      *
