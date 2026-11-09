@@ -34,8 +34,8 @@ actor CompanionTransport {
       return HelperResponse(id: request.id, status: .unavailable, message: "CloudKit is disabled in this build.")
     }
     let cloud = connection()
+    var response: HelperResponse
     do {
-      var response: HelperResponse
       switch request.operation {
       case .checkConnection:
         let defaults = UserDefaults.standard
@@ -71,21 +71,22 @@ actor CompanionTransport {
         try await publishReadResult(result, state: state, identity: identity, scope: scope, cloud: cloud)
         response = HelperResponse(status: .ok)
       }
-      response.id = request.id
-      return response
     } catch let error as CloudKitConnectionError {
       if error == .accountChanged {
         resetAccount()
       }
-      return HelperResponse(id: request.id, status: .error, message: error.errorDescription,
-                            code: error == .accountChanged ? "accountChanged" : "cloudUnavailable")
+      response = HelperResponse(status: .error, message: error.errorDescription,
+                                code: error == .accountChanged ? "accountChanged" : "cloudUnavailable")
     } catch let error as PairingError {
-      return HelperResponse(id: request.id, status: .error, message: error.errorDescription, code: "pairingInvalid")
+      response = HelperResponse(status: .error, message: error.errorDescription, code: "pairingInvalid")
     } catch is HelperError {
-      return HelperResponse(id: request.id, status: .invalidRequest, message: "The companion request is invalid.")
+      response = HelperResponse(status: .invalidRequest, message: "The companion request is invalid.")
     } catch {
-      return HelperResponse(id: request.id, status: .error, message: "Companion synchronization could not complete. Try again.")
+      response = HelperResponse(status: .error, message: "Companion synchronization could not complete. Try again.")
     }
+    response.id = request.id
+    response.retryAfterSeconds = await cloud.retryAfterSeconds()
+    return response
   }
 
   private func connection() -> CloudKitConnection {
@@ -179,9 +180,9 @@ actor CompanionTransport {
         maintenanceMessage = "Sync completed. Stale cloud data cleanup will retry."
       }
     }
-    let incoming = authorized ? try await incoming(state: state, identity: identity, scope: scope, cloud: cloud) : ([], [])
+    let incoming = authorized ? try await incoming(state: state, identity: identity, scope: scope, cloud: cloud) : ([], [], false)
     return try await HelperResponse(status: .ok, message: maintenanceMessage, claim: claim,
-                                    contentBytes: cloud.contentBytes(accountScope: scope), requests: incoming.0, readRequests: incoming.1)
+                                    contentBytes: cloud.contentBytes(accountScope: scope), requests: incoming.0, readRequests: incoming.1, moreChanges: incoming.2)
   }
 
   private func publishReceipts(_ receipts: [RequestReceipt], state: HelperState, identity: DeviceIdentity,
@@ -214,17 +215,18 @@ actor CompanionTransport {
     }
   }
 
-  private func incoming(state: HelperState, identity: DeviceIdentity, scope: String, cloud: CloudKitConnection) async throws -> ([SignedPayload], [HelperReadRequest]) {
+  private func incoming(state: HelperState, identity: DeviceIdentity, scope: String, cloud: CloudKitConnection) async throws -> ([SignedPayload], [HelperReadRequest], Bool) {
     var checkpoint = try inbox ?? InboxStore.load(scope: scope, macID: identity.id)
-    let limit = checkpoint.nextPageLimit()
-    if limit > 0 {
-      if let page = try await cloud.documentChanges(since: checkpoint.cursor, limit: limit, accountScope: scope) {
-        checkpoint = try checkpoint.applying(page)
-      } else {
-        checkpoint = try RequestInbox(accountScope: scope, macID: identity.id)
-      }
-      try saveInbox(checkpoint)
+    let moreChanges: Bool
+    do {
+      moreChanges = try await checkpoint.refresh(fetch: { cursor, limit in
+        try await cloud.documentChanges(since: cursor, limit: limit, accountScope: scope)
+      }, save: { try InboxStore.save($0) })
+    } catch {
+      inbox = checkpoint
+      throw error
     }
+    inbox = checkpoint
     var requests: [SignedPayload] = []
     var reads: [HelperReadRequest] = []
     let pending = checkpoint.pendingKeys()
@@ -272,7 +274,7 @@ actor CompanionTransport {
       }
     }
     try saveInbox(checkpoint)
-    return (requests, reads)
+    return (requests, reads, moreChanges && checkpoint.nextPageLimit() > 0)
   }
 
   private func verifyInterest(_ signed: SignedPayload, state: HelperState, identity: DeviceIdentity, scope: String) throws -> ReadInterest {

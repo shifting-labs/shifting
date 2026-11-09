@@ -1,0 +1,90 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+@testable import ByteQuaySync
+import CloudKit
+import Foundation
+import Testing
+
+@Test func changeHintsContainNoPayloadAndCannotAuthorizeDocumentUse() throws {
+  let mac = UUID()
+  let key = CloudDocument.key(.remoteRequest, id: UUID())
+  let record = try CKRecord(recordType: DocumentRecords.recordType, recordID: DocumentRecords.id(key))
+  record["version"] = Int64(1)
+  record["kind"] = CloudDocument.Kind.remoteRequest.rawValue
+  record["macID"] = mac.uuidString.lowercased()
+  record["expiresAt"] = Date.now.addingTimeInterval(300)
+  let change = try CloudDocumentChange.decode(record)
+  #expect(change.key == key)
+  #expect(change.macID == mac)
+  #expect(!CloudDocumentChange.desiredKeys.contains("payload"))
+  #expect(!CloudDocumentChange.desiredKeys.contains("retained"))
+  #expect(throws: CloudKitConnectionError.invalidCloudData) { try DocumentRecords.decode(record) }
+  record["kind"] = CloudDocument.Kind.readInterest.rawValue
+  #expect(throws: CloudKitConnectionError.invalidCloudData) { try CloudDocumentChange.decode(record) }
+  record["kind"] = CloudDocument.Kind.remoteRequest.rawValue
+  record["version"] = Int64(2)
+  #expect(throws: CloudKitConnectionError.invalidCloudData) { try CloudDocumentChange.decode(record) }
+  let uppercase = CKRecord(recordType: DocumentRecords.recordType,
+                           recordID: CKRecord.ID(recordName: "request-AAAAAAAA-AAAA-4AAA-8AAA-AAAAAAAAAAAA", zoneID: ProbeRecords.zoneID))
+  for field in CloudDocumentChange.desiredKeys {
+    uppercase[field] = record[field]
+  }
+  uppercase["version"] = Int64(1)
+  #expect(throws: CloudKitConnectionError.invalidCloudData) { try CloudDocumentChange.decode(uppercase) }
+}
+
+@Test func invalidArchivedChangeTokensRequireAReset() throws {
+  let wrongClass = try NSKeyedArchiver.archivedData(withRootObject: NSString(string: "untrusted"), requiringSecureCoding: true)
+  for archive in [Data(), Data("broken archive".utf8), wrongClass, Data(repeating: 1, count: 32 * 1024 + 1)] {
+    #expect(CloudKitConnection.changeToken(from: archive) == nil)
+  }
+}
+
+@Test func cloudRetryHonorsTheLongestDelayWithoutWallClockOrTimerOverflow() {
+  let now = ContinuousClock.now
+  var retry = CloudRetryGate()
+  retry.deferRequests(for: 120.5, now: now)
+  #expect(retry.remainingSeconds(now: now) == 121)
+  #expect(retry.remainingSeconds(now: now.advanced(by: .seconds(120))) == 1)
+  retry.deferRequests(for: 2, now: now.advanced(by: .seconds(10)))
+  #expect(retry.remainingSeconds(now: now.advanced(by: .seconds(10))) == 111)
+  #expect(retry.remainingSeconds(now: now.advanced(by: .seconds(122))) == nil)
+  retry.deferRequests(for: 1e100, now: now)
+  #expect(retry.remainingSeconds(now: now.advanced(by: .seconds(86400))) == 1e100)
+}
+
+@Test func invalidRetryValuesCannotShortenAnExistingCooldown() {
+  let now = ContinuousClock.now
+  var retry = CloudRetryGate()
+  for delay in [-1, Double.nan, .infinity] {
+    retry.deferRequests(for: delay, now: now)
+    #expect(retry.remainingSeconds(now: now) == nil)
+  }
+  retry.deferRequests(for: 60, now: now)
+  retry.deferRequests(for: .nan, now: now)
+  #expect(retry.remainingSeconds(now: now) == 60)
+}
+
+@Test func cloudRetryReadsNestedThrottleDelaysAndFallsBackForMalformedValues() {
+  let limited = CKError(.requestRateLimited, userInfo: [CKErrorRetryAfterKey: 120.5])
+  #expect(CloudKitConnection.retryDelay(limited) == 120.5)
+  let nested = CKError(.partialFailure, userInfo: [CKPartialErrorsByItemIDKey: ["first": limited,
+                                                                                "second": CKError(.serviceUnavailable, userInfo: [CKErrorRetryAfterKey: 240.0])]])
+  #expect(CloudKitConnection.retryDelay(nested) == 240)
+  for delay in [-1, Double.nan, .infinity] {
+    #expect(CloudKitConnection.retryDelay(CKError(.zoneBusy, userInfo: [CKErrorRetryAfterKey: delay])) == 60)
+  }
+  #expect(CloudKitConnection.retryDelay(CKError(.networkFailure)) == nil)
+  #expect(CloudKitConnection.retryDelay(CKError(.serviceUnavailable, userInfo: [CKErrorRetryAfterKey: 1e100])) == 1e100)
+}

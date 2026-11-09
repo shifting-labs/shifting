@@ -15,7 +15,7 @@ import { EventEmitter } from 'node:events';
 import { PassThrough } from 'node:stream';
 import type { spawn } from 'node:child_process';
 import { afterEach, expect, it, vi } from 'vitest';
-import { FRAME_BYTES, HelperClient, HelperFrames } from './HelperClient';
+import { FRAME_BYTES, HelperClient, HelperCooldown, HelperFrames } from './HelperClient';
 
 afterEach(() => { vi.useRealTimers(); });
 
@@ -33,7 +33,7 @@ it('bounds incomplete frames, accepts chunked Unicode, and rejects invalid JSON'
 function fixture() {
   const child = Object.assign(new EventEmitter(), { stdin: new PassThrough(), stdout: new PassThrough(), stderr: new PassThrough(), kill: vi.fn() });
   const launch = vi.fn(() => child) as unknown as typeof spawn;
-  const client = new HelperClient('/helper', launch, 100);
+  const client = new HelperClient('/helper', launch, 100, () => Date.now());
   return { child, launch, client };
 }
 
@@ -87,4 +87,62 @@ it('allows bounded receipt publication frames above the control limit', async ()
   expect(launch).toHaveBeenCalledOnce();
   await expect(client.request('publishReceipts', { receipts: [{ message: 'x'.repeat(FRAME_BYTES) }] })).rejects.toThrow('too large');
   client.stop();
+});
+
+it('honors a helper retry delay before sending another command', async () => {
+  vi.useFakeTimers();
+  const { child, client } = fixture();
+  const first = expect(client.request('checkConnection')).rejects.toMatchObject({ retryAfterSeconds: 120.5, code: 'cloudUnavailable' });
+  const request = JSON.parse(child.stdin.read().toString());
+  child.stdout.write(JSON.stringify({ id: request.id, status: 'error', code: 'cloudUnavailable', retryAfterSeconds: 120.5 }) + '\n');
+  await first;
+  await vi.advanceTimersByTimeAsync(120_000);
+  await expect(client.request('synchronize', { state: {} })).rejects.toMatchObject({ retryAfterSeconds: 1 });
+  expect(child.stdin.read()).toBeNull();
+  await vi.advanceTimersByTimeAsync(500);
+  const next = client.request('checkConnection');
+  const resumed = JSON.parse(child.stdin.read().toString());
+  child.stdout.write(JSON.stringify({ id: resumed.id, status: 'ok' }) + '\n');
+  await expect(next).resolves.toMatchObject({ status: 'ok' });
+  client.stop();
+});
+
+it('does not clear cooldown when the supervised helper is stopped', async () => {
+  vi.useFakeTimers();
+  const { child, launch, client } = fixture();
+  const pending = client.request('checkConnection');
+  const request = JSON.parse(child.stdin.read().toString());
+  child.stdout.write(JSON.stringify({ id: request.id, status: 'ok', retryAfterSeconds: 300 }) + '\n');
+  await pending;
+  client.stop();
+  await expect(client.request('identity', { macName: 'Office Mac' })).rejects.toThrow('temporarily unavailable');
+  expect(launch).toHaveBeenCalledOnce();
+});
+
+it.each([-1, '60', null])('rejects malformed helper retry metadata %s', async retryAfterSeconds => {
+  const { child, client } = fixture();
+  const pending = expect(client.request('checkConnection')).rejects.toThrow('invalid response');
+  const request = JSON.parse(child.stdin.read().toString());
+  child.stdout.write(JSON.stringify({ id: request.id, status: 'error', retryAfterSeconds }) + '\n');
+  await pending;
+  expect(child.kill).toHaveBeenCalledOnce();
+});
+
+it.each(['yes', 1, null])('rejects malformed helper continuation metadata %s', async moreChanges => {
+  const { child, client } = fixture();
+  const pending = expect(client.request('checkConnection')).rejects.toThrow('invalid response');
+  const request = JSON.parse(child.stdin.read().toString());
+  child.stdout.write(JSON.stringify({ id: request.id, status: 'ok', moreChanges }) + '\n');
+  await pending;
+  expect(child.kill).toHaveBeenCalledOnce();
+});
+
+it('keeps large and longer retry delays without overflowing a timer', () => {
+  vi.useFakeTimers();
+  const cooldown = new HelperCooldown();
+  cooldown.defer(1e100);
+  cooldown.defer(20);
+  expect(cooldown.remainingSeconds()).toBe(1e100);
+  for (const value of [-1, Infinity, NaN]) expect(() => cooldown.defer(value)).toThrow();
+  expect(cooldown.remainingSeconds()).toBe(1e100);
 });

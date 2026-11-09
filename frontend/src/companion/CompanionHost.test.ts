@@ -32,7 +32,7 @@ function fixture() {
     return saved;
   });
   const helper = { available: true, stop: vi.fn(), request: vi.fn(async (_operation: HelperOperation, _payload?: object): Promise<HelperReply> => ({ id, status: 'ok', contentBytes: 0 })) };
-  const host = new CompanionHost({ helper, backend, changed: value => { view = value; } });
+  const host = new CompanionHost({ helper, backend, changed: value => { view = value; } }, () => Date.now());
   hosts.push(host);
   return { host, helper, backend, calls, view: () => view };
 }
@@ -104,6 +104,43 @@ it('reports a completed revocation while retrying stale cloud cleanup', async ()
   await vi.advanceTimersByTimeAsync(20_000);
   expect(helper.request).toHaveBeenCalledTimes(2);
   expect(view()?.message).toBeNull();
+});
+
+it('waits for the CloudKit retry delay before polling the helper again', async () => {
+  vi.useFakeTimers();
+  const { host, helper, view } = fixture();
+  helper.request.mockRejectedValueOnce(new HelperFailure('iCloud is temporarily unavailable. Try again later.', 'cloudUnavailable', 120.5));
+  await host.start();
+  await vi.advanceTimersByTimeAsync(120_000);
+  expect(helper.request).toHaveBeenCalledOnce();
+  expect(view()?.message).toContain('temporarily unavailable');
+  await vi.advanceTimersByTimeAsync(20_000);
+  expect(helper.request).toHaveBeenCalledTimes(2);
+});
+
+it('revokes locally during cooldown and defers cloud cleanup until retry is allowed', async () => {
+  vi.useFakeTimers();
+  const { host, helper, calls, view } = fixture();
+  helper.request.mockRejectedValueOnce(new HelperFailure('Try again later.', 'cloudUnavailable', 120.5));
+  await host.start();
+  await host.disable();
+  expect(calls).toContain('/disable');
+  expect(view()?.enabled).toBe(false);
+  expect(helper.request).toHaveBeenCalledOnce();
+  await vi.advanceTimersByTimeAsync(140_000);
+  expect(helper.request).toHaveBeenCalledTimes(2);
+  expect(helper.request).toHaveBeenLastCalledWith('synchronize', { state: { ...state, enabled: false } });
+});
+
+it('honors retry metadata even when the helper completed its main work', async () => {
+  vi.useFakeTimers();
+  const { host, helper } = fixture();
+  helper.request.mockResolvedValueOnce({ id, status: 'ok', contentBytes: 0, retryAfterSeconds: 60.5 });
+  await host.start();
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(helper.request).toHaveBeenCalledOnce();
+  await vi.advanceTimersByTimeAsync(20_000);
+  expect(helper.request).toHaveBeenCalledTimes(2);
 });
 
 it('keeps a Swift invitation code visible when the backend canonicalizes UUID casing', async () => {
@@ -187,6 +224,78 @@ function commandFixture() {
     : { id, status: 'ok', requests: [signed], contentBytes: 0 });
   return base;
 }
+
+function catchUpFixture() {
+  const base = fixture();
+  let saved = paired;
+  base.backend.mockImplementation(async path => {
+    base.calls.push(path);
+    if (path === '/disable') saved = { ...paired, enabled: false, grants: [], revision: 2 };
+    if (path === '/snapshot') return { version: 1, tasks: [], truncated: false };
+    if (path === '/receipts') return { version: 1, receipts: [], truncated: false };
+    return saved;
+  });
+  return base;
+}
+
+it('yields between catch-up rounds and never overlaps an in-flight synchronization', async () => {
+  vi.useFakeTimers();
+  const { host, helper } = catchUpFixture();
+  let finish!: (reply: HelperReply) => void;
+  helper.request.mockResolvedValueOnce({ id, status: 'ok', moreChanges: true });
+  helper.request.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+  await host.start();
+  expect(helper.request).toHaveBeenCalledOnce();
+  await vi.advanceTimersByTimeAsync(1);
+  expect(helper.request).toHaveBeenCalledTimes(2);
+  await vi.advanceTimersByTimeAsync(20_000);
+  expect(helper.request).toHaveBeenCalledTimes(2);
+  finish({ id, status: 'ok', moreChanges: true });
+  await vi.advanceTimersByTimeAsync(10);
+  expect(helper.request).toHaveBeenCalledTimes(3);
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(helper.request).toHaveBeenCalledTimes(3);
+});
+
+it('returns to normal polling when a continuation round fails', async () => {
+  vi.useFakeTimers();
+  const { host, helper } = catchUpFixture();
+  helper.request.mockResolvedValueOnce({ id, status: 'ok', moreChanges: true });
+  helper.request.mockRejectedValueOnce(new Error('Connection interrupted'));
+  await host.start();
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(helper.request).toHaveBeenCalledTimes(2);
+  await vi.advanceTimersByTimeAsync(19_000);
+  expect(helper.request).toHaveBeenCalledTimes(3);
+});
+
+it('stops queued catch-up after shutdown or local revocation', async () => {
+  vi.useFakeTimers();
+  const stopped = catchUpFixture();
+  stopped.helper.request.mockResolvedValueOnce({ id, status: 'ok', moreChanges: true });
+  await stopped.host.start();
+  stopped.host.stop();
+  await vi.advanceTimersByTimeAsync(1);
+  expect(stopped.helper.request).toHaveBeenCalledOnce();
+  const disabled = catchUpFixture();
+  disabled.helper.request.mockResolvedValueOnce({ id, status: 'ok', moreChanges: true });
+  await disabled.host.start();
+  await disabled.host.disable();
+  await vi.advanceTimersByTimeAsync(1);
+  expect(disabled.helper.request).toHaveBeenCalledTimes(2);
+  expect(disabled.helper.request.mock.calls[1]).toEqual(['synchronize', { state: { ...paired, enabled: false, grants: [], revision: 2 } }]);
+});
+
+it('defers catch-up while CloudKit requests a cooldown', async () => {
+  vi.useFakeTimers();
+  const { host, helper } = catchUpFixture();
+  helper.request.mockResolvedValueOnce({ id, status: 'ok', moreChanges: true, retryAfterSeconds: 60.5 });
+  await host.start();
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(helper.request).toHaveBeenCalledOnce();
+  await vi.advanceTimersByTimeAsync(20_000);
+  expect(helper.request).toHaveBeenCalledTimes(2);
+});
 
 it('forwards signed commands to the ledger and acknowledges only matching confirmed receipt publication', async () => {
   const { host, helper, backend, calls } = commandFixture();

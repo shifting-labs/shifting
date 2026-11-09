@@ -21,8 +21,8 @@ import Testing
   let live = try inboxDocument(mac: mac, expiresAt: now.addingTimeInterval(300))
   let other = try inboxDocument(mac: UUID(), expiresAt: now.addingTimeInterval(300))
   let expired = try inboxDocument(mac: mac, expiresAt: now)
-  let snapshot = try CloudDocument(key: CloudDocument.key(.macSnapshot, id: mac), kind: .macSnapshot,
-                                   macID: mac, expiresAt: now.addingTimeInterval(300), payload: Data("status".utf8))
+  let snapshot = CloudDocumentChange(key: CloudDocument.key(.macSnapshot, id: mac), kind: .macSnapshot,
+                                     macID: mac, expiresAt: now.addingTimeInterval(300))
   let empty = try RequestInbox(accountScope: String(repeating: "a", count: 64), macID: mac, now: now)
   let page = CloudDocumentPage(documents: [live, other, expired, snapshot], deletedKeys: [], cursor: Data([1]), moreComing: true)
   let updated = try empty.applying(page, now: now)
@@ -57,7 +57,135 @@ import Testing
   #expect(full.pendingKeys(now: now.addingTimeInterval(86400)).isEmpty)
 }
 
-private func inboxDocument(mac: UUID, expiresAt: Date) throws -> CloudDocument {
-  try CloudDocument(key: CloudDocument.key(.remoteRequest, id: UUID()), kind: .remoteRequest, macID: mac,
-                    expiresAt: expiresAt, payload: Data("test-prompt".utf8))
+private func inboxDocument(mac: UUID, expiresAt: Date) throws -> CloudDocumentChange {
+  CloudDocumentChange(key: CloudDocument.key(.remoteRequest, id: UUID()), kind: .remoteRequest, macID: mac,
+                      expiresAt: expiresAt)
+}
+
+@Test func inboxResetsOnlyItsCursorAndContinuesFromTheBeginning() async throws {
+  let now = Date.now
+  let mac = UUID()
+  let old = try inboxDocument(mac: mac, expiresAt: now.addingTimeInterval(300))
+  let new = try inboxDocument(mac: mac, expiresAt: now.addingTimeInterval(300))
+  var inbox = try RequestInbox(accountScope: String(repeating: "a", count: 64), macID: mac, now: now)
+    .applying(CloudDocumentPage(documents: [old], deletedKeys: [], cursor: Data([9]), moreComing: false), now: now)
+  let script = InboxPages([nil, CloudDocumentPage(documents: [new], deletedKeys: [], cursor: Data([1]), moreComing: false)])
+  let moreChanges = try await inbox.refresh(fetch: { try script.fetch($0, limit: $1) }, save: { try script.save($0) })
+  #expect(!moreChanges)
+  #expect(script.cursors == [Data([9]), nil])
+  #expect(script.saved.first?.cursor == nil)
+  #expect(script.saved.first?.pendingKeys(now: now) == [old.key])
+  #expect(Set(inbox.pendingKeys(now: now)) == Set([old.key, new.key]))
+  #expect(inbox.cursor == Data([1]))
+}
+
+@Test func inboxContinuesImmediatelyButStopsAtItsPageBudget() async throws {
+  let script = InboxPages((1 ... 8).map { CloudDocumentPage(documents: [], deletedKeys: [], cursor: Data([UInt8($0)]), moreComing: true) })
+  var inbox = try RequestInbox(accountScope: String(repeating: "a", count: 64), macID: UUID())
+  let moreChanges = try await inbox.refresh(fetch: { try script.fetch($0, limit: $1) }, save: { try script.save($0) })
+  #expect(moreChanges)
+  #expect(script.cursors == [nil, Data([1]), Data([2]), Data([3])])
+  #expect(script.saved.count == 4)
+  #expect(inbox.cursor == Data([4]))
+}
+
+@Test func inboxKeepsCommittedPagesWhenALaterFetchFails() async throws {
+  let mac = UUID()
+  let command = try inboxDocument(mac: mac, expiresAt: .now.addingTimeInterval(300))
+  let script = InboxPages([CloudDocumentPage(documents: [command], deletedKeys: [], cursor: Data([1]), moreComing: true)], failFetchAt: 1)
+  var inbox = try RequestInbox(accountScope: String(repeating: "a", count: 64), macID: mac)
+  await #expect(throws: InboxPages.Failure.self) {
+    _ = try await inbox.refresh(fetch: { try script.fetch($0, limit: $1) }, save: { try script.save($0) })
+  }
+  #expect(inbox.cursor == Data([1]))
+  #expect(inbox.pendingKeys() == [command.key])
+  #expect(script.saved.count == 1)
+}
+
+@Test func inboxDoesNotAdvanceWhenItsCheckpointCannotBeSaved() async throws {
+  let script = InboxPages([CloudDocumentPage(documents: [], deletedKeys: [], cursor: Data([1]), moreComing: false)], failSaveAt: 0)
+  var inbox = try RequestInbox(accountScope: String(repeating: "a", count: 64), macID: UUID())
+  let original = inbox
+  await #expect(throws: InboxPages.Failure.self) {
+    _ = try await inbox.refresh(fetch: { try script.fetch($0, limit: $1) }, save: { try script.save($0) })
+  }
+  #expect(inbox == original)
+  #expect(script.saved.isEmpty)
+}
+
+@Test func inboxDoesNotScheduleCatchUpWhenPendingWorkFillsItsCapacity() async throws {
+  let mac = UUID()
+  let documents = try (0 ..< 128).map { _ in try inboxDocument(mac: mac, expiresAt: .now.addingTimeInterval(300)) }
+  let script = InboxPages([
+    CloudDocumentPage(documents: Array(documents.prefix(100)), deletedKeys: [], cursor: Data([1]), moreComing: true),
+    CloudDocumentPage(documents: Array(documents.suffix(28)), deletedKeys: [], cursor: Data([2]), moreComing: true),
+  ])
+  var inbox = try RequestInbox(accountScope: String(repeating: "a", count: 64), macID: mac)
+  let moreChanges = try await inbox.refresh(fetch: { try script.fetch($0, limit: $1) }, save: { try script.save($0) })
+  #expect(!moreChanges)
+  #expect(inbox.pendingKeys().count == 128)
+  #expect(script.saved.count == 2)
+  let full = try await inbox.refresh(fetch: { try script.fetch($0, limit: $1) }, save: { try script.save($0) })
+  #expect(!full)
+  #expect(script.cursors.count == 2)
+}
+
+@Test func inboxDoesNotLoopWhenAnEmptyCursorCannotBeFetched() async throws {
+  let script = InboxPages([nil])
+  var inbox = try RequestInbox(accountScope: String(repeating: "a", count: 64), macID: UUID())
+  let moreChanges = try await inbox.refresh(fetch: { try script.fetch($0, limit: $1) }, save: { try script.save($0) })
+  #expect(!moreChanges)
+  #expect(script.cursors.count == 1)
+}
+
+@Test func inboxRejectsContinuationWithoutCursorProgress() async throws {
+  let page = CloudDocumentPage(documents: [], deletedKeys: [], cursor: Data([1]), moreComing: true)
+  let script = InboxPages([page, page])
+  var inbox = try RequestInbox(accountScope: String(repeating: "a", count: 64), macID: UUID())
+  await #expect(throws: CloudKitConnectionError.invalidCloudData) {
+    _ = try await inbox.refresh(fetch: { try script.fetch($0, limit: $1) }, save: { try script.save($0) })
+  }
+  #expect(script.saved.count == 1)
+  #expect(inbox.cursor == Data([1]))
+}
+
+/// Sendable closures exercise the production checkpoint boundary; the lock protects their observations.
+private final class InboxPages: @unchecked Sendable {
+  enum Failure: Error { case interrupted }
+  private let lock = NSLock()
+  private let pages: [CloudDocumentPage?]
+  private let failFetchAt: Int?
+  private let failSaveAt: Int?
+  private var requested: [Data?] = []
+  private var committed: [RequestInbox] = []
+
+  init(_ pages: [CloudDocumentPage?], failFetchAt: Int? = nil, failSaveAt: Int? = nil) {
+    self.pages = pages
+    self.failFetchAt = failFetchAt
+    self.failSaveAt = failSaveAt
+  }
+
+  var cursors: [Data?] {
+    lock.withLock { requested }
+  }
+
+  var saved: [RequestInbox] {
+    lock.withLock { committed }
+  }
+
+  func fetch(_ cursor: Data?, limit: Int) throws -> CloudDocumentPage? {
+    try lock.withLock {
+      let index = requested.count
+      requested.append(cursor)
+      guard index != failFetchAt, index < pages.count, (1 ... 100).contains(limit) else { throw Failure.interrupted }
+      return pages[index]
+    }
+  }
+
+  func save(_ inbox: RequestInbox) throws {
+    try lock.withLock {
+      guard committed.count != failSaveAt else { throw Failure.interrupted }
+      committed.append(inbox)
+    }
+  }
 }

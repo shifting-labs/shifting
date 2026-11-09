@@ -233,8 +233,14 @@ maximum cannot be guaranteed. The 750 MB admission cap supplies headroom.
 
 - [ ] Build the bounded cross-Mac notification/attention inbox for task results
   and pending decisions, including read/resolved state and source-Mac labels.
-- [ ] Implement change subscriptions, push-driven refresh, bounded change
-  cursors, and recovery from missed notifications or expired cursors.
+- [x] Bound metadata-only change scans and persist each page with pending
+  request identifiers; reset invalid/expired cursors without losing pending work.
+- [x] Continue backlog scans in yielded bounded rounds while inbox capacity
+  remains, processing requests between rounds and stopping on failures.
+- [x] Honor CloudKit retry delays across the helper and desktop host using
+  monotonic clocks, while keeping local disable and revocation immediate.
+- [ ] Implement change subscriptions and push-driven refresh, including
+  receive-only phone background handling and Mac wake recovery.
 - [ ] Test foreground/background transitions, Mac sleep/wake, network loss,
   iCloud sign-out/change, full storage, and service throttling.
 - [ ] Finish end-to-end Assistant/task/approval/review/PR-action checks with
@@ -252,16 +258,17 @@ maximum cannot be guaranteed. The 750 MB admission cap supplies headroom.
 
 | Area | Last completed check |
 | --- | --- |
-| Shared Swift contracts, crypto, storage records, snapshots, commands, and reads | 53 tests pass, including exact decision deadlines |
+| Shared Swift contracts, crypto, storage records, snapshots, commands, and reads | 54 tests pass in the committed follow-up checkout, including exact decision deadlines |
 | Standalone backend and affected consumers | Isolated staged sources pass all 17 affected modules: 6,413 tests pass, zero failures/errors; one opt-in log benchmark is skipped. Checkstyle, license checks, and packaging pass. |
 | Current backend command/read/Assistant consumers | The complete isolated run includes app 544, app-work 924, app-review 849, and persistence 380 tests; scoped companion/navigation checks also pass. |
 | Task follow-up admission and recovery | The isolated nine-module affected-consumer gate passes 5,036 tests, with zero failures/errors and one optional benchmark skipped; app 550 and agent-core 510 tests are included. The final app rerun also passes Checkstyle and packaging. Frontend transport: 16 tests, lint, and full TypeScript checking pass. |
 | Desktop host/settings/helper contracts | 37 focused tests, 2 Chromium interaction scenarios, and 4 build-script tests pass |
-| Desktop assembly | Full unsigned app package succeeds; bundled helper passes 31 protocol checks |
+| Desktop assembly | Full unsigned app package succeeds from the isolated committed desktop sources with JDK 25; its bundled helper passes all 43 framing, EOF, correlation, and disabled-cloud protocol checks |
 | Current native helper | Build succeeds; 43 framing, bounds, disabled-cloud, and correlation checks pass |
 | Current desktop integration | 51 focused tests across companion transport, settings, and Forge configuration, plus 4 build-script tests pass; full TypeScript checking and scoped lint pass |
+| Sync recovery and service throttling | The isolated recovery-only checkout passes 65 shared Swift tests and 61 desktop companion tests. The native helper builds and passes all 43 protocol cases; full TypeScript, scoped lint, SwiftFormat, and whitespace checks pass. Coverage includes invalid/expired cursors, retained pending IDs, page checkpoints, backlog continuation, full inboxes, and cooldown/revocation guards. Live throttling and physical-device recovery remain open. |
 | Native app models and UI | 57 model/service tests and 5 UI cases pass, with 1 expected unsigned-build skip. Final attachment/navigation guards and native composer rerun pass; SwiftFormat lint is clean. |
-| Native task follow-ups | 64 model tests and the Work navigation UI case pass before the composer refinement. The final captured-context implementation rebuilds the iPhone app and passes all 8 focused follow-up tests, including task changes, revoked/replaced grants, lease renewal, and explicit draft review; SwiftFormat lint passes. Connected action/UI verification remains open. |
+| Native task follow-ups | All 67 model tests in 12 suites pass in the isolated committed checkout without pending recovery/runtime edits. This includes 8 follow-up tests covering task changes, revoked/replaced grants, lease renewal, and explicit draft review. The Work navigation UI case and SwiftFormat lint also pass; connected follow-up action/UI verification remains open. |
 | Signing and live service access | Signed Mac and simulator CloudKit checks pass; isolated backend pairing, signed status delivery, phone cache revocation, and cloud cleanup pass |
 | Live command/read delivery | Actual phone Assistant request reaches the real Electron host and isolated backend; duplicate is deduplicated, signed disabled-Assistant rejection is visible on phone, catalog/conversation reads reach backend, revocation clears phone data. Fixture cleanup restores the 8 KiB accounting-only baseline and stops the isolated backend. |
 | Live concurrent diagnostic writes | Three simultaneous probes fail closed on conflicting content; a following check confirms the 4 KiB accounting baseline is restored. Distinct-document multi-writer and failure-injection checks remain open. |

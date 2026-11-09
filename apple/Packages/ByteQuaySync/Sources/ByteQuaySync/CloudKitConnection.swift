@@ -24,6 +24,7 @@ public actor CloudKitConnection {
   let scopeEnvironment: String
   private let accountChanges = AccountChangeMonitor()
   private var checking = false
+  private var retry = CloudRetryGate()
   var cleanupToken: CKServerChangeToken?
   var cleanupScope: String?
   var disabledMacCleanupToken: CKServerChangeToken?
@@ -57,7 +58,7 @@ public actor CloudKitConnection {
       return ConnectionCheck(verifiedAt: .now, contentBytes: used,
                              roundTripMilliseconds: Int(elapsed.seconds * 1000 + elapsed.attoseconds / 1_000_000_000_000_000))
     } catch {
-      throw Self.safeError(error)
+      throw safeError(error)
     }
   }
 
@@ -66,26 +67,47 @@ public actor CloudKitConnection {
     let generation: UInt64
   }
 
+  public func retryAfterSeconds() -> Double? {
+    retry.remainingSeconds()
+  }
+
+  private func checkRetry() throws {
+    try Task.checkCancellation()
+    guard retry.remainingSeconds() == nil else { throw CloudKitConnectionError.temporarilyUnavailable }
+  }
+
   func currentAccount() async throws -> Account {
-    let generation = accountChanges.generation
-    switch try await container.accountStatus() {
-    case .available: break
-    case .noAccount: throw CloudKitConnectionError.notSignedIn
-    case .restricted: throw CloudKitConnectionError.restricted
-    case .couldNotDetermine, .temporarilyUnavailable: throw CloudKitConnectionError.temporarilyUnavailable
-    @unknown default: throw CloudKitConnectionError.temporarilyUnavailable
+    do {
+      try checkRetry()
+      let generation = accountChanges.generation
+      switch try await container.accountStatus() {
+      case .available: break
+      case .noAccount: throw CloudKitConnectionError.notSignedIn
+      case .restricted: throw CloudKitConnectionError.restricted
+      case .couldNotDetermine, .temporarilyUnavailable: throw CloudKitConnectionError.temporarilyUnavailable
+      @unknown default: throw CloudKitConnectionError.temporarilyUnavailable
+      }
+      let recordName = try await container.userRecordID().recordName
+      guard generation == accountChanges.generation else { throw CloudKitConnectionError.accountChanged }
+      return Account(recordName: recordName, generation: generation)
+    } catch {
+      noteRetry(error)
+      throw error
     }
-    let recordName = try await container.userRecordID().recordName
-    guard generation == accountChanges.generation else { throw CloudKitConnectionError.accountChanged }
-    return Account(recordName: recordName, generation: generation)
   }
 
   func verifyAccount(_ account: Account) async throws {
-    try Task.checkCancellation()
-    guard account.generation == accountChanges.generation else { throw CloudKitConnectionError.accountChanged }
-    let recordName = try await container.userRecordID().recordName
-    guard recordName == account.recordName, account.generation == accountChanges.generation else {
-      throw CloudKitConnectionError.accountChanged
+    do {
+      try Task.checkCancellation()
+      guard account.generation == accountChanges.generation else { throw CloudKitConnectionError.accountChanged }
+      try checkRetry()
+      let recordName = try await container.userRecordID().recordName
+      guard recordName == account.recordName, account.generation == accountChanges.generation else {
+        throw CloudKitConnectionError.accountChanged
+      }
+    } catch {
+      noteRetry(error)
+      throw error
     }
   }
 
@@ -125,6 +147,9 @@ public actor CloudKitConnection {
     } catch let error as CKError where error.code == .unknownItem {
       try await verifyAccount(account)
       return nil
+    } catch {
+      noteRetry(error)
+      throw error
     }
   }
 
@@ -219,23 +244,29 @@ public actor CloudKitConnection {
   }
 
   func modify(saving: [CKRecord], deleting: [CKRecord.ID]) async throws {
-    let results = try await database.modifyRecords(saving: saving, deleting: deleting, savePolicy: .ifServerRecordUnchanged, atomically: true)
-    guard Set(results.saveResults.keys) == Set(saving.map(\.recordID)), Set(results.deleteResults.keys) == Set(deleting) else {
-      throw CloudKitConnectionError.uncertainOutcome
-    }
-    var failures: [any Error] = []
-    for result in results.saveResults.values {
-      if case let .failure(error) = result {
-        failures.append(error)
+    try checkRetry()
+    do {
+      let results = try await database.modifyRecords(saving: saving, deleting: deleting, savePolicy: .ifServerRecordUnchanged, atomically: true)
+      guard Set(results.saveResults.keys) == Set(saving.map(\.recordID)), Set(results.deleteResults.keys) == Set(deleting) else {
+        throw CloudKitConnectionError.uncertainOutcome
       }
-    }
-    for result in results.deleteResults.values {
-      if case let .failure(error) = result {
-        failures.append(error)
+      var failures: [any Error] = []
+      for result in results.saveResults.values {
+        if case let .failure(error) = result {
+          failures.append(error)
+        }
       }
-    }
-    if !failures.isEmpty {
-      throw BatchFailure(errors: failures)
+      for result in results.deleteResults.values {
+        if case let .failure(error) = result {
+          failures.append(error)
+        }
+      }
+      if !failures.isEmpty {
+        throw BatchFailure(errors: failures)
+      }
+    } catch {
+      noteRetry(error)
+      throw error
     }
   }
 
@@ -265,12 +296,35 @@ public actor CloudKitConnection {
     }
   }
 
-  static func safeError(_ error: any Error) -> any Error {
+  private func noteRetry(_ error: any Error) {
+    if let seconds = Self.retryDelay(error) {
+      retry.deferRequests(for: seconds)
+    }
+  }
+
+  static func retryDelay(_ error: any Error) -> Double? {
+    if let batch = error as? BatchFailure {
+      return batch.errors.compactMap(retryDelay).max()
+    }
+    guard let cloud = error as? CKError else { return nil }
+    let nested = cloud.partialErrorsByItemID?.values.compactMap(retryDelay).max()
+    guard [.serviceUnavailable, .requestRateLimited, .zoneBusy, .accountTemporarilyUnavailable].contains(cloud.code) else { return nested }
+    let seconds = (cloud.userInfo[CKErrorRetryAfterKey] as? NSNumber)?.doubleValue
+    let delay = seconds.flatMap { $0.isFinite && $0 >= 0 ? max(1, $0) : nil } ?? 60
+    return max(nested ?? 0, delay)
+  }
+
+  func safeError(_ error: any Error) -> any Error {
+    noteRetry(error)
+    return Self.sanitizedError(error)
+  }
+
+  private static func sanitizedError(_ error: any Error) -> any Error {
     if error is CancellationError || error is CloudKitConnectionError {
       return error
     }
     if let batch = error as? BatchFailure, let first = batch.errors.first {
-      return safeError(first)
+      return sanitizedError(first)
     }
     guard let cloud = error as? CKError else { return CloudKitConnectionError.connectionFailed }
     // Record only the public error code, never cloud record names or server payloads.
@@ -280,7 +334,7 @@ public actor CloudKitConnection {
     case .notAuthenticated: return CloudKitConnectionError.notSignedIn
     case .permissionFailure, .missingEntitlement, .badContainer, .badDatabase: return CloudKitConnectionError.notConfigured
     case .quotaExceeded: return CloudKitConnectionError.storageFull
-    case .serviceUnavailable, .requestRateLimited, .accountTemporarilyUnavailable: return CloudKitConnectionError.temporarilyUnavailable
+    case .serviceUnavailable, .requestRateLimited, .accountTemporarilyUnavailable, .zoneBusy: return CloudKitConnectionError.temporarilyUnavailable
     default: return CloudKitConnectionError.connectionFailed
     }
   }

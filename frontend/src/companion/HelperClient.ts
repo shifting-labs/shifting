@@ -19,10 +19,29 @@ export const FRAME_BYTES = 512 * 1024;
 export type HelperOperation = 'checkConnection' | 'identity' | 'createInvitation' | 'synchronize' | 'publishReceipts' | 'publishReadResult';
 export type HelperReply = { id: string; status: 'ok' | 'error' | 'unavailable' | 'invalidRequest' | 'requestTooLarge';
   message?: string; code?: string; identity?: unknown; invitation?: unknown; check?: unknown; claim?: unknown; contentBytes?: number;
-  requests?: unknown; publishedReceipts?: unknown; readRequests?: unknown };
+  requests?: unknown; publishedReceipts?: unknown; readRequests?: unknown; retryAfterSeconds?: number; moreChanges?: boolean };
 
 export class HelperFailure extends Error {
-  constructor(message: string, readonly code?: string) { super(message); }
+  constructor(message: string, readonly code?: string, readonly retryAfterSeconds?: number) { super(message); }
+}
+
+export class HelperCooldown {
+  private started = 0;
+  private seconds = 0;
+
+  constructor(private readonly now: () => number = () => performance.now()) {}
+
+  defer(seconds: number | undefined): void {
+    if (seconds === undefined) return;
+    if (!Number.isFinite(seconds) || seconds < 0) throw new Error('Invalid companion retry delay.');
+    this.seconds = Math.max(this.remainingSeconds() ?? 0, seconds, 1);
+    this.started = this.now();
+  }
+
+  remainingSeconds(): number | undefined {
+    const remaining = this.seconds - (this.now() - this.started) / 1000;
+    return remaining > 0 ? Math.ceil(remaining) : undefined;
+  }
 }
 
 /** Bounds bytes before decoding; readline would retain an unlimited unfinished line. */
@@ -51,20 +70,27 @@ function reply(value: unknown): HelperReply {
   if (typeof result.id !== 'string' || typeof result.status !== 'string'
     || !['ok', 'error', 'unavailable', 'invalidRequest', 'requestTooLarge'].includes(result.status)
     || result.message !== undefined && (typeof result.message !== 'string' || result.message.length > 1024)
-    || result.code !== undefined && (typeof result.code !== 'string' || result.code.length > 64)) throw new Error('Invalid companion helper response.');
+    || result.code !== undefined && (typeof result.code !== 'string' || result.code.length > 64)
+    || result.moreChanges !== undefined && typeof result.moreChanges !== 'boolean'
+    || result.retryAfterSeconds !== undefined && (typeof result.retryAfterSeconds !== 'number' || !Number.isFinite(result.retryAfterSeconds)
+      || result.retryAfterSeconds < 0)) throw new Error('Invalid companion helper response.');
   return { ...result, id: companionID(result.id).toLowerCase() } as HelperReply;
 }
 
 export class HelperClient {
   private child: ChildProcessWithoutNullStreams | null = null;
+  private cooldown: HelperCooldown;
   private pending = new Map<string, { resolve: (value: HelperReply) => void; reject: (failure: Error) => void; timer: ReturnType<typeof setTimeout> }>();
 
-  constructor(private readonly executable: string | null, private readonly launch = spawn, private readonly timeout = 60_000) {}
+  constructor(private readonly executable: string | null, private readonly launch = spawn, private readonly timeout = 60_000,
+    now: () => number = () => performance.now()) { this.cooldown = new HelperCooldown(now); }
 
   get available(): boolean { return this.executable !== null; }
 
   request(operation: HelperOperation, payload?: object): Promise<HelperReply> {
     if (this.executable === null) return Promise.reject(new HelperFailure('This build does not include the iPhone connection helper.', 'unavailable'));
+    const retryAfterSeconds = this.cooldown.remainingSeconds();
+    if (retryAfterSeconds !== undefined) return Promise.reject(new HelperFailure('iCloud is temporarily unavailable. Try again later.', 'cloudUnavailable', retryAfterSeconds));
     const id = randomUUID();
     const encoded = Buffer.from(JSON.stringify({ id, operation, ...(payload === undefined ? {} : { payload }) }) + '\n');
     if (encoded.length > FRAME_BYTES || !['synchronize', 'publishReceipts', 'publishReadResult'].includes(operation) && encoded.length > 64 * 1024) {
@@ -108,10 +134,11 @@ export class HelperClient {
           const received = reply(value);
           const request = this.pending.get(received.id);
           if (request === undefined) throw new Error('Unexpected companion response.');
+          this.cooldown.defer(received.retryAfterSeconds);
           this.pending.delete(received.id);
           clearTimeout(request.timer);
           if (received.status === 'ok') request.resolve(received);
-          else request.reject(new HelperFailure(received.message ?? 'The iPhone connection is unavailable. Try again.', received.code ?? received.status));
+          else request.reject(new HelperFailure(received.message ?? 'The iPhone connection is unavailable. Try again.', received.code ?? received.status, received.retryAfterSeconds));
         });
       }
       catch { this.stop(new Error('The companion helper sent an invalid response.')); }

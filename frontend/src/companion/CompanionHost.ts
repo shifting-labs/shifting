@@ -13,7 +13,7 @@
  */
 import { createHash } from 'node:crypto';
 import { companionID, companionName, object, parseClaim, parseIdentity, parseInvitation, parseState, type CompanionState, type CompanionView } from './contracts';
-import { HelperFailure, type HelperClient } from './HelperClient';
+import { HelperCooldown, HelperFailure, type HelperClient } from './HelperClient';
 import { publishedReceipts, requestReceipts, signedRequests } from './requestTransport';
 import { readProjection, readRequests, readRoute } from './readTransport';
 
@@ -52,11 +52,14 @@ export class CompanionHost {
   private suspended = false;
   private suspensionRevoked = false;
   private cleanupPending = false;
+  private cooldown: HelperCooldown;
   private timer?: ReturnType<typeof setInterval>;
+  private continuation?: ReturnType<typeof setTimeout>;
   private synchronizing: Promise<void> | null = null;
   private mutations: Promise<unknown> = Promise.resolve();
 
-  constructor(private readonly host: Host) {
+  constructor(private readonly host: Host, now: () => number = () => performance.now()) {
+    this.cooldown = new HelperCooldown(now);
     this.view = { enabled: false, availability: host.helper.available ? 'disabled' : 'unavailable', macName: null, invitation: null,
       pendingPhone: null, phones: [], lastSyncedAt: null, contentBytes: null, message: null };
   }
@@ -73,6 +76,7 @@ export class CompanionHost {
     this.stopped = true;
     this.generation += 1;
     clearInterval(this.timer);
+    clearTimeout(this.continuation);
     this.host.helper.stop();
   }
 
@@ -180,9 +184,13 @@ export class CompanionHost {
 
   private synchronize(force = false): Promise<void> {
     if (this.synchronizing !== null) return this.synchronizing;
+    if (!this.suspended && this.cooldown.remainingSeconds() !== undefined) return Promise.resolve();
     if (this.stopped || this.suspended && this.suspensionRevoked || !this.host.helper.available
       || !this.suspended && !force && !this.state?.enabled && !this.cleanupPending) return Promise.resolve();
+    clearTimeout(this.continuation);
+    this.continuation = undefined;
     const generation = this.generation;
+    let moreChanges = false;
     const run = async () => {
       try {
         if (this.suspended) {
@@ -198,6 +206,7 @@ export class CompanionHost {
         if (!this.current(generation)) return;
         const reply = await this.host.helper.request('synchronize', { state, ...(snapshot === undefined ? {} : { snapshot }) });
         if (!this.current(generation)) return;
+        this.cooldown.defer(reply.retryAfterSeconds);
         if (state.enabled && reply.claim !== undefined && reply.claim !== null) {
           const saved = parseState(await this.host.backend('/claim', parseClaim(reply.claim)));
           if (!this.current(generation)) return;
@@ -211,10 +220,21 @@ export class CompanionHost {
         if (!state.enabled) this.cleanupPending = reply.message !== undefined;
         this.publish({ availability: state.enabled ? 'ready' : 'disabled', lastSyncedAt: Date.now(), contentBytes: reply.contentBytes ?? null,
           message: requestMessage ?? reply.message ?? null });
+        moreChanges = reply.moreChanges === true;
       }
       catch (failure) { if (this.current(generation)) await this.failed(failure); }
     };
-    this.synchronizing = run().finally(() => { this.synchronizing = null; });
+    this.synchronizing = run().finally(() => {
+      this.synchronizing = null;
+      if (moreChanges && this.activeState(generation) !== null && this.cooldown.remainingSeconds() === undefined) {
+        // Yield between bounded rounds so revocation and shutdown can interrupt catch-up.
+        this.continuation = setTimeout(() => {
+          this.continuation = undefined;
+          if (this.current(generation)) void this.synchronize();
+        }, 0);
+        this.continuation.unref();
+      }
+    });
     return this.synchronizing;
   }
 
@@ -261,6 +281,7 @@ export class CompanionHost {
   }
 
   private async failed(failure: unknown): Promise<void> {
+    if (failure instanceof HelperFailure) this.cooldown.defer(failure.retryAfterSeconds);
     if (failure instanceof HelperFailure && failure.code === 'accountChanged') {
       this.generation += 1;
       this.suspended = true;

@@ -14,13 +14,36 @@
 import CloudKit
 import Foundation
 
+/// An inbox hint only. The current full document still requires signature and authority checks.
+public struct CloudDocumentChange: Sendable {
+  public let key: String
+  public let kind: CloudDocument.Kind
+  public let macID: UUID
+  public let expiresAt: Date
+
+  static let desiredKeys = ["version", "kind", "macID", "expiresAt"]
+
+  static func decode(_ record: CKRecord) throws -> Self {
+    guard record.recordType == DocumentRecords.recordType, record.recordID.zoneID == ProbeRecords.zoneID,
+          Set(record.allKeys()) == Set(desiredKeys), ProbeRecords.integer(record["version"]) == 1,
+          let rawKind = record["kind"] as? String, let kind = CloudDocument.Kind(rawValue: rawKind),
+          let rawMac = record["macID"] as? String, let mac = UUID(uuidString: rawMac), rawMac == mac.uuidString.lowercased(),
+          let expiry = record["expiresAt"] as? Date, expiry.timeIntervalSince1970.isFinite,
+          record.recordID.recordName.hasPrefix(kind.prefix),
+          let id = UUID(uuidString: String(record.recordID.recordName.dropFirst(kind.prefix.count))),
+          record.recordID.recordName == CloudDocument.key(kind, id: id)
+    else { throw CloudKitConnectionError.invalidCloudData }
+    return Self(key: record.recordID.recordName, kind: kind, macID: mac, expiresAt: expiry)
+  }
+}
+
 public struct CloudDocumentPage: Sendable {
-  public let documents: [CloudDocument]
+  public let documents: [CloudDocumentChange]
   public let deletedKeys: [String]
   public let cursor: Data
   public let moreComing: Bool
 
-  public init(documents: [CloudDocument], deletedKeys: [String], cursor: Data, moreComing: Bool) {
+  public init(documents: [CloudDocumentChange], deletedKeys: [String], cursor: Data, moreComing: Bool) {
     self.documents = documents
     self.deletedKeys = deletedKeys
     self.cursor = cursor
@@ -32,26 +55,27 @@ public extension CloudKitConnection {
   /// The caller persists the returned cursor together with every pending request identifier.
   func documentChanges(since cursor: Data?, limit: Int = 20, accountScope: String) async throws -> CloudDocumentPage? {
     do {
-      guard (1 ... 100).contains(limit), cursor.map({ $0.count <= 32 * 1024 }) ?? true else {
+      guard (1 ... 100).contains(limit) else {
         throw CloudKitConnectionError.invalidCloudData
       }
-      let account = try await boundAccount(accountScope)
-      try await ensureZone(account: account)
       let token: CKServerChangeToken?
       if let cursor {
-        token = try NSKeyedUnarchiver.unarchivedObject(ofClass: CKServerChangeToken.self, from: cursor)
-        guard token != nil else { throw CloudKitConnectionError.invalidCloudData }
+        guard let decoded = Self.changeToken(from: cursor) else { return nil }
+        token = decoded
       } else {
         token = nil
       }
-      let changes = try await database.recordZoneChanges(inZoneWith: ProbeRecords.zoneID, since: token, resultsLimit: limit)
+      let account = try await boundAccount(accountScope)
+      try await ensureZone(account: account)
+      let changes = try await database.recordZoneChanges(inZoneWith: ProbeRecords.zoneID, since: token,
+                                                         desiredKeys: CloudDocumentChange.desiredKeys, resultsLimit: limit)
       try await verifyAccount(account)
-      var documents: [CloudDocument] = []
+      var documents: [CloudDocumentChange] = []
       for value in changes.modificationResultsByID.values {
         let record = try value.get().record
         guard record.recordType == DocumentRecords.recordType else { continue }
         // Malformed or newer documents are never executable and must not stall unrelated delivery.
-        if let document = try? DocumentRecords.decode(record) {
+        if let document = try? CloudDocumentChange.decode(record) {
           documents.append(document)
         }
       }
@@ -62,6 +86,18 @@ public extension CloudKitConnection {
     } catch let error as CKError where error.code == .changeTokenExpired {
       // A reset rebuilds only the bounded inbox; expired requests still cannot be admitted.
       return nil
-    } catch { throw Self.safeError(error) }
+    } catch { throw safeError(error) }
+  }
+}
+
+extension CloudKitConnection {
+  static func changeToken(from archive: Data) -> CKServerChangeToken? {
+    guard !archive.isEmpty, archive.count <= 32 * 1024,
+          let decoder = try? NSKeyedUnarchiver(forReadingFrom: archive) else { return nil }
+    decoder.requiresSecureCoding = true
+    decoder.decodingFailurePolicy = .setErrorAndReturn
+    let token = decoder.decodeObject(of: CKServerChangeToken.self, forKey: NSKeyedArchiveRootObjectKey)
+    decoder.finishDecoding()
+    return decoder.error == nil ? token : nil
   }
 }

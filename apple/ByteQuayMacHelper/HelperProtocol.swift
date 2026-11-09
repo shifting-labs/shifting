@@ -195,9 +195,11 @@ struct HelperResponse: Encodable {
   var check: HelperCheck?
   var claim: PairingClaim?
   var contentBytes: Int64?
+  var retryAfterSeconds: Double?
   var requests: [SignedPayload]?
   var publishedReceipts: [ReceiptAcknowledgement]?
   var readRequests: [HelperReadRequest]?
+  var moreChanges: Bool?
 
   enum Status: String, Encodable { case ok, error, unavailable, invalidRequest, requestTooLarge }
 }

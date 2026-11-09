@@ -35,7 +35,7 @@ public struct RequestInbox: Codable, Equatable, Sendable {
   }
 
   public func nextPageLimit(now: Date = .now) -> Int {
-    min(20, Self.maximumPending - pending.filter { $0.value > now }.count)
+    min(100, Self.maximumPending - pending.filter { $0.value > now }.count)
   }
 
   public func pendingKeys(now: Date = .now) -> [String] {
@@ -72,6 +72,42 @@ public struct RequestInbox: Codable, Equatable, Sendable {
     return next
   }
 
+  public func resettingCursor(now: Date = .now) throws -> Self {
+    guard now.timeIntervalSince1970.isFinite else { throw PairingError.invalidData }
+    var next = self
+    next.cursor = nil
+    next.pending = next.pending.filter { $0.value > now }
+    next.lastSynchronizedAt = now
+    return next
+  }
+
+  /// Commit each bounded page before advancing; a later failure keeps earlier pending work recoverable.
+  public mutating func refresh(fetch: @Sendable (Data?, Int) async throws -> CloudDocumentPage?,
+                               save: @Sendable (Self) throws -> Void) async throws -> Bool
+  {
+    let started = ContinuousClock.now
+    var moreComing = false
+    for _ in 0 ..< 4 {
+      try Task.checkCancellation()
+      let limit = nextPageLimit()
+      guard limit > 0, started.duration(to: .now) < .seconds(5) else { break }
+      let page = try await fetch(cursor, limit)
+      if let page, page.moreComing, page.cursor == cursor {
+        throw CloudKitConnectionError.invalidCloudData
+      }
+      let hadCursor = cursor != nil
+      let next = try page.map { try applying($0) } ?? resettingCursor()
+      try Task.checkCancellation()
+      try save(next)
+      self = next
+      moreComing = page?.moreComing ?? false
+      if page?.moreComing == false || page == nil && !hadCursor {
+        break
+      }
+    }
+    return moreComing && nextPageLimit() > 0
+  }
+
   public func encoded() throws -> Data {
     let encoder = JSONEncoder()
     encoder.dateEncodingStrategy = .millisecondsSince1970
@@ -97,7 +133,7 @@ public struct RequestInbox: Codable, Equatable, Sendable {
             }
           }) else { throw PairingError.invalidData }
     guard now >= value.lastSynchronizedAt, now.timeIntervalSince(value.lastSynchronizedAt) < 30 * 86400 else {
-      return try Self(accountScope: accountScope, macID: macID, now: now)
+      return try value.resettingCursor(now: now)
     }
     return value
   }

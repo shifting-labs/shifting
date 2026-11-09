@@ -17,7 +17,7 @@ import Foundation
 public extension CloudKitConnection {
   func accountScope() async throws -> String {
     do { return try await scope(currentAccount()) }
-    catch { throw Self.safeError(error) }
+    catch { throw safeError(error) }
   }
 
   func document(for key: String, accountScope: String) async throws -> CloudDocument? {
@@ -26,7 +26,7 @@ public extension CloudKitConnection {
       try await ensureZone(account: account)
       guard let record = try await fetchRecord(DocumentRecords.id(key), account: account) else { return nil }
       return try DocumentRecords.decode(record)
-    } catch { throw Self.safeError(error) }
+    } catch { throw safeError(error) }
   }
 
   func contentBytes(accountScope: String) async throws -> Int64 {
@@ -38,7 +38,7 @@ public extension CloudKitConnection {
         return 0
       }
       return try ProbeRecords.usedBytes(budget)
-    } catch { throw Self.safeError(error) }
+    } catch { throw safeError(error) }
   }
 
   @discardableResult
@@ -141,7 +141,7 @@ public extension CloudKitConnection {
         }
       }
       throw CloudKitConnectionError.busy
-    } catch { throw Self.safeError(error) }
+    } catch { throw safeError(error) }
   }
 
   @discardableResult
@@ -150,7 +150,7 @@ public extension CloudKitConnection {
       let account = try await boundAccount(accountScope)
       try await ensureZone(account: account)
       return try await deleteDocument(key, account: account, expiredOnly: false, matchingPayload: matchingPayload)
-    } catch { throw Self.safeError(error) }
+    } catch { throw safeError(error) }
   }
 
   /// One bounded sweep page. Call again while true; a finished sweep restarts from the beginning next time.
@@ -215,7 +215,7 @@ public extension CloudKitConnection {
     } catch let error as CKError where error.code == .changeTokenExpired {
       cleanupToken = nil
       return true
-    } catch { throw Self.safeError(error) }
+    } catch { throw safeError(error) }
   }
 
   /// Disabling remote access removes this Mac's cloud copies; its local admission ledger remains authoritative.
@@ -246,7 +246,7 @@ public extension CloudKitConnection {
     } catch let error as CKError where error.code == .changeTokenExpired {
       disabledMacCleanupToken = nil
       return true
-    } catch { throw Self.safeError(error) }
+    } catch { throw safeError(error) }
   }
 }
 

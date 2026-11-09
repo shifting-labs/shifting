@@ -103,7 +103,8 @@ import Testing
   let document = try CloudDocument(key: key, kind: .readInterest, macID: f.mac.id, expiresAt: now.addingTimeInterval(300),
                                    payload: f.phone.sign(interest: interest).encoded())
   let initial = try RequestInbox(accountScope: f.scope, macID: f.mac.id, now: now)
-  let checkpoint = try initial.applying(CloudDocumentPage(documents: [document], deletedKeys: [], cursor: Data([1]), moreComing: false), now: now)
+  let metadata = CloudDocumentChange(key: document.key, kind: document.kind, macID: document.macID, expiresAt: document.expiresAt)
+  let checkpoint = try initial.applying(CloudDocumentPage(documents: [metadata], deletedKeys: [], cursor: Data([1]), moreComing: false), now: now)
   #expect(checkpoint.pendingKeys(now: now) == [key])
   #expect(try RequestInbox.decode(checkpoint.encoded(), accountScope: f.scope, macID: f.mac.id, now: now) == checkpoint)
   #expect(try !String(decoding: checkpoint.encoded(), as: UTF8.self).contains("conversations"))
