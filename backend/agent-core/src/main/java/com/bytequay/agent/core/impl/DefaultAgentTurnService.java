@@ -56,6 +56,7 @@ import com.bytequay.agent.core.TaskResources;
 import com.bytequay.agent.core.TaskState;
 import com.bytequay.agent.core.TaskToolCatalog;
 import com.bytequay.agent.core.TaskWorktree;
+import com.bytequay.agent.core.TemporaryRoots;
 import com.bytequay.agent.core.ToolCounters;
 import com.bytequay.agent.core.TurnId;
 import com.bytequay.agent.core.TurnState;
@@ -97,6 +98,7 @@ import com.google.common.collect.ImmutableMap;
 
 import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;
+import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -187,7 +189,7 @@ public final class DefaultAgentTurnService
     /** Stops linked CI repairs still writing an interactive task's branch, before a user's turn or once its automation stops. */
     private final Consumer<TaskId> stopChildren;
     private final UnaryOperator<AgentTask> idleWorktreePreparation;
-    /** The backend's own environment, which locates the user's build caches. */
+    /** The backend's own environment, which locates the user's build caches and temporary folders. */
     private final Map<String, String> environment;
     /**
      * Each turn from its launch until its terminal state is saved, with the log sequence of its first event. A provider
@@ -2040,8 +2042,12 @@ public final class DefaultAgentTurnService
         AgentPermissionScope scope = new AgentPermissionScope(settings.permissionPolicy(), access, taskTools.review(taskId), full && taskTools.issueBound(taskId))
                 // Development and CI repair download dependencies while they build; a cherry-pick never needs the network.
                 .withNetwork(network)
-                // A session that downloads dependencies fills the user's build caches.
-                .withWritableRoots(network ? BuildCacheRoots.writableRoots(environment) : ImmutableList.of())
+                // A session that downloads dependencies fills the user's build caches; an attended one may also use the
+                // host's temporary folders, which an unattended one could leave scripts in for later builds.
+                .withWritableRoots(ImmutableList.<Path>builder()
+                        .addAll(network ? BuildCacheRoots.writableRoots(environment) : ImmutableList.of())
+                        .addAll(full && !settings.permissionPolicy().unattended() ? TemporaryRoots.temporary(environment) : ImmutableList.of())
+                        .build())
                 // Only a turn someone attends browses the web; an unattended repair or cherry-pick works from what it was given.
                 .withWebSearch(full && !settings.permissionPolicy().unattended())
                 // An unattended repair or cherry-pick works alone, so one agent answers for every change it makes.

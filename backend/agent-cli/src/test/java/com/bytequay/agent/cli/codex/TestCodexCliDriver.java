@@ -413,7 +413,7 @@ class TestCodexCliDriver
             throws Exception
     {
         CodexCliDriver driver = driver(supervisor);
-        List<String> writableRoots = Stream.concat(Stream.of(worktree.toRealPath()), TaskScopes.buildCaches(worktree).stream())
+        List<String> writableRoots = Stream.of(Stream.of(worktree.toRealPath()), TaskScopes.buildCaches(worktree).stream(), TaskScopes.temporary().stream()).flatMap(roots -> roots)
                 .map(Path::toString).toList();
         AtomicReference<ProviderApprovalRequest> approval = new AtomicReference<>();
 
@@ -463,8 +463,9 @@ class TestCodexCliDriver
         assertThat(startedTurn.path("sandboxPolicy").path("writableRoots"))
                 .isEqualTo(objectMapper.valueToTree(writableRoots));
         assertThat(startedTurn.path("sandboxPolicy").path("networkAccess").asBoolean()).isTrue();
-        assertThat(startedTurn.path("sandboxPolicy").path("excludeTmpdirEnvVar").booleanValue()).isFalse();
-        assertThat(startedTurn.path("sandboxPolicy").path("excludeSlashTmp").booleanValue()).isFalse();
+        // Temporary folders are writable as listed roots, not through Codex's own defaults.
+        assertThat(startedTurn.path("sandboxPolicy").path("excludeTmpdirEnvVar").booleanValue()).isTrue();
+        assertThat(startedTurn.path("sandboxPolicy").path("excludeSlashTmp").booleanValue()).isTrue();
         // A turn can report before its first response, repeating the total the resume replayed.
         resumedServer.emitUsage("thread-1", resumedServer.activeTurn, AppServerProcess.EARLIER_USAGE, AppServerProcess.EARLIER_USAGE);
         resumedServer.completeTurn();
@@ -696,7 +697,7 @@ class TestCodexCliDriver
             JsonNode roots = supervisor.server().turnRequests.getFirst().path("sandboxPolicy").path("writableRoots");
             assertThat(roots).isEqualTo(objectMapper.valueToTree(Stream.concat(
                     GitWorktreeWriteRoots.writableRoots(attended.worktree()).stream(),
-                    TaskScopes.buildCaches(worktree).stream().map(Path::toString))
+                    attended.scope().writableRoots().stream().map(Path::toString))
                     .toList()));
             supervisor.server().completeTurn();
             assertThat(turn.completion().toCompletableFuture().get(5, TimeUnit.SECONDS).state())
@@ -1554,7 +1555,8 @@ class TestCodexCliDriver
         session.start(command("file-write-approval"));
         AppServerProcess server = supervisor.server();
         Path inside = Files.createDirectory(worktree.resolve("generated")).toRealPath();
-        Path outside = worktree.resolveSibling("outside").toAbsolutePath();
+        // The test's own folder is in the host's temporary folders, which an attended session may write.
+        Path outside = Path.of(System.getProperty("user.home"), "bytequay-outside").toAbsolutePath();
 
         server.emit("""
                 {"id":110,"method":"item/fileChange/requestApproval","params":{
@@ -3465,7 +3467,7 @@ class TestCodexCliDriver
         PermissionBroker broker = PermissionBroker.builder(() -> URI.create(MCP_ENDPOINT), objectMapper)
                 .reviews(taskId -> Optional.of(review)).build();
         CodexHome.prepare(codexHome());
-        List<String> writableRoots = Stream.concat(Stream.of(worktree.toRealPath()), TaskScopes.buildCaches(worktree).stream())
+        List<String> writableRoots = Stream.of(Stream.of(worktree.toRealPath()), TaskScopes.buildCaches(worktree).stream(), TaskScopes.temporary().stream()).flatMap(roots -> roots)
                 .map(Path::toString).toList();
         CodexCliDriver driver = new CodexCliDriver("/fake/codex", "0.153.4", objectMapper, supervisor,
                 ImmutableMap.of("HOME", worktree.toString(), "GH_TOKEN", "github-sentinel",

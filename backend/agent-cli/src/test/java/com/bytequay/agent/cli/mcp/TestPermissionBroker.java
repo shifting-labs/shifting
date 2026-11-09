@@ -16,7 +16,6 @@ package com.bytequay.agent.cli.mcp;
 import com.bytequay.agent.Tool;
 import com.bytequay.agent.cli.TaskScopes;
 import com.bytequay.agent.cli.process.SecretRedactor;
-import com.bytequay.agent.cli.process.TemporaryRoots;
 import com.bytequay.agent.spi.AgentApprovalHandler;
 import com.bytequay.agent.spi.AgentCommandPolicy;
 import com.bytequay.agent.spi.AgentPermissionPolicy;
@@ -901,7 +900,7 @@ class TestPermissionBroker
         assertThat(settings.at("/sandbox/network/allowUnixSockets"))
                 .isEqualTo(objectMapper.valueToTree(ImmutableList.of("/var/run/docker.sock", "~/.docker/run/docker.sock", "~/.orbstack/run/docker.sock")));
         assertThat(settings.at("/sandbox/filesystem/allowWrite"))
-                .isEqualTo(objectMapper.valueToTree(temporaryRoots(ImmutableMap.of())));
+                .isEqualTo(objectMapper.valueToTree(ImmutableList.of()));
         assertThat(settings.at("/permissions/allow").isMissingNode()).isTrue();
         assertThat(settings.at("/permissions/deny")).isEqualTo(objectMapper.valueToTree(ImmutableList.of(
                 "Read(~/.config/gh/**)", "Read(~/.git-credentials)", "Read(~/.netrc)", "Read(~/.ssh/**)",
@@ -1012,7 +1011,7 @@ class TestPermissionBroker
                     ImmutableList.of())) {
                 JsonNode settings = objectMapper.readTree(Files.readString(registration.settingsFile().orElseThrow()));
                 List<String> expected = ImmutableList.<String>builder().add(home.resolve(".m2").toString(), home.resolve(".gradle").toString(),
-                        home.resolve(".npm").toString()).addAll(temporaryRoots(environment)).build();
+                        home.resolve(".npm").toString()).build();
                 assertThat(settings.at("/sandbox/filesystem/allowWrite"))
                         .isEqualTo(objectMapper.valueToTree(expected));
                 assertThat(expected).doesNotContain(external.toString());
@@ -1061,7 +1060,7 @@ class TestPermissionBroker
         Path reflog = common.resolve("logs/refs/heads/bytequay/task");
         List<String> expected = ImmutableList.<String>builder().add(
                 privateGit.toString(), objects.toString(), branch.toString(), branch + ".lock",
-                reflog.toString(), reflog + ".lock").addAll(temporaryRoots(ImmutableMap.of())).build();
+                reflog.toString(), reflog + ".lock").build();
         Path runtime = Files.createDirectory(root.resolve("linked-runtime"));
         ReviewBridge review = new ReviewBridge(ImmutableList.of(ReviewTool.of(
                 "review_context", "Read review context", ImmutableMap.of("type", "object"), input -> "context")), "Review only");
@@ -1087,7 +1086,7 @@ class TestPermissionBroker
                 JsonNode settings = objectMapper.readTree(Files.readString(registration.settingsFile().orElseThrow()));
                 // A session that may change nothing writes no cache or temporary file a later build would run.
                 assertThat(settings.at("/sandbox/filesystem/allowWrite"))
-                        .isEqualTo(objectMapper.valueToTree(access == SessionAccess.FULL ? temporaryRoots(ImmutableMap.of()) : ImmutableList.of()));
+                        .isEqualTo(objectMapper.valueToTree(ImmutableList.of()));
                 assertThat(settings.at("/sandbox/allowUnsandboxedCommands").asBoolean()).isEqualTo(access == SessionAccess.FULL);
                 assertThat(settings.at("/permissions/ask").isMissingNode()).isTrue();
             }
@@ -1187,7 +1186,7 @@ class TestPermissionBroker
                                 if (reviewSession) {
                                     assertThat(settings.at("/sandbox/autoAllowBashIfSandboxed").asBoolean()).isFalse();
                                     assertThat(settings.at("/sandbox/filesystem/allowWrite"))
-                                            .isEqualTo(objectMapper.valueToTree(access == SessionAccess.FULL ? temporaryRoots(ImmutableMap.of()) : ImmutableList.of()));
+                                            .isEqualTo(objectMapper.valueToTree(ImmutableList.of()));
                                     assertThat(settings.at("/permissions/deny").toString()).contains("Bash(git commit:*)", "Bash(git update-ref:*)")
                                             .doesNotContain("Bash(git add", "Bash(git write-tree", "Bash(git update-index", "Bash(git symbolic-ref", "Bash(git reset");
                                     assertThat(settings.at("/autoMode/classifyAllShell").asBoolean()).isTrue();
@@ -1356,10 +1355,5 @@ class TestPermissionBroker
     {
         JsonNode config = objectMapper.readTree(Files.readString(registration.configFile().orElseThrow()));
         return config.at("/mcpServers/bytequay/headers/Authorization").asText().substring("Bearer ".length());
-    }
-
-    private static List<String> temporaryRoots(Map<String, String> environment)
-    {
-        return TemporaryRoots.temporary(environment).stream().map(Path::toString).collect(ImmutableList.toImmutableList());
     }
 }

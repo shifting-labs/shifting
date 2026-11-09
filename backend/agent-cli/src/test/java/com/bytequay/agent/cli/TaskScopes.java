@@ -18,6 +18,7 @@ import com.bytequay.agent.spi.AgentPermissionScope;
 import com.bytequay.agent.spi.AgentSessionContext;
 import com.bytequay.agent.spi.SessionAccess;
 import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableSet;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -47,11 +48,34 @@ public final class TaskScopes
         return context.withTaskScope(of(context.permissionPolicy(), context.access(), context.review(), context.publicationProtected()), context.asksUser());
     }
 
-    /** This context as ByteQuay gives it, whose builds may fill the caches under {@code home} when they may download. */
+    /**
+     * This context as ByteQuay gives it: its builds may fill the caches under {@code home} when they may download, and an
+     * attended session may use the host's temporary folders.
+     */
     public static AgentSessionContext of(AgentSessionContext context, Path home)
     {
         AgentSessionContext task = of(context);
-        return task.scope().network() ? task.withTaskScope(task.scope().withWritableRoots(buildCaches(home)), task.asksUser()) : task;
+        AgentPermissionScope scope = task.scope();
+        List<Path> roots = ImmutableList.<Path>builder()
+                .addAll(scope.network() ? buildCaches(home) : ImmutableList.of())
+                .addAll(scope.access() == SessionAccess.FULL && !scope.unattended() ? temporary() : ImmutableList.of())
+                .build();
+        return task.withTaskScope(scope.withWritableRoots(roots), task.asksUser());
+    }
+
+    /** The host's temporary folders ByteQuay lists, for a test environment with no {@code TMPDIR} of its own. */
+    public static List<Path> temporary()
+    {
+        ImmutableSet.Builder<Path> roots = ImmutableSet.builder();
+        for (String candidate : ImmutableList.of("/tmp", "/var/tmp", System.getProperty("java.io.tmpdir"))) {
+            try {
+                roots.add(Path.of(candidate).toRealPath());
+            }
+            catch (IOException failure) {
+                throw new UncheckedIOException(failure);
+            }
+        }
+        return roots.build().asList();
     }
 
     /** The build caches ByteQuay lists under {@code home}. */

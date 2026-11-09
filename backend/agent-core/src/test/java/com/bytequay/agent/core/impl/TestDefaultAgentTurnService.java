@@ -65,6 +65,7 @@ import com.bytequay.agent.core.TaskId;
 import com.bytequay.agent.core.TaskState;
 import com.bytequay.agent.core.TaskToolCatalog;
 import com.bytequay.agent.core.TaskWorktree;
+import com.bytequay.agent.core.TemporaryRoots;
 import com.bytequay.agent.core.TitleSource;
 import com.bytequay.agent.core.TurnId;
 import com.bytequay.agent.core.TurnMemory;
@@ -275,7 +276,10 @@ class TestDefaultAgentTurnService
         AgentSessionContext context = driver.openedContexts().getLast();
         assertThat(context.scope())
                 .isEqualTo(new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.FULL, false, true).withNetwork(true).withWebSearch(true)
-                        .withWritableRoots(BuildCacheRoots.writableRoots(ImmutableMap.of("HOME", temporaryDirectory.toString()))));
+                        .withWritableRoots(ImmutableList.<Path>builder()
+                                .addAll(BuildCacheRoots.writableRoots(ImmutableMap.of("HOME", temporaryDirectory.toString())))
+                                .addAll(TemporaryRoots.temporary(ImmutableMap.of()))
+                                .build()));
         // The user attends their own task's turn, so the agent may ask them; its builds may download dependencies.
         assertThat(context.asksUser()).isTrue();
         assertThat(context.scope().network()).isTrue();
@@ -300,6 +304,9 @@ class TestDefaultAgentTurnService
         assertThat(driver.openedContexts().getLast().scope().webSearch()).isFalse();
         assertThat(driver.openedContexts().getLast().scope().noSubagents()).isTrue();
         assertThat(driver.openedContexts().getLast().scope().fixedSandbox()).isTrue();
+        // Nobody attends it, so it leaves nothing in the host's temporary folders for a later build to run.
+        assertThat(driver.openedContexts().getLast().scope().writableRoots())
+                .containsExactlyElementsOf(BuildCacheRoots.writableRoots(ImmutableMap.of("HOME", temporaryDirectory.toString())));
     }
 
     @Test

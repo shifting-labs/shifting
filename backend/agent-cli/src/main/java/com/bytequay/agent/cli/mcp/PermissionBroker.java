@@ -18,7 +18,6 @@ import com.bytequay.agent.cli.process.AgentPermissionManager;
 import com.bytequay.agent.cli.process.ApprovalScopes;
 import com.bytequay.agent.cli.process.GitWorktreeWriteRoots;
 import com.bytequay.agent.cli.process.SecretRedactor;
-import com.bytequay.agent.cli.process.TemporaryRoots;
 import com.bytequay.agent.spi.AgentApprovalHandler;
 import com.bytequay.agent.spi.AgentCommandPolicy;
 import com.bytequay.agent.spi.AgentPermissionScope;
@@ -973,8 +972,6 @@ public final class PermissionBroker
             Path gitDirectory = Path.of(gitRoots.get(1));
             GitWorktreeWriteRoots.PROTECTED_METADATA.forEach(name -> denyWrite.add(gitDirectory.resolve(name).toString()));
         }
-        allowWrite.addAll(TemporaryRoots.temporary(scope, environment).stream().map(Path::toString).collect(toImmutableList()));
-        // Claude's private scratch allowance does not cover /tmp or macOS Java's host temp root.
         // A read-only session's Bash is auto-approved, so denying the worktree is its containment boundary.
         // A text-only worktree is already inside the runtime directory, and need not exist on disk.
         if (access == SessionAccess.READ_ONLY || access == SessionAccess.REVIEW_READ_ONLY || access == SessionAccess.TOOLS_ONLY) {

@@ -1347,8 +1347,9 @@ public final class CodexCliDriver
                     "type", "workspaceWrite",
                     "writableRoots", writableRoots,
                     "networkAccess", permissionScope.network(),
-                    "excludeTmpdirEnvVar", permissionScope.unattended(),
-                    "excludeSlashTmp", permissionScope.unattended());
+                    // Temporary folders are writable only when listed, like any other folder.
+                    "excludeTmpdirEnvVar", true,
+                    "excludeSlashTmp", true);
         }
 
         private List<String> attendedWritableRoots(Path worktree)

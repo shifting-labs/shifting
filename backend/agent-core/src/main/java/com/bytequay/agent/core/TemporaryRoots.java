@@ -11,9 +11,8 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package com.bytequay.agent.cli.process;
+package com.bytequay.agent.core;
 
-import com.bytequay.agent.spi.AgentPermissionScope;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableSet;
 
@@ -24,15 +23,10 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 
-/** The host's temporary folders, which Claude's own scratch allowance does not cover. */
+/** The host's temporary folders: {@code /tmp}, {@code /var/tmp}, Java's and the environment's, as real paths. */
 public final class TemporaryRoots
 {
     private TemporaryRoots() {}
-
-    public static List<Path> temporary(AgentPermissionScope scope, Map<String, String> environment)
-    {
-        return scope.access().restricted() ? ImmutableList.of() : temporary(environment);
-    }
 
     public static List<Path> temporary(Map<String, String> environment)
     {
