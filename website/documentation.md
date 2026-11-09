@@ -936,20 +936,23 @@ needed.
 
 ## Take a companion break
 
-Open **Settings → Personal → General → Focus breaks** and turn on **Break
-reminders**. Choose **Chubby orange cat** or **Windows update** under **Break
-companion**. The cat walks into ByteQuay first. When it reaches the
+Break reminders are on by default, with **Windows update** as the default
+companion. Open **Settings → Personal → General → Focus breaks** to turn
+**Break reminders** off or change your **Break companion**.
+
+The Windows update companion fills ByteQuay with a blue Windows-style update
+screen, spinning dots, and a percentage that advances with your break. Reduced
+motion keeps the dots still. This is a playful animation: it does not install
+updates or restart your Mac.
+
+Choose **Chubby orange cat** in the same picker for an animal companion.
+The cat walks into ByteQuay first. When it reaches the
 center, it blocks interaction with your work while your current page stays
 visible behind it. The orange cat plays a smooth video: it lies down, rolls onto its
 side, yawns, then sleeps with closed eyes and gentle breathing for the remainder of the break.
 When the break ends, the cat wakes up and walks offscreen. Reduced motion skips
 the walk and shows a still cat. If the cat video cannot play, the break uses
 its resting image.
-
-For a different screensaver, choose **Windows update** in the same picker. A
-blue Windows-style update screen fills ByteQuay, with spinning dots and a
-percentage that advances with your break. Reduced motion keeps the dots still.
-This is a playful animation: it does not install updates or restart your Mac.
 
 Choose your focus and break times; the default is 25 minutes of focus followed
 by a 5-minute break. The break fills only the ByteQuay window, and your agents
@@ -963,7 +966,7 @@ to work, or **Keep taking a break** to close the confirmation. During the cat's
 walk out, choose **Dismiss** or press
 **Esc** to return immediately. The next focus session starts when the companion leaves.
 
-Reminders are off by default. Settings stay on this Mac; reopening ByteQuay or
+Settings stay on this Mac; reopening ByteQuay or
 changing the times starts a fresh session. Changing your companion keeps the
 current timer and pause state. Focus time pauses while the window is hidden
 or minimized. A due break waits until you finish an open form or confirmation.

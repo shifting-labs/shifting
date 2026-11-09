@@ -23,10 +23,10 @@ export const BREAK_MINUTES = [1, 5, 10, 15];
 export function parseFocusPreferences(value: unknown): FocusBreakPreferences {
   const saved = value !== null && typeof value === 'object' ? value as Record<string, unknown> : {};
   return {
-    enabled: saved.enabled === true,
+    enabled: saved.enabled !== false,
     workMinutes: typeof saved.workMinutes === 'number' && WORK_MINUTES.includes(saved.workMinutes) ? saved.workMinutes : 25,
     breakMinutes: typeof saved.breakMinutes === 'number' && BREAK_MINUTES.includes(saved.breakMinutes) ? saved.breakMinutes : 5,
-    companion: saved.companion === 'windows-update' ? saved.companion : 'chubby-cat',
+    companion: saved.companion === 'chubby-cat' ? saved.companion : 'windows-update',
   };
 }
 
