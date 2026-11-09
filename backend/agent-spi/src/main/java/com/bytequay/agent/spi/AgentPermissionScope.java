@@ -13,6 +13,14 @@
  */
 package com.bytequay.agent.spi;
 
+import com.google.common.collect.ImmutableList;
+
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.stream.Stream;
+
 import static java.util.Objects.requireNonNull;
 
 /**
@@ -25,6 +33,21 @@ import static java.util.Objects.requireNonNull;
 public record AgentPermissionScope(
         AgentPermissionPolicy policy, SessionAccess access, boolean review, boolean publicationProtected, boolean network, boolean webSearch, boolean noSubagents)
 {
+    // This one key opens every credential ByteQuay saves; no session, attended or not, has a reason to read it.
+    public static final String CREDENTIAL_KEY = "~/Library/Application Support/ByteQuay/credentials.key";
+    private static final List<String> LOGIN_FILES = ImmutableList.of("~/.config/gh", "~/.git-credentials", "~/.netrc", "~/.ssh");
+    /** Remote writes and credential commands an attended review refuses outright while it reads the network. */
+    private static final List<String> REVIEW_REMOTE_WRITES = ImmutableList.of(
+            "git push", "git send-email", "git request-pull", "git credential", "gh auth", "gh release", "gh secret", "gh ssh-key", "gh gpg-key",
+            "gh pr comment", "gh pr review", "gh pr merge", "gh pr close", "gh pr reopen", "gh pr edit", "gh pr create", "gh pr ready", "gh pr lock", "gh pr unlock",
+            "gh issue comment", "gh issue close", "gh issue create", "gh issue edit", "gh issue reopen", "gh issue lock", "gh issue unlock", "gh issue delete",
+            "gh repo create", "gh repo delete", "gh repo edit", "gh repo fork", "gh repo sync",
+            "gh label create", "gh label delete", "gh label edit", "gh workflow run", "gh workflow enable", "gh workflow disable");
+    /** Private review experiments stay uncommitted. */
+    private static final List<String> REVIEW_HISTORY_WRITES = Stream.of("commit", "commit-tree", "update-ref", "merge", "rebase", "cherry-pick", "revert", "am", "switch", "pull")
+            .map(command -> "git " + command)
+            .collect(ImmutableList.toImmutableList());
+
     public AgentPermissionScope(AgentPermissionPolicy policy, SessionAccess access, boolean review)
     {
         this(policy, access, review, false);
@@ -67,6 +90,43 @@ public record AgentPermissionScope(
     public AgentPermissionScope withNoSubagents(boolean noSubagents)
     {
         return new AgentPermissionScope(policy, access, review, publicationProtected, network, webSearch, noSubagents);
+    }
+
+    /**
+     * Commands the session refuses outright, by prefix. A deny list must never default open, so ByteQuay derives it
+     * for every scope here instead of leaving it to whoever builds one.
+     * ponytail: prefixes catch only the plain command form; {@link ReviewBridge#deniedReason} at the approval boundary
+     * and the providers' own command review cover the rest, such as a gh api request with a write method.
+     */
+    public List<String> deniedCommands()
+    {
+        ImmutableList.Builder<String> denied = ImmutableList.builder();
+        if (reviewReads()) {
+            denied.addAll(REVIEW_REMOTE_WRITES);
+        }
+        else if (!githubCommands()) {
+            denied.add("git credential", "git push", "gh");
+        }
+        if (review) {
+            denied.addAll(REVIEW_HISTORY_WRITES);
+        }
+        return denied.build();
+    }
+
+    /**
+     * Paths neither the agent nor its sandboxed commands may read. A session that reads remotes keeps the login files
+     * git, gh and ssh need; custom CLI config locations in {@code environment} must not evade the boundary.
+     */
+    public List<String> deniedReads(Map<String, String> environment)
+    {
+        ImmutableList.Builder<String> denied = ImmutableList.<String>builder().add(CREDENTIAL_KEY);
+        if (!remoteReads()) {
+            denied.addAll(LOGIN_FILES);
+            Optional.ofNullable(environment.get("XDG_CONFIG_HOME")).filter(value -> !value.isBlank())
+                    .map(value -> Path.of(value).resolve("gh").toString()).ifPresent(denied::add);
+            Optional.ofNullable(environment.get("GH_CONFIG_DIR")).filter(value -> !value.isBlank()).ifPresent(denied::add);
+        }
+        return denied.build();
     }
 
     /** Private review can read remotes but cannot write to them. */

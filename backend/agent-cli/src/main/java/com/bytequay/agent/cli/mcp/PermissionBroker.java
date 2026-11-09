@@ -119,22 +119,7 @@ public final class PermissionBroker
     /** Every call that starts a child, and every ByteQuay tool call, because a child inherits all of them. */
     private static final String CHILD_GATE_MATCHER = "^(Agent|Task|mcp__bytequay__.*)$";
     private static final Pattern SHELL_SAFE_TOOL_NAME = Pattern.compile("[A-Za-z0-9_]+");
-    /**
-     * Remote writes and credential commands an attended review refuses outright while it reads the network.
-     * ponytail: prefix rules catch only the plain command form; {@link ReviewBridge#deniedReason} at the approval
-     * boundary and native review of every shell command cover the rest, such as a gh api request with a write method.
-     */
-    private static final List<String> REVIEW_REMOTE_WRITES = Stream.of(
-                    "git push", "git send-email", "git request-pull", "git credential", "gh auth", "gh release", "gh secret", "gh ssh-key", "gh gpg-key",
-                    "gh pr comment", "gh pr review", "gh pr merge", "gh pr close", "gh pr reopen", "gh pr edit", "gh pr create", "gh pr ready", "gh pr lock", "gh pr unlock",
-                    "gh issue comment", "gh issue close", "gh issue create", "gh issue edit", "gh issue reopen", "gh issue lock", "gh issue unlock", "gh issue delete",
-                    "gh repo create", "gh repo delete", "gh repo edit", "gh repo fork", "gh repo sync",
-                    "gh label create", "gh label delete", "gh label edit", "gh workflow run", "gh workflow enable", "gh workflow disable")
-            .flatMap(command -> Stream.of("Bash(" + command + ")", "Bash(" + command + ":*)"))
-            .collect(toImmutableList());
     private static final List<String> CREDENTIAL_FILE_READS = ImmutableList.of("Read(~/.config/gh/**)", "Read(~/.git-credentials)", "Read(~/.netrc)", "Read(~/.ssh/**)");
-    // This one key opens every credential ByteQuay saves; no session, attended or not, has a reason to read it.
-    static final String CREDENTIAL_KEY = "~/Library/Application Support/ByteQuay/credentials.key";
     /**
      * Maven launchers that run outside Claude's sandbox: its network proxy needs a login that Maven's resolver never sends.
      * Claude exempts only the command alone, optionally after {@code cd <dir> &&}; a pipe, redirect, chain, or subshell keeps
@@ -990,22 +975,11 @@ public final class PermissionBroker
         SessionAccess access = scope.access();
         boolean reviewSession = scope.review();
         boolean gitHubCommands = scope.githubCommands();
-        // An attended review reads remotes with the user's stored Git and gh login; it never writes to them.
-        boolean reviewReads = scope.reviewReads();
+        List<String> denyRead = scope.deniedReads(environment);
         // git, gh and ssh read their own login files, so the sandbox may let them; the agent's Read tool never needs to.
-        ImmutableList.Builder<String> deny = ImmutableList.<String>builder().add("Read(" + CREDENTIAL_KEY + ")").addAll(CREDENTIAL_FILE_READS);
-        ImmutableList.Builder<String> denyRead = ImmutableList.<String>builder().add(CREDENTIAL_KEY);
-        if (reviewReads) {
-            deny.addAll(REVIEW_REMOTE_WRITES);
-        }
-        else if (!gitHubCommands) {
-            deny.add("Bash(git credential)", "Bash(git credential:*)", "Bash(git push:*)", "Bash(gh:*)");
-            denyRead.add("~/.config/gh", "~/.git-credentials", "~/.netrc", "~/.ssh");
-            // Custom CLI config locations must not evade the restricted session's credential boundary.
-            Optional.ofNullable(environment.get("XDG_CONFIG_HOME")).filter(value -> !value.isBlank())
-                    .map(value -> Path.of(value).resolve("gh").toString()).ifPresent(denyRead::add);
-            Optional.ofNullable(environment.get("GH_CONFIG_DIR")).filter(value -> !value.isBlank()).ifPresent(denyRead::add);
-        }
+        ImmutableSet.Builder<String> deny = ImmutableSet.<String>builder().addAll(CREDENTIAL_FILE_READS);
+        denyRead.forEach(path -> deny.add("Read(" + path + ")", "Read(" + path + "/**)"));
+        scope.deniedCommands().forEach(command -> deny.add("Bash(" + command + ")", "Bash(" + command + ":*)"));
         if (reviewSession) {
             // This task's MCP token does not distinguish a root agent from a child caller, so a child is
             // admitted only behind the gate below, which keeps every ByteQuay write tool with the root.
@@ -1013,10 +987,6 @@ public final class PermissionBroker
             deny.add("Skill", "Workflow", "SendMessage");
             if (childGate.isEmpty()) {
                 deny.add("Agent", "Task");
-            }
-            // Native approval must preserve the review boundary while allowing local experiment edits.
-            for (String command : ImmutableList.of("commit", "commit-tree", "update-ref", "merge", "rebase", "cherry-pick", "revert", "am", "switch", "pull")) {
-                deny.add("Bash(git " + command + ")", "Bash(git " + command + ":*)");
             }
         }
         if (access == SessionAccess.TOOLS_ONLY || scope.noSubagents()) {
@@ -1044,7 +1014,7 @@ public final class PermissionBroker
         if (access == SessionAccess.READ_ONLY || access == SessionAccess.REVIEW_READ_ONLY || access == SessionAccess.TOOLS_ONLY) {
             denyWrite.add(worktree.toRealPath().toString());
         }
-        SandboxFilesystem filesystem = new SandboxFilesystem(allowWrite.build(), denyRead.build(), denyWrite.build());
+        SandboxFilesystem filesystem = new SandboxFilesystem(allowWrite.build(), denyRead, denyWrite.build());
         if (!scope.webSearch()) {
             deny.add("WebFetch", "WebSearch");
         }
@@ -1081,7 +1051,7 @@ public final class PermissionBroker
         // A hook sees agent_id on a child's tool call; the MCP request itself carries nothing that identifies the caller.
         Optional<Hooks> hooks = childGate.map(gate -> new Hooks(ImmutableList.of(new HookMatcher(CHILD_GATE_MATCHER,
                 ImmutableList.of(new CommandHook("command", "'" + gate.toString().replace("'", "'\\''") + "'"))))));
-        return objectMapper.writeValueAsString(new ClaudeSettings(false, new Permissions(deny.build()), sandbox, autoMode, hooks));
+        return objectMapper.writeValueAsString(new ClaudeSettings(false, new Permissions(deny.build().asList()), sandbox, autoMode, hooks));
     }
 
     /** How Claude must run Maven for the sandbox settings {@link #register} writes; empty when Maven stays sandboxed. */
