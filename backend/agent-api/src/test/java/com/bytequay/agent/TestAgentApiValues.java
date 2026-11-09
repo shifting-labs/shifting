@@ -17,6 +17,7 @@ import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableSet;
 import org.junit.jupiter.api.Test;
 
+import java.math.BigDecimal;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.Optional;
@@ -84,7 +85,8 @@ class TestAgentApiValues
         assertThatThrownBy(() -> Input.text(" ")).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> Input.text("look").withAttachment(Path.of("relative.png"), "image/png")).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> TurnOptions.defaults().withTimeLimit(Duration.ZERO)).isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> new Usage(1, 2, 0)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new Usage(1, 2, 0, Optional.empty())).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new Usage(1, 0, 0, Optional.of(new BigDecimal("-0.01")))).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> new Question(Source.root(), ImmutableList.of())).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> new Approval.Command(Source.root(), "build", ImmutableSet.of(Decision.ALLOW_ONCE), "mvn -q verify", Path.of("/work")))
                 .isInstanceOf(IllegalArgumentException.class);

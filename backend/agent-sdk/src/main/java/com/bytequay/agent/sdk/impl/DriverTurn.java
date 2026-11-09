@@ -28,6 +28,7 @@ import com.bytequay.agent.spi.RunningTurn;
 import com.google.common.base.Throwables;
 import com.google.common.util.concurrent.MoreExecutors;
 
+import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -38,6 +39,7 @@ import java.util.concurrent.CompletionStage;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executor;
 import java.util.function.Consumer;
+import java.util.function.Function;
 
 import static com.google.common.base.Preconditions.checkState;
 import static com.google.common.collect.ImmutableList.toImmutableList;
@@ -57,7 +59,7 @@ final class DriverTurn
     private final boolean steering;
     private final Optional<Duration> timeLimit;
     private final Instant started = Instant.now();
-    private final TurnEvents events = new TurnEvents();
+    private final TurnEvents events;
     private final CompletableFuture<TurnResult> result = new CompletableFuture<>();
 
     // Guarded by this.
@@ -65,9 +67,10 @@ final class DriverTurn
     private boolean interrupted;
     private boolean ended;
 
-    DriverTurn(Consumer<AgentEvent> listener, Executor callbacks, boolean steering, Optional<Duration> timeLimit)
+    DriverTurn(Consumer<AgentEvent> listener, Executor callbacks, boolean steering, Optional<Duration> timeLimit, Function<BigDecimal, Optional<BigDecimal>> conversationCost)
     {
         this.listener = requireNonNull(listener, "listener is null");
+        this.events = new TurnEvents(conversationCost);
         this.queue = MoreExecutors.newSequentialExecutor(callbacks);
         this.steering = steering;
         this.timeLimit = requireNonNull(timeLimit, "timeLimit is null");

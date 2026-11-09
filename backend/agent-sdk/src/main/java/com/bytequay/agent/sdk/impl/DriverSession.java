@@ -147,7 +147,9 @@ final class DriverSession
         synchronized (this) {
             checkState(!closed, "The session is closed");
             checkState(current.map(DriverTurn::done).orElse(true), "Another turn is running");
-            turn = new DriverTurn(listener, agent.callbacks(), capabilities.steering(), turnOptions.timeLimit());
+            // A resumed conversation keeps its provider id, so the cost it counts across resumes splits by it.
+            String conversation = reference.providerValue();
+            turn = new DriverTurn(listener, agent.callbacks(), capabilities.steering(), turnOptions.timeLimit(), total -> agent.state().costs().turnCost(conversation, total));
             current = Optional.of(turn);
         }
         Thread.ofVirtual().name("agent-turn-" + id).start(() -> run(turn, input, turnOptions));

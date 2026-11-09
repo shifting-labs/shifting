@@ -13,28 +13,35 @@
  */
 package com.bytequay.agent;
 
+import java.math.BigDecimal;
+import java.util.Optional;
+
 import static com.google.common.base.Preconditions.checkArgument;
+import static java.util.Objects.requireNonNull;
 
 /**
- * Tokens a turn used.
+ * What a turn used.
  *
  * @param inputTokens tokens sent to the model, including cached ones
  * @param cachedInputTokens the part of {@code inputTokens} served from the provider's cache
  * @param outputTokens tokens the model wrote, including reasoning
+ * @param cost what the turn cost in US dollars, when the provider says
  */
-public record Usage(long inputTokens, long cachedInputTokens, long outputTokens)
+public record Usage(long inputTokens, long cachedInputTokens, long outputTokens, Optional<BigDecimal> cost)
 {
-    /** No tokens. */
-    public static final Usage NONE = new Usage(0, 0, 0);
+    /** Nothing used. */
+    public static final Usage NONE = new Usage(0, 0, 0, Optional.empty());
 
     /**
      * Creates a usage.
      *
-     * @throws IllegalArgumentException when a count is negative or {@code cachedInputTokens} exceeds {@code inputTokens}
+     * @throws IllegalArgumentException when a count or the cost is negative, or {@code cachedInputTokens} exceeds {@code inputTokens}
      */
     public Usage
     {
         checkArgument(inputTokens >= 0 && cachedInputTokens >= 0 && outputTokens >= 0, "Token counts are negative: %s, %s, %s", inputTokens, cachedInputTokens, outputTokens);
         checkArgument(cachedInputTokens <= inputTokens, "cachedInputTokens %s exceeds inputTokens %s", cachedInputTokens, inputTokens);
+        requireNonNull(cost, "cost is null");
+        cost.ifPresent(dollars -> checkArgument(dollars.signum() >= 0, "cost is negative: %s", dollars));
     }
 }

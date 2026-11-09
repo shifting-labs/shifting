@@ -53,6 +53,7 @@ final class StateFolder
     private final Path root;
     private final FileLock lock;
     private final ProcessSupervisor supervisor;
+    private final ConversationCosts costs;
     /** Launches an earlier run left that could not be shown stopped, with the owner each names. */
     private final Map<String, Optional<ProcessOwner>> unverified = new ConcurrentHashMap<>();
 
@@ -78,6 +79,7 @@ final class StateFolder
             this.supervisor = new DefaultProcessSupervisor(Files.createDirectories(processes.resolve("markers")),
                     new FileLaunchIntents(Files.createDirectories(processes.resolve("intents"))));
             Files.createDirectories(root.resolve("sessions"));
+            this.costs = new ConversationCosts(Files.createDirectories(root.resolve("costs")));
         }
         catch (IOException failure) {
             throw new UncheckedIOException(failure);
@@ -111,6 +113,11 @@ final class StateFolder
     ProcessSupervisor supervisor()
     {
         return supervisor;
+    }
+
+    ConversationCosts costs()
+    {
+        return costs;
     }
 
     /** A new folder for one session's provider settings and temporary files, naming the directory it works in. */

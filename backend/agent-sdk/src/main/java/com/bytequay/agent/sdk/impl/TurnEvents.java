@@ -21,6 +21,7 @@ import com.bytequay.agent.spi.ProviderAgentEventSource;
 import com.bytequay.agent.spi.ProviderUsageSample;
 import com.google.common.collect.ImmutableList;
 
+import java.math.BigDecimal;
 import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -30,8 +31,10 @@ import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
 
 import static com.google.common.collect.ImmutableList.toImmutableList;
+import static java.util.Objects.requireNonNull;
 
 /** Turns one turn's driver events into API events, keeping what the API reports as totals: command output so far and tokens used. */
 final class TurnEvents
@@ -43,6 +46,15 @@ final class TurnEvents
     private final Map<String, StringBuilder> outputs = new HashMap<>();
     private final Set<String> truncated = new HashSet<>();
     private final Map<Source, Usage> usage = new HashMap<>();
+    private final Function<BigDecimal, Optional<BigDecimal>> conversationCost;
+
+    /**
+     * @param conversationCost this turn's part of a cost the provider counts across the whole conversation
+     */
+    TurnEvents(Function<BigDecimal, Optional<BigDecimal>> conversationCost)
+    {
+        this.conversationCost = requireNonNull(conversationCost, "conversationCost is null");
+    }
 
     Optional<AgentEvent> map(ProviderAgentEvent event)
     {
@@ -145,19 +157,26 @@ final class TurnEvents
 
     private Optional<Usage> usage(Source source, ProviderUsageSample sample)
     {
-        Usage reported = new Usage(sample.inputTokens(), sample.cachedInputTokens(), sample.outputTokens());
         Usage before = usage.getOrDefault(source, Usage.NONE);
         Usage total = switch (sample.semantics()) {
-            case CUMULATIVE_FOR_INVOCATION -> reported;
-            case DELTA, FINAL_FOR_INVOCATION, FINAL_WITH_SESSION_COST -> new Usage(
-                    before.inputTokens() + reported.inputTokens(),
-                    before.cachedInputTokens() + reported.cachedInputTokens(),
-                    before.outputTokens() + reported.outputTokens());
+            case CUMULATIVE_FOR_INVOCATION -> new Usage(sample.inputTokens(), sample.cachedInputTokens(), sample.outputTokens(), sample.cost());
+            case DELTA, FINAL_FOR_INVOCATION -> plus(before, sample, sample.cost());
+            // The tokens are this report's own, while the cost runs across the whole conversation.
+            case FINAL_WITH_SESSION_COST -> plus(before, sample, sample.cost().flatMap(conversationCost));
             // ponytail: no driver reports session-wide totals; one that does needs the session's count before this turn.
             case CUMULATIVE -> before;
         };
         usage.put(source, total);
         return Optional.of(total).filter(value -> !value.equals(before));
+    }
+
+    private static Usage plus(Usage before, ProviderUsageSample sample, Optional<BigDecimal> cost)
+    {
+        return new Usage(
+                before.inputTokens() + sample.inputTokens(),
+                before.cachedInputTokens() + sample.cachedInputTokens(),
+                before.outputTokens() + sample.outputTokens(),
+                cost.map(more -> before.cost().orElse(BigDecimal.ZERO).add(more)).or(before::cost));
     }
 
     private static Optional<AgentEvent.MessageKind> messageKind(ProviderAgentEvent.MessageKind kind, Source source)

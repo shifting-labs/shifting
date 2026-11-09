@@ -52,6 +52,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import java.math.BigDecimal;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
@@ -143,7 +144,7 @@ class TestDriverAgent
         TurnResult result = turn.await();
         assertThat(result).isInstanceOf(TurnResult.Completed.class);
         assertThat(((TurnResult.Completed) result).finalText()).isEqualTo("Hello");
-        assertThat(((TurnResult.Completed) result).usage()).isEqualTo(new Usage(10, 2, 5));
+        assertThat(((TurnResult.Completed) result).usage()).isEqualTo(new Usage(10, 2, 5, Optional.empty()));
         // The result completes only after the listener returned for the last event.
         assertThat(seen).containsExactly(
                 new AgentEvent.MessageDelta(Source.root(), "answer", AgentEvent.MessageKind.ANSWER, "Hel"),
@@ -157,7 +158,7 @@ class TestDriverAgent
                         ImmutableList.of(LISTED), Optional.of("List the folder"), false, Optional.of(Duration.ofSeconds(2))),
                 new AgentEvent.ToolCall(Source.root(), "call", "read_issue", AgentEvent.Activity.COMPLETED, Optional.of("{\"key\":\"ENG-1\"}"), Optional.of("Read ENG-1"),
                         Optional.of("ENG-1: Fix it")),
-                new AgentEvent.UsageUpdate(Source.root(), new Usage(10, 2, 5)),
+                new AgentEvent.UsageUpdate(Source.root(), new Usage(10, 2, 5, Optional.empty())),
                 new AgentEvent.Message(Source.root(), "answer", AgentEvent.MessageKind.ANSWER, "Hello"));
         assertThat(turn.result().toCompletableFuture().complete(new TurnResult.Interrupted(Duration.ZERO))).isFalse();
         assertThat(turn.await()).isEqualTo(result);
@@ -224,6 +225,22 @@ class TestDriverAgent
         assertThat(resumed.context.sessionReference()).contains(first.reference);
         complete(fourth, resumed, 1);
         assertThat(session.ref()).isEqualTo(new SessionRef("codex", "3:" + first.reference.providerValue()));
+    }
+
+    @Test
+    void aConversationsCostSplitsIntoItsTurnsAcrossResumes()
+            throws Exception
+    {
+        driver.retains = true;
+        Session session = agent.startSession(SessionOptions.in(checkout).build());
+        assertThat(turnCost(session, 1, "0.30")).contains(new BigDecimal("0.30"));
+        assertThat(turnCost(session, 2, "0.50")).contains(new BigDecimal("0.20"));
+        SessionRef ref = session.ref();
+        session.close();
+        // The provider's total runs on across the resume, so the resumed turn costs what it grew by.
+        try (Session resumed = agent.resumeSession(ref, SessionOptions.in(checkout).build())) {
+            assertThat(turnCost(resumed, 1, "0.65")).contains(new BigDecimal("0.15"));
+        }
     }
 
     @Test
@@ -439,6 +456,18 @@ class TestDriverAgent
             throws Exception
     {
         return approvals.request(request, Duration.ofMinutes(5)).toCompletableFuture().get(5, TimeUnit.SECONDS);
+    }
+
+    private Optional<BigDecimal> turnCost(Session session, int turns, String conversationTotal)
+            throws Exception
+    {
+        Turn turn = session.start(Input.text("go"), _ -> {});
+        FakeDriver.FakeSession driverSession = driver.last();
+        eventually(() -> driverSession.turns.size() == turns);
+        emit(new ProviderAgentEvent.Usage(new ProviderUsageSample(Optional.empty(), ProviderUsageSample.Semantics.FINAL_WITH_SESSION_COST, 10, 0, 5,
+                Optional.of(new BigDecimal(conversationTotal)))));
+        driverSession.turn().complete("done");
+        return ((TurnResult.Completed) turn.await()).usage().cost();
     }
 
     private void emit(ProviderAgentEvent event)
