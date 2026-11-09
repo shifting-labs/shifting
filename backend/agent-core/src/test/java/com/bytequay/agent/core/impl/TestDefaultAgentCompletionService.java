@@ -48,8 +48,6 @@ import com.bytequay.agent.core.WorktreeService;
 import com.bytequay.agent.core.WorktreeSnapshot;
 import com.bytequay.agent.spi.AgentLaneId;
 import com.bytequay.agent.spi.AgentPermissionPolicy;
-import com.bytequay.agent.spi.AgentSession;
-import com.bytequay.agent.spi.AgentSessionRef;
 import com.bytequay.agent.spi.ProviderTurnRef;
 import com.google.common.collect.ImmutableList;
 import org.junit.jupiter.api.BeforeEach;
@@ -254,7 +252,7 @@ class TestDefaultAgentCompletionService
         if (recoveryClaim) {
             stores.update(stores.find(taskId).orElseThrow().claimWorktreeMutation(WorktreeMutationClaim.recovery("lost-launch", NOW), NOW));
         }
-        AgentSession session = session();
+        TaskSessions.TaskSession session = session();
         runtimeRegistry.registerSession(taskId, session);
         String branch = "user/bytequay/recovered-branch";
         List<AgentTask> preparations = new ArrayList<>();
@@ -278,7 +276,7 @@ class TestDefaultAgentCompletionService
     @Test
     void deleteUsesTheRecoveredBranchAfterVerifiedStop()
     {
-        AgentSession session = session();
+        TaskSessions.TaskSession session = session();
         runtimeRegistry.registerSession(taskId, session);
         String branch = "user/bytequay/recovered-branch";
         idleWorktreePreparation = current -> {
@@ -303,7 +301,7 @@ class TestDefaultAgentCompletionService
             stores.insert(AgentTurn.accepted(TurnId.random(), taskId, "active", turnSettings(), NOW));
         }
         else {
-            AgentSession session = mock(AgentSession.class);
+            TaskSessions.TaskSession session = mock(TaskSessions.TaskSession.class);
             doThrow(new IllegalStateException("process tree still running")).when(session).close();
             runtimeRegistry.registerSession(taskId, session);
             assertThatThrownBy(() -> runtimeRegistry.closeSession(taskId)).isInstanceOf(IllegalStateException.class);
@@ -321,7 +319,7 @@ class TestDefaultAgentCompletionService
     @Test
     void completesAtomicallyAndIsIdempotent()
     {
-        AgentSession session = session();
+        TaskSessions.TaskSession session = session();
         runtimeRegistry.registerSession(taskId, session);
         DefaultAgentCompletionService service = service(Clock.fixed(NOW, ZoneOffset.UTC));
 
@@ -478,7 +476,7 @@ class TestDefaultAgentCompletionService
     void deletesAnIdleTaskWithItsCheckoutBranchResourcesAndRows()
     {
         stores.insert(queuedInput(taskId, 1, "queue-1"));
-        AgentSession session = session();
+        TaskSessions.TaskSession session = session();
         runtimeRegistry.registerSession(taskId, session);
         DefaultAgentCompletionService service = service(Clock.fixed(NOW, ZoneOffset.UTC));
 
@@ -578,7 +576,7 @@ class TestDefaultAgentCompletionService
         TurnId turnId = TurnId.random();
         stores.update(stores.find(taskId).orElseThrow()
                 .claimWorktreeMutation(WorktreeMutationClaim.turn(turnId, NOW), NOW));
-        AgentSession session = session();
+        TaskSessions.TaskSession session = session();
         runtimeRegistry.registerSession(taskId, session);
         DefaultAgentCompletionService service = service(Clock.fixed(NOW, ZoneOffset.UTC));
 
@@ -946,12 +944,11 @@ class TestDefaultAgentCompletionService
         return new TaskResources(runtime, runtime.resolve("events.jsonl"), runtime.resolve("blobs"), runtime.resolve("provider").resolve("scratch"));
     }
 
-    private static AgentSession session()
+    private static TaskSessions.TaskSession session()
     {
-        AgentSession session = mock(AgentSession.class, invocation -> {
+        TaskSessions.TaskSession session = mock(TaskSessions.TaskSession.class, invocation -> {
             throw new UnsupportedOperationException();
         });
-        doReturn(new AgentSessionRef(AgentLaneId.CODEX_CLI, 1, "session")).when(session).reference();
         doReturn(false).when(session).retained();
         doNothing().when(session).close();
         return session;

@@ -23,7 +23,9 @@ import com.bytequay.agent.SessionRef;
 import com.bytequay.agent.Turn;
 import com.bytequay.agent.TurnOptions;
 import com.bytequay.agent.TurnResult;
+import com.bytequay.agent.core.AgentLanes;
 import com.bytequay.agent.core.AgentResourceService;
+import com.bytequay.agent.core.AgentSetup;
 import com.bytequay.agent.core.OneShotSession;
 import com.bytequay.agent.core.TaskId;
 import com.bytequay.agent.core.TaskResources;
@@ -50,19 +52,19 @@ import java.util.function.Function;
 import static java.util.Objects.requireNonNull;
 
 /**
- * The public API's agent for each lane, over the lane's own driver from the registry. Task turns still run on those drivers directly,
- * so both share one driver, its processes and their recovery. One agent per driver, closed with the app.
+ * The public API's agents, over each lane's own driver from the registry, so every session of a lane shares one driver, its processes
+ * and their recovery. One agent per driver and setup, closed with the app.
  */
 @Component
 public class LaneAgents
-        implements AutoCloseable
+        implements AgentLanes, AutoCloseable
 {
     private static final System.Logger log = System.getLogger(LaneAgents.class.getName());
 
     private final AgentDriverRegistry drivers;
     private final AgentResourceService resources;
     private final Path state;
-    private final Map<AgentDriver, Agent> agents = new ConcurrentHashMap<>();
+    private final Map<Lane, Agent> agents = new ConcurrentHashMap<>();
 
     public LaneAgents(AgentDriverRegistry drivers, AgentProperties properties, AgentResourceService resources)
     {
@@ -76,20 +78,31 @@ public class LaneAgents
      */
     public Agent require(AgentLaneId lane)
     {
-        return agents.computeIfAbsent(drivers.require(lane), driver -> DriverAgent.over(driver, state));
+        return require(lane, AgentSetup.NONE);
     }
 
-    /** The API's name for a conversation ByteQuay saved by its lane, contract version and provider id. */
+    @Override
+    public Agent require(AgentLaneId lane, AgentSetup setup)
+    {
+        return agents.computeIfAbsent(new Lane(drivers.require(lane), setup), key -> DriverAgent.over(key.driver(), state, scope -> scope
+                .withUnsandboxedCommands(setup.unsandboxedCommands())
+                .withUnixSockets(setup.unixSockets())
+                .withReviewer(setup.reviewerContext(), setup.reviewerRules(), setup.reviewSandboxedCommands())));
+    }
+
+    @Override
     public SessionRef ref(AgentSessionRef saved)
     {
         return DriverAgent.ref(saved);
     }
 
-    /** The lane, contract version and provider id ByteQuay saves for a conversation an agent of {@code lane} named. */
+    @Override
     public AgentSessionRef reference(AgentLaneId lane, SessionRef ref)
     {
         return DriverAgent.reference(lane, ref);
     }
+
+    private record Lane(AgentDriver driver, AgentSetup setup) {}
 
     /** How one turn ended, and the conversation it belongs to, to resume later; empty when the provider never saved it. */
     public record Answer(TurnResult result, Optional<SessionRef> reference) {}
@@ -168,15 +181,15 @@ public class LaneAgents
     @Override
     public void close()
     {
-        for (AgentDriver driver : ImmutableList.copyOf(agents.keySet())) {
-            Agent agent = agents.remove(driver);
+        for (Lane lane : ImmutableList.copyOf(agents.keySet())) {
+            Agent agent = agents.remove(lane);
             try {
                 if (agent != null) {
                     agent.close();
                 }
             }
             catch (RuntimeException failure) {
-                log.log(System.Logger.Level.WARNING, "Could not confirm that " + driver.id() + "'s sessions stopped", failure);
+                log.log(System.Logger.Level.WARNING, "Could not confirm that " + lane.driver().id() + "'s sessions stopped", failure);
             }
         }
     }

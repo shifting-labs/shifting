@@ -84,8 +84,10 @@ class TestAgentInputHttpApi
         driver.reportNextTurn(new DevelopmentResultReport(true, Optional.empty()));
         JsonNode created = post("/agent/tasks", createTaskBody("codex"), null).getBody();
         String taskId = created.required("id").asText();
+        // The first turn's result and its delivery arrive after creation returns.
+        awaitContinuationSettled(taskId);
         String queuePath = "/agent/tasks/" + taskId + "/queue?workspaceId=" + workspaceId;
-        assertThat(post(queuePath, ImmutableMap.of("message", "too early", "expectedVersion", created.required("version").asLong()), "queue-idle").getStatusCode())
+        assertThat(post(queuePath, ImmutableMap.of("message", "too early", "expectedVersion", taskVersion(taskId)), "queue-idle").getStatusCode())
                 .isEqualTo(HttpStatus.CONFLICT);
 
         driver.reportNextTurn(new DevelopmentResultReport(true, Optional.empty()));
@@ -297,6 +299,8 @@ class TestAgentInputHttpApi
             throws Exception
     {
         String taskId = post("/agent/tasks", createTaskBody("codex"), null).getBody().required("id").asText();
+        // The first turn's result and its delivery arrive after creation returns.
+        awaitContinuationSettled(taskId);
         String attachmentId = uploadImage(taskId, "unsupported.png");
         driver.disableImageAttachments();
 
@@ -315,6 +319,8 @@ class TestAgentInputHttpApi
             throws Exception
     {
         String taskId = post("/agent/tasks", createTaskBody("codex"), null).getBody().required("id").asText();
+        // The first turn's result and its delivery arrive after creation returns.
+        awaitContinuationSettled(taskId);
         String attachmentId = uploadImage(taskId, "start.png");
         Map<String, Object> body = ImmutableMap.of("message", "look", "attachments", ImmutableList.of(attachmentId), "expectedVersion", taskVersion(taskId));
 
@@ -418,6 +424,8 @@ class TestAgentInputHttpApi
             throws Exception
     {
         String taskId = post("/agent/tasks", createTaskBody("codex"), null).getBody().required("id").asText();
+        // The first turn's result and its delivery arrive after creation returns.
+        awaitContinuationSettled(taskId);
 
         HttpHeaders upload = headers();
         upload.setContentType(MediaType.IMAGE_PNG);
@@ -479,6 +487,8 @@ class TestAgentInputHttpApi
     {
         String taskId = post("/agent/tasks", createTaskBody("codex", "text-only-model", "Text only"), null)
                 .getBody().required("id").asText();
+        // The first turn's result and its delivery arrive after creation returns.
+        awaitContinuationSettled(taskId);
         HttpHeaders upload = headers();
         upload.setContentType(MediaType.IMAGE_PNG);
         upload.set("X-Attachment-Name", "shot.png");

@@ -13,8 +13,8 @@
  */
 package com.bytequay.app.ci.e2e;
 
+import com.bytequay.agent.Tool;
 import com.bytequay.agent.core.DevelopmentResultTool;
-import com.bytequay.agent.core.TaskId;
 import com.bytequay.agent.spi.AgentAttachment;
 import com.bytequay.agent.spi.AgentCapabilities;
 import com.bytequay.agent.spi.AgentDriver;
@@ -27,7 +27,6 @@ import com.bytequay.agent.spi.AgentSessionContext;
 import com.bytequay.agent.spi.AgentSessionRef;
 import com.bytequay.agent.spi.AgentTurnCommand;
 import com.bytequay.agent.spi.AgentTurnResult;
-import com.bytequay.agent.spi.BridgeResolver;
 import com.bytequay.agent.spi.DevelopmentLearningCommit;
 import com.bytequay.agent.spi.DevelopmentLearningSummary;
 import com.bytequay.agent.spi.DevelopmentResultBridge;
@@ -37,10 +36,9 @@ import com.bytequay.agent.spi.ProviderAgentEventSource;
 import com.bytequay.agent.spi.ProviderTurnRef;
 import com.bytequay.agent.spi.ProviderUsageSample;
 import com.bytequay.agent.spi.RunningTurn;
-import com.bytequay.app.ci.CiMemoryService;
-import com.bytequay.app.ci.CiMemoryView;
-import com.bytequay.app.ci.ReadCiMemoryCommand;
 import com.bytequay.core.domain.PullRequestRef;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableSet;
 
@@ -67,24 +65,15 @@ final class ScriptedAgentDriver
     static final AgentLaneId LANE = new AgentLaneId("ci-e2e");
 
     private final Map<String, AgentScript> scripts = new HashMap<>();
-    private final Map<String, CompletableFuture<AgentTurnResult>> pendingTurns = new HashMap<>();
+    /** A turn left running, by its pull request: one turn runs in a pull request's checkout at a time. */
+    private static final String CI_MEMORY_TOOL = "read_ci_memory";
+    private static final ObjectMapper JSON = new ObjectMapper();
+
+    private final Map<PullRequestRef, CompletableFuture<AgentTurnResult>> pendingTurns = new HashMap<>();
     private final List<TurnCall> turns = new ArrayList<>();
     private final List<MemoryRead> memoryReads = new ArrayList<>();
     private final List<GitAction> gitActions = new ArrayList<>();
     private final List<TurnCall> cancellations = new ArrayList<>();
-    private final CiMemoryService memory;
-    private final BridgeResolver<DevelopmentResultBridge> developmentResults;
-
-    ScriptedAgentDriver(CiMemoryService memory)
-    {
-        this(memory, BridgeResolver.none());
-    }
-
-    ScriptedAgentDriver(CiMemoryService memory, BridgeResolver<DevelopmentResultBridge> developmentResults)
-    {
-        this.memory = requireNonNull(memory, "memory is null");
-        this.developmentResults = requireNonNull(developmentResults, "developmentResults is null");
-    }
 
     synchronized void reset()
     {
@@ -108,13 +97,13 @@ final class ScriptedAgentDriver
         script.actions().add(AgentAction.blockedAction());
     }
 
-    void complete(String turnId, String finalResponse)
+    void complete(PullRequestRef pullRequest, String finalResponse)
     {
         CompletableFuture<AgentTurnResult> completion;
         synchronized (this) {
-            completion = pendingTurns.remove(turnId);
+            completion = pendingTurns.remove(pullRequest);
         }
-        checkState(completion != null, "No pending turn " + turnId);
+        checkState(completion != null, "No pending turn for " + pullRequest.fullName());
         completion.complete(new AgentTurnResult(AgentTurnResult.State.COMPLETED, Optional.of(finalResponse), Optional.empty(), Duration.ZERO, true));
     }
 
@@ -240,7 +229,7 @@ final class ScriptedAgentDriver
         }
     }
 
-    record MemoryRead(PullRequestRef pullRequest, String taskId, Optional<String> query, CiMemoryView result) {}
+    record MemoryRead(PullRequestRef pullRequest, Optional<String> query, String markdown) {}
 
     record GitAction(PullRequestRef pullRequest, Path worktree, String name) {}
 
@@ -274,6 +263,16 @@ final class ScriptedAgentDriver
             return reference;
         }
 
+        private Optional<Tool> optionalTool(String name)
+        {
+            return context.sessionTools().stream().filter(tool -> tool.name().equals(name)).findFirst();
+        }
+
+        private Tool tool(String name)
+        {
+            return optionalTool(name).orElseThrow(() -> new IllegalStateException("The session has no " + name + " tool"));
+        }
+
         @Override
         public RunningTurn start(AgentTurnCommand command)
         {
@@ -284,10 +283,9 @@ final class ScriptedAgentDriver
                     Optional.of("started-" + command.turnId()),
                     ProviderAgentEvent.LifecyclePhase.TURN_STARTED,
                     "Scripted agent turn started"));
-            action.memoryQuery().ifPresent(query -> {
-                CiMemoryView result = memory.read(new ReadCiMemoryCommand(TaskId.valueOf(context.taskId()), Optional.of(query)));
-                recordMemoryRead(new MemoryRead(script.pullRequest(), context.taskId(), Optional.of(query), result));
-            });
+            // The agent reaches ByteQuay only through the session's tools, as a provider does.
+            action.memoryQuery().ifPresent(query -> recordMemoryRead(new MemoryRead(script.pullRequest(), Optional.of(query),
+                    call(tool(CI_MEMORY_TOOL), "{\"query\": " + quoted(query) + "}"))));
             action.action().run(context.worktree());
             if (!action.waitsForCancellation()) {
                 recordGitAction(new GitAction(script.pullRequest(), context.worktree(), action.actionName()));
@@ -323,10 +321,11 @@ final class ScriptedAgentDriver
                         ProviderAgentEventSource.root()));
             }
             if (!action.waitsForCancellation()) {
-                if (context.permissionPolicy() == AgentPermissionPolicy.AUTO && action.result().state() == AgentTurnResult.State.COMPLETED) {
-                    Optional<DevelopmentLearningSummary> learningSummary = developmentResults.resolve(context.taskId())
-                            .filter(bridge -> bridge.turnId().equals(command.turnId()))
-                            .filter(DevelopmentResultBridge::learningSummaryAllowed)
+                Optional<Tool> reporting = optionalTool(DevelopmentResultBridge.TOOL_NAME);
+                if (reporting.isPresent() && action.result().state() == AgentTurnResult.State.COMPLETED) {
+                    // The tool offers a learning summary only on a turn that may write one.
+                    Optional<DevelopmentLearningSummary> learningSummary = Optional.of(reporting.orElseThrow())
+                            .filter(report -> report.inputSchema().contains("learningSummary"))
                             .map(ignored -> new DevelopmentLearningSummary(
                                     "Summarize the delivered development change.",
                                     ImmutableList.of(new DevelopmentLearningCommit(
@@ -337,7 +336,7 @@ final class ScriptedAgentDriver
                                     "",
                                     ImmutableList.of()));
                     // The report tool's completed root call, carrying the receipt the tool returns for this turn.
-                    String receipt = DevelopmentResultTool.receipt(command.turnId(), new DevelopmentResultReport(true, Optional.empty(), learningSummary));
+                    String receipt = call(reporting.orElseThrow(), arguments(new DevelopmentResultReport(true, Optional.empty(), learningSummary)));
                     events.emit(new ProviderAgentEvent.Tool(
                             Optional.of("report-" + command.turnId()),
                             "bytequay/" + DevelopmentResultBridge.TOOL_NAME,
@@ -354,7 +353,7 @@ final class ScriptedAgentDriver
             CompletableFuture<AgentTurnResult> completion = action.waitsForCancellation() ? new CompletableFuture<>() : CompletableFuture.completedFuture(action.result());
             if (action.waitsForCancellation()) {
                 synchronized (ScriptedAgentDriver.this) {
-                    pendingTurns.put(command.turnId(), completion);
+                    pendingTurns.put(script.pullRequest(), completion);
                 }
             }
             return new ScriptedRunningTurn(call, completion);
@@ -362,6 +361,37 @@ final class ScriptedAgentDriver
 
         @Override
         public void close() {}
+    }
+
+    private static String call(Tool tool, String arguments)
+    {
+        try {
+            return tool.call(arguments);
+        }
+        catch (Exception failure) {
+            throw new IllegalStateException("The " + tool.name() + " tool failed", failure);
+        }
+    }
+
+    /** The report as the report tool takes it: the receipt's report is the tool's own argument shape. */
+    private static String arguments(DevelopmentResultReport report)
+    {
+        try {
+            return JSON.readTree(DevelopmentResultTool.receipt("", report)).get("report").toString();
+        }
+        catch (JsonProcessingException impossible) {
+            throw new IllegalStateException(impossible);
+        }
+    }
+
+    private static String quoted(String text)
+    {
+        try {
+            return JSON.writeValueAsString(text);
+        }
+        catch (JsonProcessingException impossible) {
+            throw new IllegalStateException(impossible);
+        }
     }
 
     private final class ScriptedRunningTurn

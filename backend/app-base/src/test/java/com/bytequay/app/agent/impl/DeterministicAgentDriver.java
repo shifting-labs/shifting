@@ -13,6 +13,7 @@
  */
 package com.bytequay.app.agent.impl;
 
+import com.bytequay.agent.Tool;
 import com.bytequay.agent.core.DevelopmentResultTool;
 import com.bytequay.agent.spi.AgentCapabilities;
 import com.bytequay.agent.spi.AgentDriver;
@@ -33,6 +34,7 @@ import com.bytequay.agent.spi.ProviderAgentEventSource;
 import com.bytequay.agent.spi.ProviderModel;
 import com.bytequay.agent.spi.ProviderTurnRef;
 import com.bytequay.agent.spi.RunningTurn;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableSet;
 
@@ -51,6 +53,8 @@ import static com.google.common.base.Preconditions.checkState;
 public final class DeterministicAgentDriver
         implements AgentDriver
 {
+    private static final ObjectMapper JSON = new ObjectMapper();
+
     private final AgentLaneId laneId;
     private final AtomicBoolean holdNextTurn = new AtomicBoolean();
     private final AtomicBoolean imageAttachments = new AtomicBoolean(true);
@@ -165,10 +169,10 @@ public final class DeterministicAgentDriver
     {
         openCount.incrementAndGet();
         AgentSessionRef reference = context.sessionReference().orElseGet(() -> new AgentSessionRef(laneId, 1, "deterministic-" + UUID.randomUUID()));
-        return new DeterministicSession(this, reference, events, context.textOnly());
+        return new DeterministicSession(this, reference, events, context.textOnly(), context.sessionTools());
     }
 
-    private RunningTurn start(AgentTurnCommand command, AgentEventSink events, boolean textOnly)
+    private RunningTurn start(AgentTurnCommand command, AgentEventSink events, boolean textOnly, List<Tool> tools)
     {
         String response = textOnly ? "{\"title\":\"Name first task\",\"branch\":\"name-first-task\"}" : "deterministic: " + command.message();
         events.emit(new ProviderAgentEvent.Message(Optional.of("message-" + command.turnId()), ProviderAgentEvent.MessagePhase.FINAL, response, ProviderAgentEventSource.root()));
@@ -183,7 +187,7 @@ public final class DeterministicAgentDriver
                             Optional.of("deterministic-" + command.turnId()), Optional.of("report-" + command.turnId())),
                     Optional.empty(),
                     Optional.empty(),
-                    Optional.of(new ProviderAgentEvent.ToolOutput(DevelopmentResultBridge.TOOL_NAME, DevelopmentResultTool.receipt(command.turnId(), report))))));
+                    Optional.of(new ProviderAgentEvent.ToolOutput(DevelopmentResultBridge.TOOL_NAME, report(tools, report))))));
         }
         CompletableFuture<AgentTurnResult> completion = new CompletableFuture<>();
         if (!textOnly && holdNextTurn.compareAndSet(true, false)) {
@@ -195,18 +199,32 @@ public final class DeterministicAgentDriver
         return new DeterministicTurn(command.turnId(), completion);
     }
 
+    /** Calls the session's report tool, as a provider does; its receipt names the turn ByteQuay is running. */
+    private static String report(List<Tool> tools, DevelopmentResultReport report)
+    {
+        Tool tool = tools.stream().filter(candidate -> candidate.name().equals(DevelopmentResultBridge.TOOL_NAME)).findFirst()
+                .orElseThrow(() -> new IllegalStateException("The session has no report tool"));
+        try {
+            // The receipt's report is the tool's own argument shape.
+            return tool.call(JSON.readTree(DevelopmentResultTool.receipt("", report)).get("report").toString());
+        }
+        catch (Exception failure) {
+            throw new IllegalStateException("The report tool failed", failure);
+        }
+    }
+
     private static AgentTurnResult result(String response)
     {
         return new AgentTurnResult(AgentTurnResult.State.COMPLETED, Optional.of(response), Optional.empty(), Duration.ZERO, true);
     }
 
-    private record DeterministicSession(DeterministicAgentDriver driver, AgentSessionRef reference, AgentEventSink events, boolean textOnly)
+    private record DeterministicSession(DeterministicAgentDriver driver, AgentSessionRef reference, AgentEventSink events, boolean textOnly, List<Tool> tools)
             implements AgentSession
     {
         @Override
         public RunningTurn start(AgentTurnCommand command)
         {
-            return driver.start(command, events, textOnly);
+            return driver.start(command, events, textOnly, tools);
         }
 
         @Override

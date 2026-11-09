@@ -22,6 +22,7 @@ import com.bytequay.agent.core.AgentEventOutboxPayload;
 import com.bytequay.agent.core.AgentEventPayload;
 import com.bytequay.agent.core.AgentEventService;
 import com.bytequay.agent.core.AgentInputDelivery;
+import com.bytequay.agent.core.AgentLanes;
 import com.bytequay.agent.core.AgentMetrics;
 import com.bytequay.agent.core.AgentMetricsService;
 import com.bytequay.agent.core.AgentQueuedInputDraft;
@@ -73,13 +74,11 @@ import com.bytequay.agent.spi.AgentApprovalHandler;
 import com.bytequay.agent.spi.AgentAttachment;
 import com.bytequay.agent.spi.AgentCommandPolicy;
 import com.bytequay.agent.spi.AgentDeliveryUncertainException;
-import com.bytequay.agent.spi.AgentDriver;
 import com.bytequay.agent.spi.AgentDriverRegistry;
 import com.bytequay.agent.spi.AgentPermissionPolicy;
 import com.bytequay.agent.spi.AgentPermissionScope;
 import com.bytequay.agent.spi.AgentProviderStatus;
 import com.bytequay.agent.spi.AgentProviderUnavailableException;
-import com.bytequay.agent.spi.AgentSession;
 import com.bytequay.agent.spi.AgentSessionContext;
 import com.bytequay.agent.spi.AgentSessionRef;
 import com.bytequay.agent.spi.AgentTurnCommand;
@@ -174,6 +173,7 @@ public final class DefaultAgentTurnService
     private final TaskLogStore logStore;
     private final AgentResourceService resourceService;
     private final AgentDriverRegistry driverRegistry;
+    private final AgentLanes lanes;
     private final AgentEventService eventService;
     private final AgentEventCommitter eventCommitter;
     private final AgentMetricsService metricsService;
@@ -202,7 +202,7 @@ public final class DefaultAgentTurnService
      */
     private final ConcurrentMap<TurnId, Long> launchedTurns = new ConcurrentHashMap<>();
     /** The session of a running turn whose provider had not saved it at launch; its reference is recorded when the turn ends. */
-    private final ConcurrentMap<TurnId, AgentSession> unsavedSessions = new ConcurrentHashMap<>();
+    private final ConcurrentMap<TurnId, TaskSessions.TaskSession> unsavedSessions = new ConcurrentHashMap<>();
     /** Runs a retry once its wait is over. */
     private BiConsumer<Duration, Runnable> retryWait;
 
@@ -240,6 +240,7 @@ public final class DefaultAgentTurnService
             TaskLogStore logStore,
             AgentResourceService resourceService,
             AgentDriverRegistry driverRegistry,
+            AgentLanes lanes,
             AgentEventService eventService,
             AgentMetricsService metricsService,
             AgentApprovalService approvalService,
@@ -267,6 +268,7 @@ public final class DefaultAgentTurnService
         this.logStore = requireNonNull(logStore, "logStore is null");
         this.resourceService = requireNonNull(resourceService, "resourceService is null");
         this.driverRegistry = requireNonNull(driverRegistry, "driverRegistry is null");
+        this.lanes = requireNonNull(lanes, "lanes is null");
         this.eventService = requireNonNull(eventService, "eventService is null");
         this.eventCommitter = new AgentEventCommitter(unitOfWork, outboxStore, eventService);
         this.metricsService = requireNonNull(metricsService, "metricsService is null");
@@ -827,20 +829,20 @@ public final class DefaultAgentTurnService
                 developmentAccepted.accept(task, turn);
                 timing("turn.development_baseline.end", taskId, turn.id());
             }
-            Optional<AgentSession> existing;
+            Optional<TaskSessions.TaskSession> existing;
             synchronized (runtimeRegistry.taskLock(taskId)) {
                 task = requireAcceptedLaunch(turn);
                 existing = runtimeRegistry.session(taskId);
             }
-            AgentSessionContext context = sessionContext(task, turn.id(), turn.settings().orElseThrow());
-            Optional<AgentSession> prepared = prepareExistingSession(task, turn, context, existing);
+            TaskSessions.SessionPlan plan = TaskSessions.plan(sessionContext(task, turn.id(), turn.settings().orElseThrow()), environment);
+            Optional<TaskSessions.TaskSession> prepared = prepareExistingSession(task, turn, plan, existing);
             synchronized (runtimeRegistry.taskLock(taskId)) {
                 task = requireAcceptedLaunch(turn);
                 if (turn.developmentOrigin().isEmpty() && task.developmentContinuationUnfinished()) {
                     task = taskStore.update(task.withDevelopmentContinuation(false, Instant.now(clock)));
                 }
                 launchAttempted = true;
-                launch = launchLocked(task, new TurnAcceptance(turn, acceptance.deliveryEventId(), message, acceptance.attachments(), reference), context, prepared);
+                launch = launchLocked(task, new TurnAcceptance(turn, acceptance.deliveryEventId(), message, acceptance.attachments(), reference), plan, prepared);
             }
         }
         catch (RuntimeException failure) {
@@ -899,27 +901,27 @@ public final class DefaultAgentTurnService
      * <p>A failure before the send is recorded as a known-unsent failed turn here; a failure after
      * it leaves the turn as it is, because the provider may be running it.
      */
-    private Launch launchLocked(AgentTask task, TurnAcceptance acceptance, AgentSessionContext context, Optional<AgentSession> prepared)
+    private Launch launchLocked(AgentTask task, TurnAcceptance acceptance, TaskSessions.SessionPlan plan, Optional<TaskSessions.TaskSession> prepared)
     {
         AgentTurn accepted = acceptance.turn();
         boolean deliveryAttempted = false;
-        AgentSession session = null;
+        TaskSessions.TaskSession session = null;
         Optional<RunningTurn> started = Optional.empty();
         try {
             AgentTurnSettings settings = accepted.settings().orElseThrow();
             eventService.drain(acceptance.deliveryEventId());
-            session = session(task, accepted.id(), context, prepared);
+            session = session(task, accepted.id(), plan, prepared);
             markDeliveryStarted(accepted, acceptance.reference());
             deliveryAttempted = true;
             timing("turn.provider_send.begin", task.id(), accepted.id());
-            RunningTurn runningTurn = new RetryingTurn(accepted, session.start(new AgentTurnCommand(
+            RunningTurn runningTurn = new RetryingTurn(accepted, TaskSessions.start(session, new AgentTurnCommand(
                     accepted.id().toString(),
                     acceptance.message(),
                     acceptance.attachments(),
                     settings.maximumRuntime(),
                     settings.model(),
                     settings.effort(),
-                    settings.serviceTier())));
+                    settings.serviceTier()), eventRouter.listener(task.id(), accepted.id())));
             timing("turn.provider_send.end", task.id(), accepted.id());
             started = Optional.of(runningTurn);
             registerRunningTurn(accepted, runningTurn, session);
@@ -1722,7 +1724,7 @@ public final class DefaultAgentTurnService
         return claimed;
     }
 
-    private void registerRunningTurn(AgentTurn accepted, RunningTurn runningTurn, AgentSession session)
+    private void registerRunningTurn(AgentTurn accepted, RunningTurn runningTurn, TaskSessions.TaskSession session)
     {
         ProviderTurnRef providerTurnReference = runningTurn.reference();
         Instant acknowledgedAt = Instant.now(clock);
@@ -1737,8 +1739,9 @@ public final class DefaultAgentTurnService
             // forever; forgetting it means the next turn starts a fresh thread instead. A provider that has not
             // saved the session yet has it recorded when the turn ends.
             AgentTask task = taskStore.require(updated.taskId());
-            if (task.sessionReference().isEmpty() && session.resumable()) {
-                taskStore.update(task.withSessionReference(session.reference(), acknowledgedAt));
+            Optional<AgentSessionRef> saved = session.reference();
+            if (task.sessionReference().isEmpty() && saved.isPresent()) {
+                taskStore.update(task.withSessionReference(saved.orElseThrow(), acknowledgedAt));
             }
             else if (task.sessionReference().isEmpty()) {
                 unsavedSessions.put(updated.id(), session);
@@ -2013,21 +2016,17 @@ public final class DefaultAgentTurnService
         }
     }
 
-    private Optional<AgentSession> prepareExistingSession(AgentTask task, AgentTurn turn, AgentSessionContext context, Optional<AgentSession> existing)
+    /** The task's open session when this turn may run on it: same worktree and setup, and kept for another turn; otherwise it is closed. */
+    private Optional<TaskSessions.TaskSession> prepareExistingSession(AgentTask task, AgentTurn turn, TaskSessions.SessionPlan plan,
+            Optional<TaskSessions.TaskSession> existing)
     {
         if (existing.isPresent()) {
-            try {
-                if (turn.developmentOrigin().isEmpty() && runtimeRegistry.sameWorktree(task)
-                        && existing.orElseThrow().prepareTurn(context, event -> eventRouter.route(task.id(), turn.id(), event))) {
-                    timing("turn.session.reused", task.id(), turn.id());
-                    return existing;
-                }
+            TaskSessions.TaskSession session = existing.orElseThrow();
+            if (turn.developmentOrigin().isEmpty() && runtimeRegistry.sameWorktree(task) && session.retained() && session.key().equals(plan.key())) {
+                timing("turn.session.reused", task.id(), turn.id());
+                return existing;
             }
-            catch (RuntimeException failure) {
-                suppressFailure(failure, () -> runtimeRegistry.closeSession(task.id(), existing.orElseThrow()));
-                throw failure;
-            }
-            runtimeRegistry.closeSession(task.id(), existing.orElseThrow());
+            runtimeRegistry.closeSession(task.id(), session);
         }
         return Optional.empty();
     }
@@ -2075,7 +2074,8 @@ public final class DefaultAgentTurnService
                 .withCommits(full && !review)
                 // A private review's experiments each ask before they change the checkout.
                 .withApproveEveryEdit(review));
-        AgentApprovalHandler approvals = (request, timeout) -> requestApproval(task.id(), turnId, request, timeout);
+        // A session takes the task's next turns too, so its requests go to the turn that is running when they come.
+        AgentApprovalHandler approvals = (request, timeout) -> requestApproval(task.id(), request, timeout);
         TaskToolCatalog.SessionTools offered = taskTools.forSession(taskId, scope, approvals);
         // App Server cannot add a root-only tool to a Codex conversation that started without one; it waits for the next conversation.
         // A session whose subagents only read resumes such a conversation alone instead, so its root-only tools stay.
@@ -2113,29 +2113,24 @@ public final class DefaultAgentTurnService
                 .orElseGet(() -> approvals.request(request, timeout));
     }
 
-    private AgentSession session(AgentTask task, TurnId turnId, AgentSessionContext context, Optional<AgentSession> prepared)
+    private TaskSessions.TaskSession session(AgentTask task, TurnId turnId, TaskSessions.SessionPlan plan, Optional<TaskSessions.TaskSession> prepared)
     {
         if (prepared.isPresent()) {
             checkArgument(runtimeRegistry.session(task.id()).equals(prepared), "Prepared provider session was replaced");
             return prepared.orElseThrow();
         }
-        AgentDriver driver = driverRegistry.require(task.laneId());
+        boolean reusable = runtimeRegistry.processReuse() && task.taskWorktree().isPresent() && turnStore.require(turnId).developmentOrigin().isEmpty();
         timing("turn.session_open.begin", task.id(), turnId);
-        AgentSession opened = requireNonNull(driver.open(context,
-                event -> eventRouter.route(task.id(), turnId, event)), "opened session is null");
+        TaskSessions.TaskSession opened = TaskSessions.open(lanes, task.laneId(), plan, task.sessionReference(), reusable);
         timing("turn.session_open.end", task.id(), turnId);
-        if (runtimeRegistry.processReuse() && task.taskWorktree().isPresent() && turnStore.require(turnId).developmentOrigin().isEmpty()) {
-            opened.allowReuse();
-        }
-        AgentSession registered = runtimeRegistry.registerSession(task.id(), opened);
+        TaskSessions.TaskSession registered = runtimeRegistry.registerSession(task.id(), opened);
         try {
-            AgentSessionRef reference = requireNonNull(registered.reference(), "session reference is null");
-            if (!reference.laneId().equals(task.laneId())) {
+            AgentTask current = taskStore.require(task.id());
+            Optional<AgentSessionRef> reference = registered.reference();
+            if (reference.isPresent() && !reference.orElseThrow().laneId().equals(task.laneId())) {
                 throw new AgentUnavailableException("Provider returned a session reference for another lane");
             }
-            AgentTask current = taskStore.require(task.id());
-            if (current.sessionReference().isPresent()
-                    && !current.sessionReference().orElseThrow().equals(reference)) {
+            if (reference.isPresent() && current.sessionReference().isPresent() && !current.sessionReference().equals(reference)) {
                 throw new AgentUnavailableException("Provider resumed a different session reference");
             }
             if (current.sessionReference().isEmpty()) {
@@ -2190,13 +2185,10 @@ public final class DefaultAgentTurnService
         }).orElse("");
     }
 
-    private CompletionStage<ProviderApprovalDecision> requestApproval(TaskId taskId, TurnId boundTurnId, ProviderApprovalRequest request, Duration timeout)
+    private CompletionStage<ProviderApprovalDecision> requestApproval(TaskId taskId, ProviderApprovalRequest request, Duration timeout)
     {
         synchronized (runtimeRegistry.taskLock(taskId)) {
             AgentTurn turn = requireActiveTurn(taskId);
-            if (!turn.id().equals(boundTurnId)) {
-                throw new AgentConflictException("Approval request belongs to a stopped or replaced turn: " + boundTurnId);
-            }
             if (turn.cancellationRequestedAt().isPresent()) {
                 throw new AgentConflictException("Task turn is being cancelled: " + turn.id());
             }
@@ -2447,9 +2439,9 @@ public final class DefaultAgentTurnService
             WorktreeMutationClaim claim = WorktreeMutationClaim.turn(latest.id(), latest.createdAt());
             AgentTask task = taskStore.require(terminal.taskId());
             AgentTask updated = providerQuiescent ? task.releaseWorktreeMutation(claim, endedAt) : task;
-            Optional<AgentSession> unsaved = Optional.ofNullable(unsavedSessions.get(terminal.id())).filter(AgentSession::resumable);
+            Optional<AgentSessionRef> unsaved = Optional.ofNullable(unsavedSessions.get(terminal.id())).flatMap(TaskSessions.TaskSession::reference);
             if (unsaved.isPresent() && updated.sessionReference().isEmpty() && !updated.state().terminal()) {
-                updated = updated.withSessionReference(unsaved.orElseThrow().reference(), endedAt);
+                updated = updated.withSessionReference(unsaved.orElseThrow(), endedAt);
             }
             if (terminal.developmentOrigin().isEmpty() && developmentTurnEligible(task, terminal) && !runtimeRegistry.closing()) {
                 updated = updated.withDevelopmentContinuation(true, endedAt);
@@ -2564,7 +2556,7 @@ public final class DefaultAgentTurnService
             throw new AgentConflictException("Turn can no longer be retried: " + turnId);
         }
         AgentTurnSettings settings = turnStore.require(turnId).settings().orElseThrow();
-        AgentSessionContext context = sessionContext(taskStore.require(taskId), turnId, settings);
+        TaskSessions.SessionPlan plan = TaskSessions.plan(sessionContext(taskStore.require(taskId), turnId, settings), environment);
         runtimeRegistry.closeSession(taskId);
         synchronized (runtimeRegistry.taskLock(taskId)) {
             if (!retryAllowed(taskId, turnId, Duration.ZERO)) {
@@ -2572,10 +2564,11 @@ public final class DefaultAgentTurnService
             }
             Duration limit = settings.maximumRuntime();
             Duration remaining = limit.isZero() ? limit : limit.minus(runtime(turnStore.require(turnId)));
-            AgentSession session = session(taskStore.require(taskId), turnId, context, Optional.empty());
+            TaskSessions.TaskSession session = session(taskStore.require(taskId), turnId, plan, Optional.empty());
             try {
-                RunningTurn next = session.start(new AgentTurnCommand(
-                        turnId.toString(), RETRY_INPUT, ImmutableList.of(), remaining, settings.model(), settings.effort(), settings.serviceTier()));
+                RunningTurn next = TaskSessions.start(session, new AgentTurnCommand(
+                        turnId.toString(), RETRY_INPUT, ImmutableList.of(), remaining, settings.model(), settings.effort(), settings.serviceTier()),
+                        eventRouter.listener(taskId, turnId));
                 turnStore.update(turnStore.require(turnId).restarted(next.reference()).withSetup(next.setup()));
                 return next;
             }

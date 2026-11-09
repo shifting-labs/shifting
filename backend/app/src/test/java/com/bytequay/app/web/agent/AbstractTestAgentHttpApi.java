@@ -340,6 +340,8 @@ abstract class AbstractTestAgentHttpApi
     protected JsonNode startTurn(String taskId, String message, String idempotencyKey)
             throws Exception
     {
+        // The task's last turn and its delivery settle after their own request returns.
+        awaitContinuationSettled(taskId);
         ResponseEntity<JsonNode> response = post("/agent/tasks/" + taskId + "/turns", ImmutableMap.of("message", message, "expectedVersion", taskVersion(taskId)), idempotencyKey);
         assertThat(response.getStatusCode()).as("start response: %s", response.getBody()).isEqualTo(HttpStatus.ACCEPTED);
         return response.getBody();

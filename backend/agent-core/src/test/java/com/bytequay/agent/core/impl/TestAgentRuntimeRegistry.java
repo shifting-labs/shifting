@@ -13,21 +13,25 @@
  */
 package com.bytequay.agent.core.impl;
 
+import com.bytequay.agent.Agent;
+import com.bytequay.agent.Session;
 import com.bytequay.agent.core.AgentConflictException;
+import com.bytequay.agent.core.AgentLanes;
 import com.bytequay.agent.core.AgentTask;
 import com.bytequay.agent.core.DevelopmentTurnOrigin;
 import com.bytequay.agent.core.TaskId;
 import com.bytequay.agent.core.TurnId;
 import com.bytequay.agent.core.store.AgentTaskStore;
 import com.bytequay.agent.spi.AgentLaneId;
-import com.bytequay.agent.spi.AgentSession;
-import com.bytequay.agent.spi.AgentSessionRef;
-import com.bytequay.agent.spi.AgentTurnCommand;
-import com.bytequay.agent.spi.RunningTurn;
+import com.bytequay.agent.spi.AgentPermissionPolicy;
+import com.bytequay.agent.spi.AgentPermissionScope;
+import com.bytequay.agent.spi.SessionAccess;
+import com.google.common.collect.ImmutableList;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
@@ -45,6 +49,8 @@ import static org.mockito.Mockito.when;
 
 class TestAgentRuntimeRegistry
 {
+    private static final TaskSessions.Key KEY = new TaskSessions.Key(Path.of("/work"), new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.FULL, false),
+            false, "", ImmutableList.of());
     private static final TaskId FIRST = TaskId.random();
     private static final TaskId SECOND = TaskId.random();
 
@@ -94,7 +100,7 @@ class TestAgentRuntimeRegistry
         when(tasks.require(FIRST)).thenReturn(task);
         AgentRuntimeRegistry registry = new AgentRuntimeRegistry(tasks, ignored -> {}, ignored -> false, true);
         List<String> closed = new CopyOnWriteArrayList<>();
-        AgentSession warm = new StubSession("warm", closed)
+        TaskSessions.TaskSession warm = new StubSession("warm", closed)
         {
             @Override
             public boolean retained()
@@ -118,7 +124,7 @@ class TestAgentRuntimeRegistry
         registry.registerSession(FIRST, warm);
         registry.retireIdleSessions(FIRST, true);
         assertThat(closed).containsExactly("warm");
-        AgentSession replacement = session("replacement", closed);
+        TaskSessions.TaskSession replacement = session("replacement", closed);
         registry.registerSession(FIRST, replacement);
         registry.closeSession(FIRST, warm);
         assertThat(registry.session(FIRST)).contains(replacement);
@@ -190,7 +196,7 @@ class TestAgentRuntimeRegistry
         assertThat(closed).containsExactly("late");
         assertThat(registry.session(FIRST)).isEmpty();
 
-        AgentSession wedged = new StubSession("wedged", closed)
+        TaskSessions.TaskSession wedged = new StubSession("wedged", closed)
         {
             @Override
             public void close()
@@ -306,12 +312,12 @@ class TestAgentRuntimeRegistry
         }
     }
 
-    private static AgentSession session(String taskId, List<String> closed)
+    private static TaskSessions.TaskSession session(String taskId, List<String> closed)
     {
         return new StubSession(taskId, closed);
     }
 
-    private static AgentSession refusing(String message)
+    private static TaskSessions.TaskSession refusing(String message)
     {
         return new StubSession("refusing", new CopyOnWriteArrayList<>())
         {
@@ -324,27 +330,16 @@ class TestAgentRuntimeRegistry
     }
 
     private static class StubSession
-            implements AgentSession
+            extends TaskSessions.TaskSession
     {
         private final String taskId;
         private final List<String> closed;
 
         StubSession(String taskId, List<String> closed)
         {
+            super(mock(Session.class), mock(Agent.class), new AgentLaneId("codex"), mock(AgentLanes.class), KEY, false);
             this.taskId = taskId;
             this.closed = closed;
-        }
-
-        @Override
-        public AgentSessionRef reference()
-        {
-            return new AgentSessionRef(new AgentLaneId("codex"), 1, taskId);
-        }
-
-        @Override
-        public RunningTurn start(AgentTurnCommand command)
-        {
-            throw new UnsupportedOperationException();
         }
 
         @Override

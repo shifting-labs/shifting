@@ -33,8 +33,6 @@ import com.bytequay.agent.core.TurnState;
 import com.bytequay.agent.core.store.AgentTaskStore;
 import com.bytequay.agent.core.store.AgentTurnStore;
 import com.bytequay.agent.spi.AgentPermissionPolicy;
-import com.bytequay.agent.spi.BridgeResolver;
-import com.bytequay.agent.spi.DevelopmentResultBridge;
 import com.bytequay.app.ci.CiAutofixService;
 import com.bytequay.app.ci.CiMemoryService;
 import com.bytequay.app.ci.ReadCiMemoryCommand;
@@ -524,8 +522,7 @@ class TestCiAutofixEndToEnd
         assertThat(secondPublished.attempts().getLast().inputSha()).isEqualTo(firstPushedSha);
         assertThat(agent.memoryReads()).singleElement().satisfies(read -> {
             assertThat(read.query()).contains("compile");
-            assertThat(read.result().matchedSections()).isPositive();
-            assertThat(read.result().markdown()).contains("Backend compile");
+            assertThat(read.markdown()).contains("Backend compile");
         });
         assertThat(repository.remoteHead()).isEqualTo(secondPushedSha);
         assertThat(repository.status()).isEmpty();
@@ -637,7 +634,7 @@ class TestCiAutofixEndToEnd
         CiAutofixRun run = service.list(200).stream().filter(value -> value.scope().pullRequest().equals(fixture.repository().pullRequest())).findFirst().orElseThrow();
         service.requestRerun(TaskId.valueOf(run.agentTaskId().orElseThrow()), TurnId.valueOf(run.currentTurnId().orElseThrow()),
                 run.attempts().getLast().failures().getFirst().jobId(), "The runner lost its network connection before tests started");
-        agent.complete(run.currentTurnId().orElseThrow(), "Transient runner connection failure; requesting one rerun.");
+        agent.complete(fixture.repository().pullRequest(), "Transient runner connection failure; requesting one rerun.");
     }
 
     @Test
@@ -999,9 +996,9 @@ class TestCiAutofixEndToEnd
         }
 
         @Bean
-        ScriptedAgentDriver scriptedAgentDriver(CiMemoryService memory, BridgeResolver<DevelopmentResultBridge> developmentResults)
+        ScriptedAgentDriver scriptedAgentDriver()
         {
-            return new ScriptedAgentDriver(memory, developmentResults);
+            return new ScriptedAgentDriver();
         }
 
         @Bean

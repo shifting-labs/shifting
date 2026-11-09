@@ -29,11 +29,11 @@ import com.bytequay.agent.core.TurnId;
 import com.bytequay.agent.core.TurnState;
 import com.bytequay.agent.core.WorktreeMutationClaim;
 import com.bytequay.agent.core.impl.AgentRuntimeRegistry;
+import com.bytequay.agent.core.impl.TaskSessions;
 import com.bytequay.agent.core.store.AgentTaskStore;
 import com.bytequay.agent.core.store.AgentTurnStore;
 import com.bytequay.agent.spi.AgentLaneId;
 import com.bytequay.agent.spi.AgentPermissionPolicy;
-import com.bytequay.agent.spi.AgentSession;
 import com.bytequay.agent.spi.ProviderTurnRef;
 import com.bytequay.core.domain.PullRequestTask;
 import com.bytequay.core.domain.RepoRef;
@@ -123,7 +123,7 @@ class TestDevelopmentBranchService
     {
         service.propose(id, SUFFIX);
         finishTurn(TurnState.COMPLETED);
-        AgentSession retained = mock(AgentSession.class);
+        TaskSessions.TaskSession retained = mock(TaskSessions.TaskSession.class);
         when(retained.retained()).thenReturn(true);
         runtime.registerSession(id, retained);
         // Send only recovers committed rename intent; an optional proposal stays deferred while the process is warm.

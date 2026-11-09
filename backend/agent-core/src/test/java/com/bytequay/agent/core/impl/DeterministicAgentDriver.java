@@ -57,7 +57,7 @@ final class DeterministicAgentDriver
             false,
             true,
             ImmutableSet.of(com.bytequay.agent.spi.AgentPermissionPolicy.AUTO, com.bytequay.agent.spi.AgentPermissionPolicy.AUTO),
-            ImmutableSet.of());
+            ImmutableSet.of("image/png"));
 
     private final AgentLaneId laneId;
     private final List<AgentSessionRef> openedReferences = new ArrayList<>();
@@ -70,8 +70,6 @@ final class DeterministicAgentDriver
     private int probeCount;
     private volatile Runnable beforeProbe = () -> {};
     private RuntimeException probeFailure;
-    private RuntimeException nextSessionReferenceAndCloseFailure;
-    private RuntimeException nextTurnReferenceAndCancelFailure;
     private DeterministicSession currentSession;
     private boolean failNextStart;
     private boolean failNextStartUncertainly;
@@ -150,9 +148,7 @@ final class DeterministicAgentDriver
         openedContexts.add(context);
         AgentSessionRef reference = context.sessionReference().orElseGet(() -> new AgentSessionRef(laneId, 1, "session-" + UUID.randomUUID()));
         openedReferences.add(reference);
-        RuntimeException sessionFailure = nextSessionReferenceAndCloseFailure;
-        nextSessionReferenceAndCloseFailure = null;
-        currentSession = new DeterministicSession(context, events, reference, sessionFailure);
+        currentSession = new DeterministicSession(context, events, reference);
         if (usageOnOpen != null) {
             events.emit(new ProviderAgentEvent.Usage(usageOnOpen));
             usageOnOpen = null;
@@ -200,16 +196,6 @@ final class DeterministicAgentDriver
     synchronized void failNextCloseVerification()
     {
         failNextCloseVerification = true;
-    }
-
-    synchronized void failNextSessionReferenceAndClose(RuntimeException failure)
-    {
-        nextSessionReferenceAndCloseFailure = failure;
-    }
-
-    synchronized void failNextTurnReferenceAndCancel(RuntimeException failure)
-    {
-        nextTurnReferenceAndCancelFailure = failure;
     }
 
     synchronized void emitUsageOnOpen(ProviderUsageSample sample)
@@ -332,17 +318,15 @@ final class DeterministicAgentDriver
         private AgentSessionContext context;
         private AgentEventSink events;
         private final AgentSessionRef reference;
-        private final RuntimeException referenceAndCloseFailure;
         private DeterministicRunningTurn running;
         private boolean closed;
         private boolean reusable;
 
-        private DeterministicSession(AgentSessionContext context, AgentEventSink events, AgentSessionRef reference, RuntimeException referenceAndCloseFailure)
+        private DeterministicSession(AgentSessionContext context, AgentEventSink events, AgentSessionRef reference)
         {
             this.context = context;
             this.events = events;
             this.reference = reference;
-            this.referenceAndCloseFailure = referenceAndCloseFailure;
         }
 
         @Override
@@ -383,9 +367,6 @@ final class DeterministicAgentDriver
         @Override
         public AgentSessionRef reference()
         {
-            if (referenceAndCloseFailure != null) {
-                throw referenceAndCloseFailure;
-            }
             return reference;
         }
 
@@ -405,9 +386,7 @@ final class DeterministicAgentDriver
                 beforeStart.run();
                 checkState(running == null || running.completion.isDone(), "deterministic turn is already running");
                 commands.add(command);
-                RuntimeException turnFailure = nextTurnReferenceAndCancelFailure;
-                nextTurnReferenceAndCancelFailure = null;
-                running = new DeterministicRunningTurn(context, events, command, beforeCancel, turnFailure);
+                running = new DeterministicRunningTurn(context, events, command, beforeCancel);
                 running.emit(new ProviderAgentEvent.Lifecycle(Optional.empty(), ProviderAgentEvent.LifecyclePhase.TURN_STARTED, "turn started"));
                 afterStart.run();
                 if (completeNextStart) {
@@ -423,9 +402,6 @@ final class DeterministicAgentDriver
         {
             synchronized (DeterministicAgentDriver.this) {
                 closed = true;
-                if (referenceAndCloseFailure != null) {
-                    throw referenceAndCloseFailure;
-                }
                 boolean verified = !failNextCloseVerification;
                 failNextCloseVerification = false;
                 if (running != null && !running.completion.isDone()) {
@@ -447,7 +423,6 @@ final class DeterministicAgentDriver
         private final AgentEventSink events;
         private final AgentTurnCommand command;
         private final Runnable beforeCancel;
-        private final RuntimeException referenceAndCancelFailure;
         private final ProviderTurnRef reference;
         private final CompletableFuture<AgentTurnResult> completion = new CompletableFuture<>();
 
@@ -455,30 +430,19 @@ final class DeterministicAgentDriver
                 AgentSessionContext context,
                 AgentEventSink events,
                 AgentTurnCommand command,
-                Runnable beforeCancel,
-                RuntimeException referenceAndCancelFailure)
+                Runnable beforeCancel)
         {
             this.context = context;
             this.events = events;
             this.command = command;
             this.beforeCancel = beforeCancel;
-            this.referenceAndCancelFailure = referenceAndCancelFailure;
             this.reference = new ProviderTurnRef("turn-" + command.turnId());
         }
 
         @Override
         public ProviderTurnRef reference()
         {
-            if (referenceAndCancelFailure != null) {
-                throw referenceAndCancelFailure;
-            }
             return reference;
-        }
-
-        @Override
-        public Optional<String> setup()
-        {
-            return Optional.of("deterministic-setup");
         }
 
         @Override
@@ -509,9 +473,6 @@ final class DeterministicAgentDriver
         @Override
         public void cancel()
         {
-            if (referenceAndCancelFailure != null) {
-                throw referenceAndCancelFailure;
-            }
             if (completion.isDone()) {
                 return;
             }

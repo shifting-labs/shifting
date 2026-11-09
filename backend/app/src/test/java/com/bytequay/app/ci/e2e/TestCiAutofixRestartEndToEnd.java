@@ -336,7 +336,7 @@ class TestCiAutofixRestartEndToEnd
             context.registerBean(
                     ScriptedAgentDriver.class,
                     () -> scripts.map(Scripts::agent)
-                            .orElseGet(() -> new ScriptedAgentDriver(context.getBean(CiMemoryService.class))));
+                            .orElseGet(ScriptedAgentDriver::new));
             context.registerBean(
                     "restartCredentialService",
                     CredentialService.class,

@@ -22,7 +22,6 @@ import com.bytequay.agent.core.TaskId;
 import com.bytequay.agent.core.TaskWorktree;
 import com.bytequay.agent.core.TurnId;
 import com.bytequay.agent.core.store.AgentTaskStore;
-import com.bytequay.agent.spi.AgentSession;
 import com.bytequay.agent.spi.RunningTurn;
 import com.google.common.collect.ImmutableList;
 
@@ -58,9 +57,9 @@ public final class AgentRuntimeRegistry
 {
     private static final Duration IDLE_RETENTION = Duration.ofMinutes(5);
     private static final int MAXIMUM_IDLE_SESSIONS = 4;
-    private final ConcurrentMap<TaskId, AgentSession> sessions = new ConcurrentHashMap<>();
+    private final ConcurrentMap<TaskId, TaskSessions.TaskSession> sessions = new ConcurrentHashMap<>();
     private final ConcurrentMap<TaskId, Optional<TaskWorktree>> sessionWorktrees = new ConcurrentHashMap<>();
-    private final ConcurrentMap<TaskId, AgentSession> retiring = new ConcurrentHashMap<>();
+    private final ConcurrentMap<TaskId, TaskSessions.TaskSession> retiring = new ConcurrentHashMap<>();
     private final ConcurrentMap<TaskId, IdleSession> idleSessions = new ConcurrentHashMap<>();
     private final ConcurrentMap<TurnId, LiveTurn> runningTurns = new ConcurrentHashMap<>();
     // One monitor per worktree owner for the life of the process: unrelated worktrees must not wait on each
@@ -265,18 +264,18 @@ public final class AgentRuntimeRegistry
         return stopLocks.computeIfAbsent(taskId, ignored -> new Object());
     }
 
-    public Optional<AgentSession> session(TaskId taskId)
+    public Optional<TaskSessions.TaskSession> session(TaskId taskId)
     {
         requireNonNull(taskId, "taskId is null");
         return Optional.ofNullable(sessions.get(taskId));
     }
 
-    public AgentSession registerSession(TaskId taskId, AgentSession session)
+    public TaskSessions.TaskSession registerSession(TaskId taskId, TaskSessions.TaskSession session)
     {
         requireNonNull(taskId, "taskId is null");
         requireNonNull(session, "session is null");
         requireNotRetiring(taskId);
-        AgentSession existing = sessions.putIfAbsent(taskId, session);
+        TaskSessions.TaskSession existing = sessions.putIfAbsent(taskId, session);
         if (existing != null) {
             session.close();
             if (closing) {
@@ -305,14 +304,14 @@ public final class AgentRuntimeRegistry
     void closeSession(TaskId taskId)
     {
         requireNonNull(taskId, "taskId is null");
-        AgentSession session = sessions.get(taskId);
+        TaskSessions.TaskSession session = sessions.get(taskId);
         if (session == null) {
             return;
         }
         closeSession(taskId, session);
     }
 
-    void closeSession(TaskId taskId, AgentSession session)
+    void closeSession(TaskId taskId, TaskSessions.TaskSession session)
     {
         synchronized (taskLock(taskId)) {
             if (sessions.get(taskId) != session) {
@@ -323,7 +322,7 @@ public final class AgentRuntimeRegistry
         closeReserved(taskId, session);
     }
 
-    private void reserveRetirement(TaskId taskId, AgentSession session)
+    private void reserveRetirement(TaskId taskId, TaskSessions.TaskSession session)
     {
         if (retiring.putIfAbsent(taskId, session) != null) {
             throw new AgentConflictException("Task provider process is stopping: " + taskId);
@@ -331,7 +330,7 @@ public final class AgentRuntimeRegistry
         idleSessions.remove(taskId);
     }
 
-    private void closeReserved(TaskId taskId, AgentSession session)
+    private void closeReserved(TaskId taskId, TaskSessions.TaskSession session)
     {
         try {
             session.close();
@@ -350,7 +349,7 @@ public final class AgentRuntimeRegistry
 
     boolean retained(TaskId taskId)
     {
-        return session(taskId).map(AgentSession::retained).orElse(false);
+        return session(taskId).map(TaskSessions.TaskSession::retained).orElse(false);
     }
 
     boolean processReuse()
@@ -384,7 +383,7 @@ public final class AgentRuntimeRegistry
     /** Reserves shutdown under the owner lock, but never waits for provider callbacks while holding it. */
     void retireIdleSessions(TaskId taskId, boolean includeOwn)
     {
-        Map<TaskId, AgentSession> selected = new LinkedHashMap<>();
+        Map<TaskId, TaskSessions.TaskSession> selected = new LinkedHashMap<>();
         synchronized (taskLock(taskId)) {
             AgentTask task = taskStore.require(taskId);
             List<AgentTask> candidates = ImmutableList.<AgentTask>builder().addAll(sharedTasks(task)).add(task).build();
@@ -392,7 +391,7 @@ public final class AgentRuntimeRegistry
                 if ((!includeOwn && candidate.id().equals(taskId)) || candidate.worktreeMutationClaim().isPresent()) {
                     continue;
                 }
-                AgentSession session = sessions.get(candidate.id());
+                TaskSessions.TaskSession session = sessions.get(candidate.id());
                 if (session != null && session.retained()) {
                     requireNotRetiring(candidate.id());
                     selected.put(candidate.id(), session);
@@ -406,13 +405,32 @@ public final class AgentRuntimeRegistry
     void retainFinishedSession(TaskId taskId)
     {
         IdleSession idle;
+        TaskSessions.TaskSession unwanted = null;
         synchronized (taskLock(taskId)) {
-            AgentSession session = sessions.get(taskId);
-            if (session == null || !session.retained() || taskStore.find(taskId).filter(task -> task.worktreeMutationClaim().isEmpty()).isEmpty() || closing) {
+            TaskSessions.TaskSession session = sessions.get(taskId);
+            if (session == null || taskStore.find(taskId).filter(task -> task.worktreeMutationClaim().isEmpty()).isEmpty() || closing) {
+                return;
+            }
+            if (session.keepsUnwantedProcess()) {
+                unwanted = session;
+            }
+            else if (!session.retained()) {
                 return;
             }
             idle = new IdleSession(session, Instant.now());
-            idleSessions.put(taskId, idle);
+            if (unwanted == null) {
+                idleSessions.put(taskId, idle);
+            }
+        }
+        if (unwanted != null) {
+            // The agent keeps the process for another turn, which this task's work no longer takes.
+            try {
+                closeSession(taskId, unwanted);
+            }
+            catch (RuntimeException failure) {
+                // The unverified-close record keeps the worktree blocked for Stop and recovery.
+            }
+            return;
         }
         CompletableFuture.delayedExecutor(IDLE_RETENTION.toMillis(), TimeUnit.MILLISECONDS).execute(() -> expire(taskId, idle));
         idleSessions.entrySet().stream().sorted(Map.Entry.comparingByValue(Comparator.comparing(IdleSession::since)))
@@ -502,7 +520,7 @@ public final class AgentRuntimeRegistry
 
     private record LiveTurn(TaskId taskId, RunningTurn handle) {}
 
-    private record IdleSession(AgentSession session, Instant since) {}
+    private record IdleSession(TaskSessions.TaskSession session, Instant since) {}
 
     private record DevelopmentOwner(TurnId sourceTurnId, Map<DevelopmentTurnOrigin.Kind, CompletableFuture<DevelopmentTurnCompletion>> turns) {}
 }

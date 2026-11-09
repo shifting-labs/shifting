@@ -60,6 +60,7 @@ import com.bytequay.agent.core.impl.DefaultAgentTurnService;
 import com.bytequay.agent.core.impl.FileAgentResourceService;
 import com.bytequay.agent.core.impl.FileTaskLogStore;
 import com.bytequay.agent.core.impl.StaticAgentDriverRegistry;
+import com.bytequay.agent.core.impl.TestLanes;
 import com.bytequay.agent.spi.AgentCapabilities;
 import com.bytequay.agent.spi.AgentDriver;
 import com.bytequay.agent.spi.AgentEventSink;
@@ -1105,6 +1106,7 @@ class TestSqliteAgentStores
                 logs,
                 resources,
                 new StaticAgentDriverRegistry(ImmutableList.of(driver)),
+                new TestLanes(new StaticAgentDriverRegistry(ImmutableList.of(driver)), runtimeDirectory.resolve("agent-sdk")),
                 events,
                 metrics,
                 approvals,

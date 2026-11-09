@@ -484,6 +484,8 @@ class TestAgentTaskHttpApi
     {
         ResponseEntity<JsonNode> createResponse = post("/agent/tasks", createTaskBody("codex"), null);
         String taskId = createResponse.getBody().required("id").asText();
+        // The first turn's result and its delivery arrive after creation returns.
+        awaitContinuationSettled(taskId);
 
         ResponseEntity<JsonNode> response = post(
                 "/agent/tasks/" + taskId + "/turns",
@@ -662,6 +664,8 @@ class TestAgentTaskHttpApi
         driver.reportNextTurn(new DevelopmentResultReport(true, Optional.empty()));
         JsonNode created = post("/agent/tasks", createTaskBody("codex"), null).getBody();
         String taskId = created.required("id").asText();
+        // The first turn's result and its delivery arrive after creation returns.
+        awaitContinuationSettled(taskId);
         String impactPath = "/agent/tasks/" + taskId + "/runtime/stop-impact?workspaceId=" + workspaceId;
         String stopPath = "/agent/tasks/" + taskId + "/runtime/stop?workspaceId=" + workspaceId;
 

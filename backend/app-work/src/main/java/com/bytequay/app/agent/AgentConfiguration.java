@@ -76,6 +76,7 @@ import com.bytequay.agent.spi.TaskPullRequestReplacementBridge;
 import com.bytequay.agent.spi.WorkItemBridge;
 import com.bytequay.app.agent.runtime.AgentProperties;
 import com.bytequay.app.agent.runtime.AgentStartupRecovery;
+import com.bytequay.app.agent.runtime.LaneAgents;
 import com.bytequay.app.ci.CiAutofixService;
 import com.bytequay.app.ci.CiMemoryService;
 import com.bytequay.app.ci.DevelopmentCiOwnership;
@@ -323,6 +324,7 @@ public class AgentConfiguration
             TaskLogStore logStore,
             AgentResourceService resourceService,
             AgentDriverRegistry driverRegistry,
+            LaneAgents laneAgents,
             AgentEventService eventService,
             AgentMetricsService metricsService,
             AgentApprovalService approvalService,
@@ -367,6 +369,7 @@ public class AgentConfiguration
                 logStore,
                 resourceService,
                 driverRegistry,
+                laneAgents,
                 eventService,
                 metricsService,
                 approvalService,
