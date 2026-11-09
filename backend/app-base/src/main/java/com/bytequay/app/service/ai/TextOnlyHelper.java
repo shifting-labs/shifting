@@ -17,10 +17,6 @@ import com.bytequay.agent.Access;
 import com.bytequay.agent.SessionOptions;
 import com.bytequay.agent.Turn;
 import com.bytequay.agent.TurnResult;
-import com.bytequay.agent.core.AgentResourceService;
-import com.bytequay.agent.core.OneShotSession;
-import com.bytequay.agent.core.TaskId;
-import com.bytequay.agent.core.TaskResources;
 import com.bytequay.agent.spi.AgentLaneId;
 import com.bytequay.agent.spi.AgentUnavailableException;
 import com.bytequay.app.agent.runtime.LaneAgents;
@@ -41,10 +37,7 @@ public class TextOnlyHelper
 {
     private static final Duration MAXIMUM_RUNTIME = Duration.ofSeconds(45);
 
-    private static final System.Logger log = System.getLogger(TextOnlyHelper.class.getName());
-
     private final LaneAgents agents;
-    private final AgentResourceService resources;
     private final Map<String, Running> running = new ConcurrentHashMap<>();
 
     /** A turn answering under a key, which {@link #cancel} stops from another thread whether it started yet or not. */
@@ -70,10 +63,9 @@ public class TextOnlyHelper
         }
     }
 
-    public TextOnlyHelper(LaneAgents agents, AgentResourceService resources)
+    public TextOnlyHelper(LaneAgents agents)
     {
         this.agents = requireNonNull(agents, "agents is null");
-        this.resources = requireNonNull(resources, "resources is null");
     }
 
     /**
@@ -136,31 +128,20 @@ public class TextOnlyHelper
     private String answer(AgentLaneId laneId, Optional<String> model, Optional<String> effort, String prompt, String managedInstructions,
             String failure, Duration maximumRuntime, Running current)
     {
-        TaskId scratchId = TaskId.random();
-        TaskResources scratch = resources.allocate(scratchId);
-        boolean stopped = false;
         TurnResult result;
         try {
-            SessionOptions.Builder options = SessionOptions.in(OneShotSession.scratchWorktree(scratch, "text-only-worktree")).access(Access.TOOLS_ONLY);
-            model.ifPresent(options::model);
-            effort.ifPresent(options::effort);
-            if (!managedInstructions.isBlank()) {
-                options.instructions(managedInstructions);
-            }
-            result = agents.answer(laneId, options.build(), Optional.empty(), prompt, maximumRuntime, current::started).result();
-            stopped = true;
+            result = agents.answerInScratch(laneId, "text-only-worktree", folder -> {
+                SessionOptions.Builder options = SessionOptions.in(folder).access(Access.TOOLS_ONLY);
+                model.ifPresent(options::model);
+                effort.ifPresent(options::effort);
+                if (!managedInstructions.isBlank()) {
+                    options.instructions(managedInstructions);
+                }
+                return options.build();
+            }, prompt, maximumRuntime, current::started).result();
         }
         catch (AgentUnavailableException unavailable) {
             throw new AgentUnavailableException(failure + ": " + unavailable.getMessage(), unavailable);
-        }
-        finally {
-            // A turn that ended, however it ended, freed its scratch; one whose process may still run keeps it.
-            if (stopped) {
-                resources.delete(scratchId);
-            }
-            else {
-                log.log(System.Logger.Level.WARNING, "Retaining text-only scratch because its provider may still be running for " + scratchId);
-            }
         }
         return switch (result) {
             case TurnResult.Completed completed -> completed.finalText();

@@ -22,6 +22,10 @@ import com.bytequay.agent.SessionRef;
 import com.bytequay.agent.Turn;
 import com.bytequay.agent.TurnOptions;
 import com.bytequay.agent.TurnResult;
+import com.bytequay.agent.core.AgentResourceService;
+import com.bytequay.agent.core.OneShotSession;
+import com.bytequay.agent.core.TaskId;
+import com.bytequay.agent.core.TaskResources;
 import com.bytequay.agent.sdk.impl.DriverAgent;
 import com.bytequay.agent.spi.AgentDriver;
 import com.bytequay.agent.spi.AgentDriverRegistry;
@@ -39,6 +43,7 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.function.Consumer;
+import java.util.function.Function;
 
 import static java.util.Objects.requireNonNull;
 
@@ -50,13 +55,17 @@ import static java.util.Objects.requireNonNull;
 public class LaneAgents
         implements AutoCloseable
 {
+    private static final System.Logger log = System.getLogger(LaneAgents.class.getName());
+
     private final AgentDriverRegistry drivers;
+    private final AgentResourceService resources;
     private final Path state;
     private final Map<AgentDriver, Agent> agents = new ConcurrentHashMap<>();
 
-    public LaneAgents(AgentDriverRegistry drivers, AgentProperties properties)
+    public LaneAgents(AgentDriverRegistry drivers, AgentProperties properties, AgentResourceService resources)
     {
         this.drivers = requireNonNull(drivers, "drivers is null");
+        this.resources = requireNonNull(resources, "resources is null");
         this.state = properties.runtimeRoot().resolve("agent-sdk");
     }
 
@@ -97,6 +106,30 @@ public class LaneAgents
         }
     }
 
+    /**
+     * As {@link #answer}, for a session that reads no repository: it works in an empty {@code folder} of its own scratch, which goes once
+     * the session is shown stopped and stays while its process may still run.
+     */
+    public Answer answerInScratch(AgentLaneId lane, String folder, Function<Path, SessionOptions> options, String prompt, Duration limit, Consumer<Turn> started)
+    {
+        TaskId scratchId = TaskId.random();
+        TaskResources scratch = resources.allocate(scratchId);
+        boolean stopped = false;
+        try {
+            Answer answer = answer(lane, options.apply(OneShotSession.scratchWorktree(scratch, folder)), Optional.empty(), prompt, limit, started);
+            stopped = true;
+            return answer;
+        }
+        finally {
+            if (stopped) {
+                resources.delete(scratchId);
+            }
+            else {
+                log.log(System.Logger.Level.WARNING, "Retaining one-shot scratch because its provider may still be running for " + scratchId);
+            }
+        }
+    }
+
     private static TurnResult await(Turn turn, Duration limit)
     {
         try {
@@ -127,7 +160,7 @@ public class LaneAgents
                 }
             }
             catch (RuntimeException failure) {
-                System.getLogger(LaneAgents.class.getName()).log(System.Logger.Level.WARNING, "Could not confirm that " + driver.id() + "'s sessions stopped", failure);
+                log.log(System.Logger.Level.WARNING, "Could not confirm that " + driver.id() + "'s sessions stopped", failure);
             }
         }
     }

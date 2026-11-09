@@ -61,8 +61,8 @@ class TestBetterWordsService
 
     private final AgentSkillService skills = mock(AgentSkillService.class);
 
-    private final FakeTextAgent agent = new FakeTextAgent();
     private final AgentResourceService resources = mock(AgentResourceService.class);
+    private final FakeTextAgent agent = new FakeTextAgent(resources);
     private final ModelSettingsService settings = mock(ModelSettingsService.class);
 
     @BeforeEach
@@ -84,7 +84,7 @@ class TestBetterWordsService
 
         agent.answering("Could we rename this for clarity?");
 
-        BetterWordsService service = service(settings, workspaceStore("ws-1", RepoRef.of("owner", "repo")), resources);
+        BetterWordsService service = service(settings, workspaceStore("ws-1", RepoRef.of("owner", "repo")));
         assertThat(service.improve("rename this var pls", REPOSITORY, Optional.of("ws-1")))
                 .isEqualTo("Could we rename this for clarity?");
 
@@ -146,7 +146,7 @@ class TestBetterWordsService
             return new TaskResources(runtime, runtime.resolve("events.jsonl"), runtime.resolve("blobs"), runtime.resolve("provider"));
         });
         agent.answering("  Good catch, I will rename it.\n");
-        BetterWordsService service = service(settings, workspaceStore("ws-1", RepoRef.of("owner", "repo")), resources);
+        BetterWordsService service = service(settings, workspaceStore("ws-1", RepoRef.of("owner", "repo")));
         String context = "{\"comment\":{\"kind\":\"review_comment\",\"body\":\"Rename it.\"},\"thread\":[{\"from\":\"agent\",\"text\":\"It holds.\"}]}";
 
         assertThat(service.draftReply(context, REPOSITORY, Optional.of("ws-1"), ReplyVoice.AUTHOR)).isEqualTo("Good catch, I will rename it.");
@@ -184,7 +184,7 @@ class TestBetterWordsService
         when(resources.allocate(any())).thenReturn(new TaskResources(runtime, runtime.resolve("events.jsonl"), runtime.resolve("blobs"), runtime.resolve("provider")));
         agent.answering("Could you explain this change?");
 
-        BetterWordsService service = service(settings, workspaceStore("ws-1", RepoRef.of("owner", "repo")), resources);
+        BetterWordsService service = service(settings, workspaceStore("ws-1", RepoRef.of("owner", "repo")));
 
         assertThat(service.improve("why u do this?", REPOSITORY, Optional.of("ws-1"))).isEqualTo("Could you explain this change?");
         assertThat(agent.options().model()).contains("deepseek-v4-pro");
@@ -205,7 +205,7 @@ class TestBetterWordsService
         agent.answering("Rewritten comment");
         doThrow(new AgentException("unverifiable process tree")).when(agent.session).close();
 
-        BetterWordsService service = service(settings, mock(WorkspaceStore.class), resources);
+        BetterWordsService service = service(settings, mock(WorkspaceStore.class));
 
         assertThatThrownBy(() -> service.improve("rewrite this", REPOSITORY, Optional.empty()))
                 .isInstanceOf(AgentUnavailableException.class)
@@ -216,7 +216,7 @@ class TestBetterWordsService
     @Test
     void rejectsInvalidInput()
     {
-        BetterWordsService service = service(settings, mock(WorkspaceStore.class), resources);
+        BetterWordsService service = service(settings, mock(WorkspaceStore.class));
 
         assertThatThrownBy(() -> service.improve(null, REPOSITORY, Optional.empty()))
                 .isInstanceOf(IllegalArgumentException.class)
@@ -237,7 +237,7 @@ class TestBetterWordsService
     void rejectsMissingOrMismatchedWorkspaceContext()
     {
         WorkspaceStore workspaces = workspaceStore("wrong-repo", RepoRef.of("other", "repo"));
-        BetterWordsService service = service(settings, workspaces, mock(AgentResourceService.class));
+        BetterWordsService service = service(settings, workspaces);
 
         assertThatThrownBy(() -> service.improve("Please clarify this.", REPOSITORY, Optional.of("removed")))
                 .isInstanceOf(IllegalArgumentException.class)
@@ -256,8 +256,7 @@ class TestBetterWordsService
         when(resources.allocate(any())).thenThrow(new IllegalStateException("reached the provider"));
         BetterWordsService service = service(
                 settings,
-                linkedWorkspaceStore("fork-workspace", RepoRef.of("user", "fork"), RepoRef.of("owner", "repo")),
-                resources);
+                linkedWorkspaceStore("fork-workspace", RepoRef.of("user", "fork"), RepoRef.of("owner", "repo")));
 
         assertThatThrownBy(() -> service.improve("Please clarify this.", "OWNER/REPO", Optional.of("fork-workspace")))
                 .isInstanceOf(IllegalStateException.class)
@@ -267,9 +266,9 @@ class TestBetterWordsService
                 .hasMessageContaining("does not belong");
     }
 
-    private BetterWordsService service(ModelSettingsService settings, WorkspaceStore workspaces, AgentResourceService resources)
+    private BetterWordsService service(ModelSettingsService settings, WorkspaceStore workspaces)
     {
-        return new BetterWordsService(settings, workspaces, new TextOnlyHelper(agent.agents, resources), skills);
+        return new BetterWordsService(settings, workspaces, new TextOnlyHelper(agent.agents), skills);
     }
 
     private static WorkspaceStore workspaceStore(String workspaceId, RepoRef repository)

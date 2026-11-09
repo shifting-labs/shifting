@@ -53,8 +53,8 @@ class TestTextOnlyHelper
     private Path temporaryDirectory;
 
     private final AgentResourceService resources = mock(AgentResourceService.class);
-    private final FakeTextAgent agent = new FakeTextAgent();
-    private final TextOnlyHelper helper = new TextOnlyHelper(agent.agents, resources);
+    private final FakeTextAgent agent = new FakeTextAgent(resources);
+    private final TextOnlyHelper helper = new TextOnlyHelper(agent.agents);
 
     @BeforeEach
     void setUp()

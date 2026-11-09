@@ -29,6 +29,8 @@ import com.bytequay.agent.spi.AgentSessionRef;
 import com.bytequay.agent.spi.AgentTurnResult;
 import com.bytequay.agent.spi.RunningTurn;
 import com.bytequay.agent.spi.SessionAccess;
+import com.bytequay.app.agent.runtime.AgentProperties;
+import com.bytequay.app.agent.runtime.LaneAgents;
 import com.bytequay.app.service.settings.AgentModelSetting;
 import com.bytequay.app.service.settings.AgentModelType;
 import com.bytequay.app.service.settings.AppSettingsService;
@@ -123,6 +125,7 @@ class TestAgendaService
     private final AgentSession session = mock(AgentSession.class);
     private final RunningTurn turn = mock(RunningTurn.class);
     private final AgentResourceService resources = mock(AgentResourceService.class);
+    private LaneAgents agents;
     private final ItemTaskStarter starts = mock(ItemTaskStarter.class);
     private final AtomicReference<Instant> now = new AtomicReference<>(FRIDAY_MORNING.minusSeconds(3600));
     private final AtomicReference<AgentSessionContext> opened = new AtomicReference<>();
@@ -139,6 +142,9 @@ class TestAgendaService
         when(models.agentModel(AgentModelType.DEVELOPMENT, Optional.empty()))
                 .thenReturn(new AgentModelSetting(AgentModelType.DEVELOPMENT, true, "claude", "Claude", "sonnet", "Sonnet", Optional.empty()));
         when(drivers.require(LANE)).thenReturn(driver);
+        when(driver.id()).thenReturn(LANE);
+        agents = new LaneAgents(drivers, new AgentProperties(temporaryDirectory.resolve("agents"), Duration.ZERO, "token", "codex", "0.164.0",
+                temporaryDirectory.resolve("codex"), "claude", temporaryDirectory.resolve("claude")), resources);
         when(driver.capabilities()).thenReturn(AgentCapabilities.none());
         when(driver.probe()).thenReturn(new AgentProviderStatus(LANE, AgentProviderStatus.Readiness.READY, Optional.empty(), "Ready", AgentCapabilities.none()));
         // Each run gets its own scratch, as the real resource service gives it.
@@ -184,7 +190,7 @@ class TestAgendaService
             }
         };
         agenda = new AgendaService(store, reader, calendars, teams, done, new AgendaSettings(settings, AgendaFixtures.mapper(), mock(SetupSettingsService.class)), appSettings,
-                models, drivers, resources, starts, AgendaFixtures.mapper(), clock, executor);
+                models, drivers, agents, starts, AgendaFixtures.mapper(), clock, executor);
     }
 
     @AfterEach
@@ -251,7 +257,7 @@ class TestAgendaService
             when(clock.instant()).thenAnswer(call -> now.get());
             AgendaService scheduled = new AgendaService(store, reader, calendars, teams, done,
                     new AgendaSettings(settings, AgendaFixtures.mapper(), mock(SetupSettingsService.class)), appSettings,
-                    models, drivers, resources, starts, AgendaFixtures.mapper(), clock, executor);
+                    models, drivers, agents, starts, AgendaFixtures.mapper(), clock, executor);
 
             scheduled.runIfDue(Optional.of(now.get()));
             assertThat(store.days).isEmpty();

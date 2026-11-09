@@ -13,17 +13,14 @@
  */
 package com.bytequay.app.agenda;
 
-import com.bytequay.agent.core.AgentResourceService;
-import com.bytequay.agent.core.OneShotSession;
+import com.bytequay.agent.SessionOptions;
+import com.bytequay.agent.TurnResult;
 import com.bytequay.agent.core.TaskId;
 import com.bytequay.agent.spi.AgentDriverRegistry;
 import com.bytequay.agent.spi.AgentLaneId;
 import com.bytequay.agent.spi.AgentPermissionPolicy;
-import com.bytequay.agent.spi.AgentSessionContext;
-import com.bytequay.agent.spi.AgentTurnResult;
 import com.bytequay.agent.spi.AgentUnavailableException;
-import com.bytequay.agent.spi.ProviderApprovalDecision;
-import com.bytequay.agent.spi.SessionAccess;
+import com.bytequay.app.agent.runtime.LaneAgents;
 import com.bytequay.app.agent.runtime.WorkflowAgentTasks;
 import com.bytequay.app.service.settings.AgentModelSetting;
 import com.bytequay.app.service.settings.AgentModelType;
@@ -60,7 +57,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -121,7 +117,7 @@ public class AgendaService
     private final AppSettingsService appSettings;
     private final ModelSettingsService models;
     private final AgentDriverRegistry drivers;
-    private final AgentResourceService resources;
+    private final LaneAgents agents;
     private final ItemTaskStarter starts;
     private final ObjectMapper mapper;
     private final Clock clock;
@@ -132,7 +128,7 @@ public class AgendaService
     private volatile boolean closing;
 
     public AgendaService(AgendaStore store, AgendaReader reader, AgendaCalendarReader calendars, TeamService teams, AgendaDone done, AgendaSettings settings,
-            AppSettingsService appSettings, ModelSettingsService models, AgentDriverRegistry drivers, AgentResourceService resources, ItemTaskStarter starts,
+            AppSettingsService appSettings, ModelSettingsService models, AgentDriverRegistry drivers, LaneAgents agents, ItemTaskStarter starts,
             ObjectMapper mapper, Clock clock, @Qualifier(IO_EXECUTOR) ExecutorService executor)
     {
         this.store = requireNonNull(store, "store is null");
@@ -144,7 +140,7 @@ public class AgendaService
         this.appSettings = requireNonNull(appSettings, "appSettings is null");
         this.models = requireNonNull(models, "models is null");
         this.drivers = requireNonNull(drivers, "drivers is null");
-        this.resources = requireNonNull(resources, "resources is null");
+        this.agents = requireNonNull(agents, "agents is null");
         this.starts = requireNonNull(starts, "starts is null");
         this.mapper = requireNonNull(mapper, "mapper is null");
         this.clock = requireNonNull(clock, "clock is null");
@@ -300,17 +296,16 @@ public class AgendaService
             AgendaSnapshot snapshot = reader.read(today, since, recapDay, earlier, busy);
             AgendaPages session = new AgendaPages(snapshot, mapper);
             pages = Optional.of(session);
-            AgentTurnResult result = OneShotSession.run(resources, drivers.require(lane), (taskId, scratch) -> new AgentSessionContext(
-                            taskId.toString(), OneShotSession.scratchWorktree(scratch, "agenda-worktree"), scratch.runtimeDirectory(), scratch.providerDirectory(),
-                            AgentPermissionPolicy.AUTO, Optional.empty(), (request, timeout) -> CompletableFuture.completedFuture(ProviderApprovalDecision.deny()),
-                            Optional.of(model.model()), model.effort(), SessionAccess.READ_ONLY, Optional.empty(), INSTRUCTIONS, Optional.empty(),
-                            ImmutableList.of(session.tool())),
-                    REPLY + (recapDay ? RECAP : ""), MAXIMUM_RUNTIME, turn -> {}).result();
-            if (result.state() != AgentTurnResult.State.COMPLETED) {
-                throw new AgentUnavailableException(result.terminalReason().orElse("The agent stopped before it answered"));
+            TurnResult result = agents.answerInScratch(lane, "agenda-worktree", folder -> {
+                SessionOptions.Builder options = SessionOptions.in(folder).model(model.model()).instructions(INSTRUCTIONS).tool(session.tool());
+                model.effort().ifPresent(options::effort);
+                return options.build();
+            }, REPLY + (recapDay ? RECAP : ""), MAXIMUM_RUNTIME, _ -> {}).result();
+            if (!(result instanceof TurnResult.Completed completed)) {
+                throw new AgentUnavailableException(result instanceof TurnResult.Failed failed ? failed.message() : "The agent stopped before it answered");
             }
             Set<String> mine = snapshot.mine().stream().map(AgendaSnapshot.Mine::ref).collect(toImmutableSet());
-            AgendaReply reply = AgendaReply.parse(result.finalResponse().orElse(""), snapshot, session.served(), mine, mapper);
+            AgendaReply reply = AgendaReply.parse(completed.finalText(), snapshot, session.served(), mine, mapper);
             Map<String, AgendaDay.Mark> marks = store.find(today).map(day -> kept(day.marks(), reply.items())).orElse(ImmutableMap.of());
             store.save(new AgendaDay(today, AgendaDay.State.READY, clock.instant(), since, lane.value(), model.modelLabel(), reply.summary(), reply.items(), reply.recap(),
                     marks, calendar, Optional.empty()));

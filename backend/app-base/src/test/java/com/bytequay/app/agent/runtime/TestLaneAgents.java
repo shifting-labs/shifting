@@ -15,6 +15,7 @@ package com.bytequay.app.agent.runtime;
 
 import com.bytequay.agent.Agent;
 import com.bytequay.agent.AgentStatus;
+import com.bytequay.agent.core.AgentResourceService;
 import com.bytequay.agent.spi.AgentCapabilities;
 import com.bytequay.agent.spi.AgentDriver;
 import com.bytequay.agent.spi.AgentDriverRegistry;
@@ -87,6 +88,6 @@ class TestLaneAgents
     private LaneAgents agents()
     {
         return new LaneAgents(drivers, new AgentProperties(folder.resolve("runtime"), Duration.ZERO, "token", "codex", "0.164.0", folder.resolve("codex-home"),
-                "claude", folder.resolve("claude-home")));
+                "claude", folder.resolve("claude-home")), mock(AgentResourceService.class));
     }
 }

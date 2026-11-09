@@ -21,32 +21,37 @@ import com.bytequay.agent.Turn;
 import com.bytequay.agent.TurnOptions;
 import com.bytequay.agent.TurnResult;
 import com.bytequay.agent.Usage;
+import com.bytequay.agent.core.AgentResourceService;
+import com.bytequay.agent.spi.AgentDriverRegistry;
+import com.bytequay.app.agent.runtime.AgentProperties;
 import com.bytequay.app.agent.runtime.LaneAgents;
 import org.mockito.ArgumentCaptor;
 
+import java.nio.file.Path;
 import java.time.Duration;
 import java.util.concurrent.CompletableFuture;
 
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
-import static org.mockito.Mockito.withSettings;
 
 /** Lane agents whose one session answers its turn as a test says; an interrupt ends the turn interrupted. */
 final class FakeTextAgent
 {
-    /** The real one-turn runner over a stubbed lane. */
-    final LaneAgents agents = mock(LaneAgents.class, withSettings().defaultAnswer(CALLS_REAL_METHODS));
+    /** The real one-turn runners over a stubbed lane. */
+    final LaneAgents agents;
     final Agent agent = mock(Agent.class);
     final Session session = mock(Session.class);
     final Turn turn = mock(Turn.class);
     final CompletableFuture<TurnResult> result = new CompletableFuture<>();
 
-    FakeTextAgent()
+    FakeTextAgent(AgentResourceService resources)
     {
+        agents = spy(new LaneAgents(mock(AgentDriverRegistry.class),
+                new AgentProperties(Path.of("/unused"), Duration.ZERO, "token", "codex", "0.164.0", Path.of("/unused"), "claude", Path.of("/unused")), resources));
         doReturn(agent).when(agents).require(any());
         when(agent.startSession(any())).thenReturn(session);
         when(session.start(any(), any(), any())).thenReturn(turn);
