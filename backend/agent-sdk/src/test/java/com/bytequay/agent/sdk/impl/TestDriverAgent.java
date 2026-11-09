@@ -133,6 +133,8 @@ class TestDriverAgent
                 ProviderAgentEventSource.item("ls")));
         emit(new ProviderAgentEvent.Command(Optional.empty(), ProviderAgentEvent.ActivityState.COMPLETED, ImmutableList.of(), Optional.of("a\nb\n"), Optional.of(0), true,
                 ProviderAgentEventSource.item("ls"), Optional.empty(), Optional.of(Duration.ofSeconds(2)), ImmutableList.of()));
+        emit(new ProviderAgentEvent.Tool(Optional.empty(), "read_issue", ProviderAgentEvent.ActivityState.COMPLETED, "{\"key\":\"ENG-1\"}",
+                ProviderAgentEventSource.item("call"), Optional.empty(), Optional.of("Read ENG-1"), Optional.of(new ProviderAgentEvent.ToolOutput("read_issue", "ENG-1: Fix it"))));
         emit(new ProviderAgentEvent.Usage(new ProviderUsageSample(Optional.empty(), ProviderUsageSample.Semantics.CUMULATIVE_FOR_INVOCATION, 10, 2, 5, Optional.empty())));
         emit(new ProviderAgentEvent.Lifecycle(Optional.empty(), ProviderAgentEvent.LifecyclePhase.TURN_STARTED, "started"));
         emit(new ProviderAgentEvent.Message(Optional.empty(), ProviderAgentEvent.MessagePhase.FINAL, "Hello", ProviderAgentEventSource.item("answer")));
@@ -153,6 +155,8 @@ class TestDriverAgent
                         ImmutableList.of(LISTED), Optional.of("List the folder"), false, Optional.empty()),
                 new AgentEvent.Command(Source.root(), "ls", "ls -la", AgentEvent.Activity.COMPLETED, "a\nb\n", true, OptionalInt.of(0), Optional.of(Path.of(".")),
                         ImmutableList.of(LISTED), Optional.of("List the folder"), false, Optional.of(Duration.ofSeconds(2))),
+                new AgentEvent.ToolCall(Source.root(), "call", "read_issue", AgentEvent.Activity.COMPLETED, Optional.of("{\"key\":\"ENG-1\"}"), Optional.of("Read ENG-1"),
+                        Optional.of("ENG-1: Fix it")),
                 new AgentEvent.UsageUpdate(Source.root(), new Usage(10, 2, 5)),
                 new AgentEvent.Message(Source.root(), "answer", AgentEvent.MessageKind.ANSWER, "Hello"));
         assertThat(turn.result().toCompletableFuture().complete(new TurnResult.Interrupted(Duration.ZERO))).isFalse();

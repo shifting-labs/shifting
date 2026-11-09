@@ -144,8 +144,11 @@ public sealed interface AgentEvent
      * @param id the call's id across its events
      * @param tool the tool's name
      * @param activity where the call is
+     * @param summary what the call was given or found, in the provider's words
+     * @param description a short line saying what the call did, such as the file it read
+     * @param output what one of the session's own tools returned, once the call has completed
      */
-    record ToolCall(Source source, String id, String tool, Activity activity)
+    record ToolCall(Source source, String id, String tool, Activity activity, Optional<String> summary, Optional<String> description, Optional<String> output)
             implements AgentEvent {}
 
     /**
