@@ -215,6 +215,8 @@ class TestDriverAgent
                 child.withItem(Optional.of("asked"))));
         emit(new ProviderAgentEvent.Lifecycle(Optional.empty(), ProviderAgentEvent.LifecyclePhase.BACKFILL_COMPLETED, "", child));
         emit(new ProviderAgentEvent.Lifecycle(Optional.empty(), ProviderAgentEvent.LifecyclePhase.RETRYING, "Retrying in 2 s"));
+        emit(new ProviderAgentEvent.Tool(Optional.empty(), ProviderAgentEvent.Tool.CONTEXT_COMPACTION, ProviderAgentEvent.ActivityState.STARTED, "",
+                ProviderAgentEventSource.item("compact")));
         emit(new ProviderAgentEvent.Tool(Optional.empty(), ProviderAgentEvent.Tool.CONTEXT_COMPACTION, ProviderAgentEvent.ActivityState.COMPLETED, "",
                 ProviderAgentEventSource.item("compact")));
         emit(new ProviderAgentEvent.Lifecycle(Optional.empty(), ProviderAgentEvent.LifecyclePhase.AGENT_COMPLETED, "explorer", child));

@@ -70,10 +70,12 @@ final class TurnEvents
                         case COMPLETED -> AgentEvent.StepStatus.COMPLETED;
                     }))
                     .collect(toImmutableList())));
-            case ProviderAgentEvent.Tool tool -> Optional.of(tool.name().equals(ProviderAgentEvent.Tool.CONTEXT_COMPACTION)
-                    ? new AgentEvent.Notice(source, AgentEvent.NoticeKind.CONTEXT_COMPACTED, tool.summary().isBlank() ? tool.name() : tool.summary())
-                    : new AgentEvent.ToolCall(source, id(event), tool.name(), activity(tool.state()), Optional.of(tool.summary()).filter(text -> !text.isBlank()),
-                            tool.description(), tool.output().map(ProviderAgentEvent.ToolOutput::text)));
+            // Codex reports a compaction's start too; it has happened only once it completes.
+            case ProviderAgentEvent.Tool tool when tool.name().equals(ProviderAgentEvent.Tool.CONTEXT_COMPACTION) -> Optional.<AgentEvent>of(
+                    new AgentEvent.Notice(source, AgentEvent.NoticeKind.CONTEXT_COMPACTED, tool.summary().isBlank() ? tool.name() : tool.summary()))
+                    .filter(_ -> tool.state() == ProviderAgentEvent.ActivityState.COMPLETED);
+            case ProviderAgentEvent.Tool tool -> Optional.of(new AgentEvent.ToolCall(source, id(event), tool.name(), activity(tool.state()),
+                    Optional.of(tool.summary()).filter(text -> !text.isBlank()), tool.description(), tool.output().map(ProviderAgentEvent.ToolOutput::text)));
             case ProviderAgentEvent.Command command -> Optional.of(command(source, id(event), command));
             case ProviderAgentEvent.FileChange change -> Optional.of(new AgentEvent.FileChange(source, id(event), Path.of(change.relativePath()), switch (change.change()) {
                 case ADDED -> AgentEvent.Change.ADDED;
