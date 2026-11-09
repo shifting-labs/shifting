@@ -55,6 +55,37 @@ public final class Tool
     }
 
     /**
+     * A tool whose arguments are a record. The record's components become the JSON schema the agent
+     * sees, and each call's arguments bind into a new record. A component may be a {@code String},
+     * {@code boolean}, {@code int}, {@code long}, {@code double}, an enum, another such record, a
+     * {@code List} of any of these, or an {@code Optional} of any of these, which makes it optional.
+     * A call with a missing, extra or mistyped argument fails with a message the agent can fix it from.
+     *
+     * <pre>{@code
+     * record IssueKey(String key) {}
+     *
+     * Tool readIssue = Tool.of("read_issue", "Reads one issue by its key, such as ENG-1", IssueKey.class,
+     *         arguments -> tracker.text(arguments.key()));
+     * }</pre>
+     *
+     * @param <A> the arguments' record type
+     * @param name what the agent calls it: lowercase letters, digits and underscores, starting with a
+     *        letter, at most 64
+     * @param description what the tool does and when to use it, for the agent to read
+     * @param arguments the arguments' record class
+     * @param handler answers each call
+     * @return the tool
+     * @throws IllegalArgumentException when the name is invalid, the description is blank, or the record
+     *         has a component of another type
+     */
+    public static <A extends Record> Tool of(String name, String description, Class<A> arguments, Handler<A> handler)
+    {
+        requireNonNull(arguments, "arguments is null");
+        requireNonNull(handler, "handler is null");
+        return new Tool(name, description, RecordArguments.schema(arguments), json -> handler.call(RecordArguments.bind(json, arguments)), false);
+    }
+
+    /**
      * A tool whose arguments your own JSON schema describes.
      *
      * @param name what the agent calls it: lowercase letters, digits and underscores, starting with a
