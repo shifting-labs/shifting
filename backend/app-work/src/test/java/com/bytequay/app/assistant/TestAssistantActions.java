@@ -212,7 +212,7 @@ class TestAssistantActions
         Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
         work = new AssistantWork(issueDevelopment, jira, epics, workItemService, workItems, workspaces, rows, attentionMarks);
         actions = new AssistantActions(store, permissions, approvals, approvalService, tasks, turns, new ItemTaskStarter(starter, models, settings, workspaces, workItems,
-                issues, jira), pullRequestTasks, pullRequests, workspaces, notices, reviews, work, pulls, findings, mapper, clock, guard);
+                issues, jira, workItemService), pullRequestTasks, pullRequests, workspaces, notices, reviews, work, pulls, findings, mapper, clock, guard);
     }
 
     @Test
@@ -817,8 +817,9 @@ class TestAssistantActions
         act(message("start the snapshot id one with codex", ImmutableList.of()), ImmutableMap.of("work:w22", SERVED),
                 "{\"op\":\"start_task\",\"from\":\"work:w22\",\"agent\":\"codex\",\"words\":\"start the snapshot id one\"}");
         InteractiveTaskStart work = started();
-        assertThat(work.message()).isEqualTo("Develop this work item: Expose snapshot id in metadata\n\nCall read_issue_context before starting to read this item's full context "
-                + "and its parent Epic, if any. Deliver only this work item.\n\nNote from the user, in their words to the assistant: “start the snapshot id one”");
+        assertThat(work.message()).isEqualTo("Develop this work item: Expose snapshot id in metadata\n\nCall read_issue_context before starting to read this item's full context, "
+                + "linked work items, and its parent Epic, if any. Deliver only this work item.\n\n"
+                + "Note from the user, in their words to the assistant: “start the snapshot id one”");
         assertThat(work.workItemId()).contains("w22");
         assertThat(work.laneId()).isEqualTo(new AgentLaneId("codex"));
         assertThat(work.defaults().model()).contains("gpt-6.1-sol");

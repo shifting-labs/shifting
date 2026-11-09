@@ -87,6 +87,7 @@ public final class CompanionRequestContract
     @JsonSubTypes({
             @JsonSubTypes.Type(value = AssistantMessage.class, name = "assistantMessage"),
             @JsonSubTypes.Type(value = StartTask.class, name = "startTask"),
+            @JsonSubTypes.Type(value = StartWorkItem.class, name = "startWorkItem"),
             @JsonSubTypes.Type(value = ContinueTask.class, name = "continueTask"),
             @JsonSubTypes.Type(value = StartReview.class, name = "startReview"),
             @JsonSubTypes.Type(value = WritePullRequest.class, name = "writePullRequest"),
@@ -94,7 +95,7 @@ public final class CompanionRequestContract
             @JsonSubTypes.Type(value = Steer.class, name = "steer"),
             @JsonSubTypes.Type(value = ReplyToDecision.class, name = "replyToDecision")})
     public sealed interface Operation
-            permits AssistantMessage, StartTask, ContinueTask, StartReview, WritePullRequest, Stop, Steer, ReplyToDecision {}
+            permits AssistantMessage, StartTask, StartWorkItem, ContinueTask, StartReview, WritePullRequest, Stop, Steer, ReplyToDecision {}
 
     public record AssistantMessage(@JsonProperty("conversationID") String conversationId, String text, AssistantContext context)
             implements Operation
@@ -153,6 +154,19 @@ public final class CompanionRequestContract
             taskId = uuid(taskId);
             checkArgument(expectedTaskVersion >= 0, "Invalid task version");
             CompanionRequestContract.text(text, 32 * 1024);
+        }
+    }
+
+    public record StartWorkItem(@JsonProperty("workspaceID") String workspaceId, @JsonProperty("workItemID") String workItemId,
+            @JsonProperty(value = "expectedRevision", required = true) long expectedRevision, CompanionWorkItemContract.Source source)
+            implements Operation
+    {
+        public StartWorkItem
+        {
+            identifier(workspaceId);
+            identifier(workItemId);
+            checkArgument(expectedRevision >= 0, "Invalid work item revision");
+            requireNonNull(source, "source is null");
         }
     }
 

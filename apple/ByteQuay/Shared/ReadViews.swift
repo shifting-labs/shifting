@@ -22,7 +22,7 @@ struct ReadStatusView: View {
         Label("Waiting for Mac…", systemImage: "arrow.triangle.2.circlepath")
       }
       if state.isUnavailable {
-        Label("No longer available on this Mac", systemImage: "exclamationmark.circle")
+        Label("Details unavailable from this Mac", systemImage: "exclamationmark.circle")
       }
       if let date = state.generatedAt {
         Text("\(state.isStale ? "Cached · " : "")Updated \(date.formatted(.relative(presentation: .numeric)))")
@@ -102,6 +102,7 @@ extension OutboxEntry {
     switch request.operation {
     case .assistantMessage: "Assistant message"
     case .startTask: "Start task"
+    case .startWorkItem: "Start work item task"
     case .continueTask: "Task follow-up"
     case .startReview: "Start private review"
     case let .writePullRequest(action, _): "\(action.rawValue.capitalized) pull request"

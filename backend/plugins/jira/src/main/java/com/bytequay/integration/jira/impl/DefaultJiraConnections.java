@@ -277,6 +277,12 @@ public class DefaultJiraConnections
     /** Requests run concurrently outside the monitor, so a failure is recorded only if no reconnect, token change or removal happened meanwhile. */
     public JsonNode request(String connectionId, String cloudId, String path, String method, Optional<Object> body)
     {
+        return request(connectionId, cloudId, path, method, body, () -> {});
+    }
+
+    public JsonNode request(String connectionId, String cloudId, String path, String method, Optional<Object> body, Runnable beforeRequest)
+    {
+        requireNonNull(beforeRequest, "beforeRequest is null");
         URI uri;
         JiraConnectionStore.Connection saved;
         long seen;
@@ -288,17 +294,25 @@ public class DefaultJiraConnections
         }
         JiraDtos.Connection connection = view(saved);
         boolean tokenAccepted = false;
+        boolean requestStarted = false;
         try {
             if (connection.authType().equals("api_token")) {
                 tokenSite(connection);
                 tokenAccepted = true;
+                beforeRequest.run();
+                requestStarted = true;
                 return http.basicRequest(uri, method, connection.tokenEmail().orElseThrow(), saved.credential(), body);
             }
             String accessToken = accessToken(saved, cloudId, seen);
             tokenAccepted = true;
+            beforeRequest.run();
+            requestStarted = true;
             return http.request(uri, method, Optional.of(accessToken), body);
         }
         catch (ResponseStatusException failure) {
+            if (tokenAccepted && !requestStarted) {
+                throw failure;
+            }
             synchronized (this) {
                 if (changes != seen) {
                     throw failure;

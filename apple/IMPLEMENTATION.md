@@ -138,7 +138,8 @@ provider execution or a GitHub mutation.
 - [x] Send follow-ups to idle interactive tasks after a turn completes, with
   the composing task version and pairing held fixed until explicitly reviewed.
   Finalized tasks remain closed; follow-ups expire after five minutes.
-- [ ] Start tasks from linked work items using their owning source and revision.
+- [x] Start tasks from linked work items using their owning source and revision;
+  recheck pairing, expiry, and source state before task admission or a Jira write.
 - [x] Show bounded work/task cards, latest stored results, current turn,
   queued input, and stored subagent summaries without historical tool activity.
 - [x] Load older stored task results by Mac and repository in Completed;
@@ -148,7 +149,8 @@ provider execution or a GitHub mutation.
 - [x] Show exact pending approvals and questions; deliver answers with their
   source task/turn, choices, deadlines, and resolution state.
 - [x] Connect work-item lists to real data.
-- [ ] Complete bounded requested work-item detail and its linked task/PR views.
+- [x] Complete bounded requested work-item detail and its linked task/PR views,
+  retaining the original Mac, workspace, and hosting-account scope.
 - [x] Keep navigation results on the requesting phone; do not change the
   desktop's active screen implicitly.
 - [ ] Verify successful Assistant replies, task execution, steering/stopping,
@@ -158,6 +160,14 @@ Typed, signed read requests and bounded responses connect the native helper
 and phone screens to fixed backend routes.
 Browsing uses a separate replaceable cache rather than the durable action queue.
 An old response cannot satisfy a newer request for the same view.
+
+Work-item starts use the Mac's canonical source context and a five-minute
+request lifetime. Existing open tasks are linked instead of duplicated. Local
+items may begin a new attempt after a finalized task; source-backed replacements
+remain on the Mac. Epics, completed/dropped items, missing source context, and
+incomplete eligibility checks cannot start. Display-only truncation does not
+disable an otherwise valid start. Connected screen review and successful live
+execution remain part of the end-to-end checks below.
 
 Assistant navigation carries the original phone, grant, Mac, account, and
 request identity. The phone offers an explicit Open action only for its own
@@ -272,6 +282,7 @@ maximum cannot be guaranteed. The 750 MB admission cap supplies headroom.
 | Push and app-lifetime refresh | The isolated push-only checkout passes 70 shared tests, 76 native model tests, and 70 desktop tests; the Mac helper builds and passes 43 protocol cases. TypeScript, scoped lint, and formatting pass. The combined native run passes 83 model tests and 5 UI cases, with one expected signed-only skip. Background tests cover receipt/partial-Mac failures, prompt revocation, deadlines, cancellation, public-only identity, and pending-request preservation after unlock. Signed delivery remains unverified. |
 | Native app models and UI | 57 model/service tests and 5 UI cases pass, with 1 expected unsigned-build skip. Final attachment/navigation guards and native composer rerun pass; SwiftFormat lint is clean. |
 | Native task follow-ups | All 67 model tests in 12 suites pass in the isolated committed checkout without pending recovery/runtime edits. This includes 8 follow-up tests covering task changes, revoked/replaced grants, lease renewal, and explicit draft review. The Work navigation UI case and SwiftFormat lint also pass; connected follow-up action/UI verification remains open. |
+| Work-item detail and source-aware starts | The isolated affected backend modules pass 1,606 tests: Jira 118, app-work 929, and app 559, with zero failures/errors/skips; Checkstyle, license checks, and packaging pass. Desktop read transport passes 15 tests, scoped lint, and full TypeScript checking. The isolated native slice passes 69 shared tests, 74 model tests, the Work navigation UI case, both consumer builds, and SwiftFormat lint. Coverage includes changed source/revision, duplicate admission, recovery, and authorization after Jira credential preparation. Live phone/provider execution and connected detail-screen review remain open. |
 | Signing and live service access | Signed Mac and simulator CloudKit checks pass; isolated backend pairing, signed status delivery, phone cache revocation, and cloud cleanup pass |
 | Live command/read delivery | Actual phone Assistant request reaches the real Electron host and isolated backend; duplicate is deduplicated, signed disabled-Assistant rejection is visible on phone, catalog/conversation reads reach backend, revocation clears phone data. Fixture cleanup restores the 8 KiB accounting-only baseline and stops the isolated backend. |
 | Live concurrent diagnostic writes | Three simultaneous probes fail closed on conflicting content; a following check confirms the 4 KiB accounting baseline is restored. Distinct-document multi-writer and failure-injection checks remain open. |
@@ -287,9 +298,9 @@ overlapping; they are not a total of unique tests.
 
 ## Current next steps
 
-1. Finish source-aware work-item starts and bounded work/Assistant details;
-   verify successful Assistant/task/decision/review execution with controlled
-   fixtures, including restart and lost-response recovery.
+1. Verify connected work-item screens and successful source-aware starts;
+   finish bounded Assistant details and exercise Assistant/task/decision/review
+   execution with controlled fixtures, including restart and lost-response recovery.
 2. Exercise two Macs, finish deletion propagation and notification/reconnect
    behavior, and complete live storage-pressure/failure-injection checks.
 3. Finish connected UI/accessibility review, optional spoken replies, app assets,

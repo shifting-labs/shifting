@@ -97,6 +97,10 @@ class TestDefaultJiraClient
     void setup()
             throws Exception
     {
+        doAnswer(call -> {
+            call.<Runnable>getArgument(5).run();
+            return remote.request(call.getArgument(0), call.getArgument(1), call.getArgument(2), call.getArgument(3), call.getArgument(4));
+        }).when(remote).request(anyString(), anyString(), anyString(), anyString(), any(), any());
         when(context.metadata(any())).thenAnswer(call -> call.getArgument(0));
         when(settings.get(anyString())).thenAnswer(call -> Optional.ofNullable(saved.get(call.getArgument(0))));
         when(settings.keys(anyString())).thenAnswer(call -> saved.keySet().stream().filter(key -> key.startsWith(call.getArgument(0))).collect(ImmutableList.toImmutableList()));
@@ -382,6 +386,22 @@ class TestDefaultJiraClient
         verify(context).jiraAction(argThat(issue -> issue.id().equals("1001")), eq(RecentReason.EDITED), eq(0));
         verify(remote).request("connection", "cloud", "/rest/api/3/issue/1001", "PUT",
                 Optional.of(ImmutableMap.of("fields", ImmutableMap.of("assignee", ImmutableMap.of("accountId", "alice")))));
+    }
+
+    @Test
+    void transitionAuthorizesAfterRefreshingItsSourceAndWorkflowButBeforePosting()
+            throws Exception
+    {
+        java.util.concurrent.atomic.AtomicBoolean refreshed = new java.util.concurrent.atomic.AtomicBoolean();
+        doAnswer(call -> {
+            refreshed.set(true);
+            return json("{\"transitions\":[{\"id\":\"2\",\"name\":\"Start\",\"fields\":{}}]}");
+        }).when(remote).request(eq("connection"), eq("cloud"), org.mockito.ArgumentMatchers.contains("/transitions?"), eq("GET"), any());
+        assertThatThrownBy(() -> jira.transition("connection", "cloud", "1001", UPDATED, "2", ImmutableMap.of(), () -> {
+            assertThat(refreshed).isTrue();
+            throw new IllegalArgumentException("Authorization expired during refresh");
+        })).hasMessage("Authorization expired during refresh");
+        verify(remote, never()).request(anyString(), anyString(), anyString(), eq("POST"), any());
     }
 
     @Test

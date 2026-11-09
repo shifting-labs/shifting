@@ -455,13 +455,21 @@ public class DefaultJiraClient
     @Override
     public JiraDtos.Detail transition(String connectionId, String cloudId, String issueId, Instant expected, String transitionId, Map<String, Object> fields)
     {
+        return transition(connectionId, cloudId, issueId, expected, transitionId, fields, () -> {});
+    }
+
+    @Override
+    public JiraDtos.Detail transition(String connectionId, String cloudId, String issueId, Instant expected, String transitionId, Map<String, Object> fields, Runnable beforeWrite)
+    {
+        requireNonNull(beforeWrite, "beforeWrite is null");
         return JiraIssueLocks.withLock(cloudId, issueId, () -> {
             fresh(connectionId, cloudId, issueId, expected);
             JsonNode transition = nodes(get(connectionId, cloudId, issuePath(issueId) + "/transitions?expand=transitions.fields").path("transitions")).stream()
                     .filter(item -> item.path("id").asText().equals(transitionId)).findFirst()
                     .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT, "This transition is no longer available. Refresh the ticket."));
             Map<String, Object> values = fieldValues(fields, JiraMapping.fields(transition.path("fields")), true);
-            write(connectionId, cloudId, issuePath(issueId) + "/transitions", "POST", ImmutableMap.of("transition", ImmutableMap.of("id", transitionId), "fields", values));
+            connections.request(connectionId, cloudId, issuePath(issueId) + "/transitions", "POST",
+                    Optional.of(ImmutableMap.of("transition", ImmutableMap.of("id", transitionId), "fields", values)), beforeWrite);
             return afterWrite(connectionId, cloudId, issueId, RecentReason.EDITED);
         });
     }

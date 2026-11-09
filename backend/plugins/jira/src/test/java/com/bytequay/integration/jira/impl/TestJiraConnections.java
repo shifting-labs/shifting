@@ -130,6 +130,24 @@ class TestJiraConnections
     }
 
     @Test
+    void reauthorizesAfterCredentialRefreshBeforeSendingTheJiraWrite()
+    {
+        put("connection", "https://broker.example", "connected", Optional.of(ACCOUNT), ImmutableList.of(SITE));
+        when(http.request(tokenUri("connection"), "POST", Optional.of(SECRET), Optional.of(ImmutableMap.of("cloudId", "cloud"))))
+                .thenAnswer(call -> {
+                    when(clock.instant()).thenReturn(NOW.plusSeconds(301));
+                    return token("test-access-token", NOW.plusSeconds(3600));
+                });
+        URI transition = URI.create("https://api.atlassian.com/ex/jira/cloud/rest/api/3/issue/1/transitions");
+        assertThatThrownBy(() -> connections.request("connection", "cloud", "/rest/api/3/issue/1/transitions", "POST", Optional.of(ImmutableMap.of()), () -> {
+            assertThat(clock.instant()).isAfter(NOW.plusSeconds(300));
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Phone authorization expired");
+        })).hasMessageContaining("Phone authorization expired");
+        verify(http, never()).request(eq(transition), anyString(), any(), any());
+        verify(store, never()).save(any());
+    }
+
+    @Test
     void reusesSiteTokenUntilItsRefreshWindowWithoutPersistingIt()
     {
         put("connection", "https://broker.example", "connected", Optional.of(ACCOUNT), ImmutableList.of(SITE));

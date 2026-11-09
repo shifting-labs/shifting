@@ -109,6 +109,7 @@ Each operation has an explicit `kind` string:
 | --- | --- |
 | `assistantMessage` | `conversationID`, `text`, `context` |
 | `startTask` | `workspaceID`, `prompt` |
+| `startWorkItem` | `workspaceID`, `workItemID`, `expectedRevision`, `source` |
 | `continueTask` | `workspaceID`, `taskID`, `expectedTaskVersion`, `text` |
 | `startReview` | `target` (complete PR identity and displayed head) |
 | `writePullRequest` | `action` (`merge`, `close`, `approve`), `target` |
@@ -132,7 +133,7 @@ answers, choices, and the original decision deadline before admission.
 
 Request admission and displayed-head context permit at most 30 seconds of
 future clock skew; expiry and source deadlines have no grace period.
-Assistant/task-start delivery expires within 24 hours. Task follow-ups, reviews, PR writes,
+Assistant/free-text task-start delivery expires within 24 hours. Work-item starts, task follow-ups, reviews, PR writes,
 stop, steer, and decision replies expire within five minutes; decisions cannot
 extend their source deadline. A longer Assistant delivery window does not
 extend permission to write a PR based on its phone-visible head.
@@ -141,6 +142,15 @@ A task follow-up retains the nonnegative Int64 task version shown on the phone.
 It starts a new user turn only on an open interactive task; it does not reopen a
 finalized task or resume an internal automation. The Mac checks the original
 version, current turn and working-copy ownership before accepting the turn.
+
+A work-item start retains the displayed item revision and a complete source guard:
+`{kind:"local"}`, `{kind:"issue",issueID,number,updatedAt}`, or
+`{kind:"jira",connectionID,cloudID,issueID,updatedAt}`. Source timestamps are
+integer Unix milliseconds and may change independently of the item revision.
+The phone sends no generated prompt or replacement-task instruction. The Mac
+resolves the exact source and builds the prompt from its full context. An open
+linked task prevents another start. A local item can begin a new attempt after
+prior tasks are finalized; replacing a finalized issue/Jira task remains a Mac action.
 
 `Tests/ByteQuaySyncTests/Fixtures/remote-request.json` uses the same synthetic
 phone key and pairing IDs as the claim fixture. It signs the authorization
@@ -195,3 +205,9 @@ it for at most 24 hours, and mark it stale. A cache never authorizes a write.
 Current task controls use `currentTurn.turnID`, never a completed result's turn.
 PR sections and patches include the exact viewed head; only the selected patch
 is requested. Full task logs, audio, and repository files are excluded.
+
+Work-item details use `{kind:"workItem",workspaceID,workItemID}` and retain
+bounded task/PR/context links. Linked PR identity is navigation only; opening
+its detail must verify the hosting account and repository before offering actions.
+Shortened display text does not truncate source authority. Missing, stale, or
+changed source guards and item revisions cannot authorize a start.

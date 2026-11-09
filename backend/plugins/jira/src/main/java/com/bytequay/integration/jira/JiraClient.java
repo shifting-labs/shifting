@@ -55,6 +55,9 @@ public interface JiraClient
 
     JiraDtos.Detail transition(String connectionId, String cloudId, String issueId, Instant expected, String transitionId, Map<String, Object> fields);
 
+    /** Runs expiring user authorization after all remote preparation and immediately before the transition write. */
+    JiraDtos.Detail transition(String connectionId, String cloudId, String issueId, Instant expected, String transitionId, Map<String, Object> fields, Runnable beforeWrite);
+
     JiraDtos.Detail move(String connectionId, String cloudId, String issueId, Instant expected, Optional<Long> sprintId);
 
     JiraDtos.Detail comment(String connectionId, String cloudId, String issueId, String body, Map<String, String> mentions, String operationId, Optional<String> parentId);

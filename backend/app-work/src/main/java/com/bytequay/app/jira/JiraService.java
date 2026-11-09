@@ -94,6 +94,11 @@ public class JiraService
     /** The accepted Start development action also moves a To Do ticket into its workflow's working status. */
     public JiraIssue startDevelopment(JiraIssue issue)
     {
+        return startDevelopment(issue, () -> {});
+    }
+
+    public JiraIssue startDevelopment(JiraIssue issue, Runnable beforeWrite)
+    {
         return JiraIssueLocks.withLock(issue.cloudId(), issue.id(), () -> {
             JiraDtos.Detail detail = detail(issue.connectionId(), issue.cloudId(), issue.id(), true);
             if (detail.error().isPresent() || !detail.issue().updatedAt().equals(issue.updatedAt())) {
@@ -111,7 +116,8 @@ public class JiraService
                 throw new ResponseStatusException(HttpStatus.CONFLICT,
                         "Jira needs a status choice or required fields. Move this ticket to In Progress, then start development again.");
             }
-            JiraDtos.Detail moved = transition(issue.connectionId(), issue.cloudId(), issue.id(), issue.updatedAt(), candidates.getFirst().id(), ImmutableMap.of());
+            JiraDtos.Detail moved = client.transition(issue.connectionId(), issue.cloudId(), issue.id(), issue.updatedAt(), candidates.getFirst().id(),
+                    ImmutableMap.of(), beforeWrite);
             if (moved.error().isPresent() || !"indeterminate".equalsIgnoreCase(moved.issue().status().category())) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "Jira's status change could not be confirmed. Refresh the ticket before starting development again.");
             }

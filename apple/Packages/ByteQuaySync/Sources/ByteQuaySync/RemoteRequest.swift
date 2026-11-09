@@ -169,6 +169,7 @@ public enum DecisionAnswer: Codable, Equatable, Sendable {
 public enum RemoteOperation: Codable, Equatable, Sendable {
   case assistantMessage(conversationID: String, text: String, context: AssistantContext = AssistantContext())
   case startTask(workspaceID: String, prompt: String)
+  case startWorkItem(workspaceID: String, workItemID: String, expectedRevision: Int64, source: WorkItemSource)
   case continueTask(workspaceID: String, taskID: String, expectedTaskVersion: Int64, text: String)
   case startReview(target: PullRequestTarget)
   case writePullRequest(action: PullRequestAction, target: PullRequestTarget)
@@ -177,10 +178,10 @@ public enum RemoteOperation: Codable, Equatable, Sendable {
   case replyToDecision(decisionID: String, taskID: String, turnID: String, sourceDeadline: Int64, answer: DecisionAnswer)
 
   private enum CodingKeys: String, CodingKey {
-    case kind, conversationID, text, context, workspaceID, prompt, action, target, decisionID, taskID, turnID, sourceDeadline, answer, expectedTaskVersion
+    case kind, conversationID, text, context, workspaceID, prompt, action, target, decisionID, taskID, turnID, sourceDeadline, answer, expectedTaskVersion, workItemID, expectedRevision, source
   }
 
-  private enum Kind: String, Codable { case assistantMessage, startTask, continueTask, startReview, writePullRequest, stop, steer, replyToDecision }
+  private enum Kind: String, Codable { case assistantMessage, startTask, startWorkItem, continueTask, startReview, writePullRequest, stop, steer, replyToDecision }
 
   public init(from decoder: any Decoder) throws {
     let v = try decoder.container(keyedBy: CodingKeys.self)
@@ -189,6 +190,9 @@ public enum RemoteOperation: Codable, Equatable, Sendable {
       self = try .assistantMessage(conversationID: v.decode(String.self, forKey: .conversationID), text: v.decode(String.self, forKey: .text), context: v.decode(AssistantContext.self, forKey: .context))
     case .startTask:
       self = try .startTask(workspaceID: v.decode(String.self, forKey: .workspaceID), prompt: v.decode(String.self, forKey: .prompt))
+    case .startWorkItem:
+      self = try .startWorkItem(workspaceID: v.decode(String.self, forKey: .workspaceID), workItemID: v.decode(String.self, forKey: .workItemID),
+                                expectedRevision: v.decode(Int64.self, forKey: .expectedRevision), source: v.decode(WorkItemSource.self, forKey: .source))
     case .continueTask:
       self = try .continueTask(workspaceID: v.decode(String.self, forKey: .workspaceID), taskID: v.decode(String.self, forKey: .taskID),
                                expectedTaskVersion: v.decode(Int64.self, forKey: .expectedTaskVersion), text: v.decode(String.self, forKey: .text))
@@ -218,6 +222,12 @@ public enum RemoteOperation: Codable, Equatable, Sendable {
       try v.encode(Kind.startTask, forKey: .kind)
       try v.encode(workspaceID, forKey: .workspaceID)
       try v.encode(prompt, forKey: .prompt)
+    case let .startWorkItem(workspaceID, workItemID, expectedRevision, source):
+      try v.encode(Kind.startWorkItem, forKey: .kind)
+      try v.encode(workspaceID, forKey: .workspaceID)
+      try v.encode(workItemID, forKey: .workItemID)
+      try v.encode(expectedRevision, forKey: .expectedRevision)
+      try v.encode(source, forKey: .source)
     case let .continueTask(workspaceID, taskID, expectedTaskVersion, text):
       try v.encode(Kind.continueTask, forKey: .kind)
       try v.encode(workspaceID, forKey: .workspaceID)
@@ -251,7 +261,7 @@ public enum RemoteOperation: Codable, Equatable, Sendable {
   public var maximumLifetime: TimeInterval {
     switch self {
     case .assistantMessage, .startTask: 24 * 60 * 60
-    case .continueTask, .startReview, .writePullRequest, .stop, .steer, .replyToDecision: 5 * 60
+    case .startWorkItem, .continueTask, .startReview, .writePullRequest, .stop, .steer, .replyToDecision: 5 * 60
     }
   }
 
@@ -264,6 +274,11 @@ public enum RemoteOperation: Codable, Equatable, Sendable {
     case let .startTask(workspaceID, prompt):
       try validateID(workspaceID, field: "workspaceID")
       try validateText(prompt, field: "prompt")
+    case let .startWorkItem(workspaceID, workItemID, expectedRevision, source):
+      try validateID(workspaceID, field: "workspaceID")
+      try validateID(workItemID, field: "workItemID")
+      guard expectedRevision >= 0 else { throw RequestError.invalidField("expectedRevision") }
+      try source.validate()
     case let .continueTask(workspaceID, taskID, expectedTaskVersion, text):
       try validateID(workspaceID, field: "workspaceID")
       guard let id = UUID(uuidString: taskID), id.uuidString.caseInsensitiveCompare(taskID) == .orderedSame else { throw RequestError.invalidField("taskID") }

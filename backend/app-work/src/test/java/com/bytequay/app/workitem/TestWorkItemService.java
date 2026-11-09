@@ -669,6 +669,27 @@ class TestWorkItemService
     }
 
     @Test
+    void guardedAdmissionRechecksRevisionAndOpenAttemptsBeforeWriting()
+    {
+        WorkItemView item = epicWork(EPIC, "Guard this work");
+        service.requireNewAttempt("workspace", item.id(), item.revision());
+        service.change("workspace", item.id(), arrange(item, WorkItemCommand.Action.PRIORITIZE, Optional.of(WorkItem.Priority.HIGH), ""));
+        assertThatThrownBy(() -> service.admitAttempt("workspace", item.id(), item.revision(), () -> {
+            throw new AssertionError("Stale revision reached persistence");
+        })).hasMessageContaining("changed");
+        WorkItemView current = find(item.id());
+        AgentTask attempt = task();
+        when(attempt.state()).thenReturn(com.bytequay.agent.core.TaskState.OPEN);
+        when(tasks.find(attempt.id())).thenReturn(Optional.of(attempt));
+        service.admitAttempt("workspace", item.id(), current.revision(), () -> service.persistAttempt(attempt, item.id()));
+        WorkItemView working = find(item.id());
+        assertThatThrownBy(() -> service.requireNewAttempt("workspace", item.id(), working.revision())).hasMessageContaining("existing task");
+        when(attempt.state()).thenReturn(com.bytequay.agent.core.TaskState.COMPLETED);
+        service.requireNewAttempt("workspace", item.id(), working.revision());
+        assertThatThrownBy(() -> service.requireNewAttempt("other", item.id(), working.revision())).hasMessageContaining("belongs to workspace");
+    }
+
+    @Test
     void acceptingQuickAddedWorkSettlesItsCriteriaAndRuleInTheSameDecision()
     {
         WorkItemView quick = epicWork(EPIC, "Close the stale ticket");

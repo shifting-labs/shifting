@@ -98,6 +98,10 @@ class TestJiraService
     void setup()
             throws Exception
     {
+        doAnswer(call -> {
+            call.<Runnable>getArgument(5).run();
+            return remote.request(call.getArgument(0), call.getArgument(1), call.getArgument(2), call.getArgument(3), call.getArgument(4));
+        }).when(remote).request(anyString(), anyString(), anyString(), anyString(), any(), any());
         when(settingsProvider.getObject()).thenReturn(appSettings);
         when(work.getObject()).thenReturn(workService);
         when(settings.get(anyString())).thenAnswer(call -> Optional.ofNullable(saved.get(call.getArgument(0))));

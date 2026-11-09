@@ -41,6 +41,27 @@ import static org.mockito.Mockito.when;
 class TestCompanionRequestService
 {
     @Test
+    void workStartRequiresExplicitObservedRevisionAndStrictSourceVersion()
+            throws Exception
+    {
+        CompanionRequestsFixture test = new CompanionRequestsFixture();
+        String operation = """
+                {"kind":"startWorkItem","workspaceID":"workspace","workItemID":"work","expectedRevision":0,
+                 "source":{"kind":"issue","issueID":70,"number":7,"updatedAt":2000000000001}}
+                """;
+        var decoded = test.ledger.decode(operation.getBytes(StandardCharsets.UTF_8), CompanionRequestContract.Operation.class);
+        assertThat(decoded).isEqualTo(new CompanionRequestContract.StartWorkItem("workspace", "work", 0,
+                new CompanionWorkItemContract.Issue(70, 7, 2_000_000_000_001L)));
+        for (String invalid : ImmutableList.of(operation.replace("\"expectedRevision\":0,", ""), operation.replace(",\"updatedAt\":2000000000001", ""),
+                operation.replace("2000000000001", "1.5"), operation.replace("\"kind\":\"issue\"", "\"kind\":\"issue\",\"extra\":true"))) {
+            assertThatThrownBy(() -> test.ledger.decode(invalid.getBytes(StandardCharsets.UTF_8), CompanionRequestContract.Operation.class))
+                    .isInstanceOf(IllegalArgumentException.class);
+        }
+        assertThatThrownBy(() -> new Request(1, ID, PHONE, MAC, ACCOUNT, NOW, NOW + 300_001, (CompanionRequestContract.Operation) decoded))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
     void acceptsSwiftSignatureAndReturnsTheSameDurableAdmissionForRepeatedDelivery()
             throws Exception
     {

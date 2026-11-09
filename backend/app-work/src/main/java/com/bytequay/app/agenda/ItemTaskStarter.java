@@ -25,12 +25,16 @@ import com.bytequay.app.agent.InteractiveTaskStart;
 import com.bytequay.app.agent.IssueSourceInput;
 import com.bytequay.app.agent.JiraSourceInput;
 import com.bytequay.app.jira.JiraService;
+import com.bytequay.app.service.epic.EpicSources;
 import com.bytequay.app.service.settings.AgentModelSetting;
 import com.bytequay.app.service.settings.AgentModelType;
 import com.bytequay.app.service.settings.AppSettingsService;
 import com.bytequay.app.service.settings.ModelSettingsService;
+import com.bytequay.app.workitem.WorkItemService;
+import com.bytequay.core.domain.GoalItemKind;
 import com.bytequay.core.domain.RepositoryIssue;
 import com.bytequay.core.domain.WorkItem;
+import com.bytequay.core.domain.WorkItemLink;
 import com.bytequay.core.domain.Workspace;
 import com.bytequay.core.store.RepositoryIssueStore;
 import com.bytequay.core.store.WorkItemStore;
@@ -42,6 +46,8 @@ import org.springframework.stereotype.Component;
 
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Consumer;
+import java.util.function.Function;
 
 import static com.google.common.base.Preconditions.checkArgument;
 import static java.util.Objects.requireNonNull;
@@ -57,8 +63,8 @@ public class ItemTaskStarter
     /** The kinds of ref a task starts from. */
     public static final Set<String> SOURCES = ImmutableSet.of("work", "issue", "jira");
     // Twins of the composer's own first messages, in WorkItemsScreen.tsx and AgentTasksView.tsx; change them together.
-    private static final String WORK_ITEM_START = "Develop this work item: %s\n\nCall read_issue_context before starting to read this item's full context and its "
-            + "parent Epic, if any. Deliver only this work item.";
+    private static final String WORK_ITEM_START = "Develop this work item: %s\n\nCall read_issue_context before starting to read this item's full context, "
+            + "linked work items, and its parent Epic, if any. Deliver only this work item.";
     private static final String ISSUE_START = "Implement %s";
     private static final String JIRA_START = "Implement %s: %s";
 
@@ -69,6 +75,7 @@ public class ItemTaskStarter
     private final WorkItemStore workItems;
     private final RepositoryIssueStore issues;
     private final JiraService jira;
+    private final WorkItemService work;
 
     public ItemTaskStarter(
             InteractiveAgentTaskStarter starter,
@@ -77,7 +84,8 @@ public class ItemTaskStarter
             WorkspaceStore workspaces,
             WorkItemStore workItems,
             RepositoryIssueStore issues,
-            JiraService jira)
+            JiraService jira,
+            WorkItemService work)
     {
         this.starter = requireNonNull(starter, "starter is null");
         this.models = requireNonNull(models, "models is null");
@@ -86,6 +94,7 @@ public class ItemTaskStarter
         this.workItems = requireNonNull(workItems, "workItems is null");
         this.issues = requireNonNull(issues, "issues is null");
         this.jira = requireNonNull(jira, "jira is null");
+        this.work = requireNonNull(work, "work is null");
     }
 
     /** Where a new task starts, with what first message and from which source. */
@@ -152,6 +161,53 @@ public class ItemTaskStarter
         return new Start(workspaceId, words, Optional.empty(), Optional.empty(), Optional.empty());
     }
 
+    /** Resolves the work's owned source in its exact workspace; never converts source-backed work into an unlinked prompt. */
+    public Start workItem(String workspaceId, String id)
+    {
+        WorkItem item = workItems.find(id).orElseThrow(() -> new IllegalArgumentException("That work item is gone"));
+        checkArgument(item.workspaceId().equals(workspaceId), "Work item belongs to another workspace");
+        Workspace workspace = workspaces.findById(workspaceId).orElseThrow(() -> new IllegalArgumentException("That workspace is gone"));
+        var sources = item.links().stream().filter(link -> link.reference().kind() == GoalItemKind.ISSUE || link.reference().kind() == GoalItemKind.JIRA).toList();
+        checkArgument(sources.size() <= 1, "Choose the work item's source on the Mac");
+        if (sources.isEmpty()) {
+            return new Start(workspaceId, WORK_ITEM_START.formatted(item.title()), Optional.empty(), Optional.empty(), Optional.of(id));
+        }
+        WorkItemLink source = sources.getFirst();
+        if (source.reference().kind() == GoalItemKind.ISSUE) {
+            int separator = source.reference().key().lastIndexOf('#');
+            checkArgument(separator > 0 && source.reference().key().substring(0, separator).equalsIgnoreCase(workspace.monitoredRepository().fullName()),
+                    "The source issue belongs to another repository");
+            int number = Integer.parseInt(source.reference().key().substring(separator + 1));
+            RepositoryIssue issue = issues.find(workspaces, workspace, number).orElseThrow(() -> new IllegalArgumentException("Refresh this source issue on the Mac"));
+            checkArgument(source.identity().equals(WorkItemLink.issueIdentity(workspace.issueHost(), issue.id())), "Source issue identity changed");
+            return new Start(workspaceId, ISSUE_START.formatted(issue.title()), Optional.of(new IssueSourceInput(issue.id(), issue.number(), issue.updatedAt(),
+                    Optional.empty())), Optional.empty(), Optional.empty());
+        }
+        EpicSources.Ticket identity = EpicSources.ticket(source.identity()).orElseThrow();
+        JiraIssue ticket = jira.cachedIssue(identity.cloudId(), identity.issueId()).orElseThrow(() -> new IllegalArgumentException("Refresh this source ticket on the Mac"));
+        checkArgument(ticket.workspace().filter(value -> value.id().equals(workspaceId)).isPresent(), "Source ticket belongs to another workspace");
+        return new Start(workspaceId, JIRA_START.formatted(ticket.key(), ticket.title()), Optional.empty(), Optional.of(new JiraSourceInput(ticket.connectionId(),
+                ticket.cloudId(), ticket.id(), ticket.key(), ticket.title(), ticket.body(), ticket.updatedAt(), Optional.empty())), Optional.empty());
+    }
+
+    /** Guards the work's revision inside the existing atomic task/source write, after all slow preparation has finished. */
+    public Optional<Started> startWorkItem(Start start, String workItemId, long expectedRevision, TaskId taskId, String key,
+            Consumer<Runnable> authorizeAdmission, Runnable beforeEffect)
+    {
+        work.requireNewAttempt(start.workspaceId(), workItemId, expectedRevision);
+        checkArgument(workItem(start.workspaceId(), workItemId).equals(start), "Work source changed; refresh before starting");
+        Runnable checkEffect = () -> {
+            work.requireNewAttempt(start.workspaceId(), workItemId, expectedRevision);
+            beforeEffect.run();
+        };
+        return start(start, Optional.empty(), taskId, key, settings.developmentAutomation(), request -> {
+            AgentTask task = starter.start(request, persist -> authorizeAdmission.accept(() -> work.admitAttempt(start.workspaceId(), workItemId,
+                    expectedRevision, persist)), () -> authorizeAdmission.accept(() -> {}), checkEffect);
+            checkArgument(task.id().equals(taskId), "Open the source's existing task on the Mac");
+            return task;
+        });
+    }
+
     /**
      * Starts it as {@code taskId}, with {@code key} for its first turn, so a start repeated after an unknown outcome finds what it began.
      * Empty when the agent is not ready.
@@ -164,6 +220,12 @@ public class ItemTaskStarter
     /** Starts it with this automation rather than the user's saved one, such as a rule's work, which only commits locally. */
     public Optional<Started> start(Start start, Optional<String> agent, TaskId taskId, String key, DevelopmentAutomation automation)
     {
+        return start(start, agent, taskId, key, automation, starter::start);
+    }
+
+    private Optional<Started> start(Start start, Optional<String> agent, TaskId taskId, String key, DevelopmentAutomation automation,
+            Function<InteractiveTaskStart, AgentTask> create)
+    {
         AgentModelSetting development = models.agentModel(AgentModelType.DEVELOPMENT, Optional.of(start.workspaceId()));
         String lane = agent.orElse(development.configId());
         Optional<ModelSettingsService.Provider> provider = models.get().providers().stream().filter(candidate -> candidate.id().equals(lane)).findFirst();
@@ -174,7 +236,7 @@ public class ItemTaskStarter
         Optional<String> model = Optional.ofNullable(usual ? development.model() : provider.orElseThrow().selectedModel()).filter(value -> !value.isBlank());
         Optional<String> effort = model.isEmpty() ? Optional.empty()
                 : (usual ? development.effort() : Optional.ofNullable(provider.orElseThrow().selectedEffort())).filter(value -> !value.isBlank());
-        AgentTask task = starter.start(new InteractiveTaskStart(taskId, start.workspaceId(), start.message(), new AgentLaneId(lane),
+        AgentTask task = create.apply(new InteractiveTaskStart(taskId, start.workspaceId(), start.message(), new AgentLaneId(lane),
                 new AgentTaskDefaults(model, effort, AgentPermissionPolicy.AUTO, Optional.empty(), Optional.of(automation)),
                 key, Optional.of(automation), start.issue(), start.jira(), start.workItemId(), ImmutableList.of()));
         String name = provider.orElseThrow().label() + " " + (usual ? development.modelLabel() : model.orElse(""));

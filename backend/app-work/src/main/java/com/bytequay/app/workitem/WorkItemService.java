@@ -14,6 +14,7 @@
 package com.bytequay.app.workitem;
 
 import com.bytequay.agent.core.AgentTask;
+import com.bytequay.agent.core.TaskId;
 import com.bytequay.agent.core.store.AgentTaskStore;
 import com.bytequay.agent.core.store.AgentUnitOfWork;
 import com.bytequay.app.service.epic.EpicSources;
@@ -180,6 +181,27 @@ public class WorkItemService
     public void requireAttemptable(String workspaceId, String id)
     {
         requireAttemptable(requireItem(workspaceId, id), workspaceId);
+    }
+
+    /** Validates the observed work before preparation; the same check runs again with the task/source write. */
+    public void requireNewAttempt(String workspaceId, String id, long expectedRevision)
+    {
+        WorkItem item = requireItem(workspaceId, id);
+        requireRevision(item, expectedRevision);
+        requireStartable(item, workspaceId);
+        checkArgument(item.links().stream().filter(link -> link.reference().kind() == GoalItemKind.TASK)
+                .map(link -> TaskId.valueOf(link.reference().key())).flatMap(taskId -> tasks.find(taskId).stream())
+                .noneMatch(task -> !task.state().terminal()), "Open the work item's existing task instead of starting another");
+    }
+
+    /** The caller acquires expiring authorization before this short transaction; no Java lock is taken while holding SQLite. */
+    public void admitAttempt(String workspaceId, String id, long expectedRevision, Runnable persist)
+    {
+        unitOfWork.execute(() -> {
+            requireNewAttempt(workspaceId, id, expectedRevision);
+            persist.run();
+            return null;
+        });
     }
 
     /** Called only after worktree preparation: the task and the attempt it is for commit together. */

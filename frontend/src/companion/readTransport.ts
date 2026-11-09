@@ -13,6 +13,7 @@
  */
 import { object, UUID } from './contracts';
 import { parseTaskRead } from './taskReadTransport';
+import { parseWorkItemRead } from './workItemReadTransport';
 import { signedRequests, type SignedRequest } from './requestTransport';
 
 export const READ_BYTES = 128 * 1024;
@@ -22,6 +23,7 @@ export type ReadQuery = { kind: 'catalog' | 'conversations' }
   | { kind: 'pullRequest'; workspaceID: string; number: number }
   | { kind: 'workItems' | 'taskResults'; workspaceID: string }
   | { kind: 'task'; workspaceID: string; taskID: string }
+  | { kind: 'workItem'; workspaceID: string; workItemID: string }
   | { kind: 'pullRequestDiscussion' | 'pullRequestFiles' | 'pullRequestReview'; workspaceID: string; number: number; expectedHead: string; page: number; pageSize: number }
   | { kind: 'pullRequestPatch'; workspaceID: string; number: number; expectedHead: string; path: string };
 export type ReadRequest = { request: SignedRequest; query: ReadQuery };
@@ -130,6 +132,7 @@ const finding = fields({ id, title: text(2000), body: text(8192), severity: null
   path: nullable(path), side: nullable(text(5)), startLine: nullable(positive), endLine: nullable(positive), truncated: boolean });
 const schemas: Record<ReadQuery['kind'], Parse> = {
   task: parseTaskRead,
+  workItem: parseWorkItemRead,
   pullRequestDiscussion: fields({ ...pagedSection, events: list(discussionEvent, 50) }),
   pullRequestFiles: fields({ ...pagedSection, files: list(diffFile, 50) }),
   pullRequestPatch: fields({ ...prSection, path, patch: nullable(text(64 * 1024)), unavailableReason: nullable(text(256)) }),
@@ -158,6 +161,7 @@ function query(value: unknown): ReadQuery {
     }
     case 'pullRequests': return { kind: row.kind, workspaceID: id(row.workspaceID), page: integer(row.page, 1, 10000), pageSize: integer(row.pageSize, 1, 100) };
     case 'pullRequest': return { kind: row.kind, workspaceID: id(row.workspaceID), number: integer(row.number, 1, 2_147_483_647) };
+    case 'workItem': return { kind: row.kind, workspaceID: id(row.workspaceID), workItemID: id(row.workItemID) };
     case 'task': {
       const taskID = id(row.taskID);
       if (!UUID.test(taskID)) throw new Error('Invalid companion task.');
@@ -190,6 +194,7 @@ export function readRoute(query: ReadQuery): string {
     case 'messages': return `/conversations/${encodeURIComponent(query.conversationID)}?limit=${query.limit}`;
     case 'pullRequests': return `/pull-requests?${new URLSearchParams({ workspaceID: query.workspaceID, page: String(query.page), pageSize: String(query.pageSize) })}`;
     case 'pullRequest': return `/pull-requests/${query.number}?${new URLSearchParams({ workspaceID: query.workspaceID })}`;
+    case 'workItem': return `/read/workspaces/${encodeURIComponent(query.workspaceID)}/work-items/${encodeURIComponent(query.workItemID)}`;
     case 'task': return `/read/workspaces/${encodeURIComponent(query.workspaceID)}/tasks/${encodeURIComponent(query.taskID)}`;
     case 'pullRequestDiscussion': case 'pullRequestFiles': case 'pullRequestReview': {
       const section = { pullRequestDiscussion: 'discussion', pullRequestFiles: 'files', pullRequestReview: 'review' }[query.kind];
@@ -213,7 +218,8 @@ export function readProjection(query: ReadQuery, value: unknown): string {
     || 'expectedHead' in query && projection.expectedHead !== query.expectedHead
     || 'page' in query && (projection.page !== query.page || projection.pageSize !== query.pageSize)
     || query.kind === 'pullRequestPatch' && projection.path !== query.path
-    || query.kind === 'task' && projection.taskID !== query.taskID) throw new Error('The projection does not match the selected query.');
+    || query.kind === 'task' && projection.taskID !== query.taskID
+    || query.kind === 'workItem' && projection.workItemID !== query.workItemID) throw new Error('The projection does not match the selected query.');
   if (query.kind === 'messages' && (projection.messages as unknown[]).length > query.limit
     || query.kind === 'pullRequests' && (projection.pullRequests as unknown[]).length > query.pageSize
     || query.kind === 'pullRequestDiscussion' && (projection.events as unknown[]).length > query.pageSize

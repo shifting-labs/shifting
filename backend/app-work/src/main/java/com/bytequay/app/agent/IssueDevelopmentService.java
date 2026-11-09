@@ -149,6 +149,12 @@ public class IssueDevelopmentService
     /** Holds the same canonical issue lock as Epic changes through task creation and initial-turn admission. */
     public AgentTask start(String workspaceId, TaskId taskId, IssueSourceInput input, String instructions, Function<HostedIssueSource, AgentTask> create)
     {
+        return start(workspaceId, taskId, input, instructions, create, false);
+    }
+
+    public AgentTask start(String workspaceId, TaskId taskId, IssueSourceInput input, String instructions,
+            Function<HostedIssueSource, AgentTask> create, boolean requireObservedVersion)
+    {
         Workspace workspace = WorkspaceException.requireWorkspace(workspaces, workspaceId);
         Lock lock = sourceLocks.get(workspace.issueHost() + ":" + input.issueId());
         return withLock(lock, () -> {
@@ -174,8 +180,9 @@ public class IssueDevelopmentService
                 throw changed();
             }
             HostedIssueSource fresh = remote.source(workspaceId, input.number(), true);
-            checkArgument(fresh.issueId() == input.issueId(), "Issue identity changed");
-            if (!fresh.title().equals(cached.title()) || !fresh.body().equals(cached.body())) {
+            checkArgument(fresh.issueId() == input.issueId() && fresh.host().equals(workspace.issueHost())
+                    && fresh.repo().equalsIgnoreCase(workspace.monitoredRepository().fullName()), "Issue identity changed");
+            if (!fresh.title().equals(cached.title()) || !fresh.body().equals(cached.body()) || requireObservedVersion && !fresh.updatedAt().equals(input.updatedAt())) {
                 workspaces.findHostingRepositoryId(workspaceId).ifPresent(id -> issues.updateContent(id, input.number(), fresh.title(), fresh.body(), fresh.updatedAt()));
                 throw changed();
             }
@@ -206,6 +213,12 @@ public class IssueDevelopmentService
 
     public AgentTask start(String workspaceId, TaskId taskId, JiraSourceInput input, String instructions, Function<JiraIssueSource, AgentTask> create)
     {
+        return start(workspaceId, taskId, input, instructions, create, () -> {}, false);
+    }
+
+    public AgentTask start(String workspaceId, TaskId taskId, JiraSourceInput input, String instructions,
+            Function<JiraIssueSource, AgentTask> create, Runnable beforeTransition, boolean requireObservedVersion)
+    {
         workspace(workspaceId);
         return JiraIssueLocks.withLock(input.cloudId(), input.issueId(), () -> {
             Optional<JiraIssueTask> linked = jiraSources.findBySource(input.cloudId(), input.issueId());
@@ -222,15 +235,34 @@ public class IssueDevelopmentService
             workItems.requireStartable(workspaceId, WorkItemLink.jiraIdentity(input.cloudId(), input.issueId()));
             JiraIssue fresh = jira.refreshIssue(input.connectionId(), input.cloudId(), input.issueId());
             requireRunnable(fresh, input, workspaceId);
+            checkArgument(!requireObservedVersion || fresh.updatedAt().equals(input.updatedAt()), "Jira issue changed; refresh before starting development");
             if (taskStore.find(taskId).isPresent()) {
                 throw new AgentConflictException("Task already exists without this Jira source: " + taskId);
             }
             if ("new".equalsIgnoreCase(fresh.status().category())) {
-                fresh = jira.startDevelopment(fresh);
+                fresh = requireObservedVersion ? jira.startDevelopment(fresh, beforeTransition) : jira.startDevelopment(fresh);
                 requireRunnable(fresh, input, workspaceId);
             }
             return create.apply(new JiraIssueSource(input.connectionId(), fresh.cloudId(), fresh.id(), fresh.key(), fresh.url(), fresh.title(), fresh.body(), fresh.updatedAt()));
         });
+    }
+
+    /** Cache-only check while the guarded task/source transaction is admitted; source fetching remains outside it. */
+    public void requireCurrent(String workspaceId, HostedIssueSource source)
+    {
+        Workspace workspace = workspace(workspaceId);
+        RepositoryIssue cached = issue(workspace, source.number());
+        checkArgument(workspace.issueHost().equals(source.host()) && workspace.monitoredRepository().fullName().equalsIgnoreCase(source.repo())
+                && cached.id() == source.issueId() && cached.updatedAt().equals(source.updatedAt()) && cached.title().equals(source.title())
+                && cached.body().equals(source.body()), "Issue changed before task admission");
+    }
+
+    public void requireCurrent(String workspaceId, JiraIssueSource source)
+    {
+        JiraIssue cached = jira.issue(source.connectionId(), source.cloudId(), source.issueId());
+        requireRunnable(cached, new JiraSourceInput(source.connectionId(), source.cloudId(), source.issueId(), source.key(), source.title(), source.body(),
+                source.updatedAt(), Optional.empty()), workspaceId);
+        checkArgument(cached.updatedAt().equals(source.updatedAt()), "Jira issue changed before task admission");
     }
 
     private void requireRunnable(JiraIssue issue, JiraSourceInput input, String workspaceId)

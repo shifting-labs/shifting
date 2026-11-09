@@ -28,6 +28,7 @@ import com.bytequay.core.domain.AssistantItem;
 import com.bytequay.core.domain.CompanionRequest;
 import com.bytequay.core.store.AssistantDelivery;
 import com.bytequay.core.store.AssistantStore;
+import com.bytequay.core.store.WorkItemStore;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import org.junit.jupiter.api.Test;
@@ -53,9 +54,38 @@ import static org.mockito.Mockito.withSettings;
 
 class TestCompanionRequestReconciler
 {
+    private final WorkItemStore workItems = mock(WorkItemStore.class);
     private final AssistantStore assistant = mock(AssistantStore.class);
     private final AgentTaskStore tasks = mock(AgentTaskStore.class);
     private final AgentTurnStore turns = mock(AgentTurnStore.class);
+
+    @Test
+    void confirmsWorkStartOnlyWhenOriginalTurnAndOwnedWorkLinkBothCommitted()
+            throws Exception
+    {
+        CompanionRequestsFixture test = new CompanionRequestsFixture();
+        var operation = new CompanionRequestContract.StartWorkItem("workspace", "work", 7, new CompanionWorkItemContract.Local());
+        test.service.accept(CompanionRequestsFixture.signed(new Request(1, ID, PHONE, MAC, ACCOUNT, NOW, NOW + 1000, operation)));
+        test.ledger.settle(ID, CompanionRequest.State.UNCERTAIN, "Lost response after task creation", Optional.empty());
+        CompanionRequestReconciler reconciler = reconciler(test);
+        String key = "companion:" + ID;
+        TaskId id = new TaskId(UUID.nameUUIDFromBytes(key.getBytes(StandardCharsets.UTF_8)));
+        AgentTask task = mock(AgentTask.class, withSettings().mockMaker(MockMakers.INLINE));
+        when(task.id()).thenReturn(id);
+        when(task.workspaceId()).thenReturn(Optional.of("workspace"));
+        when(tasks.find(id)).thenReturn(Optional.of(task));
+        AgentTurn turn = mock(AgentTurn.class, withSettings().mockMaker(MockMakers.INLINE));
+        when(turn.taskId()).thenReturn(id);
+        when(turns.findByIdempotencyKey(id, key)).thenReturn(Optional.of(turn));
+        assertThat(reconciler.check(ID).state()).isEqualTo(CompanionRequest.State.UNCERTAIN);
+        var link = TestCompanionWorkItemReader.link(com.bytequay.core.domain.GoalItemKind.TASK, id.toString(),
+                com.bytequay.core.domain.WorkItemLink.taskIdentity(id.toString()));
+        when(workItems.find("work")).thenReturn(Optional.of(TestCompanionWorkItemReader.item(com.bytequay.core.domain.WorkItem.State.WORKING, "Criteria",
+                ImmutableList.of(link), ImmutableList.of(), ImmutableList.of())));
+        assertThat(reconciler.check(ID).state()).isEqualTo(CompanionRequest.State.COMPLETED);
+        assertThat(reconciler.check(ID).result().orElseThrow().id()).isEqualTo(id.toString());
+        verifyNoInteractions(test.commands);
+    }
 
     @Test
     void confirmsOriginalTaskKeyButNeverTreatsMissingHistoryAsNonExecution()
@@ -150,6 +180,6 @@ class TestCompanionRequestReconciler
     private CompanionRequestReconciler reconciler(CompanionRequestsFixture test)
     {
         when(turns.findByIdempotencyKey(any(), anyString())).thenReturn(Optional.empty());
-        return new CompanionRequestReconciler(test.store, test.ledger, assistant, tasks, turns, test.clock);
+        return new CompanionRequestReconciler(test.store, test.ledger, assistant, tasks, turns, workItems, test.clock);
     }
 }

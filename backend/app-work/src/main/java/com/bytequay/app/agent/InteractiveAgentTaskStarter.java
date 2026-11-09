@@ -86,18 +86,31 @@ public class InteractiveAgentTaskStarter
 
     public AgentTask start(InteractiveTaskStart start)
     {
+        return start(start, Optional.empty());
+    }
+
+    /** Wraps only durable task/source admission; preparation and external-source reads stay outside that wrapper. */
+    public AgentTask start(InteractiveTaskStart start, Consumer<Runnable> persistAdmission, Runnable authorizeTurn, Runnable beforeEffect)
+    {
+        return start(start, Optional.of(new Admission(persistAdmission, authorizeTurn, beforeEffect)));
+    }
+
+    private AgentTask start(InteractiveTaskStart start, Optional<Admission> admission)
+    {
         requireNonNull(start, "start is null");
         issueDevelopment.requireAttachedSources(start.taskId(), start.issueSource(), start.jiraSource());
         start.workItemId().ifPresent(id -> workItems.requireAttemptable(start.workspaceId(), id));
         return start.issueSource()
                 .map(source -> issueDevelopment.start(start.workspaceId(), start.taskId(), source, start.message(),
-                        accepted -> create(start, Optional.of(accepted), Optional.empty())))
+                        accepted -> create(start, Optional.of(accepted), Optional.empty(), admission), admission.isPresent()))
                 .or(() -> start.jiraSource().map(source -> issueDevelopment.start(start.workspaceId(), start.taskId(), source, start.message(),
-                        accepted -> create(start, Optional.empty(), Optional.of(accepted)))))
-                .orElseGet(() -> create(start, Optional.empty(), Optional.empty()));
+                        accepted -> create(start, Optional.empty(), Optional.of(accepted), admission), admission.map(Admission::beforeEffect).orElse(() -> {}),
+                        admission.isPresent())))
+                .orElseGet(() -> create(start, Optional.empty(), Optional.empty(), admission));
     }
 
-    private AgentTask create(InteractiveTaskStart start, Optional<HostedIssueSource> source, Optional<JiraIssueSource> jiraSource)
+    private AgentTask create(InteractiveTaskStart start, Optional<HostedIssueSource> source, Optional<JiraIssueSource> jiraSource,
+            Optional<Admission> admission)
     {
         TaskId taskId = start.taskId();
         List<StoreAgentAttachmentCommand> uploads = start.uploads();
@@ -120,7 +133,13 @@ public class InteractiveAgentTaskStarter
                     jiraSource,
                     source.<Consumer<AgentTask>>map(accepted -> prepared -> issueDevelopment.persistTask(prepared, accepted, start.message()))
                             .or(() -> jiraSource.map(accepted -> prepared -> issueDevelopment.persistTask(prepared, accepted, start.message())))
-                            .or(() -> start.workItemId().map(id -> prepared -> workItems.persistAttempt(prepared, id))));
+                            .or(() -> start.workItemId().map(id -> prepared -> workItems.persistAttempt(prepared, id)))
+                            .map(writer -> admission.<Consumer<AgentTask>>map(guard -> prepared -> guard.persist().accept(() -> {
+                                source.ifPresent(value -> issueDevelopment.requireCurrent(start.workspaceId(), value));
+                                jiraSource.ifPresent(value -> issueDevelopment.requireCurrent(start.workspaceId(), value));
+                                guard.beforeEffect().run();
+                                writer.accept(prepared);
+                            })).orElse(writer)));
             if (!replay && !uploads.isEmpty()) {
                 startupProgress.record(taskId, AgentTaskStartupProgress.Phase.ATTACHMENTS);
             }
@@ -131,11 +150,17 @@ public class InteractiveAgentTaskStarter
                     .collect(toImmutableList());
             sendTiming.debug("send-timing phase=task.attachments.end epochMs={} taskId={} turnId=-", System.currentTimeMillis(), taskId);
             startupProgress.record(taskId, AgentTaskStartupProgress.Phase.SESSION);
-            turnService.start(StartAgentTurnCommand.trustedInitialInteractiveTurn(
+            StartAgentTurnCommand command = StartAgentTurnCommand.trustedInitialInteractiveTurn(
                     taskId,
                     start.message(),
                     attachments,
-                    start.idempotencyKey()).withDevelopmentAutomation(start.initialAutomation()));
+                    start.idempotencyKey()).withDevelopmentAutomation(start.initialAutomation());
+            if (admission.isPresent()) {
+                turnService.start(command, admission.orElseThrow().authorizeTurn());
+            }
+            else {
+                turnService.start(command);
+            }
             AgentTask task = taskService.get(taskId);
             if (!replay) {
                 String context = source.map(issue -> "Issue #" + issue.number() + ": " + issue.title() + "\n" + issue.body()
@@ -153,6 +178,8 @@ public class InteractiveAgentTaskStarter
             startupProgress.clear(taskId);
         }
     }
+
+    private record Admission(Consumer<Runnable> persist, Runnable authorizeTurn, Runnable beforeEffect) {}
 
     private boolean initialTurnExists(TaskId taskId, String idempotencyKey)
     {

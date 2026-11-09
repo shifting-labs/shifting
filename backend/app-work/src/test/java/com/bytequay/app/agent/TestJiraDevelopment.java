@@ -102,6 +102,31 @@ class TestJiraDevelopment
     }
 
     @Test
+    void guardedJiraStartChecksObservedVersionAndAuthorizationBeforeTransition()
+    {
+        JiraIssue changed = issue(SOURCE.title(), false, "new", NOW.plusSeconds(1));
+        when(jira.refreshIssue("connection", "cloud", "10001")).thenReturn(changed);
+        assertThatThrownBy(() -> service.start("workspace", taskId, INPUT, "Implement", accepted -> {
+            throw new AssertionError("Changed source reached preparation");
+        }, () -> {
+            throw new AssertionError("Changed source reached authorization");
+        }, true)).hasMessageContaining("Jira issue changed");
+        JiraIssue current = issue(SOURCE.title(), false, "new", NOW);
+        when(jira.startDevelopment(any(), any())).thenAnswer(call -> {
+            call.<Runnable>getArgument(1).run();
+            return current;
+        });
+        when(jira.refreshIssue("connection", "cloud", "10001")).thenReturn(current);
+        assertThatThrownBy(() -> service.start("workspace", taskId, INPUT, "Implement", accepted -> {
+            throw new AssertionError("Revoked request reached preparation");
+        }, () -> {
+            throw new IllegalArgumentException("Authorization expired");
+        }, true)).hasMessage("Authorization expired");
+        verify(jira, never()).startDevelopment(any());
+        verify(taskStore, never()).insert(any());
+    }
+
+    @Test
     void capturesAuthoritativeSnapshotWithoutTreatingMetadataChangesAsNewInstructions()
     {
         when(jira.refreshIssue("connection", "cloud", "10001")).thenReturn(issue(SOURCE.title(), false, "indeterminate", NOW.plusSeconds(20)));

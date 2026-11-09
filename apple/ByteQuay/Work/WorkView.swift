@@ -73,7 +73,13 @@ struct WorkView: View {
               }
             }
             ForEach(store.workItems(in: workspaceID), id: \.scopedID) { item in
-              NavigationLink { WorkItemDetailView(item: item) } label: {
+              NavigationLink {
+                if !store.isPreview, let workspaceID = item.workspaceID {
+                  ConnectedWorkItemDetail(macID: item.macID, workspaceID: workspaceID, workItemID: item.id)
+                } else {
+                  WorkItemDetailView(item: item)
+                }
+              } label: {
                 Surface {
                   Text(item.title).font(.headline).foregroundStyle(.primary)
                   Text("\(item.sourceLabel) · \(item.repository)").font(.caption).foregroundStyle(.secondary)

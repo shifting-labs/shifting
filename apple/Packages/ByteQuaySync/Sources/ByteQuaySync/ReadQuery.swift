@@ -21,6 +21,7 @@ public enum ReadQuery: Equatable, Hashable, Sendable, Codable {
   case pullRequests(workspaceID: String, page: Int, pageSize: Int)
   case pullRequest(workspaceID: String, number: Int)
   case workItems(workspaceID: String)
+  case workItem(workspaceID: String, workItemID: String)
   case taskResults(workspaceID: String)
   case task(workspaceID: String, taskID: String)
   case pullRequestDiscussion(workspaceID: String, number: Int, expectedHead: String, page: Int, pageSize: Int)
@@ -28,8 +29,8 @@ public enum ReadQuery: Equatable, Hashable, Sendable, Codable {
   case pullRequestPatch(workspaceID: String, number: Int, expectedHead: String, path: String)
   case pullRequestReview(workspaceID: String, number: Int, expectedHead: String, page: Int, pageSize: Int)
 
-  private enum Field: String, CodingKey { case kind, conversationID, limit, workspaceID, page, pageSize, number, taskID, expectedHead, path }
-  private enum Kind: String, Codable { case catalog, conversations, messages, pullRequests, pullRequest, workItems, taskResults, task, pullRequestDiscussion, pullRequestFiles, pullRequestPatch, pullRequestReview }
+  private enum Field: String, CodingKey { case kind, conversationID, limit, workspaceID, page, pageSize, number, taskID, expectedHead, path, workItemID }
+  private enum Kind: String, Codable { case catalog, conversations, messages, pullRequests, pullRequest, workItems, workItem, taskResults, task, pullRequestDiscussion, pullRequestFiles, pullRequestPatch, pullRequestReview }
 
   public init(from decoder: any Decoder) throws {
     let v = try decoder.container(keyedBy: Field.self)
@@ -40,6 +41,7 @@ public enum ReadQuery: Equatable, Hashable, Sendable, Codable {
     case .pullRequests: self = try .pullRequests(workspaceID: v.decode(String.self, forKey: .workspaceID), page: v.decode(Int.self, forKey: .page), pageSize: v.decode(Int.self, forKey: .pageSize))
     case .pullRequest: self = try .pullRequest(workspaceID: v.decode(String.self, forKey: .workspaceID), number: v.decode(Int.self, forKey: .number))
     case .workItems: self = try .workItems(workspaceID: v.decode(String.self, forKey: .workspaceID))
+    case .workItem: self = try .workItem(workspaceID: v.decode(String.self, forKey: .workspaceID), workItemID: v.decode(String.self, forKey: .workItemID))
     case .taskResults: self = try .taskResults(workspaceID: v.decode(String.self, forKey: .workspaceID))
     case .task: self = try .task(workspaceID: v.decode(String.self, forKey: .workspaceID), taskID: v.decode(String.self, forKey: .taskID))
     case .pullRequestDiscussion:
@@ -80,6 +82,10 @@ public enum ReadQuery: Equatable, Hashable, Sendable, Codable {
     case let .workItems(id):
       try v.encode(Kind.workItems, forKey: .kind)
       try v.encode(id, forKey: .workspaceID)
+    case let .workItem(id, workItemID):
+      try v.encode(Kind.workItem, forKey: .kind)
+      try v.encode(id, forKey: .workspaceID)
+      try v.encode(workItemID, forKey: .workItemID)
     case let .taskResults(id):
       try v.encode(Kind.taskResults, forKey: .kind)
       try v.encode(id, forKey: .workspaceID)
@@ -121,6 +127,9 @@ public enum ReadQuery: Equatable, Hashable, Sendable, Codable {
       try readID(id)
       guard (1 ... 2_147_483_647).contains(number) else { throw PairingError.invalidData }
     case let .workItems(id), let .taskResults(id): try readID(id)
+    case let .workItem(id, workItemID):
+      try readID(id)
+      try readID(workItemID)
     case let .task(id, taskID):
       try readID(id)
       guard UUID(uuidString: taskID) != nil else { throw PairingError.invalidData }

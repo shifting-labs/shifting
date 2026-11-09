@@ -64,6 +64,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Consumer;
 
 import static com.bytequay.agent.core.AgentTaskFixtures.created;
 import static com.bytequay.app.companion.CompanionRequestsFixture.ACCOUNT;
@@ -87,6 +88,8 @@ import static org.mockito.Mockito.withSettings;
 
 class TestCompanionCommandExecutor
 {
+    private final ItemTaskStarter starts = mock(ItemTaskStarter.class);
+    private final CompanionWorkItemReader workItems = mock(CompanionWorkItemReader.class);
     private final AssistantService assistant = mock(AssistantService.class);
     private final SetupSettingsService setup = mock(SetupSettingsService.class);
     private final AgentTurnService turns = mock(AgentTurnService.class);
@@ -290,6 +293,63 @@ class TestCompanionCommandExecutor
                 .isInstanceOf(IllegalStateException.class).hasMessage("Lost acceptance response");
     }
 
+    @Test
+    void workItemStartUsesCanonicalSourceAndNeverLosesItsStableOriginalIdentity()
+            throws Exception
+    {
+        CompanionRequestsFixture test = new CompanionRequestsFixture();
+        var operation = new CompanionRequestContract.StartWorkItem("workspace", "work", 7, new CompanionWorkItemContract.Local());
+        Request request = request(operation);
+        test.service.accept(CompanionRequestsFixture.signed(request));
+        var start = new ItemTaskStarter.Start("workspace", "Canonical source prompt", Optional.empty(), Optional.empty(), Optional.of("work"));
+        when(workItems.start("workspace", "work", 7, operation.source())).thenReturn(start);
+        doAnswer(call -> {
+            assertThat(call.<ItemTaskStarter.Start>getArgument(0)).isSameAs(start);
+            assertThat(call.<String>getArgument(4)).isEqualTo("companion:" + ID);
+            assertThat(call.<TaskId>getArgument(3)).isEqualTo(new TaskId(UUID.nameUUIDFromBytes(("companion:" + ID).getBytes(StandardCharsets.UTF_8))));
+            call.<Consumer<Runnable>>getArgument(5).accept(call.getArgument(6));
+            return Optional.of(new ItemTaskStarter.Started(task(), true, "Development model", new com.bytequay.agent.core.DevelopmentAutomation(
+                    false, com.bytequay.agent.core.AutomationLevel.COMMIT, Optional.empty())));
+        }).when(starts).startWorkItem(any(), anyString(), anyLong(), any(), anyString(), any(), any());
+        assertThat(executor(test).execute(request, test.rows.get(ID)).result().workspaceId()).contains("workspace");
+        assertThat(test.service.accept(CompanionRequestsFixture.signed(request)).requestId()).isEqualTo(ID);
+    }
+
+    @Test
+    void workItemLateRevocationAndExpiryRefuseButPostEffectFailuresRemainUncertain()
+            throws Exception
+    {
+        CompanionRequestsFixture test = new CompanionRequestsFixture();
+        var operation = new CompanionRequestContract.StartWorkItem("workspace", "work", 7, new CompanionWorkItemContract.Local());
+        Request request = request(operation);
+        test.service.accept(CompanionRequestsFixture.signed(request));
+        when(workItems.start("workspace", "work", 7, operation.source())).thenReturn(
+                new ItemTaskStarter.Start("workspace", "Canonical", Optional.empty(), Optional.empty(), Optional.of("work")));
+        Clock clock = mock(Clock.class);
+        when(clock.millis()).thenReturn(NOW);
+        doAnswer(call -> {
+            when(clock.millis()).thenReturn(NOW + 2000);
+            call.<Consumer<Runnable>>getArgument(5).accept(() -> { throw new AssertionError("Must not persist expired request"); });
+            throw new AssertionError("Expired request admitted");
+        }).when(starts).startWorkItem(any(), anyString(), anyLong(), any(), anyString(), any(), any());
+        assertThatThrownBy(() -> executor(test, clock).execute(request, test.rows.get(ID))).isInstanceOf(CompanionCommandExecutor.Refused.class);
+        when(clock.millis()).thenReturn(NOW);
+        doAnswer(call -> {
+            doThrow(new IllegalStateException("revoked")).when(test.pairing).authorized(anyString(), any());
+            call.<Consumer<Runnable>>getArgument(5).accept(() -> { throw new AssertionError("Must not persist revoked request"); });
+            throw new AssertionError("Revoked request admitted");
+        }).when(starts).startWorkItem(any(), anyString(), anyLong(), any(), anyString(), any(), any());
+        assertThatThrownBy(() -> executor(test, clock).execute(request, test.rows.get(ID))).isInstanceOf(CompanionCommandExecutor.Refused.class);
+        CompanionRequestsFixture fresh = new CompanionRequestsFixture();
+        fresh.service.accept(CompanionRequestsFixture.signed(request));
+        doAnswer(call -> {
+            call.<Runnable>getArgument(6).run();
+            throw new CompanionCommandExecutor.Refused("Authorization expired after Jira transition");
+        }).when(starts).startWorkItem(any(), anyString(), anyLong(), any(), anyString(), any(), any());
+        assertThatThrownBy(() -> executor(fresh).execute(request, fresh.rows.get(ID)))
+                .isInstanceOf(IllegalStateException.class).isNotInstanceOf(CompanionCommandExecutor.Refused.class);
+    }
+
     private static AgentTask task()
     {
         return created(TaskId.valueOf(MAC), Optional.of("workspace"), true, "Task", AgentLaneId.CODEX_CLI, RepositoryIdentity.valueOf("example/project"),
@@ -303,7 +363,7 @@ class TestCompanionCommandExecutor
 
     private CompanionCommandExecutor executor(CompanionRequestsFixture test, Clock clock)
     {
-        return new CompanionCommandExecutor(assistant, setup, mock(ItemTaskStarter.class), mock(AgentReviewService.class), turns, tasks, turnStore, queues, catalog,
+        return new CompanionCommandExecutor(assistant, setup, starts, mock(AgentReviewService.class), turns, tasks, turnStore, queues, catalog, workItems,
                 approvals, decisions,
                 mock(WorkspaceHostingService.class), mock(PullRequestService.class), mock(ReviewPublicationService.class), test.pairing,
                 CompanionRequestsFixture.MAPPER, clock);

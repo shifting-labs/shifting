@@ -22,6 +22,7 @@ enum ReadData: Equatable, Sendable {
   case pullRequests(ReadPullRequests)
   case pullRequest(ReadPullRequestDetail)
   case workItems(ReadWorkItems)
+  case workItem(ReadWorkItemDetail)
   case taskResults(ReadTaskResults)
   case task(ReadTaskDetail)
   case pullRequestDiscussion(ReadPRDiscussion)
@@ -83,6 +84,11 @@ enum ReadData: Equatable, Sendable {
       try value.validate()
       guard value.workspaceID == id else { throw PairingError.invalidData }
       return .workItems(value)
+    case let .workItem(workspaceID, workItemID):
+      let value = try decoder.decode(ReadWorkItemDetail.self, from: data)
+      try value.validate()
+      guard value.workspaceID == workspaceID, value.workItemID == workItemID else { throw PairingError.invalidData }
+      return .workItem(value)
     case let .taskResults(id):
       let value = try decoder.decode(ReadTaskResults.self, from: data)
       try value.validate()

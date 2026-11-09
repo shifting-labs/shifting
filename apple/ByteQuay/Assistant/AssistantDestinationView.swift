@@ -88,7 +88,7 @@ struct AssistantDestinationView: View {
   }
 }
 
-private struct NavigationPullRequestView: View {
+struct NavigationPullRequestView: View {
   @Environment(AppStore.self) private var store
   @Environment(CompanionSyncService.self) private var sync
   let target: ReadNavigationTarget

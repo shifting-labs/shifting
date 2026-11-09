@@ -122,6 +122,18 @@ class TestIssueDevelopmentService
     }
 
     @Test
+    void observedSourceVersionRejectsMetadataChangesBeforeTaskPreparation()
+    {
+        when(remote.source("workspace", 7, true)).thenReturn(new HostedIssueSource(SOURCE.host(), SOURCE.issueId(), SOURCE.repo(), SOURCE.number(), SOURCE.url(),
+                SOURCE.title(), SOURCE.body(), NOW.plusSeconds(1)));
+        assertThatThrownBy(() -> service.start("workspace", taskId, INPUT, "Implement", accepted -> {
+            throw new AssertionError("Changed source reached preparation");
+        }, true)).hasMessageContaining("changed");
+        verify(issues).updateContent(2L, 7, SOURCE.title(), SOURCE.body(), NOW.plusSeconds(1));
+        verify(taskStore, never()).insert(any());
+    }
+
+    @Test
     void markingAnEpicChangesOnlyItsLocalClassificationAndUnmarkingRemovesItsEpicView()
     {
         assertThat(service.setEpic("workspace", 7, true).isEpic()).isTrue();

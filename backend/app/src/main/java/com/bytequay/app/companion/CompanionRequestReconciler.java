@@ -20,12 +20,16 @@ import com.bytequay.agent.core.store.AgentTurnStore;
 import com.bytequay.app.companion.CompanionRequestContract.AssistantMessage;
 import com.bytequay.app.companion.CompanionRequestContract.ContinueTask;
 import com.bytequay.app.companion.CompanionRequestContract.StartTask;
+import com.bytequay.app.companion.CompanionRequestContract.StartWorkItem;
 import com.bytequay.core.domain.AssistantAction;
 import com.bytequay.core.domain.AssistantReceipt;
 import com.bytequay.core.domain.CompanionRequest;
+import com.bytequay.core.domain.GoalItemKind;
+import com.bytequay.core.domain.WorkItemLink;
 import com.bytequay.core.store.AssistantDelivery;
 import com.bytequay.core.store.AssistantStore;
 import com.bytequay.core.store.CompanionRequestStore;
+import com.bytequay.core.store.WorkItemStore;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
@@ -49,17 +53,19 @@ public class CompanionRequestReconciler
     private final AssistantStore assistant;
     private final AgentTaskStore tasks;
     private final AgentTurnStore turns;
+    private final WorkItemStore workItems;
     private final Clock clock;
     private String cursor = "";
 
     public CompanionRequestReconciler(CompanionRequestStore requests, CompanionRequestLedger ledger, AssistantStore assistant,
-            AgentTaskStore tasks, AgentTurnStore turns, Clock clock)
+            AgentTaskStore tasks, AgentTurnStore turns, WorkItemStore workItems, Clock clock)
     {
         this.requests = requireNonNull(requests, "requests is null");
         this.ledger = requireNonNull(ledger, "ledger is null");
         this.assistant = requireNonNull(assistant, "assistant is null");
         this.tasks = requireNonNull(tasks, "tasks is null");
         this.turns = requireNonNull(turns, "turns is null");
+        this.workItems = requireNonNull(workItems, "workItems is null");
         this.clock = requireNonNull(clock, "clock is null");
     }
 
@@ -93,6 +99,15 @@ public class CompanionRequestReconciler
         if (request.operation() instanceof StartTask start) {
             task(key, key).filter(task -> task.workspaceId().filter(start.workspaceId()::equals).isPresent()).ifPresent(task ->
                     ledger.settle(source.id(), CompanionRequest.State.COMPLETED, "The original task acceptance is confirmed", Optional.of(result(task))));
+        }
+        if (request.operation() instanceof StartWorkItem start) {
+            task(key, key).filter(task -> task.workspaceId().filter(start.workspaceId()::equals).isPresent())
+                    .filter(task -> workItems.find(start.workItemId()).filter(item -> item.workspaceId().equals(start.workspaceId()))
+                            .filter(item -> item.links().stream().anyMatch(link -> link.reference().kind() == GoalItemKind.TASK
+                                    && link.reference().key().equals(task.id().toString()) && link.identity().equals(WorkItemLink.taskIdentity(task.id().toString()))))
+                            .isPresent())
+                    .ifPresent(task -> ledger.settle(source.id(), CompanionRequest.State.COMPLETED, "The original work item task acceptance is confirmed",
+                            Optional.of(result(task))));
         }
         if (request.operation() instanceof ContinueTask followUp) {
             TaskId id = TaskId.valueOf(followUp.taskId());

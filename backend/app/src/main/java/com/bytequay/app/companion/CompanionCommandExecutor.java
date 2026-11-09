@@ -44,6 +44,7 @@ import com.bytequay.app.companion.CompanionRequestContract.ReplyToDecision;
 import com.bytequay.app.companion.CompanionRequestContract.Request;
 import com.bytequay.app.companion.CompanionRequestContract.StartReview;
 import com.bytequay.app.companion.CompanionRequestContract.StartTask;
+import com.bytequay.app.companion.CompanionRequestContract.StartWorkItem;
 import com.bytequay.app.companion.CompanionRequestContract.Steer;
 import com.bytequay.app.companion.CompanionRequestContract.Stop;
 import com.bytequay.app.companion.CompanionRequestContract.TaskTarget;
@@ -92,6 +93,7 @@ public class CompanionCommandExecutor
     private final AgentTurnStore turnStore;
     private final QueuedInputStore queues;
     private final CompanionCatalogService catalog;
+    private final CompanionWorkItemReader workItems;
     private final AgentApprovalStore approvals;
     private final AgentApprovalService decisions;
     private final WorkspaceHostingService hosting;
@@ -102,7 +104,7 @@ public class CompanionCommandExecutor
     private final Clock clock;
 
     public CompanionCommandExecutor(AssistantService assistant, SetupSettingsService setup, ItemTaskStarter starts, AgentReviewService reviews, AgentTurnService turns,
-            AgentTaskStore tasks, AgentTurnStore turnStore, QueuedInputStore queues, CompanionCatalogService catalog,
+            AgentTaskStore tasks, AgentTurnStore turnStore, QueuedInputStore queues, CompanionCatalogService catalog, CompanionWorkItemReader workItems,
             AgentApprovalStore approvals, AgentApprovalService decisions, WorkspaceHostingService hosting, PullRequestService pulls,
             ReviewPublicationService publications, CompanionPairingService pairing, ObjectMapper mapper, Clock clock)
     {
@@ -115,6 +117,7 @@ public class CompanionCommandExecutor
         this.turnStore = requireNonNull(turnStore, "turnStore is null");
         this.queues = requireNonNull(queues, "queues is null");
         this.catalog = requireNonNull(catalog, "catalog is null");
+        this.workItems = requireNonNull(workItems, "workItems is null");
         this.approvals = requireNonNull(approvals, "approvals is null");
         this.decisions = requireNonNull(decisions, "decisions is null");
         this.hosting = requireNonNull(hosting, "hosting is null");
@@ -163,12 +166,42 @@ public class CompanionCommandExecutor
                         () -> authorize(request, accepted)).review().id();
                 yield done("Review accepted by the Mac", "review", id, Optional.of(review.target().workspaceId()));
             }
+            case StartWorkItem work -> startWorkItem(request, accepted, work, key);
             case ContinueTask task -> continueTask(request, accepted, task, key);
             case WritePullRequest write -> write(request, accepted, write);
             case Stop stop -> stop(request, accepted, stop.target());
             case Steer steer -> steer(request, accepted, steer.target(), steer.text(), key);
             case ReplyToDecision answer -> answer(request, accepted, answer);
         };
+    }
+
+    private Outcome startWorkItem(Request request, CompanionRequest accepted, StartWorkItem input, String key)
+    {
+        ItemTaskStarter.Start start = checked(() -> workItems.start(input.workspaceId(), input.workItemId(), input.expectedRevision(), input.source()),
+                "The work item or its source changed; refresh before starting");
+        TaskId id = new TaskId(UUID.nameUUIDFromBytes(key.getBytes(StandardCharsets.UTF_8)));
+        AtomicBoolean effectStarted = new AtomicBoolean();
+        try {
+            authorize(request, accepted);
+            ItemTaskStarter.Started started = starts.startWorkItem(start, input.workItemId(), input.expectedRevision(), id, key,
+                    persist -> pairing.authorized(accepted.grantId(), grant -> {
+                        // Keep pairing -> SQLite lock order. Preparation and provider calls never run under this monitor.
+                        authorize(request, accepted);
+                        persist.run();
+                        return true;
+                    }), () -> {
+                        authorize(request, accepted);
+                        effectStarted.set(true);
+                    }).orElseThrow(() -> new Refused("The workspace's development model is not ready"));
+            return done("Work item task accepted by the Mac", "task", started.task().id().toString(), Optional.of(input.workspaceId()));
+        }
+        catch (RuntimeException failure) {
+            if (!effectStarted.get()) {
+                throw new Refused("The work item could not start; refresh its source and model readiness on the Mac");
+            }
+            // Jira may already have transitioned, or task/source admission may have committed. Never classify that as a safe refusal.
+            throw new IllegalStateException("Work item start needs checking on the Mac; it will not be repeated", failure);
+        }
     }
 
     private Outcome continueTask(Request request, CompanionRequest accepted, ContinueTask input, String key)
