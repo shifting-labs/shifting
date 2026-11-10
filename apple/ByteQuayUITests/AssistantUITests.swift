@@ -31,10 +31,34 @@ final class AssistantUITests: XCTestCase {
       editor.tap()
       editor.typeText("Fixture reply check.")
       app.buttons["Send message"].tap()
+      assertKeyboardDismissed(in: app)
       let reply = app.staticTexts["This fixture reply belongs to your new conversation."]
       XCTAssertTrue(reply.waitForExistence(timeout: 35))
+      reveal(reply, in: app)
       capture("New conversation reply \(attempt + 1)")
     }
+  }
+
+  @MainActor
+  func testSendingFromAccessibilityComposerRevealsReply() {
+    continueAfterFailure = false
+    let app = launch("reply", appearance: ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL", "-AppleInterfaceStyle", "Dark"])
+    app.buttons["macScope"].tap()
+    app.collectionViews.buttons["Fixture Mac"].tap()
+    app.buttons["assistantWriteMessage"].tap()
+    let editor = app.textViews["assistantDraft"]
+    XCTAssertTrue(editor.waitForExistence(timeout: 5))
+    editor.tap()
+    editor.typeText("Fixture reply check.")
+    app.buttons["Send message"].tap()
+    assertKeyboardDismissed(in: app)
+    let dismissed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: app.navigationBars["Message"])
+    XCTAssertEqual(XCTWaiter.wait(for: [dismissed], timeout: 5), .completed)
+    XCTAssertTrue(app.buttons["assistantWriteMessage"].isHittable)
+    let reply = app.staticTexts["This fixture reply belongs to your new conversation."]
+    XCTAssertTrue(reply.waitForExistence(timeout: 35))
+    reveal(reply, in: app)
+    capture("Sent reply · Dark · Accessibility XXXL")
   }
 
   @MainActor
@@ -177,6 +201,12 @@ final class AssistantUITests: XCTestCase {
       start.press(forDuration: 0.1, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.2)
     }
     XCTAssertTrue(element.exists && element.isHittable, "Expected Assistant content to remain reachable by scrolling.")
+  }
+
+  @MainActor
+  private func assertKeyboardDismissed(in app: XCUIApplication) {
+    let dismissed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: app.keyboards.firstMatch)
+    XCTAssertEqual(XCTWaiter.wait(for: [dismissed], timeout: 5), .completed)
   }
 
   @MainActor

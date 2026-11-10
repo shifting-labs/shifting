@@ -26,6 +26,7 @@ struct AssistantView: View {
   @State private var action: AssistantAction?
   @State private var section = "Conversation"
   @State private var composerDestination: CompanionMac?
+  @FocusState private var focusedComposer: UUID?
 
   init(attachment: AssistantPRAttachment? = nil) {
     _attachment = State(initialValue: attachment)
@@ -66,6 +67,7 @@ struct AssistantView: View {
         .padding(16)
       }
     }
+    .scrollDismissesKeyboard(.interactively)
     .background(CompanionStyle.background)
     .navigationTitle("Assistant")
     .toolbar {
@@ -117,6 +119,7 @@ struct AssistantView: View {
             }
           #endif
           ScrollView { composer(for: mac) }
+            .scrollDismissesKeyboard(.interactively)
         }
         .navigationTitle("Message")
         .navigationBarTitleDisplayMode(.inline)
@@ -349,10 +352,8 @@ struct AssistantView: View {
             let text = store.draft(for: mac.id)
             sending = true
             Task {
-              if await sync.send(.steer(target: target, text: text), macID: mac.id, store: store) != nil,
-                 store.draft(for: mac.id) == text
-              {
-                store.setDraft("", for: mac.id)
+              if await sync.send(.steer(target: target, text: text), macID: mac.id, store: store) != nil {
+                finishSend(text, to: mac.id)
               }
               sending = false
             }
@@ -365,6 +366,7 @@ struct AssistantView: View {
           get: { store.draft(for: mac.id) },
           set: { store.setDraft($0, for: mac.id) }
         ))
+        .focused($focusedComposer, equals: mac.id)
         .frame(height: 80)
         .scrollContentBackground(.hidden)
         .accessibilityLabel("Ask ByteQuay")
@@ -401,10 +403,8 @@ struct AssistantView: View {
             let text = store.draft(for: mac.id)
             sending = true
             Task {
-              if await sync.send(.assistantMessage(conversationID: id, text: text, context: context), macID: mac.id, store: store) != nil,
-                 store.draft(for: mac.id) == text
-              {
-                store.setDraft("", for: mac.id)
+              if await sync.send(.assistantMessage(conversationID: id, text: text, context: context), macID: mac.id, store: store) != nil {
+                finishSend(text, to: mac.id)
               }
               sending = false
             }
@@ -440,6 +440,16 @@ struct AssistantView: View {
     }
     .padding(12)
     .background(.regularMaterial)
+  }
+
+  private func finishSend(_ text: String, to macID: UUID) {
+    guard store.draft(for: macID) == text else { return }
+    store.setDraft("", for: macID)
+    guard store.selectedMacID == macID else { return }
+    focusedComposer = nil
+    if composerDestination?.id == macID {
+      composerDestination = nil
+    }
   }
 }
 
