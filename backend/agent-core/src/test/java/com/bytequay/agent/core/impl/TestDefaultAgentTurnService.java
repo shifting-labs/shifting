@@ -13,7 +13,17 @@
  */
 package com.bytequay.agent.core.impl;
 
+import com.bytequay.agent.Access;
+import com.bytequay.agent.AgentEvent;
+import com.bytequay.agent.AgentStatus;
+import com.bytequay.agent.Approval;
+import com.bytequay.agent.ApprovalHandler;
+import com.bytequay.agent.Decision;
+import com.bytequay.agent.Input;
+import com.bytequay.agent.SessionOptions;
+import com.bytequay.agent.Source;
 import com.bytequay.agent.Tool;
+import com.bytequay.agent.Usage;
 import com.bytequay.agent.core.AgentApprovalService;
 import com.bytequay.agent.core.AgentConflictException;
 import com.bytequay.agent.core.AgentEventEnvelope;
@@ -47,7 +57,6 @@ import com.bytequay.agent.core.DevelopmentTurnOrigin;
 import com.bytequay.agent.core.EventId;
 import com.bytequay.agent.core.InputDeliveryId;
 import com.bytequay.agent.core.InvalidAgentRequestException;
-import com.bytequay.agent.core.ProviderAgentEventAdapter;
 import com.bytequay.agent.core.ProvisionWorktreeCommand;
 import com.bytequay.agent.core.QueueAgentInputCommand;
 import com.bytequay.agent.core.QueuedAgentInput;
@@ -77,22 +86,15 @@ import com.bytequay.agent.core.WorktreeMutationClaim;
 import com.bytequay.agent.core.WorktreeService;
 import com.bytequay.agent.core.WorktreeSnapshot;
 import com.bytequay.agent.core.store.TaskLogStore;
-import com.bytequay.agent.spi.AgentApprovalHandler;
 import com.bytequay.agent.spi.AgentAttachment;
 import com.bytequay.agent.spi.AgentCommandPolicy;
 import com.bytequay.agent.spi.AgentDeliveryUncertainException;
-import com.bytequay.agent.spi.AgentDriverRegistry;
-import com.bytequay.agent.spi.AgentEventSink;
 import com.bytequay.agent.spi.AgentLaneId;
 import com.bytequay.agent.spi.AgentPermissionPolicy;
 import com.bytequay.agent.spi.AgentPermissionScope;
-import com.bytequay.agent.spi.AgentProviderStatus;
 import com.bytequay.agent.spi.AgentProviderUnavailableException;
-import com.bytequay.agent.spi.AgentSessionContext;
 import com.bytequay.agent.spi.AgentSessionRef;
-import com.bytequay.agent.spi.AgentTurnCommand;
 import com.bytequay.agent.spi.AgentTurnFailureKind;
-import com.bytequay.agent.spi.AgentTurnInput;
 import com.bytequay.agent.spi.AgentTurnResult;
 import com.bytequay.agent.spi.AgentUnavailableException;
 import com.bytequay.agent.spi.CodeQueryBridge;
@@ -101,17 +103,13 @@ import com.bytequay.agent.spi.DevelopmentResultBridge;
 import com.bytequay.agent.spi.DevelopmentResultReport;
 import com.bytequay.agent.spi.IssueContextBridge;
 import com.bytequay.agent.spi.MemoryBridge;
-import com.bytequay.agent.spi.ProviderAgentEvent;
-import com.bytequay.agent.spi.ProviderAgentEventSource;
-import com.bytequay.agent.spi.ProviderApprovalDecision;
 import com.bytequay.agent.spi.ProviderApprovalRequest;
-import com.bytequay.agent.spi.ProviderTurnRef;
-import com.bytequay.agent.spi.ProviderUsageSample;
 import com.bytequay.agent.spi.ReviewBridge;
 import com.bytequay.agent.spi.ReviewTool;
 import com.bytequay.agent.spi.SessionAccess;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
+import com.google.common.collect.ImmutableSet;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -121,7 +119,6 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import java.io.IOException;
-import java.math.BigDecimal;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
@@ -129,6 +126,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Base64;
 import java.util.List;
 import java.util.Optional;
@@ -155,16 +153,12 @@ import java.util.function.UnaryOperator;
 
 import static com.bytequay.agent.core.AgentTaskFixtures.created;
 import static com.bytequay.agent.spi.ProviderAgentEventSource.root;
-import static com.bytequay.agent.spi.ProviderApprovalRequest.Decision.ALLOW_ONCE;
 import static com.bytequay.agent.spi.ProviderApprovalRequest.Decision.DENY;
 import static com.google.common.collect.ImmutableList.toImmutableList;
 import static com.google.common.util.concurrent.Uninterruptibles.awaitUninterruptibly;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
-import static org.mockito.Mockito.doThrow;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
 
 class TestDefaultAgentTurnService
 {
@@ -181,11 +175,11 @@ class TestDefaultAgentTurnService
     private DefaultAgentMetricsService metrics;
     private RecordingApprovalService approvals;
     private ScheduledExecutorService scheduler;
-    private DeterministicAgentDriver driver;
+    private DeterministicAgent driver;
     private AgentTask task;
     private DefaultAgentTaskService taskService;
     private DefaultAgentTurnService service;
-    private Optional<AgentDriverRegistry> scopedRegistry = Optional.empty();
+    private Optional<TestLanes> scopedLanes = Optional.empty();
     private AgentRuntimeRegistry runtimeRegistry;
     private FixedWorktreeService worktrees;
     private final AtomicReference<String> managedInstructions = new AtomicReference<>("");
@@ -207,15 +201,15 @@ class TestDefaultAgentTurnService
     {
         stores = new InMemoryAgentStores();
         resources = new FileAgentResourceService(temporaryDirectory.resolve("runtime"));
-        driver = new DeterministicAgentDriver();
+        driver = new DeterministicAgent();
         Path worktree = temporaryDirectory.resolve("worktree").toAbsolutePath();
         worktrees = new FixedWorktreeService(worktree);
-        taskService = new DefaultAgentTaskService(stores, worktrees, resources, lanes(new StaticAgentDriverRegistry(ImmutableList.of(driver))), CLOCK);
+        taskService = new DefaultAgentTaskService(stores, worktrees, resources, lanes(driver), CLOCK);
         TaskId taskId = TaskId.random();
         task = taskService.create(new CreateAgentTaskCommand(
                 taskId,
                 "workspace-a",
-                DeterministicAgentDriver.LANE_ID,
+                DeterministicAgent.LANE_ID,
                 new RepositoryIdentity("bytequay", "bytequay"),
                 "0123456789012345678901234567890123456789",
                 TaskBranches.generate(taskId, "user", "Lifecycle test"),
@@ -268,22 +262,22 @@ class TestDefaultAgentTurnService
                 .isEqualTo(AgentCommandPolicy.apply(new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.REVIEW_READ_ONLY, true, false)
                         .withReadOnlySubagents(true).withNoSubagents(true).withApproveEveryEdit(true)));
         // Claude's own reviewer checks every command of a review, against the review's rules.
-        assertThat(driver.openedContexts().getLast().scope().reviewSandboxedCommands()).isTrue();
-        assertThat(driver.openedContexts().getLast().scope().reviewerRules()).isEqualTo(AgentCommandPolicy.reviewRestrictions());
+        assertThat(planned(reviewerId).scope().reviewSandboxedCommands()).isTrue();
+        assertThat(planned(reviewerId).scope().reviewerRules()).isEqualTo(AgentCommandPolicy.reviewRestrictions());
         // A reviewer in a borrowed checkout keeps its review tools and the code query, which only reads, and nothing else.
-        assertThat(driver.openedContexts().getLast().sessionTools()).extracting(Tool::name).containsExactly("review_get_context", CodeQueryBridge.TOOL_NAME);
-        assertThat(driver.openedContexts().getLast().managedInstructions()).contains("Review privately");
+        assertThat(driver.openedContexts().getLast().options().tools()).extracting(Tool::name).containsExactly("review_get_context", CodeQueryBridge.TOOL_NAME);
+        assertThat(driver.openedContexts().getLast().options().instructions().orElse("")).contains("Review privately");
         // Nobody answers a review's questions, and a borrowed checkout gets no network. A review in a borrowed checkout
         // works alone; one in its own checkout may start helpers, which only read.
-        assertThat(driver.openedContexts().getLast().asksUser()).isFalse();
-        assertThat(driver.openedContexts().getLast().scope().network()).isFalse();
+        assertThat(driver.openedContexts().getLast().options().questions().isPresent()).isFalse();
+        assertThat(driver.openedContexts().getLast().options().network()).isFalse();
         // A push is refused before any card, with the reason the agent is told; an experiment still asks.
-        AgentApprovalHandler reviewApprovals = driver.openedContexts().getLast().approvals();
-        ProviderApprovalDecision push = reviewApprovals.request(command("git push origin HEAD"), Duration.ofMinutes(5)).toCompletableFuture().join();
-        assertThat(push.decision()).isEqualTo(ProviderApprovalDecision.Decision.DENY);
+        ApprovalHandler reviewApprovals = driver.openedContexts().getLast().options().approvals();
+        Decision push = reviewApprovals.decide(command("git push origin HEAD")).toCompletableFuture().join();
+        assertThat(push.kind()).isEqualTo(Decision.Kind.DENY);
         assertThat(push.reason()).hasValueSatisfying(reason -> assertThat(reason).contains("cannot push"));
         assertThat(approvals.requests).isEmpty();
-        reviewApprovals.request(command("git add TestExperiment.java"), Duration.ofMinutes(5));
+        reviewApprovals.decide(command("git add TestExperiment.java"));
         assertThat(approvals.requests).hasSize(1);
     }
 
@@ -293,10 +287,16 @@ class TestDefaultAgentTurnService
         return runtimeRegistry.session(taskId).orElseThrow().key();
     }
 
-    private static ProviderApprovalRequest command(String command)
+    private static Approval command(String command)
     {
-        return new ProviderApprovalRequest(ProviderApprovalRequest.Kind.COMMAND, "Allow command", command, ImmutableList.of("Bash"),
-                ImmutableList.of(ALLOW_ONCE, DENY), Optional.empty(), true, root(), NOW, Optional.empty(), Optional.of(command));
+        return new Approval.Command(Source.root(), "Allow command", ImmutableSet.of(Decision.Kind.ALLOW_ONCE, Decision.Kind.DENY), command, Path.of("/work"), true,
+                ImmutableList.of());
+    }
+
+    /** A request the provider would make while a turn runs; it offers only a denial. */
+    private static Approval statusApproval()
+    {
+        return new Approval.Command(Source.root(), "Run command", ImmutableSet.of(Decision.Kind.DENY), "git status", Path.of("/work"), false, ImmutableList.of());
     }
 
     @Test
@@ -306,7 +306,7 @@ class TestDefaultAgentTurnService
 
         service.start(new StartAgentTurnCommand(task.id(), "Review the change", ImmutableList.of(), "own-review"));
 
-        AgentPermissionScope scope = driver.openedContexts().getLast().scope();
+        AgentPermissionScope scope = planned(task.id()).scope();
         assertThat(scope.access()).isEqualTo(SessionAccess.FULL);
         assertThat(scope.readOnlySubagents()).isTrue();
         assertThat(scope.noSubagents()).isFalse();
@@ -324,7 +324,7 @@ class TestDefaultAgentTurnService
 
         service.start(new StartAgentTurnCommand(task.id(), "Review the change", ImmutableList.of(), "contextless-review"));
 
-        assertThat(driver.openedContexts().getLast().scope().noSubagents()).isTrue();
+        assertThat(driver.openedContexts().getLast().options().subagents()).isEqualTo(SessionOptions.Subagents.NONE);
     }
 
     @Test
@@ -334,7 +334,7 @@ class TestDefaultAgentTurnService
 
         service.start(new StartAgentTurnCommand(task.id(), "Fix the bug", ImmutableList.of(), "issue-turn"));
 
-        AgentSessionContext context = driver.openedContexts().getLast();
+        FakeAgent.Opened context = driver.openedContexts().getLast();
         assertThat(planned(task.id()).scope())
                 .isEqualTo(AgentCommandPolicy.apply(new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.FULL, false, true).withNetwork(true).withWebSearch(true)
                         .withCommits(true)
@@ -345,12 +345,12 @@ class TestDefaultAgentTurnService
                                 .addAll(TemporaryRoots.temporary(ImmutableMap.of()))
                                 .build())));
         // An issue-bound task's reviewer refuses publication, but its sandboxed commands run unchecked.
-        assertThat(driver.openedContexts().getLast().scope().reviewSandboxedCommands()).isFalse();
+        assertThat(planned(task.id()).scope().reviewSandboxedCommands()).isFalse();
         // The user attends their own task's turn, so the agent may ask them; its builds may download dependencies.
-        assertThat(context.asksUser()).isTrue();
-        assertThat(context.scope().network()).isTrue();
-        assertThat(context.sessionTools()).extracting(Tool::name).containsExactly(IssueContextBridge.TOOL_NAME, CodeQueryBridge.TOOL_NAME);
-        assertThat(context.managedInstructions()).contains("\n\nRead the issue first");
+        assertThat(context.options().questions().isPresent()).isTrue();
+        assertThat(context.options().network()).isTrue();
+        assertThat(context.options().tools()).extracting(Tool::name).containsExactly(IssueContextBridge.TOOL_NAME, CodeQueryBridge.TOOL_NAME);
+        assertThat(context.options().instructions().orElse("")).contains("\n\nRead the issue first");
     }
 
     @Test
@@ -363,15 +363,15 @@ class TestDefaultAgentTurnService
 
         service.start(new StartAgentTurnCommand(repairId, "Fix CI", ImmutableList.of(), "ci-repair"));
 
-        assertThat(driver.openedContexts().getLast().access()).isEqualTo(SessionAccess.FULL);
+        assertThat(driver.openedContexts().getLast().options().access()).isEqualTo(Access.WORKSPACE_WRITE);
         // An unattended repair has nobody to answer a question, but it builds.
-        assertThat(driver.openedContexts().getLast().asksUser()).isFalse();
-        assertThat(driver.openedContexts().getLast().scope().network()).isTrue();
-        assertThat(driver.openedContexts().getLast().scope().webSearch()).isFalse();
-        assertThat(driver.openedContexts().getLast().scope().noSubagents()).isTrue();
-        assertThat(driver.openedContexts().getLast().scope().fixedSandbox()).isTrue();
+        assertThat(driver.openedContexts().getLast().options().questions().isPresent()).isFalse();
+        assertThat(driver.openedContexts().getLast().options().network()).isTrue();
+        assertThat(driver.openedContexts().getLast().options().webSearch()).isFalse();
+        assertThat(driver.openedContexts().getLast().options().subagents()).isEqualTo(SessionOptions.Subagents.NONE);
+        assertThat(driver.openedContexts().getLast().options().fixedSandbox()).isTrue();
         // Nobody attends it, so it leaves nothing in the host's temporary folders for a later build to run.
-        assertThat(driver.openedContexts().getLast().scope().writableRoots())
+        assertThat(driver.openedContexts().getLast().options().writableRoots())
                 .containsExactlyElementsOf(BuildCacheRoots.writableRoots(ImmutableMap.of("HOME", temporaryDirectory.toString())));
     }
 
@@ -385,12 +385,12 @@ class TestDefaultAgentTurnService
 
         service.start(new StartAgentTurnCommand(cherryPickId, "Resolve the conflict", ImmutableList.of(), "cherry-pick"));
 
-        AgentSessionContext context = driver.openedContexts().getLast();
-        assertThat(context.scope().approveEveryCommand()).isTrue();
+        FakeAgent.Opened context = driver.openedContexts().getLast();
+        assertThat(context.options().approveEveryCommand()).isTrue();
         // It downloads nothing, so no build cache is writable.
-        assertThat(context.scope().writableRoots()).isEmpty();
-        ProviderApprovalDecision push = context.approvals().request(command("git push"), Duration.ofMinutes(5)).toCompletableFuture().join();
-        assertThat(push.decision()).isEqualTo(ProviderApprovalDecision.Decision.DENY);
+        assertThat(context.options().writableRoots()).isEmpty();
+        Decision push = context.options().approvals().decide(command("git push")).toCompletableFuture().join();
+        assertThat(push.kind()).isEqualTo(Decision.Kind.DENY);
         assertThat(push.reason()).contains("Cherry-pick tasks allow only the expected fixup-shaped history change");
         assertThat(approvals.requests).isEmpty();
     }
@@ -430,7 +430,7 @@ class TestDefaultAgentTurnService
         assertThat(driver.commands()).isEmpty();
         reviewing.set(false);
         service.startQueuedAfterReview(task.id());
-        assertThat(driver.commands()).extracting(AgentTurnCommand::message).containsExactly("Fix the finding");
+        assertThat(driver.commands()).extracting(started -> started.input().text()).containsExactly("Fix the finding");
 
         // Input behind the developer's own turn keeps waiting, rather than pausing, for a review that took the copy in between.
         service.enqueue(new QueueAgentInputCommand(task.id(), taskService.get(task.id()).version(), "Then this", ImmutableList.of(), "fix-2", Optional.empty()));
@@ -439,7 +439,7 @@ class TestDefaultAgentTurnService
         assertThat(service.queued(task.id())).extracting(QueuedAgentInput::state).containsExactly(QueuedAgentInput.State.QUEUED);
         reviewing.set(false);
         service.startQueuedAfterReview(task.id());
-        assertThat(driver.commands()).extracting(AgentTurnCommand::message).containsExactly("Fix the finding", "Then this");
+        assertThat(driver.commands()).extracting(started -> started.input().text()).containsExactly("Fix the finding", "Then this");
     }
 
     @AfterEach
@@ -533,7 +533,7 @@ class TestDefaultAgentTurnService
     {
         AgentTask interactive = interactiveTask("First request");
         int probesAfterCreation = driver.probeCount();
-        driver.readiness(AgentProviderStatus.Readiness.AUTHENTICATION_REQUIRED);
+        driver.readiness(AgentStatus.Readiness.SIGN_IN_REQUIRED);
 
         AgentTurn first = service.start(StartAgentTurnCommand.trustedInitialInteractiveTurn(interactive.id(), "First request", ImmutableList.of(), "create-key"));
 
@@ -564,14 +564,14 @@ class TestDefaultAgentTurnService
     {
         memoryTasks.add(task.id().toString());
         service.start(command("first", "key-1"));
-        assertThat(driver.openedContexts().getLast().sessionTools()).extracting(Tool::name)
+        assertThat(driver.openedContexts().getLast().options().tools()).extracting(Tool::name)
                 .containsExactly(MemoryBridge.TOOL_NAME, MemoryBridge.SAVE_TOOL_NAME, CodeQueryBridge.TOOL_NAME);
         driver.complete("first done");
 
         // This lane's saved conversation uses Codex's first tool contract, which cannot gain a root-only tool.
         service.start(command("second", "key-2"));
-        assertThat(driver.openedContexts().getLast().sessionReference()).hasValueSatisfying(reference -> assertThat(reference.contractVersion()).isEqualTo(1));
-        assertThat(driver.openedContexts().getLast().sessionTools()).extracting(Tool::name).containsExactly(MemoryBridge.TOOL_NAME, CodeQueryBridge.TOOL_NAME);
+        assertThat(driver.resumed()).hasValueSatisfying(reference -> assertThat(reference.contractVersion()).isEqualTo(1));
+        assertThat(driver.openedContexts().getLast().options().tools()).extracting(Tool::name).containsExactly(MemoryBridge.TOOL_NAME, CodeQueryBridge.TOOL_NAME);
     }
 
     @Test
@@ -589,9 +589,9 @@ class TestDefaultAgentTurnService
         assertThat(driver.probeCount()).isEqualTo(probesBefore + 1);
 
         clock.advance(Duration.ofMinutes(10));
-        driver.readiness(AgentProviderStatus.Readiness.AUTHENTICATION_REQUIRED);
+        driver.readiness(AgentStatus.Readiness.SIGN_IN_REQUIRED);
         assertThatThrownBy(() -> service.start(command("third", "key-3"))).isInstanceOf(AgentProviderUnavailableException.class);
-        driver.readiness(AgentProviderStatus.Readiness.READY);
+        driver.readiness(AgentStatus.Readiness.READY);
         assertThat(service.start(command("third", "key-3")).state()).isEqualTo(TurnState.RUNNING);
         assertThat(driver.probeCount()).isEqualTo(probesBefore + 3);
     }
@@ -670,7 +670,7 @@ class TestDefaultAgentTurnService
                 .isInstanceOf(AgentConflictException.class).hasMessage(DefaultAgentTurnService.ALREADY_SENT);
         driver.complete("first done");
         driver.complete("second done");
-        assertThat(driver.commands()).extracting(AgentTurnCommand::message).containsExactly("first", "second");
+        assertThat(driver.commands()).extracting(started -> started.input().text()).containsExactly("first", "second");
 
         // Input known never to have reached the agent frees its key.
         driver.failNextStart();
@@ -707,10 +707,11 @@ class TestDefaultAgentTurnService
     @Test
     void runsMultipleTurnsInOneSessionAndRoutesSynchronousUsage()
     {
-        driver.emitUsageOnOpen(usage("usage-1", 4, 1, 2));
+        // The first turn's usage arrives while the agent takes the turn.
+        driver.afterStart(() -> driver.emitUsage(usage(4, 1, 2)));
         AgentTurn first = service.start(command("first", "key-1"));
+        driver.afterStart(() -> {});
         assertThat(first.state()).isEqualTo(TurnState.RUNNING);
-        driver.emitUsage(usage("usage-1", 4, 1, 2));
         assertThat(events.readAfter(task.id(), 0, 100))
                 .filteredOn(event -> event.type() == AgentEventPayload.Kind.USAGE)
                 .hasSize(1);
@@ -736,7 +737,7 @@ class TestDefaultAgentTurnService
                 .hasSize(2)
                 .allSatisfy(reference -> assertThat(reference).isEqualTo(driver.openedReferences().getFirst()));
         assertThat(driver.commands())
-                .extracting(AgentTurnCommand::message)
+                .extracting(started -> started.input().text())
                 .containsExactly("first", "second");
         assertThat(stores.find(task.id()).orElseThrow().metrics().inputTokens()).isEqualTo(4);
         assertThat(events.readAfter(task.id(), 0, 100))
@@ -773,9 +774,9 @@ class TestDefaultAgentTurnService
         assertThat(preparations).hasValue(1);
         assertThat(instructionTasks.getLast().taskWorktree().orElseThrow().generatedBranch()).isEqualTo(branch);
         assertThat(stores.find(task.id()).orElseThrow().taskWorktree().orElseThrow().generatedBranch()).isEqualTo(branch);
-        assertThat(driver.openedContexts().getLast().worktree()).isEqualTo(task.worktree());
-        assertThat(driver.openedContexts().getLast().managedInstructions()).contains("Current branch: " + branch);
-        assertThat(driver.commands()).extracting(AgentTurnCommand::message).containsExactly("First", "Continue");
+        assertThat(driver.openedContexts().getLast().options().workingDirectory()).isEqualTo(task.worktree());
+        assertThat(driver.openedContexts().getLast().options().instructions().orElse("")).contains("Current branch: " + branch);
+        assertThat(driver.commands()).extracting(started -> started.input().text()).containsExactly("First", "Continue");
         driver.complete("Done again");
     }
 
@@ -821,10 +822,10 @@ class TestDefaultAgentTurnService
     @Test
     void aComposerProviderChangeAppliesOnlyToTheNextTurnWithAFreshSession()
     {
-        DeterministicAgentDriver nextDriver = new DeterministicAgentDriver(new AgentLaneId("next-provider"));
-        var registry = new StaticAgentDriverRegistry(ImmutableList.of(driver, nextDriver));
-        scopedRegistry = Optional.of(registry);
-        taskService = new DefaultAgentTaskService(stores, worktrees, resources, lanes(registry), CLOCK);
+        DeterministicAgent nextDriver = new DeterministicAgent(new AgentLaneId("next-provider"));
+        TestLanes both = lanes(driver, nextDriver);
+        scopedLanes = Optional.of(both);
+        taskService = new DefaultAgentTaskService(stores, worktrees, resources, both, CLOCK);
         service = service(driver, runtimeRegistry);
         AgentTurn first = service.start(command("Investigate", "first"));
         AgentTask running = taskService.get(task.id());
@@ -840,9 +841,9 @@ class TestDefaultAgentTurnService
         assertThat(second.settings().orElseThrow().laneId()).contains(nextDriver.id());
         assertThat(second.settings().orElseThrow().model()).contains("model-b");
         assertThat(nextDriver.openedContexts()).singleElement().satisfies(context -> {
-            assertThat(context.sessionReference()).isEmpty();
-            assertThat(context.worktree()).isEqualTo(task.worktree());
-            assertThat(context.model()).contains("model-b");
+            assertThat(driver.resumed(context)).isEmpty();
+            assertThat(context.options().workingDirectory()).isEqualTo(task.worktree());
+            assertThat(context.options().model()).contains("model-b");
         });
         assertThat(taskService.get(task.id()).laneId()).isEqualTo(nextDriver.id());
         assertThat(service.get(first.id()).settings().orElseThrow().laneId()).contains(driver.id());
@@ -867,10 +868,10 @@ class TestDefaultAgentTurnService
     @Test
     void queuedInputKeepsItsSelectedProviderWhenTheComposerChangesAgain()
     {
-        DeterministicAgentDriver nextDriver = new DeterministicAgentDriver(new AgentLaneId("queued-provider"));
-        var registry = new StaticAgentDriverRegistry(ImmutableList.of(driver, nextDriver));
-        scopedRegistry = Optional.of(registry);
-        taskService = new DefaultAgentTaskService(stores, worktrees, resources, lanes(registry), CLOCK);
+        DeterministicAgent nextDriver = new DeterministicAgent(new AgentLaneId("queued-provider"));
+        TestLanes both = lanes(driver, nextDriver);
+        scopedLanes = Optional.of(both);
+        taskService = new DefaultAgentTaskService(stores, worktrees, resources, both, CLOCK);
         service = service(driver, runtimeRegistry);
         service.start(command("First", "first"));
         taskService.updateDefaults(new UpdateAgentTaskDefaultsCommand(task.id(), taskService.get(task.id()).version(), task.defaults().withLaneId(nextDriver.id())));
@@ -879,11 +880,11 @@ class TestDefaultAgentTurnService
         taskService.updateDefaults(new UpdateAgentTaskDefaultsCommand(task.id(), taskService.get(task.id()).version(), task.defaults().withLaneId(driver.id())));
         driver.complete("First done");
 
-        assertThat(nextDriver.commands()).singleElement().satisfies(command -> assertThat(command.message()).isEqualTo("Next"));
+        assertThat(nextDriver.commands()).singleElement().satisfies(started -> assertThat(started.input().text()).isEqualTo("Next"));
         assertThat(queued.settings().laneId()).contains(nextDriver.id());
         nextDriver.complete("Next done");
         service.start(command("Third", "third"));
-        assertThat(driver.openedContexts().getLast().sessionReference()).isEmpty();
+        assertThat(driver.resumed()).isEmpty();
         assertThat(taskService.get(task.id()).laneId()).isEqualTo(driver.id());
     }
 
@@ -915,10 +916,10 @@ class TestDefaultAgentTurnService
 
         // The turn carries on in a fresh session on the same thread, without a second copy of the user's message.
         assertThat(service.get(turn.id()).state()).isEqualTo(TurnState.RUNNING);
-        assertThat(driver.openedContexts().getLast().sessionReference()).contains(thread);
+        assertThat(driver.resumed()).contains(thread);
         assertThat(driver.commands()).hasSize(2);
         assertThat(stores.list(task.id())).singleElement().extracting(AgentTurn::id).isEqualTo(turn.id());
-        assertThat(driver.commands().getLast().message()).contains("Continue from where you stopped").doesNotContain("first");
+        assertThat(driver.commands().getLast().input().text()).contains("Continue from where you stopped").doesNotContain("first");
         assertThat(waits).containsExactly(Duration.ofSeconds(10));
         assertThat(lifecycleMessages(AgentEventPayload.LifecyclePhase.RETRYING)).containsExactly("Retrying in 10 s (1 of 3)");
 
@@ -1030,8 +1031,8 @@ class TestDefaultAgentTurnService
     void deepSeekTurnsUseNormalAutomationAndPreserveQueuedSettings()
     {
         AgentLaneId lane = new AgentLaneId("deepseek-key-11111111-1111-1111-1111-111111111111");
-        driver = new DeterministicAgentDriver(lane);
-        taskService = new DefaultAgentTaskService(stores, worktrees, resources, lanes(new StaticAgentDriverRegistry(ImmutableList.of(driver))), CLOCK);
+        driver = new DeterministicAgent(lane);
+        taskService = new DefaultAgentTaskService(stores, worktrees, resources, lanes(driver), CLOCK);
         service = service(driver, runtimeRegistry);
         TaskId taskId = TaskId.random();
         AgentTask deepSeek = taskService.createInteractive(new CreateInteractiveAgentTaskCommand(
@@ -1048,8 +1049,8 @@ class TestDefaultAgentTurnService
                 deepSeek.id(), "first", ImmutableList.of(), "deepseek-first")
                 .withDevelopmentAutomation(Optional.of(DevelopmentAutomation.LOCAL_ONLY.forDevelopment())));
         assertThat(first.settings().orElseThrow().developmentAutomation()).contains(DevelopmentAutomation.LOCAL_ONLY.forDevelopment());
-        assertThat(driver.openedContexts().getLast().codeQueries()).isEmpty();
-        assertThat(driver.openedContexts().getLast().managedInstructions())
+        assertThat(driver.openedContexts().getLast().options().tools()).extracting(Tool::name).doesNotContain(CodeQueryBridge.TOOL_NAME);
+        assertThat(driver.openedContexts().getLast().options().instructions().orElse(""))
                 .contains("Commit finished development work: true", "Auto draft PR: false")
                 .doesNotContain("Private local review");
         long version = taskService.get(deepSeek.id()).version();
@@ -1168,7 +1169,7 @@ class TestDefaultAgentTurnService
 
         AgentTurn accepted = service.start(new StartAgentTurnCommand(task.id(), after.version(), "Amend and force push", ImmutableList.of(), "after-save"));
         assertThat(service.start(new StartAgentTurnCommand(task.id(), before.version(), "Amend and force push", ImmutableList.of(), "after-save"))).isEqualTo(accepted);
-        assertThat(driver.commands()).extracting(AgentTurnCommand::message).containsExactly("First request", "Amend and force push");
+        assertThat(driver.commands()).extracting(started -> started.input().text()).containsExactly("First request", "Amend and force push");
     }
 
     @Test
@@ -1253,7 +1254,7 @@ class TestDefaultAgentTurnService
 
         assertThat(worktreeEvents(task.id())).hasSize(2).allSatisfy(event -> assertThat(event.turnId()).isEmpty());
         assertThat(stores.outboxEntries()).allSatisfy(event -> assertThat(event.sequence()).isPresent());
-        assertThat(driver.commands()).extracting(AgentTurnCommand::message).containsExactly("After the local run");
+        assertThat(driver.commands()).extracting(started -> started.input().text()).containsExactly("After the local run");
     }
 
     @Test
@@ -1438,7 +1439,7 @@ class TestDefaultAgentTurnService
         return taskService.createInteractive(new CreateInteractiveAgentTaskCommand(
                 taskId,
                 "workspace-a",
-                DeterministicAgentDriver.LANE_ID,
+                DeterministicAgent.LANE_ID,
                 new RepositoryIdentity("bytequay", "bytequay"),
                 "0123456789012345678901234567890123456789",
                 TaskBranches.generate(taskId, "user", firstMessage),
@@ -1469,7 +1470,7 @@ class TestDefaultAgentTurnService
         AgentTurn turnBefore = stores.find(running.id()).orElseThrow();
         stores.failOutboxInsert(AgentEventPayload.Kind.USAGE, new AgentStorageException("blocked usage outbox"));
 
-        driver.emitUsage(usage("usage-1", 4, 1, 2));
+        driver.emitUsage(usage(4, 1, 2));
 
         assertThat(stores.find(task.id())).contains(taskBefore);
         assertThat(stores.find(running.id())).contains(turnBefore);
@@ -1478,7 +1479,7 @@ class TestDefaultAgentTurnService
                 .isEmpty();
 
         // Each update is the turn's running total, so the next one carries what the failed write lost.
-        driver.emitUsage(usage("usage-2", 3, 0, 1));
+        driver.emitUsage(usage(7, 1, 3));
 
         assertThat(metrics.taskTotals(task.id()).inputTokens()).isEqualTo(7);
         assertThat(stores.find(running.id()).orElseThrow().metrics().inputTokens()).isEqualTo(7);
@@ -1492,23 +1493,22 @@ class TestDefaultAgentTurnService
     void aStoppedSessionsUsageCannotChangeTheReplacementTurn()
     {
         AgentTurn first = service.start(command("First request", "usage-first"));
-        AgentEventSink oldEvents = driver.currentEvents();
-        driver.emitUsage(usage("first-usage", 4, 1, 2));
+        FakeAgent.FakeTurn oldTurn = driver.turn();
+        driver.emitUsage(usage(4, 1, 2));
         service.stopRuntime(task.id(), service.stopImpact(task.id()).generation());
         AgentTurn next = service.start(command("Next request", "usage-next"));
         AgentTask taskBefore = stores.find(task.id()).orElseThrow();
         AgentTurn firstBefore = stores.find(first.id()).orElseThrow();
         var eventsBefore = events.readAfter(task.id(), 0, 100);
 
-        oldEvents.emit(new ProviderAgentEvent.Usage(usage("late-usage", 10, 3, 6)));
+        oldTurn.emit(new AgentEvent.UsageUpdate(Source.root(), usage(10, 3, 6)));
 
         assertThat(stores.find(task.id())).contains(taskBefore);
         assertThat(stores.find(first.id())).contains(firstBefore);
         assertThat(stores.find(next.id())).contains(next);
         assertThat(events.readAfter(task.id(), 0, 100)).isEqualTo(eventsBefore);
-        assertThat(stores.outboxEntries()).noneMatch(entry -> entry.eventId().equals(EventId.providerUsage(task.id(), next.id(), "late-usage")));
 
-        driver.emitUsage(usage("next-usage", 7, 2, 3));
+        driver.emitUsage(usage(7, 2, 3));
         assertThat(metrics.taskTotals(task.id()).inputTokens()).isEqualTo(11);
         assertThat(stores.find(next.id()).orElseThrow().metrics().inputTokens()).isEqualTo(7);
         driver.complete("Current request finished");
@@ -1517,13 +1517,11 @@ class TestDefaultAgentTurnService
     @Test
     void acceptsRootPlanBeforeProviderStartAcknowledgement()
     {
-        List<ProviderAgentEvent.PlanItem> items = ImmutableList.of(new ProviderAgentEvent.PlanItem("Implement", ProviderAgentEvent.PlanItemState.IN_PROGRESS));
+        List<AgentEvent.Step> items = ImmutableList.of(new AgentEvent.Step("Implement", AgentEvent.StepStatus.IN_PROGRESS));
         driver.afterStart(() -> {
             AgentTurn accepted = stores.findActive(task.id()).orElseThrow();
             assertThat(accepted.providerTurnReference()).isEmpty();
-            ProviderAgentEventSource source = new ProviderAgentEventSource(
-                    Optional.of("root-thread"), Optional.empty(), Optional.of("/"), Optional.of("turn-" + accepted.id()), Optional.empty());
-            driver.emit(new ProviderAgentEvent.Plan(Optional.empty(), items, source));
+            driver.emit(new AgentEvent.Plan(Source.root(), items));
         });
         AgentTurn running = service.start(command("Implement", "early-plan"));
         assertThat(running.state()).isEqualTo(TurnState.RUNNING);
@@ -1535,10 +1533,8 @@ class TestDefaultAgentTurnService
     void persistsRootPlanProgressAtomicallyAndStartsTheNextTurnWithoutAPlan()
     {
         AgentTurn running = service.start(command("Implement and verify", "plan-1"));
-        List<ProviderAgentEvent.PlanItem> initial = ImmutableList.of(new ProviderAgentEvent.PlanItem("Implement", ProviderAgentEvent.PlanItemState.IN_PROGRESS));
-        ProviderAgentEventSource source = new ProviderAgentEventSource(
-                Optional.of("root-thread"), Optional.empty(), Optional.of("/"), running.providerTurnReference().map(ProviderTurnRef::value), Optional.empty());
-        ProviderAgentEvent.Plan update = new ProviderAgentEvent.Plan(Optional.of("plan"), initial, source);
+        List<AgentEvent.Step> initial = ImmutableList.of(new AgentEvent.Step("Implement", AgentEvent.StepStatus.IN_PROGRESS));
+        AgentEvent.Plan update = new AgentEvent.Plan(Source.root(), initial);
         stores.failOutboxInsert(AgentEventPayload.Kind.PLAN_UPDATED, new AgentStorageException("blocked plan outbox"));
         driver.emit(update);
         assertThat(stores.find(running.id()).orElseThrow().plan()).isEmpty();
@@ -1546,10 +1542,10 @@ class TestDefaultAgentTurnService
 
         driver.emit(update);
         assertThat(stores.find(running.id()).orElseThrow().plan()).contains(saved(initial));
-        List<ProviderAgentEvent.PlanItem> completed = ImmutableList.of(new ProviderAgentEvent.PlanItem("Implement", ProviderAgentEvent.PlanItemState.COMPLETED));
-        driver.emit(new ProviderAgentEvent.Plan(Optional.of("plan"), completed, source));
+        List<AgentEvent.Step> completed = ImmutableList.of(new AgentEvent.Step("Implement", AgentEvent.StepStatus.COMPLETED));
+        driver.emit(new AgentEvent.Plan(Source.root(), completed));
         assertThat(stores.find(running.id()).orElseThrow().plan()).contains(saved(completed));
-        driver.emit(new ProviderAgentEvent.Plan(Optional.of("plan"), ImmutableList.of(), source));
+        driver.emit(new AgentEvent.Plan(Source.root(), ImmutableList.of()));
         assertThat(stores.find(running.id()).orElseThrow().plan()).contains(ImmutableList.of());
         assertThat(events.readAfter(task.id(), 0, 100)).filteredOn(event -> event.type() == AgentEventPayload.Kind.PLAN_UPDATED).hasSize(3);
         driver.complete("Finished");
@@ -1563,13 +1559,11 @@ class TestDefaultAgentTurnService
     void childPlansRemainScopedEventsAndStaleRootPlansCannotOverwriteTheSnapshot()
     {
         AgentTurn running = service.start(command("Implement and verify", "plan-scope"));
-        List<ProviderAgentEvent.PlanItem> rootItems = ImmutableList.of(new ProviderAgentEvent.PlanItem("Implement", ProviderAgentEvent.PlanItemState.IN_PROGRESS));
-        // Claude does not provide a provider turn id; the sink remains bound to the accepted application turn.
-        driver.emit(new ProviderAgentEvent.Plan(Optional.empty(), rootItems, ProviderAgentEventSource.root()));
-        ProviderAgentEventSource child = new ProviderAgentEventSource(
-                Optional.of("child-thread"), Optional.of("root-thread"), Optional.of("/reviewer"), Optional.of("child-turn"), Optional.empty());
-        List<ProviderAgentEvent.PlanItem> childItems = ImmutableList.of(new ProviderAgentEvent.PlanItem("Review", ProviderAgentEvent.PlanItemState.PENDING));
-        driver.emit(new ProviderAgentEvent.Plan(Optional.empty(), childItems, child));
+        List<AgentEvent.Step> rootItems = ImmutableList.of(new AgentEvent.Step("Implement", AgentEvent.StepStatus.IN_PROGRESS));
+        driver.emit(new AgentEvent.Plan(Source.root(), rootItems));
+        Source child = new Source(Optional.of("child-thread"), Optional.of("root-thread"), Optional.of("/reviewer"));
+        List<AgentEvent.Step> childItems = ImmutableList.of(new AgentEvent.Step("Review", AgentEvent.StepStatus.PENDING));
+        driver.emit(new AgentEvent.Plan(child, childItems));
         assertThat(stores.find(running.id()).orElseThrow().plan()).contains(saved(rootItems));
         assertThat(events.readAfter(task.id(), 0, 100)).filteredOn(event -> event.type() == AgentEventPayload.Kind.PLAN_UPDATED)
                 .anySatisfy(event -> assertThat(event.source().parentProviderThreadId()).contains("root-thread"));
@@ -1585,7 +1579,7 @@ class TestDefaultAgentTurnService
         AgentTurn running = service.start(new StartAgentTurnCommand(development.id(), "Make the change", ImmutableList.of(), "development")
                 .withDevelopmentAutomation(Optional.of(DevelopmentAutomation.DEFAULT)));
         DevelopmentResultReport question = new DevelopmentResultReport(false, Optional.of("Which implementation?"));
-        ProviderAgentEvent.Tool first = developmentReport(running, "report-1", question, Optional.empty());
+        AgentEvent.ToolCall first = developmentReport(running, "report-1", question, Optional.empty());
         stores.failOutboxInsert(AgentEventPayload.Kind.DEVELOPMENT_RESULT, new AgentStorageException("blocked report outbox"));
 
         driver.emit(first);
@@ -1615,9 +1609,7 @@ class TestDefaultAgentTurnService
         DevelopmentResultReport ready = new DevelopmentResultReport(true, Optional.empty());
         // Each is shown as the tool call it was; none is this turn's report.
         driver.emit(developmentReport(running, "child-report", ready, Optional.of("root-thread")));
-        driver.emit(reportCall(DevelopmentResultTool.receipt("another-turn", ready),
-                new ProviderAgentEventSource(Optional.of("root-thread"), Optional.empty(), Optional.of("/"), running.providerTurnReference().map(ProviderTurnRef::value),
-                        Optional.of("report-2"))));
+        driver.emit(reportCall(DevelopmentResultTool.receipt("another-turn", ready), Source.root(), "report-2"));
         assertThat(stores.find(running.id()).orElseThrow().developmentResult()).isEmpty();
         assertThat(events.readAfter(development.id(), 0, 100)).filteredOn(event -> event.type() == AgentEventPayload.Kind.TOOL).hasSize(2);
         driver.complete("Finished");
@@ -1647,7 +1639,7 @@ class TestDefaultAgentTurnService
     void ordinaryTurnsCannotAcquireReadinessFromProviderEvents()
     {
         AgentTurn running = service.start(command("Discuss the code", "ordinary"));
-        ProviderAgentEvent.Tool report = developmentReport(running, "report-1", new DevelopmentResultReport(true, Optional.empty()), Optional.empty());
+        AgentEvent.ToolCall report = developmentReport(running, "report-1", new DevelopmentResultReport(true, Optional.empty()), Optional.empty());
         driver.emit(report);
         assertThat(stores.find(running.id()).orElseThrow().developmentResult()).isEmpty();
         driver.complete("Finished");
@@ -1664,7 +1656,7 @@ class TestDefaultAgentTurnService
 
         assertThat(question.settings().orElseThrow().developmentAutomation()).contains(DevelopmentAutomation.LOCAL_ONLY);
         assertThat(queued.settings().developmentAutomation()).contains(DevelopmentAutomation.LOCAL_ONLY);
-        assertThat(driver.openedContexts().getFirst().managedInstructions())
+        assertThat(driver.openedContexts().getFirst().options().instructions().orElse(""))
                 .contains("No automatic delivery is enabled for this turn").doesNotContain("Commit finished development work");
         driver.complete("Because");
         driver.complete("It covers the edge");
@@ -1677,7 +1669,7 @@ class TestDefaultAgentTurnService
         service.start(new StartAgentTurnCommand(development.id(), "Make the change", ImmutableList.of(), "development")
                 .withDevelopmentAutomation(Optional.of(DevelopmentAutomation.LOCAL_ONLY)));
 
-        assertThat(driver.openedContexts().getFirst().managedInstructions())
+        assertThat(driver.openedContexts().getFirst().options().instructions().orElse(""))
                 .contains("No automatic delivery is enabled for this turn", "unless the user explicitly requests a commit, push, or PR update",
                         "does not change the task's development scope")
                 .doesNotContain("report_development_result", "Private local review", "NEVER commit", "return to development");
@@ -1699,8 +1691,8 @@ class TestDefaultAgentTurnService
 
         assertThat(publish.settings().orElseThrow().developmentAutomation()).contains(DevelopmentAutomation.DEFAULT);
         assertThat(queued.settings().developmentAutomation()).contains(DevelopmentAutomation.DEFAULT);
-        assertThat(driver.openedContexts().getLast().sessionReference()).isEqualTo(reference);
-        assertThat(driver.openedContexts().getLast().managedInstructions())
+        assertThat(driver.resumed()).isEqualTo(reference);
+        assertThat(driver.openedContexts().getLast().options().instructions().orElse(""))
                 .contains("Commit finished development work: true").doesNotContain("Private local review", "NEVER commit", "return to development");
         reportReady(publish);
         driver.complete("Published");
@@ -1717,7 +1709,7 @@ class TestDefaultAgentTurnService
         service.start(new StartAgentTurnCommand(development.id(), "Make the change but skip CI", ImmutableList.of(), "development")
                 .withDevelopmentAutomation(Optional.of(new DevelopmentAutomation(true, AutomationLevel.CI_FIX, Optional.empty()))));
 
-        assertThat(driver.openedContexts().getFirst().managedInstructions())
+        assertThat(driver.openedContexts().getFirst().options().instructions().orElse(""))
                 .contains("Commit finished development work: true", "Auto draft PR: true", "Auto CI fix: true",
                         "accepted settings alone control subsequent delivery", "readyForDelivery=false",
                         "Preserve unfinished work and wait for the user's decision", "do not execute the conflicting step",
@@ -1835,7 +1827,7 @@ class TestDefaultAgentTurnService
 
         assertThat(service.ownsDevelopmentContinuation(task.id(), next.id())).isTrue();
         assertThat(service.ownsDevelopmentContinuation(task.id(), source.id())).isFalse();
-        assertThat(driver.openedContexts().getLast().worktree()).isEqualTo(task.taskWorktree().orElseThrow().canonicalWorktree());
+        assertThat(driver.openedContexts().getLast().options().workingDirectory()).isEqualTo(task.taskWorktree().orElseThrow().canonicalWorktree());
         assertThat(events.readAfter(task.id(), 0, 100)).filteredOn(event -> event.payload() instanceof AgentEventPayload.UserMessage)
                 .extracting(event -> ((AgentEventPayload.UserMessage) event.payload()).text())
                 .containsExactly("Change the code", "Continue with these files");
@@ -1923,7 +1915,7 @@ class TestDefaultAgentTurnService
 
         AgentTurn accepted = service.start(command("Review this change", "context-input"));
 
-        assertThat(driver.commands()).extracting(AgentTurnCommand::message).containsExactly("Review this change" + reference);
+        assertThat(driver.commands()).extracting(started -> started.input().text()).containsExactly("Review this change" + reference);
         assertThat(events.readAfter(task.id(), 0, 100))
                 .filteredOn(event -> event.type() == AgentEventPayload.Kind.USER_MESSAGE)
                 .extracting(event -> ((AgentEventPayload.UserMessage) event.payload()).text())
@@ -1957,7 +1949,7 @@ class TestDefaultAgentTurnService
         AgentTurn accepted = service.start(command("Fix the flaky test", "guided-input"));
 
         // Guidelines, then memory, precede the review reference; the transcript keeps the user's own words.
-        assertThat(driver.commands()).extracting(AgentTurnCommand::message)
+        assertThat(driver.commands()).extracting(started -> started.input().text())
                 .containsExactly("Fix the flaky test\n\nRepository guidelines: keep commits small.\n\nRepository memory: [m12] Document every new table property."
                         + "\n<review-reference/>");
         assertThat(events.readAfter(task.id(), 0, 100))
@@ -2054,7 +2046,7 @@ class TestDefaultAgentTurnService
 
         assertThatThrownBy(() -> service.start(command("Original", "context-original"))).isInstanceOf(AgentConflictException.class);
 
-        assertThat(driver.commands()).extracting(AgentTurnCommand::message).containsExactly("Replacement\nFrozen reference");
+        assertThat(driver.commands()).extracting(started -> started.input().text()).containsExactly("Replacement\nFrozen reference");
         assertThat(stores.findByIdempotencyKey(task.id(), "context-original").orElseThrow().state()).isEqualTo(TurnState.INTERRUPTED);
         assertThat(stores.findByIdempotencyKey(task.id(), "context-replacement").orElseThrow().state()).isEqualTo(TurnState.RUNNING);
     }
@@ -2083,7 +2075,7 @@ class TestDefaultAgentTurnService
         AgentTurn resumed = service.resumeQueued(task.id());
 
         assertThat(prepared).containsExactly(first.id(), second.id(), resumed.id());
-        assertThat(driver.commands()).extracting(AgentTurnCommand::message).containsExactly(
+        assertThat(driver.commands()).extracting(started -> started.input().text()).containsExactly(
                 "First\nReference for accepted turn " + first.id(),
                 "Second\nReference for accepted turn " + second.id(),
                 "Third\nReference for accepted turn " + resumed.id());
@@ -2218,7 +2210,7 @@ class TestDefaultAgentTurnService
                 task.id(), new DevelopmentTurnOrigin(DevelopmentTurnOrigin.Kind.AUTO_COMMIT, source.id()), "Commit");
         AgentTurn generated = stores.findActive(task.id()).orElseThrow();
 
-        assertThat(driver.commands().getLast().message()).isEqualTo("Commit\n\nGuidelines for " + generated.id());
+        assertThat(driver.commands().getLast().input().text()).isEqualTo("Commit\n\nGuidelines for " + generated.id());
         assertThat(generated.guidelines()).containsExactly("AGENTS.md");
         assertThat(baselines).containsExactly(source.id());
         assertThat(taskService.get(task.id()).developmentContinuationUnfinished()).isTrue();
@@ -2265,7 +2257,7 @@ class TestDefaultAgentTurnService
         AgentTurn continuation = service.continueDevelopment(task.id(), taskService.get(task.id()).version(), source.id());
 
         assertThat(continuation.settings()).isEqualTo(source.settings());
-        assertThat(driver.commands().getLast().message()).contains("Fix the parser and verify the boundary cases", "one automatic completion attempt",
+        assertThat(driver.commands().getLast().input().text()).contains("Fix the parser and verify the boundary cases", "one automatic completion attempt",
                 "Do not expand scope", "retry an uncertain external operation");
         assertThat(service.continueDevelopment(task.id(), settled.version(), source.id()).id()).isEqualTo(continuation.id());
         reportReady(continuation);
@@ -2403,9 +2395,9 @@ class TestDefaultAgentTurnService
         AgentTurn followup = stores.findActive(task.id()).orElseThrow();
         assertThat(followup.settings()).isEqualTo(source.settings());
         assertThat(followup.developmentOrigin()).contains(origin);
-        assertThat(driver.commands().getLast().model()).isEqualTo(source.settings().orElseThrow().model());
-        assertThat(driver.commands().getLast().effort()).isEqualTo(source.settings().orElseThrow().effort());
-        assertThat(driver.openedContexts().getLast().permissionPolicy()).isEqualTo(source.settings().orElseThrow().permissionPolicy());
+        assertThat(driver.commands().getLast().options().model()).isEqualTo(source.settings().orElseThrow().model());
+        assertThat(driver.commands().getLast().options().effort()).isEqualTo(source.settings().orElseThrow().effort());
+        assertThat(planned(task.id()).scope().policy()).isEqualTo(source.settings().orElseThrow().permissionPolicy());
         driver.emit(developmentReport(followup, "commit-question", new DevelopmentResultReport(false, Optional.of("Which change should be committed?")), Optional.empty()));
         driver.complete("Choose a change");
 
@@ -2858,17 +2850,17 @@ class TestDefaultAgentTurnService
     }
 
     /** The report tool's completed call, carrying the receipt the tool returned for this turn. */
-    private static ProviderAgentEvent.Tool developmentReport(AgentTurn turn, String itemId, DevelopmentResultReport report, Optional<String> parentThreadId)
+    /** The report call of {@code turn}'s root agent, or of a helper of {@code parentAgentId}. */
+    private static AgentEvent.ToolCall developmentReport(AgentTurn turn, String callId, DevelopmentResultReport report, Optional<String> parentAgentId)
     {
-        return reportCall(DevelopmentResultTool.receipt(turn.id().toString(), report), new ProviderAgentEventSource(
-                Optional.of("root-thread"), parentThreadId, Optional.of("/"), turn.providerTurnReference().map(ProviderTurnRef::value), Optional.of(itemId)));
+        Source source = parentAgentId.map(parent -> new Source(Optional.of("helper"), Optional.of(parent), Optional.empty())).orElse(Source.root());
+        return reportCall(DevelopmentResultTool.receipt(turn.id().toString(), report), source, callId);
     }
 
-    private static ProviderAgentEvent.Tool reportCall(String receipt, ProviderAgentEventSource source)
+    private static AgentEvent.ToolCall reportCall(String receipt, Source source, String callId)
     {
-        return new ProviderAgentEvent.Tool(Optional.empty(), "bytequay/" + DevelopmentResultBridge.TOOL_NAME, ProviderAgentEvent.ActivityState.COMPLETED,
-                DevelopmentResultBridge.TOOL_NAME, source, Optional.empty(), Optional.empty(),
-                Optional.of(new ProviderAgentEvent.ToolOutput(DevelopmentResultBridge.TOOL_NAME, receipt)));
+        return new AgentEvent.ToolCall(source, callId, "bytequay/" + DevelopmentResultBridge.TOOL_NAME, AgentEvent.Activity.COMPLETED,
+                Optional.of(DevelopmentResultBridge.TOOL_NAME), Optional.empty(), Optional.of(receipt));
     }
 
     @Test
@@ -3001,22 +2993,6 @@ class TestDefaultAgentTurnService
         service.start(command("second", "key-2"));
 
         assertThat(stores.find(task.id()).orElseThrow().sessionReference()).isPresent();
-        driver.complete("done");
-    }
-
-    @Test
-    void recordsUsageWithoutProviderIdentity()
-    {
-        AgentTurn running = service.start(command("first", "key-1"));
-        ProviderUsageSample sample = new ProviderUsageSample(Optional.empty(), ProviderUsageSample.Semantics.DELTA, 4, 1, 2, Optional.empty());
-
-        driver.emitUsage(sample);
-        driver.emitUsage(sample);
-
-        assertThat(stores.find(running.id()).orElseThrow().metrics().inputTokens()).isEqualTo(8);
-        assertThat(events.readAfter(task.id(), 0, 100))
-                .filteredOn(event -> event.type() == AgentEventPayload.Kind.USAGE)
-                .hasSize(2);
         driver.complete("done");
     }
 
@@ -3259,11 +3235,13 @@ class TestDefaultAgentTurnService
     {
         service.start(command("first", "key-1"));
         driver.complete("done");
-        AgentDriverRegistry registry = mock(AgentDriverRegistry.class);
-        when(registry.require(driver.id())).thenReturn(driver);
-        doThrow(new AgentUnavailableException("Account belongs to another repository"))
-                .when(registry).checkWorkspaceAccess(driver.id(), task.workspaceId());
-        scopedRegistry = Optional.of(registry);
+        TestLanes restricted = lanes(driver);
+        restricted.workspaceAccess((lane, workspaceId) -> {
+            if (lane.equals(driver.id()) && workspaceId.equals(task.workspaceId())) {
+                throw new AgentUnavailableException("Account belongs to another repository");
+            }
+        });
+        scopedLanes = Optional.of(restricted);
         service = service(driver, runtimeRegistry, events, approvals, CLOCK);
         assertThatThrownBy(() -> service.start(command("second", "key-2")))
                 .isInstanceOf(AgentUnavailableException.class).hasMessageContaining("another repository");
@@ -3355,19 +3333,9 @@ class TestDefaultAgentTurnService
     void releasesTaskLockBeforeCallingProviderCancellation()
     {
         AgentTurn running = service.start(command("first", "key-1"));
-        driver.beforeCancel(() -> CompletableFuture.runAsync(() -> assertThatThrownBy(() -> driver.requestApproval(
-                new ProviderApprovalRequest(
-                        ProviderApprovalRequest.Kind.COMMAND,
-                        "Run command",
-                        "git status",
-                        ImmutableList.of("command:git status"),
-                        ImmutableList.of(DENY),
-                        false,
-                        root(),
-                        NOW),
-                Duration.ofSeconds(10)))
-                .isInstanceOf(AgentConflictException.class)
-                .hasMessageContaining("cancelled"))
+        // A request while the turn stops is refused, as a handler failure is.
+        driver.beforeCancel(() -> CompletableFuture.runAsync(() -> assertThat(driver.requestApproval(statusApproval(), Duration.ofSeconds(10))
+                .toCompletableFuture().join()).isEqualTo(Decision.DENY))
                 .orTimeout(5, TimeUnit.SECONDS)
                 .join());
 
@@ -3405,7 +3373,7 @@ class TestDefaultAgentTurnService
         DefaultAgentApprovalService durableApprovals = durableApprovals(runtimeRegistry);
         service = service(driver, runtimeRegistry, events, durableApprovals);
         AgentTurn running = service.start(command("Inspect", "approval-withdrawn"));
-        CompletableFuture<ProviderApprovalDecision> pending = driver.requestApproval(approvalRequest("withdrawn"), Duration.ofMinutes(5)).toCompletableFuture();
+        CompletableFuture<Decision> pending = driver.requestApproval(statusApproval(), Duration.ofMinutes(5)).toCompletableFuture();
         assertThat(stores.listPending(running.id())).hasSize(1);
 
         pending.cancel(false);
@@ -3425,21 +3393,20 @@ class TestDefaultAgentTurnService
         service = service(driver, runtimeRegistry, events, durableApprovals);
         AgentTurn running = service.start(command("Inspect", "approval-timeout"));
 
-        ProviderApprovalDecision expired = driver.requestApproval(approvalRequest("expired"), Duration.ofMillis(20))
+        Decision expired = driver.requestApproval(statusApproval(), Duration.ofMillis(20))
                 .toCompletableFuture().get(5, TimeUnit.SECONDS);
 
-        assertThat(expired).isEqualTo(ProviderApprovalDecision.deny());
-        assertThat(expired.scopedPermission()).isEmpty();
+        assertThat(expired).isEqualTo(Decision.DENY);
         // The agent stopped waiting, so the card closes.
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
         while (!stores.listPending(running.id()).isEmpty() && System.nanoTime() < deadline) {
             Thread.sleep(1);
         }
         assertThat(stores.listPending(running.id())).isEmpty();
-        CompletableFuture<ProviderApprovalDecision> next = driver.requestApproval(approvalRequest("explicit-denial"), Duration.ofMinutes(1)).toCompletableFuture();
+        CompletableFuture<Decision> next = driver.requestApproval(statusApproval(), Duration.ofMinutes(1)).toCompletableFuture();
         ApprovalId approvalId = stores.listPending(running.id()).getFirst().request().id();
         durableApprovals.resolve(new ResolveApprovalCommand(approvalId, ApprovalDecision.Decision.DENY, Optional.empty(), false, ImmutableMap.of()));
-        assertThat(next.join()).isEqualTo(ProviderApprovalDecision.deny());
+        assertThat(next.join()).isEqualTo(Decision.DENY);
         driver.complete("Denied action was skipped");
     }
 
@@ -3449,23 +3416,23 @@ class TestDefaultAgentTurnService
         DefaultAgentApprovalService durableApprovals = durableApprovals(runtimeRegistry);
         service = service(driver, runtimeRegistry, events, durableApprovals);
         AgentTurn first = service.start(command("First request", "approval-first"));
-        AgentSessionContext oldContext = driver.openedContexts().getFirst();
+        FakeAgent.FakeTurn oldTurn = driver.turn();
         service.stopRuntime(task.id(), service.stopImpact(task.id()).generation());
         AgentTurn next = service.start(command("Next request", "approval-next"));
 
         // The stopped session asks nobody, so its late request gets no card under the next turn.
-        assertThat(oldContext.approvals().request(approvalRequest("late-old-approval"), Duration.ofMinutes(1)).toCompletableFuture().join())
-                .isEqualTo(ProviderApprovalDecision.deny());
+        assertThat(oldTurn.ask(statusApproval(), Duration.ofMinutes(1)).toCompletableFuture().join())
+                .isEqualTo(Decision.DENY);
 
         assertThat(stores.listPending(first.id())).isEmpty();
         assertThat(stores.listPending(next.id())).isEmpty();
         assertThat(events.readAfter(task.id(), 0, 100)).noneMatch(event -> event.payload() instanceof AgentEventPayload.ApprovalRequested);
         assertThat(driver.openedContexts()).hasSize(2);
-        CompletableFuture<ProviderApprovalDecision> current = driver.openedContexts().getLast().approvals()
-                .request(approvalRequest("current-approval"), Duration.ofMinutes(1)).toCompletableFuture();
+        CompletableFuture<Decision> current = driver.openedContexts().getLast().options().approvals()
+                .decide(statusApproval()).toCompletableFuture();
         ApprovalId approvalId = stores.listPending(next.id()).getFirst().request().id();
         durableApprovals.resolve(new ResolveApprovalCommand(approvalId, ApprovalDecision.Decision.DENY, Optional.empty(), false, ImmutableMap.of()));
-        assertThat(current.join()).isEqualTo(ProviderApprovalDecision.deny());
+        assertThat(current.join()).isEqualTo(Decision.DENY);
         driver.complete("Current request finished");
     }
 
@@ -3475,8 +3442,8 @@ class TestDefaultAgentTurnService
         DefaultAgentApprovalService durableApprovals = durableApprovals(runtimeRegistry);
         service = service(driver, runtimeRegistry, events, durableApprovals);
         AgentTurn running = service.start(command("first", "key-1"));
-        ProviderApprovalRequest providerRequest = approvalRequest("completion-approval");
-        CompletableFuture<ProviderApprovalDecision> provider = driver.requestApproval(providerRequest, Duration.ofMinutes(1))
+        Approval providerRequest = statusApproval();
+        CompletableFuture<Decision> provider = driver.requestApproval(providerRequest, Duration.ofMinutes(1))
                 .toCompletableFuture();
         ApprovalRequest approval = stores.listPending(running.id()).getFirst().request();
         stores.failApprovalResolve(new AgentStorageException("blocked approval resolution"));
@@ -3484,7 +3451,7 @@ class TestDefaultAgentTurnService
         driver.complete("done");
 
         assertThat(stores.find(approval.id()).orElseThrow().pending()).isTrue();
-        assertThat(provider).isCompletedWithValue(ProviderApprovalDecision.deny());
+        assertThat(provider).isCompletedWithValue(Decision.DENY);
 
         assertThat(service.get(running.id()).state()).isEqualTo(TurnState.COMPLETED);
         assertThat(stores.find(approval.id()).orElseThrow().pending()).isFalse();
@@ -3521,21 +3488,14 @@ class TestDefaultAgentTurnService
     void routesProviderApprovalForTheCurrentTurn()
     {
         AgentTurn running = service.start(command("approval", "key-1"));
-        ProviderApprovalRequest request = new ProviderApprovalRequest(
-                ProviderApprovalRequest.Kind.COMMAND,
-                "Run command",
-                "Run tests",
-                ImmutableList.of("command:run"),
-                ImmutableList.of(ALLOW_ONCE, DENY),
-                false,
-                root(),
-                NOW);
+        Approval request = new Approval.Command(Source.root(), "Run command", ImmutableSet.of(Decision.Kind.ALLOW_ONCE, Decision.Kind.DENY), "Run tests", Path.of("/work"),
+                false, ImmutableList.of());
 
-        ProviderApprovalDecision decision = driver.requestApproval(request, Duration.ofSeconds(10))
+        Decision decision = driver.requestApproval(request, Duration.ofSeconds(10))
                 .toCompletableFuture()
                 .join();
 
-        assertThat(decision.decision()).isEqualTo(ProviderApprovalDecision.Decision.ALLOW);
+        assertThat(decision.kind()).isEqualTo(Decision.Kind.ALLOW_ONCE);
         assertThat(approvals.requests).singleElement().satisfies(approval -> {
             assertThat(approval.taskId()).isEqualTo(task.id());
             assertThat(approval.turnId()).isEqualTo(running.id());
@@ -3550,20 +3510,13 @@ class TestDefaultAgentTurnService
     void rejectsProviderApprovalAfterTurnFinishes()
     {
         AgentTurn running = service.start(command("approval", "key-1"));
+        FakeAgent.FakeTurn turn = driver.turn();
         driver.complete("done");
 
         assertThat(service.get(running.id()).state()).isEqualTo(TurnState.COMPLETED);
         // A request after the turn ended belongs to no turn, so it is denied without a card.
-        assertThat(driver.requestApproval(new ProviderApprovalRequest(
-                ProviderApprovalRequest.Kind.COMMAND,
-                "Run command",
-                "Run tests",
-                ImmutableList.of("command:run"),
-                ImmutableList.of(DENY),
-                false,
-                root(),
-                NOW), Duration.ofSeconds(10)).toCompletableFuture().join())
-                .isEqualTo(ProviderApprovalDecision.deny());
+        assertThat(turn.ask(statusApproval(), Duration.ofSeconds(10)).toCompletableFuture().join())
+                .isEqualTo(Decision.DENY);
         assertThat(approvals.requests).isEmpty();
     }
 
@@ -3644,7 +3597,7 @@ class TestDefaultAgentTurnService
         assertThat(runtimeRegistry.retained(task.id())).isTrue();
         AgentSessionRef reference = stores.find(task.id()).orElseThrow().sessionReference().orElseThrow();
 
-        DeterministicAgentDriver resumedDriver = new DeterministicAgentDriver();
+        DeterministicAgent resumedDriver = new DeterministicAgent();
         DefaultAgentTurnService resumedService = service(resumedDriver, new AgentRuntimeRegistry(stores, ignored -> {}, ignored -> false, true));
         AgentTurn second = resumedService.start(command("second", "key-2"));
 
@@ -3673,22 +3626,22 @@ class TestDefaultAgentTurnService
     {
         managedInstructions.set("Lead with the next action.");
         AgentTurn first = service.start(command("first", "key-1"));
-        AgentSessionContext firstContext = driver.openedContexts().getFirst();
-        assertThat(firstContext.managedInstructions()).contains("Lead with the next action.");
+        FakeAgent.Opened firstContext = driver.openedContexts().getFirst();
+        assertThat(firstContext.options().instructions().orElse("")).contains("Lead with the next action.");
         assertThat(instructionTasks).containsExactly(task
                 .claimWorktreeMutation(WorktreeMutationClaim.turn(first.id(), first.createdAt()), first.createdAt()).withVersion(task.version() + 1));
 
         managedInstructions.set("Keep each explanation short.");
-        assertThat(firstContext.managedInstructions()).contains("Lead with the next action.");
+        assertThat(firstContext.options().instructions().orElse("")).contains("Lead with the next action.");
         driver.complete("first response");
         AgentSessionRef reference = stores.find(task.id()).orElseThrow().sessionReference().orElseThrow();
 
-        DeterministicAgentDriver resumedDriver = new DeterministicAgentDriver();
+        DeterministicAgent resumedDriver = new DeterministicAgent();
         DefaultAgentTurnService resumedService = service(resumedDriver, new AgentRuntimeRegistry(stores, ignored -> {}, ignored -> false, true));
         resumedService.start(command("second", "key-2"));
         assertThat(resumedDriver.openedContexts()).singleElement().satisfies(context -> {
-            assertThat(context.sessionReference()).contains(reference);
-            assertThat(context.managedInstructions()).contains("Keep each explanation short.");
+            assertThat(driver.resumed(context)).contains(reference);
+            assertThat(context.options().instructions().orElse("")).contains("Keep each explanation short.");
         });
 
         resumedService.enqueue(new QueueAgentInputCommand(task.id(), taskService.get(task.id()).version(), "third", ImmutableList.of(), "queue-1", Optional.empty()));
@@ -3696,10 +3649,10 @@ class TestDefaultAgentTurnService
         resumedDriver.complete("second response");
 
         // The agent's instructions lead with the task's standing rules; the user's own instructions follow them.
-        assertThat(resumedDriver.openedContexts()).extracting(AgentSessionContext::managedInstructions).satisfiesExactly(
+        assertThat(resumedDriver.openedContexts()).extracting(opened -> opened.options().instructions().orElse("")).satisfiesExactly(
                 instructions -> assertThat(instructions).contains("Keep each explanation short."),
                 instructions -> assertThat(instructions).doesNotContain("Keep each explanation short."));
-        assertThat(resumedDriver.commands()).extracting(AgentTurnCommand::message).containsExactly("second", "third");
+        assertThat(resumedDriver.commands()).extracting(started -> started.input().text()).containsExactly("second", "third");
         assertThat(instructionTasks).hasSize(3).allSatisfy(instructionTask -> {
             assertThat(instructionTask.id()).isEqualTo(task.id());
             assertThat(instructionTask.interactive()).isFalse();
@@ -3798,19 +3751,19 @@ class TestDefaultAgentTurnService
         assertThat(secondSettings.permissionPolicy()).isEqualTo(AgentPermissionPolicy.AUTO);
         assertThat(secondSettings.maximumRuntime()).isEqualTo(Duration.ofMinutes(5));
         assertThat(secondSettings.attachments()).isEmpty();
-        assertThat(driver.commands().getFirst().attachments())
-                .extracting(AgentAttachment::path)
+        assertThat(driver.commands().getFirst().input().attachments())
+                .extracting(Input.Attachment::file)
                 .containsExactly(attachmentPath);
         assertThat(driver.openedContexts()).satisfiesExactly(
                 firstContext -> {
-                    assertThat(firstContext.sessionReference()).isEmpty();
-                    assertThat(firstContext.model()).contains("model-a");
-                    assertThat(firstContext.effort()).contains("low");
+                    assertThat(driver.resumed(firstContext)).isEmpty();
+                    assertThat(firstContext.options().model()).contains("model-a");
+                    assertThat(firstContext.options().effort()).contains("low");
                 },
                 secondContext -> {
-                    assertThat(secondContext.sessionReference()).contains(driver.openedReferences().getFirst());
-                    assertThat(secondContext.model()).contains("model-b");
-                    assertThat(secondContext.effort()).contains("high");
+                    assertThat(driver.resumed(secondContext)).contains(driver.openedReferences().getFirst());
+                    assertThat(secondContext.options().model()).contains("model-b");
+                    assertThat(secondContext.options().effort()).contains("high");
                 });
         assertThat(driver.openedReferences())
                 .hasSize(2)
@@ -3825,7 +3778,7 @@ class TestDefaultAgentTurnService
         AgentInputDelivery delivery = service.steer(new SteerAgentTurnCommand(first.id(), "also this", ImmutableList.of(), "steer-1"));
 
         assertThat(delivery.state()).isEqualTo(AgentInputDelivery.State.DELIVERED);
-        assertThat(driver.steers()).extracting(AgentTurnInput::message).containsExactly("also this");
+        assertThat(driver.steers()).extracting(Input::text).containsExactly("also this");
         // The message was durable before the send, as a steer into the same turn.
         assertThat(events.readAfter(task.id(), 0, 100))
                 .filteredOn(event -> event.type() == AgentEventPayload.Kind.USER_MESSAGE)
@@ -3864,8 +3817,8 @@ class TestDefaultAgentTurnService
 
         assertThat(delivery.state()).isEqualTo(AgentInputDelivery.State.DELIVERED);
         assertThat(driver.steers()).singleElement().satisfies(steer -> {
-            assertThat(steer.message()).isEqualTo(message);
-            assertThat(steer.attachments()).extracting(AgentAttachment::mediaType, AgentAttachment::path)
+            assertThat(steer.text()).isEqualTo(message);
+            assertThat(steer.attachments()).extracting(Input.Attachment::mediaType, Input.Attachment::file)
                     .containsExactly(tuple(attachment.input().mediaType(), attachment.input().path()));
         });
         assertThat(stores.find(input.id())).hasValueSatisfying(queued -> {
@@ -3921,7 +3874,7 @@ class TestDefaultAgentTurnService
         AgentTurn second = service.start(command("second", "key-2"));
 
         assertThat(service.steerQueued(task.id(), second.id(), input.id()).state()).isEqualTo(AgentInputDelivery.State.DELIVERED);
-        assertThat(driver.steers()).extracting(AgentTurnInput::message).containsExactly("queued refused");
+        assertThat(driver.steers()).extracting(Input::text).containsExactly("queued refused");
         assertThat(service.queued(task.id())).isEmpty();
     }
 
@@ -3990,8 +3943,8 @@ class TestDefaultAgentTurnService
                 "steer-1"));
 
         assertThat(retried.state()).isEqualTo(AgentInputDelivery.State.DELIVERED);
-        assertThat(driver.steers()).extracting(AgentTurnInput::message).containsExactly("also this");
-        assertThat(driver.steers().getFirst().attachments()).extracting(AgentAttachment::mediaType, AgentAttachment::path)
+        assertThat(driver.steers()).extracting(Input::text).containsExactly("also this");
+        assertThat(driver.steers().getFirst().attachments()).extracting(Input.Attachment::mediaType, Input.Attachment::file)
                 .containsExactly(tuple(originalAttachment.input().mediaType(), originalAttachment.input().path()));
         assertThat(events.readAfter(task.id(), 0, 100))
                 .filteredOn(event -> event.type() == AgentEventPayload.Kind.USER_MESSAGE)
@@ -4060,7 +4013,7 @@ class TestDefaultAgentTurnService
         assertThatThrownBy(() -> service.findSteerByIdempotencyKey(second.id(), "steer-1"))
                 .isInstanceOf(AgentConflictException.class)
                 .hasMessage(DefaultAgentTurnService.ALREADY_SENT);
-        assertThat(driver.steers()).extracting(AgentTurnInput::message).containsExactly("one");
+        assertThat(driver.steers()).extracting(Input::text).containsExactly("one");
     }
 
     @Test
@@ -4115,7 +4068,7 @@ class TestDefaultAgentTurnService
         releaseFirst.complete(null);
         assertThat(firstSteer.get(5, TimeUnit.SECONDS).state()).isEqualTo(AgentInputDelivery.State.DELIVERED);
         assertThat(secondSteer.get(5, TimeUnit.SECONDS).state()).isEqualTo(AgentInputDelivery.State.DELIVERED);
-        assertThat(driver.steers()).extracting(AgentTurnInput::message).containsExactly("one", "two");
+        assertThat(driver.steers()).extracting(Input::text).containsExactly("one", "two");
         assertThat(events.readAfter(task.id(), 0, 100))
                 .filteredOn(event -> event.payload() instanceof AgentEventPayload.UserMessage message
                         && message.deliveryKind() == AgentEventPayload.DeliveryKind.STEER)
@@ -4173,7 +4126,7 @@ class TestDefaultAgentTurnService
         driver.complete("first response");
 
         // Success starts the head by itself: one turn, one user-message event, in queue order.
-        assertThat(driver.commands()).extracting(AgentTurnCommand::message).containsExactly("first", "second");
+        assertThat(driver.commands()).extracting(started -> started.input().text()).containsExactly("first", "second");
         assertThat(stores.find(second.id()).orElseThrow().state()).isEqualTo(QueuedAgentInput.State.STARTED);
         assertThat(events.readAfter(task.id(), 0, 100))
                 .filteredOn(event -> event.payload() instanceof AgentEventPayload.Lifecycle lifecycle
@@ -4192,7 +4145,7 @@ class TestDefaultAgentTurnService
         driver.complete("second response");
         driver.complete("third response");
 
-        assertThat(driver.commands()).extracting(AgentTurnCommand::message).containsExactly("first", "second", "third");
+        assertThat(driver.commands()).extracting(started -> started.input().text()).containsExactly("first", "second", "third");
         assertThat(service.queued(task.id())).isEmpty();
         assertThat(stores.find(third.id()).orElseThrow().state()).isEqualTo(QueuedAgentInput.State.STARTED);
         assertThat(stores.find(task.id()).orElseThrow().worktreeMutationClaim()).isEmpty();
@@ -4213,7 +4166,7 @@ class TestDefaultAgentTurnService
         assertThat(second.state()).isEqualTo(TurnState.RUNNING);
         assertThat(runtimeRegistry.running(second.id())).isPresent();
         assertThat(stores.find(queued.id()).orElseThrow().state()).isEqualTo(QueuedAgentInput.State.STARTED);
-        assertThat(driver.commands()).extracting(AgentTurnCommand::message).containsExactly("first", "second");
+        assertThat(driver.commands()).extracting(started -> started.input().text()).containsExactly("first", "second");
         AgentEventOutboxEntry pendingRefresh = stores.outboxEntries().stream()
                 .filter(entry -> entry.sequence().isEmpty())
                 .filter(entry -> entry.payload() instanceof AgentEventOutboxPayload.Inline inline
@@ -4252,7 +4205,7 @@ class TestDefaultAgentTurnService
         });
 
         assertThat(service.resumeQueued(task.id()).state()).isEqualTo(TurnState.RUNNING);
-        assertThat(driver.commands()).extracting(AgentTurnCommand::message).containsExactly("first", "second");
+        assertThat(driver.commands()).extracting(started -> started.input().text()).containsExactly("first", "second");
     }
 
     @Test
@@ -4287,10 +4240,10 @@ class TestDefaultAgentTurnService
 
         assertThat(resumed.state()).isEqualTo(TurnState.RUNNING);
         assertThat(resumed.settings()).contains(queued.settings());
-        assertThat(driver.commands().getLast().effort()).contains("high");
-        assertThat(driver.commands().getLast().serviceTier()).contains("fast");
-        assertThat(driver.openedContexts().getLast().effort()).contains("high");
-        assertThat(driver.commands()).extracting(AgentTurnCommand::message).containsExactly("first", "second");
+        assertThat(driver.commands().getLast().options().effort()).contains("high");
+        assertThat(driver.commands().getLast().options().serviceTier()).contains("fast");
+        assertThat(driver.openedContexts().getLast().options().effort()).contains("high");
+        assertThat(driver.commands()).extracting(started -> started.input().text()).containsExactly("first", "second");
         assertThat(stores.find(queued.id()).orElseThrow().state()).isEqualTo(QueuedAgentInput.State.STARTED);
         assertThatThrownBy(() -> service.resumeQueued(task.id())).isInstanceOf(AgentConflictException.class);
         driver.complete("second response");
@@ -4347,7 +4300,7 @@ class TestDefaultAgentTurnService
         });
         AgentTurn resumed = service.resumeQueued(task.id());
         assertThat(resumed.state()).isEqualTo(TurnState.RUNNING);
-        assertThat(driver.commands()).extracting(AgentTurnCommand::message).containsExactly("first", "second");
+        assertThat(driver.commands()).extracting(started -> started.input().text()).containsExactly("first", "second");
         driver.complete("second response");
     }
 
@@ -4598,7 +4551,7 @@ class TestDefaultAgentTurnService
                 .satisfies(turn -> assertThat(turn.knownUnsent()).isTrue());
         AgentTurn resumed = service.resumeQueued(task.id());
         assertThat(resumed.state()).isEqualTo(TurnState.RUNNING);
-        assertThat(driver.commands()).extracting(AgentTurnCommand::message).containsExactly("first", "second");
+        assertThat(driver.commands()).extracting(started -> started.input().text()).containsExactly("first", "second");
         driver.complete("second response");
     }
 
@@ -4632,18 +4585,18 @@ class TestDefaultAgentTurnService
                 .orElse(false), "blocked lifecycle event", fail);
     }
 
-    private DefaultAgentTurnService service(DeterministicAgentDriver configuredDriver, AgentRuntimeRegistry runtimeRegistry)
+    private DefaultAgentTurnService service(DeterministicAgent configuredDriver, AgentRuntimeRegistry runtimeRegistry)
     {
         return service(configuredDriver, runtimeRegistry, events);
     }
 
-    private DefaultAgentTurnService service(DeterministicAgentDriver configuredDriver, AgentRuntimeRegistry runtimeRegistry, AgentEventService configuredEvents)
+    private DefaultAgentTurnService service(DeterministicAgent configuredDriver, AgentRuntimeRegistry runtimeRegistry, AgentEventService configuredEvents)
     {
         return service(configuredDriver, runtimeRegistry, configuredEvents, approvals);
     }
 
     private DefaultAgentTurnService service(
-            DeterministicAgentDriver configuredDriver,
+            DeterministicAgent configuredDriver,
             AgentRuntimeRegistry runtimeRegistry,
             AgentEventService configuredEvents,
             AgentApprovalService configuredApprovals)
@@ -4652,7 +4605,7 @@ class TestDefaultAgentTurnService
     }
 
     private DefaultAgentTurnService service(
-            DeterministicAgentDriver configuredDriver,
+            DeterministicAgent configuredDriver,
             AgentRuntimeRegistry runtimeRegistry,
             AgentEventService configuredEvents,
             AgentApprovalService configuredApprovals,
@@ -4662,7 +4615,7 @@ class TestDefaultAgentTurnService
     }
 
     private DefaultAgentTurnService service(
-            DeterministicAgentDriver configuredDriver,
+            DeterministicAgent configuredDriver,
             AgentRuntimeRegistry runtimeRegistry,
             AgentEventService configuredEvents,
             AgentApprovalService configuredApprovals,
@@ -4678,7 +4631,7 @@ class TestDefaultAgentTurnService
                 stores,
                 logs,
                 resources,
-                lanes(registry(configuredDriver)),
+                scopedLanes.orElseGet(() -> lanes(configuredDriver)),
                 configuredEvents,
                 metrics,
                 configuredApprovals,
@@ -4733,14 +4686,9 @@ class TestDefaultAgentTurnService
                 ImmutableMap.of("HOME", temporaryDirectory.toString()));
     }
 
-    private TestLanes lanes(AgentDriverRegistry registry)
+    private static TestLanes lanes(DeterministicAgent... agents)
     {
-        return new TestLanes(registry, temporaryDirectory.resolve("agent-sdk"));
-    }
-
-    private AgentDriverRegistry registry(DeterministicAgentDriver configuredDriver)
-    {
-        return scopedRegistry.orElseGet(() -> new StaticAgentDriverRegistry(ImmutableList.of(configuredDriver)));
+        return new TestLanes(Arrays.stream(agents).collect(ImmutableMap.toImmutableMap(DeterministicAgent::id, DeterministicAgent::agent)));
     }
 
     private DefaultAgentCompletionService completionService()
@@ -4774,7 +4722,7 @@ class TestDefaultAgentTurnService
     {
         service.start(command("first", "key-1"));
 
-        assertThat(driver.openedContexts().getFirst().managedInstructions()).contains(DefaultAgentTurnService.CODE_QUERY_INSTRUCTIONS);
+        assertThat(driver.openedContexts().getFirst().options().instructions().orElse("")).contains(DefaultAgentTurnService.CODE_QUERY_INSTRUCTIONS);
         assertThat(codeQuery().call("{\"operation\": \"SYMBOLS\", \"path\": \"src/main.go\", \"query\": \"cleanup\", \"limit\": 20}")).isEqualTo("symbols:cleanup");
         assertThat(queriedWorktree).isEqualTo(task.taskWorktree().orElseThrow());
     }
@@ -4794,13 +4742,13 @@ class TestDefaultAgentTurnService
     {
         AgentTask newTask = interactiveTask("Code query");
         service.start(new StartAgentTurnCommand(newTask.id(), "first", ImmutableList.<AgentAttachment>of(), "key-off"));
-        assertThat(driver.openedContexts().getFirst().sessionTools()).extracting(Tool::name).contains(CodeQueryBridge.TOOL_NAME);
+        assertThat(driver.openedContexts().getFirst().options().tools()).extracting(Tool::name).contains(CodeQueryBridge.TOOL_NAME);
     }
 
     /** The code query tool the provider was given, which subagents may call too. */
     private Tool codeQuery()
     {
-        Tool tool = driver.openedContexts().getFirst().sessionTools().stream().filter(candidate -> candidate.name().equals(CodeQueryBridge.TOOL_NAME)).findFirst().orElseThrow();
+        Tool tool = driver.openedContexts().getFirst().options().tools().stream().filter(candidate -> candidate.name().equals(CodeQueryBridge.TOOL_NAME)).findFirst().orElseThrow();
         assertThat(tool.subagents()).isTrue();
         return tool;
     }
@@ -4819,9 +4767,9 @@ class TestDefaultAgentTurnService
         }).orTimeout(5, TimeUnit.SECONDS).join();
     }
 
-    private static ProviderUsageSample usage(String eventId, long input, long cached, long output)
+    private static Usage usage(long input, long cached, long output)
     {
-        return new ProviderUsageSample(Optional.of(eventId), ProviderUsageSample.Semantics.DELTA, input, cached, output, Optional.<BigDecimal>empty());
+        return new Usage(input, cached, output, Optional.empty());
     }
 
     private static ProviderApprovalRequest approvalRequest(String requestId)
@@ -4965,8 +4913,8 @@ class TestDefaultAgentTurnService
         }
     }
 
-    private static List<AgentEventPayload.PlanItem> saved(List<ProviderAgentEvent.PlanItem> items)
+    private static List<AgentEventPayload.PlanItem> saved(List<AgentEvent.Step> items)
     {
-        return items.stream().map(ProviderAgentEventAdapter::planItem).collect(toImmutableList());
+        return items.stream().map(step -> new AgentEventPayload.PlanItem(step.text(), AgentEventPayload.PlanItemState.valueOf(step.status().name()))).collect(toImmutableList());
     }
 }

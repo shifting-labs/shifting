@@ -13,6 +13,7 @@
  */
 package com.bytequay.agent.core.impl;
 
+import com.bytequay.agent.AgentStatus;
 import com.bytequay.agent.core.AgentConflictException;
 import com.bytequay.agent.core.AgentResourceService;
 import com.bytequay.agent.core.AgentStorageException;
@@ -38,11 +39,8 @@ import com.bytequay.agent.core.UpdateAgentTaskDefaultsCommand;
 import com.bytequay.agent.core.WorktreeMutationClaim;
 import com.bytequay.agent.core.WorktreeService;
 import com.bytequay.agent.core.WorktreeSnapshot;
-import com.bytequay.agent.spi.AgentDriverRegistry;
 import com.bytequay.agent.spi.AgentPermissionPolicy;
-import com.bytequay.agent.spi.AgentProviderStatus;
 import com.bytequay.agent.spi.AgentUnavailableException;
-import com.google.common.collect.ImmutableList;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -63,7 +61,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doNothing;
-import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 
 class TestDefaultAgentTaskService
@@ -81,7 +78,7 @@ class TestDefaultAgentTaskService
     private final List<TaskId> allocatedResources = new ArrayList<>();
     private final List<TaskId> deletedResources = new ArrayList<>();
     private boolean failAllocation;
-    private DeterministicAgentDriver driver;
+    private DeterministicAgent driver;
     private DefaultAgentTaskService service;
 
     @BeforeEach
@@ -90,8 +87,8 @@ class TestDefaultAgentTaskService
         stores = new InMemoryAgentStores();
         managedWorktrees = new RecordingWorktreeService(temporaryDirectory.resolve("managed").toAbsolutePath());
         resources = resourceService();
-        driver = new DeterministicAgentDriver();
-        service = new DefaultAgentTaskService(stores, managedWorktrees, resources, lanes(new StaticAgentDriverRegistry(ImmutableList.of(driver))),
+        driver = new DeterministicAgent();
+        service = new DefaultAgentTaskService(stores, managedWorktrees, resources, new TestLanes(driver.id(), driver.agent()),
                 Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
@@ -130,10 +127,13 @@ class TestDefaultAgentTaskService
     @ValueSource(booleans = {false, true})
     void rejectsAnAccountOutsideItsWorkspaceBeforeProvisioningAnyTask(boolean trustedReadiness)
     {
-        AgentDriverRegistry registry = mock(AgentDriverRegistry.class);
-        doThrow(new AgentUnavailableException("Account belongs to another repository"))
-                .when(registry).checkWorkspaceAccess(driver.id(), Optional.of(WORKSPACE_ID));
-        DefaultAgentTaskService scoped = new DefaultAgentTaskService(stores, managedWorktrees, resources, lanes(registry), Clock.fixed(NOW, ZoneOffset.UTC));
+        TestLanes restricted = new TestLanes(driver.id(), driver.agent());
+        restricted.workspaceAccess((lane, workspace) -> {
+            if (lane.equals(driver.id()) && workspace.equals(Optional.of(WORKSPACE_ID))) {
+                throw new AgentUnavailableException("Account belongs to another repository");
+            }
+        });
+        DefaultAgentTaskService scoped = new DefaultAgentTaskService(stores, managedWorktrees, resources, restricted, Clock.fixed(NOW, ZoneOffset.UTC));
         assertThatThrownBy(() -> scoped.createInteractive(interactiveCommand(TaskId.random(), trustedReadiness))).isInstanceOf(AgentUnavailableException.class);
         assertThatThrownBy(() -> scoped.create(command())).isInstanceOf(AgentUnavailableException.class);
         assertThatThrownBy(() -> scoped.prepare(command())).isInstanceOf(AgentUnavailableException.class);
@@ -379,9 +379,9 @@ class TestDefaultAgentTaskService
 
     @ParameterizedTest
     @EnumSource(
-            value = AgentProviderStatus.Readiness.class,
-            names = {"AUTHENTICATION_REQUIRED", "CLI_MISSING", "UNSUPPORTED", "TEMPORARILY_UNAVAILABLE"})
-    void rejectsNonReadyProviderStatesBeforeAllocatingAnything(AgentProviderStatus.Readiness readiness)
+            value = AgentStatus.Readiness.class,
+            names = {"SIGN_IN_REQUIRED", "CLI_MISSING", "UNSUPPORTED_VERSION", "TEMPORARILY_UNAVAILABLE"})
+    void rejectsNonReadyProviderStatesBeforeAllocatingAnything(AgentStatus.Readiness readiness)
     {
         driver.readiness(readiness);
 
@@ -408,11 +408,6 @@ class TestDefaultAgentTaskService
         assertThat(managedWorktrees.cleaned).containsExactly(managedWorktrees.provisioned.getFirst());
     }
 
-    private TestLanes lanes(AgentDriverRegistry registry)
-    {
-        return new TestLanes(registry, temporaryDirectory.resolve("agent-sdk"));
-    }
-
     private AgentTask createTask(boolean interactive)
     {
         return interactive ? service.createInteractive(interactiveCommand(TaskId.random())) : service.create(command());
@@ -429,7 +424,7 @@ class TestDefaultAgentTaskService
         return new CreateAgentTaskCommand(
                 taskId,
                 WORKSPACE_ID,
-                DeterministicAgentDriver.LANE_ID,
+                DeterministicAgent.LANE_ID,
                 REPOSITORY,
                 "0123456789012345678901234567890123456789",
                 TaskBranches.generate(taskId, "user", "Test task"),
@@ -447,7 +442,7 @@ class TestDefaultAgentTaskService
         return new CreateInteractiveAgentTaskCommand(
                 taskId,
                 WORKSPACE_ID,
-                DeterministicAgentDriver.LANE_ID,
+                DeterministicAgent.LANE_ID,
                 REPOSITORY,
                 "0123456789012345678901234567890123456789",
                 TaskBranches.generate(taskId, "user", "Interactive task"),

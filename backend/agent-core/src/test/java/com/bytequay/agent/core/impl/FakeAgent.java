@@ -51,6 +51,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 
 import static com.google.common.base.Preconditions.checkState;
 import static java.util.Objects.requireNonNull;
@@ -67,6 +68,7 @@ public final class FakeAgent
     private final String provider;
     private final List<Opened> opened = new ArrayList<>();
     private final List<Started> started = new ArrayList<>();
+    private final List<FakeSession> sessions = new ArrayList<>();
     private final List<Input> steers = new ArrayList<>();
     private final Set<Path> unconfirmed = ConcurrentHashMap.newKeySet();
     private volatile AgentStatus status = new AgentStatus(AgentStatus.Readiness.READY, Optional.of("1.0"), "Ready", Optional.empty(), CAPABILITIES);
@@ -79,6 +81,7 @@ public final class FakeAgent
     private Consumer<Opened> beforeOpen = _ -> {};
     private int interrupts;
     private int closes;
+    private Optional<String> rejectedModel = Optional.empty();
     private Optional<RuntimeException> startFailure = Optional.empty();
     private Optional<RuntimeException> steerFailure = Optional.empty();
     private boolean completeNextStart;
@@ -181,6 +184,7 @@ public final class FakeAgent
             throw failure;
         }
         current = new FakeSession(options, resumed.orElseGet(() -> new SessionRef(provider, "1:session-" + opened.size())));
+        sessions.add(current);
         return current;
     }
 
@@ -236,7 +240,10 @@ public final class FakeAgent
         openFailure = Optional.of(failure);
     }
 
-    /** Makes the next start fail the way the given failure says: refused, or sent without an answer. */
+    /**
+     * Makes the next start fail as the agent API reports it: a turn that ends without starting, unsent, or uncertain for a
+     * {@link DeliveryUncertainException}.
+     */
     public synchronized void failNextStart(RuntimeException failure)
     {
         startFailure = Optional.of(failure);
@@ -252,7 +259,10 @@ public final class FakeAgent
         completeNextStart = true;
     }
 
-    /** Makes the next close fail to show its process stopped, which lists the session's directory as unconfirmed. */
+    /**
+     * Makes the next stop of a session's process fail, as the agent API stops it: when a turn ends that leaves no process for the next,
+     * or when the session closes. The session's directory is then unconfirmed, and the session takes no more turns.
+     */
     public synchronized void failNextClose()
     {
         closeFails = true;
@@ -264,7 +274,7 @@ public final class FakeAgent
         keepsProcess = value;
     }
 
-    /** Whether a new conversation is saved, so a later session can continue it. */
+    /** Whether a session's conversation is saved, so a later session can continue it. */
     public synchronized void saves(boolean value)
     {
         saves = value;
@@ -308,6 +318,23 @@ public final class FakeAgent
         return ImmutableList.copyOf(started);
     }
 
+    /** The sessions the agent opened, in order. */
+    public synchronized List<FakeSession> sessions()
+    {
+        return ImmutableList.copyOf(sessions);
+    }
+
+    /** Makes the lane refuse {@code model}, as a DeepSeek key that does not list it does; empty accepts every model. */
+    public synchronized void rejectModel(Optional<String> model)
+    {
+        rejectedModel = model;
+    }
+
+    public synchronized boolean accepts(Optional<String> model)
+    {
+        return model.isEmpty() || !model.equals(rejectedModel);
+    }
+
     public synchronized List<Input> steers()
     {
         return ImmutableList.copyOf(steers);
@@ -333,21 +360,23 @@ public final class FakeAgent
         private final SessionOptions options;
         private final SessionRef ref;
         private FakeTurn running;
-        private boolean answered;
         private boolean closed;
+        /** Whether a process runs for the session: from its opening, or its next turn, until a stop shows it ended. */
+        private boolean alive = true;
+        /** Whether a stop of its process failed, which a later close tries again. */
+        private boolean unstopped;
 
         private FakeSession(SessionOptions options, SessionRef ref)
         {
             this.options = options;
             this.ref = ref;
-            this.answered = !ref.id().startsWith("1:session-");
         }
 
         @Override
         public Optional<SessionRef> ref()
         {
             synchronized (FakeAgent.this) {
-                return saves || answered ? Optional.of(ref) : Optional.empty();
+                return saves ? Optional.of(ref) : Optional.empty();
             }
         }
 
@@ -355,22 +384,31 @@ public final class FakeAgent
         public Turn start(Input input, TurnOptions turnOptions, Consumer<AgentEvent> listener)
         {
             Runnable before;
+            Optional<RuntimeException> failure;
+            FakeTurn refused = new FakeTurn(this, input, listener);
             synchronized (FakeAgent.this) {
                 checkState(!closed, "fake session is closed");
-                if (startFailure.isPresent()) {
-                    RuntimeException failure = startFailure.orElseThrow();
-                    startFailure = Optional.empty();
-                    throw failure instanceof DeliveryUncertainException || failure instanceof AgentException ? failure : new AgentException(failure.getMessage(), failure);
+                checkState(!unstopped, "The session's process could not be shown to have stopped, so it takes no more turns");
+                checkState(running == null || running.result.isDone(), "a fake turn is already running");
+                failure = startFailure;
+                startFailure = Optional.empty();
+                if (failure.isPresent()) {
+                    running = refused;
                 }
                 before = beforeStart;
+            }
+            if (failure.isPresent()) {
+                TurnResult.Failure kind = failure.orElseThrow() instanceof DeliveryUncertainException ? TurnResult.Failure.DELIVERY_UNCERTAIN : TurnResult.Failure.NOT_SENT;
+                refused.result.complete(new TurnResult.Failed(kind, failure.orElseThrow().getMessage(), false, Duration.ZERO));
+                return refused;
             }
             before.run();
             Consumer<FakeTurn> after;
             boolean completeAtOnce;
             FakeTurn turn;
             synchronized (FakeAgent.this) {
-                checkState(running == null || running.result.isDone(), "a fake turn is already running");
                 started.add(new Started(input, turnOptions));
+                alive = true;
                 turn = new FakeTurn(this, input, listener);
                 running = turn;
                 after = onStart;
@@ -389,35 +427,61 @@ public final class FakeAgent
         public boolean keepsProcess()
         {
             synchronized (FakeAgent.this) {
-                return keepsProcess && !closed && running != null && running.result.isDone();
+                return keepsProcess && alive && !unstopped && !closed && running != null && running.result.isDone();
             }
         }
 
         @Override
         public void close()
         {
-            boolean fails;
             FakeTurn turn;
+            boolean earlier;
             synchronized (FakeAgent.this) {
                 closed = true;
                 closes++;
-                fails = closeFails;
-                closeFails = false;
                 turn = running;
+                earlier = unstopped;
             }
             if (turn != null) {
-                turn.result.complete(new TurnResult.Interrupted(Duration.ZERO));
+                turn.end(new TurnResult.Interrupted(Duration.ZERO), false);
             }
-            if (fails) {
-                unconfirmed.add(options.workingDirectory());
-                throw new AgentException("fake process could not be shown to have exited");
+            boolean stopped;
+            synchronized (FakeAgent.this) {
+                // The running turn's own stop just failed, so this close was that attempt; a later close tries again.
+                stopped = !(unstopped && !earlier) && stop();
+            }
+            if (!stopped) {
+                throw new AgentException("The session's process could not be shown to have exited");
             }
             unconfirmed.remove(options.workingDirectory());
+        }
+
+        /** Stops the session's process, under the agent's lock; a failed stop leaves the directory unconfirmed. */
+        private boolean stop()
+        {
+            if (!alive) {
+                return true;
+            }
+            if (closeFails) {
+                closeFails = false;
+                unstopped = true;
+                unconfirmed.add(options.workingDirectory());
+                return false;
+            }
+            alive = false;
+            unstopped = false;
+            return true;
         }
 
         public SessionOptions options()
         {
             return options;
+        }
+
+        /** The conversation this session continues, or the new one it began. */
+        public SessionRef reference()
+        {
+            return ref;
         }
     }
 
@@ -487,14 +551,20 @@ public final class FakeAgent
                     before = beforeInterrupt;
                 }
                 before.accept(this);
-                result.complete(new TurnResult.Interrupted(Duration.ZERO));
+                end(new TurnResult.Interrupted(Duration.ZERO), false);
             }
             return result;
         }
 
+        /** Delivers {@code event}; a listener that fails is passed over, as the agent API logs it and carries on. */
         public void emit(AgentEvent event)
         {
-            listener.accept(event);
+            try {
+                listener.accept(event);
+            }
+            catch (RuntimeException ignored) {
+                // The agent API logs a failed listener; the turn goes on.
+            }
         }
 
         /** Says {@code text} as the turn's answer, without ending it. */
@@ -512,31 +582,61 @@ public final class FakeAgent
             return found.call(arguments);
         }
 
-        /** Asks the session's approval handler, as the provider would before an action. */
+        /** Asks the session's approval handler, as the provider would before an action, for as long as the session waits. */
         public CompletionStage<Decision> ask(Approval approval)
         {
-            return session.options.approvals().decide(approval);
+            return ask(approval, session.options.approvalTimeout());
         }
 
         /**
-         * Asks the session's question handler, as the provider would. Past {@code timeout} the agent stops waiting, as the agent API
-         * does: it cancels the handler's answer and goes on with none.
+         * Asks the session's approval handler, as the agent API does: past {@code timeout}, or when the handler fails, the answer is a
+         * denial, and an answer that ends without the handler's cancels the handler's own.
          */
+        public CompletionStage<Decision> ask(Approval approval, Duration timeout)
+        {
+            return heard(() -> session.options.approvals().decide(approval), timeout, Decision.DENY);
+        }
+
+        /** As the agent API asks: a closed session's turns are over, so its late requests ask nobody. */
+        private <T> CompletionStage<T> heard(Supplier<CompletionStage<T>> handler, Duration timeout, T unanswered)
+        {
+            synchronized (FakeAgent.this) {
+                if (session.closed) {
+                    return CompletableFuture.completedFuture(unanswered);
+                }
+            }
+            return asked(handler, timeout, unanswered);
+        }
+
+        public CompletionStage<Map<String, List<String>>> question(Question question)
+        {
+            return question(question, session.options.approvalTimeout());
+        }
+
+        /** Asks the session's question handler, as {@link #ask(Approval, Duration)} asks the approval handler; unanswered, it has no answers. */
         public CompletionStage<Map<String, List<String>>> question(Question question, Duration timeout)
         {
-            CompletableFuture<Map<String, List<String>>> asked = session.options.questions().orElseThrow().answer(question).toCompletableFuture();
-            CompletableFuture<Map<String, List<String>>> heard = new CompletableFuture<>();
-            asked.whenComplete((answers, failure) -> heard.complete(failure == null ? answers : ImmutableMap.of()));
-            CompletableFuture.delayedExecutor(timeout.toMillis(), TimeUnit.MILLISECONDS).execute(() -> asked.cancel(true));
-            return heard;
+            return heard(() -> session.options.questions().orElseThrow().answer(question), timeout, ImmutableMap.of());
+        }
+
+        private static <T> CompletionStage<T> asked(Supplier<CompletionStage<T>> handler, Duration timeout, T unanswered)
+        {
+            CompletableFuture<T> heard = new CompletableFuture<>();
+            CompletableFuture<T> asked;
+            try {
+                asked = handler.get().toCompletableFuture();
+            }
+            catch (RuntimeException failure) {
+                return CompletableFuture.completedFuture(unanswered);
+            }
+            asked.whenComplete((value, failure) -> heard.complete(failure == null && value != null ? value : unanswered));
+            heard.whenComplete((_, _) -> asked.cancel(false));
+            return heard.completeOnTimeout(unanswered, timeout.toMillis(), TimeUnit.MILLISECONDS);
         }
 
         public void complete(String answer)
         {
             say(answer);
-            synchronized (FakeAgent.this) {
-                session.answered = true;
-            }
             finish(new TurnResult.Completed(answer, new Usage(0, 0, 0, Optional.empty()), Duration.ZERO));
         }
 
@@ -548,7 +648,27 @@ public final class FakeAgent
         /** Ends the turn as {@code result}; a turn ends once. */
         public void finish(TurnResult value)
         {
-            checkState(result.complete(value), "fake turn has already ended");
+            checkState(end(value, false), "fake turn has already ended");
+        }
+
+        /** As {@link #finish}, for a provider that could not show the turn's work stopped: the agent stops the process even if it kept it. */
+        public void finishUnquiet(TurnResult value)
+        {
+            checkState(end(value, true), "fake turn has already ended");
+        }
+
+        /** As the agent API ends a turn: a process the next turn will not reuse is stopped before the result comes. */
+        private boolean end(TurnResult value, boolean unquiet)
+        {
+            synchronized (FakeAgent.this) {
+                if (result.isDone()) {
+                    return false;
+                }
+                if (unquiet || !keepsProcess) {
+                    session.stop();
+                }
+            }
+            return result.complete(value);
         }
 
         public FakeSession session()

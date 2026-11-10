@@ -57,25 +57,16 @@ import com.bytequay.agent.core.impl.AgentRuntimeRegistry;
 import com.bytequay.agent.core.impl.DefaultAgentEventService;
 import com.bytequay.agent.core.impl.DefaultAgentMetricsService;
 import com.bytequay.agent.core.impl.DefaultAgentTurnService;
+import com.bytequay.agent.core.impl.FakeAgent;
 import com.bytequay.agent.core.impl.FileAgentResourceService;
 import com.bytequay.agent.core.impl.FileTaskLogStore;
-import com.bytequay.agent.core.impl.StaticAgentDriverRegistry;
 import com.bytequay.agent.core.impl.TestLanes;
-import com.bytequay.agent.spi.AgentCapabilities;
-import com.bytequay.agent.spi.AgentDriver;
-import com.bytequay.agent.spi.AgentEventSink;
 import com.bytequay.agent.spi.AgentLaneId;
 import com.bytequay.agent.spi.AgentPermissionPolicy;
-import com.bytequay.agent.spi.AgentProviderStatus;
-import com.bytequay.agent.spi.AgentSession;
-import com.bytequay.agent.spi.AgentSessionContext;
 import com.bytequay.agent.spi.AgentSessionRef;
-import com.bytequay.agent.spi.AgentTurnCommand;
 import com.bytequay.agent.spi.AgentTurnFailureKind;
-import com.bytequay.agent.spi.AgentTurnResult;
 import com.bytequay.agent.spi.DevelopmentResultReport;
 import com.bytequay.agent.spi.ProviderTurnRef;
-import com.bytequay.agent.spi.RunningTurn;
 import com.bytequay.core.domain.PullRequestTask;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
@@ -96,14 +87,11 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CompletionStage;
 
 import static com.bytequay.agent.core.AgentEventOutboxEntry.pendingLifecycle;
 import static com.bytequay.agent.core.AgentEventSource.root;
@@ -1020,7 +1008,7 @@ class TestSqliteAgentStores
         AgentApprovalService approvals = mock(AgentApprovalService.class);
         DefaultAgentMetricsService metrics = new DefaultAgentMetricsService(taskStore, turnStore, logs, clock);
 
-        RecordingDriver firstProcess = new RecordingDriver();
+        FakeAgent firstProcess = new FakeAgent("codex");
         DefaultAgentTurnService beforeRestart = turnService(
                 firstProcess,
                 new AgentRuntimeRegistry(taskStore, ignored -> {}, ignored -> false, true),
@@ -1058,18 +1046,18 @@ class TestSqliteAgentStores
 
         assertThat(queueStore.listQueued(task.id())).extracting(QueuedAgentInput::state)
                 .containsExactly(QueuedAgentInput.State.PAUSED, QueuedAgentInput.State.PAUSED);
-        RecordingDriver restartedDriver = new RecordingDriver();
+        FakeAgent restartedAgent = new FakeAgent("codex");
         DefaultAgentEventService restartedEvents = new DefaultAgentEventService(logs, outboxStore, taskStore, clock);
-        DefaultAgentTurnService afterRestart = turnService(restartedDriver, restartedRuntime, restartedEvents, logs, resources, metrics, approvals, clock);
+        DefaultAgentTurnService afterRestart = turnService(restartedAgent, restartedRuntime, restartedEvents, logs, resources, metrics, approvals, clock);
 
         afterRestart.resumeQueued(task.id());
-        restartedDriver.completeCurrent();
+        restartedAgent.complete("done");
         afterRestart.resumeQueued(task.id());
-        restartedDriver.completeCurrent();
+        restartedAgent.complete("done");
         entityManager.flush();
         entityManager.clear();
 
-        assertThat(restartedDriver.commands()).extracting(AgentTurnCommand::message)
+        assertThat(restartedAgent.started()).extracting(started -> started.input().text())
                 .containsExactly("queued one", "queued two");
         assertThat(queueStore.listQueued(task.id())).satisfiesExactly(
                 queued -> {
@@ -1088,7 +1076,7 @@ class TestSqliteAgentStores
     }
 
     private DefaultAgentTurnService turnService(
-            RecordingDriver driver,
+            FakeAgent agent,
             AgentRuntimeRegistry runtimeRegistry,
             DefaultAgentEventService events,
             FileTaskLogStore logs,
@@ -1106,7 +1094,7 @@ class TestSqliteAgentStores
                 outboxStore,
                 logs,
                 resources,
-                new TestLanes(new StaticAgentDriverRegistry(ImmutableList.of(driver)), runtimeDirectory.resolve("agent-sdk")),
+                new TestLanes(AgentLaneId.CODEX_CLI, agent),
                 events,
                 metrics,
                 approvals,
@@ -1194,94 +1182,5 @@ class TestSqliteAgentStores
                 ImmutableList.of(new AgentAttachmentReference("attachment-1", "image.png", "image/png")),
                 Optional.of("priority"),
                 Optional.empty());
-    }
-
-    private static final class RecordingDriver
-            implements AgentDriver
-    {
-        private static final AgentCapabilities CAPABILITIES = new AgentCapabilities(false, false, false, ImmutableSet.of(AgentPermissionPolicy.AUTO), ImmutableSet.of());
-
-        private final List<AgentTurnCommand> commands = new ArrayList<>();
-        private CompletableFuture<AgentTurnResult> current;
-
-        @Override
-        public AgentLaneId id()
-        {
-            return AgentLaneId.CODEX_CLI;
-        }
-
-        @Override
-        public AgentCapabilities capabilities()
-        {
-            return CAPABILITIES;
-        }
-
-        @Override
-        public AgentProviderStatus probe()
-        {
-            return new AgentProviderStatus(id(), AgentProviderStatus.Readiness.READY, Optional.of("test"), "ready", CAPABILITIES);
-        }
-
-        @Override
-        public AgentSession open(AgentSessionContext context, AgentEventSink events)
-        {
-            AgentSessionRef reference = context.sessionReference().orElseGet(() -> new AgentSessionRef(id(), 1, "session-1"));
-            return new AgentSession()
-            {
-                @Override
-                public AgentSessionRef reference()
-                {
-                    return reference;
-                }
-
-                @Override
-                public RunningTurn start(AgentTurnCommand command)
-                {
-                    CompletableFuture<AgentTurnResult> completion;
-                    synchronized (RecordingDriver.this) {
-                        commands.add(command);
-                        current = new CompletableFuture<>();
-                        completion = current;
-                    }
-                    ProviderTurnRef turnReference = new ProviderTurnRef("turn-" + command.turnId());
-                    return new RunningTurn()
-                    {
-                        @Override
-                        public ProviderTurnRef reference()
-                        {
-                            return turnReference;
-                        }
-
-                        @Override
-                        public CompletionStage<AgentTurnResult> completion()
-                        {
-                            return completion;
-                        }
-
-                        @Override
-                        public void cancel()
-                        {
-                            completion.complete(new AgentTurnResult(AgentTurnResult.State.CANCELLED, Optional.empty(), Optional.of("cancelled"), Duration.ZERO, true));
-                        }
-                    };
-                }
-
-                @Override
-                public void close() {}
-            };
-        }
-
-        private synchronized void completeCurrent()
-        {
-            if (current == null) {
-                throw new IllegalStateException("no turn is running");
-            }
-            current.complete(new AgentTurnResult(AgentTurnResult.State.COMPLETED, Optional.of("done"), Optional.empty(), Duration.ZERO, true));
-        }
-
-        private synchronized List<AgentTurnCommand> commands()
-        {
-            return ImmutableList.copyOf(commands);
-        }
     }
 }

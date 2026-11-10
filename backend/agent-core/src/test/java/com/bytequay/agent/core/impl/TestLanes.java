@@ -14,67 +14,86 @@
 package com.bytequay.agent.core.impl;
 
 import com.bytequay.agent.Agent;
+import com.bytequay.agent.AgentStatus;
 import com.bytequay.agent.SessionRef;
 import com.bytequay.agent.core.AgentLanes;
 import com.bytequay.agent.core.AgentSetup;
 import com.bytequay.agent.sdk.impl.DriverAgent;
 import com.bytequay.agent.spi.AgentCapabilities;
-import com.bytequay.agent.spi.AgentDriver;
-import com.bytequay.agent.spi.AgentDriverRegistry;
 import com.bytequay.agent.spi.AgentLaneId;
+import com.bytequay.agent.spi.AgentPermissionPolicy;
 import com.bytequay.agent.spi.AgentProviderStatus;
 import com.bytequay.agent.spi.AgentSessionRef;
+import com.bytequay.agent.spi.AgentUnavailableException;
+import com.google.common.collect.ImmutableMap;
+import com.google.common.collect.ImmutableSet;
 
-import java.nio.file.Path;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.BiConsumer;
 
-/** The agent API's agents over a test's own drivers, as the app's lanes are over its registry's, answering on the thread that drives them. */
+/** Lanes over a test's own agents, one per lane, as the app's lanes hold the agents its settings build. */
 public final class TestLanes
         implements AgentLanes
 {
-    private final AgentDriverRegistry drivers;
-    private final Path state;
-    private final Map<Lane, Agent> agents = new ConcurrentHashMap<>();
+    private final Map<AgentLaneId, Agent> agents;
+    private final Map<AgentLaneId, AgentProviderStatus> checked = new ConcurrentHashMap<>();
+    private volatile BiConsumer<AgentLaneId, Optional<String>> workspaceAccess = (_, _) -> {};
 
-    public TestLanes(AgentDriverRegistry drivers, Path state)
+    public TestLanes(Map<AgentLaneId, ? extends Agent> agents)
     {
-        this.drivers = drivers;
-        this.state = state;
+        this.agents = ImmutableMap.copyOf(agents);
+    }
+
+    public TestLanes(AgentLaneId lane, Agent agent)
+    {
+        this(ImmutableMap.of(lane, agent));
+    }
+
+    /** Checks a lane's workspace access as the given check does, such as one that refuses another workspace's account. */
+    public void workspaceAccess(BiConsumer<AgentLaneId, Optional<String>> check)
+    {
+        workspaceAccess = check;
     }
 
     @Override
     public Agent require(AgentLaneId lane, AgentSetup setup)
     {
-        return agents.computeIfAbsent(new Lane(drivers.require(lane), setup), key -> DriverAgent.overDirectly(key.driver(), state, scope -> scope
-                .withUnsandboxedCommands(setup.unsandboxedCommands())
-                .withUnixSockets(setup.unixSockets())
-                .withReviewer(setup.reviewerContext(), setup.reviewerRules(), setup.reviewSandboxedCommands())));
+        return Optional.ofNullable(agents.get(lane)).orElseThrow(() -> new AgentUnavailableException("Agent lane is not configured: " + lane));
     }
 
     @Override
     public void checkWorkspaceAccess(AgentLaneId lane, Optional<String> workspaceId)
     {
-        drivers.checkWorkspaceAccess(lane, workspaceId);
+        workspaceAccess.accept(lane, workspaceId);
     }
 
     @Override
     public AgentProviderStatus status(AgentLaneId lane)
     {
-        return drivers.require(lane).probe();
+        AgentStatus status = require(lane, AgentSetup.NONE).status();
+        AgentCapabilities capabilities = new AgentCapabilities(true, status.capabilities().subagents(), status.capabilities().steering(),
+                ImmutableSet.copyOf(AgentPermissionPolicy.values()), status.capabilities().attachmentTypes());
+        AgentProviderStatus mapped = new AgentProviderStatus(lane, readiness(status.readiness()), status.version(), status.detail(), capabilities, status.signInCommand());
+        checked.put(lane, mapped);
+        return mapped;
     }
 
     @Override
     public AgentProviderStatus status(AgentLaneId lane, Optional<String> model)
     {
-        return drivers.require(lane).probe(model);
+        AgentProviderStatus status = status(lane);
+        if (require(lane, AgentSetup.NONE) instanceof FakeAgent agent && !agent.accepts(model)) {
+            return new AgentProviderStatus(lane, AgentProviderStatus.Readiness.UNSUPPORTED, status.version(), "model unavailable", status.capabilities());
+        }
+        return status;
     }
 
     @Override
     public AgentCapabilities capabilities(AgentLaneId lane)
     {
-        return drivers.require(lane).capabilities();
+        return Optional.ofNullable(checked.get(lane)).orElseGet(() -> status(lane)).capabilities();
     }
 
     @Override
@@ -89,5 +108,14 @@ public final class TestLanes
         return DriverAgent.reference(lane, ref);
     }
 
-    private record Lane(AgentDriver driver, AgentSetup setup) {}
+    private static AgentProviderStatus.Readiness readiness(AgentStatus.Readiness readiness)
+    {
+        return switch (readiness) {
+            case READY -> AgentProviderStatus.Readiness.READY;
+            case SIGN_IN_REQUIRED -> AgentProviderStatus.Readiness.AUTHENTICATION_REQUIRED;
+            case CLI_MISSING -> AgentProviderStatus.Readiness.CLI_MISSING;
+            case UNSUPPORTED_VERSION -> AgentProviderStatus.Readiness.UNSUPPORTED;
+            case TEMPORARILY_UNAVAILABLE, UNAVAILABLE -> AgentProviderStatus.Readiness.TEMPORARILY_UNAVAILABLE;
+        };
+    }
 }
