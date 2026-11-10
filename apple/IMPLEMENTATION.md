@@ -17,16 +17,18 @@ rejection receipt, and revocation have passed a live signed simulator check.
 Controlled backend tests now cover successful task execution/follow-up, PR
 merge/queue/automatic-merge/close, and review start. A controlled task now also
 completes through the signed phone, CloudKit, Electron, and Mac backend, with its
-stored result visible on the phone. The latest signed Assistant check also
-returns its reply, opens the correct task, accepts Allow once, and shows that
-task's completed result. The remaining task controls, live PR actions,
-production deployment, and physical-iPhone verification remain outstanding.
+stored result visible on the phone. Signed Assistant checks also cover its reply,
+linked navigation, approval, task follow-ups, guidance, question answers, stopping,
+a linked local work-item start, proposal display, and reply cancellation. All nine
+remaining controls passed with duplicate delivery causing no second execution.
+Live PR actions, interrupted delivery, production deployment, and physical-iPhone
+verification remain outstanding.
 
-**Current checkpoint:** completion step 1 below is in progress. The integrated
-Assistant reply/navigation/approval/result check and its cloud/process cleanup
-passed. The next live run covers the remaining task controls. Guidance drafts
-retain their composing turn, manual refresh is available, and uncertain requests
-have read-only inspection and local review.
+**Current checkpoint:** ordinary Assistant and task flows are verified; PR flows
+are next. The latest run's phone revocation, independent empty cloud baseline,
+and owned-process cleanup are verified. Guidance drafts retain their composing
+turn, manual refresh is available, and uncertain requests have read-only
+inspection and local review.
 The cross-Mac attention inbox and its combined integration checks are complete;
 live multi-Mac delivery verification remains open.
 
@@ -37,7 +39,7 @@ and recovery work is paused in isolated worktrees until these main flows work.
 Keep those outstanding checks visible; they do not take priority over making
 the primary screens and actions usable.
 
-The remaining-controls run paired successfully, displayed Today links and the
+An earlier remaining-controls run paired successfully, displayed Today links and the
 task's initial result, then exposed a navigation defect before any control
 command was sent: catalog refresh could replace an open task and discard its
 draft. The destination now retains its verified scope through stale or failed
@@ -46,12 +48,13 @@ pairing or repository changes invalidate it. Eighteen focused model tests and
 an app-hosted regression passed, including preservation of the same editor and
 draft in light and large-text dark mode. The partial run's revocation, phone
 cache clearing, independent empty cloud baseline, and process cleanup passed.
-Repeat the nine remaining controls with the corrected signed build next.
+The corrected signed build has now passed all nine ordinary controls in `live-05`,
+followed by verified revocation, phone cache clearing, and cloud/process cleanup.
 
 | Order | Work to finish | Completion evidence |
 | --- | --- | --- |
-| **1 — now** | Finish Assistant and task controls: follow-up, guide/stop, questions, linked work-item starts, reply cancellation, and interrupted delivery | Each action reaches the owning Mac and its actual outcome appears on the signed phone; no duplicate execution |
-| **2** | Finish PR browsing/reviews and approve, merge, queued/automatic merge, close | Completed review findings and correct action outcomes through controlled hosting; correct Circle/Recent scope |
+| **1 — ordinary flows verified** | Assistant and task controls passed; interrupted-delivery verification remains open | All nine backend effects and receipts verified with no duplicate execution; phone showed question/work-item results, the proposal, and the stopped reply; independent cloud/process cleanup passed |
+| **2 — next** | Finish PR browsing/reviews and approve, merge, queued/automatic merge, close | Completed review findings and correct action outcomes through controlled hosting; correct Circle/Recent scope |
 | **3 — implementation ready** | Verify the attention inbox and multiple-Mac routing | Two isolated Macs, including matching repository names and one offline Mac, remain correctly separated |
 | **4** | Finish stale-data deletion, storage limits, and recovery | Deletion/reconnect and concurrent-writer checks preserve pending work and enforce content budgets within the 1 GB product target |
 | **5** | Finish connected UI, accessibility, and voice | All supported screens reviewed; voice drafts and local play/stop work without storing recordings |
@@ -199,7 +202,7 @@ after a write attempt stays uncertain. Generic task starts recheck pairing after
 worktree preparation, before task persistence and the initial turn; accepted
 long-lived starts retain their existing transport-expiry policy.
 
-## 5. Assistant, tasks, and work items — in progress
+## 5. Assistant, tasks, and work items — ordinary flows verified
 
 - [x] Sync bounded Assistant conversations and latest replies: at most 50
   display messages per chat, excluding inactive chats after seven days from
@@ -249,10 +252,26 @@ long-lived starts retain their existing transport-expiry policy.
 - [x] Verify a successful Assistant reply, explicit linked-task navigation,
   exact approval answer, and completed task result end to end using a
   controlled provider, with duplicate delivery causing no second execution.
-- [ ] Verify task follow-ups, steering/stopping, question answers, linked
+- [x] Verify task follow-ups, steering/stopping, question answers, linked local
   work-item starts, Today/proposals, and Assistant reply cancellation end to end.
 
-The latest signed Assistant run used source `86cac904b6` for the phone, helper,
+The signed `live-05` run used source `8e231168741a` for the phone, helper, and
+isolated backend. All nine remaining controls produced their actual effects and
+receipts; redelivering their original requests left execution counters unchanged.
+The phone showed the exact question result, linked local work-item result, draft
+proposal, and stopped Assistant reply. The task-stop action and receipt were
+confirmed, with the actual stop verified on the backend; its task source was not
+reopened to observe the stopped state on the phone.
+
+The phone visibly cleared its revoked connection and returned to Home. Independent
+verification found the cloud empty except for 8 KiB of accounting records, with
+zero requested-view bytes. All owned process groups and helpers exited; the
+normal desktop's companion authority remained unchanged at zero. The backend's
+one live fixture test finished with no failures or errors. Source-backed/Jira
+work-item execution, interrupted acknowledgements, and real-provider behavior
+are not established by this fixture.
+
+The earlier signed Assistant run used source `86cac904b6` for the phone, helper,
 and isolated backend. Its deterministic provider returned the expected reply
 and typed task link through CloudKit and the production host inside Electron.
 Opening the link reached the correct task; Allow once invoked the actual
@@ -279,8 +298,9 @@ request lifetime. Existing open tasks are linked instead of duplicated. Local
 items may begin a new attempt after a finalized task; source-backed replacements
 remain on the Mac. Epics, completed/dropped items, missing source context, and
 incomplete eligibility checks cannot start. Display-only truncation does not
-disable an otherwise valid start. Connected screen review and successful live
-execution remain part of the end-to-end checks below.
+disable an otherwise valid start. Signed local work-item start and linked-result
+navigation passed. Source-backed/Jira live execution and the remaining connected
+screen review are still open.
 
 Assistant navigation carries the original phone, grant, Mac, account, and
 request identity. The phone offers an explicit Open action only for its own
@@ -457,6 +477,7 @@ devices, and live delivery remain open; these fixtures prove no remote execution
 | Interrupted fixture evidence | The updated local Spring fixture passes its full preflight and preserves the exact revoked state in a private file before disposable database cleanup. Both owned processes exit, and the archive survives the removal of application tables. Eleven host checks and focused file-permission/atomic-write checks also pass. This changes temporary verification tooling, not production behavior. |
 | Successful signed task execution | The real simulator UI loads the catalog and submits the fixed task through CloudKit, the production host in Electron, and an isolated backend. The provider completes one turn; completed receipt, duplicate no-replay, task-detail publication, and the exact result text on the phone are verified. Revocation visibly clears the phone connection; cleanup and an independent full cloud scan restore the 8 KiB accounting-only baseline, and owned processes exit. Some controls required direct user taps because Simulator accessibility automation did not expose them reliably. |
 | Successful signed Assistant approval flow | Source `86cac904b6`: actual phone message, returned reply, explicit linked-task navigation, Allow once, actual decision callback, and exact completed result are verified. One Assistant turn and one task turn execute; both receipts and duplicate no-replay pass. Revocation clears the phone. Reviewed recovery of an expired test grant and an independent scan restore the empty 8 KiB accounting baseline; all owned processes exit and normal Mac opt-in remains unchanged. This uses a deterministic provider and the production host inside Electron, not real provider/hosting traffic or the full desktop renderer. Later native guidance, refresh, and request-inspection changes were verified separately and were not in this signed build. |
+| Successful signed remaining controls | Source `8e231168741a`, run `live-05`: two task follow-ups, task guidance, the actual question answer, task stop, linked local work-item start, Assistant proposal, reply guidance, and reply cancellation all have verified effects and receipts. The phone displayed the exact question and work-item results, the draft proposal, and “The reply was stopped”. All nine original requests were redelivered with unchanged execution counters. Task stopping was verified by its backend effect and receipt; the stopped task source was not reopened on phone. Revocation visibly cleared the phone, an independent scan confirmed the empty 8 KiB accounting-only baseline with zero view bytes, and all owned process groups/helpers exited. Normal desktop companion authority remained unchanged at zero; the backend's one live fixture test passed without failures/errors. This uses deterministic providers and local fixture data; it does not verify source-backed/Jira writes, PR actions, two Macs, physical devices, or APNs. |
 | Live concurrent diagnostic writes | Three simultaneous probes fail closed on conflicting content; a following check confirms the 4 KiB accounting baseline is restored. Distinct-document multi-writer and failure-injection checks remain open. |
 | Combined main integration: backend | The 17-module affected-consumer gate plus the final app rerun report 6,484 tests: 6,483 pass, one opt-in benchmark is skipped, and no failures/errors remain. Checkstyle, license, and packaging pass. Two test fixtures were adapted to main's current runtime API; production behavior was unchanged by those fixes. |
 | Combined main integration: Apple | Shared Swift: 75 tests; native models: 96 tests; app-hosted rendering: 2 tests; UI: 11 pass and one expected signed-only skip. Unsigned iPhone Debug tests, Release simulator build, Mac-helper build, and 43 helper protocol cases pass, explicitly using `BYTEQUAY_CLOUDKIT_ENABLED=NO`. SwiftFormat 0.64.6 passes. Assistant light/dark and accessibility XXXL screenshots were inspected. |
@@ -502,7 +523,14 @@ First prove the normal Assistant/task and PR paths below. Extended interruption,
 recovery, and retention checks follow those working flows rather than delaying
 their implementation and basic verification.
 
-### 1. Assistant and task control — in progress
+### 1. Assistant and task control — ordinary flows verified
+
+All nine controls in `live-05` have matching backend effects and receipts, with
+duplicate delivery causing no second execution. The phone showed the question
+and work-item results, draft proposal, and stopped Assistant reply. Phone
+revocation, independent cloud accounting, and owned-process cleanup passed.
+Interrupted acknowledgement verification remains open in section 4; proceed to
+the ordinary PR flows next.
 
 - Build the integrated iPhone app and Mac helper with the existing development
   signing. Adapt the isolated controlled-provider fixture to the current Mac
