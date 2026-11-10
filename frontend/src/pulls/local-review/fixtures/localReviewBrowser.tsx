@@ -568,7 +568,7 @@ async function developmentLearningRefresh(): Promise<void> {
 }
 
 async function sharedReviewEditor(): Promise<void> {
-  for (const width of [760, 320, 240]) {
+  for (const width of [760, 640, 580, 320, 240]) {
     const { host, root, dispose } = createFixtureRoot();
     host.style.width = `${width}px`;
     const submissions: { outgoing: boolean; body: string }[] = [];
@@ -614,9 +614,24 @@ async function sharedReviewEditor(): Promise<void> {
       `The private label must not cover the Preview tab at ${width}px`);
       const privateBounds = textButton('Private', editor).getBoundingClientRect();
       const editorBounds = editor.getBoundingClientRect();
-      assert(width === 240 || Math.abs(privateBounds.left + privateBounds.width / 2 - editorBounds.left - editorBounds.width / 2) < 1
-        && previewBounds.right <= privateBounds.left,
-      'The private label must stay centered without overlapping the tabs');
+      assert(privateBounds.left >= editorBounds.left && privateBounds.right <= editorBounds.right,
+        'The private label must remain inside a narrow editor');
+      for (const candidate of host.querySelectorAll<HTMLElement>('.pull-diff-review')) {
+        const tab = textButton('Preview', candidate);
+        const tabStyle = getComputedStyle(tab);
+        assert(tabStyle.fontSize === reviewStyle.fontSize && parseFloat(tabStyle.paddingInlineStart) >= 10,
+          `Editor tabs must retain readable text and padding at ${width}px`);
+        if (width >= (candidate === editor ? 580 : 760)) {
+          const tabBounds = tab.getBoundingClientRect();
+          const controls = [...candidate.querySelectorAll<HTMLButtonElement>('.pull-diff-review__toolbar button')];
+          assert(controls.length >= 9 && controls.every(control => {
+            const bounds = control.getBoundingClientRect();
+            return bounds.top >= tabBounds.top && bounds.bottom <= tabBounds.bottom;
+          }), `Tabs and formatting controls must share one row when they fit at ${width}px`);
+        }
+      }
+      assert(host.querySelector('.reference-editor [aria-label="Add a suggestion"]') !== null,
+        'The reference editor must cover the wider suggestion toolbar');
       changeInput(input, 'Review this snapshot');
       input.setSelectionRange(12, 20);
       await settle();

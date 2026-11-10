@@ -264,7 +264,7 @@ export default function MarkdownEditor({
   return (
     <div className={className === undefined ? 'pull-diff-review' : `pull-diff-review ${className}`}>
       {header}
-      <div className={`pull-diff-review__bar${isPrivate ? ' pull-diff-review__bar--private' : ''}`}>
+      <div className="pull-diff-review__bar">
         <div className="pull-diff-review__tabs" role="tablist">
           <button type="button" role="tab" aria-selected={!preview} className={preview ? '' : 'is-active'}
             onClick={() => {

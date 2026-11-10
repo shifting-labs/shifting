@@ -7,7 +7,7 @@
  */
 
 /* Shared by review comments, private questions and outgoing drafts. */
-.pull-diff-review { display: grid; width: 100%; max-width: 780px; min-width: 0; gap: 8px; border: 1px solid var(--line-default); border-radius: 6px; background: var(--surface-canvas); padding: 10px 12px 12px; font-family: var(--font-sans); container-type: inline-size; }
+.pull-diff-review { display: grid; width: 100%; max-width: 780px; min-width: 0; gap: 8px; border: 1px solid var(--line-default); border-radius: 6px; background: var(--surface-canvas); padding: 10px 12px 12px; font-family: var(--font-sans); }
 .pull-diff-review strong { font-size: var(--ui-font-size); font-weight: 600; }
 .pull-diff-review__header { display: flex; align-items: center; gap: 8px; }
 .pull-diff-review__bar { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 8px; border-bottom: 1px solid var(--line-default); margin: 0 -12px; padding: 0 12px; }
@@ -18,14 +18,12 @@
 .pull-diff-review__toolbar button { display: grid; width: 26px; height: 26px; place-items: center; cursor: pointer; border: 0; border-radius: 6px; background: transparent; color: var(--fg-subtle); padding: 0; }
 .pull-diff-review__toolbar button:hover { background: light-dark(#eef1f4, var(--dark-subtle)); color: var(--accent); }
 .pull-diff-review__divider { width: 1px; height: 16px; margin: 0 5px; background: light-dark(#d0d7de, var(--dark-hover)); }
-.pull-diff-review__bar--private { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); }
-.pull-diff-review__bar--private .pull-diff-review__toolbar { justify-self: end; }
 .pull-diff-review__private {
   display: inline-flex;
   align-items: center;
   align-self: center;
-  justify-self: center;
   gap: 4px;
+  margin-right: auto;
   border: 1px solid var(--line-default);
   border-radius: 6px;
   background: light-dark(#f6f8fa, var(--dark-subtle));
@@ -51,19 +49,5 @@
 .pull-diff-review footer button.pr-better-words.is-discard { color: var(--fg-danger); }
 /* The app rings focus per component, not globally. */
 .pull-diff-review button:focus-visible { outline: 2px solid var(--control-strong); outline-offset: 2px; }
-
-@container (max-width: 640px) {
-  .pull-diff-review__bar--private .pull-diff-review__tabs button { padding-inline: 2px; font-size: 12px; }
-  .pull-diff-review__bar--private .pull-diff-review__toolbar { grid-column: 1 / -1; }
-}
-/* The suggestion button widens the toolbar past its side of the centred pill below about 700px. */
-@container (max-width: 710px) {
-  .pull-diff-review__bar--private:has([aria-label="Add a suggestion"]) .pull-diff-review__toolbar { grid-column: 1 / -1; }
-}
-/* Below this the tabs outgrow their side of the centred pill, and the pill would cover Preview. */
-@container (max-width: 280px) {
-  .pull-diff-review__bar--private { display: flex; }
-  .pull-diff-review__bar--private .pull-diff-review__private { margin-left: auto; }
-}
 
 .sr-only { position: absolute; overflow: hidden; width: 1px; height: 1px; margin: -1px; border: 0; padding: 0; clip-path: inset(50%); white-space: nowrap; }
