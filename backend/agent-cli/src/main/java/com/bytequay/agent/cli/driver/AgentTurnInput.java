@@ -17,7 +17,7 @@ import com.google.common.collect.ImmutableList;
 
 import java.util.List;
 
-import static com.bytequay.core.domain.Checks.checkText;
+import static com.bytequay.agent.cli.driver.Checks.checkText;
 
 /** Input added to a turn that is already running: text and task-owned attachments, nothing that changes its settings. */
 public record AgentTurnInput(String message, List<AgentAttachment> attachments)

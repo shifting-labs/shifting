@@ -13,7 +13,7 @@
  */
 package com.bytequay.agent.cli.driver;
 
-import static com.bytequay.core.domain.Checks.checkText;
+import static com.bytequay.agent.cli.driver.Checks.checkText;
 import static com.google.common.base.Preconditions.checkArgument;
 
 public record AgentLaneId(String value)

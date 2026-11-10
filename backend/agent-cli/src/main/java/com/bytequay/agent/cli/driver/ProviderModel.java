@@ -18,7 +18,7 @@ import com.google.common.collect.ImmutableList;
 import java.util.List;
 import java.util.Optional;
 
-import static com.bytequay.core.domain.Checks.checkText;
+import static com.bytequay.agent.cli.driver.Checks.checkText;
 import static java.util.Objects.requireNonNull;
 
 /**

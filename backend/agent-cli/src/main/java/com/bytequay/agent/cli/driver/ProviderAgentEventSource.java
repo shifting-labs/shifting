@@ -15,7 +15,7 @@ package com.bytequay.agent.cli.driver;
 
 import java.util.Optional;
 
-import static com.bytequay.core.domain.Checks.checkOptionalText;
+import static com.bytequay.agent.cli.driver.Checks.checkOptionalText;
 
 /** Opaque provider routing and replacement identity carried by one event. */
 public record ProviderAgentEventSource(

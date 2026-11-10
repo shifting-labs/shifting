@@ -20,9 +20,9 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
 
+import static com.bytequay.agent.cli.driver.Checks.checkOptionalText;
+import static com.bytequay.agent.cli.driver.Checks.checkText;
 import static com.bytequay.agent.cli.driver.ProviderAgentEventSource.root;
-import static com.bytequay.core.domain.Checks.checkOptionalText;
-import static com.bytequay.core.domain.Checks.checkText;
 import static com.google.common.base.Preconditions.checkArgument;
 import static java.util.Objects.requireNonNull;
 

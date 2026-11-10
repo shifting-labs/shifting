@@ -389,7 +389,7 @@ app-base -> core, agent-core, agent-sdk
 persistence-sqlite -> core, agent-core
 agent-spi -> agent-api, core
 agent-core -> agent-spi
-agent-cli -> agent-api, core
+agent-cli -> agent-api
 agent-sdk -> agent-api, agent-cli
 integration-google -> core
 integration-jira -> core
@@ -398,7 +398,10 @@ integration-gitlab -> core
 ```
 
 Dependencies point toward framework-free contracts. No module depends on `app`;
-it is the composition root and executable. The application modules between
+it is the composition root and executable. The agent SDK's modules, `agent-api`,
+`agent-cli` and `agent-sdk`, depend on nothing else in ByteQuay, and ByteQuay
+reaches them only through the public API; a Checkstyle rule refuses imports of
+their internals. The application modules between
 `app-base` and `app` each use only modules below them, so a change runs the
 tests of its own module and those above it; `app-review` and `app-delivery` do
 not depend on each other, so Maven can build and test them in parallel. Where

@@ -13,7 +13,7 @@
  */
 package com.bytequay.agent.cli.driver;
 
-import static com.bytequay.core.domain.Checks.checkText;
+import static com.bytequay.agent.cli.driver.Checks.checkText;
 import static java.util.Objects.requireNonNull;
 
 /** A service tier advertised for a model; the id is passed unchanged to the provider. */

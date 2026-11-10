@@ -13,7 +13,7 @@
  */
 package com.bytequay.agent.cli.driver;
 
-import static com.bytequay.core.domain.Checks.checkText;
+import static com.bytequay.agent.cli.driver.Checks.checkText;
 
 public record ProviderTurnRef(String value)
 {
