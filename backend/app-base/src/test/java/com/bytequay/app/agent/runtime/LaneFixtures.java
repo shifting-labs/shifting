@@ -33,7 +33,7 @@ public final class LaneFixtures
     public static LaneAgents lanes(AgentProperties properties, AgentResourceService resources, CliLane... lanes)
     {
         return new LaneAgents(ImmutableList.copyOf(lanes), mock(ClaudeAccounts.class), mock(CodexAccounts.class), mock(ModelApiKeyStore.class), properties, resources,
-                new ObjectMapper(), false, false);
+                new ObjectMapper(), false, false, 30);
     }
 
     /** A lane whose every setup runs on {@code agent}. */

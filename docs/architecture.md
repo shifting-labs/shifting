@@ -380,7 +380,7 @@ ownership boundaries; they are not independently deployed services.
 
 ```text
 app -> app-work, persistence-sqlite, integration-github, integration-gitlab
-app-work -> app-review, app-delivery, integration-google, integration-jira, agent-cli
+app-work -> app-review, app-delivery, integration-google, integration-jira
 app-review -> app-git
 app-delivery -> app-git
 app-git -> app-github

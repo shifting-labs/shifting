@@ -29,12 +29,6 @@
 
         <dependency>
             <groupId>com.bytequay</groupId>
-            <artifactId>agent-cli</artifactId>
-            <version>${project.version}</version>
-        </dependency>
-
-        <dependency>
-            <groupId>com.bytequay</groupId>
             <artifactId>integration-google</artifactId>
             <version>${project.version}</version>
         </dependency>

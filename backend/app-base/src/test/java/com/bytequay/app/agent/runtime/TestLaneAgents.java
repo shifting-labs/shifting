@@ -244,6 +244,6 @@ class TestLaneAgents
 
     private LaneAgents agents(boolean enabled, CliLane... lanes)
     {
-        return new LaneAgents(ImmutableList.copyOf(lanes), claudeAccounts, codexAccounts, keys, properties, mock(AgentResourceService.class), mapper, enabled, enabled);
+        return new LaneAgents(ImmutableList.copyOf(lanes), claudeAccounts, codexAccounts, keys, properties, mock(AgentResourceService.class), mapper, enabled, enabled, 30);
     }
 }

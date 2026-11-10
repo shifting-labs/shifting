@@ -67,6 +67,7 @@ import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
+import static com.google.common.base.Preconditions.checkArgument;
 import static com.google.common.collect.ImmutableSet.toImmutableSet;
 import static java.util.Objects.requireNonNull;
 
@@ -90,6 +91,7 @@ public class LaneAgents
     private final ObjectMapper mapper;
     private final boolean codexEnabled;
     private final boolean claudeEnabled;
+    private final Duration keepSessions;
     private final Map<Lane, Agent> agents = new ConcurrentHashMap<>();
     // Each lane's last status check, so a capability read never waits for the CLI.
     private final Map<AgentLaneId, AgentProviderStatus> checked = new ConcurrentHashMap<>();
@@ -103,7 +105,8 @@ public class LaneAgents
             AgentResourceService resources,
             ObjectMapper mapper,
             @Value("${bytequay.agent.codex-enabled:false}") boolean codexEnabled,
-            @Value("${bytequay.agent.claude-enabled:false}") boolean claudeEnabled)
+            @Value("${bytequay.agent.claude-enabled:false}") boolean claudeEnabled,
+            @Value("${bytequay.agent.session-retention-days:30}") int sessionRetentionDays)
     {
         this.cliLanes = ImmutableList.copyOf(cliLanes);
         this.claudeAccounts = requireNonNull(claudeAccounts, "claudeAccounts is null");
@@ -114,18 +117,27 @@ public class LaneAgents
         this.mapper = requireNonNull(mapper, "mapper is null");
         this.codexEnabled = codexEnabled;
         this.claudeEnabled = claudeEnabled;
+        this.keepSessions = sessions(sessionRetentionDays);
     }
 
-    /** The Codex CLI the app's settings name, working in {@code home}. */
-    public static Codex.Builder codex(AgentProperties properties, Path home)
+    /** How long the CLIs keep a conversation's transcript after its last use; an older one can no longer be resumed. */
+    public static Duration sessions(int retentionDays)
     {
-        return Codex.builder().executable(Path.of(properties.codexExecutable())).home(home).stateDirectory(state(properties));
+        checkArgument(retentionDays >= 1, "session-retention-days must be at least one day");
+        return Duration.ofDays(retentionDays);
+    }
+
+    /** The Codex CLI the app's settings name, working in {@code home}, which keeps transcripts for {@code keepSessions}. */
+    public static Codex.Builder codex(AgentProperties properties, Path home, Duration keepSessions)
+    {
+        return Codex.builder().executable(Path.of(properties.codexExecutable())).home(home).stateDirectory(state(properties)).keepSessionsFor(keepSessions);
     }
 
     /** The Claude Code CLI the app's settings name, with its config in {@code home} and what {@code setup} gives every session. */
-    public static Claude.Builder claude(AgentProperties properties, Path home, AgentSetup setup)
+    public static Claude.Builder claude(AgentProperties properties, Path home, Duration keepSessions, AgentSetup setup)
     {
         Claude.Builder claude = Claude.builder().executable(Path.of(properties.claudeExecutable())).configDir(home).stateDirectory(state(properties))
+                .keepSessionsFor(keepSessions)
                 // ponytail: the setup names commands as patterns, such as `mvn *`; Claude takes the program.
                 .runOutsideSandbox(setup.unsandboxedCommands().stream().map(command -> command.replaceFirst(" \\*$", "")).toArray(String[]::new));
         setup.unixSockets().forEach(socket -> claude.allowUnixSocket(Path.of(socket)));
@@ -168,7 +180,7 @@ public class LaneAgents
         if (lane.value().startsWith(AgentLaneId.CLAUDE_ACCOUNT_PREFIX)) {
             ClaudeAccount account = claudeAccount(lane);
             return setup -> {
-                Claude.Builder claude = claude(properties, properties.claudeHome().resolve("accounts").resolve(account.id()), setup);
+                Claude.Builder claude = claude(properties, properties.claudeHome().resolve("accounts").resolve(account.id()), keepSessions, setup);
                 if (account.gatewayUrl().isPresent()) {
                     claude.gateway(URI.create(account.gatewayUrl().orElseThrow()), () -> keys.findSecretById(account.id())
                             .orElseThrow(() -> new AgentUnavailableException("This Claude gateway's token is missing; remove the account and add it again")));
@@ -182,7 +194,7 @@ public class LaneAgents
         if (lane.value().startsWith(AgentLaneId.CODEX_ACCOUNT_PREFIX)) {
             CodexAccount account = codexAccount(lane);
             return _ -> {
-                Codex.Builder codex = codex(properties, properties.codexHome().resolve("accounts").resolve(account.id()));
+                Codex.Builder codex = codex(properties, properties.codexHome().resolve("accounts").resolve(account.id()), keepSessions);
                 if (account.gatewayUrl().isPresent()) {
                     codex.gateway(URI.create(account.gatewayUrl().orElseThrow()), () -> keys.findSecretById(account.id()).orElse(null));
                 }
@@ -195,7 +207,7 @@ public class LaneAgents
         if (codexEnabled && lane.value().startsWith(WorkflowAgentTasks.DEEPSEEK_LANE_PREFIX)) {
             ModelApiKey key = deepSeekKey(lane);
             Supplier<Optional<String>> secret = () -> keys.findSecretById(key.id());
-            return _ -> new DeepSeekAgent(lane, codex(properties, properties.codexHome().resolve("deepseek").resolve(key.id()))
+            return _ -> new DeepSeekAgent(lane, codex(properties, properties.codexHome().resolve("deepseek").resolve(key.id()), keepSessions)
                     .deepSeek(() -> secret.get().orElse(null)).build(), secret, mapper);
         }
         throw new AgentUnavailableException("Agent lane is not configured: " + lane);

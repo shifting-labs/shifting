@@ -50,6 +50,7 @@ import java.util.concurrent.CompletionStage;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
@@ -629,9 +630,21 @@ public final class FakeAgent
             catch (RuntimeException failure) {
                 return CompletableFuture.completedFuture(unanswered);
             }
-            asked.whenComplete((value, failure) -> heard.complete(failure == null && value != null ? value : unanswered));
+            AtomicBoolean expired = new AtomicBoolean();
+            asked.whenComplete((value, failure) -> {
+                if (!expired.get()) {
+                    heard.complete(failure == null && value != null ? value : unanswered);
+                }
+            });
             heard.whenComplete((_, _) -> asked.cancel(false));
-            return heard.completeOnTimeout(unanswered, timeout.toMillis(), TimeUnit.MILLISECONDS);
+            // Past the wait, the handler's stage is withdrawn before the agent hears nobody answered: the agent API's answer reaches
+            // the provider's process, which takes longer than this fake's own script does.
+            CompletableFuture.delayedExecutor(timeout.toMillis(), TimeUnit.MILLISECONDS).execute(() -> {
+                expired.set(true);
+                asked.cancel(false);
+                heard.complete(unanswered);
+            });
+            return heard;
         }
 
         public void complete(String answer)

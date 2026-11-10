@@ -17,10 +17,12 @@ import com.bytequay.agent.sdk.impl.DriverAgent;
 
 import java.net.URI;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.Optional;
 import java.util.concurrent.Executor;
 import java.util.function.Supplier;
 
+import static com.google.common.base.Preconditions.checkArgument;
 import static com.google.common.base.Preconditions.checkState;
 
 /**
@@ -60,6 +62,7 @@ public final class Codex
         private Optional<URI> gatewayUrl = Optional.empty();
         private Optional<Supplier<String>> gatewayToken = Optional.empty();
         private Optional<Supplier<String>> deepSeekKey = Optional.empty();
+        private Optional<Duration> keepSessions = Optional.empty();
         private Optional<Executor> callbackExecutor = Optional.empty();
 
         private Builder() {}
@@ -146,6 +149,23 @@ public final class Codex
         }
 
         /**
+         * Deletes the transcripts of this agent's conversations once they were last used longer ago than {@code age}, while the agent
+         * is open: first two minutes after it is built, then every six hours. A deleted conversation can no longer be resumed. Agents
+         * that share a home share one sweep, which keeps the shortest time any of them sets. Default: nothing is deleted, as the CLI
+         * keeps every transcript.
+         *
+         * @param age how long a conversation's transcript is kept after its last use
+         * @return this builder
+         * @throws IllegalArgumentException when {@code age} is not positive
+         */
+        public Builder keepSessionsFor(Duration age)
+        {
+            checkArgument(age.isPositive(), "age is not positive: %s", age);
+            this.keepSessions = Optional.of(age);
+            return this;
+        }
+
+        /**
          * Sets where listeners and approval, question and tool handlers run. Default: a new virtual
          * thread for each callback, with each turn's events kept in order.
          *
@@ -171,7 +191,7 @@ public final class Codex
             checkState(logins <= 1, "Choose one of account, gateway and deepSeek");
             return DriverAgent.codex(new DriverAgent.CodexSettings(
                     executable, home, stateDirectory, account, gatewayUrl.map(url -> new DriverAgent.Gateway(url, gatewayToken.orElseThrow())), deepSeekKey,
-                    callbackExecutor));
+                    keepSessions, callbackExecutor));
         }
     }
 }

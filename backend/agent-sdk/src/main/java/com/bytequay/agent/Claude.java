@@ -18,11 +18,13 @@ import com.google.common.collect.ImmutableList;
 
 import java.net.URI;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.Executor;
 import java.util.function.Supplier;
 
+import static com.google.common.base.Preconditions.checkArgument;
 import static com.google.common.base.Preconditions.checkState;
 
 /**
@@ -65,6 +67,7 @@ public final class Claude
         private final ImmutableList.Builder<String> autoModeContext = ImmutableList.builder();
         private final ImmutableList.Builder<String> autoModeRules = ImmutableList.builder();
         private boolean reviewSandboxedCommands;
+        private Optional<Duration> keepSessions = Optional.empty();
         private Optional<Executor> callbackExecutor = Optional.empty();
 
         private Builder() {}
@@ -203,6 +206,23 @@ public final class Claude
         }
 
         /**
+         * Deletes the transcripts of this agent's conversations once they were last used longer ago than {@code age}, while the agent
+         * is open: first two minutes after it is built, then every six hours. A deleted conversation can no longer be resumed. Agents
+         * that share a home share one sweep, which keeps the shortest time any of them sets. Default: nothing is deleted, as the CLI
+         * keeps every transcript.
+         *
+         * @param age how long a conversation's transcript is kept after its last use
+         * @return this builder
+         * @throws IllegalArgumentException when {@code age} is not positive
+         */
+        public Builder keepSessionsFor(Duration age)
+        {
+            checkArgument(age.isPositive(), "age is not positive: %s", age);
+            this.keepSessions = Optional.of(age);
+            return this;
+        }
+
+        /**
          * Sets where callbacks run, as {@link Codex.Builder#callbackExecutor(Executor)} does.
          *
          * @param executor runs the callbacks
@@ -230,7 +250,7 @@ public final class Claude
             checkState(!rules.isEmpty() || context.isEmpty(), "Auto-mode context needs a rule");
             return DriverAgent.claude(new DriverAgent.ClaudeSettings(
                     executable, configDir, stateDirectory, account, gatewayUrl.map(url -> new DriverAgent.Gateway(url, gatewayToken.orElseThrow())),
-                    outsideSandbox.build(), unixSockets.build(), context, rules, reviewSandboxedCommands, callbackExecutor));
+                    outsideSandbox.build(), unixSockets.build(), context, rules, reviewSandboxedCommands, keepSessions, callbackExecutor));
         }
     }
 }

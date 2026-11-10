@@ -46,6 +46,7 @@ import java.io.IOException;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
@@ -100,6 +101,7 @@ public final class DriverAgent
             Optional<String> account,
             Optional<Gateway> gateway,
             Optional<Supplier<String>> deepSeekKey,
+            Optional<Duration> keepSessions,
             Optional<Executor> callbackExecutor) {}
 
     public record ClaudeSettings(
@@ -113,6 +115,7 @@ public final class DriverAgent
             List<String> autoModeContext,
             List<String> autoModeRules,
             boolean reviewSandboxedCommands,
+            Optional<Duration> keepSessions,
             Optional<Executor> callbackExecutor) {}
 
     DriverAgent(AgentDriver driver, String provider, StateFolder state, PermissionBroker broker, Executor callbacks, UnaryOperator<AgentPermissionScope> sandbox)
@@ -131,6 +134,13 @@ public final class DriverAgent
         this.owned = ImmutableList.copyOf(owned);
         this.callbacks = requireNonNull(callbacks, "callbacks is null");
         this.sandbox = requireNonNull(sandbox, "sandbox is null");
+    }
+
+    /** As {@link #owned(AgentDriver, PermissionBroker)}, with the sweep that keeps {@code home}'s transcripts when the caller set a time. */
+    private static List<AutoCloseable> owned(AgentDriver driver, PermissionBroker broker, Path home, Optional<Duration> keep, SessionSweeps.Pruner pruner)
+    {
+        List<AutoCloseable> owned = owned(driver, broker);
+        return keep.isEmpty() ? owned : ImmutableList.<AutoCloseable>builder().addAll(owned).add(SessionSweeps.keep(home, keep.orElseThrow(), pruner)).build();
     }
 
     private static List<AutoCloseable> owned(AgentDriver driver, PermissionBroker broker)
@@ -185,8 +195,8 @@ public final class DriverAgent
         catch (IOException failure) {
             throw new AgentException("Codex's home could not be prepared: " + home, failure);
         }
-        return new DriverAgent(driver, "codex", state, owned(driver, broker), settings.callbackExecutor().orElse(VIRTUAL_THREADS), UnaryOperator.identity(), unavailable,
-                settings.executable().map(_ -> Codex.VERSION));
+        return new DriverAgent(driver, "codex", state, owned(driver, broker, home, settings.keepSessions(), CodexHome::pruneSessions),
+                settings.callbackExecutor().orElse(VIRTUAL_THREADS), UnaryOperator.identity(), unavailable, settings.executable().map(_ -> Codex.VERSION));
     }
 
     public static Agent claude(ClaudeSettings settings)
@@ -213,7 +223,8 @@ public final class DriverAgent
             // These reach past the sandbox, so only a session that may use the network gets them.
             return reviewed.network() ? reviewed.withUnsandboxedCommands(outside).withUnixSockets(sockets) : reviewed;
         };
-        return new DriverAgent(driver, "claude", state, broker, settings.callbackExecutor().orElse(VIRTUAL_THREADS), sandbox);
+        return new DriverAgent(driver, "claude", state, owned(driver, broker, home, settings.keepSessions(), ClaudeHome::pruneSessions),
+                settings.callbackExecutor().orElse(VIRTUAL_THREADS), sandbox, Optional.empty(), Optional.empty());
     }
 
     /** Lanes of one kind differ by home, so a ref saved under one account is told apart from another's. */

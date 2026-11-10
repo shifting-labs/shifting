@@ -102,6 +102,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.util.concurrent.Executor;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
@@ -120,16 +121,18 @@ public class AgentConfiguration
 
     @Bean
     @ConditionalOnProperty(name = "bytequay.agent.codex-enabled", havingValue = "true")
-    public CliLane codexLane(AgentProperties properties)
+    public CliLane codexLane(AgentProperties properties, @Value("${bytequay.agent.session-retention-days:30}") int sessionRetentionDays)
     {
-        return new CliLane(AgentLaneId.CODEX_CLI, "Codex", _ -> LaneAgents.codex(properties, properties.codexHome()).build());
+        Duration keep = LaneAgents.sessions(sessionRetentionDays);
+        return new CliLane(AgentLaneId.CODEX_CLI, "Codex", _ -> LaneAgents.codex(properties, properties.codexHome(), keep).build());
     }
 
     @Bean
     @ConditionalOnProperty(name = "bytequay.agent.claude-enabled", havingValue = "true")
-    public CliLane claudeLane(AgentProperties properties)
+    public CliLane claudeLane(AgentProperties properties, @Value("${bytequay.agent.session-retention-days:30}") int sessionRetentionDays)
     {
-        return new CliLane(AgentLaneId.CLAUDE_CLI, "Claude Code", setup -> LaneAgents.claude(properties, properties.claudeHome(), setup).build());
+        Duration keep = LaneAgents.sessions(sessionRetentionDays);
+        return new CliLane(AgentLaneId.CLAUDE_CLI, "Claude Code", setup -> LaneAgents.claude(properties, properties.claudeHome(), keep, setup).build());
     }
 
     @Bean
