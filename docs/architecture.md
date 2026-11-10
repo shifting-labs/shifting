@@ -400,8 +400,9 @@ integration-gitlab -> core
 Dependencies point toward framework-free contracts. No module depends on `app`;
 it is the composition root and executable. The agent SDK's modules,
 `shifting-codej-api`, `shifting-codej-cli` and `shifting-codej`, depend on
-nothing else in ByteQuay, and ByteQuay reaches them only through the public API;
-a Checkstyle rule refuses imports of their internals. The application modules between
+nothing else in ByteQuay and have their own parent, `shifting-codej-parent`, with
+their own version and library versions. ByteQuay reaches them only through the
+public API; a Checkstyle rule refuses imports of their internals. The application modules between
 `app-base` and `app` each use only modules below them, so a change runs the
 tests of its own module and those above it; `app-review` and `app-delivery` do
 not depend on each other, so Maven can build and test them in parallel. Where

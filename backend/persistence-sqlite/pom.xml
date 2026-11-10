@@ -79,7 +79,7 @@
         <dependency>
             <groupId>io.github.shifting-labs</groupId>
             <artifactId>shifting-codej</artifactId>
-            <version>${project.version}</version>
+            <version>${shifting-codej.version}</version>
             <scope>test</scope>
         </dependency>
 
