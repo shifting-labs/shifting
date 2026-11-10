@@ -478,6 +478,6 @@ class TestAgentHttpErrors
                 new AgentServingGate(),
                 mock(AgentProcessLaunchStore.class),
                 taskStore,
-                turnStore, mock(AgentTurnService.class));
+                turnStore, mock(AgentTurnService.class), mock(LaneAgents.class));
     }
 }

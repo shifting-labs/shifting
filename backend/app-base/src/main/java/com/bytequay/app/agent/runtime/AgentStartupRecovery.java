@@ -39,6 +39,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.SmartInitializingSingleton;
 import org.springframework.stereotype.Component;
 
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -57,6 +58,8 @@ public final class AgentStartupRecovery
     private static final Logger log = LoggerFactory.getLogger(AgentStartupRecovery.class);
     private static final Set<String> CONTROL_APP_SERVER_OWNERS = ImmutableSet.of("codex-model-catalog", "codex-usage");
     private static final int OUTBOX_BATCH_SIZE = 100;
+    /** What a recovery claim names for an agent process left in the task's worktree, which the agent API supervises. */
+    private static final String AGENT_DIRECTORY = "agent-directory:";
 
     private final AgentEventOutboxStore outboxStore;
     private final AgentEventService eventService;
@@ -67,6 +70,7 @@ public final class AgentStartupRecovery
     private final AgentTaskStore taskStore;
     private final AgentTurnStore turnStore;
     private final AgentTurnService turns;
+    private final LaneAgents lanes;
 
     public AgentStartupRecovery(
             AgentEventOutboxStore outboxStore,
@@ -77,7 +81,8 @@ public final class AgentStartupRecovery
             AgentProcessLaunchStore launchStore,
             AgentTaskStore taskStore,
             AgentTurnStore turnStore,
-            AgentTurnService turns)
+            AgentTurnService turns,
+            LaneAgents lanes)
     {
         this.outboxStore = requireNonNull(outboxStore, "outboxStore is null");
         this.eventService = requireNonNull(eventService, "eventService is null");
@@ -88,6 +93,7 @@ public final class AgentStartupRecovery
         this.taskStore = requireNonNull(taskStore, "taskStore is null");
         this.turnStore = requireNonNull(turnStore, "turnStore is null");
         this.turns = requireNonNull(turns, "turns is null");
+        this.lanes = requireNonNull(lanes, "lanes is null");
     }
 
     @Override
@@ -207,7 +213,7 @@ public final class AgentStartupRecovery
     {
         ImmutableSet.Builder<String> launchIds = ImmutableSet.builder();
         taskStore.find(taskId).flatMap(AgentTask::worktreeMutationClaim)
-                .filter(claim -> claim.kind() == WorktreeMutationClaim.Kind.RECOVERY)
+                .filter(claim -> claim.kind() == WorktreeMutationClaim.Kind.RECOVERY && !claim.ownerId().startsWith(AGENT_DIRECTORY))
                 .ifPresent(claim -> launchIds.add(claim.ownerId()));
         launchStore.list().stream()
                 .filter(launch -> ownerTask(launch).filter(taskId::equals).isPresent())
@@ -224,6 +230,9 @@ public final class AgentStartupRecovery
                     throw new AgentConflictException("Task " + taskId + " cannot remove its runtime while its provider process " + unresolved.launchId()
                             + " from before the restart is not verified stopped (" + unresolved.detail() + ")");
                 });
+        taskStore.find(taskId).flatMap(this::unconfirmedAgentDirectory).ifPresent(directory -> {
+            throw new AgentConflictException("Task " + taskId + " cannot remove its runtime while an agent process in " + directory + " is not verified stopped");
+        });
         return recoveries;
     }
 
@@ -233,7 +242,9 @@ public final class AgentStartupRecovery
         Map<String, AgentProcessLaunch> launches = new LinkedHashMap<>();
         launchStore.list().forEach(launch -> launches.put(launch.launchId(), launch));
         ImmutableSet.Builder<String> launchIds = ImmutableSet.builder();
-        launchIds.add(claim.ownerId());
+        if (!claim.ownerId().startsWith(AGENT_DIRECTORY)) {
+            launchIds.add(claim.ownerId());
+        }
         // A launch of this backend, such as the task's open IDE, is live work its own owner stops; it is not a leftover.
         launches.values().stream()
                 .filter(launch -> ownerTask(launch).filter(taskId::equals).isPresent())
@@ -257,7 +268,10 @@ public final class AgentStartupRecovery
         Optional<OwnedProcessRecovery> blocking = recoveries.stream()
                 .filter(recovery -> recovery.outcome() == OwnedProcessRecovery.Outcome.UNVERIFIABLE)
                 .findFirst();
-        AgentTask settled = maintenance.settleRecoveryClaim(taskId, task.version(), claim.ownerId(), blocking.map(OwnedProcessRecovery::launchId));
+        // Reading the agents' directories checks their processes from before the restart again.
+        Optional<Path> agentDirectory = blocking.isPresent() ? Optional.empty() : unconfirmedAgentDirectory(task);
+        AgentTask settled = maintenance.settleRecoveryClaim(taskId, task.version(), claim.ownerId(),
+                blocking.map(OwnedProcessRecovery::launchId).or(() -> agentDirectory.map(directory -> AGENT_DIRECTORY + directory)));
         recoveries.stream()
                 .filter(recovery -> recovery.outcome() != OwnedProcessRecovery.Outcome.UNVERIFIABLE)
                 .map(OwnedProcessRecovery::launchId)
@@ -265,6 +279,9 @@ public final class AgentStartupRecovery
         if (blocking.isPresent()) {
             OwnedProcessRecovery unresolved = blocking.orElseThrow();
             throw new AgentUnavailableException("Provider process " + unresolved.launchId() + " could not be verified stopped: " + unresolved.detail());
+        }
+        if (agentDirectory.isPresent()) {
+            throw new AgentUnavailableException("An agent process in " + agentDirectory.orElseThrow() + " could not be verified stopped");
         }
         return settled;
     }
@@ -347,10 +364,34 @@ public final class AgentStartupRecovery
             blockedTasks.putIfAbsent(owner.orElseThrow(), recovery.launchId());
         }
 
+        // Agent CLIs run under the agent API's own supervisor, which stops what an earlier run left once an agent is built. A process it
+        // could not show stopped keeps the worktree it worked in; one outside every live task's worktree can reach nothing a task is given.
+        for (Path directory : lanes.unconfirmedDirectories()) {
+            List<AgentTask> owners = taskStore.listLive().stream().filter(task -> worksIn(task, directory)).collect(toImmutableList());
+            if (owners.isEmpty()) {
+                log.warn("An agent process in {} from before the restart could not be verified stopped; no live task works there", directory);
+            }
+            for (AgentTask owner : owners) {
+                log.error("An agent process in {} from before the restart could not be verified stopped; task {} keeps its worktree", directory, owner.id());
+                blockedTasks.putIfAbsent(owner.id(), AGENT_DIRECTORY + directory);
+            }
+        }
+
         maintenance.settleAfterProcessRecovery(ImmutableMap.copyOf(blockedTasks), ImmutableSet.copyOf(resolved), attributable);
         resolved.forEach(supervisor::acknowledge);
         dropped.forEach(supervisor::acknowledge);
         return attributable;
+    }
+
+    /** The directory the task's sessions work in, when an agent process may still change it. */
+    private Optional<Path> unconfirmedAgentDirectory(AgentTask task)
+    {
+        return lanes.unconfirmedDirectories().stream().filter(directory -> worksIn(task, directory)).findFirst();
+    }
+
+    private static boolean worksIn(AgentTask task, Path directory)
+    {
+        return directory.toAbsolutePath().normalize().equals(task.worktree().toAbsolutePath().normalize());
     }
 
     private static boolean ownerFactsAgree(Optional<ProcessOwner> markerOwner, AgentProcessLaunch launch)

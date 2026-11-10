@@ -44,6 +44,7 @@ import com.bytequay.agent.spi.AgentLaneId;
 import com.bytequay.agent.spi.AgentPermissionPolicy;
 import com.bytequay.app.agent.runtime.AgentServingGate;
 import com.bytequay.app.agent.runtime.AgentStartupRecovery;
+import com.bytequay.app.agent.runtime.LaneAgents;
 import com.bytequay.app.config.WriteVersion;
 import com.bytequay.app.memory.MemoryService;
 import com.bytequay.app.review.AgentReviewProjection;
@@ -122,7 +123,7 @@ class TestReviewRuntimeRecovery
     private final AgentProcessLaunchStore launchStore = mock(AgentProcessLaunchStore.class);
     private final AgentStartupRecovery recovery = new AgentStartupRecovery(
             mock(AgentEventOutboxStore.class), mock(AgentEventService.class), maintenance(), supervisor,
-            new AgentServingGate(), launchStore, taskStore, turnStore, mock(AgentTurnService.class));
+            new AgentServingGate(), launchStore, taskStore, turnStore, mock(AgentTurnService.class), mock(LaneAgents.class));
     private final MemoryService memories = mock(MemoryService.class);
     private final ReviewPublicationService publications = mock(ReviewPublicationService.class);
     private final PullRequestService pullRequests = mock(PullRequestService.class);

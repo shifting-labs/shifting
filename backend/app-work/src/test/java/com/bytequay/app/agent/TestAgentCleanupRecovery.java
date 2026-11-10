@@ -48,6 +48,7 @@ import com.bytequay.agent.spi.AgentLaneId;
 import com.bytequay.agent.spi.AgentPermissionPolicy;
 import com.bytequay.app.agent.runtime.AgentServingGate;
 import com.bytequay.app.agent.runtime.AgentStartupRecovery;
+import com.bytequay.app.agent.runtime.LaneAgents;
 import com.bytequay.app.ci.CiAutofixService;
 import com.bytequay.app.service.settings.AppSettingsService;
 import com.google.common.collect.ImmutableList;
@@ -116,7 +117,7 @@ class TestAgentCleanupRecovery
         AgentMaintenance maintenance = new AgentMaintenance(tasks, turns, mock(QueuedInputStore.class), mock(SteerDeliveryStore.class), unitOfWork, outbox,
                 mock(AgentApprovalService.class), mock(AgentMetricsService.class), mock(AgentCompletionService.class), runtime, Clock.fixed(NOW, ZoneOffset.UTC));
         AgentStartupRecovery recovery = new AgentStartupRecovery(outbox, events, maintenance, supervisor, new AgentServingGate(),
-                launches, tasks, turns, mock(AgentTurnService.class));
+                launches, tasks, turns, mock(AgentTurnService.class), mock(LaneAgents.class));
         beans.registerSingleton("branches", branches);
         beans.registerSingleton("recovery", recovery);
     }

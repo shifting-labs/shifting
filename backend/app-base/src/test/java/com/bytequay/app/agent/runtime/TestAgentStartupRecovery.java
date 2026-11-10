@@ -52,6 +52,7 @@ import com.bytequay.agent.spi.AgentPermissionPolicy;
 import com.bytequay.agent.spi.AgentUnavailableException;
 import com.bytequay.agent.spi.ProviderTurnRef;
 import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableSet;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -114,7 +115,7 @@ class TestAgentStartupRecovery
                     verified ? OwnedProcessRecovery.Outcome.VERIFIED_STOPPED : OwnedProcessRecovery.Outcome.UNVERIFIABLE));
         });
         new AgentStartupRecovery(mock(AgentEventOutboxStore.class), mock(AgentEventService.class), maintenance(tasks, turns),
-                supervisor, gate, launchStore(appServerLaunch("idle-codex", task.id())), tasks, turns, mock(AgentTurnService.class))
+                supervisor, gate, launchStore(appServerLaunch("idle-codex", task.id())), tasks, turns, mock(AgentTurnService.class), mock(LaneAgents.class))
                 .afterSingletonsInstantiated();
         assertThat(gate.isReady()).isTrue();
         if (verified) {
@@ -142,7 +143,7 @@ class TestAgentStartupRecovery
         });
 
         new AgentStartupRecovery(mock(AgentEventOutboxStore.class), mock(AgentEventService.class), maintenance(taskStore, turnStore),
-                supervisor, servingGate, launchStore(), taskStore, turnStore, turns).afterSingletonsInstantiated();
+                supervisor, servingGate, launchStore(), taskStore, turnStore, turns, mock(LaneAgents.class)).afterSingletonsInstantiated();
 
         InOrder order = inOrder(supervisor, turns);
         order.verify(supervisor).recoverOwnedProcesses();
@@ -168,7 +169,7 @@ class TestAgentStartupRecovery
         });
 
         new AgentStartupRecovery(mock(AgentEventOutboxStore.class), mock(AgentEventService.class), maintenance(taskStore, turnStore),
-                supervisor, servingGate, launchStore(), taskStore, turnStore, turns).afterSingletonsInstantiated();
+                supervisor, servingGate, launchStore(), taskStore, turnStore, turns, mock(LaneAgents.class)).afterSingletonsInstantiated();
 
         InOrder order = inOrder(supervisor, turns);
         order.verify(supervisor).acknowledge("old-provider");
@@ -186,7 +187,7 @@ class TestAgentStartupRecovery
         when(supervisor.recoverOwnedProcesses()).thenReturn(ImmutableList.of(unverifiable("unknown-writer")));
 
         new AgentStartupRecovery(mock(AgentEventOutboxStore.class), mock(AgentEventService.class), maintenance(taskStore, turnStore),
-                supervisor, servingGate, launchStore(), taskStore, turnStore, turns).afterSingletonsInstantiated();
+                supervisor, servingGate, launchStore(), taskStore, turnStore, turns, mock(LaneAgents.class)).afterSingletonsInstantiated();
 
         verifyNoInteractions(turns);
         assertThat(servingGate.isReady()).isFalse();
@@ -207,7 +208,7 @@ class TestAgentStartupRecovery
         when(turns.failLostDevelopmentContinuation(task.id())).thenReturn(retained);
 
         AgentTask result = new AgentStartupRecovery(mock(AgentEventOutboxStore.class), mock(AgentEventService.class), maintenance(taskStore, turnStore),
-                supervisor, new AgentServingGate(), launchStore(), taskStore, turnStore, turns)
+                supervisor, new AgentServingGate(), launchStore(), taskStore, turnStore, turns, mock(LaneAgents.class))
                 .stopRecoveredRuntime(task.id(), "task:" + task.version());
 
         assertThat(result).isEqualTo(retained);
@@ -231,7 +232,7 @@ class TestAgentStartupRecovery
         AgentUnavailableException childFailure = new AgentUnavailableException("Child writer is unverified");
         when(turns.failLostDevelopmentContinuation(task.id())).thenThrow(childFailure);
         AgentStartupRecovery recovery = new AgentStartupRecovery(mock(AgentEventOutboxStore.class), mock(AgentEventService.class), maintenance(taskStore, turnStore),
-                supervisor, new AgentServingGate(), launchStore(appServerLaunch("old-provider", task.id())), taskStore, turnStore, turns);
+                supervisor, new AgentServingGate(), launchStore(appServerLaunch("old-provider", task.id())), taskStore, turnStore, turns, mock(LaneAgents.class));
 
         assertThatThrownBy(() -> recovery.stopRecoveredRuntime(task.id(), "task:" + task.version()))
                 .isInstanceOf(AgentUnavailableException.class).hasMessageContaining("old-provider")
@@ -254,7 +255,8 @@ class TestAgentStartupRecovery
         when(outboxStore.listPending(100)).thenReturn(ImmutableList.of(before), ImmutableList.of(), ImmutableList.of(after), ImmutableList.of());
         when(supervisor.recoverOwnedProcesses()).thenReturn(ImmutableList.of(stopped("stale-launch")));
 
-        new AgentStartupRecovery(outboxStore, eventService, maintenance, supervisor, servingGate, launchStore(), taskStore, turnStore, mock(AgentTurnService.class))
+        new AgentStartupRecovery(outboxStore, eventService, maintenance, supervisor, servingGate, launchStore(), taskStore, turnStore,
+                mock(AgentTurnService.class), mock(LaneAgents.class))
                 .afterSingletonsInstantiated();
 
         InOrder order = inOrder(eventService, turnStore, taskStore, supervisor);
@@ -275,7 +277,8 @@ class TestAgentStartupRecovery
         when(outboxStore.listPending(100)).thenReturn(ImmutableList.of(event));
         doThrow(new IllegalStateException("broken log")).when(eventService).drain(event.eventId());
 
-        new AgentStartupRecovery(outboxStore, eventService, maintenance, supervisor, servingGate, launchStore(), taskStore, turnStore, mock(AgentTurnService.class))
+        new AgentStartupRecovery(outboxStore, eventService, maintenance, supervisor, servingGate, launchStore(), taskStore, turnStore,
+                mock(AgentTurnService.class), mock(LaneAgents.class))
                 .afterSingletonsInstantiated();
 
         assertThat(servingGate.isReady()).isFalse();
@@ -290,7 +293,7 @@ class TestAgentStartupRecovery
 
         new AgentStartupRecovery(
                 outboxStore, eventService, maintenance(taskStore, turnStore), supervisor, servingGate,
-                launchStore(), taskStore, turnStore, mock(AgentTurnService.class))
+                launchStore(), taskStore, turnStore, mock(AgentTurnService.class), mock(LaneAgents.class))
                 .afterSingletonsInstantiated();
 
         assertThat(servingGate.isReady()).isFalse();
@@ -306,7 +309,7 @@ class TestAgentStartupRecovery
 
         new AgentStartupRecovery(
                 outboxStore, eventService, maintenance(taskStore, turnStore), supervisor, servingGate,
-                launchStore(), taskStore, turnStore, mock(AgentTurnService.class))
+                launchStore(), taskStore, turnStore, mock(AgentTurnService.class), mock(LaneAgents.class))
                 .afterSingletonsInstantiated();
 
         // An old process may still be writing to a worktree, so no agent operation may be served.
@@ -337,7 +340,7 @@ class TestAgentStartupRecovery
 
         new AgentStartupRecovery(
                 outboxStore, eventService, maintenance(taskStore, turnStore), supervisor, servingGate,
-                launchStore(), taskStore, turnStore, mock(AgentTurnService.class))
+                launchStore(), taskStore, turnStore, mock(AgentTurnService.class), mock(LaneAgents.class))
                 .afterSingletonsInstantiated();
 
         assertThat(servingGate.isReady()).isTrue();
@@ -366,7 +369,7 @@ class TestAgentStartupRecovery
                         launch("model-catalog", LaunchOwnerKind.APP_SERVER, "codex-model-catalog"),
                         launch("usage", LaunchOwnerKind.APP_SERVER, "codex-usage")),
                 taskStore,
-                turnStore, mock(AgentTurnService.class))
+                turnStore, mock(AgentTurnService.class), mock(LaneAgents.class))
                 .afterSingletonsInstantiated();
 
         assertThat(servingGate.isReady()).isTrue();
@@ -384,7 +387,7 @@ class TestAgentStartupRecovery
 
         new AgentStartupRecovery(
                 outboxStore, eventService, maintenance(taskStore, turnStore), supervisor, servingGate,
-                launchStore(), taskStore, turnStore, mock(AgentTurnService.class))
+                launchStore(), taskStore, turnStore, mock(AgentTurnService.class), mock(LaneAgents.class))
                 .afterSingletonsInstantiated();
 
         assertThat(servingGate.isReady()).isFalse();
@@ -410,7 +413,7 @@ class TestAgentStartupRecovery
                 servingGate,
                 launchStore(appServerLaunch("control-marker", taskId), launch("task-marker", LaunchOwnerKind.CLI_PROBE, "codex-cli")),
                 taskStore,
-                turnStore, mock(AgentTurnService.class))
+                turnStore, mock(AgentTurnService.class), mock(LaneAgents.class))
                 .afterSingletonsInstantiated();
 
         assertThat(servingGate.isReady()).isFalse();
@@ -429,7 +432,7 @@ class TestAgentStartupRecovery
 
         new AgentStartupRecovery(
                 outboxStore, eventService, maintenance(taskStore, turnStore), supervisor, servingGate,
-                launchStore(), taskStore, turnStore, mock(AgentTurnService.class))
+                launchStore(), taskStore, turnStore, mock(AgentTurnService.class), mock(LaneAgents.class))
                 .afterSingletonsInstantiated();
 
         // The launch names one task, so only that task's worktree is held and every other task can
@@ -459,7 +462,7 @@ class TestAgentStartupRecovery
 
         new AgentStartupRecovery(
                 outboxStore, mock(AgentEventService.class), maintenance(taskStore, turnStore), supervisor, servingGate,
-                launchStore(launch("run-leaked", LaunchOwnerKind.LOCAL_RUN, owner)), taskStore, turnStore, mock(AgentTurnService.class))
+                launchStore(launch("run-leaked", LaunchOwnerKind.LOCAL_RUN, owner)), taskStore, turnStore, mock(AgentTurnService.class), mock(LaneAgents.class))
                 .afterSingletonsInstantiated();
 
         // A run executes in its task's worktree, so it blocks that task only and is never treated as control-only.
@@ -484,7 +487,7 @@ class TestAgentStartupRecovery
 
         new AgentStartupRecovery(
                 outboxStore, mock(AgentEventService.class), maintenance(taskStore, turnStore), supervisor, servingGate,
-                launchStore(launch("ide-leaked", LaunchOwnerKind.IDE, owner)), taskStore, turnStore, mock(AgentTurnService.class))
+                launchStore(launch("ide-leaked", LaunchOwnerKind.IDE, owner)), taskStore, turnStore, mock(AgentTurnService.class), mock(LaneAgents.class))
                 .afterSingletonsInstantiated();
 
         // An IDE process can write its task worktree, so an unresolved receipt must retain that task.
@@ -502,7 +505,7 @@ class TestAgentStartupRecovery
         when(supervisor.recoverOwnedProcesses()).thenReturn(ImmutableList.of(unverifiableForOwner("run-leaked", ProcessOwner.Kind.LOCAL_RUN, "not-a-task")));
 
         new AgentStartupRecovery(outboxStore, mock(AgentEventService.class), maintenance(taskStore, turnStore), supervisor, servingGate,
-                launchStore(), taskStore, turnStore, mock(AgentTurnService.class))
+                launchStore(), taskStore, turnStore, mock(AgentTurnService.class), mock(LaneAgents.class))
                 .afterSingletonsInstantiated();
 
         assertThat(servingGate.isReady()).isFalse();
@@ -520,7 +523,7 @@ class TestAgentStartupRecovery
                 : unverifiable("one-shot")));
 
         new AgentStartupRecovery(outboxStore, mock(AgentEventService.class), maintenance(taskStore, turnStore), supervisor, servingGate,
-                launchStore(launch("one-shot", LaunchOwnerKind.DISCUSSION, scratchId)), taskStore, turnStore, mock(AgentTurnService.class))
+                launchStore(launch("one-shot", LaunchOwnerKind.DISCUSSION, scratchId)), taskStore, turnStore, mock(AgentTurnService.class), mock(LaneAgents.class))
                 .afterSingletonsInstantiated();
 
         // A discussion reads its task's worktree, so with no live task to hold, every agent operation stays unavailable.
@@ -562,7 +565,7 @@ class TestAgentStartupRecovery
                 servingGate,
                 launchStore(launch),
                 taskStore,
-                turnStore, mock(AgentTurnService.class))
+                turnStore, mock(AgentTurnService.class), mock(LaneAgents.class))
                 .afterSingletonsInstantiated();
 
         assertThat(servingGate.isReady()).isTrue();
@@ -584,7 +587,7 @@ class TestAgentStartupRecovery
         when(supervisor.recoverOwnedProcesses()).thenReturn(ImmutableList.of(stopped("stale")));
 
         new AgentStartupRecovery(outboxStore, eventService, maintenance(taskStore, turnStore), supervisor, servingGate,
-                launchStore(), taskStore, turnStore, mock(AgentTurnService.class))
+                launchStore(), taskStore, turnStore, mock(AgentTurnService.class), mock(LaneAgents.class))
                 .afterSingletonsInstantiated();
 
         // A turn that was mid-flight is judged by the process verdict, so it can only be looked at
@@ -605,7 +608,7 @@ class TestAgentStartupRecovery
         when(supervisor.recoverOwnedProcesses()).thenReturn(ImmutableList.of(unverifiable("orphan")));
 
         new AgentStartupRecovery(outboxStore, eventService, maintenance(taskStore, turnStore), supervisor, servingGate,
-                launchStore(), taskStore, turnStore, mock(AgentTurnService.class))
+                launchStore(), taskStore, turnStore, mock(AgentTurnService.class), mock(LaneAgents.class))
                 .afterSingletonsInstantiated();
 
         // The stray process could be this task's own, so its turn must not be treated as stopped.
@@ -625,7 +628,7 @@ class TestAgentStartupRecovery
 
         new AgentStartupRecovery(
                 outboxStore, eventService, maintenance(taskStore, turnStore), supervisor, servingGate,
-                launchStore(), taskStore, turnStore, mock(AgentTurnService.class))
+                launchStore(), taskStore, turnStore, mock(AgentTurnService.class), mock(LaneAgents.class))
                 .afterSingletonsInstantiated();
 
         // Nothing can be pinned to a worktree, so something may still be writing somewhere nobody
@@ -654,7 +657,7 @@ class TestAgentStartupRecovery
                 new AgentServingGate(),
                 launchStore(appServerLaunch("launch-1", taskId), appServerLaunch("launch-2", taskId)),
                 taskStore,
-                turnStore, mock(AgentTurnService.class));
+                turnStore, mock(AgentTurnService.class), mock(LaneAgents.class));
 
         AgentTask stopped = recovery.stopRecoveredRuntime(taskId, "task:" + blocked.version());
 
@@ -687,7 +690,7 @@ class TestAgentStartupRecovery
                 new AgentServingGate(),
                 launchStore(appServerLaunch("launch-1", taskId), appServerLaunch("launch-2", taskId)),
                 taskStore,
-                turnStore, mock(AgentTurnService.class));
+                turnStore, mock(AgentTurnService.class), mock(LaneAgents.class));
 
         assertThatThrownBy(() -> recovery.stopRecoveredRuntime(taskId, "task:" + blocked.version()))
                 .isInstanceOf(AgentUnavailableException.class)
@@ -720,7 +723,7 @@ class TestAgentStartupRecovery
                 new AgentServingGate(),
                 launchStore(appServerLaunch("launch-1", taskId), appServerLaunch("launch-2", taskId)),
                 taskStore,
-                turnStore, mock(AgentTurnService.class));
+                turnStore, mock(AgentTurnService.class), mock(LaneAgents.class));
 
         assertThatThrownBy(() -> recovery.stopRecoveredRuntime(taskId, "task:" + blocked.version()))
                 .isInstanceOf(AgentConflictException.class)
@@ -752,7 +755,7 @@ class TestAgentStartupRecovery
                 new AgentServingGate(),
                 launchRowPresent ? launchStore(appServerLaunch("launch-1", otherTaskId)) : launchStore(),
                 taskStore,
-                turnStore, mock(AgentTurnService.class));
+                turnStore, mock(AgentTurnService.class), mock(LaneAgents.class));
 
         assertThatThrownBy(() -> recovery.stopRecoveredRuntime(taskId, "task:" + blocked.version()))
                 .isInstanceOf(AgentConflictException.class)
@@ -772,7 +775,7 @@ class TestAgentStartupRecovery
         when(supervisor.recoverOwnedProcesses()).thenReturn(ImmutableList.of(unverifiableFor("leaked", taskId.toString())));
 
         new AgentStartupRecovery(outboxStore, eventService, maintenance(taskStore, turnStore), supervisor, servingGate,
-                launchStore(appServerLaunch("leaked", taskId)), taskStore, turnStore, mock(AgentTurnService.class))
+                launchStore(appServerLaunch("leaked", taskId)), taskStore, turnStore, mock(AgentTurnService.class), mock(LaneAgents.class))
                 .afterSingletonsInstantiated();
 
         assertThat(servingGate.isReady()).isTrue();
@@ -793,13 +796,75 @@ class TestAgentStartupRecovery
         when(supervisor.recoverOwnedProcess("old-provider")).thenReturn(stopped("old-provider"));
         AgentStartupRecovery recovery = new AgentStartupRecovery(mock(AgentEventOutboxStore.class), mock(AgentEventService.class), maintenance(taskStore, turnStore),
                 supervisor, new AgentServingGate(), launchStore(appServerLaunch("old-provider", taskId), launch("open-ide", LaunchOwnerKind.IDE, taskId.toString())),
-                taskStore, turnStore, mock(AgentTurnService.class));
+                taskStore, turnStore, mock(AgentTurnService.class), mock(LaneAgents.class));
 
         assertThat(recovery.stopRecoveredRuntime(taskId, "task:" + blocked.version()).worktreeMutationClaim()).isEmpty();
 
         verify(supervisor, never()).recoverOwnedProcess("open-ide");
         verify(supervisor, never()).acknowledge("open-ide");
         verify(supervisor).acknowledge("old-provider");
+    }
+
+    @Test
+    void anAgentProcessThatCannotBeShownStoppedKeepsOnlyTheWorktreeItWorkedIn()
+    {
+        when(outboxStore.listPending(100)).thenReturn(ImmutableList.of());
+        AgentTask task = openTask(TaskId.random());
+        AgentTask other = openTask(TaskId.random());
+        when(taskStore.find(task.id())).thenReturn(Optional.of(task));
+        when(taskStore.find(other.id())).thenReturn(Optional.of(other));
+        when(taskStore.listLive()).thenReturn(ImmutableList.of(task, other));
+        Path worktree = task.worktree();
+        LaneAgents lanes = mock(LaneAgents.class);
+        when(lanes.unconfirmedDirectories()).thenReturn(ImmutableSet.of(worktree, Path.of("/tmp/bytequay-recovery-scratch")));
+
+        new AgentStartupRecovery(outboxStore, eventService, maintenance(taskStore, turnStore), supervisor, servingGate, launchStore(), taskStore, turnStore,
+                mock(AgentTurnService.class), lanes).afterSingletonsInstantiated();
+
+        // A directory no live task works in is nothing a task is given, so only the task's own worktree is held.
+        assertThat(servingGate.isReady()).isTrue();
+        ArgumentCaptor<AgentTask> held = ArgumentCaptor.forClass(AgentTask.class);
+        verify(taskStore).update(held.capture());
+        assertThat(held.getValue().id()).isEqualTo(task.id());
+        assertThat(held.getValue().worktreeMutationClaim().orElseThrow().kind()).isEqualTo(WorktreeMutationClaim.Kind.RECOVERY);
+        assertThat(held.getValue().worktreeMutationClaim().orElseThrow().ownerId()).isEqualTo("agent-directory:" + worktree);
+    }
+
+    @Test
+    void explicitRetryReleasesAnAgentProcessOnceItIsShownStopped()
+    {
+        AgentTaskStore taskStore = mock(AgentTaskStore.class, CALLS_REAL_METHODS);
+        AgentTask open = openTask(TaskId.random());
+        Path worktree = open.worktree();
+        Instant now = Instant.parse("2026-09-01T00:00:00Z");
+        AgentTask blocked = open.claimWorktreeMutation(WorktreeMutationClaim.recovery("agent-directory:" + worktree, now), now);
+        when(taskStore.find(blocked.id())).thenReturn(Optional.of(blocked));
+        when(taskStore.update(any())).thenAnswer(invocation -> ((AgentTask) invocation.getArgument(0)).withVersion(blocked.version() + 1));
+        LaneAgents lanes = mock(LaneAgents.class);
+        when(lanes.unconfirmedDirectories()).thenReturn(ImmutableSet.of(worktree), ImmutableSet.of());
+        AgentStartupRecovery recovery = new AgentStartupRecovery(outboxStore, eventService, maintenance(taskStore, turnStore), supervisor, new AgentServingGate(),
+                launchStore(), taskStore, turnStore, mock(AgentTurnService.class), lanes);
+
+        assertThatThrownBy(() -> recovery.stopRecoveredRuntime(blocked.id(), "task:" + blocked.version()))
+                .isInstanceOf(AgentUnavailableException.class).hasMessageContaining("could not be verified stopped");
+        assertThat(recovery.stopRecoveredRuntime(blocked.id(), "task:" + blocked.version()).worktreeMutationClaim()).isEmpty();
+        verify(supervisor, never()).recoverOwnedProcess(any());
+    }
+
+    @Test
+    void deleteRefusesWhileAnAgentProcessMayStillChangeTheWorktree()
+    {
+        AgentTask task = openTask(TaskId.random());
+        when(taskStore.find(task.id())).thenReturn(Optional.of(task));
+        LaneAgents lanes = mock(LaneAgents.class);
+        when(lanes.unconfirmedDirectories()).thenReturn(ImmutableSet.of(task.worktree()));
+        Runnable delete = mock(Runnable.class);
+        AgentStartupRecovery recovery = new AgentStartupRecovery(outboxStore, eventService, maintenance(taskStore, turnStore), supervisor, servingGate,
+                launchStore(), taskStore, turnStore, mock(AgentTurnService.class), lanes);
+
+        assertThatThrownBy(() -> recovery.deleteAfterVerifiedStop(task.id(), delete))
+                .isInstanceOf(AgentConflictException.class).hasMessageContaining("agent process").hasMessageContaining("not verified stopped");
+        verifyNoInteractions(delete);
     }
 
     @Test
@@ -811,7 +876,7 @@ class TestAgentStartupRecovery
         when(supervisor.recoverOwnedProcess("old-provider")).thenReturn(unverifiableFor("old-provider", taskId.toString()));
         Runnable delete = mock(Runnable.class);
         AgentStartupRecovery recovery = new AgentStartupRecovery(outboxStore, eventService, maintenance(taskStore, turnStore), supervisor, servingGate,
-                launchStore(), taskStore, turnStore, mock(AgentTurnService.class));
+                launchStore(), taskStore, turnStore, mock(AgentTurnService.class), mock(LaneAgents.class));
 
         assertThatThrownBy(() -> recovery.deleteAfterVerifiedStop(taskId, delete))
                 .isInstanceOf(AgentConflictException.class)
@@ -832,7 +897,7 @@ class TestAgentStartupRecovery
         Runnable delete = mock(Runnable.class);
         AgentStartupRecovery recovery = new AgentStartupRecovery(outboxStore, eventService, maintenance(taskStore, turnStore), supervisor, servingGate,
                 launchStore(appServerLaunch("old-provider", taskId), appServerLaunch("retained-codex", taskId), appServerLaunch("other", TaskId.random())),
-                taskStore, turnStore, mock(AgentTurnService.class));
+                taskStore, turnStore, mock(AgentTurnService.class), mock(LaneAgents.class));
 
         recovery.deleteAfterVerifiedStop(taskId, delete);
 

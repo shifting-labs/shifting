@@ -45,6 +45,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -177,6 +178,23 @@ class TestLaneAgents
         assertThat(statuses.getFirst().diagnostic()).doesNotContain("raw provider output");
         // The account's own agent checked its CLI, which is missing here.
         assertThat(statuses.get(2).diagnostic()).contains("no-claude");
+    }
+
+    @Test
+    void checkingForLeftoverProcessesBuildsALaneAgentOnce()
+    {
+        // Building the first agent on the shared state folder is what stops an earlier run's processes.
+        AtomicInteger built = new AtomicInteger();
+        Path leftover = folder.resolve("worktree");
+        agents = agents(true, new CliLane(AgentLaneId.CODEX_CLI, "Codex", _ -> {
+            built.incrementAndGet();
+            Agent agent = mock(Agent.class);
+            when(agent.unconfirmedDirectories()).thenReturn(ImmutableSet.of(leftover));
+            return agent;
+        }));
+        assertThat(agents.unconfirmedDirectories()).containsExactly(leftover);
+        assertThat(agents.unconfirmedDirectories()).containsExactly(leftover);
+        assertThat(built).hasValue(1);
     }
 
     @Test

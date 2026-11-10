@@ -59,6 +59,7 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
@@ -67,6 +68,7 @@ import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
+import static com.google.common.collect.ImmutableSet.toImmutableSet;
 import static java.util.Objects.requireNonNull;
 
 /**
@@ -301,6 +303,27 @@ public class LaneAgents
             return "DeepSeek · " + deepSeekKey(lane).alias();
         }
         throw new AgentUnavailableException("Agent lane is not configured: " + lane);
+    }
+
+    /**
+     * The working directories an agent process may still change: ones an earlier run left that could not be shown stopped, and ones of
+     * this run whose stop failed. Each call checks the earlier run's again.
+     */
+    public Set<Path> unconfirmedDirectories()
+    {
+        // Every lane's agent shares one state folder; building any of them stops what an earlier run left there.
+        for (CliLane cli : cliLanes) {
+            if (!agents.isEmpty()) {
+                break;
+            }
+            try {
+                require(cli.lane());
+            }
+            catch (RuntimeException failure) {
+                log.log(System.Logger.Level.WARNING, "Could not build " + cli.lane() + "'s agent to check for processes an earlier run left", failure);
+            }
+        }
+        return agents.values().stream().flatMap(agent -> agent.unconfirmedDirectories().stream()).collect(toImmutableSet());
     }
 
     private AgentProviderStatus remember(AgentProviderStatus status)
