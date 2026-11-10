@@ -13,30 +13,25 @@
  */
 package com.bytequay.app.artifact;
 
+import com.bytequay.agent.Access;
+import com.bytequay.agent.AgentEvent;
+import com.bytequay.agent.AgentException;
+import com.bytequay.agent.Approval;
+import com.bytequay.agent.Decision;
+import com.bytequay.agent.Question;
+import com.bytequay.agent.SessionOptions;
+import com.bytequay.agent.Source;
 import com.bytequay.agent.Tool;
+import com.bytequay.agent.TurnResult;
+import com.bytequay.agent.Usage;
 import com.bytequay.agent.core.AgentConflictException;
 import com.bytequay.agent.core.AgentEventEnvelope;
 import com.bytequay.agent.core.AgentEventJson;
 import com.bytequay.agent.core.AgentEventPayload;
 import com.bytequay.agent.core.AgentResourceService;
 import com.bytequay.agent.core.TaskResources;
-import com.bytequay.agent.spi.AgentCapabilities;
-import com.bytequay.agent.spi.AgentDriver;
-import com.bytequay.agent.spi.AgentEventSink;
+import com.bytequay.agent.core.impl.FakeAgent;
 import com.bytequay.agent.spi.AgentLaneId;
-import com.bytequay.agent.spi.AgentProviderStatus;
-import com.bytequay.agent.spi.AgentSession;
-import com.bytequay.agent.spi.AgentSessionContext;
-import com.bytequay.agent.spi.AgentSessionRef;
-import com.bytequay.agent.spi.AgentTurnCommand;
-import com.bytequay.agent.spi.AgentTurnResult;
-import com.bytequay.agent.spi.AgentUnavailableException;
-import com.bytequay.agent.spi.ProviderAgentEvent;
-import com.bytequay.agent.spi.ProviderAgentEventSource;
-import com.bytequay.agent.spi.ProviderApprovalDecision;
-import com.bytequay.agent.spi.ProviderApprovalRequest;
-import com.bytequay.agent.spi.RunningTurn;
-import com.bytequay.agent.spi.SessionAccess;
 import com.bytequay.app.agent.runtime.AgentProperties;
 import com.bytequay.app.agent.runtime.LaneAgents;
 import com.bytequay.app.agent.runtime.LaneFixtures;
@@ -54,6 +49,7 @@ import com.bytequay.core.domain.RepoRef;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
+import com.google.common.collect.ImmutableSet;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -66,6 +62,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.Queue;
@@ -87,7 +84,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class TestArtifactService
@@ -97,8 +93,9 @@ class TestArtifactService
     private static final String PAGE_HTML = "<!doctype html><link rel=\"stylesheet\" href=\"theme.css\"><h1>Deletes on read</h1>";
     private static final String QUESTION_INPUT = "{\"questions\":[{\"question\":\"Which path?\",\"header\":\"Path\",\"multiSelect\":false,"
             + "\"options\":[{\"label\":\"Read path\",\"description\":\"How a scan skips rows\"},{\"label\":\"Write path\",\"description\":\"How deletes are written\"}]}]}";
-    private static final ProviderAgentEventSource CHILD =
-            new ProviderAgentEventSource(Optional.empty(), Optional.of("parent"), Optional.empty(), Optional.empty(), Optional.empty());
+    private static final Source CHILD = new Source(Optional.empty(), Optional.of("parent"), Optional.empty());
+    private static final Question QUESTION = new Question(Source.root(), ImmutableList.of(new Question.Item("Which path?", "Path", "Which path?",
+            ImmutableList.of(new Question.Option("Read path", "How a scan skips rows"), new Question.Option("Write path", "How deletes are written")), false)));
 
     @TempDir
     private Path temporaryDirectory;
@@ -106,44 +103,45 @@ class TestArtifactService
     private final ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor();
     private final MemoryArtifactStore store = new MemoryArtifactStore();
     private final ModelSettingsService models = mock(ModelSettingsService.class);
-    private final AgentDriver driver = mock(AgentDriver.class);
-    private final AgentSession session = mock(AgentSession.class);
+    private final FakeAgent fake = new FakeAgent("claude");
     private final AgentResourceService resources = mock(AgentResourceService.class);
     private final WorkspaceRepositoryService repositories = mock(WorkspaceRepositoryService.class);
     private final ContextBuildService builds = mock(ContextBuildService.class);
     private final GitCommandRunner git = new GitCommandRunner();
-    private final List<AgentSessionContext> opened = new CopyOnWriteArrayList<>();
-    private final List<AgentEventSink> sinks = new CopyOnWriteArrayList<>();
     private final List<String> prompts = new CopyOnWriteArrayList<>();
-    private final List<RunningTurn> turns = new CopyOnWriteArrayList<>();
+    private final List<FakeAgent.FakeTurn> turns = new CopyOnWriteArrayList<>();
     // What the agent does in each turn, in order; past the queue it only finishes.
-    private final Queue<Function<Turn, CompletableFuture<AgentTurnResult>>> agent = new ConcurrentLinkedQueue<>();
+    private final Queue<Function<Turn, CompletableFuture<TurnResult>>> agent = new ConcurrentLinkedQueue<>();
     private final AtomicBoolean conversationLost = new AtomicBoolean();
     private Path runtime;
     private String commit;
     private ArtifactService artifacts;
     private LaneAgents agents;
 
-    /** What the fake agent has in a turn: its session's tools and the sink its events go to. */
-    private record Turn(AgentSessionContext context, AgentEventSink events)
+    /** What the fake agent does in a turn: its events, its session's tools and its questions. */
+    private record Turn(FakeAgent.FakeTurn turn)
     {
         void say(String text)
         {
-            events.emit(new ProviderAgentEvent.Message(Optional.empty(), ProviderAgentEvent.MessagePhase.FINAL, text, ProviderAgentEventSource.root()));
+            turn.say(text);
         }
 
         /** A finished step as Claude reports one: its output as the summary, and a description only when the agent gave one. */
         void step(String name, String output, Optional<String> description)
         {
-            events.emit(new ProviderAgentEvent.Tool(Optional.empty(), name, ProviderAgentEvent.ActivityState.COMPLETED, output, ProviderAgentEventSource.root(), Optional.empty(),
-                    description));
+            turn.emit(new AgentEvent.ToolCall(Source.root(), UUID.randomUUID().toString(), name, AgentEvent.Activity.COMPLETED, Optional.of(output), description,
+                    Optional.empty()));
+        }
+
+        void emit(AgentEvent event)
+        {
+            turn.emit(event);
         }
 
         String call(String name, String arguments)
         {
-            Tool tool = context.sessionTools().stream().filter(value -> value.name().equals(name)).findFirst().orElseThrow();
             try {
-                return tool.call(arguments);
+                return turn.call(name, arguments);
             }
             catch (RuntimeException failure) {
                 throw failure;
@@ -151,6 +149,21 @@ class TestArtifactService
             catch (Exception failure) {
                 throw new AssertionError(failure);
             }
+        }
+
+        boolean asksUser()
+        {
+            return turn.session().options().questions().isPresent();
+        }
+
+        Decision ask(Approval approval)
+        {
+            return turn.ask(approval).toCompletableFuture().join();
+        }
+
+        CompletableFuture<Map<String, List<String>>> question(Duration wait)
+        {
+            return turn.question(QUESTION, wait).toCompletableFuture();
         }
     }
 
@@ -170,34 +183,23 @@ class TestArtifactService
         when(builds.baseline(WORKSPACE)).thenReturn(Optional.of(new ContextBuildService.Baseline("main", commit)));
         when(models.agentModel(AgentModelType.DEVELOPMENT, Optional.of(WORKSPACE)))
                 .thenReturn(new AgentModelSetting(AgentModelType.DEVELOPMENT, true, "claude", "Claude", "sonnet", "Sonnet", Optional.empty()));
-        when(driver.id()).thenReturn(LANE);
-        when(driver.capabilities()).thenReturn(AgentCapabilities.none());
-        when(driver.probe()).thenReturn(new AgentProviderStatus(LANE, AgentProviderStatus.Readiness.READY, Optional.empty(), "Ready", AgentCapabilities.none()));
         when(resources.allocate(any())).thenAnswer(call -> {
             Path scratch = runtime.resolve(call.getArgument(0).toString());
             Files.createDirectories(scratch.resolve("provider"));
             return new TaskResources(scratch, scratch.resolve("events.jsonl"), scratch.resolve("blobs"), scratch.resolve("provider"));
         });
-        when(driver.open(any(), any())).thenAnswer(call -> {
-            AgentSessionContext context = call.getArgument(0);
-            if (conversationLost.get() && context.sessionReference().isPresent()) {
-                throw new AgentUnavailableException("Codex App Server thread/resume failed: no rollout found for thread");
+        fake.beforeOpen(attempt -> {
+            if (conversationLost.get() && attempt.resumed().isPresent()) {
+                throw new AgentException("Codex App Server thread/resume failed: no rollout found for thread");
             }
-            opened.add(context);
-            sinks.add(call.getArgument(1));
-            return session;
         });
-        when(session.reference()).thenAnswer(call -> new AgentSessionRef(LANE, 1, "session-" + opened.size()));
-        when(session.resumable()).thenReturn(true);
-        when(session.start(any())).thenAnswer(call -> {
-            prompts.add(call.<AgentTurnCommand>getArgument(0).message());
-            RunningTurn turn = mock(RunningTurn.class);
-            Turn seen = new Turn(opened.getLast(), sinks.getLast());
-            when(turn.completion()).thenReturn(Optional.ofNullable(agent.poll()).orElse(ignored -> completed()).apply(seen));
+        fake.onStart(turn -> {
+            prompts.add(fake.started().getLast().input().text());
             turns.add(turn);
-            return turn;
+            Optional.ofNullable(agent.poll()).orElse(ignored -> completed()).apply(new Turn(turn))
+                    .thenAccept(result -> turn.result().toCompletableFuture().complete(result));
         });
-        agents = LaneFixtures.over(properties(), resources, driver);
+        agents = LaneFixtures.lanes(properties(), resources, LaneFixtures.lane(LANE, fake));
         artifacts = new ArtifactService(store, models, agents, repositories, builds, git, properties(), new ObjectMapper(), Clock.systemUTC(), executor);
     }
 
@@ -248,14 +250,11 @@ class TestArtifactService
         agent.add(turn -> {
             turn.step("Grep", "74:import com.example.iceberg.delete.DeleteManager;", Optional.of("Find where deletes are read"));
             // Codex's commentary is whole once its item completes, though not final: it is what Codex writes before it asks.
-            turn.events().emit(new ProviderAgentEvent.Message(Optional.of("note-1:completed"), ProviderAgentEvent.MessagePhase.PARTIAL, "Deletes are read here.",
-                    ProviderAgentEventSource.root()));
+            turn.emit(new AgentEvent.Message(Source.root(), "note-1:completed", AgentEvent.MessageKind.ANSWER, "Deletes are read here."));
             turn.step("Read", "public class DeleteManager", Optional.empty());
-            turn.events().emit(new ProviderAgentEvent.Message(Optional.empty(), ProviderAgentEvent.MessagePhase.FINAL, "a child's notes", CHILD));
-            turn.events().emit(new ProviderAgentEvent.Message(Optional.empty(), ProviderAgentEvent.MessagePhase.PARTIAL, "They are", ProviderAgentEventSource.root()));
+            turn.emit(new AgentEvent.Message(CHILD, "child-1", AgentEvent.MessageKind.ANSWER, "a child's notes"));
+            turn.emit(new AgentEvent.MessageDelta(Source.root(), "delta-1", AgentEvent.MessageKind.ANSWER, "They are"));
             turn.say("They are applied per data file at scan time. The read path or the write path?");
-            // Claude's own end of turn; the service records the turn's end itself, once.
-            turn.events().emit(new ProviderAgentEvent.Lifecycle(Optional.empty(), ProviderAgentEvent.LifecyclePhase.TURN_COMPLETED, "Claude turn completed"));
             return completed();
         });
         ArtifactView started = artifacts.start(WORKSPACE, "Teach me how Iceberg position deletes work");
@@ -278,10 +277,10 @@ class TestArtifactService
         assertThat(events).extracting(event -> event.taskId().toString()).containsOnly(id);
         assertThat(events).extracting(event -> event.turnId().orElseThrow()).containsOnly(events.getFirst().turnId().orElseThrow());
         assertThat(artifacts.events(WORKSPACE, id, OptionalLong.empty(), OptionalLong.of(5)).events()).extracting(AgentEventEnvelope::sequence).containsExactly(6L, 7L, 8L);
-        AgentSessionContext first = opened.getFirst();
-        assertThat(first.access()).isEqualTo(SessionAccess.READ_ONLY);
-        assertThat(first.worktree()).isEqualTo(runtime.resolve("artifacts").resolve(WORKSPACE));
-        assertThat(first.sessionTools()).extracting(Tool::name, Tool::subagents)
+        SessionOptions first = fake.opened().getFirst().options();
+        assertThat(first.access()).isEqualTo(Access.READ_ONLY);
+        assertThat(first.workingDirectory()).isEqualTo(runtime.resolve("artifacts").resolve(WORKSPACE));
+        assertThat(first.tools()).extracting(Tool::name, Tool::subagents)
                 .containsExactly(tuple("artifact_offer", false), tuple("artifact_save", false));
         assertThat(prompts.getFirst()).contains("main at commit " + commit, "Teach me how Iceberg position deletes work").doesNotContain("Earlier in this conversation");
         assertThat(answered.offers()).isEmpty();
@@ -298,7 +297,7 @@ class TestArtifactService
         assertThat(offer).extracting(ArtifactOffer::title, ArtifactOffer::covers, ArtifactOffer::state, ArtifactOffer::turnId)
                 .containsExactly("Deletes on read", "How a scan skips deleted rows.", ArtifactOffer.State.SHOWN, lastTurn(id));
         // The conversation goes on in the same session rather than starting over.
-        assertThat(opened.getLast().sessionReference().orElseThrow().providerValue()).isEqualTo("session-1");
+        assertThat(fake.opened().getLast().resumed().orElseThrow().id()).isEqualTo("1:session-1");
 
         agent.add(turn -> {
             assertThat(turn.call("artifact_save", "{\"title\":\"Deletes on read\",\"html\":" + quoted(PAGE_HTML) + "}")).startsWith("Saved page p1 version 1");
@@ -332,17 +331,15 @@ class TestArtifactService
     @Test
     void asksWithATasksQuestionCardAndClosesAnOpenOneWithItsTurn()
     {
-        CompletableFuture<ProviderApprovalDecision> answered = new CompletableFuture<>();
+        CompletableFuture<Map<String, List<String>>> answered = new CompletableFuture<>();
         agent.add(turn -> {
-            assertThat(turn.context().asksUser()).isTrue();
+            assertThat(turn.asksUser()).isTrue();
             // A read-only session grants nothing else, so any other request is refused at once.
-            assertThat(turn.context().approvals().request(approval("Bash", "{\"command\":\"rm -rf build\"}"), Duration.ofMinutes(1)).toCompletableFuture().join().decision())
-                    .isEqualTo(ProviderApprovalDecision.Decision.DENY);
-            return turn.context().approvals().request(approval("AskUserQuestion", QUESTION_INPUT), Duration.ofMinutes(1)).toCompletableFuture()
-                    .thenApply(decision -> {
-                        answered.complete(decision);
-                        return new AgentTurnResult(AgentTurnResult.State.COMPLETED, Optional.of("Then the read path."), Optional.empty(), Duration.ofSeconds(1), true);
-                    });
+            assertThat(turn.ask(command("rm -rf build")).kind()).isEqualTo(Decision.Kind.DENY);
+            return turn.question(Duration.ofMinutes(1)).thenApply(answers -> {
+                answered.complete(answers);
+                return completed("Then the read path.");
+            });
         });
         String id = artifacts.start(WORKSPACE, "Teach me position deletes").artifact().id();
         waitUntil(() -> !artifacts.view(WORKSPACE, id).questions().isEmpty());
@@ -357,15 +354,13 @@ class TestArtifactService
         assertThat(requested.actionable()).isTrue();
 
         artifacts.answerQuestion(WORKSPACE, id, question, true, ImmutableMap.of("Which path?", "Read path"));
-        assertThat(answered.orTimeout(20, TimeUnit.SECONDS).join()).extracting(ProviderApprovalDecision::decision, ProviderApprovalDecision::answers)
-                .containsExactly(ProviderApprovalDecision.Decision.ALLOW, ImmutableMap.of("Which path?", "Read path"));
+        assertThat(answered.orTimeout(20, TimeUnit.SECONDS).join()).isEqualTo(ImmutableMap.of("Which path?", ImmutableList.of("Read path")));
         waitUntilAnswered(id);
         assertThat(transcript(id)).endsWith("approval_requested", "approval_resolved", "answer: Then the read path.", "turn_completed: Turn completed");
         assertThat(artifacts.view(WORKSPACE, id).questions()).isEmpty();
         assertThatThrownBy(() -> artifacts.answerQuestion(WORKSPACE, id, question, true, ImmutableMap.of())).isInstanceOf(IllegalArgumentException.class);
 
-        agent.add(turn -> turn.context().approvals().request(approval("AskUserQuestion", QUESTION_INPUT), Duration.ofMinutes(1)).toCompletableFuture()
-                .thenApply(decision -> new AgentTurnResult(AgentTurnResult.State.CANCELLED, Optional.empty(), Optional.of("Cancelled"), Duration.ofSeconds(1), true)));
+        agent.add(turn -> turn.question(Duration.ofMinutes(1)).thenApply(answers -> new TurnResult.Interrupted(Duration.ofSeconds(1))));
         artifacts.send(WORKSPACE, id, "And the write path?");
         waitUntil(() -> !artifacts.view(WORKSPACE, id).questions().isEmpty());
         artifacts.stop(WORKSPACE, id);
@@ -380,17 +375,16 @@ class TestArtifactService
     @Test
     void aQuestionNobodyAnswersExpiresAndStaysMissedUntilTheUserWritesAgain()
     {
-        CompletableFuture<ProviderApprovalDecision> decided = new CompletableFuture<>();
-        agent.add(turn -> turn.context().approvals().request(approval("AskUserQuestion", QUESTION_INPUT), Duration.ofMillis(50)).toCompletableFuture()
-                .thenApply(decision -> {
-                    decided.complete(decision);
-                    return new AgentTurnResult(AgentTurnResult.State.COMPLETED, Optional.of("Nobody answered, so I stop here."), Optional.empty(), Duration.ofSeconds(1), true);
-                }));
+        CompletableFuture<Map<String, List<String>>> decided = new CompletableFuture<>();
+        agent.add(turn -> turn.question(Duration.ofMillis(50)).thenApply(answers -> {
+            decided.complete(answers);
+            return completed("Nobody answered, so I stop here.");
+        }));
         String id = artifacts.start(WORKSPACE, "Teach me position deletes").artifact().id();
         ArtifactView ended = waitUntilAnswered(id);
 
         // The agent hears that nobody answered, and goes on.
-        assertThat(decided.orTimeout(20, TimeUnit.SECONDS).join().decision()).isEqualTo(ProviderApprovalDecision.Decision.DENY);
+        assertThat(decided.orTimeout(20, TimeUnit.SECONDS).join()).isEmpty();
         assertThat(transcript(id)).endsWith("approval_requested", "approval_resolved", "answer: Nobody answered, so I stop here.", "turn_completed: Turn completed");
         assertThat(artifacts.events(WORKSPACE, id, OptionalLong.empty(), OptionalLong.of(0)).events())
                 .filteredOn(event -> event.payload() instanceof AgentEventPayload.ApprovalResolved)
@@ -410,12 +404,11 @@ class TestArtifactService
     void keepsAnOpenQuestionAvailableOutsideTheLatestEventWindow()
     {
         agent.add(turn -> {
-            CompletableFuture<ProviderApprovalDecision> answer = turn.context().approvals().request(approval("AskUserQuestion", QUESTION_INPUT), Duration.ofMinutes(1))
-                    .toCompletableFuture();
+            CompletableFuture<Map<String, List<String>>> answer = turn.question(Duration.ofMinutes(1));
             for (int index = 0; index < 510; index++) {
                 turn.step("Read", "Context " + index, Optional.empty());
             }
-            return answer.thenApply(decision -> new AgentTurnResult(AgentTurnResult.State.COMPLETED, Optional.empty(), Optional.empty(), Duration.ofSeconds(1), true));
+            return answer.thenApply(answers -> completed(""));
         });
         String id = artifacts.start(WORKSPACE, "Teach me position deletes").artifact().id();
         waitUntil(() -> artifacts.events(WORKSPACE, id, OptionalLong.empty(), OptionalLong.empty()).latestSequence() > 510);
@@ -435,8 +428,7 @@ class TestArtifactService
     @Test
     void aRestartClosesAQuestionItsTurnWasWaitingOn()
     {
-        agent.add(turn -> turn.context().approvals().request(approval("AskUserQuestion", QUESTION_INPUT), Duration.ofMinutes(1)).toCompletableFuture()
-                .thenApply(decision -> new AgentTurnResult(AgentTurnResult.State.COMPLETED, Optional.empty(), Optional.empty(), Duration.ofSeconds(1), true)));
+        agent.add(turn -> turn.question(Duration.ofMinutes(1)).thenApply(answers -> completed("")));
         String id = artifacts.start(WORKSPACE, "Teach me position deletes").artifact().id();
         waitUntil(() -> !artifacts.view(WORKSPACE, id).questions().isEmpty());
 
@@ -466,7 +458,7 @@ class TestArtifactService
         artifacts.send(WORKSPACE, id, "Add a quiz");
         waitUntilAnswered(id);
 
-        assertThat(opened.getLast().sessionReference()).isEmpty();
+        assertThat(fake.opened().getLast().resumed()).isEmpty();
         assertThat(prompts.getLast()).contains("Earlier in this conversation", "[user] Make a page about position deletes", "[you] Here is what I found.",
                 "Your page p1, version 1", "<page>\n" + PAGE_HTML + "\n</page>", "The user's message:\nAdd a quiz").doesNotContain("[user] Add a quiz");
         assertThat(transcript(id)).last().isEqualTo("turn_completed: Turn completed");
@@ -475,7 +467,7 @@ class TestArtifactService
     @Test
     void answersOneConversationAtATimeInAWorkspaceAndStopKeepsWhatWasSaid()
     {
-        CompletableFuture<AgentTurnResult> pending = new CompletableFuture<>();
+        CompletableFuture<TurnResult> pending = new CompletableFuture<>();
         agent.add(turn -> {
             turn.say("Looking at the read path.");
             return pending;
@@ -487,8 +479,8 @@ class TestArtifactService
                 .isInstanceOf(AgentConflictException.class).hasMessageContaining("Wait for “Teach me position deletes” to finish");
 
         artifacts.stop(WORKSPACE, id);
-        verify(turns.getFirst()).cancel();
-        pending.complete(new AgentTurnResult(AgentTurnResult.State.CANCELLED, Optional.empty(), Optional.of("Cancelled"), Duration.ofSeconds(1), true));
+        assertThat(fake.interrupts()).isEqualTo(1);
+        pending.complete(new TurnResult.Interrupted(Duration.ofSeconds(1)));
         waitUntilAnswered(id);
 
         // A stopped turn ends as a task's interrupted turn does.
@@ -501,8 +493,8 @@ class TestArtifactService
     {
         agent.add(turn -> {
             turn.call("artifact_offer", "{\"title\":\"Deletes on read\",\"covers\":\"How a scan skips deleted rows.\"}");
-            return CompletableFuture.completedFuture(new AgentTurnResult(AgentTurnResult.State.INTERRUPTED, Optional.empty(), Optional.of("Claude turn timed out"),
-                    Duration.ofMinutes(20), true));
+            // The provider stopped the turn itself.
+            return CompletableFuture.completedFuture(new TurnResult.Failed(TurnResult.Failure.PROVIDER_ERROR, "Claude turn timed out", false, Duration.ofMinutes(20)));
         });
         String id = artifacts.start(WORKSPACE, "Teach me position deletes").artifact().id();
         ArtifactView failed = waitUntilAnswered(id);
@@ -559,10 +551,10 @@ class TestArtifactService
         return new AgentProperties(runtime, Duration.ZERO, "", "codex", temporaryDirectory.resolve("codex-home"), "claude", temporaryDirectory.resolve("claude-home"));
     }
 
-    private static ProviderApprovalRequest approval(String tool, String input)
+    private static Approval command(String command)
     {
-        return new ProviderApprovalRequest(ProviderApprovalRequest.Kind.TOOL, "Allow Claude " + tool, input, ImmutableList.of(tool),
-                ImmutableList.of(ProviderApprovalRequest.Decision.ALLOW_ONCE, ProviderApprovalRequest.Decision.DENY), false, ProviderAgentEventSource.root(), Instant.now());
+        return new Approval.Command(Source.root(), "Allow Claude Bash", ImmutableSet.of(Decision.Kind.ALLOW_ONCE, Decision.Kind.DENY), command, Path.of("."), false,
+                ImmutableList.of());
     }
 
     private String lastTurn(String id)
@@ -570,10 +562,14 @@ class TestArtifactService
         return artifacts.events(WORKSPACE, id, OptionalLong.empty(), OptionalLong.of(0)).events().getLast().turnId().orElseThrow().toString();
     }
 
-    private static CompletableFuture<AgentTurnResult> completed()
+    private static CompletableFuture<TurnResult> completed()
     {
-        return CompletableFuture.completedFuture(new AgentTurnResult(AgentTurnResult.State.COMPLETED, Optional.of("Here is what I found."), Optional.empty(),
-                Duration.ofSeconds(1), true));
+        return CompletableFuture.completedFuture(completed("Here is what I found."));
+    }
+
+    private static TurnResult completed(String answer)
+    {
+        return new TurnResult.Completed(answer, new Usage(0, 0, 0, Optional.empty()), Duration.ofSeconds(1));
     }
 
     private static String quoted(String text)

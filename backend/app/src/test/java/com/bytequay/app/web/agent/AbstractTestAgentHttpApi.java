@@ -23,10 +23,8 @@ import com.bytequay.agent.spi.AgentLaneId;
 import com.bytequay.app.agent.DevelopmentGitInspector;
 import com.bytequay.app.agent.DevelopmentPublicationFacts;
 import com.bytequay.app.agent.InteractiveAgentTaskCreator;
-import com.bytequay.app.agent.impl.DeterministicAgentDriver;
-import com.bytequay.app.agent.runtime.AgentProperties;
+import com.bytequay.app.agent.impl.DeterministicAgent;
 import com.bytequay.app.agent.runtime.CliLane;
-import com.bytequay.app.agent.runtime.LaneFixtures;
 import com.bytequay.app.jira.JiraService;
 import com.bytequay.app.repository.github.GitHubPullRequestReadClient;
 import com.bytequay.app.repository.github.GitHubRepoClient;
@@ -122,27 +120,27 @@ abstract class AbstractTestAgentHttpApi
     static class DeterministicLane
     {
         @Bean
-        DeterministicAgentDriver deterministicAgentDriver()
+        DeterministicAgent deterministicAgentDriver()
         {
-            return new DeterministicAgentDriver(AgentLaneId.CODEX_CLI);
+            return new DeterministicAgent(AgentLaneId.CODEX_CLI);
         }
 
         @Bean
-        DeterministicAgentDriver deterministicClaudeAgentDriver()
+        DeterministicAgent deterministicClaudeAgentDriver()
         {
-            return new DeterministicAgentDriver(AgentLaneId.CLAUDE_CLI);
+            return new DeterministicAgent(AgentLaneId.CLAUDE_CLI);
         }
 
         @Bean
-        CliLane deterministicCodexLane(AgentProperties properties)
+        CliLane deterministicCodexLane()
         {
-            return LaneFixtures.lane(deterministicAgentDriver(), properties.runtimeRoot().resolve("agent-sdk"));
+            return deterministicAgentDriver().lane();
         }
 
         @Bean
-        CliLane deterministicClaudeLane(AgentProperties properties)
+        CliLane deterministicClaudeLane()
         {
-            return LaneFixtures.lane(deterministicClaudeAgentDriver(), properties.runtimeRoot().resolve("agent-sdk"));
+            return deterministicClaudeAgentDriver().lane();
         }
 
         @Bean
@@ -202,11 +200,11 @@ abstract class AbstractTestAgentHttpApi
 
     @Autowired
     @Qualifier("deterministicAgentDriver")
-    protected DeterministicAgentDriver driver;
+    protected DeterministicAgent driver;
 
     @Autowired
     @Qualifier("deterministicClaudeAgentDriver")
-    protected DeterministicAgentDriver claudeDriver;
+    protected DeterministicAgent claudeDriver;
 
     @Autowired
     protected PullRequestStore pullRequests;

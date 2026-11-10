@@ -21,10 +21,8 @@ import com.bytequay.agent.core.TaskId;
 import com.bytequay.agent.core.TurnState;
 import com.bytequay.agent.core.store.AgentTurnStore;
 import com.bytequay.agent.spi.AgentLaneId;
-import com.bytequay.app.agent.impl.DeterministicAgentDriver;
-import com.bytequay.app.agent.runtime.AgentProperties;
+import com.bytequay.app.agent.impl.DeterministicAgent;
 import com.bytequay.app.agent.runtime.CliLane;
-import com.bytequay.app.agent.runtime.LaneFixtures;
 import com.bytequay.app.companion.CompanionHttpContract.Approval;
 import com.bytequay.app.companion.CompanionHttpContract.Claim;
 import com.bytequay.app.companion.CompanionHttpContract.ClaimEnvelope;
@@ -160,7 +158,7 @@ class TestCompanionCommandIntegration
     @Autowired
     private AgentReviewStore reviews;
     @Autowired
-    private DeterministicAgentDriver driver;
+    private DeterministicAgent driver;
     @Autowired
     private WorkspacePaths paths;
     @Autowired
@@ -351,7 +349,7 @@ class TestCompanionCommandIntegration
         assertThat(reviews.listRuns(review.id())).hasSize(1);
         assertThat(driver.openCount()).isEqualTo(opened);
         turnService.cancel(turns.findActive(taskId).orElseThrow().id());
-        // This fixture driver leaves cancellation acknowledgement under the test's control.
+        // The stop ended the held turn; answering it now changes nothing.
         driver.completeHeldTurn();
         await().atMost(Duration.ofSeconds(30)).untilAsserted(() -> assertThat(turns.findActive(taskId)).isEmpty());
         verify(fixture.writer, never()).submitReview(any(), anyInt(), any(), anyString(), anyList(), anyString());
@@ -405,15 +403,15 @@ class TestCompanionCommandIntegration
     static class Configuration
     {
         @Bean
-        DeterministicAgentDriver companionFixtureDriver()
+        DeterministicAgent companionFixtureDriver()
         {
-            return new DeterministicAgentDriver(AgentLaneId.CODEX_CLI);
+            return new DeterministicAgent(AgentLaneId.CODEX_CLI);
         }
 
         @Bean
-        CliLane companionFixtureLane(DeterministicAgentDriver driver, AgentProperties properties)
+        CliLane companionFixtureLane(DeterministicAgent driver)
         {
-            return LaneFixtures.lane(driver, properties.runtimeRoot().resolve("agent-sdk"));
+            return driver.lane();
         }
 
         @Bean

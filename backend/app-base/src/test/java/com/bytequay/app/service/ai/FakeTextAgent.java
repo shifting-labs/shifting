@@ -50,7 +50,7 @@ final class FakeTextAgent
 
     FakeTextAgent(AgentResourceService resources)
     {
-        agents = spy(LaneFixtures.over(new AgentProperties(Path.of("/unused"), Duration.ZERO, "token", "codex", Path.of("/unused"), "claude", Path.of("/unused")), resources));
+        agents = spy(LaneFixtures.lanes(new AgentProperties(Path.of("/unused"), Duration.ZERO, "token", "codex", Path.of("/unused"), "claude", Path.of("/unused")), resources));
         doReturn(agent).when(agents).require(any());
         when(agent.startSession(any())).thenReturn(session);
         when(session.start(any(), any(), any())).thenReturn(turn);

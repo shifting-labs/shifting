@@ -13,21 +13,16 @@
  */
 package com.bytequay.app.agenda;
 
+import com.bytequay.agent.Access;
+import com.bytequay.agent.AgentStatus;
+import com.bytequay.agent.SessionOptions;
 import com.bytequay.agent.core.AgentResourceService;
 import com.bytequay.agent.core.AgentTask;
 import com.bytequay.agent.core.DevelopmentAutomation;
 import com.bytequay.agent.core.TaskId;
 import com.bytequay.agent.core.TaskResources;
-import com.bytequay.agent.spi.AgentCapabilities;
-import com.bytequay.agent.spi.AgentDriver;
+import com.bytequay.agent.core.impl.FakeAgent;
 import com.bytequay.agent.spi.AgentLaneId;
-import com.bytequay.agent.spi.AgentProviderStatus;
-import com.bytequay.agent.spi.AgentSession;
-import com.bytequay.agent.spi.AgentSessionContext;
-import com.bytequay.agent.spi.AgentSessionRef;
-import com.bytequay.agent.spi.AgentTurnResult;
-import com.bytequay.agent.spi.RunningTurn;
-import com.bytequay.agent.spi.SessionAccess;
 import com.bytequay.app.agent.runtime.AgentProperties;
 import com.bytequay.app.agent.runtime.LaneAgents;
 import com.bytequay.app.agent.runtime.LaneFixtures;
@@ -70,7 +65,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.TimeZone;
-import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -85,10 +79,8 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -120,14 +112,11 @@ class TestAgendaService
     private final AgendaDone done = mock(AgendaDone.class);
     private final AppSettingsService appSettings = mock(AppSettingsService.class);
     private final ModelSettingsService models = mock(ModelSettingsService.class);
-    private final AgentDriver driver = mock(AgentDriver.class);
-    private final AgentSession session = mock(AgentSession.class);
-    private final RunningTurn turn = mock(RunningTurn.class);
+    private final FakeAgent agent = new FakeAgent("claude");
     private final AgentResourceService resources = mock(AgentResourceService.class);
     private LaneAgents agents;
     private final ItemTaskStarter starts = mock(ItemTaskStarter.class);
     private final AtomicReference<Instant> now = new AtomicReference<>(FRIDAY_MORNING.minusSeconds(3600));
-    private final AtomicReference<AgentSessionContext> opened = new AtomicReference<>();
     private final AtomicReference<String> answer = new AtomicReference<>(REPLY);
     private AgendaService agenda;
 
@@ -140,30 +129,16 @@ class TestAgendaService
         when(settings.get(any())).thenReturn(Optional.of(AgendaFixtures.mapper().writeValueAsString(weekdayMornings)));
         when(models.agentModel(AgentModelType.DEVELOPMENT, Optional.empty()))
                 .thenReturn(new AgentModelSetting(AgentModelType.DEVELOPMENT, true, "claude", "Claude", "sonnet", "Sonnet", Optional.empty()));
-        when(driver.id()).thenReturn(LANE);
-        agents = LaneFixtures.over(new AgentProperties(temporaryDirectory.resolve("agents"), Duration.ZERO, "token", "codex",
-                temporaryDirectory.resolve("codex"), "claude", temporaryDirectory.resolve("claude")), resources, driver);
-        when(driver.capabilities()).thenReturn(AgentCapabilities.none());
-        when(driver.probe()).thenReturn(new AgentProviderStatus(LANE, AgentProviderStatus.Readiness.READY, Optional.empty(), "Ready", AgentCapabilities.none()));
+        agents = LaneFixtures.lanes(new AgentProperties(temporaryDirectory.resolve("agents"), Duration.ZERO, "token", "codex",
+                temporaryDirectory.resolve("codex"), "claude", temporaryDirectory.resolve("claude")), resources, LaneFixtures.lane(LANE, agent));
         // Each run gets its own scratch, as the real resource service gives it.
         when(resources.allocate(any())).thenAnswer(call -> {
             Path runtime = temporaryDirectory.resolve("runtime-" + call.getArgument(0).toString());
             Files.createDirectories(runtime.resolve("provider"));
             return new TaskResources(runtime, runtime.resolve("events.jsonl"), runtime.resolve("blobs"), runtime.resolve("provider"));
         });
-        when(driver.open(any(), any())).thenAnswer(call -> {
-            AgentSessionContext context = call.getArgument(0);
-            opened.set(context);
-            // The agent reads its day before it answers; only refs a page names may be kept.
-            context.sessionTools().getFirst().call("{\"kind\":\"tasks\"}");
-            context.sessionTools().getFirst().call("{\"kind\":\"mine\"}");
-            context.sessionTools().getFirst().call("{\"kind\":\"history\"}");
-            return session;
-        });
-        when(session.reference()).thenReturn(new AgentSessionRef(LANE, 1, "session"));
-        when(session.start(any())).thenReturn(turn);
-        when(turn.completion()).thenAnswer(call -> CompletableFuture.completedFuture(
-                new AgentTurnResult(AgentTurnResult.State.COMPLETED, Optional.of(answer.get()), Optional.empty(), Duration.ofSeconds(40), true)));
+        // The agent reads its day before it answers; only refs a page names may be kept.
+        reads("tasks", "mine", "history");
         when(reader.read(any(), any(), anyBoolean(), any(), any())).thenReturn(AgendaFixtures.friday(0));
         when(calendars.today(any(), any())).thenReturn(new AgendaCalendar("used", 5.5, false, ImmutableList.of(), ImmutableList.of()));
         when(done.statuses(any())).thenReturn(ImmutableMap.of());
@@ -227,7 +202,7 @@ class TestAgendaService
         agenda.runIfDue(Optional.of(FRIDAY_MORNING.minusSeconds(300)));
         agenda.runIfDue(Optional.empty());
         assertThat(store.days).isEmpty();
-        verify(driver, never()).open(any(), any());
+        assertThat(agent.opened()).isEmpty();
 
         agenda.runIfDue(Optional.of(FRIDAY_MORNING.minusSeconds(30)));
         assertThat(store.days).containsKey(LocalDate.parse("2026-10-16"));
@@ -259,13 +234,13 @@ class TestAgendaService
 
             scheduled.runIfDue(Optional.of(now.get()));
             assertThat(store.days).isEmpty();
-            verify(driver, never()).open(any(), any());
+            assertThat(agent.opened()).isEmpty();
 
             now.set(day.atTime(9, 0).atZone(zone).toInstant());
             scheduled.runIfDue(Optional.of(now.get()));
             assertThat(store.days).containsKey(day);
             assertThat(store.days.get(day).state()).isEqualTo(AgendaDay.State.READY);
-            verify(driver).open(any(), any());
+            assertThat(agent.opened()).hasSize(1);
         }
         finally {
             TimeZone.setDefault(original);
@@ -296,10 +271,10 @@ class TestAgendaService
         InOrder order = inOrder(teams, reader);
         order.verify(teams).directories();
         order.verify(reader).read(any(), any(), anyBoolean(), any(), any());
-        AgentSessionContext context = opened.get();
-        assertThat(context.access()).isEqualTo(SessionAccess.READ_ONLY);
-        assertThat(context.sessionTools().getFirst().name()).isEqualTo("agenda_context");
-        assertThat(context.worktree()).startsWith(temporaryDirectory);
+        SessionOptions options = agent.opened().getLast().options();
+        assertThat(options.access()).isEqualTo(Access.READ_ONLY);
+        assertThat(options.tools().getFirst().name()).isEqualTo("agenda_context");
+        assertThat(options.workingDirectory()).startsWith(temporaryDirectory);
 
         AgendaDay day = store.days.get(LocalDate.parse("2026-10-16"));
         assertThat(day.state()).isEqualTo(AgendaDay.State.READY);
@@ -319,8 +294,7 @@ class TestAgendaService
     void aFailedFirstRunSaysWhyAndIsNotRetriedOnItsOwn()
     {
         now.set(FRIDAY_MORNING);
-        when(driver.probe()).thenReturn(new AgentProviderStatus(LANE, AgentProviderStatus.Readiness.AUTHENTICATION_REQUIRED, Optional.empty(),
-                "Claude is signed out", AgentCapabilities.none()));
+        agent.status(AgentStatus.Readiness.SIGN_IN_REQUIRED, "Claude is signed out");
         agenda.runIfDue(Optional.of(FRIDAY_MORNING));
         agenda.runIfDue(Optional.of(FRIDAY_MORNING.plusSeconds(60)));
 
@@ -336,10 +310,8 @@ class TestAgendaService
     {
         now.set(FRIDAY_MORNING);
         // Quitting kills the readiness probe's process, which then fails with no output.
-        when(driver.probe()).thenAnswer(call -> {
-            agenda.closing();
-            return new AgentProviderStatus(LANE, AgentProviderStatus.Readiness.TEMPORARILY_UNAVAILABLE, Optional.empty(), "claude --help failed: ", AgentCapabilities.none());
-        });
+        agent.status(AgentStatus.Readiness.TEMPORARILY_UNAVAILABLE, "claude --help failed: ");
+        agent.beforeStatus(agenda::closing);
         agenda.runIfDue(Optional.of(FRIDAY_MORNING));
 
         assertThat(store.days).isEmpty();
@@ -405,12 +377,7 @@ class TestAgendaService
                   {"ref": "task:t1", "action": "answer", "title": "Answer the retry question", "label": "the retry question", "why": "The agent waits on you."}]}
                 """);
         // The ready work item is named on the Epics page, so the agent reads that one too.
-        doAnswer(call -> {
-            AgentSessionContext context = call.getArgument(0);
-            context.sessionTools().getFirst().call("{\"kind\":\"tasks\"}");
-            context.sessionTools().getFirst().call("{\"kind\":\"epics\"}");
-            return session;
-        }).when(driver).open(any(), any());
+        reads("tasks", "epics");
         now.set(FRIDAY_MORNING);
         agenda.runIfDue(Optional.of(FRIDAY_MORNING));
         ItemTaskStarter.Start start = new ItemTaskStarter.Start("ws1", "Develop this work item", Optional.empty(), Optional.empty(), Optional.of("w22"));
@@ -479,5 +446,21 @@ class TestAgendaService
             days.keySet().removeIf(value -> value.isBefore(day));
             runs.removeIf(run -> run.day().isBefore(day));
         }
+    }
+
+    /** Has each turn read these pages of its day, then answer with {@link #answer}. */
+    private void reads(String... kinds)
+    {
+        agent.onStart(turn -> {
+            try {
+                for (String kind : kinds) {
+                    turn.call("agenda_context", "{\"kind\":\"" + kind + "\"}");
+                }
+            }
+            catch (Exception failure) {
+                throw new AssertionError(failure);
+            }
+            turn.complete(answer.get());
+        });
     }
 }

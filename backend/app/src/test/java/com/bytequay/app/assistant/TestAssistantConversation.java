@@ -13,25 +13,22 @@
  */
 package com.bytequay.app.assistant;
 
+import com.bytequay.agent.Access;
+import com.bytequay.agent.AgentException;
+import com.bytequay.agent.AgentStatus;
+import com.bytequay.agent.SessionOptions;
+import com.bytequay.agent.SessionRef;
 import com.bytequay.agent.Tool;
+import com.bytequay.agent.TurnResult;
+import com.bytequay.agent.Usage;
 import com.bytequay.agent.core.AgentConflictException;
 import com.bytequay.agent.core.AgentResourceService;
 import com.bytequay.agent.core.ApprovalId;
 import com.bytequay.agent.core.TaskId;
 import com.bytequay.agent.core.TaskResources;
-import com.bytequay.agent.spi.AgentCapabilities;
-import com.bytequay.agent.spi.AgentDriver;
+import com.bytequay.agent.core.impl.FakeAgent;
 import com.bytequay.agent.spi.AgentLaneId;
-import com.bytequay.agent.spi.AgentProviderStatus;
-import com.bytequay.agent.spi.AgentSession;
-import com.bytequay.agent.spi.AgentSessionContext;
-import com.bytequay.agent.spi.AgentSessionRef;
-import com.bytequay.agent.spi.AgentTurnCommand;
-import com.bytequay.agent.spi.AgentTurnResult;
-import com.bytequay.agent.spi.AgentUnavailableException;
 import com.bytequay.agent.spi.ReviewTool;
-import com.bytequay.agent.spi.RunningTurn;
-import com.bytequay.agent.spi.SessionAccess;
 import com.bytequay.app.agenda.AgendaFixtures;
 import com.bytequay.app.agent.runtime.AgentProperties;
 import com.bytequay.app.agent.runtime.LaneAgents;
@@ -139,15 +136,14 @@ class TestAssistantConversation
     private final AgentRuleService rules = mock(AgentRuleService.class);
     private final AssistantRules ruleOffers = mock(AssistantRules.class);
     private final ModelSettingsService models = mock(ModelSettingsService.class);
-    private final AgentDriver driver = mock(AgentDriver.class);
-    private final AgentSession session = mock(AgentSession.class);
-    private final RunningTurn turn = mock(RunningTurn.class);
+    private final FakeAgent agent = new FakeAgent("claude");
     private final AgentResourceService resources = mock(AgentResourceService.class);
     // Midday on this machine's clock; each test moves it to the local times it needs.
     private final AtomicReference<Instant> now = new AtomicReference<>(local("2026-10-17T12:00"));
-    private final List<AgentSessionContext> opened = new CopyOnWriteArrayList<>();
     private final List<String> prompts = new CopyOnWriteArrayList<>();
-    private final Queue<CompletableFuture<AgentTurnResult>> results = new ConcurrentLinkedQueue<>();
+    private final Queue<CompletableFuture<TurnResult>> results = new ConcurrentLinkedQueue<>();
+    // What a turn does before it answers: reading what is running, unless a test acts instead.
+    private volatile ToolScript beforeAnswer = turn -> turn.session().options().tools().getFirst().call("{\"kind\":\"running\"}");
     private final AtomicBoolean threadLost = new AtomicBoolean();
     private Path runtime;
     private AssistantService assistant;
@@ -159,9 +155,6 @@ class TestAssistantConversation
         runtime = temporaryDirectory.resolve("runtime");
         when(models.agentModel(AgentModelType.DEVELOPMENT, Optional.empty()))
                 .thenReturn(new AgentModelSetting(AgentModelType.DEVELOPMENT, true, "claude", "Claude", "sonnet", "Sonnet", Optional.empty()));
-        when(driver.id()).thenReturn(LANE);
-        when(driver.capabilities()).thenReturn(AgentCapabilities.none());
-        when(driver.probe()).thenReturn(new AgentProviderStatus(LANE, AgentProviderStatus.Readiness.READY, Optional.empty(), "Ready", AgentCapabilities.none()));
         when(resources.allocate(any())).thenAnswer(call -> {
             Path scratch = runtime.resolve(call.getArgument(0).toString());
             Files.createDirectories(scratch.resolve("provider"));
@@ -174,24 +167,22 @@ class TestAssistantConversation
         when(actions.tool(any(), any(), any())).thenReturn(ReviewTool.of("assistant_act", "Act", ImmutableMap.of("type", "object"), arguments -> "{}"));
         when(show.tool(any(), any(), any())).thenReturn(ReviewTool.of("assistant_show", "Show", ImmutableMap.of("type", "object"), arguments -> "{}"));
         when(ruleOffers.tool(any(), any())).thenReturn(ReviewTool.of("assistant_rules", "Rules", ImmutableMap.of("type", "object"), arguments -> "{}"));
-        when(driver.open(any(), any())).thenAnswer(call -> {
-            AgentSessionContext context = call.getArgument(0);
-            opened.add(context);
-            if (threadLost.get() && context.sessionReference().isPresent()) {
-                throw new AgentUnavailableException("Codex App Server thread/resume failed: no rollout found for thread");
+        agent.beforeOpen(attempt -> {
+            if (threadLost.get() && attempt.resumed().isPresent()) {
+                throw new AgentException("Codex App Server thread/resume failed: no rollout found for thread");
             }
-            context.sessionTools().getFirst().call("{\"kind\":\"running\"}");
-            return session;
         });
-        // A resumed session goes on in the conversation it resumed, as a provider's does.
-        when(session.reference()).thenAnswer(call -> opened.getLast().sessionReference().orElseGet(() -> new AgentSessionRef(LANE, 1, "session-" + opened.size())));
-        // Its provider has saved the conversation, so its ref resumes.
-        when(session.resumable()).thenReturn(true);
-        when(session.start(any())).thenAnswer(call -> {
-            prompts.add(call.<AgentTurnCommand>getArgument(0).message());
-            return turn;
+        agent.onStart(turn -> {
+            prompts.add(agent.started().getLast().input().text());
+            try {
+                beforeAnswer.run(turn);
+            }
+            catch (Exception failure) {
+                throw new AssertionError(failure);
+            }
+            Optional.ofNullable(results.poll()).orElseGet(() -> CompletableFuture.completedFuture(completed("Answer task:t1 first.")))
+                    .thenAccept(result -> turn.result().toCompletableFuture().complete(result));
         });
-        when(turn.completion()).thenAnswer(call -> Optional.ofNullable(results.poll()).orElseGet(() -> CompletableFuture.completedFuture(completed("Answer task:t1 first."))));
         Clock clock = new Clock()
         {
             @Override
@@ -216,7 +207,7 @@ class TestAssistantConversation
         settings.put(CredentialService.GITHUB_ACCOUNT_SETTING, "7");
         AgentProperties properties = new AgentProperties(runtime, Duration.ZERO, "", "codex", temporaryDirectory.resolve("codex-home"), "claude",
                 temporaryDirectory.resolve("claude-home"));
-        LaneAgents agents = LaneFixtures.over(properties, resources, driver);
+        LaneAgents agents = LaneFixtures.lanes(properties, resources, LaneFixtures.lane(LANE, agent));
         setup = new SetupSettingsService(settings, mock(AppSettingsService.class), models, agents, AgendaFixtures.mapper());
         assistant = new AssistantService(store, reader, actions, show, rows, work, following, rules, ruleOffers, setup, agents,
                 properties, AgendaFixtures.mapper(), clock, executor);
@@ -241,7 +232,7 @@ class TestAssistantConversation
         assertThatThrownBy(() -> assistant.retry(C1)).isInstanceOf(AgentConflictException.class).hasMessageContaining("Enable Assistant");
         assertThat(assistant.conversation(C1).items()).hasSize(2);
         assertThat(assistant.conversation(C1).running()).isFalse();
-        assertThat(opened).isEmpty();
+        assertThat(agent.opened()).isEmpty();
 
         ApprovalId approval = ApprovalId.random();
         when(actions.buttonReceipt(approval, C1)).thenReturn(AssistantItem.receipt(C1, now.get(), "Denied",
@@ -271,13 +262,13 @@ class TestAssistantConversation
         // Only a ref the conversation served, named whole, links; a repository opens no page.
         assertThat(view.items().getLast().targets()).containsExactly(Map.entry("task:t1", TASK));
 
-        AgentSessionContext opening = opened.getFirst();
-        assertThat(opening.access()).isEqualTo(SessionAccess.TOOLS_ONLY);
-        assertThat(opening.managedInstructions()).isEqualTo(AssistantService.INSTRUCTIONS);
-        assertThat(opening.sessionTools()).extracting(tool -> tool.name()).containsExactly("assistant_context", "assistant_act", "assistant_show");
-        assertThat(opening.worktree()).isEqualTo(runtime.resolve("assistant").resolve(C1)).isDirectory();
-        assertThat(opening.sessionReference()).isEmpty();
-        assertThat(opened.get(1).sessionReference()).contains(new AgentSessionRef(LANE, 1, "session-1"));
+        SessionOptions opening = agent.opened().getFirst().options();
+        assertThat(opening.access()).isEqualTo(Access.TOOLS_ONLY);
+        assertThat(opening.instructions()).contains(AssistantService.INSTRUCTIONS);
+        assertThat(opening.tools()).extracting(tool -> tool.name()).containsExactly("assistant_context", "assistant_act", "assistant_show");
+        assertThat(opening.workingDirectory()).isEqualTo(runtime.resolve("assistant").resolve(C1)).isDirectory();
+        assertThat(agent.opened().getFirst().resumed()).isEmpty();
+        assertThat(agent.opened().get(1).resumed()).contains(new SessionRef("claude", "1:session-1"));
         assertThat(prompts.getFirst())
                 .contains("On screen: pr:owner/repository#31402", "- approval:a1: Retry Iceberg commit · Allow Claude Bash", "The user's message:\nwhat's waiting on me?")
                 .doesNotContain("Earlier in this conversation");
@@ -289,8 +280,8 @@ class TestAssistantConversation
         assertThat(assistant.conversation(C2).items()).isEmpty();
         assistant.send(C2, "how are old snapshots expired?", ImmutableList.of(), Optional.empty(), "key-3");
         waitForReply();
-        assertThat(opened.get(2).sessionReference()).isEmpty();
-        assertThat(opened.get(2).worktree()).isEqualTo(runtime.resolve("assistant").resolve(C2));
+        assertThat(agent.opened().get(2).resumed()).isEmpty();
+        assertThat(agent.opened().get(2).options().workingDirectory()).isEqualTo(runtime.resolve("assistant").resolve(C2));
         assertThat(prompts.get(2)).doesNotContain("what's waiting on me?", "Earlier in this conversation");
         assertThat(assistant.conversation(C2).items()).extracting(AssistantItem::text).first().isEqualTo("how are old snapshots expired?");
         assertThat(assistant.conversations()).containsExactly(
@@ -309,14 +300,14 @@ class TestAssistantConversation
 
         assertThat(assistant.conversations()).containsExactly(new AssistantSummary(C2, "Allowed once · Retry Iceberg commit", now.get(), false));
         assertThat(assistant.conversation(C2).items()).extracting(AssistantItem::kind).containsExactly(RECEIPT);
-        assertThat(opened).isEmpty();
+        assertThat(agent.opened()).isEmpty();
     }
 
     @Test
     void answersMessagesSentMeanwhileInTurnEachOnItsOwnWordsAndCards()
             throws Exception
     {
-        CompletableFuture<AgentTurnResult> slow = new CompletableFuture<>();
+        CompletableFuture<TurnResult> slow = new CompletableFuture<>();
         results.add(slow);
         String id = assistant.send(C1, "first", ImmutableList.of(), Optional.empty(), "key-1");
         await().alias("first reply start").pollInSameThread().pollDelay(Duration.ZERO).pollInterval(Duration.ofMillis(10)).atMost(Duration.ofSeconds(10))
@@ -356,13 +347,13 @@ class TestAssistantConversation
         // Each reply's actions rest on its own message.
         verify(actions).tool(eq(store.items(C1).get(1)), any(), any());
         assertThat(assistant.send(C1, "first", ImmutableList.of(), Optional.empty(), "key-1")).isEqualTo(id);
-        assertThat(opened).hasSize(3);
+        assertThat(agent.opened()).hasSize(3);
     }
 
     @Test
     void aWaitingMessageThatStartsAFreshSessionSeesTheReplyWrittenWhileItWaited()
     {
-        CompletableFuture<AgentTurnResult> slow = new CompletableFuture<>();
+        CompletableFuture<TurnResult> slow = new CompletableFuture<>();
         results.add(slow);
         assistant.send(C1, "first", ImmutableList.of(), Optional.empty(), "key-1");
         assistant.send(C1, "second", ImmutableList.of(), Optional.empty(), "key-2");
@@ -394,7 +385,7 @@ class TestAssistantConversation
         assistant.send(C1, "what changed?", ImmutableList.of(), Optional.empty(), "key-1");
         waitForReply();
 
-        assertThat(opened.getFirst().sessionReference()).isEmpty();
+        assertThat(agent.opened().getFirst().resumed()).isEmpty();
         String prompt = prompts.getFirst();
         assertThat(prompt).startsWith("Earlier in this conversation:\n[user 12:00] message 05\n[you 12:00] message 06\n").contains("[you 12:00] message 24 long", "…")
                 .doesNotContain("message 04");
@@ -410,13 +401,13 @@ class TestAssistantConversation
         store.add(AssistantItem.user(C1, now.get(), "what's waiting on me?", ImmutableList.of(), Optional.empty(), "key-0"));
         store.add(AssistantItem.reply(C1, now.get(), "Answer task:t1 first.", ImmutableMap.of("task:t1", TASK)));
         store.save(conversation(C1, "claude", "lost"));
-        results.add(CompletableFuture.completedFuture(new AgentTurnResult(AgentTurnResult.State.FAILED, Optional.empty(),
-                Optional.of("No conversation found with session ID: lost"), Duration.ofSeconds(1), true)));
+        results.add(CompletableFuture.completedFuture(new TurnResult.Failed(TurnResult.Failure.PROVIDER_ERROR, "No conversation found with session ID: lost", false,
+                Duration.ofSeconds(1))));
 
         assistant.send(C1, "and then?", ImmutableList.of(), Optional.empty(), "key-1");
         waitForReply();
 
-        assertThat(opened).extracting(AgentSessionContext::sessionReference).containsExactly(Optional.of(new AgentSessionRef(LANE, 1, "lost")), Optional.empty());
+        assertThat(agent.opened()).extracting(FakeAgent.Opened::resumed).containsExactly(Optional.of(new SessionRef("claude", "1:lost")), Optional.empty());
         assertThat(prompts.getFirst()).doesNotContain("Earlier in this conversation");
         assertThat(prompts.get(1)).startsWith("Earlier in this conversation:\n[user 12:00] what's waiting on me?\n[you 12:00] Answer task:t1 first.\n");
         assertThat(store.items(C1)).extracting(AssistantItem::kind).containsExactly(USER, REPLY, USER, REPLY);
@@ -432,7 +423,7 @@ class TestAssistantConversation
         assistant.send(C1, "what's waiting on me?", ImmutableList.of(), Optional.empty(), "key-1");
         waitForReply();
 
-        assertThat(opened).extracting(AgentSessionContext::sessionReference).containsExactly(Optional.of(new AgentSessionRef(LANE, 1, "lost")), Optional.empty());
+        assertThat(agent.opened()).extracting(FakeAgent.Opened::resumed).containsExactly(Optional.of(new SessionRef("claude", "1:lost")), Optional.empty());
         assertThat(prompts).hasSize(1);
         assertThat(store.items(C1)).extracting(AssistantItem::kind).containsExactly(USER, REPLY);
     }
@@ -441,12 +432,12 @@ class TestAssistantConversation
     void aResumedTurnThatFailsOnItsOwnKeepsTheConversation()
     {
         store.save(conversation(C1, "claude", "kept"));
-        results.add(CompletableFuture.failedFuture(new IllegalStateException("stream closed")));
+        results.add(CompletableFuture.completedFuture(new TurnResult.Failed(TurnResult.Failure.PROVIDER_ERROR, "stream closed", false, Duration.ofSeconds(1))));
 
         assistant.send(C1, "what's waiting on me?", ImmutableList.of(), Optional.empty(), "key-1");
         waitForReply();
 
-        assertThat(opened).hasSize(1);
+        assertThat(agent.opened()).hasSize(1);
         assertThat(store.items(C1).getLast().kind()).isEqualTo(FAILURE);
         assertThat(store.items(C1).getLast().text()).isEqualTo("stream closed");
         assertThat(store.conversations.get(C1).session()).contains(new DiscussionSession(1, "kept"));
@@ -456,13 +447,13 @@ class TestAssistantConversation
     void aFailedResumedResultIsNotReplayedInAFreshSession()
     {
         store.save(conversation(C1, "claude", "kept"));
-        results.add(CompletableFuture.completedFuture(new AgentTurnResult(AgentTurnResult.State.FAILED, Optional.empty(),
-                Optional.of("Connection lost after acting"), Duration.ofSeconds(1), true)));
+        results.add(CompletableFuture.completedFuture(new TurnResult.Failed(TurnResult.Failure.PROVIDER_ERROR, "Connection lost after acting", false,
+                Duration.ofSeconds(1))));
 
         assistant.send(C1, "start the task", ImmutableList.of(), Optional.empty(), "key-1");
         waitForReply();
 
-        assertThat(opened).hasSize(1);
+        assertThat(agent.opened()).hasSize(1);
         assertThat(store.items(C1)).extracting(AssistantItem::kind).containsExactly(USER, FAILURE);
         assertThat(store.items(C1).getLast().text()).isEqualTo("Connection lost after acting");
         assertThat(store.interrupted()).isEmpty();
@@ -471,8 +462,7 @@ class TestAssistantConversation
     @Test
     void keepsWhyARunFailedAndRetriesTheSameMessage()
     {
-        when(driver.probe()).thenReturn(new AgentProviderStatus(LANE, AgentProviderStatus.Readiness.AUTHENTICATION_REQUIRED, Optional.empty(),
-                "Claude is signed out. " + "Sign in again from Settings. ".repeat(10), AgentCapabilities.none()));
+        agent.status(AgentStatus.Readiness.SIGN_IN_REQUIRED, "Claude is signed out. " + "Sign in again from Settings. ".repeat(10));
         String message = assistant.send(C1, "what's waiting on me?", ImmutableList.of(), Optional.empty(), "key-1");
         waitForReply();
 
@@ -480,11 +470,11 @@ class TestAssistantConversation
         assertThat(notReady.kind()).isEqualTo(FAILURE);
         assertThat(notReady.notReady()).isTrue();
         assertThat(notReady.text()).startsWith("Claude is signed out.").endsWith("…").hasSizeLessThanOrEqualTo(200);
-        assertThat(opened).isEmpty();
+        assertThat(agent.opened()).isEmpty();
 
-        when(driver.probe()).thenReturn(new AgentProviderStatus(LANE, AgentProviderStatus.Readiness.READY, Optional.empty(), "Ready", AgentCapabilities.none()));
-        results.add(CompletableFuture.completedFuture(new AgentTurnResult(AgentTurnResult.State.INTERRUPTED, Optional.empty(), Optional.of("Claude turn timed out"),
-                Duration.ofMinutes(3), true)));
+        agent.status(AgentStatus.Readiness.READY, "Ready");
+        // The provider stopped the turn itself.
+        results.add(CompletableFuture.completedFuture(new TurnResult.Failed(TurnResult.Failure.PROVIDER_ERROR, "Claude turn timed out", false, Duration.ofMinutes(3))));
         assertThat(assistant.retry(C1)).isEqualTo(message);
         waitForReply();
         AssistantItem timedOut = store.items(C1).getLast();
@@ -511,14 +501,8 @@ class TestAssistantConversation
                 return "{\"outcome\":\"done\"}";
             });
         }).when(actions).tool(any(), any(), any());
-        doAnswer(call -> {
-            AgentSessionContext context = call.getArgument(0);
-            opened.add(context);
-            context.sessionTools().stream().filter(tool -> tool.name().equals("assistant_act")).findFirst().orElseThrow().call("{}");
-            return session;
-        }).when(driver).open(any(), any());
-        results.add(CompletableFuture.completedFuture(new AgentTurnResult(AgentTurnResult.State.FAILED, Optional.empty(), Optional.of("Claude turn failed"),
-                Duration.ofSeconds(1), true)));
+        beforeAnswer = turn -> turn.call("assistant_act", "{}");
+        results.add(CompletableFuture.completedFuture(new TurnResult.Failed(TurnResult.Failure.PROVIDER_ERROR, "Claude turn failed", false, Duration.ofSeconds(1))));
         String message = assistant.send(C1, "allow it", ImmutableList.of("approval:a1"), Optional.empty(), "key-1");
         waitForReply();
         ApprovalId clicked = ApprovalId.random();
@@ -593,8 +577,9 @@ class TestAssistantConversation
 
         ImmutableList<String> three = ImmutableList.of("assistant_context", "assistant_act", "assistant_show");
         ImmutableList<String> four = ImmutableList.of("assistant_context", "assistant_act", "assistant_show", "assistant_rules");
-        assertThat(opened).extracting(context -> context.sessionTools().stream().map(Tool::name).collect(toImmutableList())).containsExactly(three, four, four);
-        assertThat(opened).extracting(AgentSessionContext::managedInstructions).containsOnly(AssistantService.INSTRUCTIONS);
+        assertThat(agent.opened()).extracting(opening -> opening.options().tools().stream().map(Tool::name).collect(toImmutableList()))
+                .containsExactly(three, four, four);
+        assertThat(agent.opened()).extracting(opening -> opening.options().instructions()).containsOnly(Optional.of(AssistantService.INSTRUCTIONS));
         assertThat(prompts.get(1)).contains(AssistantRules.BRIEF + "\n\nThe user's message:\n@rules mostly my reviews");
         assertThat(prompts.get(0)).doesNotContain("The user typed @rules");
         assertThat(prompts.get(2)).doesNotContain("The user typed @rules");
@@ -668,10 +653,8 @@ class TestAssistantConversation
     @Test
     void stopDurablyCancelsThisConversationsQueuedMessages()
     {
-        CompletableFuture<AgentTurnResult> slow = new CompletableFuture<>();
+        CompletableFuture<TurnResult> slow = new CompletableFuture<>();
         results.add(slow);
-        doAnswer(call -> slow.complete(new AgentTurnResult(AgentTurnResult.State.CANCELLED, Optional.empty(), Optional.of("The reply was stopped"),
-                Duration.ofSeconds(2), true))).when(turn).cancel();
         assistant.send(C1, "what's waiting on me?", ImmutableList.of(), Optional.empty(), "key-1");
         await().alias("assistant turn start").pollInSameThread().pollDelay(Duration.ZERO).pollInterval(Duration.ofMillis(10)).atMost(Duration.ofSeconds(10))
                 .untilAsserted(() -> assertThat(prompts).isNotEmpty());
@@ -680,7 +663,7 @@ class TestAssistantConversation
         assistant.stop(C1);
         waitForReply();
 
-        verify(turn, atLeastOnce()).cancel();
+        assertThat(agent.interrupts()).isPositive();
         assertThat(store.items(C1)).extracting(AssistantItem::text)
                 .containsExactly("what's waiting on me?", "and the reviews?", "The reply was stopped");
         assertThat(store.queued()).isEmpty();
@@ -695,23 +678,21 @@ class TestAssistantConversation
     void phoneStopNamesOneReplyAndPreservesQueuedMessages()
             throws Exception
     {
-        CompletableFuture<AgentTurnResult> slow = new CompletableFuture<>();
+        CompletableFuture<TurnResult> slow = new CompletableFuture<>();
         CompletableFuture<Void> began = new CompletableFuture<>();
         results.add(slow);
-        doAnswer(call -> {
-            prompts.add(call.<AgentTurnCommand>getArgument(0).message());
+        ToolScript reads = beforeAnswer;
+        beforeAnswer = turn -> {
+            reads.run(turn);
             began.complete(null);
-            return turn;
-        }).when(session).start(any());
-        doAnswer(call -> slow.complete(new AgentTurnResult(AgentTurnResult.State.CANCELLED, Optional.empty(), Optional.of("Stopped"),
-                Duration.ofSeconds(2), true))).when(turn).cancel();
+        };
         String message = assistant.send(C1, "First question", ImmutableList.of(), Optional.empty(), "first");
         began.get(10, TimeUnit.SECONDS);
         assertThat(assistant.runningReplyId(C1)).contains(message);
         assistant.send(C1, "Second question", ImmutableList.of(), Optional.empty(), "second");
         assertThatThrownBy(() -> assistant.stopReply(C1, "another-message")).isInstanceOf(AgentConflictException.class);
         assertThatThrownBy(() -> assistant.steerReply(C1, "another-message", "Stop here")).isInstanceOf(AgentConflictException.class);
-        verify(turn, never()).cancel();
+        assertThat(agent.interrupts()).isZero();
         assistant.stopReply(C1, message);
         waitForReply();
         assertThat(store.items(C1)).extracting(AssistantItem::text).contains("Second question");
@@ -740,7 +721,7 @@ class TestAssistantConversation
         assertThat(prompts).hasSize(2).anySatisfy(prompt -> assertThat(prompt)
                 .contains("The app stopped before this reply finished", "Started the task", "On screen: task:t1", "Cards on screen:\n- task:t1")
                 .endsWith("The user's message:\nwhat is its status?"));
-        assertThat(opened).allSatisfy(context -> assertThat(context.sessionReference()).isEmpty());
+        assertThat(agent.opened()).allSatisfy(opening -> assertThat(opening.resumed()).isEmpty());
         verify(actions, never()).tool(eq(started), any(), any());
         verify(actions).tool(eq(waiting), any(), any());
         verify(actions).tool(eq(independent), any(), any());
@@ -761,7 +742,7 @@ class TestAssistantConversation
 
         assistant.resumeQueued();
 
-        assertThat(opened).isEmpty();
+        assertThat(agent.opened()).isEmpty();
         assertThat(assistant.conversation(C1).waiting()).containsExactly(waiting.id());
         setup.save(new SetupPreferences(SetupPreferences.Step.COMPLETE, true));
         assistant.resumeQueued();
@@ -801,7 +782,7 @@ class TestAssistantConversation
     @Test
     void aReportArrivingDuringAReplyIsIncludedInTheNextRequest()
     {
-        CompletableFuture<AgentTurnResult> slow = new CompletableFuture<>();
+        CompletableFuture<TurnResult> slow = new CompletableFuture<>();
         results.add(slow);
         assistant.send(C1, "first", ImmutableList.of(), Optional.empty(), "key-1");
         await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> assertThat(prompts).hasSize(1));
@@ -823,7 +804,7 @@ class TestAssistantConversation
     {
         assistant.report();
         verify(following).poll(any());
-        assertThat(opened).isEmpty();
+        assertThat(agent.opened()).isEmpty();
     }
 
     @Test
@@ -854,7 +835,7 @@ class TestAssistantConversation
                 .andExpect(status().isBadRequest());
         verify(actions, times(1)).reply(any(), any(), any(), any());
         assertThat(store.items(C1)).extracting(AssistantItem::kind).containsExactly(USER, REPORT, RECEIPT);
-        assertThat(opened).isEmpty();
+        assertThat(agent.opened()).isEmpty();
     }
 
     @Test
@@ -874,7 +855,7 @@ class TestAssistantConversation
         assertThat(store.interrupted()).isEmpty();
         assistant.resumeQueued();
         assertThat(assistant.conversation(C1).running()).isFalse();
-        assertThat(opened).isEmpty();
+        assertThat(agent.opened()).isEmpty();
 
         now.set(now.get().plusSeconds(120));
         AssistantItem result = AssistantItem.report(C1, now.get(), "The task result is ready",
@@ -913,9 +894,16 @@ class TestAssistantConversation
         return "{\"conversationId\": \"" + conversationId + "\", \"text\": \"" + text + "\", \"key\": \"" + key + "\"}";
     }
 
-    private static AgentTurnResult completed(String reply)
+    private static TurnResult completed(String reply)
     {
-        return new AgentTurnResult(AgentTurnResult.State.COMPLETED, Optional.of(reply), Optional.empty(), Duration.ofSeconds(5), true);
+        return new TurnResult.Completed(reply, new Usage(0, 0, 0, Optional.empty()), Duration.ofSeconds(5));
+    }
+
+    /** What a fake turn does before it answers. */
+    private interface ToolScript
+    {
+        void run(FakeAgent.FakeTurn turn)
+                throws Exception;
     }
 
     private static Instant local(String dateTime)

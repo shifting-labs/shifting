@@ -13,6 +13,7 @@
  */
 package com.bytequay.app.web.agent;
 
+import com.bytequay.agent.AgentStatus;
 import com.bytequay.agent.core.AgentEventPayload;
 import com.bytequay.agent.core.AgentEventPayload.MessageKind;
 import com.bytequay.agent.core.AgentEventPayload.MessagePhase;
@@ -32,7 +33,6 @@ import com.bytequay.agent.core.UnsequencedAgentEvent;
 import com.bytequay.agent.spi.AgentApprovalHandler;
 import com.bytequay.agent.spi.AgentLaneId;
 import com.bytequay.agent.spi.AgentPermissionPolicy;
-import com.bytequay.agent.spi.AgentProviderStatus;
 import com.bytequay.agent.spi.DevelopmentResultReport;
 import com.bytequay.agent.spi.ProviderAgentEventSource;
 import com.bytequay.agent.spi.ProviderApprovalRequest;
@@ -547,7 +547,7 @@ class TestAgentTurnHttpApi
     {
         Map<String, Object> request = createTaskBody("codex");
         long probesBeforeCreation = driver.probeCount();
-        driver.probeReadiness(AgentProviderStatus.Readiness.READY, AgentProviderStatus.Readiness.AUTHENTICATION_REQUIRED);
+        driver.probeReadiness(AgentStatus.Readiness.READY, AgentStatus.Readiness.SIGN_IN_REQUIRED);
 
         ResponseEntity<JsonNode> created = post("/agent/tasks", request, null);
         ResponseEntity<JsonNode> replay = post("/agent/tasks", request, null);
@@ -596,7 +596,7 @@ class TestAgentTurnHttpApi
         long worktrees = entryCount(workspacePaths.worktrees(workspaceId));
         assertThat(driver.probeCount()).isEqualTo(probesBeforeCreation + 1);
         assertThat(turns.findTurnByIdempotencyKey(taskId, idempotencyKey)).isEmpty();
-        driver.probeReadiness(AgentProviderStatus.Readiness.AUTHENTICATION_REQUIRED);
+        driver.probeReadiness(AgentStatus.Readiness.SIGN_IN_REQUIRED);
 
         ResponseEntity<JsonNode> failedReplay = post("/agent/tasks", request, null);
 

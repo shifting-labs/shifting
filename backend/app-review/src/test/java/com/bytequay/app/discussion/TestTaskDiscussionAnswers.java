@@ -13,7 +13,13 @@
  */
 package com.bytequay.app.discussion;
 
+import com.bytequay.agent.Access;
+import com.bytequay.agent.AgentException;
+import com.bytequay.agent.SessionOptions;
+import com.bytequay.agent.SessionRef;
 import com.bytequay.agent.Tool;
+import com.bytequay.agent.TurnResult;
+import com.bytequay.agent.Usage;
 import com.bytequay.agent.core.AgentConflictException;
 import com.bytequay.agent.core.AgentEventEnvelope;
 import com.bytequay.agent.core.AgentEventPayload;
@@ -35,24 +41,13 @@ import com.bytequay.agent.core.TaskWorktree;
 import com.bytequay.agent.core.TitleSource;
 import com.bytequay.agent.core.TurnId;
 import com.bytequay.agent.core.TurnState;
+import com.bytequay.agent.core.impl.FakeAgent;
 import com.bytequay.agent.core.store.AgentTurnStore;
 import com.bytequay.agent.core.store.TaskLogStore;
-import com.bytequay.agent.spi.AgentCapabilities;
-import com.bytequay.agent.spi.AgentDriver;
-import com.bytequay.agent.spi.AgentEventSink;
 import com.bytequay.agent.spi.AgentLaneId;
 import com.bytequay.agent.spi.AgentPermissionPolicy;
-import com.bytequay.agent.spi.AgentProviderStatus;
-import com.bytequay.agent.spi.AgentSession;
-import com.bytequay.agent.spi.AgentSessionContext;
-import com.bytequay.agent.spi.AgentSessionRef;
-import com.bytequay.agent.spi.AgentTurnCommand;
-import com.bytequay.agent.spi.AgentTurnResult;
 import com.bytequay.agent.spi.AgentUnavailableException;
 import com.bytequay.agent.spi.DiscussionContextBridge;
-import com.bytequay.agent.spi.ProviderTurnRef;
-import com.bytequay.agent.spi.RunningTurn;
-import com.bytequay.agent.spi.SessionAccess;
 import com.bytequay.app.agent.runtime.AgentProperties;
 import com.bytequay.app.agent.runtime.LaneAgents;
 import com.bytequay.app.agent.runtime.LaneFixtures;
@@ -105,8 +100,6 @@ import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.OptionalLong;
 import java.util.Set;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CompletionStage;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
@@ -152,12 +145,12 @@ class TestTaskDiscussionAnswers
     private final Map<String, TaskDiscussion> rows = new LinkedHashMap<>();
     private final List<AgentEventEnvelope> events = new ArrayList<>();
     private final List<String> prompts = new ArrayList<>();
-    private final List<Optional<AgentSessionRef>> opened = new ArrayList<>();
+    private final List<Optional<SessionRef>> opened = new ArrayList<>();
     private final List<Runnable> held = new ArrayList<>();
     private final List<Boolean> pendingWhenStored = new ArrayList<>();
     private final Map<String, TaskDiscussion> racing = new LinkedHashMap<>();
     private final Set<String> conflicting = new HashSet<>();
-    private final ScriptedDriver driver = new ScriptedDriver();
+    private final ScriptedAgent driver = new ScriptedAgent();
     private final AgentTaskService tasks = mock(AgentTaskService.class);
     private final TaskPullRequestOwnership ownership = mock(TaskPullRequestOwnership.class);
     private final PullRequestService pullRequests = mock(PullRequestService.class);
@@ -171,7 +164,7 @@ class TestTaskDiscussionAnswers
     private String savedContext(String section)
     {
         try {
-            Tool context = driver.lastContext.sessionTools().stream().filter(tool -> tool.name().equals(DiscussionContextBridge.TOOL_NAME)).findFirst().orElseThrow();
+            Tool context = driver.lastOptions().tools().stream().filter(tool -> tool.name().equals(DiscussionContextBridge.TOOL_NAME)).findFirst().orElseThrow();
             return new ObjectMapper().readTree(context.call("{\"section\":\"" + section + "\"}")).path("text").asText();
         }
         catch (Exception failure) {
@@ -193,8 +186,8 @@ class TestTaskDiscussionAnswers
         assertThat(openedResult.turnId()).isEqualTo(turn.toString());
         assertThat(openedResult.quote()).isEqualTo(DiscussionQuotes.normalize(answer).substring(0, 600));
         assertThat(savedContext("history")).contains(answer.strip());
-        assertThat(driver.lastContext.access()).isEqualTo(SessionAccess.READ_ONLY);
-        assertThat(driver.lastContext.sessionTools()).extracting(Tool::name).containsExactly(DiscussionContextBridge.TOOL_NAME);
+        assertThat(driver.lastOptions().access()).isEqualTo(Access.READ_ONLY);
+        assertThat(driver.lastOptions().tools()).extracting(Tool::name).containsExactly(DiscussionContextBridge.TOOL_NAME);
         assertThat(events).hasSize(2);
         assertThat(service.openResult(target, turn.toString(), "What are the limitations?").id()).isEqualTo(openedResult.id());
         assertThat(rows).hasSize(1);
@@ -252,8 +245,8 @@ class TestTaskDiscussionAnswers
 
         assertThat(discussion.quote()).isEqualTo("The review's saved final answer.");
         assertThat(discussion.turnId()).isEqualTo(turn.toString());
-        assertThat(driver.lastContext.worktree()).isEqualTo(reviewTask().taskWorktree().orElseThrow().canonicalWorktree());
-        assertThat(driver.lastContext.access()).isEqualTo(SessionAccess.READ_ONLY);
+        assertThat(driver.lastOptions().workingDirectory()).isEqualTo(reviewTask().taskWorktree().orElseThrow().canonicalWorktree());
+        assertThat(driver.lastOptions().access()).isEqualTo(Access.READ_ONLY);
         verify(tasks, never()).getInteractive(any(), eq(REVIEW_TASK));
     }
 
@@ -282,7 +275,7 @@ class TestTaskDiscussionAnswers
 
         service.ask(new AskDiscussionCommand("w1", TASK.toString(), "d1", "and on four cores?"));
 
-        assertThat(opened).last().isEqualTo(Optional.of(new AgentSessionRef(AgentLaneId.CLAUDE_CLI, 1, "session-1")));
+        assertThat(opened).last().isEqualTo(Optional.of(new SessionRef("claude", "1:session-1")));
         // A resumed conversation already holds the premise, so re-sending it would duplicate.
         assertThat(prompts.getLast()).doesNotContain(SEED);
         assertThat(prompts.getLast()).isEqualTo("and on four cores?");
@@ -327,7 +320,7 @@ class TestTaskDiscussionAnswers
 
             assertThat(executor.awaitTermination(5, TimeUnit.SECONDS)).isTrue();
             assertThat(opened).hasSize(1);
-            assertThat(driver.closed).isEqualTo(1);
+            assertThat(driver.closed()).isEqualTo(1);
             assertThat(rows.get("d1").messages().getLast().error()).isPresent();
             assertThat(background.list("w1", TASK.toString()).getFirst().pending()).isFalse();
         }
@@ -341,7 +334,7 @@ class TestTaskDiscussionAnswers
     void marksTheQuestionThatFailedAndForgetsTheSessionThatMayBeWhy()
     {
         store(discussion(Optional.of(new DiscussionSession(1, "session-1")), List.of()));
-        driver.result = new AgentTurnResult(AgentTurnResult.State.FAILED, Optional.empty(), Optional.of("The provider stopped"), Duration.ZERO, true);
+        driver.result = new TurnResult.Failed(TurnResult.Failure.PROVIDER_ERROR, "The provider stopped", false, Duration.ZERO);
 
         service.ask(new AskDiscussionCommand("w1", TASK.toString(), "d1", "why per thread?"));
 
@@ -375,11 +368,9 @@ class TestTaskDiscussionAnswers
         store(discussion(Optional.empty(), List.of()));
         service.ask(new AskDiscussionCommand("w1", TASK.toString(), "d1", "why per thread?"));
 
-        AgentSessionContext context = driver.lastContext;
-        assertThat(context.access()).isEqualTo(SessionAccess.READ_ONLY);
-        assertThat(context.worktree()).isEqualTo(worktree().canonicalWorktree());
-        // Scratch is its own, so the task's provider configuration is never clobbered.
-        assertThat(context.runtimeDirectory()).isNotEqualTo(worktree().canonicalWorktree());
+        SessionOptions options = driver.lastOptions();
+        assertThat(options.access()).isEqualTo(Access.READ_ONLY);
+        assertThat(options.workingDirectory()).isEqualTo(worktree().canonicalWorktree());
     }
 
     @Test
@@ -679,7 +670,7 @@ class TestTaskDiscussionAnswers
         assertThat(prompts).singleElement().satisfies(prompt -> assertThat(prompt)
                 .contains("A full review may not have run", "read_discussion_context", "Does the reply address my concern?")
                 .doesNotContain("request you reviewed"));
-        assertThat(driver.lastContext.access()).isEqualTo(SessionAccess.READ_ONLY);
+        assertThat(driver.lastOptions().access()).isEqualTo(Access.READ_ONLY);
         verify(tasks, never()).getInteractive(any(), eq(REVIEW_TASK));
         verify(pullRequests).findWorkspaceStored("w1", REPO, 12);
     }
@@ -704,8 +695,8 @@ class TestTaskDiscussionAnswers
                 .doesNotContain("The cache leaks entries", "Please rename this flag.", "Saved the investigation."));
         assertThat(savedContext("history")).contains("The cache leaks entries").doesNotContain("Saved the investigation.");
         assertThat(savedContext("source")).contains("Please rename this flag.");
-        assertThat(driver.lastContext.access()).isEqualTo(SessionAccess.READ_ONLY);
-        assertThat(driver.lastContext.worktree()).isEqualTo(reviewTask().taskWorktree().orElseThrow().canonicalWorktree());
+        assertThat(driver.lastOptions().access()).isEqualTo(Access.READ_ONLY);
+        assertThat(driver.lastOptions().workingDirectory()).isEqualTo(reviewTask().taskWorktree().orElseThrow().canonicalWorktree());
         assertThat(service.listReviewThreads(REVIEW)).extracting(TaskDiscussionView::id).containsExactly(view.id());
         verify(tasks, never()).getInteractive(any(), eq(REVIEW_TASK));
 
@@ -787,7 +778,7 @@ class TestTaskDiscussionAnswers
         TaskDiscussionView opened = service.openReviewDiscussion(REVIEW, turn.toString(), "releases the writer", 1, "How?");
         assertThat(opened.taskId()).isEqualTo(REVIEW_TASK.toString());
         assertThat(opened.comment()).isEmpty();
-        assertThat(driver.lastContext.access()).isEqualTo(SessionAccess.READ_ONLY);
+        assertThat(driver.lastOptions().access()).isEqualTo(Access.READ_ONLY);
         assertThat(prompts.getFirst()).contains("releases the writer", "How?").doesNotContain("Cancellation releases the writer.");
         assertThat(savedContext("history")).contains("Cancellation releases the writer.");
         verify(tasks, never()).getInteractive(anyString(), eq(REVIEW_TASK));
@@ -821,10 +812,10 @@ class TestTaskDiscussionAnswers
         TurnId turn = TurnId.random();
         events.add(new AgentEventEnvelope(AgentEventEnvelope.CURRENT_SCHEMA_VERSION, EventId.random(), 1, REVIEW_TASK, Optional.of(turn),
                 AgentEventSource.root(), NOW, new AgentEventPayload.AssistantMessage(MessageKind.ANSWER, MessagePhase.FINAL, "Cancellation releases the writer.")));
-        driver.result = new AgentTurnResult(AgentTurnResult.State.FAILED, Optional.empty(), Optional.of("Provider failed"), Duration.ZERO, true);
+        driver.result = new TurnResult.Failed(TurnResult.Failure.PROVIDER_ERROR, "Provider failed", false, Duration.ZERO);
         String id = service.openReviewDiscussion(REVIEW, turn.toString(), "releases the writer", 1, "How?").id();
         assertThat(rows.get(id).messages().getLast().error()).isPresent();
-        driver.result = new AgentTurnResult(AgentTurnResult.State.COMPLETED, Optional.of("Answered."), Optional.empty(), Duration.ZERO, true);
+        driver.result = completed("Answered.");
         service.retryReviewThread(REVIEW, id, rows.get(id).messages().getLast().id());
         assertThat(rows.get(id).messages()).extracting(DiscussionMessage::body).containsExactly("How?", "Answered.");
 
@@ -930,8 +921,9 @@ class TestTaskDiscussionAnswers
         when(pullRequests.findWorkspaceStored("w1", REPO, 12)).thenReturn(Optional.of(pullRequest));
         PrDetailStore details = mock(PrDetailStore.class);
         when(details.find(12L)).thenReturn(Optional.of(detail()));
-        LaneAgents agents = LaneFixtures.over(new AgentProperties(Path.of("/tmp/bytequay-discussion-agents"), Duration.ZERO, "token", "codex",
-                Path.of("/tmp/bytequay-discussion-codex"), "claude", Path.of("/tmp/bytequay-discussion-claude")), resources, driver);
+        LaneAgents agents = LaneFixtures.lanes(new AgentProperties(Path.of("/tmp/bytequay-discussion-agents"), Duration.ZERO, "token", "codex",
+                Path.of("/tmp/bytequay-discussion-codex"), "claude", Path.of("/tmp/bytequay-discussion-claude")), resources,
+                LaneFixtures.lane(AgentLaneId.CLAUDE_CLI, driver.agent));
         return new TaskDiscussionService(store, tasks, agents, logStore, turns, Clock.fixed(NOW, ZoneOffset.UTC), ownership, pullRequests,
                 new ReviewCommentReader(mock(PullRequestStore.class), details), writer, reviews, executor);
     }
@@ -1028,99 +1020,46 @@ class TestTaskDiscussionAnswers
     }
 
     /** A provider that records what it was asked and answers however the test needs. */
-    private final class ScriptedDriver
-            implements AgentDriver
+    private final class ScriptedAgent
     {
+        private final FakeAgent agent = new FakeAgent("claude");
         private final Deque<String> answers = new ArrayDeque<>();
         private final CountDownLatch answerStarted = new CountDownLatch(1);
-        private boolean failResume;
-        private boolean waitForAnswer;
-        private int closed;
-        private AgentSessionContext lastContext;
-        private AgentTurnResult result = new AgentTurnResult(AgentTurnResult.State.COMPLETED, Optional.of("Answered."), Optional.empty(), Duration.ZERO, true);
+        private volatile boolean failResume;
+        private volatile boolean waitForAnswer;
+        private volatile TurnResult result = completed("Answered.");
 
-        @Override
-        public AgentLaneId id()
+        private ScriptedAgent()
         {
-            return AgentLaneId.CLAUDE_CLI;
+            agent.beforeOpen(attempt -> {
+                opened.add(attempt.resumed());
+                if (failResume && attempt.resumed().isPresent()) {
+                    throw new AgentException("No conversation found with that session id");
+                }
+            });
+            agent.onStart(turn -> {
+                prompts.add(agent.started().getLast().input().text());
+                TurnResult answer = answers.isEmpty() ? result : completed(answers.poll());
+                answerStarted.countDown();
+                if (!waitForAnswer) {
+                    turn.finish(answer);
+                }
+            });
         }
 
-        // A discussion never probes, so a fixture that pretends to answer is claiming more than this test knows. Its session reads
-        // the capabilities only to know it can't steer or attach.
-        @Override
-        public AgentProviderStatus probe()
+        SessionOptions lastOptions()
         {
-            throw new UnsupportedOperationException("This scripted provider is never probed");
+            return agent.opened().getLast().options();
         }
 
-        @Override
-        public AgentCapabilities capabilities()
+        int closed()
         {
-            return AgentCapabilities.none();
+            return agent.closes();
         }
+    }
 
-        @Override
-        public AgentSession open(AgentSessionContext context, AgentEventSink events)
-        {
-            opened.add(context.sessionReference());
-            lastContext = context;
-            if (failResume && context.sessionReference().isPresent()) {
-                throw new AgentUnavailableException("No conversation found with that session id");
-            }
-            return new ScriptedSession(context);
-        }
-
-        private final class ScriptedSession
-                implements AgentSession
-        {
-            private final AgentSessionRef reference;
-
-            private ScriptedSession(AgentSessionContext context)
-            {
-                this.reference = context.sessionReference()
-                        .orElseGet(() -> new AgentSessionRef(AgentLaneId.CLAUDE_CLI, 1, "session-1"));
-            }
-
-            @Override
-            public AgentSessionRef reference()
-            {
-                return reference;
-            }
-
-            @Override
-            public RunningTurn start(AgentTurnCommand command)
-            {
-                prompts.add(command.message());
-                AgentTurnResult answer = answers.isEmpty() ? result
-                        : new AgentTurnResult(AgentTurnResult.State.COMPLETED, Optional.of(answers.poll()), Optional.empty(), Duration.ZERO, true);
-                return new RunningTurn()
-                {
-                    @Override
-                    public ProviderTurnRef reference()
-                    {
-                        return new ProviderTurnRef(command.turnId());
-                    }
-
-                    @Override
-                    public CompletionStage<AgentTurnResult> completion()
-                    {
-                        answerStarted.countDown();
-                        if (waitForAnswer) {
-                            return new CompletableFuture<>();
-                        }
-                        return CompletableFuture.completedFuture(answer);
-                    }
-
-                    @Override
-                    public void cancel() {}
-                };
-            }
-
-            @Override
-            public void close()
-            {
-                closed++;
-            }
-        }
+    private static TurnResult completed(String answer)
+    {
+        return new TurnResult.Completed(answer, new Usage(0, 0, 0, Optional.empty()), Duration.ZERO);
     }
 }

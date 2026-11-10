@@ -13,13 +13,16 @@
  */
 package com.bytequay.app.agent.runtime;
 
+import com.bytequay.agent.Agent;
 import com.bytequay.agent.core.AgentResourceService;
 import com.bytequay.agent.sdk.impl.DriverAgent;
 import com.bytequay.agent.spi.AgentDriver;
+import com.bytequay.agent.spi.AgentLaneId;
 import com.bytequay.app.service.settings.ClaudeAccounts;
 import com.bytequay.app.service.settings.CodexAccounts;
 import com.bytequay.core.store.ModelApiKeyStore;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.google.common.collect.ImmutableList;
 
 import java.nio.file.Path;
 import java.util.Arrays;
@@ -32,6 +35,19 @@ import static org.mockito.Mockito.mock;
 public final class LaneFixtures
 {
     private LaneFixtures() {}
+
+    /** The lanes, with no saved accounts or keys. */
+    public static LaneAgents lanes(AgentProperties properties, AgentResourceService resources, CliLane... lanes)
+    {
+        return new LaneAgents(ImmutableList.copyOf(lanes), mock(ClaudeAccounts.class), mock(CodexAccounts.class), mock(ModelApiKeyStore.class), properties, resources,
+                new ObjectMapper(), false, false);
+    }
+
+    /** A lane whose every setup runs on {@code agent}. */
+    public static CliLane lane(AgentLaneId lane, Agent agent)
+    {
+        return new CliLane(lane, lane.value(), _ -> agent);
+    }
 
     public static LaneAgents over(AgentProperties properties, AgentResourceService resources, AgentDriver... drivers)
     {
