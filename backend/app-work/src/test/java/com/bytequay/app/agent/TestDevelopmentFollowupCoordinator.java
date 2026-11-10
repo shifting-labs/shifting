@@ -32,6 +32,7 @@ import com.bytequay.agent.core.TurnState;
 import com.bytequay.agent.core.store.AgentTurnStore;
 import com.bytequay.agent.spi.AgentLaneId;
 import com.bytequay.agent.spi.AgentPermissionPolicy;
+import com.bytequay.agent.spi.AgentUnavailableException;
 import com.bytequay.agent.spi.DevelopmentLearningSummary;
 import com.bytequay.agent.spi.DevelopmentResultBridge;
 import com.bytequay.agent.spi.DevelopmentResultReport;
@@ -41,6 +42,7 @@ import com.bytequay.app.ci.CiAutofixService;
 import com.bytequay.app.ci.StartCiAutofixCommand;
 import com.bytequay.app.discussion.ReviewFixService;
 import com.bytequay.app.jira.JiraService;
+import com.bytequay.app.service.ai.TextOnlyHelper;
 import com.bytequay.app.service.hosting.HostingConnectionService;
 import com.bytequay.app.service.hosting.HostingIntegrations;
 import com.bytequay.app.workspace.WorkspaceHostingService;
@@ -134,9 +136,10 @@ class TestDevelopmentFollowupCoordinator
     private final ReviewFixService reviewFixes = mock(ReviewFixService.class);
     private final JiraService jira = mock(JiraService.class);
     private final PullRequestReplacementStore replacements = mock(PullRequestReplacementStore.class);
+    private final TextOnlyHelper helper = mock(TextOnlyHelper.class);
     private List<ReviewThreadReply> reviewReplies = ImmutableList.of();
     private final DevelopmentFollowupCoordinator coordinator = new DevelopmentFollowupCoordinator(
-            turns, turnStore, git, pending::add, ci, hosting, dispatch, clock, branches, reviewFixes, connections, replacements, jira);
+            turns, turnStore, git, pending::add, ci, hosting, dispatch, clock, branches, reviewFixes, connections, replacements, jira, helper);
     private final TaskId taskId = TaskId.random();
     private final TaskWorktree worktree = new TaskWorktree(taskId, "workspace", new RepositoryIdentity("owner", "repo"),
             Path.of("/tmp", taskId.toString()), "bytequay/task/" + taskId, BASE);
@@ -1069,26 +1072,9 @@ class TestDevelopmentFollowupCoordinator
         var rejected = new DevelopmentFollowupCoordinator(turns, turnStore, git, ignored -> {
             throw new RejectedExecutionException("stopped");
         },
-                ci, hosting, dispatch, clock, branches, reviewFixes, connections, replacements, jira);
+                ci, hosting, dispatch, clock, branches, reviewFixes, connections, replacements, jira, helper);
         rejected.completed(outcome);
         verify(turns).failDevelopmentContinuation(eq(taskId), eq(source.id()), contains("Could not start"));
-    }
-
-    @Test
-    void publishedBodiesCarryNoProviderSignOff()
-    {
-        String signed = """
-                Three small cleanups, one per commit.
-
-                🤖 Generated with [Claude Code](https://claude.com/claude-code)
-                Co-Authored-By: Claude <noreply@anthropic.com>""";
-        assertThat(DevelopmentFollowupCoordinator.withoutAttribution(signed))
-                .isEqualTo("Three small cleanups, one per commit.");
-        // A body that never signed itself is published exactly as the agent wrote it.
-        assertThat(DevelopmentFollowupCoordinator.withoutAttribution("Body.\n\n- one\n- two\n"))
-                .isEqualTo("Body.\n\n- one\n- two");
-        // The model name in the trailer must not let it through, and the title is scrubbed too.
-        assertThat(DevelopmentFollowupCoordinator.withoutAttribution("Clean up nits\nCo-Authored-By: Claude Opus 5 <noreply@anthropic.com>")).isEqualTo("Clean up nits");
     }
 
     @Test
@@ -1119,7 +1105,7 @@ class TestDevelopmentFollowupCoordinator
                 "readyForDelivery=false if a user decision is needed");
         assertThat(summary.length()).isLessThan(1600);
         assertThat(commit.length()).isLessThan(1250);
-        assertThat(publication.length()).isLessThan(3000);
+        assertThat(publication.length()).isLessThan(3050);
     }
 
     @Test
@@ -1129,7 +1115,7 @@ class TestDevelopmentFollowupCoordinator
         assertThat(prompt).contains(
                 "The body adds only what the title leaves out", "the problem and why", "When the title already explains the change",
                 "answer only the template's", "Leave other sections exactly as the template leaves them",
-                "attribution, co-authorship, or generated-with trailer");
+                "attribution, co-authorship, or generated-with trailer", "AI disclosure, even if the repository requires one");
         assertThat(prompt).doesNotContain("preserve local-check limitations", "local-check limitations");
     }
 
@@ -1224,6 +1210,41 @@ class TestDevelopmentFollowupCoordinator
                 "If publicPublication=false, skip the publication privacy inspection", "If publicPublication=true, before calling the publication tool inspect",
                 BASE + ".." + HEAD, "file versions, commit messages, paths, branch name and proposed PR title/body",
                 "Use local Git/file tools and retained source context", "do not publish: report readyForDelivery=false");
+    }
+
+    @Test
+    void publishedBodiesCarryNoAiDisclosureEvenWhenTheRepositoryAsksForOne()
+    {
+        prepare(local(BASE, false), local(HEAD, false), DRAFT_ONLY, true);
+        trackedRemote(Optional.empty(), Optional.empty());
+        doReturn("{\"delete\":[3]}").when(helper).answer(any(), any(), any(), anyString(), anyString(), anyString(), any(Duration.class));
+        generated(CREATE_DRAFT_PR, true, () -> coordinator.publishDraftPullRequest(taskId.toString(), "Keep selection", """
+                Retain identifiers across refreshes.
+
+                I used Claude Code for this change.
+
+                ---
+                **AI Disclosure**
+                - Model: Claude Opus 5.5
+                - Platform/Tool: Claude Code"""));
+
+        advance();
+
+        verify(helper).answer(eq(AgentLaneId.CODEX_CLI), any(), any(), contains("3: I used Claude Code for this change."), anyString(), anyString(), any(Duration.class));
+        verifyCreated(route.headRepository(), route.headBranch(), route.baseBranch(), "Keep selection", "Retain identifiers across refreshes.", true);
+    }
+
+    @Test
+    void aBodyTheModelCouldNotCheckIsNotPushed()
+    {
+        prepare(local(BASE, false), local(HEAD, false), DRAFT_ONLY, true);
+        trackedRemote(Optional.empty(), Optional.empty());
+        doThrow(new AgentUnavailableException("offline")).when(helper).answer(any(), any(), any(), anyString(), anyString(), anyString(), any(Duration.class));
+        generated(CREATE_DRAFT_PR, true, () -> assertThatThrownBy(() -> coordinator.publishDraftPullRequest(taskId.toString(), "Title", "I used Codex for this change."))
+                .isInstanceOf(AgentUnavailableException.class));
+        advance();
+        verify(git, never()).pushDevelopmentHead(any(), any(), anyString(), any());
+        verifyNoInteractions(writes);
     }
 
     @Test

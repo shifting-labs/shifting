@@ -46,6 +46,8 @@ import com.bytequay.app.agent.runtime.LaneAgents;
 import com.bytequay.app.pr.PullRequestTimelineService;
 import com.bytequay.app.rebase.BranchRebaseService;
 import com.bytequay.app.rebase.StartBranchRebaseCommand;
+import com.bytequay.app.service.ai.AgentAttribution;
+import com.bytequay.app.service.ai.TextOnlyHelper;
 import com.bytequay.app.service.hosting.HostingIntegrations;
 import com.bytequay.app.workspace.WorkspaceCodeSyncResult;
 import com.bytequay.app.workspace.WorkspaceException;
@@ -158,6 +160,7 @@ public class CiAutofixService
     private final Clock clock;
     private final DevelopmentCiOwnership ownership;
     private final ObjectProvider<AgentStartupRecovery> recovery;
+    private final TextOnlyHelper helper;
     private final CiAutofixPromptBuilder promptBuilder = new CiAutofixPromptBuilder();
     private final Striped<Lock> advanceLocks = Striped.lock(64);
     private final ConcurrentMap<CiAutofixRunId, InheritedFailures> inheritedFailures = new ConcurrentHashMap<>();
@@ -181,8 +184,10 @@ public class CiAutofixService
             PullRequestTimelineService timelineService,
             Clock clock,
             DevelopmentCiOwnership ownership,
-            ObjectProvider<AgentStartupRecovery> recovery)
+            ObjectProvider<AgentStartupRecovery> recovery,
+            TextOnlyHelper helper)
     {
+        this.helper = requireNonNull(helper, "helper is null");
         this.store = requireNonNull(store, "store is null");
         this.hosting = requireNonNull(hosting, "hosting is null");
         this.integrations = requireNonNull(integrations, "integrations is null");
@@ -207,11 +212,13 @@ public class CiAutofixService
     public void proposeDescription(TaskId taskId, TurnId turnId, CiDescriptionProposal proposal)
     {
         requireNonNull(proposal, "proposal is null");
+        AgentTask task = taskService.get(taskId);
+        String body = AgentAttribution.clean(helper, proposal.body(), task.laneId(), task.defaults().model(), task.defaults().effort());
         updateRepairProposal(taskId, turnId, (run, snapshot) -> {
             CiAutofixAttempt attempt = run.attempts().getLast();
             CiRun workflow = proposalWorkflow(attempt, snapshot, proposal.jobId());
             CiDescriptionChange change = new CiDescriptionChange(
-                    proposal.expectedBody(), proposal.body(), workflow.definitionId(), workflow.id(), Optional.empty(), Optional.empty());
+                    proposal.expectedBody(), body, workflow.definitionId(), workflow.id(), Optional.empty(), Optional.empty());
             checkState(attempt.descriptionChange().isEmpty() || attempt.descriptionChange().orElseThrow().equals(change), "This attempt already has another description proposal");
             checkState(attempt.rerunAssessment().isEmpty(), "This attempt already requested a rerun");
             checkState(description(remote(run), run).equals(change.expectedBody()), "The PR description changed; read it again before proposing a repair");

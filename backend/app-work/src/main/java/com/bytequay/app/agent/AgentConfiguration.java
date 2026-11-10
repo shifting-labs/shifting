@@ -77,6 +77,7 @@ import com.bytequay.app.git.command.GitCommandRunner;
 import com.bytequay.app.jira.JiraService;
 import com.bytequay.app.memory.MemoryDelivery;
 import com.bytequay.app.memory.RecipeChecks;
+import com.bytequay.app.service.ai.TextOnlyHelper;
 import com.bytequay.app.service.credentials.CredentialService;
 import com.bytequay.app.service.hosting.HostingConnectionService;
 import com.bytequay.app.service.hosting.HostingIntegrations;
@@ -341,9 +342,10 @@ public class AgentConfiguration
             DevelopmentGitInspector git,
             CiAutofixService ci, WorkspaceHostingService hosting, HostingIntegrations integrations, Clock agentClock, DevelopmentBranchService branches,
             @Qualifier(IO_EXECUTOR) Executor ioExecutor, ReviewFixService reviewFixes, HostingConnectionService connections, PullRequestReplacementStore replacements,
-            JiraService jira)
+            JiraService jira, TextOnlyHelper helper)
     {
-        return new DevelopmentFollowupCoordinator(turns, turnStore, git, ioExecutor, ci, hosting, integrations, agentClock, branches, reviewFixes, connections, replacements, jira);
+        return new DevelopmentFollowupCoordinator(turns, turnStore, git, ioExecutor, ci, hosting, integrations, agentClock, branches, reviewFixes, connections, replacements, jira,
+                helper);
     }
 
     @Bean

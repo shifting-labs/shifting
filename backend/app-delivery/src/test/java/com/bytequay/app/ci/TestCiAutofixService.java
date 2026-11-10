@@ -67,6 +67,7 @@ import com.bytequay.app.agent.runtime.LaneAgents;
 import com.bytequay.app.pr.PullRequestTimelineService;
 import com.bytequay.app.rebase.BranchRebaseService;
 import com.bytequay.app.rebase.StartBranchRebaseCommand;
+import com.bytequay.app.service.ai.TextOnlyHelper;
 import com.bytequay.app.service.ci.BoundedCiLog;
 import com.bytequay.app.service.ci.CiLogReader;
 import com.bytequay.app.service.hosting.HostingReadSession;
@@ -2740,7 +2741,8 @@ class TestCiAutofixService
                 timelineService,
                 requestedClock,
                 requestedOwnership,
-                recovery);
+                recovery,
+                mock(TextOnlyHelper.class));
     }
 
     private AtomicReference<BranchRebase> deferRebases(boolean completeAfterFirst)

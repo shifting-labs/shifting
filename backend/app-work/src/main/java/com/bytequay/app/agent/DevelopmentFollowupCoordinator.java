@@ -30,6 +30,8 @@ import com.bytequay.app.ci.CiAutofixService;
 import com.bytequay.app.ci.StartCiAutofixCommand;
 import com.bytequay.app.discussion.ReviewFixService;
 import com.bytequay.app.jira.JiraService;
+import com.bytequay.app.service.ai.AgentAttribution;
+import com.bytequay.app.service.ai.TextOnlyHelper;
 import com.bytequay.app.service.hosting.HostingConnectionService;
 import com.bytequay.app.service.hosting.HostingIntegrations;
 import com.bytequay.app.workspace.WorkspaceHostingService;
@@ -51,7 +53,6 @@ import java.util.concurrent.CompletionException;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.Executor;
-import java.util.regex.Pattern;
 
 import static com.google.common.base.Preconditions.checkArgument;
 import static com.google.common.base.Preconditions.checkState;
@@ -61,7 +62,6 @@ import static java.util.Objects.requireNonNull;
 public class DevelopmentFollowupCoordinator
 {
     private static final Logger log = LoggerFactory.getLogger(DevelopmentFollowupCoordinator.class);
-    private static final Pattern ATTRIBUTION = Pattern.compile("(?im)^.*(?:generated with[^\\n]{0,40}claude code|co-authored-by:\\s*claude\\b).*$\\R?");
 
     private final AgentTurnService turns;
     private final AgentTurnStore turnStore;
@@ -76,14 +76,16 @@ public class DevelopmentFollowupCoordinator
     private final ReviewFixService reviewFixes;
     private final PullRequestReplacementStore replacements;
     private final JiraService jira;
+    private final TextOnlyHelper helper;
     private final ConcurrentMap<TaskId, Accepted> accepted = new ConcurrentHashMap<>();
     private final ConcurrentMap<TaskId, PendingPublication> publications = new ConcurrentHashMap<>();
 
     public DevelopmentFollowupCoordinator(AgentTurnService turns, AgentTurnStore turnStore, DevelopmentGitInspector git,
             Executor executor, CiAutofixService ci, WorkspaceHostingService hosting, HostingIntegrations integrations, Clock clock, DevelopmentBranchService branches,
-            ReviewFixService reviewFixes, HostingConnectionService connections, PullRequestReplacementStore replacements, JiraService jira)
+            ReviewFixService reviewFixes, HostingConnectionService connections, PullRequestReplacementStore replacements, JiraService jira, TextOnlyHelper helper)
     {
         this.jira = requireNonNull(jira, "jira is null");
+        this.helper = requireNonNull(helper, "helper is null");
         this.reviewFixes = requireNonNull(reviewFixes, "reviewFixes is null");
         this.replacements = requireNonNull(replacements, "replacements is null");
         this.turns = requireNonNull(turns, "turns is null");
@@ -281,7 +283,8 @@ public class DevelopmentFollowupCoordinator
                 }
                 boolean publicPublication = publicPublication(baseline);
                 action = "Create draft PR";
-                PendingPublication window = new PendingPublication(completion.turn().id(), baseline, local.headSha(), publication.remoteHeadSha(), currentPr, publicPublication);
+                PendingPublication window = new PendingPublication(completion.task(), completion.turn().id(), baseline, local.headSha(), publication.remoteHeadSha(), currentPr,
+                        publicPublication);
                 publications.put(completion.task().id(), window);
                 DevelopmentTurnCompletion published;
                 try {
@@ -613,6 +616,10 @@ public class DevelopmentFollowupCoordinator
                         .filter(origin -> origin.kind() == DevelopmentTurnOrigin.Kind.CREATE_DRAFT_PR)
                         .isPresent(),
                 "This turn is not ByteQuay's draft pull request request");
+        AgentTask task = window.task();
+        String cleanTitle = AgentAttribution.strip(title);
+        checkArgument(!cleanTitle.isBlank(), "The pull request title is only an attribution");
+        String cleanBody = AgentAttribution.clean(helper, body, task.laneId(), task.defaults().model(), task.defaults().effort());
         DevelopmentPublicationRoute route = window.baseline().route();
         TaskWorktree worktree = window.baseline().worktree();
         DevelopmentLocalFacts local = git.inspectLocal(worktree, route);
@@ -646,24 +653,13 @@ public class DevelopmentFollowupCoordinator
         checkState(selected.session().access().server().equals(route.server()) && selected.repository().fullPath().equals(route.baseRepository().fullName()),
                 "The publication repository changed");
         CreatedPullRequest created = integrations.of(selected.target()).writer().create(selected.target(),
-                route.headRepository(), route.headBranch(), route.baseBranch(), withoutAttribution(title), withoutAttribution(body), true);
+                route.headRepository(), route.headBranch(), route.baseBranch(), cleanTitle, cleanBody, true);
         return "Pushed " + window.localHead() + "; created draft pull request " + created.url();
-    }
-
-    /**
-     * Drops a provider's own sign-off from a body about to be published.
-     *
-     * <p>A session's built-in rules tell it to sign what it writes; this repository's rules do not,
-     * and the request says so. Reviewers read this body on a public pull request, so the prompt is
-     * not left as the only thing standing between them and a tool advertisement.
-     */
-    static String withoutAttribution(String body)
-    {
-        return ATTRIBUTION.matcher(body).replaceAll("").strip();
     }
 
     /** One task's authorization to publish: the accepted destination, revision, and remote lease. */
     private record PendingPublication(
+            AgentTask task,
             TurnId turnId,
             DevelopmentBaseline baseline,
             String localHead,
@@ -673,6 +669,7 @@ public class DevelopmentFollowupCoordinator
     {
         private PendingPublication
         {
+            requireNonNull(task, "task is null");
             requireNonNull(turnId, "turnId is null");
             requireNonNull(baseline, "baseline is null");
             requireNonNull(localHead, "localHead is null");
@@ -729,7 +726,8 @@ public class DevelopmentFollowupCoordinator
                 required choices. Leave other sections exactly as the template leaves them. Don't describe tests; they are in the diff.
                 Keep local execution details private to this task: commands run, test classes, counts, pass/fail results,
                 build or validation outcomes, logs, tooling, sandbox and environment limitations. Never put these in the PR,
-                including Testing, Validation or Test plan sections. Never add an attribution, co-authorship, or generated-with trailer.
+                including Testing, Validation or Test plan sections. Never add an attribution, co-authorship, or generated-with trailer,
+                or an AI disclosure, even if the repository requires one.
 
                 If the tool refuses or its result is uncertain, stop without retrying and report its response.
                 Call report_development_result before ending: readyForDelivery=false if a user decision is needed, and ask it;

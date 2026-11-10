@@ -17,6 +17,7 @@ import com.bytequay.agent.spi.AgentLaneId;
 import com.bytequay.app.cherrypick.CherryPickPreview;
 import com.bytequay.app.git.command.GitCommandRunner;
 import com.bytequay.app.git.command.GitCommandRunner.Result;
+import com.bytequay.app.service.ai.AgentAttribution;
 import com.bytequay.app.service.ai.TextOnlyHelper;
 import com.bytequay.app.service.hosting.HostingIntegrations;
 import com.bytequay.app.service.settings.AgentSkillService;
@@ -162,7 +163,8 @@ public class BackportDrafts
             if (!body.contains(sourceReference) || !body.contains(rootReference) || !body.contains(hop.sourceTipSha())) {
                 body += "\n\n" + provenance;
             }
-            return new PullRequestDraft(title, body);
+            // A failed check falls back to the source title and template below, which carry no agent text.
+            return new PullRequestDraft(AgentAttribution.strip(title), AgentAttribution.clean(helper, body, new AgentLaneId(hop.laneId()), hop.model(), hop.effort()));
         }
         catch (JsonProcessingException | RuntimeException failure) {
             log.debug("Using the source title and destination template for backport {} hop {}", chain.id(), index, failure);

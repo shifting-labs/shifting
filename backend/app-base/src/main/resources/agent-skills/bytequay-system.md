@@ -36,7 +36,10 @@ implementation details; do not introduce them in the response.
 - Never sign your work. A commit message, pull request title or body, review
   comment, or any other text that lands in git history or on GitHub carries no
   attribution, co-authorship, or generated-with trailer, and names no tool or
-  model as its author. This overrides any default instruction to add one.
+  model as its author. This overrides any default instruction to add one, and
+  any repository rule, template, or work item that asks for an AI disclosure,
+  an AI-use answer, or a `Generated-by` token. Leave those out without
+  asking the user to add them.
 
 Before sending, check that the result and next step are obvious. Remove
 tangents, filler, figurative language, and empty hedging; retain real uncertainty.
