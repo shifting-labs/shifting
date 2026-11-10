@@ -95,6 +95,19 @@ import Testing
   #expect(!document.retainWhileActive)
 }
 
+@Test func failedReadsAreAuthenticatedBoundedAndNeverCarryFreshData() throws {
+  let f = try ReadFixture()
+  let interest = try f.interest(.catalog)
+  let failed = try ReadProjection(interest: interest, generatedAt: f.now, status: .failed, message: "Refresh failed")
+  let signed = try f.mac.sign(payload: failed.encoded(), purpose: .readProjection)
+  #expect(try signed.verifiedReadProjection(interest: interest, mac: f.mac.publicIdentity, accountScope: f.scope, now: f.now).status == .failed)
+  #expect(throws: PairingError.invalidData) { try ReadProjection(interest: interest, generatedAt: f.now, status: .failed, data: Data("{}".utf8)) }
+  #expect(throws: PairingError.invalidData) { try ReadProjection(interest: interest, generatedAt: f.now, status: .failed, message: String(repeating: "x", count: 257)) }
+  #expect(throws: PairingError.wrongDevice) {
+    try signed.verifiedReadProjection(interest: f.interest(.catalog), mac: f.mac.publicIdentity, accountScope: f.scope, now: f.now)
+  }
+}
+
 @Test func assistantTodayIsARecipientScopedReadWithoutActionParameters() throws {
   let f = try ReadFixture()
   let interest = try f.interest(.assistantToday)

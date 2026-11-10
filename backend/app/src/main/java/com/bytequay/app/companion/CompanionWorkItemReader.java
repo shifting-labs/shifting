@@ -34,6 +34,7 @@ import com.bytequay.core.store.RepositoryIssueStore;
 import com.bytequay.core.store.WorkItemStore;
 import com.bytequay.core.store.WorkspaceStore;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
 import java.time.Clock;
@@ -88,7 +89,8 @@ public class CompanionWorkItemReader
     {
         checkArgument(identity(workspaceId) && identity(id), "Invalid work item identity");
         Workspace workspace = catalog.watchedWorkspace(workspaceId);
-        WorkItem item = items.find(id).filter(value -> value.workspaceId().equals(workspaceId)).orElseThrow(() -> new IllegalArgumentException("Work item unavailable"));
+        WorkItem item = items.find(id).filter(value -> value.workspaceId().equals(workspaceId))
+                .orElseThrow(() -> new CompanionReadUnavailable(HttpStatus.NOT_FOUND, "Work item unavailable"));
         SourceView source = source(workspace, item);
         List<TaskLink> taskLinks = new ArrayList<>();
         List<PullRequestLink> pullLinks = new ArrayList<>();

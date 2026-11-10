@@ -188,7 +188,7 @@ class TestCompanionWorkItemReader
                 link(GoalItemKind.ISSUE, "example/project#1", "ISSUE:github.com:1"), link(GoalItemKind.ISSUE, "example/project#2", "ISSUE:github.com:2")),
                 ImmutableList.of(), ImmutableList.of())));
         assertThat(reader.detail("workspace", "work").startAvailability()).isEqualTo("sourceAmbiguous");
-        assertThatThrownBy(() -> reader.detail("other", "work")).hasMessageContaining("unavailable");
+        assertThatThrownBy(() -> reader.detail("other", "work")).isInstanceOf(CompanionReadUnavailable.class).hasMessageContaining("unavailable");
     }
 
     static WorkItem item(WorkItem.State state, String criteria, List<WorkItemLink> links, List<WorkItemContextLink> context, List<String> blocked)

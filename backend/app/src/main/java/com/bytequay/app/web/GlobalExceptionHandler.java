@@ -23,6 +23,7 @@ import com.bytequay.agent.core.InvalidAgentRequestException;
 import com.bytequay.agent.core.QueuedInputNotFoundException;
 import com.bytequay.agent.spi.AgentProviderUnavailableException;
 import com.bytequay.agent.spi.AgentUnavailableException;
+import com.bytequay.app.companion.CompanionReadUnavailable;
 import com.bytequay.app.context.ContextStorageException;
 import com.bytequay.app.review.LocalRunRefusedException;
 import com.bytequay.app.web.hosting.HostingExceptionHandler;
@@ -41,6 +42,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
+import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
@@ -76,6 +78,14 @@ public class GlobalExceptionHandler
             "/prs/detail/refresh-all",
             "/prs/diffContent/refresh",
             "/prs/diffFiles/refresh");
+
+    @ExceptionHandler(CompanionReadUnavailable.class)
+    public ProblemDetail handleCompanionReadUnavailable(CompanionReadUnavailable exception)
+    {
+        ProblemDetail detail = ProblemDetail.forStatusAndDetail(exception.getStatusCode(), "This view is unavailable in its current Mac and repository scope.");
+        detail.setProperty("code", "COMPANION_READ_UNAVAILABLE");
+        return detail;
+    }
 
     @ExceptionHandler(ResponseStatusException.class)
     public ResponseEntity<ErrorResponse> handleResponseStatusException(ResponseStatusException exception, HttpServletRequest request)

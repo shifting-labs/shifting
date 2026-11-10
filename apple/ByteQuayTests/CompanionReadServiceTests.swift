@@ -85,6 +85,63 @@ struct CompanionReadServiceTests {
     #expect(restored.state(.catalog, macID: f.mac.id).data == nil)
   }
 
+  @Test func failedRefreshPreservesRecentAndSignedCacheWithoutRenewingActionAuthority() async throws {
+    let pr = PRDetailFixture(now: Date.now.addingTimeInterval(-2))
+    let f = try ReadServiceFixture(mac: pr.mac, phone: pr.phone, now: pr.now)
+    defer { f.clean() }
+    let query = ReadQuery.pullRequest(workspaceID: "workspace", number: 12)
+    let service = f.service()
+    await service.load(query, grant: f.grant, phone: f.phone, via: f.cloud, now: f.now)
+    try await f.publish(status: .ok, data: JSONSerialization.data(withJSONObject: pr.json()))
+    await service.load(query, grant: f.grant, phone: f.phone, via: f.cloud, now: f.now)
+    let received = service.state(query, macID: f.mac.id)
+    _ = try PullRequestActionContext(read: received, request: pr.request(), grant: f.grant, requiresWrite: true, now: f.now)
+    let suite = "ByteQuayReadFailure.\(UUID())"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let recentFile = f.directory.appending(path: "recent/cards.json")
+    let store = AppStore(defaults: defaults, recentFile: recentFile)
+    let snapshot = try MacSnapshot(macID: f.mac.id, accountScope: f.scope, macName: "Fixture Mac", publishedAt: Int64(f.now.timeIntervalSince1970 * 1000),
+                                   expiresAt: f.grant.expiresAt, snapshot: SnapshotProjection(tasks: [], truncated: false))
+    store.replaceConnectedSnapshots([snapshot], now: f.now)
+    store.activateRecent(scope: f.scope)
+    store.rememberOpenedPullRequest(pr.request())
+    store.visit(pr.request(), now: f.now)
+    await service.load(query, grant: f.grant, phone: f.phone, via: f.cloud, now: f.now.addingTimeInterval(21))
+    try await f.publish(status: .failed, now: f.now.addingTimeInterval(22))
+    await service.load(query, grant: f.grant, phone: f.phone, via: f.cloud, now: f.now.addingTimeInterval(23))
+    let failed = service.state(query, macID: f.mac.id)
+    #expect(failed.data == received.data && failed.generatedAt == received.generatedAt && failed.sourceGrant == received.sourceGrant)
+    #expect(failed.isCached && failed.isStale && !failed.isWaiting && !failed.isUnavailable && failed.message != nil)
+    #expect(throws: (any Error).self) {
+      try PullRequestActionContext(read: failed, request: pr.request(), grant: f.grant, requiresWrite: true, now: f.now.addingTimeInterval(23))
+    }
+    store.apply(failed, query: query, macID: f.mac.id)
+    #expect(store.filteredPullRequests(section: .recent, now: f.now).count == 1)
+    let restarted = f.service()
+    await restarted.load(query, grant: f.grant, phone: f.phone, via: f.cloud, now: f.now.addingTimeInterval(25))
+    let restored = restarted.state(query, macID: f.mac.id)
+    #expect(restored.data == received.data && restored.generatedAt == received.generatedAt && restored.isCached)
+    let restoredStore = AppStore(defaults: defaults, recentFile: recentFile)
+    restoredStore.replaceConnectedSnapshots([snapshot], now: f.now)
+    restoredStore.activateRecent(scope: f.scope)
+    #expect(restoredStore.filteredPullRequests(section: .recent, now: f.now).count == 1)
+    restarted.clear(macID: f.mac.id)
+    #expect(restarted.state(query, macID: f.mac.id).data == nil)
+  }
+
+  @Test func failedFirstReadShowsRetryWithoutInventingDataOrFreshness() async throws {
+    let f = try ReadServiceFixture()
+    defer { f.clean() }
+    let service = f.service()
+    await service.load(.catalog, grant: f.grant, phone: f.phone, via: f.cloud, now: f.now)
+    try await f.publish(status: .failed)
+    await service.load(.catalog, grant: f.grant, phone: f.phone, via: f.cloud, now: f.now)
+    let state = service.state(.catalog, macID: f.mac.id)
+    #expect(state.data == nil && state.generatedAt == nil && state.sourceGrant == nil)
+    #expect(state.message != nil && !state.isWaiting && !state.isUnavailable)
+  }
+
   @Test func staleCacheIsExplicitAndExpiresWithoutExtendingCloudAuthority() async throws {
     let f = try ReadServiceFixture()
     defer { f.clean() }
@@ -149,15 +206,17 @@ struct CompanionReadServiceTests {
 
 @MainActor
 private struct ReadServiceFixture {
-  let mac = DeviceIdentity()
+  let mac: DeviceIdentity
   let phone: DeviceIdentity
   let scope = String(repeating: "a", count: 64)
-  let now = Date(timeIntervalSince1970: 2_000_000_000)
+  let now: Date
   let grant: PairingGrant
   let cloud = ReadServiceCloud()
   let directory: URL
 
-  init(phone: DeviceIdentity = DeviceIdentity(), directory: URL? = nil) throws {
+  init(mac: DeviceIdentity = DeviceIdentity(), phone: DeviceIdentity = DeviceIdentity(), directory: URL? = nil, now: Date = Date(timeIntervalSince1970: 2_000_000_000)) throws {
+    self.now = now
+    self.mac = mac
     self.phone = phone
     self.directory = directory ?? FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
     let milliseconds = Int64(now.timeIntervalSince1970 * 1000)
@@ -167,17 +226,17 @@ private struct ReadServiceFixture {
   }
 
   func service() -> CompanionReadService {
-    let service = CompanionReadService(cacheDirectory: directory)
+    let service = CompanionReadService(cacheDirectory: directory.appending(path: "views"))
     service.activate(accountScope: scope)
     return service
   }
 
-  func publish(status: ReadProjection.Status, now: Date? = nil, signer: DeviceIdentity? = nil) async throws {
+  func publish(status: ReadProjection.Status, now: Date? = nil, signer: DeviceIdentity? = nil, data supplied: Data? = nil) async throws {
     let submitted = try #require(await cloud.writes.last)
     let interest = try ReadInterest.decode(SignedPayload.decode(submitted.payload).payload)
     let timestamp = Int64((now ?? self.now).timeIntervalSince1970 * 1000)
-    let data = status == .ok ? try JSONSerialization.data(withJSONObject: ["version": 1, "generatedAt": timestamp, "truncated": false,
-                                                                           "workspaces": [], "circles": []]) : nil
+    let data = status == .ok ? try supplied ?? JSONSerialization.data(withJSONObject: ["version": 1, "generatedAt": timestamp, "truncated": false,
+                                                                                       "workspaces": [], "circles": []]) : nil
     let projection = try ReadProjection(interest: interest, generatedAt: timestamp, status: status, data: data)
     let document = try CloudDocument(key: CloudDocument.key(.readProjection, id: interest.cacheID), kind: .readProjection, macID: mac.id,
                                      expiresAt: Date(timeIntervalSince1970: Double(projection.expiresAt) / 1000),

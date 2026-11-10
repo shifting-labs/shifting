@@ -246,6 +246,9 @@ cards only navigates and does not authorize or execute an action.
   Display source-Mac warnings in watched repositories, Circles, and PR browsing.
 - [x] Connect the existing phone-local Recent behavior to real PR visits,
   with retention controls and explicit clearing.
+- [x] Preserve received content and Recent after transient read failures,
+  without renewing action authority. Only confirmed missing items or changed
+  source scope/head invalidate the affected view; missing cache evidence does not.
 - [x] Load PR descriptions, observed head, checks, permission checks, and
   requested-reviewer data, with freshness/unavailable states.
 - [x] Show author, state, draft, requested reviewers, head/base branches,

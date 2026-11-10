@@ -12,6 +12,7 @@
  * limitations under the License.
  */
 import { createHash } from 'node:crypto';
+import { BackendHttpError } from '../backendHttpError';
 import { companionID, companionName, object, parseClaim, parseIdentity, parseInvitation, parseState, type CompanionState, type CompanionView } from './contracts';
 import { HelperCooldown, HelperFailure, type HelperClient } from './HelperClient';
 import { publishedReceipts, requestReceipts, signedRequests } from './requestTransport';
@@ -281,13 +282,17 @@ export class CompanionHost {
     if (this.activeState(generation) === null) return;
     for (const read of readRequests(requests)) {
       if (this.activeState(generation) === null) return;
-      let result: { status: 'ok'; data: string } | { status: 'unavailable'; message: string };
+      let result: { status: 'ok'; data: string } | { status: 'unavailable' | 'failed'; message: string };
       try {
         const source = await this.host.backend(readRoute(read.query));
         if (this.activeState(generation) === null) return;
         result = { status: 'ok', data: readProjection(read.query, source) };
       }
-      catch { result = { status: 'unavailable', message: 'This view is unavailable. Refresh it to check the current Mac and repository state.' }; }
+      catch (failure) {
+        result = failure instanceof BackendHttpError && [404, 409].includes(failure.status) && failure.code === 'COMPANION_READ_UNAVAILABLE'
+          ? { status: 'unavailable', message: 'This view is unavailable in its current Mac and repository scope.' }
+          : { status: 'failed', message: 'This view could not be refreshed. The last received data may still be available.' };
+      }
       const state = this.activeState(generation);
       if (state === null) return;
       await this.host.helper.request('publishReadResult', { state, request: read.request, ...result });

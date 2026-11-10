@@ -15,7 +15,7 @@ import Foundation
 
 /// The typed inner DTO is validated by the phone before it enters any display model.
 public struct ReadProjection: Codable, Equatable, Sendable {
-  public enum Status: String, Codable, Sendable { case ok, unavailable }
+  public enum Status: String, Codable, Sendable { case ok, unavailable, failed }
   public static let maximumDataBytes = 128 * 1024
   public let version: Int
   public let requestID: UUID
@@ -57,7 +57,7 @@ public struct ReadProjection: Codable, Equatable, Sendable {
     case .ok:
       guard let data, !data.isEmpty, data.count <= Self.maximumDataBytes, message == nil,
             (try? JSONSerialization.jsonObject(with: data)) is [String: Any] else { throw PairingError.invalidData }
-    case .unavailable:
+    case .unavailable, .failed:
       guard data == nil else { throw PairingError.invalidData }
     }
   }

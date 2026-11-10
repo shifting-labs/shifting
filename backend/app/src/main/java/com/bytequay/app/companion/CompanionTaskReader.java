@@ -54,7 +54,6 @@ import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableSet;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
-import org.springframework.web.server.ResponseStatusException;
 
 import java.io.IOException;
 import java.nio.ByteBuffer;
@@ -112,7 +111,7 @@ public class CompanionTaskReader
         catalog.watchedWorkspace(workspaceId);
         TaskId id = TaskId.valueOf(CompanionRequestContract.uuid(taskId));
         AgentTask task = tasks.find(id).filter(value -> value.workspaceId().filter(workspaceId::equals).isPresent())
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Task was not found in this workspace"));
+                .orElseThrow(() -> new CompanionReadUnavailable(HttpStatus.NOT_FOUND, "Task was not found in this workspace"));
         Optional<AgentTurn> active = turns.findActive(id).filter(turn -> turn.taskId().equals(id) && turn.state().active());
         long now = clock.millis();
         Optional<OriginalRequest> original = originalRequest(id);

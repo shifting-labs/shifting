@@ -300,8 +300,12 @@ actor CompanionTransport {
     let interestKey = CloudDocument.key(.readInterest, id: cacheID)
     let original = try result.request.encoded()
     guard let current = try await cloud.document(for: interestKey, accountScope: scope), current.payload == original else { return }
-    let projection = try ReadProjection(interest: interest, generatedAt: milliseconds(), status: result.status,
-                                        data: result.data, message: result.status == .unavailable ? "This view is unavailable on the Mac. Refresh it there and try again." : nil)
+    let message: String? = switch result.status {
+    case .ok: nil
+    case .unavailable: "This view is unavailable in its current Mac and repository scope."
+    case .failed: "This view could not be refreshed. The last received data may still be available."
+    }
+    let projection = try ReadProjection(interest: interest, generatedAt: milliseconds(), status: result.status, data: result.data, message: message)
     let signed = try identity.sign(payload: projection.encoded(), purpose: .readProjection)
     let document = try CloudDocument(key: CloudDocument.key(.readProjection, id: cacheID), kind: .readProjection,
                                      macID: identity.id, expiresAt: date(projection.expiresAt), payload: signed.encoded())

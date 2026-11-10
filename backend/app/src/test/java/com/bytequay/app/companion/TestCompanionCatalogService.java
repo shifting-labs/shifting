@@ -33,7 +33,6 @@ import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
 import org.junit.jupiter.api.Test;
-import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Clock;
 import java.time.Instant;
@@ -119,11 +118,11 @@ class TestCompanionCatalogService
     @Test
     void refusesUnwatchedAndUnboundRepositoriesWithoutProviderReads()
     {
-        assertThatThrownBy(() -> service.pullRequests("not-watched", 1, 40)).isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> service.pullRequests("not-watched", 1, 40)).isInstanceOf(CompanionReadUnavailable.class);
         when(workspaces.isWatched("unbound")).thenReturn(true);
         when(workspaces.findById("unbound")).thenReturn(Optional.of(workspace("unbound", "Project")));
         when(workspaces.findHostingBinding("unbound")).thenReturn(Optional.empty());
-        assertThatThrownBy(() -> service.pullRequests("unbound", 1, 40)).isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> service.pullRequests("unbound", 1, 40)).isInstanceOf(CompanionReadUnavailable.class);
         assertThatThrownBy(() -> service.pullRequests("unbound", 1, 101)).isInstanceOf(IllegalArgumentException.class);
         verifyNoInteractions(hosting);
     }

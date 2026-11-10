@@ -13,12 +13,14 @@
  */
 package com.bytequay.app.web;
 
+import com.bytequay.app.companion.CompanionReadUnavailable;
 import com.bytequay.app.review.LocalRunRefusedException;
 import com.bytequay.core.hosting.HostingFailure;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -61,12 +63,31 @@ class TestGlobalExceptionHandler
         standaloneSetup(new MissingResourceController()).setControllerAdvice(new GlobalExceptionHandler()).build()
                 .perform(get("/prs/detail").param("kind", kind.name()))
                 .andExpect(status().is(statusCode))
-                .andExpect(jsonPath("$.message").value("Refresh failed"));
+                .andExpect(jsonPath("$.message").value("Refresh failed"))
+                .andExpect(jsonPath("$.code").doesNotExist());
+    }
+
+    @ParameterizedTest
+    @CsvSource({"404", "409"})
+    void classifiesOnlyLocalCompanionReadGuardsWithoutExposingTheirDetails(int statusCode)
+            throws Exception
+    {
+        standaloneSetup(new MissingResourceController()).setControllerAdvice(new GlobalExceptionHandler()).build()
+                .perform(get("/agent/companion/fixture-read").param("status", Integer.toString(statusCode)))
+                .andExpect(status().is(statusCode))
+                .andExpect(jsonPath("$.code").value("COMPANION_READ_UNAVAILABLE"))
+                .andExpect(jsonPath("$.detail").value("This view is unavailable in its current Mac and repository scope."));
     }
 
     @RestController
     static class MissingResourceController
     {
+        @GetMapping("/agent/companion/fixture-read")
+        void companion(@RequestParam int status)
+        {
+            throw new CompanionReadUnavailable(HttpStatus.valueOf(status), "Private local context");
+        }
+
         @GetMapping("/prs/detail")
         void hosting(@RequestParam HostingFailure.Kind kind)
         {

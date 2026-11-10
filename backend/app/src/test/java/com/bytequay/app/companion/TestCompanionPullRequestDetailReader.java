@@ -88,10 +88,36 @@ class TestCompanionPullRequestDetailReader
     @Test
     void refusesAnotherAccountOrHeadBeforeReadingAnyPatch()
     {
-        assertThatThrownBy(() -> reader.patch("workspace", 7, "c".repeat(40), "one.txt")).isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> reader.patch("workspace", 7, "c".repeat(40), "one.txt")).isInstanceOf(CompanionReadUnavailable.class);
         when(details.findMetadata(42)).thenReturn(Optional.of(new CachedPrMetadata(raw, Optional.of("9:hosting-account:70"), Optional.of(true), ImmutableList.of())));
-        assertThatThrownBy(() -> reader.patch("workspace", 7, HEAD, "one.txt")).isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> reader.patch("workspace", 7, HEAD, "one.txt")).isInstanceOf(CompanionReadUnavailable.class);
         verify(diffs, never()).defaultPatch(42, BASE, HEAD, "one.txt");
+    }
+
+    @Test
+    void absentSnapshotOrSectionCacheDoesNotInvalidatePreviousData()
+    {
+        when(hosting.cachedPullRequest("workspace", 7)).thenReturn(Optional.empty());
+        assertThatThrownBy(() -> reader.files("workspace", 7, HEAD, 1, 2)).isExactlyInstanceOf(ResponseStatusException.class);
+        when(hosting.cachedPullRequest("workspace", 7)).thenReturn(Optional.of(snapshot(8)));
+        when(diffs.defaultValidatedAt(42, BASE, HEAD)).thenReturn(Optional.empty());
+        assertThatThrownBy(() -> reader.files("workspace", 7, HEAD, 1, 2)).isExactlyInstanceOf(ResponseStatusException.class);
+        when(details.findFreshness(42)).thenReturn(PrDetailFreshness.unknown());
+        assertThatThrownBy(() -> reader.discussion("workspace", 7, HEAD, 1, 2)).isExactlyInstanceOf(ResponseStatusException.class);
+    }
+
+    @Test
+    void incompleteCachedHeadBaseOrCredentialIsNotAConfirmedIdentityChange()
+    {
+        when(hosting.cachedPullRequest("workspace", 7)).thenReturn(Optional.of(snapshot(8, coordinates(null, BASE))));
+        assertThatThrownBy(() -> reader.files("workspace", 7, HEAD, 1, 2)).isExactlyInstanceOf(ResponseStatusException.class);
+        when(hosting.cachedPullRequest("workspace", 7)).thenReturn(Optional.of(snapshot(8)));
+        for (PrRawDetail incomplete : ImmutableList.of(coordinates(null, BASE), coordinates(HEAD, null))) {
+            when(details.findMetadata(42)).thenReturn(Optional.of(new CachedPrMetadata(incomplete, Optional.of("8:hosting-account:70"), Optional.of(true), ImmutableList.of())));
+            assertThatThrownBy(() -> reader.files("workspace", 7, HEAD, 1, 2)).isExactlyInstanceOf(ResponseStatusException.class);
+        }
+        when(details.findMetadata(42)).thenReturn(Optional.of(new CachedPrMetadata(raw, Optional.empty(), Optional.of(true), ImmutableList.of())));
+        assertThatThrownBy(() -> reader.files("workspace", 7, HEAD, 1, 2)).isExactlyInstanceOf(ResponseStatusException.class);
     }
 
     @Test
@@ -158,8 +184,20 @@ class TestCompanionPullRequestDetailReader
 
     private HostingPullRequestSnapshot snapshot(long account)
     {
+        return snapshot(account, raw);
+    }
+
+    private HostingPullRequestSnapshot snapshot(long account, PrRawDetail detail)
+    {
         FetchedPullRequest summary = new FetchedPullRequest(11L, "example/project", 7, "Change", "alice", "https://github.com/example/project/pull/7", NOW, NOW,
                 PullRequest.Origin.AUTHORED, ImmutableList.of(), ImmutableMap.of(), false, "open", null, null, ImmutableList.of("bob"), null, null, "feature");
-        return new HostingPullRequestSnapshot(new HostingPullRequest(12, 70, 7), account, CONNECTED_ACCOUNT, summary, raw, Optional.empty(), NOW);
+        return new HostingPullRequestSnapshot(new HostingPullRequest(12, 70, 7), account, CONNECTED_ACCOUNT, summary, detail, Optional.empty(), NOW);
+    }
+
+    private PrRawDetail coordinates(String head, String base)
+    {
+        return new PrRawDetail(raw.title(), raw.htmlUrl(), raw.state(), raw.author(), raw.authorAvatarUrl(), raw.createdAt(), raw.updatedAt(), raw.mergedAt(), raw.body(),
+                raw.labels(), raw.labelColors(), raw.assignees(), raw.milestone(), raw.draft(), raw.mergeable(), raw.mergeableState(), raw.additions(), raw.deletions(),
+                raw.changedFiles(), raw.requestedReviewerCount(), raw.requestedReviewers(), head, raw.headRef(), raw.baseRef(), base);
     }
 }

@@ -13,6 +13,7 @@
  */
 import { afterEach, expect, it, vi } from 'vitest';
 import { UNCONFIRMED_REQUEST } from './agents/contracts';
+import { BackendHttpError } from './backendHttpError';
 import { backendJson, backendJsonIfChanged } from './backendJson';
 
 vi.mock('./backendProcess', () => ({ sessionToken: () => 'desktop-session' }));
@@ -91,4 +92,14 @@ it('names the held copy by its ETag and reads nothing back when it is unchanged'
   const first = (fetch.mock.calls[0] as unknown as [string, RequestInit])[1];
   expect(new Headers(first.headers).has('If-None-Match')).toBe(false);
   expect(new Headers(first.headers).get('X-ByteQuay-Session')).toBe('desktop-session');
+});
+
+it('preserves the explicit companion read classification without classifying generic status codes', async () => {
+  vi.stubGlobal('fetch', vi.fn(async () => Response.json({ code: 'COMPANION_READ_UNAVAILABLE', message: 'Current scope unavailable' }, { status: 409 })));
+  await expect(backendJson('/local')).rejects.toMatchObject({ status: 409, code: 'COMPANION_READ_UNAVAILABLE' });
+  vi.stubGlobal('fetch', vi.fn(async () => Response.json({ detail: 'Provider repository unavailable' }, { status: 404 })));
+  await expect(backendJson('/local')).rejects.toMatchObject({ status: 404, code: undefined });
+  vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('fetch failed'); }));
+  const lost = await backendJson('/local').catch(error => error);
+  expect(lost).not.toBeInstanceOf(BackendHttpError);
 });

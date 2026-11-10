@@ -32,7 +32,6 @@ import com.bytequay.core.store.WorkspaceStore;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
-import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Clock;
 import java.util.ArrayList;
@@ -124,7 +123,7 @@ public class CompanionCatalogService
         checkArgument(page > 0 && pageSize > 0 && pageSize <= MAX_ROWS, "Invalid pull request page");
         Workspace workspace = watchedWorkspace(workspaceId);
         WorkspaceHostingBinding binding = workspaces.findHostingBinding(workspaceId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT, "This watched repository has no hosting account binding"));
+                .orElseThrow(() -> new CompanionReadUnavailable(HttpStatus.CONFLICT, "This watched repository has no hosting account binding"));
         WorkspacePullRequestPage cached = hosting.cachedPullRequests(workspaceId, page, pageSize);
         String scope = binding.accountId() + ":" + CONNECTED_ACCOUNT + ":" + binding.monitoredRepositoryId();
         Set<Long> scopedRows = cached.items().stream().map(row -> row.pullRequest().id())
@@ -166,10 +165,10 @@ public class CompanionCatalogService
     Workspace watchedWorkspace(String id)
     {
         if (!workspaces.isWatched(id)) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Watched repository was not found");
+            throw new CompanionReadUnavailable(HttpStatus.NOT_FOUND, "Watched repository was not found");
         }
         return workspaces.findById(id).filter(value -> identity(value.server().host()))
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Watched repository was not found"));
+                .orElseThrow(() -> new CompanionReadUnavailable(HttpStatus.NOT_FOUND, "Watched repository was not found"));
     }
 
     private static PullRequests page(Workspace workspace, WorkspaceHostingBinding binding, int page, int pageSize,

@@ -104,7 +104,7 @@ public class CompanionPullRequestDetailReader
         PrDetailFreshness freshness = details.findFreshness(source.id());
         Optional<Long> validated = freshness.discussionAt().map(Instant::toEpochMilli);
         if (validated.isEmpty()) {
-            throw unavailable();
+            throw uncached();
         }
         List<PrTimelineEntry> stored = details.timelinePage(source.id(), page - 1, pageSize);
         List<Event> events = new ArrayList<>();
@@ -193,14 +193,34 @@ public class CompanionPullRequestDetailReader
         Workspace workspace = catalog.watchedWorkspace(workspaceId);
         WorkspaceHostingBinding binding = workspaces.findHostingBinding(workspaceId).orElseThrow(CompanionPullRequestDetailReader::unavailable);
         HostingPullRequestSnapshot snapshot = hosting.cachedPullRequest(workspaceId, number)
-                .filter(value -> value.accountId() == binding.accountId() && value.request().repositoryId() == binding.monitoredRepositoryId()
-                        && value.request().number() == number && value.credentialScope().equals(CONNECTED_ACCOUNT) && head.equals(value.detail().headSha()))
-                .orElseThrow(CompanionPullRequestDetailReader::unavailable);
-        long id = rows.findByHostingRepository(binding.monitoredRepositoryId(), number).map(PullRequest::id).orElseThrow(CompanionPullRequestDetailReader::unavailable);
+                .orElseThrow(CompanionPullRequestDetailReader::uncached);
+        if (snapshot.accountId() != binding.accountId() || snapshot.request().repositoryId() != binding.monitoredRepositoryId()
+                || snapshot.request().number() != number || !snapshot.credentialScope().equals(CONNECTED_ACCOUNT)) {
+            throw unavailable();
+        }
+        String cachedHead = Optional.ofNullable(snapshot.detail().headSha()).filter(value -> value.matches("(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{64})"))
+                .orElseThrow(CompanionPullRequestDetailReader::uncached);
+        if (!head.equals(cachedHead)) {
+            throw unavailable();
+        }
+        long id = rows.findByHostingRepository(binding.monitoredRepositoryId(), number).map(PullRequest::id).orElseThrow(CompanionPullRequestDetailReader::uncached);
         String credential = binding.accountId() + ":" + CONNECTED_ACCOUNT + ":" + binding.monitoredRepositoryId();
-        CachedPrMetadata metadata = details.findMetadata(id).filter(value -> value.credentialScope().filter(credential::equals).isPresent()
-                && head.equals(value.raw().headSha()) && Objects.equals(snapshot.detail().baseSha(), value.raw().baseSha()))
-                .orElseThrow(CompanionPullRequestDetailReader::unavailable);
+        CachedPrMetadata metadata = details.findMetadata(id).orElseThrow(CompanionPullRequestDetailReader::uncached);
+        String metadataCredential = metadata.credentialScope().filter(value -> !value.isBlank()).orElseThrow(CompanionPullRequestDetailReader::uncached);
+        if (!metadataCredential.equals(credential)) {
+            throw unavailable();
+        }
+        String metadataHead = Optional.ofNullable(metadata.raw().headSha()).filter(value -> value.matches("(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{64})"))
+                .orElseThrow(CompanionPullRequestDetailReader::uncached);
+        if (!head.equals(metadataHead)) {
+            throw unavailable();
+        }
+        if (!Objects.equals(snapshot.detail().baseSha(), metadata.raw().baseSha()) && (snapshot.detail().baseSha() == null || metadata.raw().baseSha() == null)) {
+            throw uncached();
+        }
+        if (!Objects.equals(snapshot.detail().baseSha(), metadata.raw().baseSha())) {
+            throw unavailable();
+        }
         return new Source(workspaceId, binding.accountId(), binding.monitoredRepositoryId(), id, number, head, metadata.raw().baseSha(),
                 workspace.monitoredRepository().fullName(), snapshot.validatedAt().toEpochMilli(), clock.millis());
     }
@@ -209,10 +229,10 @@ public class CompanionPullRequestDetailReader
     {
         Source source = source(workspaceId, number, head);
         if (source.base() == null) {
-            throw unavailable();
+            throw uncached();
         }
         long validated = diffs.defaultValidatedAt(source.id(), source.base(), head).map(Instant::toEpochMilli)
-                .orElseThrow(CompanionPullRequestDetailReader::unavailable);
+                .orElseThrow(CompanionPullRequestDetailReader::uncached);
         return new Source(source.workspace(), source.account(), source.repositoryId(), source.id(), source.number(), source.head(), source.base(),
                 source.repository(), Math.min(validated, source.validated()), source.now());
     }
@@ -293,9 +313,14 @@ public class CompanionPullRequestDetailReader
         return path != null && !path.isBlank() && complete(path, 2048) && path.codePoints().noneMatch(Character::isISOControl);
     }
 
-    private static ResponseStatusException unavailable()
+    private static CompanionReadUnavailable unavailable()
     {
-        return new ResponseStatusException(HttpStatus.CONFLICT, "The selected pull request section is not available at this head and hosting account");
+        return new CompanionReadUnavailable(HttpStatus.CONFLICT, "The selected pull request section is not available at this head and hosting account");
+    }
+
+    private static ResponseStatusException uncached()
+    {
+        return new ResponseStatusException(HttpStatus.CONFLICT, "The selected pull request section is not cached");
     }
 
     private record Source(String workspace, long account, long repositoryId, long id, int number, String head, String base, String repository, long validated, long now) {}

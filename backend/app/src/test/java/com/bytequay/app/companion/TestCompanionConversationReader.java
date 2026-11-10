@@ -106,7 +106,7 @@ class TestCompanionConversationReader
     void oldInactiveMessagesAreUnavailableButQueuedOrRunningReplyRemainsVisible()
     {
         when(store.find(ID)).thenReturn(Optional.of(AssistantConversation.start(ID, "Old conversation", NOW.minus(Duration.ofDays(8)))));
-        assertThatThrownBy(() -> reader.messages(ID, 2)).isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+        assertThatThrownBy(() -> reader.messages(ID, 2)).isInstanceOf(CompanionReadUnavailable.class);
         verify(store, never()).latestItems(ID, 2);
         when(store.hasPendingItems(ID)).thenReturn(true);
         when(store.latestItems(ID, 2)).thenReturn(new AssistantItems(ImmutableList.of(), false));

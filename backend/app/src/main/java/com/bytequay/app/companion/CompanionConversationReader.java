@@ -26,7 +26,6 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.ImmutableList;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
-import org.springframework.web.server.ResponseStatusException;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
@@ -85,9 +84,9 @@ public class CompanionConversationReader
         checkArgument(identity(id), "Invalid conversation ID");
         checkArgument(limit > 0 && limit <= 50, "Assistant history limit must be between 1 and 50");
         AssistantConversation source = store.find(id)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Assistant conversation was not found"));
+                .orElseThrow(() -> new CompanionReadUnavailable(HttpStatus.NOT_FOUND, "Assistant conversation was not found"));
         if (source.updatedAt().isBefore(clock.instant().minus(Duration.ofDays(7))) && !store.hasPendingItems(id)) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "This inactive conversation is no longer available on the phone");
+            throw new CompanionReadUnavailable(HttpStatus.NOT_FOUND, "This inactive conversation is no longer available on the phone");
         }
         Conversation conversation = conversation(source);
         AssistantItems tail = store.latestItems(id, limit);

@@ -136,8 +136,12 @@ public class CompanionPullRequestRefresh
 
     private static void requireHead(Optional<HostingPullRequestSnapshot> snapshot, Optional<String> expectedHead)
     {
-        if (expectedHead.isPresent() && snapshot.filter(value -> expectedHead.orElseThrow().equals(value.detail().headSha())).isEmpty()) {
-            throw changed();
+        if (expectedHead.isPresent()) {
+            String head = snapshot.map(value -> value.detail().headSha()).filter(value -> value.matches("(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{64})"))
+                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT, "Pull request head is not cached"));
+            if (!expectedHead.orElseThrow().equals(head)) {
+                throw changed();
+            }
         }
     }
 
@@ -151,8 +155,8 @@ public class CompanionPullRequestRefresh
         return section.equals(StoredPrDetail.TIMELINE) || section.equals(StoredPrDetail.COMMENTS) || section.equals(StoredPrDetail.REVIEW_THREADS);
     }
 
-    private static ResponseStatusException changed()
+    private static CompanionReadUnavailable changed()
     {
-        return new ResponseStatusException(HttpStatus.CONFLICT, "The selected pull request or hosting account changed; refresh this view");
+        return new CompanionReadUnavailable(HttpStatus.CONFLICT, "The selected pull request or hosting account changed; refresh this view");
     }
 }

@@ -164,9 +164,19 @@ final class CompanionReadService {
       let projection = try signed.verifiedReadProjection(interest: record.interest, mac: mac, accountScope: grant.accountScope, now: max(milliseconds, Int64(clock().timeIntervalSince1970 * 1000)))
       guard document.kind == .readProjection, document.macID == mac.id,
             document.expiresAt == Date(timeIntervalSince1970: Double(projection.expiresAt) / 1000) else { throw PairingError.invalidData }
+      if projection.status == .failed {
+        // A failed refresh neither replaces the last signed success nor renews its action authority.
+        states[address, default: ReadViewState()].message = "This view could not be refreshed. Showing the last received data, if available."
+        states[address]?.isWaiting = false
+        let hasCachedData = states[address]?.data != nil
+        states[address]?.isCached = hasCachedData
+        record.completedAt = now
+        pending[address] = record
+        return
+      }
       let value = try projection.data.map { try ReadData.decode($0, query: query) }
       let stored = StoredRead(interest: record.interest, projection: signed)
-      // Persist unavailable too: an older cached success must never reappear after a confirmed deletion.
+      // Persist an unavailable scope too: an older success must not reappear as usable after the Mac invalidates it.
       if projection.status == .unavailable {
         cache.remove(documentID: id, scope: grant.accountScope)
       }

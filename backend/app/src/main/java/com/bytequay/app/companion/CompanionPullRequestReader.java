@@ -94,9 +94,11 @@ public class CompanionPullRequestReader
         WorkspaceHostingBinding binding = workspaces.findHostingBinding(workspaceId)
                 .orElseThrow(() -> missing("This watched repository has no hosting account binding"));
         HostingPullRequestSnapshot snapshot = hosting.cachedPullRequest(workspaceId, number)
-                .filter(value -> value.accountId() == binding.accountId() && value.request().repositoryId() == binding.monitoredRepositoryId()
-                        && value.credentialScope().equals(CONNECTED_ACCOUNT) && value.request().number() == number)
-                .orElseThrow(() -> missing("Pull request detail is not cached for this hosting account"));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT, "Pull request detail is not cached"));
+        if (snapshot.accountId() != binding.accountId() || snapshot.request().repositoryId() != binding.monitoredRepositoryId()
+                || !snapshot.credentialScope().equals(CONNECTED_ACCOUNT) || snapshot.request().number() != number) {
+            throw missing("Pull request detail is not cached for this hosting account");
+        }
         PrRawDetail raw = snapshot.detail();
         Optional<String> head = Optional.ofNullable(raw.headSha()).filter(value -> value.matches("(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{64})"));
         Optional<Long> id = rows.findByHostingRepository(binding.monitoredRepositoryId(), number).map(PullRequest::id);
@@ -146,7 +148,7 @@ public class CompanionPullRequestReader
                     checks, checksComplete, new Links(Optional.empty(), Optional.empty(), false, false), true, now);
         }
         if (!fits(mapper, result)) {
-            throw missing("Pull request metadata exceeds the companion display limit");
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Pull request metadata exceeds the companion display limit");
         }
         Workspace current = catalog.watchedWorkspace(workspaceId);
         if (!workspaces.findHostingBinding(workspaceId).filter(binding::equals).isPresent() || !current.server().equals(workspace.server())
@@ -219,8 +221,8 @@ public class CompanionPullRequestReader
         return Optional.ofNullable(value).map(Instant::toEpochMilli);
     }
 
-    private static ResponseStatusException missing(String message)
+    private static CompanionReadUnavailable missing(String message)
     {
-        return new ResponseStatusException(HttpStatus.CONFLICT, message);
+        return new CompanionReadUnavailable(HttpStatus.CONFLICT, message);
     }
 }

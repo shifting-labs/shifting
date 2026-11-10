@@ -198,7 +198,7 @@ class TestCompanionTaskReader
     void refusesAnotherWorkspaceBeforeReadingTaskActivity()
     {
         when(tasks.find(id)).thenReturn(Optional.of(task));
-        assertThatThrownBy(() -> reader.detail("other", id.toString())).isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+        assertThatThrownBy(() -> reader.detail("other", id.toString())).isInstanceOf(CompanionReadUnavailable.class);
         verify(turns, never()).findActive(id);
     }
 

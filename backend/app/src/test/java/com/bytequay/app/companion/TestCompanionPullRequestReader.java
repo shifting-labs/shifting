@@ -133,8 +133,16 @@ class TestCompanionPullRequestReader
     void aSnapshotFromAnotherBindingIsRejectedBeforeReadingSharedDetail()
     {
         when(hosting.cachedPullRequest("workspace", 7)).thenReturn(Optional.of(snapshot(9)));
-        assertThatThrownBy(() -> reader.detail("workspace", 7)).isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> reader.detail("workspace", 7)).isInstanceOf(CompanionReadUnavailable.class);
         verify(details, never()).findMetadata(42);
+    }
+
+    @Test
+    void absentCacheDoesNotInvalidateAPreviouslyReceivedView()
+    {
+        when(hosting.cachedPullRequest("workspace", 7)).thenReturn(Optional.empty());
+        assertThatThrownBy(() -> reader.detail("workspace", 7)).isExactlyInstanceOf(ResponseStatusException.class);
+        verifyNoInteractions(details);
     }
 
     @Test
@@ -199,7 +207,7 @@ class TestCompanionPullRequestReader
             when(workspaces.findHostingBinding("workspace")).thenReturn(Optional.of(new WorkspaceHostingBinding("workspace", 9, 70, Optional.empty())));
             return Optional.empty();
         });
-        assertThatThrownBy(() -> reader.detail("workspace", 7)).isInstanceOf(ResponseStatusException.class).hasMessageContaining("changed");
+        assertThatThrownBy(() -> reader.detail("workspace", 7)).isInstanceOf(CompanionReadUnavailable.class).hasMessageContaining("changed");
     }
 
     @Test

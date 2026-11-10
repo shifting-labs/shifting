@@ -24,6 +24,7 @@ import com.bytequay.core.domain.PrDetailFreshness;
 import com.bytequay.core.domain.PrRawDetail;
 import com.bytequay.core.domain.PullRequest;
 import com.bytequay.core.hosting.HostingAccess;
+import com.bytequay.core.hosting.HostingFailure;
 import com.bytequay.core.hosting.HostingInstance;
 import com.bytequay.core.hosting.HostingPullRequest;
 import com.bytequay.core.hosting.HostingPullRequestSnapshot;
@@ -50,6 +51,7 @@ import static com.bytequay.core.hosting.HostingPullRequestSnapshot.CONNECTED_ACC
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -115,7 +117,7 @@ class TestCompanionPullRequestRefresh
             when(workspaces.findHostingBinding("workspace")).thenReturn(Optional.of(new WorkspaceHostingBinding("workspace", 9, 70, Optional.empty())));
             return null;
         }).when(refresh).refreshDetail(route);
-        assertThatThrownBy(() -> reader.ensure("workspace", 7, "overview", Optional.empty())).isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> reader.ensure("workspace", 7, "overview", Optional.empty())).isInstanceOf(CompanionReadUnavailable.class);
         verify(refresh, never()).refreshChecks(any());
     }
 
@@ -123,7 +125,38 @@ class TestCompanionPullRequestRefresh
     void aChangedDisplayedHeadDoesNotReadTheRequestedDiff()
     {
         when(details.findMetadata(42)).thenReturn(Optional.empty());
-        assertThatThrownBy(() -> reader.ensure("workspace", 7, "files", Optional.of("c".repeat(40)))).isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> reader.ensure("workspace", 7, "files", Optional.of("c".repeat(40)))).isInstanceOf(CompanionReadUnavailable.class);
+        verify(refresh, never()).refreshDiffFiles(any(), any(), any());
+    }
+
+    @Test
+    void providerFailureIsNotReclassifiedAsUnavailableLocalScope()
+    {
+        when(details.findMetadata(42)).thenReturn(Optional.empty());
+        HostingFailure failure = new HostingFailure(HostingFailure.Kind.MISSING_OR_INACCESSIBLE, "Provider unavailable");
+        doThrow(failure).when(refresh).refreshDetail(route);
+        assertThatThrownBy(() -> reader.ensure("workspace", 7, "overview", Optional.empty())).isSameAs(failure);
+        verify(refresh, never()).refreshChecks(any());
+    }
+
+    @Test
+    void absentCacheAfterRefreshDoesNotClaimTheDisplayedHeadChanged()
+    {
+        when(hosting.cachedPullRequest("workspace", 7)).thenReturn(Optional.empty());
+        assertThatThrownBy(() -> reader.ensure("workspace", 7, "files", Optional.of(HEAD))).isExactlyInstanceOf(ResponseStatusException.class);
+        verify(refresh, never()).refreshDiffFiles(any(), any(), any());
+    }
+
+    @Test
+    void anIncompleteCachedHeadDoesNotClaimTheDisplayedHeadChanged()
+    {
+        PrRawDetail incomplete = new PrRawDetail(raw.title(), raw.htmlUrl(), raw.state(), raw.author(), raw.authorAvatarUrl(), raw.createdAt(), raw.updatedAt(), raw.mergedAt(),
+                raw.body(), raw.labels(), raw.labelColors(), raw.assignees(), raw.milestone(), raw.draft(), raw.mergeable(), raw.mergeableState(), raw.additions(),
+                raw.deletions(), raw.changedFiles(), raw.requestedReviewerCount(), raw.requestedReviewers(), null, raw.headRef(), raw.baseRef(), raw.baseSha());
+        HostingPullRequestSnapshot original = snapshot(8);
+        when(hosting.cachedPullRequest("workspace", 7)).thenReturn(Optional.of(new HostingPullRequestSnapshot(original.request(), original.accountId(),
+                original.credentialScope(), original.pullRequest(), incomplete, original.etag(), original.validatedAt())));
+        assertThatThrownBy(() -> reader.ensure("workspace", 7, "files", Optional.of(HEAD))).isExactlyInstanceOf(ResponseStatusException.class);
         verify(refresh, never()).refreshDiffFiles(any(), any(), any());
     }
 

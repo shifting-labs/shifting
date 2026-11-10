@@ -12,6 +12,7 @@
  * limitations under the License.
  */
 import { afterEach, expect, it, vi } from 'vitest';
+import { BackendHttpError } from '../backendHttpError';
 import { CompanionHost, taskSnapshot } from './CompanionHost';
 import { HelperFailure, type HelperReply, type HelperOperation } from './HelperClient';
 import type { CompanionState, CompanionView } from './contracts';
@@ -455,14 +456,36 @@ it('publishes only the bounded selected read without consuming a durable action 
     workspaces: [], circles: [] })).toString('base64') });
 });
 
-it('replaces an unavailable selected view with a safe tombstone, never a raw backend error', async () => {
+it('invalidates a selected view only for the explicit local unavailable classification', async () => {
   const { host, helper, backend } = readFixture();
   const normal = backend.getMockImplementation();
   if (!normal) throw new Error('Missing backend fixture.');
-  backend.mockImplementation(async path => { if (path === '/catalog') throw new Error('private database details'); return normal(path); });
+  backend.mockImplementation(async path => { if (path === '/catalog') throw new BackendHttpError('private database details', 409, 'COMPANION_READ_UNAVAILABLE'); return normal(path); });
   await host.start();
   expect(helper.request).toHaveBeenLastCalledWith('publishReadResult', { state: paired, request: signed, status: 'unavailable',
-    message: 'This view is unavailable. Refresh it to check the current Mac and repository state.' });
+    message: 'This view is unavailable in its current Mac and repository scope.' });
+});
+
+it.each([new Error('private database details'), new BackendHttpError('Provider not found', 404),
+  new BackendHttpError('Provider conflict', 409), new BackendHttpError('Service unavailable', 503),
+  new BackendHttpError('Wrong classification', 500, 'COMPANION_READ_UNAVAILABLE')])('keeps generic read failures distinct from invalidated scope', async failure => {
+  const { host, helper, backend } = readFixture();
+  const normal = backend.getMockImplementation();
+  if (!normal) throw new Error('Missing backend fixture.');
+  backend.mockImplementation(async path => { if (path === '/catalog') throw failure; return normal(path); });
+  await host.start();
+  expect(helper.request).toHaveBeenLastCalledWith('publishReadResult', { state: paired, request: signed, status: 'failed',
+    message: 'This view could not be refreshed. The last received data may still be available.' });
+});
+
+it('treats malformed read data as a failed refresh without publishing the invalid content', async () => {
+  const { host, helper, backend } = readFixture();
+  const normal = backend.getMockImplementation();
+  if (!normal) throw new Error('Missing backend fixture.');
+  backend.mockImplementation(async path => path === '/catalog' ? { private: 'invalid projection' } : normal(path));
+  await host.start();
+  expect(helper.request).toHaveBeenLastCalledWith('publishReadResult', { state: paired, request: signed, status: 'failed',
+    message: 'This view could not be refreshed. The last received data may still be available.' });
 });
 
 it('drops a pending read response after access is disabled', async () => {

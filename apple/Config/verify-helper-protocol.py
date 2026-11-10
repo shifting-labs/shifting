@@ -130,6 +130,8 @@ cases = [
         **read_payload, "data": base64.b64encode(b"x" * (128 * 1024 + 1)).decode(),
     }), "invalidRequest", False),
     ("read publication rejects unavailable content", request("publishReadResult", {**read_payload, "status": "unavailable"}), "invalidRequest", False),
+    ("failed read publication disabled guard", request("publishReadResult", {**read_payload, "status": "failed", "data": None}), "unavailable", True),
+    ("read publication rejects failed content", request("publishReadResult", {**read_payload, "status": "failed"}), "invalidRequest", False),
     ("read publication rejects arbitrary route", request("publishReadResult", {**read_payload, "url": sentinel}), "invalidRequest", False),
     ("receipt disabled guard", publish, "unavailable", True),
     ("receipt frame boundary", padded(publish, frame_bytes), "unavailable", True),
