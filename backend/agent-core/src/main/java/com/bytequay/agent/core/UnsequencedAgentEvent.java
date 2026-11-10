@@ -13,8 +13,6 @@
  */
 package com.bytequay.agent.core;
 
-import com.bytequay.agent.spi.ProviderAgentEvent;
-
 import java.util.Optional;
 
 import static java.util.Objects.requireNonNull;
@@ -28,15 +26,5 @@ public record UnsequencedAgentEvent(EventId eventId, TaskId taskId, Optional<Tur
         requireNonNull(turnId, "turnId is null");
         requireNonNull(source, "source is null");
         requireNonNull(payload, "payload is null");
-    }
-
-    public UnsequencedAgentEvent(TaskId taskId, Optional<TurnId> turnId, ProviderAgentEvent event)
-    {
-        this(taskId, turnId, ProviderAgentEventAdapter.adapt(event));
-    }
-
-    private UnsequencedAgentEvent(TaskId taskId, Optional<TurnId> turnId, ProviderAgentEventAdapter.CanonicalEvent event)
-    {
-        this(EventId.random(), taskId, turnId, event.source(), event.payload());
     }
 }

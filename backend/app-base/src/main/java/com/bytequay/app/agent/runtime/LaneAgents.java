@@ -30,7 +30,6 @@ import com.bytequay.agent.TurnResult;
 import com.bytequay.agent.core.AgentLanes;
 import com.bytequay.agent.core.AgentResourceService;
 import com.bytequay.agent.core.AgentSetup;
-import com.bytequay.agent.core.OneShotSession;
 import com.bytequay.agent.core.TaskId;
 import com.bytequay.agent.core.TaskResources;
 import com.bytequay.agent.sdk.impl.DriverAgent;
@@ -53,7 +52,9 @@ import com.google.common.collect.ImmutableSet;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
+import java.io.IOException;
 import java.net.URI;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
@@ -407,7 +408,7 @@ public class LaneAgents
         TaskResources scratch = resources.allocate(scratchId);
         boolean stopped = false;
         try {
-            Answer answer = answer(lane, options.apply(OneShotSession.scratchWorktree(scratch, folder)), Optional.empty(), prompt, limit, started, _ -> {});
+            Answer answer = answer(lane, options.apply(scratchWorktree(scratch, folder)), Optional.empty(), prompt, limit, started, _ -> {});
             stopped = true;
             return answer;
         }
@@ -453,6 +454,16 @@ public class LaneAgents
             catch (RuntimeException failure) {
                 log.log(System.Logger.Level.WARNING, "Could not confirm that " + lane.lane() + "'s sessions stopped", failure);
             }
+        }
+    }
+
+    private static Path scratchWorktree(TaskResources scratch, String name)
+    {
+        try {
+            return Files.createDirectory(scratch.runtimeDirectory().resolve(name));
+        }
+        catch (IOException failure) {
+            throw new AgentUnavailableException("Could not prepare the model session", failure);
         }
     }
 }
