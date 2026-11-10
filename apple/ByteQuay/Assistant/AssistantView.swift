@@ -42,8 +42,7 @@ struct AssistantView: View {
       if store.macs.isEmpty {
         UnpairedView().padding(.top, 28)
       } else {
-        VStack(alignment: .leading, spacing: 20) {
-          header
+        VStack(alignment: .leading, spacing: 16) {
           if let destination {
             if !store.isPreview {
               Picker("Assistant section", selection: $section) {
@@ -61,6 +60,7 @@ struct AssistantView: View {
               inbox
             } else {
               ForEach(store.macs) { AssistantTodayView(mac: $0) }
+              chats
               macChoices
             }
           }
@@ -69,10 +69,11 @@ struct AssistantView: View {
       }
     }
     .scrollDismissesKeyboard(.interactively)
-    .background(CompanionStyle.background)
-    .navigationTitle("Assistant")
+    .background(destination != nil && section == "Conversation" ? CompanionStyle.surface : CompanionStyle.background)
+    .navigationTitle(conversationTitle)
+    .toolbarTitleDisplayMode(.inline)
     .toolbar {
-      ToolbarItem(placement: .topBarTrailing) { MacScopePicker() }
+      MacScopeToolbar()
     }
     .safeAreaInset(edge: .bottom, spacing: 0) {
       if let destination, section == "Conversation" || store.isPreview {
@@ -129,56 +130,90 @@ struct AssistantView: View {
     }
   }
 
-  private var header: some View {
-    VStack(alignment: .leading, spacing: 8) {
-      Text(destination == nil ? "A little clarity for your day." : "What would you like to work on?")
-        .font(.title2.weight(.semibold))
-      Text(destination == nil
-        ? "Updates from your Macs, together. Choose a Mac to start a conversation."
-        : "Your conversation stays with this Mac, even when you switch to another.")
-        .font(.subheadline)
-        .foregroundStyle(.secondary)
-    }
+  private var conversationTitle: String {
+    guard let destination, section == "Conversation", let id = conversationIDs[destination.id],
+          let conversation = conversations(destination.id).first(where: { $0.id == id }) else { return String(localized: "Assistant") }
+    return conversation.title
   }
 
   private var inbox: some View {
     VStack(alignment: .leading, spacing: 12) {
-      Text("NEEDS YOUR ATTENTION")
-        .font(.caption.weight(.semibold))
-        .foregroundStyle(.secondary)
-      ForEach(store.visibleTasks.filter { $0.status == .needsInput }, id: \.scopedID) { task in
-        NavigationLink { TaskDetailView(task: task) } label: {
-          Surface {
-            StatusLabel(title: store.isPreview ? "Answer required" : "Needs attention", symbol: "questionmark.circle", color: .orange)
-            Text(task.title).font(.headline).foregroundStyle(.primary)
-            Text(task.latestResult ?? task.currentRequest).font(.subheadline).foregroundStyle(.secondary)
-            OriginLabel(macID: task.macID)
-            Text(store.isPreview ? "Review question →" : "View task →").font(.subheadline.weight(.semibold))
-          }
-        }
-        .buttonStyle(.plain)
-      }
-      Text("IN PROGRESS")
-        .font(.caption.weight(.semibold))
-        .foregroundStyle(.secondary)
-        .padding(.top, 8)
-      ForEach(store.visibleTasks.filter { $0.status == .running }, id: \.scopedID) { task in
-        NavigationLink { TaskDetailView(task: task) } label: { TaskRow(task: task) }
-          .buttonStyle(.plain)
-      }
+      previewTasks("Needs you", status: .needsInput)
+      previewTasks("Running", status: .running)
+      previewTasks("Results", status: .completed)
       macChoices
     }
   }
 
+  @ViewBuilder
+  private func previewTasks(_ title: LocalizedStringKey, status: TaskStatus) -> some View {
+    let tasks = store.visibleTasks.filter { $0.status == status }
+    if !tasks.isEmpty {
+      AssistantSectionHeading(title: title, count: tasks.count)
+      ForEach(tasks, id: \.scopedID) { task in
+        NavigationLink { TaskDetailView(task: task) } label: {
+          AssistantCard(color: status == .needsInput ? .orange : status == .completed ? .green : CompanionStyle.accent,
+                        symbol: status == .needsInput ? "questionmark.circle" : status == .completed ? "checkmark.circle" : "circle.dotted")
+          {
+            Text(task.title).font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
+            Text(task.latestResult ?? task.currentRequest).font(.subheadline).foregroundStyle(.secondary)
+            OriginLabel(macID: task.macID)
+          }
+        }
+        .buttonStyle(.plain)
+      }
+    }
+  }
+
+  private var chats: some View {
+    VStack(alignment: .leading, spacing: 8) {
+      AssistantSectionHeading(title: "Chats")
+      VStack(spacing: 0) {
+        ForEach(store.macs) { mac in
+          ForEach(conversations(mac.id), id: \.id) { conversation in
+            Button {
+              conversationIDs[mac.id] = conversation.id
+              section = "Conversation"
+              store.selectedMacID = mac.id
+            } label: {
+              HStack(alignment: .top, spacing: 10) {
+                Image(systemName: "bubble.left").foregroundStyle(.secondary)
+                VStack(alignment: .leading, spacing: 5) {
+                  Text(conversation.title).font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
+                  OriginLabel(macID: mac.id)
+                  Text(Date(timeIntervalSince1970: Double(conversation.updatedAt) / 1000), style: .relative)
+                    .font(.caption).foregroundStyle(.secondary)
+                }.frame(maxWidth: .infinity, alignment: .leading)
+                Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary)
+              }
+              .padding(12).frame(minHeight: 44)
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("assistantChat-\(mac.id)-\(conversation.id)")
+            Divider().padding(.leading, 42)
+          }
+          ReadStatusView(state: sync.reads.state(.conversations, macID: mac.id))
+            .font(.caption).padding(.horizontal, 12)
+        }
+      }
+      .background(CompanionStyle.surface, in: RoundedRectangle(cornerRadius: 14))
+      .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(.primary.opacity(0.08)) }
+    }
+  }
+
   private var macChoices: some View {
-    Surface {
-      Label("Start with your Assistant", systemImage: "sparkles").font(.headline)
+    VStack(alignment: .leading, spacing: 4) {
+      Text("Choose a Mac").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
       ForEach(store.macs) { mac in
         Button {
           section = "Conversation"
           store.selectedMacID = mac.id
         } label: {
-          Label(mac.name, systemImage: "desktopcomputer").frame(minHeight: 44)
+          HStack {
+            Label(mac.name, systemImage: "desktopcomputer")
+            Spacer()
+            Image(systemName: "square.and.pencil")
+          }.font(.subheadline).frame(minHeight: 44)
         }
       }
     }
@@ -207,12 +242,12 @@ struct AssistantView: View {
           Text("Some conversations are omitted from this bounded view.").font(.caption).foregroundStyle(.secondary)
         }
       }
+      Text("Recent messages only. Earlier history stays on \(mac.name).")
+        .font(.caption).foregroundStyle(.secondary)
+        .multilineTextAlignment(.center).frame(maxWidth: .infinity)
       if store.isPreview {
         ForEach(displayedMessages(mac.id), id: \.scopedID) { message in
-          Surface {
-            Text(message.role == .user ? "You" : "Assistant").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-            Text(message.text).textSelection(.enabled)
-          }
+          messageText(message.text, isUser: message.role == .user)
         }
       } else if let id = conversationIDs[mac.id] {
         let state = sync.reads.state(.messages(conversationID: id, limit: 50), macID: mac.id)
@@ -235,12 +270,12 @@ struct AssistantView: View {
       }
       if !store.isPreview {
         ForEach(pendingMessages(mac.id)) { entry in
-          Surface {
-            Text("You · \(entry.statusTitle)").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+          VStack(alignment: .trailing, spacing: 5) {
             if case let .assistantMessage(_, text, _) = entry.request.operation {
-              Text(text).textSelection(.enabled)
+              messageText(text, isUser: true)
             }
-          }
+            Text("You · \(entry.statusTitle)").font(.caption).foregroundStyle(.secondary)
+          }.frame(maxWidth: .infinity, alignment: .trailing)
         }
       }
       ForEach(store.isPreview ? store.visibleTasks : [], id: \.scopedID) { task in
@@ -255,7 +290,9 @@ struct AssistantView: View {
 
   private var readAddresses: [ReadAddress] {
     guard !store.isPreview else { return [] }
-    guard let destination else { return store.macs.map { ReadAddress(macID: $0.id, query: .assistantToday) } }
+    guard let destination else {
+      return store.macs.flatMap { [ReadAddress(macID: $0.id, query: .assistantToday), ReadAddress(macID: $0.id, query: .conversations)] }
+    }
     if section == "Today" {
       return [ReadAddress(macID: destination.id, query: .assistantToday)]
     }
@@ -363,11 +400,17 @@ struct AssistantView: View {
           set: { store.setDraft($0, for: mac.id) }
         ))
         .focused($focusedComposer, equals: mac.id)
-        .frame(height: 80)
+        .frame(height: textSize.isAccessibilitySize ? 120 : focusedComposer == mac.id || !store.draft(for: mac.id).isEmpty ? 72 : 44)
         .scrollContentBackground(.hidden)
         .accessibilityLabel("Ask ByteQuay")
-        .padding(12)
-        .background(CompanionStyle.background, in: RoundedRectangle(cornerRadius: 14))
+        .padding(.horizontal, 4)
+        .overlay(alignment: .topLeading) {
+          if store.draft(for: mac.id).isEmpty {
+            Text("Message the Assistant")
+              .foregroundStyle(.tertiary).padding(.top, 8).padding(.leading, 8)
+              .allowsHitTesting(false).accessibilityHidden(true)
+          }
+        }
         .accessibilityIdentifier("assistantDraft")
         Button {
           if store.isPreview {
@@ -441,7 +484,21 @@ struct AssistantView: View {
         .font(.caption2).foregroundStyle(.secondary)
     }
     .padding(12)
+    .background(CompanionStyle.surface, in: RoundedRectangle(cornerRadius: 24))
+    .overlay { RoundedRectangle(cornerRadius: 24).strokeBorder(.primary.opacity(0.08)) }
+    .padding(.horizontal, 12)
+    .padding(.vertical, 8)
     .background(.regularMaterial)
+  }
+
+  private func messageText(_ text: String, isUser: Bool) -> some View {
+    Text(text)
+      .textSelection(.enabled)
+      .accessibilityHint(isUser ? "Message from you" : "Message from Assistant")
+      .padding(isUser ? 12 : 0)
+      .background(isUser ? Color.cyan.opacity(0.12) : Color.clear, in: RoundedRectangle(cornerRadius: 18))
+      .frame(maxWidth: .infinity, alignment: isUser ? .trailing : .leading)
+      .padding(.leading, isUser && !textSize.isAccessibilitySize ? 28 : 0)
   }
 
   private func finishSend(_ text: String, to macID: UUID) {

@@ -29,10 +29,40 @@ struct AssistantMessageView: View {
   }
 
   var body: some View {
-    Surface {
-      Label(title, systemImage: symbol).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+    VStack(alignment: message.kind == "USER" ? .trailing : .leading, spacing: 6) {
+      content
+        .padding(message.kind == "USER" ? 12 : 0)
+        .background(message.kind == "USER" ? Color.cyan.opacity(0.12) : Color.clear, in: RoundedRectangle(cornerRadius: 18))
+      ViewThatFits(in: .horizontal) {
+        HStack(spacing: 8) {
+          OriginLabel(macID: macID)
+          timestamp
+        }
+        VStack(alignment: .leading, spacing: 4) {
+          OriginLabel(macID: macID)
+          timestamp
+        }
+      }
+    }
+    .frame(maxWidth: .infinity, alignment: message.kind == "USER" ? .trailing : .leading)
+    .padding(.leading, message.kind == "USER" && !textSize.isAccessibilitySize ? 28 : 0)
+    .onDisappear { playback.stop(ifPlaying: spokenReply) }
+    .onChange(of: spokenReply) { old, _ in playback.stop(ifPlaying: old) }
+  }
+
+  private var timestamp: some View {
+    Text(Date(timeIntervalSince1970: Double(message.at) / 1000), format: .dateTime.month().day().hour().minute())
+      .font(.caption2).foregroundStyle(.secondary)
+  }
+
+  private var content: some View {
+    VStack(alignment: .leading, spacing: 8) {
+      if message.kind != "USER", title != "Assistant" {
+        Label(title, systemImage: symbol).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+      }
       if !message.text.isEmpty {
         Text(message.text).textSelection(.enabled)
+          .accessibilityHint(message.kind == "USER" ? "Message from you" : "Message from Assistant")
       }
       if let reply = spokenReply {
         let speaking = playback.reply == reply && playback.isSpeaking
@@ -44,6 +74,8 @@ struct AssistantMessageView: View {
             playback.play(reply)
           }
         }
+        .font(.caption)
+        .foregroundStyle(.secondary)
         .frame(minHeight: 44)
         .accessibilityHint(speaking ? "Stops reading this reply." : "Reads this reply aloud on this iPhone.")
         .accessibilityIdentifier("assistantPlayback-\(message.id)")
@@ -94,12 +126,7 @@ struct AssistantMessageView: View {
       if message.truncated {
         Text("Message shortened for iPhone.").font(.caption).foregroundStyle(.secondary)
       }
-      OriginLabel(macID: macID)
-      Text(Date(timeIntervalSince1970: Double(message.at) / 1000), format: .dateTime.month().day().hour().minute())
-        .font(.caption2).foregroundStyle(.secondary)
     }
-    .onDisappear { playback.stop(ifPlaying: spokenReply) }
-    .onChange(of: spokenReply) { old, _ in playback.stop(ifPlaying: old) }
   }
 
   @ViewBuilder

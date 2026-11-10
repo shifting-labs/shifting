@@ -28,10 +28,14 @@ struct AssistantReferenceLink: View {
       guard captured.matches(sync.activeGrant(macID)) else { return }
       selection = captured
     } label: {
-      Label("Open \(reference.label): \(reference.title)", systemImage: "arrow.up.forward.app")
-        .font(.subheadline).multilineTextAlignment(.leading).frame(minHeight: 44)
+      HStack(spacing: 6) {
+        Text("Open \(reference.label): \(reference.title)")
+        Image(systemName: "chevron.right").font(.caption2.weight(.semibold))
+      }
+      .font(.caption.weight(.medium)).multilineTextAlignment(.leading).frame(minHeight: 44)
     }
     .disabled(sourceGrant.map { $0.macID != macID || !AssistantReferenceSelection(reference: reference, grant: $0).matches(sync.activeGrant(macID)) } ?? true)
+    .accessibilityLabel("Open \(reference.label): \(reference.title)")
     .accessibilityIdentifier("assistantReference-\(reference.kind)-\(reference.taskID ?? reference.workItemID ?? String(reference.number ?? 0))")
     .navigationDestination(item: $selection) { AssistantReferenceDestination(selection: $0) }
   }
