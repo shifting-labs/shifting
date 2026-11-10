@@ -20,7 +20,9 @@ struct ConnectedPullRequestDetail: View {
   @Environment(\.scenePhase) private var phase
   @Environment(\.dynamicTypeSize) private var textSize
   let request: PullRequestSummary
+  // Linked navigation owns overview polling; section queries still belong to this view.
   var polls = true
+  var pollsSections = true
   @State private var destination: PullRequestDetailDestination?
   @State private var action: PullRequestAction?
   @State private var review = false
@@ -34,9 +36,10 @@ struct ConnectedPullRequestDetail: View {
   @State private var showRequests = false
   @State private var tab: PullRequestDetailTab
 
-  init(request: PullRequestSummary, polls: Bool = true, tab: PullRequestDetailTab = .overview) {
+  init(request: PullRequestSummary, polls: Bool = true, pollsSections: Bool = true, tab: PullRequestDetailTab = .overview) {
     self.request = request
     self.polls = polls
+    self.pollsSections = pollsSections
     _tab = State(initialValue: tab)
   }
 
@@ -171,7 +174,7 @@ struct ConnectedPullRequestDetail: View {
     case .discussion, .files:
       if let head = detail.expectedHead {
         PullRequestSectionView(request: request, head: head, section: tab == .discussion ? .discussion : .files,
-                               hostingRepositoryID: detail.hostingRepositoryID, embedded: true, polls: polls)
+                               hostingRepositoryID: detail.hostingRepositoryID, embedded: true, polls: pollsSections)
           .id(tab)
       } else {
         Text("Refresh to load a verified version before opening this section.")

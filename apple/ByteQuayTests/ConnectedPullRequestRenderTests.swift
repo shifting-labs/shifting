@@ -32,6 +32,13 @@ final class ConnectedPullRequestRenderTests: XCTestCase {
   }
 
   @MainActor
+  func testLinkedDetailLoadsSectionsWithoutOwningOverviewPolling() async throws {
+    for tab in [PullRequestDetailTab.discussion, .files] {
+      try await render(style: .light, largeText: false, stale: false, tab: tab, pollSections: true)
+    }
+  }
+
+  @MainActor
   func testRequestOutcomesLightAndDarkLargeText() async throws {
     for largeText in [false, true] {
       for outcome: RequestReceipt.Result.PullRequestOutcome? in [.mergeQueued, .autoMergeEnabled, nil] {
@@ -102,7 +109,7 @@ final class ConnectedPullRequestRenderTests: XCTestCase {
   }
 
   @MainActor
-  private func render(style: UIUserInterfaceStyle, largeText: Bool, stale: Bool, tab: PullRequestDetailTab = .overview) async throws {
+  private func render(style: UIUserInterfaceStyle, largeText: Bool, stale: Bool, tab: PullRequestDetailTab = .overview, pollSections: Bool = false) async throws {
     let fixture = PRDetailFixture(now: .now)
     let suite = "PR-render-\(UUID().uuidString)"
     let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
@@ -119,7 +126,7 @@ final class ConnectedPullRequestRenderTests: XCTestCase {
     let query = ReadQuery.pullRequest(workspaceID: "workspace", number: 12)
     await sync.load(query, macID: fixture.mac.id, store: store)
     XCTAssertNotNil(sync.reads.state(query, macID: fixture.mac.id).data)
-    if tab == .discussion || tab == .files {
+    if !pollSections, tab == .discussion || tab == .files {
       let section: ReadQuery = tab == .discussion
         ? .pullRequestDiscussion(workspaceID: "workspace", number: 12, expectedHead: fixture.head, page: 1, pageSize: 20)
         : .pullRequestFiles(workspaceID: "workspace", number: 12, expectedHead: fixture.head, page: 1, pageSize: 30)
@@ -129,7 +136,7 @@ final class ConnectedPullRequestRenderTests: XCTestCase {
     let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
     let window = UIWindow(windowScene: scene)
     let controller = UIHostingController(rootView: NavigationStack {
-      ConnectedPullRequestDetail(request: fixture.request(), polls: false, tab: tab)
+      ConnectedPullRequestDetail(request: fixture.request(), polls: false, pollsSections: pollSections, tab: tab)
     }.environment(store).environment(sync).environment(\.scenePhase, .active).environment(\.dynamicTypeSize, largeText ? .accessibility3 : .large))
     window.overrideUserInterfaceStyle = style
     window.rootViewController = controller
@@ -139,6 +146,18 @@ final class ConnectedPullRequestRenderTests: XCTestCase {
     controller.view.layoutIfNeeded()
     try await Task.sleep(for: .milliseconds(250))
     controller.view.layoutIfNeeded()
+    if pollSections {
+      let section: ReadQuery = tab == .discussion
+        ? .pullRequestDiscussion(workspaceID: "workspace", number: 12, expectedHead: fixture.head, page: 1, pageSize: 20)
+        : .pullRequestFiles(workspaceID: "workspace", number: 12, expectedHead: fixture.head, page: 1, pageSize: 30)
+      for _ in 0 ..< 100 where sync.reads.state(section, macID: fixture.mac.id).data == nil {
+        try await Task.sleep(for: .milliseconds(50))
+      }
+      XCTAssertNotNil(sync.reads.state(section, macID: fixture.mac.id).data)
+      let interests = await cloud.interests
+      XCTAssertEqual(interests.map(\.query), [query, section])
+      XCTAssertTrue(interests.allSatisfy { $0.destinationMacID == fixture.mac.id })
+    }
     let scroll = try XCTUnwrap(scrollView(in: controller.view))
     if tab == .overview {
       XCTAssertGreaterThan(scroll.contentSize.height, scroll.bounds.height)
@@ -181,6 +200,7 @@ private actor PRRenderCloud: CompanionCloud {
   let detail: Data
   let discussion: Data
   let files: Data
+  private(set) var interests: [ReadInterest] = []
   private var documents: [String: CloudDocument] = [:]
 
   init(fixture: PRDetailFixture, grant: PairingGrant, stale: Bool) throws {
@@ -233,6 +253,7 @@ private actor PRRenderCloud: CompanionCloud {
     }
     guard document.kind == .readInterest else { throw PairingError.invalidData }
     let interest = try ReadInterest.decode(SignedPayload.decode(document.payload).payload)
+    interests.append(interest)
     let data: Data = switch interest.query {
     case .pullRequestDiscussion: discussion
     case .pullRequestFiles: files
