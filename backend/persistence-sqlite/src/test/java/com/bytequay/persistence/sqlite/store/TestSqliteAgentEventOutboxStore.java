@@ -247,13 +247,38 @@ class TestSqliteAgentEventOutboxStore
         assertIndexed("SELECT * FROM agent_event_outbox WHERE task_id = ? AND event_sequence IS NULL ORDER BY id LIMIT 100",
                 "idx_agent_outbox_task_pending", task.toString());
         assertIndexed("SELECT id FROM agent_event_outbox WHERE task_id = ? AND event_sequence IS NULL LIMIT 1", "idx_agent_outbox_task_pending", task.toString());
-        assertIndexed("DELETE FROM agent_event_outbox WHERE task_id = ?", "idx_agent_outbox_task_pending", task.toString());
+        assertIndexed("DELETE FROM agent_event_outbox WHERE task_id = ?", "idx_agent_outbox_task_", task.toString());
 
         store.markAppended(first.eventId(), 2);
         store.markAppended(last.eventId(), 3);
         assertThat(store.listPending(task, 10)).isEmpty();
         assertThat(store.hasPending(task)).isFalse();
         assertThat(store.listPending(10)).extracting(AgentEventOutboxEntry::eventId).containsExactly(unrelated.eventId());
+    }
+
+    @Test
+    void firstInputReadsAreIndexedBoundedAndIncludeAppendedEntries()
+    {
+        TaskId task = TaskId.random();
+        TurnId firstTurn = TurnId.random();
+        TurnId nextTurn = TurnId.random();
+        BlobRef blob = new BlobRef("blobs/request.txt", "text/plain", 12);
+        AgentEventOutboxEntry first = AgentEventOutboxEntry.pendingUserMessage(EventId.random(), task, firstTurn, blob,
+                ImmutableList.of(), AgentEventPayload.DeliveryKind.TURN, NOW);
+        AgentEventOutboxEntry next = AgentEventOutboxEntry.pendingUserMessage(EventId.random(), task, nextTurn, blob,
+                ImmutableList.of(), AgentEventPayload.DeliveryKind.TURN, NOW.minusSeconds(1));
+        store.insert(inlineEntry(EventId.random(), task));
+        store.insert(first);
+        store.markAppended(first.eventId(), 1);
+        store.insert(blobEntry(EventId.random()));
+        store.insert(next);
+        assertThat(store.firstUserMessage(task).orElseThrow().eventId()).isEqualTo(first.eventId());
+        assertThat(store.firstUserMessage(task, nextTurn).orElseThrow().eventId()).isEqualTo(next.eventId());
+        assertThat(store.firstUserMessage(task, TurnId.random())).isEmpty();
+        assertIndexed("SELECT * FROM agent_event_outbox WHERE task_id = ? AND payload_kind = 'USER_MESSAGE' ORDER BY id LIMIT 1",
+                "idx_agent_outbox_task_input", task.toString());
+        assertIndexed("SELECT * FROM agent_event_outbox WHERE task_id = ? AND turn_id = ? AND payload_kind = 'USER_MESSAGE' ORDER BY id LIMIT 1",
+                "idx_agent_outbox_turn_input", task.toString(), firstTurn.toString());
     }
 
     private void assertIndexed(String sql, String index, Object... parameters)

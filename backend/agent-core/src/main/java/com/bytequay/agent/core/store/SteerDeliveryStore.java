@@ -15,6 +15,7 @@ package com.bytequay.agent.core.store;
 
 import com.bytequay.agent.core.AgentInputDelivery;
 import com.bytequay.agent.core.TaskId;
+import com.bytequay.agent.core.TurnId;
 
 import java.util.List;
 import java.util.Optional;
@@ -35,6 +36,9 @@ public interface SteerDeliveryStore
     void insert(AgentInputDelivery delivery);
 
     Optional<AgentInputDelivery> findSteerByIdempotencyKey(TaskId taskId, String idempotencyKey);
+
+    /** The newest two confirmed deliveries, so readers can reject ambiguous equal timestamps rather than invent an order. */
+    List<AgentInputDelivery> latestDelivered(TaskId taskId, TurnId turnId);
 
     /**
      * Replaces a delivery using optimistic version checking.

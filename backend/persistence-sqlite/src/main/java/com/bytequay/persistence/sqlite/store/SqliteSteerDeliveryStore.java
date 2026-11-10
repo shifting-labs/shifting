@@ -16,10 +16,12 @@ package com.bytequay.persistence.sqlite.store;
 import com.bytequay.agent.core.AgentInputDelivery;
 import com.bytequay.agent.core.AgentStorageException;
 import com.bytequay.agent.core.TaskId;
+import com.bytequay.agent.core.TurnId;
 import com.bytequay.agent.core.store.SteerDeliveryStore;
 import com.bytequay.persistence.sqlite.entity.AgentInputDeliveryEntity;
 import com.bytequay.persistence.sqlite.repository.AgentInputDeliveryJpaRepository;
 import com.google.common.collect.ImmutableList;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -71,6 +73,18 @@ public class SqliteSteerDeliveryStore
                 repository, delivery.id().toString(), "Steer delivery", delivery.version(), AgentInputDeliveryEntity::getVersion, entity -> entity.updateFrom(delivery),
                 () -> new AgentStorageException("Steer delivery is absent: " + delivery.id()), AGENT)
                 .toDomain();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<AgentInputDelivery> latestDelivered(TaskId taskId, TurnId turnId)
+    {
+        requireNonNull(taskId, "taskId is null");
+        requireNonNull(turnId, "turnId is null");
+        return repository.findByTaskIdAndTurnIdAndStateOrderByCreatedAtDescUpdatedAtDesc(
+                        taskId.toString(), turnId.toString(), AgentInputDelivery.State.DELIVERED, PageRequest.of(0, 2)).stream()
+                .map(AgentInputDeliveryEntity::toDomain)
+                .collect(toImmutableList());
     }
 
     @Override

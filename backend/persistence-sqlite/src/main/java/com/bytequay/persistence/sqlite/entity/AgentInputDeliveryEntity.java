@@ -22,6 +22,7 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
+import jakarta.persistence.Index;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 import jakarta.persistence.Version;
@@ -31,7 +32,8 @@ import java.time.Instant;
 import java.util.Optional;
 
 @Entity
-@Table(name = "agent_input_delivery", uniqueConstraints = @UniqueConstraint(columnNames = {"task_id", "idempotency_key"}))
+@Table(name = "agent_input_delivery", uniqueConstraints = @UniqueConstraint(columnNames = {"task_id", "idempotency_key"}),
+        indexes = @Index(name = "idx_agent_delivery_turn_state", columnList = "task_id,turn_id,state,created_at,updated_at"))
 public class AgentInputDeliveryEntity
         extends AssignedIdEntity<String>
 {

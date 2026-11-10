@@ -16,6 +16,7 @@ package com.bytequay.agent.core.store;
 import com.bytequay.agent.core.AgentEventOutboxEntry;
 import com.bytequay.agent.core.EventId;
 import com.bytequay.agent.core.TaskId;
+import com.bytequay.agent.core.TurnId;
 
 import java.util.List;
 import java.util.Optional;
@@ -25,6 +26,12 @@ public interface AgentEventOutboxStore
     void insert(AgentEventOutboxEntry entry);
 
     Optional<AgentEventOutboxEntry> find(EventId eventId);
+
+    /** First admitted user input, including appended entries, without reading task history. */
+    Optional<AgentEventOutboxEntry> firstUserMessage(TaskId taskId);
+
+    /** First admitted input for this exact turn; a queued retry may instead reference its queue row's earlier event. */
+    Optional<AgentEventOutboxEntry> firstUserMessage(TaskId taskId, TurnId turnId);
 
     List<AgentEventOutboxEntry> listPending(int limit);
 

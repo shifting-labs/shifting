@@ -26,8 +26,7 @@ struct ReadTaskDetail: Decodable, Equatable, Sendable {
   let interactive: Bool
   let followUpAvailability: TaskFollowUpAvailability
   let updatedAt: Int64
-  let goal: String?
-  let currentPrompt: String?
+  let originalRequest: ReadTaskOriginalRequest?
   let currentTurn: ReadTaskCurrentTurn?
   let latestResult: ReadTaskLatestResult?
   let queuedInputs: [ReadTaskQueuedInput]
@@ -50,15 +49,14 @@ struct ReadTaskDetail: Decodable, Equatable, Sendable {
       guard interactive, state == "OPEN", currentTurn == nil, queuedInputs.isEmpty, !queueTruncated else { throw PairingError.invalidData }
     }
     try ReadBounds.time(updatedAt)
-    if let goal {
-      try ReadBounds.text(goal, 16 * 1024)
-    }
-    if let currentPrompt {
-      try ReadBounds.text(currentPrompt, 16 * 1024)
+    if let originalRequest {
+      try taskUUID(originalRequest.turnID)
+      try ReadBounds.text(originalRequest.text, 16 * 1024)
+      guard !originalRequest.truncated || truncated else { throw PairingError.invalidData }
     }
     try currentTurn?.validate()
     if let currentTurn {
-      guard state == "OPEN", !currentTurn.planTruncated || truncated else { throw PairingError.invalidData }
+      guard state == "OPEN", !currentTurn.planTruncated || truncated, currentTurn.request?.truncated != true || truncated else { throw PairingError.invalidData }
     }
     try latestResult?.validate()
     try ReadBounds.count(queuedInputs, 32)
@@ -99,6 +97,7 @@ struct ReadTaskCurrentTurn: Decodable, Equatable, Sendable {
   let startedAt: Int64?
   let elapsedMilliseconds: Int64
   let cancellationRequested: Bool
+  let request: ReadTaskCurrentRequest?
   let plan: [ReadTaskPlanStep]?
   let planTruncated: Bool
 
@@ -108,9 +107,35 @@ struct ReadTaskCurrentTurn: Decodable, Equatable, Sendable {
     try ReadBounds.time(createdAt)
     try ReadBounds.optionalTime(startedAt)
     try ReadBounds.time(elapsedMilliseconds)
+    if let request {
+      try ReadBounds.text(request.text, 16 * 1024)
+    }
     if let plan {
       try ReadBounds.count(plan, 32)
       try plan.forEach { try ReadBounds.text($0.text, 2000) }
+    }
+  }
+}
+
+struct ReadTaskOriginalRequest: Decodable, Equatable, Sendable {
+  let turnID: String
+  let text: String
+  let truncated: Bool
+}
+
+struct ReadTaskCurrentRequest: Decodable, Equatable, Sendable {
+  let kind: Kind
+  let text: String
+  let truncated: Bool
+
+  enum Kind: String, Decodable, Sendable {
+    case turn, steer
+
+    var label: String {
+      switch self {
+      case .turn: "Turn’s initial request"
+      case .steer: "Latest delivered guidance"
+      }
     }
   }
 }

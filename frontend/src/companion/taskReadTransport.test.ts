@@ -16,7 +16,7 @@ import { parseTaskRead } from './taskReadTransport';
 
 const task = { version: 1, generatedAt: 2, workspaceID: 'workspace', taskID: 'task', title: 'Task', repository: 'example/project', state: 'OPEN', updatedAt: 1,
   taskVersion: 3, interactive: true, followUpAvailability: 'running',
-  goal: null, currentPrompt: null, currentTurn: { turnID: 'current', state: 'RUNNING', createdAt: 1, startedAt: 1, elapsedMilliseconds: 1, cancellationRequested: false,
+  originalRequest: null, currentTurn: { turnID: 'current', state: 'RUNNING', createdAt: 1, startedAt: 1, elapsedMilliseconds: 1, cancellationRequested: false, request: null,
     plan: null, planTruncated: false },
   latestResult: { turnID: 'previous', text: 'Earlier result', readyForDelivery: true, updatedAt: 1, truncated: false }, queuedInputs: [], queueTruncated: false,
   subagents: [], subagentsTruncated: false, decisions: [], decisionsUnavailable: false, truncated: false };
@@ -71,4 +71,17 @@ it('keeps a bounded plan inside its active turn and discloses omissions', () => 
     expect(() => parseTaskRead({ ...planned, currentTurn: { ...planned.currentTurn, plan: invalid } })).toThrow();
   }
   expect(() => parseTaskRead({ ...planned, currentTurn: { ...planned.currentTurn, state: 'COMPLETED' } })).toThrow();
+});
+
+it('keeps original input separate from confirmed guidance and validates disclosed UTF-8 bounds', () => {
+  const originalRequest = { turnID: 'first', text: 'Original request', truncated: false };
+  const request = { kind: 'steer', text: 'Latest confirmed guidance', truncated: false };
+  const withInput = { ...task, originalRequest, currentTurn: { ...task.currentTurn, request } };
+  expect(parseTaskRead(withInput)).toEqual(withInput);
+  expect(parseTaskRead({ ...withInput, goal: 'inferred', currentPrompt: 'old' })).toEqual(withInput);
+  for (const invalid of [{ ...request, kind: 'unknown' }, { ...request, text: '🧭'.repeat(4097) }, { ...request, truncated: true }]) {
+    expect(() => parseTaskRead({ ...withInput, currentTurn: { ...task.currentTurn, request: invalid } })).toThrow();
+  }
+  expect(() => parseTaskRead({ ...withInput, originalRequest: { ...originalRequest, truncated: true } })).toThrow();
+  expect(parseTaskRead({ ...withInput, truncated: true, originalRequest: { ...originalRequest, truncated: true } })).toBeDefined();
 });

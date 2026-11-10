@@ -26,7 +26,7 @@ public final class CompanionTaskContract
 
     public record Detail(int version, long generatedAt, @JsonProperty("workspaceID") String workspaceId, @JsonProperty("taskID") String taskId,
             String title, String repository, String state, long taskVersion, boolean interactive, String followUpAvailability,
-            long updatedAt, Optional<String> goal, Optional<String> currentPrompt,
+            long updatedAt, Optional<OriginalRequest> originalRequest,
             Optional<CurrentTurn> currentTurn, Optional<Result> latestResult, List<QueuedInput> queuedInputs, boolean queueTruncated,
             List<Subagent> subagents, boolean subagentsTruncated, List<Decision> decisions, boolean decisionsUnavailable, boolean truncated)
     {
@@ -39,7 +39,7 @@ public final class CompanionTaskContract
     }
 
     public record CurrentTurn(@JsonProperty("turnID") String turnId, String state, long createdAt, Optional<Long> startedAt,
-            long elapsedMilliseconds, boolean cancellationRequested, Optional<List<PlanStep>> plan, boolean planTruncated)
+            long elapsedMilliseconds, boolean cancellationRequested, Optional<CurrentRequest> request, Optional<List<PlanStep>> plan, boolean planTruncated)
     {
         public CurrentTurn
         {
@@ -48,6 +48,10 @@ public final class CompanionTaskContract
     }
 
     public record PlanStep(String text, String state) {}
+
+    public record OriginalRequest(@JsonProperty("turnID") String turnId, String text, boolean truncated) {}
+
+    public record CurrentRequest(String kind, String text, boolean truncated) {}
 
     public record Result(@JsonProperty("turnID") Optional<String> turnId, String text, Optional<Boolean> readyForDelivery, long updatedAt, boolean truncated) {}
 

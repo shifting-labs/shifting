@@ -39,6 +39,8 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 
 @Entity
 @Table(name = "agent_event_outbox", indexes = {
+        @Index(name = "idx_agent_outbox_task_input", columnList = "task_id,payload_kind,id"),
+        @Index(name = "idx_agent_outbox_turn_input", columnList = "task_id,turn_id,payload_kind,id"),
         @Index(name = "idx_agent_outbox_task_pending", columnList = "task_id,event_sequence,id"),
         @Index(name = "idx_agent_outbox_pending", columnList = "event_sequence,id")})
 public class AgentEventOutboxEntity

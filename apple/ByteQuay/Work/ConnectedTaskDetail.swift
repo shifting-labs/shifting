@@ -91,13 +91,8 @@ struct ConnectedTaskDetail: View {
                 Label("Stop requested", systemImage: "stop.circle")
               }
             }
-            if let goal = detail.goal {
-              Text(goal).textSelection(.enabled)
-            }
-            if let prompt = detail.currentPrompt {
-              Text(prompt).textSelection(.enabled)
-            }
           }
+          TaskRequestView(original: detail.originalRequest, turn: detail.currentTurn, isStale: read.isStale)
           if let turn = detail.currentTurn {
             TaskPlanView(turn: turn, isStale: read.isStale)
           }
@@ -364,6 +359,41 @@ private struct TaskDecisionView: View {
       saved = await sync.send(.replyToDecision(decisionID: decision.decisionID, taskID: decision.taskID, turnID: decision.turnID,
                                                sourceDeadline: decision.sourceDeadline, answer: answer), macID: macID, store: store) != nil
       sending = false
+    }
+  }
+}
+
+struct TaskRequestView: View {
+  let original: ReadTaskOriginalRequest?
+  let turn: ReadTaskCurrentTurn?
+  let isStale: Bool
+
+  var body: some View {
+    Surface {
+      Text("Original request").font(.headline)
+      if let original {
+        Text(original.text).textSelection(.enabled)
+        if original.truncated {
+          Text("Request shortened on iPhone. Full text remains on the Mac.").font(.caption).foregroundStyle(.secondary)
+        }
+      } else {
+        Text("Original request text is unavailable.").foregroundStyle(.secondary)
+      }
+      if let turn {
+        Divider()
+        if let request = turn.request {
+          Text(request.kind.label).font(.headline)
+          Text(request.text).textSelection(.enabled)
+          if request.truncated {
+            Text("Input shortened on iPhone. Full text remains on the Mac.").font(.caption).foregroundStyle(.secondary)
+          }
+        } else {
+          Text("Current turn input is unavailable.").foregroundStyle(.secondary)
+        }
+        if isStale {
+          Text("Input from the cached turn. Refresh to see the latest confirmed input.").font(.caption).foregroundStyle(.secondary)
+        }
+      }
     }
   }
 }

@@ -14,20 +14,34 @@
 package com.bytequay.app.companion;
 
 import com.bytequay.agent.core.AgentApproval;
+import com.bytequay.agent.core.AgentEventOutboxEntry;
+import com.bytequay.agent.core.AgentEventOutboxPayload;
+import com.bytequay.agent.core.AgentEventPayload.DeliveryKind;
+import com.bytequay.agent.core.AgentEventSource;
+import com.bytequay.agent.core.AgentInputDelivery;
+import com.bytequay.agent.core.AgentStorageException;
 import com.bytequay.agent.core.AgentTask;
 import com.bytequay.agent.core.AgentTurn;
+import com.bytequay.agent.core.BlobRef;
 import com.bytequay.agent.core.ChildSummary;
+import com.bytequay.agent.core.EventId;
 import com.bytequay.agent.core.QueuedAgentInput;
+import com.bytequay.agent.core.QueuedInputId;
 import com.bytequay.agent.core.TaskId;
 import com.bytequay.agent.core.store.AgentApprovalStore;
+import com.bytequay.agent.core.store.AgentEventOutboxStore;
 import com.bytequay.agent.core.store.AgentTaskStore;
 import com.bytequay.agent.core.store.AgentTurnStore;
 import com.bytequay.agent.core.store.QueuedInputStore;
+import com.bytequay.agent.core.store.SteerDeliveryStore;
+import com.bytequay.agent.core.store.TaskLogStore;
 import com.bytequay.agent.spi.ProviderApprovalRequest;
+import com.bytequay.app.companion.CompanionTaskContract.CurrentRequest;
 import com.bytequay.app.companion.CompanionTaskContract.CurrentTurn;
 import com.bytequay.app.companion.CompanionTaskContract.Decision;
 import com.bytequay.app.companion.CompanionTaskContract.Detail;
 import com.bytequay.app.companion.CompanionTaskContract.Option;
+import com.bytequay.app.companion.CompanionTaskContract.OriginalRequest;
 import com.bytequay.app.companion.CompanionTaskContract.PlanStep;
 import com.bytequay.app.companion.CompanionTaskContract.Question;
 import com.bytequay.app.companion.CompanionTaskContract.QueuedInput;
@@ -43,6 +57,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.charset.CharacterCodingException;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
@@ -60,7 +76,7 @@ import static com.google.common.base.Preconditions.checkArgument;
 import static com.google.common.collect.ImmutableList.toImmutableList;
 import static java.util.Objects.requireNonNull;
 
-/** Reads compact durable facts only; no task history, provider calls, prompt blobs, or execution side effects. */
+/** Reads compact durable facts and indexed, task-owned input blobs; never replays history or calls a provider. */
 @Service
 public class CompanionTaskReader
 {
@@ -69,17 +85,23 @@ public class CompanionTaskReader
     private final AgentTurnStore turns;
     private final AgentApprovalStore approvals;
     private final QueuedInputStore queues;
+    private final AgentEventOutboxStore outbox;
+    private final SteerDeliveryStore deliveries;
+    private final TaskLogStore logs;
     private final ObjectMapper mapper;
     private final Clock clock;
 
     public CompanionTaskReader(CompanionCatalogService catalog, AgentTaskStore tasks, AgentTurnStore turns, AgentApprovalStore approvals,
-            QueuedInputStore queues, ObjectMapper mapper, Clock clock)
+            QueuedInputStore queues, AgentEventOutboxStore outbox, SteerDeliveryStore deliveries, TaskLogStore logs, ObjectMapper mapper, Clock clock)
     {
         this.catalog = requireNonNull(catalog, "catalog is null");
         this.tasks = requireNonNull(tasks, "tasks is null");
         this.turns = requireNonNull(turns, "turns is null");
         this.approvals = requireNonNull(approvals, "approvals is null");
         this.queues = requireNonNull(queues, "queues is null");
+        this.outbox = requireNonNull(outbox, "outbox is null");
+        this.deliveries = requireNonNull(deliveries, "deliveries is null");
+        this.logs = requireNonNull(logs, "logs is null");
         this.mapper = requireNonNull(mapper, "mapper is null");
         this.clock = requireNonNull(clock, "clock is null");
     }
@@ -93,6 +115,7 @@ public class CompanionTaskReader
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Task was not found in this workspace"));
         Optional<AgentTurn> active = turns.findActive(id).filter(turn -> turn.taskId().equals(id) && turn.state().active());
         long now = clock.millis();
+        Optional<OriginalRequest> original = originalRequest(id);
         Optional<CurrentTurn> current = active.map(turn -> currentTurn(turn, now));
         Optional<Result> result = Optional.ofNullable(turns.findLatestDevelopmentResults(ImmutableSet.of(id)).get(id))
                 .filter(turn -> turn.taskId().equals(id)).flatMap(this::result).or(() -> task.summary().map(summary -> {
@@ -125,11 +148,12 @@ public class CompanionTaskReader
             }
         }
         boolean truncated = !text(task.title(), 2000).equals(task.title()) || !text(task.repository().toString(), 1600).equals(task.repository().toString())
+                || original.map(OriginalRequest::truncated).orElse(false) || current.flatMap(CurrentTurn::request).map(CurrentRequest::truncated).orElse(false)
                 || result.map(Result::truncated).orElse(false) || current.map(CurrentTurn::planTruncated).orElse(false);
         while (true) {
             Detail detail = new Detail(1, now, workspaceId, taskId, text(task.title(), 2000), text(task.repository().toString(), 1600), task.state().name(),
                     task.version(), task.interactive(), CompanionTaskInput.availability(task, active.isPresent(), !queued.isEmpty()),
-                    task.updatedAt().toEpochMilli(), Optional.empty(), Optional.empty(), current, result, inputs, queueTruncated,
+                    task.updatedAt().toEpochMilli(), original, current, result, inputs, queueTruncated,
                     subagents, subagentsTruncated, decisions, unavailable, truncated || queueTruncated || subagentsTruncated || unavailable);
             if (fits(mapper, detail)) {
                 return detail;
@@ -138,11 +162,19 @@ public class CompanionTaskReader
             if (result.isPresent()) {
                 result = Optional.empty();
             }
+            else if (original.isPresent()) {
+                original = Optional.empty();
+            }
+            else if (current.flatMap(CurrentTurn::request).isPresent()) {
+                CurrentTurn turn = current.orElseThrow();
+                current = Optional.of(new CurrentTurn(turn.turnId(), turn.state(), turn.createdAt(), turn.startedAt(), turn.elapsedMilliseconds(),
+                        turn.cancellationRequested(), Optional.empty(), turn.plan(), turn.planTruncated()));
+            }
             else if (current.flatMap(CurrentTurn::plan).filter(plan -> !plan.isEmpty()).isPresent()) {
                 CurrentTurn turn = current.orElseThrow();
                 List<PlanStep> plan = turn.plan().orElseThrow();
                 current = Optional.of(new CurrentTurn(turn.turnId(), turn.state(), turn.createdAt(), turn.startedAt(), turn.elapsedMilliseconds(),
-                        turn.cancellationRequested(), Optional.of(plan.subList(0, plan.size() - 1)), true));
+                        turn.cancellationRequested(), turn.request(), Optional.of(plan.subList(0, plan.size() - 1)), true));
             }
             else if (!subagents.isEmpty()) {
                 subagents.removeLast();
@@ -162,14 +194,88 @@ public class CompanionTaskReader
         }
     }
 
-    private static CurrentTurn currentTurn(AgentTurn turn, long now)
+    private CurrentTurn currentTurn(AgentTurn turn, long now)
     {
         Optional<List<PlanStep>> plan = turn.plan().map(items -> items.stream().limit(32)
                 .map(item -> new PlanStep(text(item.text(), 2000), item.state().name())).collect(toImmutableList()));
         boolean truncated = turn.plan().map(items -> items.size() > 32 || items.stream().limit(32)
                 .anyMatch(item -> !text(item.text(), 2000).equals(item.text()))).orElse(false);
         return new CurrentTurn(turn.id().toString(), turn.state().name(), turn.createdAt().toEpochMilli(), turn.startedAt().map(Instant::toEpochMilli),
-                Math.max(0, now - turn.startedAt().orElse(turn.createdAt()).toEpochMilli()), turn.cancellationRequestedAt().isPresent(), plan, truncated);
+                Math.max(0, now - turn.startedAt().orElse(turn.createdAt()).toEpochMilli()), turn.cancellationRequestedAt().isPresent(), currentRequest(turn), plan, truncated);
+    }
+
+    private Optional<OriginalRequest> originalRequest(TaskId taskId)
+    {
+        return outbox.firstUserMessage(taskId).filter(entry -> entry.taskId().equals(taskId) && entry.turnId().isPresent())
+                .flatMap(entry -> input(entry, false).map(value -> new OriginalRequest(entry.turnId().orElseThrow().toString(), value.text(), value.truncated())));
+    }
+
+    private Optional<CurrentRequest> currentRequest(AgentTurn turn)
+    {
+        List<AgentInputDelivery> confirmed = deliveries.latestDelivered(turn.taskId(), turn.id());
+        if (!confirmed.isEmpty()) {
+            AgentInputDelivery latest = confirmed.getFirst();
+            // Equal admission and completion timestamps do not prove which guidance was latest.
+            if (!latest.taskId().equals(turn.taskId()) || !latest.turnId().equals(turn.id()) || latest.state() != AgentInputDelivery.State.DELIVERED
+                    || (confirmed.size() > 1 && latest.createdAt().equals(confirmed.get(1).createdAt()) && latest.updatedAt().equals(confirmed.get(1).updatedAt()))) {
+                return Optional.empty();
+            }
+            // A missing latest blob must not make earlier input appear to be current.
+            return outbox.find(EventId.steerMessage(latest.id())).filter(entry -> entry.taskId().equals(turn.taskId()) && entry.turnId().equals(Optional.of(turn.id())))
+                    .flatMap(entry -> input(entry, true));
+        }
+        if (turn.idempotencyKey().startsWith("queue:")) {
+            return queuedRequest(turn);
+        }
+        return outbox.firstUserMessage(turn.taskId(), turn.id())
+                .filter(entry -> entry.taskId().equals(turn.taskId()) && entry.turnId().equals(Optional.of(turn.id())))
+                .flatMap(entry -> input(entry, false));
+    }
+
+    private Optional<CurrentRequest> queuedRequest(AgentTurn turn)
+    {
+        String[] parts = turn.idempotencyKey().split(":", -1);
+        if (parts.length != 3 || !parts[2].equals(turn.id().toString())) {
+            return Optional.empty();
+        }
+        QueuedInputId queueId;
+        try {
+            queueId = QueuedInputId.valueOf(parts[1]);
+        }
+        catch (IllegalArgumentException invalid) {
+            return Optional.empty();
+        }
+        if (!parts[1].equals(queueId.toString())) {
+            return Optional.empty();
+        }
+        return queues.find(queueId).filter(value -> value.taskId().equals(turn.taskId()) && value.turnId().equals(Optional.of(turn.id()))
+                        && (value.state() == QueuedAgentInput.State.STARTING || value.state() == QueuedAgentInput.State.STARTED))
+                .flatMap(value -> value.messageEventId().flatMap(outbox::find).filter(entry -> entry.taskId().equals(turn.taskId()) && entry.turnId().isPresent()
+                                && entry.payload() instanceof AgentEventOutboxPayload.UserMessageBlob blob
+                                && blob.deliveryKind() == DeliveryKind.QUEUED && blob.textBlob().equals(value.textBlob()))
+                        .flatMap(entry -> input(entry, false)));
+    }
+
+    private Optional<CurrentRequest> input(AgentEventOutboxEntry entry, boolean steer)
+    {
+        if (!entry.source().equals(AgentEventSource.root()) || !(entry.payload() instanceof AgentEventOutboxPayload.UserMessageBlob blob)
+                || (blob.deliveryKind() == DeliveryKind.STEER) != steer) {
+            return Optional.empty();
+        }
+        BlobRef reference = blob.textBlob();
+        if (reference.size() > 1024 * 1024) {
+            return Optional.empty();
+        }
+        try {
+            // TaskLogStore validates ownership, the exact file size and its own hard read limit.
+            ByteBuffer bytes = logs.readBlob(entry.taskId(), reference);
+            String source = StandardCharsets.UTF_8.newDecoder().decode(bytes).toString();
+            String displayed = text(source, 16 * 1024);
+            return Optional.of(new CurrentRequest(steer ? "steer" : "turn", displayed, !displayed.equals(source)));
+        }
+        catch (AgentStorageException | CharacterCodingException unavailable) {
+            return Optional.empty();
+        }
     }
 
     private Optional<Result> result(AgentTurn turn)

@@ -20,14 +20,20 @@ final class TaskPlanRenderTests: XCTestCase {
   func testCurrentAndCachedPlanLightAndDarkLargeText() async throws {
     for largeText in [false, true] {
       let turn = ReadTaskCurrentTurn(turnID: UUID().uuidString, state: "RUNNING", createdAt: 1, startedAt: 1, elapsedMilliseconds: 1000,
-                                     cancellationRequested: false, plan: [ReadTaskPlanStep(text: "Inspect the current change", state: .completed),
-                                                                          ReadTaskPlanStep(text: "Check the result with the focused tests", state: .inProgress),
-                                                                          ReadTaskPlanStep(text: "Summarize the outcome", state: .pending)], planTruncated: true)
+                                     cancellationRequested: false, request: ReadTaskCurrentRequest(kind: .steer, text: "Check the queue retry without repeating a delivered message.", truncated: true), plan: [ReadTaskPlanStep(text: "Inspect the current change", state: .completed),
+                                                                                                                                                                                                                ReadTaskPlanStep(text: "Check the result with the focused tests", state: .inProgress),
+                                                                                                                                                                                                                ReadTaskPlanStep(text: "Summarize the outcome", state: .pending)], planTruncated: true)
       let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
       let window = UIWindow(windowScene: scene)
       let controller = UIHostingController(rootView: NavigationStack {
-        ScrollView { TaskPlanView(turn: turn, isStale: largeText).padding(16) }
-          .background(CompanionStyle.background).navigationTitle("Task").navigationBarTitleDisplayMode(.inline)
+        ScrollView {
+          VStack(spacing: 16) {
+            TaskRequestView(original: ReadTaskOriginalRequest(turnID: UUID().uuidString, text: "Keep the request tied to its task and show confirmed guidance.", truncated: false),
+                            turn: turn, isStale: largeText)
+            TaskPlanView(turn: turn, isStale: largeText)
+          }.padding(16)
+        }
+        .background(CompanionStyle.background).navigationTitle("Task").navigationBarTitleDisplayMode(.inline)
       }.environment(\.dynamicTypeSize, largeText ? .accessibility3 : .large))
       window.overrideUserInterfaceStyle = largeText ? .dark : .light
       window.rootViewController = controller

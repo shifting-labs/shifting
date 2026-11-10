@@ -15,6 +15,7 @@ package com.bytequay.persistence.sqlite.repository;
 
 import com.bytequay.agent.core.AgentInputDelivery;
 import com.bytequay.persistence.sqlite.entity.AgentInputDeliveryEntity;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -28,6 +29,9 @@ public interface AgentInputDeliveryJpaRepository
         extends JpaRepository<AgentInputDeliveryEntity, String>
 {
     Optional<AgentInputDeliveryEntity> findByTaskIdAndIdempotencyKey(String taskId, String idempotencyKey);
+
+    List<AgentInputDeliveryEntity> findByTaskIdAndTurnIdAndStateOrderByCreatedAtDescUpdatedAtDesc(
+            String taskId, String turnId, AgentInputDelivery.State state, Pageable pageable);
 
     List<AgentInputDeliveryEntity> findByStateInOrderByCreatedAtAsc(Collection<AgentInputDelivery.State> states);
 

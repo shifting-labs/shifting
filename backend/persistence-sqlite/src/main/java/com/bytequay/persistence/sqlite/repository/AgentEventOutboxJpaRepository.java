@@ -28,6 +28,10 @@ public interface AgentEventOutboxJpaRepository
 {
     Optional<AgentEventOutboxEntity> findByEventId(String eventId);
 
+    Optional<AgentEventOutboxEntity> findFirstByTaskIdAndPayloadKindOrderByIdAsc(String taskId, String payloadKind);
+
+    Optional<AgentEventOutboxEntity> findFirstByTaskIdAndTurnIdAndPayloadKindOrderByIdAsc(String taskId, String turnId, String payloadKind);
+
     List<AgentEventOutboxEntity> findByEventSequenceIsNullOrderByIdAsc(Pageable pageable);
 
     List<AgentEventOutboxEntity> findByTaskIdAndEventSequenceIsNullOrderByIdAsc(String taskId, Pageable pageable);

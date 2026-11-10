@@ -996,6 +996,33 @@ class TestSqliteAgentStores
     }
 
     @Test
+    void latestConfirmedGuidanceIsBoundedAndIndexedByExactTaskTurnAndState()
+    {
+        Instant now = Instant.parse("2026-08-16T00:00:00Z");
+        AgentTask task = newTask(now);
+        taskStore.insert(task);
+        TurnId turn = TurnId.random();
+        for (int index = 0; index < 4; index++) {
+            Instant at = now.plusSeconds(index);
+            steerStore.insert(AgentInputDelivery.accepted(InputDeliveryId.random(), task.id(), turn, "delivered-" + index, at).sending(at).delivered(at));
+        }
+        steerStore.insert(AgentInputDelivery.accepted(InputDeliveryId.random(), task.id(), turn, "unknown", now.plusSeconds(5))
+                .sending(now.plusSeconds(5)).unknown("No reply", now.plusSeconds(5)));
+        steerStore.insert(AgentInputDelivery.accepted(InputDeliveryId.random(), task.id(), turn, "failed", now.plusSeconds(6)).failed("Refused", now.plusSeconds(6)));
+        steerStore.insert(AgentInputDelivery.accepted(InputDeliveryId.random(), task.id(), turn, "accepted", now.plusSeconds(7)));
+        steerStore.insert(AgentInputDelivery.accepted(InputDeliveryId.random(), task.id(), TurnId.random(), "other-turn", now.plusSeconds(8))
+                .sending(now.plusSeconds(8)).delivered(now.plusSeconds(8)));
+        entityManager.flush();
+        entityManager.clear();
+        assertThat(steerStore.latestDelivered(task.id(), turn)).extracting(AgentInputDelivery::idempotencyKey).containsExactly("delivered-3", "delivered-2");
+        assertThat(steerStore.latestDelivered(TaskId.random(), turn)).isEmpty();
+        var plan = jdbc.queryForList("EXPLAIN QUERY PLAN SELECT * FROM agent_input_delivery WHERE task_id = ? AND turn_id = ? AND state = 'DELIVERED' "
+                + "ORDER BY created_at DESC, updated_at DESC LIMIT 2", task.id().toString(), turn.toString());
+        assertThat(plan).anyMatch(row -> row.get("detail").toString().contains("idx_agent_delivery_turn_state"));
+        assertThat(plan).noneMatch(row -> row.get("detail").toString().contains("TEMP B-TREE") || row.get("detail").toString().contains("SCAN agent_input_delivery"));
+    }
+
+    @Test
     void resumesPersistedQueueInFifoOrderExactlyOnceAfterRestart()
     {
         Instant now = Instant.parse("2026-08-16T00:00:00Z");

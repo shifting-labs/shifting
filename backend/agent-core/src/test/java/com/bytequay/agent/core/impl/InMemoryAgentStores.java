@@ -452,6 +452,19 @@ final class InMemoryAgentStores
     }
 
     @Override
+    public synchronized Optional<AgentEventOutboxEntry> firstUserMessage(TaskId taskId)
+    {
+        return outbox.values().stream().filter(entry -> entry.taskId().equals(taskId) && entry.payload().kind() == AgentEventPayload.Kind.USER_MESSAGE).findFirst();
+    }
+
+    @Override
+    public synchronized Optional<AgentEventOutboxEntry> firstUserMessage(TaskId taskId, TurnId turnId)
+    {
+        return outbox.values().stream().filter(entry -> entry.taskId().equals(taskId) && entry.turnId().equals(Optional.of(turnId))
+                && entry.payload().kind() == AgentEventPayload.Kind.USER_MESSAGE).findFirst();
+    }
+
+    @Override
     public synchronized Optional<AgentEventOutboxEntry> find(EventId eventId)
     {
         return Optional.ofNullable(outbox.get(eventId));
@@ -595,6 +608,13 @@ final class InMemoryAgentStores
         return steers.values().stream()
                 .filter(delivery -> delivery.state() == AgentInputDelivery.State.ACCEPTED || delivery.state() == AgentInputDelivery.State.SENDING)
                 .collect(toImmutableList());
+    }
+
+    @Override
+    public synchronized List<AgentInputDelivery> latestDelivered(TaskId taskId, TurnId turnId)
+    {
+        return steers.values().stream().filter(value -> value.taskId().equals(taskId) && value.turnId().equals(turnId) && value.state() == AgentInputDelivery.State.DELIVERED)
+                .sorted(Comparator.comparing(AgentInputDelivery::createdAt).thenComparing(AgentInputDelivery::updatedAt).reversed()).limit(2).collect(toImmutableList());
     }
 
     synchronized List<AgentInputDelivery> steers()

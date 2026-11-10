@@ -14,22 +14,36 @@
 package com.bytequay.app.companion;
 
 import com.bytequay.agent.core.AgentApproval;
+import com.bytequay.agent.core.AgentEventOutboxEntry;
+import com.bytequay.agent.core.AgentEventOutboxPayload;
+import com.bytequay.agent.core.AgentEventPayload.DeliveryKind;
 import com.bytequay.agent.core.AgentEventPayload.PlanItem;
 import com.bytequay.agent.core.AgentEventPayload.PlanItemState;
+import com.bytequay.agent.core.AgentEventSource;
+import com.bytequay.agent.core.AgentInputDelivery;
+import com.bytequay.agent.core.AgentStorageException;
 import com.bytequay.agent.core.AgentTask;
 import com.bytequay.agent.core.AgentTaskDefaults;
 import com.bytequay.agent.core.AgentTurn;
 import com.bytequay.agent.core.AgentTurnSettings;
 import com.bytequay.agent.core.ApprovalId;
 import com.bytequay.agent.core.ApprovalRequest;
+import com.bytequay.agent.core.BlobRef;
+import com.bytequay.agent.core.EventId;
+import com.bytequay.agent.core.InputDeliveryId;
+import com.bytequay.agent.core.QueuedAgentInput;
+import com.bytequay.agent.core.QueuedInputId;
 import com.bytequay.agent.core.RepositoryIdentity;
 import com.bytequay.agent.core.TaskId;
 import com.bytequay.agent.core.TaskSummary;
 import com.bytequay.agent.core.TurnId;
 import com.bytequay.agent.core.store.AgentApprovalStore;
+import com.bytequay.agent.core.store.AgentEventOutboxStore;
 import com.bytequay.agent.core.store.AgentTaskStore;
 import com.bytequay.agent.core.store.AgentTurnStore;
 import com.bytequay.agent.core.store.QueuedInputStore;
+import com.bytequay.agent.core.store.SteerDeliveryStore;
+import com.bytequay.agent.core.store.TaskLogStore;
 import com.bytequay.agent.spi.AgentLaneId;
 import com.bytequay.agent.spi.AgentPermissionPolicy;
 import com.bytequay.agent.spi.DevelopmentResultReport;
@@ -41,6 +55,7 @@ import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
 import org.junit.jupiter.api.Test;
 
+import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.Clock;
@@ -58,6 +73,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 class TestCompanionTaskReader
@@ -69,7 +85,11 @@ class TestCompanionTaskReader
     private final AgentTurnStore turns = mock(AgentTurnStore.class);
     private final AgentApprovalStore approvals = mock(AgentApprovalStore.class);
     private final QueuedInputStore queues = mock(QueuedInputStore.class);
-    private final CompanionTaskReader reader = new CompanionTaskReader(catalog, tasks, turns, approvals, queues, MAPPER, Clock.fixed(NOW, ZoneOffset.UTC));
+    private final AgentEventOutboxStore outbox = mock(AgentEventOutboxStore.class);
+    private final SteerDeliveryStore deliveries = mock(SteerDeliveryStore.class);
+    private final TaskLogStore logs = mock(TaskLogStore.class);
+    private final CompanionTaskReader reader = new CompanionTaskReader(
+            catalog, tasks, turns, approvals, queues, outbox, deliveries, logs, MAPPER, Clock.fixed(NOW, ZoneOffset.UTC));
     private final TaskId id = TaskId.random();
     private final AgentTask task = created(id, Optional.of("workspace"), true, "Investigate the change", AgentLaneId.CODEX_CLI,
             RepositoryIdentity.valueOf("example/project"), Path.of("/tmp/private-worktree"), AgentTaskDefaults.forPermission(AgentPermissionPolicy.AUTO), NOW);
@@ -89,8 +109,8 @@ class TestCompanionTaskReader
         assertThat(result.interactive()).isTrue();
         assertThat(result.followUpAvailability()).isEqualTo("running");
         assertThat(result.latestResult().orElseThrow().turnId()).contains(historical.id().toString());
-        assertThat(result.goal()).isEmpty();
-        assertThat(result.currentPrompt()).isEmpty();
+        assertThat(result.originalRequest()).isEmpty();
+        assertThat(result.currentTurn().orElseThrow().request()).isEmpty();
         assertThat(MAPPER.writeValueAsString(result)).doesNotContain("private-worktree", "permissionPolicy", "session", "providerTurn", "guidelines");
         verify(queues).pending(id, 33);
         verify(turns, never()).list(id);
@@ -158,9 +178,14 @@ class TestCompanionTaskReader
         when(tasks.find(id)).thenReturn(Optional.of(task));
         when(turns.findActive(id)).thenReturn(Optional.of(active.withPlan(IntStream.range(0, 32)
                 .mapToObj(index -> new PlanItem("\"".repeat(2000), PlanItemState.IN_PROGRESS)).collect(toImmutableList()))));
+        AgentEventOutboxEntry request = message(active, "\"".repeat(16 * 1024), DeliveryKind.TURN);
+        when(outbox.firstUserMessage(id)).thenReturn(Optional.of(request));
+        when(outbox.firstUserMessage(id, active.id())).thenReturn(Optional.of(request));
         String authorization = "Exact authorization ".repeat(1000);
         when(approvals.listPending(active.id(), 17)).thenReturn(ImmutableList.of(approval(authorization, false, active.id())));
         var detail = reader.detail("workspace", id.toString());
+        assertThat(detail.originalRequest()).isEmpty();
+        assertThat(detail.currentTurn().orElseThrow().request()).isEmpty();
         assertThat(detail.currentTurn().orElseThrow().plan().orElseThrow()).hasSizeLessThan(32);
         assertThat(detail.currentTurn().orElseThrow().planTruncated()).isTrue();
         assertThat(detail.decisions()).singleElement().satisfies(decision -> assertThat(decision.detail()).isEqualTo(authorization));
@@ -224,6 +249,128 @@ class TestCompanionTaskReader
         assertThat(result.decisionsUnavailable()).isTrue();
         assertThat(result.truncated()).isTrue();
         assertThat(MAPPER.writeValueAsBytes(result).length).isLessThanOrEqualTo(128 * 1024);
+    }
+
+    @Test
+    void originalAndCurrentInputsUseOnlyTheirIndexedTaskOwnedBlobs()
+    {
+        when(tasks.find(id)).thenReturn(Optional.of(task));
+        when(turns.findActive(id)).thenReturn(Optional.of(active));
+        AgentEventOutboxEntry original = message(turn("first"), "Original user request", DeliveryKind.TURN);
+        AgentEventOutboxEntry current = message(active, "Current turn initial input", DeliveryKind.TURN);
+        when(outbox.firstUserMessage(id)).thenReturn(Optional.of(original));
+        when(outbox.firstUserMessage(id, active.id())).thenReturn(Optional.of(current));
+        var detail = reader.detail("workspace", id.toString());
+        assertThat(detail.originalRequest()).contains(new CompanionTaskContract.OriginalRequest(original.turnId().orElseThrow().toString(), "Original user request", false));
+        assertThat(detail.currentTurn().orElseThrow().request()).contains(new CompanionTaskContract.CurrentRequest("turn", "Current turn initial input", false));
+        when(turns.findActive(id)).thenReturn(Optional.empty());
+        assertThat(reader.detail("workspace", id.toString()).currentTurn()).isEmpty();
+    }
+
+    @Test
+    void onlyLatestConfirmedGuidanceReplacesCurrentInputAndMissingTextDoesNotFallBack()
+    {
+        when(tasks.find(id)).thenReturn(Optional.of(task));
+        when(turns.findActive(id)).thenReturn(Optional.of(active));
+        AgentInputDelivery delivered = AgentInputDelivery.accepted(InputDeliveryId.random(), id, active.id(), "guidance", NOW.minusSeconds(3))
+                .sending(NOW.minusSeconds(2)).delivered(NOW.minusSeconds(1));
+        when(deliveries.latestDelivered(id, active.id())).thenReturn(ImmutableList.of(delivered));
+        AgentEventOutboxEntry guidance = message(active, "Confirmed guidance", DeliveryKind.STEER);
+        when(outbox.find(EventId.steerMessage(delivered.id()))).thenReturn(Optional.of(guidance));
+        assertThat(reader.detail("workspace", id.toString()).currentTurn().orElseThrow().request())
+                .contains(new CompanionTaskContract.CurrentRequest("steer", "Confirmed guidance", false));
+        when(outbox.find(EventId.steerMessage(delivered.id()))).thenReturn(Optional.empty());
+        assertThat(reader.detail("workspace", id.toString()).currentTurn().orElseThrow().request()).isEmpty();
+        verify(outbox, never()).firstUserMessage(id, active.id());
+        AgentInputDelivery tied = AgentInputDelivery.accepted(InputDeliveryId.random(), id, active.id(), "tied", delivered.createdAt())
+                .sending(delivered.createdAt()).delivered(delivered.updatedAt());
+        when(deliveries.latestDelivered(id, active.id())).thenReturn(ImmutableList.of(delivered, tied));
+        assertThat(reader.detail("workspace", id.toString()).currentTurn().orElseThrow().request()).isEmpty();
+    }
+
+    @Test
+    void rejectsWrongTaskTurnSourceAndUnconfirmedSteering()
+    {
+        when(tasks.find(id)).thenReturn(Optional.of(task));
+        when(turns.findActive(id)).thenReturn(Optional.of(active));
+        BlobRef blob = new BlobRef("blobs/input.txt", "text/plain", 3);
+        AgentEventOutboxEntry wrongTurn = AgentEventOutboxEntry.pendingUserMessage(EventId.random(), id, TurnId.random(), blob, ImmutableList.of(), DeliveryKind.TURN, NOW);
+        when(outbox.firstUserMessage(id, active.id())).thenReturn(Optional.of(wrongTurn));
+        assertThat(reader.detail("workspace", id.toString()).currentTurn().orElseThrow().request()).isEmpty();
+        AgentEventOutboxEntry wrongTask = AgentEventOutboxEntry.pendingUserMessage(
+                EventId.random(), TaskId.random(), active.id(), blob, ImmutableList.of(), DeliveryKind.TURN, NOW);
+        when(outbox.firstUserMessage(id)).thenReturn(Optional.of(wrongTask));
+        assertThat(reader.detail("workspace", id.toString()).originalRequest()).isEmpty();
+        AgentEventOutboxEntry steer = AgentEventOutboxEntry.pendingUserMessage(EventId.random(), id, active.id(), blob, ImmutableList.of(), DeliveryKind.STEER, NOW);
+        when(outbox.firstUserMessage(id, active.id())).thenReturn(Optional.of(steer));
+        assertThat(reader.detail("workspace", id.toString()).currentTurn().orElseThrow().request()).isEmpty();
+        AgentEventOutboxEntry child = new AgentEventOutboxEntry(EventId.random(), id, Optional.of(active.id()),
+                new AgentEventSource(Optional.of("child"), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty()),
+                wrongTurn.payload(), NOW, Optional.empty());
+        when(outbox.firstUserMessage(id, active.id())).thenReturn(Optional.of(child));
+        assertThat(reader.detail("workspace", id.toString()).currentTurn().orElseThrow().request()).isEmpty();
+        for (AgentInputDelivery.State state : ImmutableList.of(AgentInputDelivery.State.FAILED, AgentInputDelivery.State.UNKNOWN, AgentInputDelivery.State.SENDING)) {
+            AgentInputDelivery invalid = new AgentInputDelivery(InputDeliveryId.random(), id, active.id(), "not-confirmed", state, NOW, NOW,
+                    state == AgentInputDelivery.State.SENDING ? Optional.empty() : Optional.of("not confirmed"), 0);
+            when(deliveries.latestDelivered(id, active.id())).thenReturn(ImmutableList.of(invalid));
+            assertThat(reader.detail("workspace", id.toString()).currentTurn().orElseThrow().request()).isEmpty();
+        }
+        when(deliveries.latestDelivered(id, active.id())).thenReturn(ImmutableList.of());
+        AgentEventOutboxEntry oversized = AgentEventOutboxEntry.pendingUserMessage(EventId.random(), id, active.id(),
+                new BlobRef("blobs/too-large.txt", "text/plain", 1024 * 1024 + 1), ImmutableList.of(), DeliveryKind.TURN, NOW);
+        when(outbox.firstUserMessage(id, active.id())).thenReturn(Optional.of(oversized));
+        assertThat(reader.detail("workspace", id.toString()).currentTurn().orElseThrow().request()).isEmpty();
+        verifyNoInteractions(logs);
+    }
+
+    @Test
+    void queueRetryRequiresTheCurrentClaimAndOriginalQueuedMessage()
+    {
+        when(tasks.find(id)).thenReturn(Optional.of(task));
+        QueuedInputId queuedId = QueuedInputId.random();
+        TurnId retryId = TurnId.random();
+        AgentTurn retry = AgentTurn.accepted(retryId, id, "queue:" + queuedId + ":" + retryId, active.settings().orElseThrow(), NOW);
+        when(turns.findActive(id)).thenReturn(Optional.of(retry));
+        AgentEventOutboxEntry earlier = message(turn("known-unsent"), "Queued request", DeliveryKind.QUEUED);
+        BlobRef blob = ((AgentEventOutboxPayload.UserMessageBlob) earlier.payload()).textBlob();
+        QueuedAgentInput claim = QueuedAgentInput.queued(queuedId, id, 1, "queued", blob, "Queued request", active.settings().orElseThrow(), NOW)
+                .starting(retryId, earlier.eventId(), NOW);
+        when(queues.find(queuedId)).thenReturn(Optional.of(claim));
+        when(outbox.find(earlier.eventId())).thenReturn(Optional.of(earlier));
+        assertThat(reader.detail("workspace", id.toString()).currentTurn().orElseThrow().request())
+                .contains(new CompanionTaskContract.CurrentRequest("turn", "Queued request", false));
+        when(queues.find(queuedId)).thenReturn(Optional.of(claim.paused("not current", NOW)));
+        assertThat(reader.detail("workspace", id.toString()).currentTurn().orElseThrow().request()).isEmpty();
+        when(queues.find(queuedId)).thenReturn(Optional.of(claim.paused("retry", NOW).starting(TurnId.random(), earlier.eventId(), NOW)));
+        assertThat(reader.detail("workspace", id.toString()).currentTurn().orElseThrow().request()).isEmpty();
+    }
+
+    @Test
+    void boundedUtf8InputDisclosesShorteningAndMissingOrMalformedBlobsStayUnavailable()
+    {
+        when(tasks.find(id)).thenReturn(Optional.of(task));
+        when(turns.findActive(id)).thenReturn(Optional.of(active));
+        AgentEventOutboxEntry message = message(active, "🧭".repeat(5000), DeliveryKind.TURN);
+        when(outbox.firstUserMessage(id)).thenReturn(Optional.of(message));
+        when(outbox.firstUserMessage(id, active.id())).thenReturn(Optional.of(message));
+        var detail = reader.detail("workspace", id.toString());
+        assertThat(detail.originalRequest().orElseThrow().text().getBytes(StandardCharsets.UTF_8)).hasSize(16 * 1024);
+        assertThat(detail.originalRequest().orElseThrow().truncated()).isTrue();
+        assertThat(detail.currentTurn().orElseThrow().request().orElseThrow().truncated()).isTrue();
+        assertThat(detail.truncated()).isTrue();
+        BlobRef blob = ((AgentEventOutboxPayload.UserMessageBlob) message.payload()).textBlob();
+        when(logs.readBlob(id, blob)).thenReturn(ByteBuffer.wrap(new byte[] {(byte) 0xFF}));
+        assertThat(reader.detail("workspace", id.toString()).originalRequest()).isEmpty();
+        when(logs.readBlob(id, blob)).thenThrow(new AgentStorageException("Missing owned blob"));
+        assertThat(reader.detail("workspace", id.toString()).currentTurn().orElseThrow().request()).isEmpty();
+    }
+
+    private AgentEventOutboxEntry message(AgentTurn turn, String text, DeliveryKind kind)
+    {
+        byte[] bytes = text.getBytes(StandardCharsets.UTF_8);
+        BlobRef blob = new BlobRef("blobs/" + UUID.randomUUID() + ".txt", "text/plain", bytes.length);
+        when(logs.readBlob(turn.taskId(), blob)).thenAnswer(ignored -> ByteBuffer.wrap(bytes));
+        return AgentEventOutboxEntry.pendingUserMessage(EventId.random(), turn.taskId(), turn.id(), blob, ImmutableList.of(), kind, NOW);
     }
 
     private AgentTurn turn(String key)

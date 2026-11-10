@@ -266,7 +266,8 @@
         ]])
       case let .task(workspaceID, requestedTask):
         return envelope(["workspaceID": workspaceID, "taskID": requestedTask, "title": "Improve repository cache", "repository": "sample/app", "state": "OPEN", "taskVersion": 1,
-                         "interactive": true, "followUpAvailability": "available", "updatedAt": now, "goal": "Reduce repeated lookups while retaining fresh repository state.",
+                         "interactive": true, "followUpAvailability": "available", "updatedAt": now,
+                         "originalRequest": ["turnID": "20000000-0000-4000-8000-000000000001", "text": "Reduce repeated lookups while retaining fresh repository state.", "truncated": false],
                          "latestResult": ["text": "The stored result is ready for review.", "updatedAt": now, "truncated": false],
                          "queuedInputs": [], "queueTruncated": false, "subagents": [], "subagentsTruncated": false, "decisions": [], "decisionsUnavailable": false])
       case let .workItem(workspaceID, requestedItem):

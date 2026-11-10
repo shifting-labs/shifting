@@ -100,8 +100,8 @@ struct CompanionReadDataTests {
                                    "scope": NSNull(), "sandboxed": true, "command": "true", "availableDecisions": ["allowOnce", "deny"],
                                    "sourceDeadline": 100, "questions": []]
     var value: [String: Any] = ["version": 1, "generatedAt": 2, "workspaceID": "selected", "taskID": taskID, "title": "Task", "repository": "example/project",
-                                "state": "OPEN", "taskVersion": 2, "interactive": true, "followUpAvailability": "running", "updatedAt": 1, "goal": NSNull(), "currentPrompt": NSNull(),
-                                "currentTurn": ["turnID": turnID, "state": "RUNNING", "createdAt": 1, "startedAt": 1, "elapsedMilliseconds": 1, "cancellationRequested": false,
+                                "state": "OPEN", "taskVersion": 2, "interactive": true, "followUpAvailability": "running", "updatedAt": 1, "originalRequest": NSNull(),
+                                "currentTurn": ["turnID": turnID, "state": "RUNNING", "createdAt": 1, "startedAt": 1, "elapsedMilliseconds": 1, "cancellationRequested": false, "request": NSNull(),
                                                 "plan": NSNull(), "planTruncated": false],
                                 "latestResult": NSNull(), "queuedInputs": [], "queueTruncated": false, "subagents": [], "subagentsTruncated": false,
                                 "decisions": [decision], "decisionsUnavailable": false, "truncated": false]
@@ -127,10 +127,10 @@ struct CompanionReadDataTests {
     let plan = [["text": "Inspect the change", "state": "COMPLETED"], ["text": "Check the result", "state": "IN_PROGRESS"],
                 ["text": "Report the result", "state": "PENDING"]]
     let turn: [String: Any] = ["turnID": "22222222-2222-4222-8222-222222222222", "state": "RUNNING", "createdAt": 1, "startedAt": 1,
-                               "elapsedMilliseconds": 1, "cancellationRequested": false, "plan": plan, "planTruncated": false]
+                               "elapsedMilliseconds": 1, "cancellationRequested": false, "request": NSNull(), "plan": plan, "planTruncated": false]
     var value: [String: Any] = ["version": 1, "generatedAt": 2, "workspaceID": "selected", "taskID": taskID, "title": "Task", "repository": "example/project",
                                 "state": "OPEN", "taskVersion": 2, "interactive": true, "followUpAvailability": "running", "updatedAt": 1,
-                                "goal": NSNull(), "currentPrompt": NSNull(), "currentTurn": turn, "latestResult": NSNull(), "queuedInputs": [],
+                                "originalRequest": NSNull(), "currentTurn": turn, "latestResult": NSNull(), "queuedInputs": [],
                                 "queueTruncated": false, "subagents": [], "subagentsTruncated": false, "decisions": [], "decisionsUnavailable": false, "truncated": false]
     let query = ReadQuery.task(workspaceID: "selected", taskID: taskID)
     guard case let .task(read) = try ReadData.decode(json(value), query: query) else { Issue.record("Expected task"); return }
@@ -165,6 +165,42 @@ struct CompanionReadDataTests {
     value["plan"] = plan
     guard case let .task(idle) = try ReadData.decode(json(value), query: query) else { Issue.record("Expected task"); return }
     #expect(idle.currentTurn == nil)
+  }
+
+  @Test func requestTextKeepsOriginAndConfirmedGuidanceSeparateAndDisclosesUtf8Bounds() throws {
+    let taskID = "11111111-1111-4111-8111-111111111111"
+    let original: [String: Any] = ["turnID": "33333333-3333-4333-8333-333333333333", "text": "Original request", "truncated": false]
+    let request: [String: Any] = ["kind": "steer", "text": "Latest delivered guidance", "truncated": false]
+    let turn: [String: Any] = ["turnID": "22222222-2222-4222-8222-222222222222", "state": "RUNNING", "createdAt": 1, "startedAt": 1,
+                               "elapsedMilliseconds": 1, "cancellationRequested": false, "request": request, "plan": NSNull(), "planTruncated": false]
+    var value: [String: Any] = ["version": 1, "generatedAt": 2, "workspaceID": "selected", "taskID": taskID, "title": "Task", "repository": "example/project",
+                                "state": "OPEN", "taskVersion": 2, "interactive": true, "followUpAvailability": "running", "updatedAt": 1,
+                                "originalRequest": original, "currentTurn": turn, "latestResult": NSNull(), "queuedInputs": [], "queueTruncated": false,
+                                "subagents": [], "subagentsTruncated": false, "decisions": [], "decisionsUnavailable": false, "truncated": false]
+    let query = ReadQuery.task(workspaceID: "selected", taskID: taskID)
+    guard case let .task(read) = try ReadData.decode(json(value), query: query) else { Issue.record("Expected task"); return }
+    #expect(read.originalRequest?.turnID != read.currentTurn?.turnID)
+    #expect(read.currentTurn?.request?.kind == .steer)
+    #expect(ReadTaskCurrentRequest.Kind.turn.label == "Turn’s initial request")
+    for invalid in [["kind": "unknown", "text": "Input", "truncated": false], ["kind": "turn", "text": String(repeating: "🧭", count: 4097), "truncated": false],
+                    ["kind": "steer", "text": "Shortened", "truncated": true]] as [[String: Any]]
+    {
+      var changed = turn
+      changed["request"] = invalid
+      value["currentTurn"] = changed
+      #expect(throws: (any Error).self) { try ReadData.decode(json(value), query: query) }
+    }
+    value["truncated"] = true
+    #expect(throws: Never.self) { try ReadData.decode(json(value), query: query) }
+    value["currentTurn"] = turn
+    value["originalRequest"] = ["turnID": "bad", "text": "Input", "truncated": false]
+    #expect(throws: (any Error).self) { try ReadData.decode(json(value), query: query) }
+    value["originalRequest"] = NSNull()
+    var unavailable = turn
+    unavailable["request"] = NSNull()
+    value["currentTurn"] = unavailable
+    guard case let .task(missing) = try ReadData.decode(json(value), query: query) else { Issue.record("Expected task"); return }
+    #expect(missing.originalRequest == nil && missing.currentTurn?.request == nil)
   }
 
   private func json(_ object: [String: Any]) throws -> Data {

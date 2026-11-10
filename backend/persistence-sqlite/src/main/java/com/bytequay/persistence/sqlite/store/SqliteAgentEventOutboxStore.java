@@ -15,9 +15,11 @@ package com.bytequay.persistence.sqlite.store;
 
 import com.bytequay.agent.core.AgentConflictException;
 import com.bytequay.agent.core.AgentEventOutboxEntry;
+import com.bytequay.agent.core.AgentEventPayload;
 import com.bytequay.agent.core.AgentStorageException;
 import com.bytequay.agent.core.EventId;
 import com.bytequay.agent.core.TaskId;
+import com.bytequay.agent.core.TurnId;
 import com.bytequay.agent.core.store.AgentEventOutboxStore;
 import com.bytequay.persistence.sqlite.entity.AgentEventOutboxEntity;
 import com.bytequay.persistence.sqlite.repository.AgentEventOutboxJpaRepository;
@@ -64,6 +66,23 @@ public class SqliteAgentEventOutboxStore
     {
         requireNonNull(eventId, "eventId is null");
         return repository.findByEventId(eventId.toString()).map(AgentEventOutboxEntity::toDomain);
+    }
+
+    @Override
+    public Optional<AgentEventOutboxEntry> firstUserMessage(TaskId taskId)
+    {
+        requireNonNull(taskId, "taskId is null");
+        return repository.findFirstByTaskIdAndPayloadKindOrderByIdAsc(taskId.toString(), AgentEventPayload.Kind.USER_MESSAGE.name())
+                .map(AgentEventOutboxEntity::toDomain);
+    }
+
+    @Override
+    public Optional<AgentEventOutboxEntry> firstUserMessage(TaskId taskId, TurnId turnId)
+    {
+        requireNonNull(taskId, "taskId is null");
+        requireNonNull(turnId, "turnId is null");
+        return repository.findFirstByTaskIdAndTurnIdAndPayloadKindOrderByIdAsc(taskId.toString(), turnId.toString(), AgentEventPayload.Kind.USER_MESSAGE.name())
+                .map(AgentEventOutboxEntity::toDomain);
     }
 
     @Override

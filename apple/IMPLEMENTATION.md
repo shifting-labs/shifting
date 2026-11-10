@@ -188,8 +188,11 @@ long-lived starts retain their existing transport-expiry policy.
   exclude duplicate snapshot cards and disclose a truncated selection.
 - [x] Show the authoritative active-turn plan, bounded to 32 steps and 2,000
   UTF-8 bytes per step, with explicit omissions and cached-turn labeling.
-- [ ] Supply compact original/current requests and live subagent state from
-  authoritative Mac records; do not infer goals or requests from task titles.
+- [x] Show bounded original request text and the current turn's initial input
+  or latest confirmed delivered guidance from indexed Mac records. Exclude
+  failed/uncertain steering, validate queued retries, and label unavailable or
+  shortened text without inferring requests from task titles.
+- [ ] Supply live subagent state from authoritative Mac records.
 - [x] Show exact pending approvals and questions; deliver answers with their
   source task/turn, choices, deadlines, and resolution state.
 - [x] Connect work-item lists to real data.
