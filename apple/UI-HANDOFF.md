@@ -65,5 +65,19 @@ Confirm exact choices against the latest artifact before implementing them.
 
 Completion means the approved design is visibly implemented across the supported
 screens, ordinary interactions still work, affected checks pass, and screenshots
-show the result. Physical-device voice, live multiple-Mac routing, and production
+show the result. Physical-device voice, physical-Mac/offline/background routing, and production
 CloudKit verification remain separate functional checks.
+
+## Integration update — 2026-11-10
+
+Main commit `87135108e4` fixes adding another Mac during a slow status refresh.
+Preserve its `CompanionSyncService` refresh ownership and the two functional
+`PairingView` changes: Request pairing and Retry same request no longer disable
+while `sync.isRefreshing`; the refresh button still does. Rebase or retain those
+predicates when integrating presentation changes. Fourteen service tests and the
+consumer build passed; this commit does not change layout.
+
+Foreground multi-Mac Inbox verification now passed with two isolated Mac
+identities. Both results, Mac/All/Unread filters, original-task navigation, and
+one completed decision per Mac were observed. Physical two-Mac and background
+checks remain separate.
