@@ -39,7 +39,6 @@ import com.bytequay.agent.spi.AgentProviderStatus;
 import com.bytequay.agent.spi.AgentSessionRef;
 import com.bytequay.agent.spi.ProviderModel;
 import com.bytequay.agent.spi.ProviderQuotaSnapshot;
-import com.bytequay.agent.spi.ProviderServiceTier;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableSet;
@@ -465,8 +464,11 @@ public final class DriverAgent
 
     private static Model model(ProviderModel model)
     {
-        return new Model(model.id(), model.label(), model.description(), model.efforts(), model.defaultEffort(), model.isDefault(),
-                model.serviceTiers().stream().map(ProviderServiceTier::id).collect(toImmutableList()), model.inputModalities().contains("image"));
+        List<Model.ServiceTier> tiers = model.serviceTiers().stream()
+                .map(tier -> new Model.ServiceTier(tier.id(), tier.name(), tier.description()))
+                .collect(toImmutableList());
+        return new Model(model.id(), model.label(), model.description(), model.efforts(), model.defaultEffort(), model.isDefault(), tiers,
+                model.inputModalities().contains("image"));
     }
 
     private static Limits limits(ProviderQuotaSnapshot quota)

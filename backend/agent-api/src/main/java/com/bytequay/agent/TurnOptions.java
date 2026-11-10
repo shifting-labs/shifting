@@ -24,7 +24,7 @@ import static java.util.Objects.requireNonNull;
  *
  * @param model a {@link Model#id()} for this turn instead of the session's
  * @param effort a reasoning effort for this turn
- * @param serviceTier one of the model's {@link Model#serviceTiers()}
+ * @param serviceTier the {@link Model.ServiceTier#id()} of one of the model's {@link Model#serviceTiers()}
  * @param timeLimit stops the turn after this long, ending it as {@link TurnResult.Failure#TIME_LIMIT}
  */
 public record TurnOptions(Optional<String> model, Optional<String> effort, Optional<String> serviceTier, Optional<Duration> timeLimit)
@@ -80,7 +80,7 @@ public record TurnOptions(Optional<String> model, Optional<String> effort, Optio
     /**
      * These options with a service tier.
      *
-     * @param serviceTier one of the model's {@link Model#serviceTiers()}
+     * @param serviceTier the {@link Model.ServiceTier#id()} of one of the model's {@link Model#serviceTiers()}
      * @return new options
      */
     public TurnOptions withServiceTier(String serviceTier)

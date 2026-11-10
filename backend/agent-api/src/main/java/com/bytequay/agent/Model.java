@@ -32,7 +32,7 @@ import static java.util.Objects.requireNonNull;
  * @param serviceTiers the service tiers it accepts, such as a faster priority tier
  * @param acceptsImages whether it reads images sent with a turn
  */
-public record Model(String id, String name, String description, List<String> efforts, Optional<String> defaultEffort, boolean isDefault, List<String> serviceTiers,
+public record Model(String id, String name, String description, List<String> efforts, Optional<String> defaultEffort, boolean isDefault, List<ServiceTier> serviceTiers,
         boolean acceptsImages)
 {
     /** Creates a model; copies the lists. */
@@ -44,5 +44,23 @@ public record Model(String id, String name, String description, List<String> eff
         efforts = ImmutableList.copyOf(efforts);
         requireNonNull(defaultEffort, "defaultEffort is null");
         serviceTiers = ImmutableList.copyOf(serviceTiers);
+    }
+
+    /**
+     * A service tier a model accepts.
+     *
+     * @param id what {@link TurnOptions#withServiceTier(String)} takes
+     * @param name the provider's display name, such as {@code Fast}
+     * @param description the provider's one-line description
+     */
+    public record ServiceTier(String id, String name, String description)
+    {
+        /** Creates a service tier. */
+        public ServiceTier
+        {
+            requireNonNull(id, "id is null");
+            requireNonNull(name, "name is null");
+            requireNonNull(description, "description is null");
+        }
     }
 }

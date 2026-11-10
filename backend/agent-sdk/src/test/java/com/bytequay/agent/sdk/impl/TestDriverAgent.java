@@ -50,6 +50,7 @@ import com.bytequay.agent.spi.ProviderApprovalScope;
 import com.bytequay.agent.spi.ProviderModel;
 import com.bytequay.agent.spi.ProviderQuotaSnapshot;
 import com.bytequay.agent.spi.ProviderQuotaWindow;
+import com.bytequay.agent.spi.ProviderServiceTier;
 import com.bytequay.agent.spi.ProviderUsageSample;
 import com.bytequay.agent.spi.SessionAccess;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -124,10 +125,12 @@ class TestDriverAgent
         assertThat(agent.status().readiness()).isEqualTo(AgentStatus.Readiness.TEMPORARILY_UNAVAILABLE);
 
         driver.models = ImmutableList.of(
-                new ProviderModel("m1", "Model One", "Fast", ImmutableList.of("low", "high"), Optional.of("low"), true, ImmutableList.of("text", "image"), ImmutableList.of()),
+                new ProviderModel("m1", "Model One", "Fast", ImmutableList.of("low", "high"), Optional.of("low"), true, ImmutableList.of("text", "image"),
+                        ImmutableList.of(new ProviderServiceTier("priority", "Fast", "Faster processing"))),
                 new ProviderModel("m2", "Model Two", "Text", ImmutableList.of(), Optional.empty(), false, ImmutableList.of("text"), ImmutableList.of()));
         assertThat(agent.models()).containsExactly(
-                new Model("m1", "Model One", "Fast", ImmutableList.of("low", "high"), Optional.of("low"), true, ImmutableList.of(), true),
+                new Model("m1", "Model One", "Fast", ImmutableList.of("low", "high"), Optional.of("low"), true,
+                        ImmutableList.of(new Model.ServiceTier("priority", "Fast", "Faster processing")), true),
                 new Model("m2", "Model Two", "Text", ImmutableList.of(), Optional.empty(), false, ImmutableList.of(), false));
     }
 
