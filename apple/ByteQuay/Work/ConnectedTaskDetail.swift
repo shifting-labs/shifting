@@ -117,7 +117,7 @@ struct ConnectedTaskDetail: View {
             Label("A decision needs the full details on your Mac.", systemImage: "exclamationmark.circle").foregroundStyle(.orange)
           }
           ForEach(detail.decisions, id: \.decisionID) { decision in
-            TaskDecisionView(decision: decision, macID: macID, current: !read.isStale)
+            TaskDecisionView(decision: decision, macID: macID, workspaceID: detail.workspaceID, current: !read.isStale)
           }
           if !detail.queuedInputs.isEmpty {
             Surface {
@@ -224,7 +224,7 @@ struct ConnectedTaskDetail: View {
         observeDrafts()
         return
       }
-      if await sync.send(operation, macID: captured.macID, store: store) != nil {
+      if await sync.send(operation, macID: captured.macID, store: store, inspectionOrigin: .taskWorkspace(captured.workspaceID)) != nil {
         guidanceSaved = true
         if steer == text {
           steer = ""
@@ -298,7 +298,7 @@ struct ConnectedTaskDetail: View {
   private func send(_ operation: RemoteOperation, saved: @escaping @MainActor () -> Void) {
     sending = true
     Task {
-      if await sync.send(operation, macID: macID, store: store) != nil {
+      if await sync.send(operation, macID: macID, store: store, inspectionOrigin: .taskWorkspace(workspaceID)) != nil {
         saved()
       }
       sending = false
@@ -358,6 +358,7 @@ private struct TaskDecisionView: View {
   @Environment(CompanionSyncService.self) private var sync
   let decision: ReadTaskDecision
   let macID: UUID
+  let workspaceID: String
   let current: Bool
   @State private var answers: [String: String] = [:]
   @State private var choices: [String: Set<String>] = [:]
@@ -443,7 +444,7 @@ private struct TaskDecisionView: View {
     sending = true
     Task {
       saved = await sync.send(.replyToDecision(decisionID: decision.decisionID, taskID: decision.taskID, turnID: decision.turnID,
-                                               sourceDeadline: decision.sourceDeadline, answer: answer), macID: macID, store: store) != nil
+                                               sourceDeadline: decision.sourceDeadline, answer: answer), macID: macID, store: store, inspectionOrigin: .taskWorkspace(workspaceID)) != nil
       sending = false
     }
   }

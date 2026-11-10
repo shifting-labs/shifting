@@ -202,7 +202,7 @@ struct ConnectedPullRequestDetail: View {
         return
       }
       actionMessage = nil
-      queued = await sync.send(operation, macID: confirmation.macID, store: store) != nil
+      queued = await sync.send(operation, macID: confirmation.macID, store: store, inspectionOrigin: confirmation.inspectionOrigin) != nil
     }
   }
 }

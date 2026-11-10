@@ -334,13 +334,13 @@ final class CompanionSyncService {
   }
 
   /// Success means the exact request was saved locally; its receipt supplies execution status.
-  func send(_ operation: RemoteOperation, macID: UUID, store: AppStore) async -> UUID? {
+  func send(_ operation: RemoteOperation, macID: UUID, store: AppStore, inspectionOrigin: RequestInspectionOrigin? = nil) async -> UUID? {
     guard isEnabled, !store.isPreview, let grant = activeGrant(macID) else { return nil }
     let current = generation
     do {
       let phone = try await identity()
       try checkGeneration(current)
-      let id = try outbox.enqueue(operation, grant: grant, phone: phone)
+      let id = try outbox.enqueue(operation, grant: grant, phone: phone, inspectionOrigin: inspectionOrigin)
       Task { await outbox.deliver(id, via: connection(), grant: grant) }
       return id
     } catch {

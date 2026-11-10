@@ -27,12 +27,14 @@ struct OutboxEntry: Codable, Identifiable, Sendable {
   var delivery: Delivery
   var signedReceipt: SignedPayload?
   var receipt: RequestReceipt?
+  let inspection: RequestInspection?
+  var review: RequestReview?
   var id: UUID {
     request.requestID
   }
 
   init(signedRequest: SignedPayload, macPublicKey: Data, phonePublicKey: Data,
-       delivery: Delivery = .localUnsent, signedReceipt: SignedPayload? = nil) throws
+       delivery: Delivery = .localUnsent, signedReceipt: SignedPayload? = nil, inspection: RequestInspection? = nil, review: RequestReview? = nil) throws
   {
     let authorization = try RemoteRequestAuthorization.decode(signedRequest.payload)
     let request = try RemoteRequest.decode(authorization.request)
@@ -46,12 +48,16 @@ struct OutboxEntry: Codable, Identifiable, Sendable {
     grantID = authorization.grantID
     self.delivery = delivery
     self.signedReceipt = signedReceipt
+    try inspection?.validate(signedRequest: signedRequest, operation: request.operation)
+    self.inspection = inspection
     if let signedReceipt {
       try signedReceipt.verify(publicKey: macPublicKey, purpose: .remoteReceipt)
       let receipt = try RequestReceipt.decode(signedReceipt.payload)
       try receipt.check(request: signedRequest, mac: mac, accountScope: request.accountScope)
       self.receipt = receipt
     }
+    try review?.validate(entry: self)
+    self.review = review?.receiptRevision == receipt?.revision ? review : nil
   }
 
   func state(now: Date = .now) -> State {
@@ -73,11 +79,12 @@ struct OutboxEntry: Codable, Identifiable, Sendable {
     }
   }
 
-  private enum CodingKeys: String, CodingKey { case signedRequest, macPublicKey, phonePublicKey, delivery, signedReceipt }
+  private enum CodingKeys: String, CodingKey { case signedRequest, macPublicKey, phonePublicKey, delivery, signedReceipt, inspection, review }
   init(from decoder: any Decoder) throws {
     let v = try decoder.container(keyedBy: CodingKeys.self)
     try self.init(signedRequest: v.decode(SignedPayload.self, forKey: .signedRequest), macPublicKey: v.decode(Data.self, forKey: .macPublicKey),
-                  phonePublicKey: v.decode(Data.self, forKey: .phonePublicKey), delivery: v.decode(Delivery.self, forKey: .delivery), signedReceipt: v.decodeIfPresent(SignedPayload.self, forKey: .signedReceipt))
+                  phonePublicKey: v.decode(Data.self, forKey: .phonePublicKey), delivery: v.decode(Delivery.self, forKey: .delivery), signedReceipt: v.decodeIfPresent(SignedPayload.self, forKey: .signedReceipt),
+                  inspection: v.decodeIfPresent(RequestInspection.self, forKey: .inspection), review: v.decodeIfPresent(RequestReview.self, forKey: .review))
   }
 
   func encode(to encoder: any Encoder) throws {
@@ -87,11 +94,13 @@ struct OutboxEntry: Codable, Identifiable, Sendable {
     try v.encode(phonePublicKey, forKey: .phonePublicKey)
     try v.encode(delivery, forKey: .delivery)
     try v.encodeIfPresent(signedReceipt, forKey: .signedReceipt)
+    try v.encodeIfPresent(inspection, forKey: .inspection)
+    try v.encodeIfPresent(review, forKey: .review)
   }
 }
 
 enum OutboxError: Error, LocalizedError {
-  case storageUnavailable, full, unavailable, expired, invalidReceipt
+  case storageUnavailable, full, unavailable, expired, invalidReceipt, requestChanged
   var errorDescription: String? {
     switch self {
     case .storageUnavailable: "Pending requests could not be saved or read on this iPhone. Nothing new was sent."
@@ -99,6 +108,7 @@ enum OutboxError: Error, LocalizedError {
     case .unavailable: "Reconnect this Mac and verify its pairing before sending a request."
     case .expired: "This request's delivery deadline has passed. Check its outcome before starting another."
     case .invalidReceipt: "The Mac's response could not be matched to this request. Its previous status has been kept."
+    case .requestChanged: "This request changed. Review its current status again."
     }
   }
 }
@@ -167,7 +177,7 @@ final class RemoteOutbox {
   }
 
   @discardableResult
-  func enqueue(_ operation: RemoteOperation, grant: PairingGrant, phone: DeviceIdentity, now: Date = .now) throws -> UUID {
+  func enqueue(_ operation: RemoteOperation, grant: PairingGrant, phone: DeviceIdentity, now: Date = .now, inspectionOrigin: RequestInspectionOrigin? = nil) throws -> UUID {
     guard isEnabled, activeScope == grant.accountScope, grant.status == .active else { throw OutboxError.unavailable }
     let publicPhone = try phone.publicIdentity
     let mac = try DevicePublicIdentity(id: grant.macID, publicKey: grant.macPublicKey)
@@ -180,7 +190,8 @@ final class RemoteOutbox {
     let request = try RemoteRequest(requestID: UUID(), phoneID: phone.id, destinationMacID: grant.macID, accountScope: grant.accountScope,
                                     createdAt: now, expiresAt: expiry, operation: operation)
     let signed = try phone.sign(request: request, grantID: grant.grantID)
-    let entry = try OutboxEntry(signedRequest: signed, macPublicKey: grant.macPublicKey, phonePublicKey: publicPhone.publicKey)
+    let inspection = try inspectionOrigin.map { try RequestInspection(origin: $0, signedRequest: signed, operation: operation) }
+    let entry = try OutboxEntry(signedRequest: signed, macPublicKey: grant.macPublicKey, phonePublicKey: publicPhone.publicKey, inspection: inspection)
     let kept = entries.filter { entry in
       guard let receipt = entry.receipt, receipt.status.isTerminal, !receipt.protectedOutcome else { return true }
       return max(entry.request.expiresAt.timeIntervalSince1970, Double(receipt.updatedAt) / 1000) + 30 * 86400 > now.timeIntervalSince1970
@@ -263,6 +274,16 @@ final class RemoteOutbox {
     try save(entries.filter { $0.id != id })
   }
 
+  /// This local note never settles the receipt, releases protection, or changes delivery eligibility.
+  func markReviewed(_ observed: OutboxEntry, now: Date = .now) throws {
+    guard let entry = entries.first(where: { $0.id == observed.id }), entry.request.accountScope == activeScope, !busy.contains(entry.id),
+          entry.signedRequest == observed.signedRequest, entry.receipt?.revision == observed.receipt?.revision,
+          entry.state(now: now) == observed.state(now: now) else { throw OutboxError.requestChanged }
+    var updated = entry
+    updated.review = try RequestReview(entry: entry, now: now)
+    try replace(updated)
+  }
+
   private func readReceipt(_ entry: OutboxEntry, via cloud: any CompanionCloud, generation current: UUID, now: Date) async throws -> Bool {
     let document = try await cloud.document(for: CloudDocument.key(.remoteReceipt, id: entry.id), accountScope: entry.request.accountScope)
     try check(current)
@@ -281,6 +302,9 @@ final class RemoteOutbox {
     var updated = entry
     updated.signedReceipt = signed
     updated.receipt = receipt
+    if updated.review?.receiptRevision != receipt.revision {
+      updated.review = nil
+    }
     try replace(updated)
     return true
   }

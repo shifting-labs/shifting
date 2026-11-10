@@ -70,6 +70,20 @@ struct RequestPresentation {
 }
 
 extension OutboxEntry {
+  var originalInput: String? {
+    switch request.operation {
+    case let .assistantMessage(_, text, _), let .startTask(_, text), let .continueTask(_, _, _, text), let .steer(_, text): text
+    default: nil
+    }
+  }
+
+  var originalPullRequestNumber: Int64? {
+    switch request.operation {
+    case let .startReview(target), let .writePullRequest(_, target): target.number
+    default: nil
+    }
+  }
+
   var statusTitle: String {
     RequestPresentation(entry: self).title
   }
@@ -79,6 +93,22 @@ extension OutboxEntry {
     return requests.first { row in
       row.id == result.id && row.macID == request.destinationMacID && row.workspaceID == target.workspaceID && row.hostingAccountID == target.hostingAccountID
         && Int64(row.number) == target.number
+    }
+  }
+}
+
+extension OutboxEntry {
+  var title: String {
+    switch request.operation {
+    case .assistantMessage: "Assistant message"
+    case .startTask: "Start task"
+    case .startWorkItem: "Start work item task"
+    case .continueTask: "Task follow-up"
+    case .startReview: "Start private review"
+    case let .writePullRequest(action, _): "\(action.rawValue.capitalized) pull request"
+    case .stop: "Stop turn"
+    case .steer: "Steer turn"
+    case .replyToDecision: "Decision response"
     }
   }
 }

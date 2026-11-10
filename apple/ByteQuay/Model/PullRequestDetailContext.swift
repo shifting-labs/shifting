@@ -69,6 +69,7 @@ extension ReadPullRequestDetail {
 struct PullRequestActionContext {
   let macID: UUID
   let target: PullRequestTarget
+  let inspectionOrigin: RequestInspectionOrigin
   private let hostingRepositoryID: Int64
   private let draft: Bool
   private let grant: PairingGrant
@@ -77,7 +78,7 @@ struct PullRequestActionContext {
   init(read: ReadViewState, request: PullRequestSummary, grant: PairingGrant, requiresWrite: Bool, now: Date = .now) throws {
     guard !read.isCached, !read.isUnavailable, let generatedAt = read.generatedAt,
           (-30 ..< 60).contains(now.timeIntervalSince(generatedAt)),
-          case let .pullRequest(detail) = read.data, detail.matches(request),
+          case let .pullRequest(detail) = read.data, detail.matches(request), let pullRequestID = detail.id,
           detail.state.uppercased() == "OPEN", !detail.stale, let head = detail.expectedHead,
           (-30 ..< 300).contains(now.timeIntervalSince1970 - Double(detail.validatedAt) / 1000),
           request.macID == grant.macID, grant.status == .active, grant.expiresAt > Int64(now.timeIntervalSince1970 * 1000)
@@ -89,6 +90,7 @@ struct PullRequestActionContext {
     macID = request.macID
     target = PullRequestTarget(workspaceID: detail.workspaceID, hostingAccountID: String(detail.hostingAccountID), number: Int64(detail.number), expectedHead: head)
     hostingRepositoryID = detail.hostingRepositoryID
+    inspectionOrigin = .pullRequest(hostingRepositoryID: detail.hostingRepositoryID, pullRequestID: pullRequestID)
     draft = detail.draft
     self.grant = grant
     self.requiresWrite = requiresWrite
