@@ -101,7 +101,8 @@ struct CompanionReadDataTests {
                                    "sourceDeadline": 100, "questions": []]
     var value: [String: Any] = ["version": 1, "generatedAt": 2, "workspaceID": "selected", "taskID": taskID, "title": "Task", "repository": "example/project",
                                 "state": "OPEN", "taskVersion": 2, "interactive": true, "followUpAvailability": "running", "updatedAt": 1, "goal": NSNull(), "currentPrompt": NSNull(),
-                                "currentTurn": ["turnID": turnID, "state": "RUNNING", "createdAt": 1, "startedAt": 1, "elapsedMilliseconds": 1, "cancellationRequested": false],
+                                "currentTurn": ["turnID": turnID, "state": "RUNNING", "createdAt": 1, "startedAt": 1, "elapsedMilliseconds": 1, "cancellationRequested": false,
+                                                "plan": NSNull(), "planTruncated": false],
                                 "latestResult": NSNull(), "queuedInputs": [], "queueTruncated": false, "subagents": [], "subagentsTruncated": false,
                                 "decisions": [decision], "decisionsUnavailable": false, "truncated": false]
     let query = ReadQuery.task(workspaceID: "selected", taskID: taskID)
@@ -119,6 +120,51 @@ struct CompanionReadDataTests {
     decision["sourceDeadline"] = 2
     value["decisions"] = [decision]
     #expect(throws: (any Error).self) { try ReadData.decode(json(value), query: query) }
+  }
+
+  @Test func currentPlanKeepsTypedStatesAndRejectsHistoricalOrOversizedData() throws {
+    let taskID = "11111111-1111-4111-8111-111111111111"
+    let plan = [["text": "Inspect the change", "state": "COMPLETED"], ["text": "Check the result", "state": "IN_PROGRESS"],
+                ["text": "Report the result", "state": "PENDING"]]
+    let turn: [String: Any] = ["turnID": "22222222-2222-4222-8222-222222222222", "state": "RUNNING", "createdAt": 1, "startedAt": 1,
+                               "elapsedMilliseconds": 1, "cancellationRequested": false, "plan": plan, "planTruncated": false]
+    var value: [String: Any] = ["version": 1, "generatedAt": 2, "workspaceID": "selected", "taskID": taskID, "title": "Task", "repository": "example/project",
+                                "state": "OPEN", "taskVersion": 2, "interactive": true, "followUpAvailability": "running", "updatedAt": 1,
+                                "goal": NSNull(), "currentPrompt": NSNull(), "currentTurn": turn, "latestResult": NSNull(), "queuedInputs": [],
+                                "queueTruncated": false, "subagents": [], "subagentsTruncated": false, "decisions": [], "decisionsUnavailable": false, "truncated": false]
+    let query = ReadQuery.task(workspaceID: "selected", taskID: taskID)
+    guard case let .task(read) = try ReadData.decode(json(value), query: query) else { Issue.record("Expected task"); return }
+    #expect(read.currentTurn?.plan?.map(\.state) == [.completed, .inProgress, .pending])
+    for invalid in [Array(repeating: plan[0], count: 33), [["text": String(repeating: "🧭", count: 501), "state": "PENDING"]],
+                    [["text": "Check", "state": "UNKNOWN"]]]
+    {
+      var changed = turn
+      changed["plan"] = invalid
+      value["currentTurn"] = changed
+      #expect(throws: (any Error).self) { try ReadData.decode(json(value), query: query) }
+    }
+    var shortened = turn
+    shortened["planTruncated"] = true
+    value["currentTurn"] = shortened
+    #expect(throws: (any Error).self) { try ReadData.decode(json(value), query: query) }
+    value["truncated"] = true
+    guard case let .task(bounded) = try ReadData.decode(json(value), query: query) else { Issue.record("Expected task"); return }
+    #expect(bounded.currentTurn?.planTruncated == true)
+    shortened["plan"] = NSNull()
+    value["currentTurn"] = shortened
+    #expect(throws: (any Error).self) { try ReadData.decode(json(value), query: query) }
+    value["currentTurn"] = turn
+    value["state"] = "COMPLETED"
+    #expect(throws: (any Error).self) { try ReadData.decode(json(value), query: query) }
+    value["state"] = "OPEN"
+    var finished = turn
+    finished["state"] = "COMPLETED"
+    value["currentTurn"] = finished
+    #expect(throws: (any Error).self) { try ReadData.decode(json(value), query: query) }
+    value["currentTurn"] = NSNull()
+    value["plan"] = plan
+    guard case let .task(idle) = try ReadData.decode(json(value), query: query) else { Issue.record("Expected task"); return }
+    #expect(idle.currentTurn == nil)
   }
 
   private func json(_ object: [String: Any]) throws -> Data {

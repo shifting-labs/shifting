@@ -28,6 +28,7 @@ import com.bytequay.app.companion.CompanionTaskContract.CurrentTurn;
 import com.bytequay.app.companion.CompanionTaskContract.Decision;
 import com.bytequay.app.companion.CompanionTaskContract.Detail;
 import com.bytequay.app.companion.CompanionTaskContract.Option;
+import com.bytequay.app.companion.CompanionTaskContract.PlanStep;
 import com.bytequay.app.companion.CompanionTaskContract.Question;
 import com.bytequay.app.companion.CompanionTaskContract.QueuedInput;
 import com.bytequay.app.companion.CompanionTaskContract.Result;
@@ -92,9 +93,7 @@ public class CompanionTaskReader
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Task was not found in this workspace"));
         Optional<AgentTurn> active = turns.findActive(id).filter(turn -> turn.taskId().equals(id) && turn.state().active());
         long now = clock.millis();
-        Optional<CurrentTurn> current = active.map(turn -> new CurrentTurn(turn.id().toString(), turn.state().name(), turn.createdAt().toEpochMilli(),
-                turn.startedAt().map(Instant::toEpochMilli), Math.max(0, now - turn.startedAt().orElse(turn.createdAt()).toEpochMilli()),
-                turn.cancellationRequestedAt().isPresent()));
+        Optional<CurrentTurn> current = active.map(turn -> currentTurn(turn, now));
         Optional<Result> result = Optional.ofNullable(turns.findLatestDevelopmentResults(ImmutableSet.of(id)).get(id))
                 .filter(turn -> turn.taskId().equals(id)).flatMap(this::result).or(() -> task.summary().map(summary -> {
                     String displayed = text(summary.finalResponse(), 16 * 1024);
@@ -126,7 +125,7 @@ public class CompanionTaskReader
             }
         }
         boolean truncated = !text(task.title(), 2000).equals(task.title()) || !text(task.repository().toString(), 1600).equals(task.repository().toString())
-                || result.map(Result::truncated).orElse(false);
+                || result.map(Result::truncated).orElse(false) || current.map(CurrentTurn::planTruncated).orElse(false);
         while (true) {
             Detail detail = new Detail(1, now, workspaceId, taskId, text(task.title(), 2000), text(task.repository().toString(), 1600), task.state().name(),
                     task.version(), task.interactive(), CompanionTaskInput.availability(task, active.isPresent(), !queued.isEmpty()),
@@ -138,6 +137,12 @@ public class CompanionTaskReader
             truncated = true;
             if (result.isPresent()) {
                 result = Optional.empty();
+            }
+            else if (current.flatMap(CurrentTurn::plan).filter(plan -> !plan.isEmpty()).isPresent()) {
+                CurrentTurn turn = current.orElseThrow();
+                List<PlanStep> plan = turn.plan().orElseThrow();
+                current = Optional.of(new CurrentTurn(turn.turnId(), turn.state(), turn.createdAt(), turn.startedAt(), turn.elapsedMilliseconds(),
+                        turn.cancellationRequested(), Optional.of(plan.subList(0, plan.size() - 1)), true));
             }
             else if (!subagents.isEmpty()) {
                 subagents.removeLast();
@@ -155,6 +160,16 @@ public class CompanionTaskReader
                 throw new IllegalStateException("Task identity does not fit the companion display budget");
             }
         }
+    }
+
+    private static CurrentTurn currentTurn(AgentTurn turn, long now)
+    {
+        Optional<List<PlanStep>> plan = turn.plan().map(items -> items.stream().limit(32)
+                .map(item -> new PlanStep(text(item.text(), 2000), item.state().name())).collect(toImmutableList()));
+        boolean truncated = turn.plan().map(items -> items.size() > 32 || items.stream().limit(32)
+                .anyMatch(item -> !text(item.text(), 2000).equals(item.text()))).orElse(false);
+        return new CurrentTurn(turn.id().toString(), turn.state().name(), turn.createdAt().toEpochMilli(), turn.startedAt().map(Instant::toEpochMilli),
+                Math.max(0, now - turn.startedAt().orElse(turn.createdAt()).toEpochMilli()), turn.cancellationRequestedAt().isPresent(), plan, truncated);
     }
 
     private Optional<Result> result(AgentTurn turn)

@@ -39,7 +39,15 @@ public final class CompanionTaskContract
     }
 
     public record CurrentTurn(@JsonProperty("turnID") String turnId, String state, long createdAt, Optional<Long> startedAt,
-            long elapsedMilliseconds, boolean cancellationRequested) {}
+            long elapsedMilliseconds, boolean cancellationRequested, Optional<List<PlanStep>> plan, boolean planTruncated)
+    {
+        public CurrentTurn
+        {
+            plan = plan.map(ImmutableList::copyOf);
+        }
+    }
+
+    public record PlanStep(String text, String state) {}
 
     public record Result(@JsonProperty("turnID") Optional<String> turnId, String text, Optional<Boolean> readyForDelivery, long updatedAt, boolean truncated) {}
 

@@ -54,8 +54,9 @@ const version: Parse = value => {
   if (value !== 1) throw new Error('Unsupported task display version.');
   return value;
 };
+const planStep = fields({ text: text(2000), state: oneOf('PENDING', 'IN_PROGRESS', 'COMPLETED') });
 const currentTurn = fields({ turnID: id, state: oneOf('ACCEPTED', 'RUNNING'), createdAt: time, startedAt: nullable(time),
-  elapsedMilliseconds: time, cancellationRequested: flag });
+  elapsedMilliseconds: time, cancellationRequested: flag, plan: nullable(list(planStep, 32)), planTruncated: flag });
 const result = fields({ turnID: nullable(id), text: text(16384), readyForDelivery: nullable(flag), updatedAt: time, truncated: flag });
 const queued = fields({ id, state: oneOf('QUEUED', 'STARTING', 'PAUSED', 'UNCERTAIN'), createdAt: time, updatedAt: time });
 const subagent = fields({ id, label: text(2000), state: oneOf('COMPLETED', 'FAILED', 'UNKNOWN'), startedAt: nullable(time), endedAt: nullable(time) });
@@ -75,6 +76,8 @@ const detail = fields({ version, generatedAt: time, workspaceID: id, taskID: id,
 export function parseTaskRead(value: unknown): unknown {
   const parsed = object(detail(value));
   const current = parsed.currentTurn === null ? null : object(parsed.currentTurn);
+  if (current !== null && parsed.state !== 'OPEN') throw new Error('A finished task cannot have a current turn.');
+  if (current?.planTruncated && (current.plan === null || !parsed.truncated)) throw new Error('Task plan omissions are not disclosed.');
   if (parsed.followUpAvailability === 'available' && (parsed.state !== 'OPEN' || parsed.interactive !== true || current !== null
     || (parsed.queuedInputs as unknown[]).length > 0 || parsed.queueTruncated)) throw new Error('Task cannot accept a follow-up.');
   const seen = new Set<string>();

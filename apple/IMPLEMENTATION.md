@@ -184,8 +184,10 @@ long-lived starts retain their existing transport-expiry policy.
   queued input, and stored subagent summaries without historical tool activity.
 - [x] Load older stored task results by Mac and repository in Completed;
   exclude duplicate snapshot cards and disclose a truncated selection.
-- [ ] Supply authoritative compact current goals/prompts/plans and live subagent
-  state where the Mac does not yet store them; do not infer them from titles.
+- [x] Show the authoritative active-turn plan, bounded to 32 steps and 2,000
+  UTF-8 bytes per step, with explicit omissions and cached-turn labeling.
+- [ ] Supply compact original/current requests and live subagent state from
+  authoritative Mac records; do not infer goals or requests from task titles.
 - [x] Show exact pending approvals and questions; deliver answers with their
   source task/turn, choices, deadlines, and resolution state.
 - [x] Connect work-item lists to real data.
@@ -360,6 +362,7 @@ devices, and live delivery remain open; these fixtures prove no remote execution
 | Combined main integration: backend | The 17-module affected-consumer gate plus the final app rerun report 6,484 tests: 6,483 pass, one opt-in benchmark is skipped, and no failures/errors remain. Checkstyle, license, and packaging pass. Two test fixtures were adapted to main's current runtime API; production behavior was unchanged by those fixes. |
 | Combined main integration: Apple | Shared Swift: 75 tests; native models: 96 tests; app-hosted rendering: 2 tests; UI: 11 pass and one expected signed-only skip. Unsigned iPhone Debug tests, Release simulator build, Mac-helper build, and 43 helper protocol cases pass, explicitly using `BYTEQUAY_CLOUDKIT_ENABLED=NO`. SwiftFormat 0.64.6 passes. Assistant light/dark and accessibility XXXL screenshots were inspected. |
 | Combined main integration: desktop | All 107 unit tests, two Chromium settings interaction scenarios, and four helper build-script tests pass. Full TypeScript and changed-file ESLint pass. Desktop packaging and live CloudKit were not rerun for this integration. |
+| Current task plans | The affected app gate passes 586 tests with zero failures/errors/skips after a test-free install; Checkstyle and packaging pass. All 81 desktop companion tests, scoped ESLint, and full TypeScript pass. Native: 15 model tests and one app-hosted plan-render test pass; light/dark large-text screenshots and SwiftFormat are checked. Tests bind plans to active turns, validate states/bounds, and disclose budget omissions. Live delivery of this added projection remains unverified. |
 | Physical iPhone | App product builds; no physical-device run verified |
 
 The earlier companion checks ran in isolated checkouts while the runtime work

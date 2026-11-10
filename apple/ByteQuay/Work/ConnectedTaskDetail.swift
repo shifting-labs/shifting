@@ -98,6 +98,9 @@ struct ConnectedTaskDetail: View {
               Text(prompt).textSelection(.enabled)
             }
           }
+          if let turn = detail.currentTurn {
+            TaskPlanView(turn: turn, isStale: read.isStale)
+          }
           if let result = detail.latestResult {
             Surface {
               Text("Latest result").font(.headline)
@@ -243,6 +246,28 @@ struct ConnectedTaskDetail: View {
         saved()
       }
       sending = false
+    }
+  }
+}
+
+struct TaskPlanView: View {
+  let turn: ReadTaskCurrentTurn
+  let isStale: Bool
+
+  var body: some View {
+    if let plan = turn.plan, !plan.isEmpty || turn.planTruncated {
+      Surface {
+        Text(isStale ? "Plan from cached turn" : "Current plan").font(.headline)
+        ForEach(Array(plan.enumerated()), id: \.offset) { index, step in
+          VStack(alignment: .leading, spacing: 4) {
+            Text("\(index + 1). \(step.text)").textSelection(.enabled)
+            Text(step.state.label).font(.caption).foregroundStyle(.secondary)
+          }.accessibilityElement(children: .combine)
+        }
+        if turn.planTruncated {
+          Text("Some plan steps or text are omitted on iPhone.").font(.caption).foregroundStyle(.secondary)
+        }
+      }
     }
   }
 }

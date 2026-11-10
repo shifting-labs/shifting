@@ -16,7 +16,8 @@ import { parseTaskRead } from './taskReadTransport';
 
 const task = { version: 1, generatedAt: 2, workspaceID: 'workspace', taskID: 'task', title: 'Task', repository: 'example/project', state: 'OPEN', updatedAt: 1,
   taskVersion: 3, interactive: true, followUpAvailability: 'running',
-  goal: null, currentPrompt: null, currentTurn: { turnID: 'current', state: 'RUNNING', createdAt: 1, startedAt: 1, elapsedMilliseconds: 1, cancellationRequested: false },
+  goal: null, currentPrompt: null, currentTurn: { turnID: 'current', state: 'RUNNING', createdAt: 1, startedAt: 1, elapsedMilliseconds: 1, cancellationRequested: false,
+    plan: null, planTruncated: false },
   latestResult: { turnID: 'previous', text: 'Earlier result', readyForDelivery: true, updatedAt: 1, truncated: false }, queuedInputs: [], queueTruncated: false,
   subagents: [], subagentsTruncated: false, decisions: [], decisionsUnavailable: false, truncated: false };
 const decision = { decisionID: 'decision', taskID: 'task', turnID: 'current', kind: 'approval', title: 'Run command', detail: 'Exact authorization',
@@ -53,4 +54,21 @@ it('validates the observed task version and refuses inconsistent follow-up avail
     { state: 'COMPLETED' }, { state: 'FAILED' }, { currentTurn: task.currentTurn }, { queueTruncated: true }, { followUpAvailability: 'unknown' }]) {
     expect(() => parseTaskRead({ ...idle, ...changed })).toThrow();
   }
+});
+
+it('keeps a bounded plan inside its active turn and discloses omissions', () => {
+  const plan = [{ text: 'Inspect the change', state: 'COMPLETED' }, { text: 'Check the result', state: 'IN_PROGRESS' }];
+  const planned = { ...task, currentTurn: { ...task.currentTurn, plan } };
+  expect(parseTaskRead(planned)).toEqual(planned);
+  expect(parseTaskRead({ ...task, currentTurn: null, plan })).toEqual({ ...task, currentTurn: null });
+  const shortened = { ...planned, truncated: true, currentTurn: { ...planned.currentTurn, planTruncated: true } };
+  expect(parseTaskRead(shortened)).toEqual(shortened);
+  expect(() => parseTaskRead({ ...shortened, truncated: false })).toThrow();
+  expect(() => parseTaskRead({ ...shortened, currentTurn: { ...shortened.currentTurn, plan: null } })).toThrow();
+  expect(() => parseTaskRead({ ...planned, state: 'COMPLETED' })).toThrow();
+  for (const invalid of [Array.from({ length: 33 }, () => plan[0]), [{ text: '🧭'.repeat(501), state: 'PENDING' }],
+    [{ text: 'Check', state: 'UNKNOWN' }]]) {
+    expect(() => parseTaskRead({ ...planned, currentTurn: { ...planned.currentTurn, plan: invalid } })).toThrow();
+  }
+  expect(() => parseTaskRead({ ...planned, currentTurn: { ...planned.currentTurn, state: 'COMPLETED' } })).toThrow();
 });

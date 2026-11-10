@@ -57,6 +57,9 @@ struct ReadTaskDetail: Decodable, Equatable, Sendable {
       try ReadBounds.text(currentPrompt, 16 * 1024)
     }
     try currentTurn?.validate()
+    if let currentTurn {
+      guard state == "OPEN", !currentTurn.planTruncated || truncated else { throw PairingError.invalidData }
+    }
     try latestResult?.validate()
     try ReadBounds.count(queuedInputs, 32)
     try ReadBounds.count(subagents, 32)
@@ -96,13 +99,38 @@ struct ReadTaskCurrentTurn: Decodable, Equatable, Sendable {
   let startedAt: Int64?
   let elapsedMilliseconds: Int64
   let cancellationRequested: Bool
+  let plan: [ReadTaskPlanStep]?
+  let planTruncated: Bool
 
   fileprivate func validate() throws {
     try taskUUID(turnID)
-    try ReadBounds.text(state, 32)
+    guard ["ACCEPTED", "RUNNING"].contains(state), !planTruncated || plan != nil else { throw PairingError.invalidData }
     try ReadBounds.time(createdAt)
     try ReadBounds.optionalTime(startedAt)
     try ReadBounds.time(elapsedMilliseconds)
+    if let plan {
+      try ReadBounds.count(plan, 32)
+      try plan.forEach { try ReadBounds.text($0.text, 2000) }
+    }
+  }
+}
+
+struct ReadTaskPlanStep: Decodable, Equatable, Sendable {
+  let text: String
+  let state: State
+
+  enum State: String, Decodable, Sendable {
+    case pending = "PENDING"
+    case inProgress = "IN_PROGRESS"
+    case completed = "COMPLETED"
+
+    var label: String {
+      switch self {
+      case .pending: "Pending"
+      case .inProgress: "In progress"
+      case .completed: "Completed"
+      }
+    }
   }
 }
 
