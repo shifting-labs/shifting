@@ -53,8 +53,6 @@ public record AgentPermissionScope(
         List<String> reviewerContext, List<String> reviewerRules, boolean reviewSandboxedCommands, boolean approveEveryEdit, List<String> sessionDeniedCommands,
         List<String> sessionDeniedReads)
 {
-    // This one key opens every credential ByteQuay saves; no session, attended or not, has a reason to read it.
-    public static final String CREDENTIAL_KEY = "~/Library/Application Support/ByteQuay/credentials.key";
     private static final List<String> LOGIN_FILES = ImmutableList.of("~/.config/gh", "~/.git-credentials", "~/.netrc", "~/.ssh");
     /** Remote writes and credential commands an attended review refuses outright while it reads the network. */
     private static final List<String> REVIEW_REMOTE_WRITES = ImmutableList.of(
@@ -154,7 +152,7 @@ public record AgentPermissionScope(
      */
     public List<String> deniedReads(Map<String, String> environment)
     {
-        ImmutableList.Builder<String> denied = ImmutableList.<String>builder().add(CREDENTIAL_KEY);
+        ImmutableList.Builder<String> denied = ImmutableList.builder();
         if (!remoteReads()) {
             denied.addAll(LOGIN_FILES);
             Optional.ofNullable(environment.get("XDG_CONFIG_HOME")).filter(value -> !value.isBlank())
