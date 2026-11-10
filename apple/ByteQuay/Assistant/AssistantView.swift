@@ -86,13 +86,7 @@ struct AssistantView: View {
       }
     }
     .modifier(ReadPolling(addresses: readAddresses))
-    .refreshable {
-      guard !store.isPreview else { return }
-      await sync.refresh(store: store)
-      for address in readAddresses {
-        await sync.load(address.query, macID: address.macID, store: store)
-      }
-    }
+    .modifier(ReadRefresh(addresses: readAddresses))
     .onAppear { prepareConversation() }
     .onDisappear { voice.cancel() }
     .onChange(of: store.selectedMacID) { _, _ in voice.cancel(); attachment = nil; prepareConversation() }

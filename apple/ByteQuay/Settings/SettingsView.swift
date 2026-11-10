@@ -166,6 +166,7 @@ struct WatchedRepositoriesView: View {
     }
     .navigationTitle("Watched repositories")
     .modifier(ReadPolling(addresses: store.macs.map { ReadAddress(macID: $0.id, query: .catalog) }))
+    .modifier(ReadRefresh(addresses: store.macs.map { ReadAddress(macID: $0.id, query: .catalog) }))
     .navigationBarTitleDisplayMode(.inline)
   }
 }
@@ -204,6 +205,7 @@ struct CirclesView: View {
     }
     .navigationTitle("Circles")
     .modifier(ReadPolling(addresses: store.macs.map { ReadAddress(macID: $0.id, query: .catalog) }))
+    .modifier(ReadRefresh(addresses: store.macs.map { ReadAddress(macID: $0.id, query: .catalog) }))
   }
 }
 

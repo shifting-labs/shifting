@@ -154,6 +154,7 @@ struct ConnectedTaskDetail: View {
     }
     .background(CompanionStyle.background).navigationTitle("Task").navigationBarTitleDisplayMode(.inline)
     .modifier(ReadPolling(addresses: [ReadAddress(macID: macID, query: query)]))
+    .modifier(ReadRefresh(addresses: [ReadAddress(macID: macID, query: query)]))
     .confirmationDialog("Stop the observed turn?", isPresented: Binding(get: { stopTarget != nil }, set: {
       if !$0 {
         stopTarget = nil

@@ -18,6 +18,36 @@ import Testing
 
 @MainActor
 struct CompanionSyncServiceTests {
+  @Test func leavingAViewWhileIdentityLoadsDoesNotCreateALateReadInterest() async throws {
+    let fixture = try SyncFixture()
+    defer { fixture.clean() }
+    let paired = fixture.service()
+    let store = fixture.store()
+    let claim = try await fixture.pair(paired, store: store)
+    try await fixture.publish(claim: claim)
+    await paired.refresh(store: store)
+
+    let cloud = fixture.cloud
+    let phone = fixture.phone
+    let scope = fixture.scope
+    let service = CompanionSyncService(isEnabled: true, defaults: fixture.defaults, cacheDirectory: fixture.cache, outboxFile: fixture.outboxFile,
+                                       makeCloud: { cloud }, identity: {
+                                         _ = try await cloud.document(for: "identity-barrier", accountScope: scope)
+                                         return phone
+                                       }, publicIdentity: { try phone.publicIdentity })
+    await service.refresh(store: store, receiveOnly: true)
+    #expect(service.activeGrant(fixture.mac.id) != nil)
+    let writes = await cloud.writeCount
+    await cloud.pauseRead("identity-barrier")
+    let loading = Task { await service.load(.catalog, macID: fixture.mac.id, store: store, forceRefresh: true) }
+    await cloud.waitForRead()
+    loading.cancel()
+    await cloud.resumeRead()
+    await loading.value
+    #expect(service.reads.states.isEmpty)
+    #expect(await cloud.writeCount == writes)
+  }
+
   @Test func pairingRequiresMacApprovalAndNeverPersistsTheSecret() async throws {
     let fixture = try SyncFixture()
     defer { fixture.clean() }

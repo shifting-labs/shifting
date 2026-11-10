@@ -146,6 +146,7 @@ struct ConnectedWorkItemDetail: View {
     .background(CompanionStyle.background)
     .navigationTitle("Work item").navigationBarTitleDisplayMode(.inline)
     .modifier(ReadPolling(addresses: [address]))
+    .modifier(ReadRefresh(addresses: [address]))
   }
 
   private func itemLink(_ title: String, id: String) -> some View {

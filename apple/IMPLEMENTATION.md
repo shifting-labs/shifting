@@ -292,8 +292,11 @@ cards only navigates and does not authorize or execute an action.
   end to end with controlled fixtures and explicit action authorization.
 - [x] Add explicit PR overview/section/patch refresh, visible-screen polling,
   and stale/unavailable explanations. A failed read does not claim deletion.
-- [ ] Finish refresh/retry controls and connected-screen review elsewhere in
-  the app, including accessibility and actual navigation/action interactions.
+- [x] Add scoped manual refresh/retry for Assistant, Work, task/work-item
+  detail, Requests, watched repositories, and Circles. Bypass completed-read
+  throttling while reusing pending reads; cancel when the visible scope changes.
+- [ ] Complete connected-screen review throughout the app, including
+  accessibility and actual navigation/action interactions.
 
 ## 7. Voice — in progress
 
@@ -398,6 +401,7 @@ devices, and live delivery remain open; these fixtures prove no remote execution
 | New Assistant conversations | A native UI regression sends to two newly created conversations and receives canonical lowercase-ID replies through the real outbox/read UI with a signed in-memory cloud. The corrected fixture fails with the original uppercase-ID generation and passes with the fix. Combined native checks pass 97 model tests, three app-hosted render tests, and seven Assistant UI tests. The fixture uses its own durable outbox while read caching is disabled; other display fixtures still cannot enqueue. This is local regression evidence, not a successful live CloudKit reply. |
 | Current-turn subagents | The affected backend gate passes 5,767 tests, with one existing opt-in benchmark skipped and no failures/errors. All 89 companion frontend tests, scoped lint, and full TypeScript checking pass. Native: nine model tests, one app-hosted rendering test, a generic build, and SwiftFormat pass; light/dark large-text screenshots were inspected. Checks cover atomic lifecycle persistence, replay exclusion, resumed child turns, parent termination/recovery, bounds, and exact active-turn projection. Signed live delivery remains unverified. |
 | Task guidance drafts | Fourteen model test methods pass, including the existing parameterized follow-up checks. An app-hosted test edits the actual task composer, replaces its signed current-turn projection, and verifies the draft remains editable without submitting a command. The native build, formatting, and light/dark large-text layout inspection pass. Live steering remains a separate check. |
+| Scoped manual refresh | Twenty-one read/sync model tests, one task guidance render test, and two Assistant UI tests pass. The native consumer build, formatting, and independent review pass. Tests verify bypass of the completed-read throttle without replacing a pending request, and cancellation during identity loading without a late read interest. Task/work-item and Assistant toolbar screenshots were inspected, including large dark text. Work-item list/text omissions are disclosed. No live delivery is inferred from these fixtures. |
 | Latest companion integration | The seven preceding companion changes pass the integrated affected backend gate: 5,177 tests pass, one existing opt-in benchmark is skipped, and no failures/errors remain. All 106 affected frontend tests and full TypeScript checking pass. The subsequent current-subagent gate is listed above. Matching signed phone/helper products build and pass strict signature verification; building them does not establish live delivery. |
 | Signed Assistant reply and task navigation | The actual phone receives the fixed Assistant reply and opens the correct task and pending approval. The approval expires before an answer, so decision completion, final result, and full-flow duplicate verification remain open. The phone visibly clears the revoked connection. Recovery preserves its original partial-cleanup journal, reconciles exact run ownership, completes paginated cleanup, and independently confirms the 8 KiB accounting-only baseline with all owned processes stopped. Temporary expiry shortening applies only to the already-revoked test receipt. |
 | Physical iPhone | App product builds; no physical-device run verified |

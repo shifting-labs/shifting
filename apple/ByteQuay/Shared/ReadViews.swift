@@ -36,6 +36,9 @@ struct ReadStatusView: View {
       if case let .pullRequests(page) = state.data, page.truncated {
         Text("Some pull requests or details were omitted from this page.")
       }
+      if case let .workItems(items) = state.data, items.truncated || items.workItems.contains(where: \.truncated) {
+        Text("Some work items or their details were omitted or shortened on iPhone.")
+      }
     }.font(.caption).foregroundStyle(.secondary)
   }
 }
@@ -106,6 +109,7 @@ struct RequestOutboxView: View {
         Text(message).foregroundStyle(.secondary)
       }
     }.navigationTitle("Requests")
+      .modifier(ReadRefresh(addresses: []))
   }
 }
 

@@ -97,7 +97,7 @@ final class CompanionReadService {
     }
   }
 
-  func load(_ query: ReadQuery, grant: PairingGrant, phone: DeviceIdentity, via cloud: any CompanionCloud, now: Date = .now) async {
+  func load(_ query: ReadQuery, grant: PairingGrant, phone: DeviceIdentity, via cloud: any CompanionCloud, now: Date = .now, forceRefresh: Bool = false) async {
     let address = ReadAddress(macID: grant.macID, query: query)
     guard scope == grant.accountScope, !busy.contains(address), active.contains(address) || (active.count < 32 && active.filter { $0.macID == grant.macID }.count < 8) else { return }
     active.insert(address)
@@ -133,7 +133,7 @@ final class CompanionReadService {
       }
       touched[address] = now
       trimMemory()
-      if let previous = pending[address], previous.interest.expiresAt > milliseconds, let completed = previous.completedAt, now.timeIntervalSince(completed) < 20 {
+      if !forceRefresh, let previous = pending[address], previous.interest.expiresAt > milliseconds, let completed = previous.completedAt, now.timeIntervalSince(completed) < 20 {
         return
       }
       if pending[address] == nil || pending[address]?.completedAt != nil || pending[address]!.interest.expiresAt <= milliseconds {

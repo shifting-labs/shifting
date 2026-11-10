@@ -137,6 +137,7 @@ struct WorkView: View {
     }
     .sheet(isPresented: $showNewTask) { NewTaskView() }
     .modifier(ReadPolling(addresses: workReads))
+    .modifier(ReadRefresh(addresses: workReads))
     .onChange(of: store.selectedMacID) { _, _ in workspaceID = "" }
   }
 
@@ -335,6 +336,7 @@ private struct NewTaskView: View {
       .navigationBarTitleDisplayMode(.inline)
       .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
       .modifier(ReadPolling(addresses: macID.map { [ReadAddress(macID: $0, query: .catalog)] } ?? []))
+      .modifier(ReadRefresh(addresses: macID.map { [ReadAddress(macID: $0, query: .catalog)] } ?? []))
       .onAppear { macID = store.selectedMacID }
       .onChange(of: macID) { _, _ in repositoryID = "" }
       .sheet(isPresented: $showAction) {

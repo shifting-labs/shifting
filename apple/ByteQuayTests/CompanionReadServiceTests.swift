@@ -18,6 +18,28 @@ import Testing
 
 @MainActor
 struct CompanionReadServiceTests {
+  @Test func manualRefreshBypassesCompletedThrottleButKeepsThePendingRequest() async throws {
+    let f = try ReadServiceFixture()
+    defer { f.clean() }
+    let service = f.service()
+    await service.load(.catalog, grant: f.grant, phone: f.phone, via: f.cloud, now: f.now)
+    try await f.publish(status: .ok)
+    await service.load(.catalog, grant: f.grant, phone: f.phone, via: f.cloud, now: f.now)
+    await service.load(.catalog, grant: f.grant, phone: f.phone, via: f.cloud, now: f.now.addingTimeInterval(1))
+    #expect(await f.cloud.writes.count == 1)
+
+    await service.load(.catalog, grant: f.grant, phone: f.phone, via: f.cloud, now: f.now.addingTimeInterval(2), forceRefresh: true)
+    #expect(await f.cloud.writes.count == 2)
+    #expect(service.state(.catalog, macID: f.mac.id).isWaiting)
+    #expect(service.state(.catalog, macID: f.mac.id).generatedAt == f.now)
+    await service.load(.catalog, grant: f.grant, phone: f.phone, via: f.cloud, now: f.now.addingTimeInterval(3), forceRefresh: true)
+    #expect(await f.cloud.writes.count == 2)
+    try await f.publish(status: .ok, now: f.now.addingTimeInterval(4))
+    await service.load(.catalog, grant: f.grant, phone: f.phone, via: f.cloud, now: f.now.addingTimeInterval(5), forceRefresh: true)
+    #expect(!service.state(.catalog, macID: f.mac.id).isWaiting)
+    #expect(service.state(.catalog, macID: f.mac.id).generatedAt == f.now.addingTimeInterval(4))
+  }
+
   @Test func waitingRetriesKeepExactInterestAndRejectPriorAttemptResponse() async throws {
     let f = try ReadServiceFixture()
     defer { f.clean() }
