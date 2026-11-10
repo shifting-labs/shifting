@@ -7,6 +7,21 @@ set -euo pipefail
 : "${BYTEQUAY_NOTARY_PROFILE:?Notarization profile is required}"
 : "${RUNNER_TEMP:?Temporary directory is required}"
 
+# OpenAI's Developer ID team. The app carries Codex exactly as OpenAI signed it.
+OPENAI_TEAM_ID=2DC432GLL2
+
+verify_codex() {
+  codex="$1/Contents/Resources/codex"
+  node scripts/codex-bundle.mjs darwin-arm64 --check "$codex"
+  for file in bin/codex bin/codex-code-mode-host codex-path/rg; do
+    codesign --verify --strict --verbose=2 "$codex/$file"
+    details=$(codesign --display --verbose=4 "$codex/$file" 2>&1)
+    printf '%s\n' "$details" | grep -Fx "TeamIdentifier=$OPENAI_TEAM_ID"
+    printf '%s\n' "$details" | grep -F '(runtime)'
+    printf '%s\n' "$details" | grep -E '^Timestamp='
+  done
+}
+
 verify_app() {
   codesign --verify --deep --strict --verbose=2 "$1"
   details=$(codesign --display --verbose=4 "$1" 2>&1)
@@ -16,6 +31,7 @@ verify_app() {
   printf '%s\n' "$details" | grep -E '^Timestamp='
   xcrun stapler validate "$1"
   spctl --assess --type execute --verbose=2 "$1"
+  verify_codex "$1"
 }
 
 shopt -s nullglob

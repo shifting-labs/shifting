@@ -14,6 +14,7 @@
  */
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { access, mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -24,11 +25,15 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const app = resolve(process.argv[2] ?? join(root, 'frontend', 'out', `ByteQuay-${process.platform}-${process.arch}`, 'ByteQuay.app'));
 const resources = join(app, 'Contents', 'Resources');
 await access(join(resources, 'jre', 'legal', 'java.base', 'LICENSE'));
+const codex = join(resources, 'codex', 'bin', 'codex');
+const codexRelease = JSON.parse(await readFile(join(resources, 'codex', 'codex-package.json'), 'utf8')).version;
 const temporary = await mkdtemp(join(tmpdir(), 'bytequay-packaged-backend-'));
 const portFile = join(temporary, 'port');
 const emptyPath = join(temporary, 'empty-path');
 await mkdir(emptyPath);
-const env = { ...process.env, PATH: emptyPath };
+const token = randomUUID();
+// No codex on the PATH: the Codex lane must find the one the app carries, as the app's launcher names it.
+const env = { ...process.env, PATH: emptyPath, BYTEQUAY_DESKTOP_SESSION_TOKEN: token, BYTEQUAY_CODEX_EXECUTABLE: codex };
 for (const key of ['JAVA_HOME', 'JDK_JAVA_OPTIONS', 'JAVA_TOOL_OPTIONS', '_JAVA_OPTIONS']) delete env[key];
 
 const started = Date.now();
@@ -36,7 +41,7 @@ const child = spawn(join(resources, 'jre', 'bin', 'java'), [
   '--enable-native-access=ALL-UNNAMED', `-Duser.home=${temporary}`,
   '-jar', join(resources, 'bytequay-backend.jar'), '--server.port=0',
   `--bytequay.backend.port-file=${portFile}`,
-  '--bytequay.agent.codex-enabled=false', '--bytequay.agent.claude-enabled=false',
+  '--bytequay.agent.codex-enabled=true', '--bytequay.agent.claude-enabled=false',
   '--bytequay.scheduling.enabled=false',
 ], { cwd: temporary, env, stdio: ['ignore', 'pipe', 'pipe'] });
 let failure;
@@ -58,6 +63,15 @@ try {
       assert.equal(response.status, 200);
       assert.equal(await response.text(), 'ByteQuay-backend ok');
       console.log(`Packaged backend ready in ${((Date.now() - started) / 1000).toFixed(1)}s without system Java`);
+      const status = await fetch(`http://127.0.0.1:${port.trim()}/agent/providers/status`,
+        { headers: { 'X-ByteQuay-Session': token }, signal: AbortSignal.timeout(60000) });
+      assert.equal(status.status, 200);
+      const lanes = await status.json();
+      const lane = (lanes.providers ?? lanes).find(provider => provider.id === 'codex' || provider.laneId === 'codex');
+      // A fresh home is signed out; anything but a missing or unsupported CLI shows the bundled Codex ran.
+      assert.ok(lane && !['CLI_MISSING', 'UNSUPPORTED'].includes(lane.readiness), `Bundled Codex not usable: ${JSON.stringify(lane)}`);
+      assert.equal(lane.version, codexRelease);
+      console.log(`Bundled Codex ${codexRelease} answers with an empty PATH: ${lane.readiness}`);
       break;
     }
     await setTimeout(250);

@@ -72,6 +72,18 @@ test('copies the recorded Codex files with their notices, runnable, and reuses t
   assert.match(again.stdout, /already present/);
 });
 
+test('checks a bundled Codex against the recorded files', async t => {
+  const setup = await fixture(t);
+  assert.equal(bundle(setup, 'darwin-arm64', '--from', setup.source).status, 0);
+  assert.equal(bundle(setup, 'darwin-arm64', '--check', setup.target).status, 0);
+
+  await writeFile(join(setup.target, 'codex-path', 'rg'), 'resigned');
+  const changed = bundle(setup, 'darwin-arm64', '--check', setup.target);
+
+  assert.equal(changed.status, 1);
+  assert.match(changed.stderr, /is not Codex 9\.9\.9 as the agent SDK records it/);
+});
+
 test('refuses a file the agent SDK does not record and leaves no bundle', async t => {
   const setup = await fixture(t);
   await writeFile(join(setup.source, 'bin', 'codex'), 'changed');

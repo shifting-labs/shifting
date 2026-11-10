@@ -17,6 +17,7 @@
 // their license notices.
 //
 //   node scripts/codex-bundle.mjs darwin-arm64 [--from <folder>]
+//   node scripts/codex-bundle.mjs darwin-arm64 --check <bundled codex folder>
 //
 // It downloads OpenAI's npm package for Codex.VERSION. --from takes the files from a Codex install's vendor folder
 // instead, such as node_modules/@openai/codex-darwin-arm64/vendor/aarch64-apple-darwin. Either way every file must
@@ -27,7 +28,7 @@ import { dirname, join } from "node:path";
 import { parseArgs } from "node:util";
 import { ARCHITECTURES, FILES, checkLayout, checksums, download, root, sha256, version } from "./codex-release.mjs";
 
-const { values, positionals } = parseArgs({ allowPositionals: true, options: { from: { type: "string" } } });
+const { values, positionals } = parseArgs({ allowPositionals: true, options: { from: { type: "string" }, check: { type: "string" } } });
 const platform = positionals[0] ?? `${process.platform}-${process.arch}`;
 const [system, arch] = platform.split("-");
 const architecture = ARCHITECTURES[arch];
@@ -43,6 +44,16 @@ const vendor = join(root, "frontend", "vendor");
 const target = join(vendor, "codex");
 const notices = join(root, "scripts", "codex-notices");
 const executables = ["bin/codex", "bin/codex-code-mode-host", "codex-path/rg"];
+
+// A release checks that the app carries exactly the files the SDK records.
+if (values.check) {
+  if (!matches(values.check)) {
+    console.error(`${values.check} is not Codex ${version()} as the agent SDK records it for ${platform}`);
+    process.exit(1);
+  }
+  console.log(`codex-bundle: ${values.check} is Codex ${version()} for ${platform}`);
+  process.exit(0);
+}
 
 if (matches(target)) {
   console.log(`codex-bundle: Codex ${version()} for ${platform} already present`);
