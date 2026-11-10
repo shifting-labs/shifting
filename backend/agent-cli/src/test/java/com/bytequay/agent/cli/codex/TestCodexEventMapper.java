@@ -39,6 +39,21 @@ class TestCodexEventMapper
     private Path worktree;
 
     @Test
+    void emitsAChildStartForEachTurnSoACompletedChildCanResume()
+    {
+        for (String turn : ImmutableList.of("first", "second")) {
+            CodexProtocol.Notification notification = codec.decode("""
+                    {"method":"turn/started","params":{"threadId":"child","turn":{"id":"%s","status":"inProgress","error":null,"items":[]}}}
+                    """.formatted(turn), CodexProtocol.Notification.class);
+            assertThat(mapper.map(notification, false, CodexEventMapper.ThreadLineage.NONE)).singleElement().isInstanceOfSatisfying(ProviderAgentEvent.Lifecycle.class, event -> {
+                assertThat(event.phase()).isEqualTo(ProviderAgentEvent.LifecyclePhase.AGENT_STARTED);
+                assertThat(event.source().providerThreadId()).contains("child");
+                assertThat(event.source().providerTurnId()).contains(turn);
+            });
+        }
+    }
+
+    @Test
     void boundsALargeCommandOutputAndMarksItTruncated()
     {
         String output = "x".repeat(70 * 1024);

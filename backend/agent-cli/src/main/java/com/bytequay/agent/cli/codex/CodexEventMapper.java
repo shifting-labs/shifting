@@ -115,8 +115,9 @@ final class CodexEventMapper
                             ProviderAgentEvent.LifecyclePhase.TURN_STARTED,
                             "Codex turn started",
                             source(started, Optional.empty(), lineage)))
-                    // A subagent's turn starting is not a task turn; its discovery already said it began.
-                    : ImmutableList.of();
+                    // A discovered child can run again after a completed turn in the same parent invocation.
+                    : ImmutableList.of(lifecycle(started.params().turn().id() + ":agent-started", ProviderAgentEvent.LifecyclePhase.AGENT_STARTED,
+                            "Agent started", source(started, Optional.empty(), lineage)));
             case CodexProtocol.TurnCompletedNotification completed -> {
                 ProviderAgentEvent finished = rootThread
                         ? lifecycle(

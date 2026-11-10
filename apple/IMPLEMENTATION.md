@@ -192,7 +192,9 @@ long-lived starts retain their existing transport-expiry policy.
   or latest confirmed delivered guidance from indexed Mac records. Exclude
   failed/uncertain steering, validate queued retries, and label unavailable or
   shortened text without inferring requests from task titles.
-- [ ] Supply live subagent state from authoritative Mac records.
+- [x] Supply bounded current-turn subagent state from authoritative Mac
+  records, excluding replayed history and preserving child identity. Mark
+  unfinished children unknown when their parent ends; disclose omissions.
 - [x] Show exact pending approvals and questions; deliver answers with their
   source task/turn, choices, deadlines, and resolution state.
 - [x] Connect work-item lists to real data.
@@ -376,6 +378,7 @@ devices, and live delivery remain open; these fixtures prove no remote execution
 | Combined main integration: desktop | All 107 unit tests, two Chromium settings interaction scenarios, and four helper build-script tests pass. Full TypeScript and changed-file ESLint pass. Desktop packaging and live CloudKit were not rerun for this integration. |
 | Current task plans | The affected app gate passes 586 tests with zero failures/errors/skips after a test-free install; Checkstyle and packaging pass. All 81 desktop companion tests, scoped ESLint, and full TypeScript pass. Native: 15 model tests and one app-hosted plan-render test pass; light/dark large-text screenshots and SwiftFormat are checked. Tests bind plans to active turns, validate states/bounds, and disclose budget omissions. Live delivery of this added projection remains unverified. |
 | New Assistant conversations | A native UI regression sends to two newly created conversations and receives canonical lowercase-ID replies through the real outbox/read UI with a signed in-memory cloud. The corrected fixture fails with the original uppercase-ID generation and passes with the fix. Combined native checks pass 97 model tests, three app-hosted render tests, and seven Assistant UI tests. The fixture uses its own durable outbox while read caching is disabled; other display fixtures still cannot enqueue. This is local regression evidence, not a successful live CloudKit reply. |
+| Current-turn subagents | The affected backend gate passes 5,767 tests, with one existing opt-in benchmark skipped and no failures/errors. All 89 companion frontend tests, scoped lint, and full TypeScript checking pass. Native: nine model tests, one app-hosted rendering test, a generic build, and SwiftFormat pass; light/dark large-text screenshots were inspected. Checks cover atomic lifecycle persistence, replay exclusion, resumed child turns, parent termination/recovery, bounds, and exact active-turn projection. Signed live delivery remains unverified. |
 | Physical iPhone | App product builds; no physical-device run verified |
 
 The earlier companion checks ran in isolated checkouts while the runtime work

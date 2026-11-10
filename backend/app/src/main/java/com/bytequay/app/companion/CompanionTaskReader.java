@@ -37,6 +37,7 @@ import com.bytequay.agent.core.store.SteerDeliveryStore;
 import com.bytequay.agent.core.store.TaskLogStore;
 import com.bytequay.agent.spi.ProviderApprovalRequest;
 import com.bytequay.app.companion.CompanionTaskContract.CurrentRequest;
+import com.bytequay.app.companion.CompanionTaskContract.CurrentSubagent;
 import com.bytequay.app.companion.CompanionTaskContract.CurrentTurn;
 import com.bytequay.app.companion.CompanionTaskContract.Decision;
 import com.bytequay.app.companion.CompanionTaskContract.Detail;
@@ -148,7 +149,8 @@ public class CompanionTaskReader
         }
         boolean truncated = !text(task.title(), 2000).equals(task.title()) || !text(task.repository().toString(), 1600).equals(task.repository().toString())
                 || original.map(OriginalRequest::truncated).orElse(false) || current.flatMap(CurrentTurn::request).map(CurrentRequest::truncated).orElse(false)
-                || result.map(Result::truncated).orElse(false) || current.map(CurrentTurn::planTruncated).orElse(false);
+                || result.map(Result::truncated).orElse(false) || current.map(CurrentTurn::planTruncated).orElse(false)
+                || current.map(CurrentTurn::subagentsTruncated).orElse(false);
         while (true) {
             Detail detail = new Detail(1, now, workspaceId, taskId, text(task.title(), 2000), text(task.repository().toString(), 1600), task.state().name(),
                     task.version(), task.interactive(), CompanionTaskInput.availability(task, active.isPresent(), !queued.isEmpty()),
@@ -167,13 +169,19 @@ public class CompanionTaskReader
             else if (current.flatMap(CurrentTurn::request).isPresent()) {
                 CurrentTurn turn = current.orElseThrow();
                 current = Optional.of(new CurrentTurn(turn.turnId(), turn.state(), turn.createdAt(), turn.startedAt(), turn.elapsedMilliseconds(),
-                        turn.cancellationRequested(), Optional.empty(), turn.plan(), turn.planTruncated()));
+                        turn.cancellationRequested(), Optional.empty(), turn.plan(), turn.planTruncated(), turn.subagents(), turn.subagentsTruncated()));
             }
             else if (current.flatMap(CurrentTurn::plan).filter(plan -> !plan.isEmpty()).isPresent()) {
                 CurrentTurn turn = current.orElseThrow();
                 List<PlanStep> plan = turn.plan().orElseThrow();
                 current = Optional.of(new CurrentTurn(turn.turnId(), turn.state(), turn.createdAt(), turn.startedAt(), turn.elapsedMilliseconds(),
-                        turn.cancellationRequested(), turn.request(), Optional.of(plan.subList(0, plan.size() - 1)), true));
+                        turn.cancellationRequested(), turn.request(), Optional.of(plan.subList(0, plan.size() - 1)), true, turn.subagents(), turn.subagentsTruncated()));
+            }
+            else if (current.flatMap(CurrentTurn::subagents).filter(items -> !items.isEmpty()).isPresent()) {
+                CurrentTurn turn = current.orElseThrow();
+                List<CurrentSubagent> items = turn.subagents().orElseThrow();
+                current = Optional.of(new CurrentTurn(turn.turnId(), turn.state(), turn.createdAt(), turn.startedAt(), turn.elapsedMilliseconds(),
+                        turn.cancellationRequested(), turn.request(), turn.plan(), turn.planTruncated(), Optional.of(items.subList(0, items.size() - 1)), true));
             }
             else if (!subagents.isEmpty()) {
                 subagents.removeLast();
@@ -199,8 +207,12 @@ public class CompanionTaskReader
                 .map(item -> new PlanStep(text(item.text(), 2000), item.state().name())).collect(toImmutableList()));
         boolean truncated = turn.plan().map(items -> items.size() > 32 || items.stream().limit(32)
                 .anyMatch(item -> !text(item.text(), 2000).equals(item.text()))).orElse(false);
+        Optional<List<CurrentSubagent>> children = turn.subagents().map(snapshot -> snapshot.children().stream()
+                .map(child -> new CurrentSubagent(child.id(), child.parentId(), child.label(), child.state().name(), child.observedAt().toEpochMilli()))
+                .collect(toImmutableList()));
         return new CurrentTurn(turn.id().toString(), turn.state().name(), turn.createdAt().toEpochMilli(), turn.startedAt().map(Instant::toEpochMilli),
-                Math.max(0, now - turn.startedAt().orElse(turn.createdAt()).toEpochMilli()), turn.cancellationRequestedAt().isPresent(), currentRequest(turn), plan, truncated);
+                Math.max(0, now - turn.startedAt().orElse(turn.createdAt()).toEpochMilli()), turn.cancellationRequestedAt().isPresent(), currentRequest(turn), plan, truncated,
+                children, turn.subagents().map(snapshot -> snapshot.truncated()).orElse(false));
     }
 
     private Optional<OriginalRequest> originalRequest(TaskId taskId)

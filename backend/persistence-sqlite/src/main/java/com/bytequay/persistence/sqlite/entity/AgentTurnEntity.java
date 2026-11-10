@@ -21,6 +21,7 @@ import com.bytequay.agent.core.TaskId;
 import com.bytequay.agent.core.TurnId;
 import com.bytequay.agent.core.TurnMemory;
 import com.bytequay.agent.core.TurnState;
+import com.bytequay.agent.core.TurnSubagents;
 import com.bytequay.agent.spi.AgentTurnFailureKind;
 import com.bytequay.agent.spi.DevelopmentResultReport;
 import com.bytequay.agent.spi.ProviderTurnRef;
@@ -117,6 +118,9 @@ public class AgentTurnEntity
     private String planJson;
 
     @Column(columnDefinition = "TEXT")
+    private String subagentsJson;
+
+    @Column(columnDefinition = "TEXT")
     private String guidelinesJson;
 
     @Column(columnDefinition = "TEXT")
@@ -170,6 +174,7 @@ public class AgentTurnEntity
         settings = turn.settings().map(AgentTurnSettingsColumns::new).orElse(null);
         terminalReason = turn.terminalReason().orElse(null);
         developmentResult = turn.developmentResult().orElse(null);
+        subagentsJson = turn.subagents().map(value -> AGENT.write(value, "turn subagents")).orElse(null);
         planJson = turn.plan().map(plan -> AGENT.write(plan, "turn plan")).orElse(null);
         guidelinesJson = turn.guidelines().isEmpty() ? null : AGENT.write(turn.guidelines(), "turn guidelines");
         memoriesJson = turn.memories().isEmpty() ? null : AGENT.write(turn.memories(), "turn memories");
@@ -208,6 +213,7 @@ public class AgentTurnEntity
                 Optional.ofNullable(developmentResult),
                 developmentOrigin(),
                 Optional.ofNullable(planJson).map(json -> AGENT.read(json, PLAN, "turn plan")),
+                Optional.ofNullable(subagentsJson).map(json -> AGENT.read(json, TurnSubagents.class, "turn subagents")),
                 Optional.ofNullable(guidelinesJson).map(json -> AGENT.read(json, GUIDELINES, "turn guidelines")).orElse(ImmutableList.of()),
                 Optional.ofNullable(memoriesJson).map(json -> AGENT.read(json, MEMORIES, "turn memories")).orElse(ImmutableList.of()),
                 Optional.ofNullable(setupFingerprint));

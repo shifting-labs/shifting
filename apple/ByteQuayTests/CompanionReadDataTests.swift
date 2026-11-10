@@ -102,7 +102,7 @@ struct CompanionReadDataTests {
     var value: [String: Any] = ["version": 1, "generatedAt": 2, "workspaceID": "selected", "taskID": taskID, "title": "Task", "repository": "example/project",
                                 "state": "OPEN", "taskVersion": 2, "interactive": true, "followUpAvailability": "running", "updatedAt": 1, "originalRequest": NSNull(),
                                 "currentTurn": ["turnID": turnID, "state": "RUNNING", "createdAt": 1, "startedAt": 1, "elapsedMilliseconds": 1, "cancellationRequested": false, "request": NSNull(),
-                                                "plan": NSNull(), "planTruncated": false],
+                                                "plan": NSNull(), "planTruncated": false, "subagents": NSNull(), "subagentsTruncated": false],
                                 "latestResult": NSNull(), "queuedInputs": [], "queueTruncated": false, "subagents": [], "subagentsTruncated": false,
                                 "decisions": [decision], "decisionsUnavailable": false, "truncated": false]
     let query = ReadQuery.task(workspaceID: "selected", taskID: taskID)
@@ -122,12 +122,55 @@ struct CompanionReadDataTests {
     #expect(throws: (any Error).self) { try ReadData.decode(json(value), query: query) }
   }
 
+  @Test func liveSubagentsStayInsideCurrentTurnWithTypedBoundedLifecycle() throws {
+    let taskID = "11111111-1111-4111-8111-111111111111"
+    let child: [String: Any] = ["id": "reviewer", "parentID": NSNull(), "label": "Review the change", "state": "RUNNING", "observedAt": 1]
+    let turn: [String: Any] = ["turnID": "22222222-2222-4222-8222-222222222222", "state": "RUNNING", "createdAt": 1, "startedAt": 1,
+                               "elapsedMilliseconds": 1, "cancellationRequested": false, "request": NSNull(), "plan": NSNull(), "planTruncated": false,
+                               "subagents": [child], "subagentsTruncated": false]
+    var value: [String: Any] = ["version": 1, "generatedAt": 2, "workspaceID": "selected", "taskID": taskID, "title": "Task", "repository": "example/project",
+                                "state": "OPEN", "taskVersion": 2, "interactive": true, "followUpAvailability": "running", "updatedAt": 1,
+                                "originalRequest": NSNull(), "currentTurn": turn, "latestResult": NSNull(), "queuedInputs": [], "queueTruncated": false,
+                                "subagents": [], "subagentsTruncated": false, "decisions": [], "decisionsUnavailable": false, "truncated": false]
+    let query = ReadQuery.task(workspaceID: "selected", taskID: taskID)
+    guard case let .task(read) = try ReadData.decode(json(value), query: query) else { Issue.record("Expected task"); return }
+    #expect(read.currentTurn?.subagents?.first?.state == .running)
+    #expect(read.subagents.isEmpty)
+    for change in [["parentID": "reviewer"], ["state": "WAITING"], ["observedAt": -1], ["id": "bad id"], ["label": String(repeating: "🧭", count: 501)]] {
+      var updated = child
+      updated.merge(change) { _, new in new }
+      var invalid = turn
+      invalid["subagents"] = [updated]
+      value["currentTurn"] = invalid
+      #expect(throws: (any Error).self) { try ReadData.decode(json(value), query: query) }
+    }
+    for children in [[child, child], Array(repeating: child, count: 33)] {
+      var invalid = turn
+      invalid["subagents"] = children
+      value["currentTurn"] = invalid
+      #expect(throws: (any Error).self) { try ReadData.decode(json(value), query: query) }
+    }
+    var shortened = turn
+    shortened["subagentsTruncated"] = true
+    value["currentTurn"] = shortened
+    #expect(throws: (any Error).self) { try ReadData.decode(json(value), query: query) }
+    value["truncated"] = true
+    guard case let .task(bounded) = try ReadData.decode(json(value), query: query) else { Issue.record("Expected bounded task"); return }
+    #expect(bounded.currentTurn?.subagentsTruncated == true)
+    shortened["subagents"] = NSNull()
+    value["currentTurn"] = shortened
+    #expect(throws: (any Error).self) { try ReadData.decode(json(value), query: query) }
+    value["currentTurn"] = NSNull()
+    guard case let .task(idle) = try ReadData.decode(json(value), query: query) else { Issue.record("Expected idle task"); return }
+    #expect(idle.currentTurn == nil)
+  }
+
   @Test func currentPlanKeepsTypedStatesAndRejectsHistoricalOrOversizedData() throws {
     let taskID = "11111111-1111-4111-8111-111111111111"
     let plan = [["text": "Inspect the change", "state": "COMPLETED"], ["text": "Check the result", "state": "IN_PROGRESS"],
                 ["text": "Report the result", "state": "PENDING"]]
     let turn: [String: Any] = ["turnID": "22222222-2222-4222-8222-222222222222", "state": "RUNNING", "createdAt": 1, "startedAt": 1,
-                               "elapsedMilliseconds": 1, "cancellationRequested": false, "request": NSNull(), "plan": plan, "planTruncated": false]
+                               "elapsedMilliseconds": 1, "cancellationRequested": false, "request": NSNull(), "plan": plan, "planTruncated": false, "subagents": NSNull(), "subagentsTruncated": false]
     var value: [String: Any] = ["version": 1, "generatedAt": 2, "workspaceID": "selected", "taskID": taskID, "title": "Task", "repository": "example/project",
                                 "state": "OPEN", "taskVersion": 2, "interactive": true, "followUpAvailability": "running", "updatedAt": 1,
                                 "originalRequest": NSNull(), "currentTurn": turn, "latestResult": NSNull(), "queuedInputs": [],
@@ -172,7 +215,7 @@ struct CompanionReadDataTests {
     let original: [String: Any] = ["turnID": "33333333-3333-4333-8333-333333333333", "text": "Original request", "truncated": false]
     let request: [String: Any] = ["kind": "steer", "text": "Latest delivered guidance", "truncated": false]
     let turn: [String: Any] = ["turnID": "22222222-2222-4222-8222-222222222222", "state": "RUNNING", "createdAt": 1, "startedAt": 1,
-                               "elapsedMilliseconds": 1, "cancellationRequested": false, "request": request, "plan": NSNull(), "planTruncated": false]
+                               "elapsedMilliseconds": 1, "cancellationRequested": false, "request": request, "plan": NSNull(), "planTruncated": false, "subagents": NSNull(), "subagentsTruncated": false]
     var value: [String: Any] = ["version": 1, "generatedAt": 2, "workspaceID": "selected", "taskID": taskID, "title": "Task", "repository": "example/project",
                                 "state": "OPEN", "taskVersion": 2, "interactive": true, "followUpAvailability": "running", "updatedAt": 1,
                                 "originalRequest": original, "currentTurn": turn, "latestResult": NSNull(), "queuedInputs": [], "queueTruncated": false,

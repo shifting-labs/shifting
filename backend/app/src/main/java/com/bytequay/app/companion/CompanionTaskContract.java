@@ -39,13 +39,17 @@ public final class CompanionTaskContract
     }
 
     public record CurrentTurn(@JsonProperty("turnID") String turnId, String state, long createdAt, Optional<Long> startedAt,
-            long elapsedMilliseconds, boolean cancellationRequested, Optional<CurrentRequest> request, Optional<List<PlanStep>> plan, boolean planTruncated)
+            long elapsedMilliseconds, boolean cancellationRequested, Optional<CurrentRequest> request, Optional<List<PlanStep>> plan, boolean planTruncated,
+            Optional<List<CurrentSubagent>> subagents, boolean subagentsTruncated)
     {
         public CurrentTurn
         {
             plan = plan.map(ImmutableList::copyOf);
+            subagents = subagents.map(ImmutableList::copyOf);
         }
     }
+
+    public record CurrentSubagent(String id, @JsonProperty("parentID") Optional<String> parentId, String label, String state, long observedAt) {}
 
     public record PlanStep(String text, String state) {}
 

@@ -107,6 +107,23 @@ class TestAgentTurnLifecycle
                 .hasMessageContaining("disagree");
     }
 
+    @Test
+    void terminalAndRestartRecoveryPreserveReportedChildrenAndMarkUnfinishedChildrenUnknown()
+    {
+        TurnSubagents snapshot = new TurnSubagents(ImmutableList.of(
+                new TurnSubagents.Child("running", Optional.empty(), "Check changes", TurnSubagents.State.RUNNING, ACCEPTED_AT),
+                new TurnSubagents.Child("done", Optional.of("running"), "Check tests", TurnSubagents.State.COMPLETED, ACCEPTED_AT)), false);
+        AgentTurn running = newTurn().withSubagents(snapshot).markDeliveryStarted(ACCEPTED_AT.plusSeconds(1))
+                .running(new ProviderTurnRef("provider-turn-1"), Optional.empty());
+        for (TurnState state : ImmutableList.of(TurnState.COMPLETED, TurnState.CANCELLED, TurnState.INTERRUPTED, TurnState.FAILED)) {
+            AgentTurn ended = running.finish(state, AgentMetrics.empty(), state == TurnState.COMPLETED ? Optional.empty() : Optional.of(AgentTurn.RESTART_REASON),
+                    ACCEPTED_AT.plusSeconds(2));
+            assertThat(ended.subagents().orElseThrow().children()).extracting(TurnSubagents.Child::state)
+                    .containsExactly(TurnSubagents.State.UNKNOWN, TurnSubagents.State.COMPLETED);
+            assertThatThrownBy(() -> ended.withSubagents(snapshot)).isInstanceOf(IllegalStateException.class);
+        }
+    }
+
     private static AgentTurn newTurn()
     {
         return AgentTurn.accepted(

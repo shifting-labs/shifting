@@ -80,6 +80,7 @@ import com.bytequay.agent.core.TitleSource;
 import com.bytequay.agent.core.TurnId;
 import com.bytequay.agent.core.TurnMemory;
 import com.bytequay.agent.core.TurnState;
+import com.bytequay.agent.core.TurnSubagents;
 import com.bytequay.agent.core.UnsequencedAgentEvent;
 import com.bytequay.agent.core.UpdateAgentTaskDefaultsCommand;
 import com.bytequay.agent.core.WorktreeMutationClaim;
@@ -1512,6 +1513,53 @@ class TestDefaultAgentTurnService
         assertThat(metrics.taskTotals(task.id()).inputTokens()).isEqualTo(11);
         assertThat(stores.find(next.id()).orElseThrow().metrics().inputTokens()).isEqualTo(7);
         driver.complete("Current request finished");
+    }
+
+    @Test
+    void savesChildLifecycleAtomicallyBeforeAcknowledgementAndDoesNotLeakIntoTheNextTurn()
+    {
+        Source child = new Source(Optional.of("child"), Optional.empty(), Optional.of("Reviewer"));
+        AgentEvent.Subagent started = new AgentEvent.Subagent(child, AgentEvent.Activity.STARTED);
+        driver.afterStart(() -> driver.emit(started));
+        AgentTurn first = service.start(command("Check changes", "children-1"));
+        driver.afterStart(() -> {});
+        FakeAgent.FakeTurn previous = driver.turn();
+        assertThat(first.subagents().orElseThrow().children().getFirst().state()).isEqualTo(TurnSubagents.State.RUNNING);
+        stores.failOutboxInsert(AgentEventPayload.Kind.LIFECYCLE, new AgentStorageException("blocked child outbox"));
+        driver.emit(new AgentEvent.Subagent(child, AgentEvent.Activity.COMPLETED));
+        assertThat(stores.find(first.id()).orElseThrow().subagents()).isEqualTo(first.subagents());
+        driver.emit(new AgentEvent.Subagent(child, AgentEvent.Activity.COMPLETED));
+        assertThat(stores.find(first.id()).orElseThrow().subagents().orElseThrow().children().getFirst().state()).isEqualTo(TurnSubagents.State.COMPLETED);
+        driver.emit(started);
+        driver.complete("Finished");
+        assertThat(stores.find(first.id()).orElseThrow().subagents().orElseThrow().children().getFirst().state()).isEqualTo(TurnSubagents.State.UNKNOWN);
+        AgentTurn next = service.start(command("Next request", "children-2"));
+        assertThat(next.subagents()).isEmpty();
+        previous.emit(started);
+        assertThat(stores.find(next.id()).orElseThrow().subagents()).isEmpty();
+        driver.complete("Finished");
+    }
+
+    @Test
+    void replayedChildrenRemainTranscriptOnlyWhileAnotherChildCanReportLiveProgress()
+    {
+        AgentTurn running = service.start(command("Check changes", "child-replay"));
+        Source child = new Source(Optional.of("old-child"), Optional.empty(), Optional.of("Old reviewer"));
+        Source live = new Source(Optional.of("live-child"), Optional.empty(), Optional.of("Current reviewer"));
+        driver.emit(new AgentEvent.Replay(Source.root(), AgentEvent.Activity.STARTED));
+        driver.emit(new AgentEvent.Subagent(child, AgentEvent.Activity.STARTED));
+        driver.emit(new AgentEvent.Subagent(child, AgentEvent.Activity.COMPLETED));
+        driver.emit(new AgentEvent.Replay(Source.root(), AgentEvent.Activity.COMPLETED));
+        assertThat(stores.find(running.id()).orElseThrow().subagents()).isEmpty();
+        driver.emit(new AgentEvent.Replay(child, AgentEvent.Activity.STARTED));
+        driver.emit(new AgentEvent.Subagent(child, AgentEvent.Activity.STARTED));
+        driver.emit(new AgentEvent.Subagent(live, AgentEvent.Activity.STARTED));
+        driver.emit(new AgentEvent.Replay(child, AgentEvent.Activity.COMPLETED));
+        assertThat(stores.find(running.id()).orElseThrow().subagents().orElseThrow().children()).extracting(TurnSubagents.Child::id).containsExactly("live-child");
+        driver.emit(new AgentEvent.Subagent(child, AgentEvent.Activity.STARTED));
+        assertThat(stores.find(running.id()).orElseThrow().subagents().orElseThrow().children()).extracting(TurnSubagents.Child::id).containsExactly("live-child", "old-child");
+        assertThat(events.readAfter(task.id(), 0, 100)).anySatisfy(event -> assertThat(event.source().providerThreadId()).contains("old-child"));
+        driver.complete("Finished");
     }
 
     @Test

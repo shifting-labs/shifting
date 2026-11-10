@@ -22,6 +22,7 @@ import com.bytequay.agent.core.AgentEventPayload;
 import com.bytequay.agent.core.AgentInputDelivery;
 import com.bytequay.agent.core.AgentMetrics;
 import com.bytequay.agent.core.AgentProcessLaunch;
+import com.bytequay.agent.core.AgentStorageException;
 import com.bytequay.agent.core.AgentTask;
 import com.bytequay.agent.core.AgentTaskDefaults;
 import com.bytequay.agent.core.AgentTurn;
@@ -50,6 +51,7 @@ import com.bytequay.agent.core.ToolCounters;
 import com.bytequay.agent.core.TurnId;
 import com.bytequay.agent.core.TurnMemory;
 import com.bytequay.agent.core.TurnState;
+import com.bytequay.agent.core.TurnSubagents;
 import com.bytequay.agent.core.WorktreeMutationClaim;
 import com.bytequay.agent.core.WorktreeSnapshot;
 import com.bytequay.agent.core.impl.AgentMaintenance;
@@ -582,6 +584,30 @@ class TestSqliteAgentStores
         entityManager.clear();
         assertThat(taskStore.find(task.id()).orElseThrow().sessionReference()).isEqualTo(task.sessionReference());
         assertThat(jdbc.queryForObject("SELECT local_review_head FROM agent_task WHERE id = ?", String.class, task.id().toString())).isEqualTo("a".repeat(40));
+    }
+
+    @Test
+    void persistsBoundedSubagentFactsAndRestartUnknownWithoutHistory()
+    {
+        Instant now = Instant.parse("2026-08-16T00:00:00Z");
+        AgentTask task = newTask(now);
+        taskStore.insert(task);
+        AgentTurn turn = AgentTurn.accepted(TurnId.random(), task.id(), "children", turnSettings(), now);
+        turnStore.insert(turn);
+        entityManager.clear();
+        assertThat(turnStore.find(turn.id()).orElseThrow().subagents()).isEmpty();
+        TurnSubagents snapshot = new TurnSubagents(ImmutableList.of(
+                new TurnSubagents.Child("reviewer", Optional.empty(), "Review", TurnSubagents.State.RUNNING, now),
+                new TurnSubagents.Child("checks", Optional.of("reviewer"), "Check", TurnSubagents.State.COMPLETED, now)), true);
+        AgentTurn updated = turnStore.update(turn.withSubagents(snapshot));
+        entityManager.clear();
+        assertThat(turnStore.find(turn.id()).orElseThrow().subagents()).contains(snapshot);
+        turnStore.update(updated.finish(TurnState.INTERRUPTED, AgentMetrics.empty(), Optional.of(AgentTurn.RESTART_REASON), now.plusSeconds(1)));
+        entityManager.clear();
+        assertThat(turnStore.find(turn.id()).orElseThrow().subagents()).contains(snapshot.finish(now.plusSeconds(1)));
+        jdbc.update("UPDATE agent_turn SET subagents_json = ? WHERE id = ?", "{\"children\":[],\"truncated\":false,\"unknown\":true}", turn.id().toString());
+        entityManager.clear();
+        assertThatThrownBy(() -> turnStore.find(turn.id())).isInstanceOf(AgentStorageException.class);
     }
 
     @Test

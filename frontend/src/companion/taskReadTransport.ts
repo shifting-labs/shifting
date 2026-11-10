@@ -57,8 +57,9 @@ const version: Parse = value => {
 const planStep = fields({ text: text(2000), state: oneOf('PENDING', 'IN_PROGRESS', 'COMPLETED') });
 const originalRequest = fields({ turnID: id, text: text(16384), truncated: flag });
 const currentRequest = fields({ kind: oneOf('turn', 'steer'), text: text(16384), truncated: flag });
+const currentSubagent = fields({ id, parentID: nullable(id), label: text(2000), state: oneOf('RUNNING', 'COMPLETED', 'FAILED', 'UNKNOWN'), observedAt: time });
 const currentTurn = fields({ turnID: id, state: oneOf('ACCEPTED', 'RUNNING'), createdAt: time, startedAt: nullable(time),
-  elapsedMilliseconds: time, cancellationRequested: flag, request: nullable(currentRequest), plan: nullable(list(planStep, 32)), planTruncated: flag });
+  elapsedMilliseconds: time, cancellationRequested: flag, request: nullable(currentRequest), plan: nullable(list(planStep, 32)), planTruncated: flag, subagents: nullable(list(currentSubagent, 32)), subagentsTruncated: flag });
 const result = fields({ turnID: nullable(id), text: text(16384), readyForDelivery: nullable(flag), updatedAt: time, truncated: flag });
 const queued = fields({ id, state: oneOf('QUEUED', 'STARTING', 'PAUSED', 'UNCERTAIN'), createdAt: time, updatedAt: time });
 const subagent = fields({ id, label: text(2000), state: oneOf('COMPLETED', 'FAILED', 'UNKNOWN'), startedAt: nullable(time), endedAt: nullable(time) });
@@ -80,6 +81,12 @@ export function parseTaskRead(value: unknown): unknown {
   const current = parsed.currentTurn === null ? null : object(parsed.currentTurn);
   if (current !== null && parsed.state !== 'OPEN') throw new Error('A finished task cannot have a current turn.');
   if (current?.planTruncated && (current.plan === null || !parsed.truncated)) throw new Error('Task plan omissions are not disclosed.');
+  if (current?.subagentsTruncated && (current.subagents === null || !parsed.truncated)) throw new Error('Task subagent omissions are not disclosed.');
+  if (current?.subagents != null) {
+    const children = current.subagents as unknown[];
+    if (new Set(children.map(item => object(item).id)).size !== children.length
+      || children.some(item => object(item).id === object(item).parentID)) throw new Error('Invalid task subagent identity.');
+  }
   if ((parsed.originalRequest !== null && object(parsed.originalRequest).truncated || current?.request != null && object(current.request).truncated)
     && !parsed.truncated) throw new Error('Task input shortening is not disclosed.');
   if (parsed.followUpAvailability === 'available' && (parsed.state !== 'OPEN' || parsed.interactive !== true || current !== null

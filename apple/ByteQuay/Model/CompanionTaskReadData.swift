@@ -56,7 +56,7 @@ struct ReadTaskDetail: Decodable, Equatable, Sendable {
     }
     try currentTurn?.validate()
     if let currentTurn {
-      guard state == "OPEN", !currentTurn.planTruncated || truncated, currentTurn.request?.truncated != true || truncated else { throw PairingError.invalidData }
+      guard state == "OPEN", !currentTurn.planTruncated || truncated, !currentTurn.subagentsTruncated || truncated, currentTurn.request?.truncated != true || truncated else { throw PairingError.invalidData }
     }
     try latestResult?.validate()
     try ReadBounds.count(queuedInputs, 32)
@@ -100,19 +100,58 @@ struct ReadTaskCurrentTurn: Decodable, Equatable, Sendable {
   let request: ReadTaskCurrentRequest?
   let plan: [ReadTaskPlanStep]?
   let planTruncated: Bool
+  let subagents: [ReadTaskCurrentSubagent]?
+  let subagentsTruncated: Bool
 
   fileprivate func validate() throws {
     try taskUUID(turnID)
-    guard ["ACCEPTED", "RUNNING"].contains(state), !planTruncated || plan != nil else { throw PairingError.invalidData }
+    guard ["ACCEPTED", "RUNNING"].contains(state), !planTruncated || plan != nil, !subagentsTruncated || subagents != nil else { throw PairingError.invalidData }
     try ReadBounds.time(createdAt)
     try ReadBounds.optionalTime(startedAt)
     try ReadBounds.time(elapsedMilliseconds)
     if let request {
       try ReadBounds.text(request.text, 16 * 1024)
     }
+    if let subagents {
+      try ReadBounds.count(subagents, 32)
+      try ReadBounds.unique(subagents.map(\.id))
+      for child in subagents {
+        try ReadBounds.id(child.id)
+        if let parentID = child.parentID {
+          try ReadBounds.id(parentID)
+          guard parentID != child.id else { throw PairingError.invalidData }
+        }
+        try ReadBounds.text(child.label, 2000)
+        try ReadBounds.time(child.observedAt)
+      }
+    }
     if let plan {
       try ReadBounds.count(plan, 32)
       try plan.forEach { try ReadBounds.text($0.text, 2000) }
+    }
+  }
+}
+
+struct ReadTaskCurrentSubagent: Decodable, Equatable, Sendable {
+  let id: String
+  let parentID: String?
+  let label: String
+  let state: State
+  let observedAt: Int64
+
+  enum State: String, Decodable, Sendable {
+    case running = "RUNNING"
+    case completed = "COMPLETED"
+    case failed = "FAILED"
+    case unknown = "UNKNOWN"
+
+    var label: String {
+      switch self {
+      case .running: "Running"
+      case .completed: "Completed"
+      case .failed: "Failed"
+      case .unknown: "Status unknown"
+      }
     }
   }
 }

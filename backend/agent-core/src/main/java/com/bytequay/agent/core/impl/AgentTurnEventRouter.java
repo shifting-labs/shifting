@@ -29,6 +29,7 @@ import com.bytequay.agent.core.DevelopmentTurnOrigin;
 import com.bytequay.agent.core.EventId;
 import com.bytequay.agent.core.TaskId;
 import com.bytequay.agent.core.TurnId;
+import com.bytequay.agent.core.TurnSubagents;
 import com.bytequay.agent.core.UnsequencedAgentEvent;
 import com.bytequay.agent.core.store.AgentTurnStore;
 import com.bytequay.agent.spi.DevelopmentResultReport;
@@ -36,7 +37,9 @@ import com.bytequay.agent.spi.ProviderUsageSample;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
@@ -78,10 +81,12 @@ final class AgentTurnEventRouter
     Consumer<AgentEvent> listener(TaskId taskId, TurnId boundTurnId)
     {
         AgentEventAdapter adapter = new AgentEventAdapter();
-        return event -> route(taskId, boundTurnId, event, adapter);
+        // Replay scopes are local to this invocation and accessed only under the existing task lock.
+        Map<Optional<String>, Integer> replays = new HashMap<>();
+        return event -> route(taskId, boundTurnId, event, adapter, replays);
     }
 
-    private void route(TaskId taskId, TurnId boundTurnId, AgentEvent event, AgentEventAdapter adapter)
+    private void route(TaskId taskId, TurnId boundTurnId, AgentEvent event, AgentEventAdapter adapter, Map<Optional<String>, Integer> replays)
     {
         requireNonNull(event, "event is null");
         if (event instanceof AgentEvent.UsageUpdate update) {
@@ -108,6 +113,36 @@ final class AgentTurnEventRouter
                         () -> turnStore.update(turn.withPlan(items)));
             }
             return;
+        }
+        if (event instanceof AgentEvent.Replay replay) {
+            synchronized (runtimeRegistry.taskLock(taskId)) {
+                Optional<String> scope = replay.source().agentId();
+                if (replay.activity() == AgentEvent.Activity.STARTED) {
+                    replays.merge(scope, 1, Integer::sum);
+                }
+                else if (replay.activity() == AgentEvent.Activity.COMPLETED) {
+                    replays.computeIfPresent(scope, (ignored, depth) -> depth == 1 ? null : depth - 1);
+                }
+            }
+        }
+        if (event instanceof AgentEvent.Subagent child && !child.source().isRoot()) {
+            synchronized (runtimeRegistry.taskLock(taskId)) {
+                AgentTurn turn = requireActiveTurn(taskId);
+                checkArgument(turn.id().equals(boundTurnId), "Subagent belongs to another turn");
+                // History remains in the transcript, but cannot manufacture a live child in this turn.
+                if (!replays.containsKey(Optional.empty()) && !replays.containsKey(child.source().agentId())) {
+                    TurnSubagents before = turn.subagents().orElseGet(TurnSubagents::empty);
+                    Instant now = Instant.now(clock);
+                    TurnSubagents after = before.observe(child, now);
+                    if (!after.equals(before)) {
+                        AgentEventAdapter.CanonicalEvent update = adapter.adapt(child).orElseThrow();
+                        eventCommitter.commitIfAbsent(
+                                pendingInline(EventId.random(), taskId, Optional.of(turn.id()), update.source(), update.payload(), now),
+                                () -> turnStore.update(turn.withSubagents(after)));
+                        return;
+                    }
+                }
+            }
         }
         Optional<AgentEventAdapter.CanonicalEvent> logged = adapter.adapt(event);
         if (logged.isEmpty()) {

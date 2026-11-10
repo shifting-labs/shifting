@@ -22,7 +22,11 @@ final class TaskPlanRenderTests: XCTestCase {
       let turn = ReadTaskCurrentTurn(turnID: UUID().uuidString, state: "RUNNING", createdAt: 1, startedAt: 1, elapsedMilliseconds: 1000,
                                      cancellationRequested: false, request: ReadTaskCurrentRequest(kind: .steer, text: "Check the queue retry without repeating a delivered message.", truncated: true), plan: [ReadTaskPlanStep(text: "Inspect the current change", state: .completed),
                                                                                                                                                                                                                 ReadTaskPlanStep(text: "Check the result with the focused tests", state: .inProgress),
-                                                                                                                                                                                                                ReadTaskPlanStep(text: "Summarize the outcome", state: .pending)], planTruncated: true)
+                                                                                                                                                                                                                ReadTaskPlanStep(text: "Summarize the outcome", state: .pending)], planTruncated: true, subagents: [
+                                       ReadTaskCurrentSubagent(id: "reviewer", parentID: nil, label: "Review the change for correctness", state: .running, observedAt: 2),
+                                       ReadTaskCurrentSubagent(id: "checks", parentID: "reviewer", label: "Verify the scoped test results", state: .completed, observedAt: 2),
+                                       ReadTaskCurrentSubagent(id: "interrupted", parentID: nil, label: "Inspect interrupted work", state: .unknown, observedAt: 2),
+                                     ], subagentsTruncated: true)
       let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
       let window = UIWindow(windowScene: scene)
       let controller = UIHostingController(rootView: NavigationStack {
@@ -31,6 +35,7 @@ final class TaskPlanRenderTests: XCTestCase {
             TaskRequestView(original: ReadTaskOriginalRequest(turnID: UUID().uuidString, text: "Keep the request tied to its task and show confirmed guidance.", truncated: false),
                             turn: turn, isStale: largeText)
             TaskPlanView(turn: turn, isStale: largeText)
+            TaskSubagentsView(turn: turn, isStale: largeText)
           }.padding(16)
         }
         .background(CompanionStyle.background).navigationTitle("Task").navigationBarTitleDisplayMode(.inline)

@@ -17,7 +17,7 @@ import { parseTaskRead } from './taskReadTransport';
 const task = { version: 1, generatedAt: 2, workspaceID: 'workspace', taskID: 'task', title: 'Task', repository: 'example/project', state: 'OPEN', updatedAt: 1,
   taskVersion: 3, interactive: true, followUpAvailability: 'running',
   originalRequest: null, currentTurn: { turnID: 'current', state: 'RUNNING', createdAt: 1, startedAt: 1, elapsedMilliseconds: 1, cancellationRequested: false, request: null,
-    plan: null, planTruncated: false },
+    plan: null, planTruncated: false, subagents: null, subagentsTruncated: false },
   latestResult: { turnID: 'previous', text: 'Earlier result', readyForDelivery: true, updatedAt: 1, truncated: false }, queuedInputs: [], queueTruncated: false,
   subagents: [], subagentsTruncated: false, decisions: [], decisionsUnavailable: false, truncated: false };
 const decision = { decisionID: 'decision', taskID: 'task', turnID: 'current', kind: 'approval', title: 'Run command', detail: 'Exact authorization',
@@ -84,4 +84,19 @@ it('keeps original input separate from confirmed guidance and validates disclose
   }
   expect(() => parseTaskRead({ ...withInput, originalRequest: { ...originalRequest, truncated: true } })).toThrow();
   expect(parseTaskRead({ ...withInput, truncated: true, originalRequest: { ...originalRequest, truncated: true } })).toBeDefined();
+});
+
+it('keeps live subagents inside the current turn and rejects fabricated or undisclosed child identity', () => {
+  const child = { id: 'reviewer', parentID: null, label: 'Review the change', state: 'RUNNING', observedAt: 1 };
+  const active = { ...task, currentTurn: { ...task.currentTurn, subagents: [child] } };
+  expect(parseTaskRead(active)).toEqual(active);
+  for (const subagents of [[child, child], [{ ...child, parentID: child.id }], [{ ...child, state: 'WAITING' }],
+    [{ ...child, observedAt: -1 }], [{ ...child, label: '🧭'.repeat(501) }], Array.from({ length: 33 }, (_, i) => ({ ...child, id: `child-${i}` }))]) {
+    expect(() => parseTaskRead({ ...active, currentTurn: { ...active.currentTurn, subagents } })).toThrow();
+  }
+  const shortened = { ...active, currentTurn: { ...active.currentTurn, subagentsTruncated: true } };
+  expect(() => parseTaskRead(shortened)).toThrow();
+  expect(parseTaskRead({ ...shortened, truncated: true })).toEqual({ ...shortened, truncated: true });
+  expect(() => parseTaskRead({ ...shortened, truncated: true, currentTurn: { ...shortened.currentTurn, subagents: null } })).toThrow();
+  expect(parseTaskRead({ ...active, currentTurn: null })).toEqual({ ...task, currentTurn: null });
 });

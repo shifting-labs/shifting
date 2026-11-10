@@ -37,6 +37,7 @@ import com.bytequay.agent.core.RepositoryIdentity;
 import com.bytequay.agent.core.TaskId;
 import com.bytequay.agent.core.TaskSummary;
 import com.bytequay.agent.core.TurnId;
+import com.bytequay.agent.core.TurnSubagents;
 import com.bytequay.agent.core.store.AgentApprovalStore;
 import com.bytequay.agent.core.store.AgentEventOutboxStore;
 import com.bytequay.agent.core.store.AgentTaskStore;
@@ -131,6 +132,48 @@ class TestCompanionTaskReader
             assertThat(summary.turnId()).isEmpty();
             assertThat(summary.readyForDelivery()).isEmpty();
         });
+    }
+
+    @Test
+    void subagentsRemainBoundToCurrentTurnWithoutSubstitutingHistoricalSummaries()
+    {
+        when(tasks.find(id)).thenReturn(Optional.of(task));
+        TurnSubagents snapshot = new TurnSubagents(ImmutableList.of(
+                new TurnSubagents.Child("reviewer", Optional.empty(), "Review", TurnSubagents.State.RUNNING, NOW),
+                new TurnSubagents.Child("checks", Optional.of("reviewer"), "Check", TurnSubagents.State.COMPLETED, NOW)), true);
+        when(turns.findActive(id)).thenReturn(Optional.of(active.withSubagents(snapshot)));
+        var detail = reader.detail("workspace", id.toString());
+        assertThat(detail.currentTurn().orElseThrow().subagents()).contains(ImmutableList.of(
+                new CompanionTaskContract.CurrentSubagent("reviewer", Optional.empty(), "Review", "RUNNING", NOW.toEpochMilli()),
+                new CompanionTaskContract.CurrentSubagent("checks", Optional.of("reviewer"), "Check", "COMPLETED", NOW.toEpochMilli())));
+        assertThat(detail.currentTurn().orElseThrow().subagentsTruncated()).isTrue();
+        assertThat(detail.truncated()).isTrue();
+        assertThat(detail.subagents()).isEmpty();
+        when(turns.findActive(id)).thenReturn(Optional.of(turn("next")));
+        assertThat(reader.detail("workspace", id.toString()).currentTurn().orElseThrow().subagents()).isEmpty();
+        when(turns.findActive(id)).thenReturn(Optional.empty());
+        assertThat(reader.detail("workspace", id.toString()).currentTurn()).isEmpty();
+        verify(turns, never()).list(id);
+    }
+
+    @Test
+    void dropsCurrentSubagentTailsBeforeCompleteDecisionsUnderEnvelopePressure()
+            throws Exception
+    {
+        when(tasks.find(id)).thenReturn(Optional.of(task));
+        TurnSubagents snapshot = new TurnSubagents(IntStream.range(0, 32)
+                .mapToObj(index -> new TurnSubagents.Child("child-" + index, Optional.empty(), "\"".repeat(2000), TurnSubagents.State.RUNNING, NOW))
+                .collect(toImmutableList()), false);
+        when(turns.findActive(id)).thenReturn(Optional.of(active.withSubagents(snapshot)));
+        String authorization = "Exact authorization ".repeat(1000);
+        when(approvals.listPending(active.id(), 17)).thenReturn(ImmutableList.of(approval(authorization, false, active.id())));
+        var detail = reader.detail("workspace", id.toString());
+        assertThat(detail.currentTurn().orElseThrow().subagents().orElseThrow()).hasSizeLessThan(32);
+        assertThat(detail.currentTurn().orElseThrow().subagentsTruncated()).isTrue();
+        assertThat(detail.truncated()).isTrue();
+        assertThat(detail.decisions()).singleElement().satisfies(decision -> assertThat(decision.detail()).isEqualTo(authorization));
+        assertThat(detail.decisionsUnavailable()).isFalse();
+        assertThat(MAPPER.writeValueAsBytes(detail).length).isLessThanOrEqualTo(128 * 1024);
     }
 
     @Test

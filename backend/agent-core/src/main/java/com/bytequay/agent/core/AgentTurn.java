@@ -52,6 +52,7 @@ public record AgentTurn(
         Optional<DevelopmentResultReport> developmentResult,
         Optional<DevelopmentTurnOrigin> developmentOrigin,
         Optional<List<PlanItem>> plan,
+        Optional<TurnSubagents> subagents,
         List<String> guidelines,
         List<TurnMemory> memories,
         Optional<String> setup)
@@ -80,7 +81,7 @@ public record AgentTurn(
             AgentMetrics metrics)
     {
         this(id, taskId, idempotencyKey, state, version, createdAt, startedAt, endedAt, cancellationRequestedAt,
-                providerTurnReference, knownUnsent, model, settings, terminalReason, failureKind, metrics, Optional.empty(), Optional.empty(), Optional.empty(),
+                providerTurnReference, knownUnsent, model, settings, terminalReason, failureKind, metrics, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
                 ImmutableList.of(), ImmutableList.of(), Optional.empty());
     }
 
@@ -89,6 +90,7 @@ public record AgentTurn(
         requireNonNull(developmentResult, "developmentResult is null");
         requireNonNull(developmentOrigin, "developmentOrigin is null");
         plan = requireNonNull(plan, "plan is null").map(ImmutableList::copyOf);
+        requireNonNull(subagents, "subagents is null");
         guidelines = ImmutableList.copyOf(guidelines);
         memories = ImmutableList.copyOf(memories);
         checkArgument(developmentOrigin.stream().noneMatch(origin -> origin.parentUserTurnId().equals(id)), "generated turn cannot be its own parent");
@@ -249,6 +251,7 @@ public record AgentTurn(
                 .terminalReason(reason)
                 .failureKind(updatedFailureKind)
                 .metrics(finalMetrics)
+                .subagents(subagents.map(value -> value.finish(now)))
                 .build();
     }
 
@@ -271,6 +274,12 @@ public record AgentTurn(
     {
         checkState(state.active(), "cannot update the plan after the turn ended");
         return toBuilder().plan(Optional.of(items)).build();
+    }
+
+    public AgentTurn withSubagents(TurnSubagents snapshot)
+    {
+        checkState(state.active(), "cannot update subagents after the turn ended");
+        return toBuilder().subagents(Optional.of(requireNonNull(snapshot, "snapshot is null"))).build();
     }
 
     public AgentTurn withoutLearningSummary()

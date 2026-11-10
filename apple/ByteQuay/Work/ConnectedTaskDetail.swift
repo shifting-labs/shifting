@@ -95,6 +95,7 @@ struct ConnectedTaskDetail: View {
           TaskRequestView(original: detail.originalRequest, turn: detail.currentTurn, isStale: read.isStale)
           if let turn = detail.currentTurn {
             TaskPlanView(turn: turn, isStale: read.isStale)
+            TaskSubagentsView(turn: turn, isStale: read.isStale)
           }
           if let result = detail.latestResult {
             Surface {
@@ -241,6 +242,31 @@ struct ConnectedTaskDetail: View {
         saved()
       }
       sending = false
+    }
+  }
+}
+
+struct TaskSubagentsView: View {
+  let turn: ReadTaskCurrentTurn
+  let isStale: Bool
+
+  var body: some View {
+    Surface {
+      Text(isStale ? "Subagents from cached turn" : "Subagents in this turn").font(.headline)
+      if let children = turn.subagents {
+        ForEach(children, id: \.id) { child in
+          VStack(alignment: .leading, spacing: 4) {
+            Text(child.label).font(.subheadline.weight(.medium))
+            Text(child.state.label).font(.subheadline).foregroundStyle(.secondary)
+          }
+          .accessibilityElement(children: .combine)
+        }
+        if turn.subagentsTruncated {
+          Text("Some subagents or labels are omitted on iPhone.").font(.caption).foregroundStyle(.secondary)
+        }
+      } else {
+        Text("No subagent status has been received for this turn.").font(.subheadline).foregroundStyle(.secondary)
+      }
     }
   }
 }
