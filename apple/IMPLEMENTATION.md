@@ -119,9 +119,10 @@ deployment, and physical-iPhone verification are still outstanding.
 - [ ] Exercise successful execution, process interruption, and lost responses
   through the complete signed phone/CloudKit/Mac path.
 
-The live command fixture uses the real Electron host and an isolated backend
-with providers disabled. It proves delivery and safe refusal, not successful
-provider execution or a GitHub mutation.
+The earlier live command fixture runs the production desktop host classes in
+a Node harness with an isolated backend and providers disabled. It proves
+delivery and safe refusal, not the full Electron process/UI, successful
+provider execution, or a GitHub mutation.
 
 A separate controlled backend fixture uses real signed HTTP admission,
 SQLite receipts, task services, and a deterministic provider with isolated local
@@ -313,7 +314,7 @@ maximum cannot be guaranteed. The 750 MB admission cap supplies headroom.
 | Authorization after preparation | All 147 focused checks pass, followed by the isolated 17-module `core -amd verify`: 6,460 tests reported, zero failures/errors, and one opt-in benchmark skipped. Coverage includes revocation during provider lookup/rate-limit waits, denial during a merge fallback after a write attempt, unsent versus uncertain approval reservations, and pairing checks before free-text task persistence/initial-turn admission. Independent review found no actionable issues. |
 | Current signed native products | The PR/outcome iPhone simulator app and native Mac helper build with the existing signing configuration. CloudKit Development and development APNs configuration are verified; the Mac helper signature/profile also verify. These products have not yet proved successful task execution through CloudKit. |
 | Signing and live service access | Signed Mac and simulator CloudKit checks pass; isolated backend pairing, signed status delivery, phone cache revocation, and cloud cleanup pass |
-| Live command/read delivery | Actual phone Assistant request reaches the real Electron host and isolated backend; duplicate is deduplicated, signed disabled-Assistant rejection is visible on phone, catalog/conversation reads reach backend, revocation clears phone data. Fixture cleanup restores the 8 KiB accounting-only baseline and stops the isolated backend. |
+| Live command/read delivery | Actual phone Assistant request reaches the production desktop host classes in a Node harness and an isolated backend; duplicate is deduplicated, signed disabled-Assistant rejection is visible on phone, catalog/conversation reads reach backend, revocation clears phone data. Fixture cleanup restores the 8 KiB accounting-only baseline and stops the isolated backend. This did not run the host inside Electron or prove successful provider work. |
 | Live concurrent diagnostic writes | Three simultaneous probes fail closed on conflicting content; a following check confirms the 4 KiB accounting baseline is restored. Distinct-document multi-writer and failure-injection checks remain open. |
 | Physical iPhone | App product builds; no physical-device run verified |
 
