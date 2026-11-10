@@ -22,7 +22,6 @@ import com.bytequay.agent.core.AgentResourceService;
 import com.bytequay.agent.core.TaskResources;
 import com.bytequay.agent.spi.AgentCapabilities;
 import com.bytequay.agent.spi.AgentDriver;
-import com.bytequay.agent.spi.AgentDriverRegistry;
 import com.bytequay.agent.spi.AgentEventSink;
 import com.bytequay.agent.spi.AgentLaneId;
 import com.bytequay.agent.spi.AgentProviderStatus;
@@ -40,6 +39,7 @@ import com.bytequay.agent.spi.RunningTurn;
 import com.bytequay.agent.spi.SessionAccess;
 import com.bytequay.app.agent.runtime.AgentProperties;
 import com.bytequay.app.agent.runtime.LaneAgents;
+import com.bytequay.app.agent.runtime.LaneFixtures;
 import com.bytequay.app.context.ContextBuildService;
 import com.bytequay.app.git.command.GitCommandRunner;
 import com.bytequay.app.service.settings.AgentModelSetting;
@@ -106,7 +106,6 @@ class TestArtifactService
     private final ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor();
     private final MemoryArtifactStore store = new MemoryArtifactStore();
     private final ModelSettingsService models = mock(ModelSettingsService.class);
-    private final AgentDriverRegistry drivers = mock(AgentDriverRegistry.class);
     private final AgentDriver driver = mock(AgentDriver.class);
     private final AgentSession session = mock(AgentSession.class);
     private final AgentResourceService resources = mock(AgentResourceService.class);
@@ -171,7 +170,6 @@ class TestArtifactService
         when(builds.baseline(WORKSPACE)).thenReturn(Optional.of(new ContextBuildService.Baseline("main", commit)));
         when(models.agentModel(AgentModelType.DEVELOPMENT, Optional.of(WORKSPACE)))
                 .thenReturn(new AgentModelSetting(AgentModelType.DEVELOPMENT, true, "claude", "Claude", "sonnet", "Sonnet", Optional.empty()));
-        when(drivers.require(LANE)).thenReturn(driver);
         when(driver.id()).thenReturn(LANE);
         when(driver.capabilities()).thenReturn(AgentCapabilities.none());
         when(driver.probe()).thenReturn(new AgentProviderStatus(LANE, AgentProviderStatus.Readiness.READY, Optional.empty(), "Ready", AgentCapabilities.none()));
@@ -199,7 +197,7 @@ class TestArtifactService
             turns.add(turn);
             return turn;
         });
-        agents = new LaneAgents(drivers, properties(), resources);
+        agents = LaneFixtures.over(properties(), resources, driver);
         artifacts = new ArtifactService(store, models, agents, repositories, builds, git, properties(), new ObjectMapper(), Clock.systemUTC(), executor);
     }
 
@@ -558,7 +556,7 @@ class TestArtifactService
 
     private AgentProperties properties()
     {
-        return new AgentProperties(runtime, Duration.ZERO, "", "codex", "0.159.3", temporaryDirectory.resolve("codex-home"), "claude", temporaryDirectory.resolve("claude-home"));
+        return new AgentProperties(runtime, Duration.ZERO, "", "codex", temporaryDirectory.resolve("codex-home"), "claude", temporaryDirectory.resolve("claude-home"));
     }
 
     private static ProviderApprovalRequest approval(String tool, String input)

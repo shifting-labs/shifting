@@ -21,7 +21,6 @@ import com.bytequay.agent.core.TaskId;
 import com.bytequay.agent.core.TaskResources;
 import com.bytequay.agent.spi.AgentCapabilities;
 import com.bytequay.agent.spi.AgentDriver;
-import com.bytequay.agent.spi.AgentDriverRegistry;
 import com.bytequay.agent.spi.AgentLaneId;
 import com.bytequay.agent.spi.AgentProviderStatus;
 import com.bytequay.agent.spi.AgentSession;
@@ -36,6 +35,7 @@ import com.bytequay.agent.spi.SessionAccess;
 import com.bytequay.app.agenda.AgendaFixtures;
 import com.bytequay.app.agent.runtime.AgentProperties;
 import com.bytequay.app.agent.runtime.LaneAgents;
+import com.bytequay.app.agent.runtime.LaneFixtures;
 import com.bytequay.app.service.InMemoryAppSettingsStore;
 import com.bytequay.app.service.credentials.CredentialService;
 import com.bytequay.app.service.rules.AgentRuleService;
@@ -138,7 +138,6 @@ class TestAssistantConversation
     private final AgentRuleService rules = mock(AgentRuleService.class);
     private final AssistantRules ruleOffers = mock(AssistantRules.class);
     private final ModelSettingsService models = mock(ModelSettingsService.class);
-    private final AgentDriverRegistry drivers = mock(AgentDriverRegistry.class);
     private final AgentDriver driver = mock(AgentDriver.class);
     private final AgentSession session = mock(AgentSession.class);
     private final RunningTurn turn = mock(RunningTurn.class);
@@ -159,7 +158,6 @@ class TestAssistantConversation
         runtime = temporaryDirectory.resolve("runtime");
         when(models.agentModel(AgentModelType.DEVELOPMENT, Optional.empty()))
                 .thenReturn(new AgentModelSetting(AgentModelType.DEVELOPMENT, true, "claude", "Claude", "sonnet", "Sonnet", Optional.empty()));
-        when(drivers.require(LANE)).thenReturn(driver);
         when(driver.id()).thenReturn(LANE);
         when(driver.capabilities()).thenReturn(AgentCapabilities.none());
         when(driver.probe()).thenReturn(new AgentProviderStatus(LANE, AgentProviderStatus.Readiness.READY, Optional.empty(), "Ready", AgentCapabilities.none()));
@@ -215,9 +213,9 @@ class TestAssistantConversation
         };
         InMemoryAppSettingsStore settings = new InMemoryAppSettingsStore();
         settings.put(CredentialService.GITHUB_ACCOUNT_SETTING, "7");
-        AgentProperties properties = new AgentProperties(runtime, Duration.ZERO, "", "codex", "0.159.3", temporaryDirectory.resolve("codex-home"), "claude",
+        AgentProperties properties = new AgentProperties(runtime, Duration.ZERO, "", "codex", temporaryDirectory.resolve("codex-home"), "claude",
                 temporaryDirectory.resolve("claude-home"));
-        LaneAgents agents = new LaneAgents(drivers, properties, resources);
+        LaneAgents agents = LaneFixtures.over(properties, resources, driver);
         setup = new SetupSettingsService(settings, mock(AppSettingsService.class), models, agents, AgendaFixtures.mapper());
         assistant = new AssistantService(store, reader, actions, show, rows, work, following, rules, ruleOffers, setup, agents,
                 properties, AgendaFixtures.mapper(), clock, executor);

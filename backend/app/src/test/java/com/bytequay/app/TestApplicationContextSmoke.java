@@ -13,7 +13,6 @@
  */
 package com.bytequay.app;
 
-import com.bytequay.app.agent.runtime.AgentProperties;
 import com.bytequay.app.agent.runtime.AgentServingGate;
 import com.bytequay.app.config.WriteVersion;
 import jakarta.persistence.EntityManager;
@@ -50,9 +49,6 @@ class TestApplicationContextSmoke
     private AgentServingGate agentServingGate;
 
     @Autowired
-    private AgentProperties agentProperties;
-
-    @Autowired
     private WriteVersion writeVersion;
 
     @Autowired
@@ -65,7 +61,6 @@ class TestApplicationContextSmoke
     void contextLoads()
     {
         assertThat(agentServingGate.isReady()).isTrue();
-        assertThat(agentProperties.codexMinimumVersion()).isEqualTo("0.164.0");
     }
 
     @Test

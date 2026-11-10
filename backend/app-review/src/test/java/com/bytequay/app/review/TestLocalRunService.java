@@ -164,7 +164,7 @@ class TestLocalRunService
         code = new ReviewCodeService(reviewStore, reviews, worktrees, mock(WorkspaceRepositoryService.class), runner,
                 new ReviewExperiments(runner, worktrees), tasks, turns, mock(PullRequestTaskStore.class),
                 new WorktreeDiffReader(runner), mock(PullRequestService.class), new AgentProperties(directory.resolve("runtime"), Duration.ofHours(1), "test-session",
-                        "codex", "0.159.3", directory.resolve("codex-home"), "claude", directory.resolve("claude-home")), mock(ClaudeAccounts.class));
+                        "codex", directory.resolve("codex-home"), "claude", directory.resolve("claude-home")), mock(ClaudeAccounts.class));
         service = new LocalRunService(reviewStore, reviews, runs, worktrees, code, executions, Clock.fixed(NOW, ZoneOffset.UTC));
     }
 

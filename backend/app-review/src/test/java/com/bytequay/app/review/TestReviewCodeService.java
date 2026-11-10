@@ -158,7 +158,7 @@ class TestReviewCodeService
     void setUp()
             throws IOException
     {
-        agentProperties = new AgentProperties(directory.resolve("runtime"), Duration.ofHours(1), "test-session", "codex", "0.159.3",
+        agentProperties = new AgentProperties(directory.resolve("runtime"), Duration.ofHours(1), "test-session", "codex",
                 directory.resolve("codex-home"), "claude", directory.resolve("claude-home"));
         WorkspacePaths paths = new WorkspacePaths(directory.resolve("managed").toString());
         repository = paths.repository(WORKSPACE_ID);

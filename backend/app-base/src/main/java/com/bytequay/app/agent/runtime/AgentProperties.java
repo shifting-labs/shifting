@@ -27,7 +27,6 @@ public record AgentProperties(
         Duration maximumTurnRuntime,
         String desktopSessionToken,
         String codexExecutable,
-        String codexMinimumVersion,
         Path codexHome,
         String claudeExecutable,
         Path claudeHome)
@@ -38,12 +37,10 @@ public record AgentProperties(
         requireNonNull(maximumTurnRuntime, "maximumTurnRuntime is null");
         requireNonNull(desktopSessionToken, "desktopSessionToken is null");
         requireNonNull(codexExecutable, "codexExecutable is null");
-        requireNonNull(codexMinimumVersion, "codexMinimumVersion is null");
         requireNonNull(codexHome, "codexHome is null");
         requireNonNull(claudeExecutable, "claudeExecutable is null");
         requireNonNull(claudeHome, "claudeHome is null");
         checkArgument(!codexExecutable.isBlank(), "codexExecutable is blank");
-        checkArgument(!codexMinimumVersion.isBlank(), "codexMinimumVersion is blank");
         checkArgument(!claudeExecutable.isBlank(), "claudeExecutable is blank");
         checkArgument(!maximumTurnRuntime.isNegative(), "maximumTurnRuntime must not be negative");
     }

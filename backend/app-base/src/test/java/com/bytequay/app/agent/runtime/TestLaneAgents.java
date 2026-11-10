@@ -17,24 +17,38 @@ import com.bytequay.agent.Agent;
 import com.bytequay.agent.AgentStatus;
 import com.bytequay.agent.Capabilities;
 import com.bytequay.agent.core.AgentResourceService;
+import com.bytequay.agent.core.AgentSetup;
 import com.bytequay.agent.spi.AgentCapabilities;
 import com.bytequay.agent.spi.AgentDriver;
-import com.bytequay.agent.spi.AgentDriverRegistry;
 import com.bytequay.agent.spi.AgentLaneId;
 import com.bytequay.agent.spi.AgentPermissionPolicy;
 import com.bytequay.agent.spi.AgentProviderStatus;
+import com.bytequay.agent.spi.AgentProviderUnavailableException;
 import com.bytequay.agent.spi.AgentUnavailableException;
+import com.bytequay.app.service.InMemoryAppSettingsStore;
+import com.bytequay.app.service.settings.ClaudeAccount;
+import com.bytequay.app.service.settings.ClaudeAccounts;
+import com.bytequay.app.service.settings.CodexAccount;
+import com.bytequay.app.service.settings.CodexAccounts;
+import com.bytequay.core.domain.ModelApiKey;
+import com.bytequay.core.store.ModelApiKeyStore;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableSet;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.nio.file.Path;
 import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowableOfType;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -42,11 +56,26 @@ import static org.mockito.Mockito.when;
 
 class TestLaneAgents
 {
+    private static final AgentSetup MAVEN = new AgentSetup(ImmutableList.of("mvn *"), ImmutableList.of(), ImmutableList.of(), ImmutableList.of(), false);
+
     @TempDir
     private Path folder;
 
-    private final AgentDriverRegistry drivers = mock(AgentDriverRegistry.class);
+    private final ObjectMapper mapper = new ObjectMapper().findAndRegisterModules();
+    private final InMemoryAppSettingsStore settings = new InMemoryAppSettingsStore();
+    private final ClaudeAccounts claudeAccounts = new ClaudeAccounts(settings, mapper);
+    private final CodexAccounts codexAccounts = new CodexAccounts(settings, mapper);
+    private final ModelApiKeyStore keys = mock(ModelApiKeyStore.class);
+    private AgentProperties properties;
     private LaneAgents agents;
+
+    @BeforeEach
+    void properties()
+    {
+        // Missing CLIs: a check finds them missing at once, and nothing a test does runs a real one.
+        properties = new AgentProperties(folder.resolve("runtime"), Duration.ZERO, "token", folder.resolve("no-codex").toString(), folder.resolve("codex-home"),
+                folder.resolve("no-claude").toString(), folder.resolve("claude-home"));
+    }
 
     @AfterEach
     void close()
@@ -55,34 +84,105 @@ class TestLaneAgents
     }
 
     @Test
-    void eachLaneGetsOneAgentOverItsDriver()
+    void aClaudeLaneHasAnAgentPerSetupAndACodexLaneOne()
     {
-        agents = agents();
-        AgentDriver codex = driver(AgentLaneId.CODEX_CLI);
-        AgentDriver claude = driver(AgentLaneId.CLAUDE_CLI);
-        Agent agent = agents.require(AgentLaneId.CODEX_CLI);
-        assertThat(agents.require(AgentLaneId.CODEX_CLI)).isSameAs(agent);
-        assertThat(agents.require(AgentLaneId.CLAUDE_CLI)).isNotSameAs(agent);
-        assertThat(agent.status().readiness()).isEqualTo(AgentStatus.Readiness.SIGN_IN_REQUIRED);
-        assertThat(agent.status().detail()).isEqualTo("Sign in to " + AgentLaneId.CODEX_CLI);
-        assertThat(codex).isNotSameAs(claude);
+        agents = agents(true, lane(AgentLaneId.CODEX_CLI), lane(AgentLaneId.CLAUDE_CLI));
+        Agent codex = agents.require(AgentLaneId.CODEX_CLI);
+        assertThat(agents.require(AgentLaneId.CODEX_CLI, MAVEN)).isSameAs(codex);
+        Agent claude = agents.require(AgentLaneId.CLAUDE_CLI);
+        assertThat(agents.require(AgentLaneId.CLAUDE_CLI)).isSameAs(claude);
+        assertThat(agents.require(AgentLaneId.CLAUDE_CLI, MAVEN)).isNotSameAs(claude);
+        assertThat(codex.status().readiness()).isEqualTo(AgentStatus.Readiness.SIGN_IN_REQUIRED);
+        assertThat(agents.label(AgentLaneId.CLAUDE_CLI)).isEqualTo("claude");
     }
 
     @Test
-    void aLaneTheRegistryRefusesGetsNoAgent()
+    void aLaneNoSettingConfiguresGetsNoAgent()
     {
-        agents = agents();
-        AgentLaneId disabled = new AgentLaneId("claude-account-gone");
-        when(drivers.require(disabled)).thenThrow(new AgentUnavailableException("Claude Code is disabled"));
-        assertThatThrownBy(() -> agents.require(disabled))
-                .isInstanceOf(AgentUnavailableException.class)
-                .hasMessage("Claude Code is disabled");
+        agents = agents(true);
+        assertThatThrownBy(() -> agents.require(AgentLaneId.CODEX_CLI)).isInstanceOf(AgentUnavailableException.class).hasMessageContaining("not configured");
+        assertThatThrownBy(() -> agents.label(new AgentLaneId("other"))).isInstanceOf(AgentUnavailableException.class);
+    }
+
+    @Test
+    void anAccountLaneRechecksItsAccountOnEveryUse()
+    {
+        agents = agents(true);
+        ClaudeAccount claude = claudeAccounts.add("Work", "work@example.com", Optional.empty());
+        CodexAccount codex = codexAccounts.add("Personal", "me@example.com", Optional.empty());
+        assertThat(agents.require(claude.laneId())).isSameAs(agents.require(claude.laneId()));
+        assertThat(agents.require(codex.laneId())).isNotNull();
+        assertThat(agents.label(claude.laneId())).isEqualTo("Claude · Work");
+        assertThat(agents.label(codex.laneId())).isEqualTo("Codex · Personal");
+
+        claudeAccounts.remove(claude.id());
+        assertThatThrownBy(() -> agents.require(claude.laneId())).isInstanceOf(AgentUnavailableException.class).hasMessageContaining("removed");
+        assertThatThrownBy(() -> agents.label(claude.laneId())).isInstanceOf(AgentUnavailableException.class).hasMessageContaining("removed");
+
+        LaneAgents disabled = agents(false);
+        try {
+            assertThatThrownBy(() -> disabled.require(codex.laneId())).isInstanceOf(AgentUnavailableException.class).hasMessageContaining("Codex is disabled");
+            assertThat(disabled.statuses()).isEmpty();
+        }
+        finally {
+            disabled.close();
+        }
+    }
+
+    @Test
+    void aRepositoryAccountStaysInItsWorkspace()
+    {
+        agents = agents(true);
+        ClaudeAccount claude = claudeAccounts.add("Work", "work@example.com", Optional.of("repository"));
+        CodexAccount codex = codexAccounts.addGateway("Gateway", "https://llm.example.com/v1", Optional.of("repository"));
+        agents.checkWorkspaceAccess(claude.laneId(), Optional.of("repository"));
+        assertThatThrownBy(() -> agents.checkWorkspaceAccess(claude.laneId(), Optional.of("other"))).isInstanceOf(AgentUnavailableException.class);
+        assertThatThrownBy(() -> agents.checkWorkspaceAccess(codex.laneId(), Optional.empty())).isInstanceOf(AgentUnavailableException.class);
+    }
+
+    @Test
+    void aRemovedDeepSeekKeyNeverRebindsItsLane()
+    {
+        agents = agents(true);
+        ModelApiKey key = new ModelApiKey("11111111-1111-4111-8111-111111111111", "personal", "DeepSeek", "masked", Instant.EPOCH);
+        AgentLaneId lane = new AgentLaneId("deepseek-key-" + key.id());
+        when(keys.findById(key.id())).thenReturn(Optional.of(key));
+        assertThat(agents.require(lane)).isInstanceOf(DeepSeekAgent.class);
+        assertThat(agents.label(lane)).isEqualTo("DeepSeek · personal");
+
+        when(keys.findById(key.id())).thenReturn(Optional.empty());
+        AgentProviderUnavailableException removed = catchThrowableOfType(() -> agents.require(lane), AgentProviderUnavailableException.class);
+        assertThat(removed.status().laneId()).isEqualTo(lane);
+        assertThat(removed.status().diagnostic()).contains("removed");
+    }
+
+    @Test
+    void statusesListEveryLaneInOrderAndALaneThatCannotBeCheckedSaysSo()
+    {
+        ClaudeAccount claude = claudeAccounts.add("Work", "work@example.com", Optional.empty());
+        CodexAccount codex = codexAccounts.add("Personal", "me@example.com", Optional.empty());
+        ModelApiKey key = new ModelApiKey("11111111-1111-4111-8111-111111111111", "personal", "DeepSeek", "masked", Instant.EPOCH);
+        when(keys.findAll()).thenReturn(ImmutableList.of(key, new ModelApiKey("22222222-2222-4222-8222-222222222222", "team", "OpenAI", "masked", Instant.EPOCH)));
+        when(keys.findById(key.id())).thenReturn(Optional.of(key));
+        AgentLaneId broken = new AgentLaneId("codex");
+        agents = agents(true, new CliLane(broken, "Codex", _ -> {
+            throw new IllegalStateException("raw provider output");
+        }), lane(AgentLaneId.CLAUDE_CLI));
+
+        List<AgentProviderStatus> statuses = agents.statuses();
+
+        assertThat(statuses).extracting(AgentProviderStatus::laneId)
+                .containsExactly(broken, AgentLaneId.CLAUDE_CLI, claude.laneId(), codex.laneId(), new AgentLaneId("deepseek-key-" + key.id()));
+        assertThat(statuses.getFirst().readiness()).isEqualTo(AgentProviderStatus.Readiness.TEMPORARILY_UNAVAILABLE);
+        assertThat(statuses.getFirst().diagnostic()).doesNotContain("raw provider output");
+        // The account's own agent checked its CLI, which is missing here.
+        assertThat(statuses.get(2).diagnostic()).contains("no-claude");
     }
 
     @Test
     void aLaneStatusKeepsTheShapeSettingsShows()
     {
-        agents = agents();
+        agents = agents(true);
         Capabilities text = new Capabilities(true, false, ImmutableSet.of("text/plain"));
         AgentProviderStatus claude = LaneAgents.status(AgentLaneId.CLAUDE_CLI,
                 new AgentStatus(AgentStatus.Readiness.READY, Optional.of("2.1.300"), "Signed in", Optional.empty(), text));
@@ -104,8 +204,8 @@ class TestLaneAgents
     @Test
     void capabilitiesComeFromTheLastStatusCheck()
     {
-        agents = agents();
         AgentDriver codex = driver(AgentLaneId.CODEX_CLI);
+        agents = agents(true, LaneFixtures.lane(codex, folder.resolve("state")));
         assertThat(agents.capabilities(AgentLaneId.CODEX_CLI).steering()).isFalse();
         assertThat(agents.capabilities(AgentLaneId.CODEX_CLI).steering()).isFalse();
         verify(codex, times(1)).probe();
@@ -113,20 +213,23 @@ class TestLaneAgents
         verify(codex, times(2)).probe();
     }
 
-    private AgentDriver driver(AgentLaneId lane)
+    private CliLane lane(AgentLaneId lane)
+    {
+        return LaneFixtures.lane(driver(lane), folder.resolve("state"));
+    }
+
+    private static AgentDriver driver(AgentLaneId lane)
     {
         AgentDriver driver = mock(AgentDriver.class);
         when(driver.id()).thenReturn(lane);
         when(driver.capabilities()).thenReturn(AgentCapabilities.none());
         when(driver.probe()).thenReturn(new AgentProviderStatus(lane, AgentProviderStatus.Readiness.AUTHENTICATION_REQUIRED, Optional.of("1.0"), "Sign in to " + lane,
                 AgentCapabilities.none()));
-        when(drivers.require(lane)).thenReturn(driver);
         return driver;
     }
 
-    private LaneAgents agents()
+    private LaneAgents agents(boolean enabled, CliLane... lanes)
     {
-        return new LaneAgents(drivers, new AgentProperties(folder.resolve("runtime"), Duration.ZERO, "token", "codex", "0.164.0", folder.resolve("codex-home"),
-                "claude", folder.resolve("claude-home")), mock(AgentResourceService.class));
+        return new LaneAgents(ImmutableList.copyOf(lanes), claudeAccounts, codexAccounts, keys, properties, mock(AgentResourceService.class), mapper, enabled, enabled);
     }
 }

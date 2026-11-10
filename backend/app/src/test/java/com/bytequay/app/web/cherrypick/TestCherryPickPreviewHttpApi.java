@@ -93,7 +93,6 @@ class TestCherryPickPreviewHttpApi
                 Duration.ofMinutes(30),
                 SESSION,
                 "codex",
-                "0.153.4",
                 Path.of("/tmp/agent-codex-home"),
                 "claude",
                 Path.of("/tmp/agent-claude-home"));

@@ -33,6 +33,9 @@ import com.bytequay.agent.core.TurnState;
 import com.bytequay.agent.core.store.AgentTaskStore;
 import com.bytequay.agent.core.store.AgentTurnStore;
 import com.bytequay.agent.spi.AgentPermissionPolicy;
+import com.bytequay.app.agent.runtime.AgentProperties;
+import com.bytequay.app.agent.runtime.CliLane;
+import com.bytequay.app.agent.runtime.LaneFixtures;
 import com.bytequay.app.ci.CiAutofixService;
 import com.bytequay.app.ci.CiMemoryService;
 import com.bytequay.app.ci.ReadCiMemoryCommand;
@@ -999,6 +1002,12 @@ class TestCiAutofixEndToEnd
         ScriptedAgentDriver scriptedAgentDriver()
         {
             return new ScriptedAgentDriver();
+        }
+
+        @Bean
+        CliLane scriptedLane(ScriptedAgentDriver scriptedAgentDriver, AgentProperties properties)
+        {
+            return LaneFixtures.lane(scriptedAgentDriver, properties.runtimeRoot().resolve("agent-sdk"));
         }
 
         @Bean

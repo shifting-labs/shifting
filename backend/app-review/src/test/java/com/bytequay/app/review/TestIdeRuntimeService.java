@@ -83,7 +83,7 @@ class TestIdeRuntimeService
         TaskId taskId = TaskId.random();
         Path root = Files.createDirectory(directory.resolve(taskId.toString())).toRealPath();
         worktree = new TaskWorktree(taskId, "workspace", RepositoryIdentity.valueOf("acme/project"), root, "bytequay/task/" + taskId, commit);
-        AgentProperties properties = new AgentProperties(directory.resolve("runtime"), Duration.ofHours(1), "test-session", "codex", "0.159.3",
+        AgentProperties properties = new AgentProperties(directory.resolve("runtime"), Duration.ofHours(1), "test-session", "codex",
                 directory.resolve("codex"), "claude", directory.resolve("claude"));
         when(login.get()).thenReturn(ImmutableMap.of("PATH", "/usr/bin"));
         when(clock.instant()).thenReturn(Instant.EPOCH);

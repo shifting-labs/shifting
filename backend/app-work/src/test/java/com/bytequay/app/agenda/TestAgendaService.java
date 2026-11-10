@@ -20,7 +20,6 @@ import com.bytequay.agent.core.TaskId;
 import com.bytequay.agent.core.TaskResources;
 import com.bytequay.agent.spi.AgentCapabilities;
 import com.bytequay.agent.spi.AgentDriver;
-import com.bytequay.agent.spi.AgentDriverRegistry;
 import com.bytequay.agent.spi.AgentLaneId;
 import com.bytequay.agent.spi.AgentProviderStatus;
 import com.bytequay.agent.spi.AgentSession;
@@ -31,6 +30,7 @@ import com.bytequay.agent.spi.RunningTurn;
 import com.bytequay.agent.spi.SessionAccess;
 import com.bytequay.app.agent.runtime.AgentProperties;
 import com.bytequay.app.agent.runtime.LaneAgents;
+import com.bytequay.app.agent.runtime.LaneFixtures;
 import com.bytequay.app.service.settings.AgentModelSetting;
 import com.bytequay.app.service.settings.AgentModelType;
 import com.bytequay.app.service.settings.AppSettingsService;
@@ -120,7 +120,6 @@ class TestAgendaService
     private final AgendaDone done = mock(AgendaDone.class);
     private final AppSettingsService appSettings = mock(AppSettingsService.class);
     private final ModelSettingsService models = mock(ModelSettingsService.class);
-    private final AgentDriverRegistry drivers = mock(AgentDriverRegistry.class);
     private final AgentDriver driver = mock(AgentDriver.class);
     private final AgentSession session = mock(AgentSession.class);
     private final RunningTurn turn = mock(RunningTurn.class);
@@ -141,10 +140,9 @@ class TestAgendaService
         when(settings.get(any())).thenReturn(Optional.of(AgendaFixtures.mapper().writeValueAsString(weekdayMornings)));
         when(models.agentModel(AgentModelType.DEVELOPMENT, Optional.empty()))
                 .thenReturn(new AgentModelSetting(AgentModelType.DEVELOPMENT, true, "claude", "Claude", "sonnet", "Sonnet", Optional.empty()));
-        when(drivers.require(LANE)).thenReturn(driver);
         when(driver.id()).thenReturn(LANE);
-        agents = new LaneAgents(drivers, new AgentProperties(temporaryDirectory.resolve("agents"), Duration.ZERO, "token", "codex", "0.164.0",
-                temporaryDirectory.resolve("codex"), "claude", temporaryDirectory.resolve("claude")), resources);
+        agents = LaneFixtures.over(new AgentProperties(temporaryDirectory.resolve("agents"), Duration.ZERO, "token", "codex",
+                temporaryDirectory.resolve("codex"), "claude", temporaryDirectory.resolve("claude")), resources, driver);
         when(driver.capabilities()).thenReturn(AgentCapabilities.none());
         when(driver.probe()).thenReturn(new AgentProviderStatus(LANE, AgentProviderStatus.Readiness.READY, Optional.empty(), "Ready", AgentCapabilities.none()));
         // Each run gets its own scratch, as the real resource service gives it.

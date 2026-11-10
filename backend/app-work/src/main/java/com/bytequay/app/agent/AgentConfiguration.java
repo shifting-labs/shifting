@@ -13,13 +13,6 @@
  */
 package com.bytequay.app.agent;
 
-import com.bytequay.agent.cli.claude.ClaudeCliDriver;
-import com.bytequay.agent.cli.claude.ClaudeGateway;
-import com.bytequay.agent.cli.claude.ClaudeHome;
-import com.bytequay.agent.cli.codex.CodexCliDriver;
-import com.bytequay.agent.cli.codex.CodexGateway;
-import com.bytequay.agent.cli.codex.CodexHome;
-import com.bytequay.agent.cli.mcp.PermissionBroker;
 import com.bytequay.agent.cli.process.LaunchIntentRecorder;
 import com.bytequay.agent.cli.process.ProcessSupervisor;
 import com.bytequay.agent.cli.process.impl.DefaultProcessSupervisor;
@@ -48,7 +41,6 @@ import com.bytequay.agent.core.impl.DefaultAgentTaskService;
 import com.bytequay.agent.core.impl.DefaultAgentTurnService;
 import com.bytequay.agent.core.impl.FileAgentResourceService;
 import com.bytequay.agent.core.impl.FileTaskLogStore;
-import com.bytequay.agent.core.impl.StaticAgentDriverRegistry;
 import com.bytequay.agent.core.store.AgentApprovalStore;
 import com.bytequay.agent.core.store.AgentEventOutboxStore;
 import com.bytequay.agent.core.store.AgentTaskStore;
@@ -57,10 +49,7 @@ import com.bytequay.agent.core.store.AgentUnitOfWork;
 import com.bytequay.agent.core.store.QueuedInputStore;
 import com.bytequay.agent.core.store.SteerDeliveryStore;
 import com.bytequay.agent.core.store.TaskLogStore;
-import com.bytequay.agent.spi.AgentDriver;
-import com.bytequay.agent.spi.AgentDriverRegistry;
 import com.bytequay.agent.spi.AgentLaneId;
-import com.bytequay.agent.spi.AgentUnavailableException;
 import com.bytequay.agent.spi.BridgeResolver;
 import com.bytequay.agent.spi.DevelopmentResultBridge;
 import com.bytequay.agent.spi.GoogleWorkspaceBridge;
@@ -76,6 +65,7 @@ import com.bytequay.agent.spi.TaskPullRequestReplacementBridge;
 import com.bytequay.agent.spi.WorkItemBridge;
 import com.bytequay.app.agent.runtime.AgentProperties;
 import com.bytequay.app.agent.runtime.AgentStartupRecovery;
+import com.bytequay.app.agent.runtime.CliLane;
 import com.bytequay.app.agent.runtime.LaneAgents;
 import com.bytequay.app.ci.CiAutofixService;
 import com.bytequay.app.ci.CiMemoryService;
@@ -93,19 +83,15 @@ import com.bytequay.app.service.hosting.HostingIntegrations;
 import com.bytequay.app.service.pr.PullRequestService;
 import com.bytequay.app.service.settings.AgentSkillService;
 import com.bytequay.app.service.settings.AppSettingsService;
-import com.bytequay.app.service.settings.ClaudeAccounts;
-import com.bytequay.app.service.settings.CodexAccounts;
 import com.bytequay.app.workspace.WorkspaceHostingService;
 import com.bytequay.core.ci.CiAutofixStore;
 import com.bytequay.core.review.AgentReview;
 import com.bytequay.core.review.AgentReviewStore;
 import com.bytequay.core.review.ReviewRun;
-import com.bytequay.core.store.ModelApiKeyStore;
 import com.bytequay.core.store.PullRequestReplacementStore;
 import com.bytequay.core.store.PullRequestStore;
 import com.bytequay.core.store.PullRequestTaskStore;
 import com.bytequay.core.store.WorkspaceStore;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
@@ -113,17 +99,11 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.context.annotation.Primary;
 
-import java.io.IOException;
-import java.nio.file.Path;
 import java.time.Clock;
-import java.util.List;
-import java.util.Optional;
 import java.util.concurrent.Executor;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
-import java.util.function.Supplier;
 
 import static com.bytequay.app.config.AsyncConfig.IO_EXECUTOR;
 
@@ -139,96 +119,16 @@ public class AgentConfiguration
 
     @Bean
     @ConditionalOnProperty(name = "bytequay.agent.codex-enabled", havingValue = "true")
-    public CodexCliDriver codexCliDriver(AgentProperties properties, ObjectMapper objectMapper, ProcessSupervisor supervisor, PermissionBroker permissions)
-            throws IOException
+    public CliLane codexLane(AgentProperties properties)
     {
-        return new CodexCliDriver(properties.codexExecutable(), properties.codexMinimumVersion(), objectMapper, supervisor, CodexHome.prepare(properties.codexHome()), permissions);
+        return new CliLane(AgentLaneId.CODEX_CLI, "Codex", _ -> LaneAgents.codex(properties, properties.codexHome()).build());
     }
 
-    // The managed tool endpoint also serves Codex tasks, so it must exist without the Claude lane.
     @Bean
-    public PermissionBroker permissionBroker(ObjectMapper objectMapper)
-    {
-        return new PermissionBroker(objectMapper);
-    }
-
-    @Bean(destroyMethod = "close")
     @ConditionalOnProperty(name = "bytequay.agent.claude-enabled", havingValue = "true")
-    public ClaudeCliDriver claudeCliDriver(AgentProperties properties, ObjectMapper objectMapper, PermissionBroker permissions, ProcessSupervisor supervisor)
-            throws IOException
+    public CliLane claudeLane(AgentProperties properties)
     {
-        return new ClaudeCliDriver(properties.claudeExecutable(), objectMapper, permissions, supervisor, ClaudeHome.prepare(properties.claudeHome()));
-    }
-
-    @Bean(destroyMethod = "close")
-    public ClaudeAccountDriverRegistry claudeAccountDriverRegistry(
-            List<AgentDriver> drivers,
-            ClaudeAccounts accounts,
-            ModelApiKeyStore keys,
-            AgentProperties properties,
-            ObjectMapper objectMapper,
-            ProcessSupervisor supervisor,
-            PermissionBroker permissions,
-            @Value("${bytequay.agent.claude-enabled:false}") boolean enabled)
-    {
-        return new ClaudeAccountDriverRegistry(new StaticAgentDriverRegistry(drivers), accounts, enabled, account -> {
-            Optional<ClaudeGateway> gateway = account.gatewayUrl().map(url -> new ClaudeGateway(url, keys.findSecretById(account.id())
-                    .orElseThrow(() -> new AgentUnavailableException("This Claude gateway's token is missing; remove the account and add it again"))));
-            try {
-                return new ClaudeCliDriver(properties.claudeExecutable(), objectMapper, permissions, supervisor,
-                        ClaudeHome.prepare(properties.claudeHome().resolve("accounts").resolve(account.id())),
-                        account.laneId(), "Claude · " + account.label(), account.email(), gateway);
-            }
-            catch (IOException failure) {
-                throw new AgentUnavailableException("Claude account home could not be prepared", failure);
-            }
-        });
-    }
-
-    @Bean
-    @Primary
-    public AgentDriverRegistry agentDriverRegistry(
-            ClaudeAccountDriverRegistry cliDrivers,
-            CodexAccounts codexAccounts,
-            ModelApiKeyStore keys,
-            AgentProperties properties,
-            ObjectMapper objectMapper,
-            ProcessSupervisor supervisor,
-            PermissionBroker permissions,
-            @Value("${bytequay.agent.codex-enabled:false}") boolean codexEnabled)
-    {
-        CodexAccountDriverRegistry accounts = new CodexAccountDriverRegistry(cliDrivers, codexAccounts, codexEnabled, account -> {
-            try {
-                Path home = CodexHome.prepare(properties.codexHome().resolve("accounts").resolve(account.id()));
-                if (account.gatewayUrl().isPresent()) {
-                    return CodexCliDriver.gateway(properties.codexExecutable(), properties.codexMinimumVersion(), objectMapper, supervisor, home, permissions,
-                            account.laneId(), "Codex · " + account.label(), new CodexGateway(account.gatewayUrl().orElseThrow(), () -> keys.findSecretById(account.id())));
-                }
-                return CodexCliDriver.account(properties.codexExecutable(), properties.codexMinimumVersion(), objectMapper, supervisor, home, permissions,
-                        account.laneId(), "Codex · " + account.label(), account.email().orElseThrow());
-            }
-            catch (IOException failure) {
-                throw new AgentUnavailableException("Codex account home could not be prepared", failure);
-            }
-        });
-        if (!codexEnabled) {
-            return accounts;
-        }
-        return new DeepSeekAgentDriverRegistry(accounts, keys, key -> {
-            AgentLaneId laneId = new AgentLaneId(DeepSeekAgentDriverRegistry.PREFIX + key.id());
-            Supplier<Optional<String>> secret = () -> keys.findSecretById(key.id());
-            CodexCliDriver codex = CodexCliDriver.deepSeek(
-                    properties.codexExecutable(),
-                    properties.codexMinimumVersion(),
-                    objectMapper,
-                    supervisor,
-                    properties.codexHome().resolve("deepseek").resolve(key.id()),
-                    permissions,
-                    laneId,
-                    "DeepSeek · " + key.alias(),
-                    secret);
-            return new DeepSeekAgentDriver(codex, secret, objectMapper);
-        });
+        return new CliLane(AgentLaneId.CLAUDE_CLI, "Claude Code", setup -> LaneAgents.claude(properties, properties.claudeHome(), setup).build());
     }
 
     @Bean

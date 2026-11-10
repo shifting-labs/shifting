@@ -35,10 +35,10 @@ npm install -g @openai/codex@0.164.0
 codex --version
 ```
 
-The release minimum is configured by `bytequay.agent.codex-minimum-version`
-in `backend/app/src/main/resources/application.properties`, currently
-`0.164.0`. Update that property when a later ByteQuay release requires a newer
-CLI. ByteQuay never installs or updates the Codex or Claude CLI itself. An
+The release minimum is `Codex.VERSION` in
+`backend/agent-sdk/src/main/java/com/bytequay/agent/Codex.java`, currently
+`0.164.0`. Update it when a later ByteQuay release requires a newer CLI.
+ByteQuay never installs or updates the Codex or Claude CLI itself. An
 older Codex shows as Unsupported in Settings → Models with the
 `npm install --global @openai/codex@<configured minimum>` command to run; an
 older Claude CLI asks for `claude update`. Choose **Check** after upgrading.

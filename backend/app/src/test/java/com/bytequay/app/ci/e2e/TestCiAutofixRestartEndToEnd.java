@@ -22,6 +22,9 @@ import com.bytequay.agent.core.AgentTurnService;
 import com.bytequay.agent.core.TaskId;
 import com.bytequay.agent.core.TaskState;
 import com.bytequay.app.ByteQuayApplication;
+import com.bytequay.app.agent.runtime.AgentProperties;
+import com.bytequay.app.agent.runtime.CliLane;
+import com.bytequay.app.agent.runtime.LaneFixtures;
 import com.bytequay.app.ci.CiAutofixService;
 import com.bytequay.app.ci.CiGitService;
 import com.bytequay.app.ci.CiMemoryService;
@@ -337,6 +340,10 @@ class TestCiAutofixRestartEndToEnd
                     ScriptedAgentDriver.class,
                     () -> scripts.map(Scripts::agent)
                             .orElseGet(ScriptedAgentDriver::new));
+            context.registerBean(
+                    "scriptedLane",
+                    CliLane.class,
+                    () -> LaneFixtures.lane(context.getBean(ScriptedAgentDriver.class), context.getBean(AgentProperties.class).runtimeRoot().resolve("agent-sdk")));
             context.registerBean(
                     "restartCredentialService",
                     CredentialService.class,

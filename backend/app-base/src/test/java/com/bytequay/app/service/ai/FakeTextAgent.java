@@ -22,9 +22,9 @@ import com.bytequay.agent.TurnOptions;
 import com.bytequay.agent.TurnResult;
 import com.bytequay.agent.Usage;
 import com.bytequay.agent.core.AgentResourceService;
-import com.bytequay.agent.spi.AgentDriverRegistry;
 import com.bytequay.app.agent.runtime.AgentProperties;
 import com.bytequay.app.agent.runtime.LaneAgents;
+import com.bytequay.app.agent.runtime.LaneFixtures;
 import org.mockito.ArgumentCaptor;
 
 import java.nio.file.Path;
@@ -50,8 +50,7 @@ final class FakeTextAgent
 
     FakeTextAgent(AgentResourceService resources)
     {
-        agents = spy(new LaneAgents(mock(AgentDriverRegistry.class),
-                new AgentProperties(Path.of("/unused"), Duration.ZERO, "token", "codex", "0.164.0", Path.of("/unused"), "claude", Path.of("/unused")), resources));
+        agents = spy(LaneFixtures.over(new AgentProperties(Path.of("/unused"), Duration.ZERO, "token", "codex", Path.of("/unused"), "claude", Path.of("/unused")), resources));
         doReturn(agent).when(agents).require(any());
         when(agent.startSession(any())).thenReturn(session);
         when(session.start(any(), any(), any())).thenReturn(turn);

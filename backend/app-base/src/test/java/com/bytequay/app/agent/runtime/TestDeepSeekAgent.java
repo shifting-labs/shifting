@@ -11,15 +11,17 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package com.bytequay.app.agent;
+package com.bytequay.app.agent.runtime;
 
-import com.bytequay.agent.spi.AgentCapabilities;
-import com.bytequay.agent.spi.AgentDriver;
+import com.bytequay.agent.Agent;
+import com.bytequay.agent.AgentStatus;
+import com.bytequay.agent.Capabilities;
+import com.bytequay.agent.Limits;
 import com.bytequay.agent.spi.AgentLaneId;
 import com.bytequay.agent.spi.AgentProviderStatus;
-import com.bytequay.agent.spi.ProviderQuotaSnapshot;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableSet;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
@@ -41,10 +43,11 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-class TestDeepSeekAgentDriver
+class TestDeepSeekAgent
 {
     private static final AgentLaneId LANE = new AgentLaneId("deepseek-key-123e4567-e89b-12d3-a456-426614174000");
     private static final String SECRET = "test-deepseek-secret";
+    private static final Capabilities TEXT = new Capabilities(false, false, ImmutableSet.of("text/plain"));
 
     @Test
     void authenticatesAndChecksTheSelectedModel()
@@ -52,7 +55,7 @@ class TestDeepSeekAgentDriver
     {
         Harness harness = harness(200, "{\"data\":[{\"id\":\"deepseek-flash\"},{\"id\":\"deepseek-v4-pro\"}]}", () -> Optional.of(SECRET));
 
-        AgentProviderStatus status = harness.driver().probe(Optional.of("deepseek-v4-pro"));
+        AgentProviderStatus status = harness.agent().check(Optional.of("deepseek-v4-pro"));
 
         assertThat(status.readiness()).isEqualTo(AgentProviderStatus.Readiness.READY);
         assertThat(status.laneId()).isEqualTo(LANE);
@@ -68,7 +71,7 @@ class TestDeepSeekAgentDriver
     {
         Harness harness = harness(200, "{\"data\":[{\"id\":\"deepseek-flash\"}]}", () -> Optional.of(SECRET));
 
-        AgentProviderStatus status = harness.driver().probe(Optional.of("deepseek-v4-pro"));
+        AgentProviderStatus status = harness.agent().check(Optional.of("deepseek-v4-pro"));
 
         assertThat(status.readiness()).isEqualTo(AgentProviderStatus.Readiness.UNSUPPORTED);
         assertThat(status.diagnostic()).contains("deepseek-v4-pro").doesNotContain(SECRET);
@@ -78,14 +81,14 @@ class TestDeepSeekAgentDriver
     void modelLessReadinessRequiresTheCatalogDefault()
     {
         Harness onlyV4 = harness(200, "{\"data\":[{\"id\":\"deepseek-v4-pro\"}]}", () -> Optional.of(SECRET));
-        AgentProviderStatus unsupported = onlyV4.driver().probe(Optional.empty());
+        AgentProviderStatus unsupported = onlyV4.agent().check(Optional.empty());
         assertThat(unsupported.readiness()).isEqualTo(AgentProviderStatus.Readiness.UNSUPPORTED);
         assertThat(unsupported.diagnostic()).contains("deepseek-flash").doesNotContain(SECRET);
-        assertThat(onlyV4.driver().probe().readiness()).isEqualTo(AgentProviderStatus.Readiness.READY);
-        assertThat(onlyV4.driver().probe(Optional.of("deepseek-v4-pro")).readiness()).isEqualTo(AgentProviderStatus.Readiness.READY);
+        assertThat(onlyV4.agent().check().readiness()).isEqualTo(AgentProviderStatus.Readiness.READY);
+        assertThat(onlyV4.agent().check(Optional.of("deepseek-v4-pro")).readiness()).isEqualTo(AgentProviderStatus.Readiness.READY);
 
         Harness flash = harness(200, "{\"data\":[{\"id\":\"deepseek-flash\"}]}", () -> Optional.of(SECRET));
-        assertThat(flash.driver().probe(Optional.empty()).readiness()).isEqualTo(AgentProviderStatus.Readiness.READY);
+        assertThat(flash.agent().check(Optional.empty()).readiness()).isEqualTo(AgentProviderStatus.Readiness.READY);
     }
 
     @Test
@@ -93,7 +96,7 @@ class TestDeepSeekAgentDriver
     {
         Harness harness = harness(401, "secret=" + SECRET, () -> Optional.of(SECRET));
 
-        AgentProviderStatus status = harness.driver().probe(Optional.of("deepseek-flash"));
+        AgentProviderStatus status = harness.agent().check(Optional.of("deepseek-flash"));
 
         assertThat(status.readiness()).isEqualTo(AgentProviderStatus.Readiness.AUTHENTICATION_REQUIRED);
         assertThat(status.diagnostic()).contains("DeepSeek rejected").doesNotContain(SECRET);
@@ -104,7 +107,7 @@ class TestDeepSeekAgentDriver
     {
         Harness harness = harness(200, "{}", () -> Optional.of("bad\nkey"));
 
-        AgentProviderStatus status = harness.driver().probe(Optional.of("deepseek-flash"));
+        AgentProviderStatus status = harness.agent().check(Optional.of("deepseek-flash"));
 
         assertThat(status.readiness()).isEqualTo(AgentProviderStatus.Readiness.AUTHENTICATION_REQUIRED);
         assertThat(status.diagnostic()).contains("malformed").doesNotContain("bad\nkey");
@@ -116,7 +119,7 @@ class TestDeepSeekAgentDriver
     {
         Harness harness = harness(503, "upstream secret=" + SECRET, () -> Optional.of(SECRET));
 
-        AgentProviderStatus status = harness.driver().probe(Optional.of("deepseek-flash"));
+        AgentProviderStatus status = harness.agent().check(Optional.of("deepseek-flash"));
 
         assertThat(status.readiness()).isEqualTo(AgentProviderStatus.Readiness.TEMPORARILY_UNAVAILABLE);
         assertThat(status.diagnostic()).contains("HTTP 503").doesNotContain(SECRET);
@@ -127,7 +130,7 @@ class TestDeepSeekAgentDriver
     {
         Harness harness = harness(402, "secret=" + SECRET, () -> Optional.of(SECRET));
 
-        AgentProviderStatus status = harness.driver().probe(Optional.of("deepseek-flash"));
+        AgentProviderStatus status = harness.agent().check(Optional.of("deepseek-flash"));
 
         assertThat(status.readiness()).isEqualTo(AgentProviderStatus.Readiness.TEMPORARILY_UNAVAILABLE);
         assertThat(status.diagnostic()).contains("insufficient balance").doesNotContain(SECRET);
@@ -138,7 +141,7 @@ class TestDeepSeekAgentDriver
     {
         Harness harness = harness(200, "{not json", () -> Optional.of(SECRET));
 
-        AgentProviderStatus status = harness.driver().probe(Optional.of("deepseek-flash"));
+        AgentProviderStatus status = harness.agent().check(Optional.of("deepseek-flash"));
 
         assertThat(status.readiness()).isEqualTo(AgentProviderStatus.Readiness.TEMPORARILY_UNAVAILABLE);
         assertThat(status.diagnostic()).doesNotContain(SECRET);
@@ -149,13 +152,12 @@ class TestDeepSeekAgentDriver
     {
         Harness harness = harness(200, "{\"data\":[]}", Optional::empty);
 
-        AgentProviderStatus missingKey = harness.driver().probe();
+        AgentProviderStatus missingKey = harness.agent().check();
         assertThat(missingKey.readiness()).isEqualTo(AgentProviderStatus.Readiness.AUTHENTICATION_REQUIRED);
         verifyNoInteractions(harness.client());
 
-        when(harness.codex().probe()).thenReturn(new AgentProviderStatus(LANE, AgentProviderStatus.Readiness.CLI_MISSING,
-                Optional.empty(), "Codex missing", AgentCapabilities.none()));
-        AgentProviderStatus missingCodex = harness.driver().probe();
+        when(harness.codex().status()).thenReturn(new AgentStatus(AgentStatus.Readiness.CLI_MISSING, Optional.empty(), "Codex missing", Optional.empty(), TEXT));
+        AgentProviderStatus missingCodex = harness.agent().check();
         assertThat(missingCodex.readiness()).isEqualTo(AgentProviderStatus.Readiness.CLI_MISSING);
         verifyNoInteractions(harness.client());
     }
@@ -169,7 +171,7 @@ class TestDeepSeekAgentDriver
                   {"currency":"USD","total_balance":"12.3456","granted_balance":"2.00","topped_up_balance":"10.3456"},
                   {"currency":"CNY","total_balance":"0.00","granted_balance":"0.00","topped_up_balance":"0.00"}]}
                 """, () -> Optional.of(SECRET));
-        ProviderQuotaSnapshot quota = harness.driver().quota();
+        Limits quota = harness.agent().limits();
         assertThat(quota.windows()).isEmpty();
         assertThat(quota.plan()).isEmpty();
         assertThat(quota.message()).contains("Available balance: USD 12.3456, CNY 0.00.");
@@ -188,7 +190,7 @@ class TestDeepSeekAgentDriver
         Harness harness = harness(200, """
                 {"is_available":false,"balance_infos":[{"currency":"USD","total_balance":"-0.01"}]}
                 """, () -> Optional.of(SECRET));
-        assertThat(harness.driver().quota().message().orElseThrow()).contains("USD -0.01", "Insufficient balance");
+        assertThat(harness.agent().limits().message().orElseThrow()).contains("USD -0.01", "Insufficient balance");
     }
 
     @Test
@@ -197,11 +199,11 @@ class TestDeepSeekAgentDriver
         for (String body : new String[] {"not json " + SECRET, "null", "{}", "{\"is_available\":true,\"balance_infos\":[]}",
                 "{\"is_available\":true,\"balance_infos\":[{\"currency\":\"USD\",\"total_balance\":\"" + SECRET + "\"}]}",
                 "{\"is_available\":true,\"balance_infos\":[{\"currency\":\"" + SECRET + "\",\"total_balance\":\"1.00\"}]}"}) {
-            assertThat(harness(200, body, () -> Optional.of(SECRET)).driver().quota().message().orElseThrow())
+            assertThat(harness(200, body, () -> Optional.of(SECRET)).agent().limits().message().orElseThrow())
                     .contains("balance unavailable").doesNotContain(SECRET);
         }
         for (int status : new int[] {401, 403, 429, 500}) {
-            assertThat(harness(status, SECRET, () -> Optional.of(SECRET)).driver().quota().message().orElseThrow())
+            assertThat(harness(status, SECRET, () -> Optional.of(SECRET)).agent().limits().message().orElseThrow())
                     .doesNotContain(SECRET).contains(status == 401 || status == 403 ? "rejected this API key" : "balance unavailable");
         }
     }
@@ -211,7 +213,7 @@ class TestDeepSeekAgentDriver
     {
         for (Optional<String> secret : ImmutableList.of(Optional.<String>empty(), Optional.of("bad\nkey"))) {
             Harness harness = harness(200, "{}", () -> secret);
-            assertThat(harness.driver().quota().message().orElseThrow()).contains("unavailable");
+            assertThat(harness.agent().limits().message().orElseThrow()).contains("unavailable");
             verifyNoInteractions(harness.client(), harness.codex());
         }
     }
@@ -222,10 +224,10 @@ class TestDeepSeekAgentDriver
     {
         Harness harness = harness(200, "{}", () -> Optional.of(SECRET));
         when(harness.client().send(any(HttpRequest.class), any(HttpResponse.BodyHandler.class))).thenThrow(new IOException(SECRET));
-        assertThat(harness.driver().quota().message().orElseThrow()).contains("balance unavailable").doesNotContain(SECRET);
+        assertThat(harness.agent().limits().message().orElseThrow()).contains("balance unavailable").doesNotContain(SECRET);
         doThrow(new InterruptedException(SECRET)).when(harness.client()).send(any(HttpRequest.class), any(HttpResponse.BodyHandler.class));
         try {
-            assertThat(harness.driver().quota().message().orElseThrow()).contains("interrupted").doesNotContain(SECRET);
+            assertThat(harness.agent().limits().message().orElseThrow()).contains("interrupted").doesNotContain(SECRET);
             assertThat(Thread.currentThread().isInterrupted()).isTrue();
         }
         finally {
@@ -235,10 +237,8 @@ class TestDeepSeekAgentDriver
 
     private static Harness harness(int responseStatus, String body, Supplier<Optional<String>> secret)
     {
-        AgentDriver codex = mock(AgentDriver.class);
-        when(codex.id()).thenReturn(LANE);
-        when(codex.capabilities()).thenReturn(AgentCapabilities.none());
-        when(codex.probe()).thenReturn(new AgentProviderStatus(LANE, AgentProviderStatus.Readiness.READY, Optional.of("0.156.1"), "Codex ready", AgentCapabilities.none()));
+        Agent codex = mock(Agent.class);
+        when(codex.status()).thenReturn(new AgentStatus(AgentStatus.Readiness.READY, Optional.of("0.156.1"), "Codex ready", Optional.empty(), TEXT));
 
         HttpClient client = mock(HttpClient.class);
         @SuppressWarnings("unchecked")
@@ -251,8 +251,8 @@ class TestDeepSeekAgentDriver
         catch (Exception failure) {
             throw new AssertionError(failure);
         }
-        return new Harness(new DeepSeekAgentDriver(codex, secret, URI.create("https://deepseek.test/models"), client, new ObjectMapper()), client, codex);
+        return new Harness(new DeepSeekAgent(LANE, codex, secret, URI.create("https://deepseek.test/models"), client, new ObjectMapper()), client, codex);
     }
 
-    private record Harness(DeepSeekAgentDriver driver, HttpClient client, AgentDriver codex) {}
+    private record Harness(DeepSeekAgent agent, HttpClient client, Agent codex) {}
 }

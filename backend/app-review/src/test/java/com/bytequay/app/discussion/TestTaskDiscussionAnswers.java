@@ -39,7 +39,6 @@ import com.bytequay.agent.core.store.AgentTurnStore;
 import com.bytequay.agent.core.store.TaskLogStore;
 import com.bytequay.agent.spi.AgentCapabilities;
 import com.bytequay.agent.spi.AgentDriver;
-import com.bytequay.agent.spi.AgentDriverRegistry;
 import com.bytequay.agent.spi.AgentEventSink;
 import com.bytequay.agent.spi.AgentLaneId;
 import com.bytequay.agent.spi.AgentPermissionPolicy;
@@ -56,6 +55,7 @@ import com.bytequay.agent.spi.RunningTurn;
 import com.bytequay.agent.spi.SessionAccess;
 import com.bytequay.app.agent.runtime.AgentProperties;
 import com.bytequay.app.agent.runtime.LaneAgents;
+import com.bytequay.app.agent.runtime.LaneFixtures;
 import com.bytequay.app.service.ai.BetterWordsService;
 import com.bytequay.app.service.ai.BetterWordsService.ReplyVoice;
 import com.bytequay.app.service.pr.PullRequestService;
@@ -919,8 +919,6 @@ class TestTaskDiscussionAnswers
             Path root = Path.of("/tmp/bytequay-discussion-scratch").resolve(call.getArgument(0).toString());
             return new TaskResources(root, root.resolve("events.jsonl"), root.resolve("blobs"), root.resolve("provider/scratch"));
         });
-        AgentDriverRegistry drivers = mock(AgentDriverRegistry.class);
-        when(drivers.require(AgentLaneId.CLAUDE_CLI)).thenReturn(driver);
         TaskLogStore logStore = mock(TaskLogStore.class);
         when(logStore.readAfter(any(), anyLong(), anyInt())).thenAnswer(call -> events.stream()
                 .filter(event -> event.taskId().equals(call.getArgument(0)) && event.sequence() > call.getArgument(1, Long.class))
@@ -932,8 +930,8 @@ class TestTaskDiscussionAnswers
         when(pullRequests.findWorkspaceStored("w1", REPO, 12)).thenReturn(Optional.of(pullRequest));
         PrDetailStore details = mock(PrDetailStore.class);
         when(details.find(12L)).thenReturn(Optional.of(detail()));
-        LaneAgents agents = new LaneAgents(drivers, new AgentProperties(Path.of("/tmp/bytequay-discussion-agents"), Duration.ZERO, "token", "codex", "0.164.0",
-                Path.of("/tmp/bytequay-discussion-codex"), "claude", Path.of("/tmp/bytequay-discussion-claude")), resources);
+        LaneAgents agents = LaneFixtures.over(new AgentProperties(Path.of("/tmp/bytequay-discussion-agents"), Duration.ZERO, "token", "codex",
+                Path.of("/tmp/bytequay-discussion-codex"), "claude", Path.of("/tmp/bytequay-discussion-claude")), resources, driver);
         return new TaskDiscussionService(store, tasks, agents, logStore, turns, Clock.fixed(NOW, ZoneOffset.UTC), ownership, pullRequests,
                 new ReviewCommentReader(mock(PullRequestStore.class), details), writer, reviews, executor);
     }

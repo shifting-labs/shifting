@@ -11,17 +11,17 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package com.bytequay.app.agent;
+package com.bytequay.app.agent.runtime;
 
-import com.bytequay.agent.spi.AgentCapabilities;
-import com.bytequay.agent.spi.AgentDriver;
-import com.bytequay.agent.spi.AgentEventSink;
+import com.bytequay.agent.Agent;
+import com.bytequay.agent.AgentStatus;
+import com.bytequay.agent.Limits;
+import com.bytequay.agent.Model;
+import com.bytequay.agent.Session;
+import com.bytequay.agent.SessionOptions;
+import com.bytequay.agent.SessionRef;
 import com.bytequay.agent.spi.AgentLaneId;
 import com.bytequay.agent.spi.AgentProviderStatus;
-import com.bytequay.agent.spi.AgentSession;
-import com.bytequay.agent.spi.AgentSessionContext;
-import com.bytequay.agent.spi.ProviderModel;
-import com.bytequay.agent.spi.ProviderQuotaSnapshot;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.ImmutableList;
@@ -33,6 +33,7 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
@@ -44,30 +45,32 @@ import java.util.stream.StreamSupport;
 import static com.google.common.base.Preconditions.checkArgument;
 import static java.util.Objects.requireNonNull;
 
-/** Adds authenticated DeepSeek model readiness and account balance to the isolated Codex App Server driver. */
-final class DeepSeekAgentDriver
-        implements AgentDriver
+/** A DeepSeek key's lane: Codex over the key, with the key's own check that it works and lists the model, its two models, and its balance. */
+final class DeepSeekAgent
+        implements Agent
 {
     private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(6);
     private static final String DEFAULT_MODEL = "deepseek-flash";
     private static final Set<String> SUPPORTED_MODELS = ImmutableSet.of(DEFAULT_MODEL, "deepseek-v4-pro");
 
-    private final AgentDriver codex;
+    private final AgentLaneId lane;
+    private final Agent codex;
     private final Supplier<Optional<String>> secret;
     private final URI modelsEndpoint;
     private final HttpClient client;
     private final ObjectMapper mapper;
 
-    DeepSeekAgentDriver(AgentDriver codex, Supplier<Optional<String>> secret, ObjectMapper mapper)
+    DeepSeekAgent(AgentLaneId lane, Agent codex, Supplier<Optional<String>> secret, ObjectMapper mapper)
     {
-        this(codex, secret, URI.create("https://api.deepseek.com/models"), HttpClient.newBuilder()
+        this(lane, codex, secret, URI.create("https://api.deepseek.com/models"), HttpClient.newBuilder()
                 .connectTimeout(REQUEST_TIMEOUT)
                 .followRedirects(HttpClient.Redirect.NEVER)
                 .build(), mapper);
     }
 
-    DeepSeekAgentDriver(AgentDriver codex, Supplier<Optional<String>> secret, URI modelsEndpoint, HttpClient client, ObjectMapper mapper)
+    DeepSeekAgent(AgentLaneId lane, Agent codex, Supplier<Optional<String>> secret, URI modelsEndpoint, HttpClient client, ObjectMapper mapper)
     {
+        this.lane = requireNonNull(lane, "lane is null");
         this.codex = requireNonNull(codex, "codex is null");
         this.secret = requireNonNull(secret, "secret is null");
         this.modelsEndpoint = requireNonNull(modelsEndpoint, "modelsEndpoint is null");
@@ -76,38 +79,26 @@ final class DeepSeekAgentDriver
     }
 
     @Override
-    public AgentLaneId id()
+    public AgentStatus status()
     {
-        return codex.id();
+        return codex.status();
     }
 
-    @Override
-    public String label()
+    /** The lane's status: Codex's, then whether the key works and lists a supported model. */
+    AgentProviderStatus check()
     {
-        return codex.label();
+        return checkModels(Optional.empty());
     }
 
-    @Override
-    public AgentCapabilities capabilities()
+    /** As {@link #check()}; the key must also list {@code model}, or the default model when empty. */
+    AgentProviderStatus check(Optional<String> model)
     {
-        return codex.capabilities();
+        return checkModels(Optional.of(model.orElse(DEFAULT_MODEL)));
     }
 
-    @Override
-    public AgentProviderStatus probe()
+    private AgentProviderStatus checkModels(Optional<String> model)
     {
-        return probeModels(Optional.empty());
-    }
-
-    @Override
-    public AgentProviderStatus probe(Optional<String> model)
-    {
-        return probeModels(Optional.of(model.orElse(DEFAULT_MODEL)));
-    }
-
-    private AgentProviderStatus probeModels(Optional<String> model)
-    {
-        AgentProviderStatus local = codex.probe();
+        AgentProviderStatus local = LaneAgents.status(lane, codex.status());
         if (!local.available()) {
             return local;
         }
@@ -163,16 +154,16 @@ final class DeepSeekAgentDriver
 
     private AgentProviderStatus status(AgentProviderStatus local, AgentProviderStatus.Readiness readiness, String diagnostic)
     {
-        return new AgentProviderStatus(id(), readiness, local.version(), diagnostic, capabilities());
+        return new AgentProviderStatus(lane, readiness, local.version(), diagnostic, local.capabilities());
     }
 
     @Override
-    public ProviderQuotaSnapshot quota()
+    public Limits limits()
     {
         try {
             Optional<String> currentSecret = secret.get().filter(value -> !value.isBlank());
             if (currentSecret.isEmpty()) {
-                return ProviderQuotaSnapshot.unavailable("DeepSeek key removed or unavailable. Check Models settings.");
+                return unavailable("DeepSeek key removed or unavailable. Check Models settings.");
             }
             HttpRequest request = HttpRequest.newBuilder(modelsEndpoint.resolve("/user/balance"))
                     .timeout(REQUEST_TIMEOUT)
@@ -182,7 +173,7 @@ final class DeepSeekAgentDriver
                     .build();
             HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
             if (response.statusCode() == 401 || response.statusCode() == 403) {
-                return ProviderQuotaSnapshot.unavailable("DeepSeek rejected this API key. Replace it in Models settings.");
+                return unavailable("DeepSeek rejected this API key. Replace it in Models settings.");
             }
             checkArgument(response.statusCode() == 200, "Balance request failed");
             JsonNode body = mapper.readTree(response.body());
@@ -198,26 +189,49 @@ final class DeepSeekAgentDriver
             }
             String message = "Available balance: " + amounts + "."
                     + (body.path("is_available").booleanValue() ? "" : " Insufficient balance for API calls. Top up your DeepSeek account.");
-            return new ProviderQuotaSnapshot(Optional.empty(), ImmutableList.of(), Optional.of(message));
+            return unavailable(message);
         }
         catch (IOException | RuntimeException failure) {
-            return ProviderQuotaSnapshot.unavailable("DeepSeek balance unavailable. Check this account in Settings and try again.");
+            return unavailable("DeepSeek balance unavailable. Check this account in Settings and try again.");
         }
         catch (InterruptedException failure) {
             Thread.currentThread().interrupt();
-            return ProviderQuotaSnapshot.unavailable("DeepSeek balance check interrupted. Try again.");
+            return unavailable("DeepSeek balance check interrupted. Try again.");
         }
     }
 
+    private static Limits unavailable(String message)
+    {
+        return new Limits(Optional.empty(), ImmutableList.of(), Optional.of(message));
+    }
+
     @Override
-    public List<ProviderModel> models()
+    public List<Model> models()
     {
         return codex.models().stream().filter(model -> SUPPORTED_MODELS.contains(model.id())).toList();
     }
 
     @Override
-    public AgentSession open(AgentSessionContext context, AgentEventSink events)
+    public Session startSession(SessionOptions options)
     {
-        return codex.open(context, events);
+        return codex.startSession(options);
+    }
+
+    @Override
+    public Session resumeSession(SessionRef ref, SessionOptions options)
+    {
+        return codex.resumeSession(ref, options);
+    }
+
+    @Override
+    public Set<Path> unconfirmedDirectories()
+    {
+        return codex.unconfirmedDirectories();
+    }
+
+    @Override
+    public void close()
+    {
+        codex.close();
     }
 }

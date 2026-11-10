@@ -524,7 +524,7 @@ class TestHostingController
     private MockMvc mvc(HostingConnectionService service)
     {
         AgentProperties properties = new AgentProperties(
-                Path.of("/tmp/agent-runtime"), Duration.ofMinutes(30), SESSION, "codex", "0.153.4", Path.of("/tmp/agent-codex-home"), "claude",
+                Path.of("/tmp/agent-runtime"), Duration.ofMinutes(30), SESSION, "codex", Path.of("/tmp/agent-codex-home"), "claude",
                 Path.of("/tmp/agent-claude-home"));
         ObjectMapper mapper = Jackson2ObjectMapperBuilder.json().modules(new Jdk8Module(), new JavaTimeModule())
                 .featuresToDisable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS).build();

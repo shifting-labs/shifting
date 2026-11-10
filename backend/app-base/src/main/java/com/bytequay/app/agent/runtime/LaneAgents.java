@@ -18,6 +18,8 @@ import com.bytequay.agent.AgentEvent;
 import com.bytequay.agent.AgentException;
 import com.bytequay.agent.AgentStatus;
 import com.bytequay.agent.Capabilities;
+import com.bytequay.agent.Claude;
+import com.bytequay.agent.Codex;
 import com.bytequay.agent.Input;
 import com.bytequay.agent.Session;
 import com.bytequay.agent.SessionOptions;
@@ -33,17 +35,25 @@ import com.bytequay.agent.core.TaskId;
 import com.bytequay.agent.core.TaskResources;
 import com.bytequay.agent.sdk.impl.DriverAgent;
 import com.bytequay.agent.spi.AgentCapabilities;
-import com.bytequay.agent.spi.AgentDriver;
-import com.bytequay.agent.spi.AgentDriverRegistry;
 import com.bytequay.agent.spi.AgentLaneId;
 import com.bytequay.agent.spi.AgentPermissionPolicy;
 import com.bytequay.agent.spi.AgentProviderStatus;
+import com.bytequay.agent.spi.AgentProviderUnavailableException;
 import com.bytequay.agent.spi.AgentSessionRef;
 import com.bytequay.agent.spi.AgentUnavailableException;
+import com.bytequay.app.service.settings.ClaudeAccount;
+import com.bytequay.app.service.settings.ClaudeAccounts;
+import com.bytequay.app.service.settings.CodexAccount;
+import com.bytequay.app.service.settings.CodexAccounts;
+import com.bytequay.core.domain.ModelApiKey;
+import com.bytequay.core.store.ModelApiKeyStore;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableSet;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
+import java.net.URI;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
@@ -55,12 +65,14 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.function.Supplier;
 
 import static java.util.Objects.requireNonNull;
 
 /**
- * The public API's agents, over each lane's own driver from the registry, so every session of a lane shares one driver, its processes
- * and their recovery. One agent per driver and setup, closed with the app.
+ * The agents of ByteQuay's lanes: the Codex and Claude Code CLIs the app's settings configure, each saved Codex or Claude account, and
+ * each DeepSeek key. One agent per lane and setup, built when first needed and closed with the app; Codex ignores setups, so a Codex
+ * lane has one agent.
  */
 @Component
 public class LaneAgents
@@ -68,18 +80,66 @@ public class LaneAgents
 {
     private static final System.Logger log = System.getLogger(LaneAgents.class.getName());
 
-    private final AgentDriverRegistry drivers;
+    private final List<CliLane> cliLanes;
+    private final ClaudeAccounts claudeAccounts;
+    private final CodexAccounts codexAccounts;
+    private final ModelApiKeyStore keys;
+    private final AgentProperties properties;
     private final AgentResourceService resources;
-    private final Path state;
+    private final ObjectMapper mapper;
+    private final boolean codexEnabled;
+    private final boolean claudeEnabled;
     private final Map<Lane, Agent> agents = new ConcurrentHashMap<>();
     // Each lane's last status check, so a capability read never waits for the CLI.
     private final Map<AgentLaneId, AgentProviderStatus> checked = new ConcurrentHashMap<>();
 
-    public LaneAgents(AgentDriverRegistry drivers, AgentProperties properties, AgentResourceService resources)
+    public LaneAgents(
+            List<CliLane> cliLanes,
+            ClaudeAccounts claudeAccounts,
+            CodexAccounts codexAccounts,
+            ModelApiKeyStore keys,
+            AgentProperties properties,
+            AgentResourceService resources,
+            ObjectMapper mapper,
+            @Value("${bytequay.agent.codex-enabled:false}") boolean codexEnabled,
+            @Value("${bytequay.agent.claude-enabled:false}") boolean claudeEnabled)
     {
-        this.drivers = requireNonNull(drivers, "drivers is null");
+        this.cliLanes = ImmutableList.copyOf(cliLanes);
+        this.claudeAccounts = requireNonNull(claudeAccounts, "claudeAccounts is null");
+        this.codexAccounts = requireNonNull(codexAccounts, "codexAccounts is null");
+        this.keys = requireNonNull(keys, "keys is null");
+        this.properties = requireNonNull(properties, "properties is null");
         this.resources = requireNonNull(resources, "resources is null");
-        this.state = properties.runtimeRoot().resolve("agent-sdk");
+        this.mapper = requireNonNull(mapper, "mapper is null");
+        this.codexEnabled = codexEnabled;
+        this.claudeEnabled = claudeEnabled;
+    }
+
+    /** The Codex CLI the app's settings name, working in {@code home}. */
+    public static Codex.Builder codex(AgentProperties properties, Path home)
+    {
+        return Codex.builder().executable(Path.of(properties.codexExecutable())).home(home).stateDirectory(state(properties));
+    }
+
+    /** The Claude Code CLI the app's settings name, with its config in {@code home} and what {@code setup} gives every session. */
+    public static Claude.Builder claude(AgentProperties properties, Path home, AgentSetup setup)
+    {
+        Claude.Builder claude = Claude.builder().executable(Path.of(properties.claudeExecutable())).configDir(home).stateDirectory(state(properties))
+                // ponytail: the setup names commands as patterns, such as `mvn *`; Claude takes the program.
+                .runOutsideSandbox(setup.unsandboxedCommands().stream().map(command -> command.replaceFirst(" \\*$", "")).toArray(String[]::new));
+        setup.unixSockets().forEach(socket -> claude.allowUnixSocket(Path.of(socket)));
+        if (!setup.reviewerRules().isEmpty()) {
+            claude.autoModeRules(setup.reviewerRules().toArray(String[]::new)).autoModeContext(setup.reviewerContext().toArray(String[]::new));
+        }
+        if (setup.reviewSandboxedCommands()) {
+            claude.reviewSandboxedCommands();
+        }
+        return claude;
+    }
+
+    private static Path state(AgentProperties properties)
+    {
+        return properties.runtimeRoot().resolve("agent-sdk");
     }
 
     /**
@@ -93,36 +153,125 @@ public class LaneAgents
     @Override
     public Agent require(AgentLaneId lane, AgentSetup setup)
     {
-        return agents.computeIfAbsent(new Lane(drivers.require(lane), setup), key -> DriverAgent.over(key.driver(), state, scope -> scope
-                .withUnsandboxedCommands(setup.unsandboxedCommands())
-                .withUnixSockets(setup.unixSockets())
-                .withReviewer(setup.reviewerContext(), setup.reviewerRules(), setup.reviewSandboxedCommands())));
+        Function<AgentSetup, Agent> source = source(lane);
+        return agents.computeIfAbsent(new Lane(lane, lane.usesClaude() ? setup : AgentSetup.NONE), key -> source.apply(key.setup()));
+    }
+
+    /** How the lane's agent is built; checked on every use, so a removed account or key stops serving its lane. */
+    private Function<AgentSetup, Agent> source(AgentLaneId lane)
+    {
+        Optional<CliLane> cli = cliLanes.stream().filter(value -> value.lane().equals(lane)).findFirst();
+        if (cli.isPresent()) {
+            return cli.orElseThrow().agent();
+        }
+        if (lane.value().startsWith(AgentLaneId.CLAUDE_ACCOUNT_PREFIX)) {
+            ClaudeAccount account = claudeAccount(lane);
+            return setup -> {
+                Claude.Builder claude = claude(properties, properties.claudeHome().resolve("accounts").resolve(account.id()), setup);
+                if (account.gatewayUrl().isPresent()) {
+                    claude.gateway(URI.create(account.gatewayUrl().orElseThrow()), () -> keys.findSecretById(account.id())
+                            .orElseThrow(() -> new AgentUnavailableException("This Claude gateway's token is missing; remove the account and add it again")));
+                }
+                else {
+                    account.email().ifPresent(claude::account);
+                }
+                return claude.build();
+            };
+        }
+        if (lane.value().startsWith(AgentLaneId.CODEX_ACCOUNT_PREFIX)) {
+            CodexAccount account = codexAccount(lane);
+            return _ -> {
+                Codex.Builder codex = codex(properties, properties.codexHome().resolve("accounts").resolve(account.id()));
+                if (account.gatewayUrl().isPresent()) {
+                    codex.gateway(URI.create(account.gatewayUrl().orElseThrow()), () -> keys.findSecretById(account.id()).orElse(null));
+                }
+                else {
+                    codex.account(account.email().orElseThrow());
+                }
+                return codex.build();
+            };
+        }
+        if (codexEnabled && lane.value().startsWith(WorkflowAgentTasks.DEEPSEEK_LANE_PREFIX)) {
+            ModelApiKey key = deepSeekKey(lane);
+            Supplier<Optional<String>> secret = () -> keys.findSecretById(key.id());
+            return _ -> new DeepSeekAgent(lane, codex(properties, properties.codexHome().resolve("deepseek").resolve(key.id()))
+                    .deepSeek(() -> secret.get().orElse(null)).build(), secret, mapper);
+        }
+        throw new AgentUnavailableException("Agent lane is not configured: " + lane);
+    }
+
+    private ClaudeAccount claudeAccount(AgentLaneId lane)
+    {
+        if (!claudeEnabled) {
+            throw new AgentUnavailableException("Claude Code is disabled");
+        }
+        return claudeAccounts.list().stream().filter(account -> account.laneId().equals(lane)).findFirst()
+                .orElseThrow(() -> new AgentUnavailableException("This Claude account was removed or is unavailable; select an existing account for a new task"));
+    }
+
+    private CodexAccount codexAccount(AgentLaneId lane)
+    {
+        if (!codexEnabled) {
+            throw new AgentUnavailableException("Codex is disabled");
+        }
+        return codexAccounts.list().stream().filter(account -> account.laneId().equals(lane)).findFirst()
+                .orElseThrow(() -> new AgentUnavailableException("This Codex account was removed or is unavailable; select an existing account for a new task"));
+    }
+
+    private ModelApiKey deepSeekKey(AgentLaneId lane)
+    {
+        return keys.findById(lane.value().substring(WorkflowAgentTasks.DEEPSEEK_LANE_PREFIX.length()))
+                .filter(found -> found.provider().equals("DeepSeek"))
+                .orElseThrow(() -> new AgentProviderUnavailableException(new AgentProviderStatus(lane, AgentProviderStatus.Readiness.AUTHENTICATION_REQUIRED, Optional.empty(),
+                        "DeepSeek key removed. Add a new key for a new task; this task keeps its original key lane.", AgentCapabilities.none())));
     }
 
     @Override
     public void checkWorkspaceAccess(AgentLaneId lane, Optional<String> workspaceId)
     {
-        drivers.checkWorkspaceAccess(lane, workspaceId);
+        claudeAccounts.checkWorkspaceAccess(lane.value(), workspaceId);
+        codexAccounts.checkWorkspaceAccess(lane.value(), workspaceId);
     }
 
     /** Every configured lane's status, in display order; a lane that could not be checked says so instead of hiding the others. */
     public List<AgentProviderStatus> statuses()
     {
-        List<AgentProviderStatus> statuses = drivers.statuses();
-        statuses.forEach(this::remember);
-        return statuses;
+        ImmutableList.Builder<AgentProviderStatus> statuses = ImmutableList.builder();
+        cliLanes.forEach(cli -> statuses.add(checked(cli.lane(), "Provider probe failed. Try again.")));
+        if (claudeEnabled) {
+            claudeAccounts.list().forEach(account -> statuses.add(checked(account.laneId(), "Claude account could not be checked. Try again.")));
+        }
+        if (codexEnabled) {
+            codexAccounts.list().forEach(account -> statuses.add(checked(account.laneId(), "Codex account could not be checked. Try again.")));
+            keys.findAll().stream().filter(key -> key.provider().equals("DeepSeek"))
+                    .map(key -> new AgentLaneId(WorkflowAgentTasks.DEEPSEEK_LANE_PREFIX + key.id()))
+                    .forEach(lane -> statuses.add(checked(lane, "DeepSeek key lane could not be checked. Try again.")));
+        }
+        return statuses.build();
+    }
+
+    private AgentProviderStatus checked(AgentLaneId lane, String failed)
+    {
+        try {
+            return status(lane);
+        }
+        catch (RuntimeException failure) {
+            // A provider's failure can carry its raw response, which Settings never shows.
+            return remember(new AgentProviderStatus(lane, AgentProviderStatus.Readiness.TEMPORARILY_UNAVAILABLE, Optional.empty(), failed, AgentCapabilities.none()));
+        }
     }
 
     @Override
     public AgentProviderStatus status(AgentLaneId lane)
     {
-        return remember(status(lane, require(lane).status()));
+        Agent agent = require(lane);
+        return remember(agent instanceof DeepSeekAgent deepSeek ? deepSeek.check() : status(lane, agent.status()));
     }
 
     @Override
     public AgentProviderStatus status(AgentLaneId lane, Optional<String> model)
     {
-        return lane.value().startsWith(WorkflowAgentTasks.DEEPSEEK_LANE_PREFIX) ? remember(drivers.require(lane).probe(model)) : status(lane);
+        return require(lane) instanceof DeepSeekAgent deepSeek ? remember(deepSeek.check(model)) : status(lane);
     }
 
     @Override
@@ -131,10 +280,27 @@ public class LaneAgents
         return Optional.ofNullable(checked.get(lane)).orElseGet(() -> status(lane)).capabilities();
     }
 
-    /** The lane's name as Settings shows it. */
+    /**
+     * The lane's name as Settings shows it.
+     *
+     * @throws AgentUnavailableException when the lane is unknown, disabled, or its account or key was removed
+     */
     public String label(AgentLaneId lane)
     {
-        return drivers.require(lane).label();
+        Optional<CliLane> cli = cliLanes.stream().filter(value -> value.lane().equals(lane)).findFirst();
+        if (cli.isPresent()) {
+            return cli.orElseThrow().label();
+        }
+        if (lane.value().startsWith(AgentLaneId.CLAUDE_ACCOUNT_PREFIX)) {
+            return "Claude · " + claudeAccount(lane).label();
+        }
+        if (lane.value().startsWith(AgentLaneId.CODEX_ACCOUNT_PREFIX)) {
+            return "Codex · " + codexAccount(lane).label();
+        }
+        if (codexEnabled && lane.value().startsWith(WorkflowAgentTasks.DEEPSEEK_LANE_PREFIX)) {
+            return "DeepSeek · " + deepSeekKey(lane).alias();
+        }
+        throw new AgentUnavailableException("Agent lane is not configured: " + lane);
     }
 
     private AgentProviderStatus remember(AgentProviderStatus status)
@@ -175,7 +341,7 @@ public class LaneAgents
         return DriverAgent.reference(lane, ref);
     }
 
-    private record Lane(AgentDriver driver, AgentSetup setup) {}
+    private record Lane(AgentLaneId lane, AgentSetup setup) {}
 
     /** How one turn ended, and the conversation it belongs to, to resume later; empty when the provider never saved it. */
     public record Answer(TurnResult result, Optional<SessionRef> reference) {}
@@ -262,7 +428,7 @@ public class LaneAgents
                 }
             }
             catch (RuntimeException failure) {
-                log.log(System.Logger.Level.WARNING, "Could not confirm that " + lane.driver().id() + "'s sessions stopped", failure);
+                log.log(System.Logger.Level.WARNING, "Could not confirm that " + lane.lane() + "'s sessions stopped", failure);
             }
         }
     }

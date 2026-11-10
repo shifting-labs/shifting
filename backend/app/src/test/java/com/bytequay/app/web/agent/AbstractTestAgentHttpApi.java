@@ -24,6 +24,9 @@ import com.bytequay.app.agent.DevelopmentGitInspector;
 import com.bytequay.app.agent.DevelopmentPublicationFacts;
 import com.bytequay.app.agent.InteractiveAgentTaskCreator;
 import com.bytequay.app.agent.impl.DeterministicAgentDriver;
+import com.bytequay.app.agent.runtime.AgentProperties;
+import com.bytequay.app.agent.runtime.CliLane;
+import com.bytequay.app.agent.runtime.LaneFixtures;
 import com.bytequay.app.jira.JiraService;
 import com.bytequay.app.repository.github.GitHubPullRequestReadClient;
 import com.bytequay.app.repository.github.GitHubRepoClient;
@@ -128,6 +131,18 @@ abstract class AbstractTestAgentHttpApi
         DeterministicAgentDriver deterministicClaudeAgentDriver()
         {
             return new DeterministicAgentDriver(AgentLaneId.CLAUDE_CLI);
+        }
+
+        @Bean
+        CliLane deterministicCodexLane(AgentProperties properties)
+        {
+            return LaneFixtures.lane(deterministicAgentDriver(), properties.runtimeRoot().resolve("agent-sdk"));
+        }
+
+        @Bean
+        CliLane deterministicClaudeLane(AgentProperties properties)
+        {
+            return LaneFixtures.lane(deterministicClaudeAgentDriver(), properties.runtimeRoot().resolve("agent-sdk"));
         }
 
         @Bean
