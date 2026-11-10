@@ -21,6 +21,11 @@ stored result visible on the phone. The Assistant UI is integrated into main.
 Successful live Assistant and PR-action checks, production deployment, and
 physical-iPhone verification remain outstanding.
 
+**Current checkpoint:** completion step 1 below is in progress. The integrated
+Assistant build needs a successful signed remote conversation. Follow the
+[completion order](#completion-order-and-finish-criteria) rather than treating
+the numbered feature sections as separate requests for permission to continue.
+
 ## 0. Design and development contract
 
 - [x] Record the approved mobile scope: Assistant, work items, tasks, and PRs;
@@ -370,20 +375,137 @@ records the corrected final application gate. The native result bundle is
 `/private/tmp/bytequay-main-integration-screens`. These local artifacts are not
 live remote-execution evidence.
 
-## Current next steps
+## Completion order and finish criteria
 
-1. Verify a successful Assistant conversation using the integrated build through
-   the signed phone/CloudKit/Mac path, including replies, linked navigation, and
-   approval/question interactions. The parallel Assistant UI is already integrated.
-2. Exercise connected work-item screens, source-aware starts, task follow-ups,
-   review/PR flows, and lost-response recovery. Establish safe ownership of the
-   Mac identity and cloud records before each run; the normal helper shares its
-   Mac Keychain identity. Preserve final revoked fixture state before removing
-   its disposable database.
-3. Exercise two Macs, finish deletion propagation and notification/reconnect
-   behavior, and complete live storage-pressure/failure-injection checks.
-4. Finish connected UI/accessibility review, optional spoken replies, app assets,
-   physical-iPhone checks, and production/distribution setup.
+The target is a usable personal iPhone companion for the user's Macs, using
+their existing Apple account. Public App Store launch, a separate hosted
+service, full logs, and remote repository/Circle editing are not prerequisites.
+The approved settings scope is paired Macs, watched-repository visibility,
+Circle display/filtering, and Recent controls. The conditional editing item in
+section 6 remains outside this delivery unless explicitly approved.
+
+Finish the following steps in order. Independent implementation can run in
+parallel, but a passing build or fixture never substitutes for a required live
+or physical-device check. Fix failures in the current step before marking it
+complete; keep its verified evidence and remaining limits separate.
+
+### 1. Assistant and task control — in progress
+
+- Build the integrated iPhone app and Mac helper with the existing development
+  signing. Adapt the isolated controlled-provider fixture to the current Mac
+  runtime; preserve the earlier successful task-run evidence.
+- Verify typed Assistant request, returned structured reply, Today/cards,
+  proposal/result display, explicit linked navigation, and reply cancellation
+  through the signed phone, CloudKit, Electron, and real backend services.
+- Verify free-text and linked-work-item task starts, follow-up, steering,
+  stopping, exact approval/question answers, latest result, and current state.
+- Complete compact goal/current-request/plan/subagent fields from authoritative
+  Mac state where missing. Never synthesize them from task titles or sync logs.
+- Verify duplicate delivery and an interrupted acknowledgement without repeating
+  execution. Keep uncertain outcomes visibly distinct from success.
+
+**Finish:** every supported Assistant/task action has an observed phone outcome
+and backend evidence for the same request and owning Mac; scoped tests pass.
+This closes the remaining Assistant/task work in sections 4 and 5.
+
+### 2. Pull requests and catalog completion
+
+- Verify connected PR overview, checks, discussion, selected patches, private
+  review execution through completion, and bounded findings on the phone.
+- Verify approve, merge, queued/automatic merge, and close with controlled
+  hosting fixtures; stale-head and duplicate delivery must not repeat writes.
+- Finish the user-facing path for uncertain actions: inspect current state or
+  acknowledge uncertainty without silently resubmitting or claiming success.
+- Complete catalog/list truncation notices, scoped Circle filters, watched
+  repository visibility, Recent, and refresh/retry on the affected screens.
+
+**Finish:** the phone shows the correct confirmed or uncertain result for each
+action, and navigation/filtering retains Mac, repository, and account scope.
+Real GitHub mutations occur only after a direct action authorizing that write.
+This closes sections 4 and 6 within the approved settings scope.
+
+### 3. Multiple Macs and the attention inbox
+
+- Implement the bounded combined inbox for task results and pending decisions,
+  source-Mac labels, and read/resolved state without duplicating result bodies.
+- Verify independent Mac identities, identical repository names, selection
+  changes, an offline Mac, revocation, and reconnect. Existing commands and
+  conversations must retain their original owner.
+- Connect inbox refresh to the existing subscription/foreground mechanisms;
+  pending decisions keep their exact content and expiry.
+
+**Finish:** two isolated Mac instances demonstrate correct routing and inbox
+behavior. Two physical Macs and signed notification delivery remain explicit
+device checks in step 6, not implied by a multi-instance fixture.
+This completes the missing inbox implementation in sections 3 and 9.
+
+### 4. Retention, deletion, and recovery
+
+- Apply the stated retention ceilings to every synced data type, including the
+  new inbox; keep pending input, unresolved decisions, and uncertain receipts.
+- Implement source-deletion propagation, 30-day deletion markers, and stale
+  client rebuilds so reconnect cannot restore deleted copies.
+- Exercise interrupted deletion, distinct concurrent writers, lost responses,
+  budget contention, unavailable iCloud storage, and service throttling. Check
+  both the 750 MB account content cap and 100 MB detail subcap without filling
+  the user's real account with hundreds of megabytes of test data.
+- Verify account changes, network loss, and process restart preserve ownership,
+  request state, and accurate accounting. Reconcile before replaying anything.
+
+**Finish:** bounded tests and live small-record concurrency/failure checks prove
+cleanup and admission behavior; no mobile cleanup deletes original Mac work.
+Apple-managed overhead remains outside the enforceable content counter.
+This closes the remaining storage/recovery implementation in sections 2, 8, 9.
+
+### 5. Complete the phone experience
+
+- Review all connected screens against the approved design. Finish consistent
+  loading, empty, stale, offline, error, refresh, and retry behavior.
+- Finish optional local spoken replies with play/stop controls; validate voice
+  draft cancellation and permissions without persisting audio or partial text.
+- Check light/dark appearance, large text, VoiceOver, keyboard behavior, and
+  accessible controls across Assistant, Work, PRs, Settings, and the inbox.
+
+**Finish:** all supported screens and actions are usable with real projections,
+and the remaining physical microphone/background checks are identified for
+step 6. This closes the UI work in sections 0, 6, 7, and 9.
+
+### 6. Device verification and personal installation
+
+- Run the complete flows on the user's signed physical iPhone and two actual
+  Macs, including microphone, locked/background refresh, missed notifications,
+  Mac sleep/wake, disconnect/reconnect, and revocation.
+- Prepare the matching signed Mac helper and iPhone installation, production
+  CloudKit schema/provisioning where required by the chosen distribution path,
+  release/privacy metadata, and concise pairing/update/recovery instructions.
+- Install and verify the intended personal-use build. Xcode installation is
+  the initial path; TestFlight is an alternative distribution choice, not a
+  requirement to submit a public App Store app.
+- Repeat affected checks after integration, record the exact build/commit and
+  evidence, and update the user guide. Clean up owned test data and processes.
+
+**Finish:** the user can install/update, pair each Mac, talk to the Assistant,
+control work, review/act on PRs, and recover from ordinary interruptions on the
+intended devices. No required checklist item is represented as complete solely
+because a simulator or controlled fixture passed. Production distribution is
+not complete until its schema, profiles, and signed build have been verified.
+
+### Execution and progress contract
+
+- Continue from a completed step to the next without asking the user what to do.
+  Commit each coherent verified implementation change, update this checklist,
+  and report what finished, what is running, and what comes next.
+- Keep changes isolated from other active work. Integrate completed changes
+  with the current main branch and verify their affected consumers.
+- Ask only for an actual missing dependency: account authentication, device
+  access or direct device interaction, an explicitly authorized external write,
+  or a concrete required approval. State the exact action, why it is needed,
+  and the work that will continue independently.
+- If one device-dependent check is blocked, continue independent implementation
+  and verification. Keep that check pending; do not claim the step passed.
+- For live fixtures, establish ownership of the Mac identity and cloud records
+  before writing. Preserve revoked state before disposable database removal,
+  confirm phone cache clearing, and verify cloud/process cleanup.
 
 Update this checklist when a feature or its verification changes. Do not mark
 the companion complete merely because a connection probe, preview, or build passes.
