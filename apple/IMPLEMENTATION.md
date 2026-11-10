@@ -25,8 +25,8 @@ physical-iPhone verification remain outstanding.
 
 **Current checkpoint:** completion step 1 below is in progress. The integrated
 Assistant reply/navigation check passed; the next live check must complete its
-approval and task result within the real source deadline. Guidance drafts also
-need to retain their composing turn when the task changes. Follow the
+approval and task result within the real source deadline. Guidance drafts now
+retain their composing turn and require explicit review after a change. Follow the
 [completion order](#completion-order-and-finish-criteria) rather than treating
 the numbered feature sections as separate requests for permission to continue.
 
@@ -181,6 +181,9 @@ long-lived starts retain their existing transport-expiry policy.
   browsing Recent must not silently authorize another PR as chat context.
 - [x] Start tasks, steer running work, and stop the named task/turn
   or Assistant reply without affecting another Mac or newer execution.
+- [x] Preserve a task guidance draft's original turn, Mac, workspace, and
+  pairing. Require explicit use of the current turn after a replacement;
+  ordinary refreshes and grant lease renewals keep the existing draft binding.
 - [x] Send follow-ups to idle interactive tasks after a turn completes, with
   the composing task version and pairing held fixed until explicitly reviewed.
   Finalized tasks remain closed; follow-ups expire after five minutes.
@@ -394,6 +397,7 @@ devices, and live delivery remain open; these fixtures prove no remote execution
 | Current task plans | The affected app gate passes 586 tests with zero failures/errors/skips after a test-free install; Checkstyle and packaging pass. All 81 desktop companion tests, scoped ESLint, and full TypeScript pass. Native: 15 model tests and one app-hosted plan-render test pass; light/dark large-text screenshots and SwiftFormat are checked. Tests bind plans to active turns, validate states/bounds, and disclose budget omissions. Live delivery of this added projection remains unverified. |
 | New Assistant conversations | A native UI regression sends to two newly created conversations and receives canonical lowercase-ID replies through the real outbox/read UI with a signed in-memory cloud. The corrected fixture fails with the original uppercase-ID generation and passes with the fix. Combined native checks pass 97 model tests, three app-hosted render tests, and seven Assistant UI tests. The fixture uses its own durable outbox while read caching is disabled; other display fixtures still cannot enqueue. This is local regression evidence, not a successful live CloudKit reply. |
 | Current-turn subagents | The affected backend gate passes 5,767 tests, with one existing opt-in benchmark skipped and no failures/errors. All 89 companion frontend tests, scoped lint, and full TypeScript checking pass. Native: nine model tests, one app-hosted rendering test, a generic build, and SwiftFormat pass; light/dark large-text screenshots were inspected. Checks cover atomic lifecycle persistence, replay exclusion, resumed child turns, parent termination/recovery, bounds, and exact active-turn projection. Signed live delivery remains unverified. |
+| Task guidance drafts | Fourteen model test methods pass, including the existing parameterized follow-up checks. An app-hosted test edits the actual task composer, replaces its signed current-turn projection, and verifies the draft remains editable without submitting a command. The native build, formatting, and light/dark large-text layout inspection pass. Live steering remains a separate check. |
 | Latest companion integration | The seven preceding companion changes pass the integrated affected backend gate: 5,177 tests pass, one existing opt-in benchmark is skipped, and no failures/errors remain. All 106 affected frontend tests and full TypeScript checking pass. The subsequent current-subagent gate is listed above. Matching signed phone/helper products build and pass strict signature verification; building them does not establish live delivery. |
 | Signed Assistant reply and task navigation | The actual phone receives the fixed Assistant reply and opens the correct task and pending approval. The approval expires before an answer, so decision completion, final result, and full-flow duplicate verification remain open. The phone visibly clears the revoked connection. Recovery preserves its original partial-cleanup journal, reconciles exact run ownership, completes paginated cleanup, and independently confirms the 8 KiB accounting-only baseline with all owned processes stopped. Temporary expiry shortening applies only to the already-revoked test receipt. |
 | Physical iPhone | App product builds; no physical-device run verified |

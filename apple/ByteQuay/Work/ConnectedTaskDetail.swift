@@ -40,6 +40,8 @@ struct ConnectedTaskDetail: View {
   }
 
   @State private var steer = ""
+  @State private var guidanceContext: TaskGuidance?
+  @State private var guidanceSaved = false
   @State private var followUp = ""
   @State private var followUpContext: TaskFollowUp?
   @State private var followUpSaved = false
@@ -57,6 +59,11 @@ struct ConnectedTaskDetail: View {
   private var followUpNeedsReview: Bool {
     guard let followUpContext else { return false }
     return followUpContext.needsReview(read: read, address: address, grant: sync.activeGrant(macID))
+  }
+
+  private var guidanceNeedsReview: Bool {
+    guard let guidanceContext else { return !steer.isEmpty }
+    return guidanceContext.needsReview(read: read, address: address, grant: sync.activeGrant(macID))
   }
 
   private var read: ReadViewState {
@@ -132,26 +139,12 @@ struct ConnectedTaskDetail: View {
               }
             }
           }
-          if detail.currentTurn != nil {
-            Surface {
-              Text("Steer the current turn").font(.headline)
-              TextField("Add guidance…", text: $steer, axis: .vertical).lineLimit(2 ... 5)
-              Button("Send guidance") {
-                if let target {
-                  let text = steer
-                  send(.steer(target: target, text: text)) {
-                    if steer == text {
-                      steer = ""
-                    }
-                  }
-                }
-              }.disabled(target == nil || sending || steer.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || steer.utf8.count > 32 * 1024)
-              Button("Stop this turn", role: .destructive) { stopTarget = target }.disabled(target == nil || sending)
-            }
-          }
           if detail.currentTurn == nil || followUpContext != nil {
             followUpComposer(detail)
           }
+        }
+        if detail?.currentTurn != nil || guidanceContext != nil || !steer.isEmpty {
+          guidanceComposer
         }
         NavigationLink("Request status") { RequestOutboxView(macID: macID) }
         if let message = sync.message {
@@ -170,9 +163,74 @@ struct ConnectedTaskDetail: View {
         Button("Stop on \(store.macName(macID))", role: .destructive) { send(.stop(target: stopTarget)) {} }
       }
     } message: { Text(title) }
-    .onChange(of: detail) { _, _ in observeFollowUp() }
-    .onChange(of: sync.activeGrant(macID)) { _, _ in observeFollowUp() }
-    .onChange(of: sync.navigationID) { _, _ in observeFollowUp() }
+    .onChange(of: detail) { _, _ in observeDrafts() }
+    .onChange(of: sync.activeGrant(macID)) { _, _ in observeDrafts() }
+    .onChange(of: sync.navigationID) { _, _ in observeDrafts() }
+  }
+
+  private var guidanceComposer: some View {
+    Surface {
+      Text("Guide this task on \(store.macName(macID))").font(.headline)
+      TextEditor(text: Binding(get: { steer }, set: { updateGuidance($0) })).frame(minHeight: 120)
+        .accessibilityLabel("Task guidance").accessibilityIdentifier("taskGuidance")
+      if guidanceNeedsReview {
+        Text(guidanceContext == nil ? "Review the current task before sending this draft." : "The turn or pairing changed. Review the current task before sending your saved draft.")
+          .font(.subheadline).foregroundStyle(.orange)
+        Button("Use current turn") { useCurrentTurn() }
+          .disabled(sending || target == nil || sync.activeGrant(macID) == nil)
+      }
+      Button("Send guidance") { sendGuidance() }
+        .disabled(sending || guidanceContext == nil || guidanceNeedsReview || read.isStale || steer.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || steer.utf8.count > RemoteRequest.maximumTextBytes)
+      if read.isStale {
+        Text("Waiting for current task details before sending.").font(.caption).foregroundStyle(.secondary)
+      }
+      if guidanceSaved {
+        Label("Guidance saved on this iPhone · Waiting for Mac", systemImage: "clock").font(.caption)
+      }
+      if detail?.currentTurn != nil {
+        Button("Stop this turn", role: .destructive) { stopTarget = target }.disabled(target == nil || sending)
+      }
+    }
+  }
+
+  private func updateGuidance(_ text: String) {
+    if steer.isEmpty, guidanceContext == nil, !text.isEmpty {
+      useCurrentTurn()
+    }
+    steer = text
+    guidanceSaved = false
+    if text.isEmpty {
+      guidanceContext = nil
+    }
+  }
+
+  private func useCurrentTurn() {
+    guard let grant = sync.activeGrant(macID), let context = try? TaskGuidance(read: read, address: address, grant: grant) else { return }
+    guidanceContext = context
+    guidanceSaved = false
+  }
+
+  private func sendGuidance() {
+    observeDrafts()
+    guard let captured = guidanceContext,
+          let operation = try? captured.operation(text: steer, read: read, address: address, grant: sync.activeGrant(macID)) else { return }
+    let text = steer
+    sending = true
+    guidanceSaved = false
+    Task {
+      defer { sending = false }
+      guard captured.matches(read: read, address: address, grant: sync.activeGrant(captured.macID)) else {
+        observeDrafts()
+        return
+      }
+      if await sync.send(operation, macID: captured.macID, store: store) != nil {
+        guidanceSaved = true
+        if steer == text {
+          steer = ""
+          guidanceContext = nil
+        }
+      }
+    }
   }
 
   private func followUpComposer(_ detail: ReadTaskDetail) -> some View {
@@ -208,12 +266,13 @@ struct ConnectedTaskDetail: View {
     followUpSaved = false
   }
 
-  private func observeFollowUp() {
+  private func observeDrafts() {
+    guidanceContext?.observe(read: read, address: address, grant: sync.activeGrant(macID))
     followUpContext?.observe(read: read, address: address, grant: sync.activeGrant(macID))
   }
 
   private func sendFollowUp() {
-    observeFollowUp()
+    observeDrafts()
     guard let captured = followUpContext,
           let operation = try? captured.operation(text: followUp, read: read, address: address, grant: sync.activeGrant(macID)) else { return }
     let text = followUp
@@ -222,7 +281,7 @@ struct ConnectedTaskDetail: View {
     Task {
       defer { sending = false }
       guard captured.matches(read: read, address: address, grant: sync.activeGrant(captured.macID)) else {
-        observeFollowUp()
+        observeDrafts()
         return
       }
       if await sync.send(operation, macID: captured.macID, store: store) != nil {
