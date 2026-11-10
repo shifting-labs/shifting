@@ -1,9 +1,53 @@
 # iPhone UI implementation handoff
 
-The native screens exist and the main Assistant/task and PR flows have live
-verification. The visual implementation is unfinished. This work should bring
-those functioning screens into line with the approved prototype while keeping
-their behavior intact.
+The presentation changes are integrated across PR browsing/details, Assistant,
+Work/Inbox, and Settings. They preserve the existing remote actions and scope.
+The main Assistant/task, PR, and foreground two-Mac flows have earlier controlled
+live verification; matching-current-build smoke, VoiceOver, and physical-device
+checks remain open in [IMPLEMENTATION.md](IMPLEMENTATION.md).
+
+## Completed presentation slices
+
+The design session inspected the rendered current artifact and supplied four
+commits, applied in order:
+
+| Source commit | Presentation |
+| --- | --- |
+| `b1ac751a1f` | PR search/category/filter chips, Recent groups, compact rows, detail tabs, and bottom actions |
+| `e56a5a0782` | Assistant Today/Chats, scoped references, response layout, and composer |
+| `075242ca41` | Work status groups, task/work-item detail, Inbox, and bottom composers |
+| `151990493f` | Paired Macs, watched repository visibility sheets, Circles, Recent, storage, and voice settings |
+
+Integration review found one functional regression: linked PR navigation owns
+overview polling, but embedded Discussion and Files need their own queries.
+Commit `0c553fabaf` separates those lifetimes and adds a hosted test that loads
+both sections for the originating Mac without preloaded section data. The
+earlier pairing-during-refresh fix remains intact.
+
+Native navigation, menus, semantic text, and scrollable accessibility layouts
+adapt the prototype to iOS. Review/Approve stack at accessibility sizes;
+Assistant uses its existing accessibility composer sheet. Remote repository
+watch/unwatch, Circle editing, task dictation, and additional provider/model
+controls remain outside this presentation change; it adds no placeholder success.
+
+## Integration verification
+
+The combined app run passes 149 model tests, 10 connected rendering/regression
+tests, and 17 UI tests. One signed-pairing test is intentionally skipped on the
+dedicated unsigned simulator; no tests fail. SwiftFormat 0.64.6 passes all 22
+changed Swift files. Source review found no further actionable regressions.
+
+The original presentation evidence is in `/tmp/bytequay-iphone-ui-results`.
+The combined result bundle is `/tmp/bytequay-iphone-ui-integration-tests.xcresult`,
+with current captures and their test-to-file manifest in
+`/tmp/bytequay-iphone-ui-integration-screens`. Light/dark, large text, keyboards,
+PR sections/actions, task composers, Inbox, repository visibility, and Circles
+were inspected. The run uses `CODE_SIGNING_ALLOWED=NO` and
+`BYTEQUAY_CLOUDKIT_ENABLED=NO`; it does not verify live remote delivery.
+
+Xcode returned success and exported the results despite its existing post-test
+diagnostic warning about locating `simctl` through the global Command Line Tools
+selection. Test execution used the explicit full-Xcode `DEVELOPER_DIR` override.
 
 ## Design reference
 
@@ -20,7 +64,7 @@ Circles, and Recent PRs. Do not remove those implemented features to match the
 older file. The current behavior contract is in `docs/design.md` and
 `docs/architecture.md`.
 
-## Work boundaries
+## Design-session work boundaries
 
 - Read `ByteQuay.md`, `CONTRIBUTING.md`, `apple/AGENTS.md`, and the Apple README
   before implementation. Follow the existing Swift development contract and
@@ -42,7 +86,7 @@ older file. The current behavior contract is in `docs/design.md` and
   main; return commit IDs, affected files, screenshots, and verification results
   for integration by the functional-work session.
 
-## Implementation order
+## Completed implementation order
 
 1. Inspect the latest prototype and compare it with the existing app. Record a
    short screen-by-screen gap list; distinguish observed design requirements
@@ -57,18 +101,16 @@ older file. The current behavior contract is in `docs/design.md` and
    keyboard-open layouts, and scrolling/navigation. Inspect actual renders;
    a build alone is not visual verification.
 
-Start with one finished vertical slice rather than a global styling replacement.
-The earlier prototype uses compact grouped rows, restrained spacing and metadata,
-a pill-shaped Mac selector, and deliberate action/composer placement. Current
-generic stacked cards and default forms should not be treated as the final design.
-Confirm exact choices against the latest artifact before implementing them.
+The implementation uses compact grouped rows, restrained spacing and metadata,
+a pill-shaped Mac selector, and deliberate action/composer placement. Future
+presentation changes should confirm exact choices against the current artifact.
 
 Completion means the approved design is visibly implemented across the supported
 screens, ordinary interactions still work, affected checks pass, and screenshots
 show the result. Physical-device voice, physical-Mac/offline/background routing, and production
 CloudKit verification remain separate functional checks.
 
-## Integration update — 2026-11-10
+## Preserved functional integration
 
 Main commit `87135108e4` fixes adding another Mac during a slow status refresh.
 Preserve its `CompanionSyncService` refresh ownership and the two functional

@@ -989,7 +989,7 @@ that supports iPhone access. Sign in to the same iCloud account on every device.
 1. On the Mac, open **Settings → Personal → iPhone access**. Give it a
    recognizable **Mac name**, then turn on **Allow iPhone access**.
 2. Choose **Create code**, then **Copy code** and transfer it to your iPhone.
-3. On iPhone, open **Settings → Add a Mac**, name your iPhone, paste the code,
+3. On iPhone, open **Settings → Pair a Mac**, name your iPhone, paste the code,
    and tap **Request pairing**.
 4. Return to the Mac and choose **Approve iPhone** for the phone you are pairing.
    Its work appears on the phone after approval and sync.
@@ -1013,8 +1013,9 @@ tasks and conversations stay on their original Mac when you change selection.
   linked work; **Inbox** combines results and decisions with their source Macs.
 - **Pull requests:** choose a Mac and repository, then a list such as **Watched**.
   Open a PR for checks, discussion, changed files, and private review findings.
-  **Start private review**, **Approve pull request**, **Merge pull request**, and
-  **Close pull request** appear when available. Check the returned outcome:
+  Use **Review** or **Approve** in the bottom bar; open **…** for **Merge pull
+  request**, **Close pull request**, and **Request status** when available.
+  Check the returned outcome:
   a queued merge or enabled automatic merge does not mean the PR has merged.
 - **Circles and Recent:** use the Circle filter in **Pull requests**; manage
   Circle membership on its Mac. **Settings → Watched repositories** controls

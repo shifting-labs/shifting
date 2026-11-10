@@ -45,10 +45,14 @@ supersede that refresh without a late response overwriting newer state. Fourteen
 sync-service tests and the native consumer build pass. The current live fixture
 uses the earlier signed build; the fix still needs a matching-build live check.
 
-**UI status:** functional screens are implemented, but matching the approved
-visual design is unfinished. Presentation work can run in a separate worktree
-using the [UI handoff](UI-HANDOFF.md), while this work continues functional
-verification and integration. A working action is not evidence of a finished UI.
+**UI status:** the approved presentation is integrated across PR browsing and
+details, Assistant, Work/Inbox, and Settings, including Macs, watched repositories,
+Circles, and Recent. Review preserved the working actions and found one linked-PR
+regression: Discussion and Files inherited disabled overview polling. Their
+queries now load independently, with a hosted regression checking the original
+Mac. The [UI handoff](UI-HANDOFF.md) records the integrated slices and verification.
+Matching-current-build live flows, actual VoiceOver, and physical-device checks
+remain open; presentation checks do not establish CloudKit delivery.
 
 **Main features first:** finish the ordinary Assistant, task, and PR flows and
 fix bugs that prevent using them. Xcode UI tests are authorized for the test
@@ -74,7 +78,7 @@ followed by verified revocation, phone cache clearing, and cloud/process cleanup
 | **1 — ordinary flows verified** | Assistant and task controls passed; interrupted-delivery verification remains open | All nine backend effects and receipts verified with no duplicate execution; phone showed question/work-item results, the proposal, and the stopped reply; independent cloud/process cleanup passed |
 | **2 — ordinary flows verified** | PR browsing/review and approve, merge, queued/automatic merge, close passed | Completed finding and linked review task, selected patch/discussion, all eight outcomes, Circle/Recent/catalog scope, and unchanged duplicate-execution counters |
 | **3 — foreground flows verified** | Two-Mac attention Inbox and original-Mac task decisions passed | Matching repository names, All/Unread/Mac filters, exact results, and one completed decision per origin; offline/reconnect and physical Macs remain open |
-| **4 — parallel UI session active** | Integrate the approved UI and verify a matching current build | Design-aligned screens preserve working actions; current phone/helper/desktop/backend pass a representative happy-flow check |
+| **4 — UI integrated; current-build smoke next** | Verify matching phone, helper, desktop, and backend products | Design-aligned screens and linked-PR section loading are integrated; representative signed happy flows remain open |
 | **5 — paused until main flows and UI work** | Finish stale-data deletion, storage limits, and recovery | Deletion/reconnect and concurrent-writer checks enforce content budgets within the 1 GB product target |
 | **6** | Verify and install the personal-use build | Signed physical iPhone and two actual Macs pass everyday flows, background delivery, sleep/wake, and reconnect |
 
@@ -98,8 +102,9 @@ continues.
   record Swift 6, Observation, native controls, and formatting conventions.
 - [x] Keep the iPhone target and native Mac helper in this repository, with
   actual shared wire, validation, crypto, and storage code in `ByteQuaySync`.
-- [ ] Complete visual and accessibility review of connected screens as their
-  real data and actions replace preview content.
+- [x] Review supported screen layouts against the prototype in light/dark and
+  large text, including connected PR/task/Inbox fixtures and keyboard interaction.
+  Actual VoiceOver and physical-device checks remain in section 9.
 
 ## 1. Native app and shared foundations
 
@@ -380,8 +385,10 @@ cards only navigates and does not authorize or execute an action.
 - [x] Add scoped manual refresh/retry for Assistant, Work, task/work-item
   detail, Requests, watched repositories, and Circles. Bypass completed-read
   throttling while reusing pending reads; cancel when the visible scope changes.
-- [ ] Complete connected-screen review throughout the app, including
-  accessibility and actual navigation/action interactions.
+- [x] Review connected screens and preserve navigation/action bindings while
+  integrating the approved presentation. Dedicated simulator checks cover
+  light/dark, large text, search, filters, composers, and confirmation controls;
+  actual VoiceOver and the current-build live smoke remain open.
 
 The first signed PR run used source `8e231168741a`. The phone showed 30 rows on
 page 1 and the remaining row on page 2, without repeats. Authors, Requesters,
@@ -476,8 +483,9 @@ maximum cannot be guaranteed. The 750 MB admission cap supplies headroom.
   Real GitHub writes require direct user action.
 - [ ] Repeat representative happy flows after UI integration with matching
   current-main phone, helper, desktop, and backend products.
-- [ ] Review connected screens in light/dark modes, large text, VoiceOver,
-  keyboard interactions, and permission/error states.
+- [x] Review light/dark and large-text layouts, keyboard interaction, and
+  connected fixture states across the supported screens.
+- [ ] Verify actual VoiceOver and physical-device permission/error interactions.
 - [ ] Test signed physical iPhone behavior; simulator success is insufficient
   for microphone, background delivery, and distribution verification.
 - [ ] Finish production signing, provisioning, privacy descriptions, release
@@ -489,14 +497,17 @@ Assistant screens have been inspected in light/dark appearance and accessibility
 XXXL text on a dedicated unsigned simulator, using clearly labeled in-memory
 signed fixtures. This includes linked task/work navigation, proposals, action
 results, composer controls, and loading/empty/stale/offline/failure states.
-Whole-app accessibility, actual VoiceOver and keyboard interaction, physical
-devices remain open. Those rendering fixtures prove no remote execution; the
-separate signed live runs above establish the stated controlled flows.
+The integrated UI adds simulator keyboard/navigation checks across Assistant,
+Work, PRs, and Settings, plus connected PR/Inbox/task renders. Actual VoiceOver
+and physical devices remain open. Those fixtures prove no remote execution;
+the separate signed live runs above establish the stated controlled flows.
 
 ## Verified evidence so far
 
 | Area | Last completed check |
 | --- | --- |
+| Integrated approved iPhone UI | Four presentation slices plus linked-PR section polling fix pass one combined unsigned iPhone 17 Pro run: 149 model tests, 10 connected rendering/regression tests, and 17 UI tests pass; one signed-pairing test is intentionally skipped. No failures. SwiftFormat 0.64.6 passes all 22 changed Swift files. Source review and light/dark large-text screenshots cover PRs, Assistant, Work/Inbox, Macs, repository visibility, and Circles. CloudKit is disabled for these checks. Results: `/tmp/bytequay-iphone-ui-integration-tests.xcresult`; captures: `/tmp/bytequay-iphone-ui-integration-screens`. Matching signed delivery, VoiceOver, and physical devices remain separate checks. |
+| Current backend/Host smoke preparation | Source `a0944a03c9`: fresh isolated copies of the existing fixtures pass all nine Assistant/task stages, eight PR stages, and one approval/result stage on each of two Mac instances, with actual HTTP effects and unchanged duplicate counters. All four fixture processes exit. All 164 Host/policy tests pass. The public SDK imports are adapted to the current standalone modules; no production code changes are needed. `/tmp/bytequay-current-main-smoke/manifest.json` records provenance and evidence. This verifies local compatibility; no native helper, simulator, or CloudKit delivery is exercised by these preflights. |
 | Foreground two-Mac Inbox | Source `8e231168741a`, Inbox fixture `live-01`: one signed phone pairs with independent A/B identities using separate local backends, Keychain services, and helper inbox files. Both use `example/companion-fixture`; combined Inbox, individual Mac filters, All/Unread, read marks, original-task links, exact results, and one Allow once completion per Mac are observed. Both signed receipts and unchanged duplicate counters pass (two task turns, one approval callback per Mac). The second invitation required renewal while the older phone build was refreshing. Both revocations and phone cache clearing pass; normal paginated cleanup and an independent scan restore the empty 8 KiB accounting baseline with zero view bytes. Each backend live test passes with no failures/errors/skips, all owned processes exit, and normal desktop authority stays unchanged. This is two isolated identities on one physical Mac, not two physical computers, APNs, or the latest integrated build. |
 | Pairing during slow status refresh | Commit `87135108e4` lets explicit pair/retry supersede a waiting refresh; refresh ownership prevents older completion from clearing newer state. Both pairing buttons remain usable during refresh. Fourteen sync-service tests pass, including delayed-read overlap and same-claim retry; final native consumer build, SwiftFormat, and independent review pass. A live matching-build verification remains open. |
 | Successful signed PR workflows | Source `8e231168741a`, corrected PR fixture `live-01`: all eight requests have actual backend effects and signed receipts, and duplicate delivery leaves counters unchanged. The real private review completes two turns and produces one accepted finding, shown with its linked task on the phone. Phone checks cover author/branches/head/description/checks, selected README patch, populated discussion, distinct approve/merge/queue/automatic-merge/close/rejected/unknown outcomes, local uncertainty inspection, requester Circle filtering, watched repositories, Circle definitions, Recent visits, and retention/clear controls. The preceding run also verifies pagination and all Circle predicates. Revocation clears the phone; final independent accounting is 8 KiB with zero view bytes, all owned processes/helpers exit, and normal desktop authority remains unchanged. Cleanup required a fresh read-only reconciliation after the temporary combined page cap; the original journal is preserved. The backend's one live test has no failures/errors/skips. Hosting/provider ports are controlled fixtures: real GitHub writes, physical devices, two-Mac delivery, and finished visual design are not implied. |
@@ -578,8 +589,8 @@ duplicate delivery causing no second execution. The phone showed the question
 and work-item results, draft proposal, and stopped Assistant reply. Phone
 revocation, independent cloud accounting, and owned-process cleanup passed.
 Interrupted acknowledgement verification remains open in section 4. Ordinary PR
-and foreground multiple-Mac/Inbox flows have also passed; UI integration and a
-matching current-build smoke check come next.
+and foreground multiple-Mac/Inbox flows have also passed. UI integration is
+complete; a matching current-build smoke check comes next.
 
 - Build the integrated iPhone app and Mac helper with the existing development
   signing. Adapt the isolated controlled-provider fixture to the current Mac
@@ -643,9 +654,9 @@ This completes the missing inbox implementation in sections 3 and 9.
 
 ### 4. Complete the phone experience
 
-- Implement the approved visual design across the functional screens; current
-  generic cards/forms are not the finished UI. A parallel session may follow
-  [UI-HANDOFF.md](UI-HANDOFF.md) in its own branch, with integration owned here.
+- The approved visual design is integrated across the functional screens.
+  [UI-HANDOFF.md](UI-HANDOFF.md) records the reviewed slices, scoped regression
+  fix, native adaptations, and remaining device checks.
 - Build matching current-main phone, helper, desktop, and backend products;
   rerun representative Assistant/task, PR, and multi-Mac happy flows, including
   the pairing fix. Do not mix older fixtures with newer wire contracts.
