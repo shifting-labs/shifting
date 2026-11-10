@@ -363,9 +363,9 @@ ownership boundaries; they are not independently deployed services.
 | `core` | Shared domain values and feature storage contracts. |
 | `agent-spi` | ByteQuay's agent contract: lane ids, saved conversation references, permission scopes, approval requests, turn results, and the task-tool bridges. |
 | `agent-core` | Task and turn coordination, approvals, queues, lifecycle rules, and agent storage contracts. |
-| `agent-cli` | Provider protocols, process ownership, and the drivers' own contract, which the SDK keeps private. |
-| `agent-api` | The public agent API: agents, sessions, turns, events, approvals and tools. |
-| `agent-sdk` | That API over the provider drivers, with the `Codex` and `Claude` builders. |
+| `shifting-codej-cli` | Provider protocols, process ownership, and the drivers' own contract, which the SDK keeps private. |
+| `shifting-codej-api` | The public agent API: agents, sessions, turns, events, approvals and tools. |
+| `shifting-codej` | That API over the provider drivers, with the `Codex` and `Claude` builders. |
 | `persistence-sqlite` | Hibernate entities, repositories, credential persistence, and implementations of storage contracts. |
 | `plugins/google` | Google connector processes, accounts, and bounded in-memory mail/calendar caches. |
 | `plugins/jira` | Jira authentication, remote API operations, mapping, and cached provider data. |
@@ -385,12 +385,12 @@ app-review -> app-git
 app-delivery -> app-git
 app-git -> app-github
 app-github -> app-base
-app-base -> core, agent-core, agent-sdk
+app-base -> core, agent-core, shifting-codej
 persistence-sqlite -> core, agent-core
-agent-spi -> agent-api, core
+agent-spi -> shifting-codej-api, core
 agent-core -> agent-spi
-agent-cli -> agent-api
-agent-sdk -> agent-api, agent-cli
+shifting-codej-cli -> shifting-codej-api
+shifting-codej -> shifting-codej-api, shifting-codej-cli
 integration-google -> core
 integration-jira -> core
 integration-github -> core
@@ -398,10 +398,10 @@ integration-gitlab -> core
 ```
 
 Dependencies point toward framework-free contracts. No module depends on `app`;
-it is the composition root and executable. The agent SDK's modules, `agent-api`,
-`agent-cli` and `agent-sdk`, depend on nothing else in ByteQuay, and ByteQuay
-reaches them only through the public API; a Checkstyle rule refuses imports of
-their internals. The application modules between
+it is the composition root and executable. The agent SDK's modules,
+`shifting-codej-api`, `shifting-codej-cli` and `shifting-codej`, depend on
+nothing else in ByteQuay, and ByteQuay reaches them only through the public API;
+a Checkstyle rule refuses imports of their internals. The application modules between
 `app-base` and `app` each use only modules below them, so a change runs the
 tests of its own module and those above it; `app-review` and `app-delivery` do
 not depend on each other, so Maven can build and test them in parallel. Where

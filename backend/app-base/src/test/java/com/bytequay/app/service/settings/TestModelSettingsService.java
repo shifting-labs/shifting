@@ -13,8 +13,6 @@
  */
 package com.bytequay.app.service.settings;
 
-import com.bytequay.agent.Agent;
-import com.bytequay.agent.Model;
 import com.bytequay.agent.spi.AgentCapabilities;
 import com.bytequay.agent.spi.AgentLaneId;
 import com.bytequay.agent.spi.AgentPermissionPolicy;
@@ -30,6 +28,8 @@ import com.bytequay.core.store.ModelApiKeyStore;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableSet;
+import io.github.shiftinglabs.codej.Agent;
+import io.github.shiftinglabs.codej.Model;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 

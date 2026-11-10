@@ -13,9 +13,9 @@
  */
 package com.bytequay.agent.spi;
 
-import com.bytequay.agent.Tool;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
+import io.github.shiftinglabs.codej.Tool;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;

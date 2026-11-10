@@ -13,7 +13,6 @@
  */
 package com.bytequay.app.assistant;
 
-import com.bytequay.agent.Tool;
 import com.bytequay.agent.spi.ReviewTool;
 import com.bytequay.app.agenda.AgendaRefs;
 import com.bytequay.app.agenda.AgendaService;
@@ -32,6 +31,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
+import io.github.shiftinglabs.codej.Tool;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
 

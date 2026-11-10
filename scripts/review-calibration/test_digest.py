@@ -221,7 +221,7 @@ class TestFair(unittest.TestCase):
     def test_what_changed_in_bytequay_names_new_setups_and_the_commits_by_where_they_landed(self):
         made = [{**turn(day, 600, task=f"t-{day}"), "setup": setup}
                 for day, setup in ((2, "aaaaaaaa-11111111"), (9, "aaaaaaaa-11111111"), (10, "bbbbbbbb-11111111"), (11, "bbbbbbbb-22222222"), (12, None))]
-        codex = "backend/agent-cli/src/main/java/com/bytequay/agent/cli/codex/CodexCliDriver.java"
+        codex = "backend/shifting-codej-cli/src/main/java/io/github/shiftinglabs/codej/cli/codex/CodexCliDriver.java"
         found = [(0, "Retry rate limits", (codex,)), (0, "Shorter review rules", ("backend/app-review/src/main/java/com/bytequay/app/review/ReviewTools.java", "README.md", codex)),
                  (0, "Codex timeouts", (codex,))]
         asked = []

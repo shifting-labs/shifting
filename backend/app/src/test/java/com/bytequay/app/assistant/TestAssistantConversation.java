@@ -13,14 +13,6 @@
  */
 package com.bytequay.app.assistant;
 
-import com.bytequay.agent.Access;
-import com.bytequay.agent.AgentException;
-import com.bytequay.agent.AgentStatus;
-import com.bytequay.agent.SessionOptions;
-import com.bytequay.agent.SessionRef;
-import com.bytequay.agent.Tool;
-import com.bytequay.agent.TurnResult;
-import com.bytequay.agent.Usage;
 import com.bytequay.agent.core.AgentConflictException;
 import com.bytequay.agent.core.AgentResourceService;
 import com.bytequay.agent.core.ApprovalId;
@@ -54,6 +46,14 @@ import com.bytequay.core.domain.AssistantReceipt;
 import com.bytequay.core.domain.AssistantReport;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
+import io.github.shiftinglabs.codej.Access;
+import io.github.shiftinglabs.codej.AgentException;
+import io.github.shiftinglabs.codej.AgentStatus;
+import io.github.shiftinglabs.codej.SessionOptions;
+import io.github.shiftinglabs.codej.SessionRef;
+import io.github.shiftinglabs.codej.Tool;
+import io.github.shiftinglabs.codej.TurnResult;
+import io.github.shiftinglabs.codej.Usage;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;

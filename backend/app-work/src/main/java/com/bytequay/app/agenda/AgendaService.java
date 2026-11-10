@@ -13,8 +13,6 @@
  */
 package com.bytequay.app.agenda;
 
-import com.bytequay.agent.SessionOptions;
-import com.bytequay.agent.TurnResult;
 import com.bytequay.agent.core.TaskId;
 import com.bytequay.agent.spi.AgentLaneId;
 import com.bytequay.agent.spi.AgentUnavailableException;
@@ -33,6 +31,8 @@ import com.bytequay.core.store.AgendaStore;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
+import io.github.shiftinglabs.codej.SessionOptions;
+import io.github.shiftinglabs.codej.TurnResult;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Qualifier;

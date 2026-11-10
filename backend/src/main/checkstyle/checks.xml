@@ -11,7 +11,7 @@
     <!-- The agent SDK's own modules may use its internals; everything else uses its public API. -->
     <module name="SuppressionSingleFilter">
         <property name="checks" value="IllegalImport"/>
-        <property name="files" value="[\\/]agent-(cli|sdk)[\\/]src[\\/]"/>
+        <property name="files" value="[\\/]shifting-codej(-cli)?[\\/]src[\\/]"/>
     </module>
 
     <module name="FileTabCharacter" />
@@ -94,7 +94,7 @@
         <module name="SuppressWarningsHolder" />
 
         <module name="IllegalImport">
-            <property name="illegalPkgs" value="com.bytequay.agent.cli, com.bytequay.agent.sdk.impl"/>
+            <property name="illegalPkgs" value="io.github.shiftinglabs.codej.cli, io.github.shiftinglabs.codej.sdk.impl"/>
         </module>
 
         <module name="SuppressionXpathSingleFilter">

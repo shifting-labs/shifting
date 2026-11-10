@@ -17,12 +17,12 @@ import charts
 ROOT = Path(__file__).resolve().parents[2]  # ByteQuay's repository, which the lab lives in
 # Where a commit to the agent code landed, by the folders and files of ByteQuay that make up each part.
 AREAS = {
-    "instructions and context": ("backend/agent-cli/src/main/java/com/bytequay/agent/cli/ProviderInstructions.java",
+    "instructions and context": ("backend/shifting-codej-cli/src/main/java/io/github/shiftinglabs/codej/cli/ProviderInstructions.java",
                                  "backend/agent-spi/src/main/java/com/bytequay/agent/spi/AgentCommandPolicy.java", "backend/app-work/src/main/java/com/bytequay/app/agent/",
                                  "backend/app-review/src/main/java/com/bytequay/app/context/", "backend/app-review/src/main/java/com/bytequay/app/memory/"),
-    "tools and approvals": ("backend/agent-cli/src/main/java/com/bytequay/agent/cli/mcp/",),
-    "the Codex lane": ("backend/agent-cli/src/main/java/com/bytequay/agent/cli/codex/",),
-    "the Claude lane": ("backend/agent-cli/src/main/java/com/bytequay/agent/cli/claude/",),
+    "tools and approvals": ("backend/shifting-codej-cli/src/main/java/io/github/shiftinglabs/codej/cli/mcp/",),
+    "the Codex lane": ("backend/shifting-codej-cli/src/main/java/io/github/shiftinglabs/codej/cli/codex/",),
+    "the Claude lane": ("backend/shifting-codej-cli/src/main/java/io/github/shiftinglabs/codej/cli/claude/",),
     "turns and tasks": ("backend/agent-core/src/main/",),
     "reviews": ("backend/app-review/src/main/java/com/bytequay/app/review/",),
 }

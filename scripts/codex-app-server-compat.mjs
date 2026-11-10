@@ -33,7 +33,7 @@ const contract = {
 };
 
 const referenceBindingsPath = fileURLToPath(new URL(
-  "../backend/agent-cli/src/test/resources/com/bytequay/agent/cli/codex/app-server-v0.164.0-bindings.json",
+  "../backend/shifting-codej-cli/src/test/resources/io/github/shiftinglabs/codej/cli/codex/app-server-v0.164.0-bindings.json",
   import.meta.url,
 ));
 

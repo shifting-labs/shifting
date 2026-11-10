@@ -13,14 +13,14 @@
  */
 package com.bytequay.app.service.settings;
 
-import com.bytequay.agent.Agent;
-import com.bytequay.agent.Limits;
 import com.bytequay.agent.spi.AgentLaneId;
 import com.bytequay.app.agent.runtime.LaneAgents;
 import com.bytequay.core.store.ModelApiKeyStore;
 import com.google.common.cache.Cache;
 import com.google.common.cache.CacheBuilder;
 import com.google.common.collect.ImmutableList;
+import io.github.shiftinglabs.codej.Agent;
+import io.github.shiftinglabs.codej.Limits;
 import org.springframework.stereotype.Service;
 
 import java.time.Clock;

@@ -13,12 +13,6 @@
  */
 package com.bytequay.app.assistant;
 
-import com.bytequay.agent.Access;
-import com.bytequay.agent.Input;
-import com.bytequay.agent.SessionOptions;
-import com.bytequay.agent.Tool;
-import com.bytequay.agent.Turn;
-import com.bytequay.agent.TurnResult;
 import com.bytequay.agent.core.AgentConflictException;
 import com.bytequay.agent.core.ApprovalId;
 import com.bytequay.agent.core.SessionRefs;
@@ -46,6 +40,12 @@ import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.io.MoreFiles;
 import com.google.common.io.RecursiveDeleteOption;
+import io.github.shiftinglabs.codej.Access;
+import io.github.shiftinglabs.codej.Input;
+import io.github.shiftinglabs.codej.SessionOptions;
+import io.github.shiftinglabs.codej.Tool;
+import io.github.shiftinglabs.codej.Turn;
+import io.github.shiftinglabs.codej.TurnResult;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Qualifier;

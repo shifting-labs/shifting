@@ -13,9 +13,6 @@
  */
 package com.bytequay.app.service.ai;
 
-import com.bytequay.agent.Access;
-import com.bytequay.agent.AgentException;
-import com.bytequay.agent.Input;
 import com.bytequay.agent.core.AgentResourceService;
 import com.bytequay.agent.core.TaskId;
 import com.bytequay.agent.core.TaskResources;
@@ -30,6 +27,9 @@ import com.bytequay.core.domain.RepoRef;
 import com.bytequay.core.domain.Workspace;
 import com.bytequay.core.hosting.HostingServer;
 import com.bytequay.core.store.WorkspaceStore;
+import io.github.shiftinglabs.codej.Access;
+import io.github.shiftinglabs.codej.AgentException;
+import io.github.shiftinglabs.codej.Input;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;

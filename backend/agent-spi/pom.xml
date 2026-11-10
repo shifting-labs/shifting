@@ -16,8 +16,8 @@
 
     <dependencies>
         <dependency>
-            <groupId>com.bytequay</groupId>
-            <artifactId>agent-api</artifactId>
+            <groupId>io.github.shifting-labs</groupId>
+            <artifactId>shifting-codej-api</artifactId>
             <version>${project.version}</version>
         </dependency>
 

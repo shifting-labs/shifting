@@ -13,7 +13,6 @@
  */
 package com.bytequay.agent.spi;
 
-import com.bytequay.agent.Tool;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -21,6 +20,7 @@ import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
 import com.google.common.collect.Streams;
+import io.github.shiftinglabs.codej.Tool;
 
 import java.util.Arrays;
 import java.util.Optional;

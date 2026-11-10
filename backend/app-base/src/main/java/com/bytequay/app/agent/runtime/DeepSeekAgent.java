@@ -13,19 +13,19 @@
  */
 package com.bytequay.app.agent.runtime;
 
-import com.bytequay.agent.Agent;
-import com.bytequay.agent.AgentStatus;
-import com.bytequay.agent.Limits;
-import com.bytequay.agent.Model;
-import com.bytequay.agent.Session;
-import com.bytequay.agent.SessionOptions;
-import com.bytequay.agent.SessionRef;
 import com.bytequay.agent.spi.AgentLaneId;
 import com.bytequay.agent.spi.AgentProviderStatus;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableSet;
+import io.github.shiftinglabs.codej.Agent;
+import io.github.shiftinglabs.codej.AgentStatus;
+import io.github.shiftinglabs.codej.Limits;
+import io.github.shiftinglabs.codej.Model;
+import io.github.shiftinglabs.codej.Session;
+import io.github.shiftinglabs.codej.SessionOptions;
+import io.github.shiftinglabs.codej.SessionRef;
 
 import java.io.IOException;
 import java.math.BigDecimal;

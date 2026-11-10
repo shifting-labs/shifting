@@ -67,8 +67,8 @@ class TestCommits(unittest.TestCase):
             for prefix in prefixes:
                 with self.subTest(part=name, path=prefix):
                     self.assertTrue((explain.ROOT / prefix).exists())
-        self.assertEqual(explain.area("backend/agent-cli/src/main/java/com/bytequay/agent/cli/mcp/PermissionBroker.java"), "tools and approvals")
-        self.assertIsNone(explain.area("backend/agent-cli/src/test/java/com/bytequay/agent/cli/mcp/TestPermissionBroker.java"))  # a test is not agent code
+        self.assertEqual(explain.area("backend/shifting-codej-cli/src/main/java/io/github/shiftinglabs/codej/cli/mcp/PermissionBroker.java"), "tools and approvals")
+        self.assertIsNone(explain.area("backend/shifting-codej-cli/src/test/java/io/github/shiftinglabs/codej/cli/mcp/TestPermissionBroker.java"))  # a test is not agent code
 
 
 if __name__ == "__main__":

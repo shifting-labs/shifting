@@ -13,7 +13,6 @@
  */
 package com.bytequay.agent.core.impl;
 
-import com.bytequay.agent.Tool;
 import com.bytequay.agent.core.AgentApprovalService;
 import com.bytequay.agent.core.AgentAttachmentReference;
 import com.bytequay.agent.core.AgentConflictException;
@@ -97,6 +96,7 @@ import com.bytequay.agent.spi.RunningTurn;
 import com.bytequay.agent.spi.SessionAccess;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
+import io.github.shiftinglabs.codej.Tool;
 
 import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;

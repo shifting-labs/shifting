@@ -13,9 +13,9 @@
  */
 package com.bytequay.agent.core;
 
-import com.bytequay.agent.AgentEvent;
-import com.bytequay.agent.Source;
 import com.google.common.collect.ImmutableList;
+import io.github.shiftinglabs.codej.AgentEvent;
+import io.github.shiftinglabs.codej.Source;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;

@@ -13,7 +13,6 @@
  */
 package com.bytequay.app.web.agent;
 
-import com.bytequay.agent.AgentStatus;
 import com.bytequay.agent.core.AgentEventPayload;
 import com.bytequay.agent.core.AgentEventPayload.MessageKind;
 import com.bytequay.agent.core.AgentEventPayload.MessagePhase;
@@ -41,6 +40,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
+import io.github.shiftinglabs.codej.AgentStatus;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;

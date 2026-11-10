@@ -13,7 +13,6 @@
  */
 package com.bytequay.app.agenda;
 
-import com.bytequay.agent.Tool;
 import com.bytequay.agent.core.store.AgentTaskStore;
 import com.bytequay.app.agent.IssueDevelopmentService;
 import com.bytequay.app.jira.JiraService;
@@ -53,6 +52,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
+import io.github.shiftinglabs.codej.Tool;
 import org.junit.jupiter.api.Test;
 import org.mockito.MockMakers;
 import org.springframework.beans.factory.ObjectProvider;

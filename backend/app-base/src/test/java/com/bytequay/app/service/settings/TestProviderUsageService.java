@@ -13,13 +13,13 @@
  */
 package com.bytequay.app.service.settings;
 
-import com.bytequay.agent.Agent;
-import com.bytequay.agent.Limits;
 import com.bytequay.agent.spi.AgentLaneId;
 import com.bytequay.app.agent.runtime.LaneAgents;
 import com.bytequay.core.domain.ModelApiKey;
 import com.bytequay.core.store.ModelApiKeyStore;
 import com.google.common.collect.ImmutableList;
+import io.github.shiftinglabs.codej.Agent;
+import io.github.shiftinglabs.codej.Limits;
 import org.junit.jupiter.api.Test;
 
 import java.time.Clock;

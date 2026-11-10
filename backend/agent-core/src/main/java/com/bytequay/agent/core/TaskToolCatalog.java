@@ -13,7 +13,6 @@
  */
 package com.bytequay.agent.core;
 
-import com.bytequay.agent.Tool;
 import com.bytequay.agent.spi.AgentApprovalHandler;
 import com.bytequay.agent.spi.AgentPermissionPolicy;
 import com.bytequay.agent.spi.AgentPermissionScope;
@@ -45,6 +44,7 @@ import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
 import com.google.common.collect.Streams;
+import io.github.shiftinglabs.codej.Tool;
 import lombok.Builder;
 
 import java.io.UncheckedIOException;

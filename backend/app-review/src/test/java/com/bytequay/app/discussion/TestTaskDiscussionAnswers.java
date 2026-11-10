@@ -13,13 +13,6 @@
  */
 package com.bytequay.app.discussion;
 
-import com.bytequay.agent.Access;
-import com.bytequay.agent.AgentException;
-import com.bytequay.agent.SessionOptions;
-import com.bytequay.agent.SessionRef;
-import com.bytequay.agent.Tool;
-import com.bytequay.agent.TurnResult;
-import com.bytequay.agent.Usage;
 import com.bytequay.agent.core.AgentConflictException;
 import com.bytequay.agent.core.AgentEventEnvelope;
 import com.bytequay.agent.core.AgentEventPayload;
@@ -79,6 +72,13 @@ import com.bytequay.core.store.PullRequestStore;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.ImmutableList;
+import io.github.shiftinglabs.codej.Access;
+import io.github.shiftinglabs.codej.AgentException;
+import io.github.shiftinglabs.codej.SessionOptions;
+import io.github.shiftinglabs.codej.SessionRef;
+import io.github.shiftinglabs.codej.Tool;
+import io.github.shiftinglabs.codej.TurnResult;
+import io.github.shiftinglabs.codej.Usage;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.MockMakers;

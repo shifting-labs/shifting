@@ -13,12 +13,12 @@
  */
 package com.bytequay.app.review;
 
-import com.bytequay.agent.Tool;
 import com.bytequay.agent.spi.ReviewTool;
 import com.bytequay.app.context.SelectedCommitPullRequestReader;
 import com.bytequay.core.review.ReviewValidation;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
+import io.github.shiftinglabs.codej.Tool;
 
 import java.util.List;
 import java.util.Map;

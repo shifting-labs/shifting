@@ -13,7 +13,7 @@
  */
 package com.bytequay.agent.spi;
 
-import com.bytequay.agent.Tool;
+import io.github.shiftinglabs.codej.Tool;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;

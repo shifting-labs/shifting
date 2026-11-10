@@ -13,20 +13,6 @@
  */
 package com.bytequay.app.agent.runtime;
 
-import com.bytequay.agent.Agent;
-import com.bytequay.agent.AgentEvent;
-import com.bytequay.agent.AgentException;
-import com.bytequay.agent.AgentStatus;
-import com.bytequay.agent.Capabilities;
-import com.bytequay.agent.Claude;
-import com.bytequay.agent.Codex;
-import com.bytequay.agent.Input;
-import com.bytequay.agent.Session;
-import com.bytequay.agent.SessionOptions;
-import com.bytequay.agent.SessionRef;
-import com.bytequay.agent.Turn;
-import com.bytequay.agent.TurnOptions;
-import com.bytequay.agent.TurnResult;
 import com.bytequay.agent.core.AgentLanes;
 import com.bytequay.agent.core.AgentResourceService;
 import com.bytequay.agent.core.AgentSetup;
@@ -47,6 +33,20 @@ import com.bytequay.core.store.ModelApiKeyStore;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableSet;
+import io.github.shiftinglabs.codej.Agent;
+import io.github.shiftinglabs.codej.AgentEvent;
+import io.github.shiftinglabs.codej.AgentException;
+import io.github.shiftinglabs.codej.AgentStatus;
+import io.github.shiftinglabs.codej.Capabilities;
+import io.github.shiftinglabs.codej.Claude;
+import io.github.shiftinglabs.codej.Codex;
+import io.github.shiftinglabs.codej.Input;
+import io.github.shiftinglabs.codej.Session;
+import io.github.shiftinglabs.codej.SessionOptions;
+import io.github.shiftinglabs.codej.SessionRef;
+import io.github.shiftinglabs.codej.Turn;
+import io.github.shiftinglabs.codej.TurnOptions;
+import io.github.shiftinglabs.codej.TurnResult;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 

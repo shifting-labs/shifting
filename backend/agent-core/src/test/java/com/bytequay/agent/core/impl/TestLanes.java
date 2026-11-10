@@ -13,8 +13,6 @@
  */
 package com.bytequay.agent.core.impl;
 
-import com.bytequay.agent.Agent;
-import com.bytequay.agent.AgentStatus;
 import com.bytequay.agent.core.AgentLanes;
 import com.bytequay.agent.core.AgentSetup;
 import com.bytequay.agent.spi.AgentCapabilities;
@@ -24,6 +22,8 @@ import com.bytequay.agent.spi.AgentProviderStatus;
 import com.bytequay.agent.spi.AgentUnavailableException;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
+import io.github.shiftinglabs.codej.Agent;
+import io.github.shiftinglabs.codej.AgentStatus;
 
 import java.util.Map;
 import java.util.Optional;

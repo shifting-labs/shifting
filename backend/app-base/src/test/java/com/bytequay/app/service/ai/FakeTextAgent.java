@@ -13,18 +13,18 @@
  */
 package com.bytequay.app.service.ai;
 
-import com.bytequay.agent.Agent;
-import com.bytequay.agent.Input;
-import com.bytequay.agent.Session;
-import com.bytequay.agent.SessionOptions;
-import com.bytequay.agent.Turn;
-import com.bytequay.agent.TurnOptions;
-import com.bytequay.agent.TurnResult;
-import com.bytequay.agent.Usage;
 import com.bytequay.agent.core.AgentResourceService;
 import com.bytequay.app.agent.runtime.AgentProperties;
 import com.bytequay.app.agent.runtime.LaneAgents;
 import com.bytequay.app.agent.runtime.LaneFixtures;
+import io.github.shiftinglabs.codej.Agent;
+import io.github.shiftinglabs.codej.Input;
+import io.github.shiftinglabs.codej.Session;
+import io.github.shiftinglabs.codej.SessionOptions;
+import io.github.shiftinglabs.codej.Turn;
+import io.github.shiftinglabs.codej.TurnOptions;
+import io.github.shiftinglabs.codej.TurnResult;
+import io.github.shiftinglabs.codej.Usage;
 import org.mockito.ArgumentCaptor;
 
 import java.nio.file.Path;

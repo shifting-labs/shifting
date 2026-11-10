@@ -13,10 +13,6 @@
  */
 package com.bytequay.app.review;
 
-import com.bytequay.agent.SessionOptions;
-import com.bytequay.agent.Tool;
-import com.bytequay.agent.Turn;
-import com.bytequay.agent.TurnResult;
 import com.bytequay.agent.core.AgentTask;
 import com.bytequay.app.agent.runtime.LaneAgents;
 import com.bytequay.app.git.command.GitCommandRunner;
@@ -30,6 +26,10 @@ import com.bytequay.core.review.ReviewRun;
 import com.google.common.base.Ascii;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
+import io.github.shiftinglabs.codej.SessionOptions;
+import io.github.shiftinglabs.codej.Tool;
+import io.github.shiftinglabs.codej.Turn;
+import io.github.shiftinglabs.codej.TurnResult;
 import jakarta.annotation.PreDestroy;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;

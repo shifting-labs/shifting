@@ -22,7 +22,7 @@ import { fileURLToPath } from "node:url";
 
 export const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 
-const SDK = join(root, "backend", "agent-sdk", "src", "main");
+const SDK = join(root, "backend", "shifting-codej", "src", "main");
 
 export const ARCHITECTURES = {
   arm64: { triple: "aarch64-apple-darwin", classifier: "osx-aarch_64" },
@@ -34,7 +34,7 @@ export const FILES = ["codex-package.json", "bin/codex", "bin/codex-code-mode-ho
 
 /** Codex.VERSION, the one release the SDK runs. */
 export function version() {
-  const source = readFileSync(join(SDK, "java", "com", "bytequay", "agent", "Codex.java"), "utf8");
+  const source = readFileSync(join(SDK, "java", "io", "github", "shiftinglabs", "codej", "Codex.java"), "utf8");
   const match = source.match(/public static final String VERSION = "([^"]+)";/);
   if (!match) {
     throw new Error("Codex.java names no VERSION");
@@ -44,7 +44,7 @@ export function version() {
 
 /** The SHA-256 the SDK records for each file of one architecture; empty when it records none yet. */
 export function checksums(classifier) {
-  const recorded = readFileSync(join(SDK, "resources", "com", "bytequay", "agent", "sdk", "impl", "codex-checksums.properties"), "utf8");
+  const recorded = readFileSync(join(SDK, "resources", "io", "github", "shiftinglabs", "codej", "sdk", "impl", "codex-checksums.properties"), "utf8");
   const found = new Map();
   for (const line of recorded.split("\n")) {
     const match = line.match(/^([^#=\s][^=]*)=([0-9a-f]{64})\s*$/);

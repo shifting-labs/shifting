@@ -49,8 +49,8 @@
         </dependency>
 
         <dependency>
-            <groupId>com.bytequay</groupId>
-            <artifactId>agent-sdk</artifactId>
+            <groupId>io.github.shifting-labs</groupId>
+            <artifactId>shifting-codej</artifactId>
             <version>${project.version}</version>
             <scope>test</scope>
         </dependency>

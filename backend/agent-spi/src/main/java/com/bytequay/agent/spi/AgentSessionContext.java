@@ -13,8 +13,8 @@
  */
 package com.bytequay.agent.spi;
 
-import com.bytequay.agent.Tool;
 import com.google.common.collect.ImmutableList;
+import io.github.shiftinglabs.codej.Tool;
 
 import java.nio.file.Path;
 import java.util.List;

@@ -48,7 +48,7 @@ try {
   rmSync(jar, { force: true });
   run("jar", ["--create", "--file", jar, "-C", stage, "codex"]);
   console.log(`Wrote ${jar}`);
-  console.log("SHA-256 of each file, as agent-sdk records them:");
+  console.log("SHA-256 of each file, as shifting-codej records them:");
   console.log(lines.join("\n"));
 
   if (values.install) {

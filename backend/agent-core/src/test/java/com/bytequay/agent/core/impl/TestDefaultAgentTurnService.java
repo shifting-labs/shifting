@@ -13,17 +13,6 @@
  */
 package com.bytequay.agent.core.impl;
 
-import com.bytequay.agent.Access;
-import com.bytequay.agent.AgentEvent;
-import com.bytequay.agent.AgentStatus;
-import com.bytequay.agent.Approval;
-import com.bytequay.agent.ApprovalHandler;
-import com.bytequay.agent.Decision;
-import com.bytequay.agent.Input;
-import com.bytequay.agent.SessionOptions;
-import com.bytequay.agent.Source;
-import com.bytequay.agent.Tool;
-import com.bytequay.agent.Usage;
 import com.bytequay.agent.core.AgentApprovalService;
 import com.bytequay.agent.core.AgentConflictException;
 import com.bytequay.agent.core.AgentEventEnvelope;
@@ -111,6 +100,17 @@ import com.bytequay.agent.spi.SessionAccess;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
+import io.github.shiftinglabs.codej.Access;
+import io.github.shiftinglabs.codej.AgentEvent;
+import io.github.shiftinglabs.codej.AgentStatus;
+import io.github.shiftinglabs.codej.Approval;
+import io.github.shiftinglabs.codej.ApprovalHandler;
+import io.github.shiftinglabs.codej.Decision;
+import io.github.shiftinglabs.codej.Input;
+import io.github.shiftinglabs.codej.SessionOptions;
+import io.github.shiftinglabs.codej.Source;
+import io.github.shiftinglabs.codej.Tool;
+import io.github.shiftinglabs.codej.Usage;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;

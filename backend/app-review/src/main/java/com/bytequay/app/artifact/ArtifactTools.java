@@ -13,12 +13,12 @@
  */
 package com.bytequay.app.artifact;
 
-import com.bytequay.agent.Tool;
 import com.bytequay.agent.spi.ReviewTool;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
+import io.github.shiftinglabs.codej.Tool;
 
 import java.nio.charset.StandardCharsets;
 import java.util.Locale;

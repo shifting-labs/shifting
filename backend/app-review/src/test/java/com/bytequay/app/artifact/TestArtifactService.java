@@ -13,17 +13,6 @@
  */
 package com.bytequay.app.artifact;
 
-import com.bytequay.agent.Access;
-import com.bytequay.agent.AgentEvent;
-import com.bytequay.agent.AgentException;
-import com.bytequay.agent.Approval;
-import com.bytequay.agent.Decision;
-import com.bytequay.agent.Question;
-import com.bytequay.agent.SessionOptions;
-import com.bytequay.agent.Source;
-import com.bytequay.agent.Tool;
-import com.bytequay.agent.TurnResult;
-import com.bytequay.agent.Usage;
 import com.bytequay.agent.core.AgentConflictException;
 import com.bytequay.agent.core.AgentEventEnvelope;
 import com.bytequay.agent.core.AgentEventJson;
@@ -50,6 +39,17 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
+import io.github.shiftinglabs.codej.Access;
+import io.github.shiftinglabs.codej.AgentEvent;
+import io.github.shiftinglabs.codej.AgentException;
+import io.github.shiftinglabs.codej.Approval;
+import io.github.shiftinglabs.codej.Decision;
+import io.github.shiftinglabs.codej.Question;
+import io.github.shiftinglabs.codej.SessionOptions;
+import io.github.shiftinglabs.codej.Source;
+import io.github.shiftinglabs.codej.Tool;
+import io.github.shiftinglabs.codej.TurnResult;
+import io.github.shiftinglabs.codej.Usage;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;

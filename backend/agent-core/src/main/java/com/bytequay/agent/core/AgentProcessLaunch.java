@@ -26,7 +26,7 @@ import static java.util.Objects.requireNonNull;
  * argument vector, and it deliberately records one fact rather than mirroring the process
  * lifecycle already held by the launch marker.
  *
- * @param launchId opaque launch identifier shared with the agent-cli launch marker
+ * @param launchId opaque launch identifier shared with the shifting-codej-cli launch marker
  * @param ownerKind closed owner role
  * @param ownerId opaque owner identifier
  * @param attempted whether the owner had committed to spawning the payload

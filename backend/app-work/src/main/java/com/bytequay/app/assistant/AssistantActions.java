@@ -13,7 +13,6 @@
  */
 package com.bytequay.app.assistant;
 
-import com.bytequay.agent.Tool;
 import com.bytequay.agent.core.AgentApproval;
 import com.bytequay.agent.core.AgentApprovalService;
 import com.bytequay.agent.core.AgentConflictException;
@@ -59,6 +58,7 @@ import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
 import com.google.common.collect.Sets;
 import com.google.common.collect.Streams;
+import io.github.shiftinglabs.codej.Tool;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
 

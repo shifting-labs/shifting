@@ -29,10 +29,10 @@ START, AFTER_TOOLS = "at the start of a turn", "after " + activity.BYTEQUAY
 
 # The places in ByteQuay a suggestion points to, from the repository root, each with a name to look for in it. A test
 # checks that each file is still there and still holds that name, so a move in ByteQuay breaks the test and not the advice.
-CODEX_DRIVER = "backend/agent-cli/src/main/java/com/bytequay/agent/cli/codex/CodexCliDriver.java"
-PERMISSIONS = "backend/agent-cli/src/main/java/com/bytequay/agent/cli/mcp/PermissionBroker.java"
+CODEX_DRIVER = "backend/shifting-codej-cli/src/main/java/io/github/shiftinglabs/codej/cli/codex/CodexCliDriver.java"
+PERMISSIONS = "backend/shifting-codej-cli/src/main/java/io/github/shiftinglabs/codej/cli/mcp/PermissionBroker.java"
 APPROVALS = "backend/agent-spi/src/main/java/com/bytequay/agent/spi/AgentApprovalHandler.java"
-INSTRUCTIONS = "backend/agent-cli/src/main/java/com/bytequay/agent/cli/ProviderInstructions.java"
+INSTRUCTIONS = "backend/shifting-codej-cli/src/main/java/io/github/shiftinglabs/codej/cli/ProviderInstructions.java"
 MEMORY = "backend/app-review/src/main/java/com/bytequay/app/memory/MemoryDelivery.java"
 CONTEXT = "backend/app-review/src/main/java/com/bytequay/app/context/ContextBuildService.java"
 GUIDELINES = "backend/app-review/src/main/java/com/bytequay/app/context/RepositoryGuidelineReader.java"

@@ -13,8 +13,6 @@
  */
 package com.bytequay.app.service.ai;
 
-import com.bytequay.agent.Access;
-import com.bytequay.agent.AgentException;
 import com.bytequay.agent.core.AgentResourceService;
 import com.bytequay.agent.core.AgentTaskDefaults;
 import com.bytequay.agent.core.TaskId;
@@ -24,6 +22,8 @@ import com.bytequay.agent.spi.AgentLaneId;
 import com.bytequay.agent.spi.AgentPermissionPolicy;
 import com.bytequay.app.service.settings.AgentSkillService;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.github.shiftinglabs.codej.Access;
+import io.github.shiftinglabs.codej.AgentException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;

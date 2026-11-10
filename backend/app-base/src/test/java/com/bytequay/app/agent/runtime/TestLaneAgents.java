@@ -13,9 +13,6 @@
  */
 package com.bytequay.app.agent.runtime;
 
-import com.bytequay.agent.Agent;
-import com.bytequay.agent.AgentStatus;
-import com.bytequay.agent.Capabilities;
 import com.bytequay.agent.core.AgentResourceService;
 import com.bytequay.agent.core.AgentSetup;
 import com.bytequay.agent.core.impl.FakeAgent;
@@ -35,6 +32,9 @@ import com.bytequay.core.store.ModelApiKeyStore;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableSet;
+import io.github.shiftinglabs.codej.Agent;
+import io.github.shiftinglabs.codej.AgentStatus;
+import io.github.shiftinglabs.codej.Capabilities;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;

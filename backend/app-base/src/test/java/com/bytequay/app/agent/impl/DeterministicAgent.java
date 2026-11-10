@@ -13,15 +13,6 @@
  */
 package com.bytequay.app.agent.impl;
 
-import com.bytequay.agent.Access;
-import com.bytequay.agent.AgentEvent;
-import com.bytequay.agent.AgentStatus;
-import com.bytequay.agent.Capabilities;
-import com.bytequay.agent.Model;
-import com.bytequay.agent.SessionOptions;
-import com.bytequay.agent.Source;
-import com.bytequay.agent.TurnResult;
-import com.bytequay.agent.Usage;
 import com.bytequay.agent.core.DevelopmentResultTool;
 import com.bytequay.agent.core.impl.FakeAgent;
 import com.bytequay.agent.spi.AgentLaneId;
@@ -31,6 +22,15 @@ import com.bytequay.app.agent.runtime.CliLane;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableSet;
+import io.github.shiftinglabs.codej.Access;
+import io.github.shiftinglabs.codej.AgentEvent;
+import io.github.shiftinglabs.codej.AgentStatus;
+import io.github.shiftinglabs.codej.Capabilities;
+import io.github.shiftinglabs.codej.Model;
+import io.github.shiftinglabs.codej.SessionOptions;
+import io.github.shiftinglabs.codej.Source;
+import io.github.shiftinglabs.codej.TurnResult;
+import io.github.shiftinglabs.codej.Usage;
 
 import java.time.Duration;
 import java.util.ArrayDeque;

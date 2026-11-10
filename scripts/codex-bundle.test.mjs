@@ -31,9 +31,9 @@ async function fixture(t) {
   }
   await cp(new URL('./codex-notices', import.meta.url), join(scripts, 'codex-notices'), { recursive: true });
   await writeFile(join(root, 'LICENSE'), 'Apache License\n');
-  const sdk = join(root, 'backend', 'agent-sdk', 'src', 'main');
-  await mkdir(join(sdk, 'java', 'com', 'bytequay', 'agent'), { recursive: true });
-  await writeFile(join(sdk, 'java', 'com', 'bytequay', 'agent', 'Codex.java'), 'public static final String VERSION = "9.9.9";\n');
+  const sdk = join(root, 'backend', 'shifting-codej', 'src', 'main');
+  await mkdir(join(sdk, 'java', 'io', 'github', 'shiftinglabs', 'codej'), { recursive: true });
+  await writeFile(join(sdk, 'java', 'io', 'github', 'shiftinglabs', 'codej', 'Codex.java'), 'public static final String VERSION = "9.9.9";\n');
 
   const source = join(root, 'codex install');
   const contents = { 'codex-package.json': JSON.stringify({ version: '9.9.9', entrypoint: 'bin/codex', pathDir: 'codex-path' }), ...FILES };
@@ -43,7 +43,7 @@ async function fixture(t) {
     await writeFile(join(source, file), text);
     lines.push(`osx-aarch_64/${file}=${createHash('sha256').update(text).digest('hex')}`);
   }
-  const recorded = join(sdk, 'resources', 'com', 'bytequay', 'agent', 'sdk', 'impl');
+  const recorded = join(sdk, 'resources', 'io', 'github', 'shiftinglabs', 'codej', 'sdk', 'impl');
   await mkdir(recorded, { recursive: true });
   await writeFile(join(recorded, 'codex-checksums.properties'), `${lines.join('\n')}\n`);
   return { root, script: join(scripts, 'codex-bundle.mjs'), source, target: join(root, 'frontend', 'vendor', 'codex') };

@@ -13,10 +13,6 @@
  */
 package com.bytequay.agent.core;
 
-import com.bytequay.agent.Approval;
-import com.bytequay.agent.Decision;
-import com.bytequay.agent.Question;
-import com.bytequay.agent.Source;
 import com.bytequay.agent.spi.ProviderAgentEventSource;
 import com.bytequay.agent.spi.ProviderApprovalDecision;
 import com.bytequay.agent.spi.ProviderApprovalRequest;
@@ -29,6 +25,10 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.Maps;
+import io.github.shiftinglabs.codej.Approval;
+import io.github.shiftinglabs.codej.Decision;
+import io.github.shiftinglabs.codej.Question;
+import io.github.shiftinglabs.codej.Source;
 
 import java.net.URI;
 import java.net.URISyntaxException;

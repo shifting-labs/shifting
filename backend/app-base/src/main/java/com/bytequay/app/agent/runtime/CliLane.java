@@ -13,9 +13,9 @@
  */
 package com.bytequay.app.agent.runtime;
 
-import com.bytequay.agent.Agent;
 import com.bytequay.agent.core.AgentSetup;
 import com.bytequay.agent.spi.AgentLaneId;
+import io.github.shiftinglabs.codej.Agent;
 
 import java.util.function.Function;
 

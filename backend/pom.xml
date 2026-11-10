@@ -20,11 +20,11 @@
 
     <modules>
         <module>core</module>
-        <module>agent-api</module>
+        <module>shifting-codej-api</module>
         <module>agent-spi</module>
         <module>agent-core</module>
-        <module>agent-cli</module>
-        <module>agent-sdk</module>
+        <module>shifting-codej-cli</module>
+        <module>shifting-codej</module>
         <module>persistence-sqlite</module>
         <module>plugins/google</module>
         <module>plugins/jira</module>

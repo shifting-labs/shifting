@@ -13,20 +13,6 @@
  */
 package com.bytequay.agent.core.impl;
 
-import com.bytequay.agent.Access;
-import com.bytequay.agent.Agent;
-import com.bytequay.agent.AgentEvent;
-import com.bytequay.agent.AgentException;
-import com.bytequay.agent.ApprovalHandler;
-import com.bytequay.agent.DeliveryUncertainException;
-import com.bytequay.agent.Input;
-import com.bytequay.agent.QuestionHandler;
-import com.bytequay.agent.Session;
-import com.bytequay.agent.SessionOptions;
-import com.bytequay.agent.Tool;
-import com.bytequay.agent.Turn;
-import com.bytequay.agent.TurnOptions;
-import com.bytequay.agent.TurnResult;
 import com.bytequay.agent.core.AgentLanes;
 import com.bytequay.agent.core.AgentSetup;
 import com.bytequay.agent.core.ApiApprovals;
@@ -48,6 +34,20 @@ import com.bytequay.agent.spi.ProviderApprovalRequest;
 import com.bytequay.agent.spi.ProviderTurnRef;
 import com.bytequay.agent.spi.RunningTurn;
 import com.google.common.collect.ImmutableList;
+import io.github.shiftinglabs.codej.Access;
+import io.github.shiftinglabs.codej.Agent;
+import io.github.shiftinglabs.codej.AgentEvent;
+import io.github.shiftinglabs.codej.AgentException;
+import io.github.shiftinglabs.codej.ApprovalHandler;
+import io.github.shiftinglabs.codej.DeliveryUncertainException;
+import io.github.shiftinglabs.codej.Input;
+import io.github.shiftinglabs.codej.QuestionHandler;
+import io.github.shiftinglabs.codej.Session;
+import io.github.shiftinglabs.codej.SessionOptions;
+import io.github.shiftinglabs.codej.Tool;
+import io.github.shiftinglabs.codej.Turn;
+import io.github.shiftinglabs.codej.TurnOptions;
+import io.github.shiftinglabs.codej.TurnResult;
 
 import java.nio.file.Path;
 import java.time.Instant;

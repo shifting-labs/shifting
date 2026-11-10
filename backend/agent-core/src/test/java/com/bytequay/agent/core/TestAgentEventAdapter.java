@@ -13,10 +13,10 @@
  */
 package com.bytequay.agent.core;
 
-import com.bytequay.agent.AgentEvent;
-import com.bytequay.agent.Source;
-import com.bytequay.agent.Usage;
 import com.google.common.collect.ImmutableList;
+import io.github.shiftinglabs.codej.AgentEvent;
+import io.github.shiftinglabs.codej.Source;
+import io.github.shiftinglabs.codej.Usage;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;

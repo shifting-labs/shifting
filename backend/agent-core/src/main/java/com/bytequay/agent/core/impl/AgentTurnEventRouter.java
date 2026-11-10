@@ -13,8 +13,6 @@
  */
 package com.bytequay.agent.core.impl;
 
-import com.bytequay.agent.AgentEvent;
-import com.bytequay.agent.Usage;
 import com.bytequay.agent.core.AgentConflictException;
 import com.bytequay.agent.core.AgentEventAdapter;
 import com.bytequay.agent.core.AgentEventPayload;
@@ -34,6 +32,8 @@ import com.bytequay.agent.core.UnsequencedAgentEvent;
 import com.bytequay.agent.core.store.AgentTurnStore;
 import com.bytequay.agent.spi.DevelopmentResultReport;
 import com.bytequay.agent.spi.ProviderUsageSample;
+import io.github.shiftinglabs.codej.AgentEvent;
+import io.github.shiftinglabs.codej.Usage;
 
 import java.time.Clock;
 import java.time.Instant;

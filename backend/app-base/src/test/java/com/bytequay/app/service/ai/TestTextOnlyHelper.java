@@ -13,14 +13,14 @@
  */
 package com.bytequay.app.service.ai;
 
-import com.bytequay.agent.Access;
-import com.bytequay.agent.AgentException;
 import com.bytequay.agent.core.AgentResourceService;
 import com.bytequay.agent.core.TaskResources;
 import com.bytequay.agent.spi.AgentLaneId;
 import com.bytequay.agent.spi.AgentUnavailableException;
 import com.bytequay.app.service.settings.AgentModelSetting;
 import com.bytequay.app.service.settings.AgentModelType;
+import io.github.shiftinglabs.codej.Access;
+import io.github.shiftinglabs.codej.AgentException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;

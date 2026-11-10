@@ -13,9 +13,9 @@
  */
 package com.bytequay.agent.core;
 
-import com.bytequay.agent.SessionRef;
 import com.bytequay.agent.spi.AgentLaneId;
 import com.bytequay.agent.spi.AgentSessionRef;
+import io.github.shiftinglabs.codej.SessionRef;
 
 import static com.google.common.base.Preconditions.checkArgument;
 

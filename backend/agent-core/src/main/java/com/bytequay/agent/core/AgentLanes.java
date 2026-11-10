@@ -13,11 +13,11 @@
  */
 package com.bytequay.agent.core;
 
-import com.bytequay.agent.Agent;
 import com.bytequay.agent.spi.AgentCapabilities;
 import com.bytequay.agent.spi.AgentLaneId;
 import com.bytequay.agent.spi.AgentProviderStatus;
 import com.bytequay.agent.spi.AgentUnavailableException;
+import io.github.shiftinglabs.codej.Agent;
 
 import java.util.Optional;
 

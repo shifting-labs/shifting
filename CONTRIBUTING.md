@@ -29,7 +29,7 @@ No Docker or PostgreSQL installation is required. Runtime data is stored in a
 local SQLite database.
 
 The packaged app carries its own Codex: release `0.164.0`, `Codex.VERSION` in
-`backend/agent-sdk/src/main/java/com/bytequay/agent/Codex.java`. Packaging runs
+`backend/shifting-codej/src/main/java/io/github/shiftinglabs/codej/Codex.java`. Packaging runs
 `scripts/codex-bundle.mjs`, which takes OpenAI's files from its npm package and
 keeps only files whose SHA-256 the agent SDK records. They ship unchanged, with
 OpenAI's signature. To package without downloading, point
@@ -48,7 +48,7 @@ To move to a newer Codex:
 
 - Update `Codex.VERSION`.
 - Record its files' SHA-256 in
-  `backend/agent-sdk/src/main/resources/com/bytequay/agent/sdk/impl/codex-checksums.properties`;
+  `backend/shifting-codej/src/main/resources/io/github/shiftinglabs/codej/sdk/impl/codex-checksums.properties`;
   `node scripts/codex-binary-jar.mjs --arch arm64` prints them.
 - Re-pin `scripts/codex-app-server-compat.mjs` and regenerate the App Server
   compatibility fixture with its `--update-bindings` option.
@@ -94,8 +94,9 @@ setting to newly accepted turns. Login checks and other short helper operations
 keep their separate timeouts.
 
 To diagnose agent-send latency, start the backend with
-`--logging.level.com.bytequay.agent.SendTiming=DEBUG`. The opt-in `send-timing`
-lines contain phase names, epoch milliseconds, and correlation IDs, without
+`--logging.level.com.bytequay.agent.SendTiming=DEBUG` and, for the Codex
+driver's phases, `--logging.level.io.github.shiftinglabs.codej.SendTiming=DEBUG`.
+The opt-in `send-timing` lines contain phase names, epoch milliseconds, and correlation IDs, without
 message text or credentials. They cover task naming and worktree preparation,
 turn admission and persistence, Codex process/session startup, turn submission,
 and first provider output before dispatch. Match task, turn, and client IDs
@@ -353,11 +354,11 @@ Key creation and billing remain in Google AI Studio.
 .
 ├── backend/          # Maven reactor for the Spring Boot sidecar
 │   ├── core/         # Shared domain values and storage ports
-│   ├── agent-api/    # Public agent API: agents, sessions, turns, events, tools
+│   ├── shifting-codej-api/ # Public agent API: agents, sessions, turns, events, tools
 │   ├── agent-spi/    # Provider contracts and normalized events
 │   ├── agent-core/   # Agent task, turn, approval, queue, and retention logic
-│   ├── agent-cli/    # Codex App Server and Claude CLI adapters
-│   ├── agent-sdk/    # The public API over those adapters: Codex and Claude builders
+│   ├── shifting-codej-cli/ # Codex App Server and Claude CLI adapters
+│   ├── shifting-codej/ # The public API over those adapters: Codex and Claude builders
 │   ├── persistence-sqlite/ # JPA, SQLite, and credential storage
 │   ├── plugins/      # Google, Jira, GitHub and GitLab integration modules
 │   ├── app-base/     # Agent helpers, model settings, text helpers, Git runner
@@ -405,7 +406,7 @@ with commas, and add `-T 2` so independent modules, such as `app-review` and
 ```bash
 cd backend
 mvn -q install -DskipTests -Dcheckstyle.skip -Dlicense.skip
-mvn -T 2 -pl :app-review,:agent-cli -amd verify
+mvn -T 2 -pl :app-review,:shifting-codej-cli -amd verify
 ```
 
 While working inside one module, `mvn -pl :app-git verify` runs only its own

@@ -13,7 +13,6 @@
  */
 package com.bytequay.app.agent.runtime;
 
-import com.bytequay.agent.Agent;
 import com.bytequay.agent.core.AgentResourceService;
 import com.bytequay.agent.spi.AgentLaneId;
 import com.bytequay.app.service.settings.ClaudeAccounts;
@@ -21,6 +20,7 @@ import com.bytequay.app.service.settings.CodexAccounts;
 import com.bytequay.core.store.ModelApiKeyStore;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.ImmutableList;
+import io.github.shiftinglabs.codej.Agent;
 
 import static org.mockito.Mockito.mock;
 

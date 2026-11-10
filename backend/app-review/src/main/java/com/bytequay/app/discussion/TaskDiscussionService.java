@@ -13,8 +13,6 @@
  */
 package com.bytequay.app.discussion;
 
-import com.bytequay.agent.SessionOptions;
-import com.bytequay.agent.TurnResult;
 import com.bytequay.agent.core.AgentConflictException;
 import com.bytequay.agent.core.AgentEventEnvelope;
 import com.bytequay.agent.core.AgentEventPayload;
@@ -52,6 +50,8 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.fasterxml.jackson.databind.util.RawValue;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableSet;
+import io.github.shiftinglabs.codej.SessionOptions;
+import io.github.shiftinglabs.codej.TurnResult;
 import jakarta.annotation.PreDestroy;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;

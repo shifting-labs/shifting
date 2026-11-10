@@ -13,8 +13,6 @@
  */
 package com.bytequay.agent.core.impl;
 
-import com.bytequay.agent.Agent;
-import com.bytequay.agent.Session;
 import com.bytequay.agent.core.AgentConflictException;
 import com.bytequay.agent.core.AgentLanes;
 import com.bytequay.agent.core.AgentTask;
@@ -27,6 +25,8 @@ import com.bytequay.agent.spi.AgentPermissionPolicy;
 import com.bytequay.agent.spi.AgentPermissionScope;
 import com.bytequay.agent.spi.SessionAccess;
 import com.google.common.collect.ImmutableList;
+import io.github.shiftinglabs.codej.Agent;
+import io.github.shiftinglabs.codej.Session;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;

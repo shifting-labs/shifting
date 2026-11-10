@@ -13,15 +13,15 @@
  */
 package com.bytequay.app.agent.runtime;
 
-import com.bytequay.agent.Agent;
-import com.bytequay.agent.AgentStatus;
-import com.bytequay.agent.Capabilities;
-import com.bytequay.agent.Limits;
 import com.bytequay.agent.spi.AgentLaneId;
 import com.bytequay.agent.spi.AgentProviderStatus;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableSet;
+import io.github.shiftinglabs.codej.Agent;
+import io.github.shiftinglabs.codej.AgentStatus;
+import io.github.shiftinglabs.codej.Capabilities;
+import io.github.shiftinglabs.codej.Limits;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 

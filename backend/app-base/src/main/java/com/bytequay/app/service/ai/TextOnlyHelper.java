@@ -13,14 +13,14 @@
  */
 package com.bytequay.app.service.ai;
 
-import com.bytequay.agent.Access;
-import com.bytequay.agent.SessionOptions;
-import com.bytequay.agent.Turn;
-import com.bytequay.agent.TurnResult;
 import com.bytequay.agent.spi.AgentLaneId;
 import com.bytequay.agent.spi.AgentUnavailableException;
 import com.bytequay.app.agent.runtime.LaneAgents;
 import com.bytequay.app.service.settings.AgentModelSetting;
+import io.github.shiftinglabs.codej.Access;
+import io.github.shiftinglabs.codej.SessionOptions;
+import io.github.shiftinglabs.codej.Turn;
+import io.github.shiftinglabs.codej.TurnResult;
 import org.springframework.stereotype.Component;
 
 import java.time.Duration;

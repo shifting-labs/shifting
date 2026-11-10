@@ -13,18 +13,18 @@
  */
 package com.bytequay.agent.core.impl;
 
-import com.bytequay.agent.AgentEvent;
-import com.bytequay.agent.AgentStatus;
-import com.bytequay.agent.Approval;
-import com.bytequay.agent.Decision;
-import com.bytequay.agent.Input;
-import com.bytequay.agent.Source;
-import com.bytequay.agent.TurnResult;
-import com.bytequay.agent.Usage;
 import com.bytequay.agent.core.SessionRefs;
 import com.bytequay.agent.spi.AgentLaneId;
 import com.bytequay.agent.spi.AgentSessionRef;
 import com.bytequay.agent.spi.AgentTurnFailureKind;
+import io.github.shiftinglabs.codej.AgentEvent;
+import io.github.shiftinglabs.codej.AgentStatus;
+import io.github.shiftinglabs.codej.Approval;
+import io.github.shiftinglabs.codej.Decision;
+import io.github.shiftinglabs.codej.Input;
+import io.github.shiftinglabs.codej.Source;
+import io.github.shiftinglabs.codej.TurnResult;
+import io.github.shiftinglabs.codej.Usage;
 
 import java.time.Duration;
 import java.util.List;

@@ -13,9 +13,9 @@
  */
 package com.bytequay.app.artifact;
 
-import com.bytequay.agent.Tool;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.ImmutableMap;
+import io.github.shiftinglabs.codej.Tool;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;

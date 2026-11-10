@@ -13,9 +13,6 @@
  */
 package com.bytequay.app.agenda;
 
-import com.bytequay.agent.Access;
-import com.bytequay.agent.AgentStatus;
-import com.bytequay.agent.SessionOptions;
 import com.bytequay.agent.core.AgentResourceService;
 import com.bytequay.agent.core.AgentTask;
 import com.bytequay.agent.core.DevelopmentAutomation;
@@ -39,6 +36,9 @@ import com.bytequay.core.store.AgendaStore;
 import com.bytequay.core.store.AppSettingsStore;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
+import io.github.shiftinglabs.codej.Access;
+import io.github.shiftinglabs.codej.AgentStatus;
+import io.github.shiftinglabs.codej.SessionOptions;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
