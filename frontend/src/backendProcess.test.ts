@@ -65,6 +65,13 @@ describe('backend port discovery', () => {
       expect.arrayContaining([`-Dbytequay.launcher-pid=${process.pid}`, '-jar', '/test/resources/bytequay-backend.jar']), expect.any(Object));
   });
 
+  it('runs the Codex the release carries, whatever codex is on the PATH', async () => {
+    vi.stubEnv('PATH', '/opt/homebrew/bin:/usr/bin');
+    const backend = await import('./backendProcess');
+    backend.spawnBackend();
+    expect(mocks.spawn.mock.calls[0]?.[2].env.BYTEQUAY_CODEX_EXECUTABLE).toBe('/test/resources/codex/bin/codex');
+  });
+
   it('gives the backend the login shell PATH that a Finder launch lacks', async () => {
     vi.stubEnv('SHELL', '/bin/zsh');
     vi.stubEnv('PATH', '/usr/bin:/bin');

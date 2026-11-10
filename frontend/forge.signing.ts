@@ -18,6 +18,8 @@ import { join } from 'node:path';
 // osx-sign otherwise signs arbitrary binary resources (including JARs and ASARs)
 // using extended attributes, which do not survive every distribution format.
 export function ignoreSigningResource(path: string): boolean {
+  // Codex keeps OpenAI's own signature, and the agent SDK's checksums of the files OpenAI built.
+  if (path.includes('/Contents/Resources/codex/')) return true;
   const stat = lstatSync(path);
   if (stat.isSymbolicLink()) return true;
   if (stat.isDirectory()) return !/\.(app|framework)$/.test(path);

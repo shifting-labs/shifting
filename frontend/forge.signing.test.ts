@@ -87,4 +87,13 @@ describe('native code selection', () => {
     symlinkSync('java', alias);
     expect(ignoreSigningResource(alias)).toBe(true);
   });
+
+  it('leaves the bundled Codex as OpenAI signed it', () => {
+    const directory = mkdtempSync(join(tmpdir(), 'bytequay-signing-test-'));
+    directories.push(directory);
+    const codex = join(directory, 'ByteQuay.app', 'Contents', 'Resources', 'codex', 'bin');
+    mkdirSync(codex, { recursive: true });
+    writeFileSync(join(codex, 'codex'), Buffer.from('cffaedfe00000001', 'hex'));
+    expect(ignoreSigningResource(join(codex, 'codex'))).toBe(true);
+  });
 });

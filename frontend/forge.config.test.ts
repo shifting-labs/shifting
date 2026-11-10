@@ -49,6 +49,21 @@ it('builds the dictation helper when it can, requires it in a package, and ships
   expect(config.packagerConfig?.extendInfo).toMatchObject({ NSMicrophoneUsageDescription: expect.stringContaining('dictation') });
 });
 
+it('bundles the recorded Codex in packages, from a local install when one is named', async () => {
+  const prePackage = config.hooks?.prePackage;
+  if (typeof prePackage !== 'function') throw new Error('Missing packaging hook');
+  vi.mocked(execFileSync).mockClear();
+  vi.stubEnv('BYTEQUAY_CODEX_FROM', '/opt/codex/vendor');
+  try {
+    await prePackage(config as Parameters<typeof prePackage>[0], 'darwin', 'arm64');
+  } finally {
+    vi.unstubAllEnvs();
+  }
+  expect(execFileSync).toHaveBeenCalledWith(process.execPath, ['scripts/codex-bundle.mjs', 'darwin-arm64', '--from', '/opt/codex/vendor'],
+    { cwd: join(__dirname, '..'), stdio: 'inherit' });
+  expect(config.packagerConfig?.extraResource).toContain(join(__dirname, 'vendor', 'codex'));
+});
+
 it('builds the optional development companion and includes the whole app bundle in packages', async () => {
   const generate = config.hooks?.generateAssets;
   const prePackage = config.hooks?.prePackage;

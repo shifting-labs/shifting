@@ -32,6 +32,8 @@ const JAVA_RUNTIME = join(__dirname, 'vendor', 'jre');
 const LAB_RUNTIME = join(__dirname, 'vendor', 'lab');
 const DICTATION = join(__dirname, 'vendor', 'dictation');
 const COMPANION = join(__dirname, 'vendor', 'companion');
+// OpenAI's Codex, as OpenAI signed it; scripts/codex-bundle.mjs checks it against the agent SDK's checksums.
+const CODEX = join(__dirname, 'vendor', 'codex');
 
 const config: ForgeConfig = {
   packagerConfig: {
@@ -47,7 +49,7 @@ const config: ForgeConfig = {
     // Ship the backend JAR and runtimes alongside the renderer. extraResource
     // copies the file into Contents/Resources/ on macOS (the same
     // path process.resourcesPath resolves to at runtime).
-    extraResource: [BACKEND_JAR, IDE_BUNDLE, JAVA_RUNTIME, LAB_RUNTIME, DICTATION, COMPANION],
+    extraResource: [BACKEND_JAR, IDE_BUNDLE, JAVA_RUNTIME, LAB_RUNTIME, DICTATION, COMPANION, CODEX],
     extendInfo: {
       NSMicrophoneUsageDescription: 'ByteQuay uses the microphone for dictation. Speech is turned into text on this Mac.',
     },
@@ -59,6 +61,9 @@ const config: ForgeConfig = {
       // Asset generation may have skipped the helper for lack of the macOS 26 SDK; a package must not.
       execFileSync(process.execPath, ['scripts/dictation-helper.mjs', `${platform}-${arch}`], { cwd: root, stdio: 'inherit' });
       execFileSync(process.execPath, ['scripts/companion-helper.mjs', `${platform}-${arch}`], { cwd: root, stdio: 'inherit' });
+      // BYTEQUAY_CODEX_FROM names a local Codex install's vendor folder, so a local package needs no download.
+      const from = process.env.BYTEQUAY_CODEX_FROM ? ['--from', process.env.BYTEQUAY_CODEX_FROM] : [];
+      execFileSync(process.execPath, ['scripts/codex-bundle.mjs', `${platform}-${arch}`, ...from], { cwd: root, stdio: 'inherit' });
     },
     // The Vite plugin ships only its bundles, so the one runtime native module is copied in: its JS, license and
     // this platform's N-API prebuild, without sources or other platforms.

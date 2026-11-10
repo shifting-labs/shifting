@@ -166,6 +166,8 @@ export function spawnBackend(): void {
       BYTEQUAY_DESKTOP_SESSION_TOKEN: desktopSessionToken,
       BYTEQUAY_JIRA_AUTH_URL: process.env.BYTEQUAY_JIRA_AUTH_URL ?? (typeof __BYTEQUAY_JIRA_AUTH_URL__ === 'string' ? __BYTEQUAY_JIRA_AUTH_URL__ : ''),
       BYTEQUAY_IDE_HOME: path.join(process.resourcesPath, 'ide'),
+      // Every Codex lane runs the Codex this release carries, never one on the PATH.
+      BYTEQUAY_CODEX_EXECUTABLE: path.join(process.resourcesPath, 'codex', 'bin', 'codex'),
     },
   });
   if (child.stdout) {
