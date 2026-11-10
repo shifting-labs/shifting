@@ -15,9 +15,11 @@ The app is under development, not ready for everyday remote use. Pairing,
 status delivery, real read requests, command delivery/deduplication, a signed
 rejection receipt, and revocation have passed a live signed simulator check.
 Controlled backend tests now cover successful task execution/follow-up, PR
-merge/queue/automatic-merge/close, and review start. Successful execution through
-the complete signed phone/CloudKit/Mac path, Assistant replies, production
-deployment, and physical-iPhone verification are still outstanding.
+merge/queue/automatic-merge/close, and review start. A controlled task now also
+completes through the signed phone, CloudKit, Electron, and Mac backend, with its
+stored result visible on the phone. The Assistant UI is integrated into main.
+Successful live Assistant and PR-action checks, production deployment, and
+physical-iPhone verification remain outstanding.
 
 ## 0. Design and development contract
 
@@ -116,13 +118,28 @@ deployment, and physical-iPhone verification are still outstanding.
   shared, host, and backend tests.
 - [x] Verify live signed phone command delivery, backend deduplication, a
   provider-disabled rejection receipt on the phone, and access revocation.
-- [ ] Exercise successful execution, process interruption, and lost responses
+- [x] Verify a task started on the phone completes through CloudKit, Electron,
+  and the Mac backend, returns its stored result to the phone, and remains a
+  single execution after duplicate delivery.
+- [ ] Exercise process interruption and lost responses during successful work
   through the complete signed phone/CloudKit/Mac path.
 
 The earlier live command fixture runs the production desktop host classes in
 a Node harness with an isolated backend and providers disabled. It proves
 delivery and safe refusal, not the full Electron process/UI, successful
 provider execution, or a GitHub mutation.
+
+A later signed run uses the production host classes in an actual Electron main
+process with an isolated backend and deterministic provider. The phone loads the
+repository catalog, submits the fixed task, shows its completed card, and reads
+the exact stored result. A duplicate request leaves the completed turn count at
+one. Revocation removes the phone's cached connection; an independent read-only
+scan confirms the 8 KiB accounting-only cloud baseline after cleanup, and all
+owned processes exit. This does not exercise the desktop renderer or real
+hosting writes. Cleanup shortens only the already-revoked test grant's expiry;
+it does not prove production retention timing. The signed run used the companion
+verification checkout; the combined main build still needs its own live
+Assistant and PR checks.
 
 A separate controlled backend fixture uses real signed HTTP admission,
 SQLite receipts, task services, and a deterministic provider with isolated local
@@ -171,7 +188,9 @@ long-lived starts retain their existing transport-expiry policy.
   retaining the original Mac, workspace, and hosting-account scope.
 - [x] Keep navigation results on the requesting phone; do not change the
   desktop's active screen implicitly.
-- [ ] Verify successful Assistant replies, task execution, steering/stopping,
+- [x] Verify task start, a completed provider turn, and the latest stored result
+  end to end using the signed phone and a controlled provider.
+- [ ] Verify successful Assistant replies, task follow-ups, steering/stopping,
   and approval/question answers end to end using controlled providers.
 
 Typed, signed read requests and bounded responses connect the native helper
@@ -326,9 +345,12 @@ devices, and live delivery remain open; these fixtures prove no remote execution
 | Controlled backend execution | Five signed HTTP/SQLite integration scenarios pass: task start and follow-up complete through a deterministic provider; PR merge, queue, automatic merge, and close produce explicit receipts; exact-head private-review start reaches the provider. Duplicate requests do not repeat operations. Hosting ports and Git are isolated fixtures; this does not verify CloudKit delivery, completed review analysis, or real hosting writes. |
 | PR workflow affected consumers | The isolated `core -amd verify` run passes all 17 affected modules: 6,450 tests reported, zero failures/errors, and one opt-in benchmark skipped. Checkstyle, license checks, and packaging pass. Desktop read/request/host transport: 44 tests pass; full TypeScript, scoped lint, and SwiftFormat pass. |
 | Authorization after preparation | All 147 focused checks pass, followed by the isolated 17-module `core -amd verify`: 6,460 tests reported, zero failures/errors, and one opt-in benchmark skipped. Coverage includes revocation during provider lookup/rate-limit waits, denial during a merge fallback after a write attempt, unsent versus uncertain approval reservations, and pairing checks before free-text task persistence/initial-turn admission. Independent review found no actionable issues. |
-| Current signed native products | The PR/outcome iPhone simulator app and native Mac helper build with the existing signing configuration. CloudKit Development and development APNs configuration are verified; the Mac helper signature/profile also verify. These products have not yet proved successful task execution through CloudKit. |
+| Current signed native products | The PR/outcome iPhone simulator app and native Mac helper build with the existing signing configuration. CloudKit Development and development APNs configuration are verified; the Mac helper signature/profile also verify. These products were used for the successful controlled task run below. |
 | Signing and live service access | Signed Mac and simulator CloudKit checks pass; isolated backend pairing, signed status delivery, phone cache revocation, and cloud cleanup pass |
 | Live command/read delivery | Actual phone Assistant request reaches the production desktop host classes in a Node harness and an isolated backend; duplicate is deduplicated, signed disabled-Assistant rejection is visible on phone, catalog/conversation reads reach backend, revocation clears phone data. Fixture cleanup restores the 8 KiB accounting-only baseline and stops the isolated backend. This did not run the host inside Electron or prove successful provider work. |
+| Interrupted live task attempt and recovery | A separate actual Electron process, signed helper, and isolated backend paired with the signed simulator. No task was submitted. The helper reported CloudKit network-failure and network-unavailable errors until the fixture deadline. The owned processes exited and local authority was revoked. An independently reviewed recovery check verified the exact test grant, snapshot, and read interest against the existing Mac key and phone fingerprint. Atomic cleanup published revocation, the phone visibly cleared its connection, and the final scan returned to the 8 KiB accounting-only baseline. Two cleanup attempts failed before any write; read-only reconciliation and a later attempt completed cleanup. This does not verify successful task execution. |
+| Interrupted fixture evidence | The updated local Spring fixture passes its full preflight and preserves the exact revoked state in a private file before disposable database cleanup. Both owned processes exit, and the archive survives the removal of application tables. Eleven host checks and focused file-permission/atomic-write checks also pass. This changes temporary verification tooling, not production behavior. |
+| Successful signed task execution | The real simulator UI loads the catalog and submits the fixed task through CloudKit, the production host in Electron, and an isolated backend. The provider completes one turn; completed receipt, duplicate no-replay, task-detail publication, and the exact result text on the phone are verified. Revocation visibly clears the phone connection; cleanup and an independent full cloud scan restore the 8 KiB accounting-only baseline, and owned processes exit. Some controls required direct user taps because Simulator accessibility automation did not expose them reliably. |
 | Live concurrent diagnostic writes | Three simultaneous probes fail closed on conflicting content; a following check confirms the 4 KiB accounting baseline is restored. Distinct-document multi-writer and failure-injection checks remain open. |
 | Combined main integration: backend | The 17-module affected-consumer gate plus the final app rerun report 6,484 tests: 6,483 pass, one opt-in benchmark is skipped, and no failures/errors remain. Checkstyle, license, and packaging pass. Two test fixtures were adapted to main's current runtime API; production behavior was unchanged by those fixes. |
 | Combined main integration: Apple | Shared Swift: 75 tests; native models: 96 tests; app-hosted rendering: 2 tests; UI: 11 pass and one expected signed-only skip. Unsigned iPhone Debug tests, Release simulator build, Mac-helper build, and 43 helper protocol cases pass, explicitly using `BYTEQUAY_CLOUDKIT_ENABLED=NO`. SwiftFormat 0.64.6 passes. Assistant light/dark and accessibility XXXL screenshots were inspected. |
@@ -350,11 +372,14 @@ live remote-execution evidence.
 
 ## Current next steps
 
-1. Exercise successful signed phone task/review/PR flows and lost-response
-   recovery. The live fixture must first establish safe ownership of its Mac
-   identity and cloud records; the normal helper shares its Mac Keychain identity.
-2. Verify connected work-item screens, source-aware starts, successful Assistant
-   replies, and approval/question interactions through the signed remote path.
+1. Verify a successful Assistant conversation using the integrated build through
+   the signed phone/CloudKit/Mac path, including replies, linked navigation, and
+   approval/question interactions. The parallel Assistant UI is already integrated.
+2. Exercise connected work-item screens, source-aware starts, task follow-ups,
+   review/PR flows, and lost-response recovery. Establish safe ownership of the
+   Mac identity and cloud records before each run; the normal helper shares its
+   Mac Keychain identity. Preserve final revoked fixture state before removing
+   its disposable database.
 3. Exercise two Macs, finish deletion propagation and notification/reconnect
    behavior, and complete live storage-pressure/failure-injection checks.
 4. Finish connected UI/accessibility review, optional spoken replies, app assets,
