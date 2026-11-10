@@ -145,8 +145,8 @@ long-lived starts retain their existing transport-expiry policy.
   the mobile view without deleting the Mac's source conversation.
 - [x] Connect typed Assistant messages to the existing Mac Assistant, with
   stable conversation ownership, original phone context, and request keys.
-- [ ] Complete bounded Assistant Today/cards, proposals, linked references,
-  and action-result presentation beyond the current display-text messages.
+- [x] Complete bounded Assistant Today/cards, proposals, linked references,
+  and action-result presentation beyond display-text messages.
 - [x] Carry mobile-origin authorization through eventual Assistant actions;
   PR writes must use the head shown on the phone and the original deadline.
 - [x] Add explicit visible PR context attachment to the Assistant composer;
@@ -193,6 +193,13 @@ matching request and current pairing; desktop chat does not automatically follow
 phone-origin navigation. Unsupported desktop destinations are identified as
 Mac-only. Component checks pass; live navigation verification remains part of
 the successful Assistant end-to-end check.
+
+Assistant Today projects the Mac's stored agenda and current notices, with at
+most 20 items of each kind. Structured replies retain the 50-message display
+limit and original reference scope. Account-less desktop PR list links are
+omitted with truncation disclosed; draft creation and rule saving remain on the
+Mac. Loading, empty, failed, stale, and offline views remain distinct. Opening
+cards only navigates and does not authorize or execute an action.
 
 ## 6. Pull requests, repositories, Circles, and Recent
 
@@ -291,6 +298,13 @@ maximum cannot be guaranteed. The 750 MB admission cap supplies headroom.
 - [ ] Update the user guide and remove obsolete preview-only explanations as
   each real feature becomes available.
 
+Assistant screens have been inspected in light/dark appearance and accessibility
+XXXL text on a dedicated unsigned simulator, using clearly labeled in-memory
+signed fixtures. This includes linked task/work navigation, proposals, action
+results, composer controls, and loading/empty/stale/offline/failure states.
+Whole-app accessibility, actual VoiceOver and keyboard interaction, physical
+devices, and live delivery remain open; these fixtures prove no remote execution.
+
 ## Verified evidence so far
 
 | Area | Last completed check |
@@ -316,23 +330,31 @@ maximum cannot be guaranteed. The 750 MB admission cap supplies headroom.
 | Signing and live service access | Signed Mac and simulator CloudKit checks pass; isolated backend pairing, signed status delivery, phone cache revocation, and cloud cleanup pass |
 | Live command/read delivery | Actual phone Assistant request reaches the production desktop host classes in a Node harness and an isolated backend; duplicate is deduplicated, signed disabled-Assistant rejection is visible on phone, catalog/conversation reads reach backend, revocation clears phone data. Fixture cleanup restores the 8 KiB accounting-only baseline and stops the isolated backend. This did not run the host inside Electron or prove successful provider work. |
 | Live concurrent diagnostic writes | Three simultaneous probes fail closed on conflicting content; a following check confirms the 4 KiB accounting baseline is restored. Distinct-document multi-writer and failure-injection checks remain open. |
+| Combined main integration: backend | The 17-module affected-consumer gate plus the final app rerun report 6,484 tests: 6,483 pass, one opt-in benchmark is skipped, and no failures/errors remain. Checkstyle, license, and packaging pass. Two test fixtures were adapted to main's current runtime API; production behavior was unchanged by those fixes. |
+| Combined main integration: Apple | Shared Swift: 75 tests; native models: 96 tests; app-hosted rendering: 2 tests; UI: 11 pass and one expected signed-only skip. Unsigned iPhone Debug tests, Release simulator build, Mac-helper build, and 43 helper protocol cases pass, explicitly using `BYTEQUAY_CLOUDKIT_ENABLED=NO`. SwiftFormat 0.64.6 passes. Assistant light/dark and accessibility XXXL screenshots were inspected. |
+| Combined main integration: desktop | All 107 unit tests, two Chromium settings interaction scenarios, and four helper build-script tests pass. Full TypeScript and changed-file ESLint pass. Desktop packaging and live CloudKit were not rerun for this integration. |
 | Physical iPhone | App product builds; no physical-device run verified |
 
-The shared working directory also contains unrelated agent-runtime edits. An
-earlier combined verification hit approval/start, queue-restart, and agent/CI
-failures. The companion changes were therefore tested in an isolated checkout
-without those edits; its complete affected-consumer gate passes, including the
-previously failing functional tests. The one skipped case is the opt-in log
-performance benchmark. Test counts above describe separate runs, some
-overlapping; they are not a total of unique tests.
+The earlier companion checks ran in isolated checkouts while the runtime work
+was in progress. An earlier combined run hit approval/start, queue-restart, and
+agent/CI failures; the isolated companion gates passed those functional tests.
+Test counts above describe separate runs, some overlapping; they are not a total
+of unique tests.
+
+Combined integration logs are under `/private/tmp/bytequay-main-integration-*`.
+The backend gate log records the initial fixture failure; `app-final.log`
+records the corrected final application gate. The native result bundle is
+`/private/tmp/bytequay-main-integration-tests`, with exported screenshots in
+`/private/tmp/bytequay-main-integration-screens`. These local artifacts are not
+live remote-execution evidence.
 
 ## Current next steps
 
 1. Exercise successful signed phone task/review/PR flows and lost-response
    recovery. The live fixture must first establish safe ownership of its Mac
    identity and cloud records; the normal helper shares its Mac Keychain identity.
-2. Integrate the parallel Assistant UI work; verify connected work-item screens,
-   source-aware starts, Assistant replies, and approval/question interactions.
+2. Verify connected work-item screens, source-aware starts, successful Assistant
+   replies, and approval/question interactions through the signed remote path.
 3. Exercise two Macs, finish deletion propagation and notification/reconnect
    behavior, and complete live storage-pressure/failure-injection checks.
 4. Finish connected UI/accessibility review, optional spoken replies, app assets,

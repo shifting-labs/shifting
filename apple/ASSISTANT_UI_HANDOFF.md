@@ -1,5 +1,9 @@
 # Assistant UI integration handoff
 
+This records the original isolated Assistant branch and its source commit IDs.
+The integration retains the parallel PR work and main's runtime changes; see
+[the implementation checklist](IMPLEMENTATION.md) for combined verification.
+
 This branch starts at `371a52d00c` and is intended for integration by the main
 agent. It does not change PR detail screens, PR mutation outcome handling,
 signing, provisioning, CloudKit configuration, or agent execution.
@@ -44,10 +48,10 @@ signing, provisioning, CloudKit configuration, or agent execution.
   real signature validation, read decoding, and production screens against an
   in-memory cloud. They show a persistent fixture/no-remote-execution label.
 
-The main checkout has concurrent PR work in `CompanionReadData.swift`,
+The companion PR work overlaps `CompanionReadData.swift`,
 `CompanionReadContract.java`, and `frontend/src/companion/readTransport.ts`
-(and its tests). Integrate the Assistant cases/fields alongside those PR
-changes; this branch does not replace or verify the other agent's PR work.
+(and its tests). The integration retains both sets of fields and cases. The
+isolated Assistant checks below did not verify the other agent's PR work.
 
 ## Known limits
 
@@ -64,17 +68,17 @@ changes; this branch does not replace or verify the other agent's PR work.
 - The broader cross-Mac notification inbox with read/resolved state, current
   task-goal projections, and PR detail/outcome work remain separate.
 
-## Proposed IMPLEMENTATION.md updates
+## Integrated IMPLEMENTATION.md updates
 
-For section 5, mark the bounded Assistant Today/cards, proposals, linked
-references, and action-result presentation item complete, with the above source
-limitations noted. Keep the successful end-to-end Assistant/task execution item
-unchecked.
+Section 5 marks bounded Assistant Today/cards, proposals, linked references,
+and action-result presentation complete, with the above source limitations
+noted. Successful end-to-end Assistant/task execution remains unchecked.
 
-For section 9, record Assistant-only light/dark and large-text screen review
-on an unsigned simulator using in-memory signed records. Keep whole-app accessibility, actual
-VoiceOver interaction, keyboard, physical-device, and live-delivery checks open.
-Do not combine fixture verification with the earlier signed CloudKit evidence.
+Section 9 records Assistant-only light/dark and large-text screen review on an
+unsigned simulator using in-memory signed records. Whole-app accessibility,
+actual VoiceOver interaction, keyboard, physical-device, and live-delivery
+checks remain open. Fixture verification stays separate from the earlier
+signed CloudKit evidence.
 
 ## Verification
 
