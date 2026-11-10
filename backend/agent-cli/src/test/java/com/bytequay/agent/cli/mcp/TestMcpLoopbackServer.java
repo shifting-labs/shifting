@@ -32,7 +32,6 @@ import java.net.Socket;
 import java.net.URI;
 import java.nio.file.Path;
 import java.util.Map;
-import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
@@ -97,7 +96,7 @@ class TestMcpLoopbackServer
     {
         return broker.registerTools("task", worktree, TaskScopes.of(AgentPermissionPolicy.AUTO, SessionAccess.FULL, false, false),
                 (request, timeout) -> CompletableFuture.completedFuture(ProviderApprovalDecision.deny()), SecretRedactor.fromEnvironment(ImmutableMap.of()),
-                Optional.of(new CodeQueryBridge(query -> "symbols", "use the graph")), Optional.empty(), ImmutableList.of()).orElseThrow();
+                ImmutableList.of(new CodeQueryBridge(query -> "symbols", "use the graph").tool())).orElseThrow();
     }
 
     private static String list(McpRegistration session)

@@ -695,9 +695,8 @@ public final class CodexCliDriver
         List<String> fixedWritableRoots = context.scope().fixedSandbox() ? fixedWritableRoots(context.worktree(), context.scope()) : ImmutableList.of();
         // A task tool token lives exactly as long as this session; the App Server reaches the
         // ByteQuay task MCP endpoint with it and never learns the task's filesystem identity.
-        Optional<McpRegistration> codeQueries = context.restricted() && context.access() != SessionAccess.REVIEW_READ_ONLY && context.discussionContext().isEmpty() && context.sessionTools().isEmpty() ? Optional.empty() : permissions.registerTools(
-                context.taskId(), context.worktree(), context.scope(), context.approvals(), toolRedactor,
-                deepSeekSecret.isPresent() ? Optional.empty() : context.codeQueries(), context.discussionContext(), context.sessionTools());
+        Optional<McpRegistration> codeQueries = context.restricted() && context.access() != SessionAccess.REVIEW_READ_ONLY && context.sessionTools().isEmpty() ? Optional.empty() : permissions.registerTools(
+                context.taskId(), context.worktree(), context.scope(), context.approvals(), toolRedactor, context.sessionTools());
         boolean readOnlySubagents = context.scope().readOnlySubagents();
         boolean rootTools = codeQueries.stream().anyMatch(McpRegistration::rootTools);
         boolean resumesFirstContract = context.sessionReference().stream().anyMatch(reference -> reference.contractVersion() == CONTRACT_VERSION);
@@ -1144,7 +1143,7 @@ public final class CodexCliDriver
         {
             reuseAllowed = gateway.isEmpty() && deepSeekSecret.isEmpty() && fixedWritableRoots.isEmpty()
                     && reference.contractVersion() == REVIEW_DYNAMIC_CONTRACT_VERSION && guardedReviewTools.isPresent()
-                    && !context.scratchWorktree() && context.discussionContext().isEmpty()
+                    && !context.scratchWorktree()
                     // A task's own session may carry ByteQuay's catalog tools; one-shot sessions never keep their process.
                     && (context.access() == SessionAccess.FULL || context.access() == SessionAccess.REVIEW_READ_ONLY);
         }
@@ -1172,12 +1171,12 @@ public final class CodexCliDriver
                     || !next.sessionReference().equals(Optional.of(reference)) || !next.scope().equals(context.scope())
                     || next.asksUser() != context.asksUser()
                     || !next.model().equals(context.model()) || !next.effort().equals(context.effort())
-                    || !next.managedInstructions().equals(context.managedInstructions()) || next.discussionContext().isPresent()
+                    || !next.managedInstructions().equals(context.managedInstructions())
                     || !configurationIdentity.equals(configurationIdentity())) {
                 return false;
             }
             Optional<McpRegistration> fresh = permissions.registerTools(next.taskId(), next.worktree(), next.scope(), next.approvals(), sessionRedactor,
-                    next.codeQueries(), next.discussionContext(), next.sessionTools());
+                    next.sessionTools());
             if (fresh.isEmpty()) {
                 return false;
             }

@@ -735,9 +735,8 @@ public final class ClaudeCliDriver
                     context.scope(),
                     this::requestApproval,
                     ClaudeCliDriver.this.redactor,
-                    context.codeQueries(),
                     environment,
-                    context.discussionContext(), context.sessionTools());
+                    context.sessionTools());
             this.permissionScope = context.scope();
             // ByteQuay's own part of the instructions every turn's launch arguments carry; see argv.
             this.setup = ProviderInstructions.setup(permissionScope, PLAN_INSTRUCTION, Optional.of(registration.toolsDigest()),

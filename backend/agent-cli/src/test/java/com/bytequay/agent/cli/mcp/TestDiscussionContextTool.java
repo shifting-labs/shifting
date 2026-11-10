@@ -13,7 +13,6 @@
  */
 package com.bytequay.agent.cli.mcp;
 
-import com.bytequay.agent.cli.TaskScopes;
 import com.bytequay.agent.cli.driver.AgentApprovalHandler;
 import com.bytequay.agent.cli.driver.AgentPermissionPolicy;
 import com.bytequay.agent.cli.driver.AgentPermissionScope;
@@ -30,11 +29,9 @@ import org.junit.jupiter.api.io.TempDir;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class TestDiscussionContextTool
 {
@@ -56,12 +53,10 @@ class TestDiscussionContextTool
                 new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.READ_ONLY, false, false),
                 approvals,
                 redactor,
-                Optional.empty(),
-                Optional.empty(),
                 ImmutableList.of(new DiscussionContextBridge(query -> "first known-secret").tool())).orElseThrow();
                 McpRegistration claude = broker.register("same-task", directory, directory, directory.resolve("provider"),
-                        new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.READ_ONLY, false, false), approvals, redactor, Optional.empty(), ImmutableMap.of(),
-                        Optional.empty(), ImmutableList.of(new DiscussionContextBridge(query -> "second").tool()))) {
+                        new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.READ_ONLY, false, false), approvals, redactor, ImmutableMap.of(),
+                        ImmutableList.of(new DiscussionContextBridge(query -> "second").tool()))) {
             closed = codex.token();
             assertThat(codex.toolNames()).containsExactly(DiscussionContextBridge.TOOL_NAME, "bytequay_list_tools", "bytequay_get_tool", "bytequay_call_tool");
             assertThat(claude.toolNames()).isEqualTo(codex.toolNames());
@@ -89,20 +84,7 @@ class TestDiscussionContextTool
                 new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.READ_ONLY, false, false),
                 approvals,
                 redactor,
-                Optional.empty(),
-                Optional.empty(),
                 ImmutableList.of())).isEmpty();
-        // The drivers' own discussion route is gone: the context comes only as the session's tool.
-        assertThatThrownBy(() -> broker.registerTools(
-                "same-task",
-                directory,
-                TaskScopes.of(AgentPermissionPolicy.AUTO, SessionAccess.READ_ONLY, false, false),
-                approvals,
-                redactor,
-                Optional.empty(),
-                Optional.of(new DiscussionContextBridge(query -> "context")),
-                ImmutableList.of()))
-                .hasMessageContaining("is a session tool");
     }
 
     private JsonNode call(PermissionBroker broker, String token, String name, String arguments)

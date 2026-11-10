@@ -25,6 +25,7 @@ import static com.google.common.base.Preconditions.checkArgument;
 import static java.util.Objects.requireNonNull;
 
 /** Read-only, session-bound access to the context of one private discussion or comment batch. */
+/** ByteQuay's discussion context tool, as a sample session tool for the driver tests. */
 public record DiscussionContextBridge(Function<Query, String> read)
 {
     public static final String TOOL_NAME = "read_discussion_context";

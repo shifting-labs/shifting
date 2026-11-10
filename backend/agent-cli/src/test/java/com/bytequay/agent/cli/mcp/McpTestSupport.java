@@ -59,8 +59,7 @@ final class McpTestSupport
             PermissionBroker broker, String taskId, Path directory, AgentPermissionScope scope, SecretRedactor redactor, List<Tool> sessionTools)
     {
         return broker.registerTools(taskId, directory, scope,
-                (request, timeout) -> CompletableFuture.completedFuture(ProviderApprovalDecision.deny()), redactor,
-                Optional.empty(), Optional.empty(), sessionTools);
+                (request, timeout) -> CompletableFuture.completedFuture(ProviderApprovalDecision.deny()), redactor, sessionTools);
     }
 
     static McpRegistration registerClaude(PermissionBroker broker, String taskId, Path directory, AgentPermissionPolicy policy, SecretRedactor redactor)
@@ -84,7 +83,6 @@ final class McpTestSupport
             PermissionBroker broker, String taskId, Path directory, AgentPermissionScope scope, SecretRedactor redactor, List<Tool> sessionTools)
     {
         return broker.register(taskId, directory, directory, directory, scope,
-                (request, timeout) -> CompletableFuture.completedFuture(ProviderApprovalDecision.deny()), redactor,
-                Optional.empty(), ImmutableMap.of(), Optional.empty(), sessionTools);
+                (request, timeout) -> CompletableFuture.completedFuture(ProviderApprovalDecision.deny()), redactor, ImmutableMap.of(), sessionTools);
     }
 }

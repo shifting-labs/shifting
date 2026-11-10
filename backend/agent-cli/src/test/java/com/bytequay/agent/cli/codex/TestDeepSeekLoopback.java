@@ -131,8 +131,6 @@ class TestDeepSeekLoopback
                 TaskScopes.of(AgentPermissionPolicy.AUTO, SessionAccess.FULL, false, false),
                 (request, timeout) -> CompletableFuture.completedFuture(ProviderApprovalDecision.deny()),
                 SecretRedactor.fromEnvironment(ImmutableMap.of()),
-                Optional.empty(),
-                Optional.empty(),
                 ImmutableList.of(taskTool(DevelopmentResultBridge.TOOL_NAME), taskTool(DevelopmentResultBridge.PUBLISH_TOOL_NAME))).orElseThrow()) {
             HttpClient client = HttpClient.newHttpClient();
             HttpRequest request;
@@ -173,8 +171,6 @@ class TestDeepSeekLoopback
                 TaskScopes.of(AgentPermissionPolicy.CI_AUTOFIX, SessionAccess.FULL, false, false),
                 (request, timeout) -> CompletableFuture.completedFuture(ProviderApprovalDecision.deny()),
                 SecretRedactor.fromEnvironment(ImmutableMap.of()),
-                Optional.empty(),
-                Optional.empty(),
                 // ByteQuay's catalog gives a CI repair session its memory tool, bound to the task.
                 ImmutableList.of(Tool.withSchema("read_ci_memory", "Read CI Autofix history", "{\"type\":\"object\"}",
                         arguments -> "ci-task: " + mapper.readTree(arguments).path("query").asText()))).orElseThrow();

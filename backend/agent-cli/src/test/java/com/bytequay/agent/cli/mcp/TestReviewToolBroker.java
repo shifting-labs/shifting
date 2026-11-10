@@ -114,8 +114,8 @@ class TestReviewToolBroker
         assertThat(McpTestSupport.registerReviewCodex(broker, "development-task", temporaryDirectory, AgentPermissionPolicy.AUTO, redactor, review.tools())).isEmpty();
         try (McpRegistration claude = broker.register("development-task", temporaryDirectory, temporaryDirectory, temporaryDirectory,
                 TaskScopes.of(AgentPermissionPolicy.AUTO, SessionAccess.FULL, true, false),
-                (request, timeout) -> CompletableFuture.completedFuture(ProviderApprovalDecision.allow(Optional.empty())), redactor, Optional.empty(),
-                ImmutableMap.of(), Optional.empty(), review.tools())) {
+                (request, timeout) -> CompletableFuture.completedFuture(ProviderApprovalDecision.allow(Optional.empty())), redactor,
+                ImmutableMap.of(), review.tools())) {
             assertThat(claude.instruction().orElse("")).doesNotContain(review.instruction());
             for (String token : ImmutableList.of(claude.token())) {
                 JsonNode listed = broker.handle(token, objectMapper.readTree("""
@@ -141,7 +141,7 @@ class TestReviewToolBroker
         AgentPermissionScope review = TaskScopes.of(AgentPermissionPolicy.AUTO, SessionAccess.FULL, true, false);
         List<Tool> tools = ImmutableList.<Tool>builder().addAll(bridge(new AtomicReference<>()).tools()).add(reply).build();
         try (McpRegistration registration = broker.registerTools("review-task", temporaryDirectory, review,
-                (request, timeout) -> CompletableFuture.completedFuture(ProviderApprovalDecision.deny()), redactor, Optional.empty(), Optional.empty(),
+                (request, timeout) -> CompletableFuture.completedFuture(ProviderApprovalDecision.deny()), redactor,
                 tools).orElseThrow()) {
             assertThat(registration.toolNames()).contains("review_save_finding", "review_finish", "reply_local_review_comment");
             JsonNode called = broker.handle(registration.token(), objectMapper.readTree("""
@@ -152,7 +152,7 @@ class TestReviewToolBroker
             assertThat(called.at("/result/content/0/text").asText()).isEqualTo("saved");
         }
         try (McpRegistration registration = broker.register("review-task", temporaryDirectory, temporaryDirectory, temporaryDirectory, review,
-                (request, timeout) -> CompletableFuture.completedFuture(ProviderApprovalDecision.deny()), redactor, Optional.empty(), ImmutableMap.of(), Optional.empty(),
+                (request, timeout) -> CompletableFuture.completedFuture(ProviderApprovalDecision.deny()), redactor, ImmutableMap.of(),
                 tools)) {
             assertThat(registration.toolNames()).contains("review_save_finding", "review_finish", "reply_local_review_comment");
         }
@@ -220,12 +220,10 @@ class TestReviewToolBroker
                             .orElse(ProviderApprovalDecision.allow(Optional.empty())));
                 },
                 SecretRedactor.fromEnvironment(ImmutableMap.of()),
-                Optional.of(new CodeQueryBridge(query -> "graph", "use the graph")),
                 ImmutableMap.of(),
-                Optional.empty(),
-                bridge(new AtomicReference<>()).tools());
-        // The review policy reaches the session as ByteQuay's managed instruction; the token carries only its tools' guidance.
-        assertThat(registration.instruction()).hasValueSatisfying(value -> assertThat(value).contains("use the graph").doesNotContain("Review policy"));
+                ImmutableList.<Tool>builder().addAll(bridge(new AtomicReference<>()).tools()).add(new CodeQueryBridge(query -> "graph", "use the graph").tool()).build());
+        // The review policy and each tool's own guidance reach the session in its instructions; the token carries only how to find tools.
+        assertThat(registration.instruction()).hasValueSatisfying(value -> assertThat(value).doesNotContain("Review policy", "use the graph"));
 
         JsonNode listed = broker.handle(registration.token(), objectMapper.readTree("""
                 {"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}
@@ -271,9 +269,7 @@ class TestReviewToolBroker
                         return CompletableFuture.completedFuture(ProviderApprovalDecision.allow(Optional.empty()));
                     },
                     SecretRedactor.fromEnvironment(ImmutableMap.of()),
-                    Optional.empty(),
                     ImmutableMap.of(),
-                    Optional.empty(),
                     review ? bridge(new AtomicReference<>()).tools() : ImmutableList.of())) {
                 JsonNode deniedTools = objectMapper.readTree(Files.readString(registration.settingsFile().orElseThrow())).at("/permissions/deny");
                 if (review) {

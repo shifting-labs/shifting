@@ -31,7 +31,6 @@ import org.junit.jupiter.api.io.TempDir;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
-import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 
@@ -52,11 +51,10 @@ class TestIndependentReviewContextTool
         PermissionBroker broker = new PermissionBroker(mapper);
         String closed;
         try (McpRegistration codex = broker.registerTools("same-task", directory, new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.READ_ONLY, false, false),
-                approvals, redactor,
-                Optional.empty(), Optional.empty(), ImmutableList.of(context("first known-secret"))).orElseThrow();
+                approvals, redactor, ImmutableList.of(context("first known-secret"))).orElseThrow();
                 McpRegistration claude = broker.register("same-task", directory, directory, directory.resolve("provider"),
-                        new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.READ_ONLY, false, false), approvals, redactor, Optional.empty(), ImmutableMap.of(),
-                        Optional.empty(), ImmutableList.of(context("second")))) {
+                        new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.READ_ONLY, false, false), approvals, redactor, ImmutableMap.of(),
+                        ImmutableList.of(context("second")))) {
             closed = codex.token();
             assertThat(codex.toolNames()).containsExactly("review_get_context", "bytequay_list_tools", "bytequay_get_tool", "bytequay_call_tool");
             assertThat(claude.toolNames()).isEqualTo(codex.toolNames());
@@ -82,8 +80,7 @@ class TestIndependentReviewContextTool
         PermissionBroker broker = new PermissionBroker(mapper);
         Tool agenda = ReviewTool.of("agenda_context", "Read the user's day", ImmutableMap.of("type", "object"), query -> "today").forSubagents();
         try (McpRegistration codex = broker.registerTools("agenda-run", directory, new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.READ_ONLY, false, false),
-                approvals, redactor,
-                Optional.empty(), Optional.empty(), ImmutableList.of(agenda)).orElseThrow()) {
+                approvals, redactor, ImmutableList.of(agenda)).orElseThrow()) {
             assertThat(codex.toolNames()).containsExactly("agenda_context", "bytequay_list_tools", "bytequay_get_tool", "bytequay_call_tool");
             assertThat(call(broker, codex.token(), "agenda_context", "{}").at("/result/content/0/text").asText()).isEqualTo("today");
         }
@@ -104,11 +101,10 @@ class TestIndependentReviewContextTool
         Tool show = ReviewTool.of("assistant_show", "Show the user a list", ImmutableMap.of("type", "object"), query -> "shown");
         Path day = Files.createDirectories(directory.resolve("assistant/2026-10-17"));
         try (McpRegistration codex = broker.registerTools("assistant-run", day, new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.TOOLS_ONLY, false, false),
-                noCards, redactor,
-                Optional.empty(), Optional.empty(), ImmutableList.of(read, act, show)).orElseThrow();
+                noCards, redactor, ImmutableList.of(read, act, show)).orElseThrow();
                 McpRegistration claude = broker.register("assistant-run", day, directory, directory.resolve("provider"),
-                        new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.TOOLS_ONLY, false, false), noCards, redactor, Optional.empty(), ImmutableMap.of(),
-                        Optional.empty(), ImmutableList.of(read, act, show))) {
+                        new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.TOOLS_ONLY, false, false), noCards, redactor, ImmutableMap.of(),
+                        ImmutableList.of(read, act, show))) {
             // It calls its three tools by name: no catalog, and no second way to reach assistant_act.
             assertThat(codex.toolNames()).containsExactly("assistant_context", "assistant_act", "assistant_show");
             assertThat(claude.toolNames()).isEqualTo(codex.toolNames());

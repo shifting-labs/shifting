@@ -17,9 +17,6 @@ import com.bytequay.agent.Tool;
 import com.bytequay.agent.cli.driver.AgentApprovalHandler;
 import com.bytequay.agent.cli.driver.AgentPermissionScope;
 import com.bytequay.agent.cli.driver.AgentUnavailableException;
-import com.bytequay.agent.cli.driver.CodeQuery;
-import com.bytequay.agent.cli.driver.CodeQueryBridge;
-import com.bytequay.agent.cli.driver.DiscussionContextBridge;
 import com.bytequay.agent.cli.driver.ProviderApprovalDecision;
 import com.bytequay.agent.cli.driver.ProviderApprovalRequest;
 import com.bytequay.agent.cli.driver.ProviderApprovalScope;
@@ -44,7 +41,6 @@ import com.fasterxml.jackson.datatype.jdk8.Jdk8Module;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
-import com.google.common.collect.Streams;
 import com.google.common.hash.Hashing;
 import com.google.common.io.Resources;
 
@@ -58,12 +54,10 @@ import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.security.SecureRandom;
 import java.time.Instant;
-import java.util.Arrays;
 import java.util.Base64;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.OptionalInt;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
@@ -132,8 +126,7 @@ public final class PermissionBroker
 
     public McpRegistration register(
             String taskId, Path worktree, Path runtimeDirectory, Path providerDirectory, AgentPermissionScope scope,
-            AgentApprovalHandler approvals, SecretRedactor redactor, Optional<CodeQueryBridge> codeQueries,
-            Map<String, String> environment, Optional<DiscussionContextBridge> discussionContext, List<Tool> sessionTools)
+            AgentApprovalHandler approvals, SecretRedactor redactor, Map<String, String> environment, List<Tool> sessionTools)
     {
         requireNonNull(taskId, "taskId is null");
         requireNonNull(worktree, "worktree is null");
@@ -147,17 +140,7 @@ public final class PermissionBroker
         Path configFile = providerDirectory.resolve("bytequay-mcp.json");
         Path settingsFile = providerDirectory.resolve("sandbox-settings.json");
         Path childGateFile = providerDirectory.resolve("review-child-gate.sh");
-        requireNonNull(codeQueries, "codeQueries is null");
-        PermissionContext context = resolveContext(
-                taskId,
-                worktree,
-                scope,
-                approvals,
-                redactor.withSecret(token),
-                codeQueries,
-                true,
-                discussionContext,
-                sessionTools);
+        PermissionContext context = resolveContext(taskId, worktree, scope, approvals, redactor.withSecret(token), true, sessionTools);
         URI uri = open(token, context);
         Runnable release = () -> {
             forget(token);
@@ -200,23 +183,20 @@ public final class PermissionBroker
 
     /**
      * Registers a token for a provider that reaches this endpoint through its own MCP
-     * configuration, exposing its graph, review, memory, task tools or local discussion capability. Empty
-     * when the task has no local tools.
+     * configuration, exposing the session's tools. Empty when the session has none.
      */
 
     public Optional<McpRegistration> registerTools(
             String taskId, Path worktree, AgentPermissionScope scope, AgentApprovalHandler approvals, SecretRedactor redactor,
-            Optional<CodeQueryBridge> codeQueries, Optional<DiscussionContextBridge> discussionContext, List<Tool> sessionTools)
+            List<Tool> sessionTools)
     {
         requireNonNull(taskId, "taskId is null");
         requireNonNull(worktree, "worktree is null");
         requireNonNull(scope, "scope is null");
         requireNonNull(approvals, "approvals is null");
         requireNonNull(redactor, "redactor is null");
-        requireNonNull(codeQueries, "codeQueries is null");
         String token = token();
-        PermissionContext context = resolveContext(
-                taskId, worktree, scope, approvals, redactor.withSecret(token), codeQueries, false, discussionContext, sessionTools);
+        PermissionContext context = resolveContext(taskId, worktree, scope, approvals, redactor.withSecret(token), false, sessionTools);
         if (tools(context).isEmpty()) {
             return Optional.empty();
         }
@@ -311,14 +291,10 @@ public final class PermissionBroker
             AgentPermissionScope scope,
             AgentApprovalHandler approvals,
             SecretRedactor redactor,
-            Optional<CodeQueryBridge> codeQueries,
             boolean permissionTools,
-            Optional<DiscussionContextBridge> discussionContext, List<Tool> sessionTools)
+            List<Tool> sessionTools)
     {
         SessionAccess access = scope.access();
-        requireNonNull(discussionContext, "discussionContext is null");
-        // A discussion's saved context reaches its session as an ordinary session tool, served below like any other.
-        checkArgument(discussionContext.isEmpty(), "A discussion's saved context is a session tool");
         boolean restricted = access.restricted();
         // A restricted session may carry a real task id, so every bridge is withheld by access
         // rather than by the caller having invented an id no bridge can resolve.
@@ -326,21 +302,14 @@ public final class PermissionBroker
         // gates its children through its own launch-time PreToolUse hook.
         boolean readOnlyChildren = permissionTools && scope.readOnlySubagents() && !scope.noSubagents();
         return new PermissionContext(
-                taskId, worktree, scope, approvals, redactor, permissionTools,
-                codeQueries, discussionContext, sessionTools,
-                readOnlyChildren, new AtomicReference<>());
+                taskId, worktree, scope, approvals, redactor, permissionTools, sessionTools, readOnlyChildren, new AtomicReference<>());
     }
 
     /** Combines the fixed capabilities' guidance for the session's instruction channel. */
     private static Optional<String> managedInstruction(PermissionContext context)
     {
-        String joined = Stream.of(
-                        discovery(context) && tools(context).stream().anyMatch(tool -> !tool.name().equals("permission_prompt"))
-                                ? Optional.of(TOOL_DISCOVERY_INSTRUCTION) : Optional.<String>empty(),
-                        context.codeQueries().map(CodeQueryBridge::instruction))
-                .flatMap(Optional::stream)
-                .collect(Collectors.joining("\n\n"));
-        return joined.isBlank() ? Optional.empty() : Optional.of(joined);
+        return discovery(context) && tools(context).stream().anyMatch(tool -> !tool.name().equals("permission_prompt"))
+                ? Optional.of(TOOL_DISCOVERY_INSTRUCTION) : Optional.empty();
     }
 
     /**
@@ -398,7 +367,6 @@ public final class PermissionBroker
             case LIST_TOOLS, GET_TOOL -> describeTools(request.id(), params, context);
             case CALL_TOOL -> callDiscoveredTool(request.id(), params.arguments(), context);
             case "permission_prompt" -> permission(request.id(), params.arguments(), context);
-            case CodeQueryBridge.TOOL_NAME -> codeQueriesExplore(request.id(), params.arguments(), context);
             default -> reviewTool(request.id(), params, context);
         };
     }
@@ -607,43 +575,6 @@ public final class PermissionBroker
         return ((ObjectNode) input.deepCopy()).set("answers", accepted);
     }
 
-    private McpHttpResponse codeQueriesExplore(JsonNode id, JsonNode arguments, PermissionContext context)
-    {
-        Optional<CodeQuery> query = codeQuery(arguments);
-        if (context.codeQueries().isEmpty() || query.isEmpty()) {
-            return error(id, -32602, "Invalid " + CodeQueryBridge.TOOL_NAME + " arguments");
-        }
-        String text = context.redactor().redact(context.codeQueries().orElseThrow().query().apply(query.orElseThrow()));
-        return response(id, new ToolResult(ImmutableList.of(new TextContent("text", text)), false));
-    }
-
-    private static Optional<CodeQuery> codeQuery(JsonNode arguments)
-    {
-        if (arguments == null || !arguments.isObject() || !arguments.path("operation").isTextual() || !arguments.path("path").isTextual()) {
-            return Optional.empty();
-        }
-        Set<String> allowed = ImmutableSet.of("operation", "path", "query", "line", "column", "limit");
-        if (Streams.stream(arguments.fieldNames()).anyMatch(name -> !allowed.contains(name))) {
-            return Optional.empty();
-        }
-        for (String key : ImmutableList.of("line", "column", "limit")) {
-            if ((arguments.has(key) || key.equals("limit")) && (!arguments.path(key).isIntegralNumber() || !arguments.path(key).canConvertToInt())) {
-                return Optional.empty();
-            }
-        }
-        if (arguments.has("query") && !arguments.path("query").isTextual()) {
-            return Optional.empty();
-        }
-        try {
-            return Optional.of(new CodeQuery(CodeQuery.Operation.valueOf(arguments.path("operation").textValue()), arguments.path("path").textValue(),
-                    Optional.ofNullable(arguments.get("query")).map(JsonNode::textValue),
-                    arguments.has("line") ? OptionalInt.of(arguments.path("line").intValue()) : OptionalInt.empty(),
-                    arguments.has("column") ? OptionalInt.of(arguments.path("column").intValue()) : OptionalInt.empty(), arguments.path("limit").intValue()));
-        }
-        catch (IllegalArgumentException failure) {
-            return Optional.empty();
-        }
-    }
 
     // A task tool may store or publish what the agent sends, so the provider's own credentials never reach it.
     private static JsonNode redacted(JsonNode node, SecretRedactor redactor)
@@ -715,21 +646,6 @@ public final class PermissionBroker
         return objectMapper.treeToValue(params, InitializeParams.class).protocolVersion();
     }
 
-    private static ToolDefinition codeQueriesTool()
-    {
-        return new ToolDefinition(
-                CodeQueryBridge.TOOL_NAME,
-                "Query this working copy's IDE language services for symbols, definitions, references, implementations, calls or diagnostics. "
-                        + "Use a relative source path; positions are one-based UTF-16. Results may be partial while importing. Verify current source.",
-                ToolSchemas.object(ImmutableMap.of(
-                        "operation", ImmutableMap.of("type", "string", "enum",
-                                Arrays.stream(CodeQuery.Operation.values()).map(Enum::name).collect(ImmutableList.toImmutableList())),
-                        "path", ImmutableMap.of("type", "string", "minLength", 1, "maxLength", 4096),
-                        "query", ImmutableMap.of("type", "string", "minLength", 1, "maxLength", 200),
-                        "line", ImmutableMap.of("type", "integer", "minimum", 1),
-                        "column", ImmutableMap.of("type", "integer", "minimum", 1),
-                        "limit", ImmutableMap.of("type", "integer", "minimum", 1, "maximum", 200)), "operation", "path", "limit"));
-    }
 
     private static ToolDefinition permissionTool()
     {
@@ -793,9 +709,6 @@ public final class PermissionBroker
         ImmutableList.Builder<ToolDefinition> tools = ImmutableList.builder();
         if (context.permissionTools()) {
             tools.add(permissionTool());
-        }
-        if (context.codeQueries().isPresent()) {
-            tools.add(codeQueriesTool());
         }
         context.sessionTools().forEach(tool -> tools.add(new ToolDefinition(tool.name(), tool.description(), schema(tool))));
         return tools.build();
@@ -947,9 +860,7 @@ public final class PermissionBroker
 
     private static Stream<String> childCallableNames(PermissionContext context)
     {
-        return Stream.concat(
-                context.sessionTools().stream().filter(Tool::subagents).map(Tool::name),
-                context.codeQueries().stream().map(ignored -> CodeQueryBridge.TOOL_NAME));
+        return context.sessionTools().stream().filter(Tool::subagents).map(Tool::name);
     }
 
     /**
@@ -1027,8 +938,6 @@ public final class PermissionBroker
             AgentApprovalHandler approvals,
             SecretRedactor redactor,
             boolean permissionTools,
-            Optional<CodeQueryBridge> codeQueries,
-            Optional<DiscussionContextBridge> discussionContext,
             List<Tool> sessionTools,
             boolean readOnlyChildren,
             AtomicReference<CodexRootTools> codexReviewTools)
@@ -1041,9 +950,7 @@ public final class PermissionBroker
             requireNonNull(approvals, "approvals is null");
             requireNonNull(redactor, "redactor is null");
             requireNonNull(codexReviewTools, "codexReviewTools is null");
-            requireNonNull(codeQueries, "codeQueries is null");
             sessionTools = ImmutableList.copyOf(sessionTools);
-            requireNonNull(discussionContext, "discussionContext is null");
         }
     }
 

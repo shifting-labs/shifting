@@ -308,9 +308,7 @@ final class DriverSession
                 approvals,
                 model,
                 effort.filter(_ -> model.isPresent()),
-                Optional.empty(),
                 options.instructions().orElse(""),
-                Optional.empty(),
                 options.tools(),
                 asksUser);
     }

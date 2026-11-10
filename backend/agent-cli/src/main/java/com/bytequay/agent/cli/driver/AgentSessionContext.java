@@ -41,38 +41,26 @@ public record AgentSessionContext(
         AgentApprovalHandler approvals,
         Optional<String> model,
         Optional<String> effort,
-        Optional<CodeQueryBridge> codeQueries,
         String managedInstructions,
-        Optional<DiscussionContextBridge> discussionContext,
         List<Tool> sessionTools,
         boolean asksUser)
 {
     public AgentSessionContext(
             String taskId, Path worktree, Path runtimeDirectory, Path providerDirectory, AgentPermissionPolicy permissionPolicy,
             Optional<AgentSessionRef> sessionReference, AgentApprovalHandler approvals, Optional<String> model, Optional<String> effort,
-            SessionAccess access, Optional<CodeQueryBridge> codeQueries, String managedInstructions)
+            SessionAccess access, String managedInstructions)
     {
         this(taskId, worktree, runtimeDirectory, providerDirectory, permissionPolicy, sessionReference, approvals, model, effort,
-                access, codeQueries, managedInstructions, Optional.empty());
+                access, managedInstructions, ImmutableList.of());
     }
 
     public AgentSessionContext(
             String taskId, Path worktree, Path runtimeDirectory, Path providerDirectory, AgentPermissionPolicy permissionPolicy,
             Optional<AgentSessionRef> sessionReference, AgentApprovalHandler approvals, Optional<String> model, Optional<String> effort,
-            SessionAccess access, Optional<CodeQueryBridge> codeQueries, String managedInstructions, Optional<DiscussionContextBridge> discussionContext)
-    {
-        this(taskId, worktree, runtimeDirectory, providerDirectory, permissionPolicy, sessionReference, approvals, model, effort,
-                access, codeQueries, managedInstructions, discussionContext, ImmutableList.of());
-    }
-
-    public AgentSessionContext(
-            String taskId, Path worktree, Path runtimeDirectory, Path providerDirectory, AgentPermissionPolicy permissionPolicy,
-            Optional<AgentSessionRef> sessionReference, AgentApprovalHandler approvals, Optional<String> model, Optional<String> effort,
-            SessionAccess access, Optional<CodeQueryBridge> codeQueries, String managedInstructions, Optional<DiscussionContextBridge> discussionContext,
-            List<Tool> sessionTools)
+            SessionAccess access, String managedInstructions, List<Tool> sessionTools)
     {
         this(taskId, worktree, runtimeDirectory, providerDirectory, new AgentPermissionScope(permissionPolicy, access, false), sessionReference, approvals, model,
-                effort, codeQueries, managedInstructions, discussionContext, sessionTools, false);
+                effort, managedInstructions, sessionTools, false);
     }
 
     public AgentSessionContext
@@ -87,12 +75,9 @@ public record AgentSessionContext(
         requireNonNull(approvals, "approvals is null");
         requireNonNull(model, "model is null").ifPresent(value -> checkText(value, "model"));
         requireNonNull(effort, "effort is null").ifPresent(value -> checkText(value, "effort"));
-        requireNonNull(codeQueries, "codeQueries is null");
         requireNonNull(managedInstructions, "managedInstructions is null");
         sessionTools = ImmutableList.copyOf(sessionTools);
         checkArgument(sessionTools.isEmpty() || access != SessionAccess.TEXT_ONLY, "A text-only session has no tools");
-        requireNonNull(discussionContext, "discussionContext is null");
-        checkArgument(discussionContext.isEmpty() || access == SessionAccess.READ_ONLY, "Discussion context requires a read-only session");
         checkArgument(model.isPresent() || effort.isEmpty(), "effort requires a model");
         checkArgument(!scope.review() || access == SessionAccess.FULL || access == SessionAccess.REVIEW_READ_ONLY, "Only a task's own or borrowed checkout is reviewed");
         checkArgument(!scope.publicationProtected() || !access.restricted(), "Only a full session publishes");
@@ -107,7 +92,7 @@ public record AgentSessionContext(
     public AgentSessionContext withTaskScope(AgentPermissionScope scope, boolean asksUser)
     {
         return new AgentSessionContext(taskId, worktree, runtimeDirectory, providerDirectory, scope, sessionReference, approvals, model, effort,
-                codeQueries, managedInstructions, discussionContext, sessionTools, asksUser);
+                managedInstructions, sessionTools, asksUser);
     }
 
     public AgentPermissionPolicy permissionPolicy()

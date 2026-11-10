@@ -113,7 +113,7 @@ class TestClaudeCliDriver
         AgentSessionContext plain = context(Optional.empty(), AgentPermissionPolicy.AUTO);
         AgentSessionContext discussion = new AgentSessionContext(plain.taskId(), plain.worktree(), plain.runtimeDirectory(), plain.providerDirectory(),
                 plain.permissionPolicy(), plain.sessionReference(), plain.approvals(), plain.model(), plain.effort(), SessionAccess.READ_ONLY,
-                Optional.empty(), TASK_CONTEXT, Optional.empty(), ImmutableList.of(new DiscussionContextBridge(query -> "saved context").tool()));
+                TASK_CONTEXT, ImmutableList.of(new DiscussionContextBridge(query -> "saved context").tool()));
         try (AgentSession session = driver.open(discussion, event -> {})) {
             RunningTurn turn = session.start(command("explain this"));
             assertThat(await(turn).state()).isEqualTo(AgentTurnResult.State.COMPLETED);
@@ -138,8 +138,7 @@ class TestClaudeCliDriver
         ClaudeCliDriver driver = driver(supervisor);
         AgentSessionContext plain = context(Optional.empty(), AgentPermissionPolicy.AUTO);
         AgentSessionContext discussion = new AgentSessionContext(plain.taskId(), plain.worktree(), plain.runtimeDirectory(), plain.providerDirectory(),
-                plain.permissionPolicy(), plain.sessionReference(), plain.approvals(), plain.model(), plain.effort(), SessionAccess.READ_ONLY,
-                Optional.empty(), "Read the independent assignment.", Optional.empty(),
+                plain.permissionPolicy(), plain.sessionReference(), plain.approvals(), plain.model(), plain.effort(), SessionAccess.READ_ONLY, "Read the independent assignment.",
                 ImmutableList.of(ReviewTool.of("review_get_context", "Read captured context", ImmutableMap.of("type", "object"), query -> "saved context").forSubagents()));
         try (AgentSession session = driver.open(discussion, event -> {})) {
             assertThat(await(session.start(command("explain this"))).state()).isEqualTo(AgentTurnResult.State.COMPLETED);
@@ -160,7 +159,7 @@ class TestClaudeCliDriver
         AgentSessionContext plain = context(Optional.empty(), AgentPermissionPolicy.AUTO);
         AgentSessionContext scratch = new AgentSessionContext(plain.taskId(), Files.createDirectories(runtimeDirectory().resolve("scratch-worktree")),
                 plain.runtimeDirectory(), plain.providerDirectory(), plain.permissionPolicy(), plain.sessionReference(), plain.approvals(), plain.model(),
-                plain.effort(), SessionAccess.READ_ONLY, Optional.empty(), "");
+                plain.effort(), SessionAccess.READ_ONLY, "");
         try (AgentSession session = driver.open(scratch, event -> {})) {
             assertThat(await(session.start(command("plan the day"))).state()).isEqualTo(AgentTurnResult.State.COMPLETED);
             // It reaches no task worktree, so startup recovery keeps a leftover process as evidence instead of blocking every task.
@@ -178,7 +177,7 @@ class TestClaudeCliDriver
         Path checkout = Files.createDirectories(runtimeDirectory().resolveSibling("artifacts").resolve("ws1"));
         AgentSessionContext writer = new AgentSessionContext(plain.taskId(), checkout, plain.runtimeDirectory(), plain.providerDirectory(),
                 new AgentPermissionScope(plain.permissionPolicy(), SessionAccess.READ_ONLY, false), plain.sessionReference(), plain.approvals(), plain.model(),
-                plain.effort(), Optional.empty(), "Write the page.", Optional.empty(),
+                plain.effort(), "Write the page.",
                 ImmutableList.of(ReviewTool.of("artifact_save", "Save the page", ImmutableMap.of("type", "object"), page -> "Saved")), true);
         try (AgentSession session = driver.open(writer, event -> {})) {
             assertThat(await(session.start(command("teach me delete files"))).state()).isEqualTo(AgentTurnResult.State.COMPLETED);
@@ -232,7 +231,7 @@ class TestClaudeCliDriver
     private static AgentSessionContext toolsOnly(AgentSessionContext plain, Path folder, Optional<AgentSessionRef> reference, List<Tool> tools)
     {
         return new AgentSessionContext(plain.taskId(), folder, plain.runtimeDirectory(), plain.providerDirectory(), plain.permissionPolicy(), reference,
-                plain.approvals(), plain.model(), plain.effort(), SessionAccess.TOOLS_ONLY, Optional.empty(), "", Optional.empty(), tools);
+                plain.approvals(), plain.model(), plain.effort(), SessionAccess.TOOLS_ONLY, "", tools);
     }
 
     @Test
@@ -445,11 +444,13 @@ class TestClaudeCliDriver
     }
 
     @Test
-    void advertisesCodeQueriesAndInstructionsOnlyWhenBridged()
+    void advertisesTheCodeQueryToolAndItsInstructionOnlyWhenGiven()
             throws Exception
     {
         ClaudeCliDriver driver = driver(supervisor);
         AgentSessionContext plain = context(Optional.empty());
+        // ByteQuay gives the code query as a session tool, with its instruction in the session's.
+        CodeQueryBridge graph = new CodeQueryBridge(query -> "graph:" + query, "use the graph");
         AgentSessionContext bridged = new AgentSessionContext(
                 plain.taskId(),
                 plain.worktree(),
@@ -461,8 +462,8 @@ class TestClaudeCliDriver
                 plain.model(),
                 plain.effort(),
                 plain.access(),
-                Optional.of(new CodeQueryBridge(query -> "graph:" + query, "use the graph")),
-                "");
+                graph.instruction(),
+                ImmutableList.of(graph.tool()));
 
         AgentSession session = driver.open(TaskScopes.of(bridged), event -> {});
         await(session.start(command("first")));
@@ -1994,7 +1995,7 @@ class TestClaudeCliDriver
         AgentSessionContext context = new AgentSessionContext(
                 plain.taskId(), plain.worktree(), plain.runtimeDirectory(), plain.providerDirectory(), plain.permissionPolicy(),
                 plain.sessionReference(), (request, timeout) -> CompletableFuture.completedFuture(timedOut ? ProviderApprovalDecision.expired() : ProviderApprovalDecision.deny()),
-                Optional.empty(), Optional.empty(), SessionAccess.FULL, Optional.empty(), "");
+                Optional.empty(), Optional.empty(), SessionAccess.FULL, "");
         AgentSession session = driver.open(context, event -> {});
         RunningTurn turn = session.start(command("cancel"));
         JsonNode config = objectMapper.readTree(Files.readString(runtimeDirectory().resolve("provider/scratch/bytequay-mcp.json")));
@@ -2040,7 +2041,7 @@ class TestClaudeCliDriver
                 plain.sessionReference(), (request, timeout) -> {
                     requested.countDown();
                     return decision;
-                }, Optional.empty(), Optional.empty(), SessionAccess.FULL, Optional.empty(), "");
+                }, Optional.empty(), Optional.empty(), SessionAccess.FULL, "");
         try (AgentSession session = driver.open(context, event -> {})) {
             RunningTurn first = session.start(command("cancel"));
             JsonNode config = objectMapper.readTree(Files.readString(runtimeDirectory().resolve("provider/scratch/bytequay-mcp.json")));
@@ -2111,7 +2112,7 @@ class TestClaudeCliDriver
         Path checkout = Files.createDirectories(worktree.resolve(repository).resolve("task-worktree"));
         Path runtime = Files.createDirectories(worktree.resolve(repository).resolve("runtime"));
         AgentSessionContext account = new AgentSessionContext(repository, checkout, runtime, runtime.resolve("provider"), base.permissionPolicy(), reference,
-                base.approvals(), base.model(), base.effort(), base.access(), base.codeQueries(), base.managedInstructions());
+                base.approvals(), base.model(), base.effort(), base.access(), base.managedInstructions());
         // ByteQuay lists the caches under the user's home, which every account shares.
         return account.withTaskScope(account.scope().withWritableRoots(TaskScopes.buildCaches(worktree.resolve("user-home"))), account.asksUser());
     }
@@ -2148,7 +2149,7 @@ class TestClaudeCliDriver
         AgentSessionContext plain = context(reference);
         return new AgentSessionContext(
                 plain.taskId(), plain.worktree(), plain.runtimeDirectory(), plain.providerDirectory(), plain.scope(),
-                plain.sessionReference(), plain.approvals(), plain.model(), plain.effort(), plain.codeQueries(), managedInstructions, Optional.empty(),
+                plain.sessionReference(), plain.approvals(), plain.model(), plain.effort(), managedInstructions,
                 ImmutableList.of(), false);
     }
 
@@ -2181,7 +2182,6 @@ class TestClaudeCliDriver
                 model,
                 effort,
                 access,
-                Optional.empty(),
                 "");
         return TaskScopes.of(context);
     }
@@ -2769,8 +2769,8 @@ class TestClaudeCliDriver
     private static AgentSessionContext withTaskTools(AgentSessionContext context, String instruction, Tool... tools)
     {
         return new AgentSessionContext(context.taskId(), context.worktree(), context.runtimeDirectory(), context.providerDirectory(), context.scope(),
-                context.sessionReference(), context.approvals(), context.model(), context.effort(), context.codeQueries(),
-                context.managedInstructions() + "\n\n" + instruction, Optional.empty(), ImmutableList.copyOf(tools), context.asksUser());
+                context.sessionReference(), context.approvals(), context.model(), context.effort(),
+                context.managedInstructions() + "\n\n" + instruction, ImmutableList.copyOf(tools), context.asksUser());
     }
 
     /** The session of a task ByteQuay runs as a review. */
