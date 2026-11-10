@@ -69,6 +69,77 @@ struct CompanionSyncServiceTests {
     #expect(store.tasks[0].macID == fixture.mac.id)
   }
 
+  @Test func pairingAnotherMacSupersedesASlowRefreshWithoutLosingEitherMac() async throws {
+    let first = try SyncFixture()
+    let second = try SyncFixture()
+    defer { first.clean(); second.clean() }
+    let service = first.service()
+    let store = first.store()
+    let firstClaim = try await first.pair(service, store: store)
+    try await first.publish(claim: firstClaim)
+    await service.refresh(store: store)
+
+    await first.cloud.pauseRead(CloudDocument.key(.macSnapshot, id: first.mac.id))
+    let obsoleteRefresh = Task { await service.refresh(store: store) }
+    await first.cloud.waitForRead()
+    #expect(service.isRefreshing)
+    var oldRead: CheckedContinuation<Void, Never>? = try #require(await first.cloud.takePausedRead())
+    defer { oldRead?.resume() }
+
+    let secondClaim = try await second.pair(service, store: store)
+    let pending = try #require(service.pending.first)
+    #expect(pending.macID == second.mac.id && pending.submitted)
+    #expect(service.activeGrant(first.mac.id) != nil && !service.isRefreshing)
+    let restored = first.service()
+    #expect(restored.paired.first?.id == first.mac.id && restored.pending.first?.claim == pending.claim)
+
+    try await second.publish(claim: secondClaim)
+    let secondGrantKey = CloudDocument.key(.pairingGrant, id: secondClaim.invitationID)
+    for key in [secondGrantKey, CloudDocument.key(.macSnapshot, id: second.mac.id)] {
+      let document = try #require(try await second.cloud.document(for: key, accountScope: second.scope))
+      await first.cloud.set(document)
+    }
+    await first.cloud.pauseRead(secondGrantKey)
+    let currentRefresh = Task { await service.refresh(store: store) }
+    await first.cloud.waitForRead()
+    oldRead?.resume()
+    oldRead = nil
+    #expect(await obsoleteRefresh.value == .deferred)
+    #expect(service.isRefreshing)
+    #expect(service.pending.first?.claim == pending.claim)
+    await first.cloud.resumeRead()
+    #expect(await currentRefresh.value == .newData)
+    #expect(!service.isRefreshing && service.pending.isEmpty)
+    #expect(Set(service.paired.map(\.id)) == [first.mac.id, second.mac.id])
+    #expect(Set(store.tasks.map(\.macID)) == [first.mac.id, second.mac.id])
+    #expect(first.service().paired.count == 2)
+  }
+
+  @Test func retryingPairingKeepsTheSameClaimWhileAStatusReadWaits() async throws {
+    let first = try SyncFixture()
+    let second = try SyncFixture()
+    defer { first.clean(); second.clean() }
+    let service = first.service()
+    let store = first.store()
+    let firstClaim = try await first.pair(service, store: store)
+    try await first.publish(claim: firstClaim)
+    await service.refresh(store: store)
+    _ = try await second.pair(service, store: store)
+    let pending = try #require(service.pending.first)
+    let writes = await first.cloud.writeCount
+
+    await first.cloud.pauseRead(CloudDocument.key(.macSnapshot, id: first.mac.id))
+    let refresh = Task { await service.refresh(store: store) }
+    await first.cloud.waitForRead()
+    await service.retry(pending, store: store)
+    #expect(await first.cloud.writeCount == writes + 1)
+    #expect(service.pending.first?.claim == pending.claim && service.pending.first?.submitted == true)
+    #expect(service.activeGrant(first.mac.id) != nil && !service.isRefreshing)
+    await first.cloud.resumeRead()
+    #expect(await refresh.value == .deferred)
+    #expect(first.service().pending.first?.claim == pending.claim)
+  }
+
   @Test func missingSnapshotRevocationAndReplayNeverKeepFalseLiveStatus() async throws {
     let fixture = try SyncFixture()
     defer { fixture.clean() }
@@ -416,6 +487,11 @@ private actor TestCompanionCloud: CompanionCloud {
 
   func resumeRead() {
     blocked?.resume(); blocked = nil
+  }
+
+  func takePausedRead() -> CheckedContinuation<Void, Never>? {
+    defer { blocked = nil }
+    return blocked
   }
 
   func document(for key: String, accountScope _: String) async throws -> CloudDocument? {

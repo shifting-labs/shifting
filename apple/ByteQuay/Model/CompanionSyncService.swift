@@ -73,7 +73,10 @@ final class CompanionSyncService {
   let outbox: RemoteOutbox
   private(set) var pending: [PendingPairing] = []
   private(set) var paired: [PairedMac] = []
-  private(set) var isRefreshing = false
+  var isRefreshing: Bool {
+    refreshingGeneration != nil
+  }
+
   private(set) var isPairing = false
   private(set) var message: String?
   private(set) var contentBytes: Int64?
@@ -82,6 +85,7 @@ final class CompanionSyncService {
   private(set) var navigationID = UUID()
   private var savedScope: String?
   private var generation = UUID()
+  private var refreshingGeneration: UUID?
   @ObservationIgnored private let defaults: UserDefaults
   @ObservationIgnored private let makeCloud: @Sendable () -> any CompanionCloud
   @ObservationIgnored private let identity: @Sendable () async throws -> DeviceIdentity
@@ -119,13 +123,14 @@ final class CompanionSyncService {
 
   /// Returns true once the nonsecret claim is retained, even if cloud submission is uncertain.
   func pair(code: String, phoneName: String, store: AppStore) async -> Bool {
-    guard isEnabled, !store.isPreview, !isPairing, !isRefreshing else { return false }
+    guard isEnabled, !store.isPreview, !isPairing else { return false }
     guard pending.count < 8, paired.count < 32 else {
       message = "Remove an old pairing before adding another Mac."
       return false
     }
     isPairing = true
     defer { isPairing = false }
+    cancelRefresh()
     let current = generation
     do {
       let cloud = connection()
@@ -155,9 +160,10 @@ final class CompanionSyncService {
   }
 
   func retry(_ entry: PendingPairing, store: AppStore) async {
-    guard isEnabled, !store.isPreview, !isPairing, !isRefreshing else { return }
+    guard isEnabled, !store.isPreview, !isPairing else { return }
     isPairing = true
     defer { isPairing = false }
+    cancelRefresh()
     let current = generation
     do {
       let scope = try await connection().accountScope()
@@ -177,9 +183,13 @@ final class CompanionSyncService {
   func refresh(store: AppStore, receiveOnly: Bool = false) async -> CompanionRefreshResult {
     guard isEnabled, !store.isPreview, hasLinks else { return .noData }
     guard !isRefreshing, !isPairing else { return .deferred }
-    isRefreshing = true
-    defer { isRefreshing = false }
     let current = generation
+    refreshingGeneration = current
+    defer {
+      if refreshingGeneration == current {
+        refreshingGeneration = nil
+      }
+    }
     let oldSnapshots = snapshots
     let oldGrants = paired.map(\.grant)
     let oldReceipts = outbox.visibleEntries.compactMap(\.signedReceipt)
@@ -255,7 +265,7 @@ final class CompanionSyncService {
       }
       return .noData
     } catch {
-      if Task.isCancelled {
+      if Task.isCancelled || generation != current {
         if generation == current {
           expireSnapshots()
           store.replaceConnectedSnapshots(Array(snapshots.values))
@@ -295,6 +305,7 @@ final class CompanionSyncService {
 
   func cancelRefresh() {
     generation = UUID()
+    refreshingGeneration = nil
   }
 
   func forget(_ macID: UUID, store: AppStore) {

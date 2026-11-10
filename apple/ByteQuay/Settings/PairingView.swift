@@ -57,7 +57,7 @@ struct PairingView: View {
               }
             }
           }
-          .disabled(code.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || sync.isPairing || sync.isRefreshing)
+          .disabled(code.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || sync.isPairing)
           .accessibilityIdentifier("requestPairing")
         } header: {
           Text("Invitation from your Mac")
@@ -80,7 +80,7 @@ struct PairingView: View {
                 .font(.footnote).foregroundStyle(.secondary)
               if !entry.submitted {
                 Button("Retry same request") { Task { await sync.retry(entry, store: store) } }
-                  .disabled(sync.isPairing || sync.isRefreshing)
+                  .disabled(sync.isPairing)
               }
             } else {
               Text("The invitation expired. Refresh once to check for a grant already approved on your Mac, or create a new invitation.")
