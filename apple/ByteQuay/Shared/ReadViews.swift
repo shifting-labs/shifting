@@ -30,6 +30,12 @@ struct ReadStatusView: View {
       if let message = state.message {
         Text(message)
       }
+      if case let .catalog(catalog) = state.data, catalog.truncated {
+        Text("Repository or Circle information is incomplete. Circle filters use only the Circles received from this Mac.")
+      }
+      if case let .pullRequests(page) = state.data, page.truncated {
+        Text("Some pull requests or details were omitted from this page.")
+      }
     }.font(.caption).foregroundStyle(.secondary)
   }
 }

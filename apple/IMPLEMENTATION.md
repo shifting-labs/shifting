@@ -238,8 +238,9 @@ cards only navigates and does not authorize or execute an action.
   Mac; current catalog settings are read-only apart from phone-local visibility.
 - [x] Connect Circle display and filters to real Mac/account-scoped data;
   “All circles” remains the union of received complete Circle predicates.
-- [ ] Show catalog/list truncation, including omitted whole Circles; do not
+- [x] Show catalog/list truncation, including omitted whole Circles; do not
   imply the phone has every Mac entry when its bounded response is incomplete.
+  Display source-Mac warnings in watched repositories, Circles, and PR browsing.
 - [x] Connect the existing phone-local Recent behavior to real PR visits,
   with retention controls and explicit clearing.
 - [x] Load PR descriptions, observed head, checks, permission checks, and

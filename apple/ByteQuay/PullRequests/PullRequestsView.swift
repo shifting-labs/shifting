@@ -61,6 +61,14 @@ struct PullRequestsView: View {
               }
             } else {
               Text("Choose a Mac and repository to load its pull requests.").font(.footnote).foregroundStyle(.secondary)
+              ForEach(store.macs) { mac in
+                if case let .catalog(catalog) = sync.reads.state(.catalog, macID: mac.id).data, catalog.truncated {
+                  VStack(alignment: .leading, spacing: 4) {
+                    Text(mac.name).font(.caption.weight(.semibold))
+                    ReadStatusView(state: sync.reads.state(.catalog, macID: mac.id))
+                  }
+                }
+              }
             }
           }
           sections

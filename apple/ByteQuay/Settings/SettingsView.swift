@@ -129,14 +129,18 @@ private struct MacDetailView: View {
 
 struct WatchedRepositoriesView: View {
   @Environment(AppStore.self) private var store
+  @Environment(CompanionSyncService.self) private var sync
 
   var body: some View {
     List {
       if store.repositories.isEmpty {
-        ContentUnavailableView("No watched repositories", systemImage: "shippingbox", description: Text("Connect a Mac to see its watched repositories."))
+        ContentUnavailableView("No repositories received", systemImage: "shippingbox", description: Text("Connect a Mac to see its watched repositories."))
       }
       ForEach(store.macs) { mac in
         Section(mac.name) {
+          if !store.isPreview {
+            ReadStatusView(state: sync.reads.state(.catalog, macID: mac.id))
+          }
           ForEach(store.repositories.filter { $0.macID == mac.id }, id: \.scopedID) { repository in
             VStack(alignment: .leading, spacing: 8) {
               Text(repository.name).font(.headline)
@@ -168,14 +172,18 @@ struct WatchedRepositoriesView: View {
 
 struct CirclesView: View {
   @Environment(AppStore.self) private var store
+  @Environment(CompanionSyncService.self) private var sync
 
   var body: some View {
     List {
       if store.circles.isEmpty {
-        ContentUnavailableView("No circles yet", systemImage: "person.2", description: Text("Connect a Mac to see its private groups of people."))
+        ContentUnavailableView("No Circles received", systemImage: "person.2", description: Text("Connect a Mac to see its private groups of people."))
       }
       ForEach(store.macs) { mac in
         Section(mac.name) {
+          if !store.isPreview {
+            ReadStatusView(state: sync.reads.state(.catalog, macID: mac.id))
+          }
           ForEach(store.circles.filter { $0.macID == mac.id }, id: \.scopedID) { circle in
             NavigationLink { CircleDetailView(circle: circle) } label: {
               VStack(alignment: .leading, spacing: 5) {
@@ -222,7 +230,7 @@ private struct CircleDetailView: View {
           .font(.footnote).foregroundStyle(.secondary)
       }
       Section {
-        Text("Use the Circle filter in Pull requests to see matching work. Editing circles on a Mac will require a live connection.")
+        Text("Use the Circle filter in Pull requests to see matching work. Manage Circle membership on the Mac where it is saved.")
           .font(.footnote).foregroundStyle(.secondary)
       }
     }
