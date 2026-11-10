@@ -88,7 +88,7 @@ public final class FakeAgent
     private Runnable beforeStart = () -> {};
     private Consumer<FakeTurn> onStart = _ -> {};
     private Runnable beforeSteer = () -> {};
-    private Runnable beforeInterrupt = () -> {};
+    private Consumer<FakeTurn> beforeInterrupt = _ -> {};
 
     /**
      * @param provider the provider its conversations belong to, as {@link SessionRef#provider()} names it
@@ -286,7 +286,8 @@ public final class FakeAgent
         beforeSteer = requireNonNull(action, "action is null");
     }
 
-    public synchronized void beforeInterrupt(Runnable action)
+    /** Runs as a running turn is asked to stop, before it ends. */
+    public synchronized void beforeInterrupt(Consumer<FakeTurn> action)
     {
         beforeInterrupt = requireNonNull(action, "action is null");
     }
@@ -370,7 +371,7 @@ public final class FakeAgent
             synchronized (FakeAgent.this) {
                 checkState(running == null || running.result.isDone(), "a fake turn is already running");
                 started.add(new Started(input, turnOptions));
-                turn = new FakeTurn(this, listener);
+                turn = new FakeTurn(this, input, listener);
                 running = turn;
                 after = onStart;
                 completeAtOnce = completeNextStart;
@@ -425,13 +426,15 @@ public final class FakeAgent
             implements Turn
     {
         private final FakeSession session;
+        private final Input input;
         private final Consumer<AgentEvent> listener;
         private final CompletableFuture<TurnResult> result = new CompletableFuture<>();
         private int events;
 
-        private FakeTurn(FakeSession session, Consumer<AgentEvent> listener)
+        private FakeTurn(FakeSession session, Input input, Consumer<AgentEvent> listener)
         {
             this.session = session;
+            this.input = input;
             this.listener = listener;
         }
 
@@ -479,11 +482,11 @@ public final class FakeAgent
                 interrupts++;
             }
             if (!result.isDone()) {
-                Runnable before;
+                Consumer<FakeTurn> before;
                 synchronized (FakeAgent.this) {
                     before = beforeInterrupt;
                 }
-                before.run();
+                before.accept(this);
                 result.complete(new TurnResult.Interrupted(Duration.ZERO));
             }
             return result;
@@ -551,6 +554,12 @@ public final class FakeAgent
         public FakeSession session()
         {
             return session;
+        }
+
+        /** What the turn was started with. */
+        public Input input()
+        {
+            return input;
         }
     }
 }

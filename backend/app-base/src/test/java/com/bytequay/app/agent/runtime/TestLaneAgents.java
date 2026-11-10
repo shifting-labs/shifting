@@ -18,8 +18,8 @@ import com.bytequay.agent.AgentStatus;
 import com.bytequay.agent.Capabilities;
 import com.bytequay.agent.core.AgentResourceService;
 import com.bytequay.agent.core.AgentSetup;
+import com.bytequay.agent.core.impl.FakeAgent;
 import com.bytequay.agent.spi.AgentCapabilities;
-import com.bytequay.agent.spi.AgentDriver;
 import com.bytequay.agent.spi.AgentLaneId;
 import com.bytequay.agent.spi.AgentPermissionPolicy;
 import com.bytequay.agent.spi.AgentProviderStatus;
@@ -51,8 +51,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.times;
-import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class TestLaneAgents
@@ -222,28 +220,26 @@ class TestLaneAgents
     @Test
     void capabilitiesComeFromTheLastStatusCheck()
     {
-        AgentDriver codex = driver(AgentLaneId.CODEX_CLI);
-        agents = agents(true, LaneFixtures.lane(codex, folder.resolve("state")));
-        assertThat(agents.capabilities(AgentLaneId.CODEX_CLI).steering()).isFalse();
-        assertThat(agents.capabilities(AgentLaneId.CODEX_CLI).steering()).isFalse();
-        verify(codex, times(1)).probe();
+        FakeAgent codex = signedOut(AgentLaneId.CODEX_CLI);
+        agents = agents(true, LaneFixtures.lane(AgentLaneId.CODEX_CLI, codex));
+        assertThat(agents.capabilities(AgentLaneId.CODEX_CLI).steering()).isTrue();
+        assertThat(agents.capabilities(AgentLaneId.CODEX_CLI).steering()).isTrue();
+        assertThat(codex.statusChecks()).isEqualTo(1);
         assertThat(agents.status(AgentLaneId.CODEX_CLI).readiness()).isEqualTo(AgentProviderStatus.Readiness.AUTHENTICATION_REQUIRED);
-        verify(codex, times(2)).probe();
+        assertThat(codex.statusChecks()).isEqualTo(2);
     }
 
-    private CliLane lane(AgentLaneId lane)
+    /** A lane that builds a new agent for each setup, as a Claude lane does. */
+    private static CliLane lane(AgentLaneId lane)
     {
-        return LaneFixtures.lane(driver(lane), folder.resolve("state"));
+        return new CliLane(lane, lane.value(), _ -> signedOut(lane));
     }
 
-    private static AgentDriver driver(AgentLaneId lane)
+    private static FakeAgent signedOut(AgentLaneId lane)
     {
-        AgentDriver driver = mock(AgentDriver.class);
-        when(driver.id()).thenReturn(lane);
-        when(driver.capabilities()).thenReturn(AgentCapabilities.none());
-        when(driver.probe()).thenReturn(new AgentProviderStatus(lane, AgentProviderStatus.Readiness.AUTHENTICATION_REQUIRED, Optional.of("1.0"), "Sign in to " + lane,
-                AgentCapabilities.none()));
-        return driver;
+        FakeAgent agent = new FakeAgent(lane.usesClaude() ? "claude" : "codex");
+        agent.status(AgentStatus.Readiness.SIGN_IN_REQUIRED, "Sign in to " + lane);
+        return agent;
     }
 
     private LaneAgents agents(boolean enabled, CliLane... lanes)

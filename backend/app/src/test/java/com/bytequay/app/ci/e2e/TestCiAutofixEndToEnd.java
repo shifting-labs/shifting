@@ -33,9 +33,7 @@ import com.bytequay.agent.core.TurnState;
 import com.bytequay.agent.core.store.AgentTaskStore;
 import com.bytequay.agent.core.store.AgentTurnStore;
 import com.bytequay.agent.spi.AgentPermissionPolicy;
-import com.bytequay.app.agent.runtime.AgentProperties;
 import com.bytequay.app.agent.runtime.CliLane;
-import com.bytequay.app.agent.runtime.LaneFixtures;
 import com.bytequay.app.ci.CiAutofixService;
 import com.bytequay.app.ci.CiMemoryService;
 import com.bytequay.app.ci.ReadCiMemoryCommand;
@@ -162,7 +160,7 @@ class TestCiAutofixEndToEnd
     private ScriptedPullRequestCi ci;
 
     @Autowired
-    private ScriptedAgentDriver agent;
+    private ScriptedAgent agent;
 
     @Autowired
     private AgentTaskService tasks;
@@ -289,10 +287,10 @@ class TestCiAutofixEndToEnd
                 Optional.empty(), Optional.of(E2eGitRepository.BASE_REF));
         doReturn(new WorkspaceHostingRead(session, retained, "author")).when(hosting).captureRead(fixture.workspaceId());
         doReturn(new WorkspaceHostingRead(session, retained, "author")).when(hosting).storedRead(fixture.workspaceId());
-        DevelopmentAutomation automation = new DevelopmentAutomation(true, AutomationLevel.CI_FIX, Optional.of(ScriptedAgentDriver.LANE));
+        DevelopmentAutomation automation = new DevelopmentAutomation(true, AutomationLevel.CI_FIX, Optional.of(ScriptedAgent.LANE));
         TaskId sourceTaskId = TaskId.random();
         AgentTask source = tasks.createInteractive(new CreateInteractiveAgentTaskCommand(
-                sourceTaskId, fixture.workspaceId(), ScriptedAgentDriver.LANE, RepositoryIdentity.valueOf(pr.repoFullName()), repository.baseSha(),
+                sourceTaskId, fixture.workspaceId(), ScriptedAgent.LANE, RepositoryIdentity.valueOf(pr.repoFullName()), repository.baseSha(),
                 "author/bytequay/implement-the-requested-change-" + sourceTaskId.toString().substring(0, 8),
                 "Implement the requested change", AgentTaskDefaults.forPermission(AgentPermissionPolicy.AUTO).withDevelopmentAutomation(automation),
                 "development-e2e", Optional.empty(), false));
@@ -384,7 +382,7 @@ class TestCiAutofixEndToEnd
             assertThat(E2eGitRepository.git(sourceWorktree, "rev-parse", "HEAD")).isEqualTo(repaired);
             assertThat(E2eGitRepository.git(sourceWorktree, "branch", "--show-current")).isEqualTo(branch);
             assertThat(Files.readString(sourceWorktree.resolve("development.txt"))).isEqualTo(implementation + "CI repair\n");
-            assertThat(agent.gitActions()).extracting(ScriptedAgentDriver.GitAction::name)
+            assertThat(agent.gitActions()).extracting(ScriptedAgent.GitAction::name)
                     .containsExactly("development-edit", "development-commit", "development-draft", "refine-summary", "ci-repair", "development-question");
             assertThat(agent.turns().get(4).message()).contains(request, "Development request scope for this CI task")
                     .doesNotContain("Create the draft pull request for this completed development revision");
@@ -559,7 +557,7 @@ class TestCiAutofixEndToEnd
         assertThat(finished.attempts().getFirst().failures().getFirst().signature())
                 .isNotEqualTo(finished.attempts().getLast().failures().getFirst().signature());
         assertThat(finished.warnings()).isEmpty();
-        assertThat(agent.gitActions()).extracting(ScriptedAgentDriver.GitAction::name)
+        assertThat(agent.gitActions()).extracting(ScriptedAgent.GitAction::name)
                 .containsExactly("compile-local-check", "test-local-check");
 
         assertThat(memory.read(new ReadCiMemoryCommand(taskId, Optional.empty())).markdown())
@@ -999,15 +997,15 @@ class TestCiAutofixEndToEnd
         }
 
         @Bean
-        ScriptedAgentDriver scriptedAgentDriver()
+        ScriptedAgent scriptedAgent()
         {
-            return new ScriptedAgentDriver();
+            return new ScriptedAgent();
         }
 
         @Bean
-        CliLane scriptedLane(ScriptedAgentDriver scriptedAgentDriver, AgentProperties properties)
+        CliLane scriptedLane(ScriptedAgent scriptedAgent)
         {
-            return LaneFixtures.lane(scriptedAgentDriver, properties.runtimeRoot().resolve("agent-sdk"));
+            return scriptedAgent.lane();
         }
 
         @Bean

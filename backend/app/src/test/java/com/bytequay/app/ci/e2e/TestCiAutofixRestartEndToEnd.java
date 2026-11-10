@@ -22,9 +22,7 @@ import com.bytequay.agent.core.AgentTurnService;
 import com.bytequay.agent.core.TaskId;
 import com.bytequay.agent.core.TaskState;
 import com.bytequay.app.ByteQuayApplication;
-import com.bytequay.app.agent.runtime.AgentProperties;
 import com.bytequay.app.agent.runtime.CliLane;
-import com.bytequay.app.agent.runtime.LaneFixtures;
 import com.bytequay.app.ci.CiAutofixService;
 import com.bytequay.app.ci.CiGitService;
 import com.bytequay.app.ci.CiMemoryService;
@@ -122,7 +120,7 @@ class TestCiAutofixRestartEndToEnd
                 "create",
                 Optional.empty(),
                 true)) {
-            scripts = new Scripts(first.getBean(ScriptedPullRequestCi.class), first.getBean(ScriptedAgentDriver.class));
+            scripts = new Scripts(first.getBean(ScriptedPullRequestCi.class), first.getBean(ScriptedAgent.class));
             CiAutofixE2eHarness harness = harness(first, scripts);
             fixture = harness.createFixture("restart");
             E2eGitRepository repository = fixture.repository();
@@ -308,7 +306,7 @@ class TestCiAutofixRestartEndToEnd
         return run;
     }
 
-    private record Scripts(ScriptedPullRequestCi ci, ScriptedAgentDriver agent) {}
+    private record Scripts(ScriptedPullRequestCi ci, ScriptedAgent agent) {}
 
     private record RestartInitializer(Optional<Scripts> scripts, boolean losePushResult)
             implements ApplicationContextInitializer<GenericApplicationContext>
@@ -337,13 +335,13 @@ class TestCiAutofixRestartEndToEnd
                     },
                     bean -> bean.setPrimary(true));
             context.registerBean(
-                    ScriptedAgentDriver.class,
+                    ScriptedAgent.class,
                     () -> scripts.map(Scripts::agent)
-                            .orElseGet(ScriptedAgentDriver::new));
+                            .orElseGet(ScriptedAgent::new));
             context.registerBean(
                     "scriptedLane",
                     CliLane.class,
-                    () -> LaneFixtures.lane(context.getBean(ScriptedAgentDriver.class), context.getBean(AgentProperties.class).runtimeRoot().resolve("agent-sdk")));
+                    () -> context.getBean(ScriptedAgent.class).lane());
             context.registerBean(
                     "restartCredentialService",
                     CredentialService.class,

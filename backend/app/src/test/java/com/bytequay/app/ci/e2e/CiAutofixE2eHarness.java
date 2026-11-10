@@ -98,7 +98,7 @@ final class CiAutofixE2eHarness
     private final CiAutofixService service;
     private final WorkflowMonitorJob monitor;
     private final ScriptedPullRequestCi ci;
-    private final ScriptedAgentDriver agent;
+    private final ScriptedAgent agent;
     private final AgentTaskService tasks;
     private final AgentTurnService turns;
     private final AgentEventService events;
@@ -119,7 +119,7 @@ final class CiAutofixE2eHarness
             CiAutofixService service,
             WorkflowMonitorJob monitor,
             ScriptedPullRequestCi ci,
-            ScriptedAgentDriver agent,
+            ScriptedAgent agent,
             AgentTaskService tasks,
             AgentTurnService turns,
             AgentEventService events,
@@ -249,7 +249,7 @@ final class CiAutofixE2eHarness
             throws Exception
     {
         CiAutofixRun run = service.start(new StartCiAutofixCommand(
-                fixture.workspaceId(), fixture.repository().pullRequest().number(), ScriptedAgentDriver.LANE, idempotencyKey));
+                fixture.workspaceId(), fixture.repository().pullRequest().number(), ScriptedAgent.LANE, idempotencyKey));
         startedRuns.add(run.id());
         return new StartResult(run.id(), getResponse(run.id()));
     }
@@ -619,10 +619,10 @@ final class CiAutofixE2eHarness
             List<PullRequestRef> inspectCalls,
             List<ScriptedPullRequestCi.LogCall> logCalls,
             List<RerunFailedJobsCommand> rerunCalls,
-            List<ScriptedAgentDriver.TurnCall> agentTurns,
-            List<ScriptedAgentDriver.MemoryRead> memoryReads,
-            List<ScriptedAgentDriver.GitAction> gitActions,
-            List<ScriptedAgentDriver.TurnCall> cancellations,
+            List<ScriptedAgent.TurnCall> agentTurns,
+            List<ScriptedAgent.MemoryRead> memoryReads,
+            List<ScriptedAgent.GitAction> gitActions,
+            List<ScriptedAgent.TurnCall> cancellations,
             List<String> recentEventKinds,
             List<String> runtimeFiles,
             String localHead,
