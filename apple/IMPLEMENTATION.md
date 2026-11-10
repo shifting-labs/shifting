@@ -21,23 +21,30 @@ stored result visible on the phone. Signed Assistant checks also cover its reply
 linked navigation, approval, task follow-ups, guidance, question answers, stopping,
 a linked local work-item start, proposal display, and reply cancellation. All nine
 remaining controls passed with duplicate delivery causing no second execution.
-Live PR actions, interrupted delivery, production deployment, and physical-iPhone
-verification remain outstanding.
+The signed PR flow now also verifies completed private-review findings, approval,
+merge, queued/automatic merge, close, and distinct rejected/unknown outcomes with
+controlled hosting. Interrupted delivery, production deployment, and
+physical-iPhone verification remain outstanding.
 
-**Current checkpoint:** ordinary Assistant and task flows are verified; live PR
-verification is in progress. Connected PR pagination, scoped Circle filters,
-and the PR overview passed. The first review attempt exposed a fixture bug:
-the coordinator treated an executing request as terminal and stopped its backend.
-The corrected fixture passes all eight local action stages and duplicate checks;
-live review completion and PR mutations still need their phone checks. The
-interrupted pairing is revoked and its owned processes have exited. Final cloud
-cleanup and the replacement live run await the simulator's Apple account
-verification. The preceding Assistant/task run's independent empty cloud baseline
-and cleanup remain verified. Guidance drafts retain their composing
-turn, manual refresh is available, and uncertain requests have read-only
-inspection and local review.
+**Current checkpoint:** ordinary Assistant/task and PR flows have passed their
+controlled live checks. All eight PR requests have verified effects and receipts;
+redelivering them did not execute an action twice. The phone displayed the review
+finding, selected patch, discussion, all action outcomes, scoped Circle results,
+Recent history, and watched-repository/Circle settings. The test pairing is
+revoked and its phone cache is cleared. An independent scan confirms the empty
+8 KiB accounting-only cloud baseline, zero requested-view bytes, and no owned
+processes or helpers. The temporary harness reached its combined cleanup page
+limit; fresh read-only reconciliation and a separate expired-grant continuation
+completed cleanup without repeating an application action.
+Guidance drafts retain their composing turn, manual refresh is available, and
+uncertain requests have read-only inspection and local review.
 The cross-Mac attention inbox and its combined integration checks are complete;
 live multi-Mac delivery verification remains open.
+
+**UI status:** functional screens are implemented, but matching the approved
+visual design is unfinished. Presentation work can run in a separate worktree
+using the [UI handoff](UI-HANDOFF.md), while this work continues functional
+verification and integration. A working action is not evidence of a finished UI.
 
 **Main features first:** finish the ordinary Assistant, task, and PR flows and
 fix bugs that prevent using them. Xcode UI tests are authorized for the test
@@ -61,7 +68,7 @@ followed by verified revocation, phone cache clearing, and cloud/process cleanup
 | Order | Work to finish | Completion evidence |
 | --- | --- | --- |
 | **1 — ordinary flows verified** | Assistant and task controls passed; interrupted-delivery verification remains open | All nine backend effects and receipts verified with no duplicate execution; phone showed question/work-item results, the proposal, and the stopped reply; independent cloud/process cleanup passed |
-| **2 — in progress** | Finish PR browsing/reviews and approve, merge, queued/automatic merge, close | Pagination, Circle scope, and overview passed live; completed findings, Recent, and action outcomes remain to verify |
+| **2 — ordinary flows verified** | PR browsing/review and approve, merge, queued/automatic merge, close passed | Completed finding and linked review task, selected patch/discussion, all eight outcomes, Circle/Recent/catalog scope, and unchanged duplicate-execution counters |
 | **3 — implementation ready** | Verify the attention inbox and multiple-Mac routing | Two isolated Macs, including matching repository names and one offline Mac, remain correctly separated |
 | **4** | Finish stale-data deletion, storage limits, and recovery | Deletion/reconnect and concurrent-writer checks preserve pending work and enforce content budgets within the 1 GB product target |
 | **5** | Finish connected UI, accessibility, and voice | All supported screens reviewed; voice drafts and local play/stop work without storing recordings |
@@ -359,7 +366,7 @@ cards only navigates and does not authorize or execute an action.
   and the phone outbox. Queue acceptance never claims the PR has merged.
 - [x] Keep PR confirmation on its displayed commit, repository, and pairing;
   refuse stale/replaced context before enqueue and disable draft merges.
-- [ ] Verify connected browsing, review execution, and confirmed PR mutations
+- [x] Verify connected browsing, review execution, and confirmed PR mutations
   end to end with controlled fixtures and explicit action authorization.
 - [x] Add explicit PR overview/section/patch refresh, visible-screen polling,
   and stale/unavailable explanations. A failed read does not claim deletion.
@@ -376,8 +383,17 @@ PR #7 displayed its author, branches, viewed commit, description, and checks
 section. Review was submitted, but the fixture stopped while the request was
 executing; neither review completion nor a hosting mutation is claimed. Its
 coordinator now waits for a terminal state, and a full local rerun plus independent
-review passed. Apple account verification currently blocks continuing the phone
-check. Preserve this partial evidence; leave the end-to-end item unchecked.
+review passed. The replacement signed run completed all eight stages: the real
+review pipeline completed investigation and validation, and the phone showed its
+accepted finding and linked task. Approve, merge, queued merge, automatic merge,
+and close had the correct distinct phone outcomes. The prepared head-change case
+was rejected without a hosting write; the lost-response case retained an unknown
+outcome after current-source inspection and a local review note. All eight original
+requests were redelivered without changing execution counters. The phone also
+showed a selected README patch, a populated discussion on PR #30, Recent visits
+and retention/clear controls, watched repositories, and scoped Circle settings.
+These are controlled hosting/provider checks, not real GitHub writes or evidence
+that the visual design is finished.
 
 ## 7. Voice — in progress
 
@@ -469,6 +485,7 @@ devices, and live delivery remain open; these fixtures prove no remote execution
 
 | Area | Last completed check |
 | --- | --- |
+| Successful signed PR workflows | Source `8e231168741a`, corrected PR fixture `live-01`: all eight requests have actual backend effects and signed receipts, and duplicate delivery leaves counters unchanged. The real private review completes two turns and produces one accepted finding, shown with its linked task on the phone. Phone checks cover author/branches/head/description/checks, selected README patch, populated discussion, distinct approve/merge/queue/automatic-merge/close/rejected/unknown outcomes, local uncertainty inspection, requester Circle filtering, watched repositories, Circle definitions, Recent visits, and retention/clear controls. The preceding run also verifies pagination and all Circle predicates. Revocation clears the phone; final independent accounting is 8 KiB with zero view bytes, all owned processes/helpers exit, and normal desktop authority remains unchanged. Cleanup required a fresh read-only reconciliation after the temporary combined page cap; the original journal is preserved. The backend's one live test has no failures/errors/skips. Hosting/provider ports are controlled fixtures: real GitHub writes, physical devices, two-Mac delivery, and finished visual design are not implied. |
 | Latest task-result retention | The affected app gate passes 612 tests with no failures/errors/skips after a test-free install. Shared Swift: 82; focused native models: 37 across five suites; frontend transport: 19. Native app/helper builds, full TypeScript, scoped lint, SwiftFormat, and independent review pass. Checks cover terminal-time boundaries, renames, active old results, fallback text, signed lease renewal, offline reads, cache restoration, and timer-driven deletion. No live cleanup timing is inferred. |
 | Shared Swift contracts, crypto, storage records, snapshots, commands, and reads | 54 tests pass in the committed follow-up checkout, including exact decision deadlines |
 | Standalone backend and affected consumers | Isolated staged sources pass all 17 affected modules: 6,413 tests pass, zero failures/errors; one opt-in log benchmark is skipped. Checkstyle, license checks, and packaging pass. |
@@ -546,8 +563,8 @@ All nine controls in `live-05` have matching backend effects and receipts, with
 duplicate delivery causing no second execution. The phone showed the question
 and work-item results, draft proposal, and stopped Assistant reply. Phone
 revocation, independent cloud accounting, and owned-process cleanup passed.
-Interrupted acknowledgement verification remains open in section 4; proceed to
-the ordinary PR flows next.
+Interrupted acknowledgement verification remains open in section 4. Ordinary PR
+flows have also passed; the next functional check is multiple-Mac/Inbox routing.
 
 - Build the integrated iPhone app and Mac helper with the existing development
   signing. Adapt the isolated controlled-provider fixture to the current Mac
@@ -569,7 +586,12 @@ the ordinary PR flows next.
 and backend evidence for the same request and owning Mac; scoped tests pass.
 This closes the remaining Assistant/task work in sections 4 and 5.
 
-### 2. Pull requests and catalog completion
+### 2. Pull requests and catalog completion — ordinary flows verified
+
+The signed controlled run passed all eight requests, completed private review,
+phone-visible outcomes, catalog/Recent browsing, and duplicate-execution checks.
+Keep real hosting accounts, physical devices, and the full visual-design review
+as separate remaining checks.
 
 - Verify connected PR overview, checks, discussion, selected patches, private
   review execution through completion, and bounded findings on the phone.
@@ -620,6 +642,9 @@ This closes the remaining storage/recovery implementation in sections 2, 8, 9.
 
 ### 5. Complete the phone experience
 
+- Implement the approved visual design across the functional screens; current
+  generic cards/forms are not the finished UI. A parallel session may follow
+  [UI-HANDOFF.md](UI-HANDOFF.md) in its own branch, with integration owned here.
 - Review all connected screens against the approved design. Finish consistent
   loading, empty, stale, offline, error, refresh, and retry behavior.
 - Verify local spoken replies and voice draft cancellation/permissions on a
