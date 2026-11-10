@@ -21,6 +21,7 @@ import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
 import com.google.common.collect.Maps;
+import io.github.shiftinglabs.codej.cli.Log;
 import io.github.shiftinglabs.codej.cli.ProviderInstructions;
 import io.github.shiftinglabs.codej.cli.driver.AgentApprovalHandler;
 import io.github.shiftinglabs.codej.cli.driver.AgentAttachment;
@@ -60,8 +61,6 @@ import io.github.shiftinglabs.codej.cli.process.ProcessSupervisor;
 import io.github.shiftinglabs.codej.cli.process.ProviderCli;
 import io.github.shiftinglabs.codej.cli.process.SecretRedactor;
 import io.github.shiftinglabs.codej.cli.process.Utf8LineBuffer;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
 import java.lang.module.ModuleDescriptor.Version;
@@ -101,7 +100,7 @@ import static java.util.stream.Collectors.joining;
 public final class ClaudeCliDriver
         implements AgentDriver, AutoCloseable
 {
-    private static final Logger log = LoggerFactory.getLogger(ClaudeCliDriver.class);
+    private static final Log log = Log.of(ClaudeCliDriver.class);
     private static final int CONTRACT_VERSION = 1;
     private static final Pattern RELEASE = Pattern.compile("\\d+\\.\\d+\\.\\d+");
     private static final Version MINIMUM_VERSION = Version.parse("2.1.200");

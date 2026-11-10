@@ -33,8 +33,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.slf4j.event.Level;
 
+import java.lang.System.Logger.Level;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
@@ -155,7 +155,7 @@ class TestCodexAppServerClient
             "codex_core::tools::router: error=provider connection failed"})
     void unexpectedDiagnosticsRemainWarnings(String line)
     {
-        assertThat(CodexAppServerClient.diagnosticLevel(line)).isEqualTo(Level.WARN);
+        assertThat(CodexAppServerClient.diagnosticLevel(line)).isEqualTo(Level.WARNING);
     }
 
     @ParameterizedTest

@@ -23,6 +23,7 @@ import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
 import com.google.common.collect.Maps;
 import com.google.common.hash.Hashing;
+import io.github.shiftinglabs.codej.cli.Log;
 import io.github.shiftinglabs.codej.cli.ProviderInstructions;
 import io.github.shiftinglabs.codej.cli.driver.AgentApprovalHandler;
 import io.github.shiftinglabs.codej.cli.driver.AgentAttachment;
@@ -61,8 +62,6 @@ import io.github.shiftinglabs.codej.cli.process.ProcessSpec;
 import io.github.shiftinglabs.codej.cli.process.ProcessSupervisor;
 import io.github.shiftinglabs.codej.cli.process.ProviderCli;
 import io.github.shiftinglabs.codej.cli.process.SecretRedactor;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
 import java.lang.module.ModuleDescriptor.Version;
@@ -144,8 +143,8 @@ import static java.util.Objects.requireNonNull;
 public final class CodexCliDriver
         implements AgentDriver
 {
-    private static final Logger log = LoggerFactory.getLogger(CodexCliDriver.class);
-    private static final Logger sendTiming = LoggerFactory.getLogger("io.github.shiftinglabs.codej.SendTiming");
+    private static final Log log = Log.of(CodexCliDriver.class);
+    private static final Log sendTiming = Log.named("io.github.shiftinglabs.codej.SendTiming");
     private static final int CONTRACT_VERSION = 1;
     private static final int REVIEW_DYNAMIC_CONTRACT_VERSION = 3;
     private static final String PLAN_INSTRUCTION = """

@@ -16,6 +16,7 @@ package io.github.shiftinglabs.codej.cli.claude;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.ImmutableList;
+import io.github.shiftinglabs.codej.cli.Log;
 import io.github.shiftinglabs.codej.cli.driver.AgentUnavailableException;
 import io.github.shiftinglabs.codej.cli.driver.ProviderQuotaSnapshot;
 import io.github.shiftinglabs.codej.cli.driver.ProviderQuotaWindow;
@@ -25,8 +26,6 @@ import io.github.shiftinglabs.codej.cli.process.ProcessSpec;
 import io.github.shiftinglabs.codej.cli.process.ProcessStream;
 import io.github.shiftinglabs.codej.cli.process.ProcessSupervisor;
 import io.github.shiftinglabs.codej.cli.process.Utf8LineBuffer;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
 import java.nio.ByteBuffer;
@@ -42,7 +41,7 @@ import java.util.concurrent.TimeoutException;
 
 final class ClaudeQuota
 {
-    private static final Logger log = LoggerFactory.getLogger(ClaudeQuota.class);
+    private static final Log log = Log.of(ClaudeQuota.class);
 
     private ClaudeQuota() {}
 

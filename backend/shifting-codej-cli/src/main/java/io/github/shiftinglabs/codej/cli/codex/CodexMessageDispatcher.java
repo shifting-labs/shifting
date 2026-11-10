@@ -13,9 +13,8 @@
  */
 package io.github.shiftinglabs.codej.cli.codex;
 
+import io.github.shiftinglabs.codej.cli.Log;
 import io.github.shiftinglabs.codej.cli.driver.AgentUnavailableException;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.ExecutorService;
@@ -43,7 +42,7 @@ import static java.util.Objects.requireNonNull;
 final class CodexMessageDispatcher
         implements AutoCloseable
 {
-    private static final Logger log = LoggerFactory.getLogger(CodexMessageDispatcher.class);
+    private static final Log log = Log.of(CodexMessageDispatcher.class);
 
     /** Bounds how far handling may fall behind the reader before messages are shed. */
     private static final int MAX_PENDING = 512;

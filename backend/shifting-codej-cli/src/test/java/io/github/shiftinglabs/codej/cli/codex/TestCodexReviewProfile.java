@@ -17,8 +17,8 @@ import com.google.common.collect.ImmutableList;
 import io.github.shiftinglabs.codej.cli.mcp.ToolServer;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
-import org.slf4j.event.Level;
 
+import java.lang.System.Logger.Level;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;

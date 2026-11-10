@@ -14,6 +14,7 @@
 package io.github.shiftinglabs.codej.cli.codex;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.github.shiftinglabs.codej.cli.Log;
 import io.github.shiftinglabs.codej.cli.driver.AgentUnavailableException;
 import io.github.shiftinglabs.codej.cli.process.ManagedProcess;
 import io.github.shiftinglabs.codej.cli.process.ProcessExit;
@@ -23,10 +24,8 @@ import io.github.shiftinglabs.codej.cli.process.ProcessStream;
 import io.github.shiftinglabs.codej.cli.process.ProcessSupervisor;
 import io.github.shiftinglabs.codej.cli.process.SecretRedactor;
 import io.github.shiftinglabs.codej.cli.process.Utf8LineBuffer;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-import org.slf4j.event.Level;
 
+import java.lang.System.Logger.Level;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
@@ -82,8 +81,8 @@ import static java.util.Objects.requireNonNull;
 final class CodexAppServerClient
         implements AutoCloseable
 {
-    private static final Logger log = LoggerFactory.getLogger(CodexAppServerClient.class);
-    private static final Logger sendTiming = LoggerFactory.getLogger("io.github.shiftinglabs.codej.SendTiming");
+    private static final Log log = Log.of(CodexAppServerClient.class);
+    private static final Log sendTiming = Log.named("io.github.shiftinglabs.codej.SendTiming");
     private static final Duration START_TIMEOUT = Duration.ofSeconds(15);
     private static final Duration WRITE_TIMEOUT = Duration.ofSeconds(15);
     private static final Duration STOP_TIMEOUT = Duration.ofSeconds(30);
@@ -127,7 +126,7 @@ final class CodexAppServerClient
         this.diagnosticLines = new Utf8LineBuffer(
                 MAX_DIAGNOSTIC_LINE_BYTES,
                 false,
-                line -> log.atLevel(diagnosticLevel(line)).log("Codex App Server: {}", this.redactor.redact(line)));
+                line -> log.log(diagnosticLevel(line), "Codex App Server: {}", this.redactor.redact(line)));
     }
 
     static Level diagnosticLevel(String line)
@@ -135,7 +134,7 @@ final class CodexAppServerClient
         // A successful policy denial is expected; hook failures and other provider diagnostics remain visible.
         String router = "codex_core::tools::router: error=";
         String denial = " blocked by PreToolUse hook: ByteQuay subagent scope:";
-        return line.contains(router + "Tool call" + denial) || line.contains(router + "Command" + denial) ? Level.DEBUG : Level.WARN;
+        return line.contains(router + "Tool call" + denial) || line.contains(router + "Command" + denial) ? Level.DEBUG : Level.WARNING;
     }
 
     <T> T request(String method, Object params, Class<T> responseType, Duration timeout)

@@ -18,6 +18,7 @@ import com.google.common.collect.ImmutableSet;
 import com.google.common.hash.Hashing;
 import com.google.common.io.Resources;
 import com.google.common.primitives.Longs;
+import io.github.shiftinglabs.codej.cli.Log;
 import io.github.shiftinglabs.codej.cli.driver.AgentUnavailableException;
 import io.github.shiftinglabs.codej.cli.process.LaunchIntentRecorder;
 import io.github.shiftinglabs.codej.cli.process.LaunchPhase;
@@ -30,8 +31,6 @@ import io.github.shiftinglabs.codej.cli.process.ProcessOutputSink;
 import io.github.shiftinglabs.codej.cli.process.ProcessSpec;
 import io.github.shiftinglabs.codej.cli.process.ProcessStream;
 import io.github.shiftinglabs.codej.cli.process.ProcessSupervisor;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -79,7 +78,7 @@ import static java.util.Objects.requireNonNull;
 public final class DefaultProcessSupervisor
         implements ProcessSupervisor
 {
-    private static final Logger log = LoggerFactory.getLogger(DefaultProcessSupervisor.class);
+    private static final Log log = Log.of(DefaultProcessSupervisor.class);
 
     /** Gated launcher script; see {@code launcher.sh} for what it does and why. */
     private static final String LAUNCHER_SCRIPT = readLauncherScript();
