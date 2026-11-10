@@ -15,8 +15,7 @@ package com.bytequay.app.service.settings;
 
 import com.bytequay.agent.core.AutomationLevel;
 import com.bytequay.agent.core.DevelopmentAutomation;
-import com.bytequay.agent.spi.AgentDriverRegistry;
-import com.bytequay.agent.spi.AgentPermissionPolicy;
+import com.bytequay.app.agent.runtime.LaneAgents;
 import com.bytequay.core.store.AppSettingsStore;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.DeserializationFeature;
@@ -30,7 +29,6 @@ import java.time.Duration;
 import java.time.ZoneId;
 import java.util.Optional;
 
-import static com.google.common.base.Preconditions.checkArgument;
 import static java.util.Objects.requireNonNull;
 
 /** Typed facade over the durable key-value settings for app-wide preferences. */
@@ -44,14 +42,14 @@ public class AppSettingsService
     private final AppSettingsStore store;
     private final ObjectMapper mapper;
     private final Clock clock;
-    private final AgentDriverRegistry drivers;
+    private final LaneAgents lanes;
 
-    public AppSettingsService(AppSettingsStore store, ObjectMapper mapper, Clock clock, AgentDriverRegistry drivers)
+    public AppSettingsService(AppSettingsStore store, ObjectMapper mapper, Clock clock, LaneAgents lanes)
     {
         this.store = requireNonNull(store, "store is null");
         this.mapper = requireNonNull(mapper, "mapper is null");
         this.clock = requireNonNull(clock, "clock is null");
-        this.drivers = requireNonNull(drivers, "drivers is null");
+        this.lanes = requireNonNull(lanes, "lanes is null");
     }
 
     public DevelopmentAutomation developmentAutomation()
@@ -94,9 +92,8 @@ public class AppSettingsService
     public void validateDevelopmentAutomation(DevelopmentAutomation automation)
     {
         requireNonNull(automation, "automation is null");
-        automation.ciLaneId().ifPresent(lane -> checkArgument(
-                drivers.require(lane).capabilities().permissionPolicies().contains(AgentPermissionPolicy.CI_AUTOFIX),
-                "Agent lane %s does not support CI Autofix", lane));
+        // An unknown or removed lane fails here, before it is saved.
+        automation.ciLaneId().ifPresent(lanes::require);
     }
 
     public QuietHours quietHours()

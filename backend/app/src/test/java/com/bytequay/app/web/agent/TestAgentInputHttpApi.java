@@ -303,6 +303,8 @@ class TestAgentInputHttpApi
         awaitContinuationSettled(taskId);
         String attachmentId = uploadImage(taskId, "unsupported.png");
         driver.disableImageAttachments();
+        // The lane's capabilities are what its last check found, as Settings rechecks a changed CLI.
+        assertThat(get("/agent/providers/status").getStatusCode()).isEqualTo(HttpStatus.OK);
 
         ResponseEntity<JsonNode> refused = post(
                 "/agent/tasks/" + taskId + "/turns",

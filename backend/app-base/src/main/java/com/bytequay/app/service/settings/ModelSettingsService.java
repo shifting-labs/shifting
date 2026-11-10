@@ -13,14 +13,12 @@
  */
 package com.bytequay.app.service.settings;
 
+import com.bytequay.agent.Model;
 import com.bytequay.agent.core.InvalidAgentRequestException;
 import com.bytequay.agent.spi.AgentCapabilities;
-import com.bytequay.agent.spi.AgentDriverRegistry;
 import com.bytequay.agent.spi.AgentLaneId;
-import com.bytequay.agent.spi.AgentPermissionPolicy;
 import com.bytequay.agent.spi.AgentProviderStatus;
-import com.bytequay.agent.spi.ProviderModel;
-import com.bytequay.agent.spi.ProviderServiceTier;
+import com.bytequay.app.agent.runtime.LaneAgents;
 import com.bytequay.app.service.credentials.SecretMasker;
 import com.bytequay.core.domain.ModelApiKey;
 import com.bytequay.core.store.AppSettingsStore;
@@ -104,7 +102,7 @@ public class ModelSettingsService
             "DeepSeek", ImmutableList.of("deepseek-flash", "deepseek-v4-pro"),
             "OpenAI", ImmutableList.of("gpt-5.2", "gpt-5.2-mini", "gpt-5.1"));
 
-    private final AgentDriverRegistry drivers;
+    private final LaneAgents lanes;
     private final ModelApiKeyStore apiKeys;
     private final ClaudeAccounts claudeAccounts;
     private final CodexAccounts codexAccounts;
@@ -115,7 +113,7 @@ public class ModelSettingsService
     private volatile Optional<Instant> checkedAt = Optional.empty();
 
     public ModelSettingsService(
-            AgentDriverRegistry drivers,
+            LaneAgents lanes,
             ModelApiKeyStore apiKeys,
             ClaudeAccounts claudeAccounts,
             CodexAccounts codexAccounts,
@@ -123,7 +121,7 @@ public class ModelSettingsService
             ObjectMapper mapper,
             Clock clock)
     {
-        this.drivers = requireNonNull(drivers, "drivers is null");
+        this.lanes = requireNonNull(lanes, "lanes is null");
         this.apiKeys = requireNonNull(apiKeys, "apiKeys is null");
         this.codexAccounts = requireNonNull(codexAccounts, "codexAccounts is null");
         this.claudeAccounts = requireNonNull(claudeAccounts, "claudeAccounts is null");
@@ -177,7 +175,7 @@ public class ModelSettingsService
         if (!force && checkedAt.filter(at -> clock.instant().isBefore(at.plus(REFRESH_INTERVAL))).isPresent()) {
             return;
         }
-        List<AgentProviderStatus> statuses = drivers.statuses();
+        List<AgentProviderStatus> statuses = lanes.statuses();
         providerStatuses.set(ImmutableList.copyOf(statuses));
         refreshCatalogs(statuses, false);
         checkedAt = Optional.of(clock.instant());
@@ -191,7 +189,7 @@ public class ModelSettingsService
     {
         AgentProviderStatus status;
         try {
-            status = drivers.require(laneId).probe();
+            status = lanes.status(laneId);
         }
         catch (RuntimeException failure) {
             // Provider errors can include HTTP response bodies; never echo them into settings.
@@ -220,9 +218,9 @@ public class ModelSettingsService
             if (onlyMissing && storedCatalog(id).isPresent()) {
                 continue;
             }
-            List<ProviderModel> models;
+            List<Model> models;
             try {
-                models = drivers.require(status.laneId()).models();
+                models = lanes.require(status.laneId()).models();
             }
             catch (RuntimeException unavailable) {
                 log.warn("Model catalog probe failed for {} {}: {}", id, status.version().orElse("unknown"), unavailable.getMessage());
@@ -234,15 +232,15 @@ public class ModelSettingsService
             List<ModelOption> options = models.stream()
                     .map(model -> new ModelOption(
                             model.id(),
-                            model.label(),
+                            model.name(),
                             model.description(),
                             model.efforts(),
                             model.defaultEffort().orElse(null),
-                            model.inputModalities(),
+                            model.acceptsImages() ? ImmutableList.of("text", "image") : ImmutableList.of("text"),
                             model.serviceTiers()))
                     .collect(toImmutableList());
             String defaultModelId = models.stream()
-                    .filter(ProviderModel::isDefault)
+                    .filter(Model::isDefault)
                     .findFirst()
                     .orElse(models.getFirst())
                     .id();
@@ -281,11 +279,10 @@ public class ModelSettingsService
         return new ModelSettings(agents, providers, keys, keyProviders, checkedAt);
     }
 
-    /** Whether the last provider check, the one Settings shows, found this lane usable under the policy. */
-    public boolean lastCheckedReady(AgentLaneId laneId, AgentPermissionPolicy policy)
+    /** Whether the last provider check, the one Settings shows, found this lane usable. */
+    public boolean lastCheckedReady(AgentLaneId laneId)
     {
-        return providerStatuses.get().stream()
-                .anyMatch(status -> status.laneId().equals(laneId) && status.available() && status.capabilities().permissionPolicies().contains(policy));
+        return providerStatuses.get().stream().anyMatch(status -> status.laneId().equals(laneId) && status.available());
     }
 
     public void validateWorkspaceAccess(String configId, Optional<String> workspaceId)
@@ -318,7 +315,7 @@ public class ModelSettingsService
         if (!modelAccepted) {
             throw new InvalidAgentRequestException("Model " + model + " does not accept images");
         }
-        var supported = drivers.require(laneId).capabilities().attachmentMediaTypes();
+        var supported = lanes.capabilities(laneId).attachmentMediaTypes();
         mediaTypes.stream()
                 .filter(mediaType -> !supported.contains(mediaType))
                 .findFirst()
@@ -665,7 +662,7 @@ public class ModelSettingsService
         }
         if (laneId.startsWith(AgentLaneId.CLAUDE_ACCOUNT_PREFIX)) {
             try {
-                String label = drivers.require(new AgentLaneId(laneId)).label();
+                String label = lanes.label(new AgentLaneId(laneId));
                 return storedCatalog(CLAUDE_LANE).map(stored -> new Catalog(label, stored.models(), stored.defaultModelId()));
             }
             catch (RuntimeException unavailable) {
@@ -686,7 +683,7 @@ public class ModelSettingsService
     private String laneLabel(String laneId)
     {
         try {
-            return Optional.ofNullable(drivers.require(new AgentLaneId(laneId)).label()).orElse(laneId);
+            return Optional.ofNullable(lanes.label(new AgentLaneId(laneId))).orElse(laneId);
         }
         catch (RuntimeException unknown) {
             return laneId;
@@ -757,7 +754,7 @@ public class ModelSettingsService
             List<String> efforts,
             String defaultEffort,
             List<String> inputModalities,
-            List<ProviderServiceTier> serviceTiers)
+            List<Model.ServiceTier> serviceTiers)
     {
         public ModelOption
         {

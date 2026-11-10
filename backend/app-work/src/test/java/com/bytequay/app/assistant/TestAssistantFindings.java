@@ -26,10 +26,9 @@ import com.bytequay.agent.core.TaskState;
 import com.bytequay.agent.core.TurnId;
 import com.bytequay.agent.core.WorktreeMutationClaim;
 import com.bytequay.agent.core.store.AgentTaskStore;
-import com.bytequay.agent.spi.AgentDriver;
-import com.bytequay.agent.spi.AgentDriverRegistry;
 import com.bytequay.agent.spi.AgentLaneId;
 import com.bytequay.app.agent.PullRequestTaskService;
+import com.bytequay.app.agent.runtime.LaneAgents;
 import com.bytequay.app.notices.ResultDigest;
 import com.bytequay.app.notices.ResultDigestService;
 import com.bytequay.app.review.AgentReviewService;
@@ -80,9 +79,9 @@ class TestAssistantFindings
     private final AgentTaskStore tasks = mock(AgentTaskStore.class);
     private final AgentTurnService turns = mock(AgentTurnService.class);
     private final PullRequestTaskService pullRequestTasks = mock(PullRequestTaskService.class);
-    private final AgentDriverRegistry drivers = mock(AgentDriverRegistry.class);
+    private final LaneAgents lanes = mock(LaneAgents.class);
     private final AssistantPullRequests pulls = mock(AssistantPullRequests.class);
-    private final AssistantFindings findings = new AssistantFindings(digests, reviews, reviewService, tasks, turns, pullRequestTasks, drivers, pulls);
+    private final AssistantFindings findings = new AssistantFindings(digests, reviews, reviewService, tasks, turns, pullRequestTasks, lanes, pulls);
 
     @BeforeEach
     void setUp()
@@ -90,9 +89,7 @@ class TestAssistantFindings
         reviewed(openReview("r1", "ws1", "example/harbor", OptionalInt.of(12), REVIEWER.toString(), Optional.of(DEVELOPER.toString()), NOW), true);
         AgentTask reviewer = task(REVIEWER, TaskState.OPEN, Optional.empty());
         when(reviewer.laneId()).thenReturn(new AgentLaneId("claude"));
-        AgentDriver driver = mock(AgentDriver.class);
-        when(driver.label()).thenReturn("Claude Code");
-        when(drivers.require(new AgentLaneId("claude"))).thenReturn(driver);
+        when(lanes.label(new AgentLaneId("claude"))).thenReturn("Claude Code");
         when(reviews.findFinding("f1")).thenReturn(Optional.of(stored("f1", 1, "Cache keeps evicted entries", Optional.of(new ReviewAnchor("src/cache.ts", "RIGHT", 40, 42,
                 ImmutableList.of())))));
         when(reviews.findFinding("f2")).thenReturn(Optional.of(stored("f2", 2, "Eviction skips  pinned\nkeys", Optional.empty())));

@@ -22,7 +22,6 @@ import com.bytequay.agent.core.AgentTaskNotFoundException;
 import com.bytequay.agent.core.AgentTaskService;
 import com.bytequay.agent.core.AgentTurn;
 import com.bytequay.agent.core.AgentTurnService;
-import com.bytequay.agent.core.AgentTurnSettings;
 import com.bytequay.agent.core.CompleteAgentTaskCommand;
 import com.bytequay.agent.core.CreateAgentTaskCommand;
 import com.bytequay.agent.core.QueuedAgentInput;
@@ -40,10 +39,10 @@ import com.bytequay.agent.core.WorktreeSnapshot;
 import com.bytequay.agent.core.store.AgentTurnStore;
 import com.bytequay.agent.core.store.QueuedInputStore;
 import com.bytequay.agent.spi.AgentCapabilities;
-import com.bytequay.agent.spi.AgentDriverRegistry;
 import com.bytequay.agent.spi.AgentLaneId;
 import com.bytequay.agent.spi.AgentPermissionPolicy;
 import com.bytequay.agent.spi.AgentProviderUnavailableException;
+import com.bytequay.app.agent.runtime.LaneAgents;
 import com.bytequay.app.agent.runtime.TaskInput;
 import com.bytequay.app.agent.runtime.WorkflowAgentTasks;
 import com.bytequay.app.discussion.TaskDiscussionService;
@@ -153,7 +152,7 @@ public class AgentReviewService
     private final QueuedInputStore queueStore;
     private final AgentCompletionService completions;
     private final AgentApprovalService approvals;
-    private final AgentDriverRegistry drivers;
+    private final LaneAgents lanes;
     private final ModelSettingsService models;
     private final WorkspaceRepositoryService workspaces;
     private final WorktreeService worktrees;
@@ -184,7 +183,7 @@ public class AgentReviewService
             QueuedInputStore queueStore,
             AgentCompletionService completions,
             AgentApprovalService approvals,
-            AgentDriverRegistry drivers,
+            LaneAgents lanes,
             ModelSettingsService models,
             WorkspaceRepositoryService workspaces,
             WorktreeService worktrees,
@@ -212,7 +211,7 @@ public class AgentReviewService
         this.queueStore = requireNonNull(queueStore, "queueStore is null");
         this.completions = requireNonNull(completions, "completions is null");
         this.approvals = requireNonNull(approvals, "approvals is null");
-        this.drivers = requireNonNull(drivers, "drivers is null");
+        this.lanes = requireNonNull(lanes, "lanes is null");
         this.models = requireNonNull(models, "models is null");
         this.workspaces = requireNonNull(workspaces, "workspaces is null");
         this.worktrees = requireNonNull(worktrees, "worktrees is null");
@@ -263,7 +262,7 @@ public class AgentReviewService
             String repository = normalize(workspace.monitoredRepository().fullName());
             OptionalInt number = sourcePullRequest(source, repository);
             ModelSelection selection = selectModel(workspaceId);
-            WorkflowAgentTasks.requireReady(drivers, selection.laneId(), AgentPermissionPolicy.AUTO);
+            WorkflowAgentTasks.requireReady(lanes, selection.laneId());
             String title = "Review: " + source.title();
             if (developerBusy(tasks.get(source.id()))) {
                 // Its snapshot waits too: the developer may be writing files. The developer settling starts the first run.
@@ -342,7 +341,7 @@ public class AgentReviewService
             }
             ModelSelection selection = selectModel(workspaceId);
             if (startReview) {
-                WorkflowAgentTasks.requireReady(drivers, selection.laneId(), AgentPermissionPolicy.AUTO);
+                WorkflowAgentTasks.requireReady(lanes, selection.laneId());
             }
             Snapshot snapshot = snapshots.pullRequest(workspace, repository, number);
             return createReview(workspace, selection, snapshot, "Review " + repository + "#" + number, OptionalInt.of(number),
@@ -379,7 +378,7 @@ public class AgentReviewService
         AgentReview.Replay replay = start.replay();
         WorkspaceRepositoryContext workspace = workspaces.requireReadyRepository(workspaceId);
         ModelSelection selection = selectModel(workspaceId);
-        WorkflowAgentTasks.requireReady(drivers, selection.laneId(), AgentPermissionPolicy.AUTO);
+        WorkflowAgentTasks.requireReady(lanes, selection.laneId());
         Snapshot snapshot = snapshots.replay(workspace.repository(), start.headSha(), start.baseRef(), start.mergeBaseSha());
         String title = "Replay review #" + replay.number() + (replay.memory() ? " · with memory" : " · without memory");
         return createReview(workspace, selection, snapshot, title, OptionalInt.empty(), Optional.empty(), Optional.of(replay), true, ImmutableList.of(), Optional.empty());
@@ -431,8 +430,8 @@ public class AgentReviewService
             AgentTask task = tasks.get(TaskId.valueOf(review.taskId()));
             models.validateWorkspaceAccess(lane.value(), Optional.of(review.workspaceId()));
             models.validateSelection(lane.value(), model, effort, serviceTier);
-            drivers.checkWorkspaceAccess(lane, task.workspaceId());
-            drivers.require(lane);
+            lanes.checkWorkspaceAccess(lane, task.workspaceId());
+            lanes.require(lane);
             tasks.updateDefaults(new UpdateAgentTaskDefaultsCommand(task.id(), expectedVersion,
                     new AgentTaskDefaults(Optional.of(model), effort, AgentPermissionPolicy.AUTO, serviceTier).withLaneId(lane)));
             return projection(reviewId);
@@ -1826,7 +1825,7 @@ public class AgentReviewService
         TaskId taskId = TaskId.valueOf(review.taskId());
         AgentTask task = tasks.get(taskId);
         Optional<AgentTurn> active = activeTurn(task);
-        AgentCapabilities capabilities = drivers.require(task.laneId()).capabilities();
+        AgentCapabilities capabilities = lanes.capabilities(task.laneId());
         int pendingApprovals = active.map(turn -> approvals.listPending(turn.id()).size()).orElse(0);
         List<QueuedAgentInput> queuedInputs = task.state() == TaskState.OPEN ? turns.queued(taskId) : ImmutableList.of();
         List<String> queued = queuedInputs.stream().map(QueuedAgentInput::id).map(Object::toString).collect(toImmutableList());
@@ -1841,15 +1840,14 @@ public class AgentReviewService
                         task.state().name(),
                         task.version(),
                         task.laneId().value(),
-                        drivers.require(task.laneId()).label(),
+                        lanes.label(task.laneId()),
                         task.defaults().model(),
                         task.defaults().effort(),
                         task.defaults().serviceTier(),
                         task.defaults().laneId().orElse(task.laneId()).value(),
                         task.worktreeMutationClaim().map(claim -> claim.kind().name()),
                         capabilities.steering(),
-                        capabilities.nestedAgentActivity() && drivers.require(task.laneId())
-                                .reviewChildAgents(task.sessionReference(), active.flatMap(AgentTurn::settings).flatMap(AgentTurnSettings::model).or(task.defaults()::model))),
+                        capabilities.nestedAgentActivity()),
                 active.map(turn -> new AgentReviewProjection.TurnView(turn.id().toString(), turn.state().name(), turn.startedAt(), turn.cancellationRequestedAt())),
                 queued,
                 queuedInputs.stream().findFirst().filter(input -> input.state() == QueuedAgentInput.State.PAUSED).flatMap(QueuedAgentInput::pauseReason),

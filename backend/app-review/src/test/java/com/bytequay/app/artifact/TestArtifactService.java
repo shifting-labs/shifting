@@ -200,7 +200,7 @@ class TestArtifactService
             return turn;
         });
         agents = new LaneAgents(drivers, properties(), resources);
-        artifacts = new ArtifactService(store, models, drivers, agents, repositories, builds, git, properties(), new ObjectMapper(), Clock.systemUTC(), executor);
+        artifacts = new ArtifactService(store, models, agents, repositories, builds, git, properties(), new ObjectMapper(), Clock.systemUTC(), executor);
     }
 
     @AfterEach
@@ -443,7 +443,7 @@ class TestArtifactService
         waitUntil(() -> !artifacts.view(WORKSPACE, id).questions().isEmpty());
 
         // ByteQuay starts again on the same store; the turn and its waiting question are gone.
-        ArtifactService restarted = new ArtifactService(store, models, drivers, agents, repositories, builds, git, properties(), new ObjectMapper(), Clock.systemUTC(),
+        ArtifactService restarted = new ArtifactService(store, models, agents, repositories, builds, git, properties(), new ObjectMapper(), Clock.systemUTC(),
                 executor);
         restarted.settleInterrupted();
 

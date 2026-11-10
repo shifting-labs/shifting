@@ -23,12 +23,11 @@ import com.bytequay.agent.core.TurnState;
 import com.bytequay.agent.core.WorktreeService;
 import com.bytequay.agent.core.WorktreeSnapshot;
 import com.bytequay.agent.spi.AgentCapabilities;
-import com.bytequay.agent.spi.AgentDriver;
-import com.bytequay.agent.spi.AgentDriverRegistry;
 import com.bytequay.agent.spi.AgentLaneId;
 import com.bytequay.agent.spi.AgentPermissionPolicy;
 import com.bytequay.agent.spi.AgentProviderStatus;
 import com.bytequay.agent.spi.AgentUnavailableException;
+import com.bytequay.app.agent.runtime.LaneAgents;
 import com.bytequay.app.ci.CiAutofixService;
 import com.bytequay.app.git.GitSequencerDriver;
 import com.bytequay.app.git.command.GitCommandRunner;
@@ -94,8 +93,10 @@ import static com.bytequay.app.git.GitTestSupport.write;
 import static com.google.common.collect.ImmutableList.toImmutableList;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -120,7 +121,7 @@ class TestCherryPickExecutionService
     private CherryPickPreviewService previews;
     private CherryPickExecutionService service;
     private ScriptedCherryPickAgent agent;
-    private AgentDriver driver;
+    private LaneAgents lanes;
     private CredentialService credentials;
     private WorkspaceRepositoryService workspaceRepositories;
 
@@ -157,11 +158,9 @@ class TestCherryPickExecutionService
                 mock(WorkspaceHostingService.class), CLOCK, relationships);
         agent = new ScriptedCherryPickAgent(new TestWorktreeService(clone, worktreeParent));
         AgentCapabilities capabilities = new AgentCapabilities(false, false, false, ImmutableSet.of(AgentPermissionPolicy.CHERRY_PICK), ImmutableSet.of());
-        driver = mock(AgentDriver.class);
-        when(driver.capabilities()).thenReturn(capabilities);
-        when(driver.probe()).thenReturn(new AgentProviderStatus(new AgentLaneId("claude"), AgentProviderStatus.Readiness.READY, Optional.of("test"), "ready", capabilities));
-        AgentDriverRegistry drivers = mock(AgentDriverRegistry.class);
-        when(drivers.require(new AgentLaneId("claude"))).thenReturn(driver);
+        lanes = mock(LaneAgents.class);
+        when(lanes.status(eq(new AgentLaneId("claude")), any()))
+                .thenReturn(new AgentProviderStatus(new AgentLaneId("claude"), AgentProviderStatus.Readiness.READY, Optional.of("test"), "ready", capabilities));
         workspaceRepositories = mock(WorkspaceRepositoryService.class);
         RepoRef repository = RepoRef.of(PHYSICAL_REPOSITORY.owner(), PHYSICAL_REPOSITORY.name());
         when(workspaceRepositories.requireReadyRepository(WORKSPACE_ID)).thenReturn(workspaceContext(repository));
@@ -174,7 +173,7 @@ class TestCherryPickExecutionService
                 agent.tasks,
                 agent.turns,
                 agent.completion,
-                drivers,
+                lanes,
                 credentials,
                 workspaceRepositories,
                 workspacePaths,
@@ -458,8 +457,8 @@ class TestCherryPickExecutionService
     {
         String base = singleChange();
         CherryPickPreview preview = preview(base);
-        AgentCapabilities capabilities = driver.capabilities();
-        when(driver.probe()).thenReturn(new AgentProviderStatus(
+        AgentCapabilities capabilities = AgentCapabilities.none();
+        when(lanes.status(eq(new AgentLaneId("claude")), any())).thenReturn(new AgentProviderStatus(
                 new AgentLaneId("claude"),
                 AgentProviderStatus.Readiness.AUTHENTICATION_REQUIRED,
                 Optional.of("test"),

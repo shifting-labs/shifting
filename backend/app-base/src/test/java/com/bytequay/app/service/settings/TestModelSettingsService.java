@@ -13,16 +13,15 @@
  */
 package com.bytequay.app.service.settings;
 
+import com.bytequay.agent.Agent;
+import com.bytequay.agent.Model;
 import com.bytequay.agent.spi.AgentCapabilities;
-import com.bytequay.agent.spi.AgentDriver;
-import com.bytequay.agent.spi.AgentDriverRegistry;
 import com.bytequay.agent.spi.AgentLaneId;
 import com.bytequay.agent.spi.AgentPermissionPolicy;
 import com.bytequay.agent.spi.AgentProviderStatus;
 import com.bytequay.agent.spi.AgentProviderStatus.Readiness;
 import com.bytequay.agent.spi.AgentUnavailableException;
-import com.bytequay.agent.spi.ProviderModel;
-import com.bytequay.agent.spi.ProviderServiceTier;
+import com.bytequay.app.agent.runtime.LaneAgents;
 import com.bytequay.app.service.InMemoryAppSettingsStore;
 import com.bytequay.app.service.settings.ModelSettingsService.ModelOption;
 import com.bytequay.app.service.settings.ModelSettingsService.ModelSettings;
@@ -46,6 +45,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.reset;
@@ -56,8 +56,8 @@ class TestModelSettingsService
 {
     private static final AgentLaneId CODEX = new AgentLaneId("codex");
 
-    private AgentDriverRegistry drivers;
-    private AgentDriver codexDriver;
+    private LaneAgents lanes;
+    private Agent codexAgent;
     private InMemoryAppSettingsStore settingsStore;
     private InMemoryModelApiKeyStore apiKeys;
     private ModelSettingsService service;
@@ -66,31 +66,33 @@ class TestModelSettingsService
     @BeforeEach
     void setUp()
     {
-        drivers = mock(AgentDriverRegistry.class);
-        when(drivers.statuses()).thenReturn(ImmutableList.of(
+        lanes = mock(LaneAgents.class);
+        // A lane no test set up is one whose check failed.
+        when(lanes.status(any())).thenAnswer(call -> new AgentProviderStatus(call.getArgument(0), Readiness.TEMPORARILY_UNAVAILABLE, Optional.empty(),
+                "Could not be checked. Try again.", AgentCapabilities.none()));
+        when(lanes.statuses()).thenReturn(ImmutableList.of(
                 new AgentProviderStatus(new AgentLaneId("claude"), Readiness.READY, Optional.of("2.1.4"), "ready", AgentCapabilities.none()),
                 new AgentProviderStatus(CODEX, Readiness.READY, Optional.of("0.145.0"), "ready", AgentCapabilities.none())));
-        // The claude driver cannot enumerate models; the mock's empty default
+        // The claude agent cannot enumerate models; the mock's empty default
         // list stands in for that. Codex reports a live catalog.
-        when(drivers.require(new AgentLaneId("claude"))).thenReturn(mock(AgentDriver.class));
-        codexDriver = mock(AgentDriver.class);
-        when(codexDriver.models()).thenReturn(ImmutableList.of(
-                new ProviderModel(
+        when(lanes.require(new AgentLaneId("claude"))).thenReturn(mock(Agent.class));
+        codexAgent = mock(Agent.class);
+        when(codexAgent.models()).thenReturn(ImmutableList.of(
+                new Model(
                         "gpt-5.6-sol", "GPT-5.6-Sol", "Latest frontier agentic coding model.",
                         ImmutableList.of("low", "medium", "high", "xhigh", "max", "ultra"),
-                        Optional.of("low"), true, ImmutableList.of("text", "image"),
-                        ImmutableList.of(new ProviderServiceTier("priority", "Fast", "Faster processing"))),
-                new ProviderModel(
+                        Optional.of("low"), true, ImmutableList.of(new Model.ServiceTier("priority", "Fast", "Faster processing")), true),
+                new Model(
                         "gpt-5.6-luna", "GPT-5.6-Luna", "Fast and affordable agentic coding model.",
                         ImmutableList.of("low", "medium", "high", "xhigh", "max"),
-                        Optional.of("medium"), false, ImmutableList.of("text"), ImmutableList.of())));
-        when(drivers.require(CODEX)).thenReturn(codexDriver);
+                        Optional.of("medium"), false, ImmutableList.of(), false)));
+        when(lanes.require(CODEX)).thenReturn(codexAgent);
         settingsStore = new InMemoryAppSettingsStore();
         apiKeys = new InMemoryModelApiKeyStore();
         clock = mock(Clock.class);
         when(clock.instant()).thenReturn(Instant.parse("2026-08-23T10:00:00Z"));
         service = new ModelSettingsService(
-                drivers, apiKeys, new ClaudeAccounts(settingsStore, new ObjectMapper()), new CodexAccounts(settingsStore, new ObjectMapper()),
+                lanes, apiKeys, new ClaudeAccounts(settingsStore, new ObjectMapper()), new CodexAccounts(settingsStore, new ObjectMapper()),
                 settingsStore, new ObjectMapper(), clock);
         service.seedCatalogs();
         service.refreshCatalogs();
@@ -100,9 +102,9 @@ class TestModelSettingsService
     void codexGatewayDiscoversModelsScopesSelectionsAndDeletesItsSecret()
     {
         CodexAccount account = service.addCodexGateway("Work", "https://llm.example.com/v1", "sk-gateway-secret", Optional.of("repository"));
-        when(drivers.require(account.laneId())).thenReturn(codexDriver);
-        when(codexDriver.label()).thenReturn("Codex · Work");
-        when(codexDriver.probe()).thenReturn(new AgentProviderStatus(account.laneId(), Readiness.READY, Optional.of("0.164.0"), "Configured", AgentCapabilities.none()));
+        when(lanes.require(account.laneId())).thenReturn(codexAgent);
+        when(lanes.label(account.laneId())).thenReturn("Codex · Work");
+        when(lanes.status(account.laneId())).thenReturn(new AgentProviderStatus(account.laneId(), Readiness.READY, Optional.of("0.164.0"), "Configured", AgentCapabilities.none()));
         service.checkNewLane(account.laneId());
         service.selectCodexAccount(account);
         assertThat(service.get().providers()).noneMatch(provider -> provider.id().equals(account.laneId().value()));
@@ -111,7 +113,7 @@ class TestModelSettingsService
         assertThat(service.agentModel(AgentModelType.REVIEW, Optional.of("repository")).configId()).isEqualTo(account.laneId().value());
         assertThatThrownBy(() -> service.setAgentModel(AgentModelType.DEVELOPMENT, account.laneId().value(), "gpt-5.6-sol", Optional.empty()))
                 .hasMessageContaining("unavailable in this repository");
-        when(codexDriver.capabilities()).thenReturn(new AgentCapabilities(true, true, true, ImmutableSet.of(), ImmutableSet.of("image/png")));
+        when(lanes.capabilities(account.laneId())).thenReturn(new AgentCapabilities(true, true, true, ImmutableSet.of(), ImmutableSet.of("image/png")));
         service.requireImageInput(account.laneId(), Optional.of("gpt-5.6-sol"), ImmutableList.of("image/png"));
         assertThat(apiKeys.findSecretById(account.id())).contains("sk-gateway-secret");
         assertThat(service.get().apiKeys()).noneMatch(key -> key.alias().equals(account.id()));
@@ -125,9 +127,7 @@ class TestModelSettingsService
     @Test
     void addingARepositoryAccountSelectsBothTaskTypesAndHidesItElsewhere()
     {
-        AgentDriver named = mock(AgentDriver.class);
-        when(named.label()).thenReturn("Claude · Work");
-        when(drivers.require(any())).thenReturn(named);
+        when(lanes.label(any())).thenReturn("Claude · Work");
         service.setAgentModel(AgentModelType.DEVELOPMENT, "claude", "opus", Optional.of("Max"));
         ClaudeAccount account = service.addClaudeAccount("Work", "work@example.com", Optional.of("downstream"));
         service.refreshMissingCatalogs(ImmutableList.of(new AgentProviderStatus(account.laneId(), Readiness.AUTHENTICATION_REQUIRED,
@@ -149,9 +149,7 @@ class TestModelSettingsService
     @Test
     void aRepositoryGatewayAccountKeepsItsTokenOutOfTheKeyListAndDropsItOnRemoval()
     {
-        AgentDriver named = mock(AgentDriver.class);
-        when(named.label()).thenReturn("Claude · Work");
-        when(drivers.require(any())).thenReturn(named);
+        when(lanes.label(any())).thenReturn("Claude · Work");
         ClaudeAccount account = service.addClaudeGateway("Work", "https://llm.example.com", "sk-gateway-secret", Optional.of("downstream"));
         assertThat(account.gatewayUrl()).contains("https://llm.example.com");
         assertThat(apiKeys.findSecretById(account.id())).contains("sk-gateway-secret");
@@ -168,9 +166,7 @@ class TestModelSettingsService
         ClaudeAccount work = accounts.add("Work", "work@example.com", Optional.empty());
         ClaudeAccount personal = accounts.add("Personal", "personal@example.com", Optional.empty());
         for (ClaudeAccount account : accounts.list()) {
-            AgentDriver driver = mock(AgentDriver.class);
-            when(driver.label()).thenReturn("Claude · " + account.label());
-            when(drivers.require(account.laneId())).thenReturn(driver);
+            when(lanes.label(account.laneId())).thenReturn("Claude · " + account.label());
         }
         service.setWorkspaceOverride("repo-a", AgentModelType.DEVELOPMENT, work.laneId().value(), "opus", Optional.of("High"));
         service.setWorkspaceOverride("repo-b", AgentModelType.DEVELOPMENT, personal.laneId().value(), "opus", Optional.of("High"));
@@ -179,7 +175,7 @@ class TestModelSettingsService
         service.setWorkspaceOverride("repo-a", AgentModelType.REVIEW, work.laneId().value(), "sonnet", Optional.of("Medium"));
         assertThat(service.agentModel(AgentModelType.REVIEW, Optional.of("repo-a")).label()).isEqualTo("Claude · Work");
         ModelSettingsService restarted = new ModelSettingsService(
-                drivers, apiKeys, new ClaudeAccounts(settingsStore, new ObjectMapper()), new CodexAccounts(settingsStore, new ObjectMapper()),
+                lanes, apiKeys, new ClaudeAccounts(settingsStore, new ObjectMapper()), new CodexAccounts(settingsStore, new ObjectMapper()),
                 settingsStore, new ObjectMapper(), clock);
         assertThat(restarted.agentModel(AgentModelType.DEVELOPMENT, Optional.of("repo-a")).configId()).isEqualTo(work.laneId().value());
         service.clearWorkspaceOverride("repo-a", AgentModelType.DEVELOPMENT);
@@ -193,14 +189,12 @@ class TestModelSettingsService
     {
         ClaudeAccounts accounts = new ClaudeAccounts(settingsStore, new ObjectMapper());
         ClaudeAccount work = accounts.add("Work", "work@example.com", Optional.empty());
-        AgentDriver driver = mock(AgentDriver.class);
-        when(driver.label()).thenReturn("Claude · Work");
-        when(drivers.require(work.laneId())).thenReturn(driver);
+        when(lanes.label(work.laneId())).thenReturn("Claude · Work");
         service.refreshMissingCatalogs(ImmutableList.of(new AgentProviderStatus(work.laneId(), Readiness.READY, Optional.empty(), "Ready", AgentCapabilities.none())));
         service.setAgentModel(AgentModelType.DEVELOPMENT, work.laneId().value(), "opus", Optional.empty());
         service.setWorkspaceOverride("repo-a", AgentModelType.DEVELOPMENT, work.laneId().value(), "opus", Optional.empty());
         accounts.remove(work.id());
-        when(drivers.require(work.laneId())).thenThrow(new AgentUnavailableException("Removed"));
+        when(lanes.label(work.laneId())).thenThrow(new AgentUnavailableException("Removed"));
         // Even a status refresh racing removal must not reintroduce its model choices.
         assertThat(service.get().providers()).isEmpty();
         assertThat(service.agentModel(AgentModelType.DEVELOPMENT).configId()).isEqualTo(work.laneId().value());
@@ -213,14 +207,12 @@ class TestModelSettingsService
     void signingInANamedClaudeAccountDoesNotChangeUnrelatedRepositoryDefaults()
     {
         ClaudeAccount work = new ClaudeAccounts(settingsStore, new ObjectMapper()).add("Work", "work@example.com", Optional.empty());
-        AgentDriver driver = mock(AgentDriver.class);
-        when(driver.label()).thenReturn("Claude · Work");
-        when(drivers.require(work.laneId())).thenReturn(driver);
-        when(drivers.statuses()).thenReturn(ImmutableList.of(
+        when(lanes.label(work.laneId())).thenReturn("Claude · Work");
+        when(lanes.statuses()).thenReturn(ImmutableList.of(
                 new AgentProviderStatus(AgentLaneId.CLAUDE_CLI, Readiness.AUTHENTICATION_REQUIRED, Optional.empty(), "sign in required", AgentCapabilities.none()),
                 new AgentProviderStatus(CODEX, Readiness.AUTHENTICATION_REQUIRED, Optional.empty(), "sign in required", AgentCapabilities.none()),
                 new AgentProviderStatus(work.laneId(), Readiness.READY, Optional.empty(), "Signed in as work@example.com", AgentCapabilities.none())));
-        service.refreshMissingCatalogs(drivers.statuses());
+        service.refreshMissingCatalogs(lanes.statuses());
         assertThat(service.agentModel(AgentModelType.DEVELOPMENT).configId()).isEqualTo("claude");
         service.setWorkspaceOverride("repo-a", AgentModelType.DEVELOPMENT, work.laneId().value(), "opus", Optional.of("High"));
         assertThat(service.agentModel(AgentModelType.DEVELOPMENT, Optional.of("repo-a")).configId()).isEqualTo(work.laneId().value());
@@ -256,7 +248,7 @@ class TestModelSettingsService
     void validatesOnlyTheServiceTiersAdvertisedForTheSelectedModel()
     {
         assertThat(service.get().providers().get(1).models().getFirst().serviceTiers())
-                .containsExactly(new ProviderServiceTier("priority", "Fast", "Faster processing"));
+                .containsExactly(new Model.ServiceTier("priority", "Fast", "Faster processing"));
         service.validateSelection("codex", "gpt-5.6-sol", Optional.of("high"), Optional.of("priority"));
         service.validateSelection("codex", "gpt-5.6-sol", Optional.of("low"), Optional.empty());
         assertThatThrownBy(() -> service.validateSelection("codex", "gpt-5.6-luna", Optional.of("high"), Optional.of("priority")))
@@ -274,9 +266,9 @@ class TestModelSettingsService
                 true,
                 ImmutableSet.of(AgentPermissionPolicy.AUTO, AgentPermissionPolicy.CI_AUTOFIX),
                 ImmutableSet.of("image/png", "image/jpeg"));
-        when(drivers.statuses()).thenReturn(ImmutableList.of(new AgentProviderStatus(new AgentLaneId("claude"), Readiness.READY, Optional.of("2.1.259"), "ready", capabilities)));
+        when(lanes.statuses()).thenReturn(ImmutableList.of(new AgentProviderStatus(new AgentLaneId("claude"), Readiness.READY, Optional.of("2.1.259"), "ready", capabilities)));
 
-        service.refreshMissingCatalogs(drivers.statuses());
+        service.refreshMissingCatalogs(lanes.statuses());
         var provider = service.get().providers().getFirst();
 
         assertThat(provider.capabilities()).isEqualTo(capabilities);
@@ -312,14 +304,12 @@ class TestModelSettingsService
         assertThat(key.maskedKey()).doesNotContain("abcdefgh").contains("••••");
         assertThat(key.selectedModel()).isEqualTo("deepseek-flash");
         AgentLaneId lane = new AgentLaneId("deepseek-key-" + apiKeys.findAll().getFirst().id());
-        when(drivers.statuses()).thenReturn(ImmutableList.of(
+        when(lanes.statuses()).thenReturn(ImmutableList.of(
                 new AgentProviderStatus(lane, Readiness.READY, Optional.of("0.156.1"), "ready", AgentCapabilities.none()),
                 new AgentProviderStatus(new AgentLaneId("claude"), Readiness.READY, Optional.of("2.1.4"), "ready", AgentCapabilities.none())));
-        AgentDriver deepSeek = mock(AgentDriver.class);
-        when(deepSeek.label()).thenReturn("DeepSeek · personal-deepseek");
-        when(drivers.require(lane)).thenReturn(deepSeek);
+        when(lanes.label(lane)).thenReturn("DeepSeek · personal-deepseek");
 
-        service.refreshMissingCatalogs(drivers.statuses());
+        service.refreshMissingCatalogs(lanes.statuses());
         var provider = service.get().providers().getFirst();
         assertThat(provider.models()).extracting(ModelOption::id)
                 .containsExactly("deepseek-flash", "deepseek-v4-pro");
@@ -375,17 +365,15 @@ class TestModelSettingsService
     @Test
     void addingAKeyChecksOnlyItsOwnLane()
     {
-        AgentDriver deepSeek = mock(AgentDriver.class);
-        when(deepSeek.probe()).thenAnswer(invocation -> new AgentProviderStatus(new AgentLaneId("deepseek-key-" + apiKeys.findAll().getLast().id()),
-                Readiness.READY, Optional.of("0.156.1"), "ready", AgentCapabilities.none()));
-        when(drivers.require(argThat(lane -> lane != null && lane.value().startsWith("deepseek-key-")))).thenReturn(deepSeek);
-        clearInvocations(drivers);
+        doAnswer(invocation -> new AgentProviderStatus(invocation.getArgument(0), Readiness.READY, Optional.of("0.156.1"), "ready", AgentCapabilities.none()))
+                .when(lanes).status(argThat(lane -> lane != null && lane.value().startsWith("deepseek-key-")));
+        clearInvocations(lanes);
 
         service.addApiKey("OpenAI", "team", "sk-secret");
         service.addApiKey("DeepSeek", "personal-deepseek", "sk-4fabcdefghijklmnope2a1");
 
-        verify(drivers, never()).statuses();
-        verify(deepSeek).probe();
+        verify(lanes, never()).statuses();
+        verify(lanes).status(argThat(lane -> lane != null && lane.value().startsWith("deepseek-key-")));
         String lane = "deepseek-key-" + apiKeys.findAll().getLast().id();
         assertThat(service.get().providers()).extracting(ModelSettingsService.Provider::id).containsExactly("claude", "codex", lane);
         assertThat(service.get().providers().getLast().readiness()).isEqualTo(Readiness.READY);
@@ -447,7 +435,7 @@ class TestModelSettingsService
     void aMissingCatalogStillAnswersInsteadOfFailingEverySurface()
     {
         ModelSettingsService fresh = new ModelSettingsService(
-                drivers,
+                lanes,
                 new InMemoryModelApiKeyStore(),
                 new ClaudeAccounts(settingsStore, new ObjectMapper()), new CodexAccounts(settingsStore, new ObjectMapper()),
                 new InMemoryAppSettingsStore(),
@@ -463,11 +451,11 @@ class TestModelSettingsService
     @Test
     void theDefaultSkipsAProviderThatIsNotSignedIn()
     {
-        when(drivers.statuses()).thenReturn(ImmutableList.of(
+        when(lanes.statuses()).thenReturn(ImmutableList.of(
                 new AgentProviderStatus(new AgentLaneId("claude"), Readiness.AUTHENTICATION_REQUIRED, Optional.of("2.1.4"), "sign in required", AgentCapabilities.none()),
                 new AgentProviderStatus(CODEX, Readiness.READY, Optional.of("0.145.0"), "ready", AgentCapabilities.none())));
 
-        service.refreshMissingCatalogs(drivers.statuses());
+        service.refreshMissingCatalogs(lanes.statuses());
         assertThat(service.get().agents()).allSatisfy(agent -> {
             assertThat(agent.explicit()).isFalse();
             assertThat(agent.configId()).isEqualTo("codex");
@@ -478,43 +466,43 @@ class TestModelSettingsService
     @Test
     void theDefaultFallsBackToTheSeededLaneWhenNothingIsSignedIn()
     {
-        when(drivers.statuses()).thenReturn(ImmutableList.of(
+        when(lanes.statuses()).thenReturn(ImmutableList.of(
                 new AgentProviderStatus(new AgentLaneId("claude"), Readiness.AUTHENTICATION_REQUIRED, Optional.of("2.1.4"), "sign in required", AgentCapabilities.none()),
                 new AgentProviderStatus(CODEX, Readiness.CLI_MISSING, Optional.empty(), "not installed", AgentCapabilities.none())));
 
-        service.refreshMissingCatalogs(drivers.statuses());
+        service.refreshMissingCatalogs(lanes.statuses());
         assertThat(service.agentModel(AgentModelType.DEVELOPMENT).configId()).isEqualTo("claude");
     }
 
     @Test
     void readingAndSavingSettingsNeverLaunchesProviderChecks()
     {
-        clearInvocations(drivers, codexDriver);
+        clearInvocations(lanes, codexAgent);
         service.get();
         service.get(Optional.of("ws-1"));
         service.agentModel(AgentModelType.DEVELOPMENT);
         service.setAgentModel(AgentModelType.DEVELOPMENT, "codex", "gpt-5.6-sol", Optional.of("high"));
         service.get();
 
-        verify(drivers, never()).statuses();
-        verify(codexDriver, never()).models();
+        verify(lanes, never()).statuses();
+        verify(codexAgent, never()).models();
     }
 
     @Test
     void automaticRefreshReusesRecentChecksThenDiscoversNewModels()
     {
-        clearInvocations(drivers, codexDriver);
+        clearInvocations(lanes, codexAgent);
         service.refreshCatalogs(false);
-        verify(drivers, never()).statuses();
-        verify(codexDriver, never()).models();
+        verify(lanes, never()).statuses();
+        verify(codexAgent, never()).models();
 
         when(clock.instant()).thenReturn(Instant.parse("2026-08-23T10:06:00Z"));
-        when(codexDriver.models()).thenReturn(ImmutableList.of(
-                new ProviderModel("gpt-6.1-sol", "GPT-6.1 Sol", "", ImmutableList.of("high"), Optional.of("high"), true, ImmutableList.of("text", "image"), ImmutableList.of())));
+        when(codexAgent.models()).thenReturn(ImmutableList.of(
+                new Model("gpt-6.1-sol", "GPT-6.1 Sol", "", ImmutableList.of("high"), Optional.of("high"), true, ImmutableList.of(), true)));
         service.refreshCatalogs(false);
 
-        verify(drivers).statuses();
-        verify(codexDriver).models();
+        verify(lanes).statuses();
+        verify(codexAgent).models();
         assertThat(service.get().providers().get(1).models()).extracting(ModelOption::id).containsExactly("gpt-6.1-sol");
         assertThat(service.get().checkedAt()).contains(Instant.parse("2026-08-23T10:06:00Z"));
     }
@@ -522,10 +510,10 @@ class TestModelSettingsService
     @Test
     void refreshRewritesTheStoredCatalogOnEveryRun()
     {
-        when(codexDriver.models()).thenReturn(ImmutableList.of(
-                new ProviderModel(
+        when(codexAgent.models()).thenReturn(ImmutableList.of(
+                new Model(
                         "gpt-6-sol", "GPT-6-Sol", "Next frontier model.",
-                        ImmutableList.of("low", "high"), Optional.of("low"), true, ImmutableList.of("text"), ImmutableList.of())));
+                        ImmutableList.of("low", "high"), Optional.of("low"), true, ImmutableList.of(), false)));
         service.refreshCatalogs();
 
         var codex = service.get().providers().get(1);
@@ -538,32 +526,32 @@ class TestModelSettingsService
     void fillsOnlyAMissingCatalogSoAFixedProviderNeedsNoRestart()
     {
         ModelSettingsService fresh = new ModelSettingsService(
-                drivers,
+                lanes,
                 new InMemoryModelApiKeyStore(),
                 new ClaudeAccounts(settingsStore, new ObjectMapper()), new CodexAccounts(settingsStore, new ObjectMapper()),
                 new InMemoryAppSettingsStore(),
                 new ObjectMapper(),
                 Clock.fixed(Instant.parse("2026-08-23T10:00:00Z"), ZoneOffset.UTC));
-        when(codexDriver.models()).thenReturn(ImmutableList.of(
-                new ProviderModel(
+        when(codexAgent.models()).thenReturn(ImmutableList.of(
+                new Model(
                         "gpt-6-sol", "GPT-6-Sol", "Next frontier model.",
-                        ImmutableList.of("low", "high"), Optional.of("low"), true, ImmutableList.of("text"), ImmutableList.of())));
+                        ImmutableList.of("low", "high"), Optional.of("low"), true, ImmutableList.of(), false)));
 
         // A provider that became usable after startup has no catalog; this is what fills it.
-        fresh.refreshMissingCatalogs(drivers.statuses());
+        fresh.refreshMissingCatalogs(lanes.statuses());
         assertThat(fresh.get().providers().get(1).models()).extracting(ModelOption::id)
                 .containsExactly("gpt-6-sol");
 
         // A provider that already has one is not probed again, so a status read stays cheap.
-        reset(codexDriver);
-        fresh.refreshMissingCatalogs(drivers.statuses());
-        verify(codexDriver, never()).models();
+        reset(codexAgent);
+        fresh.refreshMissingCatalogs(lanes.statuses());
+        verify(codexAgent, never()).models();
     }
 
     @Test
     void probeFailureKeepsTheStoredCatalog()
     {
-        when(drivers.require(CODEX)).thenThrow(new IllegalStateException("codex is gone"));
+        when(lanes.require(CODEX)).thenThrow(new IllegalStateException("codex is gone"));
         service.refreshCatalogs();
 
         var codex = service.get().providers().get(1);
@@ -580,7 +568,7 @@ class TestModelSettingsService
                         + "[{\"id\":\"opus\",\"name\":\"Opus 5\",\"description\":\"\","
                         + "\"efforts\":[\"High\"],\"defaultEffort\":\"High\"}]}");
         ModelSettingsService upgraded = new ModelSettingsService(
-                drivers,
+                lanes,
                 new InMemoryModelApiKeyStore(),
                 new ClaudeAccounts(settingsStore, new ObjectMapper()), new CodexAccounts(settingsStore, new ObjectMapper()),
                 store,
@@ -598,7 +586,7 @@ class TestModelSettingsService
     void catalogsComeOnlyFromTheStore()
     {
         ModelSettingsService unseeded = new ModelSettingsService(
-                drivers,
+                lanes,
                 new InMemoryModelApiKeyStore(),
                 new ClaudeAccounts(settingsStore, new ObjectMapper()), new CodexAccounts(settingsStore, new ObjectMapper()),
                 new InMemoryAppSettingsStore(),

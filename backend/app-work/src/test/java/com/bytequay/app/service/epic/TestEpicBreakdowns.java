@@ -15,11 +15,10 @@ package com.bytequay.app.service.epic;
 
 import com.bytequay.agent.core.store.AgentUnitOfWork;
 import com.bytequay.agent.spi.AgentCapabilities;
-import com.bytequay.agent.spi.AgentDriver;
-import com.bytequay.agent.spi.AgentDriverRegistry;
 import com.bytequay.agent.spi.AgentLaneId;
 import com.bytequay.agent.spi.AgentProviderStatus;
 import com.bytequay.agent.spi.AgentUnavailableException;
+import com.bytequay.app.agent.runtime.LaneAgents;
 import com.bytequay.app.service.ai.TextOnlyHelper;
 import com.bytequay.app.service.settings.AgentModelSetting;
 import com.bytequay.app.service.settings.AgentModelType;
@@ -66,8 +65,7 @@ class TestEpicBreakdowns
     private final EpicSources sources = mock(EpicSources.class);
     private final WorkItemStore items = mock(WorkItemStore.class);
     private final ModelSettingsService models = mock(ModelSettingsService.class);
-    private final AgentDriverRegistry drivers = mock(AgentDriverRegistry.class);
-    private final AgentDriver driver = mock(AgentDriver.class);
+    private final LaneAgents lanes = mock(LaneAgents.class);
     private final TextOnlyHelper helper = mock(TextOnlyHelper.class);
     private final AgentUnitOfWork transactions = new AgentUnitOfWork()
     {
@@ -78,16 +76,14 @@ class TestEpicBreakdowns
         }
     };
     private final List<Runnable> queued = new ArrayList<>();
-    private final EpicBreakdowns breakdowns = new EpicBreakdowns(epics, sources, items, models, drivers, helper, transactions, queued::add);
+    private final EpicBreakdowns breakdowns = new EpicBreakdowns(epics, sources, items, models, lanes, helper, transactions, queued::add);
 
     @BeforeEach
     void setUp()
     {
         when(models.agentModel(AgentModelType.DEVELOPMENT, Optional.of("workspace")))
                 .thenReturn(new AgentModelSetting(AgentModelType.DEVELOPMENT, true, LANE.value(), "Codex", "model", "Model", Optional.empty()));
-        when(drivers.require(LANE)).thenReturn(driver);
-        when(driver.capabilities()).thenReturn(AgentCapabilities.none());
-        when(driver.probe()).thenReturn(new AgentProviderStatus(LANE, AgentProviderStatus.Readiness.READY, Optional.empty(), "Ready", AgentCapabilities.none()));
+        when(lanes.status(eq(LANE), any())).thenReturn(new AgentProviderStatus(LANE, AgentProviderStatus.Readiness.READY, Optional.empty(), "Ready", AgentCapabilities.none()));
         when(sources.marked("workspace", EPIC)).thenReturn(true);
         when(items.list("workspace")).thenReturn(ImmutableList.of(work("Cache table metadata per catalog", "Each catalog keeps its own cache of table metadata.")));
     }
@@ -190,7 +186,7 @@ class TestEpicBreakdowns
         queued.removeFirst().run();
         assertThat(epics.find(EPIC)).isEmpty();
 
-        when(driver.probe()).thenReturn(new AgentProviderStatus(LANE, AgentProviderStatus.Readiness.AUTHENTICATION_REQUIRED, Optional.empty(), "Sign in",
+        when(lanes.status(eq(LANE), any())).thenReturn(new AgentProviderStatus(LANE, AgentProviderStatus.Readiness.AUTHENTICATION_REQUIRED, Optional.empty(), "Sign in",
                 AgentCapabilities.none()));
         assertThatThrownBy(() -> breakdowns.start("workspace", EPIC, SOURCE)).as("a model that is not ready refuses at once").isInstanceOf(AgentUnavailableException.class);
         assertThat(queued).isEmpty();

@@ -16,6 +16,8 @@ package com.bytequay.app.agent.runtime;
 import com.bytequay.agent.Agent;
 import com.bytequay.agent.AgentEvent;
 import com.bytequay.agent.AgentException;
+import com.bytequay.agent.AgentStatus;
+import com.bytequay.agent.Capabilities;
 import com.bytequay.agent.Input;
 import com.bytequay.agent.Session;
 import com.bytequay.agent.SessionOptions;
@@ -30,16 +32,21 @@ import com.bytequay.agent.core.OneShotSession;
 import com.bytequay.agent.core.TaskId;
 import com.bytequay.agent.core.TaskResources;
 import com.bytequay.agent.sdk.impl.DriverAgent;
+import com.bytequay.agent.spi.AgentCapabilities;
 import com.bytequay.agent.spi.AgentDriver;
 import com.bytequay.agent.spi.AgentDriverRegistry;
 import com.bytequay.agent.spi.AgentLaneId;
+import com.bytequay.agent.spi.AgentPermissionPolicy;
+import com.bytequay.agent.spi.AgentProviderStatus;
 import com.bytequay.agent.spi.AgentSessionRef;
 import com.bytequay.agent.spi.AgentUnavailableException;
 import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableSet;
 import org.springframework.stereotype.Component;
 
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
@@ -65,6 +72,8 @@ public class LaneAgents
     private final AgentResourceService resources;
     private final Path state;
     private final Map<Lane, Agent> agents = new ConcurrentHashMap<>();
+    // Each lane's last status check, so a capability read never waits for the CLI.
+    private final Map<AgentLaneId, AgentProviderStatus> checked = new ConcurrentHashMap<>();
 
     public LaneAgents(AgentDriverRegistry drivers, AgentProperties properties, AgentResourceService resources)
     {
@@ -88,6 +97,70 @@ public class LaneAgents
                 .withUnsandboxedCommands(setup.unsandboxedCommands())
                 .withUnixSockets(setup.unixSockets())
                 .withReviewer(setup.reviewerContext(), setup.reviewerRules(), setup.reviewSandboxedCommands())));
+    }
+
+    @Override
+    public void checkWorkspaceAccess(AgentLaneId lane, Optional<String> workspaceId)
+    {
+        drivers.checkWorkspaceAccess(lane, workspaceId);
+    }
+
+    /** Every configured lane's status, in display order; a lane that could not be checked says so instead of hiding the others. */
+    public List<AgentProviderStatus> statuses()
+    {
+        List<AgentProviderStatus> statuses = drivers.statuses();
+        statuses.forEach(this::remember);
+        return statuses;
+    }
+
+    @Override
+    public AgentProviderStatus status(AgentLaneId lane)
+    {
+        return remember(status(lane, require(lane).status()));
+    }
+
+    @Override
+    public AgentProviderStatus status(AgentLaneId lane, Optional<String> model)
+    {
+        return lane.value().startsWith(WorkflowAgentTasks.DEEPSEEK_LANE_PREFIX) ? remember(drivers.require(lane).probe(model)) : status(lane);
+    }
+
+    @Override
+    public AgentCapabilities capabilities(AgentLaneId lane)
+    {
+        return Optional.ofNullable(checked.get(lane)).orElseGet(() -> status(lane)).capabilities();
+    }
+
+    /** The lane's name as Settings shows it. */
+    public String label(AgentLaneId lane)
+    {
+        return drivers.require(lane).label();
+    }
+
+    private AgentProviderStatus remember(AgentProviderStatus status)
+    {
+        checked.put(status.laneId(), status);
+        return status;
+    }
+
+    /** The API's status in the shape Settings and readiness errors show for a lane. */
+    static AgentProviderStatus status(AgentLaneId lane, AgentStatus status)
+    {
+        Capabilities api = status.capabilities();
+        boolean deepSeek = lane.value().startsWith(WorkflowAgentTasks.DEEPSEEK_LANE_PREFIX);
+        AgentCapabilities capabilities = new AgentCapabilities(!deepSeek, api.subagents(), api.steering(), ImmutableSet.copyOf(AgentPermissionPolicy.values()),
+                api.attachmentTypes());
+        AgentProviderStatus.Readiness readiness = switch (status.readiness()) {
+            // A Claude CLI that cannot forward subagent text runs, without its subagents' transcripts.
+            case READY -> lane.usesClaude() && !api.subagents() ? AgentProviderStatus.Readiness.DEGRADED : AgentProviderStatus.Readiness.READY;
+            case SIGN_IN_REQUIRED -> AgentProviderStatus.Readiness.AUTHENTICATION_REQUIRED;
+            case CLI_MISSING -> AgentProviderStatus.Readiness.CLI_MISSING;
+            case UNSUPPORTED_VERSION -> AgentProviderStatus.Readiness.UNSUPPORTED;
+            case TEMPORARILY_UNAVAILABLE, UNAVAILABLE -> AgentProviderStatus.Readiness.TEMPORARILY_UNAVAILABLE;
+        };
+        // A failed check's message can carry a provider's raw response, which Settings never shows.
+        String detail = status.readiness() == AgentStatus.Readiness.UNAVAILABLE || status.detail().isBlank() ? "Could not be checked. Try again." : status.detail();
+        return new AgentProviderStatus(lane, readiness, status.version(), detail, capabilities, status.signInCommand());
     }
 
     @Override

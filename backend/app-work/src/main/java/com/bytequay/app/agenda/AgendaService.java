@@ -16,9 +16,7 @@ package com.bytequay.app.agenda;
 import com.bytequay.agent.SessionOptions;
 import com.bytequay.agent.TurnResult;
 import com.bytequay.agent.core.TaskId;
-import com.bytequay.agent.spi.AgentDriverRegistry;
 import com.bytequay.agent.spi.AgentLaneId;
-import com.bytequay.agent.spi.AgentPermissionPolicy;
 import com.bytequay.agent.spi.AgentUnavailableException;
 import com.bytequay.app.agent.runtime.LaneAgents;
 import com.bytequay.app.agent.runtime.WorkflowAgentTasks;
@@ -116,7 +114,6 @@ public class AgendaService
     private final AgendaSettings settings;
     private final AppSettingsService appSettings;
     private final ModelSettingsService models;
-    private final AgentDriverRegistry drivers;
     private final LaneAgents agents;
     private final ItemTaskStarter starts;
     private final ObjectMapper mapper;
@@ -128,7 +125,7 @@ public class AgendaService
     private volatile boolean closing;
 
     public AgendaService(AgendaStore store, AgendaReader reader, AgendaCalendarReader calendars, TeamService teams, AgendaDone done, AgendaSettings settings,
-            AppSettingsService appSettings, ModelSettingsService models, AgentDriverRegistry drivers, LaneAgents agents, ItemTaskStarter starts,
+            AppSettingsService appSettings, ModelSettingsService models, LaneAgents agents, ItemTaskStarter starts,
             ObjectMapper mapper, Clock clock, @Qualifier(IO_EXECUTOR) ExecutorService executor)
     {
         this.store = requireNonNull(store, "store is null");
@@ -139,7 +136,6 @@ public class AgendaService
         this.settings = requireNonNull(settings, "settings is null");
         this.appSettings = requireNonNull(appSettings, "appSettings is null");
         this.models = requireNonNull(models, "models is null");
-        this.drivers = requireNonNull(drivers, "drivers is null");
         this.agents = requireNonNull(agents, "agents is null");
         this.starts = requireNonNull(starts, "starts is null");
         this.mapper = requireNonNull(mapper, "mapper is null");
@@ -288,8 +284,8 @@ public class AgendaService
             AgentModelSetting model = models.agentModel(AgentModelType.DEVELOPMENT, Optional.empty());
             selected = Optional.of(model);
             AgentLaneId lane = new AgentLaneId(model.configId());
-            drivers.checkWorkspaceAccess(lane, Optional.empty());
-            WorkflowAgentTasks.requireReady(drivers, lane, AgentPermissionPolicy.AUTO, Optional.of(model.model()));
+            agents.checkWorkspaceAccess(lane, Optional.empty());
+            WorkflowAgentTasks.requireReady(agents, lane, Optional.of(model.model()));
             AgendaCalendar busy = calendars.today(schedule, today);
             calendar = Optional.of(busy);
             resolveCircleAccount();

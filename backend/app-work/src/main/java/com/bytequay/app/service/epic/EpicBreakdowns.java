@@ -14,10 +14,9 @@
 package com.bytequay.app.service.epic;
 
 import com.bytequay.agent.core.store.AgentUnitOfWork;
-import com.bytequay.agent.spi.AgentDriverRegistry;
 import com.bytequay.agent.spi.AgentLaneId;
-import com.bytequay.agent.spi.AgentPermissionPolicy;
 import com.bytequay.agent.spi.AgentUnavailableException;
+import com.bytequay.app.agent.runtime.LaneAgents;
 import com.bytequay.app.agent.runtime.WorkflowAgentTasks;
 import com.bytequay.app.json.JsonContracts;
 import com.bytequay.app.service.ai.TextOnlyHelper;
@@ -134,7 +133,7 @@ public class EpicBreakdowns
     private final EpicSources sources;
     private final WorkItemStore items;
     private final ModelSettingsService models;
-    private final AgentDriverRegistry drivers;
+    private final LaneAgents lanes;
     private final TextOnlyHelper helper;
     private final AgentUnitOfWork unitOfWork;
     private final Executor executor;
@@ -189,20 +188,20 @@ public class EpicBreakdowns
     }
 
     @Autowired
-    public EpicBreakdowns(EpicStore epics, EpicSources sources, WorkItemStore items, ModelSettingsService models, AgentDriverRegistry drivers, TextOnlyHelper helper,
+    public EpicBreakdowns(EpicStore epics, EpicSources sources, WorkItemStore items, ModelSettingsService models, LaneAgents lanes, TextOnlyHelper helper,
             AgentUnitOfWork unitOfWork)
     {
-        this(epics, sources, items, models, drivers, helper, unitOfWork, Executors.newFixedThreadPool(2, Thread.ofVirtual().name("epic-breakdown-", 0).factory()));
+        this(epics, sources, items, models, lanes, helper, unitOfWork, Executors.newFixedThreadPool(2, Thread.ofVirtual().name("epic-breakdown-", 0).factory()));
     }
 
-    EpicBreakdowns(EpicStore epics, EpicSources sources, WorkItemStore items, ModelSettingsService models, AgentDriverRegistry drivers, TextOnlyHelper helper,
+    EpicBreakdowns(EpicStore epics, EpicSources sources, WorkItemStore items, ModelSettingsService models, LaneAgents lanes, TextOnlyHelper helper,
             AgentUnitOfWork unitOfWork, Executor executor)
     {
         this.epics = requireNonNull(epics, "epics is null");
         this.sources = requireNonNull(sources, "sources is null");
         this.items = requireNonNull(items, "items is null");
         this.models = requireNonNull(models, "models is null");
-        this.drivers = requireNonNull(drivers, "drivers is null");
+        this.lanes = requireNonNull(lanes, "lanes is null");
         this.helper = requireNonNull(helper, "helper is null");
         this.unitOfWork = requireNonNull(unitOfWork, "unitOfWork is null");
         this.executor = requireNonNull(executor, "executor is null");
@@ -213,7 +212,7 @@ public class EpicBreakdowns
     {
         AgentModelSetting model = models.agentModel(AgentModelType.DEVELOPMENT, Optional.of(workspaceId));
         models.validateWorkspaceAccess(model.configId(), Optional.of(workspaceId));
-        WorkflowAgentTasks.requireReady(drivers, new AgentLaneId(model.configId()), AgentPermissionPolicy.AUTO, Optional.of(model.model()));
+        WorkflowAgentTasks.requireReady(lanes, new AgentLaneId(model.configId()), Optional.of(model.model()));
         if (!running.add(epicId)) {
             return;
         }

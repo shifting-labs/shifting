@@ -18,13 +18,16 @@ import com.bytequay.agent.SessionRef;
 import com.bytequay.agent.core.AgentLanes;
 import com.bytequay.agent.core.AgentSetup;
 import com.bytequay.agent.sdk.impl.DriverAgent;
+import com.bytequay.agent.spi.AgentCapabilities;
 import com.bytequay.agent.spi.AgentDriver;
 import com.bytequay.agent.spi.AgentDriverRegistry;
 import com.bytequay.agent.spi.AgentLaneId;
+import com.bytequay.agent.spi.AgentProviderStatus;
 import com.bytequay.agent.spi.AgentSessionRef;
 
 import java.nio.file.Path;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 
 /** The agent API's agents over a test's own drivers, as the app's lanes are over its registry's, answering on the thread that drives them. */
@@ -48,6 +51,30 @@ public final class TestLanes
                 .withUnsandboxedCommands(setup.unsandboxedCommands())
                 .withUnixSockets(setup.unixSockets())
                 .withReviewer(setup.reviewerContext(), setup.reviewerRules(), setup.reviewSandboxedCommands())));
+    }
+
+    @Override
+    public void checkWorkspaceAccess(AgentLaneId lane, Optional<String> workspaceId)
+    {
+        drivers.checkWorkspaceAccess(lane, workspaceId);
+    }
+
+    @Override
+    public AgentProviderStatus status(AgentLaneId lane)
+    {
+        return drivers.require(lane).probe();
+    }
+
+    @Override
+    public AgentProviderStatus status(AgentLaneId lane, Optional<String> model)
+    {
+        return drivers.require(lane).probe(model);
+    }
+
+    @Override
+    public AgentCapabilities capabilities(AgentLaneId lane)
+    {
+        return drivers.require(lane).capabilities();
     }
 
     @Override

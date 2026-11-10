@@ -31,13 +31,12 @@ import com.bytequay.agent.core.TaskId;
 import com.bytequay.agent.core.TaskWorktree;
 import com.bytequay.agent.core.TitleSource;
 import com.bytequay.agent.spi.AgentCapabilities;
-import com.bytequay.agent.spi.AgentDriver;
-import com.bytequay.agent.spi.AgentDriverRegistry;
 import com.bytequay.agent.spi.AgentLaneId;
 import com.bytequay.agent.spi.AgentPermissionPolicy;
 import com.bytequay.agent.spi.AgentProviderStatus;
 import com.bytequay.agent.spi.AgentProviderUnavailableException;
 import com.bytequay.agent.spi.AgentUnavailableException;
+import com.bytequay.app.agent.runtime.LaneAgents;
 import com.bytequay.app.git.command.GitCommandRunner;
 import com.bytequay.app.service.settings.AppSettingsService;
 import com.bytequay.app.service.settings.ModelSettingsService;
@@ -93,8 +92,7 @@ class TestInteractiveAgentTaskCreator
 
     private AgentTaskService tasks;
     private AgentTurnService turns;
-    private AgentDriver driver;
-    private AgentDriverRegistry drivers;
+    private LaneAgents lanes;
     private ModelSettingsService models;
     private AppSettingsService settings;
     private WorkspaceRepositoryService workspaces;
@@ -109,8 +107,7 @@ class TestInteractiveAgentTaskCreator
     {
         tasks = mock(AgentTaskService.class);
         turns = mock(AgentTurnService.class);
-        driver = mock(AgentDriver.class);
-        drivers = mock(AgentDriverRegistry.class);
+        lanes = mock(LaneAgents.class);
         models = mock(ModelSettingsService.class);
         settings = mock(AppSettingsService.class);
         when(settings.developmentAutomation()).thenReturn(DevelopmentAutomation.DEFAULT);
@@ -119,8 +116,6 @@ class TestInteractiveAgentTaskCreator
         when(provisioning.synchronizeCode("workspace-1"))
                 .thenReturn(new WorkspaceCodeSyncResult("workspace-1", true, Optional.of(Instant.now()), ImmutableSet.of()));
         git = mock(GitCommandRunner.class);
-        when(drivers.require(AgentLaneId.CODEX_CLI)).thenReturn(driver);
-        when(driver.capabilities()).thenReturn(AgentCapabilities.none());
         when(tasks.getInteractive(eq("workspace-1"), any())).thenAnswer(invocation -> {
             throw new AgentTaskNotFoundException(invocation.getArgument(1));
         });
@@ -131,7 +126,7 @@ class TestInteractiveAgentTaskCreator
                 .thenReturn(new GitCommandRunner.Result(0, "", false));
         WorkspaceHostingService hosting = mock(WorkspaceHostingService.class);
         when(hosting.viewerLogin(anyString())).thenReturn(Optional.of("Contributor"));
-        creator = new InteractiveAgentTaskCreator(tasks, turns, drivers, models, workspaces, provisioning, git, settings, progress, pullRequests, hosting);
+        creator = new InteractiveAgentTaskCreator(tasks, turns, lanes, models, workspaces, provisioning, git, settings, progress, pullRequests, hosting);
     }
 
     @Test
@@ -340,7 +335,6 @@ class TestInteractiveAgentTaskCreator
     {
         AgentLaneId lane = new AgentLaneId("deepseek-key-11111111-1111-1111-1111-111111111111");
         DevelopmentAutomation automation = new DevelopmentAutomation(true, AutomationLevel.CI_FIX, Optional.of(AgentLaneId.CODEX_CLI));
-        when(drivers.require(lane)).thenReturn(driver);
         Path repository = temporaryDirectory.resolve("repository");
         when(workspaces.requireReadyRepository("workspace-1")).thenReturn(workspace(repository));
         when(git.run(repository, "rev-parse", "--verify", "refs/remotes/origin/main^{commit}"))
@@ -366,7 +360,7 @@ class TestInteractiveAgentTaskCreator
                 Optional.empty(), Optional.of(new DevelopmentAutomation(true, AutomationLevel.COMMIT, Optional.empty())), Optional.empty(), Optional.empty(),
                 Optional.empty()))
                 .isInstanceOf(AgentConflictException.class).hasMessageContaining("creation request changed");
-        verify(driver, times(2)).probe(Optional.of("model-a"));
+        verify(lanes, times(2)).status(lane, Optional.of("model-a"));
         verify(settings, never()).developmentAutomation();
         verify(settings, times(2)).validateDevelopmentAutomation(automation);
     }
@@ -391,7 +385,7 @@ class TestInteractiveAgentTaskCreator
     @Test
     void readinessFailureDoesNotResolveWorkspaceOrGit()
     {
-        when(driver.probe()).thenReturn(new AgentProviderStatus(
+        when(lanes.status(any(), any())).thenReturn(new AgentProviderStatus(
                 AgentLaneId.CODEX_CLI,
                 AgentProviderStatus.Readiness.AUTHENTICATION_REQUIRED,
                 Optional.empty(),
@@ -419,7 +413,7 @@ class TestInteractiveAgentTaskCreator
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining(message);
 
-        verify(driver).probe();
+        verify(lanes).status(eq(AgentLaneId.CODEX_CLI), any());
         verifyNoInteractions(provisioning, workspaces, git);
     }
 
@@ -452,7 +446,7 @@ class TestInteractiveAgentTaskCreator
         assertThat(command.getValue().names()).isEmpty();
         assertThat(command.getValue().generatedBranch()).isEqualTo("contributor/bytequay/develop-the-following-github-11111111");
         assertThat(command.getValue().useTrustedCreationReadiness()).isTrue();
-        verify(driver, times(1)).probe();
+        verify(lanes, times(1)).status(eq(AgentLaneId.CODEX_CLI), any());
     }
 
     @Test
@@ -493,8 +487,7 @@ class TestInteractiveAgentTaskCreator
     private void ready()
     {
         AgentProviderStatus ready = new AgentProviderStatus(AgentLaneId.CODEX_CLI, AgentProviderStatus.Readiness.READY, Optional.of("test"), "ready", AgentCapabilities.none());
-        when(driver.probe()).thenReturn(ready);
-        when(driver.probe(any())).thenReturn(ready);
+        when(lanes.status(any(), any())).thenReturn(ready);
     }
 
     private AgentTask create(AgentTaskDefaults defaults)

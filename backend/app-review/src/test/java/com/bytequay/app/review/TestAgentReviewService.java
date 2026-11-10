@@ -47,14 +47,13 @@ import com.bytequay.agent.core.WorktreeSnapshot;
 import com.bytequay.agent.core.store.AgentTurnStore;
 import com.bytequay.agent.core.store.QueuedInputStore;
 import com.bytequay.agent.spi.AgentCapabilities;
-import com.bytequay.agent.spi.AgentDriver;
-import com.bytequay.agent.spi.AgentDriverRegistry;
 import com.bytequay.agent.spi.AgentLaneId;
 import com.bytequay.agent.spi.AgentPermissionPolicy;
 import com.bytequay.agent.spi.AgentProviderStatus;
 import com.bytequay.agent.spi.AgentProviderUnavailableException;
 import com.bytequay.agent.spi.AgentTurnFailureKind;
 import com.bytequay.agent.spi.ProviderTurnRef;
+import com.bytequay.app.agent.runtime.LaneAgents;
 import com.bytequay.app.discussion.TaskDiscussionService;
 import com.bytequay.app.git.ReviewExperiments;
 import com.bytequay.app.git.command.GitCommandRunner;
@@ -323,7 +322,6 @@ class TestAgentReviewService
     {
         AgentReviewProjection review = fixture.service.start(WORKSPACE, REPO, NUMBER);
         AgentLaneId selectedLane = new AgentLaneId("claude");
-        when(fixture.drivers.require(selectedLane)).thenReturn(fixture.driver);
         fixture.service.configure(review.review().id(), review.task().version(), selectedLane, "opus", Optional.of("Max"), Optional.empty());
 
         ArgumentCaptor<UpdateAgentTaskDefaultsCommand> update = ArgumentCaptor.forClass(UpdateAgentTaskDefaultsCommand.class);
@@ -654,8 +652,7 @@ class TestAgentReviewService
     @ValueSource(booleans = {false, true})
     void startCreatesOneTaskAndOneRunningRunDrivenByAByteQuayRequest(boolean children)
     {
-        when(fixture.driver.capabilities()).thenReturn(new AgentCapabilities(true, true, true, ImmutableSet.of(AgentPermissionPolicy.AUTO), ImmutableSet.of("text/plain")));
-        when(fixture.driver.reviewChildAgents(idleTask().sessionReference(), idleTask().defaults().model())).thenReturn(children);
+        when(fixture.lanes.capabilities(LANE)).thenReturn(new AgentCapabilities(true, children, true, ImmutableSet.of(AgentPermissionPolicy.AUTO), ImmutableSet.of("text/plain")));
 
         AgentReviewProjection projection = fixture.service.start(WORKSPACE, REPO, NUMBER);
 
@@ -747,7 +744,7 @@ class TestAgentReviewService
     void explorationPreparesOnceWithoutAProviderAndLaterReviewReusesItsTask()
     {
         when(fixture.tasks.prepare(any(CreateAgentTaskCommand.class))).thenReturn(idleTask());
-        when(fixture.driver.probe()).thenThrow(new AssertionError("Exploration must not probe the agent provider"));
+        when(fixture.lanes.status(any(), any())).thenThrow(new AssertionError("Exploration must not probe the agent provider"));
 
         AgentReviewProjection prepared = fixture.service.prepare(WORKSPACE, REPO, NUMBER);
         String reviewId = prepared.review().id();
@@ -822,7 +819,7 @@ class TestAgentReviewService
         verify(fixture.pullRequests, never()).findHeadSha(anyString(), anyInt());
         verify(fixture.tasks, never()).create(any(CreateAgentTaskCommand.class));
         verify(fixture.turns, never()).start(any(StartAgentTurnCommand.class));
-        verify(fixture.driver, never()).probe();
+        verify(fixture.lanes, never()).status(any(), any());
     }
 
     @Test
@@ -3937,8 +3934,7 @@ class TestAgentReviewService
         private final QueuedInputStore queueStore = mock(QueuedInputStore.class);
         private final AgentCompletionService completions = mock(AgentCompletionService.class);
         private final AgentApprovalService approvals = mock(AgentApprovalService.class);
-        private final AgentDriverRegistry drivers = mock(AgentDriverRegistry.class);
-        private final AgentDriver driver = mock(AgentDriver.class);
+        private final LaneAgents lanes = mock(LaneAgents.class);
         private final ModelSettingsService models = mock(ModelSettingsService.class);
         private final WorkspaceRepositoryService workspaces = mock(WorkspaceRepositoryService.class);
         private final WorktreeService worktrees = mock(WorktreeService.class);
@@ -3981,7 +3977,7 @@ class TestAgentReviewService
                     queueStore,
                     completions,
                     approvals,
-                    drivers,
+                    lanes,
                     models,
                     workspaces,
                     worktrees,
@@ -3999,7 +3995,6 @@ class TestAgentReviewService
                     discussions,
                     new ReviewLocks(),
                     CLOCK);
-            when(drivers.require(LANE)).thenReturn(driver);
             doAnswer(invocation -> {
                 Consumer<AgentTask> action = invocation.getArgument(2);
                 action.accept(tasks.get(invocation.getArgument(0)));
@@ -4009,9 +4004,10 @@ class TestAgentReviewService
                 invocation.getArgument(3, Runnable.class).run();
                 return Optional.empty();
             }).when(experiments).synchronize(any(TaskWorktree.class), anyString(), anyString(), any(Runnable.class));
-            when(driver.capabilities()).thenReturn(AgentCapabilities.none());
-            when(driver.label()).thenReturn("Codex");
-            when(driver.probe()).thenReturn(new AgentProviderStatus(LANE, AgentProviderStatus.Readiness.READY, Optional.of("0.151.0"), "ready", AgentCapabilities.none()));
+            when(lanes.capabilities(LANE)).thenReturn(AgentCapabilities.none());
+            when(lanes.label(LANE)).thenReturn("Codex");
+            when(lanes.status(eq(LANE), any()))
+                    .thenReturn(new AgentProviderStatus(LANE, AgentProviderStatus.Readiness.READY, Optional.of("0.151.0"), "ready", AgentCapabilities.none()));
             when(models.agentModel(eq(AgentModelType.REVIEW), any())).thenReturn(new AgentModelSetting(
                     AgentModelType.REVIEW, true, "codex", "Codex", "gpt-5-codex", "GPT-5 Codex", Optional.of("medium")));
             WorkspaceRepositoryContext workspace = new WorkspaceRepositoryContext(

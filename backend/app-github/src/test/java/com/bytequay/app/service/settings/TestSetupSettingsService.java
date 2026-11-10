@@ -16,17 +16,14 @@ package com.bytequay.app.service.settings;
 import com.bytequay.agent.core.AutomationLevel;
 import com.bytequay.agent.core.DevelopmentAutomation;
 import com.bytequay.agent.spi.AgentCapabilities;
-import com.bytequay.agent.spi.AgentDriver;
-import com.bytequay.agent.spi.AgentDriverRegistry;
 import com.bytequay.agent.spi.AgentLaneId;
-import com.bytequay.agent.spi.AgentPermissionPolicy;
 import com.bytequay.agent.spi.AgentProviderStatus;
 import com.bytequay.agent.spi.AgentUnavailableException;
+import com.bytequay.app.agent.runtime.LaneAgents;
 import com.bytequay.app.service.InMemoryAppSettingsStore;
 import com.bytequay.app.service.credentials.CredentialService;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.datatype.jdk8.Jdk8Module;
-import com.google.common.collect.ImmutableSet;
 import org.junit.jupiter.api.Test;
 
 import java.time.Clock;
@@ -34,6 +31,8 @@ import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
@@ -47,11 +46,10 @@ class TestSetupSettingsService
 
     private final InMemoryAppSettingsStore store = new InMemoryAppSettingsStore();
     private final ModelSettingsService models = mock(ModelSettingsService.class);
-    private final AgentDriverRegistry drivers = mock(AgentDriverRegistry.class);
-    private final AgentDriver driver = mock(AgentDriver.class);
+    private final LaneAgents lanes = mock(LaneAgents.class);
     private final ObjectMapper mapper = new ObjectMapper().registerModule(new Jdk8Module());
-    private final AppSettingsService appSettings = new AppSettingsService(store, mapper, Clock.systemUTC(), drivers);
-    private final SetupSettingsService setup = new SetupSettingsService(store, appSettings, models, drivers, mapper);
+    private final AppSettingsService appSettings = new AppSettingsService(store, mapper, Clock.systemUTC(), lanes);
+    private final SetupSettingsService setup = new SetupSettingsService(store, appSettings, models, lanes, mapper);
 
     @Test
     void newInstallResumesAfterSigningInAndNeverRestartsAfterCompletion()
@@ -62,13 +60,13 @@ class TestSetupSettingsService
 
         setup.save(new SetupPreferences(SetupPreferences.Step.GITHUB, false));
         store.put(CredentialService.GITHUB_ACCOUNT_SETTING, "7");
-        SetupSettingsService restarted = new SetupSettingsService(store, appSettings, models, drivers, mapper);
+        SetupSettingsService restarted = new SetupSettingsService(store, appSettings, models, lanes, mapper);
         restarted.initialize();
         assertThat(restarted.preferences()).isEqualTo(new SetupPreferences(SetupPreferences.Step.GITHUB, false));
 
         restarted.save(new SetupPreferences(SetupPreferences.Step.COMPLETE, false));
         store.delete(CredentialService.GITHUB_ACCOUNT_SETTING);
-        assertThat(new SetupSettingsService(store, appSettings, models, drivers, mapper).preferences())
+        assertThat(new SetupSettingsService(store, appSettings, models, lanes, mapper).preferences())
                 .isEqualTo(new SetupPreferences(SetupPreferences.Step.COMPLETE, false));
     }
 
@@ -95,17 +93,14 @@ class TestSetupSettingsService
     }
 
     @Test
-    void assistantEnablementRequiresAnAvailableGlobalModelWithAutoCapability()
+    void assistantEnablementRequiresAnAvailableGlobalModel()
     {
         readyAgent();
         SetupPreferences enabled = new SetupPreferences(SetupPreferences.Step.FEATURES, true);
-        when(driver.probe()).thenReturn(new AgentProviderStatus(LANE, AgentProviderStatus.Readiness.AUTHENTICATION_REQUIRED,
+        when(lanes.status(eq(LANE), any())).thenReturn(new AgentProviderStatus(LANE, AgentProviderStatus.Readiness.AUTHENTICATION_REQUIRED,
                 Optional.empty(), "Sign in first", AgentCapabilities.none()));
         assertThatThrownBy(() -> setup.save(enabled)).isInstanceOf(AgentUnavailableException.class).hasMessageContaining("Sign in first");
         assertThat(setup.preferences().assistantEnabled()).isFalse();
-
-        when(driver.capabilities()).thenReturn(new AgentCapabilities(false, false, false, ImmutableSet.of(), ImmutableSet.of()));
-        assertThatThrownBy(() -> setup.save(enabled)).isInstanceOf(AgentUnavailableException.class).hasMessageContaining("AUTO");
 
         readyAgent();
         assertThat(setup.save(enabled)).isEqualTo(enabled);
@@ -116,13 +111,13 @@ class TestSetupSettingsService
     void enablingTrustsTheLastProviderCheckWhileRunsProbeAgain()
     {
         readyAgent();
-        when(models.lastCheckedReady(LANE, AgentPermissionPolicy.AUTO)).thenReturn(true);
+        when(models.lastCheckedReady(LANE)).thenReturn(true);
 
         assertThat(setup.save(new SetupPreferences(SetupPreferences.Step.FEATURES, true)).assistantEnabled()).isTrue();
-        verify(driver, never()).probe();
+        verify(lanes, never()).status(eq(LANE), any());
 
         setup.requireUsableDevelopmentAgent();
-        verify(driver).probe();
+        verify(lanes).status(eq(LANE), any());
     }
 
     @Test
@@ -141,7 +136,7 @@ class TestSetupSettingsService
     {
         readyAgent();
         setup.save(new SetupPreferences(SetupPreferences.Step.FEATURES, true));
-        when(drivers.require(LANE)).thenThrow(new AgentUnavailableException("Agent removed"));
+        when(lanes.status(eq(LANE), any())).thenThrow(new AgentUnavailableException("Agent removed"));
 
         assertThat(setup.save(new SetupPreferences(SetupPreferences.Step.COMPLETE, true)).assistantEnabled()).isTrue();
         assertThat(setup.save(new SetupPreferences(SetupPreferences.Step.COMPLETE, false)).assistantEnabled()).isFalse();
@@ -151,8 +146,6 @@ class TestSetupSettingsService
     {
         when(models.agentModel(AgentModelType.DEVELOPMENT, Optional.empty()))
                 .thenReturn(new AgentModelSetting(AgentModelType.DEVELOPMENT, true, "claude", "Claude", "sonnet", "Sonnet", Optional.empty()));
-        when(drivers.require(LANE)).thenReturn(driver);
-        when(driver.capabilities()).thenReturn(AgentCapabilities.none());
-        when(driver.probe()).thenReturn(new AgentProviderStatus(LANE, AgentProviderStatus.Readiness.READY, Optional.empty(), "Ready", AgentCapabilities.none()));
+        when(lanes.status(eq(LANE), any())).thenReturn(new AgentProviderStatus(LANE, AgentProviderStatus.Readiness.READY, Optional.empty(), "Ready", AgentCapabilities.none()));
     }
 }

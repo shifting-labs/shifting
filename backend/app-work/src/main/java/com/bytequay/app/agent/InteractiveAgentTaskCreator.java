@@ -24,10 +24,10 @@ import com.bytequay.agent.core.CreateInteractiveAgentTaskCommand;
 import com.bytequay.agent.core.DevelopmentAutomation;
 import com.bytequay.agent.core.TaskBranches;
 import com.bytequay.agent.core.TaskId;
-import com.bytequay.agent.spi.AgentDriverRegistry;
 import com.bytequay.agent.spi.AgentLaneId;
 import com.bytequay.agent.spi.AgentUnavailableException;
 import com.bytequay.app.agent.AgentTaskStartupProgress.Phase;
+import com.bytequay.app.agent.runtime.LaneAgents;
 import com.bytequay.app.git.command.GitCommandRunner;
 import com.bytequay.app.git.command.GitCommandRunner.Result;
 import com.bytequay.app.service.settings.AppSettingsService;
@@ -69,7 +69,7 @@ public final class InteractiveAgentTaskCreator
 
     private final AgentTaskService tasks;
     private final AgentTurnService turns;
-    private final AgentDriverRegistry drivers;
+    private final LaneAgents lanes;
     private final ModelSettingsService models;
     private final AppSettingsService settings;
     private final WorkspaceRepositoryService workspaces;
@@ -83,7 +83,7 @@ public final class InteractiveAgentTaskCreator
     public InteractiveAgentTaskCreator(
             AgentTaskService tasks,
             AgentTurnService turns,
-            AgentDriverRegistry drivers,
+            LaneAgents lanes,
             ModelSettingsService models,
             WorkspaceRepositoryService workspaces,
             WorkspaceProvisioningService provisioning,
@@ -95,7 +95,7 @@ public final class InteractiveAgentTaskCreator
     {
         this.tasks = requireNonNull(tasks, "tasks is null");
         this.turns = requireNonNull(turns, "turns is null");
-        this.drivers = requireNonNull(drivers, "drivers is null");
+        this.lanes = requireNonNull(lanes, "lanes is null");
         this.models = requireNonNull(models, "models is null");
         this.workspaces = requireNonNull(workspaces, "workspaces is null");
         this.provisioning = requireNonNull(provisioning, "provisioning is null");
@@ -151,7 +151,7 @@ public final class InteractiveAgentTaskCreator
         return withLock(lock, () -> {
             sendTiming.debug("send-timing phase=task.creation_lock.acquired epochMs={} taskId={} turnId=-", System.currentTimeMillis(), taskId);
             checkText(workspaceId, "workspaceId");
-            drivers.checkWorkspaceAccess(laneId, Optional.of(workspaceId));
+            lanes.checkWorkspaceAccess(laneId, Optional.of(workspaceId));
             checkText(message, "message");
             requireNonNull(laneId, "laneId is null");
             requireNonNull(defaults, "defaults is null");
@@ -164,7 +164,7 @@ public final class InteractiveAgentTaskCreator
             if (replay.isPresent()) {
                 AgentTask task = requireReplay(replay.orElseThrow(), fingerprint);
                 if (turns.findTurnByIdempotencyKey(taskId, idempotencyKey).isEmpty()) {
-                    requireReady(drivers, laneId, defaults.permissionPolicy(), defaults.model());
+                    requireReady(lanes, laneId, defaults.model());
                 }
                 return task;
             }
@@ -173,7 +173,7 @@ public final class InteractiveAgentTaskCreator
             initialAutomation.ifPresent(settings::validateDevelopmentAutomation);
             progress.record(taskId, Phase.PROVIDER);
             sendTiming.debug("send-timing phase=task.readiness.begin epochMs={} taskId={} turnId=-", System.currentTimeMillis(), taskId);
-            requireReady(drivers, laneId, defaults.permissionPolicy(), defaults.model());
+            requireReady(lanes, laneId, defaults.model());
             models.validateSelection(
                     laneId.value(),
                     defaults.model().orElseThrow(() -> new IllegalArgumentException("model must not be blank")),

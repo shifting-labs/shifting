@@ -14,10 +14,9 @@
 package com.bytequay.app.service.epic;
 
 import com.bytequay.agent.spi.AgentCapabilities;
-import com.bytequay.agent.spi.AgentDriver;
-import com.bytequay.agent.spi.AgentDriverRegistry;
 import com.bytequay.agent.spi.AgentLaneId;
 import com.bytequay.agent.spi.AgentProviderStatus;
+import com.bytequay.app.agent.runtime.LaneAgents;
 import com.bytequay.app.service.ai.TextOnlyHelper;
 import com.bytequay.app.service.settings.AgentModelSetting;
 import com.bytequay.app.service.settings.AgentModelType;
@@ -55,10 +54,9 @@ class TestEpicNextWork
 
     private final WorkItemService work = mock(WorkItemService.class);
     private final ModelSettingsService models = mock(ModelSettingsService.class);
-    private final AgentDriverRegistry drivers = mock(AgentDriverRegistry.class);
-    private final AgentDriver driver = mock(AgentDriver.class);
+    private final LaneAgents lanes = mock(LaneAgents.class);
     private final TextOnlyHelper helper = mock(TextOnlyHelper.class);
-    private final EpicNextWork next = new EpicNextWork(work, models, drivers, helper, Clock.fixed(NOW, ZoneOffset.UTC), Runnable::run);
+    private final EpicNextWork next = new EpicNextWork(work, models, lanes, helper, Clock.fixed(NOW, ZoneOffset.UTC), Runnable::run);
     private final WorkItemView merged = work("merged", "epic", WorkItem.State.WORKING, ImmutableList.of(), task("old-task"), task("task"));
 
     @BeforeEach
@@ -66,9 +64,7 @@ class TestEpicNextWork
     {
         when(models.agentModel(AgentModelType.DEVELOPMENT, Optional.of("workspace")))
                 .thenReturn(new AgentModelSetting(AgentModelType.DEVELOPMENT, true, LANE.value(), "Codex", "model", "Model", Optional.empty()));
-        when(drivers.require(LANE)).thenReturn(driver);
-        when(driver.capabilities()).thenReturn(AgentCapabilities.none());
-        when(driver.probe()).thenReturn(new AgentProviderStatus(LANE, AgentProviderStatus.Readiness.READY, Optional.empty(), "Ready", AgentCapabilities.none()));
+        when(lanes.status(eq(LANE), any())).thenReturn(new AgentProviderStatus(LANE, AgentProviderStatus.Readiness.READY, Optional.empty(), "Ready", AgentCapabilities.none()));
     }
 
     @Test

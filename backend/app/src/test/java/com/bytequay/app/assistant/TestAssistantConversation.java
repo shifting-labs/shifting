@@ -215,10 +215,11 @@ class TestAssistantConversation
         };
         InMemoryAppSettingsStore settings = new InMemoryAppSettingsStore();
         settings.put(CredentialService.GITHUB_ACCOUNT_SETTING, "7");
-        setup = new SetupSettingsService(settings, mock(AppSettingsService.class), models, drivers, AgendaFixtures.mapper());
         AgentProperties properties = new AgentProperties(runtime, Duration.ZERO, "", "codex", "0.159.3", temporaryDirectory.resolve("codex-home"), "claude",
                 temporaryDirectory.resolve("claude-home"));
-        assistant = new AssistantService(store, reader, actions, show, rows, work, following, rules, ruleOffers, setup, drivers, new LaneAgents(drivers, properties, resources),
+        LaneAgents agents = new LaneAgents(drivers, properties, resources);
+        setup = new SetupSettingsService(settings, mock(AppSettingsService.class), models, agents, AgendaFixtures.mapper());
+        assistant = new AssistantService(store, reader, actions, show, rows, work, following, rules, ruleOffers, setup, agents,
                 properties, AgendaFixtures.mapper(), clock, executor);
     }
 

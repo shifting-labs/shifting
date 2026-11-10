@@ -1105,7 +1105,6 @@ class TestSqliteAgentStores
                 outboxStore,
                 logs,
                 resources,
-                new StaticAgentDriverRegistry(ImmutableList.of(driver)),
                 new TestLanes(new StaticAgentDriverRegistry(ImmutableList.of(driver)), runtimeDirectory.resolve("agent-sdk")),
                 events,
                 metrics,

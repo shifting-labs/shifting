@@ -28,6 +28,7 @@ import com.bytequay.agent.core.AgentMetricsService;
 import com.bytequay.agent.core.AgentQueuedInputDraft;
 import com.bytequay.agent.core.AgentResourceService;
 import com.bytequay.agent.core.AgentRuntimeStopImpact;
+import com.bytequay.agent.core.AgentSetup;
 import com.bytequay.agent.core.AgentStorageException;
 import com.bytequay.agent.core.AgentTask;
 import com.bytequay.agent.core.AgentTurn;
@@ -74,7 +75,6 @@ import com.bytequay.agent.spi.AgentApprovalHandler;
 import com.bytequay.agent.spi.AgentAttachment;
 import com.bytequay.agent.spi.AgentCommandPolicy;
 import com.bytequay.agent.spi.AgentDeliveryUncertainException;
-import com.bytequay.agent.spi.AgentDriverRegistry;
 import com.bytequay.agent.spi.AgentPermissionPolicy;
 import com.bytequay.agent.spi.AgentPermissionScope;
 import com.bytequay.agent.spi.AgentProviderStatus;
@@ -172,7 +172,6 @@ public final class DefaultAgentTurnService
     private final AgentEventOutboxStore outboxStore;
     private final TaskLogStore logStore;
     private final AgentResourceService resourceService;
-    private final AgentDriverRegistry driverRegistry;
     private final AgentLanes lanes;
     private final AgentEventService eventService;
     private final AgentEventCommitter eventCommitter;
@@ -239,7 +238,6 @@ public final class DefaultAgentTurnService
             AgentEventOutboxStore outboxStore,
             TaskLogStore logStore,
             AgentResourceService resourceService,
-            AgentDriverRegistry driverRegistry,
             AgentLanes lanes,
             AgentEventService eventService,
             AgentMetricsService metricsService,
@@ -267,7 +265,6 @@ public final class DefaultAgentTurnService
         this.outboxStore = requireNonNull(outboxStore, "outboxStore is null");
         this.logStore = requireNonNull(logStore, "logStore is null");
         this.resourceService = requireNonNull(resourceService, "resourceService is null");
-        this.driverRegistry = requireNonNull(driverRegistry, "driverRegistry is null");
         this.lanes = requireNonNull(lanes, "lanes is null");
         this.eventService = requireNonNull(eventService, "eventService is null");
         this.eventCommitter = new AgentEventCommitter(unitOfWork, outboxStore, eventService);
@@ -1082,7 +1079,7 @@ public final class DefaultAgentTurnService
                 }
                 AgentTask task = taskStore.require(taskId);
                 requireNoDevelopmentContinuation(task);
-                if (!driverRegistry.require(task.laneId()).capabilities().steering()) {
+                if (!lanes.capabilities(task.laneId()).steering()) {
                     throw new AgentUnavailableException("Provider " + task.laneId() + " cannot add input to a running turn");
                 }
                 running = runtimeRegistry.running(turn.id())
@@ -1618,8 +1615,9 @@ public final class DefaultAgentTurnService
     private AgentTask requireReady(AgentTask task, AgentTurnSettings settings, boolean reuseRecentCheck)
     {
         var lane = settings.laneId().orElse(task.laneId());
-        driverRegistry.checkWorkspaceAccess(lane, task.workspaceId());
-        var driver = driverRegistry.require(lane);
+        lanes.checkWorkspaceAccess(lane, task.workspaceId());
+        // A removed account or key fails here even while an earlier check is still reused.
+        lanes.require(lane, AgentSetup.NONE);
         String check = task.id() + ":" + lane.value() + ":" + settings.model().orElse("");
         Instant now = Instant.now(clock);
         if (reuseRecentCheck && readyUntil.getOrDefault(check, Instant.MIN).isAfter(now)) {
@@ -1627,7 +1625,7 @@ public final class DefaultAgentTurnService
             return task;
         }
         timing("turn.readiness.begin", task.id(), "-");
-        AgentProviderStatus status = driver.probe(settings.model());
+        AgentProviderStatus status = lanes.status(lane, settings.model());
         timing("turn.readiness.end", task.id(), "-");
         if (!status.available()) {
             readyUntil.remove(check);
@@ -2034,7 +2032,7 @@ public final class DefaultAgentTurnService
     private AgentSessionContext sessionContext(AgentTask task, TurnId turnId, AgentTurnSettings settings)
     {
         timing("turn.session_context.begin", task.id(), turnId);
-        driverRegistry.checkWorkspaceAccess(task.laneId(), task.workspaceId());
+        lanes.checkWorkspaceAccess(task.laneId(), task.workspaceId());
         TaskResources resources = resourceService.require(task.id());
         // A CI repair writes its development task's checkout; branch admission keeps the two from writing at once.
         SessionAccess access = task.taskWorktree().isPresent() && !task.ownsWorktree() && settings.permissionPolicy() != AgentPermissionPolicy.CI_AUTOFIX

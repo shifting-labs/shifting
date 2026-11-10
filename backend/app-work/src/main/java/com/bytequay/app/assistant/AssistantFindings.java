@@ -20,9 +20,9 @@ import com.bytequay.agent.core.TaskId;
 import com.bytequay.agent.core.TaskState;
 import com.bytequay.agent.core.WorktreeMutationClaim;
 import com.bytequay.agent.core.store.AgentTaskStore;
-import com.bytequay.agent.spi.AgentDriverRegistry;
 import com.bytequay.app.agenda.AgendaRefs;
 import com.bytequay.app.agent.PullRequestTaskService;
+import com.bytequay.app.agent.runtime.LaneAgents;
 import com.bytequay.app.agent.runtime.ReviewFixTurns;
 import com.bytequay.app.agent.runtime.TaskInput;
 import com.bytequay.app.notices.ResultDigest;
@@ -71,11 +71,11 @@ class AssistantFindings
     private final AgentTaskStore tasks;
     private final AgentTurnService turns;
     private final PullRequestTaskService pullRequestTasks;
-    private final AgentDriverRegistry drivers;
+    private final LaneAgents lanes;
     private final AssistantPullRequests pulls;
 
     AssistantFindings(ResultDigestService digests, AgentReviewStore reviews, AgentReviewService reviewService, AgentTaskStore tasks, AgentTurnService turns,
-            PullRequestTaskService pullRequestTasks, AgentDriverRegistry drivers, AssistantPullRequests pulls)
+            PullRequestTaskService pullRequestTasks, LaneAgents lanes, AssistantPullRequests pulls)
     {
         this.digests = requireNonNull(digests, "digests is null");
         this.reviews = requireNonNull(reviews, "reviews is null");
@@ -83,7 +83,7 @@ class AssistantFindings
         this.tasks = requireNonNull(tasks, "tasks is null");
         this.turns = requireNonNull(turns, "turns is null");
         this.pullRequestTasks = requireNonNull(pullRequestTasks, "pullRequestTasks is null");
-        this.drivers = requireNonNull(drivers, "drivers is null");
+        this.lanes = requireNonNull(lanes, "lanes is null");
         this.pulls = requireNonNull(pulls, "pulls is null");
     }
 
@@ -112,7 +112,7 @@ class AssistantFindings
         Reviewed reviewed = reviewed(ref);
         List<ResultDigest.Finding> chosen = reviewed.chosen(labels);
         AgentTask task = fixTask(reviewed);
-        String reviewer = AssistantRows.taskId(reviewed.review().taskId()).flatMap(tasks::find).map(found -> drivers.require(found.laneId()).label()).orElse("Agent review");
+        String reviewer = AssistantRows.taskId(reviewed.review().taskId()).flatMap(tasks::find).map(found -> lanes.label(found.laneId())).orElse("Agent review");
         List<Optional<String>> waits = each(chosen, "Sent", wanted -> {
             ReviewFinding finding = reviews.findFinding(wanted.id()).orElseThrow(() -> new AssistantWork.Refused(wanted.label() + " is gone"));
             String key = ReviewFixTurns.KEY_PREFIX + UUID.nameUUIDFromBytes((identity + "\n" + finding.id()).getBytes(UTF_8));

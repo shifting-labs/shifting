@@ -37,12 +37,12 @@ import com.bytequay.agent.core.TurnState;
 import com.bytequay.agent.core.WorktreeMutationClaim;
 import com.bytequay.agent.core.WorktreeService;
 import com.bytequay.agent.core.WorktreeSnapshot;
-import com.bytequay.agent.spi.AgentDriverRegistry;
 import com.bytequay.agent.spi.AgentLaneId;
 import com.bytequay.agent.spi.AgentPermissionPolicy;
 import com.bytequay.agent.spi.AgentTurnFailureKind;
 import com.bytequay.agent.spi.CiDescriptionProposal;
 import com.bytequay.app.agent.runtime.AgentStartupRecovery;
+import com.bytequay.app.agent.runtime.LaneAgents;
 import com.bytequay.app.pr.PullRequestTimelineService;
 import com.bytequay.app.rebase.BranchRebaseService;
 import com.bytequay.app.rebase.StartBranchRebaseCommand;
@@ -147,7 +147,7 @@ public class CiAutofixService
     private final AgentTaskService taskService;
     private final AgentTurnService turnService;
     private final AgentCompletionService completionService;
-    private final AgentDriverRegistry drivers;
+    private final LaneAgents lanes;
     private final WorktreeService worktreeService;
     private final WorkspaceRepositoryService workspaces;
     private final WorkspaceProvisioningService provisioning;
@@ -171,7 +171,7 @@ public class CiAutofixService
             AgentTaskService taskService,
             AgentTurnService turnService,
             AgentCompletionService completionService,
-            AgentDriverRegistry drivers,
+            LaneAgents lanes,
             WorktreeService worktreeService,
             WorkspaceRepositoryService workspaces,
             WorkspaceProvisioningService provisioning,
@@ -190,7 +190,7 @@ public class CiAutofixService
         this.taskService = requireNonNull(taskService, "taskService is null");
         this.turnService = requireNonNull(turnService, "turnService is null");
         this.completionService = requireNonNull(completionService, "completionService is null");
-        this.drivers = requireNonNull(drivers, "drivers is null");
+        this.lanes = requireNonNull(lanes, "lanes is null");
         this.worktreeService = requireNonNull(worktreeService, "worktreeService is null");
         this.workspaces = requireNonNull(workspaces, "workspaces is null");
         this.provisioning = requireNonNull(provisioning, "provisioning is null");
@@ -322,7 +322,7 @@ public class CiAutofixService
             });
         }
 
-        requireReady(drivers, command.laneId(), AgentPermissionPolicy.CI_AUTOFIX);
+        requireReady(lanes, command.laneId());
         WorkspaceRepositoryContext workspace = workspaces.requireReadyRepository(command.workspaceId());
         PullRequestRef pullRequest = PullRequestRef.of(workspace.monitoredRepository().owner(), workspace.monitoredRepository().repo(), command.pullRequestNumber());
         Remote remote = remote(command.workspaceId());
@@ -465,7 +465,7 @@ public class CiAutofixService
             return run.currentRebaseId().isEmpty() && run.currentTurnId().map(TurnId::valueOf).map(turnService::get)
                     .filter(turn -> turn.state() == TurnState.RUNNING && turn.taskId().toString().equals(run.agentTaskId().orElseThrow()))
                     .flatMap(turn -> findChild(turn.taskId()))
-                    .filter(task -> task.state() == TaskState.OPEN && drivers.require(task.laneId()).capabilities().steering()).isPresent();
+                    .filter(task -> task.state() == TaskState.OPEN && lanes.capabilities(task.laneId()).steering()).isPresent();
         }
         if (run.scope().parentTaskId().isEmpty()) {
             return true;

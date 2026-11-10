@@ -210,7 +210,7 @@ class TestDefaultAgentTurnService
         driver = new DeterministicAgentDriver();
         Path worktree = temporaryDirectory.resolve("worktree").toAbsolutePath();
         worktrees = new FixedWorktreeService(worktree);
-        taskService = new DefaultAgentTaskService(stores, worktrees, resources, new StaticAgentDriverRegistry(ImmutableList.of(driver)), CLOCK);
+        taskService = new DefaultAgentTaskService(stores, worktrees, resources, lanes(new StaticAgentDriverRegistry(ImmutableList.of(driver))), CLOCK);
         TaskId taskId = TaskId.random();
         task = taskService.create(new CreateAgentTaskCommand(
                 taskId,
@@ -786,7 +786,7 @@ class TestDefaultAgentTurnService
         DeterministicAgentDriver nextDriver = new DeterministicAgentDriver(new AgentLaneId("next-provider"));
         var registry = new StaticAgentDriverRegistry(ImmutableList.of(driver, nextDriver));
         scopedRegistry = Optional.of(registry);
-        taskService = new DefaultAgentTaskService(stores, worktrees, resources, registry, CLOCK);
+        taskService = new DefaultAgentTaskService(stores, worktrees, resources, lanes(registry), CLOCK);
         service = service(driver, runtimeRegistry);
         AgentTurn first = service.start(command("Investigate", "first"));
         AgentTask running = taskService.get(task.id());
@@ -832,7 +832,7 @@ class TestDefaultAgentTurnService
         DeterministicAgentDriver nextDriver = new DeterministicAgentDriver(new AgentLaneId("queued-provider"));
         var registry = new StaticAgentDriverRegistry(ImmutableList.of(driver, nextDriver));
         scopedRegistry = Optional.of(registry);
-        taskService = new DefaultAgentTaskService(stores, worktrees, resources, registry, CLOCK);
+        taskService = new DefaultAgentTaskService(stores, worktrees, resources, lanes(registry), CLOCK);
         service = service(driver, runtimeRegistry);
         service.start(command("First", "first"));
         taskService.updateDefaults(new UpdateAgentTaskDefaultsCommand(task.id(), taskService.get(task.id()).version(), task.defaults().withLaneId(nextDriver.id())));
@@ -993,7 +993,7 @@ class TestDefaultAgentTurnService
     {
         AgentLaneId lane = new AgentLaneId("deepseek-key-11111111-1111-1111-1111-111111111111");
         driver = new DeterministicAgentDriver(lane);
-        taskService = new DefaultAgentTaskService(stores, worktrees, resources, new StaticAgentDriverRegistry(ImmutableList.of(driver)), CLOCK);
+        taskService = new DefaultAgentTaskService(stores, worktrees, resources, lanes(new StaticAgentDriverRegistry(ImmutableList.of(driver))), CLOCK);
         service = service(driver, runtimeRegistry);
         TaskId taskId = TaskId.random();
         AgentTask deepSeek = taskService.createInteractive(new CreateInteractiveAgentTaskCommand(
@@ -4640,8 +4640,7 @@ class TestDefaultAgentTurnService
                 stores,
                 logs,
                 resources,
-                registry(configuredDriver),
-                new TestLanes(registry(configuredDriver), temporaryDirectory.resolve("agent-sdk")),
+                lanes(registry(configuredDriver)),
                 configuredEvents,
                 metrics,
                 configuredApprovals,
@@ -4694,6 +4693,11 @@ class TestDefaultAgentTurnService
                 stoppedTask -> stopChildren.accept(stoppedTask),
                 task -> idleWorktreePreparation.apply(task),
                 ImmutableMap.of("HOME", temporaryDirectory.toString()));
+    }
+
+    private TestLanes lanes(AgentDriverRegistry registry)
+    {
+        return new TestLanes(registry, temporaryDirectory.resolve("agent-sdk"));
     }
 
     private AgentDriverRegistry registry(DeterministicAgentDriver configuredDriver)

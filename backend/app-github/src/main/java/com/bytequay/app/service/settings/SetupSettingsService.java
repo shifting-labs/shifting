@@ -13,9 +13,8 @@
  */
 package com.bytequay.app.service.settings;
 
-import com.bytequay.agent.spi.AgentDriverRegistry;
 import com.bytequay.agent.spi.AgentLaneId;
-import com.bytequay.agent.spi.AgentPermissionPolicy;
+import com.bytequay.app.agent.runtime.LaneAgents;
 import com.bytequay.app.agent.runtime.WorkflowAgentTasks;
 import com.bytequay.app.service.credentials.CredentialService;
 import com.bytequay.core.store.AppSettingsStore;
@@ -36,16 +35,16 @@ public class SetupSettingsService
     private final AppSettingsStore store;
     private final AppSettingsService appSettings;
     private final ModelSettingsService models;
-    private final AgentDriverRegistry drivers;
+    private final LaneAgents lanes;
     private final ObjectMapper mapper;
 
     public SetupSettingsService(AppSettingsStore store, AppSettingsService appSettings,
-            ModelSettingsService models, AgentDriverRegistry drivers, ObjectMapper mapper)
+            ModelSettingsService models, LaneAgents lanes, ObjectMapper mapper)
     {
         this.store = requireNonNull(store, "store is null");
         this.appSettings = requireNonNull(appSettings, "appSettings is null");
         this.models = requireNonNull(models, "models is null");
-        this.drivers = requireNonNull(drivers, "drivers is null");
+        this.lanes = requireNonNull(lanes, "lanes is null");
         this.mapper = requireNonNull(mapper, "mapper is null");
     }
 
@@ -103,9 +102,9 @@ public class SetupSettingsService
         models.validateWorkspaceAccess(model.configId(), Optional.empty());
         models.validateSelection(model.configId(), model.model(), model.effort(), Optional.empty());
         AgentLaneId lane = new AgentLaneId(model.configId());
-        drivers.checkWorkspaceAccess(lane, Optional.empty());
-        if (probe || !models.lastCheckedReady(lane, AgentPermissionPolicy.AUTO)) {
-            WorkflowAgentTasks.requireReady(drivers, lane, AgentPermissionPolicy.AUTO, Optional.of(model.model()));
+        lanes.checkWorkspaceAccess(lane, Optional.empty());
+        if (probe || !models.lastCheckedReady(lane)) {
+            WorkflowAgentTasks.requireReady(lanes, lane, Optional.of(model.model()));
         }
         return model;
     }

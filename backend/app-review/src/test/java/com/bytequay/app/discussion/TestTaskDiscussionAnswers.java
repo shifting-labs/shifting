@@ -934,7 +934,7 @@ class TestTaskDiscussionAnswers
         when(details.find(12L)).thenReturn(Optional.of(detail()));
         LaneAgents agents = new LaneAgents(drivers, new AgentProperties(Path.of("/tmp/bytequay-discussion-agents"), Duration.ZERO, "token", "codex", "0.164.0",
                 Path.of("/tmp/bytequay-discussion-codex"), "claude", Path.of("/tmp/bytequay-discussion-claude")), resources);
-        return new TaskDiscussionService(store, tasks, agents, drivers, logStore, turns, Clock.fixed(NOW, ZoneOffset.UTC), ownership, pullRequests,
+        return new TaskDiscussionService(store, tasks, agents, logStore, turns, Clock.fixed(NOW, ZoneOffset.UTC), ownership, pullRequests,
                 new ReviewCommentReader(mock(PullRequestStore.class), details), writer, reviews, executor);
     }
 

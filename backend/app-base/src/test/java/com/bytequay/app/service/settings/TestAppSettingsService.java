@@ -15,14 +15,11 @@ package com.bytequay.app.service.settings;
 
 import com.bytequay.agent.core.AutomationLevel;
 import com.bytequay.agent.core.DevelopmentAutomation;
-import com.bytequay.agent.spi.AgentCapabilities;
-import com.bytequay.agent.spi.AgentDriver;
-import com.bytequay.agent.spi.AgentDriverRegistry;
 import com.bytequay.agent.spi.AgentLaneId;
-import com.bytequay.agent.spi.AgentPermissionPolicy;
+import com.bytequay.agent.spi.AgentUnavailableException;
+import com.bytequay.app.agent.runtime.LaneAgents;
 import com.bytequay.app.service.InMemoryAppSettingsStore;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.google.common.collect.ImmutableSet;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -40,8 +37,8 @@ import static org.mockito.Mockito.when;
 class TestAppSettingsService
 {
     private final InMemoryAppSettingsStore store = new InMemoryAppSettingsStore();
-    private final AgentDriverRegistry drivers = mock(AgentDriverRegistry.class);
-    private final AppSettingsService settings = new AppSettingsService(store, new ObjectMapper().findAndRegisterModules(), Clock.systemUTC(), drivers);
+    private final LaneAgents lanes = mock(LaneAgents.class);
+    private final AppSettingsService settings = new AppSettingsService(store, new ObjectMapper().findAndRegisterModules(), Clock.systemUTC(), lanes);
 
     @Test
     void automationDefaultsInheritTheDevelopmentAgentWithoutWritingSettings()
@@ -49,7 +46,7 @@ class TestAppSettingsService
         assertThat(settings.developmentAutomation()).isEqualTo(DevelopmentAutomation.DEFAULT);
         assertThat(settings.developmentAutomation().ciLaneId()).isEmpty();
         assertThat(store.snapshot()).isEmpty();
-        verifyNoInteractions(drivers);
+        verifyNoInteractions(lanes);
     }
 
     @Test
@@ -70,9 +67,6 @@ class TestAppSettingsService
     void automationRoundTripsTheLevelAndExplicitCiRepairAgent(String laneId)
     {
         AgentLaneId lane = new AgentLaneId(laneId);
-        AgentDriver driver = mock(AgentDriver.class);
-        when(drivers.require(lane)).thenReturn(driver);
-        when(driver.capabilities()).thenReturn(new AgentCapabilities(false, false, false, ImmutableSet.of(AgentPermissionPolicy.CI_AUTOFIX), ImmutableSet.of()));
         DevelopmentAutomation chosen = new DevelopmentAutomation(false, AutomationLevel.CI_FIX, Optional.of(lane));
 
         settings.saveDevelopmentAutomation(chosen);
@@ -91,14 +85,12 @@ class TestAppSettingsService
     }
 
     @Test
-    void automationRejectsUnsupportedCiAndCorruptStorageWithoutEnablingDefaults()
+    void automationRejectsAnUnknownCiLaneAndCorruptStorageWithoutEnablingDefaults()
     {
-        AgentLaneId lane = new AgentLaneId("unsupported");
-        AgentDriver driver = mock(AgentDriver.class);
-        when(drivers.require(lane)).thenReturn(driver);
-        when(driver.capabilities()).thenReturn(AgentCapabilities.none());
+        AgentLaneId lane = new AgentLaneId("removed");
+        when(lanes.require(lane)).thenThrow(new AgentUnavailableException("This agent lane was removed"));
         assertThatThrownBy(() -> settings.saveDevelopmentAutomation(new DevelopmentAutomation(true, AutomationLevel.CI_FIX, Optional.of(lane))))
-                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("does not support CI Autofix");
+                .isInstanceOf(AgentUnavailableException.class).hasMessageContaining("was removed");
         assertThat(store.snapshot()).isEmpty();
         store.put("agent.developmentAutomation", "{\"autoCommit\":true}");
         assertThatThrownBy(settings::developmentAutomation).isInstanceOf(IllegalStateException.class);

@@ -190,7 +190,7 @@ class TestAgendaService
             }
         };
         agenda = new AgendaService(store, reader, calendars, teams, done, new AgendaSettings(settings, AgendaFixtures.mapper(), mock(SetupSettingsService.class)), appSettings,
-                models, drivers, agents, starts, AgendaFixtures.mapper(), clock, executor);
+                models, agents, starts, AgendaFixtures.mapper(), clock, executor);
     }
 
     @AfterEach
@@ -257,7 +257,7 @@ class TestAgendaService
             when(clock.instant()).thenAnswer(call -> now.get());
             AgendaService scheduled = new AgendaService(store, reader, calendars, teams, done,
                     new AgendaSettings(settings, AgendaFixtures.mapper(), mock(SetupSettingsService.class)), appSettings,
-                    models, drivers, agents, starts, AgendaFixtures.mapper(), clock, executor);
+                    models, agents, starts, AgendaFixtures.mapper(), clock, executor);
 
             scheduled.runIfDue(Optional.of(now.get()));
             assertThat(store.days).isEmpty();

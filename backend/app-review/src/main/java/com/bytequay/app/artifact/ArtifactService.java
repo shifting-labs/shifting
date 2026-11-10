@@ -31,9 +31,7 @@ import com.bytequay.agent.core.ApprovalRequest;
 import com.bytequay.agent.core.EventId;
 import com.bytequay.agent.core.TaskId;
 import com.bytequay.agent.core.TurnId;
-import com.bytequay.agent.spi.AgentDriverRegistry;
 import com.bytequay.agent.spi.AgentLaneId;
-import com.bytequay.agent.spi.AgentPermissionPolicy;
 import com.bytequay.agent.spi.AgentSessionRef;
 import com.bytequay.agent.spi.AgentUnavailableException;
 import com.bytequay.agent.spi.ProviderAgentEventSource;
@@ -159,7 +157,6 @@ public class ArtifactService
 
     private final ArtifactStore store;
     private final ModelSettingsService models;
-    private final AgentDriverRegistry drivers;
     private final LaneAgents agents;
     private final WorkspaceRepositoryService repositories;
     private final ContextBuildService builds;
@@ -171,12 +168,11 @@ public class ArtifactService
     // ponytail: one turn per workspace, held in memory; startup records any turn a restart cut short as failed.
     private final Map<String, Run> running = new ConcurrentHashMap<>();
 
-    ArtifactService(ArtifactStore store, ModelSettingsService models, AgentDriverRegistry drivers, LaneAgents agents, WorkspaceRepositoryService repositories,
+    ArtifactService(ArtifactStore store, ModelSettingsService models, LaneAgents agents, WorkspaceRepositoryService repositories,
             ContextBuildService builds, GitCommandRunner git, AgentProperties properties, ObjectMapper mapper, Clock clock, @Qualifier(IO_EXECUTOR) ExecutorService executor)
     {
         this.store = requireNonNull(store, "store is null");
         this.models = requireNonNull(models, "models is null");
-        this.drivers = requireNonNull(drivers, "drivers is null");
         this.agents = requireNonNull(agents, "agents is null");
         this.repositories = requireNonNull(repositories, "repositories is null");
         this.builds = requireNonNull(builds, "builds is null");
@@ -374,8 +370,8 @@ public class ArtifactService
         try {
             AgentModelSetting model = models.agentModel(AgentModelType.DEVELOPMENT, Optional.of(artifact.workspaceId()));
             AgentLaneId lane = new AgentLaneId(model.configId());
-            drivers.checkWorkspaceAccess(lane, Optional.of(artifact.workspaceId()));
-            WorkflowAgentTasks.requireReady(drivers, lane, AgentPermissionPolicy.AUTO);
+            agents.checkWorkspaceAccess(lane, Optional.of(artifact.workspaceId()));
+            WorkflowAgentTasks.requireReady(agents, lane);
             models.validateSelection(lane.value(), model.model(), model.effort(), Optional.empty());
             Checkout checkout = checkout(artifact.workspaceId());
             // A conversation belongs to its agent; on another one it goes on in a fresh session.

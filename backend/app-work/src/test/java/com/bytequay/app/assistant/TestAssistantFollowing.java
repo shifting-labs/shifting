@@ -30,11 +30,11 @@ import com.bytequay.agent.core.store.AgentApprovalStore;
 import com.bytequay.agent.core.store.AgentTaskStore;
 import com.bytequay.agent.core.store.AgentTurnStore;
 import com.bytequay.agent.core.store.TaskLogStore;
-import com.bytequay.agent.spi.AgentDriverRegistry;
 import com.bytequay.agent.spi.AgentLaneId;
 import com.bytequay.agent.spi.AgentPermissionPolicy;
 import com.bytequay.agent.spi.DevelopmentResultReport;
 import com.bytequay.app.agent.TaskPublicationService;
+import com.bytequay.app.agent.runtime.LaneAgents;
 import com.bytequay.app.notices.AppNotice;
 import com.bytequay.app.notices.AppNoticeService;
 import com.bytequay.app.service.ai.TextOnlyHelper;
@@ -111,7 +111,7 @@ class TestAssistantFollowing
     private final AssistantContinuation continuation = mock(AssistantContinuation.class);
     private final AppNoticeService notices = mock(AppNoticeService.class);
     private final SetupSettingsService setup = mock(SetupSettingsService.class);
-    private final AgentDriverRegistry drivers = mock(AgentDriverRegistry.class);
+    private final LaneAgents lanes = mock(LaneAgents.class);
     private final TextOnlyHelper textOnly = mock(TextOnlyHelper.class);
     private final ObjectProvider<TaskPublicationService> publications = mock();
     private final TaskPublicationService publication = mock(TaskPublicationService.class);
@@ -156,7 +156,7 @@ class TestAssistantFollowing
     private AssistantFollowing create()
     {
         return new AssistantFollowing(follows, conversations, tasks, turns, logs, workItems, approvals, reviews, continuation, new ObjectMapper(), notices, setup,
-                drivers, textOnly, publications, Clock.fixed(NOW, ZoneOffset.UTC), executor);
+                lanes, textOnly, publications, Clock.fixed(NOW, ZoneOffset.UTC), executor);
     }
 
     @Test
@@ -399,7 +399,7 @@ class TestAssistantFollowing
                 .doesNotContain("Outdated finding");
         verify(logs, never()).readHistory(any(), any(), any());
         verify(setup, never()).requireUsableDevelopmentAgent();
-        verify(drivers).checkWorkspaceAccess(new AgentLaneId("codex-account-review"), Optional.of("workspace"));
+        verify(lanes).checkWorkspaceAccess(new AgentLaneId("codex-account-review"), Optional.of("workspace"));
         verify(textOnly).answer(eq(new AgentLaneId("codex-account-review")), eq(Optional.of("review-model")), any(), any(), any(), any(), any());
         assertThat(follows.jobs.values()).singleElement().satisfies(job -> {
             assertThat(job.state()).isEqualTo(AssistantAssessment.State.PUBLISHED);
@@ -632,7 +632,7 @@ class TestAssistantFollowing
     void unavailableReviewAccountPublishesSourceFactsWithoutSendingEvidenceElsewhere()
     {
         ruleReview();
-        doThrow(new IllegalArgumentException("The review account no longer permits this repository")).when(drivers).checkWorkspaceAccess(any(), any());
+        doThrow(new IllegalArgumentException("The review account no longer permits this repository")).when(lanes).checkWorkspaceAccess(any(), any());
         following.poll(conversations::add);
         queued.removeFirst().run();
         verify(textOnly, never()).answer(any(), any(), any(), any(), any(), any(), any());

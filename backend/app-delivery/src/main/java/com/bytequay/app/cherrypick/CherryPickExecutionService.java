@@ -29,9 +29,9 @@ import com.bytequay.agent.core.TaskId;
 import com.bytequay.agent.core.TaskWorktree;
 import com.bytequay.agent.core.TurnId;
 import com.bytequay.agent.core.TurnState;
-import com.bytequay.agent.spi.AgentDriverRegistry;
 import com.bytequay.agent.spi.AgentLaneId;
 import com.bytequay.agent.spi.AgentPermissionPolicy;
+import com.bytequay.app.agent.runtime.LaneAgents;
 import com.bytequay.app.git.GitSequencerDriver;
 import com.bytequay.app.git.command.GitCommandRunner;
 import com.bytequay.app.git.command.SequenceState;
@@ -117,7 +117,7 @@ public class CherryPickExecutionService
     private final AgentTaskService tasks;
     private final AgentTurnService turns;
     private final AgentCompletionService completions;
-    private final AgentDriverRegistry drivers;
+    private final LaneAgents lanes;
     private final CredentialService credentials;
     private final WorkspaceRepositoryService workspaceRepositories;
     private final WorkspacePaths workspacePaths;
@@ -134,7 +134,7 @@ public class CherryPickExecutionService
             AgentTaskService tasks,
             AgentTurnService turns,
             AgentCompletionService completions,
-            AgentDriverRegistry drivers,
+            LaneAgents lanes,
             CredentialService credentials,
             WorkspaceRepositoryService workspaceRepositories,
             WorkspacePaths workspacePaths,
@@ -148,7 +148,7 @@ public class CherryPickExecutionService
         this.tasks = requireNonNull(tasks, "tasks is null");
         this.turns = requireNonNull(turns, "turns is null");
         this.completions = requireNonNull(completions, "completions is null");
-        this.drivers = requireNonNull(drivers, "drivers is null");
+        this.lanes = requireNonNull(lanes, "lanes is null");
         this.credentials = requireNonNull(credentials, "credentials is null");
         this.workspaceRepositories = requireNonNull(workspaceRepositories, "workspaceRepositories is null");
         this.workspacePaths = requireNonNull(workspacePaths, "workspacePaths is null");
@@ -192,7 +192,7 @@ public class CherryPickExecutionService
         previews.requireTransferAllowed(Optional.of(preview.sourceRepository()), preview.repository());
         requireUnmoved(preview, command);
         AgentLaneId laneId = new AgentLaneId(command.laneId());
-        requireReady(drivers, laneId, AgentPermissionPolicy.CHERRY_PICK);
+        requireReady(lanes, laneId);
         previews.requireCurrentTarget(repository, preview);
         List<CherryPickItem> items = plan(preview, command.userSkippedSourceShas());
         requireNoLiveExecution(preview, workspaceId);

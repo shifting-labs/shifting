@@ -91,7 +91,8 @@ class TestDefaultAgentTaskService
         managedWorktrees = new RecordingWorktreeService(temporaryDirectory.resolve("managed").toAbsolutePath());
         resources = resourceService();
         driver = new DeterministicAgentDriver();
-        service = new DefaultAgentTaskService(stores, managedWorktrees, resources, new StaticAgentDriverRegistry(ImmutableList.of(driver)), Clock.fixed(NOW, ZoneOffset.UTC));
+        service = new DefaultAgentTaskService(stores, managedWorktrees, resources, lanes(new StaticAgentDriverRegistry(ImmutableList.of(driver))),
+                Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
     @Test
@@ -132,7 +133,7 @@ class TestDefaultAgentTaskService
         AgentDriverRegistry registry = mock(AgentDriverRegistry.class);
         doThrow(new AgentUnavailableException("Account belongs to another repository"))
                 .when(registry).checkWorkspaceAccess(driver.id(), Optional.of(WORKSPACE_ID));
-        DefaultAgentTaskService scoped = new DefaultAgentTaskService(stores, managedWorktrees, resources, registry, Clock.fixed(NOW, ZoneOffset.UTC));
+        DefaultAgentTaskService scoped = new DefaultAgentTaskService(stores, managedWorktrees, resources, lanes(registry), Clock.fixed(NOW, ZoneOffset.UTC));
         assertThatThrownBy(() -> scoped.createInteractive(interactiveCommand(TaskId.random(), trustedReadiness))).isInstanceOf(AgentUnavailableException.class);
         assertThatThrownBy(() -> scoped.create(command())).isInstanceOf(AgentUnavailableException.class);
         assertThatThrownBy(() -> scoped.prepare(command())).isInstanceOf(AgentUnavailableException.class);
@@ -184,23 +185,6 @@ class TestDefaultAgentTaskService
         assertThat(driver.probeCount()).isEqualTo(2);
         assertThat(managedWorktrees.provisioned).containsExactly(trusted.taskWorktree().orElseThrow());
         assertThat(stores.tasks()).containsExactly(trusted);
-    }
-
-    @ParameterizedTest
-    @EnumSource(value = AgentPermissionPolicy.class, names = {"CI_AUTOFIX", "CHERRY_PICK"})
-    void trustedCreationStillRequiresAnEnforceablePermissionPolicy(AgentPermissionPolicy policy)
-    {
-        CreateInteractiveAgentTaskCommand input = interactiveCommand(TaskId.random(), true);
-        CreateInteractiveAgentTaskCommand unsupported = new CreateInteractiveAgentTaskCommand(
-                input.taskId(), input.workspaceId(), input.laneId(), input.physicalRepository(), input.startCommit(), input.generatedBranch(),
-                input.message(), AgentTaskDefaults.forPermission(policy), input.creationFingerprint(), input.names(), true);
-
-        assertThatThrownBy(() -> service.createInteractive(unsupported))
-                .isInstanceOf(AgentUnavailableException.class).hasMessageContaining("cannot enforce " + policy);
-        assertThat(driver.probeCount()).isZero();
-        assertThat(managedWorktrees.provisioned).isEmpty();
-        assertThat(allocatedResources).isEmpty();
-        assertThat(stores.tasks()).isEmpty();
     }
 
     @Test
@@ -424,17 +408,9 @@ class TestDefaultAgentTaskService
         assertThat(managedWorktrees.cleaned).containsExactly(managedWorktrees.provisioned.getFirst());
     }
 
-    @ParameterizedTest
-    @EnumSource(value = AgentPermissionPolicy.class, names = {"CI_AUTOFIX", "CHERRY_PICK"})
-    void rejectsPermissionPolicyTheLaneCannotEnforceBeforeAllocatingResources(AgentPermissionPolicy permissionPolicy)
+    private TestLanes lanes(AgentDriverRegistry registry)
     {
-        assertThatThrownBy(() -> service.create(command(permissionPolicy)))
-                .isInstanceOf(AgentUnavailableException.class)
-                .hasMessageContaining("cannot enforce " + permissionPolicy);
-
-        assertThat(allocatedResources).isEmpty();
-        assertThat(managedWorktrees.provisioned).isEmpty();
-        assertThat(stores.tasks()).isEmpty();
+        return new TestLanes(registry, temporaryDirectory.resolve("agent-sdk"));
     }
 
     private AgentTask createTask(boolean interactive)

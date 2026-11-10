@@ -47,7 +47,6 @@ import com.bytequay.agent.core.TurnId;
 import com.bytequay.agent.core.UpdateAgentTaskDefaultsCommand;
 import com.bytequay.agent.core.WorktreeMutationClaim;
 import com.bytequay.agent.spi.AgentAttachment;
-import com.bytequay.agent.spi.AgentDriverRegistry;
 import com.bytequay.agent.spi.AgentLaneId;
 import com.bytequay.agent.spi.AgentPermissionPolicy;
 import com.bytequay.agent.spi.AgentProviderStatus;
@@ -57,6 +56,7 @@ import com.bytequay.app.agent.InteractiveTaskNaming;
 import com.bytequay.app.agent.InteractiveTaskStart;
 import com.bytequay.app.agent.IssueDevelopmentService;
 import com.bytequay.app.agent.runtime.AgentStartupRecovery;
+import com.bytequay.app.agent.runtime.LaneAgents;
 import com.bytequay.app.ci.CiAutofixService;
 import com.bytequay.app.context.ContextBuildService;
 import com.bytequay.app.discussion.ReviewFixService;
@@ -131,7 +131,7 @@ public class AgentController
     private final AgentApprovalService approvalService;
     private final AgentCompletionService completionService;
     private final AgentMetricsService metricsService;
-    private final AgentDriverRegistry driverRegistry;
+    private final LaneAgents lanes;
     private final ModelSettingsService modelSettings;
     private final AppSettingsService appSettings;
     private final AgentResourceService resourceService;
@@ -159,7 +159,7 @@ public class AgentController
             AgentApprovalService approvalService,
             AgentCompletionService completionService,
             AgentMetricsService metricsService,
-            AgentDriverRegistry driverRegistry,
+            LaneAgents lanes,
             ModelSettingsService modelSettings,
             AgentResourceService resourceService,
             RecentTouchRecorder recent,
@@ -186,7 +186,7 @@ public class AgentController
         this.approvalService = requireNonNull(approvalService, "approvalService is null");
         this.completionService = requireNonNull(completionService, "completionService is null");
         this.metricsService = requireNonNull(metricsService, "metricsService is null");
-        this.driverRegistry = requireNonNull(driverRegistry, "driverRegistry is null");
+        this.lanes = requireNonNull(lanes, "lanes is null");
         this.modelSettings = requireNonNull(modelSettings, "modelSettings is null");
         this.resourceService = requireNonNull(resourceService, "resourceService is null");
         this.recent = requireNonNull(recent, "recent is null");
@@ -863,7 +863,7 @@ public class AgentController
     @GetMapping("/providers/status")
     public List<AgentHttpModels.ProviderStatusResponse> providerStatuses()
     {
-        List<AgentProviderStatus> statuses = driverRegistry.statuses();
+        List<AgentProviderStatus> statuses = lanes.statuses();
         modelSettings.refreshMissingCatalogs(statuses);
         return statuses.stream()
                 .map(AgentHttpModels::providerStatus)

@@ -38,13 +38,12 @@ import com.bytequay.agent.core.WorktreeSnapshot;
 import com.bytequay.agent.core.store.AgentTaskStore;
 import com.bytequay.agent.core.store.AgentTurnStore;
 import com.bytequay.agent.spi.AgentCapabilities;
-import com.bytequay.agent.spi.AgentDriver;
-import com.bytequay.agent.spi.AgentDriverRegistry;
 import com.bytequay.agent.spi.AgentLaneId;
 import com.bytequay.agent.spi.AgentPermissionPolicy;
 import com.bytequay.agent.spi.AgentProviderStatus;
 import com.bytequay.agent.spi.AgentProviderUnavailableException;
 import com.bytequay.agent.spi.ProviderTurnRef;
+import com.bytequay.app.agent.runtime.LaneAgents;
 import com.bytequay.app.git.command.GitCommandRunner;
 import com.bytequay.app.memory.MemoryHarvestService;
 import com.bytequay.app.service.InMemoryAppSettingsStore;
@@ -121,8 +120,7 @@ class TestContextBuildService
     private final WorkspaceRepositoryService workspaces = mock(WorkspaceRepositoryService.class);
     private final ModelSettingsService models = mock(ModelSettingsService.class);
     private final CredentialService credentials = mock(CredentialService.class);
-    private final AgentDriverRegistry drivers = mock(AgentDriverRegistry.class);
-    private final AgentDriver driver = mock(AgentDriver.class);
+    private final LaneAgents lanes = mock(LaneAgents.class);
     private final ContextBuildCoordinator coordinator = mock(ContextBuildCoordinator.class);
     private final MemoryHarvestService harvests = mock(MemoryHarvestService.class);
     private final ContextSpecCheckStore checks = mock(ContextSpecCheckStore.class);
@@ -141,9 +139,7 @@ class TestContextBuildService
         when(models.agentModel(AgentModelType.REVIEW, Optional.of(WORKSPACE)))
                 .thenReturn(new AgentModelSetting(AgentModelType.REVIEW, true, LANE.value(), "Codex", "model", "Model", Optional.of("medium")));
         when(credentials.resolveGitHubCredential()).thenReturn(new GitHubCredential("token", new UserProfile("contributor", "Contributor", "", "", 0, 0, 0, "", "", "", "")));
-        when(drivers.require(LANE)).thenReturn(driver);
-        when(driver.capabilities()).thenReturn(AgentCapabilities.none());
-        when(driver.probe()).thenReturn(new AgentProviderStatus(LANE, AgentProviderStatus.Readiness.READY, Optional.empty(), "Ready", AgentCapabilities.none()));
+        when(lanes.status(eq(LANE), any())).thenReturn(new AgentProviderStatus(LANE, AgentProviderStatus.Readiness.READY, Optional.empty(), "Ready", AgentCapabilities.none()));
         when(git.run(REPOSITORY_PATH, "rev-parse", "--verify", SHA + "^{commit}")).thenReturn(new GitCommandRunner.Result(0, SHA + "\n", false));
         when(taskStore.find(any(TaskId.class))).thenAnswer(call -> Optional.ofNullable(savedTasks.get(call.getArgument(0))));
         when(tasks.get(any(TaskId.class))).thenAnswer(call -> savedTasks.get(call.getArgument(0)));
@@ -191,7 +187,7 @@ class TestContextBuildService
         DefaultListableBeanFactory beans = new DefaultListableBeanFactory();
         beans.registerSingleton("contextBuildCoordinator", coordinator);
         beans.registerSingleton("memoryHarvestService", harvests);
-        service = new ContextBuildService(builds, workspaces, models, credentials, drivers, tasks, taskStore, turns, turnStore, completions, approvals, checks,
+        service = new ContextBuildService(builds, workspaces, models, credentials, lanes, tasks, taskStore, turns, turnStore, completions, approvals, checks,
                 worktrees, beans.getBeanProvider(ContextBuildCoordinator.class), beans.getBeanProvider(MemoryHarvestService.class), git, mapper,
                 Clock.fixed(NOW, ZoneOffset.UTC));
     }
@@ -200,7 +196,7 @@ class TestContextBuildService
     void explicitlyLaunchesWithoutAReviewAndFreezesTheBindingBeforeTaskAndTurn()
     {
         assertThat(service.get(WORKSPACE).build()).isEmpty();
-        verifyNoInteractions(tasks, turns, drivers, git, coordinator);
+        verifyNoInteractions(tasks, turns, lanes, git, coordinator);
 
         ContextBuildService.View view = start("check", 0);
 
@@ -310,7 +306,7 @@ class TestContextBuildService
     @Test
     void unavailableProviderFailsBeforeAllocatingBindingTaskOrWorktree()
     {
-        when(driver.probe()).thenReturn(new AgentProviderStatus(LANE, AgentProviderStatus.Readiness.AUTHENTICATION_REQUIRED,
+        when(lanes.status(eq(LANE), any())).thenReturn(new AgentProviderStatus(LANE, AgentProviderStatus.Readiness.AUTHENTICATION_REQUIRED,
                 Optional.empty(), "Sign in", AgentCapabilities.none()));
 
         assertThatThrownBy(() -> start("check", 0)).isInstanceOf(AgentProviderUnavailableException.class);

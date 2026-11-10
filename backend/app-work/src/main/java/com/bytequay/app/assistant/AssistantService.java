@@ -21,7 +21,6 @@ import com.bytequay.agent.TurnResult;
 import com.bytequay.agent.core.AgentConflictException;
 import com.bytequay.agent.core.ApprovalId;
 import com.bytequay.agent.core.TaskId;
-import com.bytequay.agent.spi.AgentDriverRegistry;
 import com.bytequay.agent.spi.AgentLaneId;
 import com.bytequay.agent.spi.AgentSessionRef;
 import com.bytequay.agent.spi.AgentUnavailableException;
@@ -152,7 +151,6 @@ public class AssistantService
     private final AssistantFollowing following;
     private final AgentRuleService rules;
     private final AssistantRules ruleOffers;
-    private final AgentDriverRegistry drivers;
     private final LaneAgents agents;
     private final ObjectMapper mapper;
     private final Clock clock;
@@ -163,7 +161,7 @@ public class AssistantService
     private final Map<String, Run> running = new ConcurrentHashMap<>();
 
     AssistantService(AssistantStore store, AssistantReader reader, AssistantActions actions, AssistantShow show, AssistantRows rows, AssistantWork work,
-            AssistantFollowing following, AgentRuleService rules, AssistantRules ruleOffers, SetupSettingsService setup, AgentDriverRegistry drivers,
+            AssistantFollowing following, AgentRuleService rules, AssistantRules ruleOffers, SetupSettingsService setup,
             LaneAgents agents, AgentProperties properties, ObjectMapper mapper,
             Clock clock, @Qualifier(IO_EXECUTOR) ExecutorService executor)
     {
@@ -177,7 +175,6 @@ public class AssistantService
         this.rules = requireNonNull(rules, "rules is null");
         this.ruleOffers = requireNonNull(ruleOffers, "ruleOffers is null");
         this.setup = requireNonNull(setup, "setup is null");
-        this.drivers = requireNonNull(drivers, "drivers is null");
         this.agents = requireNonNull(agents, "agents is null");
         this.mapper = requireNonNull(mapper, "mapper is null");
         this.clock = requireNonNull(clock, "clock is null");

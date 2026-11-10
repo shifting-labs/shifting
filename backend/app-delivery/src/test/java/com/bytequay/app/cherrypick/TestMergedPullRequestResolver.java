@@ -19,11 +19,10 @@ import com.bytequay.agent.core.TaskWorktree;
 import com.bytequay.agent.core.WorktreeService;
 import com.bytequay.agent.core.WorktreeSnapshot;
 import com.bytequay.agent.spi.AgentCapabilities;
-import com.bytequay.agent.spi.AgentDriver;
-import com.bytequay.agent.spi.AgentDriverRegistry;
 import com.bytequay.agent.spi.AgentLaneId;
 import com.bytequay.agent.spi.AgentPermissionPolicy;
 import com.bytequay.agent.spi.AgentProviderStatus;
+import com.bytequay.app.agent.runtime.LaneAgents;
 import com.bytequay.app.git.GitSequencerDriver;
 import com.bytequay.app.git.command.GitCommandRunner;
 import com.bytequay.app.repository.github.GitHubAccountClient;
@@ -94,6 +93,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -256,14 +256,12 @@ class TestMergedPullRequestResolver
         }).when(worktrees).cleanup(any());
         var agent = new ScriptedCherryPickAgent(worktrees);
         var capabilities = new AgentCapabilities(false, false, false, ImmutableSet.of(AgentPermissionPolicy.CHERRY_PICK), ImmutableSet.of());
-        var driver = mock(AgentDriver.class);
-        when(driver.capabilities()).thenReturn(capabilities);
-        when(driver.probe()).thenReturn(new AgentProviderStatus(AgentLaneId.CLAUDE_CLI, AgentProviderStatus.Readiness.READY, Optional.of("fixture"), "Ready", capabilities));
-        var drivers = mock(AgentDriverRegistry.class);
-        when(drivers.require(AgentLaneId.CLAUDE_CLI)).thenReturn(driver);
+        var lanes = mock(LaneAgents.class);
+        when(lanes.status(eq(AgentLaneId.CLAUDE_CLI), any()))
+                .thenReturn(new AgentProviderStatus(AgentLaneId.CLAUDE_CLI, AgentProviderStatus.Readiness.READY, Optional.of("fixture"), "Ready", capabilities));
         when(credentials.resolveGitHubCredential()).thenReturn(new CredentialService.GitHubCredential("fixture", new UserProfile("test", "", "", "", 0, 0, 0, "", "", "", "")));
         var store = new InMemoryCherryPickExecutionStore();
-        var service = new CherryPickExecutionService(previews, store, new GitSequencerDriver(GIT), GIT, agent.tasks, agent.turns, agent.completion, drivers,
+        var service = new CherryPickExecutionService(previews, store, new GitSequencerDriver(GIT), GIT, agent.tasks, agent.turns, agent.completion, lanes,
                 credentials, workspaces, paths, TestCherryPickExecutionService.delivery(store, previews, Clock.systemUTC()), Clock.systemUTC());
         var execution = service.start(new StartCherryPickExecutionCommand(preview.previewId(), preview.sourceBaseSha(), preview.sourceTipSha(), preview.targetSha(),
                 ImmutableList.of(), "claude", Optional.empty(), Optional.empty(), "landed-range",

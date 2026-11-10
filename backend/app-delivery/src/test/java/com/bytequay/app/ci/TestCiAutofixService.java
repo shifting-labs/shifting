@@ -55,8 +55,6 @@ import com.bytequay.agent.core.impl.AgentRuntimeRegistry;
 import com.bytequay.agent.core.store.AgentTaskStore;
 import com.bytequay.agent.core.store.AgentTurnStore;
 import com.bytequay.agent.spi.AgentCapabilities;
-import com.bytequay.agent.spi.AgentDriver;
-import com.bytequay.agent.spi.AgentDriverRegistry;
 import com.bytequay.agent.spi.AgentLaneId;
 import com.bytequay.agent.spi.AgentPermissionPolicy;
 import com.bytequay.agent.spi.AgentProviderStatus;
@@ -65,6 +63,7 @@ import com.bytequay.agent.spi.AgentTurnFailureKind;
 import com.bytequay.agent.spi.CiDescriptionProposal;
 import com.bytequay.agent.spi.ProviderTurnRef;
 import com.bytequay.app.agent.runtime.AgentStartupRecovery;
+import com.bytequay.app.agent.runtime.LaneAgents;
 import com.bytequay.app.pr.PullRequestTimelineService;
 import com.bytequay.app.rebase.BranchRebaseService;
 import com.bytequay.app.rebase.StartBranchRebaseCommand;
@@ -194,7 +193,7 @@ class TestCiAutofixService
     private AgentTaskService taskService;
     private AgentTurnService turnService;
     private AgentCompletionService completionService;
-    private AgentDriverRegistry drivers;
+    private LaneAgents lanes;
     private WorktreeService worktreeService;
     private WorkspaceRepositoryService workspaces;
     private WorkspaceProvisioningService provisioning;
@@ -229,7 +228,7 @@ class TestCiAutofixService
         taskService = mock(AgentTaskService.class);
         turnService = mock(AgentTurnService.class);
         completionService = mock(AgentCompletionService.class);
-        drivers = mock(AgentDriverRegistry.class);
+        lanes = mock(LaneAgents.class);
         worktreeService = mock(WorktreeService.class);
         workspaces = mock(WorkspaceRepositoryService.class);
         provisioning = mock(WorkspaceProvisioningService.class);
@@ -262,12 +261,10 @@ class TestCiAutofixService
         when(hosting.captureRead("workspace-1")).thenReturn(route("author"));
         when(hosting.storedRead("workspace-1")).thenReturn(route("author"));
         when(workspaceStore.findById("workspace-1")).thenReturn(Optional.of(workspace()));
-        AgentDriver driver = mock(AgentDriver.class);
         AgentCapabilities capabilities = new AgentCapabilities(false, false, false, Set.of(AgentPermissionPolicy.CI_AUTOFIX), Set.of());
         AgentProviderStatus providerStatus = new AgentProviderStatus(AgentLaneId.CLAUDE_CLI, AgentProviderStatus.Readiness.READY, Optional.of("test"), "ready", capabilities);
-        when(drivers.require(AgentLaneId.CLAUDE_CLI)).thenReturn(driver);
-        when(driver.capabilities()).thenReturn(capabilities);
-        when(driver.probe()).thenReturn(providerStatus);
+        when(lanes.capabilities(AgentLaneId.CLAUDE_CLI)).thenReturn(capabilities);
+        when(lanes.status(eq(AgentLaneId.CLAUDE_CLI), any())).thenReturn(providerStatus);
         when(workspaces.requireReadyRepository("workspace-1")).thenReturn(workspaceContext());
         when(provisioning.synchronizeCode("workspace-1")).thenReturn(new WorkspaceCodeSyncResult("workspace-1", true, Optional.of(NOW), ImmutableSet.of()));
         when(ci.inspect(any(), anyInt())).thenReturn(snapshot);
@@ -538,10 +535,8 @@ class TestCiAutofixService
     void rejectsUnreadyDeepSeekDefaultModelBeforeAllocatingACiRun()
     {
         AgentLaneId lane = new AgentLaneId("deepseek-key-11111111-1111-1111-1111-111111111111");
-        AgentDriver driver = drivers.require(AgentLaneId.CLAUDE_CLI);
-        AgentCapabilities capabilities = driver.capabilities();
-        when(drivers.require(lane)).thenReturn(driver);
-        when(driver.probe(Optional.empty())).thenReturn(new AgentProviderStatus(lane, AgentProviderStatus.Readiness.UNSUPPORTED,
+        AgentCapabilities capabilities = lanes.capabilities(AgentLaneId.CLAUDE_CLI);
+        when(lanes.status(lane, Optional.empty())).thenReturn(new AgentProviderStatus(lane, AgentProviderStatus.Readiness.UNSUPPORTED,
                 Optional.of("0.156.1"), "This DeepSeek key does not list the selected model deepseek-flash.", capabilities));
 
         assertThatThrownBy(() -> service.start(startCommand("deepseek-model", lane)))
@@ -555,10 +550,8 @@ class TestCiAutofixService
     void startsReadyDeepSeekCiWithTheModelLessChildPolicy()
     {
         AgentLaneId lane = new AgentLaneId("deepseek-key-11111111-1111-1111-1111-111111111111");
-        AgentDriver driver = drivers.require(AgentLaneId.CLAUDE_CLI);
-        AgentCapabilities capabilities = driver.capabilities();
-        when(drivers.require(lane)).thenReturn(driver);
-        when(driver.probe(Optional.empty())).thenReturn(new AgentProviderStatus(lane, AgentProviderStatus.Readiness.READY,
+        AgentCapabilities capabilities = lanes.capabilities(AgentLaneId.CLAUDE_CLI);
+        when(lanes.status(lane, Optional.empty())).thenReturn(new AgentProviderStatus(lane, AgentProviderStatus.Readiness.READY,
                 Optional.of("0.156.1"), "DeepSeek default model ready", capabilities));
 
         CiAutofixRun run = service.start(startCommand("deepseek-ready", lane));
@@ -569,7 +562,7 @@ class TestCiAutofixService
         assertThat(child.getValue().laneId()).isEqualTo(lane);
         assertThat(child.getValue().defaults().permissionPolicy()).isEqualTo(AgentPermissionPolicy.CI_AUTOFIX);
         assertThat(child.getValue().defaults().model()).isEmpty();
-        verify(driver).probe(Optional.empty());
+        verify(lanes).status(lane, Optional.empty());
     }
 
     @Test
@@ -1948,9 +1941,9 @@ class TestCiAutofixService
 
     private void enableSteering()
     {
-        AgentDriver driver = drivers.require(AgentLaneId.CLAUDE_CLI);
-        AgentCapabilities capabilities = driver.capabilities();
-        when(driver.capabilities()).thenReturn(new AgentCapabilities(false, false, true, capabilities.permissionPolicies(), capabilities.attachmentMediaTypes()));
+        AgentCapabilities capabilities = lanes.capabilities(AgentLaneId.CLAUDE_CLI);
+        when(lanes.capabilities(AgentLaneId.CLAUDE_CLI))
+                .thenReturn(new AgentCapabilities(false, false, true, capabilities.permissionPolicies(), capabilities.attachmentMediaTypes()));
     }
 
     @Test
@@ -2017,10 +2010,8 @@ class TestCiAutofixService
     void deepSeekAuthenticationFailurePointsToModelsSettings()
     {
         AgentLaneId lane = new AgentLaneId("deepseek-key-11111111-1111-1111-1111-111111111111");
-        AgentDriver driver = drivers.require(AgentLaneId.CLAUDE_CLI);
-        AgentCapabilities capabilities = driver.capabilities();
-        when(drivers.require(lane)).thenReturn(driver);
-        when(driver.probe(Optional.empty())).thenReturn(new AgentProviderStatus(lane, AgentProviderStatus.Readiness.READY, Optional.of("0.156.1"), "ready", capabilities));
+        AgentCapabilities capabilities = lanes.capabilities(AgentLaneId.CLAUDE_CLI);
+        when(lanes.status(lane, Optional.empty())).thenReturn(new AgentProviderStatus(lane, AgentProviderStatus.Readiness.READY, Optional.of("0.156.1"), "ready", capabilities));
         CiAutofixRun initial = service.start(startCommand("deepseek-auth", lane));
         when(turnService.get(turnId)).thenReturn(terminalTurn(TurnState.FAILED, Optional.of("DeepSeek key removed"), Optional.of(AgentTurnFailureKind.AUTHENTICATION_REQUIRED)));
 
@@ -2661,7 +2652,7 @@ class TestCiAutofixService
     {
         AgentTask parent = developmentParent();
         reserveParent(parent);
-        doThrow(new IllegalArgumentException("Accepted CI repair agent is unavailable")).when(drivers).require(AgentLaneId.CLAUDE_CLI);
+        doThrow(new IllegalArgumentException("Accepted CI repair agent is unavailable")).when(lanes).status(eq(AgentLaneId.CLAUDE_CLI), any());
         assertThatThrownBy(() -> service.startDevelopment(startCommand("unavailable-owned"), parent.id(), publishedPr(), NOW))
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("unavailable");
         verify(ci, never()).inspect(any(), anyInt());
@@ -2739,7 +2730,7 @@ class TestCiAutofixService
                 taskService,
                 turnService,
                 completionService,
-                drivers,
+                lanes,
                 worktreeService,
                 workspaces,
                 provisioning,

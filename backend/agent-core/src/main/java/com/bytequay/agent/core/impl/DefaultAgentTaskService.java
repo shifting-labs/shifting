@@ -14,7 +14,9 @@
 package com.bytequay.agent.core.impl;
 
 import com.bytequay.agent.core.AgentConflictException;
+import com.bytequay.agent.core.AgentLanes;
 import com.bytequay.agent.core.AgentResourceService;
+import com.bytequay.agent.core.AgentSetup;
 import com.bytequay.agent.core.AgentTask;
 import com.bytequay.agent.core.AgentTaskDefaults;
 import com.bytequay.agent.core.AgentTaskNotFoundException;
@@ -35,13 +37,9 @@ import com.bytequay.agent.core.UpdateAgentTaskDefaultsCommand;
 import com.bytequay.agent.core.WorktreeMutationClaim;
 import com.bytequay.agent.core.WorktreeService;
 import com.bytequay.agent.core.store.AgentTaskStore;
-import com.bytequay.agent.spi.AgentDriver;
-import com.bytequay.agent.spi.AgentDriverRegistry;
 import com.bytequay.agent.spi.AgentLaneId;
-import com.bytequay.agent.spi.AgentPermissionPolicy;
 import com.bytequay.agent.spi.AgentProviderStatus;
 import com.bytequay.agent.spi.AgentProviderUnavailableException;
-import com.bytequay.agent.spi.AgentUnavailableException;
 
 import java.time.Clock;
 import java.time.Instant;
@@ -60,15 +58,15 @@ public final class DefaultAgentTaskService
     private final AgentTaskStore taskStore;
     private final WorktreeService worktreeService;
     private final AgentResourceService resourceService;
-    private final AgentDriverRegistry driverRegistry;
+    private final AgentLanes lanes;
     private final Clock clock;
 
-    public DefaultAgentTaskService(AgentTaskStore taskStore, WorktreeService worktreeService, AgentResourceService resourceService, AgentDriverRegistry driverRegistry, Clock clock)
+    public DefaultAgentTaskService(AgentTaskStore taskStore, WorktreeService worktreeService, AgentResourceService resourceService, AgentLanes lanes, Clock clock)
     {
         this.taskStore = requireNonNull(taskStore, "taskStore is null");
         this.worktreeService = requireNonNull(worktreeService, "worktreeService is null");
         this.resourceService = requireNonNull(resourceService, "resourceService is null");
-        this.driverRegistry = requireNonNull(driverRegistry, "driverRegistry is null");
+        this.lanes = requireNonNull(lanes, "lanes is null");
         this.clock = requireNonNull(clock, "clock is null");
     }
 
@@ -83,16 +81,16 @@ public final class DefaultAgentTaskService
     {
         requireNonNull(command, "command is null");
         requireNonNull(persistTask, "persistTask is null");
-        driverRegistry.checkWorkspaceAccess(command.laneId(), Optional.of(command.workspaceId()));
+        lanes.checkWorkspaceAccess(command.laneId(), Optional.of(command.workspaceId()));
         sendTiming.log(System.Logger.Level.DEBUG,
                 () -> "send-timing phase=task.core_readiness.begin epochMs=" + System.currentTimeMillis() + " taskId=" + command.taskId() + " turnId=-");
         if (command.useTrustedCreationReadiness()) {
             // Only the application creator supplies this after validating the same lane and defaults
-            // before repository preparation. Workspace access and policy enforcement still apply here.
-            requirePolicy(command.laneId(), command.defaults().permissionPolicy());
+            // before repository preparation. Workspace access still applies here.
+            lanes.require(command.laneId(), AgentSetup.NONE);
         }
         else {
-            requireReady(command.laneId(), command.defaults().permissionPolicy());
+            requireReady(command.laneId());
         }
         sendTiming.log(System.Logger.Level.DEBUG,
                 () -> "send-timing phase=task.core_readiness.end epochMs=" + System.currentTimeMillis() + " taskId=" + command.taskId() + " turnId=-");
@@ -125,8 +123,8 @@ public final class DefaultAgentTaskService
     public AgentTask create(CreateAgentTaskCommand command)
     {
         requireNonNull(command, "command is null");
-        driverRegistry.checkWorkspaceAccess(command.laneId(), Optional.of(command.workspaceId()));
-        requireReady(command.laneId(), command.defaults().permissionPolicy());
+        lanes.checkWorkspaceAccess(command.laneId(), Optional.of(command.workspaceId()));
+        requireReady(command.laneId());
         return prepare(command);
     }
 
@@ -134,8 +132,8 @@ public final class DefaultAgentTaskService
     public AgentTask prepare(CreateAgentTaskCommand command)
     {
         requireNonNull(command, "command is null");
-        driverRegistry.checkWorkspaceAccess(command.laneId(), Optional.of(command.workspaceId()));
-        driverRegistry.require(command.laneId());
+        lanes.checkWorkspaceAccess(command.laneId(), Optional.of(command.workspaceId()));
+        lanes.require(command.laneId(), AgentSetup.NONE);
         if (taskStore.find(command.taskId()).isPresent()) {
             throw new AgentConflictException("Task already exists: " + command.taskId());
         }
@@ -162,8 +160,8 @@ public final class DefaultAgentTaskService
         if (!source.repository().equals(command.physicalRepository())) {
             throw new InvalidAgentRequestException("Shared task belongs to another repository");
         }
-        driverRegistry.checkWorkspaceAccess(command.laneId(), source.workspaceId());
-        requireReady(command.laneId(), command.defaults().permissionPolicy());
+        lanes.checkWorkspaceAccess(command.laneId(), source.workspaceId());
+        requireReady(command.laneId());
         if (taskStore.find(command.taskId()).isPresent()) {
             throw new AgentConflictException("Task already exists: " + command.taskId());
         }
@@ -198,11 +196,8 @@ public final class DefaultAgentTaskService
             throw new AgentConflictException("Task version changed: " + task.id());
         }
         var lane = command.defaults().laneId().orElse(task.laneId());
-        driverRegistry.checkWorkspaceAccess(lane, task.workspaceId());
-        AgentDriver driver = driverRegistry.require(lane);
-        if (!driver.capabilities().permissionPolicies().contains(command.defaults().permissionPolicy())) {
-            throw new AgentUnavailableException("Agent lane " + lane + " cannot enforce " + command.defaults().permissionPolicy());
-        }
+        lanes.checkWorkspaceAccess(lane, task.workspaceId());
+        lanes.require(lane, AgentSetup.NONE);
         return taskStore.update(task.withDefaults(command.defaults(), Instant.now(clock)));
     }
 
@@ -245,22 +240,12 @@ public final class DefaultAgentTaskService
         }
     }
 
-    private void requireReady(AgentLaneId laneId, AgentPermissionPolicy permissionPolicy)
+    private void requireReady(AgentLaneId laneId)
     {
-        AgentDriver driver = requirePolicy(laneId, permissionPolicy);
-        AgentProviderStatus status = driver.probe();
+        AgentProviderStatus status = lanes.status(laneId);
         if (!status.available()) {
             throw new AgentProviderUnavailableException(status);
         }
-    }
-
-    private AgentDriver requirePolicy(AgentLaneId laneId, AgentPermissionPolicy permissionPolicy)
-    {
-        AgentDriver driver = driverRegistry.require(laneId);
-        if (!driver.capabilities().permissionPolicies().contains(permissionPolicy)) {
-            throw new AgentUnavailableException("Agent lane " + laneId + " cannot enforce " + permissionPolicy);
-        }
-        return driver;
     }
 
     private void rollbackManagedCreation(TaskId taskId, TaskWorktree worktree, RuntimeException failure)

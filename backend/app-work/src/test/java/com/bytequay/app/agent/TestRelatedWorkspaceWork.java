@@ -43,14 +43,13 @@ import com.bytequay.agent.core.store.AgentTaskStore;
 import com.bytequay.agent.core.store.AgentTurnStore;
 import com.bytequay.agent.core.store.TaskLogStore;
 import com.bytequay.agent.spi.AgentCapabilities;
-import com.bytequay.agent.spi.AgentDriver;
-import com.bytequay.agent.spi.AgentDriverRegistry;
 import com.bytequay.agent.spi.AgentLaneId;
 import com.bytequay.agent.spi.AgentPermissionPolicy;
 import com.bytequay.agent.spi.AgentProviderStatus;
 import com.bytequay.agent.spi.AgentSessionRef;
 import com.bytequay.agent.spi.AgentUnavailableException;
 import com.bytequay.agent.spi.ProviderTurnRef;
+import com.bytequay.app.agent.runtime.LaneAgents;
 import com.bytequay.app.backport.BackportChainService;
 import com.bytequay.app.git.command.GitCommandRunner;
 import com.bytequay.app.service.settings.AgentModelSetting;
@@ -118,7 +117,7 @@ class TestRelatedWorkspaceWork
     private final AgentTaskService taskService = mock(AgentTaskService.class);
     private final AgentTurnService turnService = mock(AgentTurnService.class);
     private final ModelSettingsService models = mock(ModelSettingsService.class);
-    private final AgentDriverRegistry drivers = mock(AgentDriverRegistry.class);
+    private final LaneAgents lanes = mock(LaneAgents.class);
     private final AppSettingsService appSettings = mock(AppSettingsService.class);
     private final GitCommandRunner git = new GitCommandRunner();
     private final Map<String, AgentTurn> dispatched = new ConcurrentHashMap<>();
@@ -165,12 +164,8 @@ class TestRelatedWorkspaceWork
         when(models.agentModel(AgentModelType.DEVELOPMENT, Optional.of("iceberg"))).thenReturn(new AgentModelSetting(
                 AgentModelType.DEVELOPMENT, true, "claude", "Claude", "destination-model", "Destination model", Optional.of("high")));
         when(appSettings.developmentAutomation()).thenReturn(new DevelopmentAutomation(true, AutomationLevel.CI_FIX, Optional.empty()));
-        var driver = mock(AgentDriver.class);
-        when(drivers.require(AgentLaneId.CLAUDE_CLI)).thenReturn(driver);
-        when(driver.capabilities()).thenReturn(AgentCapabilities.none());
         var ready = new AgentProviderStatus(AgentLaneId.CLAUDE_CLI, AgentProviderStatus.Readiness.READY, Optional.of("test"), "Ready", AgentCapabilities.none());
-        when(driver.probe()).thenReturn(ready);
-        when(driver.probe(any())).thenReturn(ready);
+        when(lanes.status(eq(AgentLaneId.CLAUDE_CLI), any())).thenReturn(ready);
         var provisioning = mock(WorkspaceProvisioningService.class);
         when(provisioning.synchronizeCode("iceberg")).thenReturn(new WorkspaceCodeSyncResult("iceberg", true, Optional.of(Instant.EPOCH), ImmutableSet.of()));
         var localRepository = repositories.requireLocalRepository("iceberg");
@@ -192,7 +187,7 @@ class TestRelatedWorkspaceWork
             taskData.put(target.id(), target);
             return target;
         });
-        creator = new InteractiveAgentTaskCreator(taskService, turnService, drivers, models, repositories, provisioning, git, appSettings,
+        creator = new InteractiveAgentTaskCreator(taskService, turnService, lanes, models, repositories, provisioning, git, appSettings,
                 new AgentTaskStartupProgress(), mock(PullRequestStore.class), hosting);
         when(turnService.start(any())).thenAnswer(call -> {
             StartAgentTurnCommand request = call.getArgument(0);
@@ -212,20 +207,17 @@ class TestRelatedWorkspaceWork
         taskData.put(source.id(), source);
         when(models.agentModel(AgentModelType.DEVELOPMENT, Optional.of("iceberg"))).thenReturn(new AgentModelSetting(
                 AgentModelType.DEVELOPMENT, true, destinationAccount.value(), "Claude · Destination", "destination-model", "Destination model", Optional.of("high")));
-        AgentDriver driver = drivers.require(AgentLaneId.CLAUDE_CLI);
-        when(drivers.require(destinationAccount)).thenReturn(driver);
         var ready = new AgentProviderStatus(destinationAccount, AgentProviderStatus.Readiness.READY, Optional.empty(), "Ready", AgentCapabilities.none());
-        when(driver.probe()).thenReturn(ready);
-        when(driver.probe(any())).thenReturn(ready);
+        when(lanes.status(eq(destinationAccount), any())).thenReturn(ready);
         var view = service().start(source.id().toString(), sourceTurn.id(), request("different-account", oldCommit));
         AgentTask target = taskData.get(TaskId.valueOf(view.targetTaskId()));
         assertThat(target.laneId()).isEqualTo(destinationAccount);
         assertThat(target.worktree()).isNotEqualTo(source.worktree());
         assertThat(source.sessionReference().orElseThrow().laneId()).isEqualTo(sourceAccount);
-        verify(drivers).require(destinationAccount);
-        when(drivers.require(destinationAccount)).thenThrow(new AgentUnavailableException("Removed account"));
+        verify(lanes).status(eq(destinationAccount), any());
+        when(lanes.status(eq(destinationAccount), any())).thenThrow(new AgentUnavailableException("Removed account"));
         assertThat(service().start(source.id().toString(), sourceTurn.id(), request("removed-account", oldCommit)).state()).isEqualTo("UNAVAILABLE");
-        verify(drivers, never()).require(sourceAccount);
+        verify(lanes, never()).status(eq(sourceAccount), any());
     }
 
     @Test

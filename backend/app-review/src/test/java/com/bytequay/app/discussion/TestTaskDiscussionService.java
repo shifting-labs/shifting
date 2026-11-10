@@ -25,7 +25,6 @@ import com.bytequay.agent.core.TaskWorktree;
 import com.bytequay.agent.core.TitleSource;
 import com.bytequay.agent.core.store.AgentTurnStore;
 import com.bytequay.agent.core.store.TaskLogStore;
-import com.bytequay.agent.spi.AgentDriverRegistry;
 import com.bytequay.agent.spi.AgentLaneId;
 import com.bytequay.agent.spi.AgentPermissionPolicy;
 import com.bytequay.app.agent.runtime.LaneAgents;
@@ -69,11 +68,10 @@ class TestTaskDiscussionService
     private final TaskDiscussionStore store = mock(TaskDiscussionStore.class);
     private final AgentTaskService tasks = mock(AgentTaskService.class);
     private final LaneAgents agents = mock(LaneAgents.class);
-    private final AgentDriverRegistry drivers = mock(AgentDriverRegistry.class);
     private final TaskLogStore logStore = mock(TaskLogStore.class);
 
     private final TaskDiscussionService service = new TaskDiscussionService(
-            store, tasks, agents, drivers, logStore, mock(AgentTurnStore.class), Clock.fixed(NOW, ZoneOffset.UTC), mock(TaskPullRequestOwnership.class),
+            store, tasks, agents, logStore, mock(AgentTurnStore.class), Clock.fixed(NOW, ZoneOffset.UTC), mock(TaskPullRequestOwnership.class),
             mock(PullRequestService.class), new ReviewCommentReader(mock(PullRequestStore.class), mock(PrDetailStore.class)),
             mock(BetterWordsService.class), mock(AgentReviewStore.class));
 

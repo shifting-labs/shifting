@@ -13,11 +13,10 @@
  */
 package com.bytequay.app.service.epic;
 
-import com.bytequay.agent.spi.AgentDriverRegistry;
 import com.bytequay.agent.spi.AgentLaneId;
-import com.bytequay.agent.spi.AgentPermissionPolicy;
 import com.bytequay.agent.spi.AgentUnavailableException;
 import com.bytequay.app.agenda.ReadyWork;
+import com.bytequay.app.agent.runtime.LaneAgents;
 import com.bytequay.app.agent.runtime.WorkflowAgentTasks;
 import com.bytequay.app.json.JsonContracts;
 import com.bytequay.app.service.ai.TextOnlyHelper;
@@ -85,7 +84,7 @@ public class EpicNextWork
 
     private final WorkItemService work;
     private final ModelSettingsService models;
-    private final AgentDriverRegistry drivers;
+    private final LaneAgents lanes;
     private final TextOnlyHelper helper;
     private final Clock clock;
     private final Executor executor;
@@ -94,16 +93,16 @@ public class EpicNextWork
     private final AtomicLong revision = new AtomicLong();
 
     @Autowired
-    public EpicNextWork(WorkItemService work, ModelSettingsService models, AgentDriverRegistry drivers, TextOnlyHelper helper, Clock clock)
+    public EpicNextWork(WorkItemService work, ModelSettingsService models, LaneAgents lanes, TextOnlyHelper helper, Clock clock)
     {
-        this(work, models, drivers, helper, clock, Executors.newSingleThreadExecutor(Thread.ofVirtual().name("epic-next-", 0).factory()));
+        this(work, models, lanes, helper, clock, Executors.newSingleThreadExecutor(Thread.ofVirtual().name("epic-next-", 0).factory()));
     }
 
-    EpicNextWork(WorkItemService work, ModelSettingsService models, AgentDriverRegistry drivers, TextOnlyHelper helper, Clock clock, Executor executor)
+    EpicNextWork(WorkItemService work, ModelSettingsService models, LaneAgents lanes, TextOnlyHelper helper, Clock clock, Executor executor)
     {
         this.work = requireNonNull(work, "work is null");
         this.models = requireNonNull(models, "models is null");
-        this.drivers = requireNonNull(drivers, "drivers is null");
+        this.lanes = requireNonNull(lanes, "lanes is null");
         this.helper = requireNonNull(helper, "helper is null");
         this.clock = requireNonNull(clock, "clock is null");
         this.executor = requireNonNull(executor, "executor is null");
@@ -177,7 +176,7 @@ public class EpicNextWork
         try {
             AgentModelSetting model = models.agentModel(AgentModelType.DEVELOPMENT, Optional.of(merged.workspaceId()));
             models.validateWorkspaceAccess(model.configId(), Optional.of(merged.workspaceId()));
-            WorkflowAgentTasks.requireReady(drivers, new AgentLaneId(model.configId()), AgentPermissionPolicy.AUTO, Optional.of(model.model()));
+            WorkflowAgentTasks.requireReady(lanes, new AgentLaneId(model.configId()), Optional.of(model.model()));
             Choice choice = parse(helper.answer(model, prompt(merged, epic, ready), "", FAILURE, RUNTIME, "epic-next:" + merged.id()));
             return ready.stream().anyMatch(item -> item.id().equals(choice.itemId())) ? choice : first;
         }

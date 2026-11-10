@@ -13,11 +13,10 @@
  */
 package com.bytequay.app.service.settings;
 
-import com.bytequay.agent.spi.AgentDriver;
-import com.bytequay.agent.spi.AgentDriverRegistry;
+import com.bytequay.agent.Agent;
+import com.bytequay.agent.Limits;
 import com.bytequay.agent.spi.AgentLaneId;
-import com.bytequay.agent.spi.ProviderQuotaSnapshot;
-import com.bytequay.agent.spi.ProviderQuotaWindow;
+import com.bytequay.app.agent.runtime.LaneAgents;
 import com.bytequay.core.store.ModelApiKeyStore;
 import com.google.common.cache.Cache;
 import com.google.common.cache.CacheBuilder;
@@ -39,16 +38,16 @@ public class ProviderUsageService
 {
     private static final String API_KEY_PREFIX = "api-key-";
 
-    private final AgentDriverRegistry drivers;
+    private final LaneAgents lanes;
     private final ClaudeAccounts claudeAccounts;
     private final CodexAccounts codexAccounts;
     private final ModelApiKeyStore apiKeys;
     private final Clock clock;
     private final Cache<AgentLaneId, Usage> cache = CacheBuilder.newBuilder().maximumSize(100).expireAfterWrite(Duration.ofSeconds(60)).build();
 
-    public ProviderUsageService(AgentDriverRegistry drivers, ClaudeAccounts claudeAccounts, CodexAccounts codexAccounts, ModelApiKeyStore apiKeys, Clock clock)
+    public ProviderUsageService(LaneAgents lanes, ClaudeAccounts claudeAccounts, CodexAccounts codexAccounts, ModelApiKeyStore apiKeys, Clock clock)
     {
-        this.drivers = requireNonNull(drivers, "drivers is null");
+        this.lanes = requireNonNull(lanes, "lanes is null");
         this.codexAccounts = requireNonNull(codexAccounts, "codexAccounts is null");
         this.claudeAccounts = requireNonNull(claudeAccounts, "claudeAccounts is null");
         this.apiKeys = requireNonNull(apiKeys, "apiKeys is null");
@@ -82,18 +81,18 @@ public class ProviderUsageService
         AgentLaneId lane = new AgentLaneId(laneId);
         try {
             // Resolve before consulting the cache so a removed/disabled profile cannot keep serving a previous account's data.
-            AgentDriver driver = drivers.require(lane);
-            return cache.get(lane, () -> load(accountId, driver));
+            Agent agent = lanes.require(lane);
+            return cache.get(lane, () -> load(accountId, agent));
         }
         catch (ExecutionException | RuntimeException failure) {
             return unavailable(accountId);
         }
     }
 
-    private Usage load(String accountId, AgentDriver driver)
+    private Usage load(String accountId, Agent agent)
     {
         try {
-            ProviderQuotaSnapshot quota = driver.quota();
+            Limits quota = agent.limits();
             Optional<String> message = quota.message();
             if (quota.windows().isEmpty() && message.isEmpty()) {
                 message = Optional.of("This account does not expose usage limits.");
@@ -113,7 +112,7 @@ public class ProviderUsageService
 
     public record Account(String id, String label) {}
 
-    public record Usage(String accountId, Optional<String> plan, List<ProviderQuotaWindow> windows, Instant checkedAt, Optional<String> message)
+    public record Usage(String accountId, Optional<String> plan, List<Limits.Window> windows, Instant checkedAt, Optional<String> message)
     {
         public Usage
         {

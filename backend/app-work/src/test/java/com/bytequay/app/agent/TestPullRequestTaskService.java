@@ -27,12 +27,11 @@ import com.bytequay.agent.core.TaskWorktree;
 import com.bytequay.agent.core.TitleSource;
 import com.bytequay.agent.core.store.AgentTaskStore;
 import com.bytequay.agent.spi.AgentCapabilities;
-import com.bytequay.agent.spi.AgentDriver;
-import com.bytequay.agent.spi.AgentDriverRegistry;
 import com.bytequay.agent.spi.AgentLaneId;
 import com.bytequay.agent.spi.AgentPermissionPolicy;
 import com.bytequay.agent.spi.AgentProviderStatus;
 import com.bytequay.agent.spi.AgentSessionRef;
+import com.bytequay.app.agent.runtime.LaneAgents;
 import com.bytequay.app.git.command.GitCommandRunner;
 import com.bytequay.app.service.credentials.CredentialService;
 import com.bytequay.app.service.pr.PullRequestRead;
@@ -103,13 +102,12 @@ class TestPullRequestTaskService
     private final CredentialService credentials = mock(CredentialService.class);
     private final ModelSettingsService models = mock(ModelSettingsService.class);
     private final AppSettingsService settings = mock(AppSettingsService.class);
-    private final AgentDriverRegistry drivers = mock(AgentDriverRegistry.class);
-    private final AgentDriver driver = mock(AgentDriver.class);
+    private final LaneAgents lanes = mock(LaneAgents.class);
     private final GitCommandRunner git = mock(GitCommandRunner.class);
     private final PullRequestDetail detail = mock(PullRequestDetail.class, withSettings().mockMaker(MockMakers.INLINE));
     private final AtomicReference<AgentTask> created = new AtomicReference<>();
     private final PullRequestTaskService service = new PullRequestTaskService(assignments, taskStore, tasks, workspaces, repositories, worktrees,
-            pullRequests, refresh, credentials, models, settings, drivers, git);
+            pullRequests, refresh, credentials, models, settings, lanes, git);
 
     @BeforeEach
     void setUp()
@@ -131,9 +129,7 @@ class TestPullRequestTaskService
         when(models.agentModel(AgentModelType.DEVELOPMENT, Optional.of("workspace")))
                 .thenReturn(new AgentModelSetting(AgentModelType.DEVELOPMENT, false, "codex", "Codex", "model", "Model", Optional.of("high")));
         when(settings.developmentAutomation()).thenReturn(DevelopmentAutomation.DEFAULT);
-        when(drivers.require(AgentLaneId.CODEX_CLI)).thenReturn(driver);
-        when(driver.capabilities()).thenReturn(AgentCapabilities.none());
-        when(driver.probe()).thenReturn(new AgentProviderStatus(AgentLaneId.CODEX_CLI, AgentProviderStatus.Readiness.READY,
+        when(lanes.status(eq(AgentLaneId.CODEX_CLI), any())).thenReturn(new AgentProviderStatus(AgentLaneId.CODEX_CLI, AgentProviderStatus.Readiness.READY,
                 Optional.of("test"), "ready", AgentCapabilities.none()));
         when(repositories.requireReadyRepository("workspace")).thenReturn(new WorkspaceRepositoryContext("workspace", REPOSITORY, 1,
                 RepoRef.of("alice", "repo"), OptionalLong.of(2), RepoRef.of("upstream", "repo"), "upstream", "origin", "main", ImmutableList.of()));
@@ -306,11 +302,11 @@ class TestPullRequestTaskService
     @Test
     void refusesUnavailableProvidersAndMovedHeadsBeforeProvisioning()
     {
-        when(driver.probe()).thenReturn(new AgentProviderStatus(AgentLaneId.CODEX_CLI, AgentProviderStatus.Readiness.TEMPORARILY_UNAVAILABLE,
+        when(lanes.status(eq(AgentLaneId.CODEX_CLI), any())).thenReturn(new AgentProviderStatus(AgentLaneId.CODEX_CLI, AgentProviderStatus.Readiness.TEMPORARILY_UNAVAILABLE,
                 Optional.empty(), "offline", AgentCapabilities.none()));
         assertThatThrownBy(() -> service.assign("workspace", "upstream/repo", 7, false)).hasMessageContaining("offline");
         verifyNoInteractions(git, tasks);
-        when(driver.probe()).thenReturn(new AgentProviderStatus(AgentLaneId.CODEX_CLI, AgentProviderStatus.Readiness.READY,
+        when(lanes.status(eq(AgentLaneId.CODEX_CLI), any())).thenReturn(new AgentProviderStatus(AgentLaneId.CODEX_CLI, AgentProviderStatus.Readiness.READY,
                 Optional.of("test"), "ready", AgentCapabilities.none()));
         when(pullRequests.findHeadSha(selected)).thenReturn(Optional.of("c".repeat(40)));
         assertThatThrownBy(() -> service.assign("workspace", "upstream/repo", 7, false)).hasMessageContaining("PR changed");
@@ -323,8 +319,7 @@ class TestPullRequestTaskService
         when(models.agentModel(AgentModelType.DEVELOPMENT, Optional.of("workspace")))
                 .thenReturn(new AgentModelSetting(AgentModelType.DEVELOPMENT, false, DEEPSEEK_LANE.value(), "DeepSeek", "deepseek-flash", "DeepSeek Flash", Optional.empty()));
 
-        when(drivers.require(DEEPSEEK_LANE)).thenReturn(driver);
-        when(driver.probe(Optional.of("deepseek-flash"))).thenReturn(new AgentProviderStatus(DEEPSEEK_LANE, AgentProviderStatus.Readiness.READY,
+        when(lanes.status(DEEPSEEK_LANE, Optional.of("deepseek-flash"))).thenReturn(new AgentProviderStatus(DEEPSEEK_LANE, AgentProviderStatus.Readiness.READY,
                 Optional.of("test"), "ready", AgentCapabilities.none()));
         assertThat(service.assign("workspace", "upstream/repo", 7, false).laneId()).isEqualTo(DEEPSEEK_LANE);
         verify(models).validateSelection(DEEPSEEK_LANE.value(), "deepseek-flash", Optional.empty(), Optional.empty());
@@ -342,7 +337,7 @@ class TestPullRequestTaskService
                 .thenReturn(Optional.of(new PullRequestTask(id.toString(), "workspace", "upstream/repo", 7, "context")));
 
         assertThat(service.assign("workspace", "upstream/repo", 7, false)).isSameAs(task);
-        verify(drivers).checkWorkspaceAccess(DEEPSEEK_LANE, Optional.of("workspace"));
+        verify(lanes).checkWorkspaceAccess(DEEPSEEK_LANE, Optional.of("workspace"));
         verifyNoInteractions(models, repositories, refresh, git);
     }
 

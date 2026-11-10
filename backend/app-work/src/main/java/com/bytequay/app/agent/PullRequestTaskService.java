@@ -24,9 +24,9 @@ import com.bytequay.agent.core.TaskBranches;
 import com.bytequay.agent.core.TaskId;
 import com.bytequay.agent.core.TaskState;
 import com.bytequay.agent.core.store.AgentTaskStore;
-import com.bytequay.agent.spi.AgentDriverRegistry;
 import com.bytequay.agent.spi.AgentLaneId;
 import com.bytequay.agent.spi.AgentPermissionPolicy;
+import com.bytequay.app.agent.runtime.LaneAgents;
 import com.bytequay.app.agent.runtime.WorkflowAgentTasks;
 import com.bytequay.app.git.command.GitCommandRunner;
 import com.bytequay.app.service.credentials.CredentialService;
@@ -75,13 +75,13 @@ public class PullRequestTaskService
     private final CredentialService credentials;
     private final ModelSettingsService models;
     private final AppSettingsService settings;
-    private final AgentDriverRegistry drivers;
+    private final LaneAgents lanes;
     private final GitCommandRunner git;
 
     public PullRequestTaskService(PullRequestTaskStore assignments, AgentTaskStore taskStore, AgentTaskService tasks,
             WorkspaceStore workspaces, WorkspaceRepositoryService repositories, ManagedWorktreeService worktrees,
             PullRequestService pullRequests, PullRequestRefreshService refresh, CredentialService credentials, ModelSettingsService models, AppSettingsService settings,
-            AgentDriverRegistry drivers, GitCommandRunner git)
+            LaneAgents lanes, GitCommandRunner git)
     {
         this.assignments = requireNonNull(assignments, "assignments is null");
         this.taskStore = requireNonNull(taskStore, "taskStore is null");
@@ -94,7 +94,7 @@ public class PullRequestTaskService
         this.credentials = requireNonNull(credentials, "credentials is null");
         this.models = requireNonNull(models, "models is null");
         this.settings = requireNonNull(settings, "settings is null");
-        this.drivers = requireNonNull(drivers, "drivers is null");
+        this.lanes = requireNonNull(lanes, "lanes is null");
         this.git = requireNonNull(git, "git is null");
     }
 
@@ -130,13 +130,13 @@ public class PullRequestTaskService
             Optional<AgentTask> existing = find(workspaceId, repository, number);
             if (existing.filter(task -> task.state() != TaskState.COMPLETED).isPresent()) {
                 AgentTask task = existing.orElseThrow();
-                drivers.checkWorkspaceAccess(task.laneId(), Optional.of(workspaceId));
+                lanes.checkWorkspaceAccess(task.laneId(), Optional.of(workspaceId));
                 return tasks.get(task.id());
             }
             AgentModelSetting model = models.agentModel(AgentModelType.DEVELOPMENT, Optional.of(workspaceId));
             AgentLaneId lane = new AgentLaneId(model.configId());
-            drivers.checkWorkspaceAccess(lane, Optional.of(workspaceId));
-            WorkflowAgentTasks.requireReady(drivers, lane, AgentPermissionPolicy.AUTO, Optional.of(model.model()));
+            lanes.checkWorkspaceAccess(lane, Optional.of(workspaceId));
+            WorkflowAgentTasks.requireReady(lanes, lane, Optional.of(model.model()));
             models.validateSelection(lane.value(), model.model(), model.effort(), Optional.empty());
             WorkspaceRepositoryContext workspace = repositories.requireReadyRepository(workspaceId);
             refresh.refreshAllDetail(selected);

@@ -14,11 +14,10 @@
 package com.bytequay.app.service.epic;
 
 import com.bytequay.agent.spi.AgentCapabilities;
-import com.bytequay.agent.spi.AgentDriver;
-import com.bytequay.agent.spi.AgentDriverRegistry;
 import com.bytequay.agent.spi.AgentLaneId;
 import com.bytequay.agent.spi.AgentProviderStatus;
 import com.bytequay.agent.spi.AgentUnavailableException;
+import com.bytequay.app.agent.runtime.LaneAgents;
 import com.bytequay.app.service.ai.TextOnlyHelper;
 import com.bytequay.app.service.epic.EpicDrafts.Answer;
 import com.bytequay.app.service.epic.EpicDrafts.Draft;
@@ -70,21 +69,18 @@ class TestEpicDrafts
             Optional.empty(), 0, NOW, NOW, HostingServer.GITHUB_COM);
 
     private final ModelSettingsService models = mock(ModelSettingsService.class);
-    private final AgentDriverRegistry drivers = mock(AgentDriverRegistry.class);
-    private final AgentDriver driver = mock(AgentDriver.class);
+    private final LaneAgents lanes = mock(LaneAgents.class);
     private final TextOnlyHelper helper = mock(TextOnlyHelper.class);
     private final WorkspaceStore workspaces = mock(WorkspaceStore.class);
     private final RepositoryIssueStore issues = mock(RepositoryIssueStore.class);
-    private final EpicDrafts drafts = new EpicDrafts(models, drivers, helper, workspaces, issues);
+    private final EpicDrafts drafts = new EpicDrafts(models, lanes, helper, workspaces, issues);
 
     @BeforeEach
     void setUp()
     {
         when(models.agentModel(AgentModelType.DEVELOPMENT, Optional.of("workspace")))
                 .thenReturn(new AgentModelSetting(AgentModelType.DEVELOPMENT, true, LANE.value(), "Codex", "model", "Model", Optional.empty()));
-        when(drivers.require(LANE)).thenReturn(driver);
-        when(driver.capabilities()).thenReturn(AgentCapabilities.none());
-        when(driver.probe()).thenReturn(new AgentProviderStatus(LANE, AgentProviderStatus.Readiness.READY, Optional.empty(), "Ready", AgentCapabilities.none()));
+        when(lanes.status(eq(LANE), any())).thenReturn(new AgentProviderStatus(LANE, AgentProviderStatus.Readiness.READY, Optional.empty(), "Ready", AgentCapabilities.none()));
         when(workspaces.findById("workspace")).thenReturn(Optional.of(WORKSPACE));
     }
 

@@ -13,10 +13,9 @@
  */
 package com.bytequay.app.service.epic;
 
-import com.bytequay.agent.spi.AgentDriverRegistry;
 import com.bytequay.agent.spi.AgentLaneId;
-import com.bytequay.agent.spi.AgentPermissionPolicy;
 import com.bytequay.agent.spi.AgentUnavailableException;
+import com.bytequay.app.agent.runtime.LaneAgents;
 import com.bytequay.app.agent.runtime.WorkflowAgentTasks;
 import com.bytequay.app.json.JsonContracts;
 import com.bytequay.app.service.ai.TextOnlyHelper;
@@ -121,7 +120,7 @@ public class EpicDrafts
             """;
 
     private final ModelSettingsService models;
-    private final AgentDriverRegistry drivers;
+    private final LaneAgents lanes;
     private final TextOnlyHelper helper;
     private final WorkspaceStore workspaces;
     private final RepositoryIssueStore issues;
@@ -184,10 +183,10 @@ public class EpicDrafts
 
     private record Found(int number, String title, String author, List<String> labels, String url, String body) {}
 
-    public EpicDrafts(ModelSettingsService models, AgentDriverRegistry drivers, TextOnlyHelper helper, WorkspaceStore workspaces, RepositoryIssueStore issues)
+    public EpicDrafts(ModelSettingsService models, LaneAgents lanes, TextOnlyHelper helper, WorkspaceStore workspaces, RepositoryIssueStore issues)
     {
         this.models = requireNonNull(models, "models is null");
-        this.drivers = requireNonNull(drivers, "drivers is null");
+        this.lanes = requireNonNull(lanes, "lanes is null");
         this.helper = requireNonNull(helper, "helper is null");
         this.workspaces = requireNonNull(workspaces, "workspaces is null");
         this.issues = requireNonNull(issues, "issues is null");
@@ -201,7 +200,7 @@ public class EpicDrafts
         checkArgument(conversation.getLast().role() == Role.USER, "The conversation must end with your message");
         AgentModelSetting model = models.agentModel(AgentModelType.DEVELOPMENT, Optional.of(workspaceId));
         models.validateWorkspaceAccess(model.configId(), Optional.of(workspaceId));
-        WorkflowAgentTasks.requireReady(drivers, new AgentLaneId(model.configId()), AgentPermissionPolicy.AUTO, Optional.of(model.model()));
+        WorkflowAgentTasks.requireReady(lanes, new AgentLaneId(model.configId()), Optional.of(model.model()));
         Workspace workspace = workspaces.findById(workspaceId).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Workspace not found"));
         List<Search> searches = new ArrayList<>();
         long deadline = System.nanoTime() + RUNTIME.toNanos();

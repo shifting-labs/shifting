@@ -42,8 +42,6 @@ import com.bytequay.agent.core.store.AgentUnitOfWork;
 import com.bytequay.agent.core.store.QueuedInputStore;
 import com.bytequay.agent.core.store.SteerDeliveryStore;
 import com.bytequay.agent.spi.AgentCapabilities;
-import com.bytequay.agent.spi.AgentDriver;
-import com.bytequay.agent.spi.AgentDriverRegistry;
 import com.bytequay.agent.spi.AgentLaneId;
 import com.bytequay.agent.spi.AgentPermissionPolicy;
 import com.bytequay.agent.spi.AgentProviderStatus;
@@ -55,6 +53,7 @@ import com.bytequay.app.agent.InteractiveTaskNaming;
 import com.bytequay.app.agent.IssueDevelopmentService;
 import com.bytequay.app.agent.runtime.AgentServingGate;
 import com.bytequay.app.agent.runtime.AgentStartupRecovery;
+import com.bytequay.app.agent.runtime.LaneAgents;
 import com.bytequay.app.ci.CiAutofixService;
 import com.bytequay.app.context.ContextBuildService;
 import com.bytequay.app.discussion.ReviewFixService;
@@ -92,6 +91,7 @@ import java.util.Optional;
 
 import static com.bytequay.agent.core.AgentTaskFixtures.created;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
@@ -118,8 +118,7 @@ class TestAgentHttpErrors
     private AgentTaskService taskService;
     private AgentTurnService turnService;
     private AgentStartupRecovery startupRecovery;
-    private AgentDriverRegistry driverRegistry;
-    private AgentDriver driver;
+    private LaneAgents lanes;
     private WorkspaceRepositoryService workspaces;
     private GitCommandRunner git;
     private AgentCompletionService completionService;
@@ -133,8 +132,7 @@ class TestAgentHttpErrors
         taskService = mock(AgentTaskService.class);
         turnService = mock(AgentTurnService.class);
         startupRecovery = startupRecovery();
-        driverRegistry = mock(AgentDriverRegistry.class);
-        driver = mock(AgentDriver.class);
+        lanes = mock(LaneAgents.class);
         workspaces = mock(WorkspaceRepositoryService.class);
         git = mock(GitCommandRunner.class);
         completionService = mock(AgentCompletionService.class);
@@ -149,7 +147,7 @@ class TestAgentHttpErrors
                 new InteractiveAgentTaskStarter(new InteractiveAgentTaskCreator(
                         taskService,
                         turnService,
-                        driverRegistry,
+                        lanes,
                         mock(ModelSettingsService.class),
                         workspaces,
                         mock(WorkspaceProvisioningService.class),
@@ -173,7 +171,7 @@ class TestAgentHttpErrors
                 mock(AgentApprovalService.class),
                 completionService,
                 mock(AgentMetricsService.class),
-                driverRegistry,
+                lanes,
                 mock(ModelSettingsService.class),
                 mock(AgentResourceService.class),
                 mock(RecentTouchRecorder.class),
@@ -203,9 +201,7 @@ class TestAgentHttpErrors
         when(taskService.getInteractive(any(), any())).thenAnswer(invocation -> {
             throw new AgentTaskNotFoundException(invocation.getArgument(1));
         });
-        when(driverRegistry.require(claude)).thenReturn(driver);
-        when(driver.capabilities()).thenReturn(AgentCapabilities.none());
-        when(driver.probe()).thenReturn(new AgentProviderStatus(
+        when(lanes.status(eq(claude), any())).thenReturn(new AgentProviderStatus(
                 claude,
                 AgentProviderStatus.Readiness.AUTHENTICATION_REQUIRED,
                 java.util.Optional.of("2.1.259"),
@@ -306,7 +302,7 @@ class TestAgentHttpErrors
                         .content("{\"message\":\"hello\",\"expectedVersion\":0}"))
                 .andExpect(status().isConflict());
 
-        when(driverRegistry.statuses()).thenThrow(new AgentUnavailableException("provider unavailable"));
+        when(lanes.statuses()).thenThrow(new AgentUnavailableException("provider unavailable"));
         mvc.perform(get("/agent/providers/status"))
                 .andExpect(status().isServiceUnavailable());
     }

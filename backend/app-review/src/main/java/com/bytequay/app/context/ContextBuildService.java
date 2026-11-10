@@ -34,9 +34,9 @@ import com.bytequay.agent.core.WorktreeService;
 import com.bytequay.agent.core.WorktreeSnapshot;
 import com.bytequay.agent.core.store.AgentTaskStore;
 import com.bytequay.agent.core.store.AgentTurnStore;
-import com.bytequay.agent.spi.AgentDriverRegistry;
 import com.bytequay.agent.spi.AgentLaneId;
 import com.bytequay.agent.spi.AgentPermissionPolicy;
+import com.bytequay.app.agent.runtime.LaneAgents;
 import com.bytequay.app.agent.runtime.WorkflowAgentTasks;
 import com.bytequay.app.git.command.GitCommandRunner;
 import com.bytequay.app.memory.MemoryHarvestService;
@@ -90,7 +90,7 @@ public class ContextBuildService
     private final WorkspaceRepositoryService workspaces;
     private final ModelSettingsService models;
     private final CredentialService credentials;
-    private final AgentDriverRegistry drivers;
+    private final LaneAgents lanes;
     private final AgentTaskService tasks;
     private final AgentTaskStore taskStore;
     private final AgentTurnService turns;
@@ -108,7 +108,7 @@ public class ContextBuildService
 
     public ContextBuildService(
             ContextBuildStore builds, WorkspaceRepositoryService workspaces, ModelSettingsService models, CredentialService credentials,
-            AgentDriverRegistry drivers, AgentTaskService tasks, AgentTaskStore taskStore, AgentTurnService turns, AgentTurnStore turnStore,
+            LaneAgents lanes, AgentTaskService tasks, AgentTaskStore taskStore, AgentTurnService turns, AgentTurnStore turnStore,
             AgentCompletionService completions, AgentApprovalService approvals, ContextSpecCheckStore checks, WorktreeService worktrees,
             ObjectProvider<ContextBuildCoordinator> coordinator, ObjectProvider<MemoryHarvestService> harvests, GitCommandRunner git, ObjectMapper mapper, Clock clock)
     {
@@ -116,7 +116,7 @@ public class ContextBuildService
         this.workspaces = requireNonNull(workspaces, "workspaces is null");
         this.models = requireNonNull(models, "models is null");
         this.credentials = requireNonNull(credentials, "credentials is null");
-        this.drivers = requireNonNull(drivers, "drivers is null");
+        this.lanes = requireNonNull(lanes, "lanes is null");
         this.tasks = requireNonNull(tasks, "tasks is null");
         this.taskStore = requireNonNull(taskStore, "taskStore is null");
         this.turns = requireNonNull(turns, "turns is null");
@@ -176,7 +176,7 @@ public class ContextBuildService
                     "The workspace's last spec check or harvest must finish and its worktree must be cleaned up before another one starts");
             AgentModelSetting model = models.agentModel(AgentModelType.REVIEW, Optional.of(workspaceId));
             AgentLaneId lane = new AgentLaneId(model.configId());
-            WorkflowAgentTasks.requireReady(drivers, lane, AgentPermissionPolicy.AUTO);
+            WorkflowAgentTasks.requireReady(lanes, lane);
             models.validateSelection(lane.value(), model.model(), model.effort(), Optional.empty());
             WorkspaceRepositoryContext workspace = workspaces.requireReadyRepository(workspaceId);
             GitCommandRunner.Result resolved = git.run(workspace.repository(), "rev-parse", "--verify", baselineSha + "^{commit}");

@@ -19,10 +19,7 @@ import com.bytequay.agent.core.AgentTaskNotFoundException;
 import com.bytequay.agent.core.AgentTaskService;
 import com.bytequay.agent.core.RepositoryIdentity;
 import com.bytequay.agent.core.TaskId;
-import com.bytequay.agent.spi.AgentDriver;
-import com.bytequay.agent.spi.AgentDriverRegistry;
 import com.bytequay.agent.spi.AgentLaneId;
-import com.bytequay.agent.spi.AgentPermissionPolicy;
 import com.bytequay.agent.spi.AgentProviderStatus;
 import com.bytequay.agent.spi.AgentProviderUnavailableException;
 import com.bytequay.agent.spi.AgentUnavailableException;
@@ -79,21 +76,21 @@ public final class WorkflowAgentTasks
         }
     }
 
-    /** Requires a lane that both enforces {@code policy} and is available now. */
-    public static void requireReady(AgentDriverRegistry drivers, AgentLaneId laneId, AgentPermissionPolicy policy)
+    /**
+     * Requires a lane that is available now; a DeepSeek key must also list {@code model}.
+     *
+     * @throws AgentUnavailableException when the lane is unknown, disabled, or its account or key was removed
+     */
+    public static void requireReady(LaneAgents lanes, AgentLaneId laneId, Optional<String> model)
     {
-        requireReady(drivers, laneId, policy, Optional.empty());
-    }
-
-    public static void requireReady(AgentDriverRegistry drivers, AgentLaneId laneId, AgentPermissionPolicy policy, Optional<String> model)
-    {
-        AgentDriver driver = drivers.require(laneId);
-        if (!driver.capabilities().permissionPolicies().contains(policy)) {
-            throw new AgentUnavailableException("Agent lane " + laneId + " cannot enforce " + policy);
-        }
-        AgentProviderStatus status = laneId.value().startsWith(DEEPSEEK_LANE_PREFIX) ? driver.probe(model) : driver.probe();
+        AgentProviderStatus status = lanes.status(laneId, model);
         if (!status.available()) {
             throw new AgentProviderUnavailableException(status);
         }
+    }
+
+    public static void requireReady(LaneAgents lanes, AgentLaneId laneId)
+    {
+        requireReady(lanes, laneId, Optional.empty());
     }
 }

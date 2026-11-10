@@ -307,10 +307,10 @@ public class AgentConfiguration
             AgentTaskStore taskStore,
             WorktreeService worktreeService,
             AgentResourceService resourceService,
-            AgentDriverRegistry driverRegistry,
+            LaneAgents laneAgents,
             Clock agentClock)
     {
-        return new DefaultAgentTaskService(taskStore, worktreeService, resourceService, driverRegistry, agentClock);
+        return new DefaultAgentTaskService(taskStore, worktreeService, resourceService, laneAgents, agentClock);
     }
 
     @Bean
@@ -323,7 +323,6 @@ public class AgentConfiguration
             AgentEventOutboxStore outboxStore,
             TaskLogStore logStore,
             AgentResourceService resourceService,
-            AgentDriverRegistry driverRegistry,
             LaneAgents laneAgents,
             AgentEventService eventService,
             AgentMetricsService metricsService,
@@ -368,7 +367,6 @@ public class AgentConfiguration
                 outboxStore,
                 logStore,
                 resourceService,
-                driverRegistry,
                 laneAgents,
                 eventService,
                 metricsService,

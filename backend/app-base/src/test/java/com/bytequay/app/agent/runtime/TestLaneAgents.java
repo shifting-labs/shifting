@@ -15,13 +15,16 @@ package com.bytequay.app.agent.runtime;
 
 import com.bytequay.agent.Agent;
 import com.bytequay.agent.AgentStatus;
+import com.bytequay.agent.Capabilities;
 import com.bytequay.agent.core.AgentResourceService;
 import com.bytequay.agent.spi.AgentCapabilities;
 import com.bytequay.agent.spi.AgentDriver;
 import com.bytequay.agent.spi.AgentDriverRegistry;
 import com.bytequay.agent.spi.AgentLaneId;
+import com.bytequay.agent.spi.AgentPermissionPolicy;
 import com.bytequay.agent.spi.AgentProviderStatus;
 import com.bytequay.agent.spi.AgentUnavailableException;
+import com.google.common.collect.ImmutableSet;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -33,6 +36,8 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class TestLaneAgents
@@ -72,6 +77,40 @@ class TestLaneAgents
         assertThatThrownBy(() -> agents.require(disabled))
                 .isInstanceOf(AgentUnavailableException.class)
                 .hasMessage("Claude Code is disabled");
+    }
+
+    @Test
+    void aLaneStatusKeepsTheShapeSettingsShows()
+    {
+        agents = agents();
+        Capabilities text = new Capabilities(true, false, ImmutableSet.of("text/plain"));
+        AgentProviderStatus claude = LaneAgents.status(AgentLaneId.CLAUDE_CLI,
+                new AgentStatus(AgentStatus.Readiness.READY, Optional.of("2.1.300"), "Signed in", Optional.empty(), text));
+        assertThat(claude.readiness()).isEqualTo(AgentProviderStatus.Readiness.DEGRADED);
+        assertThat(claude.capabilities()).isEqualTo(new AgentCapabilities(true, false, true, ImmutableSet.copyOf(AgentPermissionPolicy.values()), ImmutableSet.of("text/plain")));
+
+        AgentProviderStatus failed = LaneAgents.status(AgentLaneId.CODEX_CLI,
+                new AgentStatus(AgentStatus.Readiness.UNAVAILABLE, Optional.empty(), "HTTP 500: <html>gateway body</html>", Optional.empty(), text));
+        assertThat(failed.readiness()).isEqualTo(AgentProviderStatus.Readiness.TEMPORARILY_UNAVAILABLE);
+        assertThat(failed.diagnostic()).isEqualTo("Could not be checked. Try again.");
+
+        AgentProviderStatus key = LaneAgents.status(new AgentLaneId("deepseek-key-1"),
+                new AgentStatus(AgentStatus.Readiness.SIGN_IN_REQUIRED, Optional.of("0.164.0"), "DeepSeek key removed or unavailable", Optional.of("login"), text));
+        assertThat(key.readiness()).isEqualTo(AgentProviderStatus.Readiness.AUTHENTICATION_REQUIRED);
+        assertThat(key.capabilities().structuredPlans()).isFalse();
+        assertThat(key.signInCommand()).contains("login");
+    }
+
+    @Test
+    void capabilitiesComeFromTheLastStatusCheck()
+    {
+        agents = agents();
+        AgentDriver codex = driver(AgentLaneId.CODEX_CLI);
+        assertThat(agents.capabilities(AgentLaneId.CODEX_CLI).steering()).isFalse();
+        assertThat(agents.capabilities(AgentLaneId.CODEX_CLI).steering()).isFalse();
+        verify(codex, times(1)).probe();
+        assertThat(agents.status(AgentLaneId.CODEX_CLI).readiness()).isEqualTo(AgentProviderStatus.Readiness.AUTHENTICATION_REQUIRED);
+        verify(codex, times(2)).probe();
     }
 
     private AgentDriver driver(AgentLaneId lane)

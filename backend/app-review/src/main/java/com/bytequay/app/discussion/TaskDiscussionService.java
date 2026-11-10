@@ -25,7 +25,6 @@ import com.bytequay.agent.core.TurnId;
 import com.bytequay.agent.core.TurnState;
 import com.bytequay.agent.core.store.AgentTurnStore;
 import com.bytequay.agent.core.store.TaskLogStore;
-import com.bytequay.agent.spi.AgentDriverRegistry;
 import com.bytequay.agent.spi.AgentSessionRef;
 import com.bytequay.agent.spi.AgentUnavailableException;
 import com.bytequay.agent.spi.DiscussionContextBridge;
@@ -112,7 +111,6 @@ public class TaskDiscussionService
     private final TaskDiscussionStore store;
     private final AgentTaskService tasks;
     private final LaneAgents agents;
-    private final AgentDriverRegistry drivers;
     private final TaskLogStore logStore;
     private final AgentTurnStore turns;
     private final Clock clock;
@@ -132,7 +130,6 @@ public class TaskDiscussionService
             TaskDiscussionStore store,
             AgentTaskService tasks,
             LaneAgents agents,
-            AgentDriverRegistry drivers,
             TaskLogStore logStore,
             AgentTurnStore turns,
             Clock clock,
@@ -142,7 +139,7 @@ public class TaskDiscussionService
             BetterWordsService writer,
             AgentReviewStore reviews)
     {
-        this(store, tasks, agents, drivers, logStore, turns, clock, ownership, pullRequests, comments, writer, reviews, Executors.newVirtualThreadPerTaskExecutor());
+        this(store, tasks, agents, logStore, turns, clock, ownership, pullRequests, comments, writer, reviews, Executors.newVirtualThreadPerTaskExecutor());
     }
 
     /** Lets a test run the answer on the calling thread rather than waiting on a virtual one. */
@@ -150,7 +147,6 @@ public class TaskDiscussionService
             TaskDiscussionStore store,
             AgentTaskService tasks,
             LaneAgents agents,
-            AgentDriverRegistry drivers,
             TaskLogStore logStore,
             AgentTurnStore turns,
             Clock clock,
@@ -165,7 +161,6 @@ public class TaskDiscussionService
         this.store = requireNonNull(store, "store is null");
         this.tasks = requireNonNull(tasks, "tasks is null");
         this.agents = requireNonNull(agents, "agents is null");
-        this.drivers = requireNonNull(drivers, "drivers is null");
         this.logStore = requireNonNull(logStore, "logStore is null");
         this.turns = requireNonNull(turns, "turns is null");
         this.clock = requireNonNull(clock, "clock is null");
@@ -772,7 +767,7 @@ public class TaskDiscussionService
     /** One question in a disposable read-only session on the task's worktree; approvals are denied and events discarded. */
     private Answered converse(AgentTask task, Optional<String> model, Optional<DiscussionSession> resume, String prompt, DiscussionContextBridge context, Duration limit)
     {
-        drivers.checkWorkspaceAccess(task.laneId(), task.workspaceId());
+        agents.checkWorkspaceAccess(task.laneId(), task.workspaceId());
         SessionOptions.Builder options = SessionOptions.in(task.taskWorktree().orElseThrow().canonicalWorktree())
                 .instructions(DiscussionContextBridge.INSTRUCTION)
                 .tool(context.tool());
