@@ -20,7 +20,9 @@ import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.fasterxml.jackson.datatype.jdk8.Jdk8Module;
 
+import java.lang.reflect.InaccessibleObjectException;
 import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Method;
 import java.lang.reflect.ParameterizedType;
 import java.lang.reflect.RecordComponent;
 import java.lang.reflect.Type;
@@ -69,10 +71,13 @@ final class RecordArguments
         for (RecordComponent component : record.getClass().getRecordComponents()) {
             Object value;
             try {
-                value = component.getAccessor().invoke(record);
+                Method accessor = component.getAccessor();
+                // A caller's own record is often not public, and Jackson bound it the same way; only a sealed module refuses.
+                accessor.setAccessible(true);
+                value = accessor.invoke(record);
             }
-            catch (IllegalAccessException | InvocationTargetException failure) {
-                throw new IllegalArgumentException("Cannot read argument " + component.getName(), failure);
+            catch (IllegalAccessException | InvocationTargetException | InaccessibleObjectException failure) {
+                throw new IllegalArgumentException("Cannot read argument " + component.getName() + ": " + failure.getMessage(), failure);
             }
             checkArgument(value != null, "Missing argument: %s", component.getName());
             if (value instanceof Record nested) {
