@@ -250,7 +250,7 @@ struct ConnectedTaskDetail: View {
         Text("Waiting for current task details before sending.").font(.caption).foregroundStyle(.secondary)
       }
       if guidanceSaved {
-        Label("Guidance saved on this iPhone · Waiting for Mac", systemImage: "clock").font(.caption)
+        Label("Guidance saved on this iPhone. See Request status for updates.", systemImage: "tray").font(.caption)
       }
     }
   }
@@ -331,7 +331,7 @@ struct ConnectedTaskDetail: View {
         Text("Waiting for current task details before sending.").font(.caption).foregroundStyle(.secondary)
       }
       if followUpSaved {
-        Label("Previous follow-up saved on this iPhone · Waiting for Mac", systemImage: "clock").font(.caption)
+        Label("Previous follow-up saved on this iPhone. See Request status for updates.", systemImage: "tray").font(.caption)
       }
     }
   }
@@ -501,7 +501,7 @@ private struct TaskDecisionView: View {
           .textFieldStyle(.roundedBorder).disabled(!available)
       }
       if saved {
-        Label("Response queued · Waiting for Mac", systemImage: "clock")
+        Label("Response saved on this iPhone. See Request status for updates.", systemImage: "tray")
       }
       if decision.kind == "question" {
         Button("Send answers") { send(.question(answers: answers)) }.disabled(!available || !completeAnswers)

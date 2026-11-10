@@ -17,6 +17,7 @@ import SwiftUI
 struct WorkView: View {
   @Environment(AppStore.self) private var store
   @Environment(CompanionSyncService.self) private var sync
+  @Environment(\.dynamicTypeSize) private var textSize
   @State private var filter = WorkFilter.active
   @State private var section = WorkSection.tasks
   @State private var showNewTask = false
@@ -144,13 +145,13 @@ struct WorkView: View {
     }
     .background(CompanionStyle.background)
     .navigationTitle("Work")
-    .toolbarTitleDisplayMode(.inlineLarge)
+    .toolbarTitleDisplayMode(.large)
     .toolbar {
       if !store.isPreview {
         ToolbarItem(placement: .topBarLeading) { NavigationLink("Requests") { RequestOutboxView(macID: store.selectedMacID) } }
       }
       if section != .inbox {
-        MacScopeToolbar()
+        ToolbarItem(placement: .principal) { MacScopePicker().environment(\.dynamicTypeSize, textSize) }
       }
       ToolbarItem(placement: .topBarTrailing) {
         Button("New task", systemImage: "plus") { showNewTask = true }

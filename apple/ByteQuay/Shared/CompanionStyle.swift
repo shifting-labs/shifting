@@ -55,6 +55,8 @@ struct MacScopePicker: View {
         Image(systemName: store.selectedMacID == nil ? "square.grid.2x2" : "desktopcomputer")
         if !textSize.isAccessibilitySize {
           Text(store.selectedMacID.map(store.macName) ?? "All Macs")
+            .truncationMode(.tail)
+            .frame(maxWidth: 72)
           Image(systemName: "chevron.down").font(.caption2.weight(.semibold))
         }
       }
