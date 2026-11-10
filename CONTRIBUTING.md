@@ -66,7 +66,7 @@ models the CLI exposes.
 ## Quick start
 
 ```bash
-git clone https://github.com/bytequay/bytequay.git
+git clone https://github.com/shifting-labs/bytequay.git
 cd bytequay
 nvm install
 ./dev.sh

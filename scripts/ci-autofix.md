@@ -19,7 +19,7 @@ Start ByteQuay in development mode:
 terminal, the CI Autofix shell reads that file automatically:
 
 ```bash
-./scripts/ci-autofix pr bytequay/bytequay 2234 --workspace <workspace-id>
+./scripts/ci-autofix pr shifting-labs/bytequay 2234 --workspace <workspace-id>
 ```
 
 The shell defaults to port `9527`. If the backend falls back to another port,

@@ -417,7 +417,7 @@ function configureApplication(): void {
     applicationName: 'ByteQuay',
     applicationVersion: app.getVersion(),
     copyright: '© 2026 Jian Chen — Apache License 2.0',
-    website: 'https://github.com/bytequay/bytequay',
+    website: 'https://github.com/shifting-labs/bytequay',
   };
   if (icon) about.iconPath = icon;
   app.setAboutPanelOptions(about);
