@@ -284,10 +284,7 @@ public class GitHubPullRequestContentReader
         ListenableFuture<SourceItems<PrTimelineEvent>> timeline = fetchOptionalListAsync("fetchPrTimeline", StoredPrDetail.TIMELINE, ref, () -> gitHub.fetchPrTimeline(pat, ref));
         ListenableFuture<SourceItems<PrTimelineEvent>> comments = fetchOptionalListAsync(
                 "fetchPrIssueComments", StoredPrDetail.COMMENTS, ref, () -> gitHub.fetchPrIssueComments(pat, ref));
-        // ponytail: Initial hydration also fetches diff commits for their parent SHAs; subsequent discussions reuse these immutable events.
-        ListenableFuture<SourceItems<PrTimelineEvent>> commits = !existing.unavailableSections().contains(StoredPrDetail.COMMITS)
-                ? immediateFuture(new SourceItems<>(existing.timeline().stream().filter(event -> "committed".equals(event.event())).collect(toImmutableList()), null))
-                : fetchOptionalListAsync("fetchPrCommits", StoredPrDetail.COMMITS, ref, () -> gitHub.fetchPrCommits(pat, ref));
+        ListenableFuture<SourceItems<PrTimelineEvent>> commits = fetchOptionalListAsync("fetchPrCommits", StoredPrDetail.COMMITS, ref, () -> gitHub.fetchPrCommits(pat, ref));
         ListenableFuture<SourceItems<PrTimelineEvent>> threads = fetchOptionalListAsync(
                 "fetchPrReviewThreads", StoredPrDetail.REVIEW_THREADS, ref, () -> gitHub.fetchPrReviewThreads(pat, ref));
         ListenableFuture<SourceItems<PrReaction>> descriptionReactions = fetchOptionalListAsync(
@@ -303,7 +300,8 @@ public class GitHubPullRequestContentReader
                                 mergeTimeline(
                                         getDone(timeline).items(),
                                         getDone(comments).items(),
-                                        getDone(commits).items(),
+                                        getDone(commits).unavailableSection() == null ? getDone(commits).items()
+                                                : existing.timeline().stream().filter(event -> "committed".equals(event.event())).collect(toImmutableList()),
                                         getDone(threads).items(),
                                         getDone(descriptionReactions).items()),
                                 getDone(checks).items(),

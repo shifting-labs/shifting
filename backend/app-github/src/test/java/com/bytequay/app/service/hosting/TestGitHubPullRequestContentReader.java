@@ -58,7 +58,6 @@ import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.lenient;
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.http.HttpStatus.NOT_FOUND;
@@ -285,6 +284,43 @@ class TestGitHubPullRequestContentReader
     }
 
     @Test
+    void refreshesCachedCommitAuthorsWithoutAHeadChange()
+    {
+        Instant committedAt = Instant.parse("2026-08-15T10:00:00Z");
+        PrTimelineEvent cachedCommit = commit("Jane Doe", null, "abc", committedAt);
+        PrTimelineEvent refreshedCommit = commit("jane", "https://avatars.example.com/jane", "abc", committedAt);
+        PrCheckRunState check = new PrCheckRunState(1L, "build", "completed", "success", null, "check_run", null, null);
+        StoredPrDetail existing = new StoredPrDetail(raw("head"), ImmutableList.of(), ImmutableList.of(cachedCommit), ImmutableList.of(check), ImmutableList.of(), false);
+        when(gitHub.fetchPrTimeline("pat", REF)).thenReturn(ImmutableList.of(cachedCommit));
+        when(gitHub.fetchPrCommits("pat", REF)).thenReturn(ImmutableList.of(refreshedCommit));
+
+        StoredPrDetail refreshed = GitHubPullRequestContentReader.await(fetcher.fetchDiscussion("pat", REF, existing));
+
+        assertThat(refreshed.timeline()).containsExactly(refreshedCommit);
+        assertThat(refreshed.raw()).isSameAs(existing.raw());
+        assertThat(refreshed.checkRuns()).containsExactly(check);
+        assertThat(refreshed.unavailableSections()).isEmpty();
+    }
+
+    @Test
+    void retainsCachedCommitAvatarsWhenCommitRefreshFails()
+    {
+        Instant committedAt = Instant.parse("2026-08-15T10:00:00Z");
+        PrTimelineEvent cachedCommit = commit("jane", "https://avatars.example.com/jane", "abc", committedAt);
+        PrTimelineEvent timelineCopy = commit("Jane Doe", null, "abc", committedAt);
+        PrTimelineEvent newCommit = commit("Jane Doe", null, "def", committedAt);
+        StoredPrDetail existing = new StoredPrDetail(raw("head"), ImmutableList.of(), ImmutableList.of(cachedCommit), ImmutableList.of(), ImmutableList.of(), false);
+        when(gitHub.fetchPrTimeline("pat", REF)).thenReturn(ImmutableList.of(timelineCopy, newCommit));
+        when(gitHub.fetchPrCommits("pat", REF)).thenThrow(new ResponseStatusException(SERVICE_UNAVAILABLE));
+
+        StoredPrDetail refreshed = GitHubPullRequestContentReader.await(fetcher.fetchDiscussion("pat", REF, existing));
+
+        assertThat(refreshed.timeline()).containsExactly(newCommit, cachedCommit);
+        assertThat(refreshed.unavailableSections()).containsExactly(StoredPrDetail.COMMITS);
+        assertThat(refreshed.timelineComplete()).isFalse();
+    }
+
+    @Test
     void refetchesTheFullMutableTimeline()
     {
         when(gitHub.fetchPrReviews("pat", REF)).thenReturn(ImmutableList.of());
@@ -308,7 +344,7 @@ class TestGitHubPullRequestContentReader
         assertThat(refreshed.raw()).isSameAs(raw);
         verify(gitHub).fetchPrIssueComments("pat", REF);
         verify(gitHub).fetchPrReviews("pat", REF);
-        verify(gitHub, never()).fetchPrCommits("pat", REF);
+        verify(gitHub).fetchPrCommits("pat", REF);
     }
 
     private static StoredPrDetail existing()
