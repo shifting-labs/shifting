@@ -236,10 +236,7 @@ class TestAgentTurnHttpApi
                 "expectedVersion", taskVersion(taskId),
                 "developmentAutomation", request.get("developmentAutomation")), "after-missing-readiness");
         assertThat(followup.getStatusCode()).isEqualTo(HttpStatus.ACCEPTED);
-        awaitCondition(() -> {
-            JsonNode current = get(taskPath).getBody();
-            return current.path("mutationClaim").isNull() && !current.required("developmentContinuationUnfinished").asBoolean();
-        });
+        awaitContinuationSettled(taskId);
         assertThat(get(taskPath).getBody().required("state").asText()).isEqualTo("OPEN");
         assertThat(tasks.get(TaskId.valueOf(taskId)).taskWorktree()).contains(worktree);
         assertThat(run("git", "-C", worktree.canonicalWorktree().toString(), "rev-parse", "HEAD")).isEqualTo(unchangedHead);
@@ -298,10 +295,7 @@ class TestAgentTurnHttpApi
         String unchangedHead = run("git", "-C", worktree.toString(), "rev-parse", "HEAD");
         driver.reportNextTurn(new DevelopmentResultReport(true, Optional.empty()));
         startTurn(taskId, "Use the first implementation", "answer-question");
-        awaitCondition(() -> {
-            JsonNode current = get(taskPath).getBody();
-            return current.path("mutationClaim").isNull() && !current.required("developmentContinuationUnfinished").asBoolean();
-        });
+        awaitContinuationSettled(taskId);
         assertThat(run("git", "-C", worktree.toString(), "rev-parse", "HEAD")).isEqualTo(unchangedHead);
         assertThat(get(taskPath).getBody().required("state").asText()).isEqualTo("OPEN");
         assertThat(get(queuePath).getBody()).singleElement().satisfies(input -> assertThat(input.path("state").asText()).isEqualTo("PAUSED"));
@@ -362,6 +356,8 @@ class TestAgentTurnHttpApi
 
         driver.reportNextTurn(new DevelopmentResultReport(true, Optional.empty()));
         JsonNode second = startTurn(taskId, "second", "request-2");
+        // The turn's result settles after its request returns.
+        awaitContinuationSettled(taskId);
         JsonNode secondTerminal = get("/agent/turns/" + second.get("id").asText()).getBody();
         assertThat(secondTerminal.get("state").asText()).isEqualTo("COMPLETED");
 
@@ -454,6 +450,7 @@ class TestAgentTurnHttpApi
     {
         JsonNode created = post("/agent/tasks", createTaskBody("codex"), null).getBody();
         TaskId taskId = TaskId.valueOf(created.required("id").asText());
+        awaitContinuationSettled(taskId.toString());
         Path worktree = tasks.get(taskId).taskWorktree().orElseThrow().canonicalWorktree();
         completions.complete(new CompleteAgentTaskCommand(taskId, Optional.empty()));
         Path retained = worktree.resolve("inspect-me.txt");
