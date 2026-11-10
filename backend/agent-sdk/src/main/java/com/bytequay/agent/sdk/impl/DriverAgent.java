@@ -17,7 +17,6 @@ import com.bytequay.agent.Agent;
 import com.bytequay.agent.AgentException;
 import com.bytequay.agent.AgentStatus;
 import com.bytequay.agent.Capabilities;
-import com.bytequay.agent.Claude;
 import com.bytequay.agent.Codex;
 import com.bytequay.agent.Limits;
 import com.bytequay.agent.Model;
@@ -66,18 +65,15 @@ public final class DriverAgent
 {
     private static final Path DEFAULT_STATE = Path.of(System.getProperty("user.home"), "Library", "Application Support", "shifting-codej");
     private static final Executor VIRTUAL_THREADS = command -> Thread.ofVirtual().start(command);
-    private static final Executor DIRECT = Runnable::run;
 
     private final AgentDriver driver;
     private final String provider;
     private final StateFolder state;
     /** This run's sessions whose process could not be shown stopped, until a later close shows it; the next run's recovery checks the rest. */
     private final Set<DriverSession> unstopped = ConcurrentHashMap.newKeySet();
-    /** What closing the agent closes after its sessions: the driver and broker it built, never a driver its caller keeps. */
+    /** What closing the agent closes after its sessions: the driver and broker it built. */
     private final List<AutoCloseable> owned;
     private final Executor callbacks;
-    /** Where a finished driver turn is settled: off the driver's thread, since settling takes the session's lock. */
-    private final Executor settling;
     private final UnaryOperator<AgentPermissionScope> sandbox;
     /** Why no session can start, when the agent has no CLI to run. */
     private final Optional<String> unavailable;
@@ -122,13 +118,12 @@ public final class DriverAgent
 
     DriverAgent(AgentDriver driver, String provider, StateFolder state, PermissionBroker broker, Executor callbacks, UnaryOperator<AgentPermissionScope> sandbox)
     {
-        this(driver, provider, state, owned(driver, broker), callbacks, sandbox, Optional.empty(), Optional.empty(), false);
+        this(driver, provider, state, owned(driver, broker), callbacks, sandbox, Optional.empty(), Optional.empty());
     }
 
     private DriverAgent(AgentDriver driver, String provider, StateFolder state, List<AutoCloseable> owned, Executor callbacks, UnaryOperator<AgentPermissionScope> sandbox,
-            Optional<String> unavailable, Optional<String> testedVersion, boolean checked)
+            Optional<String> unavailable, Optional<String> testedVersion)
     {
-        this.checked = checked;
         this.unavailable = requireNonNull(unavailable, "unavailable is null");
         this.testedVersion = requireNonNull(testedVersion, "testedVersion is null");
         this.driver = requireNonNull(driver, "driver is null");
@@ -136,43 +131,16 @@ public final class DriverAgent
         this.state = requireNonNull(state, "state is null");
         this.owned = ImmutableList.copyOf(owned);
         this.callbacks = requireNonNull(callbacks, "callbacks is null");
-        this.settling = callbacks == DIRECT ? DIRECT : VIRTUAL_THREADS;
         this.sandbox = requireNonNull(sandbox, "sandbox is null");
     }
 
-    /**
-     * An agent over a driver its caller built and keeps: closing the agent closes its sessions, not the driver. ByteQuay's lanes use this
-     * until they build their agents with the public builders.
-     */
-    public static Agent over(AgentDriver driver, Path stateDirectory)
-    {
-        return over(driver, stateDirectory, UnaryOperator.identity());
-    }
-
-    /** As {@link #over(AgentDriver, Path)}, with what every session's scope gets besides its options, as {@link Claude.Builder}'s extras. */
-    public static Agent over(AgentDriver driver, Path stateDirectory, UnaryOperator<AgentPermissionScope> setup)
-    {
-        // The caller keeps the driver and checks it before sessions start.
-        return new DriverAgent(driver, provider(driver.id()), StateFolder.open(stateDirectory), ImmutableList.of(), VIRTUAL_THREADS, setup, Optional.empty(),
-                Optional.empty(), true);
-    }
-
-    /**
-     * As {@link #over(AgentDriver, Path, UnaryOperator)}, running every callback and settlement on the thread that caused it, for a test
-     * whose driver answers on the test's own thread.
-     */
-    public static Agent overDirectly(AgentDriver driver, Path stateDirectory, UnaryOperator<AgentPermissionScope> setup)
-    {
-        return new DriverAgent(driver, provider(driver.id()), StateFolder.open(stateDirectory), ImmutableList.of(), DIRECT, setup, Optional.empty(), Optional.empty(), true);
-    }
-
-    /** How {@link #over} names a conversation its lane's driver saved, for a caller that stores the driver's parts. */
+    /** How an agent of {@code reference}'s lane names a conversation its driver saved, for a caller that stores the driver's parts. */
     public static SessionRef ref(AgentSessionRef reference)
     {
         return DriverSession.ref(provider(reference.laneId()), reference);
     }
 
-    /** The driver's parts of a conversation an agent from {@link #over} names. */
+    /** The driver's parts of a conversation an agent of {@code lane} names. */
     public static AgentSessionRef reference(AgentLaneId lane, SessionRef ref)
     {
         return DriverSession.reference(lane, provider(lane), ref);
@@ -236,7 +204,7 @@ public final class DriverAgent
             throw new AgentException("Codex's home could not be prepared: " + home, failure);
         }
         return new DriverAgent(driver, "codex", state, owned(driver, broker), settings.callbackExecutor().orElse(VIRTUAL_THREADS), UnaryOperator.identity(), unavailable,
-                settings.executable().map(_ -> Codex.VERSION), false);
+                settings.executable().map(_ -> Codex.VERSION));
     }
 
     public static Agent claude(ClaudeSettings settings)
@@ -406,9 +374,10 @@ public final class DriverAgent
         return state;
     }
 
+    /** Where a finished driver turn is settled: off the driver's thread, since settling takes the session's lock. */
     Executor settling()
     {
-        return settling;
+        return VIRTUAL_THREADS;
     }
 
     Executor callbacks()

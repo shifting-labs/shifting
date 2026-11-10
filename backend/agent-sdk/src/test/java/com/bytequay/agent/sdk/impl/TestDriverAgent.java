@@ -14,7 +14,6 @@
 package com.bytequay.agent.sdk.impl;
 
 import com.bytequay.agent.Access;
-import com.bytequay.agent.Agent;
 import com.bytequay.agent.AgentEvent;
 import com.bytequay.agent.AgentException;
 import com.bytequay.agent.AgentStatus;
@@ -121,21 +120,6 @@ class TestDriverAgent
         agent.startSession(SessionOptions.in(checkout).build()).close();
         agent.startSession(SessionOptions.in(checkout).build()).close();
         assertThat(driver.probes).hasValue(2);
-    }
-
-    @Test
-    void anAgentOverACheckedDriverLeavesItsChecksToItsCaller()
-    {
-        driver.status = new AgentProviderStatus(AgentLaneId.CODEX_CLI, AgentProviderStatus.Readiness.TEMPORARILY_UNAVAILABLE, Optional.of("1.0"), "Busy",
-                FakeDriver.defaultCapabilities(), Optional.empty());
-        Agent over = DriverAgent.over(driver, state);
-        try {
-            over.startSession(SessionOptions.in(checkout).build()).close();
-            assertThat(driver.probes).hasValue(0);
-        }
-        finally {
-            over.close();
-        }
     }
 
     @Test
