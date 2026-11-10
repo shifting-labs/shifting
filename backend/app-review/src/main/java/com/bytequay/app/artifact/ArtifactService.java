@@ -774,8 +774,13 @@ public class ArtifactService
 
         void started(Turn started)
         {
-            turn = Optional.of(started);
-            if (stopped) {
+            boolean stop;
+            // One of this and stop() interrupts the turn, never both.
+            synchronized (this) {
+                turn = Optional.of(started);
+                stop = stopped;
+            }
+            if (stop) {
                 started.interrupt();
             }
         }
@@ -787,10 +792,14 @@ public class ArtifactService
 
         void stop()
         {
-            stopped = true;
+            Optional<Turn> started;
+            synchronized (this) {
+                stopped = true;
+                started = turn;
+            }
             // An open question stops waiting at once; the turn's end records it as cancelled.
             questions.values().forEach(question -> question.answer().complete(ImmutableMap.of()));
-            turn.ifPresent(Turn::interrupt);
+            started.ifPresent(Turn::interrupt);
         }
     }
 }
