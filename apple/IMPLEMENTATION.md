@@ -24,9 +24,16 @@ remaining controls passed with duplicate delivery causing no second execution.
 Live PR actions, interrupted delivery, production deployment, and physical-iPhone
 verification remain outstanding.
 
-**Current checkpoint:** ordinary Assistant and task flows are verified; PR flows
-are next. The latest run's phone revocation, independent empty cloud baseline,
-and owned-process cleanup are verified. Guidance drafts retain their composing
+**Current checkpoint:** ordinary Assistant and task flows are verified; live PR
+verification is in progress. Connected PR pagination, scoped Circle filters,
+and the PR overview passed. The first review attempt exposed a fixture bug:
+the coordinator treated an executing request as terminal and stopped its backend.
+The corrected fixture passes all eight local action stages and duplicate checks;
+live review completion and PR mutations still need their phone checks. The
+interrupted pairing is revoked and its owned processes have exited. Final cloud
+cleanup and the replacement live run await the simulator's Apple account
+verification. The preceding Assistant/task run's independent empty cloud baseline
+and cleanup remain verified. Guidance drafts retain their composing
 turn, manual refresh is available, and uncertain requests have read-only
 inspection and local review.
 The cross-Mac attention inbox and its combined integration checks are complete;
@@ -54,7 +61,7 @@ followed by verified revocation, phone cache clearing, and cloud/process cleanup
 | Order | Work to finish | Completion evidence |
 | --- | --- | --- |
 | **1 — ordinary flows verified** | Assistant and task controls passed; interrupted-delivery verification remains open | All nine backend effects and receipts verified with no duplicate execution; phone showed question/work-item results, the proposal, and the stopped reply; independent cloud/process cleanup passed |
-| **2 — next** | Finish PR browsing/reviews and approve, merge, queued/automatic merge, close | Completed review findings and correct action outcomes through controlled hosting; correct Circle/Recent scope |
+| **2 — in progress** | Finish PR browsing/reviews and approve, merge, queued/automatic merge, close | Pagination, Circle scope, and overview passed live; completed findings, Recent, and action outcomes remain to verify |
 | **3 — implementation ready** | Verify the attention inbox and multiple-Mac routing | Two isolated Macs, including matching repository names and one offline Mac, remain correctly separated |
 | **4** | Finish stale-data deletion, storage limits, and recovery | Deletion/reconnect and concurrent-writer checks preserve pending work and enforce content budgets within the 1 GB product target |
 | **5** | Finish connected UI, accessibility, and voice | All supported screens reviewed; voice drafts and local play/stop work without storing recordings |
@@ -361,6 +368,16 @@ cards only navigates and does not authorize or execute an action.
   throttling while reusing pending reads; cancel when the visible scope changes.
 - [ ] Complete connected-screen review throughout the app, including
   accessibility and actual navigation/action interactions.
+
+The first signed PR run used source `8e231168741a`. The phone showed 30 rows on
+page 1 and the remaining row on page 2, without repeats. Authors, Requesters,
+another-repository, and All circles filters selected the expected fixture rows.
+PR #7 displayed its author, branches, viewed commit, description, and checks
+section. Review was submitted, but the fixture stopped while the request was
+executing; neither review completion nor a hosting mutation is claimed. Its
+coordinator now waits for a terminal state, and a full local rerun plus independent
+review passed. Apple account verification currently blocks continuing the phone
+check. Preserve this partial evidence; leave the end-to-end item unchecked.
 
 ## 7. Voice — in progress
 

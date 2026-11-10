@@ -11,6 +11,7 @@ Set up a workspace, review a change, and build with an agent.
 - [Plan and organize](#issues-and-jira)
 - [Connect integrations](#jira)
 - [Use ByteQuay Lab](#lab)
+- [Use ByteQuay on iPhone](#iphone-companion)
 - [Get help](#help)
 
 <a id="what-is-bytequay"></a>
@@ -974,6 +975,62 @@ or minimized. A due break waits until you finish an open form or confirmation.
 If you open one during the walk, your companion waits before locking the app.
 Switching native pages during the walk restarts the entrance over the new page
 and keeps the full break time.
+
+<a id="iphone-companion"></a>
+
+## Use ByteQuay on iPhone
+
+The iPhone companion is in development, not an App Store download. These steps
+assume you have the development app installed on your iPhone and a Mac build
+that supports iPhone access. Sign in to the same iCloud account on every device.
+
+### Pair each Mac
+
+1. On the Mac, open **Settings → Personal → iPhone access**. Give it a
+   recognizable **Mac name**, then turn on **Allow iPhone access**.
+2. Choose **Create code**, then **Copy code** and transfer it to your iPhone.
+3. On iPhone, open **Settings → Add a Mac**, name your iPhone, paste the code,
+   and tap **Request pairing**.
+4. Return to the Mac and choose **Approve iPhone** for the phone you are pairing.
+   Its work appears on the phone after approval and sync.
+
+Codes expire after five minutes; create another if needed. Repeat these steps
+on each Mac. Keep each Mac awake with ByteQuay running to receive requests and
+send updates. A saved view or last-contact time does not mean the Mac is online.
+
+### Work from your phone
+
+Choose a Mac with the Mac selector. **All Macs** combines received work;
+choose a specific Mac before chatting or browsing its repositories. Existing
+tasks and conversations stay on their original Mac when you change selection.
+
+- **Assistant:** open **Conversation**, type your request, and send it. **Today**
+  shows current cards; open a linked item to see its details. During a reply,
+  **Steer reply** sends guidance and **Stop reply** stops it.
+- **Work:** tap **+** to start a task, choose its Mac and repository, enter a
+  prompt, then tap **Start task**. Open a task for its current state, result,
+  follow-up, guidance, stop, or pending decision controls. **Work items** opens
+  linked work; **Inbox** combines results and decisions with their source Macs.
+- **Pull requests:** choose a Mac and repository, then a list such as **Watched**.
+  Open a PR for checks, discussion, changed files, and private review findings.
+  **Start private review**, **Approve pull request**, **Merge pull request**, and
+  **Close pull request** appear when available. Check the returned outcome:
+  a queued merge or enabled automatic merge does not mean the PR has merged.
+- **Circles and Recent:** use the Circle filter in **Pull requests**; manage
+  Circle membership on its Mac. **Settings → Watched repositories** controls
+  which received repositories appear on this phone. **Recent** is phone-local;
+  **Settings → Recent history** changes its retention or clears it.
+- **Voice:** tap the Assistant microphone to dictate on supported devices and
+  languages, review the draft, then send it. **Play reply** reads a reply aloud;
+  **Stop playback** stops it. Voice never sends a message automatically.
+
+Use **Settings → Requests** to check requests waiting for a Mac and their
+outcomes. Refresh a view when you need a current update. Full task history and
+tool logs remain on the Mac.
+
+To remove access, open that Mac's **iPhone access** settings and choose
+**Remove** beside the phone. **Forget on this iPhone** only removes the local
+connection; it does not revoke access on the Mac.
 
 <a id="help"></a>
 
