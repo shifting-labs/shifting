@@ -489,7 +489,7 @@ public final class ClaudeCliDriver
                     .map(ClaudeCliDriver::absoluteReadRule)
                     .iterator());
         }
-        registration.toolNames().forEach(name -> allowedTools.add("mcp__bytequay__" + name));
+        registration.toolNames().forEach(name -> allowedTools.add(permissions.server().qualified(name)));
         String instruction = ProviderInstructions.compose(
                 permissionScope, PLAN_INSTRUCTION, managedInstructions, registration.instruction().orElse(""), PermissionBroker.sandboxInstruction(permissionScope));
         if (instruction.isEmpty()) {
@@ -505,7 +505,7 @@ public final class ClaudeCliDriver
         argv.add(
                 "--permission-mode", "auto",
                 "--mcp-config", registration.configFile().orElseThrow().toString(),
-                "--permission-prompt-tool", "mcp__bytequay__permission_prompt",
+                "--permission-prompt-tool", permissions.server().qualified("permission_prompt"),
                 resume ? "--resume" : "--session-id", sessionId);
         return argv.build();
     }
@@ -907,7 +907,7 @@ public final class ClaudeCliDriver
         private ClaudeRunningTurn(ClaudeSession session, AgentTurnCommand command, boolean resume)
         {
             this.session = requireNonNull(session, "session is null");
-            this.mapper = new ClaudeEventMapper(session.redactor, sessionCost);
+            this.mapper = new ClaudeEventMapper(session.redactor, permissions.server(), sessionCost);
             this.reference = new ProviderTurnRef(command.turnId());
             streamingInput = steering && !session.context.restricted();
             List<AgentAttachment> attachments = attachments(session.context, command.attachments());

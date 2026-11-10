@@ -41,6 +41,7 @@ import io.github.shiftinglabs.codej.cli.driver.AgentProviderStatus;
 import io.github.shiftinglabs.codej.cli.driver.ProviderModel;
 import io.github.shiftinglabs.codej.cli.driver.ProviderQuotaSnapshot;
 import io.github.shiftinglabs.codej.cli.mcp.PermissionBroker;
+import io.github.shiftinglabs.codej.cli.mcp.ToolServer;
 
 import java.io.IOException;
 import java.net.URI;
@@ -102,7 +103,8 @@ public final class DriverAgent
             Optional<Gateway> gateway,
             Optional<Supplier<String>> deepSeekKey,
             Optional<Duration> keepSessions,
-            Optional<Executor> callbackExecutor) {}
+            Optional<Executor> callbackExecutor,
+            ToolServer toolServer) {}
 
     public record ClaudeSettings(
             Optional<Path> executable,
@@ -116,7 +118,8 @@ public final class DriverAgent
             List<String> autoModeRules,
             boolean reviewSandboxedCommands,
             Optional<Duration> keepSessions,
-            Optional<Executor> callbackExecutor) {}
+            Optional<Executor> callbackExecutor,
+            ToolServer toolServer) {}
 
     DriverAgent(AgentDriver driver, String provider, StateFolder state, PermissionBroker broker, Executor callbacks, UnaryOperator<AgentPermissionScope> sandbox)
     {
@@ -169,7 +172,7 @@ public final class DriverAgent
         // ponytail: without the binary the driver still needs a name; status() reports why before it would run.
         String executable = chosen.map(Path::toString).orElse("codex");
         ObjectMapper mapper = new ObjectMapper();
-        PermissionBroker broker = new PermissionBroker(mapper);
+        PermissionBroker broker = new PermissionBroker(mapper, settings.toolServer());
         CodexCliDriver driver;
         try {
             if (settings.deepSeekKey().isPresent()) {
@@ -205,7 +208,7 @@ public final class DriverAgent
         Path home = settings.configDir().orElse(state.root().resolve("claude")).toAbsolutePath();
         String executable = settings.executable().map(Path::toString).orElse("claude");
         ObjectMapper mapper = new ObjectMapper();
-        PermissionBroker broker = new PermissionBroker(mapper);
+        PermissionBroker broker = new PermissionBroker(mapper, settings.toolServer());
         Optional<ClaudeGateway> gateway = settings.gateway().map(value -> new ClaudeGateway(value.baseUrl().toString(), value.token().get()));
         AgentLaneId lane = settings.account().isPresent() || gateway.isPresent() ? lane(AgentLaneId.CLAUDE_ACCOUNT_PREFIX, home) : AgentLaneId.CLAUDE_CLI;
         String label = settings.account().map(email -> "Claude · " + email).orElse(gateway.isPresent() ? "Claude gateway" : "Claude Code");

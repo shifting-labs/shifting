@@ -14,6 +14,7 @@
 package io.github.shiftinglabs.codej.cli.codex;
 
 import com.google.common.collect.ImmutableList;
+import io.github.shiftinglabs.codej.cli.mcp.ToolServer;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.slf4j.event.Level;
@@ -42,7 +43,7 @@ class TestCodexReviewProfile
                     .isEqualTo(configured);
             assertThat(CodexCliDriver.childProfile(configured, false, true, "0.155.9")).isEqualTo(CodexLaunchProfile.ChildProfile.NONE);
         }
-        Path gate = CodexReviewGate.install(codexHome, ImmutableList.of("review_get_context"));
+        Path gate = CodexReviewGate.install(ToolServer.DEFAULT, codexHome, ImmutableList.of("review_get_context"));
         CodexLaunchProfile.ManagedToolsLaunch tools = new CodexLaunchProfile.ManagedToolsLaunch(
                 URI.create("http://127.0.0.1:9000/mcp"), "Review", ImmutableList.of("review_get_context", "review_save_finding"),
                 true, Optional.of(gate));
@@ -85,10 +86,11 @@ class TestCodexReviewProfile
     void childCanCallItsListedToolsExploreAndCommunicateButNothingElse()
             throws Exception
     {
-        Path gate = CodexReviewGate.install(codexHome, ImmutableList.of("review_get_context", "code_query", "repository_memory", "bytequay_list_tools", "bytequay_get_tool"));
-        assertThat(runGate(gate, "{\"tool_name\":\"mcp__bytequay__review_save_finding\"}")).isZero();
-        for (String tool : ImmutableList.of("review_get_context", "code_query", "repository_memory", "bytequay_list_tools")) {
-            assertThat(runGate(gate, "{\"agent_id\":\"child\",\"tool_name\":\"mcp__bytequay__" + tool + "\"}")).as("listed tool %s", tool).isZero();
+        Path gate = CodexReviewGate.install(
+                ToolServer.DEFAULT, codexHome, ImmutableList.of("review_get_context", "code_query", "repository_memory", "codej_list_tools", "codej_get_tool"));
+        assertThat(runGate(gate, "{\"tool_name\":\"mcp__codej__review_save_finding\"}")).isZero();
+        for (String tool : ImmutableList.of("review_get_context", "code_query", "repository_memory", "codej_list_tools")) {
+            assertThat(runGate(gate, "{\"agent_id\":\"child\",\"tool_name\":\"mcp__codej__" + tool + "\"}")).as("listed tool %s", tool).isZero();
         }
         assertThat(runGate(gate, "{\"agent_id\":\"child\",\"tool_name\":\"repository_memory\",\"tool_input\":{\"action\":\"SEARCH\"}}")).isZero();
         for (String tool : ImmutableList.of("Bash", "write_stdin")) {
@@ -101,7 +103,7 @@ class TestCodexReviewProfile
                     """.formatted(target))).isEqualTo(target.equals("/root") || target.equals("root-id") ? 0 : 2);
         }
         for (String tool : ImmutableList.of(
-                "mcp__bytequay__review_save_finding", "mcp__bytequay__repository_memory_save", "repository_memory_save", "mcp__bytequay__bytequay_call_tool",
+                "mcp__codej__review_save_finding", "mcp__codej__repository_memory_save", "repository_memory_save", "mcp__codej__codej_call_tool",
                 "apply_patch", "Agent", "collaborationspawn_agent")) {
             assertThat(runGate(gate, "{\"agent_id\":\"child\",\"tool_name\":\"" + tool + "\"}"))
                     .as("child tool %s", tool)
@@ -114,11 +116,11 @@ class TestCodexReviewProfile
     void eachChildToolListGetsItsOwnGateAndAChangedGateFailsItsCheck()
             throws Exception
     {
-        Path review = CodexReviewGate.install(codexHome, ImmutableList.of("review_get_context"));
-        Path other = CodexReviewGate.install(codexHome, ImmutableList.of("code_query"));
+        Path review = CodexReviewGate.install(ToolServer.DEFAULT, codexHome, ImmutableList.of("review_get_context"));
+        Path other = CodexReviewGate.install(ToolServer.DEFAULT, codexHome, ImmutableList.of("code_query"));
         assertThat(other).isNotEqualTo(review);
-        assertThat(CodexReviewGate.install(codexHome, ImmutableList.of("review_get_context"))).isEqualTo(review);
-        assertThat(runGate(review, "{\"agent_id\":\"child\",\"tool_name\":\"mcp__bytequay__code_query\"}")).isEqualTo(2);
+        assertThat(CodexReviewGate.install(ToolServer.DEFAULT, codexHome, ImmutableList.of("review_get_context"))).isEqualTo(review);
+        assertThat(runGate(review, "{\"agent_id\":\"child\",\"tool_name\":\"mcp__codej__code_query\"}")).isEqualTo(2);
         CodexReviewGate.verify(review);
         Files.writeString(review, Files.readString(review).replace("exit 2", "exit 0"));
         assertThatThrownBy(() -> CodexReviewGate.verify(review)).hasMessage("Codex child gate changed after installation");
@@ -128,7 +130,7 @@ class TestCodexReviewProfile
     void childDenialExplainsHowToReturnResultsWithoutAnotherToolCall()
             throws Exception
     {
-        Process process = new ProcessBuilder(CodexReviewGate.install(codexHome, ImmutableList.of("review_get_context")).toString()).start();
+        Process process = new ProcessBuilder(CodexReviewGate.install(ToolServer.DEFAULT, codexHome, ImmutableList.of("review_get_context")).toString()).start();
         process.getOutputStream().write("{\"agent_id\":\"child\",\"tool_name\":\"repository_memory_save\"}".getBytes(StandardCharsets.UTF_8));
         process.getOutputStream().close();
         String denial = new String(process.getErrorStream().readAllBytes(), StandardCharsets.UTF_8).strip();
@@ -142,9 +144,9 @@ class TestCodexReviewProfile
             throws Exception
     {
         Path home = Files.createDirectory(codexHome.resolve("profile with Sam's name"));
-        Path gate = CodexReviewGate.install(home, ImmutableList.of("review_get_context"));
+        Path gate = CodexReviewGate.install(ToolServer.DEFAULT, home, ImmutableList.of("review_get_context"));
         Process process = new ProcessBuilder("/bin/sh", "-c", CodexReviewGate.command(gate)).start();
-        process.getOutputStream().write("{\"tool_name\":\"mcp__bytequay__review_save_finding\"}".getBytes(StandardCharsets.UTF_8));
+        process.getOutputStream().write("{\"tool_name\":\"mcp__codej__review_save_finding\"}".getBytes(StandardCharsets.UTF_8));
         process.getOutputStream().close();
         assertThat(process.waitFor()).isZero();
     }

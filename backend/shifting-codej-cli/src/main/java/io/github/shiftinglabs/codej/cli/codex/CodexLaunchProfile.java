@@ -15,6 +15,7 @@ package io.github.shiftinglabs.codej.cli.codex;
 
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
+import io.github.shiftinglabs.codej.cli.mcp.ToolServer;
 
 import java.net.URI;
 import java.nio.file.Path;
@@ -102,9 +103,9 @@ final class CodexLaunchProfile
                     "-c", "model_providers.deepseek.request_max_retries=0");
         }
         else if (options.gatewayUrl().isPresent()) {
-            arguments.add("-c", "cli_auth_credentials_store=\"ephemeral\"", "-c", "model_provider=\"bytequay_gateway\"");
+            arguments.add("-c", "cli_auth_credentials_store=\"ephemeral\"", "-c", "model_provider=" + tomlString(options.toolServer().gateway()));
             gatewayProviderConfig(options.gatewayUrl().orElseThrow()).forEach((key, value) ->
-                    arguments.add("-c", "model_providers.bytequay_gateway." + key + "=" + (value instanceof String text ? tomlString(text) : value)));
+                    arguments.add("-c", "model_providers." + options.toolServer().gateway() + "." + key + "=" + (value instanceof String text ? tomlString(text) : value)));
         }
         else {
             // forced_login_method synthesizes managed requirements; the isolation guard checks account/read instead.
@@ -163,13 +164,13 @@ final class CodexLaunchProfile
         }
         // The broker admits only this task's authorized tools; Codex must not ask a second approval question for them.
         codeQueries.ifPresent(launch -> {
-            arguments.add("-c", "mcp_servers.bytequay.url=" + tomlString(launch.endpoint().toString()));
+            arguments.add("-c", "mcp_servers." + options.toolServer().name() + ".url=" + tomlString(launch.endpoint().toString()));
             if (launch.bearerTokenInEnvironment()) {
-                arguments.add("-c", "mcp_servers.bytequay.bearer_token_env_var=" + tomlString(ManagedToolsLaunch.TOKEN_VARIABLE));
+                arguments.add("-c", "mcp_servers." + options.toolServer().name() + ".bearer_token_env_var=" + tomlString(ManagedToolsLaunch.TOKEN_VARIABLE));
             }
-            arguments.add("-c", "mcp_servers.bytequay.default_tools_approval_mode=\"approve\"",
+            arguments.add("-c", "mcp_servers." + options.toolServer().name() + ".default_tools_approval_mode=\"approve\"",
                     // The broker owns authorization for this exact task inventory; other tools retain their native approval policy.
-                    "-c", "mcp_servers.bytequay.tools=" + launch.toolNames().stream()
+                    "-c", "mcp_servers." + options.toolServer().name() + ".tools=" + launch.toolNames().stream()
                             .map(name -> tomlString(name) + "={approval_mode=\"approve\"}").collect(joining(",", "{", "}")),
                     "-c", "developer_instructions=" + tomlString(launch.instruction()));
         });
@@ -204,8 +205,8 @@ final class CodexLaunchProfile
         options.deepSeek().ifPresent(deepSeek -> config.put("model_provider", "deepseek")
                 .put("model_catalog_json", deepSeek.catalog().toString())
                 .put("model_providers", ImmutableMap.of("deepseek", deepSeekProviderConfig(deepSeek.baseUrl()))));
-        options.gatewayUrl().ifPresent(url -> config.put("model_provider", "bytequay_gateway")
-                .put("model_providers", ImmutableMap.of("bytequay_gateway", gatewayProviderConfig(url))));
+        options.gatewayUrl().ifPresent(url -> config.put("model_provider", options.toolServer().gateway())
+                .put("model_providers", ImmutableMap.of(options.toolServer().gateway(), gatewayProviderConfig(url))));
         if (fixed) {
             config.put("approval_policy", "on-request")
                     .put("approvals_reviewer", "auto_review")
@@ -311,11 +312,13 @@ final class CodexLaunchProfile
             boolean readOnlySubagents,
             boolean asksUser,
             Optional<DeepSeekProfile> deepSeek,
-            Optional<String> gatewayUrl)
+            Optional<String> gatewayUrl,
+            ToolServer toolServer)
     {
         Options
         {
             requireNonNull(childProfile, "childProfile is null");
+            requireNonNull(toolServer, "toolServer is null");
             fixedWritableRoots = ImmutableList.copyOf(fixedWritableRoots);
             requireNonNull(deepSeek, "deepSeek is null");
             requireNonNull(gatewayUrl, "gatewayUrl is null");
@@ -330,6 +333,12 @@ final class CodexLaunchProfile
                 boolean asksUser, Optional<DeepSeekProfile> deepSeek)
         {
             this(childProfile, textOnly, fixedWritableRoots, network, webSearch, readOnlySubagents, asksUser, deepSeek, Optional.empty());
+        }
+
+        Options(ChildProfile childProfile, boolean textOnly, List<String> fixedWritableRoots, boolean network, boolean webSearch, boolean readOnlySubagents,
+                boolean asksUser, Optional<DeepSeekProfile> deepSeek, Optional<String> gatewayUrl)
+        {
+            this(childProfile, textOnly, fixedWritableRoots, network, webSearch, readOnlySubagents, asksUser, deepSeek, gatewayUrl, ToolServer.DEFAULT);
         }
 
         boolean fixedSandbox()

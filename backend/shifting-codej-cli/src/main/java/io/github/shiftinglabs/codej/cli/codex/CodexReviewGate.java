@@ -16,6 +16,7 @@ package io.github.shiftinglabs.codej.cli.codex;
 import com.google.common.hash.Hashing;
 import com.google.common.io.Resources;
 import io.github.shiftinglabs.codej.cli.driver.AgentUnavailableException;
+import io.github.shiftinglabs.codej.cli.mcp.ToolServer;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -56,9 +57,9 @@ final class CodexReviewGate
     }
 
     /** Installs the gate for these child tools under a name its content decides, so sessions with other tools never share it. */
-    static Path install(Path codexHome, List<String> childTools)
+    static Path install(ToolServer server, Path codexHome, List<String> childTools)
     {
-        String script = script(childTools);
+        String script = script(server, childTools);
         Path target = requireNonNull(codexHome, "codexHome is null").resolve("bytequay-child-gate-" + digest(script) + ".sh");
         try {
             CodexHome.writeAtomically(target, script.getBytes(StandardCharsets.UTF_8), PosixFilePermissions.fromString("rwx------"));
@@ -86,14 +87,14 @@ final class CodexReviewGate
         }
     }
 
-    static String script(List<String> childTools)
+    static String script(ToolServer server, List<String> childTools)
     {
         String names = childTools.stream()
                 .filter(SAFE_NAME.asMatchPredicate())
-                .flatMap(tool -> Stream.of("mcp__bytequay__" + tool, tool))
+                .flatMap(tool -> Stream.of(server.qualified(tool), tool))
                 .collect(Collectors.joining("|"));
         // An empty case pattern is a shell syntax error; this one names no tool.
-        return TEMPLATE.replace("@CHILD_TOOLS@", names.isEmpty() ? "mcp__bytequay__" : names);
+        return TEMPLATE.replace("@CHILD_TOOLS@", names.isEmpty() ? server.prefix() : names);
     }
 
     private static String digest(String script)

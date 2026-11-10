@@ -81,6 +81,8 @@ public class LaneAgents
         implements AgentLanes, AutoCloseable
 {
     private static final System.Logger log = System.getLogger(LaneAgents.class.getName());
+    /** The server name ByteQuay's tools have always had; its prompts, metrics and saved conversations name them by it. */
+    private static final String TOOL_SERVER = "bytequay";
 
     private final List<CliLane> cliLanes;
     private final ClaudeAccounts claudeAccounts;
@@ -130,7 +132,8 @@ public class LaneAgents
     /** The Codex CLI the app's settings name, working in {@code home}, which keeps transcripts for {@code keepSessions}. */
     public static Codex.Builder codex(AgentProperties properties, Path home, Duration keepSessions)
     {
-        return Codex.builder().executable(Path.of(properties.codexExecutable())).home(home).stateDirectory(state(properties)).keepSessionsFor(keepSessions);
+        return Codex.builder().executable(Path.of(properties.codexExecutable())).home(home).stateDirectory(state(properties)).keepSessionsFor(keepSessions)
+                .toolServerName(TOOL_SERVER);
     }
 
     /** The Claude Code CLI the app's settings name, with its config in {@code home} and what {@code setup} gives every session. */
@@ -138,6 +141,7 @@ public class LaneAgents
     {
         Claude.Builder claude = Claude.builder().executable(Path.of(properties.claudeExecutable())).configDir(home).stateDirectory(state(properties))
                 .keepSessionsFor(keepSessions)
+                .toolServerName(TOOL_SERVER)
                 // ponytail: the setup names commands as patterns, such as `mvn *`; Claude takes the program.
                 .runOutsideSandbox(setup.unsandboxedCommands().stream().map(command -> command.replaceFirst(" \\*$", "")).toArray(String[]::new));
         setup.unixSockets().forEach(socket -> claude.allowUnixSocket(Path.of(socket)));

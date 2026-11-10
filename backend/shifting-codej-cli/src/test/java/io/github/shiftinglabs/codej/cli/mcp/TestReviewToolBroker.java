@@ -122,7 +122,7 @@ class TestReviewToolBroker
                         {"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}
                         """)).body().orElseThrow();
                 assertThat(listed.at("/result/tools").findValues("name").stream().filter(JsonNode::isTextual).map(JsonNode::asText).toList())
-                        .allMatch(name -> ImmutableList.of("permission_prompt", "bytequay_list_tools", "bytequay_get_tool", PermissionBroker.CALL_TOOL).contains(name));
+                        .allMatch(name -> ImmutableList.of("permission_prompt", "codej_list_tools", "codej_get_tool", ToolServer.DEFAULT.callTool()).contains(name));
                 JsonNode unavailable = broker.handle(token, objectMapper.readTree("""
                         {"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"review_finish","arguments":{}}}
                         """)).body().orElseThrow();

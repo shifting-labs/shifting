@@ -53,6 +53,7 @@ import io.github.shiftinglabs.codej.cli.driver.ReviewTool;
 import io.github.shiftinglabs.codej.cli.driver.RunningTurn;
 import io.github.shiftinglabs.codej.cli.driver.SessionAccess;
 import io.github.shiftinglabs.codej.cli.mcp.PermissionBroker;
+import io.github.shiftinglabs.codej.cli.mcp.ToolServer;
 import io.github.shiftinglabs.codej.cli.process.GitWorktreeWriteRoots;
 import io.github.shiftinglabs.codej.cli.process.ManagedProcess;
 import io.github.shiftinglabs.codej.cli.process.OwnedProcessRecovery;
@@ -123,7 +124,7 @@ class TestCodexCliDriver
     private static final String DEVELOPMENT_POLICY = AgentCommandPolicy.instructions(TaskScopes.of(AgentPermissionPolicy.AUTO, SessionAccess.FULL, false, false));
     /** Stands for the tool endpoint a session launched with; the fake's config/read reports that URL, as Codex does. */
     private static final String MCP_ENDPOINT = "@launched-mcp-endpoint@";
-    private static final String MCP_URL_ARGUMENT = "mcp_servers.bytequay.url=";
+    private static final String MCP_URL_ARGUMENT = "mcp_servers.codej.url=";
     private static final String TASK_CONTEXT = "This task continues the existing pull request owner/repo#7.";
     private final ObjectMapper objectMapper = new ObjectMapper();
     private final ScriptedProcessSupervisor supervisor = new ScriptedProcessSupervisor(objectMapper);
@@ -189,7 +190,7 @@ class TestCodexCliDriver
             reference = session.reference();
             RunningTurn turn = session.start(command("explain this"));
             assertThat(supervisor.environments.getLast()).containsEntry(CodexGateway.TOKEN_VARIABLE, "fake-gateway-secret");
-            assertThat(supervisor.serverArgv.getLast()).contains("model_provider=\"bytequay_gateway\"", "web_search=\"disabled\"")
+            assertThat(supervisor.serverArgv.getLast()).contains("model_provider=\"codej_gateway\"", "web_search=\"disabled\"")
                     .noneMatch(argument -> argument.contains("fake-gateway-secret"));
             assertThat(CodexLaunchProfile.expectedShellEnvironmentIncludeOnly()).doesNotContain(CodexGateway.TOKEN_VARIABLE);
             supervisor.server().completeTurnWithSummary("[{\"type\":\"agentMessage\",\"id\":\"answer\",\"text\":\"Explained. fake-gateway-secret\",\"phase\":\"final_answer\"}]");
@@ -199,10 +200,10 @@ class TestCodexCliDriver
         }
         try (AgentSession resumed = driver.open(context(Optional.of(reference), new AtomicReference<>()), events::add)) {
             assertThat(resumed.reference().providerValue()).isEqualTo(reference.providerValue());
-            assertThat(supervisor.servers.getLast().threadRequests.getFirst().path("config").path("model_provider").asText()).isEqualTo("bytequay_gateway");
+            assertThat(supervisor.servers.getLast().threadRequests.getFirst().path("config").path("model_provider").asText()).isEqualTo("codej_gateway");
         }
         ObjectNode provider = objectMapper.valueToTree(CodexLaunchProfile.gatewayProviderConfig("https://other.example.com/v1"));
-        supervisor.configBody = objectMapper.createObjectNode().set("model_providers", objectMapper.createObjectNode().set("bytequay_gateway", provider)).toString();
+        supervisor.configBody = objectMapper.createObjectNode().set("model_providers", objectMapper.createObjectNode().set("codej_gateway", provider)).toString();
         assertThatThrownBy(() -> driver.open(context(Optional.empty(), new AtomicReference<>()), events::add)).hasMessageContaining("base_url");
         supervisor.configBody = "{}";
         token.set(Optional.empty());
@@ -305,10 +306,10 @@ class TestCodexCliDriver
                 assertThat(argv).containsSequence("--disable", feature);
             }
             assertThat(argv).contains("web_search=\"disabled\"", "approval_policy=\"never\"", "agents.enabled=false");
-            assertThat(argv).filteredOn(argument -> argument.startsWith("mcp_servers.bytequay.tools="))
-                    .containsExactly("mcp_servers.bytequay.tools={\"assistant_context\"={approval_mode=\"approve\"},\"assistant_act\"={approval_mode=\"approve\"},"
+            assertThat(argv).filteredOn(argument -> argument.startsWith("mcp_servers.codej.tools="))
+                    .containsExactly("mcp_servers.codej.tools={\"assistant_context\"={approval_mode=\"approve\"},\"assistant_act\"={approval_mode=\"approve\"},"
                             + "\"assistant_show\"={approval_mode=\"approve\"}}");
-            assertThat(argv).noneMatch(argument -> argument.contains("bytequay_list_tools"));
+            assertThat(argv).noneMatch(argument -> argument.contains("codej_list_tools"));
             JsonNode thread = supervisor.server().threadRequests.getFirst();
             assertThat(thread.path("ephemeral").asBoolean()).isFalse();
             assertThat(thread.path("sandbox").asText()).isEqualTo("read-only");
@@ -3485,7 +3486,7 @@ class TestCodexCliDriver
                         .noneMatch(argument -> argument.startsWith("auto_review.policy="));
                 assertThat(supervisor.serverArgv.getLast()).containsSequence("--enable", "guardian_approval");
                 assertThat(thread.path("config").path("features").path("guardian_approval").asBoolean()).isTrue();
-                assertThat(supervisor.serverArgv.getLast()).noneMatch(argument -> argument.startsWith("mcp_servers.bytequay."));
+                assertThat(supervisor.serverArgv.getLast()).noneMatch(argument -> argument.startsWith("mcp_servers.codej."));
                 assertThat(thread.path("config").path("features").path("multi_agent_v2").asBoolean()).isFalse();
                 assertThat(thread.path("config").path("features").path("hooks").asBoolean()).isFalse();
                 assertThat(supervisor.environments.getLast())
@@ -3585,7 +3586,7 @@ class TestCodexCliDriver
             AppServerProcess server = supervisor.servers.getLast();
             server.emit("""
                     {"id":201,"method":"item/tool/call","params":{"threadId":"thread-1","turnId":"%s",
-                    "callId":"root-write","tool":"bytequay_call_tool","namespace":null,"arguments":{"name":"review_finish","arguments":{}}}}
+                    "callId":"root-write","tool":"codej_call_tool","namespace":null,"arguments":{"name":"review_finish","arguments":{}}}}
                     """.formatted(server.activeTurn));
             assertThat(entered.await(5, TimeUnit.SECONDS)).isTrue();
 
@@ -3633,35 +3634,35 @@ class TestCodexCliDriver
                 assertThat(thread.path("config").path("bypass_hook_trust").asBoolean()).isTrue();
                 assertThat(thread.path("config").path("features").path("multi_agent_v2").asBoolean()).isTrue();
                 if (index == 0) {
-                    assertThat(thread.path("dynamicTools").findValues("name").stream().filter(JsonNode::isTextual).map(JsonNode::asText).toList()).containsExactly(PermissionBroker.CALL_TOOL);
+                    assertThat(thread.path("dynamicTools").findValues("name").stream().filter(JsonNode::isTextual).map(JsonNode::asText).toList()).containsExactly(ToolServer.DEFAULT.callTool());
                 }
                 else {
                     assertThat(thread.path("dynamicTools").isMissingNode()).isTrue();
                 }
                 List<String> arguments = supervisor.serverArgv.getLast();
-                assertThat(arguments).contains("mcp_servers.bytequay.tools={\"review_get_context\"={approval_mode=\"approve\"},"
-                        + "\"bytequay_list_tools\"={approval_mode=\"approve\"},\"bytequay_get_tool\"={approval_mode=\"approve\"}}");
+                assertThat(arguments).contains("mcp_servers.codej.tools={\"review_get_context\"={approval_mode=\"approve\"},"
+                        + "\"codej_list_tools\"={approval_mode=\"approve\"},\"codej_get_tool\"={approval_mode=\"approve\"}}");
                 String token = supervisor.environments.getLast().get("BYTEQUAY_TOOL_TOKEN");
                 JsonNode listed = broker.handle(token, objectMapper.readTree("""
                         {"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}
                         """)).body().orElseThrow();
-                assertThat(listed.at("/result/tools").findValues("name").stream().filter(JsonNode::isTextual).map(JsonNode::asText).toList()).containsExactly("review_get_context", "bytequay_list_tools", "bytequay_get_tool");
+                assertThat(listed.at("/result/tools").findValues("name").stream().filter(JsonNode::isTextual).map(JsonNode::asText).toList()).containsExactly("review_get_context", "codej_list_tools", "codej_get_tool");
                 AppServerProcess server = supervisor.servers.getLast();
                 session.start(command("Review privately"));
                 server.emit("{\"id\":201,\"method\":\"item/tool/call\",\"params\":{"
                         + "\"threadId\":\"thread-1\",\"turnId\":\"" + server.activeTurn + "\","
-                        + "\"callId\":\"root-write\",\"tool\":\"bytequay_call_tool\",\"namespace\":null,\"arguments\":{\"name\":\"review_finish\",\"arguments\":{}}}}");
+                        + "\"callId\":\"root-write\",\"tool\":\"codej_call_tool\",\"namespace\":null,\"arguments\":{\"name\":\"review_finish\",\"arguments\":{}}}}");
                 awaitCondition(() -> server.result(201) != null);
                 assertThat(server.result(201).path("success").asBoolean()).isTrue();
                 assertThat(server.result(201).at("/contentItems/0/text").asText()).isEqualTo("finished");
                 server.emit("{\"id\":203,\"method\":\"item/tool/call\",\"params\":{"
                         + "\"threadId\":\"thread-1\",\"turnId\":\"stale-turn\","
-                        + "\"callId\":\"stale-write\",\"tool\":\"bytequay_call_tool\",\"namespace\":null,\"arguments\":{\"name\":\"review_finish\",\"arguments\":{}}}}");
+                        + "\"callId\":\"stale-write\",\"tool\":\"codej_call_tool\",\"namespace\":null,\"arguments\":{\"name\":\"review_finish\",\"arguments\":{}}}}");
                 awaitCondition(() -> server.error(203) != null);
                 server.emitV2Started("child-thread", "/fixture-child");
                 server.emit("{\"id\":202,\"method\":\"item/tool/call\",\"params\":{"
                         + "\"threadId\":\"child-thread\",\"turnId\":\"child-turn\","
-                        + "\"callId\":\"child-write\",\"tool\":\"bytequay_call_tool\",\"namespace\":null,\"arguments\":{\"name\":\"review_finish\",\"arguments\":{}}}}");
+                        + "\"callId\":\"child-write\",\"tool\":\"codej_call_tool\",\"namespace\":null,\"arguments\":{\"name\":\"review_finish\",\"arguments\":{}}}}");
                 awaitCondition(() -> server.error(202) != null);
                 server.emit("{\"id\":204,\"method\":\"item/commandExecution/requestApproval\",\"params\":{"
                         + "\"threadId\":\"child-thread\",\"turnId\":\"child-turn\",\"itemId\":\"child-shell\","
@@ -3697,7 +3698,7 @@ class TestCodexCliDriver
                 AppServerProcess server = supervisor.servers.getLast();
                 JsonNode thread = server.threadRequests.getFirst();
                 if (index == 0) {
-                    assertThat(thread.path("dynamicTools").findValues("name").stream().filter(JsonNode::isTextual).map(JsonNode::asText).toList()).containsExactly(PermissionBroker.CALL_TOOL);
+                    assertThat(thread.path("dynamicTools").findValues("name").stream().filter(JsonNode::isTextual).map(JsonNode::asText).toList()).containsExactly(ToolServer.DEFAULT.callTool());
                 }
                 else {
                     assertThat(thread.path("dynamicTools").isMissingNode()).isTrue();
@@ -3705,19 +3706,19 @@ class TestCodexCliDriver
                 session.start(command("Perform the requested task action"));
                 server.emit("""
                         {"id":301,"method":"item/tool/call","params":{"threadId":"thread-1","turnId":"%s",
-                        "callId":"root","tool":"bytequay_call_tool","namespace":null,"arguments":{"name":"%s","arguments":{"branch":"fix-value"}}}}
+                        "callId":"root","tool":"codej_call_tool","namespace":null,"arguments":{"name":"%s","arguments":{"branch":"fix-value"}}}}
                         """.formatted(server.activeTurn, toolName));
                 awaitCondition(() -> server.result(301) != null);
                 assertThat(server.result(301).path("success").asBoolean()).isTrue();
                 server.emit("""
                         {"id":302,"method":"item/tool/call","params":{"threadId":"thread-1","turnId":"stale",
-                        "callId":"stale","tool":"bytequay_call_tool","namespace":null,"arguments":{"name":"%s","arguments":{"branch":"fix-value"}}}}
+                        "callId":"stale","tool":"codej_call_tool","namespace":null,"arguments":{"name":"%s","arguments":{"branch":"fix-value"}}}}
                         """.formatted(toolName));
                 awaitCondition(() -> server.error(302) != null);
                 server.emitV2Started("child-thread", "/fixture-child");
                 server.emit("""
                         {"id":303,"method":"item/tool/call","params":{"threadId":"child-thread","turnId":"child-turn",
-                        "callId":"child","tool":"bytequay_call_tool","namespace":null,"arguments":{"name":"%s","arguments":{"branch":"fix-value"}}}}
+                        "callId":"child","tool":"codej_call_tool","namespace":null,"arguments":{"name":"%s","arguments":{"branch":"fix-value"}}}}
                         """.formatted(toolName));
                 awaitCondition(() -> server.error(303) != null);
                 assertThat(calls).hasValue(index + 1);
@@ -3765,7 +3766,7 @@ class TestCodexCliDriver
                 int requestId = 700 + index;
                 server.emit("""
                         {"id":%d,"method":"item/tool/call","params":{"threadId":"thread-1","turnId":"%s",
-                        "callId":"root","tool":"bytequay_call_tool","namespace":null,"arguments":{"name":"review_finish","arguments":{}}}}
+                        "callId":"root","tool":"codej_call_tool","namespace":null,"arguments":{"name":"review_finish","arguments":{}}}}
                         """.formatted(requestId, server.activeTurn));
                 awaitCondition(() -> server.result(requestId) != null);
                 assertThat(server.result(requestId).path("success").asBoolean()).isTrue();
@@ -3773,7 +3774,7 @@ class TestCodexCliDriver
                         {"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"review_finish","arguments":{}}}
                         """)).body().orElseThrow().has("error")).isTrue();
                 assertThat(broker.handle(token, objectMapper.readTree("""
-                        {"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"bytequay_call_tool","arguments":{"name":"review_finish","arguments":{}}}}
+                        {"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"codej_call_tool","arguments":{"name":"review_finish","arguments":{}}}}
                         """)).body().orElseThrow().has("error")).isTrue();
                 assertThat(broker.handle(token, objectMapper.readTree("""
                         {"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"review_get_context","arguments":{}}}
@@ -3782,7 +3783,7 @@ class TestCodexCliDriver
                     int staleId = 800 + index;
                     server.emit("""
                             {"id":%d,"method":"item/tool/call","params":{"threadId":"thread-1","turnId":"turn-%d",
-                            "callId":"stale","tool":"bytequay_call_tool","namespace":null,"arguments":{"name":"review_finish","arguments":{}}}}
+                            "callId":"stale","tool":"codej_call_tool","namespace":null,"arguments":{"name":"review_finish","arguments":{}}}}
                             """.formatted(staleId, index));
                     awaitCondition(() -> server.error(staleId) != null);
                     server.emitUsage("thread-1", "turn-" + index, AppServerProcess.tokens(1, 1, 0, 0), AppServerProcess.tokens(1, 1, 0, 0));
@@ -3910,7 +3911,7 @@ class TestCodexCliDriver
             AppServerProcess server = supervisor.server();
             server.emit("""
                     {"id":900,"method":"item/tool/call","params":{"threadId":"thread-1","turnId":"%s",
-                    "callId":"slow","tool":"bytequay_call_tool","namespace":null,"arguments":{"name":"related_workspace_work","arguments":{}}}}
+                    "callId":"slow","tool":"codej_call_tool","namespace":null,"arguments":{"name":"related_workspace_work","arguments":{}}}}
                     """.formatted(server.activeTurn));
             assertThat(entered.await(5, TimeUnit.SECONDS)).isTrue();
             server.completeTurnWithoutOutput();
@@ -4177,13 +4178,13 @@ class TestCodexCliDriver
             // The dispatcher survives a scope change, but only current capabilities can run.
             server.emit("""
                     {"id":301,"method":"item/tool/call","params":{"threadId":"thread-1","turnId":"%s",
-                    "callId":"root","tool":"bytequay_call_tool","namespace":null,"arguments":{"name":"related_workspace_work","arguments":{}}}}
+                    "callId":"root","tool":"codej_call_tool","namespace":null,"arguments":{"name":"related_workspace_work","arguments":{}}}}
                     """.formatted(server.activeTurn));
             awaitCondition(() -> server.result(301) != null);
             assertThat(server.result(301).path("success").asBoolean()).isFalse();
             server.emit("""
                     {"id":302,"method":"item/tool/call","params":{"threadId":"thread-1","turnId":"%s",
-                    "callId":"root","tool":"bytequay_call_tool","namespace":null,"arguments":{"name":"list_local_review_comments","arguments":{}}}}
+                    "callId":"root","tool":"codej_call_tool","namespace":null,"arguments":{"name":"list_local_review_comments","arguments":{}}}}
                     """.formatted(server.activeTurn));
             awaitCondition(() -> server.result(302) != null);
             assertThat(server.result(302).path("success").asBoolean()).isTrue();
@@ -4233,21 +4234,21 @@ class TestCodexCliDriver
             try (AgentSession session = driver.open(reviewing(withTaskTools(context(reference, new AtomicReference<>()), "Check the selected specs", specTools)), event -> {})) {
                 List<String> arguments = supervisor.serverArgv.getLast();
                 // The fixed tools stay with the root agent: its dispatcher serves them, and the shared MCP token only lists them.
-                assertThat(arguments).filteredOn(argument -> argument.startsWith("mcp_servers.bytequay.tools="))
-                        .containsExactly("mcp_servers.bytequay.tools={"
-                                + "\"bytequay_list_tools\"={approval_mode=\"approve\"},\"bytequay_get_tool\"={approval_mode=\"approve\"}}");
-                assertThat(arguments).contains("mcp_servers.bytequay.default_tools_approval_mode=\"approve\"");
+                assertThat(arguments).filteredOn(argument -> argument.startsWith("mcp_servers.codej.tools="))
+                        .containsExactly("mcp_servers.codej.tools={"
+                                + "\"codej_list_tools\"={approval_mode=\"approve\"},\"codej_get_tool\"={approval_mode=\"approve\"}}");
+                assertThat(arguments).contains("mcp_servers.codej.default_tools_approval_mode=\"approve\"");
                 assertThat(arguments).contains("approval_policy=\"on-request\"");
                 JsonNode thread = supervisor.servers.getLast().threadRequests.getFirst();
                 if (index == 0) {
-                    assertThat(thread.path("dynamicTools").findValues("name").stream().filter(JsonNode::isTextual).map(JsonNode::asText).toList()).containsExactly(PermissionBroker.CALL_TOOL);
+                    assertThat(thread.path("dynamicTools").findValues("name").stream().filter(JsonNode::isTextual).map(JsonNode::asText).toList()).containsExactly(ToolServer.DEFAULT.callTool());
                 }
                 String token = supervisor.environments.getLast().get("BYTEQUAY_TOOL_TOKEN");
                 JsonNode listed = broker.handle(token, objectMapper.readTree("""
                         {"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}
                         """)).body().orElseThrow();
                 assertThat(listed.at("/result/tools").findValues("name").stream().filter(JsonNode::isTextual).map(JsonNode::asText).toList())
-                        .containsExactly("bytequay_list_tools", "bytequay_get_tool");
+                        .containsExactly("codej_list_tools", "codej_get_tool");
                 for (String name : names) {
                     JsonNode called = broker.handle(token, objectMapper.valueToTree(ImmutableMap.of("jsonrpc", "2.0", "id", 2, "method", "tools/call",
                             "params", ImmutableMap.of("name", name, "arguments", ImmutableMap.of())))).body().orElseThrow();
@@ -4313,7 +4314,7 @@ class TestCodexCliDriver
                     {"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}
                     """)).body().orElseThrow();
             assertThat(listed.at("/result/tools").findValues("name").stream().filter(JsonNode::isTextual).map(JsonNode::asText).toList()).containsExactlyElementsOf(ImmutableList.<String>builder().addAll(bridged.toolNames())
-                    .add("bytequay_list_tools", "bytequay_get_tool", PermissionBroker.CALL_TOOL).build());
+                    .add("codej_list_tools", "codej_get_tool", ToolServer.DEFAULT.callTool()).build());
             reference = Optional.of(session.reference());
             session.close();
             assertThat(broker.handle(token, objectMapper.readTree("{}")).status()).isEqualTo(401);
@@ -4345,10 +4346,10 @@ class TestCodexCliDriver
         AgentSession session = driver.open(development(bridged), event -> {});
         List<String> arguments = supervisor.serverArgv.getFirst();
         assertThat(launchedEndpoint(arguments).orElseThrow()).matches("http://127\\.0\\.0\\.1:\\d+/mcp");
-        assertThat(arguments).containsSequence("-c", "mcp_servers.bytequay.bearer_token_env_var=\"BYTEQUAY_TOOL_TOKEN\"");
+        assertThat(arguments).containsSequence("-c", "mcp_servers.codej.bearer_token_env_var=\"BYTEQUAY_TOOL_TOKEN\"");
         // The launch carries how to find the session's tools; the tools' own guidance is in the thread's instructions below.
         assertThat(arguments).anySatisfy(argument -> assertThat(argument).startsWith("developer_instructions=")
-                .contains("bytequay_list_tools", "bytequay_get_tool"));
+                .contains("codej_list_tools", "codej_get_tool"));
         Map<String, String> environment = supervisor.environments.stream()
                 .filter(candidate -> candidate.containsKey("BYTEQUAY_TOOL_TOKEN"))
                 .findFirst()
@@ -4359,7 +4360,7 @@ class TestCodexCliDriver
         // The thread leaves the MCP map to the launch flags instead of emptying it.
         assertThat(supervisor.server().threadRequests.getFirst().path("config").has("mcp_servers")).isFalse();
         assertThat(supervisor.server().threadRequests.getFirst().path("developerInstructions").asText())
-                .startsWith(DEVELOPMENT_POLICY).contains("native update_plan", "Keep explanations concise\n\nuse the graph", "bytequay_list_tools");
+                .startsWith(DEVELOPMENT_POLICY).contains("native update_plan", "Keep explanations concise\n\nuse the graph", "codej_list_tools");
         // Opening ran the isolation guard against the effective config, which exposes exactly this server.
         session.close();
     }
@@ -4771,8 +4772,8 @@ class TestCodexCliDriver
 
         private ScriptedProcessSupervisor withTaskTools()
         {
-            configBody = "{\"mcp_servers\":{\"bytequay\":{\"url\":\"" + MCP_ENDPOINT + "\",\"default_tools_approval_mode\":\"approve\"}}}";
-            mcpStatuses = "{\"data\":[{\"name\":\"bytequay\",\"pluginId\":null}],\"nextCursor\":null}";
+            configBody = "{\"mcp_servers\":{\"codej\":{\"url\":\"" + MCP_ENDPOINT + "\",\"default_tools_approval_mode\":\"approve\"}}}";
+            mcpStatuses = "{\"data\":[{\"name\":\"codej\",\"pluginId\":null}],\"nextCursor\":null}";
             return this;
         }
 
@@ -5080,7 +5081,7 @@ class TestCodexCliDriver
         private Optional<String> gatewayUrl()
                 throws IOException
         {
-            Optional<String> url = configArgument("model_providers.bytequay_gateway.base_url=");
+            Optional<String> url = configArgument("model_providers.codej_gateway.base_url=");
             return url.isPresent() ? Optional.of(objectMapper.readTree(url.orElseThrow()).asText()) : Optional.empty();
         }
 
@@ -5239,7 +5240,7 @@ class TestCodexCliDriver
                 case "account/read" -> {
                     accountReads.incrementAndGet();
                     // What Codex 0.164.0 reports for a provider that does not use OpenAI auth with ephemeral credentials.
-                    respond(id, (argv.contains("model_provider=\"deepseek\"") || argv.contains("model_provider=\"bytequay_gateway\"")) ? "{\"account\":null,\"requiresOpenaiAuth\":false}" : account.get());
+                    respond(id, (argv.contains("model_provider=\"deepseek\"") || argv.contains("model_provider=\"codej_gateway\"")) ? "{\"account\":null,\"requiresOpenaiAuth\":false}" : account.get());
                 }
                 case "config/read" -> respond(id, configReadResponse().toString());
                 case "skills/list" -> respond(id, "{\"data\":[{\"cwd\":\""

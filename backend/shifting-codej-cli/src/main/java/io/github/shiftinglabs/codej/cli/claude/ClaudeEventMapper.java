@@ -19,8 +19,8 @@ import com.google.common.collect.ImmutableList;
 import io.github.shiftinglabs.codej.cli.driver.ProviderAgentEvent;
 import io.github.shiftinglabs.codej.cli.driver.ProviderAgentEventSource;
 import io.github.shiftinglabs.codej.cli.driver.ProviderUsageSample;
-import io.github.shiftinglabs.codej.cli.mcp.PermissionBroker;
 import io.github.shiftinglabs.codej.cli.mcp.ToolActivityLine;
+import io.github.shiftinglabs.codej.cli.mcp.ToolServer;
 import io.github.shiftinglabs.codej.cli.process.SecretRedactor;
 
 import java.time.Duration;
@@ -42,10 +42,10 @@ import static java.util.Objects.requireNonNull;
 final class ClaudeEventMapper
 {
     private static final int MAX_OUTPUT_CHARACTERS = 64 * 1024;
-    private static final String BYTEQUAY_TOOL = "mcp__bytequay__";
     private static final Pattern EXIT_CODE = Pattern.compile("Exit code (\\d{1,3})(?:\\n|$)");
 
     private final SecretRedactor redactor;
+    private final ToolServer server;
     private final boolean sessionCost;
     private final Map<String, ToolCall> tools = new HashMap<>();
     private final Set<String> activeTools = new HashSet<>();
@@ -67,9 +67,10 @@ final class ClaudeEventMapper
     /**
      * @param sessionCost whether this release's result carries the cost of the whole session, earlier invocations included, or of its own process alone
      */
-    ClaudeEventMapper(SecretRedactor redactor, boolean sessionCost)
+    ClaudeEventMapper(SecretRedactor redactor, ToolServer server, boolean sessionCost)
     {
         this.redactor = requireNonNull(redactor, "redactor is null");
+        this.server = requireNonNull(server, "server is null");
         this.sessionCost = sessionCost;
     }
 
@@ -517,12 +518,12 @@ final class ClaudeEventMapper
                     commandLabel(call));
         }
         String summary = bounded(result.text());
-        boolean answered = !result.error() && call.name().startsWith(BYTEQUAY_TOOL);
+        boolean answered = !result.error() && call.name().startsWith(server.prefix());
         // A child call whose agent is not known yet would read as the root's, as would a result arriving under another caller.
         boolean knownCaller = call.parentToolUseId().equals(resultParent) && call.parentToolUseId().map(agents::containsKey).orElse(true);
         Optional<ProviderAgentEvent.ToolOutput> output = answered && knownCaller
-                ? Optional.of(new ProviderAgentEvent.ToolOutput(call.name().equals(BYTEQUAY_TOOL + PermissionBroker.CALL_TOOL)
-                        ? call.input().name().orElse(PermissionBroker.CALL_TOOL) : call.name().substring(BYTEQUAY_TOOL.length()), redactor.redact(result.text())))
+                ? Optional.of(new ProviderAgentEvent.ToolOutput(call.name().equals(server.qualified(server.callTool()))
+                        ? call.input().name().orElse(server.callTool()) : call.name().substring(server.prefix().length()), redactor.redact(result.text())))
                 : Optional.empty();
         return new ProviderAgentEvent.Tool(
                 eventId,

@@ -20,6 +20,7 @@ import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import io.github.shiftinglabs.codej.cli.driver.ProviderAgentEvent;
 import io.github.shiftinglabs.codej.cli.driver.ProviderUsageSample;
+import io.github.shiftinglabs.codej.cli.mcp.ToolServer;
 import io.github.shiftinglabs.codej.cli.process.SecretRedactor;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -42,7 +43,7 @@ import static org.assertj.core.groups.Tuple.tuple;
 class TestClaudeEventMapper
 {
     private final ObjectMapper objectMapper = new ObjectMapper().registerModule(new Jdk8Module()).disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES);
-    private final ClaudeEventMapper mapper = new ClaudeEventMapper(SecretRedactor.fromEnvironment(ImmutableMap.of("ANTHROPIC_API_KEY", "known-secret")), true);
+    private final ClaudeEventMapper mapper = new ClaudeEventMapper(SecretRedactor.fromEnvironment(ImmutableMap.of("ANTHROPIC_API_KEY", "known-secret")), ToolServer.DEFAULT, true);
 
     @Test
     void mapsRealPartialFinalAndResultMessagesWithoutThinking()
@@ -122,7 +123,7 @@ class TestClaudeEventMapper
     @Test
     void reportsTheCostAsItsOwnOnAReleaseThatBeginsEveryProcessAtZero()
     {
-        ClaudeEventMapper older = new ClaudeEventMapper(SecretRedactor.fromEnvironment(ImmutableMap.of()), false);
+        ClaudeEventMapper older = new ClaudeEventMapper(SecretRedactor.fromEnvironment(ImmutableMap.of()), ToolServer.DEFAULT, false);
         List<ProviderAgentEvent> result = older.map(ClaudeProtocol.decode(objectMapper, """
                 {"type":"result","is_error":false,"duration_ms":20,"duration_api_ms":10,"num_turns":1,"session_id":"session-1","total_cost_usd":0.42,
                 "usage":{"input_tokens":2,"cache_creation_input_tokens":3,"cache_read_input_tokens":5,"output_tokens":7},"subtype":"success","result":"done","uuid":"result-1"}
@@ -785,14 +786,14 @@ class TestClaudeEventMapper
     {
         map("""
                 {"type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","id":"mcp-1",
-                "name":"mcp__bytequay__review_get_context","input":{"kind":"assignment"}}]},"session_id":"session-1","uuid":"mcp-start"}
+                "name":"mcp__codej__review_get_context","input":{"kind":"assignment"}}]},"session_id":"session-1","uuid":"mcp-start"}
                 """);
         ProviderAgentEvent.Tool completed = only("""
                 {"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"mcp-1",
                 "content":[{"type":"text","text":"{\\"step\\":2,\\"kind\\":\\"VALIDATE\\"}"}]}]},
                 "session_id":"session-1","uuid":"mcp-end"}
                 """, ProviderAgentEvent.Tool.class);
-        assertThat(completed.name()).isEqualTo("mcp__bytequay__review_get_context");
+        assertThat(completed.name()).isEqualTo("mcp__codej__review_get_context");
         assertThat(completed.summary()).isEqualTo("{\"step\":2,\"kind\":\"VALIDATE\"}");
     }
 

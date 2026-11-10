@@ -19,8 +19,8 @@ import com.google.common.collect.ImmutableList;
 import io.github.shiftinglabs.codej.cli.driver.ProviderAgentEvent;
 import io.github.shiftinglabs.codej.cli.driver.ProviderAgentEventSource;
 import io.github.shiftinglabs.codej.cli.driver.ProviderUsageSample;
-import io.github.shiftinglabs.codej.cli.mcp.PermissionBroker;
 import io.github.shiftinglabs.codej.cli.mcp.ToolActivityLine;
+import io.github.shiftinglabs.codej.cli.mcp.ToolServer;
 import io.github.shiftinglabs.codej.cli.process.SecretRedactor;
 
 import java.nio.file.Path;
@@ -38,6 +38,7 @@ final class CodexEventMapper
     /** The Claude lane's bound: a whole build log in one event would exceed the task log's record limit. */
     private static final int MAX_OUTPUT_CHARACTERS = 64 * 1024;
 
+    private final ToolServer server;
     private final Path worktree;
     private final SecretRedactor redactor;
     private final boolean exposeReasoningSummaries;
@@ -50,8 +51,9 @@ final class CodexEventMapper
     /** What each turn's thread had counted before the turn used anything, by turn. */
     private final Map<String, CodexProtocol.TokenUsageBreakdown> turnBaselines = new HashMap<>();
 
-    CodexEventMapper(Path worktree, SecretRedactor redactor, boolean exposeReasoningSummaries)
+    CodexEventMapper(ToolServer server, Path worktree, SecretRedactor redactor, boolean exposeReasoningSummaries)
     {
+        this.server = requireNonNull(server, "server is null");
         this.worktree = requireNonNull(worktree, "worktree is null").toAbsolutePath().normalize();
         this.redactor = requireNonNull(redactor, "redactor is null");
         this.exposeReasoningSummaries = exposeReasoningSummaries;
@@ -101,9 +103,9 @@ final class CodexEventMapper
         Optional<String> labelOf(String threadId);
     }
 
-    private static String taskToolName(String tool, Optional<JsonNode> arguments)
+    private String taskToolName(String tool, Optional<JsonNode> arguments)
     {
-        return tool.equals(PermissionBroker.CALL_TOOL) ? arguments.map(value -> value.path("name")).filter(JsonNode::isTextual).map(JsonNode::asText).orElse(tool) : tool;
+        return tool.equals(server.callTool()) ? arguments.map(value -> value.path("name")).filter(JsonNode::isTextual).map(JsonNode::asText).orElse(tool) : tool;
     }
 
     List<ProviderAgentEvent> map(CodexProtocol.Notification notification, boolean rootThread, ThreadLineage lineage)
@@ -276,9 +278,9 @@ final class CodexEventMapper
             case CodexProtocol.CommandExecutionItem command -> ImmutableList.of(command(command, eventId, started, source));
             case CodexProtocol.FileChangeItem fileChange -> mapFileChanges(fileChange, started, source);
             case CodexProtocol.McpToolCallItem tool -> {
-                boolean answered = !started && tool.server().equals("bytequay") && tool.status() == CodexProtocol.ActivityStatus.COMPLETED && tool.error().isEmpty();
+                boolean answered = !started && tool.server().equals(server.name()) && tool.status() == CodexProtocol.ActivityStatus.COMPLETED && tool.error().isEmpty();
                 yield ImmutableList.of(tool(
-                        tool.server() + "/" + (tool.server().equals("bytequay") ? taskToolName(tool.tool(), tool.arguments()) : tool.tool()),
+                        tool.server() + "/" + (tool.server().equals(server.name()) ? taskToolName(tool.tool(), tool.arguments()) : tool.tool()),
                         tool.status(),
                         eventId,
                         started,
@@ -298,7 +300,7 @@ final class CodexEventMapper
                     Optional.empty(),
                     Optional.empty(),
                     Optional.empty(),
-                    !started && tool.tool().equals(PermissionBroker.CALL_TOOL) && tool.status() == CodexProtocol.ActivityStatus.COMPLETED && tool.success().orElse(false)
+                    !started && tool.tool().equals(server.callTool()) && tool.status() == CodexProtocol.ActivityStatus.COMPLETED && tool.success().orElse(false)
                             ? tool.contentItems()
                                     .filter(content -> content.isArray() && content.size() == 1 && content.path(0).path("type").asText().equals("inputText"))
                                     .map(content -> content.path(0).path("text")).filter(JsonNode::isTextual)

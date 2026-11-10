@@ -19,6 +19,7 @@ import com.fasterxml.jackson.datatype.jdk8.Jdk8Module;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import io.github.shiftinglabs.codej.cli.driver.ProviderAgentEvent;
+import io.github.shiftinglabs.codej.cli.mcp.ToolServer;
 import io.github.shiftinglabs.codej.cli.process.SecretRedactor;
 import org.junit.jupiter.api.Test;
 
@@ -38,7 +39,7 @@ class TestClaudeToolOutput
             throws Exception
     {
         ClaudeEventMapper mapper = mapper();
-        assertThat(start(mapper, "mcp__bytequay__report_development_result", "{\"readyForDelivery\":true}", false))
+        assertThat(start(mapper, "mcp__codej__report_development_result", "{\"readyForDelivery\":true}", false))
                 .filteredOn(ProviderAgentEvent.Tool.class::isInstance).allSatisfy(event -> assertThat(((ProviderAgentEvent.Tool) event).output()).isEmpty());
 
         assertThat(output(finish(mapper, false, false))).contains(new ProviderAgentEvent.ToolOutput("report_development_result",
@@ -50,7 +51,7 @@ class TestClaudeToolOutput
             throws Exception
     {
         ClaudeEventMapper mapper = mapper();
-        start(mapper, "mcp__bytequay__bytequay_call_tool", "{\"name\":\"report_development_result\",\"arguments\":{\"readyForDelivery\":true}}", false);
+        start(mapper, "mcp__codej__codej_call_tool", "{\"name\":\"report_development_result\",\"arguments\":{\"readyForDelivery\":true}}", false);
 
         assertThat(output(finish(mapper, false, false))).map(ProviderAgentEvent.ToolOutput::tool).contains("report_development_result");
     }
@@ -60,7 +61,7 @@ class TestClaudeToolOutput
             throws Exception
     {
         ClaudeEventMapper failed = mapper();
-        start(failed, "mcp__bytequay__report_development_result", "{}", false);
+        start(failed, "mcp__codej__report_development_result", "{}", false);
         assertThat(output(finish(failed, false, true))).isEmpty();
 
         ClaudeEventMapper foreign = mapper();
@@ -69,17 +70,17 @@ class TestClaudeToolOutput
 
         // A child whose agent was never seen would otherwise read as the root.
         ClaudeEventMapper unknownChild = mapper();
-        start(unknownChild, "mcp__bytequay__report_development_result", "{}", true);
+        start(unknownChild, "mcp__codej__report_development_result", "{}", true);
         assertThat(output(finish(unknownChild, true, false))).isEmpty();
 
         ClaudeEventMapper elsewhere = mapper();
-        start(elsewhere, "mcp__bytequay__report_development_result", "{}", false);
+        start(elsewhere, "mcp__codej__report_development_result", "{}", false);
         assertThat(output(finish(elsewhere, true, false))).isEmpty();
     }
 
     private ClaudeEventMapper mapper()
     {
-        return new ClaudeEventMapper(SecretRedactor.fromEnvironment(ImmutableMap.of("ANTHROPIC_API_KEY", "known-secret")), true);
+        return new ClaudeEventMapper(SecretRedactor.fromEnvironment(ImmutableMap.of("ANTHROPIC_API_KEY", "known-secret")), ToolServer.DEFAULT, true);
     }
 
     private List<ProviderAgentEvent> start(ClaudeEventMapper mapper, String name, String input, boolean child)

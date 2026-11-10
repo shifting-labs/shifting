@@ -83,26 +83,21 @@ import static java.util.Objects.requireNonNull;
 public final class PermissionBroker
         implements AutoCloseable
 {
-    public static final String CALL_TOOL = "bytequay_call_tool";
     private static final ObjectMapper SCHEMAS = new ObjectMapper();
     private static final TypeReference<Map<String, Object>> SCHEMA_TYPE = new TypeReference<>() {};
-    private static final String LIST_TOOLS = "bytequay_list_tools";
-    private static final String GET_TOOL = "bytequay_get_tool";
     private static final String TOOL_DISCOVERY_INSTRUCTION = """
-            Discover ByteQuay capabilities with bytequay_list_tools at the start of a turn. Choose the tools relevant
-            to the request, then use bytequay_get_tool with name to read each tool's current description and inputSchema,
-            including required parameters and allowed values. Use bytequay_call_tool with name and arguments to run it.
-            ByteQuay tool names in task instructions refer to this catalog; they need not be directly exposed functions.
-            Check the catalog and details before reporting a ByteQuay tool as unavailable.
+            Discover @SERVER@ capabilities with @LIST@ at the start of a turn. Choose the tools relevant
+            to the request, then use @GET@ with name to read each tool's current description and inputSchema,
+            including required parameters and allowed values. Use @CALL@ with name and arguments to run it.
+            @SERVER@ tool names in task instructions refer to this catalog; they need not be directly exposed functions.
+            Check the catalog and details before reporting a @SERVER@ tool as unavailable.
             Recheck details after resuming; saved tool descriptions can be outdated. Discovery does not grant permission
             or require using every tool. Existing task scope, user authorization and tool-specific rules still apply.
-            In Codex, use the unqualified bytequay_call_tool when available; it belongs to the main agent. Exploration
+            In Codex, use the unqualified @CALL@ when available; it belongs to the main agent. Exploration
             children use their directly available read tools and report missing capabilities to the main agent.
             """;
     /** Root-only gate for review sessions; see {@code review-child-gate.sh} for what it refuses and why. */
     private static final String CHILD_GATE_SCRIPT = readChildGateScript();
-    /** Every call that starts a child, and every ByteQuay tool call, because a child inherits all of them. */
-    private static final String CHILD_GATE_MATCHER = "^(Agent|Task|mcp__bytequay__.*)$";
     private static final Pattern SHELL_SAFE_TOOL_NAME = Pattern.compile("[A-Za-z0-9_]+");
     private static final List<String> CREDENTIAL_FILE_READS = ImmutableList.of("Read(~/.config/gh/**)", "Read(~/.git-credentials)", "Read(~/.netrc)", "Read(~/.ssh/**)");
     private static final int MAX_DETAIL_CHARACTERS = 16 * 1024;
@@ -111,6 +106,7 @@ public final class PermissionBroker
     private static final SecureRandom RANDOM = new SecureRandom();
 
     private final ObjectMapper objectMapper;
+    private final ToolServer toolServer;
     private final Map<String, PermissionContext> contexts = new ConcurrentHashMap<>();
     private final Set<String> nativeOnlyTokens = ConcurrentHashMap.newKeySet();
     /** Runs while any token is registered, so no port is open between sessions. */
@@ -118,10 +114,21 @@ public final class PermissionBroker
 
     public PermissionBroker(ObjectMapper objectMapper)
     {
+        this(objectMapper, ToolServer.DEFAULT);
+    }
+
+    public PermissionBroker(ObjectMapper objectMapper, ToolServer toolServer)
+    {
         this.objectMapper = requireNonNull(objectMapper, "objectMapper is null")
                 .copy()
                 .registerModule(new Jdk8Module())
                 .disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES);
+        this.toolServer = requireNonNull(toolServer, "toolServer is null");
+    }
+
+    public ToolServer server()
+    {
+        return toolServer;
     }
 
     public McpRegistration register(
@@ -154,7 +161,7 @@ public final class PermissionBroker
             Files.createDirectories(providerDirectory);
             // Claude's HTTP first-response deadline otherwise expires after 60 seconds, before the approval card.
             String json = objectMapper.writeValueAsString(new McpConfiguration(ImmutableMap.of(
-                    "bytequay",
+                    toolServer.name(),
                     new McpServer("http", uri.toString(), ImmutableMap.of("Authorization", "Bearer " + token), AgentApprovalHandler.WAIT.plusSeconds(30).toMillis(), true))));
             writeOwnerOnly(configFile, json);
             if (childGate.isPresent()) {
@@ -251,7 +258,7 @@ public final class PermissionBroker
         List<String> mcpNames = tools(context).stream().map(ToolDefinition::name)
                 .filter(readable::contains)
                 .collect(toImmutableList());
-        mcpNames = ImmutableList.<String>builder().addAll(mcpNames).add(LIST_TOOLS, GET_TOOL).build();
+        mcpNames = ImmutableList.<String>builder().addAll(mcpNames).add(toolServer.listTools(), toolServer.getTool()).build();
         // Codex persists this schema for the conversation. Concrete tools and their schemas are discovered at call time.
         ToolDefinition dispatcher = callToolDefinition();
         List<Map<String, Object>> rootTools = ImmutableList.of(ImmutableMap.of(
@@ -265,7 +272,7 @@ public final class PermissionBroker
     public McpHttpResponse callCodexRootTool(String token, String name, JsonNode arguments)
     {
         PermissionContext context = contexts.get(requireNonNull(token, "token is null"));
-        if (context == null || !name.equals(CALL_TOOL) || arguments == null || !arguments.isObject()) {
+        if (context == null || !name.equals(toolServer.callTool()) || arguments == null || !arguments.isObject()) {
             return error(null, -32602, "Unknown tool or invalid arguments");
         }
         try {
@@ -306,10 +313,12 @@ public final class PermissionBroker
     }
 
     /** Combines the fixed capabilities' guidance for the session's instruction channel. */
-    private static Optional<String> managedInstruction(PermissionContext context)
+    private Optional<String> managedInstruction(PermissionContext context)
     {
         return discovery(context) && tools(context).stream().anyMatch(tool -> !tool.name().equals("permission_prompt"))
-                ? Optional.of(TOOL_DISCOVERY_INSTRUCTION) : Optional.empty();
+                ? Optional.of(TOOL_DISCOVERY_INSTRUCTION.replace("@SERVER@", toolServer.name()).replace("@LIST@", toolServer.listTools())
+                        .replace("@GET@", toolServer.getTool()).replace("@CALL@", toolServer.callTool()))
+                : Optional.empty();
     }
 
     /**
@@ -334,7 +343,7 @@ public final class PermissionBroker
                 case "initialize" -> response(request.id(), new InitializeResult(
                         protocolVersion(request.params()),
                         new ServerCapabilities(new ToolCapabilities(false)),
-                        new ServerInfo("bytequay", "1")));
+                        new ServerInfo(toolServer.name(), "1")));
                 case "notifications/initialized" -> new McpHttpResponse(202, Optional.empty());
                 case "ping" -> response(request.id(), ImmutableMap.of());
                 case "tools/list" -> response(request.id(), new ToolsResult(exposedTools(context).stream()
@@ -363,21 +372,23 @@ public final class PermissionBroker
         if (exposedTools(context).stream().noneMatch(tool -> tool.name().equals(params.name()))) {
             return error(request.id(), -32602, "Unknown tool");
         }
-        return switch (params.name()) {
-            case LIST_TOOLS, GET_TOOL -> describeTools(request.id(), params, context);
-            case CALL_TOOL -> callDiscoveredTool(request.id(), params.arguments(), context);
-            case "permission_prompt" -> permission(request.id(), params.arguments(), context);
-            default -> reviewTool(request.id(), params, context);
-        };
+        String name = params.name();
+        if (name.equals(toolServer.listTools()) || name.equals(toolServer.getTool())) {
+            return describeTools(request.id(), params, context);
+        }
+        if (name.equals(toolServer.callTool())) {
+            return callDiscoveredTool(request.id(), params.arguments(), context);
+        }
+        return name.equals("permission_prompt") ? permission(request.id(), params.arguments(), context) : reviewTool(request.id(), params, context);
     }
 
     private McpHttpResponse describeTools(JsonNode id, ToolCallParams params, PermissionContext context)
             throws JsonProcessingException
     {
         JsonNode arguments = params.arguments();
-        boolean list = params.name().equals(LIST_TOOLS);
+        boolean list = params.name().equals(toolServer.listTools());
         if (!arguments.isObject() || (list ? !arguments.isEmpty() : arguments.size() != 1 || !arguments.path("name").isTextual())) {
-            return error(id, -32602, list ? "bytequay_list_tools accepts no arguments" : "bytequay_get_tool requires name");
+            return error(id, -32602, list ? toolServer.listTools() + " accepts no arguments" : toolServer.getTool() + " requires name");
         }
         List<ToolDefinition> available = tools(context).stream().filter(tool -> !tool.name().equals("permission_prompt")).collect(toImmutableList());
         Object result;
@@ -387,7 +398,7 @@ public final class PermissionBroker
         else {
             Optional<ToolDefinition> tool = available.stream().filter(value -> value.name().equals(arguments.path("name").asText())).findFirst();
             if (tool.isEmpty()) {
-                return error(id, -32602, "Unknown tool in this task. Use bytequay_list_tools to discover available tools");
+                return error(id, -32602, "Unknown tool in this task. Use " + toolServer.listTools() + " to discover available tools");
             }
             result = tool.orElseThrow();
         }
@@ -398,12 +409,12 @@ public final class PermissionBroker
             throws JsonProcessingException
     {
         if (!arguments.isObject() || arguments.size() != 2 || !arguments.path("name").isTextual() || !arguments.path("arguments").isObject()) {
-            return error(id, -32602, "bytequay_call_tool requires name and an arguments object. Read bytequay_get_tool for the tool's parameters");
+            return error(id, -32602, toolServer.callTool() + " requires name and an arguments object. Read " + toolServer.getTool() + " for the tool's parameters");
         }
         String name = arguments.path("name").asText();
         // Only concrete capabilities in this task can run; discovery, permission callbacks and recursive dispatch cannot.
         if (name.equals("permission_prompt") || tools(context).stream().noneMatch(tool -> tool.name().equals(name))) {
-            return error(id, -32602, "Unknown tool in this task. Use bytequay_list_tools to discover available tools");
+            return error(id, -32602, "Unknown tool in this task. Use " + toolServer.listTools() + " to discover available tools");
         }
         return callTool(new McpRequest("2.0", id, "tools/call", arguments), context);
     }
@@ -678,26 +689,28 @@ public final class PermissionBroker
         return context.scope().access() != SessionAccess.TOOLS_ONLY;
     }
 
-    private static List<ToolDefinition> exposedTools(PermissionContext context)
+    private List<ToolDefinition> exposedTools(PermissionContext context)
     {
         List<ToolDefinition> available = tools(context);
         if (!discovery(context) || available.stream().noneMatch(tool -> !tool.name().equals("permission_prompt"))) {
             return available;
         }
         return ImmutableList.<ToolDefinition>builder().addAll(available)
-                .add(new ToolDefinition(LIST_TOOLS,
-                        "List this task's current ByteQuay tool names and descriptions. Choose relevant tools, then read bytequay_get_tool for usage and parameters",
+                .add(new ToolDefinition(toolServer.listTools(),
+                        "List this task's current " + toolServer.name() + " tool names and descriptions. Choose relevant tools, then read " + toolServer.getTool()
+                                + " for usage and parameters",
                         ToolSchemas.object(ImmutableMap.of())))
-                .add(new ToolDefinition(GET_TOOL,
+                .add(new ToolDefinition(toolServer.getTool(),
                         "Read one task tool's current description and complete inputSchema, including required parameters and allowed values. Does not run the tool",
                         ToolSchemas.object(ImmutableMap.of("name", ImmutableMap.of("type", "string", "minLength", 1)), "name")))
                 .add(callToolDefinition()).build();
     }
 
-    private static ToolDefinition callToolDefinition()
+    private ToolDefinition callToolDefinition()
     {
-        return new ToolDefinition(CALL_TOOL,
-                "Run one current ByteQuay task tool. Discover names with bytequay_list_tools and read usage and parameters with bytequay_get_tool first. "
+        return new ToolDefinition(toolServer.callTool(),
+                "Run one current " + toolServer.name() + " task tool. Discover names with " + toolServer.listTools() + " and read usage and parameters with "
+                        + toolServer.getTool() + " first. "
                         + "Pass its name and arguments object. Existing permissions apply; review and related-work changes belong to the main agent",
                 ToolSchemas.object(ImmutableMap.of(
                         "name", ImmutableMap.of("type", "string", "minLength", 1),
@@ -811,7 +824,7 @@ public final class PermissionBroker
                         .map(context -> ImmutableList.<String>builder().add("$defaults").addAll(context).build()),
                 ImmutableList.<String>builder().add("$defaults").addAll(scope.reviewerRules()).build()));
         // A hook sees agent_id on a child's tool call; the MCP request itself carries nothing that identifies the caller.
-        Optional<Hooks> hooks = childGate.map(gate -> new Hooks(ImmutableList.of(new HookMatcher(CHILD_GATE_MATCHER,
+        Optional<Hooks> hooks = childGate.map(gate -> new Hooks(ImmutableList.of(new HookMatcher(childGateMatcher(),
                 ImmutableList.of(new CommandHook("command", "'" + gate.toString().replace("'", "'\\''") + "'"))))));
         return objectMapper.writeValueAsString(new ClaudeSettings(false, new Permissions(deny.build().asList()), sandbox, autoMode, hooks));
     }
@@ -848,14 +861,20 @@ public final class PermissionBroker
         return scope.unsandboxedCommands().stream().map(pattern -> pattern.endsWith(" *") ? pattern.substring(0, pattern.length() - 2) : pattern);
     }
 
+    /** Every call that starts a child, and every call to this server's tools, because a child inherits all of them. */
+    private String childGateMatcher()
+    {
+        return "^(Agent|Task|" + toolServer.prefix() + ".*)$";
+    }
+
     /** Fills the gate's allowlist with the tools that only read: a tool stays root-only until it is marked child-callable. */
-    private static String childGateScript(PermissionContext context)
+    private String childGateScript(PermissionContext context)
     {
         Stream<String> readable = Stream.concat(
                 (context.scope().readOnlySubagents() ? childCallableNames(context) : childReadable(context)).filter(name -> SHELL_SAFE_TOOL_NAME.matcher(name).matches()),
-                Stream.of(LIST_TOOLS, GET_TOOL));
+                Stream.of(toolServer.listTools(), toolServer.getTool()));
         return CHILD_GATE_SCRIPT.replace("@REVIEW_ONLY@", String.valueOf(context.scope().readOnlySubagents()))
-                .replace("@CHILD_TOOLS@", readable.map(name -> "mcp__bytequay__" + name).collect(Collectors.joining("|")));
+                .replace("@CHILD_TOOLS@", readable.map(toolServer::qualified).collect(Collectors.joining("|")));
     }
 
     private static Stream<String> childCallableNames(PermissionContext context)

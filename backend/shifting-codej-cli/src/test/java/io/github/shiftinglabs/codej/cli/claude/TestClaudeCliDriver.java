@@ -125,7 +125,7 @@ class TestClaudeCliDriver
             String own = Hashing.sha256().hashString(instructions.substring(TASK_CONTEXT.length() + 2), StandardCharsets.UTF_8).toString();
             assertThat(turn.setup().orElseThrow()).matches("[0-9a-f]{8}-[0-9a-f]{8}").startsWith(own.substring(0, 8) + "-");
             assertThat(spec.argv()).containsSequence("--tools", "Bash,Glob,Grep,Read");
-            assertThat(spec.argv()).anyMatch(argument -> argument.contains("mcp__bytequay__read_discussion_context"));
+            assertThat(spec.argv()).anyMatch(argument -> argument.contains("mcp__codej__read_discussion_context"));
             assertThat(spec.argv()).noneMatch(argument -> argument.contains("Edit") || argument.contains("Write"));
         }
         driver.close();
@@ -144,7 +144,7 @@ class TestClaudeCliDriver
             assertThat(await(session.start(command("explain this"))).state()).isEqualTo(AgentTurnResult.State.COMPLETED);
             ProcessSpec spec = supervisor.turns.getLast().spec;
             assertThat(spec.argv()).containsSequence("--tools", "Bash,Glob,Grep,Read");
-            assertThat(spec.argv()).anyMatch(argument -> argument.contains("mcp__bytequay__review_get_context"));
+            assertThat(spec.argv()).anyMatch(argument -> argument.contains("mcp__codej__review_get_context"));
             assertThat(spec.argv()).anyMatch(argument -> argument.contains("Read the independent assignment."));
             assertThat(spec.argv()).noneMatch(argument -> argument.contains("Edit") || argument.contains("Write"));
         }
@@ -186,7 +186,7 @@ class TestClaudeCliDriver
             assertThat(spec.owner()).isEqualTo(new ProcessOwner(ProcessOwner.Kind.CLI_PROBE, "task-1"));
             // It may ask the user a question with choices; other read-only sessions may not.
             assertThat(spec.argv()).containsSequence("--tools", "Bash,Glob,Grep,Read,AskUserQuestion");
-            assertThat(spec.argv()).anyMatch(argument -> argument.contains("mcp__bytequay__artifact_save"));
+            assertThat(spec.argv()).anyMatch(argument -> argument.contains("mcp__codej__artifact_save"));
             assertThat(spec.argv()).noneMatch(argument -> argument.contains("Edit") || argument.contains("Write,"));
         }
         driver.close();
@@ -212,8 +212,8 @@ class TestClaudeCliDriver
             assertThat(spec.argv()).contains("--tools=", "--disable-slash-commands").doesNotContain("--no-session-persistence");
             assertThat(spec.argv()).containsSequence("--disallowedTools", "Agent,Task,Skill,Workflow,SendMessage");
             assertThat(spec.argv().get(spec.argv().indexOf("--allowedTools") + 1).split(","))
-                    .containsExactly("mcp__bytequay__assistant_context", "mcp__bytequay__assistant_act", "mcp__bytequay__assistant_show");
-            assertThat(spec.argv()).noneMatch(argument -> argument.contains("bytequay_list_tools"));
+                    .containsExactly("mcp__codej__assistant_context", "mcp__codej__assistant_act", "mcp__codej__assistant_show");
+            assertThat(spec.argv()).noneMatch(argument -> argument.contains("codej_list_tools"));
             assertThat(spec.argv()).containsSequence("--session-id", session.reference().providerValue());
             JsonNode settings = objectMapper.readTree(Files.readString(runtimeDirectory().resolve("provider/scratch/sandbox-settings.json")));
             assertThat(settings.at("/permissions/deny").toString()).contains("\"Agent\"", "\"Task\"", "\"Skill\"", "\"Workflow\"", "\"SendMessage\"", "\"WebFetch\"");
@@ -276,8 +276,8 @@ class TestClaudeCliDriver
                 printf '{"type":"tool_progress","tool_use_id":"bash-heartbeat-1","tool_name":"Bash","heartbeat":true,"elapsed_time_seconds":60,'
                 printf '"session_id":"%s","uuid":"bash-late-heartbeat"}\\n' "$session_id"
                 printf '{"type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","id":"mcp",'
-                printf '"name":"mcp__bytequay__review_get_context","input":{}}]},"session_id":"%s","uuid":"mcp-start"}\\n' "$session_id"
-                printf '{"type":"tool_progress","tool_use_id":"mcp","tool_name":"mcp__bytequay__review_get_context","elapsed_time_seconds":0.1,'
+                printf '"name":"mcp__codej__review_get_context","input":{}}]},"session_id":"%s","uuid":"mcp-start"}\\n' "$session_id"
+                printf '{"type":"tool_progress","tool_use_id":"mcp","tool_name":"mcp__codej__review_get_context","elapsed_time_seconds":0.1,'
                 printf '"session_id":"%s","uuid":"mcp-progress"}\\n' "$session_id"
                 printf '{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"mcp","content":"review context"}]},'
                 printf '"session_id":"%s","uuid":"mcp-end"}\\n' "$session_id"
@@ -433,12 +433,12 @@ class TestClaudeCliDriver
             assertThat(turnSpecs.getLast().argv()).containsSequence("--resume", session.reference().providerValue());
             List<String> argv = turnSpecs.getLast().argv();
             assertThat(argv.get(argv.indexOf("--append-system-prompt") + 1))
-                    .contains(AgentCommandPolicy.reviewInstructions(), ClaudeCliDriver.PLAN_INSTRUCTION, reviewInstruction, "bytequay_list_tools");
+                    .contains(AgentCommandPolicy.reviewInstructions(), ClaudeCliDriver.PLAN_INSTRUCTION, reviewInstruction, "codej_list_tools");
             assertThat(events).filteredOn(event -> event instanceof ProviderAgentEvent.Command command
                             && command.state() == ProviderAgentEvent.ActivityState.COMPLETED)
                     .hasSize(2);
             assertThat(events).filteredOn(event -> event instanceof ProviderAgentEvent.Tool tool
-                            && tool.name().equals("mcp__bytequay__review_get_context") && tool.state() == ProviderAgentEvent.ActivityState.COMPLETED)
+                            && tool.name().equals("mcp__codej__review_get_context") && tool.state() == ProviderAgentEvent.ActivityState.COMPLETED)
                     .hasSize(2);
         }
     }
@@ -469,10 +469,10 @@ class TestClaudeCliDriver
         await(session.start(command("first")));
         ProcessSpec spec = supervisor.turns.getFirst().spec;
         assertThat(spec.argv().get(spec.argv().indexOf("--append-system-prompt") + 1))
-                .contains(DEVELOPMENT_POLICY, ClaudeCliDriver.PLAN_INSTRUCTION, "use the graph", "bytequay_list_tools", "bytequay_get_tool");
+                .contains(DEVELOPMENT_POLICY, ClaudeCliDriver.PLAN_INSTRUCTION, "use the graph", "codej_list_tools", "codej_get_tool");
         int allowed = spec.argv().indexOf("--allowedTools");
         assertThat(allowed).isPositive();
-        assertThat(spec.argv().get(allowed + 1)).contains("mcp__bytequay__code_query");
+        assertThat(spec.argv().get(allowed + 1)).contains("mcp__codej__code_query");
         session.close();
 
         AgentSession unbridged = driver.open(plain, event -> {});
@@ -599,7 +599,7 @@ class TestClaudeCliDriver
                 assertThat(spec.environment()).containsEntry("CLAUDE_CONFIG_DIR", claudeHome().toAbsolutePath().toString()));
         assertThat(firstSpec.owner().kind()).isEqualTo(ProcessOwner.Kind.CLAUDE_TURN);
         assertThat(firstSpec.argv()).containsSequence("--session-id", reference.providerValue());
-        assertThat(firstSpec.argv()).contains("--permission-prompt-tool", "mcp__bytequay__permission_prompt");
+        assertThat(firstSpec.argv()).contains("--permission-prompt-tool", "mcp__codej__permission_prompt");
         assertThat(firstSpec.argv()).containsSequence("--permission-mode", "auto");
         assertThat(firstSpec.argv()).doesNotContain("first");
         assertThat(supervisor.turns.getFirst().prompt).isEqualTo("first\n");
@@ -630,7 +630,7 @@ class TestClaudeCliDriver
         Path configFile = runtimeDirectory().resolve("provider/scratch/bytequay-mcp.json");
         assertThat(configFile).exists();
         // Deferred behind tool search, report_development_result is a tool the agent never finds to call.
-        assertThat(objectMapper.readTree(Files.readString(configFile)).at("/mcpServers/bytequay/alwaysLoad").asBoolean()).isTrue();
+        assertThat(objectMapper.readTree(Files.readString(configFile)).at("/mcpServers/codej/alwaysLoad").asBoolean()).isTrue();
         session.close();
         assertThat(configFile).doesNotExist();
 
@@ -654,7 +654,7 @@ class TestClaudeCliDriver
         int allowedTools = ciSpec.argv().indexOf("--allowedTools");
         assertThat(allowedTools).isGreaterThanOrEqualTo(0);
         assertThat(ciSpec.argv().get(allowedTools + 1))
-                .contains("mcp__bytequay__read_ci_memory", "Read(/" + realLog + ")");
+                .contains("mcp__codej__read_ci_memory", "Read(/" + realLog + ")");
         assertThat(supervisor.turns.getLast().prompt).contains(realLog.toString());
         assertThat(ciSpec.environment()).doesNotContainKeys("GH_TOKEN", "GITHUB_TOKEN", "GH_CONFIG_DIR", "SSH_AUTH_SOCK");
         Path settingsFile = runtimeDirectory().resolve("provider/scratch/sandbox-settings.json");
@@ -683,7 +683,7 @@ class TestClaudeCliDriver
         assertThat(autoSpec.argv()).containsSequence("--permission-mode", "auto");
         assertThat(autoSpec.argv()).doesNotContain("--disallowedTools");
         assertThat(autoSpec.argv()).contains("--strict-mcp-config", "--setting-sources=", "--settings");
-        assertThat(autoSpec.argv()).contains("--permission-prompt-tool", "mcp__bytequay__permission_prompt");
+        assertThat(autoSpec.argv()).contains("--permission-prompt-tool", "mcp__codej__permission_prompt");
         assertThat(settingsFile).exists();
         autoSession.close();
         assertThat(settingsFile).doesNotExist();
@@ -906,7 +906,7 @@ class TestClaudeCliDriver
         AgentSession session = driver.open(context(Optional.empty()), events::add);
         Path configFile = runtimeDirectory().resolve("provider/scratch/bytequay-mcp.json");
         String authorization = objectMapper.readTree(Files.readString(configFile))
-                .at("/mcpServers/bytequay/headers/Authorization")
+                .at("/mcpServers/codej/headers/Authorization")
                 .asText();
         String token = authorization.substring("Bearer ".length());
         supervisor.runtimeSecret = token;
@@ -1250,7 +1250,7 @@ class TestClaudeCliDriver
                     assertThat(await(session.start(command("Replace the task pull request"))).state()).isEqualTo(AgentTurnResult.State.COMPLETED);
                     reference = Optional.of(session.reference());
                     List<String> argv = supervisor.turns.getLast().spec.argv();
-                    assertThat(argv.get(argv.indexOf("--allowedTools") + 1)).contains("mcp__bytequay__" + TaskPullRequestReplacementBridge.TOOL_NAME);
+                    assertThat(argv.get(argv.indexOf("--allowedTools") + 1)).contains("mcp__codej__" + TaskPullRequestReplacementBridge.TOOL_NAME);
                     assertThat(argv.get(argv.indexOf("--append-system-prompt") + 1)).contains(TaskPullRequestReplacementBridge.INSTRUCTION);
                     assertThat(argv).containsSequence("--disallowedTools", "Agent,Task,Skill,Workflow,SendMessage");
                 }
@@ -1602,7 +1602,7 @@ class TestClaudeCliDriver
                 reference = Optional.of(session.reference());
                 List<String> argv = supervisor.turns.getLast().spec.argv();
                 assertThat(argv).doesNotContain("--disable-slash-commands", "--tools");
-                assertThat(argv.get(argv.indexOf("--allowedTools") + 1)).contains("mcp__bytequay__" + IssueContextBridge.TOOL_NAME);
+                assertThat(argv.get(argv.indexOf("--allowedTools") + 1)).contains("mcp__codej__" + IssueContextBridge.TOOL_NAME);
                 assertThat(argv.get(argv.indexOf("--append-system-prompt") + 1)).contains(IssueContextBridge.INSTRUCTION);
             }
         }
@@ -1632,12 +1632,12 @@ class TestClaudeCliDriver
             List<String> argv = turn.spec.argv();
             assertThat(argv).doesNotContain("--disable-slash-commands", "--tools");
             assertThat(argv.get(argv.indexOf("--allowedTools") + 1).split(",")).containsExactlyInAnyOrder(
-                    "mcp__bytequay__" + LocalReviewBridge.LIST_TOOL,
-                    "mcp__bytequay__" + LocalReviewBridge.REPLY_TOOL,
-                    "mcp__bytequay__" + LocalReviewBridge.RESOLVE_TOOL,
-                    "mcp__bytequay__" + DevelopmentResultBridge.TOOL_NAME,
-                    "mcp__bytequay__" + DevelopmentResultBridge.PUBLISH_TOOL_NAME,
-                    "mcp__bytequay__bytequay_list_tools", "mcp__bytequay__bytequay_get_tool", "mcp__bytequay__bytequay_call_tool");
+                    "mcp__codej__" + LocalReviewBridge.LIST_TOOL,
+                    "mcp__codej__" + LocalReviewBridge.REPLY_TOOL,
+                    "mcp__codej__" + LocalReviewBridge.RESOLVE_TOOL,
+                    "mcp__codej__" + DevelopmentResultBridge.TOOL_NAME,
+                    "mcp__codej__" + DevelopmentResultBridge.PUBLISH_TOOL_NAME,
+                    "mcp__codej__codej_list_tools", "mcp__codej__codej_get_tool", "mcp__codej__codej_call_tool");
             assertThat(argv.get(argv.indexOf("--append-system-prompt") + 1)).contains(LocalReviewBridge.INSTRUCTION, DevelopmentResultBridge.INSTRUCTION);
         }
         driver.close();
@@ -1754,14 +1754,14 @@ class TestClaudeCliDriver
             assertThat(argv).contains("--disable-slash-commands");
             assertThat(argv).containsSequence("--permission-mode", "auto");
             assertThat(argv.get(argv.indexOf("--append-system-prompt") + 1)).contains(AgentCommandPolicy.reviewInstructions(),
-                    ClaudeCliDriver.PLAN_INSTRUCTION, "Keep explanations concise", "Review this PR", "bytequay_list_tools", "bytequay_get_tool");
+                    ClaudeCliDriver.PLAN_INSTRUCTION, "Keep explanations concise", "Review this PR", "codej_list_tools", "codej_get_tool");
             assertThat(argv.stream().filter("--append-system-prompt"::equals)).hasSize(1);
             String nativeTools = argv.get(argv.indexOf("--tools") + 1);
             assertThat(nativeTools.split(",")).contains("Bash", "Read", "TaskCreate", "TaskUpdate", "TaskList", "TaskGet", "TaskOutput", "TaskStop")
                     .doesNotContain("Agent", "Task", "Skill", "Workflow", "SendMessage", "RemoteTrigger", "ScheduleWakeup");
             assertThat(argv.get(argv.indexOf("--allowedTools") + 1).split(","))
-                    .containsExactly("mcp__bytequay__review_finish", "mcp__bytequay__review_extra_evidence",
-                            "mcp__bytequay__bytequay_list_tools", "mcp__bytequay__bytequay_get_tool", "mcp__bytequay__bytequay_call_tool");
+                    .containsExactly("mcp__codej__review_finish", "mcp__codej__review_extra_evidence",
+                            "mcp__codej__codej_list_tools", "mcp__codej__codej_get_tool", "mcp__codej__codej_call_tool");
         }
         resumed.close();
         driver.close();
@@ -1999,7 +1999,7 @@ class TestClaudeCliDriver
         AgentSession session = driver.open(context, event -> {});
         RunningTurn turn = session.start(command("cancel"));
         JsonNode config = objectMapper.readTree(Files.readString(runtimeDirectory().resolve("provider/scratch/bytequay-mcp.json")));
-        String authorization = config.at("/mcpServers/bytequay/headers/Authorization").asText();
+        String authorization = config.at("/mcpServers/codej/headers/Authorization").asText();
         JsonNode response = broker.handle(authorization.substring("Bearer ".length()), objectMapper.readTree("""
                 {"jsonrpc":"2.0","id":1,"method":"tools/call","params":{
                 "name":"permission_prompt","arguments":{"tool_name":"Bash","input":{"command":"echo pending"}}}}
@@ -2045,7 +2045,7 @@ class TestClaudeCliDriver
         try (AgentSession session = driver.open(context, event -> {})) {
             RunningTurn first = session.start(command("cancel"));
             JsonNode config = objectMapper.readTree(Files.readString(runtimeDirectory().resolve("provider/scratch/bytequay-mcp.json")));
-            String token = config.at("/mcpServers/bytequay/headers/Authorization").asText().substring("Bearer ".length());
+            String token = config.at("/mcpServers/codej/headers/Authorization").asText().substring("Bearer ".length());
             JsonNode request = objectMapper.readTree("""
                     {"jsonrpc":"2.0","id":1,"method":"tools/call","params":{
                     "name":"permission_prompt","arguments":{"tool_name":"Bash","input":{"command":"echo stale"}}}}

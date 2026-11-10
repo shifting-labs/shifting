@@ -19,6 +19,7 @@ import com.fasterxml.jackson.datatype.jdk8.Jdk8Module;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import io.github.shiftinglabs.codej.cli.driver.ProviderAgentEvent;
+import io.github.shiftinglabs.codej.cli.mcp.ToolServer;
 import io.github.shiftinglabs.codej.cli.process.SecretRedactor;
 import org.junit.jupiter.api.Test;
 
@@ -32,13 +33,14 @@ class TestCodexToolOutput
 
     private final ObjectMapper json = new ObjectMapper().registerModule(new Jdk8Module());
     private final CodexProtocolCodec codec = new CodexProtocolCodec(json);
-    private final CodexEventMapper mapper = new CodexEventMapper(Path.of("/tmp"), SecretRedactor.fromEnvironment(ImmutableMap.of("OPENAI_API_KEY", "known-secret")), true);
+    private final CodexEventMapper mapper = new CodexEventMapper(
+            ToolServer.DEFAULT, Path.of("/tmp"), SecretRedactor.fromEnvironment(ImmutableMap.of("OPENAI_API_KEY", "known-secret")), true);
 
     @Test
     void aCompletedByteQuayToolCallCarriesWhatItReturned()
             throws Exception
     {
-        ProviderAgentEvent.Tool completed = tool(notification("item/completed", "completed", "null", "bytequay", "false"));
+        ProviderAgentEvent.Tool completed = tool(notification("item/completed", "completed", "null", "codej", "false"));
 
         assertThat(completed.output()).contains(new ProviderAgentEvent.ToolOutput("report_development_result",
                 "{\"turnId\":\"app-turn\",\"report\":{\"readyForDelivery\":true,\"message\":\"done [REDACTED]\"}}"));
@@ -52,11 +54,11 @@ class TestCodexToolOutput
             throws Exception
     {
         for (CodexProtocol.Notification notification : ImmutableList.of(
-                notification("item/started", "inProgress", "null", "bytequay", "false"),
-                notification("item/completed", "failed", "null", "bytequay", "false"),
-                notification("item/completed", "completed", "{\"message\":\"failed\"}", "bytequay", "false"),
+                notification("item/started", "inProgress", "null", "codej", "false"),
+                notification("item/completed", "failed", "null", "codej", "false"),
+                notification("item/completed", "completed", "{\"message\":\"failed\"}", "codej", "false"),
                 notification("item/completed", "completed", "null", "other", "false"),
-                notification("item/completed", "completed", "null", "bytequay", "true"))) {
+                notification("item/completed", "completed", "null", "codej", "true"))) {
             assertThat(tool(notification).output()).isEmpty();
         }
     }
@@ -66,9 +68,9 @@ class TestCodexToolOutput
             throws Exception
     {
         for (String type : ImmutableList.of("mcpToolCall", "dynamicToolCall")) {
-            ObjectNode event = json.valueToTree(notification("item/completed", "completed", "null", "bytequay", "false"));
+            ObjectNode event = json.valueToTree(notification("item/completed", "completed", "null", "codej", "false"));
             ObjectNode tool = (ObjectNode) event.at("/params/item");
-            tool.put("type", type).put("tool", "bytequay_call_tool");
+            tool.put("type", type).put("tool", "codej_call_tool");
             tool.putObject("arguments").put("name", "report_development_result").putObject("arguments").put("readyForDelivery", true);
             tool.put("success", true);
             tool.putArray("contentItems").addObject().put("type", "inputText").put("text", RECEIPT);

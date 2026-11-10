@@ -18,6 +18,7 @@ import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
 import io.github.shiftinglabs.codej.cli.driver.AgentUnavailableException;
+import io.github.shiftinglabs.codej.cli.mcp.ToolServer;
 
 import java.io.IOException;
 import java.net.URI;
@@ -69,6 +70,7 @@ final class CodexIsolationGuard
     private final boolean asksUser;
     private final Optional<CodexLaunchProfile.DeepSeekProfile> deepSeek;
     private final Optional<String> gatewayUrl;
+    private final ToolServer toolServer;
     private final Optional<String> loginEmail;
     private boolean accountVerified;
 
@@ -89,6 +91,7 @@ final class CodexIsolationGuard
         this.asksUser = options.asksUser();
         this.deepSeek = options.deepSeek();
         this.gatewayUrl = options.gatewayUrl();
+        this.toolServer = options.toolServer();
         this.loginEmail = requireNonNull(loginEmail, "loginEmail is null");
     }
 
@@ -271,8 +274,8 @@ final class CodexIsolationGuard
         }
         if (gatewayUrl.isPresent()) {
             requireTextValue(config, "cli_auth_credentials_store", "ephemeral");
-            requireTextValue(config, "model_provider", "bytequay_gateway");
-            JsonNode provider = config.path("model_providers").path("bytequay_gateway");
+            requireTextValue(config, "model_provider", toolServer.gateway());
+            JsonNode provider = config.path("model_providers").path(toolServer.gateway());
             CodexLaunchProfile.gatewayProviderConfig(gatewayUrl.orElseThrow()).forEach((key, value) -> {
                 if (value instanceof String text) {
                     requireTextValue(provider, key, text);
@@ -386,7 +389,7 @@ final class CodexIsolationGuard
                 if (codeQueriesEndpoint.isEmpty()) {
                     throw unavailable("thread inherited an MCP server");
                 }
-                if (++servers > 1 || !status.path("name").asText("").equals("bytequay")) {
+                if (++servers > 1 || !status.path("name").asText("").equals(toolServer.name())) {
                     throw unavailable("thread exposes an MCP server other than the ByteQuay task endpoint");
                 }
             }
@@ -420,11 +423,11 @@ final class CodexIsolationGuard
             return;
         }
         String expected = codeQueriesEndpoint.orElseThrow().toString();
-        if (!servers.isObject() || servers.size() != 1 || !servers.path("bytequay").path("url").asText("").equals(expected)) {
+        if (!servers.isObject() || servers.size() != 1 || !servers.path(toolServer.name()).path("url").asText("").equals(expected)) {
             throw unavailable("config/read does not expose exactly the ByteQuay task MCP endpoint");
         }
-        requireTextValue(servers.path("bytequay"), "default_tools_approval_mode", "approve");
-        JsonNode bearer = servers.path("bytequay").path("bearer_token_env_var");
+        requireTextValue(servers.path(toolServer.name()), "default_tools_approval_mode", "approve");
+        JsonNode bearer = servers.path(toolServer.name()).path("bearer_token_env_var");
         if (deepSeek.isPresent() && !bearer.isMissingNode() && !bearer.isNull()) {
             throw unavailable("DeepSeek task tools exposed a bearer token to Codex");
         }

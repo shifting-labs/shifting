@@ -58,7 +58,7 @@ class TestDiscussionContextTool
                         new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.READ_ONLY, false, false), approvals, redactor, ImmutableMap.of(),
                         ImmutableList.of(new DiscussionContextBridge(query -> "second").tool()))) {
             closed = codex.token();
-            assertThat(codex.toolNames()).containsExactly(DiscussionContextBridge.TOOL_NAME, "bytequay_list_tools", "bytequay_get_tool", "bytequay_call_tool");
+            assertThat(codex.toolNames()).containsExactly(DiscussionContextBridge.TOOL_NAME, "codej_list_tools", "codej_get_tool", "codej_call_tool");
             assertThat(claude.toolNames()).isEqualTo(codex.toolNames());
             assertThat(call(broker, codex.token(), "read_discussion_context", "{\"section\":\"history\"}").at("/result/content/0/text").asText())
                     .startsWith("first ").doesNotContain("known-secret", "second");
@@ -70,7 +70,7 @@ class TestDiscussionContextTool
                     assertThat(call(broker, token, "read_discussion_context", invalid).at("/result/isError").asBoolean()).as(invalid).isTrue();
                 }
                 assertThat(call(broker, token, "resolve_local_review_comment", "{}").has("error")).isTrue();
-                assertThat(call(broker, token, "bytequay_call_tool", "{\"name\":\"read_discussion_context\",\"arguments\":{\"section\":\"source\"}}")
+                assertThat(call(broker, token, "codej_call_tool", "{\"name\":\"read_discussion_context\",\"arguments\":{\"section\":\"source\"}}")
                         .at("/result/isError").asBoolean()).isFalse();
             }
             JsonNode settings = mapper.readTree(Files.readString(claude.settingsFile().orElseThrow()));

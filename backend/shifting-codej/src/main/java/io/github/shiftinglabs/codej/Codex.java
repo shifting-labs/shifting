@@ -13,6 +13,7 @@
  */
 package io.github.shiftinglabs.codej;
 
+import io.github.shiftinglabs.codej.cli.mcp.ToolServer;
 import io.github.shiftinglabs.codej.sdk.impl.DriverAgent;
 
 import java.net.URI;
@@ -64,6 +65,7 @@ public final class Codex
         private Optional<Supplier<String>> deepSeekKey = Optional.empty();
         private Optional<Duration> keepSessions = Optional.empty();
         private Optional<Executor> callbackExecutor = Optional.empty();
+        private ToolServer toolServer = ToolServer.DEFAULT;
 
         private Builder() {}
 
@@ -166,6 +168,20 @@ public final class Codex
         }
 
         /**
+         * Names the MCP server through which the model reaches your {@link Tool}s. The name is part of every tool name the model
+         * sees, such as {@code mcp__<name>__<tool>} in Claude and the {@code <name>_call_tool} catalog. Default: {@code codej}.
+         *
+         * @param name lowercase letters and digits, single underscores between them, at most 32 characters
+         * @return this builder
+         * @throws IllegalArgumentException when {@code name} breaks those rules
+         */
+        public Builder toolServerName(String name)
+        {
+            this.toolServer = new ToolServer(name);
+            return this;
+        }
+
+        /**
          * Sets where listeners and approval, question and tool handlers run. Default: a new virtual
          * thread for each callback, with each turn's events kept in order.
          *
@@ -191,7 +207,7 @@ public final class Codex
             checkState(logins <= 1, "Choose one of account, gateway and deepSeek");
             return DriverAgent.codex(new DriverAgent.CodexSettings(
                     executable, home, stateDirectory, account, gatewayUrl.map(url -> new DriverAgent.Gateway(url, gatewayToken.orElseThrow())), deepSeekKey,
-                    keepSessions, callbackExecutor));
+                    keepSessions, callbackExecutor, toolServer));
         }
     }
 }

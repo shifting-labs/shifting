@@ -56,14 +56,14 @@ class TestIndependentReviewContextTool
                         new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.READ_ONLY, false, false), approvals, redactor, ImmutableMap.of(),
                         ImmutableList.of(context("second")))) {
             closed = codex.token();
-            assertThat(codex.toolNames()).containsExactly("review_get_context", "bytequay_list_tools", "bytequay_get_tool", "bytequay_call_tool");
+            assertThat(codex.toolNames()).containsExactly("review_get_context", "codej_list_tools", "codej_get_tool", "codej_call_tool");
             assertThat(claude.toolNames()).isEqualTo(codex.toolNames());
             assertThat(call(broker, codex.token(), "review_get_context", "{}").at("/result/content/0/text").asText())
                     .startsWith("first ").doesNotContain("known-secret", "second");
             assertThat(call(broker, claude.token(), "review_get_context", "{}").at("/result/content/0/text").asText()).isEqualTo("second");
             for (String token : ImmutableList.of(codex.token(), claude.token())) {
                 assertThat(call(broker, token, "review_save_finding", "{}").has("error")).isTrue();
-                assertThat(call(broker, token, "bytequay_call_tool", "{\"name\":\"review_get_context\",\"arguments\":{}}")
+                assertThat(call(broker, token, "codej_call_tool", "{\"name\":\"review_get_context\",\"arguments\":{}}")
                         .at("/result/isError").asBoolean()).isFalse();
             }
             JsonNode settings = mapper.readTree(Files.readString(claude.settingsFile().orElseThrow()));
@@ -81,7 +81,7 @@ class TestIndependentReviewContextTool
         Tool agenda = ReviewTool.of("agenda_context", "Read the user's day", ImmutableMap.of("type", "object"), query -> "today").forSubagents();
         try (McpRegistration codex = broker.registerTools("agenda-run", directory, new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.READ_ONLY, false, false),
                 approvals, redactor, ImmutableList.of(agenda)).orElseThrow()) {
-            assertThat(codex.toolNames()).containsExactly("agenda_context", "bytequay_list_tools", "bytequay_get_tool", "bytequay_call_tool");
+            assertThat(codex.toolNames()).containsExactly("agenda_context", "codej_list_tools", "codej_get_tool", "codej_call_tool");
             assertThat(call(broker, codex.token(), "agenda_context", "{}").at("/result/content/0/text").asText()).isEqualTo("today");
         }
     }
@@ -114,9 +114,9 @@ class TestIndependentReviewContextTool
             assertThat(call(broker, claude.token(), "assistant_act", "{\"op\":\"reply_to_task\"}").at("/result/content/0/text").asText()).isEqualTo("done");
             assertThat(call(broker, codex.token(), "assistant_show", "{\"op\":\"list\"}").at("/result/content/0/text").asText()).isEqualTo("shown");
             for (String token : ImmutableList.of(codex.token(), claude.token())) {
-                assertThat(call(broker, token, "bytequay_list_tools", "{}").at("/error/message").asText()).isEqualTo("Unknown tool");
-                assertThat(call(broker, token, "bytequay_get_tool", "{\"name\":\"assistant_act\"}").at("/error/message").asText()).isEqualTo("Unknown tool");
-                assertThat(call(broker, token, "bytequay_call_tool", "{\"name\":\"assistant_act\",\"arguments\":{}}").at("/error/message").asText()).isEqualTo("Unknown tool");
+                assertThat(call(broker, token, "codej_list_tools", "{}").at("/error/message").asText()).isEqualTo("Unknown tool");
+                assertThat(call(broker, token, "codej_get_tool", "{\"name\":\"assistant_act\"}").at("/error/message").asText()).isEqualTo("Unknown tool");
+                assertThat(call(broker, token, "codej_call_tool", "{\"name\":\"assistant_act\",\"arguments\":{}}").at("/error/message").asText()).isEqualTo("Unknown tool");
             }
             JsonNode refused = mapper.readTree(call(broker, claude.token(), "permission_prompt", "{\"tool_name\":\"Bash\",\"input\":{\"command\":\"ls\"}}")
                     .at("/result/content/0/text").asText());

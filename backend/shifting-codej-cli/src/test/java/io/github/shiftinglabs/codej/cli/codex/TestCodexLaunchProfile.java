@@ -17,6 +17,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
+import io.github.shiftinglabs.codej.cli.mcp.ToolServer;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -130,6 +131,22 @@ class TestCodexLaunchProfile
     }
 
     @Test
+    void namesTheToolServerAndGatewayAfterTheHostApplication()
+    {
+        CodexLaunchProfile.ManagedToolsLaunch tools = new CodexLaunchProfile.ManagedToolsLaunch(
+                URI.create("http://127.0.0.1:12346/task/mcp"), "Task tools", ImmutableList.of("report"), true, Optional.empty());
+        CodexLaunchProfile.Options options = new CodexLaunchProfile.Options(CodexLaunchProfile.ChildProfile.NONE, false, ImmutableList.of(), false, true, false, false,
+                Optional.empty(), Optional.of("https://gateway.example.com/v1"), new ToolServer("my_app"));
+
+        List<String> arguments = CodexLaunchProfile.arguments("codex", options, Optional.of(tools));
+
+        assertThat(arguments).containsSequence("-c", "mcp_servers.my_app.url=\"" + tools.endpoint() + "\"");
+        assertThat(arguments).contains("mcp_servers.my_app.tools={\"report\"={approval_mode=\"approve\"}}", "model_provider=\"my_app_gateway\"");
+        assertThat(arguments).noneMatch(argument -> argument.contains("codej"));
+        assertThat(CodexLaunchProfile.threadConfig(options, true)).containsEntry("model_provider", "my_app_gateway");
+    }
+
+    @Test
     void keepsTaskMcpBearerOutOfCodexArguments()
     {
         CodexLaunchProfile.DeepSeekProfile profile = new CodexLaunchProfile.DeepSeekProfile(
@@ -140,8 +157,8 @@ class TestCodexLaunchProfile
                 "codex",
                 new CodexLaunchProfile.Options(CodexLaunchProfile.ChildProfile.NONE, false, ImmutableList.of(), false, true, false, false, Optional.of(profile)),
                 Optional.of(tools));
-        assertThat(arguments).containsSequence("-c", "mcp_servers.bytequay.url=\"" + tools.endpoint() + "\"");
-        assertThat(arguments).contains("mcp_servers.bytequay.tools={\"development_result_report\"={approval_mode=\"approve\"}}");
+        assertThat(arguments).containsSequence("-c", "mcp_servers.codej.url=\"" + tools.endpoint() + "\"");
+        assertThat(arguments).contains("mcp_servers.codej.tools={\"development_result_report\"={approval_mode=\"approve\"}}");
         assertThat(arguments).noneMatch(argument -> argument.contains("bearer_token_env_var") || argument.contains("BYTEQUAY_TOOL_TOKEN"));
     }
 
@@ -333,9 +350,9 @@ class TestCodexLaunchProfile
                 "codex",
                 new CodexLaunchProfile.Options(CodexLaunchProfile.ChildProfile.NONE, false, ImmutableList.of(), false, true, false, false, Optional.empty()),
                 Optional.of(launch));
-        assertThat(arguments).containsSequence("-c", "mcp_servers.bytequay.tools={"
+        assertThat(arguments).containsSequence("-c", "mcp_servers.codej.tools={"
                 + "\"repository_context_read\"={approval_mode=\"approve\"},\"repository_context_prepare\"={approval_mode=\"approve\"}}");
-        assertThat(arguments).contains("mcp_servers.bytequay.default_tools_approval_mode=\"approve\"");
+        assertThat(arguments).contains("mcp_servers.codej.default_tools_approval_mode=\"approve\"");
         assertThat(arguments).contains("approval_policy=\"on-request\"");
         assertThat(CodexLaunchProfile.arguments(
                 "codex",
@@ -353,7 +370,7 @@ class TestCodexLaunchProfile
                 "codex",
                 new CodexLaunchProfile.Options(CodexLaunchProfile.ChildProfile.NONE, false, ImmutableList.of(), false, true, false, false, Optional.empty()),
                 Optional.of(launch)))
-                .contains("mcp_servers.bytequay.tools={\"review_\\\".other\\\\tool\"={approval_mode=\"approve\"}}");
+                .contains("mcp_servers.codej.tools={\"review_\\\".other\\\\tool\"={approval_mode=\"approve\"}}");
     }
 
     @Test

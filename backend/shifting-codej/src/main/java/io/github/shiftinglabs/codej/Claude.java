@@ -14,6 +14,7 @@
 package io.github.shiftinglabs.codej;
 
 import com.google.common.collect.ImmutableList;
+import io.github.shiftinglabs.codej.cli.mcp.ToolServer;
 import io.github.shiftinglabs.codej.sdk.impl.DriverAgent;
 
 import java.net.URI;
@@ -69,6 +70,7 @@ public final class Claude
         private boolean reviewSandboxedCommands;
         private Optional<Duration> keepSessions = Optional.empty();
         private Optional<Executor> callbackExecutor = Optional.empty();
+        private ToolServer toolServer = ToolServer.DEFAULT;
 
         private Builder() {}
 
@@ -223,6 +225,20 @@ public final class Claude
         }
 
         /**
+         * Names the MCP server through which the model reaches your {@link Tool}s, as {@link Codex.Builder#toolServerName(String)}
+         * does.
+         *
+         * @param name lowercase letters and digits, single underscores between them, at most 32 characters
+         * @return this builder
+         * @throws IllegalArgumentException when {@code name} breaks those rules
+         */
+        public Builder toolServerName(String name)
+        {
+            this.toolServer = new ToolServer(name);
+            return this;
+        }
+
+        /**
          * Sets where callbacks run, as {@link Codex.Builder#callbackExecutor(Executor)} does.
          *
          * @param executor runs the callbacks
@@ -250,7 +266,7 @@ public final class Claude
             checkState(!rules.isEmpty() || context.isEmpty(), "Auto-mode context needs a rule");
             return DriverAgent.claude(new DriverAgent.ClaudeSettings(
                     executable, configDir, stateDirectory, account, gatewayUrl.map(url -> new DriverAgent.Gateway(url, gatewayToken.orElseThrow())),
-                    outsideSandbox.build(), unixSockets.build(), context, rules, reviewSandboxedCommands, keepSessions, callbackExecutor));
+                    outsideSandbox.build(), unixSockets.build(), context, rules, reviewSandboxedCommands, keepSessions, callbackExecutor, toolServer));
         }
     }
 }

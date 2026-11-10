@@ -79,7 +79,7 @@ class TestPermissionBroker
         }));
         broker.nativeOnly(current);
         JsonNode call = objectMapper.readTree("""
-                {"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"bytequay_call_tool","arguments":{"name":"related_workspace_work","arguments":{}}}}
+                {"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"codej_call_tool","arguments":{"name":"related_workspace_work","arguments":{}}}}
                 """);
         assertThat(broker.handle(current.token(), call).status()).isEqualTo(401);
         assertThat(writes).hasValue(0);
@@ -111,7 +111,7 @@ class TestPermissionBroker
                                 .toList())
                         .doesNotContain("permission_prompt");
                 if (taskId.equals("review")) {
-                    assertThat(registration.toolNames()).containsExactly("review_extra_evidence", "bytequay_list_tools", "bytequay_get_tool", PermissionBroker.CALL_TOOL);
+                    assertThat(registration.toolNames()).containsExactly("review_extra_evidence", "codej_list_tools", "codej_get_tool", ToolServer.DEFAULT.callTool());
                 }
                 Optional<McpRegistration> codex = broker.registerTools(
                         taskId,
@@ -173,7 +173,7 @@ class TestPermissionBroker
                 McpRegistration claude = broker.register("task-1", temporaryDirectory, temporaryDirectory, temporaryDirectory, issueBound, approvals, redactor, ImmutableMap.of(), ImmutableList.of(issue))) {
             codexToken = codex.token();
             claudeToken = claude.token();
-            assertThat(claude.toolNames()).containsExactly(IssueContextBridge.TOOL_NAME, "bytequay_list_tools", "bytequay_get_tool", PermissionBroker.CALL_TOOL);
+            assertThat(claude.toolNames()).containsExactly(IssueContextBridge.TOOL_NAME, "codej_list_tools", "codej_get_tool", ToolServer.DEFAULT.callTool());
             // A tool subagents may call needs no proof of who called it.
             assertThat(codex.rootTools() || claude.rootTools()).isFalse();
             // ByteQuay publishes an issue-bound task, so the session cannot push or use gh itself.
@@ -294,7 +294,7 @@ class TestPermissionBroker
             assertThat(broker.handle(
                     first.token(),
                     listRequest).body().orElseThrow().at("/result/tools").findValues("name").stream().filter(JsonNode::isTextual).map(JsonNode::asText).toList())
-                    .containsExactly("read_ci_memory", "bytequay_list_tools", "bytequay_get_tool", PermissionBroker.CALL_TOOL);
+                    .containsExactly("read_ci_memory", "codej_list_tools", "codej_get_tool", ToolServer.DEFAULT.callTool());
             JsonNode readRequest = objectMapper.readTree("""
                     {"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"read_ci_memory","arguments":{}}}
                     """);
@@ -333,9 +333,9 @@ class TestPermissionBroker
             JsonNode listed = listTools(broker, registration.token());
             assertThat(listed.at("/result/tools").findValues("name").stream().filter(JsonNode::isTextual).map(JsonNode::asText).toList()).containsExactly(
                     "review_context",
-                    "bytequay_list_tools",
-                    "bytequay_get_tool",
-                    PermissionBroker.CALL_TOOL);
+                    "codej_list_tools",
+                    "codej_get_tool",
+                    ToolServer.DEFAULT.callTool());
             assertThat(registration.toolNames()).containsExactlyElementsOf(listed.at("/result/tools").findValues("name").stream().filter(JsonNode::isTextual).map(JsonNode::asText).toList());
             JsonNode denied = broker.handle(registration.token(), objectMapper.readTree("""
                     {"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"read_ci_memory","arguments":{}}}
@@ -366,15 +366,15 @@ class TestPermissionBroker
                 SecretRedactor.fromEnvironment(ImmutableMap.of("OPENAI_API_KEY", "known-secret")), review.tools()).orElseThrow()) {
             token = registration.token();
             PermissionBroker.CodexRootTools guarded = broker.guardCodexRootTools(registration);
-            assertThat(guarded.mcpNames()).containsExactly("review_get_context", "bytequay_list_tools", "bytequay_get_tool");
+            assertThat(guarded.mcpNames()).containsExactly("review_get_context", "codej_list_tools", "codej_get_tool");
             assertThat(guarded.rootTools()).singleElement().satisfies(tool ->
                     assertThat(tool).containsEntry("type", "function")
-                            .containsEntry("name", PermissionBroker.CALL_TOOL));
+                            .containsEntry("name", ToolServer.DEFAULT.callTool()));
             JsonNode listed = listTools(broker, registration.token());
             assertThat(listed.at("/result/tools").findValues("name").stream().filter(JsonNode::isTextual).map(JsonNode::asText).toList()).containsExactly(
                     "review_get_context",
-                    "bytequay_list_tools",
-                    "bytequay_get_tool");
+                    "codej_list_tools",
+                    "codej_get_tool");
             JsonNode read = localReviewCall(broker, token, "review_get_context", "{}");
             assertThat(read.at("/result/content/0/text").asText()).isEqualTo("context");
             JsonNode blocked = broker.handle(registration.token(), objectMapper.readTree("""
@@ -421,7 +421,7 @@ class TestPermissionBroker
                 (request, timeout) -> CompletableFuture.completedFuture(ProviderApprovalDecision.deny()), SecretRedactor.fromEnvironment(ImmutableMap.of()), sessionTools).orElseThrow()) {
             PermissionBroker.CodexRootTools guarded = broker.guardCodexRootTools(registration);
             // Children read memory through MCP; saving is a root-only tool, served by the root dispatcher alone.
-            assertThat(guarded.mcpNames()).containsExactly("review_get_context", MemoryBridge.TOOL_NAME, "bytequay_list_tools", "bytequay_get_tool");
+            assertThat(guarded.mcpNames()).containsExactly("review_get_context", MemoryBridge.TOOL_NAME, "codej_list_tools", "codej_get_tool");
             assertThat(localReviewCall(broker, registration.token(), MemoryBridge.TOOL_NAME, "{\"action\":\"SEARCH\"}")
                     .at("/result/content/0/text").asText()).isEqualTo("memory result");
             assertThat(localReviewCall(broker, registration.token(), MemoryBridge.SAVE_TOOL_NAME, "{\"action\":\"REMEMBER\"}").at("/error/code").asInt()).isEqualTo(-32602);
@@ -457,9 +457,9 @@ class TestPermissionBroker
                 ImmutableMap.of(), ImmutableList.of(related))) {
             assertThat(registration.rootTools()).isTrue();
             String hook = objectMapper.readTree(Files.readString(registration.settingsFile().orElseThrow())).at("/hooks/PreToolUse/0/hooks/0/command").asText();
-            assertThat(gate(hook, "{\"tool_name\":\"mcp__bytequay__related_workspace_work\",\"tool_input\":{}}")).isZero();
-            assertThat(gate(hook, "{\"agent_id\":\"child\",\"tool_name\":\"mcp__bytequay__related_workspace_work\",\"tool_input\":{}}")).isEqualTo(2);
-            assertThat(gate(hook, "{\"agent_id\":\"child\",\"tool_name\":\"mcp__bytequay__bytequay_call_tool\",\"tool_input\":{\"name\":\"related_workspace_work\"}}"))
+            assertThat(gate(hook, "{\"tool_name\":\"mcp__codej__related_workspace_work\",\"tool_input\":{}}")).isZero();
+            assertThat(gate(hook, "{\"agent_id\":\"child\",\"tool_name\":\"mcp__codej__related_workspace_work\",\"tool_input\":{}}")).isEqualTo(2);
+            assertThat(gate(hook, "{\"agent_id\":\"child\",\"tool_name\":\"mcp__codej__codej_call_tool\",\"tool_input\":{\"name\":\"related_workspace_work\"}}"))
                     .isEqualTo(2);
             assertThat(gate(hook, "{\"tool_name\":\"Agent\",\"tool_input\":{\"subagent_type\":\"general-purpose\"}}")).isZero();
             assertThat(gate(hook, "broken JSON")).isEqualTo(2);
@@ -491,7 +491,7 @@ class TestPermissionBroker
                 ImmutableList.of());
 
         JsonNode config = objectMapper.readTree(Files.readString(registration.configFile().orElseThrow()));
-        String authorization = config.at("/mcpServers/bytequay/headers/Authorization").asText();
+        String authorization = config.at("/mcpServers/codej/headers/Authorization").asText();
         String token = authorization.substring("Bearer ".length());
         assertThat(PosixFilePermissions.toString(Files.getPosixFilePermissions(registration.configFile().orElseThrow())))
                 .isEqualTo("rw-------");
@@ -522,7 +522,7 @@ class TestPermissionBroker
         assertThat(approval.get().kind()).isEqualTo(ProviderApprovalRequest.Kind.COMMAND);
         assertThat(approval.get().detail()).contains("[REDACTED]").doesNotContain("known-secret");
         assertThat(approvalTimeout.get()).isEqualTo(Duration.ofMinutes(5));
-        assertThat(config.at("/mcpServers/bytequay/timeout").asLong())
+        assertThat(config.at("/mcpServers/codej/timeout").asLong())
                 .isGreaterThan(approvalTimeout.get().toMillis())
                 .isLessThanOrEqualTo(approvalTimeout.get().plusSeconds(30).toMillis());
 
@@ -541,7 +541,7 @@ class TestPermissionBroker
         try (McpRegistration registration = broker.register("task-1", temporaryDirectory, temporaryDirectory, temporaryDirectory, TaskScopes.of(AgentPermissionPolicy.AUTO, SessionAccess.FULL, false, false), (request, timeout) -> CompletableFuture.completedFuture(ProviderApprovalDecision.allow(Optional.empty(), answers)),
                 SecretRedactor.fromEnvironment(ImmutableMap.of()), ImmutableMap.of(), ImmutableList.of())) {
             String token = objectMapper.readTree(Files.readString(registration.configFile().orElseThrow()))
-                    .at("/mcpServers/bytequay/headers/Authorization").asText().substring("Bearer ".length());
+                    .at("/mcpServers/codej/headers/Authorization").asText().substring("Bearer ".length());
             String questions = "[{\"question\":\"Which issue should I work on?\",\"header\":\"Issue\",\"options\":[{\"label\":\"Both\"}]}]";
             McpHttpResponse called = broker.handle(token, objectMapper.readTree(
                     "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{"
@@ -1109,25 +1109,25 @@ class TestPermissionBroker
                 (request, timeout) -> CompletableFuture.completedFuture(ProviderApprovalDecision.deny()), SecretRedactor.fromEnvironment(ImmutableMap.of()), ImmutableMap.of(), tools)) {
             gate = registration.settingsFile().orElseThrow().resolveSibling("review-child-gate.sh");
             JsonNode hook = objectMapper.readTree(Files.readString(registration.settingsFile().orElseThrow())).at("/hooks/PreToolUse/0");
-            assertThat(hook.path("matcher").asText()).isEqualTo("^(Agent|Task|mcp__bytequay__.*)$");
+            assertThat(hook.path("matcher").asText()).isEqualTo("^(Agent|Task|mcp__codej__.*)$");
             String command = hook.at("/hooks/0/command").asText();
             assertThat(command).isEqualTo("'" + gate + "'");
             assertThat(PosixFilePermissions.toString(Files.getPosixFilePermissions(gate))).isEqualTo("rwx------");
             String child = "\"agent_id\":\"a1\",\"agent_type\":\"Explore\",";
 
             // The root agent keeps every tool.
-            assertThat(gate(command, "{\"tool_name\":\"mcp__bytequay__review_finish\",\"tool_input\":{}}")).isZero();
+            assertThat(gate(command, "{\"tool_name\":\"mcp__codej__review_finish\",\"tool_input\":{}}")).isZero();
             // A child reads and explores, and nothing else.
-            assertThat(gate(command, "{" + child + "\"tool_name\":\"mcp__bytequay__review_get_context\",\"tool_input\":{\"kind\":\"pr\"}}")).isZero();
-            assertThat(gate(command, "{" + child + "\"tool_name\":\"mcp__bytequay__code_query\",\"tool_input\":{}}")).isZero();
-            assertThat(gate(command, "{" + child + "\"tool_name\":\"mcp__bytequay__review_finish\",\"tool_input\":{}}")).isEqualTo(2);
-            assertThat(gate(command, "{" + child + "\"tool_name\":\"mcp__bytequay__review_future_tool\",\"tool_input\":{}}")).isEqualTo(2);
+            assertThat(gate(command, "{" + child + "\"tool_name\":\"mcp__codej__review_get_context\",\"tool_input\":{\"kind\":\"pr\"}}")).isZero();
+            assertThat(gate(command, "{" + child + "\"tool_name\":\"mcp__codej__code_query\",\"tool_input\":{}}")).isZero();
+            assertThat(gate(command, "{" + child + "\"tool_name\":\"mcp__codej__review_finish\",\"tool_input\":{}}")).isEqualTo(2);
+            assertThat(gate(command, "{" + child + "\"tool_name\":\"mcp__codej__review_future_tool\",\"tool_input\":{}}")).isEqualTo(2);
             // Only read-only Explore children start.
             assertThat(gate(command, "{\"tool_name\":\"Agent\",\"tool_input\":{\"subagent_type\":\"Explore\",\"prompt\":\"find callers\"}}")).isZero();
             assertThat(gate(command, "{\"tool_name\":\"Agent\",\"tool_input\":{\"subagent_type\":\"general-purpose\",\"prompt\":\"fix it\"}}")).isEqualTo(2);
             assertThat(gate(command, "{\"tool_name\":\"Agent\",\"tool_input\":{\"prompt\":\"no type\"}}")).isEqualTo(2);
             // Text or arguments that merely mention agent_id do not make the root look like a child.
-            assertThat(gate(command, "{\"tool_name\":\"mcp__bytequay__review_finish\",\"tool_input\":{\"body\":\"the \\\"agent_id\\\": field\",\"agent_id\":\"x\"}}")).isZero();
+            assertThat(gate(command, "{\"tool_name\":\"mcp__codej__review_finish\",\"tool_input\":{\"body\":\"the \\\"agent_id\\\": field\",\"agent_id\":\"x\"}}")).isZero();
             // A call the gate cannot read is refused.
             assertThat(gate(command, "not json")).isEqualTo(2);
         }
@@ -1202,7 +1202,7 @@ class TestPermissionBroker
     private JsonNode rootToolCall(PermissionBroker broker, String token, String name, String arguments)
             throws Exception
     {
-        return broker.callCodexRootTool(token, PermissionBroker.CALL_TOOL,
+        return broker.callCodexRootTool(token, ToolServer.DEFAULT.callTool(),
                 objectMapper.valueToTree(ImmutableMap.of("name", name, "arguments", objectMapper.readTree(arguments)))).body().orElseThrow();
     }
 
@@ -1210,6 +1210,6 @@ class TestPermissionBroker
             throws Exception
     {
         JsonNode config = objectMapper.readTree(Files.readString(registration.configFile().orElseThrow()));
-        return config.at("/mcpServers/bytequay/headers/Authorization").asText().substring("Bearer ".length());
+        return config.at("/mcpServers/codej/headers/Authorization").asText().substring("Bearer ".length());
     }
 }

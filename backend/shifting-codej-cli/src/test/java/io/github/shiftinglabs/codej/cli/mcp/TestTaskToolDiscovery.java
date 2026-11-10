@@ -50,23 +50,23 @@ class TestTaskToolDiscovery
         try (McpRegistration registration = register()) {
             originalDispatcher = json.valueToTree(broker.guardCodexRootTools(registration).rootTools());
             assertThat(registration.instruction()).hasValueSatisfying(value -> assertThat(value)
-                    .contains("bytequay_list_tools", "bytequay_get_tool", "bytequay_call_tool", "Choose the tools relevant"));
-            assertThat(content(call(registration, "bytequay_list_tools", "{}")).findValuesAsText("name"))
+                    .contains("codej_list_tools", "codej_get_tool", "codej_call_tool", "Choose the tools relevant"));
+            assertThat(content(call(registration, "codej_list_tools", "{}")).findValuesAsText("name"))
                     .containsExactly("review_get_context", "review_finish");
-            assertThat(content(call(registration, "bytequay_list_tools", "{}")).findValues("inputSchema")).isEmpty();
-            assertThat(content(call(registration, "bytequay_get_tool", "{\"name\":\"review_finish\"}")).at("/inputSchema/required/0").asText())
+            assertThat(content(call(registration, "codej_list_tools", "{}")).findValues("inputSchema")).isEmpty();
+            assertThat(content(call(registration, "codej_get_tool", "{\"name\":\"review_finish\"}")).at("/inputSchema/required/0").asText())
                     .isEqualTo("complete");
         }
         review.set(review("review_record_discovery", "changeMap"));
         try (McpRegistration registration = register()) {
             assertThat(json.<JsonNode>valueToTree(broker.guardCodexRootTools(registration).rootTools())).isEqualTo(originalDispatcher);
-            assertThat(content(call(registration, "bytequay_list_tools", "{}")).findValuesAsText("name"))
+            assertThat(content(call(registration, "codej_list_tools", "{}")).findValuesAsText("name"))
                     .containsExactly("review_get_context", "review_record_discovery");
-            JsonNode details = content(call(registration, "bytequay_get_tool", "{\"name\":\"review_record_discovery\"}"));
+            JsonNode details = content(call(registration, "codej_get_tool", "{\"name\":\"review_record_discovery\"}"));
             assertThat(details.path("description").asText()).contains("Save private review data");
             assertThat(details.at("/inputSchema/required/0").asText()).isEqualTo("changeMap");
             assertThat(details.at("/inputSchema/properties/changeMap/type").asText()).isEqualTo("string");
-            JsonNode result = broker.callCodexRootTool(registration.token(), PermissionBroker.CALL_TOOL,
+            JsonNode result = broker.callCodexRootTool(registration.token(), ToolServer.DEFAULT.callTool(),
                     json.readTree("{\"name\":\"review_record_discovery\",\"arguments\":{\"changeMap\":\"current map\"}}"))
                     .body().orElseThrow();
             assertThat(result.at("/result/content/0/text").asText()).isEqualTo("saved current map [REDACTED]");
@@ -82,22 +82,22 @@ class TestTaskToolDiscovery
         try (McpRegistration registration = register()) {
             token = registration.token();
             broker.guardCodexRootTools(registration);
-            assertThat(call(registration, PermissionBroker.CALL_TOOL, "{\"name\":\"review_finish\",\"arguments\":{\"complete\":\"yes\"}}")
+            assertThat(call(registration, ToolServer.DEFAULT.callTool(), "{\"name\":\"review_finish\",\"arguments\":{\"complete\":\"yes\"}}")
                     .at("/error/code").asInt()).isEqualTo(-32602);
-            for (String name : ImmutableList.of("unknown", "bytequay_call_tool", "bytequay_get_tool", "permission_prompt", "create_draft_pull_request")) {
+            for (String name : ImmutableList.of("unknown", "codej_call_tool", "codej_get_tool", "permission_prompt", "create_draft_pull_request")) {
                 JsonNode arguments = json.valueToTree(ImmutableMap.of("name", name, "arguments", ImmutableMap.of()));
-                assertThat(broker.callCodexRootTool(token, PermissionBroker.CALL_TOOL, arguments)
+                assertThat(broker.callCodexRootTool(token, ToolServer.DEFAULT.callTool(), arguments)
                         .body().orElseThrow().at("/error/code").asInt()).isEqualTo(-32602);
             }
             for (String arguments : ImmutableList.of("[]", "{}", "{\"name\":1,\"arguments\":{}}", "{\"name\":\"review_finish\",\"arguments\":[]}")) {
-                assertThat(broker.callCodexRootTool(token, PermissionBroker.CALL_TOOL, json.readTree(arguments))
+                assertThat(broker.callCodexRootTool(token, ToolServer.DEFAULT.callTool(), json.readTree(arguments))
                         .body().orElseThrow().at("/error/code").asInt()).isEqualTo(-32602);
             }
-            assertThat(call(registration, "bytequay_get_tool", "{\"name\":\"unknown\"}").at("/error/code").asInt()).isEqualTo(-32602);
-            assertThat(call(registration, "bytequay_list_tools", "{\"name\":\"unknown\"}").at("/error/code").asInt()).isEqualTo(-32602);
-            assertThat(call(registration, "bytequay_get_tool", "{}").at("/error/code").asInt()).isEqualTo(-32602);
+            assertThat(call(registration, "codej_get_tool", "{\"name\":\"unknown\"}").at("/error/code").asInt()).isEqualTo(-32602);
+            assertThat(call(registration, "codej_list_tools", "{\"name\":\"unknown\"}").at("/error/code").asInt()).isEqualTo(-32602);
+            assertThat(call(registration, "codej_get_tool", "{}").at("/error/code").asInt()).isEqualTo(-32602);
         }
-        assertThat(broker.callCodexRootTool(token, PermissionBroker.CALL_TOOL,
+        assertThat(broker.callCodexRootTool(token, ToolServer.DEFAULT.callTool(),
                 json.readTree("{\"name\":\"review_finish\",\"arguments\":{\"complete\":\"yes\"}}"))
                 .body().orElseThrow().at("/error/code").asInt()).isEqualTo(-32602);
         assertThat(writes).hasValue(0);
@@ -119,9 +119,9 @@ class TestTaskToolDiscovery
             throws Exception
     {
         try (McpRegistration registration = register()) {
-            assertThat(call(registration, PermissionBroker.CALL_TOOL, "{\"name\":\"review_finish\",\"arguments\":{\"complete\":\"yes\"}}")
+            assertThat(call(registration, ToolServer.DEFAULT.callTool(), "{\"name\":\"review_finish\",\"arguments\":{\"complete\":\"yes\"}}")
                     .at("/result/content/0/text").asText()).isEqualTo("saved yes [REDACTED]");
-            assertThat(call(registration, PermissionBroker.CALL_TOOL, "{\"name\":\"review_finish\",\"arguments\":[]}")
+            assertThat(call(registration, ToolServer.DEFAULT.callTool(), "{\"name\":\"review_finish\",\"arguments\":[]}")
                     .at("/error/code").asInt()).isEqualTo(-32602);
             assertThat(writes).hasValue(1);
         }
