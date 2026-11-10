@@ -17,56 +17,107 @@ struct PullRequestFacts: View {
   let detail: ReadPullRequestDetail
 
   var body: some View {
-    Surface {
-      HStack {
-        StatusLabel(title: detail.state.capitalized, symbol: "arrow.triangle.pull", color: .secondary)
-        if detail.draft {
-          StatusLabel(title: "Draft", symbol: "pencil", color: .secondary)
-        }
+    VStack(alignment: .leading, spacing: 16) {
+      VStack(spacing: 0) {
+        fact("Checks", symbol: "checkmark.circle", value: detail.checksComplete ? "\(detail.checks.count) reported" : "Incomplete")
+        Divider().padding(.leading, 44)
+        fact("Review requested", symbol: "person.badge.clock", value: detail.requestedReviewers.isEmpty
+          ? (detail.requestedReviewersComplete ? "None" : "Unavailable") : detail.requestedReviewers.joined(separator: ", "))
+        Divider().padding(.leading, 44)
+        fact("Version", symbol: "point.topleft.down.curvedto.point.bottomright.up", value: detail.expectedHead.map { String($0.prefix(8)) } ?? "Unavailable")
       }
-      LabeledContent("Author", value: detail.author.isEmpty ? "Unavailable" : "@\(detail.author)")
-      VStack(alignment: .leading, spacing: 6) {
-        Text("Branches").font(.headline)
-        LabeledContent("Head", value: detail.headRef ?? "Unavailable")
-        LabeledContent("Base", value: detail.baseRef ?? "Unavailable")
-        Text("Viewed commit: \(detail.expectedHead ?? "Unavailable")").font(.caption.monospaced()).textSelection(.enabled)
-      }
+      .background(CompanionStyle.surface, in: RoundedRectangle(cornerRadius: 16))
+      .overlay { RoundedRectangle(cornerRadius: 16).strokeBorder(.primary.opacity(0.08)) }
       if detail.stale {
         Text("Cached on the Mac. Refresh to request current details; actions stay unavailable until verified.")
           .font(.footnote).foregroundStyle(.orange)
       }
-    }
-    Surface {
-      Text("Requested reviewers").font(.headline)
-      if detail.requestedReviewers.isEmpty {
-        Text(detail.requestedReviewersComplete ? "No reviewers requested." : "Reviewer information is unavailable.")
-          .foregroundStyle(.secondary)
-      } else {
-        ForEach(Array(detail.requestedReviewers.enumerated()), id: \.offset) { _, reviewer in
-          Label(reviewer, systemImage: "person")
-        }
-      }
       if !detail.requestedReviewersComplete {
         Text("This list may be incomplete. Refresh to request the current reviewers.").font(.caption).foregroundStyle(.secondary)
       }
+      Surface {
+        Text("Description").font(.caption.weight(.semibold)).textCase(.uppercase).foregroundStyle(.secondary)
+        Text(detail.body.isEmpty ? "No description." : detail.body).textSelection(.enabled)
+        if detail.truncated {
+          Text("Some text or related work was shortened for iPhone.").font(.caption).foregroundStyle(.secondary)
+        }
+      }
+      DisclosureGroup("Viewed commit") {
+        Text(detail.expectedHead ?? "Unavailable").font(.caption.monospaced()).textSelection(.enabled)
+          .frame(maxWidth: .infinity, alignment: .leading).padding(.top, 6)
+      }
+      .font(.footnote).foregroundStyle(.secondary)
     }
-    Surface {
-      Text("Overview").font(.headline)
-      Text(detail.body.isEmpty ? "No description." : detail.body).textSelection(.enabled)
-      if detail.truncated {
-        Text("Some text or related work was shortened for iPhone.").font(.caption).foregroundStyle(.secondary)
+  }
+
+  private func fact(_ title: LocalizedStringKey, symbol: String, value: String) -> some View {
+    ViewThatFits(in: .horizontal) {
+      HStack(alignment: .firstTextBaseline, spacing: 16) {
+        Label(title, systemImage: symbol)
+        Spacer(minLength: 8)
+        Text(value).foregroundStyle(.secondary).multilineTextAlignment(.trailing)
+      }
+      .fixedSize(horizontal: true, vertical: false)
+      VStack(alignment: .leading, spacing: 6) {
+        Label(title, systemImage: symbol)
+        Text(value).foregroundStyle(.secondary).padding(.leading, 28)
       }
     }
-    Surface {
-      Text("Checks").font(.headline)
-      ForEach(Array(detail.checks.enumerated()), id: \.offset) { _, check in
-        LabeledContent(check.name, value: check.conclusion ?? check.status ?? "Unknown")
+    .font(.subheadline)
+    .padding(.horizontal, 14).padding(.vertical, 13)
+    .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+  }
+}
+
+struct PullRequestChecks: View {
+  let detail: ReadPullRequestDetail
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 12) {
+      VStack(spacing: 0) {
+        ForEach(Array(detail.checks.enumerated()), id: \.offset) { index, check in
+          if index > 0 {
+            Divider().padding(.leading, 44)
+          }
+          ViewThatFits(in: .horizontal) {
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
+              checkName(check)
+              Spacer(minLength: 8)
+              Text(check.conclusion ?? check.status ?? "Unknown").foregroundStyle(.secondary)
+            }
+            .fixedSize(horizontal: true, vertical: false)
+            VStack(alignment: .leading, spacing: 6) {
+              checkName(check)
+              Text(check.conclusion ?? check.status ?? "Unknown").foregroundStyle(.secondary).padding(.leading, 28)
+            }
+          }
+          .font(.subheadline)
+          .padding(14)
+        }
+        if detail.checks.isEmpty {
+          Text(detail.checksComplete ? "No checks reported." : "Checks are unavailable.")
+            .foregroundStyle(.secondary).padding(16).frame(maxWidth: .infinity, alignment: .leading)
+        }
       }
-      if detail.checks.isEmpty, detail.checksComplete {
-        Text("No checks reported.").foregroundStyle(.secondary)
-      }
+      .background(CompanionStyle.surface, in: RoundedRectangle(cornerRadius: 16))
+      .overlay { RoundedRectangle(cornerRadius: 16).strokeBorder(.primary.opacity(0.08)) }
       if !detail.checksComplete {
         Text("The Mac has not cached every check.").font(.caption).foregroundStyle(.secondary)
+      }
+      if detail.stale {
+        Text("Cached on the Mac. Refresh to request current details.").font(.caption).foregroundStyle(.orange)
+      }
+    }
+  }
+
+  private func checkName(_ check: ReadCheck) -> some View {
+    Label {
+      Text(check.name).font(.subheadline.monospaced())
+    } icon: {
+      switch check.conclusion?.lowercased() {
+      case "success": Image(systemName: "checkmark.circle").foregroundStyle(.green)
+      case "failure", "timed_out", "action_required": Image(systemName: "xmark.circle").foregroundStyle(.red)
+      default: Image(systemName: "clock").foregroundStyle(.secondary)
       }
     }
   }

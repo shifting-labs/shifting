@@ -24,6 +24,14 @@ final class ConnectedPullRequestRenderTests: XCTestCase {
   }
 
   @MainActor
+  func testConnectedSectionsLightAndDarkLargeText() async throws {
+    for tab in [PullRequestDetailTab.checks, .discussion, .files] {
+      try await render(style: .light, largeText: false, stale: false, tab: tab)
+      try await render(style: .dark, largeText: true, stale: false, tab: tab)
+    }
+  }
+
+  @MainActor
   func testRequestOutcomesLightAndDarkLargeText() async throws {
     for largeText in [false, true] {
       for outcome: RequestReceipt.Result.PullRequestOutcome? in [.mergeQueued, .autoMergeEnabled, nil] {
@@ -94,7 +102,7 @@ final class ConnectedPullRequestRenderTests: XCTestCase {
   }
 
   @MainActor
-  private func render(style: UIUserInterfaceStyle, largeText: Bool, stale: Bool) async throws {
+  private func render(style: UIUserInterfaceStyle, largeText: Bool, stale: Bool, tab: PullRequestDetailTab = .overview) async throws {
     let fixture = PRDetailFixture(now: .now)
     let suite = "PR-render-\(UUID().uuidString)"
     let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
@@ -111,10 +119,17 @@ final class ConnectedPullRequestRenderTests: XCTestCase {
     let query = ReadQuery.pullRequest(workspaceID: "workspace", number: 12)
     await sync.load(query, macID: fixture.mac.id, store: store)
     XCTAssertNotNil(sync.reads.state(query, macID: fixture.mac.id).data)
+    if tab == .discussion || tab == .files {
+      let section: ReadQuery = tab == .discussion
+        ? .pullRequestDiscussion(workspaceID: "workspace", number: 12, expectedHead: fixture.head, page: 1, pageSize: 20)
+        : .pullRequestFiles(workspaceID: "workspace", number: 12, expectedHead: fixture.head, page: 1, pageSize: 30)
+      await sync.load(section, macID: fixture.mac.id, store: store)
+      XCTAssertNotNil(sync.reads.state(section, macID: fixture.mac.id).data)
+    }
     let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
     let window = UIWindow(windowScene: scene)
     let controller = UIHostingController(rootView: NavigationStack {
-      ConnectedPullRequestDetail(request: fixture.request(), polls: false)
+      ConnectedPullRequestDetail(request: fixture.request(), polls: false, tab: tab)
     }.environment(store).environment(sync).environment(\.scenePhase, .active).environment(\.dynamicTypeSize, largeText ? .accessibility3 : .large))
     window.overrideUserInterfaceStyle = style
     window.rootViewController = controller
@@ -125,17 +140,19 @@ final class ConnectedPullRequestRenderTests: XCTestCase {
     try await Task.sleep(for: .milliseconds(250))
     controller.view.layoutIfNeeded()
     let scroll = try XCTUnwrap(scrollView(in: controller.view))
-    XCTAssertGreaterThan(scroll.contentSize.height, window.bounds.height)
-    let name = largeText ? "PR dark large stale" : "PR light fresh"
-    capture(window, name: "\(name) overview")
+    if tab == .overview {
+      XCTAssertGreaterThan(scroll.contentSize.height, scroll.bounds.height)
+    }
+    let name = "PR \(style == .dark ? "dark" : "light") \(largeText ? "large" : "default") \(stale ? "stale" : "fresh") \(tab.rawValue)"
+    capture(window, name: name)
     if largeText {
       scroll.setContentOffset(CGPoint(x: 0, y: scroll.contentSize.height * 0.35), animated: false)
       try await Task.sleep(for: .milliseconds(100))
-      capture(window, name: "\(name) reviewers and checks")
+      capture(window, name: "\(name) scrolled")
     }
     scroll.setContentOffset(CGPoint(x: 0, y: max(0, scroll.contentSize.height - scroll.bounds.height + scroll.adjustedContentInset.bottom)), animated: false)
     try await Task.sleep(for: .milliseconds(100))
-    capture(window, name: "\(name) related work and actions")
+    capture(window, name: "\(name) final rows and actions")
     sync.accountChanged(store: store)
   }
 
@@ -162,6 +179,8 @@ private actor PRRenderCloud: CompanionCloud {
   let scope: String
   let mac: DeviceIdentity
   let detail: Data
+  let discussion: Data
+  let files: Data
   private var documents: [String: CloudDocument] = [:]
 
   init(fixture: PRDetailFixture, grant: PairingGrant, stale: Bool) throws {
@@ -170,6 +189,17 @@ private actor PRRenderCloud: CompanionCloud {
     detail = try JSONSerialization.data(withJSONObject: fixture.json(stale ? ["stale": true, "viewerCanWrite": NSNull(), "permissionsValidatedAt": NSNull(),
                                                                               "requestedReviewers": [], "requestedReviewersComplete": false, "linksComplete": false,
                                                                               "body": "Cached description. The Mac will check this version when refreshed."] : [:]))
+    let section: [String: Any] = ["version": 1, "generatedAt": fixture.milliseconds, "workspaceID": "workspace", "hostingAccountID": 2,
+                                  "hostingRepositoryID": 9, "number": 12, "expectedHead": fixture.head, "validatedAt": fixture.milliseconds,
+                                  "stale": stale, "page": 1, "hasNext": false, "truncated": false]
+    discussion = try JSONSerialization.data(withJSONObject: section.merging(["pageSize": 20, "events": [
+      ["id": 1, "event": "commented", "actor": "reviewer", "at": fixture.milliseconds,
+       "body": "Keyboard focus now remains on the selected result after refresh.", "truncated": false],
+    ]]) { _, new in new })
+    files = try JSONSerialization.data(withJSONObject: section.merging(["pageSize": 30, "files": [
+      ["path": "Sources/Search/SearchView.swift", "status": "modified", "additions": 24, "deletions": 8, "patchAvailable": true],
+      ["path": "Tests/SearchTests.swift", "status": "modified", "additions": 31, "deletions": 2, "patchAvailable": false],
+    ]]) { _, new in new })
     let signedGrant = try mac.sign(payload: grant.encoded(), purpose: .pairingGrant)
     let grantDocument = try CloudDocument(key: CloudDocument.key(.pairingGrant, id: grant.grantID), kind: .pairingGrant, macID: mac.id,
                                           expiresAt: Date(timeIntervalSince1970: Double(grant.expiresAt) / 1000), payload: signedGrant.encoded())
@@ -203,7 +233,12 @@ private actor PRRenderCloud: CompanionCloud {
     }
     guard document.kind == .readInterest else { throw PairingError.invalidData }
     let interest = try ReadInterest.decode(SignedPayload.decode(document.payload).payload)
-    let projection = try ReadProjection(interest: interest, generatedAt: Int64(Date.now.timeIntervalSince1970 * 1000), status: .ok, data: detail)
+    let data: Data = switch interest.query {
+    case .pullRequestDiscussion: discussion
+    case .pullRequestFiles: files
+    default: detail
+    }
+    let projection = try ReadProjection(interest: interest, generatedAt: Int64(Date.now.timeIntervalSince1970 * 1000), status: .ok, data: data)
     let signed = try mac.sign(payload: projection.encoded(), purpose: .readProjection)
     let result = try CloudDocument(key: CloudDocument.key(.readProjection, id: interest.cacheID), kind: .readProjection, macID: mac.id,
                                    expiresAt: Date(timeIntervalSince1970: Double(projection.expiresAt) / 1000), payload: signed.encoded())

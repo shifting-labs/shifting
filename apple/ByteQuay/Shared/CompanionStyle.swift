@@ -52,18 +52,38 @@ struct MacScopePicker: View {
       }
     } label: {
       HStack(spacing: 6) {
-        Image(systemName: "desktopcomputer")
+        Image(systemName: store.selectedMacID == nil ? "square.grid.2x2" : "desktopcomputer")
         if !textSize.isAccessibilitySize {
           Text(store.selectedMacID.map(store.macName) ?? "All Macs")
+          Image(systemName: "chevron.down").font(.caption2.weight(.semibold))
         }
       }
       .font(.subheadline.weight(.medium))
       .lineLimit(1)
-      .frame(minWidth: 44, minHeight: 44)
+      .padding(.horizontal, 12)
+      .frame(minWidth: 44, minHeight: 36)
+      .foregroundStyle(.primary)
+      .background(CompanionStyle.surface, in: Capsule())
+      .overlay { Capsule().strokeBorder(.primary.opacity(0.08)) }
+      .frame(minHeight: 44)
     }
+    .buttonStyle(.plain)
+    .tint(.primary)
     .disabled(store.macs.isEmpty)
     .accessibilityLabel("Mac: \(store.selectedMacID.map(store.macName) ?? "All Macs")")
+    .accessibilityHint("Filters the view. Existing work stays on its original Mac.")
     .accessibilityIdentifier("macScope")
+  }
+}
+
+struct MacScopeToolbar: ToolbarContent {
+  var body: some ToolbarContent {
+    if #available(iOS 26, *) {
+      ToolbarItem(placement: .topBarTrailing) { MacScopePicker() }
+        .sharedBackgroundVisibility(.hidden)
+    } else {
+      ToolbarItem(placement: .topBarTrailing) { MacScopePicker() }
+    }
   }
 }
 

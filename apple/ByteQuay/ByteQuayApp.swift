@@ -33,7 +33,7 @@ struct ByteQuayApp: App {
       .environment(delegate.connection)
       .tint(CompanionStyle.accent)
       #if DEBUG
-        .preferredColorScheme(delegate.assistantFixture.map { $0.isDark ? .dark : .light })
+        .preferredColorScheme(ProcessInfo.processInfo.arguments.contains("--ui-dark") ? .dark : delegate.assistantFixture.map { $0.isDark ? .dark : .light })
         .task { await delegate.assistantFixture?.prepare() }
       #endif
         .onChange(of: delegate.store.isPreview) { _, preview in
@@ -59,10 +59,11 @@ struct CompanionView: View {
     VStack(spacing: 0) {
       if store.isPreview {
         HStack {
-          Label("Preview · Sample data", systemImage: "eye")
+          Label(textSize.isAccessibilitySize ? "Preview" : "Preview · Sample data", systemImage: "eye")
             .font(.caption)
             .lineLimit(nil)
             .fixedSize(horizontal: false, vertical: true)
+            .accessibilityLabel("Preview · Sample data")
           Spacer()
           Button("Exit") { store.exitPreview() }
             .font(.caption.weight(.semibold))
@@ -75,7 +76,7 @@ struct CompanionView: View {
       }
       TabView(selection: $tab) {
         NavigationStack { AssistantView() }
-          .tabItem { Label("Assistant", systemImage: "sparkles") }
+          .tabItem { Label("Assistant", systemImage: "bubble.left") }
           .tag(CompanionTab.assistant)
         NavigationStack { WorkView() }
           .tabItem { Label("Work", systemImage: "checklist") }
