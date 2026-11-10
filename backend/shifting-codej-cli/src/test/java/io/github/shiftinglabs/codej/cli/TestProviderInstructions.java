@@ -31,7 +31,7 @@ class TestProviderInstructions
     private static final AgentPermissionScope READ_ONLY = new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.READ_ONLY, false);
 
     @Test
-    void setupNamesByteQuaysOwnInstructionsAndTheToolsApart()
+    void setupNamesTheHostsOwnInstructionsAndTheToolsApart()
     {
         String setup = ProviderInstructions.setup(FULL, "Plan first.", Optional.of(TOOLS), "Use the review tools.");
 

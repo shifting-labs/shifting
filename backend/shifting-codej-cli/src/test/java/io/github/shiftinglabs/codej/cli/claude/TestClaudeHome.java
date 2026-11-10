@@ -62,8 +62,8 @@ class TestClaudeHome
         Path home = temporaryDirectory.resolve("claude-home");
         Instant now = Instant.now();
         // The worktree this one ran in is long deleted, so no later session can ever reuse it.
-        Path orphaned = transcript(home, "-ByteQuay-workspaces-60424c47-worktrees-14df07b6", now.minus(Duration.ofDays(60)));
-        Path live = transcript(home, "-ByteQuay-workspaces-60424c47-worktrees-28310906", now.minus(Duration.ofDays(1)));
+        Path orphaned = transcript(home, "-app-workspaces-60424c47-worktrees-14df07b6", now.minus(Duration.ofDays(60)));
+        Path live = transcript(home, "-app-workspaces-60424c47-worktrees-28310906", now.minus(Duration.ofDays(1)));
 
         assertThat(ClaudeHome.pruneSessions(home, now.minus(Duration.ofDays(30)))).isEqualTo(1);
 

@@ -1,15 +1,15 @@
 #!/bin/sh
-# ByteQuay review child gate, run by Claude Code as a PreToolUse hook.
+# Review child gate, run by Claude Code as a PreToolUse hook.
 #
 # The task's MCP token cannot tell the root agent from a child it starts, and a
 # child inherits every MCP tool. Claude Code marks a child's tool call with
-# agent_id in the hook input. This gate keeps every ByteQuay tool that saves or
+# agent_id in the hook input. This gate keeps every host tool that saves or
 # changes state with the root agent, and admits only read-only Explore children.
 # plutil parses the JSON; a call it cannot read is refused.
 
 payload=$(cat)
 name=$(printf '%s' "$payload" | /usr/bin/plutil -extract tool_name raw -o - - 2>/dev/null) || {
-  echo "ByteQuay could not read this tool call, so it was refused." >&2
+  echo "This tool call could not be read, so it was refused." >&2
   exit 2
 }
 case "$name" in
@@ -25,5 +25,5 @@ printf '%s' "$payload" | /usr/bin/plutil -extract agent_id raw -o /dev/null - 2>
 case "$name" in
   @CHILD_TOOLS@) exit 0 ;;
 esac
-echo "This ByteQuay tool belongs to the main agent. Report your result to it instead." >&2
+echo "This tool belongs to the main agent. Report your result to it instead." >&2
 exit 2

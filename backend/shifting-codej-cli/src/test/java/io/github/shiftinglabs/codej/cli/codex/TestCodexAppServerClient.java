@@ -141,17 +141,17 @@ class TestCodexAppServerClient
     void expectedReviewChildDenialsAreDebugDiagnostics(String call)
     {
         String line = "2026-10-05T01:39:19.940429Z ERROR codex_core::tools::router: error=" + call
-                + " blocked by PreToolUse hook: ByteQuay subagent scope: use the tools listed for subagents, sandboxed source searches, or messages to the main agent.";
+                + " blocked by PreToolUse hook: Subagent scope: use the tools listed for subagents, sandboxed source searches, or messages to the main agent.";
         assertThat(CodexAppServerClient.diagnosticLevel(line)).isEqualTo(Level.DEBUG);
     }
 
     @ParameterizedTest
     @ValueSource(strings = {
-            "codex_core::tools::router: error=Tool call blocked by PreToolUse hook: ByteQuay could not read this tool call, so it was refused.",
+            "codex_core::tools::router: error=Tool call blocked by PreToolUse hook: the host application could not read this tool call, so it was refused.",
             "codex_core::tools::router: error=PreToolUse hook failed: exit 1",
             "codex_core::tools::router: error=PreToolUse hook timed out",
             "codex_core::tools::router: error=Tool call blocked by PreToolUse hook: Some other policy denial",
-            "ByteQuay review child scope: use context, CodeGraph, memory SEARCH/READ",
+            "the host application review child scope: use context, CodeGraph, memory SEARCH/READ",
             "codex_core::tools::router: error=provider connection failed"})
     void unexpectedDiagnosticsRemainWarnings(String line)
     {

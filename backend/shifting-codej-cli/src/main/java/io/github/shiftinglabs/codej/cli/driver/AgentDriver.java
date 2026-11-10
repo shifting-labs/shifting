@@ -17,7 +17,7 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * Adapts one provider lane to ByteQuay's resumable session contract.
+ * Adapts one provider lane to the SDK's resumable session contract.
  *
  * <p>Implementations probe their native CLI or protocol, open or resume
  * sessions, and translate provider wire messages into {@link ProviderAgentEvent}

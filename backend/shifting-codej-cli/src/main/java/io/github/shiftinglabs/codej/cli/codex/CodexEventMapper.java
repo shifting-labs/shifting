@@ -68,7 +68,7 @@ final class CodexEventMapper
     }
 
     /**
-     * Maps one inbound notification to the events ByteQuay publishes.
+     * Maps one inbound notification to the events the SDK publishes.
      *
      * @param notification the notification
      * @param answersForTheTurn whether it came from the thread that speaks for the turn. A subagent
@@ -401,7 +401,7 @@ final class CodexEventMapper
         return new ProviderAgentEvent.ToolOutput(tool, redactor.redact(text));
     }
 
-    /** The text of an MCP result that holds one text part, as every ByteQuay tool result does. */
+    /** The text of an MCP result that holds one text part, as every host tool result does. */
     private static Optional<String> resultText(JsonNode result)
     {
         JsonNode parts = result.isObject() ? result.path("content") : result;

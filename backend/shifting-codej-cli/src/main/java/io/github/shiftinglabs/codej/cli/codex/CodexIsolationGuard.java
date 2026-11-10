@@ -390,7 +390,7 @@ final class CodexIsolationGuard
                     throw unavailable("thread inherited an MCP server");
                 }
                 if (++servers > 1 || !status.path("name").asText("").equals(toolServer.name())) {
-                    throw unavailable("thread exposes an MCP server other than the ByteQuay task endpoint");
+                    throw unavailable("thread exposes an MCP server other than the host task endpoint");
                 }
             }
             JsonNode nextCursor = response.path("nextCursor");
@@ -409,11 +409,11 @@ final class CodexIsolationGuard
         }
         while (cursor.isPresent());
         if (codeQueriesEndpoint.isPresent() && servers != 1) {
-            throw unavailable("thread does not expose exactly the ByteQuay task MCP endpoint");
+            throw unavailable("thread does not expose exactly the host task MCP endpoint");
         }
     }
 
-    /** The effective MCP map holds nothing, or exactly ByteQuay's own task endpoint when this launch exposes the managed tools. */
+    /** The effective MCP map holds nothing, or exactly the host's own task endpoint when this launch exposes the managed tools. */
     private void verifyOnlyTheManagedToolsServer(JsonNode servers)
     {
         if (codeQueriesEndpoint.isEmpty()) {
@@ -424,7 +424,7 @@ final class CodexIsolationGuard
         }
         String expected = codeQueriesEndpoint.orElseThrow().toString();
         if (!servers.isObject() || servers.size() != 1 || !servers.path(toolServer.name()).path("url").asText("").equals(expected)) {
-            throw unavailable("config/read does not expose exactly the ByteQuay task MCP endpoint");
+            throw unavailable("config/read does not expose exactly the host task MCP endpoint");
         }
         requireTextValue(servers.path(toolServer.name()), "default_tools_approval_mode", "approve");
         JsonNode bearer = servers.path(toolServer.name()).path("bearer_token_env_var");

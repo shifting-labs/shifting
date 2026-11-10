@@ -120,7 +120,7 @@ class TestPermissionBroker
                         (request, timeout) -> CompletableFuture.completedFuture(ProviderApprovalDecision.deny()),
                         SecretRedactor.fromEnvironment(ImmutableMap.of()),
                         sessionTools);
-                // A plain task and a CI repair get their tools from ByteQuay's catalog, which this broker test leaves out.
+                // A plain task and a CI repair get their tools from the host application's catalog, which this broker test leaves out.
                 if (taskId.equals("plain") || taskId.equals("ci")) {
                     assertThat(codex).isEmpty();
                 }
@@ -176,7 +176,7 @@ class TestPermissionBroker
             assertThat(claude.toolNames()).containsExactly(IssueContextBridge.TOOL_NAME, "codej_list_tools", "codej_get_tool", ToolServer.DEFAULT.callTool());
             // A tool subagents may call needs no proof of who called it.
             assertThat(codex.rootTools() || claude.rootTools()).isFalse();
-            // ByteQuay publishes an issue-bound task, so the session cannot push or use gh itself.
+            // The host application publishes an issue-bound task, so the session cannot push or use gh itself.
             assertThat(Files.readString(claude.settingsFile().orElseThrow())).contains("Bash(git push:*)", "Bash(gh:*)");
             assertThat(reads).hasValue(0);
             for (String token : ImmutableList.of(codexToken, claudeToken)) {
@@ -895,7 +895,7 @@ class TestPermissionBroker
                 assertThat(approvalCount).hasValue(3);
             }
         }
-        // A cherry-pick downloads nothing, so ByteQuay lists no caches and none is writable.
+        // A cherry-pick downloads nothing, so the host application lists no caches and none is writable.
         try (McpRegistration registration = broker.register("cherry-pick-build", worktree, runtime, runtime.resolve("cherry-pick-provider"),
                 TaskScopes.of(AgentPermissionPolicy.CHERRY_PICK, SessionAccess.FULL, false, false), (request, timeout) -> CompletableFuture.completedFuture(ProviderApprovalDecision.deny()),
                 SecretRedactor.fromEnvironment(environment), environment, ImmutableList.of())) {
@@ -916,9 +916,9 @@ class TestPermissionBroker
         Files.writeString(worktree.resolve(".git"), "gitdir: " + privateGit + "\n");
         Files.writeString(privateGit.resolve("gitdir"), worktree.resolve(".git") + "\n");
         Files.writeString(privateGit.resolve("commondir"), "../..\n");
-        Files.writeString(privateGit.resolve("HEAD"), "ref: refs/heads/bytequay/task\n");
-        Path branch = common.resolve("refs/heads/bytequay/task");
-        Path reflog = common.resolve("logs/refs/heads/bytequay/task");
+        Files.writeString(privateGit.resolve("HEAD"), "ref: refs/heads/codej/task\n");
+        Path branch = common.resolve("refs/heads/codej/task");
+        Path reflog = common.resolve("logs/refs/heads/codej/task");
         List<String> expected = ImmutableList.<String>builder().add(
                 privateGit.toString(), objects.toString(), branch.toString(), branch + ".lock",
                 reflog.toString(), reflog + ".lock").build();
@@ -934,7 +934,7 @@ class TestPermissionBroker
                 JsonNode settings = objectMapper.readTree(Files.readString(registration.settingsFile().orElseThrow()));
                 assertThat(settings.at("/sandbox/filesystem/allowWrite"))
                         .isEqualTo(objectMapper.valueToTree(expected));
-                // The Git directory is writable, but not the files that tell ByteQuay's own Git where the repository and its settings are.
+                // The Git directory is writable, but not the files that tell the host application's own Git where the repository and its settings are.
                 assertThat(settings.at("/sandbox/filesystem/denyWrite")).isEqualTo(objectMapper.valueToTree(ImmutableList.of(runtime.toString(),
                         privateGit.resolve("commondir").toString(), privateGit.resolve("gitdir").toString(), privateGit.resolve("config.worktree").toString())));
             }
@@ -966,7 +966,7 @@ class TestPermissionBroker
         assertThatThrownBy(() -> broker.register("malformed", worktree, runtime, provider, TaskScopes.of(AgentPermissionPolicy.AUTO, SessionAccess.FULL, false, false),
                 (request, timeout) -> CompletableFuture.completedFuture(ProviderApprovalDecision.deny()), SecretRedactor.fromEnvironment(ImmutableMap.of()), ImmutableMap.of(), ImmutableList.of()))
                 .hasMessageContaining("regular file");
-        assertThat(provider.resolve("bytequay-mcp.json")).doesNotExist();
+        assertThat(provider.resolve("codej-mcp.json")).doesNotExist();
         assertThat(provider.resolve("sandbox-settings.json")).doesNotExist();
     }
 
@@ -1139,7 +1139,7 @@ class TestPermissionBroker
                 ImmutableList.of(tool)).orElseThrow();
     }
 
-    /** A task session's scope with the settings ByteQuay gives it. */
+    /** A task session's scope with the settings the host application gives it. */
     private static AgentPermissionScope taskScope(AgentPermissionPolicy policy, SessionAccess access, boolean review)
     {
         return TaskScopes.of(policy, access, review, false);

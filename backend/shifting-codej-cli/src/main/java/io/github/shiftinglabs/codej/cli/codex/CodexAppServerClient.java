@@ -56,13 +56,13 @@ import static java.util.Objects.requireNonNull;
  * process, which is what releases every thread that task held.
  *
  * <p>Three message directions share the one stdio transport, and only the first is a reply to
- * something ByteQuay asked for:
+ * something the SDK asked for:
  *
  * <pre>
- *   ByteQuay --request--&gt; App Server   thread/start, turn/start, turn/interrupt, model/list
- *   ByteQuay &lt;-response-- App Server   completes the pending future holding that id
- *   ByteQuay &lt;-request--- App Server   approvals; ByteQuay has to answer these
- *   ByteQuay &lt;-notify---- App Server   turn and item activity; nothing to answer
+ *   SDK      --request--&gt; App Server   thread/start, turn/start, turn/interrupt, model/list
+ *   SDK      &lt;-response-- App Server   completes the pending future holding that id
+ *   SDK      &lt;-request--- App Server   approvals; the SDK has to answer these
+ *   SDK      &lt;-notify---- App Server   turn and item activity; nothing to answer
  * </pre>
  *
  * <p>A single reader parses all of it, so a handler that waited for a response while running on
@@ -82,6 +82,8 @@ final class CodexAppServerClient
         implements AutoCloseable
 {
     private static final Log log = Log.of(CodexAppServerClient.class);
+    /** The SDK release, from its jar's manifest, reported to the App Server; a build from source has none. */
+    private static final String CLIENT_VERSION = Optional.ofNullable(CodexAppServerClient.class.getPackage().getImplementationVersion()).orElse("development");
     private static final Log sendTiming = Log.named("io.github.shiftinglabs.codej.SendTiming");
     private static final Duration START_TIMEOUT = Duration.ofSeconds(15);
     private static final Duration WRITE_TIMEOUT = Duration.ofSeconds(15);
@@ -133,7 +135,7 @@ final class CodexAppServerClient
     {
         // A successful policy denial is expected; hook failures and other provider diagnostics remain visible.
         String router = "codex_core::tools::router: error=";
-        String denial = " blocked by PreToolUse hook: ByteQuay subagent scope:";
+        String denial = " blocked by PreToolUse hook: Subagent scope:";
         return line.contains(router + "Tool call" + denial) || line.contains(router + "Command" + denial) ? Level.DEBUG : Level.WARNING;
     }
 
@@ -243,7 +245,7 @@ final class CodexAppServerClient
                 // Declared for one method: thread/backgroundTerminals/list is experimental and is
                 // the only inventory that can prove a thread owns no live process.
                 CodexProtocol.InitializeParams initialize = new CodexProtocol.InitializeParams(
-                        new CodexProtocol.ClientInfo("bytequay", "ByteQuay", "0.5.6"),
+                        new CodexProtocol.ClientInfo("codej", "codej", CLIENT_VERSION),
                         new CodexProtocol.InitializeCapabilities(true));
                 timing("codex.initialize.begin");
                 CodexProtocol.JsonRpcEnvelope initialized = awaitRequest("initialize", initialize, START_TIMEOUT);

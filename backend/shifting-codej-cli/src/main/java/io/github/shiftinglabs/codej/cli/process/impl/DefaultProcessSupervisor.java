@@ -278,7 +278,7 @@ public final class DefaultProcessSupervisor
     {
         if (marker.descendantTrackingIncomplete() && !marker.workFinished()
                 && bootSessionId.isPresent() && marker.recoveryBootSessionId().equals(bootSessionId)) {
-            detail += ". Recovery is recorded for this boot. Restart your Mac, then reopen ByteQuay to finish recovery. Your task and worktree are kept";
+            detail += ". Recovery is recorded for this boot. Restart your Mac, then start the application again to finish recovery. Your task and worktree are kept";
         }
         return result(marker, OwnedProcessRecovery.Outcome.UNVERIFIABLE, detail);
     }
@@ -605,7 +605,7 @@ public final class DefaultProcessSupervisor
                                 "-p",
                                 "-c",
                                 LAUNCHER_SCRIPT,
-                                "bytequay-launch",
+                                "codej-launch",
                                 store.gateFile(launchId()).toString(),
                                 store.identityFile(launchId()).toString(),
                                 executable);
@@ -698,15 +698,15 @@ public final class DefaultProcessSupervisor
             this.processSession = processSession;
             this.spec = spec;
             this.output = output;
-            this.inputExecutor = Executors.newSingleThreadExecutor(Thread.ofVirtual().name("bytequay-process-stdin-" + payloadPid).factory());
+            this.inputExecutor = Executors.newSingleThreadExecutor(Thread.ofVirtual().name("codej-process-stdin-" + payloadPid).factory());
             this.outputDispatcher = Thread.ofVirtual()
-                    .name("bytequay-process-output-" + payloadPid)
+                    .name("codej-process-output-" + payloadPid)
                     .start(this::dispatchOutput);
             this.descendantObserver = Thread.ofVirtual()
-                    .name("bytequay-process-descendants-" + payloadPid)
+                    .name("codej-process-descendants-" + payloadPid)
                     .start(this::observeDescendants);
-            Thread.ofVirtual().name("bytequay-process-stdout-" + payloadPid).start(() -> drain(launcher.getInputStream(), ProcessStream.STDOUT, stdoutDone));
-            Thread.ofVirtual().name("bytequay-process-stderr-" + payloadPid).start(() -> drain(launcher.getErrorStream(), ProcessStream.STDERR, stderrDone));
+            Thread.ofVirtual().name("codej-process-stdout-" + payloadPid).start(() -> drain(launcher.getInputStream(), ProcessStream.STDOUT, stdoutDone));
+            Thread.ofVirtual().name("codej-process-stderr-" + payloadPid).start(() -> drain(launcher.getErrorStream(), ProcessStream.STDERR, stderrDone));
             launcher.onExit().whenComplete((ignored, failure) -> finish());
             if (!spec.maximumRuntime().isZero()) {
                 CompletableFuture.delayedExecutor(spec.maximumRuntime().toMillis(), TimeUnit.MILLISECONDS)
@@ -812,7 +812,7 @@ public final class DefaultProcessSupervisor
             reason.compareAndSet(ProcessExit.Reason.EXITED, ProcessExit.Reason.CANCELLED);
             terminating.set(true);
             CompletableFuture<ProcessExit.TreeTermination> verification = new CompletableFuture<>();
-            Thread.ofVirtual().name("bytequay-process-verify-" + payloadPid).start(() -> {
+            Thread.ofVirtual().name("codej-process-verify-" + payloadPid).start(() -> {
                 try {
                     verification.complete(stopTreeAndVerify());
                 }
@@ -1127,7 +1127,7 @@ public final class DefaultProcessSupervisor
             if (!terminating.compareAndSet(false, true)) {
                 return;
             }
-            Thread.ofVirtual().name("bytequay-process-stop-" + payloadPid).start(this::stopTreeAndVerify);
+            Thread.ofVirtual().name("codej-process-stop-" + payloadPid).start(this::stopTreeAndVerify);
         }
 
         private ProcessExit.TreeTermination stopTreeAndVerify()

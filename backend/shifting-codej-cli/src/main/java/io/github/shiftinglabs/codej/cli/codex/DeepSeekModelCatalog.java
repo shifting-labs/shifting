@@ -24,7 +24,7 @@ import java.util.Arrays;
 
 import static java.util.Objects.requireNonNull;
 
-/** ByteQuay-owned, text-only Codex metadata for the two supported DeepSeek models. */
+/** SDK-owned, text-only Codex metadata for the two supported DeepSeek models. */
 final class DeepSeekModelCatalog
 {
     private static final String RESOURCE = "deepseek-models.json";
@@ -49,7 +49,7 @@ final class DeepSeekModelCatalog
         try {
             verifyHome(path.getParent());
             if (Files.isSymbolicLink(path) || !Arrays.equals(Files.readAllBytes(path), contents())) {
-                throw new AgentUnavailableException("DeepSeek model catalog does not match ByteQuay's launch profile");
+                throw new AgentUnavailableException("DeepSeek model catalog does not match the SDK's launch profile");
             }
         }
         catch (IOException e) {

@@ -27,12 +27,12 @@ import java.util.Set;
 import static java.util.Objects.requireNonNull;
 
 /**
- * ByteQuay's own Codex home.
+ * The SDK's own Codex home.
  *
- * <p>Every Codex process ByteQuay starts runs with {@code CODEX_HOME} pointing here, so its login,
- * config, sessions and rules are ByteQuay's alone and nothing from the user's {@code ~/.codex}
+ * <p>Every Codex process the SDK starts runs with {@code CODEX_HOME} pointing here, so its login,
+ * config, sessions and rules are the SDK's alone and nothing from the user's {@code ~/.codex}
  * (rules, hooks, plugins, MCP servers) reaches a task. The user signs this home in once with the
- * command readiness shows; ByteQuay never reads, copies or links the user's own credentials.
+ * command readiness shows; the SDK never reads, copies or links the user's own credentials.
  */
 public final class CodexHome
 {
@@ -83,7 +83,7 @@ public final class CodexHome
     static void writeAtomically(Path target, byte[] content, Set<PosixFilePermission> permissions)
             throws IOException
     {
-        Path staged = Files.createTempFile(target.getParent(), ".bytequay-", ".tmp", PosixFilePermissions.asFileAttribute(permissions));
+        Path staged = Files.createTempFile(target.getParent(), ".codej-", ".tmp", PosixFilePermissions.asFileAttribute(permissions));
         try {
             Files.write(staged, content);
             Files.move(staged, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);

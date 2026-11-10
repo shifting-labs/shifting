@@ -71,7 +71,7 @@ public record AgentPermissionScope(
         this(policy, access, review, false);
     }
 
-    /** A scope with every setting the session must be given off; ByteQuay turns on the ones a session gets. */
+    /** A scope with every setting the session must be given off; the host application turns on the ones a session gets. */
     public AgentPermissionScope(AgentPermissionPolicy policy, SessionAccess access, boolean review, boolean publicationProtected)
     {
         this(policy, access, review, publicationProtected, false, false, false, false, false, false, false, ImmutableList.of(), ImmutableList.of(), ImmutableList.of(), "",
@@ -126,9 +126,9 @@ public record AgentPermissionScope(
     }
 
     /**
-     * Commands the session refuses outright, by prefix. A deny list must never default open, so ByteQuay derives it
+     * Commands the session refuses outright, by prefix. A deny list must never default open, so the host application derives it
      * for every scope here instead of leaving it to whoever builds one.
-     * ponytail: prefixes catch only the plain command form; ByteQuay's review rule at the approval boundary
+     * ponytail: prefixes catch only the plain command form; the host application's review rule at the approval boundary
      * and the providers' own command review cover the rest, such as a gh api request with a write method.
      */
     public List<String> deniedCommands()

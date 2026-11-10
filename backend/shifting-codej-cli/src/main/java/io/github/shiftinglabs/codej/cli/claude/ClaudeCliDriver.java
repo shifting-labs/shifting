@@ -189,7 +189,7 @@ public final class ClaudeCliDriver
     private volatile boolean closed;
 
     /**
-     * @param claudeHome ByteQuay's own Claude home; every Claude process this driver starts runs with
+     * @param claudeHome the SDK's own Claude home; every Claude process this driver starts runs with
      * {@code CLAUDE_CONFIG_DIR} set to it, so the user's {@code ~/.claude} never reaches a task
      */
     public ClaudeCliDriver(String executable, ObjectMapper objectMapper, PermissionBroker permissions, ProcessSupervisor supervisor, Path claudeHome)
@@ -237,7 +237,7 @@ public final class ClaudeCliDriver
         this.claudeHome = requireNonNull(claudeHome, "claudeHome is null").toAbsolutePath().normalize();
         this.supervisor = requireNonNull(supervisor, "supervisor is null");
         // Overrides any inherited value: a shell that exports CLAUDE_CONFIG_DIR must not redirect
-        // ByteQuay's processes into the user's own Claude setup.
+        // the SDK's processes into the user's own Claude setup.
         ImmutableMap.Builder<String, String> processEnvironment = ImmutableMap.<String, String>builder()
                 .putAll(Maps.filterKeys(requireNonNull(environment, "environment is null"), name -> !name.equals("CLAUDE_CONFIG_DIR")
                         // Named accounts must use their own login, even when the backend inherited API credentials.
@@ -456,7 +456,7 @@ public final class ClaudeCliDriver
             argv.add("--tools=", "--disable-slash-commands", "--no-session-persistence");
         }
         else if (permissionScope.access() == SessionAccess.TOOLS_ONLY) {
-            // Only its ByteQuay tools. Session persistence stays on: the day's conversation resumes from the same folder.
+            // Only its host tools. Session persistence stays on: the day's conversation resumes from the same folder.
             argv.add("--tools=", "--disable-slash-commands");
         }
         else if (permissionScope.access() == SessionAccess.READ_ONLY || permissionScope.access() == SessionAccess.REVIEW_READ_ONLY) {
@@ -737,7 +737,7 @@ public final class ClaudeCliDriver
                     environment,
                     context.sessionTools());
             this.permissionScope = context.scope();
-            // ByteQuay's own part of the instructions every turn's launch arguments carry; see argv.
+            // The host application's own part of the instructions every turn's launch arguments carry; see argv.
             this.setup = ProviderInstructions.setup(permissionScope, PLAN_INSTRUCTION, Optional.of(registration.toolsDigest()),
                     registration.instruction().orElse(""), PermissionBroker.sandboxInstruction(permissionScope));
             this.redactor = ClaudeCliDriver.this.redactor.withSecret(registration.token());
@@ -1261,7 +1261,7 @@ public final class ClaudeCliDriver
                 catch (IOException | RuntimeException cleanupFailure) {
                     log.warn("Unable to remove Claude scratch directory for task {} turn {}", session.context.taskId(), reference.value(), cleanupFailure);
                     scratchCleanupFailure = Optional.of(
-                            "ByteQuay could not remove Claude's empty .claude/.cc-writes scratch directory; "
+                            "Could not remove Claude's empty .claude/.cc-writes scratch directory; "
                                     + "check the worktree permissions before retrying. The worktree was retained");
                 }
             }

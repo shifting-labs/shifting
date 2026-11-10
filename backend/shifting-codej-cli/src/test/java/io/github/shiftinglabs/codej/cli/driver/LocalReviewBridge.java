@@ -13,7 +13,7 @@
  */
 package io.github.shiftinglabs.codej.cli.driver;
 
-/** ByteQuay's {@code LocalReviewBridge} names and text, as sample tools for the driver tests. */
+/** The host application's {@code LocalReviewBridge} names and text, as sample tools for the driver tests. */
 public final class LocalReviewBridge
 {
     public static final String LIST_TOOL = "list_local_review_comments";

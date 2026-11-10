@@ -17,7 +17,7 @@ import java.time.Duration;
 import java.util.concurrent.CompletionStage;
 
 /**
- * Requests an explicit ByteQuay decision for a provider permission prompt.
+ * Requests an explicit decision from the host application for a provider permission prompt.
  *
  * <p>This provider-facing callback keeps frontend approval handling outside the
  * driver. A timeout or disconnected frontend results in denial, never implied
@@ -39,7 +39,7 @@ public interface AgentApprovalHandler
     String UNANSWERED = "No answer within " + WAIT.toMinutes() + " minutes";
 
     /**
-     * Presents one provider permission request to ByteQuay for an explicit decision.
+     * Presents one provider permission request to the host application for an explicit decision.
      *
      * <p>The returned stage completes with a user decision or a timeout denial. A
      * provider must not infer approval from a disconnect or incomplete stage. A

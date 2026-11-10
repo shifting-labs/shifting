@@ -55,8 +55,8 @@ class TestClaudeCredentialRefresh
     @Test
     void usesTheCliKeychainNamespaceAndNormalizesUnicodeWithoutMixingAccounts()
     {
-        assertThat(ClaudeCredentialRefresh.service(Path.of("/tmp/bytequay-claude-default")))
-                .isEqualTo("Claude Code-credentials-868ddaaf");
+        assertThat(ClaudeCredentialRefresh.service(Path.of("/tmp/codej-claude-default")))
+                .isEqualTo("Claude Code-credentials-178e5329");
         assertThat(ClaudeCredentialRefresh.service(Path.of("/tmp/café")))
                 .isEqualTo(ClaudeCredentialRefresh.service(Path.of("/tmp/cafe\u0301")));
         assertThat(ClaudeCredentialRefresh.service(Path.of("/tmp/global/accounts/work")))

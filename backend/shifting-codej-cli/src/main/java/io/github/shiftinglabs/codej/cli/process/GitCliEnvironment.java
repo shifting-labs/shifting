@@ -41,7 +41,7 @@ public final class GitCliEnvironment
         return VARIABLES;
     }
 
-    /** Provider authentication stays in the CLI; ByteQuay does not add host Git credentials to its process. */
+    /** Provider authentication stays in the CLI; the SDK does not add host Git credentials to its process. */
     public static Map<String, String> withoutCredentials(Map<String, String> environment)
     {
         requireNonNull(environment, "environment is null");

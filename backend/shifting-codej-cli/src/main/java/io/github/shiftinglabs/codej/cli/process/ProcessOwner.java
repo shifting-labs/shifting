@@ -35,7 +35,7 @@ public record ProcessOwner(Kind kind, String id)
         checkArgument(id.length() <= 200, "id is too long");
     }
 
-    /** Identifies which ByteQuay runtime role owns a supervised process. */
+    /** Identifies which runtime role of the host application owns a supervised process. */
     public enum Kind
     {
         /** The one shared Codex App Server process of a backend runtime. */

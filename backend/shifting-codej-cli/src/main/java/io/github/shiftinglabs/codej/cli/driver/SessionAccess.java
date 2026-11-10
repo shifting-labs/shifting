@@ -38,9 +38,9 @@ public enum SessionAccess
      */
     TEXT_ONLY,
     /**
-     * No file, shell or web tools: only the ByteQuay tools the session was given.
+     * No file, shell or web tools: only the host tools the session was given.
      * The provider session persists, so a conversation can resume. Like TEXT_ONLY,
-     * it has no checkout; its folder is an empty one ByteQuay owns.
+     * it has no checkout; its folder is an empty one the host application owns.
      */
     TOOLS_ONLY;
 

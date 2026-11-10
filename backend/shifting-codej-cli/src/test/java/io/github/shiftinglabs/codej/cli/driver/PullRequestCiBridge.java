@@ -13,7 +13,7 @@
  */
 package io.github.shiftinglabs.codej.cli.driver;
 
-/** ByteQuay's {@code PullRequestCiBridge} names and text, as sample tools for the driver tests. */
+/** The host application's {@code PullRequestCiBridge} names and text, as sample tools for the driver tests. */
 public final class PullRequestCiBridge
 {
     public static final String TOOL_NAME = "read_pull_request_ci";
@@ -25,7 +25,7 @@ public final class PullRequestCiBridge
             pull request checks or failed CI logs. Call without arguments for the current pull request,
             head revision, checks, and failed job identities. Supply only a returned failed jobId to read
             its error log. Its failureNotes are failure messages the hosting provider attached to the job, such as a
-            lost runner; they can explain a failure the log never shows. ByteQuay caches the complete credential-redacted raw log before selecting
+            lost runner; they can explain a failure the log never shows. The host application caches the complete credential-redacted raw log before selecting
             diagnostic blocks. When no diagnostic keywords or stack traces match, the result is explicitly
             only the last 32 KiB. If that tail or any excerpt is insufficient, call read_ci_raw_log with the
             returned rawLogId as logId. It reads the cached file without downloading again. Start at offset 0 and pass

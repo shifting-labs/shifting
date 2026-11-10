@@ -284,7 +284,7 @@ class TestCodexCliDriver
     }
 
     @Test
-    void toolsOnlySessionKeepsItsThreadWithOnlyByteQuayTools()
+    void toolsOnlySessionKeepsItsThreadWithOnlyHostTools()
             throws Exception
     {
         ScriptedProcessSupervisor supervisor = new ScriptedProcessSupervisor(objectMapper).withTaskTools();
@@ -534,7 +534,7 @@ class TestCodexCliDriver
     }
 
     @Test
-    void routesCiApprovalsThroughByteQuayOnStartResumeAndTurns()
+    void routesCiApprovalsThroughTheHostOnStartResumeAndTurns()
             throws Exception
     {
         ScriptedProcessSupervisor supervisor = new ScriptedProcessSupervisor(objectMapper).withTaskTools();
@@ -557,7 +557,7 @@ class TestCodexCliDriver
                 assertThat(thread.path("approvalPolicy").asText()).isEqualTo("on-request");
                 assertThat(thread.path("approvalsReviewer").asText()).isEqualTo("auto_review");
                 assertThat(thread.path("config").path("web_search").asText()).isEqualTo("disabled");
-                assertThat(thread.path("developerInstructions").asText()).contains("ByteQuay CI Repair Scope", "Never push");
+                assertThat(thread.path("developerInstructions").asText()).contains("the host application CI Repair Scope", "Never push");
                 assertThat(thread.path("config").path("features").path("guardian_approval").asBoolean()).isTrue();
                 assertThat(thread.path("config").path("features").path("multi_agent").asBoolean()).isFalse();
                 assertThat(thread.path("config").path("features").path("multi_agent_v2").asBoolean()).isFalse();
@@ -701,7 +701,7 @@ class TestCodexCliDriver
         AgentSessionContext plain = TaskScopes.of(new AgentSessionContext(
                 "development-task", linked.worktree(), linked.runtimeDirectory(), linked.providerDirectory(),
                 AgentPermissionPolicy.AUTO, Optional.empty(), linked.approvals(), Optional.empty(), Optional.empty(), SessionAccess.FULL, ""), worktree);
-        // An issue-bound task publishes only through ByteQuay, but it commits locally like any other.
+        // An issue-bound task publishes only through the host application, but it commits locally like any other.
         AgentSessionContext attended = plain.withTaskScope(TaskScopes.of(AgentPermissionPolicy.AUTO, SessionAccess.FULL, false, publicationProtected)
                 .withWritableRoots(plain.scope().writableRoots()), false);
         try (AgentSession session = driver(supervisor).open(attended, event -> {})) {
@@ -731,7 +731,7 @@ class TestCodexCliDriver
             if (attempt == 1) {
                 Files.createDirectory(rebase);
                 Files.writeString(gitDirectory.resolve("HEAD"), "a".repeat(40) + "\n");
-                Files.writeString(rebase.resolve("head-name"), "refs/heads/bytequay/task\n");
+                Files.writeString(rebase.resolve("head-name"), "refs/heads/codej/task\n");
                 Files.writeString(rebase.resolve("orig-head"), "b".repeat(40) + "\n");
                 Files.writeString(rebase.resolve("onto"), "c".repeat(40) + "\n");
             }
@@ -821,7 +821,7 @@ class TestCodexCliDriver
         Files.writeString(taskWorktree.resolve(".git"), "gitdir: " + gitDirectory + "\n");
         Files.writeString(gitDirectory.resolve("gitdir"), taskWorktree.resolve(".git") + "\n");
         Files.writeString(gitDirectory.resolve("commondir"), "../..\n");
-        Files.writeString(gitDirectory.resolve("HEAD"), "ref: refs/heads/bytequay/task\n");
+        Files.writeString(gitDirectory.resolve("HEAD"), "ref: refs/heads/codej/task\n");
         Path runtime = Files.createDirectories(worktree.resolve("runtime"));
         return TaskScopes.of(new AgentSessionContext(
                 "ci-task", taskWorktree, runtime, runtime.resolve("provider"), AgentPermissionPolicy.CI_AUTOFIX, reference,
@@ -1178,7 +1178,7 @@ class TestCodexCliDriver
     }
 
     @Test
-    void runsEveryCodexProcessInByteQuaysOwnHome()
+    void runsEveryCodexProcessInItsOwnHome()
     {
         CodexCliDriver driver = driver(supervisor);
 
@@ -1243,7 +1243,7 @@ class TestCodexCliDriver
     }
 
     @Test
-    void namesTheCommandThatSignsByteQuaysHomeIn()
+    void namesTheCommandThatSignsItsHomeIn()
     {
         ScriptedProcessSupervisor loggedOut = new ScriptedProcessSupervisor(objectMapper);
         loggedOut.loggedIn = false;
@@ -1251,10 +1251,10 @@ class TestCodexCliDriver
 
         AgentProviderStatus status = driver.probe();
 
-        // A plain "codex login" would sign the user's own home in, not ByteQuay's.
+        // A plain "codex login" would sign the user's own home in, not the host application's.
         assertThat(status.readiness()).isEqualTo(AgentProviderStatus.Readiness.AUTHENTICATION_REQUIRED);
         assertThat(status.signInCommand()).contains("CODEX_HOME=\"" + codexHome() + "\" /fake/codex login");
-        assertThat(status.diagnostic()).contains("not signed in for ByteQuay");
+        assertThat(status.diagnostic()).contains("not signed in for this home");
     }
 
     @Test
@@ -1529,7 +1529,7 @@ class TestCodexCliDriver
         assertThat(server.result(121).path("answers")).isEqualTo(objectMapper.createObjectNode());
         assertThat(server.result(122).path("answers")).isEqualTo(objectMapper.createObjectNode());
         assertThat(approvals).extracting(request -> request.source().providerItemId().orElseThrow()).containsExactlyInAnyOrder("ask-1", "ask-declined");
-        // The question reaches ByteQuay as Claude's does, so one card shows it; the secret stays out of it.
+        // The question reaches the host application as Claude's does, so one card shows it; the secret stays out of it.
         ProviderApprovalRequest asked = approvals.stream().filter(request -> request.source().providerItemId().equals(Optional.of("ask-1"))).findFirst().orElseThrow();
         assertThat(asked.requestedPermissions()).containsExactly(ProviderApprovalRequest.QUESTION_TOOL);
         assertThat(objectMapper.readTree(asked.detail())).isEqualTo(objectMapper.readTree("""
@@ -1551,7 +1551,7 @@ class TestCodexCliDriver
         AppServerProcess server = supervisor.server();
         Path inside = Files.createDirectory(worktree.resolve("generated")).toRealPath();
         // The test's own folder is in the host's temporary folders, which an attended session may write.
-        Path outside = Path.of(System.getProperty("user.home"), "bytequay-outside").toAbsolutePath();
+        Path outside = Path.of(System.getProperty("user.home"), "codej-outside").toAbsolutePath();
 
         server.emit("""
                 {"id":110,"method":"item/fileChange/requestApproval","params":{
@@ -1870,7 +1870,7 @@ class TestCodexCliDriver
                 .containsExactly(ProviderApprovalRequest.Decision.ALLOW_ONCE, ProviderApprovalRequest.Decision.DENY);
         assertThat(approval.get().taskScope()).isEmpty();
 
-        // Native review decides whether even a read needs approval; ByteQuay does not classify the shell again.
+        // Native review decides whether even a read needs approval; the host application does not classify the shell again.
         ProviderApprovalRequest before = approval.get();
         server.emit("""
                 {"id":99,"method":"item/commandExecution/requestApproval","params":{
@@ -1916,7 +1916,7 @@ class TestCodexCliDriver
     @Test
     void refusesATurnWhenAnInheritedCapabilityCannotBeProvenAbsent()
     {
-        // Managed policy applies, so an exec rule could be inherited without ByteQuay seeing it.
+        // Managed policy applies, so an exec rule could be inherited without the host application seeing it.
         assertThatThrownBy(() -> startTurnWith(supervisor -> supervisor.managedRequirements = "{\"requirements\":{\"allowLoginShell\":true}}"))
                 .isInstanceOf(AgentUnavailableException.class)
                 .hasMessageContaining("managed requirements apply");
@@ -1941,7 +1941,7 @@ class TestCodexCliDriver
                 .isInstanceOf(AgentUnavailableException.class)
                 .hasMessageContaining("isolated ChatGPT account");
 
-        // A lifecycle hook sits in the approval path that ByteQuay assumes it owns.
+        // A lifecycle hook sits in the approval path that the host application assumes it owns.
         assertThatThrownBy(() -> startTurnWith(supervisor -> supervisor.hooks = "[{\"name\":\"stop\"}]"))
                 .isInstanceOf(AgentUnavailableException.class)
                 .hasMessageContaining("lifecycle hooks apply");
@@ -3320,7 +3320,7 @@ class TestCodexCliDriver
                 supervisor,
                 ImmutableMap.of(
                         "HOME", worktree.toString(),
-                        // A shell that exports its own home must not redirect ByteQuay's processes.
+                        // A shell that exports its own home must not redirect the host application's processes.
                         "CODEX_HOME", "/Users/someone/.codex",
                         "OPENAI_API_KEY", "known-secret",
                         "GH_TOKEN", "github-sentinel",
@@ -3330,7 +3330,7 @@ class TestCodexCliDriver
                 quiescenceTimeout);
     }
 
-    /** ByteQuay's own Codex home for this test, beside the worktree. */
+    /** the SDK's own Codex home for this test, beside the worktree. */
     private Path codexHome()
     {
         return worktree.resolve(".codex");
@@ -3456,7 +3456,7 @@ class TestCodexCliDriver
     void privateReviewPolicyRestrictsInitialAndResumedSessionsWithoutReportingTools()
             throws Exception
     {
-        // Without reporting tools the session has nothing for ByteQuay's MCP server to offer, so it launches without one.
+        // Without reporting tools the session has nothing for the host application's MCP server to offer, so it launches without one.
         ScriptedProcessSupervisor supervisor = new ScriptedProcessSupervisor(objectMapper, "codex-cli 0.156.1", false);
         supervisor.reportModelVersion(Optional.of("v2"));
         String policy = "Keep private experiments uncommitted";
@@ -3493,7 +3493,7 @@ class TestCodexCliDriver
                         .doesNotContainKeys("GH_CONFIG_DIR", "SSH_AUTH_SOCK", "GH_TOKEN", "GITHUB_TOKEN");
                 assertThat(thread.path("config").path("shell_environment_policy").path("include_only"))
                         .isEqualTo(objectMapper.valueToTree(CodexLaunchProfile.expectedShellEnvironmentIncludeOnly()));
-                assertThat(supervisor.environments.getLast()).doesNotContainKey("BYTEQUAY_TOOL_TOKEN");
+                assertThat(supervisor.environments.getLast()).doesNotContainKey("CODEJ_TOOL_TOKEN");
 
                 String admittedConfig = supervisor.configBody;
                 ObjectNode wrongScope = (ObjectNode) objectMapper.readTree(admittedConfig);
@@ -3642,7 +3642,7 @@ class TestCodexCliDriver
                 List<String> arguments = supervisor.serverArgv.getLast();
                 assertThat(arguments).contains("mcp_servers.codej.tools={\"review_get_context\"={approval_mode=\"approve\"},"
                         + "\"codej_list_tools\"={approval_mode=\"approve\"},\"codej_get_tool\"={approval_mode=\"approve\"}}");
-                String token = supervisor.environments.getLast().get("BYTEQUAY_TOOL_TOKEN");
+                String token = supervisor.environments.getLast().get("CODEJ_TOOL_TOKEN");
                 JsonNode listed = broker.handle(token, objectMapper.readTree("""
                         {"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}
                         """)).body().orElseThrow();
@@ -3735,8 +3735,8 @@ class TestCodexCliDriver
         AtomicInteger generation = new AtomicInteger();
         List<Integer> writes = new CopyOnWriteArrayList<>();
         PermissionBroker broker = new PermissionBroker(objectMapper);
-        // ByteQuay hands each turn the tools it builds for that turn. Root calls use the turn's tools; the children's shared
-        // token keeps the ones the session opened with, which in ByteQuay resolve the review on every call.
+        // The host application hands each turn the tools it builds for that turn. Root calls use the turn's tools; the children's shared
+        // token keeps the ones the session opened with, which in the host application resolve the review on every call.
         IntFunction<Tool[]> reviewTools = bound -> new Tool[] {
                 ReviewTool.of("review_get_context", "Read context", ImmutableMap.of("type", "object"), arguments -> "context-" + bound).forSubagents(),
                 ReviewTool.of("review_finish", "Finish review", ImmutableMap.of("type", "object"), arguments -> {
@@ -3750,7 +3750,7 @@ class TestCodexCliDriver
         try (AgentSession session = driver.open(reviewing(withTaskTools(reusableContext(Optional.empty()), "Review privately", reviewTools.apply(0))), firstEvents::add)) {
             session.allowReuse();
             AppServerProcess server = supervisor.server();
-            String token = supervisor.environments.getLast().get("BYTEQUAY_TOOL_TOKEN");
+            String token = supervisor.environments.getLast().get("CODEJ_TOOL_TOKEN");
             for (int index = 0; index < 3; index++) {
                 generation.set(index);
                 List<ProviderAgentEvent> currentEvents = index == 0 ? firstEvents : new CopyOnWriteArrayList<>();
@@ -4138,7 +4138,7 @@ class TestCodexCliDriver
         assertThat(turnContexts.get(0).isMissingNode()).isTrue();
         assertThat(turnContexts.get(1).isMissingNode()).isTrue();
         // App Server keeps a thread's first instructions, so a change reaches the model once, with the next turn.
-        JsonNode update = turnContexts.get(2).path("bytequay_instructions");
+        JsonNode update = turnContexts.get(2).path("codej_instructions");
         assertThat(update.path("kind").asText()).isEqualTo("application");
         assertThat(update.path("value").asText()).contains("Cite every file you read.").doesNotContain("Answer tersely.");
         assertThat(turnContexts.get(3).isMissingNode()).isTrue();
@@ -4169,7 +4169,7 @@ class TestCodexCliDriver
             assertThat(session.reference()).isEqualTo(reference);
             AppServerProcess server = supervisor.servers.getLast();
             assertThat(server.threadRequests.getFirst().path("excludeTurns").asBoolean()).isTrue();
-            String token = supervisor.environments.getLast().get("BYTEQUAY_TOOL_TOKEN");
+            String token = supervisor.environments.getLast().get("CODEJ_TOOL_TOKEN");
             JsonNode listed = broker.handle(token, objectMapper.readTree("""
                     {"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}
                     """)).body().orElseThrow();
@@ -4197,8 +4197,8 @@ class TestCodexCliDriver
             assertThat(server.threadRequests.getFirst().path("developerInstructions").asText())
                     .startsWith(DEVELOPMENT_POLICY).doesNotContain(AgentCommandPolicy.reviewInstructions());
             session.start(command("Push the changes and update the PR description"));
-            assertThat(server.turnRequests.getFirst().at("/additionalContext/bytequay_instructions/value").asText())
-                    .contains(DEVELOPMENT_POLICY, "replaces earlier ByteQuay private-review restrictions").doesNotContain(privateReview);
+            assertThat(server.turnRequests.getFirst().at("/additionalContext/codej_instructions/value").asText())
+                    .contains(DEVELOPMENT_POLICY, "replaces earlier the host application private-review restrictions").doesNotContain(privateReview);
             for (String shellCommand : ImmutableList.of("git push origin HEAD", "gh pr edit 7 --body-file description.md")) {
                 approval.set(null);
                 ObjectNode params = objectMapper.createObjectNode()
@@ -4243,7 +4243,7 @@ class TestCodexCliDriver
                 if (index == 0) {
                     assertThat(thread.path("dynamicTools").findValues("name").stream().filter(JsonNode::isTextual).map(JsonNode::asText).toList()).containsExactly(ToolServer.DEFAULT.callTool());
                 }
-                String token = supervisor.environments.getLast().get("BYTEQUAY_TOOL_TOKEN");
+                String token = supervisor.environments.getLast().get("CODEJ_TOOL_TOKEN");
                 JsonNode listed = broker.handle(token, objectMapper.readTree("""
                         {"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}
                         """)).body().orElseThrow();
@@ -4307,8 +4307,8 @@ class TestCodexCliDriver
             assertThat(arguments).containsSequence("--enable", "multi_agent_v2");
             assertThat(launchedEndpoint(arguments).orElseThrow()).matches("http://127\\.0\\.0\\.1:\\d+/mcp");
             assertThat(supervisor.servers.getLast().threadRequests.getFirst().path("developerInstructions").asText()).contains(bridged.instruction());
-            String token = supervisor.environments.stream().filter(environment -> environment.containsKey("BYTEQUAY_TOOL_TOKEN"))
-                    .reduce((previous, current) -> current).orElseThrow().get("BYTEQUAY_TOOL_TOKEN");
+            String token = supervisor.environments.stream().filter(environment -> environment.containsKey("CODEJ_TOOL_TOKEN"))
+                    .reduce((previous, current) -> current).orElseThrow().get("CODEJ_TOOL_TOKEN");
             assertThat(arguments).noneMatch(argument -> argument.contains(token));
             JsonNode listed = broker.handle(token, objectMapper.readTree("""
                     {"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}
@@ -4327,7 +4327,7 @@ class TestCodexCliDriver
         ScriptedProcessSupervisor supervisor = new ScriptedProcessSupervisor(objectMapper).withTaskTools();
         CodexCliDriver driver = driver(supervisor);
         AgentSessionContext plain = context(Optional.empty(), new AtomicReference<>());
-        // ByteQuay gives the code query as a session tool, with its instruction after its own.
+        // The host application gives the code query as a session tool, with its instruction after its own.
         CodeQueryBridge graph = new CodeQueryBridge(query -> "graph:" + query, "use the graph");
         AgentSessionContext bridged = new AgentSessionContext(
                 plain.taskId(),
@@ -4346,15 +4346,15 @@ class TestCodexCliDriver
         AgentSession session = driver.open(development(bridged), event -> {});
         List<String> arguments = supervisor.serverArgv.getFirst();
         assertThat(launchedEndpoint(arguments).orElseThrow()).matches("http://127\\.0\\.0\\.1:\\d+/mcp");
-        assertThat(arguments).containsSequence("-c", "mcp_servers.codej.bearer_token_env_var=\"BYTEQUAY_TOOL_TOKEN\"");
+        assertThat(arguments).containsSequence("-c", "mcp_servers.codej.bearer_token_env_var=\"CODEJ_TOOL_TOKEN\"");
         // The launch carries how to find the session's tools; the tools' own guidance is in the thread's instructions below.
         assertThat(arguments).anySatisfy(argument -> assertThat(argument).startsWith("developer_instructions=")
                 .contains("codej_list_tools", "codej_get_tool"));
         Map<String, String> environment = supervisor.environments.stream()
-                .filter(candidate -> candidate.containsKey("BYTEQUAY_TOOL_TOKEN"))
+                .filter(candidate -> candidate.containsKey("CODEJ_TOOL_TOKEN"))
                 .findFirst()
                 .orElseThrow();
-        String token = environment.get("BYTEQUAY_TOOL_TOKEN");
+        String token = environment.get("CODEJ_TOOL_TOKEN");
         assertThat(token).isNotBlank();
         assertThat(arguments).noneMatch(argument -> argument.contains(token));
         // The thread leaves the MCP map to the launch flags instead of emptying it.
@@ -4428,7 +4428,7 @@ class TestCodexCliDriver
             reference = Optional.of(session.reference());
             session.close();
         }
-        assertThat(supervisor.environments).noneMatch(environment -> environment.containsKey("BYTEQUAY_TOOL_TOKEN"));
+        assertThat(supervisor.environments).noneMatch(environment -> environment.containsKey("CODEJ_TOOL_TOKEN"));
     }
 
     @Test
@@ -4437,7 +4437,7 @@ class TestCodexCliDriver
         CodexCliDriver driver = driver(supervisor);
         AgentSession session = driver.open(context(Optional.empty(), new AtomicReference<>()), event -> {});
         assertThat(supervisor.serverArgv.getFirst()).noneMatch(argument -> argument.startsWith("mcp_servers") || argument.startsWith("developer_instructions"));
-        assertThat(supervisor.environments).noneMatch(candidate -> candidate.containsKey("BYTEQUAY_TOOL_TOKEN"));
+        assertThat(supervisor.environments).noneMatch(candidate -> candidate.containsKey("CODEJ_TOOL_TOKEN"));
         session.close();
 
         ScriptedProcessSupervisor ambient = new ScriptedProcessSupervisor(objectMapper);
@@ -5755,7 +5755,7 @@ class TestCodexCliDriver
         public void close() {}
     }
 
-    /** A task session carrying one of ByteQuay's catalog tools, the way the turn service hands it over. */
+    /** A task session carrying one of the host's catalog tools, the way the turn service hands it over. */
     private static AgentSessionContext withTaskTools(AgentSessionContext context, String instruction, Tool... tools)
     {
         return new AgentSessionContext(context.taskId(), context.worktree(), context.runtimeDirectory(), context.providerDirectory(), context.scope(),
@@ -5763,13 +5763,13 @@ class TestCodexCliDriver
                 context.managedInstructions() + "\n\n" + instruction, ImmutableList.copyOf(tools), context.asksUser());
     }
 
-    /** The session of a task ByteQuay runs as a review. */
+    /** The session of a task the host application runs as a review. */
     private static AgentSessionContext reviewing(AgentSessionContext context)
     {
         return context.withTaskScope(TaskScopes.of(context.permissionPolicy(), context.access(), true, false).withWritableRoots(context.scope().writableRoots()), false);
     }
 
-    /** A task's turn with the settings ByteQuay gives it. */
+    /** A task's turn with the settings the host application gives it. */
     private static AgentSessionContext development(AgentSessionContext context)
     {
         return TaskScopes.of(context);
@@ -5783,7 +5783,7 @@ class TestCodexCliDriver
 
     private static Tool catalogTool(String name)
     {
-        return Tool.withSchema(name, "One of ByteQuay's task tools", "{\"type\":\"object\",\"properties\":{},\"additionalProperties\":false}", arguments -> "read")
+        return Tool.withSchema(name, "One of the host application's task tools", "{\"type\":\"object\",\"properties\":{},\"additionalProperties\":false}", arguments -> "read")
                 .forSubagents();
     }
     /** The tool endpoint a launch's {@code -c} override names; the value is a TOML string of a URL, which needs no escapes. */

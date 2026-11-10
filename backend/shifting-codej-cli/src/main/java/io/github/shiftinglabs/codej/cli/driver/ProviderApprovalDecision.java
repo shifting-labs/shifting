@@ -28,7 +28,7 @@ public record ProviderApprovalDecision(
         /** What the user answered a question tool with, keyed by question; empty for every other approval. */
         Map<String, String> answers,
         boolean timedOut,
-        /** Why ByteQuay refused without asking anyone, told to the agent; empty for a user's decision. */
+        /** Why the host application refused without asking anyone, told to the agent; empty for a user's decision. */
         Optional<String> reason)
 {
     public ProviderApprovalDecision
@@ -63,7 +63,7 @@ public record ProviderApprovalDecision(
         return new ProviderApprovalDecision(Decision.DENY, Optional.empty(), false);
     }
 
-    /** A refusal ByteQuay decides by its own rules, before any card, with the reason the agent is told. */
+    /** A refusal the host application decides by its own rules, before any card, with the reason the agent is told. */
     public static ProviderApprovalDecision deny(String reason)
     {
         return new ProviderApprovalDecision(Decision.DENY, Optional.empty(), ImmutableMap.of(), false, Optional.of(reason));

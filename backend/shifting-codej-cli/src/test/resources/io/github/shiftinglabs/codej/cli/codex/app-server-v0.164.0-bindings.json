@@ -3407,7 +3407,7 @@
           "required": false,
           "nullable": true,
           "sample": {
-            "bytequay_instructions": {
+            "codej_instructions": {
               "value": "value",
               "kind": "application"
             }

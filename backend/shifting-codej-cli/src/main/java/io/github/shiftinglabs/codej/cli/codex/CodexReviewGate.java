@@ -32,13 +32,13 @@ import java.util.stream.Stream;
 import static java.nio.file.LinkOption.NOFOLLOW_LINKS;
 import static java.util.Objects.requireNonNull;
 
-/** The one hook ByteQuay permits inside its isolated Codex home: it holds read-only children to the tools listed for them. */
+/** The one hook the SDK permits inside its isolated Codex home: it holds read-only children to the tools listed for them. */
 final class CodexReviewGate
 {
     static final String INSTRUCTION = """
-            In this Codex session, subagents only read. A subagent may call the ByteQuay tools on its MCP server, use native shell
+            In this Codex session, subagents only read. A subagent may call the host tools on its MCP server, use native shell
             tools for read-only source searches, and use send_message to share findings with the main agent; the unqualified
-            bytequay_call_tool belongs to the main agent. Discovery with bytequay_list_tools and bytequay_get_tool does not expand
+            the server's call_tool belongs to the main agent. Discovery with its list_tools and get_tool does not expand
             this scope. Shell commands retain the native sandbox. Subagents must not edit files, run tests, commit, publish, save
             results or memories, request broader permissions, or delegate further work.
             Include this exploration scope in each child's self-contained assignment. Return conclusions, source references
@@ -47,7 +47,7 @@ final class CodexReviewGate
             """;
     private static final String TEMPLATE = readScript();
     private static final Pattern SAFE_NAME = Pattern.compile("[A-Za-z0-9_]+");
-    private static final Pattern FILE_NAME = Pattern.compile("bytequay-child-gate-([0-9a-f]{16})\\.sh");
+    private static final Pattern FILE_NAME = Pattern.compile("codej-child-gate-([0-9a-f]{16})\\.sh");
 
     private CodexReviewGate() {}
 
@@ -60,7 +60,7 @@ final class CodexReviewGate
     static Path install(ToolServer server, Path codexHome, List<String> childTools)
     {
         String script = script(server, childTools);
-        Path target = requireNonNull(codexHome, "codexHome is null").resolve("bytequay-child-gate-" + digest(script) + ".sh");
+        Path target = requireNonNull(codexHome, "codexHome is null").resolve("codej-child-gate-" + digest(script) + ".sh");
         try {
             CodexHome.writeAtomically(target, script.getBytes(StandardCharsets.UTF_8), PosixFilePermissions.fromString("rwx------"));
             return target;

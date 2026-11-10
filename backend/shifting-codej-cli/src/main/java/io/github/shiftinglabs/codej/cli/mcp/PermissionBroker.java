@@ -79,7 +79,7 @@ import static io.github.shiftinglabs.codej.cli.driver.ProviderApprovalRequest.QU
 import static java.util.Comparator.comparing;
 import static java.util.Objects.requireNonNull;
 
-/** Serves ByteQuay's task-scoped MCP tools. */
+/** Serves the host application's task-scoped MCP tools. */
 public final class PermissionBroker
         implements AutoCloseable
 {
@@ -144,7 +144,7 @@ public final class PermissionBroker
         requireNonNull(redactor, "redactor is null");
         requireNonNull(environment, "environment is null");
         String token = token();
-        Path configFile = providerDirectory.resolve("bytequay-mcp.json");
+        Path configFile = providerDirectory.resolve("codej-mcp.json");
         Path settingsFile = providerDirectory.resolve("sandbox-settings.json");
         Path childGateFile = providerDirectory.resolve("review-child-gate.sh");
         PermissionContext context = resolveContext(taskId, worktree, scope, approvals, redactor.withSecret(token), true, sessionTools);
@@ -423,12 +423,12 @@ public final class PermissionBroker
      * Publishes the task's verified revision as a draft pull request.
      *
      * <p>The caller supplies only a title and body. The destination, the exact revision, and the
-     * lease all come from ByteQuay's own publication follow-up, so a session cannot choose where
+     * lease all come from the host application's own publication follow-up, so a session cannot choose where
      * its work lands, and a call made outside that follow-up is refused. A refusal is tool text
      * the agent can report, not a dropped connection.
      */
     /**
-     * Pushes the task's branch or closes its pull request through ByteQuay: at once when the user's own words in this turn ask for it,
+     * Pushes the task's branch or closes its pull request through the host application: at once when the user's own words in this turn ask for it,
      * otherwise after an in-app Allow once.
      */
     /** The user's words an action may carry, besides the named fields: empty when the arguments have any other shape. */
@@ -467,7 +467,7 @@ public final class PermissionBroker
         PermissionArguments arguments = objectMapper.treeToValue(input, PermissionArguments.class);
         Optional<String> refused = Optional.empty();
         if (context.scope().access() == SessionAccess.TOOLS_ONLY) {
-            // Its ByteQuay tools need no approval, and it has no others; whatever asks is outside what the session was given.
+            // Its host tools need no approval, and it has no others; whatever asks is outside what the session was given.
             refused = Optional.of("This session has nothing to approve");
         }
         else if (context.scope().readOnlySubagents()) {
@@ -662,7 +662,7 @@ public final class PermissionBroker
     {
         return new ToolDefinition(
                 "permission_prompt",
-                "Ask the ByteQuay user to approve a Claude tool call",
+                "Ask the user to approve a Claude tool call",
                 ImmutableMap.of(
                         "type", "object",
                         "properties", ImmutableMap.of("tool_name", ImmutableMap.of("type", "string"), "input", ImmutableMap.of("type", "object")),
@@ -781,7 +781,7 @@ public final class PermissionBroker
             }
         }
         if (access == SessionAccess.TOOLS_ONLY || scope.noSubagents()) {
-            // A tools-only session's child would inherit every ByteQuay tool it holds, root-only ones included.
+            // A tools-only session's child would inherit every host tool it holds, root-only ones included.
             deny.add("Agent", "Task", "Skill", "Workflow", "SendMessage");
         }
         boolean allowUnsandboxedRetry = access == SessionAccess.FULL && !scope.approveEveryCommand();
@@ -1012,7 +1012,7 @@ public final class PermissionBroker
     }
 
     /**
-     * {@code alwaysLoad} keeps every ByteQuay tool in the prompt. Claude defers MCP tools behind tool
+     * {@code alwaysLoad} keeps every host tool in the prompt. Claude defers MCP tools behind tool
      * search by default, and a deferred {@code report_development_result} is one the agent never finds
      * and never calls, which fails the turn's mandatory report.
      */

@@ -48,7 +48,7 @@ import static java.util.Objects.requireNonNull;
 
 /**
  * One conversation over a driver. A driver session may take one turn or, when the driver parks its process, more; each turn reuses a
- * parked one or resumes the conversation in a new one, as ByteQuay's turn service does.
+ * parked one or resumes the conversation in a new one, as the host application's turn service does.
  */
 final class DriverSession
         implements Session

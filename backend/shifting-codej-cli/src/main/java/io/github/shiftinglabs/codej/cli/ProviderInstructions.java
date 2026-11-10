@@ -24,7 +24,7 @@ import static java.util.stream.Collectors.joining;
 
 /**
  * The instructions a provider session starts with, in one order on both lanes: the command scope, plan guidance unless the
- * session is read-only, ByteQuay's managed instructions, then guidance for the tools this session carries. Only the plan
+ * session is read-only, the host application's managed instructions, then guidance for the tools this session carries. Only the plan
  * tool and the extra tools differ between lanes.
  */
 public final class ProviderInstructions
@@ -41,7 +41,7 @@ public final class ProviderInstructions
     }
 
     /**
-     * A short name for what a session was set up with: the first half follows ByteQuay's own instructions for it, composed as
+     * A short name for what a session was set up with: the first half follows the host application's own instructions for it, composed as
      * above without the managed instructions, and the second the digest of its tools. Managed instructions carry each task's
      * own context, such as its pull request, so with them every task would have a name of its own. Turns with one name ran
      * with the same setup, so their results can be compared before and after a change to either.

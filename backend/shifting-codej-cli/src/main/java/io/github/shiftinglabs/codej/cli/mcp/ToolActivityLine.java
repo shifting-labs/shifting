@@ -19,7 +19,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 
 import java.util.Optional;
 
-/** The line a ByteQuay tool returns about what a call read or saved; the task log shows it in place of the tool's name. */
+/** The line a host tool returns about what a call read or saved; the task log shows it in place of the tool's name. */
 public final class ToolActivityLine
 {
     private static final ObjectMapper MAPPER = new ObjectMapper();

@@ -20,7 +20,7 @@ import io.github.shiftinglabs.codej.Tool;
 import java.util.Map;
 import java.util.function.Function;
 
-/** A sample tool with a schema given as a map, as ByteQuay's review tools are built, for the driver tests. */
+/** A sample tool with a schema given as a map, as the host application's review tools are built, for the driver tests. */
 public final class ReviewTool
 {
     private static final ObjectMapper SCHEMAS = new ObjectMapper();

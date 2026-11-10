@@ -23,7 +23,7 @@ import java.nio.file.Path;
 
 import static java.util.Objects.requireNonNull;
 
-/** Checks a provider's concrete file-write request against ByteQuay's already granted roots. */
+/** Checks a provider's concrete file-write request against the host application's already granted roots. */
 public final class AgentPermissionManager
 {
     private AgentPermissionManager() {}

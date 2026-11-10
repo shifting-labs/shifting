@@ -37,7 +37,7 @@ class TestCodexToolOutput
             ToolServer.DEFAULT, Path.of("/tmp"), SecretRedactor.fromEnvironment(ImmutableMap.of("OPENAI_API_KEY", "known-secret")), true);
 
     @Test
-    void aCompletedByteQuayToolCallCarriesWhatItReturned()
+    void aCompletedHostToolCallCarriesWhatItReturned()
             throws Exception
     {
         ProviderAgentEvent.Tool completed = tool(notification("item/completed", "completed", "null", "codej", "false"));

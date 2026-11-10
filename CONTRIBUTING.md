@@ -219,7 +219,7 @@ their account; removing it deletes its encrypted token and prevents later turns.
 
 Each account has an isolated Codex home. ByteQuay configures a custom provider
 with `wire_api = "responses"`, `requires_openai_auth = false`, and an `env_key`
-pointing at its process-only `BYTEQUAY_CODEX_GATEWAY_TOKEN`. Tokens are encrypted
+pointing at its process-only `CODEJ_CODEX_GATEWAY_TOKEN`. Tokens are encrypted
 with the saved API keys, omitted from launch arguments and configuration files,
 and excluded from agent-run shells. No ChatGPT login is needed. The gateway
 must support Responses streaming and tool calls. Native web search and WebSockets

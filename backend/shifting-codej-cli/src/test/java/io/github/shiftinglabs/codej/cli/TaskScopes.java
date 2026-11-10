@@ -27,7 +27,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 
-/** The settings ByteQuay's turn service gives a task session, for driver tests that read them. */
+/** The settings the host application's turn service gives a task session, for driver tests that read them. */
 public final class TaskScopes
 {
     private TaskScopes() {}
@@ -50,14 +50,14 @@ public final class TaskScopes
                 .withApproveEveryEdit(review));
     }
 
-    /** This context with the settings ByteQuay gives its scope. */
+    /** This context with the settings the host application gives its scope. */
     public static AgentSessionContext of(AgentSessionContext context)
     {
         return context.withTaskScope(of(context.permissionPolicy(), context.access(), context.review(), context.publicationProtected()), context.asksUser());
     }
 
     /**
-     * This context as ByteQuay gives it: its builds may fill the caches under {@code home} when they may download, and an
+     * This context as the host application gives it: its builds may fill the caches under {@code home} when they may download, and an
      * attended session may use the host's temporary folders.
      */
     public static AgentSessionContext of(AgentSessionContext context, Path home)
@@ -71,7 +71,7 @@ public final class TaskScopes
         return task.withTaskScope(scope.withWritableRoots(roots), task.asksUser());
     }
 
-    /** The host's temporary folders ByteQuay lists, for a test environment with no {@code TMPDIR} of its own. */
+    /** The host's temporary folders the host application lists, for a test environment with no {@code TMPDIR} of its own. */
     public static List<Path> temporary()
     {
         ImmutableSet.Builder<Path> roots = ImmutableSet.builder();
@@ -86,7 +86,7 @@ public final class TaskScopes
         return roots.build().asList();
     }
 
-    /** The build caches ByteQuay lists under {@code home}. */
+    /** The build caches the host application lists under {@code home}. */
     public static List<Path> buildCaches(Path home)
     {
         try {

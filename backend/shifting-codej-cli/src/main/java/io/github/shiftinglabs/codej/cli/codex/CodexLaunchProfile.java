@@ -75,7 +75,7 @@ final class CodexLaunchProfile
 
     /**
      * Returns the full argument vector for one App Server launch, optionally pointing the process at
-     * ByteQuay's task MCP endpoint. A direct broker registration keeps its bearer in
+     * the host's task MCP endpoint. A direct broker registration keeps its bearer in
      * {@link ManagedToolsLaunch#TOKEN_VARIABLE}; a proxied registration keeps it outside Codex.
      */
     static List<String> arguments(String executable, Options options, Optional<ManagedToolsLaunch> codeQueries)
@@ -128,7 +128,7 @@ final class CodexLaunchProfile
                 "approval_policy=" + tomlString(textOnly ? "never" : "on-request"),
                 "-c",
                 "approvals_reviewer=\"auto_review\"",
-                // ByteQuay hands both lanes the same guideline files, read at a commit the task cannot change.
+                // The host application hands both lanes the same guideline files, read at a commit the task cannot change.
                 "-c",
                 "project_doc_max_bytes=0");
         if (!textOnly) {
@@ -269,7 +269,7 @@ final class CodexLaunchProfile
     static Map<String, Object> gatewayProviderConfig(String baseUrl)
     {
         return ImmutableMap.of(
-                "name", "ByteQuay gateway",
+                "name", "Codex gateway",
                 "base_url", baseUrl,
                 "wire_api", "responses",
                 "env_key", CodexGateway.TOKEN_VARIABLE,
@@ -286,7 +286,7 @@ final class CodexLaunchProfile
     /** What a launch needs to expose the managed tools: where the task MCP endpoint is and what to tell the model. */
     record ManagedToolsLaunch(URI endpoint, String instruction, List<String> toolNames, boolean bearerTokenInEnvironment, Optional<Path> reviewGate)
     {
-        static final String TOKEN_VARIABLE = "BYTEQUAY_TOOL_TOKEN";
+        static final String TOKEN_VARIABLE = "CODEJ_TOOL_TOKEN";
 
         ManagedToolsLaunch
         {

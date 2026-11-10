@@ -82,7 +82,7 @@ class TestCodexLaunchProfile
         assertThatThrownBy(() -> {
             Files.writeString(catalog, "{}");
             DeepSeekModelCatalog.verify(catalog);
-        }).hasMessageContaining("does not match ByteQuay");
+        }).hasMessageContaining("does not match the SDK's launch profile");
         Files.writeString(catalog.getParent().resolve("config.toml"), "web_search = \"live\"\n");
         DeepSeekModelCatalog.prepare(catalog);
         DeepSeekModelCatalog.verify(catalog);
@@ -159,7 +159,7 @@ class TestCodexLaunchProfile
                 Optional.of(tools));
         assertThat(arguments).containsSequence("-c", "mcp_servers.codej.url=\"" + tools.endpoint() + "\"");
         assertThat(arguments).contains("mcp_servers.codej.tools={\"development_result_report\"={approval_mode=\"approve\"}}");
-        assertThat(arguments).noneMatch(argument -> argument.contains("bearer_token_env_var") || argument.contains("BYTEQUAY_TOOL_TOKEN"));
+        assertThat(arguments).noneMatch(argument -> argument.contains("bearer_token_env_var") || argument.contains("CODEJ_TOOL_TOKEN"));
     }
 
     @Test
@@ -423,7 +423,7 @@ class TestCodexLaunchProfile
         assertThat(arguments).containsSequence("-c", "sandbox_workspace_write.network_access=true");
         assertThat(CodexLaunchProfile.expectedShellEnvironmentIncludeOnly())
                 .doesNotContain("GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN", "GH_HOST", "GH_CONFIG_DIR", "XDG_CONFIG_HOME", "SSH_AUTH_SOCK",
-                        "OPENAI_API_KEY", "CODEX_API_KEY", "ANTHROPIC_API_KEY", "CODEX_HOME", "BYTEQUAY_TOOL_TOKEN", "GH_REPO", "GIT_DIR");
+                        "OPENAI_API_KEY", "CODEX_API_KEY", "ANTHROPIC_API_KEY", "CODEX_HOME", "CODEJ_TOOL_TOKEN", "GH_REPO", "GIT_DIR");
         assertThat(CodexLaunchProfile.threadConfig(
                 new CodexLaunchProfile.Options(CodexLaunchProfile.ChildProfile.V1, false, ImmutableList.of(), true, true, false, false, Optional.empty()),
                 false))
@@ -445,7 +445,7 @@ class TestCodexLaunchProfile
         assertThat(CodexLaunchProfile.expectedShellEnvironmentIncludeOnly())
                 .doesNotContain("GH_HOST", "GH_CONFIG_DIR", "SSH_AUTH_SOCK", "XDG_CONFIG_HOME",
                         "GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN",
-                        "OPENAI_API_KEY", "CODEX_HOME", "BYTEQUAY_TOOL_TOKEN");
+                        "OPENAI_API_KEY", "CODEX_HOME", "CODEJ_TOOL_TOKEN");
         assertThat(CodexLaunchProfile.threadConfig(
                 new CodexLaunchProfile.Options(CodexLaunchProfile.ChildProfile.NONE, false, ImmutableList.of(), true, true, true, false, Optional.empty()),
                 false))
@@ -465,7 +465,7 @@ class TestCodexLaunchProfile
         assertThat(arguments).containsSequence("--disable", "guardianv2");
         assertThat(arguments).containsSequence("--disable", "guardian_ext");
         assertThat(arguments).containsSequence("-c", "web_search=\"live\"");
-        // ByteQuay supplies the repository's guideline files itself, so Codex must not load AGENTS.md from the worktree.
+        // The host application supplies the repository's guideline files itself, so Codex must not load AGENTS.md from the worktree.
         assertThat(arguments).containsSequence("-c", "project_doc_max_bytes=0");
         assertThat(arguments).contains("shell_environment_policy.include_only=[\"HOME\",\"LANG\",\"LC_ALL\",\"LOGNAME\"," + "\"PATH\",\"SHELL\",\"TERM\",\"TMPDIR\",\"USER\"]");
         for (String feature : ImmutableList.of("apps", "goals", "hooks", "memories", "plugins", "computer_use", "browser_use", "network_proxy", "skill_search")) {

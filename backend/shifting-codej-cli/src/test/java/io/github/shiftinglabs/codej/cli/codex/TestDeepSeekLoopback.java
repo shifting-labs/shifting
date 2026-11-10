@@ -171,7 +171,7 @@ class TestDeepSeekLoopback
                 TaskScopes.of(AgentPermissionPolicy.CI_AUTOFIX, SessionAccess.FULL, false, false),
                 (request, timeout) -> CompletableFuture.completedFuture(ProviderApprovalDecision.deny()),
                 SecretRedactor.fromEnvironment(ImmutableMap.of()),
-                // ByteQuay's catalog gives a CI repair session its memory tool, bound to the task.
+                // The host application's catalog gives a CI repair session its memory tool, bound to the task.
                 ImmutableList.of(Tool.withSchema("read_ci_memory", "Read CI Autofix history", "{\"type\":\"object\"}",
                         arguments -> "ci-task: " + mapper.readTree(arguments).path("query").asText()))).orElseThrow();
                 DeepSeekLoopback loopback = DeepSeekLoopback.start("fake-secret-for-test", UNREACHABLE, permissions, Optional.of(registration), mapper)) {
@@ -192,7 +192,7 @@ class TestDeepSeekLoopback
 
     private static Tool taskTool(String name)
     {
-        return Tool.withSchema(name, "One of ByteQuay's task tools", "{\"type\":\"object\"}", arguments -> "done").forSubagents();
+        return Tool.withSchema(name, "One of the host application's task tools", "{\"type\":\"object\"}", arguments -> "done").forSubagents();
     }
 
         private static HttpRequest post(URI uri, String body)

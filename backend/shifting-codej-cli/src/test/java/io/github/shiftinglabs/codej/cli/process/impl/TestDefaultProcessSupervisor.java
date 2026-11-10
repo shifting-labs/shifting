@@ -861,7 +861,7 @@ class TestDefaultProcessSupervisor
         Path identity = worktree.resolve("identity");
         Path sentinel = worktree.resolve("payload-ran");
         ProcessBuilder builder = new ProcessBuilder(
-                "/bin/bash", "-c", script, "bytequay-launch", worktree.resolve("gate").toString(), identity.toString(), "/usr/bin/touch", sentinel.toString());
+                "/bin/bash", "-c", script, "codej-launch", worktree.resolve("gate").toString(), identity.toString(), "/usr/bin/touch", sentinel.toString());
         builder.environment().clear();
         builder.environment().put("PATH", "/usr/bin:/bin");
         Process launcher = builder.start();
@@ -1011,7 +1011,7 @@ class TestDefaultProcessSupervisor
     {
         ProcessSpec spec = new ProcessSpec(
                 PROBE,
-                ImmutableList.of("bytequay-missing-binary"),
+                ImmutableList.of("codej-missing-binary"),
                 worktree,
                 ImmutableMap.of("PATH", "/usr/bin:/bin"),
                 OptionalInt.of(64),

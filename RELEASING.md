@@ -36,7 +36,6 @@ The app reads its own version from `frontend/package.json` through
 | `frontend/package-lock.json`                              | the same fields for the root and the four workspaces |
 | `backend/pom.xml`                                         | top-level `<version>`                   |
 | every module `pom.xml` under `backend/`                   | parent `<version>`                      |
-| `backend/shifting-codej-cli/src/main/java/io/github/shiftinglabs/codej/cli/codex/CodexAppServerClient.java` | `ClientInfo` version |
 
 The poms change together from `backend/`:
 

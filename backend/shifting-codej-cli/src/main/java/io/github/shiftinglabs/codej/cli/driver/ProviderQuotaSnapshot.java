@@ -20,7 +20,7 @@ import java.util.Optional;
 
 import static java.util.Objects.requireNonNull;
 
-/** Account-wide limits, independent of tokens recorded for ByteQuay tasks. */
+/** Account-wide limits, independent of tokens recorded for the host application's tasks. */
 public record ProviderQuotaSnapshot(Optional<String> plan, List<ProviderQuotaWindow> windows, Optional<String> message)
 {
     public ProviderQuotaSnapshot

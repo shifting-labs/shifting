@@ -32,7 +32,7 @@ final class McpTestSupport
 {
     private McpTestSupport() {}
 
-    /** A task session's scope with the settings ByteQuay gives it. */
+    /** A task session's scope with the settings the host application gives it. */
     static AgentPermissionScope taskScope(AgentPermissionPolicy policy, boolean review)
     {
         return TaskScopes.of(policy, SessionAccess.FULL, review, false);
@@ -43,7 +43,7 @@ final class McpTestSupport
         return registerCodex(broker, taskId, directory, taskScope(policy, false), redactor);
     }
 
-    /** A Codex registration for a task ByteQuay runs as a review, holding the session tools ByteQuay gives it. */
+    /** A Codex registration for a task the host application runs as a review, holding the session tools the host application gives it. */
     static Optional<McpRegistration> registerReviewCodex(
             PermissionBroker broker, String taskId, Path directory, AgentPermissionPolicy policy, SecretRedactor redactor, List<Tool> sessionTools)
     {
@@ -67,7 +67,7 @@ final class McpTestSupport
         return registerClaude(broker, taskId, directory, taskScope(policy, false), redactor);
     }
 
-    /** A Claude registration for a task ByteQuay runs as a review, holding the session tools ByteQuay gives it. */
+    /** A Claude registration for a task the host application runs as a review, holding the session tools the host application gives it. */
     static McpRegistration registerReviewClaude(
             PermissionBroker broker, String taskId, Path directory, AgentPermissionPolicy policy, SecretRedactor redactor, List<Tool> sessionTools)
     {

@@ -137,7 +137,7 @@ import static java.util.Objects.requireNonNull;
  *
  * <pre>
  *   onNotification --&gt; eventMapper --&gt; AgentEventSink --&gt; agent-core (sequenced, then SSE)
- *   onRequest      --&gt; ByteQuay permission check --&gt; unresolved user approval --&gt; JSON-RPC response
+ *   onRequest      --&gt; SDK permission check --&gt; unresolved user approval --&gt; JSON-RPC response
  * </pre>
  */
 public final class CodexCliDriver
@@ -149,7 +149,7 @@ public final class CodexCliDriver
     private static final int REVIEW_DYNAMIC_CONTRACT_VERSION = 3;
     private static final String PLAN_INSTRUCTION = """
             For work with multiple meaningful steps, use the native update_plan tool to maintain one concise plan.
-            Update its step statuses as work progresses and revise it when the approach changes. ByteQuay displays
+            Update its step statuses as work progresses and revise it when the approach changes. The application displays
             these updates in its Plan panel. Do not repeat the checklist in assistant messages; use brief progress
             messages only for meaningful results, blockers, or decisions. Skip a plan for a simple one-step request.
             """;
@@ -157,9 +157,9 @@ public final class CodexCliDriver
      * App Server keeps the instructions a thread started with and ignores new ones on resume, so a resumed thread whose
      * instructions changed receives the current ones once, as context of its next turn.
      */
-    private static final String INSTRUCTIONS_CONTEXT = "bytequay_instructions";
-    private static final String INSTRUCTIONS_UPDATE = "ByteQuay's current instructions for this conversation follow. "
-            + "They replace any earlier ByteQuay instructions and turn settings in it.\n\n";
+    private static final String INSTRUCTIONS_CONTEXT = "codej_instructions";
+    private static final String INSTRUCTIONS_UPDATE = "The application's current instructions for this conversation follow. "
+            + "They replace any earlier application instructions and turn settings in it.\n\n";
     private static final Pattern VERSION = Pattern.compile("([0-9]+\\.[0-9]+\\.[0-9]+)(-[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?(?:\\+[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?");
     private static final Version REVIEW_CHILD_GATE_MINIMUM_RELEASE = Version.parse("0.156.1");
     private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(30);
@@ -229,7 +229,7 @@ public final class CodexCliDriver
     private volatile Instant readyUntil = Instant.MIN;
 
     /**
-     * @param codexHome ByteQuay's own Codex home; every Codex process this driver starts runs with
+     * @param codexHome the SDK's own Codex home; every Codex process this driver starts runs with
      * {@code CODEX_HOME} set to it, so the user's {@code ~/.codex} never reaches a task
      */
     public CodexCliDriver(String executable, String minimumVersion, ObjectMapper objectMapper, ProcessSupervisor supervisor, Path codexHome, PermissionBroker permissions)
@@ -330,7 +330,7 @@ public final class CodexCliDriver
         this.supervisor = requireNonNull(supervisor, "supervisor is null");
         this.codexHome = requireNonNull(codexHome, "codexHome is null").toAbsolutePath();
         this.deepSeekCatalog = deepSeekSecret.isPresent() ? Optional.of(this.codexHome.resolve("deepseek-models.json")) : Optional.empty();
-        // Overrides any inherited value: a shell that exports CODEX_HOME must not redirect ByteQuay's
+        // Overrides any inherited value: a shell that exports CODEX_HOME must not redirect the SDK's
         // processes into the user's own Codex setup, and the model-facing shell never sees it.
         this.environment = ImmutableMap.<String, String>builder()
                 .putAll(Maps.filterKeys(requireNonNull(environment, "environment is null"), name -> !name.equals("CODEX_HOME")))
@@ -360,7 +360,7 @@ public final class CodexCliDriver
 
     /**
      * Whether the launch turns off the shell, code and web tools: a text-only session has no tools, and a tools-only one has only
-     * ByteQuay's. Only text-only is also ephemeral; a tools-only thread persists so its conversation can resume.
+     * the host application's. Only text-only is also ephemeral; a tools-only thread persists so its conversation can resume.
      */
     private static boolean shellOff(SessionAccess access)
     {
@@ -501,7 +501,7 @@ public final class CodexCliDriver
                         AgentProviderStatus.Readiness.UNSUPPORTED,
                         Optional.of(version),
                         "Codex CLI " + version + (comparison.isEmpty() ? " has an unreadable version" : " is below the minimum version " + minimumVersion)
-                                + ". ByteQuay requires " + minimumVersion + " or newer. Run npm install --global @openai/codex@" + minimumVersion
+                                + ". This SDK requires " + minimumVersion + " or newer. Run npm install --global @openai/codex@" + minimumVersion
                                 + ", ensure " + executable + " --version reports a supported version, then check again.");
             }
             if (deepSeekSecret.isPresent()) {
@@ -523,13 +523,13 @@ public final class CodexCliDriver
                     ? run(executable, "-c", "cli_auth_credentials_store=\"file\"", "login", "status")
                     : run(executable, "login", "status");
             if (login.exitCode() != 0) {
-                // ByteQuay's home is signed in separately from the user's, so the generic login
+                // This Codex home is signed in separately from the user's, so the generic login
                 // command would land in the wrong place; readiness carries the exact one.
                 return new AgentProviderStatus(
                         laneId,
                         AgentProviderStatus.Readiness.AUTHENTICATION_REQUIRED,
                         Optional.of(version),
-                        loginEmail.map(email -> "Sign in as " + email).orElse("Codex CLI " + version + " is not signed in for ByteQuay: " + login.combinedOutput()),
+                        loginEmail.map(email -> "Sign in as " + email).orElse("Codex CLI " + version + " is not signed in for this home: " + login.combinedOutput()),
                         capabilities(),
                         Optional.of(signInCommand()));
             }
@@ -543,7 +543,7 @@ public final class CodexCliDriver
                         AgentProviderStatus.Readiness.TEMPORARILY_UNAVAILABLE,
                         Optional.of(version),
                         "Codex CLI " + version + " is signed in, but " + rules.getMessage()
-                                + ". ByteQuay tasks refuse inherited exec-policy rules; move that rules folder aside, then check again.");
+                                + ". Sessions refuse inherited exec-policy rules; move that rules folder aside, then check again.");
             }
             if (loginEmail.isPresent()) {
                 try (CodexAppServerClient client = appServerClient("codex-account", codexHome, CodexLaunchProfile.ChildProfile.NONE)) {
@@ -629,7 +629,7 @@ public final class CodexCliDriver
                                 || entry.multiAgentVersion().orElse(CodexProtocol.MultiAgentVersion.UNKNOWN) != CodexProtocol.MultiAgentVersion.DISABLED
                                 || !entry.inputModalities().orElse(ImmutableList.of()).equals(ImmutableList.of("text"))
                                 || !entry.serviceTiers().orElse(ImmutableList.of()).isEmpty())) {
-                    throw new AgentUnavailableException("DeepSeek model catalog does not match ByteQuay's attended text profile");
+                    throw new AgentUnavailableException("DeepSeek model catalog does not match the SDK's attended text profile");
                 }
             }
             modelCatalog = loaded;
@@ -694,7 +694,7 @@ public final class CodexCliDriver
         SecretRedactor toolRedactor = savedKey.or(() -> gateway.flatMap(value -> value.token().get())).map(redactor::withSecret).orElse(redactor);
         List<String> fixedWritableRoots = context.scope().fixedSandbox() ? fixedWritableRoots(context.worktree(), context.scope()) : ImmutableList.of();
         // A task tool token lives exactly as long as this session; the App Server reaches the
-        // ByteQuay task MCP endpoint with it and never learns the task's filesystem identity.
+        // host task MCP endpoint with it and never learns the task's filesystem identity.
         Optional<McpRegistration> codeQueries = context.restricted() && context.access() != SessionAccess.REVIEW_READ_ONLY && context.sessionTools().isEmpty() ? Optional.empty() : permissions.registerTools(
                 context.taskId(), context.worktree(), context.scope(), context.approvals(), toolRedactor, context.sessionTools());
         boolean readOnlySubagents = context.scope().readOnlySubagents();
@@ -864,7 +864,7 @@ public final class CodexCliDriver
         return appServerVersion.get();
     }
 
-    /** The one command that signs ByteQuay's Codex home in; a plain {@code codex login} would not. */
+    /** The one command that signs the SDK's Codex home in; a plain {@code codex login} would not. */
     private String signInCommand()
     {
         return "CODEX_HOME=\"" + codexHome + "\" " + executable + (loginEmail.isPresent() ? " -c 'cli_auth_credentials_store=\"file\"'" : "") + " login";
@@ -959,7 +959,7 @@ public final class CodexCliDriver
         private final String setup;
         /** Current instructions a resumed thread has not seen; this session's turn carries them. */
         private Optional<String> instructionUpdate = Optional.empty();
-        /** Approvals awaiting ByteQuay, by App Server request id, so one App Server settles itself can be withdrawn. */
+        /** Approvals awaiting the host application, by App Server request id, so one App Server settles itself can be withdrawn. */
         private final Map<String, CompletableFuture<ProviderApprovalDecision>> pendingApprovals = new ConcurrentHashMap<>();
         private final CodexAgentGraph agentGraph;
         /** Out-of-order child activity awaiting an explicit route to the root. Guarded by this session. */
@@ -1115,7 +1115,7 @@ public final class CodexCliDriver
                         sandbox,
                         developerInstructions,
                         context.textOnly(),
-                        "ByteQuay",
+                        "codej",
                         guardedReviewTools.stream().flatMap(tools -> tools.rootTools().stream()).map(tool -> (Object) tool)
                                 .collect(toImmutableList()),
                         ImmutableList.of());
@@ -1144,7 +1144,7 @@ public final class CodexCliDriver
             reuseAllowed = gateway.isEmpty() && deepSeekSecret.isEmpty() && fixedWritableRoots.isEmpty()
                     && reference.contractVersion() == REVIEW_DYNAMIC_CONTRACT_VERSION && guardedReviewTools.isPresent()
                     && !context.scratchWorktree()
-                    // A task's own session may carry ByteQuay's catalog tools; one-shot sessions never keep their process.
+                    // A task's own session may carry the host's catalog tools; one-shot sessions never keep their process.
                     && (context.access() == SessionAccess.FULL || context.access() == SessionAccess.REVIEW_READ_ONLY);
         }
 
@@ -1416,7 +1416,7 @@ public final class CodexCliDriver
                 if (pending != null) {
                     // Nobody needs to answer it now, and an unanswered card would later expire and stop the root turn.
                     // Withdrawing crosses into agent-core, which may take the task lock, so never under this monitor.
-                    Thread.ofVirtual().name("bytequay-codex-withdrawn-approval").start(() -> pending.cancel(false));
+                    Thread.ofVirtual().name("codej-codex-withdrawn-approval").start(() -> pending.cancel(false));
                 }
                 return;
             }
@@ -1432,7 +1432,7 @@ public final class CodexCliDriver
             if (running == null) {
                 if (parked && startsIdleWork(notification)) {
                     reuseBlocked = true;
-                    Thread.ofVirtual().name("bytequay-codex-unexpected-idle-work").start(this::close);
+                    Thread.ofVirtual().name("codej-codex-unexpected-idle-work").start(this::close);
                 }
                 return;
             }
@@ -1500,7 +1500,7 @@ public final class CodexCliDriver
                     // background process twice.
                     if (completing.beginSettling(reported)) {
                         Thread.ofVirtual()
-                                .name("bytequay-codex-quiescence")
+                                .name("codej-codex-quiescence")
                                 .start(() -> settle(completing, reported));
                     }
                 }
@@ -1509,7 +1509,7 @@ public final class CodexCliDriver
                 CodexRunningTurn failed = running;
                 running = null;
                 closed = true;
-                Thread.ofVirtual().name("bytequay-codex-failed-notification").start(() -> {
+                Thread.ofVirtual().name("codej-codex-failed-notification").start(() -> {
                     try {
                         client.close();
                         failed.interrupt(failure, true);
@@ -2311,7 +2311,7 @@ public final class CodexCliDriver
             }
         }
 
-        /** Asks ByteQuay to decide; the pending decision stays findable so a stopping session can settle it. */
+        /** Asks the host application to decide; the pending decision stays findable so a stopping session can settle it. */
         private CompletableFuture<ProviderApprovalDecision> ask(ProviderApprovalRequest approvalRequest, CodexProtocol.ServerRequest serverRequest)
         {
             CompletableFuture<ProviderApprovalDecision> decision = context.approvals().request(approvalRequest, AgentApprovalHandler.WAIT).toCompletableFuture();
@@ -2396,7 +2396,7 @@ public final class CodexCliDriver
             closing = true;
             expectedTurn.interruptionReason = Optional.of(reason);
             expectedTurn.cancel();
-            Thread.ofVirtual().name("bytequay-codex-expired-turn").start(() -> {
+            Thread.ofVirtual().name("codej-codex-expired-turn").start(() -> {
                 try {
                     close();
                 }
@@ -2594,7 +2594,7 @@ public final class CodexCliDriver
                 // Once the root has finished, the quiescence wait sees the request and stops what still runs.
                 return;
             }
-            Thread.ofVirtual().name("bytequay-codex-cancel").start(() -> {
+            Thread.ofVirtual().name("codej-codex-cancel").start(() -> {
                 try {
                     client.request("turn/interrupt", new CodexProtocol.TurnParams(threadId, reference.value()), CodexProtocol.EmptyResponse.class, Duration.ofSeconds(10));
                 }

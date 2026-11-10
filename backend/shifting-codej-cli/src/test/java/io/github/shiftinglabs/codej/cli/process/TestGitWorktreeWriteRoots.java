@@ -47,7 +47,7 @@ class TestGitWorktreeWriteRoots
         Files.writeString(worktree.resolve(".git"), "gitdir: " + gitDirectory + "\n");
         Files.writeString(gitDirectory.resolve("gitdir"), worktree.resolve(".git") + "\n");
         Files.writeString(gitDirectory.resolve("commondir"), "../..\n");
-        Files.writeString(gitDirectory.resolve("HEAD"), "ref: refs/heads/bytequay/task\n");
+        Files.writeString(gitDirectory.resolve("HEAD"), "ref: refs/heads/codej/task\n");
     }
 
     @Test
@@ -57,10 +57,10 @@ class TestGitWorktreeWriteRoots
                 worktree.toString(),
                 gitDirectory.toString(),
                 common.resolve("objects").toString(),
-                common.resolve("refs/heads/bytequay/task").toString(),
-                common.resolve("refs/heads/bytequay/task.lock").toString(),
-                common.resolve("logs/refs/heads/bytequay/task").toString(),
-                common.resolve("logs/refs/heads/bytequay/task.lock").toString());
+                common.resolve("refs/heads/codej/task").toString(),
+                common.resolve("refs/heads/codej/task.lock").toString(),
+                common.resolve("logs/refs/heads/codej/task").toString(),
+                common.resolve("logs/refs/heads/codej/task.lock").toString());
     }
 
     @Test
@@ -68,7 +68,7 @@ class TestGitWorktreeWriteRoots
             throws IOException
     {
         var original = GitWorktreeWriteRoots.writableRoots(worktree);
-        Files.writeString(gitDirectory.resolve("HEAD"), "ref: refs/heads/bytequay/another\n");
+        Files.writeString(gitDirectory.resolve("HEAD"), "ref: refs/heads/codej/another\n");
         assertThat(GitWorktreeWriteRoots.writableRoots(worktree)).isNotEqualTo(original);
     }
 
@@ -188,7 +188,7 @@ class TestGitWorktreeWriteRoots
     void rejectsSymlinkedBranchFile()
             throws IOException
     {
-        Path branch = common.resolve("refs/heads/bytequay/task");
+        Path branch = common.resolve("refs/heads/codej/task");
         Files.createDirectories(branch.getParent());
         Files.createSymbolicLink(branch, Files.writeString(temporary.resolve("main"), "protected"));
         assertThatThrownBy(() -> GitWorktreeWriteRoots.writableRoots(worktree)).hasMessageContaining("symbolic link");
@@ -224,7 +224,7 @@ class TestGitWorktreeWriteRoots
     void rejectsDirectoryAtBranchFile()
             throws IOException
     {
-        Files.createDirectories(common.resolve("refs/heads/bytequay/task"));
+        Files.createDirectories(common.resolve("refs/heads/codej/task"));
         assertThatThrownBy(() -> GitWorktreeWriteRoots.writableRoots(worktree)).hasMessageContaining("branch metadata is not a regular file");
     }
 
@@ -233,7 +233,7 @@ class TestGitWorktreeWriteRoots
     {
         Files.writeString(gitDirectory.resolve("HEAD"), "a".repeat(40));
         Path rebase = Files.createDirectory(gitDirectory.resolve(name));
-        Files.writeString(rebase.resolve("head-name"), "refs/heads/bytequay/task\n");
+        Files.writeString(rebase.resolve("head-name"), "refs/heads/codej/task\n");
         Files.writeString(rebase.resolve("orig-head"), "b".repeat(40));
         Files.writeString(rebase.resolve("onto"), "a".repeat(40));
         return rebase;

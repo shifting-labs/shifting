@@ -35,7 +35,7 @@ class TestClaudeToolOutput
     private final ObjectMapper json = new ObjectMapper().registerModule(new Jdk8Module()).disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES);
 
     @Test
-    void aCompletedByteQuayToolCallCarriesWhatItReturned()
+    void aCompletedHostToolCallCarriesWhatItReturned()
             throws Exception
     {
         ClaudeEventMapper mapper = mapper();

@@ -4,7 +4,7 @@
 
 payload=$(/bin/cat)
 name=$(printf '%s' "$payload" | /usr/bin/plutil -extract tool_name raw -o - - 2>/dev/null) || {
-  echo "ByteQuay could not read this tool call, so it was refused." >&2
+  echo "This tool call could not be read, so it was refused." >&2
   exit 2
 }
 printf '%s' "$payload" | /usr/bin/plutil -extract agent_id raw -o /dev/null - 2>/dev/null || exit 0
@@ -18,5 +18,5 @@ case "$name" in
     [ -n "$root" ] && [ "$target" = "$root" ] && exit 0
     ;;
 esac
-echo "ByteQuay subagent scope: use the tools listed for subagents, sandboxed source searches, or messages to the main agent. Leave changes and permission requests to the main agent. Return missing evidence in your final answer; do not retry denied calls." >&2
+echo "Subagent scope: use the tools listed for subagents, sandboxed source searches, or messages to the main agent. Leave changes and permission requests to the main agent. Return missing evidence in your final answer; do not retry denied calls." >&2
 exit 2

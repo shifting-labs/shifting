@@ -23,7 +23,7 @@ import java.util.Optional;
 import static java.util.Objects.requireNonNull;
 
 /**
- * A task token for ByteQuay's MCP endpoint and what the provider launch needs from it; closing forgets the token and
+ * A task token for the host's MCP endpoint and what the provider launch needs from it; closing forgets the token and
  * deletes any provider files written for it.
  *
  * @param toolNames agent-facing tools exposed by the token, excluding the provider's permission callback

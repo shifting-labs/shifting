@@ -24,7 +24,7 @@ public interface AgentSession
         extends AutoCloseable
 {
     /**
-     * Returns the opaque provider reference ByteQuay must persist for later turns.
+     * Returns the opaque provider reference the host application must persist for later turns.
      *
      * @return resumable provider session reference
      */

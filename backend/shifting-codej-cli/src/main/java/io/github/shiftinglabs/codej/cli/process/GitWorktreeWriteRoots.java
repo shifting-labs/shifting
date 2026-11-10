@@ -36,7 +36,7 @@ public final class GitWorktreeWriteRoots
 
     /**
      * Files in the worktree's Git directory that ordinary work never writes but every Git command reads to find the repository
-     * and its settings. Planted, they would steer ByteQuay's own unsandboxed Git to another configuration.
+     * and its settings. Planted, they would steer the SDK's own unsandboxed Git to another configuration.
      */
     public static final List<String> PROTECTED_METADATA = ImmutableList.of("commondir", "gitdir", "config.worktree");
 

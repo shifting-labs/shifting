@@ -193,7 +193,7 @@ class TestClaudeCliDriver
     }
 
     @Test
-    void toolsOnlySessionResumesWithOnlyItsByteQuayToolsAndNoChildren()
+    void toolsOnlySessionResumesWithOnlyItsHostToolsAndNoChildren()
             throws Exception
     {
         ClaudeCliDriver driver = driver(supervisor);
@@ -449,7 +449,7 @@ class TestClaudeCliDriver
     {
         ClaudeCliDriver driver = driver(supervisor);
         AgentSessionContext plain = context(Optional.empty());
-        // ByteQuay gives the code query as a session tool, with its instruction in the session's.
+        // The host application gives the code query as a session tool, with its instruction in the session's.
         CodeQueryBridge graph = new CodeQueryBridge(query -> "graph:" + query, "use the graph");
         AgentSessionContext bridged = new AgentSessionContext(
                 plain.taskId(),
@@ -594,7 +594,7 @@ class TestClaudeCliDriver
         assertThat(firstSpec.environment()).containsEntry("ANTHROPIC_API_KEY", "known-secret")
                 .doesNotContainKeys("GH_TOKEN", "GITHUB_TOKEN", "GH_CONFIG_DIR", "SSH_AUTH_SOCK");
         // Probes and turns alike derive their environment from the driver's, so `--version`, `--help`,
-        // `auth status` and every turn read ByteQuay's home; an exported one never redirects them.
+        // `auth status` and every turn read the host application's home; an exported one never redirects them.
         assertThat(supervisor.specs).hasSizeGreaterThan(1).allSatisfy(spec ->
                 assertThat(spec.environment()).containsEntry("CLAUDE_CONFIG_DIR", claudeHome().toAbsolutePath().toString()));
         assertThat(firstSpec.owner().kind()).isEqualTo(ProcessOwner.Kind.CLAUDE_TURN);
@@ -627,7 +627,7 @@ class TestClaudeCliDriver
         cancelled.cancel();
         assertThat(await(cancelled).state()).isEqualTo(AgentTurnResult.State.CANCELLED);
 
-        Path configFile = runtimeDirectory().resolve("provider/scratch/bytequay-mcp.json");
+        Path configFile = runtimeDirectory().resolve("provider/scratch/codej-mcp.json");
         assertThat(configFile).exists();
         // Deferred behind tool search, report_development_result is a tool the agent never finds to call.
         assertThat(objectMapper.readTree(Files.readString(configFile)).at("/mcpServers/codej/alwaysLoad").asBoolean()).isTrue();
@@ -650,7 +650,7 @@ class TestClaudeCliDriver
         assertThat(ciSpec.argv()).contains("--setting-sources=");
         assertThat(ciSpec.argv()).containsSequence("--add-dir", realLog.getParent().toString());
         assertThat(ciSpec.argv().get(ciSpec.argv().indexOf("--append-system-prompt") + 1))
-                .contains("ByteQuay CI Repair Scope", "Never push");
+                .contains("the host application CI Repair Scope", "Never push");
         int allowedTools = ciSpec.argv().indexOf("--allowedTools");
         assertThat(allowedTools).isGreaterThanOrEqualTo(0);
         assertThat(ciSpec.argv().get(allowedTools + 1))
@@ -904,7 +904,7 @@ class TestClaudeCliDriver
     {
         ClaudeCliDriver driver = driver(supervisor);
         AgentSession session = driver.open(context(Optional.empty()), events::add);
-        Path configFile = runtimeDirectory().resolve("provider/scratch/bytequay-mcp.json");
+        Path configFile = runtimeDirectory().resolve("provider/scratch/codej-mcp.json");
         String authorization = objectMapper.readTree(Files.readString(configFile))
                 .at("/mcpServers/codej/headers/Authorization")
                 .asText();
@@ -1028,7 +1028,7 @@ class TestClaudeCliDriver
     void usesTheConfiguredClaudeProfileForReadinessTurnsAndSignIn()
             throws Exception
     {
-        Path profile = worktree.resolve("ByteQuay's Claude home");
+        Path profile = worktree.resolve("the host application's Claude home");
         String executable = worktree.resolve("Claude CLI's bin/claude").toString();
         supervisor.authentication("{\"loggedIn\":false}", "", 1);
         PermissionBroker broker = new PermissionBroker(objectMapper);
@@ -1647,7 +1647,7 @@ class TestClaudeCliDriver
     void privateReviewPolicyNeedsNoReportingToolsOnInitialOrResumedSessions()
             throws Exception
     {
-        // ByteQuay hands a review's policy over as a managed instruction, with or without reporting tools.
+        // The host application hands a review's policy over as a managed instruction, with or without reporting tools.
         String policy = "Keep private experiments uncommitted";
         try (ClaudeCliDriver driver = driver(supervisor)) {
             Optional<AgentSessionRef> reference = Optional.empty();
@@ -1686,7 +1686,7 @@ class TestClaudeCliDriver
             List<String> argv = supervisor.turns.getLast().spec.argv();
             assertThat(argv).doesNotContain("--disable-slash-commands", "--tools");
             assertThat(argv.get(argv.indexOf("--append-system-prompt") + 1))
-                    .contains(DEVELOPMENT_POLICY, "replaces earlier ByteQuay private-review restrictions")
+                    .contains(DEVELOPMENT_POLICY, "replaces earlier the host application private-review restrictions")
                     .doesNotContain(AgentCommandPolicy.reviewInstructions(), "Keep experiments uncommitted");
         }
     }
@@ -1973,7 +1973,7 @@ class TestClaudeCliDriver
 
             assertThat(result.state()).isEqualTo(AgentTurnResult.State.FAILED);
             assertThat(result.terminalReason()).hasValueSatisfying(reason -> assertThat(reason)
-                    .contains("could not remove Claude's empty .claude/.cc-writes")
+                    .contains("Could not remove Claude's empty .claude/.cc-writes")
                     .contains("worktree was retained"));
             assertThat(result.providerQuiescent()).isTrue();
             assertThat(scratch).isDirectory();
@@ -1998,7 +1998,7 @@ class TestClaudeCliDriver
                 Optional.empty(), Optional.empty(), SessionAccess.FULL, "");
         AgentSession session = driver.open(context, event -> {});
         RunningTurn turn = session.start(command("cancel"));
-        JsonNode config = objectMapper.readTree(Files.readString(runtimeDirectory().resolve("provider/scratch/bytequay-mcp.json")));
+        JsonNode config = objectMapper.readTree(Files.readString(runtimeDirectory().resolve("provider/scratch/codej-mcp.json")));
         String authorization = config.at("/mcpServers/codej/headers/Authorization").asText();
         JsonNode response = broker.handle(authorization.substring("Bearer ".length()), objectMapper.readTree("""
                 {"jsonrpc":"2.0","id":1,"method":"tools/call","params":{
@@ -2044,7 +2044,7 @@ class TestClaudeCliDriver
                 }, Optional.empty(), Optional.empty(), SessionAccess.FULL, "");
         try (AgentSession session = driver.open(context, event -> {})) {
             RunningTurn first = session.start(command("cancel"));
-            JsonNode config = objectMapper.readTree(Files.readString(runtimeDirectory().resolve("provider/scratch/bytequay-mcp.json")));
+            JsonNode config = objectMapper.readTree(Files.readString(runtimeDirectory().resolve("provider/scratch/codej-mcp.json")));
             String token = config.at("/mcpServers/codej/headers/Authorization").asText().substring("Bearer ".length());
             JsonNode request = objectMapper.readTree("""
                     {"jsonrpc":"2.0","id":1,"method":"tools/call","params":{
@@ -2113,7 +2113,7 @@ class TestClaudeCliDriver
         Path runtime = Files.createDirectories(worktree.resolve(repository).resolve("runtime"));
         AgentSessionContext account = new AgentSessionContext(repository, checkout, runtime, runtime.resolve("provider"), base.permissionPolicy(), reference,
                 base.approvals(), base.model(), base.effort(), base.access(), base.managedInstructions());
-        // ByteQuay lists the caches under the user's home, which every account shares.
+        // The host application lists the caches under the user's home, which every account shares.
         return account.withTaskScope(account.scope().withWritableRoots(TaskScopes.buildCaches(worktree.resolve("user-home"))), account.asksUser());
     }
 
@@ -2765,7 +2765,7 @@ class TestClaudeCliDriver
         public void close() {}
     }
 
-    /** A task session carrying one of ByteQuay's catalog tools, the way the turn service hands it over. */
+    /** A task session carrying one of the host's catalog tools, the way the turn service hands it over. */
     private static AgentSessionContext withTaskTools(AgentSessionContext context, String instruction, Tool... tools)
     {
         return new AgentSessionContext(context.taskId(), context.worktree(), context.runtimeDirectory(), context.providerDirectory(), context.scope(),
@@ -2773,7 +2773,7 @@ class TestClaudeCliDriver
                 context.managedInstructions() + "\n\n" + instruction, ImmutableList.copyOf(tools), context.asksUser());
     }
 
-    /** The session of a task ByteQuay runs as a review. */
+    /** The session of a task the host application runs as a review. */
     private static AgentSessionContext reviewing(AgentSessionContext context)
     {
         return context.withTaskScope(TaskScopes.of(context.permissionPolicy(), context.access(), true, false), false);
@@ -2781,7 +2781,7 @@ class TestClaudeCliDriver
 
     private static Tool catalogTool(String name)
     {
-        return Tool.withSchema(name, "One of ByteQuay's task tools", "{\"type\":\"object\",\"properties\":{},\"additionalProperties\":false}", arguments -> "read")
+        return Tool.withSchema(name, "One of the host application's task tools", "{\"type\":\"object\",\"properties\":{},\"additionalProperties\":false}", arguments -> "read")
                 .forSubagents();
     }
 }

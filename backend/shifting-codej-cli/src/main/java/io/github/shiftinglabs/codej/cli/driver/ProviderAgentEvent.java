@@ -84,7 +84,7 @@ public sealed interface ProviderAgentEvent
         }
     }
 
-    /** The description is the line a ByteQuay tool returned about what the call read or saved, shown in place of the name. */
+    /** The description is the line a host tool returned about what the call read or saved, shown in place of the name. */
     record Tool(
             Optional<String> providerEventId,
             String name,
@@ -131,7 +131,7 @@ public sealed interface ProviderAgentEvent
 
     /**
      * What one of the session's own tools returned, in full, on a live call that completed.
-     * It is never saved with the event: ByteQuay reads the reports its tools return from it.
+     * It is never saved with the event: the host application reads the reports its tools return from it.
      */
     record ToolOutput(String tool, String text)
     {

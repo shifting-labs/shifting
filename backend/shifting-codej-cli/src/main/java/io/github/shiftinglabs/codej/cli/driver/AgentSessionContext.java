@@ -28,8 +28,8 @@ import static java.util.Objects.requireNonNull;
  * What a provider session runs with.
  *
  * @param asksUser whether the agent may ask the user a question with choices (Claude's {@code AskUserQuestion}); each question reaches the
- * {@code approvals}, and the user's answers ride back on the allow. ByteQuay decides it: someone must be there to answer
- * @param scope what the session may do: its access and the settings ByteQuay chose for it
+ * {@code approvals}, and the user's answers ride back on the allow. The host application decides it: someone must be there to answer
+ * @param scope what the session may do: its access and the settings the host application chose for it
  */
 public record AgentSessionContext(
         String taskId,
@@ -88,7 +88,7 @@ public record AgentSessionContext(
         checkArgument(providerDirectory.toAbsolutePath().normalize().startsWith(runtimeDirectory.toAbsolutePath().normalize()), "providerDirectory escapes runtimeDirectory");
     }
 
-    /** This context for a task's own turn: what ByteQuay lets it do, and whether the agent may ask the user. */
+    /** This context for a task's own turn: what the host application lets it do, and whether the agent may ask the user. */
     public AgentSessionContext withTaskScope(AgentPermissionScope scope, boolean asksUser)
     {
         return new AgentSessionContext(taskId, worktree, runtimeDirectory, providerDirectory, scope, sessionReference, approvals, model, effort,
@@ -105,13 +105,13 @@ public record AgentSessionContext(
         return scope.access();
     }
 
-    /** Whether ByteQuay runs this task as a review, which reads but never writes. */
+    /** Whether the host application runs this task as a review, which reads but never writes. */
     public boolean review()
     {
         return scope.review();
     }
 
-    /** Whether ByteQuay protects this task's publication, so it reaches remotes only through ByteQuay. */
+    /** Whether the host application protects this task's publication, so it reaches remotes only through the host application. */
     public boolean publicationProtected()
     {
         return scope.publicationProtected();

@@ -110,7 +110,7 @@ class TestReviewToolBroker
         ReviewBridge review = new ReviewBridge(ImmutableList.of(), "Keep private experiments uncommitted");
         PermissionBroker broker = new PermissionBroker(objectMapper);
         SecretRedactor redactor = SecretRedactor.fromEnvironment(ImmutableMap.of());
-        // With no tools a Codex review registers nothing; its policy is ByteQuay's managed instruction, not the token's.
+        // With no tools a Codex review registers nothing; its policy is the host application's managed instruction, not the token's.
         assertThat(McpTestSupport.registerReviewCodex(broker, "development-task", temporaryDirectory, AgentPermissionPolicy.AUTO, redactor, review.tools())).isEmpty();
         try (McpRegistration claude = broker.register("development-task", temporaryDirectory, temporaryDirectory, temporaryDirectory,
                 TaskScopes.of(AgentPermissionPolicy.AUTO, SessionAccess.FULL, true, false),

@@ -14,6 +14,17 @@
         <property name="files" value="[\\/]shifting-codej(-cli)?[\\/]src[\\/]"/>
     </module>
 
+    <!-- The agent SDK names no host application; ByteQuay's own modules may. -->
+    <module name="RegexpSingleline">
+        <property name="id" value="sdkNamesNoHost"/>
+        <property name="format" value="(?i)bytequay"/>
+        <property name="message" value="The agent SDK must not name ByteQuay"/>
+    </module>
+    <module name="SuppressionSingleFilter">
+        <property name="id" value="sdkNamesNoHost"/>
+        <property name="files" value="^(?!.*[\\/]shifting-codej(-api|-cli)?[\\/]src[\\/]).*$"/>
+    </module>
+
     <module name="FileTabCharacter" />
     <module name="NewlineAtEndOfFile">
         <property name="lineSeparator" value="lf" />

@@ -33,7 +33,7 @@ import static java.util.Objects.requireNonNull;
  * by day, Claude by the path a session ran in. Only the shape of the tree differs, so the rule is
  * shared — a directory goes once every file in it predates the cutoff. File times decide and
  * directory names never do, because a thread resumed long after it started still appends to the
- * transcript it opened on its first day, and a thread ByteQuay may still resume has to survive.
+ * transcript it opened on its first day, and a thread the host application may still resume has to survive.
  */
 public final class ProviderSessions
 {

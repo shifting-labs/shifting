@@ -21,7 +21,7 @@ import static java.util.Objects.requireNonNull;
 /** Gateway credentials are resolved at launch and never written into Codex configuration. */
 public record CodexGateway(String baseUrl, Supplier<Optional<String>> token)
 {
-    static final String TOKEN_VARIABLE = "BYTEQUAY_CODEX_GATEWAY_TOKEN";
+    static final String TOKEN_VARIABLE = "CODEJ_CODEX_GATEWAY_TOKEN";
 
     public CodexGateway
     {

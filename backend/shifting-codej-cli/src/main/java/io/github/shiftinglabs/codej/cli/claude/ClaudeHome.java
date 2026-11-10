@@ -24,12 +24,12 @@ import java.time.Instant;
 import static java.util.Objects.requireNonNull;
 
 /**
- * ByteQuay's own Claude home.
+ * The SDK's own Claude home.
  *
- * <p>Every Claude process ByteQuay starts runs with {@code CLAUDE_CONFIG_DIR} pointing here, so its
- * settings, session transcripts and history are ByteQuay's alone and nothing in the user's
+ * <p>Every Claude process the SDK starts runs with {@code CLAUDE_CONFIG_DIR} pointing here, so its
+ * settings, session transcripts and history are the SDK's alone and nothing in the user's
  * {@code ~/.claude} reaches a task. The user signs this home in once with the command readiness
- * shows; ByteQuay never reads, copies or links the user's own credentials.
+ * shows; the SDK never reads, copies or links the user's own credentials.
  *
  * <p>The home carries the identity a sign-in establishes, not the secret: on macOS the credential
  * itself lives in the login Keychain, so a home with no sign-in of its own reports logged out even

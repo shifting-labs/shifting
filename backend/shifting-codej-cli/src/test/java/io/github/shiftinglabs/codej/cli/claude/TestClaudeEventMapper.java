@@ -68,7 +68,7 @@ class TestClaudeEventMapper
         List<ProviderAgentEvent> assistant = map("""
                 {"type":"assistant","message":{"role":"assistant","content":[
                 {"type":"thinking","thinking":"hidden","signature":"private"},
-                {"type":"text","text":"hello from ByteQuay"}],"usage":{"input_tokens":2,
+                {"type":"text","text":"hello from the host application"}],"usage":{"input_tokens":2,
                 "cache_creation_input_tokens":16303,"cache_read_input_tokens":16015,
                 "output_tokens":6}},"parent_tool_use_id":null,"session_id":"session-1",
                 "uuid":"answer-1","timestamp":"2026-08-16T07:56:00.902Z"}
@@ -78,7 +78,7 @@ class TestClaudeEventMapper
                 message -> {
                     assertThat(message.phase()).isEqualTo(ProviderAgentEvent.MessagePhase.FINAL);
                     assertThat(message.messageKind()).isEqualTo(ProviderAgentEvent.MessageKind.COMMENTARY);
-                    assertThat(message.text()).isEqualTo("hello from ByteQuay");
+                    assertThat(message.text()).isEqualTo("hello from the host application");
                     assertThat(message.providerEventId()).contains("answer-1:text:1");
                     assertThat(message.source().providerItemId()).isEqualTo(partial.source().providerItemId());
                 });
@@ -88,14 +88,14 @@ class TestClaudeEventMapper
                 "num_turns":1,"session_id":"session-1","total_cost_usd":0.343245,
                 "usage":{"input_tokens":2,"cache_creation_input_tokens":16303,
                 "cache_read_input_tokens":16015,"output_tokens":23},"subtype":"success",
-                "result":"hello from ByteQuay","terminal_reason":"completed","uuid":"result-1"}
+                "result":"hello from the host application","terminal_reason":"completed","uuid":"result-1"}
                 """);
         assertThat(result).filteredOn(ProviderAgentEvent.Message.class::isInstance)
                 .singleElement()
                 .isInstanceOfSatisfying(ProviderAgentEvent.Message.class, message -> {
                     assertThat(message.messageKind()).isEqualTo(ProviderAgentEvent.MessageKind.ANSWER);
                     assertThat(message.phase()).isEqualTo(ProviderAgentEvent.MessagePhase.FINAL);
-                    assertThat(message.text()).isEqualTo("hello from ByteQuay");
+                    assertThat(message.text()).isEqualTo("hello from the host application");
                     assertThat(message.providerEventId()).contains("result-1:answer:0");
                     assertThat(message.source().providerItemId()).isEqualTo(partial.source().providerItemId());
                 });

@@ -13,7 +13,7 @@
  */
 package io.github.shiftinglabs.codej.cli.driver;
 
-/** ByteQuay's {@code MemoryBridge} names and text, as sample tools for the driver tests. */
+/** The host application's {@code MemoryBridge} names and text, as sample tools for the driver tests. */
 public final class MemoryBridge
 {
     public static final String TOOL_NAME = "repository_memory";

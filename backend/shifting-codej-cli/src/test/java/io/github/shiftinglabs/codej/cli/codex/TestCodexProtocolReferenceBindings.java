@@ -148,7 +148,7 @@ class TestCodexProtocolReferenceBindings
                 Enum<?> decoded = (Enum<?>) codec.decodeResult(TextNode.valueOf(wireValue), type);
                 assertThat(decoded.name()).as(javaType + " " + wireValue).isNotEqualTo("UNKNOWN");
             }
-            Enum<?> future = (Enum<?>) codec.decodeResult(TextNode.valueOf("bytequayFutureValue"), type);
+            Enum<?> future = (Enum<?>) codec.decodeResult(TextNode.valueOf("futureValue"), type);
             assertThat(future.name()).as(javaType).isEqualTo("UNKNOWN");
         }
     }
@@ -215,7 +215,7 @@ class TestCodexProtocolReferenceBindings
         }
 
         ObjectNode additive = sample.deepCopy();
-        additive.put("bytequayFutureField", true);
+        additive.put("futureField", true);
         codec.decodeResult(additive, type);
 
         for (int index = 0; index < actualComponents.length; index++) {

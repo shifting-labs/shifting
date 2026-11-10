@@ -582,7 +582,7 @@ const referenceRecordBindings = [
       excludeSlashTmp: true,
     }),
     component("additionalContext", "additionalContext", {
-      bytequay_instructions: { value: "value", kind: "application" },
+      codej_instructions: { value: "value", kind: "application" },
     }),
   ]),
   recordBinding("AdditionalContextEntry", "encode", [schemaSource("v2", "AdditionalContextEntry")], [
@@ -1787,7 +1787,7 @@ function checkReferenceBindings(experimental, stable, updateBindings) {
 }
 
 function staticCompatibilityCheck(updateBindings) {
-  const root = mkdtempSync(join(tmpdir(), "bytequay-codex-schema-"));
+  const root = mkdtempSync(join(tmpdir(), "codej-codex-schema-"));
   const codexHome = join(root, "codex-home");
   const temporaryDirectory = join(root, "tmp");
   const experimental = join(root, "experimental");
@@ -2405,7 +2405,7 @@ function assertLaunchPolicy(response, launchProfile) {
 }
 
 async function checkAppServerConfigSourceIsolation(launchProfile) {
-  const root = mkdtempSync(join(tmpdir(), `bytequay-codex-${launchProfile.name}-`));
+  const root = mkdtempSync(join(tmpdir(), `codej-codex-${launchProfile.name}-`));
   let child;
   let failure;
   let interruptedSignal;
