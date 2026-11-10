@@ -435,7 +435,7 @@ struct ReadTaskResults: Decodable, Equatable, Sendable {
   let version: Int
   let generatedAt: Int64
   let workspaceID: String
-  let results: [ReadTaskResult]
+  var results: [ReadTaskResult]
   let truncated: Bool
 
   func excludingSnapshotTasks(_ tasks: [TaskSummary], macID: UUID) -> [ReadTaskResult] {
@@ -457,8 +457,9 @@ struct ReadTaskResult: Decodable, Equatable, Sendable {
   let title: String
   let state: String
   let turnID: String?
-  let text: String
+  var text: String?
   let updatedAt: Int64
+  let expiresAt: Int64
   let readyForDelivery: Bool?
   let truncated: Bool
 
@@ -469,8 +470,11 @@ struct ReadTaskResult: Decodable, Equatable, Sendable {
     if let turnID {
       try ReadBounds.id(turnID)
     }
-    try ReadBounds.text(text, 16 * 1024)
+    if let text {
+      try ReadBounds.text(text, 16 * 1024)
+    }
     try ReadBounds.time(updatedAt)
+    try ReadBounds.time(expiresAt)
   }
 }
 

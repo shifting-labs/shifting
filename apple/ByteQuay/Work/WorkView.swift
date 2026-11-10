@@ -113,7 +113,9 @@ struct WorkView: View {
                 } label: {
                   Surface {
                     Text(result.title).font(.headline).foregroundStyle(.primary)
-                    Text(result.text).font(.subheadline).foregroundStyle(.secondary).lineLimit(3)
+                    if let text = result.text {
+                      Text(text).font(.subheadline).foregroundStyle(.secondary).lineLimit(3)
+                    }
                     Text(result.state == "OPEN" ? "Latest turn result" : "Finalized task").font(.caption).foregroundStyle(.secondary)
                     OriginLabel(macID: macID)
                     Text(Date(timeIntervalSince1970: Double(result.updatedAt) / 1000).formatted(.relative(presentation: .numeric)))

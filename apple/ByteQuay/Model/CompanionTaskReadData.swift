@@ -28,7 +28,7 @@ struct ReadTaskDetail: Decodable, Equatable, Sendable {
   let updatedAt: Int64
   let originalRequest: ReadTaskOriginalRequest?
   let currentTurn: ReadTaskCurrentTurn?
-  let latestResult: ReadTaskLatestResult?
+  var latestResult: ReadTaskLatestResult?
   let queuedInputs: [ReadTaskQueuedInput]
   let queueTruncated: Bool
   let subagents: [ReadTaskSubagent]
@@ -203,6 +203,7 @@ struct ReadTaskLatestResult: Decodable, Equatable, Sendable {
   let text: String
   let readyForDelivery: Bool?
   let updatedAt: Int64
+  let expiresAt: Int64
   let truncated: Bool
 
   fileprivate func validate() throws {
@@ -211,6 +212,7 @@ struct ReadTaskLatestResult: Decodable, Equatable, Sendable {
     }
     try ReadBounds.text(text, 16 * 1024)
     try ReadBounds.time(updatedAt)
+    try ReadBounds.time(expiresAt)
   }
 }
 

@@ -168,7 +168,9 @@ struct RequestInspectionContent: View {
         }
         ForEach(value.results.prefix(10), id: \.taskID) { result in
           Text("\(result.title) · \(result.state.capitalized)")
-          Text(result.text).textSelection(.enabled)
+          if let text = result.text {
+            Text(text).textSelection(.enabled)
+          }
           if result.truncated {
             shortened
           }

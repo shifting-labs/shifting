@@ -57,7 +57,7 @@ public final class CompanionTaskContract
 
     public record CurrentRequest(String kind, String text, boolean truncated) {}
 
-    public record Result(@JsonProperty("turnID") Optional<String> turnId, String text, Optional<Boolean> readyForDelivery, long updatedAt, boolean truncated) {}
+    public record Result(@JsonProperty("turnID") Optional<String> turnId, String text, Optional<Boolean> readyForDelivery, long updatedAt, long expiresAt, boolean truncated) {}
 
     public record QueuedInput(String id, String state, long createdAt, long updatedAt) {}
 

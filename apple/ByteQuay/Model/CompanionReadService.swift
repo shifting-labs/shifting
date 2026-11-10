@@ -46,6 +46,7 @@ final class CompanionReadService {
   @ObservationIgnored private var touched: [ReadAddress: Date] = [:]
   @ObservationIgnored private let clock: @Sendable () -> Date
   @ObservationIgnored private let cache: CompanionSnapshotCache
+  @ObservationIgnored private var expiryTask: Task<Void, Never>?
 
   static var defaultDirectory: URL? {
     FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first?
@@ -62,9 +63,12 @@ final class CompanionReadService {
     suspend()
     scope = accountScope
     cache.retainOnly(scope: accountScope)
+    expireResults()
   }
 
   func suspend() {
+    expiryTask?.cancel()
+    expiryTask = nil
     generation = UUID()
     scope = nil
     states = [:]
@@ -75,7 +79,9 @@ final class CompanionReadService {
   }
 
   func state(_ query: ReadQuery, macID: UUID) -> ReadViewState {
-    states[ReadAddress(macID: macID, query: query)] ?? ReadViewState()
+    var value = states[ReadAddress(macID: macID, query: query)] ?? ReadViewState()
+    value.data = value.data?.retainingResults(at: Int64(clock().timeIntervalSince1970 * 1000))
+    return value
   }
 
   func clear(macID: UUID) {
@@ -100,6 +106,7 @@ final class CompanionReadService {
   func load(_ query: ReadQuery, grant: PairingGrant, phone: DeviceIdentity, via cloud: any CompanionCloud, now: Date = .now, forceRefresh: Bool = false) async {
     let address = ReadAddress(macID: grant.macID, query: query)
     guard scope == grant.accountScope, !busy.contains(address), active.contains(address) || (active.count < 32 && active.filter { $0.macID == grant.macID }.count < 8) else { return }
+    expireResults()
     active.insert(address)
     busy.insert(address)
     let current = generation
@@ -183,6 +190,7 @@ final class CompanionReadService {
       try cache.save(JSONEncoder().encode(stored), documentID: id, scope: grant.accountScope)
       states[address] = ReadViewState(sourceGrant: grant, data: value, generatedAt: Date(timeIntervalSince1970: Double(projection.generatedAt) / 1000),
                                       isUnavailable: projection.status == .unavailable)
+      expireResults()
       record.completedAt = now
       pending[address] = record
     } catch {
@@ -212,12 +220,52 @@ final class CompanionReadService {
       let projection = try ReadProjection.decode(saved.projection.payload)
       try projection.check(interest: saved.interest, mac: mac, accountScope: grant.accountScope)
       guard projection.generatedAt <= now + 30000, projection.generatedAt > now - 86_400_000 else { throw PairingError.expired }
-      return try ReadViewState(sourceGrant: grant, data: projection.data.map { try ReadData.decode($0, query: query) },
-                               generatedAt: Date(timeIntervalSince1970: Double(projection.generatedAt) / 1000),
-                               isUnavailable: projection.status == .unavailable, isCached: true)
+      let value = try projection.data.map { try ReadData.decode($0, query: query) }
+      if let deadline = try projection.resultExpiresAt, deadline <= now {
+        // A redacted value can remain in memory, but the original signed body cannot remain on disk.
+        cache.remove(documentID: id, scope: grant.accountScope)
+      }
+      return ReadViewState(sourceGrant: grant, data: value?.retainingResults(at: now),
+                           generatedAt: Date(timeIntervalSince1970: Double(projection.generatedAt) / 1000),
+                           isUnavailable: projection.status == .unavailable, isCached: true)
     } catch {
       cache.remove(documentID: id, scope: grant.accountScope)
       return ReadViewState()
+    }
+  }
+
+  private func expireResults() {
+    expiryTask?.cancel()
+    expiryTask = nil
+    guard let scope else { return }
+    let now = Int64(clock().timeIntervalSince1970 * 1000)
+    var next: Int64?
+    cache.remove(scope: scope) { data in
+      guard let saved = try? JSONDecoder().decode(StoredRead.self, from: data),
+            let projection = try? ReadProjection.decode(saved.projection.payload) else { return true }
+      guard let deadline = try? projection.resultExpiresAt else { return false }
+      if deadline <= now {
+        return true
+      }
+      next = min(next ?? deadline, deadline)
+      return false
+    }
+    for address in Array(states.keys) {
+      guard var state = states[address] else { continue }
+      let retained = state.data?.retainingResults(at: now)
+      if retained != state.data {
+        state.data = retained
+        states[address] = state
+      }
+      if let deadline = retained?.nextResultExpiry {
+        next = min(next ?? deadline, deadline)
+      }
+    }
+    guard let next else { return }
+    let delay = max(0.001, Double(next - now) / 1000)
+    expiryTask = Task { [weak self] in
+      do { try await Task.sleep(for: .seconds(delay)) } catch { return }
+      self?.expireResults()
     }
   }
 

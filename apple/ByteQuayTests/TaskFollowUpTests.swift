@@ -115,7 +115,7 @@ struct TaskFollowUpTests {
   }
 
   @Test func olderResultsExcludeOnlyTheSameMacAndWorkspaceSnapshot() {
-    let result = ReadTaskResult(taskID: taskID, title: "Task", state: "OPEN", turnID: nil, text: "Earlier result", updatedAt: 1, readyForDelivery: nil, truncated: false)
+    let result = ReadTaskResult(taskID: taskID, title: "Task", state: "OPEN", turnID: nil, text: "Earlier result", updatedAt: 1, expiresAt: 86_400_000, readyForDelivery: nil, truncated: false)
     let results = ReadTaskResults(version: 1, generatedAt: 2, workspaceID: "workspace", results: [result], truncated: false)
     let task = TaskSummary(id: taskID, macID: mac.id, title: "Task", repository: "sample/app", status: .running, currentRequest: "Working", latestResult: nil, updatedAt: now, elapsedSeconds: 1, workspaceID: "workspace")
     #expect(results.excludingSnapshotTasks([task], macID: mac.id).isEmpty)

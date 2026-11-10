@@ -17,6 +17,17 @@ import { READ_BYTES, readProjection, readRequests, readRoute } from './readTrans
 const signed = { payload: 'YQ==', signature: 'YQ==' };
 const conversation = { id: 'conversation-1', title: 'Current chat', updatedAt: 1, runningReplyID: null };
 
+it('keeps expired result identities without retaining their body and requires the source deadline', () => {
+  const query = { kind: 'taskResults' as const, workspaceID: 'workspace' };
+  const row = { taskID: 'task', title: 'Finished task', state: 'COMPLETED', turnID: null, text: null, updatedAt: 2,
+    expiresAt: 1, readyForDelivery: null, truncated: false };
+  const data = { version: 1, generatedAt: 2, truncated: false, workspaceID: 'workspace', results: [row] };
+  expect(JSON.parse(Buffer.from(readProjection(query, data), 'base64').toString())).toEqual(data);
+  for (const expiresAt of [undefined, null, -1, 1.5, true]) {
+    expect(() => readProjection(query, { ...data, results: [{ ...row, expiresAt }] })).toThrow();
+  }
+});
+
 it('accepts only typed fixed reads and encodes opaque identifiers within their route', () => {
   const conversationID = 'd8d2cb88-1636-48bd-8221-e45d0d3fdf9e';
   expect(readRequests([{ request: { ...signed, secret: 'private' }, query: { kind: 'messages', conversationID, limit: 30, url: 'https://example.com' } }]))

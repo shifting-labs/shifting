@@ -18,7 +18,7 @@ const task = { version: 1, generatedAt: 2, workspaceID: 'workspace', taskID: 'ta
   taskVersion: 3, interactive: true, followUpAvailability: 'running',
   originalRequest: null, currentTurn: { turnID: 'current', state: 'RUNNING', createdAt: 1, startedAt: 1, elapsedMilliseconds: 1, cancellationRequested: false, request: null,
     plan: null, planTruncated: false, subagents: null, subagentsTruncated: false },
-  latestResult: { turnID: 'previous', text: 'Earlier result', readyForDelivery: true, updatedAt: 1, truncated: false }, queuedInputs: [], queueTruncated: false,
+  latestResult: { turnID: 'previous', text: 'Earlier result', readyForDelivery: true, updatedAt: 1, expiresAt: 86400000, truncated: false }, queuedInputs: [], queueTruncated: false,
   subagents: [], subagentsTruncated: false, decisions: [], decisionsUnavailable: false, truncated: false };
 const decision = { decisionID: 'decision', taskID: 'task', turnID: 'current', kind: 'approval', title: 'Run command', detail: 'Exact authorization',
   requestedPermissions: ['command'], scope: null, sandboxed: true, command: 'true', availableDecisions: ['allowOnce', 'deny'], sourceDeadline: 3000, questions: [] };
@@ -30,6 +30,13 @@ it('keeps current turn separate from old results and drops unknown local fields'
 it('shows a generic completed summary without inventing a source turn or delivery readiness', () => {
   const summary = { ...task.latestResult, turnID: null, readyForDelivery: null };
   expect(parseTaskRead({ ...task, latestResult: summary })).toEqual({ ...task, latestResult: summary });
+});
+
+it('requires a bounded result deadline without changing current task controls', () => {
+  for (const expiresAt of [undefined, null, -1, 1.5, true, 253402300800000]) {
+    expect(() => parseTaskRead({ ...task, latestResult: { ...task.latestResult, expiresAt } })).toThrow();
+  }
+  expect(parseTaskRead({ ...task, latestResult: null })).toEqual({ ...task, latestResult: null });
 });
 
 it('rejects decisions for another task, old turn, expired deadline, or duplicate identity', () => {

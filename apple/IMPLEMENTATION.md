@@ -355,9 +355,16 @@ cards only navigates and does not authorize or execute an action.
 
 ## 8. Complete retention and storage pressure handling
 
-- [ ] Apply each retention policy when its data type enters real sync: latest
-  results active + seven days; read/resolved notifications seven days; compact
-  completed/closed cards 30 days; requested PR detail 24 hours.
+- [x] Keep latest result text while its task is active and for seven days after
+  the task's terminal timestamp. Renames and transport refreshes cannot extend
+  that deadline. Signed cloud records and phone reads enforce it while keeping
+  current controls and compact identities. Expired signed cache files are
+  removed while the app runs, or on its next activation after OS suspension or
+  termination; this does not claim immediate disk removal while the app cannot run.
+- [ ] Finish the remaining per-type ceilings: compact completed/closed cards
+  30 days, cached Assistant conversations seven days of inactivity, and
+  requested PR detail 24 hours. Verify read/resolved notification cleanup across
+  sync and cache paths against its seven-day policy.
 - [x] Enforce the 100 MB requested-detail cache inside the total content cap,
   with a separate counter updated atomically with the account budget.
 - [x] At 500 MB, evict expired data, then oldest reconstructible detail and
@@ -417,6 +424,7 @@ devices, and live delivery remain open; these fixtures prove no remote execution
 
 | Area | Last completed check |
 | --- | --- |
+| Latest task-result retention | The affected app gate passes 612 tests with no failures/errors/skips after a test-free install. Shared Swift: 82; focused native models: 37 across five suites; frontend transport: 19. Native app/helper builds, full TypeScript, scoped lint, SwiftFormat, and independent review pass. Checks cover terminal-time boundaries, renames, active old results, fallback text, signed lease renewal, offline reads, cache restoration, and timer-driven deletion. No live cleanup timing is inferred. |
 | Shared Swift contracts, crypto, storage records, snapshots, commands, and reads | 54 tests pass in the committed follow-up checkout, including exact decision deadlines |
 | Standalone backend and affected consumers | Isolated staged sources pass all 17 affected modules: 6,413 tests pass, zero failures/errors; one opt-in log benchmark is skipped. Checkstyle, license checks, and packaging pass. |
 | Current backend command/read/Assistant consumers | The complete isolated run includes app 544, app-work 924, app-review 849, and persistence 380 tests; scoped companion/navigation checks also pass. |

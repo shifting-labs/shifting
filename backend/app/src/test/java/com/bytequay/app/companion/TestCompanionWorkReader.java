@@ -19,6 +19,8 @@ import com.bytequay.agent.core.AgentTurn;
 import com.bytequay.agent.core.AgentTurnSettings;
 import com.bytequay.agent.core.RepositoryIdentity;
 import com.bytequay.agent.core.TaskId;
+import com.bytequay.agent.core.TaskSummary;
+import com.bytequay.agent.core.TitleSource;
 import com.bytequay.agent.core.TurnId;
 import com.bytequay.agent.core.store.AgentTaskStore;
 import com.bytequay.agent.core.store.AgentTurnStore;
@@ -89,12 +91,47 @@ class TestCompanionWorkReader
         var result = reader.taskResults("workspace");
         assertThat(result.results()).hasSize(1).first().satisfies(value -> {
             assertThat(value.taskId()).isEqualTo(taskId.toString());
-            assertThat(value.text()).isEqualTo("The result is ready");
+            assertThat(value.text()).contains("The result is ready");
             assertThat(value.readyForDelivery()).contains(true);
         });
         verify(turns).findLatestDevelopmentResults(ImmutableSet.of(taskId));
         verify(turns, never()).list(taskId);
         verify(tasks, never()).listByWorkspace("workspace");
+    }
+
+    @Test
+    void expiredResultBodiesLeaveCompactIdentitiesAndDoNotUseNewerMetadata()
+    {
+        TaskId id = TaskId.random();
+        AgentTask task = created(id, Optional.of("workspace"), true, "Completed task", AgentLaneId.CODEX_CLI,
+                RepositoryIdentity.valueOf("example/project"), Path.of("/tmp/project"),
+                AgentTaskDefaults.forPermission(AgentPermissionPolicy.AUTO), NOW.minus(Duration.ofDays(30)));
+        Instant terminalAt = NOW.minus(Duration.ofDays(7));
+        task = task.complete(new TaskSummary("Expired fallback text", Optional.empty(), task.metrics(), Optional.empty(), ImmutableList.of()),
+                terminalAt, NOW.plus(Duration.ofDays(30))).withTitle("Completed task", TitleSource.USER, NOW);
+        when(tasks.listRecentInteractive("workspace", 101)).thenReturn(ImmutableList.of(task));
+        var result = reader.taskResults("workspace");
+        assertThat(result.results()).singleElement().satisfies(value -> {
+            assertThat(value.taskId()).isEqualTo(id.toString());
+            assertThat(value.title()).isEqualTo("Completed task");
+            assertThat(value.text()).isEmpty();
+            assertThat(value.expiresAt()).isEqualTo(NOW.toEpochMilli());
+        });
+        AgentTurnSettings settings = new AgentTurnSettings(Optional.empty(), Optional.empty(), AgentPermissionPolicy.AUTO, Duration.ZERO,
+                ImmutableList.of(), Optional.empty(), Optional.empty());
+        AgentTurn turn = AgentTurn.accepted(TurnId.random(), id, "result", settings, terminalAt)
+                .withDevelopmentResult(new DevelopmentResultReport(true, Optional.of("Expired reported result")));
+        when(turns.findLatestDevelopmentResults(ImmutableSet.of(id))).thenReturn(ImmutableMap.of(id, turn));
+        assertThat(reader.taskResults("workspace").results()).singleElement().satisfies(value -> {
+            assertThat(value.text()).isEmpty();
+            assertThat(value.turnId()).contains(turn.id().toString());
+            assertThat(value.readyForDelivery()).contains(true);
+        });
+        var before = new CompanionWorkReader(catalog, items, tasks, turns, MAPPER, Clock.fixed(NOW.minusMillis(1), ZoneOffset.UTC));
+        assertThat(before.taskResults("workspace").results()).singleElement().satisfies(value -> {
+            assertThat(value.text()).contains("Expired reported result");
+            assertThat(value.expiresAt()).isEqualTo(NOW.toEpochMilli());
+        });
     }
 
     private static WorkItem item(String id, String workspace)

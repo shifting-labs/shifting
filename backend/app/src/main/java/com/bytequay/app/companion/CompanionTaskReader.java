@@ -117,10 +117,11 @@ public class CompanionTaskReader
         long now = clock.millis();
         Optional<OriginalRequest> original = originalRequest(id);
         Optional<CurrentTurn> current = active.map(turn -> currentTurn(turn, now));
-        Optional<Result> result = Optional.ofNullable(turns.findLatestDevelopmentResults(ImmutableSet.of(id)).get(id))
-                .filter(turn -> turn.taskId().equals(id)).flatMap(this::result).or(() -> task.summary().map(summary -> {
+        long resultExpiresAt = CompanionResultRetention.expiresAt(task, Instant.ofEpochMilli(now));
+        Optional<Result> result = resultExpiresAt <= now ? Optional.empty() : Optional.ofNullable(turns.findLatestDevelopmentResults(ImmutableSet.of(id)).get(id))
+                .filter(turn -> turn.taskId().equals(id)).flatMap(turn -> result(turn, resultExpiresAt)).or(() -> task.summary().map(summary -> {
                     String displayed = text(summary.finalResponse(), 16 * 1024);
-                    return new Result(Optional.empty(), displayed, Optional.empty(), task.updatedAt().toEpochMilli(), !displayed.equals(summary.finalResponse()));
+                    return new Result(Optional.empty(), displayed, Optional.empty(), task.updatedAt().toEpochMilli(), resultExpiresAt, !displayed.equals(summary.finalResponse()));
                 }));
         List<QueuedAgentInput> queued = queues.pending(id, 33);
         List<QueuedInput> inputs = new ArrayList<>(queued.stream().limit(32).filter(input -> input.taskId().equals(id) && !input.state().historical())
@@ -289,13 +290,13 @@ public class CompanionTaskReader
         }
     }
 
-    private Optional<Result> result(AgentTurn turn)
+    private Optional<Result> result(AgentTurn turn, long expiresAt)
     {
         return turn.developmentResult().map(report -> {
             String source = report.message().orElse(report.readyForDelivery() ? "The latest turn is ready for delivery." : "The latest turn needs more work.");
             String displayed = text(source, 16 * 1024);
             return new Result(Optional.of(turn.id().toString()), displayed, Optional.of(report.readyForDelivery()),
-                    turn.endedAt().orElse(turn.createdAt()).toEpochMilli(), !displayed.equals(source));
+                    turn.endedAt().orElse(turn.createdAt()).toEpochMilli(), expiresAt, !displayed.equals(source));
         });
     }
 

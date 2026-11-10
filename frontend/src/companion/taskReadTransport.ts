@@ -60,7 +60,7 @@ const currentRequest = fields({ kind: oneOf('turn', 'steer'), text: text(16384),
 const currentSubagent = fields({ id, parentID: nullable(id), label: text(2000), state: oneOf('RUNNING', 'COMPLETED', 'FAILED', 'UNKNOWN'), observedAt: time });
 const currentTurn = fields({ turnID: id, state: oneOf('ACCEPTED', 'RUNNING'), createdAt: time, startedAt: nullable(time),
   elapsedMilliseconds: time, cancellationRequested: flag, request: nullable(currentRequest), plan: nullable(list(planStep, 32)), planTruncated: flag, subagents: nullable(list(currentSubagent, 32)), subagentsTruncated: flag });
-const result = fields({ turnID: nullable(id), text: text(16384), readyForDelivery: nullable(flag), updatedAt: time, truncated: flag });
+const result = fields({ turnID: nullable(id), text: text(16384), readyForDelivery: nullable(flag), updatedAt: time, expiresAt: time, truncated: flag });
 const queued = fields({ id, state: oneOf('QUEUED', 'STARTING', 'PAUSED', 'UNCERTAIN'), createdAt: time, updatedAt: time });
 const subagent = fields({ id, label: text(2000), state: oneOf('COMPLETED', 'FAILED', 'UNKNOWN'), startedAt: nullable(time), endedAt: nullable(time) });
 const scope = fields({ operation: oneOf('network-access', 'github-read'), hosts: list(text(253), 32), repository: nullable(text(65536)) });

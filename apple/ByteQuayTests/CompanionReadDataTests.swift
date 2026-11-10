@@ -108,7 +108,7 @@ struct CompanionReadDataTests {
     let query = ReadQuery.task(workspaceID: "selected", taskID: taskID)
     guard case let .task(task) = try ReadData.decode(json(value), query: query) else { Issue.record("Expected task"); return }
     #expect(task.decisions.first?.availableDecisions == ["allowOnce", "deny"])
-    value["latestResult"] = ["turnID": NSNull(), "text": "Task completion summary", "readyForDelivery": NSNull(), "updatedAt": 1, "truncated": false]
+    value["latestResult"] = ["turnID": NSNull(), "text": "Task completion summary", "readyForDelivery": NSNull(), "updatedAt": 1, "expiresAt": 86_400_000, "truncated": false]
     guard case let .task(summary) = try ReadData.decode(json(value), query: query) else { Issue.record("Expected task summary"); return }
     #expect(summary.latestResult?.turnID == nil)
     #expect(summary.latestResult?.readyForDelivery == nil)

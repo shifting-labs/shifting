@@ -40,7 +40,7 @@ public struct ReadProjection: Codable, Equatable, Sendable {
     accountScope = interest.accountScope
     query = interest.query
     self.generatedAt = generatedAt
-    expiresAt = generatedAt + 900_000
+    expiresAt = try min(generatedAt + 900_000, Self.resultExpiry(in: data, query: interest.query) ?? Int64.max)
     self.status = status
     self.data = data
     self.message = message
@@ -52,6 +52,9 @@ public struct ReadProjection: Codable, Equatable, Sendable {
     try PairingValidation.account(accountScope)
     try PairingValidation.lifetime(issuedAt: generatedAt, expiresAt: expiresAt, maximum: 900_000)
     try query.validate()
+    if let deadline = try resultExpiresAt, expiresAt > deadline {
+      throw PairingError.invalidData
+    }
     guard message.map({ !$0.isEmpty && $0.utf8.count <= 256 }) ?? true else { throw PairingError.invalidData }
     switch status {
     case .ok:
@@ -60,6 +63,46 @@ public struct ReadProjection: Codable, Equatable, Sendable {
     case .unavailable, .failed:
       guard data == nil else { throw PairingError.invalidData }
     }
+  }
+
+  /// The source deadline also limits the signed cloud record; a fresh transport lease cannot extend result retention.
+  public var resultExpiresAt: Int64? {
+    get throws { try Self.resultExpiry(in: data, query: query) }
+  }
+
+  private static func resultExpiry(in data: Data?, query: ReadQuery) throws -> Int64? {
+    guard let data else { return nil }
+    let envelope: ResultEnvelope
+    do {
+      switch query {
+      case .task, .taskResults: envelope = try JSONDecoder().decode(ResultEnvelope.self, from: data)
+      default: return nil
+      }
+      let results: [ResultDeadline]
+      switch query {
+      case .task: results = envelope.latestResult.map { [$0] } ?? []
+      default:
+        guard let values = envelope.results, values.count <= 100 else { throw PairingError.invalidData }
+        results = values
+      }
+      guard envelope.generatedAt >= 0, envelope.generatedAt <= 253_402_300_799_999 else { throw PairingError.invalidData }
+      for result in results {
+        guard result.expiresAt >= 0, result.expiresAt <= 253_402_300_799_999,
+              result.text == nil || result.expiresAt > envelope.generatedAt && result.expiresAt <= envelope.generatedAt + 604_800_000 else { throw PairingError.invalidData }
+      }
+      return results.filter { $0.text != nil }.map(\.expiresAt).min()
+    } catch { throw PairingError.invalidData }
+  }
+
+  private struct ResultEnvelope: Decodable {
+    let generatedAt: Int64
+    let latestResult: ResultDeadline?
+    let results: [ResultDeadline]?
+  }
+
+  private struct ResultDeadline: Decodable {
+    let text: String?
+    let expiresAt: Int64
   }
 
   public func encoded() throws -> Data {

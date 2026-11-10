@@ -31,6 +31,7 @@ import com.google.common.collect.ImmutableMap;
 import org.springframework.stereotype.Service;
 
 import java.time.Clock;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -116,11 +117,12 @@ public class CompanionWorkReader
                 continue;
             }
             String title = text(task.title(), 2000);
-            String text = text(result.orElseThrow(), 16 * 1024);
-            boolean shortened = !title.equals(task.title()) || !text.equals(result.orElseThrow());
+            long expiresAt = CompanionResultRetention.expiresAt(task, Instant.ofEpochMilli(now));
+            Optional<String> displayed = expiresAt > now ? result.map(value -> text(value, 16 * 1024)) : Optional.empty();
+            boolean shortened = !title.equals(task.title()) || displayed.filter(value -> !value.equals(result.orElseThrow())).isPresent();
             truncated |= shortened;
-            selected.add(new TaskResult(task.id().toString(), title, task.state().name(), turn.map(value -> value.id().toString()), text,
-                    turn.map(value -> value.endedAt().orElse(value.createdAt())).orElse(task.updatedAt()).toEpochMilli(),
+            selected.add(new TaskResult(task.id().toString(), title, task.state().name(), turn.map(value -> value.id().toString()), displayed,
+                    turn.map(value -> value.endedAt().orElse(value.createdAt())).orElse(task.updatedAt()).toEpochMilli(), expiresAt,
                     report.map(DevelopmentResultReport::readyForDelivery), shortened));
             if (!fits(mapper, new TaskResults(1, now, workspaceId, selected, false))) {
                 selected.removeLast();

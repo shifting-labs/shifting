@@ -112,7 +112,7 @@ const message: Parse = value => {
   return { ...parsed, ...parseAssistantDetails(value) };
 };
 const workItem = fields({ id, title: text(2000), kind: text(32), state: text(32), priority: text(32), revision: number, updatedAt: number, taskIDs: list(id, 100), truncated: boolean });
-const taskResult = fields({ taskID: id, title: text(2000), state: text(32), turnID: nullable(id), text: text(16 * 1024), updatedAt: number,
+const taskResult = fields({ taskID: id, title: text(2000), state: text(32), turnID: nullable(id), text: nullable(text(16 * 1024)), updatedAt: number, expiresAt: number,
   readyForDelivery: nullable(boolean), truncated: boolean });
 function path(value: unknown): string {
   const result = string(value, 2048);

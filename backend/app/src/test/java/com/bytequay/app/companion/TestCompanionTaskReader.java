@@ -36,6 +36,7 @@ import com.bytequay.agent.core.QueuedInputId;
 import com.bytequay.agent.core.RepositoryIdentity;
 import com.bytequay.agent.core.TaskId;
 import com.bytequay.agent.core.TaskSummary;
+import com.bytequay.agent.core.TitleSource;
 import com.bytequay.agent.core.TurnId;
 import com.bytequay.agent.core.TurnSubagents;
 import com.bytequay.agent.core.store.AgentApprovalStore;
@@ -55,6 +56,8 @@ import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
@@ -132,6 +135,48 @@ class TestCompanionTaskReader
             assertThat(summary.turnId()).isEmpty();
             assertThat(summary.readyForDelivery()).isEmpty();
         });
+    }
+
+    @ParameterizedTest
+    @ValueSource(longs = {-1, 0, 1})
+    void terminalResultDeadlineDoesNotRenewWithMetadataOrFallback(long millisecondsUntilExpiry)
+    {
+        AgentTask old = created(id, Optional.of("workspace"), true, "Task", AgentLaneId.CODEX_CLI,
+                RepositoryIdentity.valueOf("example/project"), Path.of("/tmp/project"), task.defaults(), NOW.minus(Duration.ofDays(30)));
+        Instant terminalAt = NOW.minus(Duration.ofDays(7)).plusMillis(millisecondsUntilExpiry);
+        AgentTask completed = old.complete(new TaskSummary("Stored final result", Optional.empty(), old.metrics(), Optional.empty(), ImmutableList.of()),
+                terminalAt, NOW.plus(Duration.ofDays(30))).withTitle("Renamed task", TitleSource.USER, NOW);
+        when(tasks.find(id)).thenReturn(Optional.of(completed));
+        var detail = reader.detail("workspace", id.toString());
+        assertThat(detail.taskId()).isEqualTo(id.toString());
+        assertThat(detail.state()).isEqualTo("COMPLETED");
+        assertThat(detail.latestResult().map(CompanionTaskContract.Result::text)).isEqualTo(millisecondsUntilExpiry > 0 ? Optional.of("Stored final result") : Optional.empty());
+        if (millisecondsUntilExpiry > 0) {
+            assertThat(detail.latestResult().orElseThrow().expiresAt()).isEqualTo(NOW.toEpochMilli() + millisecondsUntilExpiry);
+        }
+        else {
+            verify(turns, never()).findLatestDevelopmentResults(ImmutableSet.of(id));
+        }
+    }
+
+    @Test
+    void oldResultOfActiveTaskRenewsWithoutChangingItsCurrentTurn()
+    {
+        Instant oldTime = NOW.minus(Duration.ofDays(30));
+        AgentTask old = created(id, Optional.of("workspace"), true, "Task", AgentLaneId.CODEX_CLI,
+                RepositoryIdentity.valueOf("example/project"), Path.of("/tmp/project"), task.defaults(), oldTime);
+        AgentTurn result = AgentTurn.accepted(TurnId.random(), id, "old-result", active.settings().orElseThrow(), oldTime)
+                .withDevelopmentResult(new DevelopmentResultReport(true, Optional.of("Still the latest result")));
+        when(tasks.find(id)).thenReturn(Optional.of(old));
+        when(turns.findActive(id)).thenReturn(Optional.of(active));
+        when(turns.findLatestDevelopmentResults(ImmutableSet.of(id))).thenReturn(ImmutableMap.of(id, result));
+        var first = reader.detail("workspace", id.toString());
+        var later = new CompanionTaskReader(catalog, tasks, turns, approvals, queues, outbox, deliveries, logs, MAPPER,
+                Clock.fixed(NOW.plus(Duration.ofHours(2)), ZoneOffset.UTC)).detail("workspace", id.toString());
+        assertThat(first.latestResult().orElseThrow().text()).isEqualTo("Still the latest result");
+        assertThat(first.latestResult().orElseThrow().expiresAt()).isEqualTo(NOW.plus(Duration.ofDays(1)).toEpochMilli());
+        assertThat(later.latestResult().orElseThrow().expiresAt()).isEqualTo(NOW.plus(Duration.ofHours(26)).toEpochMilli());
+        assertThat(later.currentTurn().orElseThrow().turnId()).isEqualTo(active.id().toString());
     }
 
     @Test

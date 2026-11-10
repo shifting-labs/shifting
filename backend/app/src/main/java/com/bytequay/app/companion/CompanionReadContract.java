@@ -154,5 +154,5 @@ public final class CompanionReadContract
     }
 
     public record TaskResult(@JsonProperty("taskID") String taskId, String title, String state, @JsonProperty("turnID") Optional<String> turnId,
-            String text, long updatedAt, Optional<Boolean> readyForDelivery, boolean truncated) {}
+            Optional<String> text, long updatedAt, long expiresAt, Optional<Boolean> readyForDelivery, boolean truncated) {}
 }

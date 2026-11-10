@@ -14,10 +14,76 @@
 @testable import ByteQuay
 import ByteQuaySync
 import Foundation
+import os
 import Testing
 
 @MainActor
 struct CompanionReadServiceTests {
+  @Test func resultExpiryAppliesWithoutRefreshAndDeletesRawCacheOnRestore() async throws {
+    let f = try ReadServiceFixture()
+    defer { f.clean() }
+    let time = OSAllocatedUnfairLock(initialState: f.now)
+    let service = f.service(clock: { time.withLock { $0 } })
+    let query = ReadQuery.taskResults(workspaceID: "workspace")
+    let taskID = UUID().uuidString
+    await service.load(query, grant: f.grant, phone: f.phone, via: f.cloud, now: f.now)
+    try await f.publish(status: .ok, data: f.resultData(expiresAt: f.now.addingTimeInterval(60), taskID: taskID))
+    await service.load(query, grant: f.grant, phone: f.phone, via: f.cloud, now: f.now)
+    let cache = CompanionSnapshotCache(directory: f.directory.appending(path: "views"))
+    let id = try query.cacheID(accountScope: f.scope, macID: f.mac.id, phoneID: f.phone.id)
+    #expect(cache.load(documentID: id, scope: f.scope) != nil)
+    let writes = await f.cloud.writes.count
+    time.withLock { $0 = f.now.addingTimeInterval(60) }
+    guard case let .taskResults(expired) = service.state(query, macID: f.mac.id).data else { Issue.record("Task identity lost"); return }
+    #expect(expired.results[0].text == nil && expired.results[0].taskID == taskID)
+    #expect(await f.cloud.writes.count == writes)
+    // Restart discards the original signed payload instead of extending its embedded body deadline.
+    let restored = f.service(clock: { time.withLock { $0 } })
+    #expect(cache.load(documentID: id, scope: f.scope) == nil)
+    await restored.load(query, grant: f.grant, phone: f.phone, via: f.cloud, now: f.now.addingTimeInterval(60))
+    #expect(restored.state(query, macID: f.mac.id).data == nil)
+    service.suspend(); restored.suspend()
+  }
+
+  @Test func resultThatExpiresDuringDeliveryNeverEntersTheCache() async throws {
+    let f = try ReadServiceFixture()
+    defer { f.clean() }
+    let time = OSAllocatedUnfairLock(initialState: f.now)
+    let service = f.service(clock: { time.withLock { $0 } })
+    let query = ReadQuery.taskResults(workspaceID: "workspace")
+    await service.load(query, grant: f.grant, phone: f.phone, via: f.cloud, now: f.now)
+    try await f.publish(status: .ok, data: f.resultData(expiresAt: f.now.addingTimeInterval(1)))
+    time.withLock { $0 = f.now.addingTimeInterval(1) }
+    await service.load(query, grant: f.grant, phone: f.phone, via: f.cloud, now: f.now)
+    #expect(service.state(query, macID: f.mac.id).data == nil)
+    let cache = CompanionSnapshotCache(directory: f.directory.appending(path: "views"))
+    let id = try query.cacheID(accountScope: f.scope, macID: f.mac.id, phoneID: f.phone.id)
+    #expect(cache.load(documentID: id, scope: f.scope) == nil)
+    service.suspend()
+  }
+
+  @Test func activeServicePurgesExpiredSignedBodyWithoutAnotherCloudRead() async throws {
+    let f = try ReadServiceFixture(now: .now)
+    defer { f.clean() }
+    let service = f.service()
+    defer { service.suspend() }
+    let query = ReadQuery.taskResults(workspaceID: "workspace")
+    await service.load(query, grant: f.grant, phone: f.phone, via: f.cloud, now: f.now)
+    try await f.publish(status: .ok, data: f.resultData(expiresAt: f.now.addingTimeInterval(3)))
+    await service.load(query, grant: f.grant, phone: f.phone, via: f.cloud, now: f.now)
+    let cache = CompanionSnapshotCache(directory: f.directory.appending(path: "views"))
+    let id = try query.cacheID(accountScope: f.scope, macID: f.mac.id, phoneID: f.phone.id)
+    #expect(cache.load(documentID: id, scope: f.scope) != nil)
+    let writes = await f.cloud.writes.count
+    for _ in 0 ..< 60 where cache.load(documentID: id, scope: f.scope) != nil {
+      try await Task.sleep(for: .milliseconds(100))
+    }
+    #expect(cache.load(documentID: id, scope: f.scope) == nil)
+    guard case let .taskResults(value) = service.state(query, macID: f.mac.id).data else { Issue.record("Task identity lost"); return }
+    #expect(value.results[0].text == nil)
+    #expect(await f.cloud.writes.count == writes)
+  }
+
   @Test func manualRefreshBypassesCompletedThrottleButKeepsThePendingRequest() async throws {
     let f = try ReadServiceFixture()
     defer { f.clean() }
@@ -247,10 +313,18 @@ private struct ReadServiceFixture {
                              issuedAt: milliseconds, expiresAt: milliseconds + 30 * 86_400_000, revision: 1, status: .active)
   }
 
-  func service() -> CompanionReadService {
-    let service = CompanionReadService(cacheDirectory: directory.appending(path: "views"))
+  func service(clock: @escaping @Sendable () -> Date = { .now }) -> CompanionReadService {
+    let service = CompanionReadService(cacheDirectory: directory.appending(path: "views"), clock: clock)
     service.activate(accountScope: scope)
     return service
+  }
+
+  func resultData(expiresAt: Date, taskID: String = UUID().uuidString) throws -> Data {
+    let timestamp = Int64(now.timeIntervalSince1970 * 1000)
+    return try JSONSerialization.data(withJSONObject: ["version": 1, "generatedAt": timestamp, "workspaceID": "workspace", "truncated": false,
+                                                       "results": [["taskID": taskID, "title": "Finished task", "state": "COMPLETED", "turnID": NSNull(),
+                                                                    "text": "Expiring result body", "updatedAt": timestamp - 1000,
+                                                                    "expiresAt": Int64(expiresAt.timeIntervalSince1970 * 1000), "readyForDelivery": NSNull(), "truncated": false]]])
   }
 
   func publish(status: ReadProjection.Status, now: Date? = nil, signer: DeviceIdentity? = nil, data supplied: Data? = nil) async throws {
