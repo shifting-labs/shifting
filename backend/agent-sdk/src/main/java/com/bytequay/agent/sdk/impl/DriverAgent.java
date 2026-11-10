@@ -35,7 +35,6 @@ import com.bytequay.agent.spi.AgentDriver;
 import com.bytequay.agent.spi.AgentLaneId;
 import com.bytequay.agent.spi.AgentPermissionScope;
 import com.bytequay.agent.spi.AgentProviderStatus;
-import com.bytequay.agent.spi.AgentSessionRef;
 import com.bytequay.agent.spi.ProviderModel;
 import com.bytequay.agent.spi.ProviderQuotaSnapshot;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -132,23 +131,6 @@ public final class DriverAgent
         this.owned = ImmutableList.copyOf(owned);
         this.callbacks = requireNonNull(callbacks, "callbacks is null");
         this.sandbox = requireNonNull(sandbox, "sandbox is null");
-    }
-
-    /** How an agent of {@code reference}'s lane names a conversation its driver saved, for a caller that stores the driver's parts. */
-    public static SessionRef ref(AgentSessionRef reference)
-    {
-        return DriverSession.ref(provider(reference.laneId()), reference);
-    }
-
-    /** The driver's parts of a conversation an agent of {@code lane} names. */
-    public static AgentSessionRef reference(AgentLaneId lane, SessionRef ref)
-    {
-        return DriverSession.reference(lane, provider(lane), ref);
-    }
-
-    private static String provider(AgentLaneId lane)
-    {
-        return lane.usesClaude() ? "claude" : "codex";
     }
 
     private static List<AutoCloseable> owned(AgentDriver driver, PermissionBroker broker)

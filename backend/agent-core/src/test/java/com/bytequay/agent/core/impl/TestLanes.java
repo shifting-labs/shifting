@@ -15,15 +15,12 @@ package com.bytequay.agent.core.impl;
 
 import com.bytequay.agent.Agent;
 import com.bytequay.agent.AgentStatus;
-import com.bytequay.agent.SessionRef;
 import com.bytequay.agent.core.AgentLanes;
 import com.bytequay.agent.core.AgentSetup;
-import com.bytequay.agent.sdk.impl.DriverAgent;
 import com.bytequay.agent.spi.AgentCapabilities;
 import com.bytequay.agent.spi.AgentLaneId;
 import com.bytequay.agent.spi.AgentPermissionPolicy;
 import com.bytequay.agent.spi.AgentProviderStatus;
-import com.bytequay.agent.spi.AgentSessionRef;
 import com.bytequay.agent.spi.AgentUnavailableException;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
@@ -94,18 +91,6 @@ public final class TestLanes
     public AgentCapabilities capabilities(AgentLaneId lane)
     {
         return Optional.ofNullable(checked.get(lane)).orElseGet(() -> status(lane)).capabilities();
-    }
-
-    @Override
-    public SessionRef ref(AgentSessionRef saved)
-    {
-        return DriverAgent.ref(saved);
-    }
-
-    @Override
-    public AgentSessionRef reference(AgentLaneId lane, SessionRef ref)
-    {
-        return DriverAgent.reference(lane, ref);
     }
 
     private static AgentProviderStatus.Readiness readiness(AgentStatus.Readiness readiness)

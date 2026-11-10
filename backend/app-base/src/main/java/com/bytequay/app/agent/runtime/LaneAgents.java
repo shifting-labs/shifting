@@ -32,13 +32,11 @@ import com.bytequay.agent.core.AgentResourceService;
 import com.bytequay.agent.core.AgentSetup;
 import com.bytequay.agent.core.TaskId;
 import com.bytequay.agent.core.TaskResources;
-import com.bytequay.agent.sdk.impl.DriverAgent;
 import com.bytequay.agent.spi.AgentCapabilities;
 import com.bytequay.agent.spi.AgentLaneId;
 import com.bytequay.agent.spi.AgentPermissionPolicy;
 import com.bytequay.agent.spi.AgentProviderStatus;
 import com.bytequay.agent.spi.AgentProviderUnavailableException;
-import com.bytequay.agent.spi.AgentSessionRef;
 import com.bytequay.agent.spi.AgentUnavailableException;
 import com.bytequay.app.service.settings.ClaudeAccount;
 import com.bytequay.app.service.settings.ClaudeAccounts;
@@ -351,18 +349,6 @@ public class LaneAgents
         // A failed check's message can carry a provider's raw response, which Settings never shows.
         String detail = status.readiness() == AgentStatus.Readiness.UNAVAILABLE || status.detail().isBlank() ? "Could not be checked. Try again." : status.detail();
         return new AgentProviderStatus(lane, readiness, status.version(), detail, capabilities, status.signInCommand());
-    }
-
-    @Override
-    public SessionRef ref(AgentSessionRef saved)
-    {
-        return DriverAgent.ref(saved);
-    }
-
-    @Override
-    public AgentSessionRef reference(AgentLaneId lane, SessionRef ref)
-    {
-        return DriverAgent.reference(lane, ref);
     }
 
     private record Lane(AgentLaneId lane, AgentSetup setup) {}

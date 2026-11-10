@@ -21,6 +21,7 @@ import com.bytequay.agent.Turn;
 import com.bytequay.agent.TurnResult;
 import com.bytequay.agent.core.AgentConflictException;
 import com.bytequay.agent.core.ApprovalId;
+import com.bytequay.agent.core.SessionRefs;
 import com.bytequay.agent.core.TaskId;
 import com.bytequay.agent.spi.AgentLaneId;
 import com.bytequay.agent.spi.AgentSessionRef;
@@ -664,7 +665,7 @@ public class AssistantService
             Prompt fresh = resumed.isEmpty() ? prompt(message, true, stored.reportCursor()) : request;
             LaneAgents.Answer answer = resumed.orElseGet(() -> converse(run, message, model, context, Optional.empty(), fresh.text()));
             // A conversation the provider never saved cannot resume, so the next question starts a fresh one.
-            session = answer.reference().map(ref -> agents.reference(new AgentLaneId(lane), ref)).map(saved -> new DiscussionSession(saved.contractVersion(),
+            session = answer.reference().map(ref -> SessionRefs.saved(new AgentLaneId(lane), ref)).map(saved -> new DiscussionSession(saved.contractVersion(),
                     saved.providerValue()));
             complete(message, item(id, answer.result(), context.served()));
             if (answer.result() instanceof TurnResult.Completed) {
@@ -720,7 +721,7 @@ public class AssistantService
         SessionOptions.Builder options = SessionOptions.in(folder(message.conversationId())).access(Access.TOOLS_ONLY).model(model.model()).instructions(INSTRUCTIONS);
         model.effort().ifPresent(options::effort);
         tools.build().forEach(options::tool);
-        return agents.answer(lane, options.build(), resume.map(value -> agents.ref(new AgentSessionRef(lane, value.contractVersion(), value.providerValue()))), prompt,
+        return agents.answer(lane, options.build(), resume.map(value -> SessionRefs.api(new AgentSessionRef(lane, value.contractVersion(), value.providerValue()))), prompt,
                 MAXIMUM_RUNTIME, run::started, _ -> {});
     }
 

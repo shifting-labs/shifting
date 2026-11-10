@@ -21,7 +21,7 @@ import com.bytequay.agent.Input;
 import com.bytequay.agent.Source;
 import com.bytequay.agent.TurnResult;
 import com.bytequay.agent.Usage;
-import com.bytequay.agent.sdk.impl.DriverAgent;
+import com.bytequay.agent.core.SessionRefs;
 import com.bytequay.agent.spi.AgentLaneId;
 import com.bytequay.agent.spi.AgentSessionRef;
 import com.bytequay.agent.spi.AgentTurnFailureKind;
@@ -213,7 +213,7 @@ final class DeterministicAgent
     /** Each session's conversation, as ByteQuay saves it. */
     List<AgentSessionRef> openedReferences()
     {
-        return agent.sessions().stream().map(session -> DriverAgent.reference(laneId, session.reference())).collect(toImmutableList());
+        return agent.sessions().stream().map(session -> SessionRefs.saved(laneId, session.reference())).collect(toImmutableList());
     }
 
     /** The saved conversation the last session resumed, as ByteQuay saves it. */
@@ -224,7 +224,7 @@ final class DeterministicAgent
 
     Optional<AgentSessionRef> resumed(FakeAgent.Opened opened)
     {
-        return opened.resumed().map(ref -> DriverAgent.reference(laneId, ref));
+        return opened.resumed().map(ref -> SessionRefs.saved(laneId, ref));
     }
 
     List<FakeAgent.Started> commands()

@@ -14,11 +14,9 @@
 package com.bytequay.agent.core;
 
 import com.bytequay.agent.Agent;
-import com.bytequay.agent.SessionRef;
 import com.bytequay.agent.spi.AgentCapabilities;
 import com.bytequay.agent.spi.AgentLaneId;
 import com.bytequay.agent.spi.AgentProviderStatus;
-import com.bytequay.agent.spi.AgentSessionRef;
 import com.bytequay.agent.spi.AgentUnavailableException;
 
 import java.util.Optional;
@@ -48,10 +46,4 @@ public interface AgentLanes
 
     /** What the lane's last status check found it can do, checking it first when nothing has yet. */
     AgentCapabilities capabilities(AgentLaneId lane);
-
-    /** The API's name for a conversation ByteQuay saved by its lane, contract version and provider id. */
-    SessionRef ref(AgentSessionRef saved);
-
-    /** The lane, contract version and provider id ByteQuay saves for a conversation an agent of {@code lane} named. */
-    AgentSessionRef reference(AgentLaneId lane, SessionRef ref);
 }

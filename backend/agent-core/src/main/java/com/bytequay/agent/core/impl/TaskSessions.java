@@ -30,6 +30,7 @@ import com.bytequay.agent.TurnResult;
 import com.bytequay.agent.core.AgentLanes;
 import com.bytequay.agent.core.AgentSetup;
 import com.bytequay.agent.core.ApiApprovals;
+import com.bytequay.agent.core.SessionRefs;
 import com.bytequay.agent.spi.AgentApprovalHandler;
 import com.bytequay.agent.spi.AgentAttachment;
 import com.bytequay.agent.spi.AgentDeliveryUncertainException;
@@ -182,7 +183,7 @@ public final class TaskSessions
     {
         Agent agent = lanes.require(lane, plan.setup());
         try {
-            Session session = resume.isPresent() ? agent.resumeSession(lanes.ref(resume.orElseThrow()), plan.options()) : agent.startSession(plan.options());
+            Session session = resume.isPresent() ? agent.resumeSession(SessionRefs.api(resume.orElseThrow()), plan.options()) : agent.startSession(plan.options());
             return new TaskSession(session, agent, lane, lanes, plan.key(), reusable);
         }
         catch (AgentException failure) {
@@ -323,7 +324,7 @@ public final class TaskSessions
         /** The conversation ByteQuay saves, once the provider has saved it. */
         public Optional<AgentSessionRef> reference()
         {
-            return session.ref().map(ref -> lanes.reference(lane, ref));
+            return session.ref().map(ref -> SessionRefs.saved(lane, ref));
         }
 
         /**

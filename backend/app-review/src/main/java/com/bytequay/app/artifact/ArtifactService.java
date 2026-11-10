@@ -29,6 +29,7 @@ import com.bytequay.agent.core.AgentHistoryPage;
 import com.bytequay.agent.core.ApprovalId;
 import com.bytequay.agent.core.ApprovalRequest;
 import com.bytequay.agent.core.EventId;
+import com.bytequay.agent.core.SessionRefs;
 import com.bytequay.agent.core.TaskId;
 import com.bytequay.agent.core.TurnId;
 import com.bytequay.agent.spi.AgentLaneId;
@@ -383,7 +384,7 @@ public class ArtifactService
             LaneAgents.Answer answer = resumed.orElseGet(() -> converse(run, artifact, model, checkout, Optional.empty(),
                     prompt(checkout, message, first ? Optional.empty() : Optional.of(seed(artifact)))));
             // A conversation the provider never saved goes on in a fresh session next time.
-            conversation = answer.reference().map(ref -> agents.reference(lane, ref))
+            conversation = answer.reference().map(ref -> SessionRefs.saved(lane, ref))
                     .map(saved -> new ArtifactSession(lane.value(), new DiscussionSession(saved.contractVersion(), saved.providerValue())));
             if (!run.replied && answer.result() instanceof TurnResult.Completed completed && !completed.finalText().isBlank()) {
                 record(run, artifact, AgentEventSource.root(),
@@ -462,7 +463,7 @@ public class ArtifactService
                 .approvalTimeout(QUESTION_WAIT)
                 .questions(question -> ask(run, artifact, lane, question));
         model.effort().ifPresent(options::effort);
-        return agents.answer(lane, options.build(), resume.map(value -> agents.ref(new AgentSessionRef(lane, value.contractVersion(), value.providerValue()))), prompt,
+        return agents.answer(lane, options.build(), resume.map(value -> SessionRefs.api(new AgentSessionRef(lane, value.contractVersion(), value.providerValue()))), prompt,
                 MAXIMUM_RUNTIME, run::started, events(run, artifact));
     }
 

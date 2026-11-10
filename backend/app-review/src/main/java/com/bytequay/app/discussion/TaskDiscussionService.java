@@ -20,6 +20,7 @@ import com.bytequay.agent.core.AgentEventEnvelope;
 import com.bytequay.agent.core.AgentEventPayload;
 import com.bytequay.agent.core.AgentTask;
 import com.bytequay.agent.core.AgentTaskService;
+import com.bytequay.agent.core.SessionRefs;
 import com.bytequay.agent.core.TaskId;
 import com.bytequay.agent.core.TurnId;
 import com.bytequay.agent.core.TurnState;
@@ -773,8 +774,8 @@ public class TaskDiscussionService
                 .tool(context.tool());
         model.ifPresent(options::model);
         LaneAgents.Answer answer = agents.answer(task.laneId(), options.build(),
-                resume.map(saved -> agents.ref(new AgentSessionRef(task.laneId(), saved.contractVersion(), saved.providerValue()))), prompt, limit, _ -> {}, _ -> {});
-        return new Answered(answer.result(), answer.reference().map(ref -> agents.reference(task.laneId(), ref)));
+                resume.map(saved -> SessionRefs.api(new AgentSessionRef(task.laneId(), saved.contractVersion(), saved.providerValue()))), prompt, limit, _ -> {}, _ -> {});
+        return new Answered(answer.result(), answer.reference().map(ref -> SessionRefs.saved(task.laneId(), ref)));
     }
 
     private static List<DiscussionMessage> earlier(TaskDiscussion discussion)
