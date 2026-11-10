@@ -13,11 +13,11 @@
  */
 package com.bytequay.agent.cli.claude;
 
+import com.bytequay.agent.cli.driver.AgentUnavailableException;
 import com.bytequay.agent.cli.process.ProcessOwner;
 import com.bytequay.agent.cli.process.ProcessSpec;
 import com.bytequay.agent.cli.process.ProcessSupervisor;
 import com.bytequay.agent.cli.process.ProviderCli;
-import com.bytequay.agent.spi.AgentUnavailableException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.ImmutableList;

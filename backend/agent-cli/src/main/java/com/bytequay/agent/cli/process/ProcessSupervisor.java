@@ -13,7 +13,7 @@
  */
 package com.bytequay.agent.cli.process;
 
-import com.bytequay.agent.spi.AgentUnavailableException;
+import com.bytequay.agent.cli.driver.AgentUnavailableException;
 
 import java.util.List;
 

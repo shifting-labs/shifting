@@ -13,7 +13,7 @@
  */
 package com.bytequay.agent.cli.claude;
 
-import com.bytequay.agent.spi.AgentUnavailableException;
+import com.bytequay.agent.cli.driver.AgentUnavailableException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 

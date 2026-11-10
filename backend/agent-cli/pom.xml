@@ -17,6 +17,12 @@
     <dependencies>
         <dependency>
             <groupId>com.bytequay</groupId>
+            <artifactId>agent-api</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+
+        <dependency>
+            <groupId>com.bytequay</groupId>
             <artifactId>core</artifactId>
             <version>${project.version}</version>
         </dependency>
@@ -25,12 +31,6 @@
             <groupId>org.projectlombok</groupId>
             <artifactId>lombok</artifactId>
             <scope>provided</scope>
-        </dependency>
-
-        <dependency>
-            <groupId>com.bytequay</groupId>
-            <artifactId>agent-spi</artifactId>
-            <version>${project.version}</version>
         </dependency>
 
         <dependency>

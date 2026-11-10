@@ -13,10 +13,10 @@
  */
 package com.bytequay.agent.cli.codex;
 
+import com.bytequay.agent.cli.driver.AgentUnavailableException;
+import com.bytequay.agent.cli.driver.ProviderAgentEvent;
+import com.bytequay.agent.cli.driver.ProviderAgentEventSource;
 import com.bytequay.agent.cli.process.SecretRedactor;
-import com.bytequay.agent.spi.AgentUnavailableException;
-import com.bytequay.agent.spi.ProviderAgentEvent;
-import com.bytequay.agent.spi.ProviderAgentEventSource;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableSet;
 

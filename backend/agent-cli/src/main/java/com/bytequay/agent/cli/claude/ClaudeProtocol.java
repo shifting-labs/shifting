@@ -13,7 +13,7 @@
  */
 package com.bytequay.agent.cli.claude;
 
-import com.bytequay.agent.spi.AgentUnavailableException;
+import com.bytequay.agent.cli.driver.AgentUnavailableException;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonSubTypes;
 import com.fasterxml.jackson.annotation.JsonTypeInfo;

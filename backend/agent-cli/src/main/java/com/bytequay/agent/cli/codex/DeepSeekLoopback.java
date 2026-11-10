@@ -13,10 +13,10 @@
  */
 package com.bytequay.agent.cli.codex;
 
+import com.bytequay.agent.cli.driver.AgentUnavailableException;
 import com.bytequay.agent.cli.mcp.McpHttpResponse;
 import com.bytequay.agent.cli.mcp.McpRegistration;
 import com.bytequay.agent.cli.mcp.PermissionBroker;
-import com.bytequay.agent.spi.AgentUnavailableException;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sun.net.httpserver.HttpExchange;

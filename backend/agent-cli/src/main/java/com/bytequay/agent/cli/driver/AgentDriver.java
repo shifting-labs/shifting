@@ -11,7 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package com.bytequay.agent.spi;
+package com.bytequay.agent.cli.driver;
 
 import java.util.List;
 import java.util.Optional;

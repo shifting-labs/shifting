@@ -13,9 +13,9 @@
  */
 package com.bytequay.agent.cli;
 
-import com.bytequay.agent.spi.AgentPermissionPolicy;
-import com.bytequay.agent.spi.AgentPermissionScope;
-import com.bytequay.agent.spi.SessionAccess;
+import com.bytequay.agent.cli.driver.AgentPermissionPolicy;
+import com.bytequay.agent.cli.driver.AgentPermissionScope;
+import com.bytequay.agent.cli.driver.SessionAccess;
 import com.google.common.hash.Hashing;
 import org.junit.jupiter.api.Test;
 

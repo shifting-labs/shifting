@@ -11,7 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package com.bytequay.agent.spi;
+package com.bytequay.agent.cli.driver;
 
 import com.google.common.collect.ImmutableList;
 
@@ -20,7 +20,7 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
 
-import static com.bytequay.agent.spi.ProviderAgentEventSource.root;
+import static com.bytequay.agent.cli.driver.ProviderAgentEventSource.root;
 import static com.bytequay.core.domain.Checks.checkOptionalText;
 import static com.bytequay.core.domain.Checks.checkText;
 import static com.google.common.base.Preconditions.checkArgument;

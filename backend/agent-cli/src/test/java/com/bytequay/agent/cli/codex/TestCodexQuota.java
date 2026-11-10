@@ -13,7 +13,7 @@
  */
 package com.bytequay.agent.cli.codex;
 
-import com.bytequay.agent.spi.ProviderQuotaWindow;
+import com.bytequay.agent.cli.driver.ProviderQuotaWindow;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 

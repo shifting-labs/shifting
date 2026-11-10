@@ -13,11 +13,11 @@
  */
 package com.bytequay.agent.cli;
 
-import com.bytequay.agent.spi.AgentCommandPolicy;
-import com.bytequay.agent.spi.AgentPermissionPolicy;
-import com.bytequay.agent.spi.AgentPermissionScope;
-import com.bytequay.agent.spi.AgentSessionContext;
-import com.bytequay.agent.spi.SessionAccess;
+import com.bytequay.agent.cli.driver.AgentCommandPolicy;
+import com.bytequay.agent.cli.driver.AgentPermissionPolicy;
+import com.bytequay.agent.cli.driver.AgentPermissionScope;
+import com.bytequay.agent.cli.driver.AgentSessionContext;
+import com.bytequay.agent.cli.driver.SessionAccess;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableSet;
 

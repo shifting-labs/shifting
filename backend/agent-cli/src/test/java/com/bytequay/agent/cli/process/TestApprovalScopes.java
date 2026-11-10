@@ -13,7 +13,7 @@
  */
 package com.bytequay.agent.cli.process;
 
-import com.bytequay.agent.spi.ProviderApprovalScope;
+import com.bytequay.agent.cli.driver.ProviderApprovalScope;
 import com.google.common.collect.ImmutableList;
 import org.junit.jupiter.api.Test;
 

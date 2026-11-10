@@ -11,18 +11,20 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package com.bytequay.agent.spi;
+package com.bytequay.agent.cli.driver;
 
 import static com.bytequay.core.domain.Checks.checkText;
-import static java.util.Objects.requireNonNull;
 
-/** A service tier advertised for a model; the id is passed unchanged to the provider. */
-public record ProviderServiceTier(String id, String name, String description)
+public record ProviderTurnRef(String value)
 {
-    public ProviderServiceTier
+    public ProviderTurnRef
     {
-        checkText(id, "id");
-        checkText(name, "name");
-        requireNonNull(description, "description is null");
+        checkText(value, "value");
+    }
+
+    @Override
+    public String toString()
+    {
+        return value;
     }
 }

@@ -13,7 +13,7 @@
  */
 package com.bytequay.agent.cli.codex;
 
-import com.bytequay.agent.spi.AgentUnavailableException;
+import com.bytequay.agent.cli.driver.AgentUnavailableException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 

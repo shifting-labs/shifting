@@ -13,6 +13,7 @@
  */
 package com.bytequay.agent.cli.codex;
 
+import com.bytequay.agent.cli.driver.AgentUnavailableException;
 import com.bytequay.agent.cli.process.ManagedProcess;
 import com.bytequay.agent.cli.process.ProcessExit;
 import com.bytequay.agent.cli.process.ProcessOutputSink;
@@ -20,7 +21,6 @@ import com.bytequay.agent.cli.process.ProcessSpec;
 import com.bytequay.agent.cli.process.ProcessStream;
 import com.bytequay.agent.cli.process.ProcessSupervisor;
 import com.bytequay.agent.cli.process.SecretRedactor;
-import com.bytequay.agent.spi.AgentUnavailableException;
 import com.bytequay.core.process.Utf8LineBuffer;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.slf4j.Logger;

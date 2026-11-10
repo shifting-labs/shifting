@@ -14,9 +14,9 @@
 package com.bytequay.agent.sdk.impl;
 
 import com.bytequay.agent.Claude;
-import com.bytequay.agent.spi.AgentPermissionPolicy;
-import com.bytequay.agent.spi.AgentPermissionScope;
-import com.bytequay.agent.spi.SessionAccess;
+import com.bytequay.agent.cli.driver.AgentPermissionPolicy;
+import com.bytequay.agent.cli.driver.AgentPermissionScope;
+import com.bytequay.agent.cli.driver.SessionAccess;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 

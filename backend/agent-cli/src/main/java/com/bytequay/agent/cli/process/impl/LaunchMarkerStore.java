@@ -13,7 +13,7 @@
  */
 package com.bytequay.agent.cli.process.impl;
 
-import com.bytequay.agent.spi.AgentUnavailableException;
+import com.bytequay.agent.cli.driver.AgentUnavailableException;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.datatype.jdk8.Jdk8Module;

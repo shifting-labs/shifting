@@ -361,9 +361,9 @@ ownership boundaries; they are not independently deployed services.
 | Module | Responsibility |
 | --- | --- |
 | `core` | Shared domain values and feature storage contracts. |
-| `agent-spi` | Provider capabilities, session contracts, and normalized events. |
+| `agent-spi` | ByteQuay's agent contract: lane ids, saved conversation references, permission scopes, approval requests, turn results, and the task-tool bridges. |
 | `agent-core` | Task and turn coordination, approvals, queues, lifecycle rules, and agent storage contracts. |
-| `agent-cli` | Provider protocols, process ownership, and translation into the shared agent contract. |
+| `agent-cli` | Provider protocols, process ownership, and the drivers' own contract, which the SDK keeps private. |
 | `agent-api` | The public agent API: agents, sessions, turns, events, approvals and tools. |
 | `agent-sdk` | That API over the provider drivers, with the `Codex` and `Claude` builders. |
 | `persistence-sqlite` | Hibernate entities, repositories, credential persistence, and implementations of storage contracts. |
@@ -387,9 +387,9 @@ app-git -> app-github
 app-github -> app-base
 app-base -> core, agent-core, agent-sdk
 persistence-sqlite -> core, agent-core
-agent-spi -> core
+agent-spi -> agent-api, core
 agent-core -> agent-spi
-agent-cli -> agent-spi, core
+agent-cli -> agent-api, core
 agent-sdk -> agent-api, agent-cli
 integration-google -> core
 integration-jira -> core

@@ -16,9 +16,9 @@ package com.bytequay.agent.sdk.impl;
 import com.bytequay.agent.AgentEvent;
 import com.bytequay.agent.Source;
 import com.bytequay.agent.Usage;
-import com.bytequay.agent.spi.ProviderAgentEvent;
-import com.bytequay.agent.spi.ProviderAgentEventSource;
-import com.bytequay.agent.spi.ProviderUsageSample;
+import com.bytequay.agent.cli.driver.ProviderAgentEvent;
+import com.bytequay.agent.cli.driver.ProviderAgentEventSource;
+import com.bytequay.agent.cli.driver.ProviderUsageSample;
 import com.google.common.collect.ImmutableList;
 
 import java.math.BigDecimal;

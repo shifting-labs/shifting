@@ -14,13 +14,13 @@
 package com.bytequay.agent.cli.mcp;
 
 import com.bytequay.agent.cli.TaskScopes;
+import com.bytequay.agent.cli.driver.AgentApprovalHandler;
+import com.bytequay.agent.cli.driver.AgentPermissionPolicy;
+import com.bytequay.agent.cli.driver.AgentPermissionScope;
+import com.bytequay.agent.cli.driver.DiscussionContextBridge;
+import com.bytequay.agent.cli.driver.ProviderApprovalDecision;
+import com.bytequay.agent.cli.driver.SessionAccess;
 import com.bytequay.agent.cli.process.SecretRedactor;
-import com.bytequay.agent.spi.AgentApprovalHandler;
-import com.bytequay.agent.spi.AgentPermissionPolicy;
-import com.bytequay.agent.spi.AgentPermissionScope;
-import com.bytequay.agent.spi.DiscussionContextBridge;
-import com.bytequay.agent.spi.ProviderApprovalDecision;
-import com.bytequay.agent.spi.SessionAccess;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.ImmutableList;

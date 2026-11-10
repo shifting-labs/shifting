@@ -69,19 +69,6 @@ class TestAgentSpiValues
     }
 
     @Test
-    void providerEventsRejectEscapingFilePaths()
-    {
-        assertThatThrownBy(() -> new ProviderAgentEvent.FileChange(
-                Optional.empty(),
-                "../secret",
-                ProviderAgentEvent.ChangeKind.MODIFIED,
-                Optional.empty(),
-                ProviderAgentEventSource.root()))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("unsafe");
-    }
-
-    @Test
     void replacingAnItemPreservesProviderRoutingAndValidatesTheNewIdentifier()
     {
         ProviderAgentEventSource source = new ProviderAgentEventSource(

@@ -13,7 +13,7 @@
  */
 package com.bytequay.agent.cli.process;
 
-import com.bytequay.agent.spi.AgentUnavailableException;
+import com.bytequay.agent.cli.driver.AgentUnavailableException;
 
 /** One durably prepared launch whose payload process does not exist yet. */
 public interface PreparedProcess

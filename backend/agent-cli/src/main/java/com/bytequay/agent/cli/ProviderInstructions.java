@@ -13,7 +13,7 @@
  */
 package com.bytequay.agent.cli;
 
-import com.bytequay.agent.spi.AgentPermissionScope;
+import com.bytequay.agent.cli.driver.AgentPermissionScope;
 import com.google.common.hash.Hashing;
 
 import java.nio.charset.StandardCharsets;

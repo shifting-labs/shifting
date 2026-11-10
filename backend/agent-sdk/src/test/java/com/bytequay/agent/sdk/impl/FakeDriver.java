@@ -13,22 +13,22 @@
  */
 package com.bytequay.agent.sdk.impl;
 
-import com.bytequay.agent.spi.AgentCapabilities;
-import com.bytequay.agent.spi.AgentDriver;
-import com.bytequay.agent.spi.AgentEventSink;
-import com.bytequay.agent.spi.AgentLaneId;
-import com.bytequay.agent.spi.AgentPermissionPolicy;
-import com.bytequay.agent.spi.AgentProviderStatus;
-import com.bytequay.agent.spi.AgentSession;
-import com.bytequay.agent.spi.AgentSessionContext;
-import com.bytequay.agent.spi.AgentSessionRef;
-import com.bytequay.agent.spi.AgentTurnCommand;
-import com.bytequay.agent.spi.AgentTurnInput;
-import com.bytequay.agent.spi.AgentTurnResult;
-import com.bytequay.agent.spi.ProviderModel;
-import com.bytequay.agent.spi.ProviderQuotaSnapshot;
-import com.bytequay.agent.spi.ProviderTurnRef;
-import com.bytequay.agent.spi.RunningTurn;
+import com.bytequay.agent.cli.driver.AgentCapabilities;
+import com.bytequay.agent.cli.driver.AgentDriver;
+import com.bytequay.agent.cli.driver.AgentEventSink;
+import com.bytequay.agent.cli.driver.AgentLaneId;
+import com.bytequay.agent.cli.driver.AgentPermissionPolicy;
+import com.bytequay.agent.cli.driver.AgentProviderStatus;
+import com.bytequay.agent.cli.driver.AgentSession;
+import com.bytequay.agent.cli.driver.AgentSessionContext;
+import com.bytequay.agent.cli.driver.AgentSessionRef;
+import com.bytequay.agent.cli.driver.AgentTurnCommand;
+import com.bytequay.agent.cli.driver.AgentTurnInput;
+import com.bytequay.agent.cli.driver.AgentTurnResult;
+import com.bytequay.agent.cli.driver.ProviderModel;
+import com.bytequay.agent.cli.driver.ProviderQuotaSnapshot;
+import com.bytequay.agent.cli.driver.ProviderTurnRef;
+import com.bytequay.agent.cli.driver.RunningTurn;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableSet;
 

@@ -13,8 +13,8 @@
  */
 package com.bytequay.agent.cli.codex;
 
-import com.bytequay.agent.spi.ProviderQuotaSnapshot;
-import com.bytequay.agent.spi.ProviderQuotaWindow;
+import com.bytequay.agent.cli.driver.ProviderQuotaSnapshot;
+import com.bytequay.agent.cli.driver.ProviderQuotaWindow;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.google.common.collect.ImmutableList;
 

@@ -13,8 +13,8 @@
  */
 package com.bytequay.agent.cli.codex;
 
+import com.bytequay.agent.cli.driver.ProviderApprovalScope;
 import com.bytequay.agent.cli.process.ApprovalScopes;
-import com.bytequay.agent.spi.ProviderApprovalScope;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.ImmutableList;

@@ -15,14 +15,14 @@ package com.bytequay.agent.cli.mcp;
 
 import com.bytequay.agent.Tool;
 import com.bytequay.agent.cli.TaskScopes;
+import com.bytequay.agent.cli.driver.AgentPermissionPolicy;
+import com.bytequay.agent.cli.driver.AgentPermissionScope;
+import com.bytequay.agent.cli.driver.CodeQueryBridge;
+import com.bytequay.agent.cli.driver.ProviderApprovalDecision;
+import com.bytequay.agent.cli.driver.ReviewBridge;
+import com.bytequay.agent.cli.driver.ReviewTool;
+import com.bytequay.agent.cli.driver.SessionAccess;
 import com.bytequay.agent.cli.process.SecretRedactor;
-import com.bytequay.agent.spi.AgentPermissionPolicy;
-import com.bytequay.agent.spi.AgentPermissionScope;
-import com.bytequay.agent.spi.CodeQueryBridge;
-import com.bytequay.agent.spi.ProviderApprovalDecision;
-import com.bytequay.agent.spi.ReviewBridge;
-import com.bytequay.agent.spi.ReviewTool;
-import com.bytequay.agent.spi.SessionAccess;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.ImmutableList;
@@ -212,10 +212,11 @@ class TestReviewToolBroker
                 temporaryDirectory,
                 temporaryDirectory,
                 TaskScopes.of(AgentPermissionPolicy.AUTO, SessionAccess.FULL, true, false),
-                // ByteQuay's review handler refuses a push before any card, saying why.
+                // A review's handler refuses a push before any card, saying why.
                 (request, timeout) -> {
                     approvals.incrementAndGet();
-                    return CompletableFuture.completedFuture(request.command().flatMap(ReviewBridge::deniedReason).map(ProviderApprovalDecision::deny)
+                    return CompletableFuture.completedFuture(request.command().filter(command -> command.startsWith("git push"))
+                            .map(_ -> ProviderApprovalDecision.deny("A review cannot push"))
                             .orElse(ProviderApprovalDecision.allow(Optional.empty())));
                 },
                 SecretRedactor.fromEnvironment(ImmutableMap.of()),

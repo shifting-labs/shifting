@@ -13,12 +13,12 @@
  */
 package com.bytequay.agent.cli.codex;
 
+import com.bytequay.agent.cli.driver.ProviderAgentEvent;
+import com.bytequay.agent.cli.driver.ProviderAgentEventSource;
+import com.bytequay.agent.cli.driver.ProviderUsageSample;
 import com.bytequay.agent.cli.mcp.PermissionBroker;
 import com.bytequay.agent.cli.mcp.ToolActivityLine;
 import com.bytequay.agent.cli.process.SecretRedactor;
-import com.bytequay.agent.spi.ProviderAgentEvent;
-import com.bytequay.agent.spi.ProviderAgentEventSource;
-import com.bytequay.agent.spi.ProviderUsageSample;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.google.common.base.Ascii;
 import com.google.common.collect.ImmutableList;

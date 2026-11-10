@@ -17,11 +17,8 @@ import java.util.Optional;
 import java.util.concurrent.CompletionStage;
 
 /**
- * Controls and observes one in-flight provider turn.
- *
- * <p>Provider events are emitted through the sink associated with the owning
- * {@link AgentSession}; this handle supplies only the provider reference,
- * terminal result, and idempotent cancellation operation.
+ * Controls and observes one in-flight turn: its provider reference, terminal
+ * result, and idempotent cancellation. Its events reach the turn's own listener.
  */
 public interface RunningTurn
 {
