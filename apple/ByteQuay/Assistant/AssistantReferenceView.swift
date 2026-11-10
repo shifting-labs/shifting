@@ -40,6 +40,7 @@ struct AssistantReferenceLink: View {
 struct AssistantReferenceDestination: View {
   @Environment(CompanionSyncService.self) private var sync
   let selection: AssistantReferenceSelection
+  @State private var openedSelection: AssistantReferenceSelection?
   private var reference: ReadAssistantReference {
     selection.reference
   }
@@ -49,9 +50,8 @@ struct AssistantReferenceDestination: View {
   }
 
   private var workspaceMatches: Bool {
-    guard case let .catalog(value) = catalog.data, !catalog.isStale,
-          let workspace = value.workspaces.first(where: { $0.id == reference.workspaceID }) else { return false }
-    return selection.matches(workspace)
+    selection.matches(sync.activeGrant(selection.macID))
+      && selection.matches(catalog: catalog, alreadyOpened: openedSelection == selection)
   }
 
   var body: some View {
@@ -84,5 +84,9 @@ struct AssistantReferenceDestination: View {
       }
     }
     .modifier(ReadPolling(addresses: [ReadAddress(macID: selection.macID, query: .catalog)]))
+    .onChange(of: workspaceMatches, initial: true) { _, matches in
+      // Refreshing the same catalog must not unmount a task and discard its draft.
+      openedSelection = matches ? selection : nil
+    }
   }
 }

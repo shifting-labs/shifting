@@ -18,7 +18,7 @@ import XCTest
 
 final class TaskGuidanceRenderTests: XCTestCase {
   @MainActor
-  func testGuidanceDraftSurvivesAReplacementTurnInLightAndLargeDarkText() async throws {
+  func testLinkedTaskDraftSurvivesCatalogRefreshAndReplacementTurn() async throws {
     for largeText in [false, true] {
       let cloud = try GuidanceCloud()
       let grant = cloud.grant
@@ -33,13 +33,16 @@ final class TaskGuidanceRenderTests: XCTestCase {
                                       makeCloud: { cloud }, identity: { phone }, publicIdentity: { try phone.publicIdentity })
       await sync.refresh(store: store)
       XCTAssertTrue(sync.accountVerified)
+      await sync.load(.catalog, macID: grant.macID, store: store)
       let query = ReadQuery.task(workspaceID: "workspace", taskID: GuidanceCloud.taskID)
       await sync.load(query, macID: grant.macID, store: store)
       XCTAssertNotNil(sync.reads.state(query, macID: grant.macID).data)
       let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
       let window = UIWindow(windowScene: scene)
+      let reference = ReadAssistantReference(kind: "task", workspaceID: "workspace", hostingAccountID: 1, hostingRepositoryID: 2,
+                                             taskID: GuidanceCloud.taskID, workItemID: nil, number: nil, title: "Check request delivery", state: "RUNNING")
       let controller = UIHostingController(rootView: NavigationStack {
-        ConnectedTaskDetail(taskID: GuidanceCloud.taskID, macID: grant.macID, workspaceID: "workspace")
+        AssistantReferenceDestination(selection: AssistantReferenceSelection(reference: reference, grant: grant))
       }.environment(store).environment(sync).environment(\.scenePhase, .active).environment(\.dynamicTypeSize, largeText ? .accessibility3 : .large))
       window.overrideUserInterfaceStyle = largeText ? .dark : .light
       window.rootViewController = controller
@@ -54,6 +57,12 @@ final class TaskGuidanceRenderTests: XCTestCase {
       editor.delegate?.textViewDidChange?(editor)
       try await Task.sleep(for: .milliseconds(100))
       captureBottom(window, controller: controller, name: largeText ? "Guidance dark large original" : "Guidance light original")
+      await cloud.failCatalogRefresh()
+      await sync.load(.catalog, macID: grant.macID, store: store, forceRefresh: true)
+      XCTAssertTrue(sync.reads.state(.catalog, macID: grant.macID).isCached)
+      try await Task.sleep(for: .milliseconds(150))
+      XCTAssertTrue(find(UITextView.self, in: controller.view) === editor)
+      XCTAssertEqual(editor.text, draft)
       await cloud.replaceTurn()
       await sync.release(query, macID: grant.macID)
       await sync.load(query, macID: grant.macID, store: store)
@@ -102,6 +111,7 @@ private actor GuidanceCloud: CompanionCloud {
   let mac = DeviceIdentity()
   let grant: PairingGrant
   private var turnID = "22222222-2222-4222-8222-222222222222"
+  private var catalogFails = false
   private var documents: [String: CloudDocument] = [:]
 
   init() throws {
@@ -125,6 +135,10 @@ private actor GuidanceCloud: CompanionCloud {
     turnID = Self.nextTurnID
   }
 
+  func failCatalogRefresh() {
+    catalogFails = true
+  }
+
   func accountScope() -> String {
     grant.accountScope
   }
@@ -146,8 +160,17 @@ private actor GuidanceCloud: CompanionCloud {
   func putDocument(_ document: CloudDocument, accountScope _: String) throws -> Int64 {
     guard document.kind == .readInterest else { throw PairingError.invalidData }
     let interest = try ReadInterest.decode(SignedPayload.decode(document.payload).payload)
-    guard interest.query == .task(workspaceID: "workspace", taskID: Self.taskID) else { throw PairingError.invalidData }
     let now = Int64(Date.now.timeIntervalSince1970 * 1000)
+    if interest.query == .catalog {
+      let catalog: [String: Any] = ["version": 1, "generatedAt": now, "workspaces": [["id": "workspace", "name": "Project", "repository": "example/project", "watched": true,
+                                                                                      "hostingAccountID": 1, "hostingRepositoryID": 2, "provider": "github", "serverHost": "github.com"]],
+                                    "circles": [], "truncated": false]
+      let projection = try ReadProjection(interest: interest, generatedAt: now, status: catalogFails ? .failed : .ok,
+                                          data: catalogFails ? nil : JSONSerialization.data(withJSONObject: catalog), message: catalogFails ? "Refresh unavailable" : nil)
+      try save(projection, interest: interest)
+      return 8192
+    }
+    guard interest.query == .task(workspaceID: "workspace", taskID: Self.taskID) else { throw PairingError.invalidData }
     let turn: [String: Any] = ["turnID": turnID, "state": "RUNNING", "createdAt": now, "startedAt": now, "elapsedMilliseconds": 0, "cancellationRequested": false,
                                "request": ["kind": "turn", "text": "Check the current request.", "truncated": false], "plan": NSNull(), "planTruncated": false,
                                "subagents": NSNull(), "subagentsTruncated": false]
@@ -156,10 +179,14 @@ private actor GuidanceCloud: CompanionCloud {
                                  "latestResult": NSNull(), "queuedInputs": [], "queueTruncated": false, "subagents": [], "subagentsTruncated": false,
                                  "decisions": [], "decisionsUnavailable": false, "truncated": false]
     let projection = try ReadProjection(interest: interest, generatedAt: now, status: .ok, data: JSONSerialization.data(withJSONObject: detail))
+    try save(projection, interest: interest)
+    return 8192
+  }
+
+  private func save(_ projection: ReadProjection, interest: ReadInterest) throws {
     let signed = try mac.sign(payload: projection.encoded(), purpose: .readProjection)
     let result = try CloudDocument(key: CloudDocument.key(.readProjection, id: interest.cacheID), kind: .readProjection, macID: mac.id,
                                    expiresAt: Date(timeIntervalSince1970: Double(projection.expiresAt) / 1000), payload: signed.encoded())
     documents[result.key] = result
-    return 8192
   }
 }

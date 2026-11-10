@@ -75,6 +75,26 @@ struct AssistantPresentationTests {
     #expect(!selected.matches(grant, now: now.addingTimeInterval(86400)))
     let workspace = ReadWorkspace(id: "workspace", name: "Project", repository: "sample/project", watched: true, hostingAccountID: 3, hostingRepositoryID: 2, provider: "github", serverHost: "github.com", lastMetadataSyncAt: nil)
     #expect(!selected.matches(workspace))
+    let original = ReadWorkspace(id: "workspace", name: "Project", repository: "sample/project", watched: true, hostingAccountID: 1, hostingRepositoryID: 2,
+                                 provider: "github", serverHost: "github.com", lastMetadataSyncAt: nil)
+    var catalog = ReadViewState(sourceGrant: grant, data: .catalog(ReadCatalog(version: 1, generatedAt: 2_000_000_000_000, workspaces: [original], circles: [], truncated: false)),
+                                generatedAt: .now)
+    #expect(selected.matches(catalog: catalog, alreadyOpened: false))
+    catalog.generatedAt = .now.addingTimeInterval(-61)
+    #expect(!selected.matches(catalog: catalog, alreadyOpened: false))
+    #expect(selected.matches(catalog: catalog, alreadyOpened: true))
+    catalog.isCached = true
+    #expect(selected.matches(catalog: catalog, alreadyOpened: true))
+    catalog.sourceGrant = nil
+    #expect(!selected.matches(catalog: catalog, alreadyOpened: true))
+    catalog.sourceGrant = renewed
+    catalog.isUnavailable = true
+    #expect(!selected.matches(catalog: catalog, alreadyOpened: true))
+    catalog.isUnavailable = false
+    catalog.data = .catalog(ReadCatalog(version: 1, generatedAt: 2_000_000_000_000, workspaces: [workspace], circles: [], truncated: false))
+    #expect(!selected.matches(catalog: catalog, alreadyOpened: true))
+    catalog.data = .catalog(ReadCatalog(version: 1, generatedAt: 2_000_000_000_000, workspaces: [], circles: [], truncated: true))
+    #expect(!selected.matches(catalog: catalog, alreadyOpened: true))
   }
 
   private var taskID: String {

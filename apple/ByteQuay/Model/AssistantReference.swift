@@ -41,7 +41,14 @@ struct AssistantReferenceSelection: Hashable {
   }
 
   func matches(_ workspace: ReadWorkspace) -> Bool {
-    workspace.id == reference.workspaceID && workspace.hostingAccountID == reference.hostingAccountID
+    workspace.watched && workspace.id == reference.workspaceID && workspace.hostingAccountID == reference.hostingAccountID
       && workspace.hostingRepositoryID == reference.hostingRepositoryID
+  }
+
+  func matches(catalog: ReadViewState, alreadyOpened: Bool) -> Bool {
+    guard matches(catalog.sourceGrant), !catalog.isUnavailable, alreadyOpened || !catalog.isStale,
+          case let .catalog(value) = catalog.data,
+          let workspace = value.workspaces.first(where: { $0.id == reference.workspaceID }) else { return false }
+    return matches(workspace)
   }
 }

@@ -30,6 +30,17 @@ have read-only inspection and local review.
 The cross-Mac attention inbox and its combined integration checks are complete;
 live multi-Mac delivery verification remains open.
 
+The remaining-controls run paired successfully, displayed Today links and the
+task's initial result, then exposed a navigation defect before any control
+command was sent: catalog refresh could replace an open task and discard its
+draft. The destination now retains its verified scope through stale or failed
+catalog refreshes; first-time opening still requires fresh data, and actual
+pairing or repository changes invalidate it. Eighteen focused model tests and
+an app-hosted regression passed, including preservation of the same editor and
+draft in light and large-text dark mode. The partial run's revocation, phone
+cache clearing, independent empty cloud baseline, and process cleanup passed.
+Repeat the nine remaining controls with the corrected signed build next.
+
 | Order | Work to finish | Completion evidence |
 | --- | --- | --- |
 | **1 — now** | Finish Assistant and task controls: follow-up, guide/stop, questions, linked work-item starts, reply cancellation, and interrupted delivery | Each action reaches the owning Mac and its actual outcome appears on the signed phone; no duplicate execution |
