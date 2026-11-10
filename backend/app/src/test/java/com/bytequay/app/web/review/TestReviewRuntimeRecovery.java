@@ -13,8 +13,6 @@
  */
 package com.bytequay.app.web.review;
 
-import com.bytequay.agent.cli.process.OwnedProcessRecovery;
-import com.bytequay.agent.cli.process.ProcessSupervisor;
 import com.bytequay.agent.core.AgentApprovalService;
 import com.bytequay.agent.core.AgentCompletionService;
 import com.bytequay.agent.core.AgentConflictException;
@@ -47,6 +45,8 @@ import com.bytequay.app.agent.runtime.AgentStartupRecovery;
 import com.bytequay.app.agent.runtime.LaneAgents;
 import com.bytequay.app.config.WriteVersion;
 import com.bytequay.app.memory.MemoryService;
+import com.bytequay.app.process.OwnedProcessRecovery;
+import com.bytequay.app.process.ProcessSupervisor;
 import com.bytequay.app.review.AgentReviewProjection;
 import com.bytequay.app.review.AgentReviewService;
 import com.bytequay.app.review.ReviewPublicationService;

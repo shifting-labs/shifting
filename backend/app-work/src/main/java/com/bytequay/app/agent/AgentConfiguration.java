@@ -13,9 +13,6 @@
  */
 package com.bytequay.app.agent;
 
-import com.bytequay.agent.cli.process.LaunchIntentRecorder;
-import com.bytequay.agent.cli.process.ProcessSupervisor;
-import com.bytequay.agent.cli.process.impl.DefaultProcessSupervisor;
 import com.bytequay.agent.core.AgentApprovalPolicy;
 import com.bytequay.agent.core.AgentApprovalService;
 import com.bytequay.agent.core.AgentCompletionService;
@@ -77,6 +74,9 @@ import com.bytequay.app.git.command.GitCommandRunner;
 import com.bytequay.app.jira.JiraService;
 import com.bytequay.app.memory.MemoryDelivery;
 import com.bytequay.app.memory.RecipeChecks;
+import com.bytequay.app.process.LaunchIntentRecorder;
+import com.bytequay.app.process.ProcessSupervisor;
+import com.bytequay.app.process.impl.DefaultProcessSupervisor;
 import com.bytequay.app.service.ai.TextOnlyHelper;
 import com.bytequay.app.service.credentials.CredentialService;
 import com.bytequay.app.service.hosting.HostingConnectionService;

@@ -13,16 +13,17 @@
  */
 package com.bytequay.app.review;
 
-import com.bytequay.agent.cli.process.LaunchIntentRecorder;
-import com.bytequay.agent.cli.process.ManagedProcess;
-import com.bytequay.agent.cli.process.OwnedProcessRecovery;
-import com.bytequay.agent.cli.process.ProcessExit;
-import com.bytequay.agent.cli.process.ProcessIdentity;
-import com.bytequay.agent.cli.process.ProcessOwner;
-import com.bytequay.agent.cli.process.ProcessSpec;
-import com.bytequay.agent.cli.process.ProcessSupervisor;
+import com.bytequay.agent.core.LaunchOwnerKind;
 import com.bytequay.agent.core.TaskWorktree;
 import com.bytequay.app.agent.runtime.AgentProperties;
+import com.bytequay.app.process.LaunchIntentRecorder;
+import com.bytequay.app.process.ManagedProcess;
+import com.bytequay.app.process.OwnedProcessRecovery;
+import com.bytequay.app.process.ProcessExit;
+import com.bytequay.app.process.ProcessIdentity;
+import com.bytequay.app.process.ProcessOwner;
+import com.bytequay.app.process.ProcessSpec;
+import com.bytequay.app.process.ProcessSupervisor;
 import com.bytequay.app.workspace.WorkspaceOperationLocks;
 import com.bytequay.app.workspace.WorktreeProcesses;
 import com.bytequay.core.review.ReviewConflictException;
@@ -336,7 +337,7 @@ public class IdeRuntimeService
                     "--telemetry-level", "off", "--log", "warn", "--reconnection-grace-time", "0");
             Map<String, String> environment = ImmutableMap.<String, String>builder().putAll(loginShell.get())
                     .put("GOTELEMETRY", "off").buildKeepingLast();
-            var prepared = supervisor.prepare(new ProcessSpec(new ProcessOwner(ProcessOwner.Kind.IDE, worktree.taskId().toString()),
+            var prepared = supervisor.prepare(new ProcessSpec(new ProcessOwner(LaunchOwnerKind.IDE, worktree.taskId().toString()),
                     argv, root, environment, OptionalInt.empty(), 64 * 1024, Duration.ofDays(7), Duration.ofSeconds(5)));
             CompletableFuture<Integer> port = new CompletableFuture<>();
             StringBuilder output = new StringBuilder();

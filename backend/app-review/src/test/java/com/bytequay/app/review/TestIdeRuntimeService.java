@@ -13,19 +13,20 @@
  */
 package com.bytequay.app.review;
 
-import com.bytequay.agent.cli.process.LaunchIntentRecorder;
-import com.bytequay.agent.cli.process.ManagedProcess;
-import com.bytequay.agent.cli.process.PreparedProcess;
-import com.bytequay.agent.cli.process.ProcessExit;
-import com.bytequay.agent.cli.process.ProcessOutputSink;
-import com.bytequay.agent.cli.process.ProcessOwner;
-import com.bytequay.agent.cli.process.ProcessSpec;
-import com.bytequay.agent.cli.process.ProcessStream;
-import com.bytequay.agent.cli.process.ProcessSupervisor;
+import com.bytequay.agent.core.LaunchOwnerKind;
 import com.bytequay.agent.core.RepositoryIdentity;
 import com.bytequay.agent.core.TaskId;
 import com.bytequay.agent.core.TaskWorktree;
 import com.bytequay.app.agent.runtime.AgentProperties;
+import com.bytequay.app.process.LaunchIntentRecorder;
+import com.bytequay.app.process.ManagedProcess;
+import com.bytequay.app.process.PreparedProcess;
+import com.bytequay.app.process.ProcessExit;
+import com.bytequay.app.process.ProcessOutputSink;
+import com.bytequay.app.process.ProcessOwner;
+import com.bytequay.app.process.ProcessSpec;
+import com.bytequay.app.process.ProcessStream;
+import com.bytequay.app.process.ProcessSupervisor;
 import com.bytequay.core.review.ReviewConflictException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.ImmutableMap;
@@ -124,7 +125,7 @@ class TestIdeRuntimeService
         assertThat(connection.connectionToken()).hasSize(64);
         ArgumentCaptor<ProcessSpec> spec = ArgumentCaptor.forClass(ProcessSpec.class);
         verify(supervisor).prepare(spec.capture());
-        assertThat(spec.getValue().owner()).isEqualTo(new ProcessOwner(ProcessOwner.Kind.IDE, worktree.taskId().toString()));
+        assertThat(spec.getValue().owner()).isEqualTo(new ProcessOwner(LaunchOwnerKind.IDE, worktree.taskId().toString()));
         assertThat(spec.getValue().workingDirectory()).isEqualTo(worktree.canonicalWorktree());
         assertThat(spec.getValue().argv()).containsSubsequence("--port", "0").doesNotContain(connection.connectionToken());
         Path token = Path.of(connection.cacheRoot(), "connection-token");

@@ -13,14 +13,14 @@
  */
 package com.bytequay.app.review;
 
-import com.bytequay.agent.cli.process.ManagedProcess;
-import com.bytequay.agent.cli.process.ProcessExit;
-import com.bytequay.agent.cli.process.ProcessIdentity;
 import com.bytequay.agent.core.AgentTask;
 import com.bytequay.agent.core.AgentTurnService;
 import com.bytequay.agent.core.RepositoryIdentity;
 import com.bytequay.agent.core.TaskId;
 import com.bytequay.agent.core.TaskWorktree;
+import com.bytequay.app.process.ManagedProcess;
+import com.bytequay.app.process.ProcessExit;
+import com.bytequay.app.process.ProcessIdentity;
 import com.bytequay.core.review.AgentReviewStore;
 import com.bytequay.core.review.LocalRun;
 import com.bytequay.core.review.LocalRun.Scope;

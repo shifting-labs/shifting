@@ -637,7 +637,7 @@ class TestDefaultProcessSupervisor
         AtomicLong service = new AtomicLong();
         AtomicLong run = new AtomicLong();
         StringBuilder output = new StringBuilder();
-        ManagedProcess process = supervisor.prepare(spec(new ProcessOwner(ProcessOwner.Kind.IDE, "test-task"),
+        ManagedProcess process = supervisor.prepare(spec(new ProcessOwner(ProcessOwner.Kind.APP_SERVER, "test-task"),
                 "sleep 30 & printf 'service:%s\\n' \"$!\"; read begin; sleep 30 & job=$!; printf 'run:%s\\n' \"$job\"; read finish; kill \"$job\"; wait \"$job\"; read close"))
                 .start((stream, bytes) -> {
                     output.append(StandardCharsets.UTF_8.decode(bytes));
@@ -899,7 +899,7 @@ class TestDefaultProcessSupervisor
         Path wrapper = worktree.resolve("mvnw");
         Files.writeString(wrapper, "#!/bin/sh\nprintf '%s|' \"$@\" > args\nexec /bin/sh -c 'exit 3'\n");
         Files.setPosixFilePermissions(wrapper, PosixFilePermissions.fromString("rwx------"));
-        ProcessOwner owner = new ProcessOwner(ProcessOwner.Kind.LOCAL_RUN, "task-1/run-1");
+        ProcessOwner owner = new ProcessOwner(ProcessOwner.Kind.CLI_PROBE, "task-1-run-1");
         PreparedProcess prepared = supervisor.prepare(new ProcessSpec(
                 owner,
                 ImmutableList.of("/bin/bash", "-c", "\"$0\" \"$@\"; exit $?", wrapper.toString(), "-B", "-Dtest=demo.TestCode#fails", "test"),

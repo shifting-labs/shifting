@@ -13,8 +13,8 @@
  */
 package com.bytequay.app.repository.github;
 
-import com.bytequay.agent.cli.process.SecretRedactor;
 import com.bytequay.agent.core.RepositoryIdentity;
+import com.bytequay.app.process.SecretRedactor;
 import com.bytequay.app.repository.github.GitHubPaginator.Page;
 import com.bytequay.app.service.ci.CiLogExcerpt;
 import com.bytequay.core.ci.CiDeliveryChecks;

@@ -13,8 +13,8 @@
  */
 package com.bytequay.app.review;
 
-import com.bytequay.agent.cli.process.ProcessOutputSink;
-import com.bytequay.agent.cli.process.ProcessStream;
+import com.bytequay.app.process.ProcessOutputSink;
+import com.bytequay.app.process.ProcessStream;
 import com.bytequay.app.review.LocalRunService.OutputChunk;
 
 import java.nio.ByteBuffer;

@@ -13,9 +13,6 @@
  */
 package com.bytequay.app.agent.runtime;
 
-import com.bytequay.agent.cli.process.OwnedProcessRecovery;
-import com.bytequay.agent.cli.process.ProcessOwner;
-import com.bytequay.agent.cli.process.ProcessSupervisor;
 import com.bytequay.agent.core.AgentApprovalService;
 import com.bytequay.agent.core.AgentCompletionService;
 import com.bytequay.agent.core.AgentConflictException;
@@ -51,6 +48,9 @@ import com.bytequay.agent.spi.AgentLaneId;
 import com.bytequay.agent.spi.AgentPermissionPolicy;
 import com.bytequay.agent.spi.AgentUnavailableException;
 import com.bytequay.agent.spi.ProviderTurnRef;
+import com.bytequay.app.process.OwnedProcessRecovery;
+import com.bytequay.app.process.ProcessOwner;
+import com.bytequay.app.process.ProcessSupervisor;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableSet;
 import org.junit.jupiter.api.Test;
@@ -111,7 +111,7 @@ class TestAgentStartupRecovery
         AgentServingGate gate = new AgentServingGate();
         when(supervisor.recoverOwnedProcesses()).thenAnswer(ignored -> {
             assertThat(gate.isReady()).isFalse();
-            return ImmutableList.of(recoveryForOwner("idle-codex", ProcessOwner.Kind.APP_SERVER, task.id().toString(),
+            return ImmutableList.of(recoveryForOwner("idle-codex", LaunchOwnerKind.APP_SERVER, task.id().toString(),
                     verified ? OwnedProcessRecovery.Outcome.VERIFIED_STOPPED : OwnedProcessRecovery.Outcome.UNVERIFIABLE));
         });
         new AgentStartupRecovery(mock(AgentEventOutboxStore.class), mock(AgentEventService.class), maintenance(tasks, turns),
@@ -324,7 +324,7 @@ class TestAgentStartupRecovery
         // ownerFactsAgree compares owner.kind().name() against launch.ownerKind().name(), so a
         // spelling drift between the two enums makes every launch of that kind a marker/row
         // conflict, which leaves the serving gate closed for every task.
-        assertThat(Stream.of(ProcessOwner.Kind.values()).map(Enum::name))
+        assertThat(Stream.of(LaunchOwnerKind.values()).map(Enum::name))
                 .containsExactlyInAnyOrderElementsOf(Stream.of(LaunchOwnerKind.values()).map(Enum::name).toList());
     }
 
@@ -333,10 +333,10 @@ class TestAgentStartupRecovery
     {
         when(outboxStore.listPending(100)).thenReturn(ImmutableList.of());
         when(supervisor.recoverOwnedProcesses()).thenReturn(ImmutableList.of(
-                unverifiableForOwner("claude-probe", ProcessOwner.Kind.CLI_PROBE, "claude-cli"),
-                unverifiableForOwner("title-helper", ProcessOwner.Kind.CLI_PROBE, "task-title"),
-                unverifiableForOwner("model-catalog", ProcessOwner.Kind.APP_SERVER, "codex-model-catalog"),
-                unverifiableForOwner("usage", ProcessOwner.Kind.APP_SERVER, "codex-usage")));
+                unverifiableForOwner("claude-probe", LaunchOwnerKind.CLI_PROBE, "claude-cli"),
+                unverifiableForOwner("title-helper", LaunchOwnerKind.CLI_PROBE, "task-title"),
+                unverifiableForOwner("model-catalog", LaunchOwnerKind.APP_SERVER, "codex-model-catalog"),
+                unverifiableForOwner("usage", LaunchOwnerKind.APP_SERVER, "codex-usage")));
 
         new AgentStartupRecovery(
                 outboxStore, eventService, maintenance(taskStore, turnStore), supervisor, servingGate,
@@ -383,7 +383,7 @@ class TestAgentStartupRecovery
     void keepsTheGateClosedForAnUnrecognizedAppServerOwner()
     {
         when(outboxStore.listPending(100)).thenReturn(ImmutableList.of());
-        when(supervisor.recoverOwnedProcesses()).thenReturn(ImmutableList.of(unverifiableForOwner("unknown-catalog", ProcessOwner.Kind.APP_SERVER, "codex-model-catalog-v2")));
+        when(supervisor.recoverOwnedProcesses()).thenReturn(ImmutableList.of(unverifiableForOwner("unknown-catalog", LaunchOwnerKind.APP_SERVER, "codex-model-catalog-v2")));
 
         new AgentStartupRecovery(
                 outboxStore, eventService, maintenance(taskStore, turnStore), supervisor, servingGate,
@@ -402,8 +402,8 @@ class TestAgentStartupRecovery
         TaskId taskId = TaskId.random();
         when(taskStore.find(taskId)).thenReturn(Optional.of(openTask(taskId)));
         when(supervisor.recoverOwnedProcesses()).thenReturn(ImmutableList.of(
-                recoveryForOwner("control-marker", ProcessOwner.Kind.CLI_PROBE, "codex-cli", outcome),
-                recoveryForOwner("task-marker", ProcessOwner.Kind.APP_SERVER, taskId.toString(), outcome)));
+                recoveryForOwner("control-marker", LaunchOwnerKind.CLI_PROBE, "codex-cli", outcome),
+                recoveryForOwner("task-marker", LaunchOwnerKind.APP_SERVER, taskId.toString(), outcome)));
 
         new AgentStartupRecovery(
                 outboxStore,
@@ -457,7 +457,7 @@ class TestAgentStartupRecovery
         when(taskStore.find(taskId)).thenReturn(Optional.of(openTask(taskId)));
         String owner = taskId + "/" + UUID.randomUUID();
         when(supervisor.recoverOwnedProcesses()).thenReturn(ImmutableList.of(markerSurvived
-                ? unverifiableForOwner("run-leaked", ProcessOwner.Kind.LOCAL_RUN, owner)
+                ? unverifiableForOwner("run-leaked", LaunchOwnerKind.LOCAL_RUN, owner)
                 : unverifiable("run-leaked")));
 
         new AgentStartupRecovery(
@@ -482,7 +482,7 @@ class TestAgentStartupRecovery
         when(taskStore.find(taskId)).thenReturn(Optional.of(openTask(taskId)));
         String owner = taskId.toString();
         when(supervisor.recoverOwnedProcesses()).thenReturn(ImmutableList.of(markerSurvived
-                ? unverifiableForOwner("ide-leaked", ProcessOwner.Kind.IDE, owner)
+                ? unverifiableForOwner("ide-leaked", LaunchOwnerKind.IDE, owner)
                 : unverifiable("ide-leaked")));
 
         new AgentStartupRecovery(
@@ -502,7 +502,7 @@ class TestAgentStartupRecovery
     void keepsTheGateClosedForALocalRunOwnerThatNamesNoTask()
     {
         when(outboxStore.listPending(100)).thenReturn(ImmutableList.of());
-        when(supervisor.recoverOwnedProcesses()).thenReturn(ImmutableList.of(unverifiableForOwner("run-leaked", ProcessOwner.Kind.LOCAL_RUN, "not-a-task")));
+        when(supervisor.recoverOwnedProcesses()).thenReturn(ImmutableList.of(unverifiableForOwner("run-leaked", LaunchOwnerKind.LOCAL_RUN, "not-a-task")));
 
         new AgentStartupRecovery(outboxStore, mock(AgentEventService.class), maintenance(taskStore, turnStore), supervisor, servingGate,
                 launchStore(), taskStore, turnStore, mock(AgentTurnService.class), mock(LaneAgents.class))
@@ -519,7 +519,7 @@ class TestAgentStartupRecovery
         // A one-shot session's scratch id parses as a task id, but no task row has it.
         String scratchId = TaskId.random().toString();
         when(supervisor.recoverOwnedProcesses()).thenReturn(ImmutableList.of(markerSurvived
-                ? unverifiableForOwner("one-shot", ProcessOwner.Kind.DISCUSSION, scratchId)
+                ? unverifiableForOwner("one-shot", LaunchOwnerKind.DISCUSSION, scratchId)
                 : unverifiable("one-shot")));
 
         new AgentStartupRecovery(outboxStore, mock(AgentEventService.class), maintenance(taskStore, turnStore), supervisor, servingGate,
@@ -714,7 +714,7 @@ class TestAgentStartupRecovery
                 Instant.parse("2026-09-01T00:00:00Z"));
         when(taskStore.find(taskId)).thenReturn(Optional.of(blocked));
         when(supervisor.recoverOwnedProcess("launch-1")).thenReturn(stopped("launch-1"));
-        when(supervisor.recoverOwnedProcess("launch-2")).thenReturn(recoveryForOwner("launch-2", ProcessOwner.Kind.APP_SERVER, TaskId.random().toString(), outcome));
+        when(supervisor.recoverOwnedProcess("launch-2")).thenReturn(recoveryForOwner("launch-2", LaunchOwnerKind.APP_SERVER, TaskId.random().toString(), outcome));
         AgentStartupRecovery recovery = new AgentStartupRecovery(
                 mock(AgentEventOutboxStore.class),
                 mock(AgentEventService.class),
@@ -746,7 +746,7 @@ class TestAgentStartupRecovery
                 Instant.parse("2026-09-01T00:00:00Z"));
         when(taskStore.find(taskId)).thenReturn(Optional.of(blocked));
         when(supervisor.recoverOwnedProcess("launch-1")).thenReturn(
-                recoveryForOwner("launch-1", ProcessOwner.Kind.APP_SERVER, otherTaskId.toString(), OwnedProcessRecovery.Outcome.VERIFIED_STOPPED));
+                recoveryForOwner("launch-1", LaunchOwnerKind.APP_SERVER, otherTaskId.toString(), OwnedProcessRecovery.Outcome.VERIFIED_STOPPED));
         AgentStartupRecovery recovery = new AgentStartupRecovery(
                 mock(AgentEventOutboxStore.class),
                 mock(AgentEventService.class),
@@ -942,15 +942,15 @@ class TestAgentStartupRecovery
 
     private static OwnedProcessRecovery unverifiableFor(String launchId, String taskId)
     {
-        return unverifiableForOwner(launchId, ProcessOwner.Kind.APP_SERVER, taskId);
+        return unverifiableForOwner(launchId, LaunchOwnerKind.APP_SERVER, taskId);
     }
 
-    private static OwnedProcessRecovery unverifiableForOwner(String launchId, ProcessOwner.Kind ownerKind, String ownerId)
+    private static OwnedProcessRecovery unverifiableForOwner(String launchId, LaunchOwnerKind ownerKind, String ownerId)
     {
         return recoveryForOwner(launchId, ownerKind, ownerId, OwnedProcessRecovery.Outcome.UNVERIFIABLE);
     }
 
-    private static OwnedProcessRecovery recoveryForOwner(String launchId, ProcessOwner.Kind ownerKind, String ownerId, OwnedProcessRecovery.Outcome outcome)
+    private static OwnedProcessRecovery recoveryForOwner(String launchId, LaunchOwnerKind ownerKind, String ownerId, OwnedProcessRecovery.Outcome outcome)
     {
         return new OwnedProcessRecovery(launchId, Optional.of(new ProcessOwner(ownerKind, ownerId)), Optional.empty(), outcome, outcome.name());
     }

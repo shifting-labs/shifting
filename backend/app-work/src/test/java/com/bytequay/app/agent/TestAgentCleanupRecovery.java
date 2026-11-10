@@ -13,8 +13,6 @@
  */
 package com.bytequay.app.agent;
 
-import com.bytequay.agent.cli.process.OwnedProcessRecovery;
-import com.bytequay.agent.cli.process.ProcessSupervisor;
 import com.bytequay.agent.core.AgentApprovalService;
 import com.bytequay.agent.core.AgentCompletionService;
 import com.bytequay.agent.core.AgentConflictException;
@@ -50,6 +48,8 @@ import com.bytequay.app.agent.runtime.AgentServingGate;
 import com.bytequay.app.agent.runtime.AgentStartupRecovery;
 import com.bytequay.app.agent.runtime.LaneAgents;
 import com.bytequay.app.ci.CiAutofixService;
+import com.bytequay.app.process.OwnedProcessRecovery;
+import com.bytequay.app.process.ProcessSupervisor;
 import com.bytequay.app.service.settings.AppSettingsService;
 import com.google.common.collect.ImmutableList;
 import org.junit.jupiter.api.BeforeEach;

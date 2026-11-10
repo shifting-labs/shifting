@@ -13,7 +13,7 @@
  */
 package com.bytequay.app.review;
 
-import com.bytequay.agent.cli.process.ProcessStream;
+import com.bytequay.app.process.ProcessStream;
 import com.bytequay.app.review.LocalRunService.OutputChunk;
 import org.junit.jupiter.api.Test;
 

@@ -13,7 +13,6 @@
  */
 package com.bytequay.app.web.agent;
 
-import com.bytequay.agent.cli.process.ProcessSupervisor;
 import com.bytequay.agent.core.AgentApprovalService;
 import com.bytequay.agent.core.AgentCompletionService;
 import com.bytequay.agent.core.AgentConflictException;
@@ -59,6 +58,7 @@ import com.bytequay.app.context.ContextBuildService;
 import com.bytequay.app.discussion.ReviewFixService;
 import com.bytequay.app.git.command.GitCommandRunner;
 import com.bytequay.app.merge.AutoMergeService;
+import com.bytequay.app.process.ProcessSupervisor;
 import com.bytequay.app.service.pr.PullRequestService;
 import com.bytequay.app.service.recent.RecentTouchRecorder;
 import com.bytequay.app.service.settings.AppSettingsService;

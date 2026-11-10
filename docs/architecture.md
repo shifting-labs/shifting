@@ -355,7 +355,7 @@ and an evicted source that the Mac has also deleted cannot be reconstructed.
 
 ## Backend organization
 
-The backend is a sixteen-module Maven application. Modules define dependency and
+The backend is an eighteen-module Maven application. Modules define dependency and
 ownership boundaries; they are not independently deployed services.
 
 | Module | Responsibility |
@@ -364,11 +364,13 @@ ownership boundaries; they are not independently deployed services.
 | `agent-spi` | Provider capabilities, session contracts, and normalized events. |
 | `agent-core` | Task and turn coordination, approvals, queues, lifecycle rules, and agent storage contracts. |
 | `agent-cli` | Provider protocols, process ownership, and translation into the shared agent contract. |
+| `agent-api` | The public agent API: agents, sessions, turns, events, approvals and tools. |
+| `agent-sdk` | That API over the provider drivers, with the `Codex` and `Claude` builders. |
 | `persistence-sqlite` | Hibernate entities, repositories, credential persistence, and implementations of storage contracts. |
 | `plugins/google` | Google connector processes, accounts, and bounded in-memory mail/calendar caches. |
 | `plugins/jira` | Jira authentication, remote API operations, mapping, and cached provider data. |
 | `plugins/github`, `plugins/gitlab` | Hosting account verification, repository resolution and normalized request metadata reads. |
-| `app-base` | Agent workflow helpers, model settings, text helpers, the Git command runner, configuration, and shared utilities. |
+| `app-base` | Agent workflow helpers, model settings, text helpers, the Git command runner, the supervisor for processes ByteQuay starts itself (the IDE), configuration, and shared utilities. |
 | `app-github` | Existing GitHub API and Actions clients, hosting connections and credentials, repository services and recent items. |
 | `app-git` | Git history, workspaces and task worktrees, and pull-request snapshots and refresh. |
 | `app-review` | Agent and local reviews, discussions, context and spec checks, memory, and artifacts. |
@@ -378,16 +380,17 @@ ownership boundaries; they are not independently deployed services.
 
 ```text
 app -> app-work, persistence-sqlite, integration-github, integration-gitlab
-app-work -> app-review, app-delivery, integration-google, integration-jira
+app-work -> app-review, app-delivery, integration-google, integration-jira, agent-cli
 app-review -> app-git
 app-delivery -> app-git
 app-git -> app-github
 app-github -> app-base
-app-base -> core, agent-core, agent-cli
+app-base -> core, agent-core, agent-sdk
 persistence-sqlite -> core, agent-core
 agent-spi -> core
 agent-core -> agent-spi
 agent-cli -> agent-spi, core
+agent-sdk -> agent-api, agent-cli
 integration-google -> core
 integration-jira -> core
 integration-github -> core

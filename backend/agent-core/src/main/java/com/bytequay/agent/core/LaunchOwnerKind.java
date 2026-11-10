@@ -14,11 +14,10 @@
 package com.bytequay.agent.core;
 
 /**
- * Closed set of ByteQuay runtime roles that may own a supervised provider process.
+ * The ByteQuay runtime role that owns a supervised process, saved with each launch.
  *
- * <p>This mirrors the process-side owner kind of {@code agent-cli}. The two are deliberately
- * separate: one is a process concern and one is a storage concern, and the application composition
- * root maps between them.
+ * <p>Only {@code IDE} launches now; builds up to v0.5.6 also recorded the agent roles, which
+ * startup recovery still reads. The values are saved with a CHECK constraint, so none may go.
  */
 public enum LaunchOwnerKind
 {

@@ -13,9 +13,6 @@
  */
 package com.bytequay.app.agent.runtime;
 
-import com.bytequay.agent.cli.process.OwnedProcessRecovery;
-import com.bytequay.agent.cli.process.ProcessOwner;
-import com.bytequay.agent.cli.process.ProcessSupervisor;
 import com.bytequay.agent.core.AgentConflictException;
 import com.bytequay.agent.core.AgentEventService;
 import com.bytequay.agent.core.AgentProcessLaunch;
@@ -32,6 +29,9 @@ import com.bytequay.agent.core.store.AgentProcessLaunchStore;
 import com.bytequay.agent.core.store.AgentTaskStore;
 import com.bytequay.agent.core.store.AgentTurnStore;
 import com.bytequay.agent.spi.AgentUnavailableException;
+import com.bytequay.app.process.OwnedProcessRecovery;
+import com.bytequay.app.process.ProcessOwner;
+import com.bytequay.app.process.ProcessSupervisor;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
 import org.slf4j.Logger;
@@ -216,7 +216,7 @@ public final class AgentStartupRecovery
                 .filter(claim -> claim.kind() == WorktreeMutationClaim.Kind.RECOVERY && !claim.ownerId().startsWith(AGENT_DIRECTORY))
                 .ifPresent(claim -> launchIds.add(claim.ownerId()));
         launchStore.list().stream()
-                .filter(launch -> ownerTask(launch).filter(taskId::equals).isPresent())
+                .filter(launch -> ownerTask(owner(launch)).filter(taskId::equals).isPresent())
                 .map(AgentProcessLaunch::launchId)
                 .forEach(launchIds::add);
         List<OwnedProcessRecovery> recoveries = launchIds.build().stream()
@@ -247,7 +247,7 @@ public final class AgentStartupRecovery
         }
         // A launch of this backend, such as the task's open IDE, is live work its own owner stops; it is not a leftover.
         launches.values().stream()
-                .filter(launch -> ownerTask(launch).filter(taskId::equals).isPresent())
+                .filter(launch -> ownerTask(owner(launch)).filter(taskId::equals).isPresent())
                 .map(AgentProcessLaunch::launchId)
                 .filter(launchId -> !supervisor.launchedHere(launchId))
                 .forEach(launchIds::add);
@@ -256,8 +256,7 @@ public final class AgentStartupRecovery
                 .collect(toImmutableList());
         for (OwnedProcessRecovery recovery : recoveries) {
             AgentProcessLaunch launch = launches.get(recovery.launchId());
-            Optional<TaskId> owner = recovery.owner().flatMap(this::ownerTask)
-                    .or(() -> Optional.ofNullable(launch).flatMap(this::ownerTask));
+            Optional<TaskId> owner = ownerTask(recovery, launch);
             // An already-verified claimed receipt may outlive its launch row and marker owner.
             boolean ownedByTask = owner.filter(taskId::equals).isPresent()
                     || recovery.owner().isEmpty() && launch == null && claim.ownerId().equals(recovery.launchId());
@@ -397,28 +396,30 @@ public final class AgentStartupRecovery
     private static boolean ownerFactsAgree(Optional<ProcessOwner> markerOwner, AgentProcessLaunch launch)
     {
         return markerOwner
-                .map(owner -> launch == null
-                        || owner.kind().name().equals(launch.ownerKind().name()) && owner.id().equals(launch.ownerId()))
+                .map(owner -> launch == null || owner.equals(owner(launch)))
                 .orElse(true);
     }
 
     private static boolean knownControlOnly(Optional<ProcessOwner> markerOwner, AgentProcessLaunch launch)
     {
-        return markerOwner
-                .map(AgentStartupRecovery::controlOnly)
-                .orElseGet(() -> launch != null && controlOnly(launch));
+        return knownOwner(markerOwner, launch).filter(AgentStartupRecovery::controlOnly).isPresent();
+    }
+
+    /** The marker's owner when it survived, otherwise the durable launch row's. */
+    private static Optional<ProcessOwner> knownOwner(Optional<ProcessOwner> markerOwner, AgentProcessLaunch launch)
+    {
+        return markerOwner.or(() -> Optional.ofNullable(launch).map(AgentStartupRecovery::owner));
+    }
+
+    private static ProcessOwner owner(AgentProcessLaunch launch)
+    {
+        return new ProcessOwner(launch.ownerKind(), launch.ownerId());
     }
 
     private static boolean controlOnly(ProcessOwner owner)
     {
-        return owner.kind() == ProcessOwner.Kind.CLI_PROBE
-                || owner.kind() == ProcessOwner.Kind.APP_SERVER && CONTROL_APP_SERVER_OWNERS.contains(owner.id());
-    }
-
-    private static boolean controlOnly(AgentProcessLaunch launch)
-    {
-        return launch.ownerKind() == LaunchOwnerKind.CLI_PROBE
-                || launch.ownerKind() == LaunchOwnerKind.APP_SERVER && CONTROL_APP_SERVER_OWNERS.contains(launch.ownerId());
+        return owner.kind() == LaunchOwnerKind.CLI_PROBE
+                || owner.kind() == LaunchOwnerKind.APP_SERVER && CONTROL_APP_SERVER_OWNERS.contains(owner.id());
     }
 
     /**
@@ -448,9 +449,8 @@ public final class AgentStartupRecovery
 
     private Optional<TaskId> ownerTask(OwnedProcessRecovery recovery, AgentProcessLaunch launch)
     {
-        return recovery.owner()
-                .flatMap(this::ownerTask)
-                .or(() -> Optional.ofNullable(launch).flatMap(this::ownerTask));
+        return recovery.owner().flatMap(this::ownerTask)
+                .or(() -> Optional.ofNullable(launch).map(AgentStartupRecovery::owner).flatMap(this::ownerTask));
     }
 
     private Optional<TaskId> ownerTask(ProcessOwner owner)
@@ -459,16 +459,6 @@ public final class AgentStartupRecovery
             case APP_SERVER, DISCUSSION, IDE -> parseTaskId(owner.id());
             case CLAUDE_TURN -> parseTurnTask(owner.id());
             case LOCAL_RUN -> parseRunTask(owner.id());
-            case CLI_PROBE -> Optional.empty();
-        };
-    }
-
-    private Optional<TaskId> ownerTask(AgentProcessLaunch launch)
-    {
-        return switch (launch.ownerKind()) {
-            case APP_SERVER, DISCUSSION, IDE -> parseTaskId(launch.ownerId());
-            case CLAUDE_TURN -> parseTurnTask(launch.ownerId());
-            case LOCAL_RUN -> parseRunTask(launch.ownerId());
             case CLI_PROBE -> Optional.empty();
         };
     }

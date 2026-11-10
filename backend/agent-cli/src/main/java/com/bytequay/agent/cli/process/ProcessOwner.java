@@ -48,10 +48,6 @@ public record ProcessOwner(Kind kind, String id)
          * One read-only discussion session, owned by its task. It reaches a real worktree, so
          * unlike {@code CLI_PROBE} it stays attributable to that task at startup recovery.
          */
-        DISCUSSION,
-        /** One user-requested test run in a review working copy, owned by {@code <taskId>/<runId>}. */
-        LOCAL_RUN,
-        /** One task's IDE extension host and its language/debug child processes. */
-        IDE
+        DISCUSSION
     }
 }
