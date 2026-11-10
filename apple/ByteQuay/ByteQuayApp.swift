@@ -20,11 +20,22 @@ struct ByteQuayApp: App {
 
   var body: some Scene {
     WindowGroup {
-      CompanionView(background: delegate.background)
-        .environment(delegate.store)
-        .environment(delegate.sync)
-        .environment(delegate.connection)
-        .tint(CompanionStyle.accent)
+      VStack(spacing: 0) {
+        #if DEBUG
+          if delegate.assistantFixture != nil {
+            AssistantUIFixtureBadge()
+          }
+        #endif
+        CompanionView(background: delegate.background)
+      }
+      .environment(delegate.store)
+      .environment(delegate.sync)
+      .environment(delegate.connection)
+      .tint(CompanionStyle.accent)
+      #if DEBUG
+        .preferredColorScheme(delegate.assistantFixture.map { $0.isDark ? .dark : .light })
+        .task { await delegate.assistantFixture?.prepare() }
+      #endif
         .onChange(of: delegate.store.isPreview) { _, preview in
           if preview {
             delegate.background.cancel()

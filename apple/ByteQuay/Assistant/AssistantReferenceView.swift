@@ -1,0 +1,88 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+import ByteQuaySync
+import SwiftUI
+
+struct AssistantReferenceLink: View {
+  @Environment(CompanionSyncService.self) private var sync
+  let reference: ReadAssistantReference
+  let macID: UUID
+  let sourceGrant: PairingGrant?
+  @State private var selection: AssistantReferenceSelection?
+
+  var body: some View {
+    Button {
+      guard let sourceGrant, sourceGrant.macID == macID else { return }
+      let captured = AssistantReferenceSelection(reference: reference, grant: sourceGrant)
+      guard captured.matches(sync.activeGrant(macID)) else { return }
+      selection = captured
+    } label: {
+      Label("Open \(reference.label): \(reference.title)", systemImage: "arrow.up.forward.app")
+        .font(.subheadline).multilineTextAlignment(.leading).frame(minHeight: 44)
+    }
+    .disabled(sourceGrant.map { $0.macID != macID || !AssistantReferenceSelection(reference: reference, grant: $0).matches(sync.activeGrant(macID)) } ?? true)
+    .accessibilityIdentifier("assistantReference-\(reference.kind)-\(reference.taskID ?? reference.workItemID ?? String(reference.number ?? 0))")
+    .navigationDestination(item: $selection) { AssistantReferenceDestination(selection: $0) }
+  }
+}
+
+struct AssistantReferenceDestination: View {
+  @Environment(CompanionSyncService.self) private var sync
+  let selection: AssistantReferenceSelection
+  private var reference: ReadAssistantReference {
+    selection.reference
+  }
+
+  private var catalog: ReadViewState {
+    sync.reads.state(.catalog, macID: selection.macID)
+  }
+
+  private var workspaceMatches: Bool {
+    guard case let .catalog(value) = catalog.data, !catalog.isStale,
+          let workspace = value.workspaces.first(where: { $0.id == reference.workspaceID }) else { return false }
+    return selection.matches(workspace)
+  }
+
+  var body: some View {
+    Group {
+      if !selection.matches(sync.activeGrant(selection.macID)) {
+        ContentUnavailableView("Reference unavailable", systemImage: "lock", description: Text("The original Mac or pairing is no longer available. Reopen the card after reconnecting."))
+      } else if workspaceMatches {
+        switch reference.kind {
+        case "task":
+          ConnectedTaskDetail(taskID: reference.taskID ?? "", macID: selection.macID, workspaceID: reference.workspaceID)
+        case "workItem":
+          ConnectedWorkItemDetail(macID: selection.macID, workspaceID: reference.workspaceID, workItemID: reference.workItemID ?? "")
+        case "pullRequest":
+          NavigationPullRequestView(target: ReadNavigationTarget(kind: "pullRequest", page: nil, workspaceID: reference.workspaceID, section: nil, taskID: nil,
+                                                                 hostingAccountID: reference.hostingAccountID, hostingRepositoryID: reference.hostingRepositoryID, number: reference.number), macID: selection.macID)
+        default: EmptyView()
+        }
+      } else {
+        ScrollView {
+          Surface {
+            Text(reference.title).font(.headline)
+            OriginLabel(macID: selection.macID)
+            Text("Checking the original workspace and hosting account before opening this reference.").font(.subheadline)
+            AssistantReadStatus(state: catalog, macID: selection.macID, query: .catalog)
+            if catalog.data != nil, !catalog.isStale {
+              Text("The original workspace or hosting account is no longer available in this Mac's catalog.").foregroundStyle(.secondary)
+            }
+          }.padding()
+        }
+      }
+    }
+    .modifier(ReadPolling(addresses: [ReadAddress(macID: selection.macID, query: .catalog)]))
+  }
+}

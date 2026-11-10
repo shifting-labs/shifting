@@ -18,9 +18,28 @@ import UIKit
 
 @MainActor
 final class CompanionAppDelegate: NSObject, UIApplicationDelegate {
-  let store = AppStore()
-  let sync = CompanionSyncService()
-  let connection = CloudConnectionService()
+  let store: AppStore
+  let sync: CompanionSyncService
+  let connection: CloudConnectionService
+  #if DEBUG
+    let assistantFixture: AssistantUIFixture?
+  #endif
+
+  override init() {
+    #if DEBUG
+      let fixture = AssistantUIFixture.requested()
+      assistantFixture = fixture
+      store = fixture?.store ?? AppStore()
+      sync = fixture?.sync ?? CompanionSyncService()
+      connection = fixture == nil ? CloudConnectionService() : CloudConnectionService(isEnabled: false, probeID: UUID())
+    #else
+      store = AppStore()
+      sync = CompanionSyncService()
+      connection = CloudConnectionService()
+    #endif
+    super.init()
+  }
+
   lazy var background = CompanionBackgroundRefresh { [weak self] in
     guard let self else { return .noData }
     return await sync.refresh(store: store, receiveOnly: true)
@@ -29,7 +48,7 @@ final class CompanionAppDelegate: NSObject, UIApplicationDelegate {
   private var accountChanges: AnyCancellable?
 
   func application(_ application: UIApplication, didFinishLaunchingWithOptions _: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
-    if sync.isEnabled {
+    if sync.isEnabled, !isAssistantFixture {
       application.registerForRemoteNotifications()
     }
     accountChanges = NotificationCenter.default.publisher(for: .CKAccountChanged)
@@ -39,6 +58,14 @@ final class CompanionAppDelegate: NSObject, UIApplicationDelegate {
         }
       }
     return true
+  }
+
+  private var isAssistantFixture: Bool {
+    #if DEBUG
+      assistantFixture != nil
+    #else
+      false
+    #endif
   }
 
   private func accountChanged() {

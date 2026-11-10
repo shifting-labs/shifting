@@ -39,6 +39,7 @@ struct Surface<Content: View>: View {
 
 struct MacScopePicker: View {
   @Environment(AppStore.self) private var store
+  @Environment(\.dynamicTypeSize) private var textSize
 
   var body: some View {
     @Bindable var store = store
@@ -52,13 +53,16 @@ struct MacScopePicker: View {
     } label: {
       HStack(spacing: 6) {
         Image(systemName: "desktopcomputer")
-        Text(store.selectedMacID.map(store.macName) ?? "All Macs")
+        if !textSize.isAccessibilitySize {
+          Text(store.selectedMacID.map(store.macName) ?? "All Macs")
+        }
       }
       .font(.subheadline.weight(.medium))
       .lineLimit(1)
-      .frame(minHeight: 44)
+      .frame(minWidth: 44, minHeight: 44)
     }
     .disabled(store.macs.isEmpty)
+    .accessibilityLabel("Mac: \(store.selectedMacID.map(store.macName) ?? "All Macs")")
     .accessibilityIdentifier("macScope")
   }
 }

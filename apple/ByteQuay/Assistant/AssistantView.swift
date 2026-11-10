@@ -17,12 +17,15 @@ import SwiftUI
 struct AssistantView: View {
   @Environment(AppStore.self) private var store
   @Environment(CompanionSyncService.self) private var sync
+  @Environment(\.dynamicTypeSize) private var textSize
   @State private var conversationIDs: [UUID: String] = [:]
   @State private var sending = false
   @State private var stopReply: AssistantStop?
   @State private var attachment: AssistantPRAttachment?
   @State private var voice = VoiceInputService()
   @State private var action: AssistantAction?
+  @State private var section = "Conversation"
+  @State private var composerDestination: CompanionMac?
 
   init(attachment: AssistantPRAttachment? = nil) {
     _attachment = State(initialValue: attachment)
@@ -40,9 +43,24 @@ struct AssistantView: View {
         VStack(alignment: .leading, spacing: 20) {
           header
           if let destination {
-            conversation(for: destination)
+            if !store.isPreview {
+              Picker("Assistant section", selection: $section) {
+                Text("Today").tag("Today")
+                Text("Conversation").tag("Conversation")
+              }.pickerStyle(.segmented)
+            }
+            if section == "Today", !store.isPreview {
+              AssistantTodayView(mac: destination)
+            } else {
+              conversation(for: destination)
+            }
           } else {
-            inbox
+            if store.isPreview {
+              inbox
+            } else {
+              ForEach(store.macs) { AssistantTodayView(mac: $0) }
+              macChoices
+            }
           }
         }
         .padding(16)
@@ -54,15 +72,30 @@ struct AssistantView: View {
       ToolbarItem(placement: .topBarTrailing) { MacScopePicker() }
     }
     .safeAreaInset(edge: .bottom, spacing: 0) {
-      if let destination {
-        composer(for: destination)
+      if let destination, section == "Conversation" || store.isPreview {
+        if textSize.isAccessibilitySize {
+          Button("Message", systemImage: "square.and.pencil") { composerDestination = destination }
+            .frame(maxWidth: .infinity, minHeight: 44).padding(12).background(.regularMaterial)
+            .accessibilityLabel("Write a message to \(destination.name)")
+            .accessibilityIdentifier("assistantWriteMessage")
+        } else {
+          composer(for: destination)
+        }
       }
     }
     .modifier(ReadPolling(addresses: readAddresses))
+    .refreshable {
+      guard !store.isPreview else { return }
+      await sync.refresh(store: store)
+      for address in readAddresses {
+        await sync.load(address.query, macID: address.macID, store: store)
+      }
+    }
     .onAppear { prepareConversation() }
     .onDisappear { voice.cancel() }
     .onChange(of: store.selectedMacID) { _, _ in voice.cancel(); attachment = nil; prepareConversation() }
     .onChange(of: sync.navigationID) { _, _ in attachment = nil }
+    .onChange(of: section) { _, _ in voice.cancel() }
     .onChange(of: store.isPreview) { _, _ in voice.cancel() }
     .confirmationDialog("Stop the observed Assistant reply?", isPresented: Binding(get: { stopReply != nil }, set: {
       if !$0 {
@@ -72,6 +105,23 @@ struct AssistantView: View {
       if let stopReply {
         Button("Stop on \(store.macName(stopReply.macID))", role: .destructive) {
           Task { _ = await sync.send(.stop(target: stopReply.target), macID: stopReply.macID, store: store) }
+        }
+      }
+    }
+    .sheet(item: $composerDestination, onDismiss: { voice.cancel() }) { mac in
+      NavigationStack {
+        VStack(spacing: 0) {
+          #if DEBUG
+            if AssistantUIFixture.launchScenario != nil {
+              AssistantUIFixtureBadge()
+            }
+          #endif
+          ScrollView { composer(for: mac) }
+        }
+        .navigationTitle("Message")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+          ToolbarItem(placement: .confirmationAction) { Button("Done") { composerDestination = nil } }
         }
       }
     }
@@ -117,19 +167,19 @@ struct AssistantView: View {
         NavigationLink { TaskDetailView(task: task) } label: { TaskRow(task: task) }
           .buttonStyle(.plain)
       }
-      Surface {
-        Label("Start with your Assistant", systemImage: "sparkles").font(.headline)
-        ForEach(store.macs) { mac in
-          Button {
-            store.selectedMacID = mac.id
-          } label: {
-            HStack {
-              Label(mac.name, systemImage: "desktopcomputer")
-              Spacer()
-              Image(systemName: "chevron.right").font(.caption)
-            }
-            .frame(minHeight: 44)
-          }
+      macChoices
+    }
+  }
+
+  private var macChoices: some View {
+    Surface {
+      Label("Start with your Assistant", systemImage: "sparkles").font(.headline)
+      ForEach(store.macs) { mac in
+        Button {
+          section = "Conversation"
+          store.selectedMacID = mac.id
+        } label: {
+          Label(mac.name, systemImage: "desktopcomputer").frame(minHeight: 44)
         }
       }
     }
@@ -144,34 +194,44 @@ struct AssistantView: View {
         Picker("Conversation", selection: Binding(get: { conversationIDs[mac.id] ?? "" }, set: { conversationIDs[mac.id] = $0.isEmpty ? UUID().uuidString : $0 })) {
           Text("New conversation").tag(conversationIDs[mac.id].flatMap { id in conversations(mac.id).contains(where: { $0.id == id }) ? nil : id } ?? "")
           ForEach(conversations(mac.id), id: \.id) { Text($0.title).tag($0.id) }
-        }
-        HStack {
+        }.accessibilityIdentifier("assistantConversation")
+        let layout = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading)) : AnyLayout(HStackLayout())
+        layout {
           Button("New conversation", systemImage: "square.and.pencil") { conversationIDs[mac.id] = UUID().uuidString }
-          Spacer()
+          if !textSize.isAccessibilitySize {
+            Spacer()
+          }
           NavigationLink("Requests") { RequestOutboxView(macID: mac.id) }
         }.font(.subheadline)
         ReadStatusView(state: sync.reads.state(.conversations, macID: mac.id))
-      }
-      ForEach(displayedMessages(mac.id), id: \.scopedID) { message in
-        VStack(alignment: .leading, spacing: 8) {
-          Label(message.role == .user ? "You" : "Assistant", systemImage: message.role == .user ? "person.crop.circle" : "sparkles")
-            .font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-          Text(message.text).textSelection(.enabled)
+        if case let .conversations(value) = sync.reads.state(.conversations, macID: mac.id).data, value.truncated {
+          Text("Some conversations are omitted from this bounded view.").font(.caption).foregroundStyle(.secondary)
         }
-        .frame(maxWidth: .infinity, alignment: .leading).padding(16)
-        .background(message.role == .user ? CompanionStyle.accent.opacity(0.07) : CompanionStyle.surface, in: RoundedRectangle(cornerRadius: 16))
       }
-      if !store.isPreview, let id = conversationIDs[mac.id] {
-        ReadStatusView(state: sync.reads.state(.messages(conversationID: id, limit: 30), macID: mac.id))
-      }
-      if !store.isPreview, let conversationID = conversationIDs[mac.id] {
-        ForEach(navigationMessages(mac.id), id: \.id) { message in
-          if let navigation = message.navigation {
-            NavigationLink { AssistantDestinationView(navigation: navigation, conversationID: conversationID) } label: {
-              Label(message.text.isEmpty ? "Open on this iPhone" : message.text, systemImage: "arrow.up.forward.app")
-                .font(.subheadline).frame(minHeight: 44)
-            }
+      if store.isPreview {
+        ForEach(displayedMessages(mac.id), id: \.scopedID) { message in
+          Surface {
+            Text(message.role == .user ? "You" : "Assistant").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+            Text(message.text).textSelection(.enabled)
           }
+        }
+      } else if let id = conversationIDs[mac.id] {
+        let state = sync.reads.state(.messages(conversationID: id, limit: 50), macID: mac.id)
+        if case let .messages(value) = state.data {
+          ForEach(value.messages, id: \.id) { message in
+            AssistantMessageView(message: message, macID: mac.id, conversationID: id, canNavigate: navigationMessages(mac.id).contains(where: { $0.id == message.id }), sourceGrant: state.sourceGrant)
+          }
+          if value.messages.isEmpty {
+            Text("No messages in this conversation yet.").foregroundStyle(.secondary)
+          }
+          if value.truncated {
+            Text("Showing a bounded window of up to 50 messages. Earlier messages remain on the Mac.").font(.footnote).foregroundStyle(.secondary)
+          }
+        } else if !conversations(mac.id).contains(where: { $0.id == id }), pendingMessages(mac.id).isEmpty {
+          Text("Start a conversation with this Mac. Your message is sent only when you choose Send.").foregroundStyle(.secondary)
+        }
+        if conversations(mac.id).contains(where: { $0.id == id }) || !pendingMessages(mac.id).isEmpty {
+          AssistantReadStatus(state: state, macID: mac.id, query: .messages(conversationID: id, limit: 50))
         }
       }
       if !store.isPreview {
@@ -184,7 +244,7 @@ struct AssistantView: View {
           }
         }
       }
-      ForEach(store.visibleTasks, id: \.scopedID) { task in
+      ForEach(store.isPreview ? store.visibleTasks : [], id: \.scopedID) { task in
         NavigationLink { TaskDetailView(task: task) } label: { TaskRow(task: task) }
           .buttonStyle(.plain)
       }
@@ -195,10 +255,14 @@ struct AssistantView: View {
   }
 
   private var readAddresses: [ReadAddress] {
-    guard let destination else { return [] }
+    guard !store.isPreview else { return [] }
+    guard let destination else { return store.macs.map { ReadAddress(macID: $0.id, query: .assistantToday) } }
+    if section == "Today" {
+      return [ReadAddress(macID: destination.id, query: .assistantToday)]
+    }
     var values = [ReadAddress(macID: destination.id, query: .catalog), ReadAddress(macID: destination.id, query: .conversations)]
-    if let id = conversationIDs[destination.id] {
-      values.append(ReadAddress(macID: destination.id, query: .messages(conversationID: id, limit: 30)))
+    if let id = conversationIDs[destination.id], conversations(destination.id).contains(where: { $0.id == id }) || !pendingMessages(destination.id).isEmpty {
+      values.append(ReadAddress(macID: destination.id, query: .messages(conversationID: id, limit: 50)))
     }
     return values
   }
@@ -223,15 +287,15 @@ struct AssistantView: View {
     if store.isPreview {
       return store.messages.filter { $0.macID == macID }
     }
-    guard let id = conversationIDs[macID], case let .messages(value) = sync.reads.state(.messages(conversationID: id, limit: 30), macID: macID).data else { return [] }
-    return value.messages.filter { $0.kind == "USER" || $0.kind == "REPLY" || $0.kind == "RECEIPT" && $0.navigation == nil }.map {
+    guard let id = conversationIDs[macID], case let .messages(value) = sync.reads.state(.messages(conversationID: id, limit: 50), macID: macID).data else { return [] }
+    return value.messages.map {
       AssistantMessage(id: $0.id, macID: macID, role: $0.kind == "USER" ? .user : .assistant, text: $0.text + ($0.truncated ? "\n[Message shortened on iPhone]" : ""))
     }
   }
 
   private func navigationMessages(_ macID: UUID) -> [ReadMessage] {
     guard let id = conversationIDs[macID], let grant = sync.activeGrant(macID) else { return [] }
-    let state = sync.reads.state(.messages(conversationID: id, limit: 30), macID: macID)
+    let state = sync.reads.state(.messages(conversationID: id, limit: 50), macID: macID)
     guard !state.isStale, case let .messages(value) = state.data else { return [] }
     return value.messages.filter {
       guard let navigation = $0.navigation else { return false }
@@ -246,7 +310,7 @@ struct AssistantView: View {
 
   private func runningReply(_ macID: UUID) -> ExecutionTarget? {
     guard let id = conversationIDs[macID] else { return nil }
-    let read = sync.reads.state(.messages(conversationID: id, limit: 30), macID: macID)
+    let read = sync.reads.state(.messages(conversationID: id, limit: 50), macID: macID)
     guard !read.isStale, case let .messages(value) = read.data, let reply = value.conversation.runningReplyID else { return nil }
     return .assistantReply(conversationID: id, replyID: reply)
   }
