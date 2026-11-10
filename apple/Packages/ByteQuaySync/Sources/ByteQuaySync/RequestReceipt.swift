@@ -24,11 +24,13 @@ public struct RequestReceipt: Codable, Equatable, Sendable {
 
   public struct Result: Codable, Equatable, Sendable {
     public enum Kind: String, Codable, Sendable { case assistantMessage, task, review, pullRequest, turn, assistantReply, decision }
+    public enum PullRequestOutcome: String, Codable, CaseIterable, Sendable { case merged, mergeQueued, autoMergeEnabled, closed, approved }
     public let kind: Kind
     public let id: String
     public let workspaceID: String?
+    public let outcome: PullRequestOutcome?
 
-    public init(kind: Kind, id: String, workspaceID: String? = nil) throws {
+    public init(kind: Kind, id: String, workspaceID: String? = nil, outcome: PullRequestOutcome? = nil) throws {
       try receiptID(id)
       if let workspaceID {
         try receiptID(workspaceID)
@@ -36,12 +38,15 @@ public struct RequestReceipt: Codable, Equatable, Sendable {
       self.kind = kind
       self.id = id
       self.workspaceID = workspaceID
+      guard outcome == nil || kind == .pullRequest && workspaceID != nil else { throw PairingError.invalidData }
+      self.outcome = outcome
     }
 
-    private enum CodingKeys: String, CodingKey { case kind, id, workspaceID }
+    private enum CodingKeys: String, CodingKey { case kind, id, workspaceID, outcome }
     public init(from decoder: any Decoder) throws {
       let v = try decoder.container(keyedBy: CodingKeys.self)
-      try self.init(kind: v.decode(Kind.self, forKey: .kind), id: v.decode(String.self, forKey: .id), workspaceID: v.decodeIfPresent(String.self, forKey: .workspaceID))
+      try self.init(kind: v.decode(Kind.self, forKey: .kind), id: v.decode(String.self, forKey: .id), workspaceID: v.decodeIfPresent(String.self, forKey: .workspaceID),
+                    outcome: v.decodeIfPresent(PullRequestOutcome.self, forKey: .outcome))
     }
   }
 
@@ -88,7 +93,7 @@ public struct RequestReceipt: Codable, Equatable, Sendable {
     self.updatedAt = updatedAt
     self.expiresAt = expiresAt
     self.result = result
-    guard try encoded().count <= 10 * 1024 else { throw PairingError.invalidData }
+    guard result?.outcome == nil || status == .completed, try encoded().count <= 10 * 1024 else { throw PairingError.invalidData }
   }
 
   private enum CodingKeys: String, CodingKey {
@@ -124,6 +129,13 @@ public struct RequestReceipt: Codable, Equatable, Sendable {
     guard macID == mac.id, macID == request.destinationMacID, phoneID == request.phoneID,
           requestID == request.requestID, grantID == authorization.grantID else { throw PairingError.wrongDevice }
     guard wireHash == Self.hash(of: signed), requestExpiresAt == Int64((request.expiresAt.timeIntervalSince1970 * 1000).rounded()) else { throw PairingError.invalidData }
+    if let outcome = result?.outcome {
+      guard case let .writePullRequest(action, target) = request.operation, result?.workspaceID == target.workspaceID else { throw PairingError.invalidData }
+      switch (action, outcome) {
+      case (.merge, .merged), (.merge, .mergeQueued), (.merge, .autoMergeEnabled), (.close, .closed), (.approve, .approved): break
+      default: throw PairingError.invalidData
+      }
+    }
   }
 
   public func checkCurrent(now: Int64) throws {

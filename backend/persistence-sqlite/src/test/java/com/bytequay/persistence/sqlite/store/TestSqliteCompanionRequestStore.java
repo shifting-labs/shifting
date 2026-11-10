@@ -44,6 +44,18 @@ class TestSqliteCompanionRequestStore
     }
 
     @Test
+    void preservesConfirmedQueuedMergeAcrossReceiptPublication()
+    {
+        CompanionRequest queued = request("merge", 1000).outcome(CompanionRequest.State.COMPLETED, "Merge queued",
+                Optional.of(new CompanionRequest.Result("pullRequest", "42", Optional.of("workspace"), Optional.of("mergeQueued"))), 2000);
+        store.insert(queued);
+        assertThat(store.find("merge")).contains(queued);
+        assertThat(store.replace(queued.published(50_000, 3000), queued.revision())).isTrue();
+        assertThat(store.find("merge").orElseThrow().result().orElseThrow().outcome()).contains("mergeQueued");
+        assertThat(store.countProtected()).isZero();
+    }
+
+    @Test
     void deletesOnlySettledExpiredReceiptsAndProtectsUncertainActions()
     {
         CompanionRequest pending = request("pending", 1000);

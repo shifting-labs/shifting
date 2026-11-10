@@ -513,7 +513,7 @@ public class GitHubPullRequestWriteClient
         if (autoMerge.isNull()) {
             throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "GitHub enablePullRequestAutoMerge returned no merge request");
         }
-        return new MergeResult(null, false, "Will enter the merge queue when required checks and reviews pass");
+        return MergeResult.autoMergeEnabled("Will enter the merge queue when required checks and reviews pass");
     }
 
     public void disablePullRequestAutoMerge(String pat, String pullRequestNodeId)

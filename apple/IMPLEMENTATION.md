@@ -14,9 +14,10 @@ working remote feature.
 The app is under development, not ready for everyday remote use. Pairing,
 status delivery, real read requests, command delivery/deduplication, a signed
 rejection receipt, and revocation have passed a live signed simulator check.
-Successful Assistant/task execution and PR mutations still need controlled
-end-to-end checks. Production deployment and physical-iPhone verification are
-also outstanding.
+Controlled backend tests now cover successful task execution/follow-up, PR
+merge/queue/automatic-merge/close, and review start. Successful execution through
+the complete signed phone/CloudKit/Mac path, Assistant replies, production
+deployment, and physical-iPhone verification are still outstanding.
 
 ## 0. Design and development contract
 
@@ -108,6 +109,8 @@ also outstanding.
   automatically; acknowledging uncertainty must not claim execution succeeded.
 - [x] Enforce five-minute limits for PR writes, stop/steer, and decisions;
   enforce 24-hour unaccepted Assistant/task-start limits and source deadlines.
+- [ ] Recheck authorization after provider preparation and rate-limit waits,
+  immediately before remote writes; cover delayed task preparation too.
 - [x] Cover duplicate delivery, lost acknowledgement, revoked phones, expired
   requests, clock differences, account changes, and restart recovery in scoped
   shared, host, and backend tests.
@@ -119,6 +122,13 @@ also outstanding.
 The live command fixture uses the real Electron host and an isolated backend
 with providers disabled. It proves delivery and safe refusal, not successful
 provider execution or a GitHub mutation.
+
+A separate controlled backend fixture uses real signed HTTP admission,
+SQLite receipts, task services, and a deterministic provider with isolated local
+Git. It verifies successful task start/follow-up and duplicate delivery, plus
+immediate merge, queued merge, accepted automatic merge, close, and exact-head
+private-review start against recording hosting ports. Review completion and
+the phone/CloudKit path are outside this fixture.
 
 ## 5. Assistant, tasks, and work items — in progress
 
@@ -191,19 +201,26 @@ the successful Assistant end-to-end check.
   with retention controls and explicit clearing.
 - [x] Load PR descriptions, observed head, checks, permission checks, and
   requested-reviewer data, with freshness/unavailable states.
-- [ ] Finish visible reviewer/head/base summaries and linked task/review
-  navigation beyond the current overview and requested sections.
+- [x] Show author, state, draft, requested reviewers, head/base branches,
+  viewed commit, and scoped linked task/current private-review navigation.
+  Disclose incomplete links and hold navigation scope fixed after selection.
 - [x] Load paged discussion, selected changed-file patches, and requested
   review findings; do not replicate entire task investigations.
 - [x] Wire starting a review and reading its current status and bounded result.
   The current projection covers the current open private review.
 - [x] Wire explicit approve, merge, and close actions with fresh permissions,
   exact phone-visible head checks, durable receipts, and stale-state handling.
-- [ ] Distinguish merge queued, merged, rejected, expired, and unknown outcomes.
+- [x] Distinguish merged, merge queued, automatic merge enabled, closed,
+  approved, rejected, expired-unsent, and unknown outcomes in durable receipts
+  and the phone outbox. Queue acceptance never claims the PR has merged.
+- [x] Keep PR confirmation on its displayed commit, repository, and pairing;
+  refuse stale/replaced context before enqueue and disable draft merges.
 - [ ] Verify connected browsing, review execution, and confirmed PR mutations
   end to end with controlled fixtures and explicit action authorization.
-- [ ] Finish phone refresh/retry controls and stale/unavailable explanations;
-  transient read failures must not be presented as confirmed source deletion.
+- [x] Add explicit PR overview/section/patch refresh, visible-screen polling,
+  and stale/unavailable explanations. A failed read does not claim deletion.
+- [ ] Finish refresh/retry controls and connected-screen review elsewhere in
+  the app, including accessibility and actual navigation/action interactions.
 
 ## 7. Voice — in progress
 
@@ -283,6 +300,9 @@ maximum cannot be guaranteed. The 750 MB admission cap supplies headroom.
 | Native app models and UI | 57 model/service tests and 5 UI cases pass, with 1 expected unsigned-build skip. Final attachment/navigation guards and native composer rerun pass; SwiftFormat lint is clean. |
 | Native task follow-ups | All 67 model tests in 12 suites pass in the isolated committed checkout without pending recovery/runtime edits. This includes 8 follow-up tests covering task changes, revoked/replaced grants, lease renewal, and explicit draft review. The Work navigation UI case and SwiftFormat lint also pass; connected follow-up action/UI verification remains open. |
 | Work-item detail and source-aware starts | The isolated affected backend modules pass 1,606 tests: Jira 118, app-work 929, and app 559, with zero failures/errors/skips; Checkstyle, license checks, and packaging pass. Desktop read transport passes 15 tests, scoped lint, and full TypeScript checking. The isolated native slice passes 69 shared tests, 74 model tests, the Work navigation UI case, both consumer builds, and SwiftFormat lint. Coverage includes changed source/revision, duplicate admission, recovery, and authorization after Jira credential preparation. Live phone/provider execution and connected detail-screen review remain open. |
+| Connected PR details and durable outcomes | Shared Swift: 74 tests pass; native models: 91 tests pass, with focused confirmation/outcome reruns after final changes. Five UI cases pass, with one expected signed-only skip. App-hosted PR and request-outcome rendering checks pass and screenshots were inspected in light/dark and large text. iPhone and Mac-helper consumer builds pass. Coverage includes repository/pairing changes, scoped navigation, immutable queued outcomes, original-action validation, expiry, and uncertain delivery. Connected navigation taps, VoiceOver, and live mutations remain open. |
+| Controlled backend execution | Five signed HTTP/SQLite integration scenarios pass: task start and follow-up complete through a deterministic provider; PR merge, queue, automatic merge, and close produce explicit receipts; exact-head private-review start reaches the provider. Duplicate requests do not repeat operations. Hosting ports and Git are isolated fixtures; this does not verify CloudKit delivery, completed review analysis, or real hosting writes. |
+| PR workflow affected consumers | The isolated `core -amd verify` run passes all 17 affected modules: 6,450 tests reported, zero failures/errors, and one opt-in benchmark skipped. Checkstyle, license checks, and packaging pass. Desktop read/request/host transport: 44 tests pass; full TypeScript, scoped lint, and SwiftFormat pass. |
 | Signing and live service access | Signed Mac and simulator CloudKit checks pass; isolated backend pairing, signed status delivery, phone cache revocation, and cloud cleanup pass |
 | Live command/read delivery | Actual phone Assistant request reaches the real Electron host and isolated backend; duplicate is deduplicated, signed disabled-Assistant rejection is visible on phone, catalog/conversation reads reach backend, revocation clears phone data. Fixture cleanup restores the 8 KiB accounting-only baseline and stops the isolated backend. |
 | Live concurrent diagnostic writes | Three simultaneous probes fail closed on conflicting content; a following check confirms the 4 KiB accounting baseline is restored. Distinct-document multi-writer and failure-injection checks remain open. |
@@ -298,12 +318,13 @@ overlapping; they are not a total of unique tests.
 
 ## Current next steps
 
-1. Verify connected work-item screens and successful source-aware starts;
-   finish bounded Assistant details and exercise Assistant/task/decision/review
-   execution with controlled fixtures, including restart and lost-response recovery.
-2. Exercise two Macs, finish deletion propagation and notification/reconnect
+1. Finish final-write authorization checks after provider waits, then exercise
+   successful signed phone task/review/PR flows and lost-response recovery.
+2. Integrate the parallel Assistant UI work; verify connected work-item screens,
+   source-aware starts, Assistant replies, and approval/question interactions.
+3. Exercise two Macs, finish deletion propagation and notification/reconnect
    behavior, and complete live storage-pressure/failure-injection checks.
-3. Finish connected UI/accessibility review, optional spoken replies, app assets,
+4. Finish connected UI/accessibility review, optional spoken replies, app assets,
    physical-iPhone checks, and production/distribution setup.
 
 Update this checklist when a feature or its verification changes. Do not mark

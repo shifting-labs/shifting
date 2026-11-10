@@ -333,7 +333,7 @@ public class CompanionCommandExecutor
             case "close" -> {
                 require(detail.viewerCanWrite(), "You cannot close this pull request with the selected account");
                 pulls.closePullRequest(route);
-                return done("Pull request closed", "pullRequest", id, Optional.of(write.target().workspaceId()));
+                return pullRequestDone("Pull request closed", id, write.target(), "closed");
             }
             case "approve" -> {
                 require(!route.login().equalsIgnoreCase(detail.author()), "You cannot approve your own pull request");
@@ -344,7 +344,8 @@ public class CompanionCommandExecutor
                 current(request, accepted, write.target(), route);
                 ReviewPublicationService.Publication sent = publications.submit(route, saved.version(), "", "APPROVE", write.target().expectedHead());
                 return new Outcome(sent.uncertainReason().isPresent() ? "Approval outcome needs checking on the Mac" : "Pull request approved",
-                        new CompanionRequest.Result("pullRequest", id, Optional.of(write.target().workspaceId())), sent.uncertainReason().isPresent());
+                        new CompanionRequest.Result("pullRequest", id, Optional.of(write.target().workspaceId()),
+                                sent.uncertainReason().isPresent() ? Optional.empty() : Optional.of("approved")), sent.uncertainReason().isPresent());
             }
             case "merge" -> {
                 require(detail.viewerCanWrite() && !detail.draft(), "This pull request is not ready to merge");
@@ -358,8 +359,12 @@ public class CompanionCommandExecutor
                         "The host is still waiting for checks or merge requirements");
                 authorize(request, accepted);
                 MergeResult merged = pulls.mergePullRequest(route, detail.id(), queue ? "when-ready" : "default", write.target().expectedHead());
-                require(merged.merged() || merged.queued(), "The host did not accept this merge");
-                return done(merged.merged() ? "Pull request merged" : "Pull request entered the merge queue", "pullRequest", id, Optional.of(write.target().workspaceId()));
+                require(merged.merged() || merged.queued() || merged.autoMergeEnabled(), "The host did not accept this merge");
+                if (merged.merged()) {
+                    return pullRequestDone("Pull request merged", id, write.target(), "merged");
+                }
+                return pullRequestDone(merged.queued() ? "Pull request entered the merge queue" : "Automatic merge enabled; waiting for hosting requirements",
+                        id, write.target(), merged.queued() ? "mergeQueued" : "autoMergeEnabled");
             }
             default -> throw new Refused("This pull request action is unavailable");
         }
@@ -372,6 +377,11 @@ public class CompanionCommandExecutor
             require(Long.toString(workspace.session().accountId()).equals(target.hostingAccountId()), "The workspace's hosting account changed");
             return pulls.prepareRead(target.workspaceId(), workspace.repository().fullPath(), target.number());
         }, "The workspace or hosting account is no longer available");
+    }
+
+    private static Outcome pullRequestDone(String message, String id, PullRequestTarget target, String outcome)
+    {
+        return new Outcome(message, new CompanionRequest.Result("pullRequest", id, Optional.of(target.workspaceId()), Optional.of(outcome)), false);
     }
 
     private PullRequestDetail current(Request request, CompanionRequest accepted, PullRequestTarget target, PullRequestRead route)

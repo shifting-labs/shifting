@@ -24,7 +24,7 @@ const state: CompanionState = { version: 1, enabled: true, macID, accountScope: 
     accountScope: 'a'.repeat(64), macName: 'Mac', macPublicKey: 'YQ==', issuedAt: 1, expiresAt: 1000, revision: 1, status: 'active' }] };
 const receipt = { version: 1, requestID, grantID, phoneID, macID, accountScope: state.accountScope, wireHash: 'b'.repeat(64), requestExpiresAt: 1000,
   revision: 1, status: 'completed', protectedOutcome: false, message: 'Task started', acceptedAt: 1, updatedAt: 2, expiresAt: 2000,
-  result: { kind: 'task', id: 'task-1', workspaceID: 'workspace-1' } };
+  result: { kind: 'task', id: 'task-1', workspaceID: 'workspace-1', outcome: null } };
 const feed = (receipts: object[]) => ({ version: 1, receipts, truncated: false });
 
 it('bounds signed requests before decoding and keeps only the exact signed bytes', () => {
@@ -59,4 +59,15 @@ it('acknowledges only the exact confirmed revision, lease, and wire hash, once',
   }
   expect(() => publishedReceipts([ack, ack], receipts)).toThrow();
   expect(() => publishedReceipts(undefined, receipts)).toThrow();
+});
+
+it('preserves confirmed PR outcomes without interpreting a queued merge as merged', () => {
+  for (const outcome of ['merged', 'mergeQueued', 'autoMergeEnabled', 'closed', 'approved']) {
+    const value = { ...receipt, result: { kind: 'pullRequest', id: '42', workspaceID: 'workspace-1', outcome } };
+    expect(requestReceipts(feed([value]), state)[0].result?.outcome).toBe(outcome);
+    expect(() => requestReceipts(feed([{ ...value, status: 'uncertain', protectedOutcome: true }]), state)).toThrow();
+    expect(() => requestReceipts(feed([{ ...value, result: { ...value.result, kind: 'task' } }]), state)).toThrow();
+    expect(() => requestReceipts(feed([{ ...value, result: { ...value.result, workspaceID: null } }]), state)).toThrow();
+  }
+  expect(() => requestReceipts(feed([{ ...receipt, result: { ...receipt.result, kind: 'pullRequest', outcome: 'success' } }]), state)).toThrow();
 });

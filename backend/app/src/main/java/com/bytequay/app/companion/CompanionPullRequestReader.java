@@ -13,8 +13,13 @@
  */
 package com.bytequay.app.companion;
 
+import com.bytequay.agent.core.AgentTask;
+import com.bytequay.agent.core.TaskId;
+import com.bytequay.agent.core.store.AgentTaskStore;
 import com.bytequay.app.companion.CompanionReadContract.Check;
 import com.bytequay.app.companion.CompanionReadContract.PullRequestDetail;
+import com.bytequay.app.companion.CompanionReadContract.PullRequestReviewLink;
+import com.bytequay.app.companion.CompanionReadContract.PullRequestTaskLink;
 import com.bytequay.app.workspace.WorkspaceHostingService;
 import com.bytequay.core.domain.CachedPrMetadata;
 import com.bytequay.core.domain.PrCheckRunState;
@@ -25,8 +30,11 @@ import com.bytequay.core.domain.StoredPrDetail;
 import com.bytequay.core.domain.Workspace;
 import com.bytequay.core.hosting.HostingPullRequestSnapshot;
 import com.bytequay.core.hosting.WorkspaceHostingBinding;
+import com.bytequay.core.review.AgentReview;
+import com.bytequay.core.review.AgentReviewStore;
 import com.bytequay.core.store.PrDetailStore;
 import com.bytequay.core.store.PullRequestStore;
+import com.bytequay.core.store.PullRequestTaskStore;
 import com.bytequay.core.store.WorkspaceStore;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.ImmutableList;
@@ -58,17 +66,23 @@ public class CompanionPullRequestReader
     private final WorkspaceHostingService hosting;
     private final PullRequestStore rows;
     private final PrDetailStore details;
+    private final PullRequestTaskStore assignments;
+    private final AgentTaskStore tasks;
+    private final AgentReviewStore reviews;
     private final ObjectMapper mapper;
     private final Clock clock;
 
     public CompanionPullRequestReader(CompanionCatalogService catalog, WorkspaceStore workspaces, WorkspaceHostingService hosting,
-            PullRequestStore rows, PrDetailStore details, ObjectMapper mapper, Clock clock)
+            PullRequestStore rows, PrDetailStore details, PullRequestTaskStore assignments, AgentTaskStore tasks, AgentReviewStore reviews, ObjectMapper mapper, Clock clock)
     {
         this.catalog = requireNonNull(catalog, "catalog is null");
         this.workspaces = requireNonNull(workspaces, "workspaces is null");
         this.hosting = requireNonNull(hosting, "hosting is null");
         this.rows = requireNonNull(rows, "rows is null");
         this.details = requireNonNull(details, "details is null");
+        this.assignments = requireNonNull(assignments, "assignments is null");
+        this.tasks = requireNonNull(tasks, "tasks is null");
+        this.reviews = requireNonNull(reviews, "reviews is null");
         this.mapper = requireNonNull(mapper, "mapper is null");
         this.clock = requireNonNull(clock, "clock is null");
     }
@@ -102,6 +116,9 @@ public class CompanionPullRequestReader
                 && reviewers.size() == raw.requestedReviewers().size();
         boolean checksComplete = metadata.filter(value -> !value.unavailableSections().contains(StoredPrDetail.CHECKS)).isPresent()
                 && freshness.checksAt().isPresent();
+        Links links = metadata.isPresent() ? links(workspace, binding, number, id.orElseThrow()) : new Links(Optional.empty(), Optional.empty(), false, false);
+        shortened |= links.shortened() || !ref(raw.headRef()).equals(Optional.ofNullable(raw.headRef()).filter(value -> !value.isBlank()))
+                || !ref(raw.baseRef()).equals(Optional.ofNullable(raw.baseRef()).filter(value -> !value.isBlank()));
         long now = clock.millis();
         for (PrCheckRunState check : cachedChecks) {
             if (checks.size() == 100) {
@@ -116,29 +133,84 @@ public class CompanionPullRequestReader
                     || !value.conclusion().equals(Optional.ofNullable(check.conclusion()));
             checks.add(value);
             if (!fits(mapper, projection(workspace, binding, snapshot, id, title, body, head, reviewers, reviewersComplete, metadata, freshness,
-                    checks, checksComplete, false, now))) {
+                    checks, checksComplete, links, false, now))) {
                 checks.removeLast();
                 shortened = true;
                 checksComplete = false;
             }
         }
         PullRequestDetail result = projection(workspace, binding, snapshot, id, title, body, head, reviewers, reviewersComplete, metadata, freshness,
-                checks, checksComplete, shortened, now);
+                checks, checksComplete, links, shortened, now);
+        if (!fits(mapper, result) && (links.task().isPresent() || links.review().isPresent())) {
+            result = projection(workspace, binding, snapshot, id, title, body, head, reviewers, reviewersComplete, metadata, freshness,
+                    checks, checksComplete, new Links(Optional.empty(), Optional.empty(), false, false), true, now);
+        }
         if (!fits(mapper, result)) {
             throw missing("Pull request metadata exceeds the companion display limit");
+        }
+        Workspace current = catalog.watchedWorkspace(workspaceId);
+        if (!workspaces.findHostingBinding(workspaceId).filter(binding::equals).isPresent() || !current.server().equals(workspace.server())
+                || !current.monitoredRepository().equals(workspace.monitoredRepository())) {
+            throw missing("The pull request's workspace or hosting account changed; refresh it before opening linked work");
         }
         return result;
     }
 
+    /** Only explicit current assignments are links. Generated-branch guesses and older conversations are outside this projection. */
+    private Links links(Workspace workspace, WorkspaceHostingBinding binding, int number, long pullRequestId)
+    {
+        String repository = workspace.monitoredRepository().fullName();
+        var assignment = assignments.find(workspace.id(), repository, number);
+        Optional<AgentTask> assignedTask = assignment.filter(value -> value.workspaceId().equals(workspace.id()) && value.repo().equalsIgnoreCase(repository)
+                        && value.number() == number)
+                .flatMap(value -> ownedTask(workspace.id(), value.taskId()).filter(AgentTask::interactive));
+        Optional<PullRequestTaskLink> task = assignedTask.map(value -> new PullRequestTaskLink(workspace.id(), binding.accountId(), binding.monitoredRepositoryId(), number,
+                        value.id().toString(), text(value.title(), 2000), value.state().name()));
+        var source = reviews.findOpenReview(workspace.id(), repository, number);
+        Optional<PullRequestReviewLink> review = source.filter(value -> value.workspaceId().equals(workspace.id()) && value.repo().equalsIgnoreCase(repository)
+                        && value.number().isPresent() && value.number().getAsInt() == number && value.pullRequestId().isPresent()
+                        && value.pullRequestId().getAsLong() == pullRequestId && value.state() == AgentReview.State.OPEN && value.replay().isEmpty()
+                        && identity(value.id()) && value.observedHeadSha().stream().allMatch(CompanionPullRequestReader::sha))
+                .filter(value -> ownedTask(workspace.id(), value.taskId()).isPresent())
+                .map(value -> new PullRequestReviewLink(workspace.id(), binding.accountId(), binding.monitoredRepositoryId(), number, value.id(),
+                        CompanionRequestContract.uuid(value.taskId()), value.state().name(), value.observedHeadSha(), value.updatedAt().toEpochMilli()));
+        boolean shortened = assignedTask.filter(value -> !text(value.title(), 2000).equals(value.title())).isPresent();
+        return new Links(task, review, assignment.isPresent() == task.isPresent() && source.isPresent() == review.isPresent(), shortened);
+    }
+
+    private Optional<AgentTask> ownedTask(String workspaceId, String id)
+    {
+        try {
+            return tasks.find(TaskId.valueOf(CompanionRequestContract.uuid(id))).filter(value -> value.workspaceId().filter(workspaceId::equals).isPresent());
+        }
+        catch (IllegalArgumentException invalid) {
+            return Optional.empty();
+        }
+    }
+
+    private static Optional<String> ref(String value)
+    {
+        return Optional.ofNullable(value).filter(label -> !label.isBlank()).map(label -> text(label, 1000));
+    }
+
+    private static boolean sha(String value)
+    {
+        return value.matches("(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{64})");
+    }
+
+    private record Links(Optional<PullRequestTaskLink> task, Optional<PullRequestReviewLink> review, boolean complete, boolean shortened) {}
+
     private static PullRequestDetail projection(Workspace workspace, WorkspaceHostingBinding binding, HostingPullRequestSnapshot snapshot, Optional<Long> id,
             String title, String body, Optional<String> head, List<String> reviewers, boolean reviewersComplete, Optional<CachedPrMetadata> metadata,
-            PrDetailFreshness freshness, List<Check> checks, boolean checksComplete, boolean truncated, long now)
+            PrDetailFreshness freshness, List<Check> checks, boolean checksComplete, Links links, boolean truncated, long now)
     {
         PrRawDetail raw = snapshot.detail();
+        String state = raw.mergedAt() != null ? "merged" : text(Optional.ofNullable(raw.state()).orElse("unknown"), 32);
         return new PullRequestDetail(1, now, workspace.id(), binding.accountId(), binding.monitoredRepositoryId(), workspace.provider().name(), workspace.server().host(),
-                id, snapshot.request().number(), title, text(raw.author(), 256), text(Optional.ofNullable(raw.state()).orElse("unknown"), 32), raw.draft(), body,
+                id, snapshot.request().number(), title, text(raw.author(), 256), state, raw.draft(), body,
                 head, reviewers, reviewersComplete, metadata.flatMap(CachedPrMetadata::viewerCanWrite), snapshot.validatedAt().toEpochMilli(),
                 freshness.metadataAt().map(Instant::toEpochMilli), freshness.checksAt().map(Instant::toEpochMilli), checks, checksComplete,
+                ref(raw.headRef()), ref(raw.baseRef()), links.task(), links.review(), links.complete(),
                 snapshot.validatedAt().isBefore(Instant.ofEpochMilli(now).minusSeconds(60)), truncated);
     }
 

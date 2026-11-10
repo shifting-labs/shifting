@@ -93,6 +93,7 @@ struct NavigationPullRequestView: View {
   @Environment(CompanionSyncService.self) private var sync
   let target: ReadNavigationTarget
   let macID: UUID
+  @State private var visible = false
   private var query: ReadQuery {
     .pullRequest(workspaceID: target.workspaceID ?? "", number: target.number ?? 0)
   }
@@ -125,6 +126,8 @@ struct NavigationPullRequestView: View {
         }.padding(16)
       }
     }
-    .modifier(ReadPolling(addresses: [ReadAddress(macID: macID, query: query), ReadAddress(macID: macID, query: .catalog)]))
+    .modifier(ReadPolling(addresses: visible ? [ReadAddress(macID: macID, query: query), ReadAddress(macID: macID, query: .catalog)] : []))
+    .onAppear { visible = true }
+    .onDisappear { visible = false }
   }
 }

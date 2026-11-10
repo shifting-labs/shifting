@@ -1,0 +1,232 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+@testable import ByteQuay
+import ByteQuaySync
+import SwiftUI
+import XCTest
+
+final class ConnectedPullRequestRenderTests: XCTestCase {
+  @MainActor
+  func testConnectedPRLightAndDarkLargeText() async throws {
+    try await render(style: .light, largeText: false, stale: false)
+    try await render(style: .dark, largeText: true, stale: true)
+  }
+
+  @MainActor
+  func testRequestOutcomesLightAndDarkLargeText() async throws {
+    for largeText in [false, true] {
+      for outcome: RequestReceipt.Result.PullRequestOutcome? in [.mergeQueued, .autoMergeEnabled, nil] {
+        try await renderOutcome(outcome, largeText: largeText)
+      }
+    }
+  }
+
+  @MainActor
+  private func renderOutcome(_ outcome: RequestReceipt.Result.PullRequestOutcome?, largeText: Bool) async throws {
+    let fixture = PRDetailFixture(now: .now)
+    let suite = "Request-render-\(UUID().uuidString)"
+    let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+    let directory = FileManager.default.temporaryDirectory.appending(path: suite)
+    defer { defaults.removePersistentDomain(forName: suite) }
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let grant = try fixture.grant()
+    let cloud = try PRRenderCloud(fixture: fixture, grant: grant, stale: false)
+    let store = AppStore(defaults: defaults, recentFile: nil)
+    let sync = CompanionSyncService(isEnabled: true, defaults: defaults, cacheDirectory: directory, outboxFile: directory.appending(path: "requests.json"),
+                                    makeCloud: { cloud }, identity: { fixture.phone }, publicIdentity: { try fixture.phone.publicIdentity })
+    let snapshot = try MacSnapshot(macID: fixture.mac.id, accountScope: fixture.scope, macName: "Fixture Mac", publishedAt: fixture.milliseconds,
+                                   expiresAt: fixture.milliseconds + 86_400_000, snapshot: SnapshotProjection(tasks: [], truncated: false))
+    store.replaceConnectedSnapshots([snapshot])
+    store.rememberOpenedPullRequest(fixture.request())
+    sync.outbox.activate(accountScope: fixture.scope)
+    let target = PullRequestTarget(workspaceID: "workspace", hostingAccountID: "2", number: 12, expectedHead: fixture.head)
+    let id = try sync.outbox.enqueue(.writePullRequest(action: .merge, target: target), grant: grant, phone: fixture.phone)
+    await sync.outbox.deliver(id, via: cloud, grant: grant)
+    let entry = try XCTUnwrap(sync.outbox.visibleEntries.first)
+    XCTAssertEqual(entry.delivery, .cloudSubmitted)
+    try await cloud.reply(to: entry, outcome: outcome)
+    let complete = await sync.outbox.refresh(via: cloud)
+    XCTAssertTrue(complete)
+    let received = try XCTUnwrap(sync.outbox.visibleEntries.first)
+    XCTAssertNotNil(received.signedReceipt)
+    let expected = outcome == .mergeQueued ? "Merge queued" : outcome == .autoMergeEnabled ? "Automatic merge enabled" : "Outcome unknown"
+    XCTAssertEqual(received.statusTitle, expected)
+    XCTAssertEqual(received.pullRequest(in: store.pullRequests) != nil, outcome != nil)
+
+    let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+    let window = UIWindow(windowScene: scene)
+    let controller = UIHostingController(rootView: NavigationStack {
+      RequestOutboxView(macID: fixture.mac.id)
+    }.environment(store).environment(sync).environment(\.dynamicTypeSize, largeText ? .accessibility3 : .large))
+    window.overrideUserInterfaceStyle = largeText ? .dark : .light
+    window.rootViewController = controller
+    window.windowLevel = .alert + 1
+    window.isHidden = false
+    defer { window.isHidden = true; window.rootViewController = nil }
+    controller.view.layoutIfNeeded()
+    try await Task.sleep(for: .milliseconds(250))
+    controller.view.layoutIfNeeded()
+    let name = "Requests \(largeText ? "dark large" : "light") \(expected)"
+    capture(window, name: name)
+    if largeText {
+      let scroll = try XCTUnwrap(scrollView(in: controller.view))
+      scroll.setContentOffset(CGPoint(x: 0, y: max(0, scroll.contentSize.height - scroll.bounds.height + scroll.adjustedContentInset.bottom)), animated: false)
+      try await Task.sleep(for: .milliseconds(150))
+      capture(window, name: "\(name) details")
+      // List measures its later rows as they become visible at accessibility sizes.
+      for _ in 0 ..< 2 {
+        scroll.setContentOffset(CGPoint(x: 0, y: max(0, scroll.contentSize.height - scroll.bounds.height + scroll.adjustedContentInset.bottom)), animated: false)
+        try await Task.sleep(for: .milliseconds(100))
+      }
+      capture(window, name: "\(name) final rows")
+    }
+  }
+
+  @MainActor
+  private func render(style: UIUserInterfaceStyle, largeText: Bool, stale: Bool) async throws {
+    let fixture = PRDetailFixture(now: .now)
+    let suite = "PR-render-\(UUID().uuidString)"
+    let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let grant = try fixture.grant()
+    struct Saved: Encodable { let scope: String; let pending: [PendingPairing]; let paired: [PairedMac] }
+    try defaults.set(JSONEncoder().encode(Saved(scope: fixture.scope, pending: [], paired: [PairedMac(grant: grant)])), forKey: "companionPairings")
+    let cloud = try PRRenderCloud(fixture: fixture, grant: grant, stale: stale)
+    let store = AppStore(defaults: defaults, recentFile: nil)
+    let sync = CompanionSyncService(isEnabled: true, defaults: defaults, cacheDirectory: nil, outboxFile: nil,
+                                    makeCloud: { cloud }, identity: { fixture.phone }, publicIdentity: { try fixture.phone.publicIdentity })
+    await sync.refresh(store: store)
+    XCTAssertTrue(sync.accountVerified)
+    let query = ReadQuery.pullRequest(workspaceID: "workspace", number: 12)
+    await sync.load(query, macID: fixture.mac.id, store: store)
+    XCTAssertNotNil(sync.reads.state(query, macID: fixture.mac.id).data)
+    let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+    let window = UIWindow(windowScene: scene)
+    let controller = UIHostingController(rootView: NavigationStack {
+      ConnectedPullRequestDetail(request: fixture.request(), polls: false)
+    }.environment(store).environment(sync).environment(\.scenePhase, .active).environment(\.dynamicTypeSize, largeText ? .accessibility3 : .large))
+    window.overrideUserInterfaceStyle = style
+    window.rootViewController = controller
+    window.windowLevel = .alert + 1
+    window.isHidden = false
+    defer { window.isHidden = true; window.rootViewController = nil }
+    controller.view.layoutIfNeeded()
+    try await Task.sleep(for: .milliseconds(250))
+    controller.view.layoutIfNeeded()
+    let scroll = try XCTUnwrap(scrollView(in: controller.view))
+    XCTAssertGreaterThan(scroll.contentSize.height, window.bounds.height)
+    let name = largeText ? "PR dark large stale" : "PR light fresh"
+    capture(window, name: "\(name) overview")
+    if largeText {
+      scroll.setContentOffset(CGPoint(x: 0, y: scroll.contentSize.height * 0.35), animated: false)
+      try await Task.sleep(for: .milliseconds(100))
+      capture(window, name: "\(name) reviewers and checks")
+    }
+    scroll.setContentOffset(CGPoint(x: 0, y: max(0, scroll.contentSize.height - scroll.bounds.height + scroll.adjustedContentInset.bottom)), animated: false)
+    try await Task.sleep(for: .milliseconds(100))
+    capture(window, name: "\(name) related work and actions")
+    sync.accountChanged(store: store)
+  }
+
+  @MainActor
+  private func scrollView(in view: UIView) -> UIScrollView? {
+    if let scroll = view as? UIScrollView {
+      return scroll
+    }
+    return view.subviews.lazy.compactMap { self.scrollView(in: $0) }.first
+  }
+
+  @MainActor
+  private func capture(_ window: UIWindow, name: String) {
+    let renderer = UIGraphicsImageRenderer(bounds: window.bounds)
+    let image = renderer.image { _ in window.drawHierarchy(in: window.bounds, afterScreenUpdates: true) }
+    let attachment = XCTAttachment(image: image)
+    attachment.name = name
+    attachment.lifetime = .keepAlways
+    add(attachment)
+  }
+}
+
+private actor PRRenderCloud: CompanionCloud {
+  let scope: String
+  let mac: DeviceIdentity
+  let detail: Data
+  private var documents: [String: CloudDocument] = [:]
+
+  init(fixture: PRDetailFixture, grant: PairingGrant, stale: Bool) throws {
+    scope = fixture.scope
+    mac = fixture.mac
+    detail = try JSONSerialization.data(withJSONObject: fixture.json(stale ? ["stale": true, "viewerCanWrite": NSNull(), "permissionsValidatedAt": NSNull(),
+                                                                              "requestedReviewers": [], "requestedReviewersComplete": false, "linksComplete": false,
+                                                                              "body": "Cached description. The Mac will check this version when refreshed."] : [:]))
+    let signedGrant = try mac.sign(payload: grant.encoded(), purpose: .pairingGrant)
+    let grantDocument = try CloudDocument(key: CloudDocument.key(.pairingGrant, id: grant.grantID), kind: .pairingGrant, macID: mac.id,
+                                          expiresAt: Date(timeIntervalSince1970: Double(grant.expiresAt) / 1000), payload: signedGrant.encoded())
+    documents[grantDocument.key] = grantDocument
+    let snapshot = try MacSnapshot(macID: mac.id, accountScope: scope, macName: "Fixture Mac", publishedAt: fixture.milliseconds,
+                                   expiresAt: fixture.milliseconds + 86_400_000, snapshot: SnapshotProjection(tasks: [], truncated: false))
+    let signedSnapshot = try mac.sign(payload: snapshot.encoded(), purpose: .macSnapshot)
+    let snapshotDocument = try CloudDocument(key: CloudDocument.key(.macSnapshot, id: mac.id), kind: .macSnapshot, macID: mac.id,
+                                             expiresAt: Date(timeIntervalSince1970: Double(snapshot.expiresAt) / 1000), payload: signedSnapshot.encoded())
+    documents[snapshotDocument.key] = snapshotDocument
+  }
+
+  func accountScope() -> String {
+    scope
+  }
+
+  func ensureChangeSubscription(accountScope _: String) {}
+  func document(for key: String, accountScope _: String) -> CloudDocument? {
+    documents[key]
+  }
+
+  func contentBytes(accountScope _: String) -> Int64 {
+    8192
+  }
+
+  func putDocument(_ document: CloudDocument, accountScope _: String) throws -> Int64 {
+    // Test-only memory transport stores synthetic requests without executing anything.
+    if document.kind == .remoteRequest {
+      documents[document.key] = document
+      return 8192
+    }
+    guard document.kind == .readInterest else { throw PairingError.invalidData }
+    let interest = try ReadInterest.decode(SignedPayload.decode(document.payload).payload)
+    let projection = try ReadProjection(interest: interest, generatedAt: Int64(Date.now.timeIntervalSince1970 * 1000), status: .ok, data: detail)
+    let signed = try mac.sign(payload: projection.encoded(), purpose: .readProjection)
+    let result = try CloudDocument(key: CloudDocument.key(.readProjection, id: interest.cacheID), kind: .readProjection, macID: mac.id,
+                                   expiresAt: Date(timeIntervalSince1970: Double(projection.expiresAt) / 1000), payload: signed.encoded())
+    documents[result.key] = result
+    return 8192
+  }
+
+  func reply(to entry: OutboxEntry, outcome: RequestReceipt.Result.PullRequestOutcome?) throws {
+    let now = Int64(Date.now.timeIntervalSince1970 * 1000)
+    let result = try outcome.map { try RequestReceipt.Result(kind: .pullRequest, id: "1", workspaceID: "workspace", outcome: $0) }
+    let receipt = try RequestReceipt(requestID: entry.id, grantID: entry.grantID, phoneID: entry.request.phoneID, macID: mac.id, accountScope: scope,
+                                     wireHash: RequestReceipt.hash(of: entry.signedRequest), requestExpiresAt: Int64((entry.request.expiresAt.timeIntervalSince1970 * 1000).rounded()),
+                                     revision: 1, status: outcome == nil ? .uncertain : .completed, protectedOutcome: outcome == nil,
+                                     message: outcome == nil ? "Fixture: the provider response was unavailable." : "Fixture: the hosting service acknowledged the request.",
+                                     acceptedAt: now, updatedAt: now, expiresAt: now + 30 * 86_400_000, result: result)
+    let signed = try mac.sign(payload: receipt.encoded(), purpose: .remoteReceipt)
+    let document = try CloudDocument(key: CloudDocument.key(.remoteReceipt, id: entry.id), kind: .remoteReceipt, macID: mac.id,
+                                     expiresAt: Date(timeIntervalSince1970: Double(receipt.expiresAt) / 1000), retainWhileActive: receipt.protectedOutcome, payload: signed.encoded())
+    documents[document.key] = document
+  }
+
+  func removeDocument(_ key: String, accountScope _: String, matchingPayload _: Data?) -> Int64 {
+    documents.removeValue(forKey: key)
+    return 8192
+  }
+}

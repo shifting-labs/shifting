@@ -14,7 +14,10 @@
 import { companionID, object, type CompanionState } from './contracts';
 
 export type SignedRequest = { payload: string; signature: string };
-export type ReceiptResult = { kind: 'assistantMessage' | 'task' | 'review' | 'pullRequest' | 'turn' | 'assistantReply' | 'decision'; id: string; workspaceID: string | null };
+export type ReceiptResult = {
+  kind: 'assistantMessage' | 'task' | 'review' | 'pullRequest' | 'turn' | 'assistantReply' | 'decision'; id: string; workspaceID: string | null;
+  outcome: 'merged' | 'mergeQueued' | 'autoMergeEnabled' | 'closed' | 'approved' | null;
+};
 export type RequestReceipt = {
   version: 1; requestID: string; grantID: string; phoneID: string; macID: string; accountScope: string; wireHash: string;
   requestExpiresAt: number; revision: number; status: 'accepted' | 'completed' | 'rejected' | 'uncertain'; protectedOutcome: boolean;
@@ -67,7 +70,11 @@ function result(value: unknown): ReceiptResult | null {
   if (typeof row.kind !== 'string' || !['assistantMessage', 'task', 'review', 'pullRequest', 'turn', 'assistantReply', 'decision'].includes(row.kind)) {
     throw new Error('Invalid companion receipt result.');
   }
-  return { kind: row.kind as ReceiptResult['kind'], id: identifier(row.id), workspaceID: row.workspaceID === null ? null : identifier(row.workspaceID) };
+  const outcome = row.outcome;
+  if (outcome !== null && (typeof outcome !== 'string' || !['merged', 'mergeQueued', 'autoMergeEnabled', 'closed', 'approved'].includes(outcome)
+    || row.kind !== 'pullRequest' || row.workspaceID === null)) throw new Error('Invalid companion PR outcome.');
+  return { kind: row.kind as ReceiptResult['kind'], id: identifier(row.id), workspaceID: row.workspaceID === null ? null : identifier(row.workspaceID),
+    outcome: outcome as ReceiptResult['outcome'] };
 }
 
 function receipt(value: unknown, state: CompanionState): RequestReceipt {
@@ -86,6 +93,7 @@ function receipt(value: unknown, state: CompanionState): RequestReceipt {
     || !state.grants.some(grant => grant.status === 'active' && grant.grantID === selected.grantID && grant.phoneID === selected.phoneID)
     || selected.updatedAt < selected.acceptedAt || selected.expiresAt <= selected.updatedAt
     || !selected.protectedOutcome && (selected.status === 'accepted' || selected.status === 'uncertain')
+    || selected.result?.outcome != null && selected.status !== 'completed'
     || Buffer.byteLength(JSON.stringify(selected)) > 10 * 1024) throw new Error('The receipt does not match the current iPhone access.');
   return selected;
 }

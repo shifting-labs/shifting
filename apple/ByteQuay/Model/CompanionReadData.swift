@@ -252,6 +252,11 @@ struct ReadPullRequestDetail: Decodable, Equatable, Sendable {
   let checksComplete: Bool
   let stale: Bool
   let truncated: Bool
+  let headRef: String?
+  let baseRef: String?
+  let linkedTask: ReadPullRequestTaskLink?
+  let privateReview: ReadPullRequestReviewLink?
+  let linksComplete: Bool
 
   fileprivate func validate() throws {
     try ReadBounds.envelope(version, generatedAt)
@@ -273,6 +278,11 @@ struct ReadPullRequestDetail: Decodable, Equatable, Sendable {
     try ReadBounds.optionalTime(checksValidatedAt)
     try ReadBounds.count(checks, 100)
     try checks.forEach { try $0.validate() }
+    for ref in [headRef, baseRef].compactMap(\.self) {
+      try ReadBounds.text(ref, 1000)
+    }
+    try linkedTask?.validate(detail: self)
+    try privateReview?.validate(detail: self)
     guard !checksComplete || checksValidatedAt != nil, viewerCanWrite == nil || expectedHead != nil else { throw PairingError.invalidData }
   }
 }

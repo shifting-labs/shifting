@@ -26,6 +26,10 @@ struct PullRequestSectionView: View {
   let request: PullRequestSummary
   let head: String
   let section: PullRequestSection
+  let hostingRepositoryID: Int64
+  var reviewLink: ReadPullRequestReviewLink?
+  @State private var visible = false
+  @State private var reviewTask: String?
   @State private var page = 1
   private var query: ReadQuery {
     switch section {
@@ -39,8 +43,24 @@ struct PullRequestSectionView: View {
     sync.reads.state(query, macID: request.macID)
   }
 
+  private var data: ReadData? {
+    let scope: (any ReadPRSection)? = switch state.data {
+    case let .pullRequestDiscussion(value): value
+    case let .pullRequestFiles(value): value
+    case let .pullRequestReview(value): value
+    default: nil
+    }
+    guard let scope, String(scope.hostingAccountID) == request.hostingAccountID,
+          scope.hostingRepositoryID == hostingRepositoryID else { return nil }
+    return state.data
+  }
+
+  private var addresses: [ReadAddress] {
+    visible ? [ReadAddress(macID: request.macID, query: query)] : []
+  }
+
   private var hasNext: Bool {
-    switch state.data {
+    switch data {
     case let .pullRequestDiscussion(value): value.hasNext
     case let .pullRequestFiles(value): value.hasNext
     case let .pullRequestReview(value): value.hasNext
@@ -54,7 +74,11 @@ struct PullRequestSectionView: View {
         OriginLabel(macID: request.macID)
         Text("\(request.repository) #\(request.number) · \(head.prefix(12))").font(.caption.monospaced())
         ReadStatusView(state: state)
-        switch state.data {
+        PullRequestRefreshControl(addresses: addresses)
+        if state.data != nil, data == nil {
+          Text("The repository connection changed. Return to the pull request to load its current scope.").foregroundStyle(.orange)
+        }
+        switch data {
         case let .pullRequestDiscussion(value):
           if value.stale {
             staleNotice
@@ -101,7 +125,7 @@ struct PullRequestSectionView: View {
             staleNotice
           }
           ForEach(value.files, id: \.path) { file in
-            NavigationLink { PullRequestPatchView(request: request, head: head, path: file.path) } label: {
+            NavigationLink { PullRequestPatchView(request: request, head: head, path: file.path, hostingRepositoryID: hostingRepositoryID) } label: {
               Surface {
                 Text(file.path).font(.body.monospaced()).foregroundStyle(.primary)
                 Text("\(file.status) · +\(file.additions) −\(file.deletions)").font(.caption).foregroundStyle(.secondary)
@@ -118,39 +142,45 @@ struct PullRequestSectionView: View {
           if value.stale {
             staleNotice
           }
-          if let review = value.review {
-            Surface {
-              Text("Private review · \(review.state.capitalized)").font(.headline)
-              if let state = review.runState {
-                Text(state.capitalized)
-              }
-              if review.observedHead != head {
-                Text("This review observed an older version.").foregroundStyle(.orange)
-              }
-            }
+          if let reviewLink, !reviewLink.matches(value) {
+            Text("The private review changed or is no longer available. Return to the pull request to open its current review.")
+              .foregroundStyle(.orange)
           } else {
-            Text("No cached private review for this pull request.").foregroundStyle(.secondary)
-          }
-          ForEach(value.findings, id: \.id) { finding in
-            Surface {
-              Text(finding.title).font(.headline)
-              if let severity = finding.severity {
-                Text(severity.capitalized).font(.caption)
+            if let review = value.review {
+              Surface {
+                Text("Private review · \(review.state.capitalized)").font(.headline)
+                Button("Open review task") { reviewTask = review.taskID }
+                if let state = review.runState {
+                  Text(state.capitalized)
+                }
+                if review.observedHead != head {
+                  Text("This review observed an older version.").foregroundStyle(.orange)
+                }
               }
-              Text(finding.body).textSelection(.enabled)
-              if let path = finding.path {
-                Text("\(path)\(finding.startLine.map { ":\($0)" } ?? "")").font(.caption.monospaced())
-              }
-              if finding.outdated || finding.validatedHead != head {
-                Text("Finding is from an older version.").font(.caption).foregroundStyle(.orange)
-              }
-              if finding.truncated {
-                shortened
+            } else {
+              Text("No cached private review for this pull request.").foregroundStyle(.secondary)
+            }
+            ForEach(value.findings, id: \.id) { finding in
+              Surface {
+                Text(finding.title).font(.headline)
+                if let severity = finding.severity {
+                  Text(severity.capitalized).font(.caption)
+                }
+                Text(finding.body).textSelection(.enabled)
+                if let path = finding.path {
+                  Text("\(path)\(finding.startLine.map { ":\($0)" } ?? "")").font(.caption.monospaced())
+                }
+                if finding.outdated || finding.validatedHead != head {
+                  Text("Finding is from an older version.").font(.caption).foregroundStyle(.orange)
+                }
+                if finding.truncated {
+                  shortened
+                }
               }
             }
-          }
-          if value.truncated {
-            shortened
+            if value.truncated {
+              shortened
+            }
           }
         default: EmptyView()
         }
@@ -163,11 +193,16 @@ struct PullRequestSectionView: View {
         }
       }.padding(16)
     }.background(CompanionStyle.background).navigationTitle(section.rawValue).navigationBarTitleDisplayMode(.inline)
-      .modifier(ReadPolling(addresses: [ReadAddress(macID: request.macID, query: query)]))
+      .modifier(ReadPolling(addresses: addresses))
+      .onAppear { visible = true }
+      .onDisappear { visible = false }
+      .navigationDestination(item: $reviewTask) { taskID in
+        ConnectedTaskDetail(taskID: taskID, macID: request.macID, workspaceID: request.workspaceID)
+      }
   }
 
   private var staleNotice: some View {
-    Text("Cached on your Mac. Refresh this section there to obtain newer details.").font(.footnote).foregroundStyle(.orange)
+    Text("Cached on your Mac. Refresh requests newer details for this viewed commit. If the PR has changed, return to its overview to view the new version.").font(.footnote).foregroundStyle(.orange)
   }
 
   private var shortened: some View {
@@ -180,8 +215,14 @@ private struct PullRequestPatchView: View {
   let request: PullRequestSummary
   let head: String
   let path: String
+  let hostingRepositoryID: Int64
+  @State private var visible = false
   private var query: ReadQuery {
     .pullRequestPatch(workspaceID: request.workspaceID, number: request.number, expectedHead: head, path: path)
+  }
+
+  private var addresses: [ReadAddress] {
+    visible ? [ReadAddress(macID: request.macID, query: query)] : []
   }
 
   var body: some View {
@@ -190,21 +231,28 @@ private struct PullRequestPatchView: View {
         Text(path).font(.headline)
         OriginLabel(macID: request.macID)
         ReadStatusView(state: sync.reads.state(query, macID: request.macID))
+        PullRequestRefreshControl(addresses: addresses)
         if case let .pullRequestPatch(value) = sync.reads.state(query, macID: request.macID).data {
-          if value.stale {
-            Text("Cached patch · Refresh on your Mac for newer details.").font(.caption).foregroundStyle(.orange)
-          }
-          if let patch = value.patch {
-            ScrollView(.horizontal) { Text(patch).font(.footnote.monospaced()).textSelection(.enabled).fixedSize(horizontal: true, vertical: false) }
+          if String(value.hostingAccountID) != request.hostingAccountID || value.hostingRepositoryID != hostingRepositoryID {
+            Text("The repository connection changed. Return to the pull request to load its current scope.").foregroundStyle(.orange)
           } else {
-            Text(value.unavailableReason ?? "Patch unavailable").foregroundStyle(.secondary)
-          }
-          if value.truncated {
-            Text("Patch shortened on iPhone.").font(.caption).foregroundStyle(.secondary)
+            if value.stale {
+              Text("Cached patch. Refresh requests this viewed commit from the Mac.").font(.caption).foregroundStyle(.orange)
+            }
+            if let patch = value.patch {
+              ScrollView(.horizontal) { Text(patch).font(.footnote.monospaced()).textSelection(.enabled).fixedSize(horizontal: true, vertical: false) }
+            } else {
+              Text(value.unavailableReason ?? "Patch unavailable").foregroundStyle(.secondary)
+            }
+            if value.truncated {
+              Text("Patch shortened on iPhone.").font(.caption).foregroundStyle(.secondary)
+            }
           }
         }
       }.padding(16)
     }.navigationTitle("File patch").navigationBarTitleDisplayMode(.inline)
-      .modifier(ReadPolling(addresses: [ReadAddress(macID: request.macID, query: query)]))
+      .modifier(ReadPolling(addresses: addresses))
+      .onAppear { visible = true }
+      .onDisappear { visible = false }
   }
 }

@@ -171,9 +171,19 @@ immutable local outbox entry.
 
 Status is `accepted`, `completed`, `rejected`, or `uncertain`. Completion means
 the request was dispatched; a task or Assistant turn can continue afterward.
-Results contain `kind`, `id`, and optional `workspaceID`. Kinds are
+Results contain `kind`, `id`, optional `workspaceID`, and optional `outcome`. Kinds are
 `assistantMessage`, `task`, `review`, `pullRequest`, `turn`, `assistantReply`,
 and `decision`. Every reference stays on the receipt's originating Mac.
+
+A confirmed `pullRequest` result also carries `outcome`: `merged`,
+`mergeQueued`, `autoMergeEnabled`, `closed`, or `approved`. It requires a completed receipt and
+the original workspace. The phone checks that the outcome matches the signed
+request's PR action. A merge-queue receipt confirms admission to the host's
+queue; it never claims the merge happened. `autoMergeEnabled` confirms accepted
+merge intent while requirements are still pending, without claiming queue
+entry or completion. A terminal result is immutable; the current PR view
+supplies subsequent hosting status. Uncertain actions have
+no confirmed outcome and are never retried as new actions automatically.
 
 `protectedOutcome` is true while admission, execution, or an Assistant action
 needs reconciliation, including after message dispatch completed. Protected
@@ -186,7 +196,7 @@ submitted command never executed.
 
 Logical backend receipt JSON may contain null optional values. The native
 helper decodes the typed value and re-encodes canonical JSON before signing;
-canonical signed receipts omit absent `result` and `workspaceID` keys.
+canonical signed receipts omit absent `result`, `workspaceID`, and `outcome` keys.
 
 ## Requested views
 

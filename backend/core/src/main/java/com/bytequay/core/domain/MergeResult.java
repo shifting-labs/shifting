@@ -20,16 +20,22 @@ package com.bytequay.core.domain;
  * the target branch has merge queue enabled ({@code sha=null},
  * {@code merged=false}, {@code queued=true}, {@code message} carries
  * the queue-entry hint). An accepted auto-merge still waiting for requirements
- * has {@code sha=null}, {@code merged=false}, and {@code queued=false}.
+ * has {@code sha=null}, {@code merged=false}, {@code queued=false}, and
+ * {@code autoMergeEnabled=true}.
  *
  * <p>The 3-arg constructor represents a result outside the merge queue and defaults
  * the queue flag to {@code false}.
  */
-public record MergeResult(String sha, boolean merged, String message, boolean queued)
+public record MergeResult(String sha, boolean merged, String message, boolean queued, boolean autoMergeEnabled)
 {
     public MergeResult(String sha, boolean merged, String message)
     {
-        this(sha, merged, message, false);
+        this(sha, merged, message, false, false);
+    }
+
+    public MergeResult(String sha, boolean merged, String message, boolean queued)
+    {
+        this(sha, merged, message, queued, false);
     }
 
     /** Build the success record returned after an {@code enqueuePullRequest}
@@ -38,5 +44,11 @@ public record MergeResult(String sha, boolean merged, String message, boolean qu
     public static MergeResult enqueued(String message)
     {
         return new MergeResult(null, false, message, true);
+    }
+
+    /** The host accepted auto-merge, but the pull request has not entered its merge queue yet. */
+    public static MergeResult autoMergeEnabled(String message)
+    {
+        return new MergeResult(null, false, message, false, true);
     }
 }

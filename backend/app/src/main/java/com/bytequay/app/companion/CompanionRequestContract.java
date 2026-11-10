@@ -273,11 +273,11 @@ public final class CompanionRequestContract
         }
     }
 
-    public record Result(String kind, String id, @JsonProperty("workspaceID") Optional<String> workspaceId)
+    public record Result(String kind, String id, @JsonProperty("workspaceID") Optional<String> workspaceId, Optional<String> outcome)
     {
         static Result of(CompanionRequest.Result result)
         {
-            return new Result(result.kind(), result.id(), result.workspaceId());
+            return new Result(result.kind(), result.id(), result.workspaceId(), result.outcome());
         }
     }
 

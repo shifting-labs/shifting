@@ -60,6 +60,7 @@ class TestGitHubClientMergeQueue
         MergeResult result = client.enqueuePullRequest("pat", "PR_1", "displayed-head");
 
         assertThat(result.queued()).isTrue();
+        assertThat(result.autoMergeEnabled()).isFalse();
         assertThat(result.message()).isEqualTo("Added to merge queue (position 2, queued)");
     }
 
@@ -79,6 +80,7 @@ class TestGitHubClientMergeQueue
 
         assertThat(result.merged()).isFalse();
         assertThat(result.queued()).isFalse();
+        assertThat(result.autoMergeEnabled()).isTrue();
         assertThat(result.message()).isEqualTo("Will enter the merge queue when required checks and reviews pass");
     }
 
@@ -94,6 +96,7 @@ class TestGitHubClientMergeQueue
 
         assertThat(result.merged()).isFalse();
         assertThat(result.queued()).isTrue();
+        assertThat(result.autoMergeEnabled()).isFalse();
         assertThat(result.message()).isEqualTo("Added to merge queue (position 2, queued)");
     }
 

@@ -14,7 +14,7 @@
 import ByteQuaySync
 import Foundation
 
-private protocol ReadPRSection {
+protocol ReadPRSection {
   var version: Int { get }
   var generatedAt: Int64 { get }
   var workspaceID: String { get }
@@ -235,6 +235,7 @@ struct ReadPRReviewSummary: Decodable, Equatable, Sendable {
     try ReadBounds.id(id)
     try ReadBounds.text(state, 32)
     try ReadBounds.id(taskID)
+    guard UUID(uuidString: taskID) != nil else { throw PairingError.invalidData }
     try ReadBounds.time(updatedAt)
     try ReadBounds.head(observedHead)
     if let runState {

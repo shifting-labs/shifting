@@ -67,19 +67,25 @@ struct RequestOutboxView: View {
   var body: some View {
     List {
       Section {
-        Text("Delivery to iCloud does not mean your Mac has accepted the request. Dispatched means the Mac handled the command; follow the task or Assistant for its result.")
+        Text("Follow each request from this iPhone to its Mac. Task and review acceptance is separate from completion; a queued merge still depends on the hosting service.")
           .font(.footnote).foregroundStyle(.secondary)
       }
       ForEach(sync.outbox.visibleEntries.filter { macID == nil || $0.request.destinationMacID == macID }) { entry in
+        let presentation = RequestPresentation(entry: entry)
         Section {
           Text(entry.title).font(.headline)
           Text(store.macName(entry.request.destinationMacID)).font(.caption).foregroundStyle(.secondary)
-          Text(entry.statusTitle).font(.subheadline.weight(.semibold))
+          Text(presentation.title).font(.subheadline.weight(.semibold))
+          Text(presentation.detail).font(.footnote).foregroundStyle(.secondary)
           if let receipt = entry.receipt {
             Text(receipt.message).font(.subheadline)
+            Text("Mac update: \(Date(timeIntervalSince1970: Double(receipt.updatedAt) / 1000).formatted())").font(.caption).foregroundStyle(.secondary)
             if receipt.protectedOutcome {
               Label("Work is still running or needs reconciliation on the Mac.", systemImage: "clock")
             }
+          }
+          if let request = entry.pullRequest(in: store.pullRequests) {
+            NavigationLink("Check pull request #\(request.number)") { ConnectedPullRequestDetail(request: request) }
           }
           Text(entry.request.createdAt.formatted()).font(.caption).foregroundStyle(.secondary)
           if entry.receipt == nil, entry.request.expiresAt > .now {
@@ -109,20 +115,6 @@ extension OutboxEntry {
     case .stop: "Stop turn"
     case .steer: "Steer turn"
     case .replyToDecision: "Decision response"
-    }
-  }
-
-  var statusTitle: String {
-    switch state() {
-    case .localUnsent: "Saved on this iPhone"
-    case .deliveryUnconfirmed: "Delivery unconfirmed"
-    case .cloudSubmitted: "In iCloud · Waiting for Mac"
-    case .accepted: "Accepted by Mac"
-    case .completed: "Dispatched by Mac"
-    case .rejected: "Rejected by Mac"
-    case .uncertain: "Outcome needs checking"
-    case .expiredUnsent: "Expired before sending"
-    case .outcomeUnknown: "Delivery expired · Outcome unknown"
     }
   }
 }

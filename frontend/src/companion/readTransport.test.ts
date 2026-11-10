@@ -95,3 +95,33 @@ it('preserves only a recipient-bound typed Open target without arbitrary routes'
   expect(() => readProjection(query, { ...data, messages: [{ ...message, kind: 'USER' }] })).toThrow();
   expect(() => readProjection(query, { ...data, messages: [{ ...message, navigation: { ...navigation, target: { ...target, page: '/private/path' } } }] })).toThrow();
 });
+
+const linkedTaskID = 'a1a1a1a1-1111-4111-8111-111111111111';
+const prDetail = { version: 1, generatedAt: 2, workspaceID: 'workspace', hostingAccountID: 8, hostingRepositoryID: 70, provider: 'GITHUB', serverHost: 'github.com',
+  id: 42, number: 7, title: 'Change', author: 'alice', state: 'open', draft: false, body: 'Body', expectedHead, requestedReviewers: ['bob'],
+  requestedReviewersComplete: true, viewerCanWrite: true, validatedAt: 2, permissionsValidatedAt: 2, checksValidatedAt: 2, checks: [], checksComplete: true,
+  headRef: 'feature', baseRef: 'main', linkedTask: { workspaceID: 'workspace', hostingAccountID: 8, hostingRepositoryID: 70, number: 7,
+    taskID: linkedTaskID, title: 'Linked work', state: 'OPEN' },
+  privateReview: { workspaceID: 'workspace', hostingAccountID: 8, hostingRepositoryID: 70, number: 7, reviewID: 'private-review', taskID: linkedTaskID,
+    state: 'OPEN', observedHead: expectedHead, updatedAt: 2 }, linksComplete: true, stale: false, truncated: false };
+
+it('exports bounded branch labels and only exact scoped task and private review navigation', () => {
+  const query = { kind: 'pullRequest' as const, workspaceID: 'workspace', number: 7 };
+  const extra = { ...prDetail, linkedTask: { ...prDetail.linkedTask, localPath: '/private/worktree' },
+    privateReview: { ...prDetail.privateReview, findings: ['private finding'], investigation: 'private context' } };
+  expect(JSON.parse(Buffer.from(readProjection(query, extra), 'base64').toString())).toEqual(prDetail);
+  for (const field of ['linkedTask', 'privateReview'] as const) {
+    for (const altered of [{ workspaceID: 'other' }, { hostingAccountID: 9 }, { hostingRepositoryID: 71 }, { number: 8 }, { taskID: 'invalid' }]) {
+      expect(() => readProjection(query, { ...prDetail, [field]: { ...prDetail[field], ...altered } })).toThrow();
+    }
+  }
+  expect(() => readProjection(query, { ...prDetail, headRef: 'a'.repeat(1001) })).toThrow();
+  expect(() => readProjection(query, { ...prDetail, privateReview: { ...prDetail.privateReview, observedHead: 'invalid' } })).toThrow();
+});
+
+it('preserves unavailable link disclosure and nullable branch metadata without inventing a target', () => {
+  const unavailable = { ...prDetail, headRef: null, baseRef: null, linkedTask: null, privateReview: null, linksComplete: false };
+  const query = { kind: 'pullRequest' as const, workspaceID: 'workspace', number: 7 };
+  expect(JSON.parse(Buffer.from(readProjection(query, unavailable), 'base64').toString())).toEqual(unavailable);
+  expect(() => readProjection(query, { ...unavailable, linksComplete: undefined })).toThrow();
+});

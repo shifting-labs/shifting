@@ -20,9 +20,12 @@ struct ConnectedPullRequestDetail: View {
   @Environment(\.scenePhase) private var phase
   let request: PullRequestSummary
   var polls = true
+  @State private var destination: PullRequestDetailDestination?
   @State private var action: PullRequestAction?
   @State private var review = false
-  @State private var confirmedTarget: PullRequestTarget?
+  @State private var confirmation: PullRequestActionContext?
+  @State private var actionMessage: String?
+  @State private var visible = false
   @State private var sending = false
   @State private var queued = false
   @State private var assistantAttachment: AssistantPRAttachment?
@@ -37,22 +40,20 @@ struct ConnectedPullRequestDetail: View {
   }
 
   private var detail: ReadPullRequestDetail? {
-    if case let .pullRequest(value) = state.data {
+    if case let .pullRequest(value) = state.data, value.matches(request) {
       return value
     }
     return nil
   }
 
-  private var target: PullRequestTarget? {
-    guard let detail, detail.state.uppercased() == "OPEN", let head = detail.expectedHead, !detail.stale, !state.isStale,
-          Date.now.timeIntervalSince1970 * 1000 - Double(detail.validatedAt) <= 300_000,
-          detail.hostingAccountID.description == request.hostingAccountID else { return nil }
-    return PullRequestTarget(workspaceID: request.workspaceID, hostingAccountID: String(detail.hostingAccountID), number: Int64(request.number), expectedHead: head)
+  private func actionContext(requiresWrite: Bool = false) -> PullRequestActionContext? {
+    guard let grant = sync.activeGrant(request.macID) else { return nil }
+    return try? PullRequestActionContext(read: state, request: request, grant: grant, requiresWrite: requiresWrite)
   }
 
-  private var canWrite: Bool {
-    guard let detail, detail.viewerCanWrite == true, let checked = detail.permissionsValidatedAt, target != nil else { return false }
-    return Date.now.timeIntervalSince1970 * 1000 - Double(checked) <= 300_000
+  private var addresses: [ReadAddress] {
+    guard visible else { return [] }
+    return [ReadAddress(macID: request.macID, query: query), ReadAddress(macID: request.macID, query: .catalog)]
   }
 
   private var attachable: AssistantPRAttachment? {
@@ -69,28 +70,51 @@ struct ConnectedPullRequestDetail: View {
         Text("\(request.repository) #\(request.number)").foregroundStyle(.secondary)
         OriginLabel(macID: request.macID)
         ReadStatusView(state: state)
+        PullRequestRefreshControl(addresses: addresses)
+        if state.data != nil, detail == nil {
+          Text("Details could not be matched to this pull request. Refresh, or reopen it from the list.").font(.footnote).foregroundStyle(.orange)
+        }
+        if let actionMessage {
+          Text(actionMessage).font(.footnote).foregroundStyle(.orange)
+        }
         if let detail {
-          Surface {
-            Text("Overview").font(.headline)
-            Text(detail.body.isEmpty ? "No description." : detail.body).textSelection(.enabled)
-            if detail.truncated {
-              Text("Description shortened for iPhone.").font(.caption).foregroundStyle(.secondary)
+          PullRequestFacts(detail: detail)
+          if detail.linkedTask != nil || detail.privateReview != nil || !detail.linksComplete {
+            Surface {
+              Text("Related work").font(.headline)
+              if let task = detail.linkedTask {
+                Button {
+                  destination = .task(macID: request.macID, workspaceID: task.workspaceID, taskID: task.taskID)
+                } label: {
+                  VStack(alignment: .leading, spacing: 4) {
+                    Label(task.title, systemImage: "checklist")
+                    Text(task.state.capitalized).font(.caption).foregroundStyle(.secondary)
+                  }
+                }
+              }
+              if let link = detail.privateReview, let head = detail.expectedHead {
+                Button {
+                  destination = .section(request: request, head: head, section: .review, hostingRepositoryID: detail.hostingRepositoryID, review: link)
+                } label: {
+                  VStack(alignment: .leading, spacing: 4) {
+                    Label("Open private review", systemImage: "text.magnifyingglass")
+                    Text(link.observedHead == head ? "For the viewed version" : "Observed a different or unknown version")
+                      .font(.caption).foregroundStyle(.secondary)
+                  }
+                }
+              }
+              if !detail.linksComplete {
+                Text("Some related work could not be included. Refresh to check again; your Mac has the full view.")
+                  .font(.caption).foregroundStyle(.secondary)
+              }
             }
-          }
-          Surface {
-            Text("Checks").font(.headline)
-            ForEach(Array(detail.checks.enumerated()), id: \.offset) { _, check in
-              LabeledContent(check.name, value: check.conclusion ?? check.status ?? "Unknown")
-            }
-            if !detail.checksComplete {
-              Text("The Mac has not cached every check.").font(.caption).foregroundStyle(.secondary)
-            }
-            Text("Version: \(detail.expectedHead.map { String($0.prefix(12)) } ?? "Not available")").font(.caption.monospaced())
           }
           if let head = detail.expectedHead {
             Surface {
               ForEach(PullRequestSection.allCases) { section in
-                NavigationLink(section.rawValue) { PullRequestSectionView(request: request, head: head, section: section) }
+                Button(section.rawValue) {
+                  destination = .section(request: request, head: head, section: section, hostingRepositoryID: detail.hostingRepositoryID, review: nil)
+                }
               }
             }
           }
@@ -102,16 +126,19 @@ struct ConnectedPullRequestDetail: View {
                 showAssistant = true
               }
             }.disabled(attachable == nil)
-            Button("Start private review", systemImage: "sparkles") { confirmedTarget = target; review = true }
-              .disabled(target == nil || sending)
+            Button("Start private review", systemImage: "sparkles") { confirmation = actionContext(); review = true }
+              .disabled(actionContext() == nil || sending)
             Text("Private findings stay in ByteQuay unless you explicitly publish them.").font(.footnote).foregroundStyle(.secondary)
             if detail.state.uppercased() == "OPEN" {
-              Button("Approve pull request") { confirmedTarget = target; action = .approve }.disabled(target == nil || request.isMine || sending)
-              Button("Merge pull request") { confirmedTarget = target; action = .merge }.disabled(!canWrite || sending)
-              Button("Close pull request", role: .destructive) { confirmedTarget = target; action = .close }.disabled(!canWrite || sending)
+              Button("Approve pull request") { confirmation = actionContext(); action = .approve }.disabled(actionContext() == nil || request.isMine || sending)
+              Button("Merge pull request") { confirmation = actionContext(requiresWrite: true); action = .merge }.disabled(detail.draft || actionContext(requiresWrite: true) == nil || sending)
+              Button("Close pull request", role: .destructive) { confirmation = actionContext(requiresWrite: true); action = .close }.disabled(actionContext(requiresWrite: true) == nil || sending)
+              if detail.draft {
+                Text("Mark this PR ready on your Mac before merging.").font(.footnote).foregroundStyle(.secondary)
+              }
             }
-            if target == nil || !canWrite {
-              Text("Actions require the current head. Merge and close also need confirmed write permission from the Mac. Refresh the PR on your Mac if these are unavailable.").font(.footnote).foregroundStyle(.secondary)
+            if actionContext(requiresWrite: true) == nil {
+              Text("Actions need a fresh version from this Mac. Merge and close also need confirmed write permission. Use Refresh to request an update; keep ByteQuay running on the Mac.").font(.footnote).foregroundStyle(.secondary)
             }
           }
         }
@@ -126,14 +153,24 @@ struct ConnectedPullRequestDetail: View {
     }
     .background(CompanionStyle.background)
     .navigationTitle("#\(request.number)").navigationBarTitleDisplayMode(.inline)
-    .modifier(ReadPolling(addresses: polls ? [ReadAddress(macID: request.macID, query: query), ReadAddress(macID: request.macID, query: .catalog)] : []))
+    .modifier(ReadPolling(addresses: polls ? addresses : []))
+    .onAppear { visible = true }
+    .onDisappear { visible = false }
+    .navigationDestination(item: $destination) { selected in
+      switch selected {
+      case let .task(macID, workspaceID, taskID):
+        ConnectedTaskDetail(taskID: taskID, macID: macID, workspaceID: workspaceID)
+      case let .section(request, head, section, hostingRepositoryID, review):
+        PullRequestSectionView(request: request, head: head, section: section, hostingRepositoryID: hostingRepositoryID, reviewLink: review)
+      }
+    }
     .navigationDestination(isPresented: $showAssistant) {
       if let assistantAttachment {
         AssistantView(attachment: assistantAttachment)
       }
     }
-    .task(id: phase) {
-      guard phase == .active else { return }
+    .task(id: phase == .active && visible) {
+      guard phase == .active, visible else { return }
       do { try await Task.sleep(for: .seconds(20)); store.visit(request) } catch {}
     }
     .confirmationDialog(action.map { "\($0.rawValue.capitalized) this pull request?" } ?? "Confirm action", isPresented: Binding(get: { action != nil }, set: {
@@ -141,26 +178,36 @@ struct ConnectedPullRequestDetail: View {
         action = nil
       }
     }), titleVisibility: .visible) {
-      if let action, let target = confirmedTarget {
+      if let action, let confirmation {
         Button("\(action.rawValue.capitalized) on \(store.macName(request.macID))", role: action == .close ? .destructive : nil) {
-          send(.writePullRequest(action: action, target: target))
+          send(.writePullRequest(action: action, target: confirmation.target), confirmation: confirmation)
         }
       }
     } message: {
-      Text("\(request.repository) #\(request.number)\nViewed version: \(confirmedTarget?.expectedHead ?? "Unavailable")")
+      Text("\(request.repository) #\(request.number)\nViewed version: \(confirmation?.target.expectedHead ?? "Unavailable")")
     }
     .confirmationDialog("Start a private review?", isPresented: $review, titleVisibility: .visible) {
-      if let target = confirmedTarget {
-        Button("Start on \(store.macName(request.macID))") { send(.startReview(target: target)) }
+      if let confirmation {
+        Button("Start on \(store.macName(request.macID))") { send(.startReview(target: confirmation.target), confirmation: confirmation) }
       }
-    } message: { Text("\(request.repository) #\(request.number)\nViewed version: \(confirmedTarget?.expectedHead ?? "Unavailable")") }
+    } message: { Text("\(request.repository) #\(request.number)\nViewed version: \(confirmation?.target.expectedHead ?? "Unavailable")") }
   }
 
-  private func send(_ operation: RemoteOperation) {
+  private func send(_ operation: RemoteOperation, confirmation: PullRequestActionContext) {
     sending = true
     Task {
-      queued = await sync.send(operation, macID: request.macID, store: store) != nil
-      sending = false
+      defer { sending = false }
+      guard confirmation.matches(read: state, request: request, grant: sync.activeGrant(request.macID)) else {
+        actionMessage = "The PR version, permission, or pairing changed. Review the current details before trying again."
+        return
+      }
+      actionMessage = nil
+      queued = await sync.send(operation, macID: confirmation.macID, store: store) != nil
     }
   }
+}
+
+private enum PullRequestDetailDestination: Hashable {
+  case task(macID: UUID, workspaceID: String, taskID: String)
+  case section(request: PullRequestSummary, head: String, section: PullRequestSection, hostingRepositoryID: Int64, review: ReadPullRequestReviewLink?)
 }

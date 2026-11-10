@@ -130,6 +130,9 @@ const diffFile = fields({ path, status: text(32), additions: number, deletions: 
 const reviewSummary = fields({ id, state: text(32), taskID: id, updatedAt: number, observedHead: nullable(head), active: boolean, runState: nullable(text(32)) });
 const finding = fields({ id, title: text(2000), body: text(8192), severity: nullable(text(32)), state: text(32), validatedHead: head, outdated: boolean,
   path: nullable(path), side: nullable(text(5)), startLine: nullable(positive), endLine: nullable(positive), truncated: boolean });
+const prLinkScope = { workspaceID: id, hostingAccountID: positive, hostingRepositoryID: positive, number: positive };
+const prTaskLink = fields({ ...prLinkScope, taskID: uuid, title: text(2000), state: choice('OPEN', 'COMPLETED', 'FAILED') });
+const prReviewLink = fields({ ...prLinkScope, reviewID: id, taskID: uuid, state: choice('OPEN'), observedHead: nullable(head), updatedAt: number });
 const schemas: Record<ReadQuery['kind'], Parse> = {
   task: parseTaskRead,
   workItem: parseWorkItemRead,
@@ -145,7 +148,8 @@ const schemas: Record<ReadQuery['kind'], Parse> = {
   pullRequest: fields({ ...envelope, workspaceID: id, hostingAccountID: positive, hostingRepositoryID: positive, provider: text(32), serverHost: id,
     id: nullable(positive), number: positive, title: text(2000), author: text(256), state: text(32), draft: boolean, body: text(16 * 1024), expectedHead: nullable(head),
     requestedReviewers: list(id, 200), requestedReviewersComplete: boolean, viewerCanWrite: nullable(boolean), validatedAt: number, permissionsValidatedAt: nullable(number),
-    checksValidatedAt: nullable(number), checks: list(check, 100), checksComplete: boolean, stale: boolean }),
+    checksValidatedAt: nullable(number), checks: list(check, 100), checksComplete: boolean,
+    headRef: nullable(text(1000)), baseRef: nullable(text(1000)), linkedTask: nullable(prTaskLink), privateReview: nullable(prReviewLink), linksComplete: boolean, stale: boolean }),
   workItems: fields({ ...envelope, workspaceID: id, workItems: list(workItem, 100) }),
   taskResults: fields({ ...envelope, workspaceID: id, results: list(taskResult, 100) }),
 };
@@ -225,6 +229,14 @@ export function readProjection(query: ReadQuery, value: unknown): string {
     || query.kind === 'pullRequestDiscussion' && (projection.events as unknown[]).length > query.pageSize
     || query.kind === 'pullRequestFiles' && (projection.files as unknown[]).length > query.pageSize
     || query.kind === 'pullRequestReview' && (projection.findings as unknown[]).length > query.pageSize) throw new Error('The projection exceeds the selected page.');
+  if (query.kind === 'pullRequest') {
+    for (const linked of [projection.linkedTask, projection.privateReview]) {
+      if (linked === null) continue;
+      const target = object(linked);
+      if (target.workspaceID !== projection.workspaceID || target.hostingAccountID !== projection.hostingAccountID
+        || target.hostingRepositoryID !== projection.hostingRepositoryID || target.number !== projection.number) throw new Error('Linked work belongs to another pull request scope.');
+    }
+  }
   const encoded = Buffer.from(JSON.stringify(projection));
   if (encoded.length > READ_BYTES) throw new Error('The projection exceeds the companion display limit.');
   return encoded.toString('base64');

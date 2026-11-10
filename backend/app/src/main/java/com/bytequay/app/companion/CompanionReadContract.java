@@ -71,7 +71,8 @@ public final class CompanionReadContract
             String provider, String serverHost, Optional<Long> id, int number, String title, String author, String state, boolean draft,
             String body, Optional<String> expectedHead, List<String> requestedReviewers, boolean requestedReviewersComplete,
             Optional<Boolean> viewerCanWrite, long validatedAt, Optional<Long> permissionsValidatedAt, Optional<Long> checksValidatedAt,
-            List<Check> checks, boolean checksComplete, boolean stale, boolean truncated)
+            List<Check> checks, boolean checksComplete, Optional<String> headRef, Optional<String> baseRef,
+            Optional<PullRequestTaskLink> linkedTask, Optional<PullRequestReviewLink> privateReview, boolean linksComplete, boolean stale, boolean truncated)
     {
         public PullRequestDetail
         {
@@ -79,6 +80,13 @@ public final class CompanionReadContract
             checks = ImmutableList.copyOf(checks);
         }
     }
+
+    public record PullRequestTaskLink(@JsonProperty("workspaceID") String workspaceId, @JsonProperty("hostingAccountID") long hostingAccountId,
+            @JsonProperty("hostingRepositoryID") long hostingRepositoryId, int number, @JsonProperty("taskID") String taskId, String title, String state) {}
+
+    public record PullRequestReviewLink(@JsonProperty("workspaceID") String workspaceId, @JsonProperty("hostingAccountID") long hostingAccountId,
+            @JsonProperty("hostingRepositoryID") long hostingRepositoryId, int number, @JsonProperty("reviewID") String reviewId,
+            @JsonProperty("taskID") String taskId, String state, Optional<String> observedHead, long updatedAt) {}
 
     public record Check(Optional<Long> id, String name, Optional<String> status, Optional<String> conclusion, Optional<Long> startedAt, Optional<Long> completedAt) {}
 
