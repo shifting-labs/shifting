@@ -15,6 +15,29 @@ import XCTest
 
 final class AssistantUITests: XCTestCase {
   @MainActor
+  func testNewConversationsReceiveCanonicalMacReplies() {
+    continueAfterFailure = false
+    let app = launch("reply")
+    app.buttons["macScope"].tap()
+    app.collectionViews.buttons["Fixture Mac"].tap()
+    for attempt in 0 ..< 2 {
+      if attempt > 0 {
+        let newConversation = app.buttons["New conversation"].firstMatch
+        reveal(newConversation, in: app)
+        newConversation.tap()
+      }
+      let editor = app.textViews["assistantDraft"]
+      XCTAssertTrue(editor.waitForExistence(timeout: 5))
+      editor.tap()
+      editor.typeText("Fixture reply check.")
+      app.buttons["Send message"].tap()
+      let reply = app.staticTexts["This fixture reply belongs to your new conversation."]
+      XCTAssertTrue(reply.waitForExistence(timeout: 35))
+      capture("New conversation reply \(attempt + 1)")
+    }
+  }
+
+  @MainActor
   func testConnectedCardsKeepOriginWhileOpeningTaskAndWorkItem() {
     let app = launch("loaded")
     let task = app.buttons["Open Task: Improve repository cache"]

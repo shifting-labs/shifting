@@ -98,7 +98,7 @@ final class CompanionSyncService {
   {
     self.isEnabled = isEnabled
     reads = CompanionReadService(cacheDirectory: cacheDirectory == nil ? nil : CompanionReadService.defaultDirectory)
-    outbox = RemoteOutbox(isEnabled: isEnabled, file: cacheDirectory == nil ? nil : outboxFile)
+    outbox = RemoteOutbox(isEnabled: isEnabled, file: outboxFile)
     self.defaults = defaults
     cache = CompanionSnapshotCache(directory: cacheDirectory)
     self.makeCloud = makeCloud

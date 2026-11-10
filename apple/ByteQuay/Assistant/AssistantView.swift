@@ -191,13 +191,13 @@ struct AssistantView: View {
         .font(.caption)
         .foregroundStyle(.secondary)
       if !store.isPreview {
-        Picker("Conversation", selection: Binding(get: { conversationIDs[mac.id] ?? "" }, set: { conversationIDs[mac.id] = $0.isEmpty ? UUID().uuidString : $0 })) {
+        Picker("Conversation", selection: Binding(get: { conversationIDs[mac.id] ?? "" }, set: { conversationIDs[mac.id] = $0.isEmpty ? UUID().uuidString.lowercased() : $0 })) {
           Text("New conversation").tag(conversationIDs[mac.id].flatMap { id in conversations(mac.id).contains(where: { $0.id == id }) ? nil : id } ?? "")
           ForEach(conversations(mac.id), id: \.id) { Text($0.title).tag($0.id) }
         }.accessibilityIdentifier("assistantConversation")
         let layout = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading)) : AnyLayout(HStackLayout())
         layout {
-          Button("New conversation", systemImage: "square.and.pencil") { conversationIDs[mac.id] = UUID().uuidString }
+          Button("New conversation", systemImage: "square.and.pencil") { conversationIDs[mac.id] = UUID().uuidString.lowercased() }
           if !textSize.isAccessibilitySize {
             Spacer()
           }
@@ -272,7 +272,7 @@ struct AssistantView: View {
       self.attachment = nil
     }
     if let id = destination?.id, conversationIDs[id] == nil {
-      conversationIDs[id] = UUID().uuidString
+      conversationIDs[id] = UUID().uuidString.lowercased()
     }
   }
 

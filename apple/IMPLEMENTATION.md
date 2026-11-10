@@ -167,6 +167,8 @@ long-lived starts retain their existing transport-expiry policy.
   the mobile view without deleting the Mac's source conversation.
 - [x] Connect typed Assistant messages to the existing Mac Assistant, with
   stable conversation ownership, original phone context, and request keys.
+- [x] Generate new conversation IDs in the Mac's canonical UUID form so a
+  phone-started conversation can read its reply under the same cache/query key.
 - [x] Complete bounded Assistant Today/cards, proposals, linked references,
   and action-result presentation beyond display-text messages.
 - [x] Carry mobile-origin authorization through eventual Assistant actions;
@@ -363,6 +365,7 @@ devices, and live delivery remain open; these fixtures prove no remote execution
 | Combined main integration: Apple | Shared Swift: 75 tests; native models: 96 tests; app-hosted rendering: 2 tests; UI: 11 pass and one expected signed-only skip. Unsigned iPhone Debug tests, Release simulator build, Mac-helper build, and 43 helper protocol cases pass, explicitly using `BYTEQUAY_CLOUDKIT_ENABLED=NO`. SwiftFormat 0.64.6 passes. Assistant light/dark and accessibility XXXL screenshots were inspected. |
 | Combined main integration: desktop | All 107 unit tests, two Chromium settings interaction scenarios, and four helper build-script tests pass. Full TypeScript and changed-file ESLint pass. Desktop packaging and live CloudKit were not rerun for this integration. |
 | Current task plans | The affected app gate passes 586 tests with zero failures/errors/skips after a test-free install; Checkstyle and packaging pass. All 81 desktop companion tests, scoped ESLint, and full TypeScript pass. Native: 15 model tests and one app-hosted plan-render test pass; light/dark large-text screenshots and SwiftFormat are checked. Tests bind plans to active turns, validate states/bounds, and disclose budget omissions. Live delivery of this added projection remains unverified. |
+| New Assistant conversations | A native UI regression sends to two newly created conversations and receives canonical lowercase-ID replies through the real outbox/read UI with a signed in-memory cloud. The corrected fixture fails with the original uppercase-ID generation and passes with the fix. Combined native checks pass 97 model tests, three app-hosted render tests, and seven Assistant UI tests. The fixture uses its own durable outbox while read caching is disabled; other display fixtures still cannot enqueue. This is local regression evidence, not a successful live CloudKit reply. |
 | Physical iPhone | App product builds; no physical-device run verified |
 
 The earlier companion checks ran in isolated checkouts while the runtime work

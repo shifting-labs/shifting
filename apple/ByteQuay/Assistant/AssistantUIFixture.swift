@@ -19,7 +19,7 @@
   /// Exercises connected decoding and views with signed in-memory records; no real cloud or execution is reachable.
   @MainActor
   final class AssistantUIFixture {
-    enum Scenario: String, Sendable { case loaded, empty, loading, failure, stale, offline }
+    enum Scenario: String, Sendable { case loaded, empty, loading, failure, stale, offline, reply }
     let store: AppStore
     let sync: CompanionSyncService
     let isDark = ProcessInfo.processInfo.arguments.contains("--assistant-ui-dark")
@@ -65,7 +65,11 @@
       let cloud = try AssistantFixtureCloud(mac: mac, grant: grant, scenario: scenario)
       self.cloud = cloud
       store = AppStore(defaults: defaults, recentFile: nil)
-      sync = CompanionSyncService(isEnabled: true, defaults: defaults, cacheDirectory: nil, outboxFile: nil,
+      let outboxFile = scenario == .reply ? FileManager.default.temporaryDirectory.appending(path: "ByteQuayAssistantReplyFixture.json") : nil
+      if let outboxFile, FileManager.default.fileExists(atPath: outboxFile.path) {
+        try FileManager.default.removeItem(at: outboxFile)
+      }
+      sync = CompanionSyncService(isEnabled: true, defaults: defaults, cacheDirectory: nil, outboxFile: outboxFile,
                                   makeCloud: { cloud }, identity: { phone }, publicIdentity: { try phone.publicIdentity })
     }
 
@@ -113,6 +117,7 @@
     private var documents: [String: CloudDocument]
     private var todayFails = false
     private var offline = false
+    private var repliedConversations: Set<String> = []
 
     init(mac: DeviceIdentity, grant: PairingGrant, scenario: AssistantUIFixture.Scenario) throws {
       self.mac = mac
@@ -169,7 +174,15 @@
       if offline {
         throw CloudKitConnectionError.connectionFailed
       }
-      // The fixture accepts read interests only, so an accidental action can never execute.
+      // This scenario stores only a synthetic reply in memory; no command reaches a Mac or provider.
+      if scenario == .reply, document.kind == .remoteRequest {
+        let request = try SignedPayload.decode(document.payload).verifiedRequest(grant: grant, accountScope: grant.accountScope,
+                                                                                 destinationMacID: mac.id, now: .now)
+        guard case let .assistantMessage(id, text, _) = request.operation, text == "Fixture reply check." else { throw PairingError.invalidData }
+        // Java stores UUIDs in this form, independently of the spelling the phone sent.
+        repliedConversations.insert(id.lowercased())
+        return 4096
+      }
       guard document.kind == .readInterest else { throw PairingError.invalidData }
       let signed = try SignedPayload.decode(document.payload)
       try signed.verify(publicKey: grant.phonePublicKey, purpose: .readInterest)
@@ -229,8 +242,17 @@
                          "attention": empty ? [] : [["id": "fixture-attention", "title": "Cache question", "message": "Review the task's exact question before answering.",
                                                      "state": "ANSWER_REQUIRED", "occurredAt": now - 30000, "reference": reference("task", title: "Improve repository cache"), "truncated": false]]])
       case .conversations:
+        if scenario == .reply {
+          return envelope(["conversations": repliedConversations.sorted().map { ["id": $0, "title": "Fixture conversation", "updatedAt": now] as [String: Any] }])
+        }
         return envelope(["conversations": [["id": "10000000-0000-4000-8000-000000000001", "title": "Example conversation", "updatedAt": now]]])
       case let .messages(id, _):
+        if scenario == .reply {
+          guard repliedConversations.contains(id.lowercased()) else { return nil }
+          return envelope(["conversation": ["id": id.lowercased(), "title": "Fixture conversation", "updatedAt": now],
+                           "messages": [["id": "fixture-reply", "kind": "REPLY", "text": "This fixture reply belongs to your new conversation.",
+                                         "at": now, "truncated": false, "references": []]]])
+        }
         let conversation: [String: Any] = ["id": id, "title": "Example conversation", "updatedAt": now]
         guard id.lowercased() == "10000000-0000-4000-8000-000000000001" else { return envelope(["conversation": conversation, "messages": []]) }
         func message(_ id: String, kind: String, text: String, values: [String: Any] = [:]) -> [String: Any] {

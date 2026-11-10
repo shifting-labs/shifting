@@ -111,7 +111,7 @@ struct CompanionSyncServiceTests {
     let fixture = try SyncFixture()
     defer { fixture.clean() }
     let store = fixture.store()
-    let disabled = CompanionSyncService(isEnabled: false, defaults: fixture.defaults, cacheDirectory: nil,
+    let disabled = CompanionSyncService(isEnabled: false, defaults: fixture.defaults, cacheDirectory: nil, outboxFile: nil,
                                         makeCloud: { preconditionFailure("Unsigned builds must not create CloudKit") },
                                         identity: { preconditionFailure("Unsigned builds must not read Keychain") })
     #expect(await !disabled.pair(code: "anything", phoneName: "iPhone", store: store))
