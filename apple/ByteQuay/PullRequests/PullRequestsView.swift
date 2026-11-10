@@ -17,6 +17,7 @@ import SwiftUI
 struct PullRequestsView: View {
   @Environment(AppStore.self) private var store
   @Environment(CompanionSyncService.self) private var sync
+  @Environment(\.scenePhase) private var phase
   @State private var workspaceID = ""
   @State private var page = 1
   @State private var section = PRSection.recent
@@ -24,6 +25,8 @@ struct PullRequestsView: View {
   @State private var search = ""
   @State private var repository = ""
   @State private var state: PullRequestState?
+  @State private var refreshing = false
+  @State private var isVisible = false
 
   init(workspaceID: String = "", section: PRSection = .recent) {
     _workspaceID = State(initialValue: workspaceID)
@@ -31,7 +34,8 @@ struct PullRequestsView: View {
   }
 
   private var requests: [PullRequestSummary] {
-    store.filteredPullRequests(section: section, circle: circle, search: search).filter {
+    let pageRows = !store.isPreview && section != .recent ? Self.pageRows(read: pageRead, query: listQuery, macID: store.selectedMacID) : nil
+    return store.filteredPullRequests(section: section, circle: circle, search: search, from: pageRows).filter {
       (workspaceID.isEmpty || $0.workspaceID == workspaceID) && (repository.isEmpty || $0.repository == repository) && (state == nil || $0.state == state)
     }
   }
@@ -49,8 +53,13 @@ struct PullRequestsView: View {
             }
             if let macID = store.selectedMacID {
               ReadStatusView(state: sync.reads.state(.catalog, macID: macID))
-              if !workspaceID.isEmpty {
-                ReadStatusView(state: sync.reads.state(listQuery, macID: macID))
+              if !workspaceID.isEmpty, section != .recent {
+                ReadStatusView(state: pageRead)
+                Button(pageRead.message == nil ? "Refresh this page" : "Retry this page", systemImage: "arrow.clockwise") {
+                  Task { await refreshPage() }
+                }
+                .disabled(refreshing || pageRead.isWaiting || !sync.accountVerified || phase != .active)
+                .accessibilityIdentifier("refreshPullRequestPage")
                 HStack {
                   Button("Previous") { page -= 1 }.disabled(page <= 1)
                   Spacer()
@@ -107,6 +116,8 @@ struct PullRequestsView: View {
     .navigationTitle("Pull requests")
     .searchable(text: $search, prompt: "Title, repository, or #")
     .toolbar { ToolbarItem(placement: .topBarTrailing) { MacScopePicker() } }
+    .onAppear { isVisible = true }
+    .onDisappear { isVisible = false }
     .onChange(of: store.selectedMacID) { _, _ in
       circle = .none
       repository = ""
@@ -117,6 +128,7 @@ struct PullRequestsView: View {
       page = 1
       repository = store.repositories.first { $0.id == id && $0.macID == store.selectedMacID }?.name ?? ""
     }
+    .refreshable { await refreshPage() }
     .modifier(ReadPolling(addresses: readAddresses))
   }
 
@@ -125,14 +137,36 @@ struct PullRequestsView: View {
   }
 
   private var hasNext: Bool {
-    guard let macID = store.selectedMacID, case let .pullRequests(value) = sync.reads.state(listQuery, macID: macID).data else { return false }
+    guard case let .pullRequests(value) = pageRead.data else { return false }
     return value.hasNext
+  }
+
+  private var pageRead: ReadViewState {
+    guard let macID = store.selectedMacID else { return ReadViewState() }
+    return sync.reads.state(listQuery, macID: macID)
+  }
+
+  private func refreshPage() async {
+    guard isVisible, phase == .active, sync.accountVerified, !store.isPreview, section != .recent, !workspaceID.isEmpty, let macID = store.selectedMacID,
+          !refreshing, !pageRead.isWaiting else { return }
+    let query = listQuery
+    refreshing = true
+    defer { refreshing = false }
+    await sync.release(query, macID: macID)
+    guard !Task.isCancelled, isVisible, phase == .active, store.selectedMacID == macID, listQuery == query, section != .recent else { return }
+    await sync.load(query, macID: macID, store: store)
+  }
+
+  static func pageRows(read: ReadViewState, query: ReadQuery, macID: UUID?) -> [PullRequestSummary] {
+    guard let macID, !read.isUnavailable, case let .pullRequests(workspaceID, page, pageSize) = query,
+          case let .pullRequests(value) = read.data, value.workspaceID == workspaceID, value.page == page, value.pageSize == pageSize else { return [] }
+    return value.summaries(macID: macID)
   }
 
   private var readAddresses: [ReadAddress] {
     guard let macID = store.selectedMacID else { return [] }
     var values = [ReadAddress(macID: macID, query: .catalog)]
-    if !workspaceID.isEmpty {
+    if !workspaceID.isEmpty, section != .recent {
       values.append(ReadAddress(macID: macID, query: listQuery))
     }
     return values
@@ -154,7 +188,10 @@ struct PullRequestsView: View {
   }
 
   private func requestLink(_ request: PullRequestSummary) -> some View {
-    NavigationLink { PullRequestDetailView(request: request) } label: {
+    NavigationLink {
+      PullRequestDetailView(request: request)
+        .onAppear { store.rememberOpenedPullRequest(request) }
+    } label: {
       VStack(alignment: .leading, spacing: 5) {
         PullRequestRow(request: request)
         if section == .recent, let viewed = store.recentVisitDate(for: request) {

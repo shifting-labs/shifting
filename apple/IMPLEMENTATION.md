@@ -235,6 +235,9 @@ cards only navigates and does not authorize or execute an action.
 ## 6. Pull requests, repositories, Circles, and Recent
 
 - [x] Sync bounded real PR lists and identities from each Mac/account.
+- [x] Display the requested PR page independently of the accumulated card
+  cache, including older pages beyond its 500-card limit. Keep Recent intact
+  and allow scoped refresh/retry without reviving a view after navigation.
 - [x] Show paired Macs, watched repositories, and phone-local repository
   visibility using real catalog data; support pairing and forgetting a Mac.
 - [ ] Add any approved watched-repository and Circle edits through the owning

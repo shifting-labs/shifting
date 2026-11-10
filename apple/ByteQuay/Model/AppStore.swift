@@ -89,7 +89,8 @@ final class AppStore {
     section: PRSection,
     circle: CircleFilter = .none,
     search: String = "",
-    now: Date = .now
+    now: Date = .now,
+    from requests: [PullRequestSummary]? = nil
   ) -> [PullRequestSummary] {
     let history = isPreview ? previewRecent : recent
     let selectedCircles = circles.filter {
@@ -100,7 +101,7 @@ final class AppStore {
       }
     }
     let query = search.trimmingCharacters(in: .whitespacesAndNewlines)
-    return pullRequests.filter { pr in
+    return (requests ?? pullRequests).filter { pr in
       guard selectedMacID == nil || pr.macID == selectedMacID, circle == .none || selectedCircles.contains(where: { $0.matches(pr) }),
             query.isEmpty || "\(pr.title) \(pr.repository) \(pr.author) #\(pr.number)"
               .localizedCaseInsensitiveContains(query) else { return false }
@@ -303,14 +304,9 @@ final class AppStore {
       if value.page == 1 {
         pullRequests.removeAll { $0.macID == macID && $0.workspaceID == value.workspaceID }
       }
-      for row in value.pullRequests {
-        pullRequests.removeAll { $0.macID == macID && $0.workspaceID == value.workspaceID && $0.id == String(row.id) }
-        pullRequests.append(PullRequestSummary(id: String(row.id), macID: macID, workspaceID: value.workspaceID, repository: row.repository,
-                                               hostingAccountID: String(value.hostingAccountID), provider: value.provider, serverHost: value.serverHost,
-                                               number: row.number, title: row.title, author: row.author, reviewRequester: row.reviewRequester,
-                                               requestedReviewers: row.requestedReviewers, reviewRequested: row.origin == "REVIEW_REQUESTED", isMine: row.origin == "AUTHORED", isWatched: true,
-                                               state: PullRequestState(rawValue: row.state.lowercased()) ?? .unknown, summary: "Open to load the current description and checks.",
-                                               checksSummary: row.ciStatus ?? "Checks not loaded", headSHA: row.expectedHead ?? "", updatedAt: Date(timeIntervalSince1970: Double(row.updatedAt) / 1000)))
+      for row in value.summaries(macID: macID) {
+        pullRequests.removeAll { $0.scopedID == row.scopedID }
+        pullRequests.append(row)
       }
       for card in pullRequests where recent.lastVisit(to: card, now: .now, days: recentDays) != nil {
         recentCards.removeAll { $0.scopedID == card.scopedID }
@@ -367,6 +363,19 @@ final class AppStore {
     }
     if let data = try? JSONEncoder().encode(recent) {
       defaults.set(data, forKey: "recentVisits")
+    }
+  }
+}
+
+extension ReadPullRequests {
+  func summaries(macID: UUID) -> [PullRequestSummary] {
+    pullRequests.map { row in
+      PullRequestSummary(id: String(row.id), macID: macID, workspaceID: workspaceID, repository: row.repository,
+                         hostingAccountID: String(hostingAccountID), provider: provider, serverHost: serverHost,
+                         number: row.number, title: row.title, author: row.author, reviewRequester: row.reviewRequester,
+                         requestedReviewers: row.requestedReviewers, reviewRequested: row.origin == "REVIEW_REQUESTED", isMine: row.origin == "AUTHORED", isWatched: true,
+                         state: PullRequestState(rawValue: row.state.lowercased()) ?? .unknown, summary: "Open to load the current description and checks.",
+                         checksSummary: row.ciStatus ?? "Checks not loaded", headSHA: row.expectedHead ?? "", updatedAt: Date(timeIntervalSince1970: Double(row.updatedAt) / 1000))
     }
   }
 }
