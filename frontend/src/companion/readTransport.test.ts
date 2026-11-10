@@ -30,17 +30,17 @@ it('accepts only typed fixed reads and encodes opaque identifiers within their r
 
 it('does not forward future backend fields, provider sessions, or local paths', () => {
   const projected = readProjection({ kind: 'messages', conversationID: conversation.id, limit: 30 }, { version: 1, generatedAt: 2, truncated: false,
-    conversation: { ...conversation, session: 'private-session' }, messages: [{ id: 'reply', kind: 'REPLY', text: 'The current result', at: 2, truncated: false, navigation: null,
+    conversation: { ...conversation, session: 'private-session' }, messages: [{ id: 'reply', kind: 'REPLY', text: 'The current result', at: 2, truncated: false, navigation: null, references: [], proposal: null, result: null, report: null,
       targets: { credentials: 'private' } }], worktreePath: '/private/worktree' });
   expect(JSON.parse(Buffer.from(projected, 'base64').toString())).toEqual({ version: 1, generatedAt: 2, truncated: false, conversation,
-    messages: [{ id: 'reply', kind: 'REPLY', text: 'The current result', at: 2, truncated: false, navigation: null }] });
+    messages: [{ id: 'reply', kind: 'REPLY', text: 'The current result', at: 2, truncated: false, navigation: null, references: [], proposal: null, result: null, report: null }] });
   expect(Buffer.from(projected, 'base64').toString()).not.toContain('private');
 });
 
 it('rejects another workspace or conversation and measures escaped JSON against the signed-envelope budget', () => {
   expect(() => readProjection({ kind: 'workItems', workspaceID: 'selected' }, { version: 1, generatedAt: 1, truncated: false, workspaceID: 'other', workItems: [] })).toThrow();
   expect(() => readProjection({ kind: 'messages', conversationID: 'other', limit: 30 }, { version: 1, generatedAt: 1, truncated: false, conversation, messages: [] })).toThrow();
-  const message = { id: 'reply', kind: 'REPLY', text: '\u0001'.repeat(16 * 1024), at: 1, truncated: false, navigation: null };
+  const message = { id: 'reply', kind: 'REPLY', text: '\u0001'.repeat(16 * 1024), at: 1, truncated: false, navigation: null, references: [], proposal: null, result: null, report: null };
   const oversized = { version: 1, generatedAt: 1, truncated: false, conversation, messages: [message, { ...message, id: 'second' }] };
   expect(Buffer.byteLength(JSON.stringify(oversized))).toBeGreaterThan(READ_BYTES);
   expect(() => readProjection({ kind: 'messages', conversationID: conversation.id, limit: 30 }, oversized)).toThrow();
@@ -86,7 +86,7 @@ it('preserves only a recipient-bound typed Open target without arbitrary routes'
   const uuid = 'd8d2cb88-1636-48bd-8221-e45d0d3fdf9e';
   const target = { kind: 'pullRequest', page: null, workspaceID: 'workspace', section: null, taskID: null, hostingAccountID: 8, hostingRepositoryID: 70, number: 7 };
   const navigation = { requestID: uuid, grantID: uuid, phoneID: uuid, macID: uuid, accountScope: 'a'.repeat(64), target };
-  const message = { id: 'receipt', kind: 'RECEIPT', text: 'Open change', at: 2, truncated: false, navigation };
+  const message = { id: 'receipt', kind: 'RECEIPT', text: 'Open change', at: 2, truncated: false, navigation, references: [], proposal: null, result: null, report: null };
   const data = { version: 1, generatedAt: 2, truncated: false, conversation, messages: [message] };
   const query = { kind: 'messages' as const, conversationID: conversation.id, limit: 30 };
   expect(JSON.parse(Buffer.from(readProjection(query, data), 'base64').toString()).messages[0].navigation).toEqual(navigation);

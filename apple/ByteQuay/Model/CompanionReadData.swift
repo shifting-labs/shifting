@@ -16,6 +16,7 @@ import Foundation
 
 /// Cached display values never grant action authority. Their signed outer projection supplies Mac and account identity.
 enum ReadData: Equatable, Sendable {
+  case assistantToday(ReadAssistantToday)
   case catalog(ReadCatalog)
   case conversations(ReadConversations)
   case messages(ReadMessages)
@@ -35,6 +36,10 @@ enum ReadData: Equatable, Sendable {
     try query.validate()
     let decoder = JSONDecoder()
     switch query {
+    case .assistantToday:
+      let value = try decoder.decode(ReadAssistantToday.self, from: data)
+      try value.validate()
+      return .assistantToday(value)
     case .catalog:
       let value = try decoder.decode(ReadCatalog.self, from: data)
       try value.validate()
@@ -362,12 +367,23 @@ struct ReadMessage: Decodable, Equatable, Sendable {
   let at: Int64
   let truncated: Bool
   let navigation: ReadMessageNavigation?
+  let references: [ReadAssistantReference]?
+  let proposal: ReadAssistantProposal?
+  let result: ReadAssistantResult?
+  let report: ReadAssistantReport?
 
   fileprivate func validate() throws {
     try ReadBounds.id(id)
     try ReadBounds.text(kind, 32)
     try ReadBounds.text(text, 16 * 1024)
     try ReadBounds.time(at)
+    try ReadBounds.count(references ?? [], 10)
+    try (references ?? []).forEach { try $0.validate() }
+    try proposal?.validate()
+    try result?.validate()
+    try report?.validate()
+    guard proposal == nil || proposal?.kind == kind,
+          result == nil || kind == "RECEIPT", report == nil || kind == "REPORT" else { throw PairingError.invalidData }
     if let navigation {
       guard kind == "RECEIPT" else { throw PairingError.invalidData }
       try navigation.validate()

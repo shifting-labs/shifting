@@ -21,6 +21,7 @@ struct ReadAddress: Hashable {
 }
 
 struct ReadViewState {
+  var sourceGrant: PairingGrant?
   var data: ReadData?
   var generatedAt: Date?
   var isWaiting = false
@@ -113,6 +114,16 @@ final class CompanionReadService {
       try grant.checkReceipt(mac: mac, phone: phone.publicIdentity, accountScope: grant.accountScope, now: milliseconds)
       guard grant.status == .active else { throw PairingError.revoked }
       let id = try query.cacheID(accountScope: grant.accountScope, macID: mac.id, phoneID: phone.id)
+      if let previous = pending[address], previous.interest.grantID != grant.grantID || previous.interest.phoneID != grant.phoneID {
+        states.removeValue(forKey: address)
+        pending.removeValue(forKey: address)
+      }
+      if let original = states[address]?.sourceGrant,
+         original.grantID != grant.grantID || original.phoneID != grant.phoneID || original.macPublicKey != grant.macPublicKey || original.phonePublicKey != grant.phonePublicKey
+      {
+        states.removeValue(forKey: address)
+        pending.removeValue(forKey: address)
+      }
       if states[address] == nil {
         states[address] = restored(id: id, query: query, grant: grant, mac: mac, now: milliseconds)
       }
@@ -160,7 +171,7 @@ final class CompanionReadService {
         cache.remove(documentID: id, scope: grant.accountScope)
       }
       try cache.save(JSONEncoder().encode(stored), documentID: id, scope: grant.accountScope)
-      states[address] = ReadViewState(data: value, generatedAt: Date(timeIntervalSince1970: Double(projection.generatedAt) / 1000),
+      states[address] = ReadViewState(sourceGrant: grant, data: value, generatedAt: Date(timeIntervalSince1970: Double(projection.generatedAt) / 1000),
                                       isUnavailable: projection.status == .unavailable)
       record.completedAt = now
       pending[address] = record
@@ -191,7 +202,7 @@ final class CompanionReadService {
       let projection = try ReadProjection.decode(saved.projection.payload)
       try projection.check(interest: saved.interest, mac: mac, accountScope: grant.accountScope)
       guard projection.generatedAt <= now + 30000, projection.generatedAt > now - 86_400_000 else { throw PairingError.expired }
-      return try ReadViewState(data: projection.data.map { try ReadData.decode($0, query: query) },
+      return try ReadViewState(sourceGrant: grant, data: projection.data.map { try ReadData.decode($0, query: query) },
                                generatedAt: Date(timeIntervalSince1970: Double(projection.generatedAt) / 1000),
                                isUnavailable: projection.status == .unavailable, isCached: true)
     } catch {

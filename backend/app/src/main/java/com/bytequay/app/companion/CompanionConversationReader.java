@@ -23,10 +23,12 @@ import com.bytequay.core.domain.AssistantItem;
 import com.bytequay.core.store.AssistantItems;
 import com.bytequay.core.store.AssistantStore;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.google.common.collect.ImmutableList;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -38,21 +40,24 @@ import static com.bytequay.app.companion.CompanionReadBounds.text;
 import static com.google.common.base.Preconditions.checkArgument;
 import static java.util.Objects.requireNonNull;
 
-/** Recent display text only: provider sessions, local paths, tools, and action authority stay on the Mac. */
+/** Recent bounded display data only: provider sessions, tools, and action authority stay on the Mac. */
 @Service
 public class CompanionConversationReader
 {
     private final AssistantStore store;
     private final AssistantService assistant;
     private final CompanionNavigationReader navigation;
+    private final CompanionAssistantPresentation presentation;
     private final ObjectMapper mapper;
     private final Clock clock;
 
-    public CompanionConversationReader(AssistantStore store, AssistantService assistant, CompanionNavigationReader navigation, ObjectMapper mapper, Clock clock)
+    public CompanionConversationReader(AssistantStore store, AssistantService assistant, CompanionNavigationReader navigation,
+            CompanionAssistantPresentation presentation, ObjectMapper mapper, Clock clock)
     {
         this.store = requireNonNull(store, "store is null");
         this.assistant = requireNonNull(assistant, "assistant is null");
         this.navigation = requireNonNull(navigation, "navigation is null");
+        this.presentation = requireNonNull(presentation, "presentation is null");
         this.mapper = requireNonNull(mapper, "mapper is null");
         this.clock = requireNonNull(clock, "clock is null");
     }
@@ -99,9 +104,28 @@ public class CompanionConversationReader
             String display = CompanionNavigationReader.mobileOpen(item) ? destination.isPresent()
                     ? item.text().replaceFirst("^Opened ", "Open ") : "This destination is available on the Mac." : item.text();
             String text = text(display, 16 * 1024);
-            boolean shortened = !text.equals(display);
+            var details = presentation.read(item);
+            boolean shortened = !text.equals(display) || details.truncated();
+            var links = new ArrayList<>(details.references());
+            Message message;
+            while (true) {
+                message = new Message(item.id(), item.kind().name(), text, item.at().toEpochMilli(), shortened, destination,
+                        links, details.proposal(), details.result(), details.report());
+                if (fits(mapper, new Messages(1, now, conversation, ImmutableList.of(message), false))) {
+                    break;
+                }
+                shortened = true;
+                if (!links.isEmpty()) {
+                    links.removeLast();
+                }
+                else {
+                    // A large structured proposal must not hide the newest message entirely.
+                    checkArgument(!text.isEmpty(), "Assistant display data exceeded its budget");
+                    text = text(text, text.getBytes(StandardCharsets.UTF_8).length / 2);
+                }
+            }
             truncated |= shortened;
-            selected.addFirst(new Message(item.id(), item.kind().name(), text, item.at().toEpochMilli(), shortened, destination));
+            selected.addFirst(message);
             if (!fits(mapper, new Messages(1, now, conversation, selected, false))) {
                 selected.removeFirst();
                 truncated = true;

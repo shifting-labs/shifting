@@ -13,6 +13,10 @@
  */
 package com.bytequay.app.companion;
 
+import com.bytequay.app.companion.CompanionAssistantContract.Proposal;
+import com.bytequay.app.companion.CompanionAssistantContract.Reference;
+import com.bytequay.app.companion.CompanionAssistantContract.Report;
+import com.bytequay.app.companion.CompanionAssistantContract.Result;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.google.common.collect.ImmutableList;
 
@@ -108,7 +112,14 @@ public final class CompanionReadContract
         }
     }
 
-    public record Message(String id, String kind, String text, long at, boolean truncated, Optional<Navigation> navigation) {}
+    public record Message(String id, String kind, String text, long at, boolean truncated, Optional<Navigation> navigation, List<Reference> references,
+            Optional<Proposal> proposal, Optional<Result> result, Optional<Report> report)
+    {
+        public Message
+        {
+            references = ImmutableList.copyOf(references);
+        }
+    }
 
     public record Navigation(@JsonProperty("requestID") String requestId, @JsonProperty("grantID") String grantId, @JsonProperty("phoneID") String phoneId,
             @JsonProperty("macID") String macId, String accountScope, NavigationTarget target) {}

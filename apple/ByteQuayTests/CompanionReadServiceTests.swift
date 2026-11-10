@@ -29,6 +29,7 @@ struct CompanionReadServiceTests {
     try await f.publish(status: .ok)
     await service.load(.catalog, grant: f.grant, phone: f.phone, via: f.cloud, now: f.now.addingTimeInterval(2))
     #expect(service.state(.catalog, macID: f.mac.id).data != nil)
+    #expect(service.state(.catalog, macID: f.mac.id).sourceGrant == f.grant)
     #expect(!service.state(.catalog, macID: f.mac.id).isWaiting)
     await service.load(.catalog, grant: f.grant, phone: f.phone, via: f.cloud, now: f.now.addingTimeInterval(23))
     let writes = await f.cloud.writes
@@ -40,6 +41,25 @@ struct CompanionReadServiceTests {
     await service.load(.catalog, grant: f.grant, phone: f.phone, via: f.cloud, now: f.now.addingTimeInterval(25))
     #expect(!service.state(.catalog, macID: f.mac.id).isWaiting)
     #expect(service.state(.catalog, macID: f.mac.id).generatedAt == f.now.addingTimeInterval(24))
+  }
+
+  @Test func replacementGrantCannotRebindPriorReadOrPendingInterest() async throws {
+    let f = try ReadServiceFixture()
+    defer { f.clean() }
+    let service = f.service()
+    await service.load(.catalog, grant: f.grant, phone: f.phone, via: f.cloud, now: f.now)
+    try await f.publish(status: .ok)
+    await service.load(.catalog, grant: f.grant, phone: f.phone, via: f.cloud, now: f.now)
+    var data = try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(f.grant)) as? [String: Any])
+    data["grantID"] = UUID().uuidString
+    let replacement = try JSONDecoder().decode(PairingGrant.self, from: JSONSerialization.data(withJSONObject: data))
+    await service.load(.catalog, grant: replacement, phone: f.phone, via: f.cloud, now: f.now.addingTimeInterval(1))
+    #expect(service.state(.catalog, macID: f.mac.id).data == nil)
+    #expect(service.state(.catalog, macID: f.mac.id).sourceGrant == nil)
+    let writes = await f.cloud.writes
+    #expect(writes.count == 2)
+    let interest = try ReadInterest.decode(SignedPayload.decode(#require(writes.last).payload).payload)
+    #expect(interest.grantID == replacement.grantID)
   }
 
   @Test func signatureFailureNeverReplacesValidDataAndUnavailableSurvivesRestart() async throws {
@@ -76,6 +96,7 @@ struct CompanionReadServiceTests {
     await cached.load(.catalog, grant: f.grant, phone: f.phone, via: f.cloud, now: f.now.addingTimeInterval(3600))
     #expect(cached.state(.catalog, macID: f.mac.id).data != nil)
     #expect(cached.state(.catalog, macID: f.mac.id).isCached)
+    #expect(cached.state(.catalog, macID: f.mac.id).sourceGrant == f.grant)
     #expect(cached.state(.catalog, macID: f.mac.id).isStale)
     let expired = f.service()
     await expired.load(.catalog, grant: f.grant, phone: f.phone, via: f.cloud, now: f.now.addingTimeInterval(86401))

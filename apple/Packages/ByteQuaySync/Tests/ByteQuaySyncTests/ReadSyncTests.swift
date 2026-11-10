@@ -95,6 +95,21 @@ import Testing
   #expect(!document.retainWhileActive)
 }
 
+@Test func assistantTodayIsARecipientScopedReadWithoutActionParameters() throws {
+  let f = try ReadFixture()
+  let interest = try f.interest(.assistantToday)
+  #expect(try String(decoding: interest.query.encoded(), as: UTF8.self) == "{\"kind\":\"assistantToday\"}")
+  let signed = try f.phone.sign(interest: interest)
+  #expect(try signed.verifiedReadInterest(grant: f.grant, accountScope: f.scope, destinationMacID: f.mac.id, now: f.now).query == .assistantToday)
+  #expect(try interest.cacheID != f.interest(.conversations).cacheID)
+  #expect(try interest.cacheID != interest.query.cacheID(accountScope: f.scope, macID: UUID(), phoneID: f.phone.id))
+  #expect(try interest.cacheID != interest.query.cacheID(accountScope: f.scope, macID: f.mac.id, phoneID: UUID()))
+  var fields = try #require(JSONSerialization.jsonObject(with: interest.encoded()) as? [String: Any])
+  fields["query"] = ["kind": "assistantToday", "operation": "execute"]
+  let unknown = try JSONSerialization.data(withJSONObject: fields, options: [.sortedKeys, .withoutEscapingSlashes])
+  #expect(throws: PairingError.invalidData) { try ReadInterest.decode(unknown) }
+}
+
 @Test func readInterestCheckpointIncludesReplacementAndDeletionWithoutContent() throws {
   let f = try ReadFixture()
   let interest = try f.interest(.conversations)

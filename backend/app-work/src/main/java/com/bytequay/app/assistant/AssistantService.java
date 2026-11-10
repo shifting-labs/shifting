@@ -202,6 +202,13 @@ public class AssistantService
                 waitingIds(conversationId), items, listed.isEmpty() ? ImmutableMap.of() : rows.rows(listed), following.assessing(conversationId));
     }
 
+    /** Resolves a bounded display selection without loading the conversation's retained history. */
+    public Map<String, AssistantRow> displayRows(List<String> refs)
+    {
+        checkArgument(refs.size() <= 50, "At most 50 display references may be read");
+        return rows.rows(refs);
+    }
+
     /**
      * Keeps the user's message and answers it in the background, after the reply being written and the messages already waiting in line,
      * each in a reply of its own so its actions rest on its own words and cards.

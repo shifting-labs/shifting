@@ -12,12 +12,13 @@
  * limitations under the License.
  */
 import { object, UUID } from './contracts';
+import { parseAssistantDetails, parseAssistantToday } from './assistantReadTransport';
 import { parseTaskRead } from './taskReadTransport';
 import { parseWorkItemRead } from './workItemReadTransport';
 import { signedRequests, type SignedRequest } from './requestTransport';
 
 export const READ_BYTES = 128 * 1024;
-export type ReadQuery = { kind: 'catalog' | 'conversations' }
+export type ReadQuery = { kind: 'catalog' | 'conversations' | 'assistantToday' }
   | { kind: 'messages'; conversationID: string; limit: number }
   | { kind: 'pullRequests'; workspaceID: string; page: number; pageSize: number }
   | { kind: 'pullRequest'; workspaceID: string; number: number }
@@ -108,7 +109,7 @@ const messageFields = fields({ id, kind: text(32), text: text(16 * 1024), at: nu
 const message: Parse = value => {
   const parsed = object(messageFields(value));
   if (parsed.navigation !== null && parsed.kind !== 'RECEIPT') throw new Error('Only a receipt carries a navigation result.');
-  return parsed;
+  return { ...parsed, ...parseAssistantDetails(value) };
 };
 const workItem = fields({ id, title: text(2000), kind: text(32), state: text(32), priority: text(32), revision: number, updatedAt: number, taskIDs: list(id, 100), truncated: boolean });
 const taskResult = fields({ taskID: id, title: text(2000), state: text(32), turnID: nullable(id), text: text(16 * 1024), updatedAt: number,
@@ -134,6 +135,7 @@ const prLinkScope = { workspaceID: id, hostingAccountID: positive, hostingReposi
 const prTaskLink = fields({ ...prLinkScope, taskID: uuid, title: text(2000), state: choice('OPEN', 'COMPLETED', 'FAILED') });
 const prReviewLink = fields({ ...prLinkScope, reviewID: id, taskID: uuid, state: choice('OPEN'), observedHead: nullable(head), updatedAt: number });
 const schemas: Record<ReadQuery['kind'], Parse> = {
+  assistantToday: parseAssistantToday,
   task: parseTaskRead,
   workItem: parseWorkItemRead,
   pullRequestDiscussion: fields({ ...pagedSection, events: list(discussionEvent, 50) }),
@@ -157,7 +159,7 @@ const schemas: Record<ReadQuery['kind'], Parse> = {
 function query(value: unknown): ReadQuery {
   const row = object(value);
   switch (row.kind) {
-    case 'catalog': case 'conversations': return { kind: row.kind };
+    case 'catalog': case 'conversations': case 'assistantToday': return { kind: row.kind };
     case 'messages': {
       const conversationID = id(row.conversationID);
       if (!UUID.test(conversationID)) throw new Error('Invalid companion conversation.');
@@ -194,6 +196,7 @@ export function readRequests(value: unknown): ReadRequest[] {
 export function readRoute(query: ReadQuery): string {
   switch (query.kind) {
     case 'catalog': return '/catalog';
+    case 'assistantToday': return '/assistant/today';
     case 'conversations': return '/conversations';
     case 'messages': return `/conversations/${encodeURIComponent(query.conversationID)}?limit=${query.limit}`;
     case 'pullRequests': return `/pull-requests?${new URLSearchParams({ workspaceID: query.workspaceID, page: String(query.page), pageSize: String(query.pageSize) })}`;

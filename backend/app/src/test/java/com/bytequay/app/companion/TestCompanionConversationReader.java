@@ -15,6 +15,7 @@ package com.bytequay.app.companion;
 
 import com.bytequay.app.assistant.AssistantService;
 import com.bytequay.core.domain.AssistantConversation;
+import com.bytequay.core.domain.AssistantDraft;
 import com.bytequay.core.domain.AssistantItem;
 import com.bytequay.core.store.AssistantItems;
 import com.bytequay.core.store.AssistantStore;
@@ -46,7 +47,8 @@ class TestCompanionConversationReader
     private static final ObjectMapper MAPPER = new ObjectMapper().findAndRegisterModules();
     private final AssistantStore store = mock(AssistantStore.class);
     private final AssistantService assistant = mock(AssistantService.class);
-    private final CompanionConversationReader reader = new CompanionConversationReader(store, assistant, mock(CompanionNavigationReader.class), MAPPER,
+    private final CompanionConversationReader reader = new CompanionConversationReader(store, assistant, mock(CompanionNavigationReader.class),
+            new CompanionAssistantPresentation(assistant, mock(CompanionAssistantReferences.class)), MAPPER,
             Clock.fixed(NOW, ZoneOffset.UTC));
 
     @Test
@@ -81,6 +83,23 @@ class TestCompanionConversationReader
             assertThat(message.truncated()).isTrue();
         });
         assertThat(result.truncated()).isTrue();
+    }
+
+    @Test
+    void oversizedStructuredProposalKeepsTheNewestMessageWithOmissionsDisclosed()
+            throws Exception
+    {
+        when(store.find(ID)).thenReturn(Optional.of(AssistantConversation.start(ID, "Conversation", NOW)));
+        AssistantItem draft = AssistantItem.draft(ID, NOW, "\u0001".repeat(20000),
+                new AssistantDraft("workspace", "example/project", "\u0001".repeat(9000), "work"));
+        when(store.latestItems(ID, 1)).thenReturn(new AssistantItems(ImmutableList.of(draft), false));
+        var result = reader.messages(ID, 1);
+        assertThat(result.messages()).singleElement().satisfies(message -> {
+            assertThat(message.truncated()).isTrue();
+            assertThat(message.proposal()).isPresent();
+            assertThat(message.proposal().orElseThrow().body()).hasSize(8192);
+        });
+        assertThat(MAPPER.writeValueAsBytes(result).length).isLessThanOrEqualTo(128 * 1024);
     }
 
     @Test
