@@ -49,7 +49,7 @@ struct WorkView: View {
       if store.macs.isEmpty, store.attention.visible().isEmpty {
         UnpairedView().padding(.top, 28)
       } else {
-        VStack(spacing: 16) {
+        VStack(alignment: .leading, spacing: 14) {
           Picker("Work type", selection: $section) {
             Text("Tasks").tag(WorkSection.tasks)
             Text("Work items").tag(WorkSection.items)
@@ -87,12 +87,20 @@ struct WorkView: View {
                   WorkItemDetailView(item: item)
                 }
               } label: {
-                Surface {
-                  Text(item.title).font(.headline).foregroundStyle(.primary)
-                  Text("\(item.sourceLabel) · \(item.repository)").font(.caption).foregroundStyle(.secondary)
-                  Text(item.statusLabel).font(.subheadline).foregroundStyle(.secondary)
-                  OriginLabel(macID: item.macID)
+                WorkStatusCard(color: CompanionStyle.accent) {
+                  HStack(alignment: .top, spacing: 10) {
+                    Image(systemName: "checklist").foregroundStyle(CompanionStyle.accent).accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 5) {
+                      Text(item.title).font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
+                      Text("\(item.sourceLabel) · \(item.repository)").font(.caption).foregroundStyle(.secondary)
+                      Text(item.statusLabel).font(.caption).foregroundStyle(.secondary)
+                      OriginLabel(macID: item.macID)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary).accessibilityHidden(true)
+                  }
                 }
+                .accessibilityElement(children: .combine)
               }
               .buttonStyle(.plain)
             }
@@ -100,21 +108,23 @@ struct WorkView: View {
             if tasks.isEmpty, olderResults.isEmpty {
               ContentUnavailableView("Nothing here yet", systemImage: "checkmark.circle", description: Text("Tasks for this Mac and status will appear here."))
             }
-            ForEach(tasks, id: \.scopedID) { task in
-              NavigationLink { TaskDetailView(task: task) } label: { TaskRow(task: task) }
-                .buttonStyle(.plain)
-            }
+            taskGroup("NEEDS YOU", matching: [.needsInput, .failed])
+            taskGroup("RUNNING", matching: [.running])
+            taskGroup("RESULTS", matching: [.completed, .stopped])
             if !store.isPreview, filter == .completed, let macID = store.selectedMacID, !workspaceID.isEmpty {
               ReadStatusView(state: sync.reads.state(.taskResults(workspaceID: workspaceID), macID: macID))
+              if !olderResults.isEmpty {
+                WorkSectionHeading(title: "EARLIER RESULTS", count: olderResults.count)
+              }
               ForEach(olderResults, id: \.taskID) { result in
                 let originWorkspaceID = results?.workspaceID ?? workspaceID
                 NavigationLink {
                   ConnectedTaskDetail(taskID: result.taskID, macID: macID, workspaceID: originWorkspaceID)
                 } label: {
-                  Surface {
-                    Text(result.title).font(.headline).foregroundStyle(.primary)
+                  WorkStatusCard(color: .green) {
+                    Label(result.title, systemImage: "checkmark.circle").font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
                     if let text = result.text {
-                      Text(text).font(.subheadline).foregroundStyle(.secondary).lineLimit(3)
+                      Text(text).font(.caption).foregroundStyle(.secondary).lineLimit(3)
                     }
                     Text(result.state == "OPEN" ? "Latest turn result" : "Finalized task").font(.caption).foregroundStyle(.secondary)
                     OriginLabel(macID: macID)
@@ -134,12 +144,13 @@ struct WorkView: View {
     }
     .background(CompanionStyle.background)
     .navigationTitle("Work")
+    .toolbarTitleDisplayMode(.inlineLarge)
     .toolbar {
       if !store.isPreview {
         ToolbarItem(placement: .topBarLeading) { NavigationLink("Requests") { RequestOutboxView(macID: store.selectedMacID) } }
       }
       if section != .inbox {
-        ToolbarItem(placement: .topBarTrailing) { MacScopePicker() }
+        MacScopeToolbar()
       }
       ToolbarItem(placement: .topBarTrailing) {
         Button("New task", systemImage: "plus") { showNewTask = true }
@@ -150,6 +161,20 @@ struct WorkView: View {
     .modifier(ReadPolling(addresses: workReads))
     .modifier(ReadRefresh(addresses: workReads))
     .onChange(of: store.selectedMacID) { _, _ in workspaceID = "" }
+  }
+
+  @ViewBuilder
+  private func taskGroup(_ title: LocalizedStringKey, matching statuses: [TaskStatus]) -> some View {
+    let rows = tasks.filter { statuses.contains($0.status) }
+    if !rows.isEmpty {
+      WorkSectionHeading(title: title, count: rows.count)
+      VStack(spacing: 10) {
+        ForEach(rows, id: \.scopedID) { task in
+          NavigationLink { TaskDetailView(task: task) } label: { TaskRow(task: task) }
+            .buttonStyle(.plain)
+        }
+      }
+    }
   }
 
   private var workReads: [ReadAddress] {
@@ -189,21 +214,68 @@ private enum WorkFilter: CaseIterable {
   }
 }
 
+struct WorkSectionHeading: View {
+  let title: LocalizedStringKey
+  var count: Int?
+
+  var body: some View {
+    HStack(spacing: 6) {
+      Text(title)
+      if let count {
+        Text("\(count)").monospacedDigit()
+      }
+    }
+    .font(.caption.weight(.semibold))
+    .foregroundStyle(.secondary)
+    .padding(.horizontal, 4)
+    .accessibilityElement(children: .combine)
+    .accessibilityAddTraits(.isHeader)
+  }
+}
+
+struct WorkStatusCard<Content: View>: View {
+  let color: Color
+  @ViewBuilder var content: Content
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 6) { content }
+      .frame(maxWidth: .infinity, alignment: .leading)
+      .padding(14)
+      .padding(.leading, 2)
+      .background(CompanionStyle.surface, in: RoundedRectangle(cornerRadius: 14))
+      .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(Color(uiColor: .separator).opacity(0.35)) }
+      .overlay(alignment: .leading) { Rectangle().fill(color).frame(width: 2).padding(.vertical, 12) }
+      .contentShape(RoundedRectangle(cornerRadius: 14))
+  }
+}
+
 struct TaskRow: View {
+  @Environment(\.dynamicTypeSize) private var textSize
   let task: TaskSummary
 
   var body: some View {
-    Surface {
-      HStack(alignment: .top) {
-        StatusLabel(title: task.status.title, symbol: task.status.symbol, color: task.status.color)
-        Spacer()
-        Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary)
+    WorkStatusCard(color: task.status.color) {
+      HStack(alignment: .top, spacing: 10) {
+        Image(systemName: task.status.symbol).foregroundStyle(task.status.color)
+          .accessibilityHidden(true)
+        VStack(alignment: .leading, spacing: 5) {
+          HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(task.title).font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
+              .frame(maxWidth: .infinity, alignment: .leading)
+            if !textSize.isAccessibilitySize {
+              Text(task.updatedAt, style: .relative).font(.caption2).foregroundStyle(.secondary)
+            }
+          }
+          Text(task.currentRequest).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+          Text("\(task.status.title) · \(task.repository)").font(.caption).foregroundStyle(.secondary)
+          OriginLabel(macID: task.macID)
+          if textSize.isAccessibilitySize {
+            Text("Updated \(task.updatedAt.formatted(.relative(presentation: .numeric)))").font(.caption).foregroundStyle(.secondary)
+          }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary).accessibilityHidden(true)
       }
-      Text(task.title).font(.headline).foregroundStyle(.primary)
-      Text(task.repository).font(.subheadline).foregroundStyle(.secondary)
-      Text(task.currentRequest).font(.subheadline).foregroundStyle(.secondary).lineLimit(2)
-      OriginLabel(macID: task.macID)
-      Text("Updated \(task.updatedAt.formatted(.relative(presentation: .numeric)))").font(.caption).foregroundStyle(.secondary)
     }
     .accessibilityElement(children: .combine)
   }
@@ -211,10 +283,12 @@ struct TaskRow: View {
 
 struct TaskDetailView: View {
   @Environment(AppStore.self) private var store
+  @Environment(\.dynamicTypeSize) private var textSize
   let task: TaskSummary
   @State private var showAction = false
   @State private var actionTitle = "Continue task"
   @State private var followUp = ""
+  @FocusState private var composerFocused: Bool
 
   var body: some View {
     if let current = store.tasks.first(where: { $0.id == task.id && $0.macID == task.macID }) {
@@ -231,21 +305,23 @@ struct TaskDetailView: View {
   private func detail(task: TaskSummary) -> some View {
     ScrollView {
       VStack(alignment: .leading, spacing: 16) {
-        StatusLabel(title: task.status.title, symbol: task.status.symbol, color: task.status.color)
-        Text(task.title).font(.title2.weight(.semibold))
-        Text(task.repository).foregroundStyle(.secondary)
-        OriginLabel(macID: task.macID)
-        Surface {
-          Text(store.isPreview ? "Current request" : "Current status").font(.headline)
-          Text(task.currentRequest).textSelection(.enabled)
+        Text(task.title).font(.title2.weight(.bold))
+        HStack {
+          OriginLabel(macID: task.macID)
+          Text(task.repository).font(.caption).foregroundStyle(.secondary)
+        }
+        WorkStatusCard(color: task.status.color) {
+          Label(task.status.title, systemImage: task.status.symbol).font(.subheadline.weight(.semibold)).foregroundStyle(task.status.color)
           Label("\(task.elapsedSeconds / 60) min elapsed", systemImage: "clock")
             .font(.caption).foregroundStyle(.secondary)
           Text("Updated \(task.updatedAt.formatted(.relative(presentation: .numeric)))")
             .font(.caption).foregroundStyle(.secondary)
         }
+        WorkSectionHeading(title: store.isPreview ? "YOUR REQUEST" : "CURRENT STATUS")
+        Surface { Text(task.currentRequest).textSelection(.enabled) }
         if let result = task.latestResult {
+          WorkSectionHeading(title: "LATEST RESULT")
           Surface {
-            Text("Latest result").font(.headline)
             Text(result).textSelection(.enabled)
           }
         }
@@ -257,38 +333,69 @@ struct TaskDetailView: View {
               .foregroundStyle(.secondary)
           }
         }
-        if store.isPreview {
-          Surface {
-            Text("Continue on \(store.macName(task.macID))").font(.headline)
-            TextField("Add a follow-up…", text: $followUp, axis: .vertical)
-              .lineLimit(3 ... 6)
-              .textFieldStyle(.roundedBorder)
-            Button("Preview follow-up") {
-              actionTitle = "Continue task"
-              showAction = true
-            }
-            .buttonStyle(.borderedProminent)
-            .disabled(followUp.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-          }
+        if store.isPreview, textSize.isAccessibilitySize {
+          previewComposer(task)
         }
         Text(store.isPreview ? "Your Mac keeps the full task history. This view shows current status and the latest result." : "This view shows the last received task status. Task controls will be available when remote requests are enabled.")
           .font(.footnote).foregroundStyle(.secondary)
-        if store.isPreview, task.status == .running {
-          Button("Stop this turn", role: .destructive) {
-            actionTitle = "Stop this turn"
-            showAction = true
-          }
-          .frame(minHeight: 44)
-        }
       }
       .padding(16)
     }
     .background(CompanionStyle.background)
+    .scrollDismissesKeyboard(.interactively)
+    .safeAreaInset(edge: .bottom, spacing: 0) {
+      if store.isPreview, !textSize.isAccessibilitySize {
+        previewComposer(task).padding(12).background(.regularMaterial)
+      }
+    }
     .navigationTitle("Task")
     .navigationBarTitleDisplayMode(.inline)
+    .toolbar {
+      ToolbarItemGroup(placement: .keyboard) {
+        if composerFocused {
+          Spacer()
+          Button("Done") { composerFocused = false }
+        }
+      }
+    }
     .sheet(isPresented: $showAction) {
       PreviewActionSheet(title: actionTitle, macName: store.macName(task.macID),
                          detail: actionTitle == "Continue task" ? followUp : task.title)
+    }
+  }
+
+  private func previewComposer(_ task: TaskSummary) -> some View {
+    VStack(alignment: .leading, spacing: 8) {
+      HStack {
+        Text("Continue on \(store.macName(task.macID))").font(.caption).foregroundStyle(.secondary)
+        Spacer()
+        if task.status == .running {
+          Button("Stop this turn", role: .destructive) {
+            actionTitle = "Stop this turn"
+            showAction = true
+          }
+          .font(.caption.weight(.semibold))
+          .frame(minHeight: 44)
+        }
+      }
+      HStack(alignment: .bottom, spacing: 8) {
+        TextField("Add a follow-up…", text: $followUp, axis: .vertical)
+          .focused($composerFocused)
+          .lineLimit(2 ... 5)
+          .padding(10)
+          .background(CompanionStyle.surface, in: RoundedRectangle(cornerRadius: 14))
+          .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(Color(uiColor: .separator).opacity(0.4)) }
+          .accessibilityIdentifier("previewTaskFollowUp")
+        Button {
+          actionTitle = "Continue task"
+          showAction = true
+        } label: {
+          Image(systemName: "arrow.up").font(.body.weight(.semibold)).frame(minWidth: 20, minHeight: 20)
+        }
+        .buttonStyle(.borderedProminent).buttonBorderShape(.circle)
+        .accessibilityLabel("Preview follow-up")
+        .disabled(followUp.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+      }
     }
   }
 }

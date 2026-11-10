@@ -47,21 +47,21 @@ struct ConnectedWorkItemDetail: View {
   var body: some View {
     ScrollView {
       VStack(alignment: .leading, spacing: 16) {
-        Text(detail?.title ?? "Work item").font(.title2.weight(.semibold))
+        Text(detail?.title ?? "Work item").font(.title2.weight(.bold))
         if let repository = store.repositories.first(where: { $0.macID == macID && $0.id == workspaceID }) {
-          Text(repository.name).foregroundStyle(.secondary)
+          Text(repository.name).font(.caption).foregroundStyle(.secondary)
         }
         OriginLabel(macID: macID)
         ReadStatusView(state: state)
         if let detail {
-          Surface {
+          WorkStatusCard(color: CompanionStyle.accent) {
             LabeledContent("Status", value: detail.state.capitalized)
             LabeledContent("Priority", value: detail.priority.capitalized)
             LabeledContent("Type", value: detail.isEpic ? "Epic" : detail.kind.capitalized)
             LabeledContent("Completion", value: detail.completionRule == "MERGED_DELIVERY" ? "Merged delivery" : "Accepted result")
           }
+          WorkSectionHeading(title: "ACCEPTANCE CRITERIA")
           Surface {
-            Text("Acceptance criteria").font(.headline)
             Text(detail.acceptanceCriteria.isEmpty ? "No acceptance criteria provided." : detail.acceptanceCriteria).textSelection(.enabled)
             if detail.truncated {
               Text("Some text or links were shortened for iPhone. The Mac keeps the full context.").font(.caption).foregroundStyle(.secondary)

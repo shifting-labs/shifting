@@ -37,7 +37,7 @@ struct AttentionInboxView: View {
     TimelineView(.periodic(from: .now, by: 30)) { context in
       let rows = store.isPreview ? [] : store.attention.visible(macID: macID, unreadOnly: unreadOnly, now: context.date)
       let unreadCount = store.isPreview ? 0 : store.attention.visible(macID: macID, unreadOnly: true, now: context.date).count
-      LazyVStack(alignment: .leading, spacing: 16) {
+      LazyVStack(alignment: .leading, spacing: 10) {
         Picker("Inbox Mac", selection: $macID) {
           Text("All Macs").tag(UUID?.none)
           ForEach(macOptions, id: \.id) { mac in Text(mac.name).tag(Optional(mac.id)) }
@@ -59,37 +59,51 @@ struct AttentionInboxView: View {
           ContentUnavailableView(unreadOnly ? "No unread items" : "No inbox items", systemImage: "tray",
                                  description: Text(store.isPreview ? "Results and decisions will appear here after pairing a Mac." : "Task results and decisions will appear here. Read and resolved items leave the list after seven days."))
         }
+        if !rows.isEmpty {
+          WorkSectionHeading(title: "INBOX", count: rows.count)
+        }
         ForEach(rows) { entry in
           if let display = entry.display {
             Button {
               destination = AttentionTaskRoute(entry)
               store.attention.markRead(entry)
             } label: {
-              Surface {
-                HStack(alignment: .top) {
-                  Label(entry.status(at: context.date), systemImage: entry.kind == .decision ? "questionmark.circle" : "checkmark.bubble")
-                    .font(.subheadline.weight(.semibold))
-                  Spacer()
-                  if entry.readAt == nil {
-                    Image(systemName: "circle.fill").font(.caption2).accessibilityLabel("Unread")
+              WorkStatusCard(color: entry.kind == .decision ? .orange : .green) {
+                HStack(alignment: .top, spacing: 10) {
+                  Image(systemName: entry.kind == .decision ? "questionmark.circle" : "checkmark.bubble")
+                    .foregroundStyle(entry.kind == .decision ? Color.orange : .green)
+                    .accessibilityHidden(true)
+                  VStack(alignment: .leading, spacing: 5) {
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                      Text(display.item.title).font(.subheadline.weight(.semibold))
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                      if entry.readAt == nil {
+                        Image(systemName: "circle.fill").font(.caption2).foregroundStyle(CompanionStyle.accent).accessibilityLabel("Unread")
+                      }
+                    }
+                    Text(entry.status(at: context.date)).font(.caption).foregroundStyle(entry.kind == .decision ? Color.orange : .green)
+                    Label(display.macName, systemImage: "desktopcomputer").font(.caption).foregroundStyle(.secondary)
+                    let occurred = Date(timeIntervalSince1970: Double(entry.occurredAt) / 1000)
+                    Text(occurred, style: .relative).font(.caption).foregroundStyle(.secondary)
+                      .accessibilityLabel(occurred.formatted())
+                    if let deadline = display.item.deadline, display.item.status == .pending, deadline > AttentionEntry.milliseconds(context.date) {
+                      Text("Decision deadline: \(Date(timeIntervalSince1970: Double(deadline) / 1000).formatted(date: .omitted, time: .standard))")
+                        .font(.caption).foregroundStyle(.orange)
+                    }
+                    if let contact = store.macs.first(where: { $0.id == entry.macID })?.lastContact {
+                      Text("Mac update \(contact.formatted(.relative(presentation: .numeric)))").font(.caption).foregroundStyle(.secondary)
+                    } else {
+                      Text("Saved on this iPhone · Mac status unavailable").font(.caption).foregroundStyle(.secondary)
+                    }
                   }
-                }
-                Text(display.item.title).font(.headline)
-                Label(display.macName, systemImage: "desktopcomputer").font(.caption).foregroundStyle(.secondary)
-                Text(Date(timeIntervalSince1970: Double(entry.occurredAt) / 1000).formatted()).font(.caption).foregroundStyle(.secondary)
-                if let deadline = display.item.deadline, display.item.status == .pending, deadline > AttentionEntry.milliseconds(context.date) {
-                  Text("Decision deadline: \(Date(timeIntervalSince1970: Double(deadline) / 1000).formatted(date: .omitted, time: .standard))")
-                    .font(.caption).foregroundStyle(.orange)
-                }
-                if let contact = store.macs.first(where: { $0.id == entry.macID })?.lastContact {
-                  Text("Mac update \(contact.formatted(.relative(presentation: .numeric)))").font(.caption).foregroundStyle(.secondary)
-                } else {
-                  Text("Saved on this iPhone · Mac status unavailable").font(.caption).foregroundStyle(.secondary)
+                  .frame(maxWidth: .infinity, alignment: .leading)
+                  Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary).accessibilityHidden(true)
                 }
               }
               .foregroundStyle(.primary)
             }
             .buttonStyle(.plain)
+            .accessibilityElement(children: .combine)
             .accessibilityIdentifier("attention-\(entry.id)")
             .accessibilityHint("Opens this task on its original Mac and marks this inbox item read on this iPhone.")
           }
