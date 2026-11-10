@@ -77,6 +77,15 @@ Mac separately. The backend stores authority locally; a cloud record cannot
 approve a phone. Disable or revoke withdraws local authority immediately and
 retries cloud cleanup if offline. Task views carry their Mac and freshness.
 
+On iPhone, **Work → Inbox** combines task-result and decision references from
+paired Macs. Each entry names its source Mac; opening it marks that revision
+read on this phone and loads the original task's current details. A saved
+entry does not establish that its Mac is online. The inbox keeps local read
+marks through repeat snapshots and reconnect, removes read/resolved rows after
+seven days, and discloses omitted entries when its bounds are reached. It does
+not copy result bodies or approval/question contents into notifications. Live
+multi-Mac and physical notification checks are tracked in the checklist.
+
 To develop with CloudKit enabled, build the signed helper as described below,
 then launch the desktop with `BYTEQUAY_COMPANION_HELPER_APP` set to the absolute
 path of that `.app`. Forge copies the complete bundle and embedded profile

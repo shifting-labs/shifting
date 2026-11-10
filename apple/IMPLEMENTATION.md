@@ -27,13 +27,14 @@ Assistant reply/navigation/approval/result check and its cloud/process cleanup
 passed. The next live run covers the remaining task controls. Guidance drafts
 retain their composing turn, manual refresh is available, and uncertain requests
 have read-only inspection and local review.
-The cross-Mac attention inbox is being implemented in parallel.
+The cross-Mac attention inbox and its combined integration checks are complete;
+live multi-Mac delivery verification remains open.
 
 | Order | Work to finish | Completion evidence |
 | --- | --- | --- |
 | **1 — now** | Finish Assistant and task controls: follow-up, guide/stop, questions, linked work-item starts, reply cancellation, and interrupted delivery | Each action reaches the owning Mac and its actual outcome appears on the signed phone; no duplicate execution |
 | **2** | Finish PR browsing/reviews and approve, merge, queued/automatic merge, close | Completed review findings and correct action outcomes through controlled hosting; correct Circle/Recent scope |
-| **3 — parallel implementation** | Complete the attention inbox and multiple-Mac routing | Two isolated Macs, including matching repository names and one offline Mac, remain correctly separated |
+| **3 — implementation ready** | Verify the attention inbox and multiple-Mac routing | Two isolated Macs, including matching repository names and one offline Mac, remain correctly separated |
 | **4** | Finish stale-data deletion, storage limits, and recovery | Deletion/reconnect and concurrent-writer checks preserve pending work and enforce content budgets within the 1 GB product target |
 | **5** | Finish connected UI, accessibility, and voice | All supported screens reviewed; voice drafts and local play/stop work without storing recordings |
 | **6** | Verify and install the personal-use build | Signed physical iPhone and two actual Macs pass everyday flows, background delivery, sleep/wake, and reconnect |
@@ -358,8 +359,12 @@ maximum cannot be guaranteed. The 750 MB admission cap supplies headroom.
 
 ## 9. Reconnect, notifications, and release verification
 
-- [ ] Build the bounded cross-Mac notification/attention inbox for task results
+- [x] Build the bounded cross-Mac notification/attention inbox for task results
   and pending decisions, including read/resolved state and source-Mac labels.
+  Keep at most 200 references and 64 KiB per snapshot, with no duplicated
+  result/decision bodies. Phone read marks survive repeated snapshots and
+  offline Macs; read/resolved rows leave the list after seven days. Live
+  multi-instance delivery and physical-device notifications remain open.
 - [x] Bound metadata-only change scans and persist each page with pending
   request identifiers; reset invalid/expired cursors without losing pending work.
 - [x] Continue backlog scans in yielded bounded rounds while inbox capacity
@@ -428,6 +433,7 @@ devices, and live delivery remain open; these fixtures prove no remote execution
 | Task guidance drafts | Fourteen model test methods pass, including the existing parameterized follow-up checks. An app-hosted test edits the actual task composer, replaces its signed current-turn projection, and verifies the draft remains editable without submitting a command. The native build, formatting, and light/dark large-text layout inspection pass. Live steering remains a separate check. |
 | Scoped manual refresh | Twenty-one read/sync model tests, one task guidance render test, and two Assistant UI tests pass. The native consumer build, formatting, and independent review pass. Tests verify bypass of the completed-read throttle without replacing a pending request, and cancellation during identity loading without a late read interest. Task/work-item and Assistant toolbar screenshots were inspected, including large dark text. Work-item list/text omissions are disclosed. No live delivery is inferred from these fixtures. |
 | Uncertain-request inspection | Thirty model tests and two app-hosted rendering tests pass; the native build, SwiftFormat, and independent review pass. Inspected light/dark large-text screens retain unknown status after a local review note. Checks cover original Mac/account/pairing/repository binding, missing source metadata, receipt changes, storage failure, and protected capacity. This is native implementation evidence; live PR mutation and lost-response checks remain open. |
+| Cross-Mac attention inbox | The isolated source checks pass 80 shared tests, 37 Host tests, 48 helper protocol cases, and 30 native model tests plus one app-hosted rendering test. Independent source review and light/dark large-text inspection pass. Two synthetic Mac keys verify separate identities, saved/offline filtering, new-result unread state, read-mark persistence, revocation, and capacity priority. The final combined source `b623182368` passes the nine-module affected backend gate: 5,196 tests pass and one existing opt-in benchmark is skipped. All 90 desktop companion tests, full TypeScript checking, 136 native model tests, and seven app-hosted rendering tests pass. Matching signed simulator/helper builds and CloudKit Development entitlements verify. Live inbox delivery, separate running Mac instances, physical Macs, and APNs remain unverified. |
 | Latest companion integration | The seven preceding companion changes pass the integrated affected backend gate: 5,177 tests pass, one existing opt-in benchmark is skipped, and no failures/errors remain. All 106 affected frontend tests and full TypeScript checking pass. The subsequent current-subagent gate is listed above. Matching signed phone/helper products build and pass strict signature verification; building them does not establish live delivery. |
 | Signed Assistant reply and task navigation | The actual phone receives the fixed Assistant reply and opens the correct task and pending approval. The approval expires before an answer, so decision completion, final result, and full-flow duplicate verification remain open. The phone visibly clears the revoked connection. Recovery preserves its original partial-cleanup journal, reconciles exact run ownership, completes paginated cleanup, and independently confirms the 8 KiB accounting-only baseline with all owned processes stopped. Temporary expiry shortening applies only to the already-revoked test receipt. |
 | Physical iPhone | App product builds; no physical-device run verified |
