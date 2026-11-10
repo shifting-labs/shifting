@@ -28,24 +28,34 @@ service within the documented architecture and explicitly approved product scope
 No Docker or PostgreSQL installation is required. Runtime data is stored in a
 local SQLite database.
 
-Codex agent tasks require Codex CLI `0.164.0` or newer. To install the minimum
-supported release explicitly:
+The packaged app carries its own Codex: release `0.164.0`, `Codex.VERSION` in
+`backend/agent-sdk/src/main/java/com/bytequay/agent/Codex.java`. Packaging runs
+`scripts/codex-bundle.mjs`, which takes OpenAI's files from its npm package and
+keeps only files whose SHA-256 the agent SDK records. They ship unchanged, with
+OpenAI's signature. To package without downloading, point
+`BYTEQUAY_CODEX_FROM` at a local install's vendor folder, such as
+`$(npm root -g)/@openai/codex/node_modules/@openai/codex-darwin-arm64/vendor/aarch64-apple-darwin`.
+
+Running from source uses the `codex` on your `PATH`, which must be that release
+or newer:
 
 ```bash
 npm install -g @openai/codex@0.164.0
 codex --version
 ```
 
-The release minimum is `Codex.VERSION` in
-`backend/agent-sdk/src/main/java/com/bytequay/agent/Codex.java`, currently
-`0.164.0`. Update it when a later ByteQuay release requires a newer CLI.
-ByteQuay never installs or updates the Codex or Claude CLI itself. An
-older Codex shows as Unsupported in Settings → Models with the
-`npm install --global @openai/codex@<configured minimum>` command to run; an
-older Claude CLI asks for `claude update`. Choose **Check** after upgrading.
-The App Server compatibility fixture is generated from that same
-release; when the minimum changes, re-pin `scripts/codex-app-server-compat.mjs`
-and regenerate the fixture with its `--update-bindings` option.
+To move to a newer Codex:
+
+- Update `Codex.VERSION`.
+- Record its files' SHA-256 in
+  `backend/agent-sdk/src/main/resources/com/bytequay/agent/sdk/impl/codex-checksums.properties`;
+  `node scripts/codex-binary-jar.mjs --arch arm64` prints them.
+- Re-pin `scripts/codex-app-server-compat.mjs` and regenerate the App Server
+  compatibility fixture with its `--update-bindings` option.
+
+The next package then carries the new release. ByteQuay never installs or
+updates Claude Code; an older Claude CLI asks for `claude update`. Choose
+**Check** after upgrading.
 
 The `0.164.0` minimum includes the GPT-6.1 Sol catalog added in Codex `0.159.1`.
 ByteQuay discovers available models through the CLI's `model/list` response;
@@ -495,6 +505,7 @@ packaging and start the packaged backend with an empty `PATH` and no
 
 ```bash
 node --test scripts/java-runtime.test.mjs
+node --test scripts/codex-bundle.test.mjs
 node scripts/test-packaged-backend.mjs
 ```
 

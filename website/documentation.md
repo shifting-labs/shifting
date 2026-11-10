@@ -550,10 +550,11 @@ text on it. **Back to app** keeps the page open.
 
 Open **Settings → Agents → Models**.
 
-- **Codex or Claude Code:** choose **Sign in**. If the CLI is missing or too
-  old, run the command shown, then choose **Check**.
+- **Codex or Claude Code:** choose **Sign in**. Codex comes with ByteQuay. If
+  Claude Code is missing or too old, run the command shown, then choose
+  **Check**.
 - **API key:** choose **Add API key** and a provider, such as DeepSeek.
-  DeepSeek tasks need the Codex CLI, but no Codex account.
+  DeepSeek tasks run through ByteQuay's Codex, with no Codex account.
 - Once it shows **Ready**, pick your Development and Review models. Repository
   **Model overrides** can choose differently.
 

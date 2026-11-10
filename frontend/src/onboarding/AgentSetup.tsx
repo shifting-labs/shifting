@@ -74,7 +74,7 @@ export default function AgentSetup({ models, checking, busy, onCheck, onChange, 
         {adding ? 'Cancel API key setup' : 'Use a DeepSeek API key instead'}
       </button>
       {adding && <form onSubmit={event => { event.preventDefault(); void addKey(); }}>
-        <p className="setup-hint">DeepSeek runs through Codex CLI and does not need a Codex account. Your key is stored encrypted on this Mac.</p>
+        <p className="setup-hint">DeepSeek runs through the Codex that comes with ByteQuay and does not need a Codex account. Your key is stored encrypted on this Mac.</p>
         <label>Account label<input value={alias} onChange={event => setAlias(event.target.value)} autoComplete="off" placeholder="Personal" disabled={saving} /></label>
         <label>DeepSeek API key<input type="password" value={secret} onChange={event => setSecret(event.target.value)} autoComplete="off" spellCheck={false} disabled={saving} /></label>
         <button type="submit" className="setw-btn" disabled={saving || !alias.trim() || !secret.trim()}>{saving ? 'Validating key…' : 'Validate and save key'}</button>

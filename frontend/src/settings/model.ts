@@ -93,10 +93,7 @@ type ProviderRemedy = {
   command: string | null;
 };
 
-const INSTALL_COMMANDS: Record<string, string> = {
-  codex: 'npm install -g @openai/codex',
-  claude: 'npm install -g @anthropic-ai/claude-code',
-};
+const CLAUDE_INSTALL_COMMAND = 'npm install -g @anthropic-ai/claude-code';
 
 /** As in the composer's picker: keep the preferred effort when the model offers it, else take the model's default. */
 export function modelEffort(model: ModelOptionDto | undefined, preferred?: string | null): string {
@@ -141,12 +138,10 @@ export function providerRemedy(readiness: AgentProviderReadiness, laneId = INTER
   }
   switch (readiness) {
     case 'CLI_MISSING':
-      return {
-        kind: 'install',
-        title: isDeepSeekKeyLane(laneId) ? 'Install Codex CLI' : 'Install the CLI',
-        detail: 'ByteQuay runs the CLI you already manage; it does not install one for you.',
-        command: isClaudeAccount(laneId) ? INSTALL_COMMANDS.claude : (isDeepSeekKeyLane(laneId) || isCodexAccount(laneId)) ? INSTALL_COMMANDS.codex : INSTALL_COMMANDS[laneId] ?? null,
-      };
+      // ByteQuay carries its own Codex, for DeepSeek too; only Claude Code is the user's to install.
+      return laneId === 'claude' || isClaudeAccount(laneId)
+        ? { kind: 'install', title: 'Install the CLI', detail: 'ByteQuay runs the Claude Code you install; it does not install one for you.', command: CLAUDE_INSTALL_COMMAND }
+        : { kind: 'install', title: 'Reinstall ByteQuay', detail: 'ByteQuay carries its own Codex, and this copy of it is missing or damaged.', command: null };
     case 'AUTHENTICATION_REQUIRED':
       return {
         kind: 'login',
