@@ -215,13 +215,17 @@ class TestCodexBinary
         responder.set(exchange -> send(exchange, archive));
         Map<String, String> recorded = recorded(archive, files("codex"));
 
-        CompletableFuture<Path> first = CompletableFuture.supplyAsync(() -> binary(recorded).install());
-        CompletableFuture<Path> second = CompletableFuture.supplyAsync(() -> binary(recorded).install());
+        // Each round races two downloads into a fresh cache; the loser's rename lands on the winner's folder.
+        for (int round = 0; round < 10; round++) {
+            Path shared = Files.createDirectories(cache.resolve("round-" + round));
+            CompletableFuture<Path> first = CompletableFuture.supplyAsync(() -> binary(recorded, shared).install());
+            CompletableFuture<Path> second = CompletableFuture.supplyAsync(() -> binary(recorded, shared).install());
 
-        assertThat(first.get()).isEqualTo(second.get());
-        assertThat(Files.readString(first.get())).isEqualTo("bin/codex of codex");
-        try (Stream<Path> entries = Files.list(cache)) {
-            assertThat(entries).hasSize(1);
+            assertThat(first.get()).isEqualTo(second.get());
+            assertThat(Files.readString(first.get())).isEqualTo("bin/codex of codex");
+            try (Stream<Path> entries = Files.list(shared)) {
+                assertThat(entries).hasSize(1);
+            }
         }
     }
 
@@ -305,7 +309,12 @@ class TestCodexBinary
 
     private CodexBinary binary(Map<String, String> recorded)
     {
-        return new CodexBinary(cache, URI.create(registry()), CLASSIFIER, recorded, Duration.ofSeconds(10), Duration.ofMinutes(1));
+        return binary(recorded, cache);
+    }
+
+    private CodexBinary binary(Map<String, String> recorded, Path folder)
+    {
+        return new CodexBinary(folder, URI.create(registry()), CLASSIFIER, recorded, Duration.ofSeconds(10), Duration.ofMinutes(1));
     }
 
     private String registry()

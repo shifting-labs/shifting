@@ -38,7 +38,7 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.DirectoryIteratorException;
 import java.nio.file.DirectoryStream;
-import java.nio.file.FileAlreadyExistsException;
+import java.nio.file.FileSystemException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
@@ -356,8 +356,12 @@ final class CodexBinary
         try {
             Files.move(image, target, StandardCopyOption.ATOMIC_MOVE);
         }
-        catch (FileAlreadyExistsException landed) {
-            // The other program's folder stays; ours is deleted with the download.
+        catch (FileSystemException collided) {
+            // A rename onto the other program's folder fails, as "directory not empty" on macOS; that folder stays, and ours is
+            // deleted with the download.
+            if (!matches(target, expected)) {
+                throw collided;
+            }
         }
     }
 
