@@ -15,6 +15,7 @@ package com.bytequay.app.companion;
 
 import com.bytequay.agent.core.AgentApproval;
 import com.bytequay.agent.core.AgentApprovalService;
+import com.bytequay.agent.core.AgentConflictException;
 import com.bytequay.agent.core.AgentTask;
 import com.bytequay.agent.core.AgentTaskDefaults;
 import com.bytequay.agent.core.AgentTurn;
@@ -44,6 +45,7 @@ import com.bytequay.app.companion.CompanionRequestContract.QuestionAnswer;
 import com.bytequay.app.companion.CompanionRequestContract.ReplyTarget;
 import com.bytequay.app.companion.CompanionRequestContract.ReplyToDecision;
 import com.bytequay.app.companion.CompanionRequestContract.Request;
+import com.bytequay.app.companion.CompanionRequestContract.Steer;
 import com.bytequay.app.companion.CompanionRequestContract.Stop;
 import com.bytequay.app.companion.CompanionRequestContract.TaskTarget;
 import com.bytequay.app.review.AgentReviewService;
@@ -81,6 +83,7 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -144,6 +147,58 @@ class TestCompanionCommandExecutor
         assertThatThrownBy(() -> executor(test).execute(request(new Stop(new TaskTarget(ID, MAC))), test.rows.get(ID)))
                 .isInstanceOf(CompanionCommandExecutor.Refused.class);
         verify(turns, never()).cancel(any());
+    }
+
+    @Test
+    void staleAssistantControlsAreRefusedWithoutProtectingAnUnknownOutcome()
+            throws Exception
+    {
+        doThrow(new AgentConflictException("That reply is no longer running")).when(assistant).stopReply(ID, "observed-message");
+        doThrow(new AgentConflictException("That reply is no longer running")).when(assistant).steerReply(ID, "observed-message", "Stop here");
+        for (Operation operation : ImmutableList.of(new Stop(new ReplyTarget(ID, "observed-message")),
+                new Steer(new ReplyTarget(ID, "observed-message"), "Stop here"))) {
+            CompanionRequestsFixture test = new CompanionRequestsFixture();
+            CompanionCommandExecutor commands = executor(test);
+            when(test.commands.execute(any(), any())).thenAnswer(call -> commands.execute(call.getArgument(0), call.getArgument(1)));
+            var signed = CompanionRequestsFixture.signed(request(operation));
+            test.service.accept(signed);
+            test.service.recover();
+            test.service.dispatch();
+
+            var receipt = test.service.accept(signed);
+            assertThat(receipt.status()).isEqualTo("rejected");
+            assertThat(receipt.message()).startsWith("That Assistant reply is no longer running");
+            assertThat(receipt.protectedOutcome()).isFalse();
+            assertThat(receipt.result()).isEmpty();
+            test.service.dispatch();
+            verify(test.commands, times(1)).execute(any(), any());
+        }
+    }
+
+    @Test
+    void assistantProviderControlFailuresRemainUncertainAndAreNotRetried()
+            throws Exception
+    {
+        doThrow(new IllegalStateException("private provider failure")).when(assistant).stopReply(ID, "observed-message");
+        doThrow(new IllegalStateException("private provider failure")).when(assistant).steerReply(ID, "observed-message", "Stop here");
+        for (Operation operation : ImmutableList.of(new Stop(new ReplyTarget(ID, "observed-message")),
+                new Steer(new ReplyTarget(ID, "observed-message"), "Stop here"))) {
+            CompanionRequestsFixture test = new CompanionRequestsFixture();
+            CompanionCommandExecutor commands = executor(test);
+            when(test.commands.execute(any(), any())).thenAnswer(call -> commands.execute(call.getArgument(0), call.getArgument(1)));
+            var signed = CompanionRequestsFixture.signed(request(operation));
+            test.service.accept(signed);
+            test.service.recover();
+            test.service.dispatch();
+
+            var receipt = test.service.accept(signed);
+            assertThat(receipt.status()).isEqualTo("uncertain");
+            assertThat(receipt.message()).doesNotContain("private provider failure");
+            assertThat(receipt.protectedOutcome()).isTrue();
+            assertThat(receipt.result()).isEmpty();
+            test.service.dispatch();
+            verify(test.commands, times(1)).execute(any(), any());
+        }
     }
 
     @Test

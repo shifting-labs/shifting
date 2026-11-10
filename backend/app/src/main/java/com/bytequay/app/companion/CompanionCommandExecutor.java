@@ -15,6 +15,7 @@ package com.bytequay.app.companion;
 
 import com.bytequay.agent.core.AgentApproval;
 import com.bytequay.agent.core.AgentApprovalService;
+import com.bytequay.agent.core.AgentConflictException;
 import com.bytequay.agent.core.AgentInputDelivery;
 import com.bytequay.agent.core.AgentTask;
 import com.bytequay.agent.core.AgentTurn;
@@ -264,7 +265,12 @@ public class CompanionCommandExecutor
             }
             case ReplyTarget reply -> {
                 authorize(request, accepted);
-                assistant.stopReply(CompanionRequestContract.uuid(reply.conversationId()), reply.replyId());
+                try {
+                    assistant.stopReply(CompanionRequestContract.uuid(reply.conversationId()), reply.replyId());
+                }
+                catch (AgentConflictException stale) {
+                    throw new Refused("That Assistant reply is no longer running");
+                }
                 yield done("Stopped the observed Assistant reply", "assistantReply", reply.replyId(), Optional.empty());
             }
         };
@@ -285,7 +291,12 @@ public class CompanionCommandExecutor
             }
             case ReplyTarget reply -> {
                 authorize(request, accepted);
-                assistant.steerReply(CompanionRequestContract.uuid(reply.conversationId()), reply.replyId(), text);
+                try {
+                    assistant.steerReply(CompanionRequestContract.uuid(reply.conversationId()), reply.replyId(), text);
+                }
+                catch (AgentConflictException stale) {
+                    throw new Refused("That Assistant reply is no longer running or ready for guidance");
+                }
                 yield done("Steering accepted by the observed Assistant reply", "assistantReply", reply.replyId(), Optional.empty());
             }
         };
