@@ -56,7 +56,9 @@ public interface Agent
 
     /**
      * Starts a new conversation. Blocks until its CLI process can take a first turn, usually a few
-     * seconds.
+     * seconds. The agent's first session checks the CLI first, as {@link #status()} does, unless a
+     * status check has already found it ready: what the CLI supports, such as steering, is known
+     * only once it is checked.
      *
      * @param options where and how the session runs
      * @return the open session; close it to stop its process

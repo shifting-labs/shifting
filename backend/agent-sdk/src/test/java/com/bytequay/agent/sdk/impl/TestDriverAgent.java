@@ -14,6 +14,7 @@
 package com.bytequay.agent.sdk.impl;
 
 import com.bytequay.agent.Access;
+import com.bytequay.agent.Agent;
 import com.bytequay.agent.AgentEvent;
 import com.bytequay.agent.AgentException;
 import com.bytequay.agent.AgentStatus;
@@ -105,6 +106,36 @@ class TestDriverAgent
     void close()
     {
         agent.close();
+    }
+
+    @Test
+    void theFirstSessionWaitsForACheckOfTheCli()
+    {
+        driver.status = new AgentProviderStatus(AgentLaneId.CODEX_CLI, AgentProviderStatus.Readiness.AUTHENTICATION_REQUIRED, Optional.of("1.0"), "Sign in",
+                FakeDriver.defaultCapabilities(), Optional.empty());
+        assertThatThrownBy(() -> agent.startSession(SessionOptions.in(checkout).build())).isInstanceOf(AgentException.class).hasMessage("Sign in");
+        assertThat(driver.sessions).isEmpty();
+
+        driver.status = new AgentProviderStatus(AgentLaneId.CODEX_CLI, AgentProviderStatus.Readiness.READY, Optional.of("1.0"), "Signed in",
+                FakeDriver.defaultCapabilities(), Optional.empty());
+        agent.startSession(SessionOptions.in(checkout).build()).close();
+        agent.startSession(SessionOptions.in(checkout).build()).close();
+        assertThat(driver.probes).hasValue(2);
+    }
+
+    @Test
+    void anAgentOverACheckedDriverLeavesItsChecksToItsCaller()
+    {
+        driver.status = new AgentProviderStatus(AgentLaneId.CODEX_CLI, AgentProviderStatus.Readiness.TEMPORARILY_UNAVAILABLE, Optional.of("1.0"), "Busy",
+                FakeDriver.defaultCapabilities(), Optional.empty());
+        Agent over = DriverAgent.over(driver, state);
+        try {
+            over.startSession(SessionOptions.in(checkout).build()).close();
+            assertThat(driver.probes).hasValue(0);
+        }
+        finally {
+            over.close();
+        }
     }
 
     @Test

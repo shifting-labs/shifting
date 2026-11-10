@@ -39,6 +39,7 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /** A driver whose sessions and turns a test finishes by hand. */
 final class FakeDriver
@@ -47,6 +48,7 @@ final class FakeDriver
     final List<FakeSession> sessions = new CopyOnWriteArrayList<>();
     volatile AgentProviderStatus status = new AgentProviderStatus(AgentLaneId.CODEX_CLI, AgentProviderStatus.Readiness.READY, Optional.of("1.0"), "Signed in",
             defaultCapabilities(), Optional.empty());
+    final AtomicInteger probes = new AtomicInteger();
     volatile List<ProviderModel> models = ImmutableList.of();
     volatile ProviderQuotaSnapshot quota = ProviderQuotaSnapshot.unavailable("No limits");
     volatile Optional<RuntimeException> quotaFailure = Optional.empty();
@@ -80,6 +82,7 @@ final class FakeDriver
     @Override
     public AgentProviderStatus probe()
     {
+        probes.incrementAndGet();
         return status;
     }
 

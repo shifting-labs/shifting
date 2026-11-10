@@ -85,6 +85,8 @@ public final class DriverAgent
     private final Optional<String> testedVersion;
     private final Set<DriverSession> sessions = ConcurrentHashMap.newKeySet();
     private volatile Optional<List<Model>> models = Optional.empty();
+    /** Whether the CLI was found ready: a driver learns what its CLI supports, such as Claude's steering, only by checking it. */
+    private volatile boolean checked;
 
     /** A gateway's address, and its secret, read as the provider's settings say. */
     public record Gateway(URI baseUrl, Supplier<String> token)
@@ -120,12 +122,13 @@ public final class DriverAgent
 
     DriverAgent(AgentDriver driver, String provider, StateFolder state, PermissionBroker broker, Executor callbacks, UnaryOperator<AgentPermissionScope> sandbox)
     {
-        this(driver, provider, state, owned(driver, broker), callbacks, sandbox, Optional.empty(), Optional.empty());
+        this(driver, provider, state, owned(driver, broker), callbacks, sandbox, Optional.empty(), Optional.empty(), false);
     }
 
     private DriverAgent(AgentDriver driver, String provider, StateFolder state, List<AutoCloseable> owned, Executor callbacks, UnaryOperator<AgentPermissionScope> sandbox,
-            Optional<String> unavailable, Optional<String> testedVersion)
+            Optional<String> unavailable, Optional<String> testedVersion, boolean checked)
     {
+        this.checked = checked;
         this.unavailable = requireNonNull(unavailable, "unavailable is null");
         this.testedVersion = requireNonNull(testedVersion, "testedVersion is null");
         this.driver = requireNonNull(driver, "driver is null");
@@ -149,8 +152,9 @@ public final class DriverAgent
     /** As {@link #over(AgentDriver, Path)}, with what every session's scope gets besides its options, as {@link Claude.Builder}'s extras. */
     public static Agent over(AgentDriver driver, Path stateDirectory, UnaryOperator<AgentPermissionScope> setup)
     {
+        // The caller keeps the driver and checks it before sessions start.
         return new DriverAgent(driver, provider(driver.id()), StateFolder.open(stateDirectory), ImmutableList.of(), VIRTUAL_THREADS, setup, Optional.empty(),
-                Optional.empty());
+                Optional.empty(), true);
     }
 
     /**
@@ -159,7 +163,7 @@ public final class DriverAgent
      */
     public static Agent overDirectly(AgentDriver driver, Path stateDirectory, UnaryOperator<AgentPermissionScope> setup)
     {
-        return new DriverAgent(driver, provider(driver.id()), StateFolder.open(stateDirectory), ImmutableList.of(), DIRECT, setup, Optional.empty(), Optional.empty());
+        return new DriverAgent(driver, provider(driver.id()), StateFolder.open(stateDirectory), ImmutableList.of(), DIRECT, setup, Optional.empty(), Optional.empty(), true);
     }
 
     /** How {@link #over} names a conversation its lane's driver saved, for a caller that stores the driver's parts. */
@@ -232,7 +236,7 @@ public final class DriverAgent
             throw new AgentException("Codex's home could not be prepared: " + home, failure);
         }
         return new DriverAgent(driver, "codex", state, owned(driver, broker), settings.callbackExecutor().orElse(VIRTUAL_THREADS), UnaryOperator.identity(), unavailable,
-                settings.executable().map(_ -> Codex.VERSION));
+                settings.executable().map(_ -> Codex.VERSION), false);
     }
 
     public static Agent claude(ClaudeSettings settings)
@@ -287,6 +291,9 @@ public final class DriverAgent
             if (readiness == AgentStatus.Readiness.READY && status.version().filter(version -> newer(version, testedVersion)).isPresent()) {
                 detail += " This library is tested with Codex " + testedVersion.orElseThrow() + "; " + status.version().orElseThrow() + " is newer and untested.";
             }
+            if (readiness == AgentStatus.Readiness.READY) {
+                checked = true;
+            }
             return new AgentStatus(readiness, status.version(), detail, status.signInCommand(), capabilities(status.capabilities()));
         }
         catch (RuntimeException failure) {
@@ -326,7 +333,7 @@ public final class DriverAgent
     @Override
     public Session startSession(SessionOptions options)
     {
-        requireAvailable();
+        requireChecked();
         return remember(DriverSession.start(this, requireNonNull(options, "options is null"), Optional.empty()));
     }
 
@@ -334,7 +341,7 @@ public final class DriverAgent
     public Session resumeSession(SessionRef ref, SessionOptions options)
     {
         requireNonNull(options, "options is null");
-        requireAvailable();
+        requireChecked();
         return remember(DriverSession.start(this, options, Optional.of(DriverSession.reference(driver.id(), provider, requireNonNull(ref, "ref is null")))));
     }
 
@@ -429,6 +436,18 @@ public final class DriverAgent
     {
         sessions.add(session);
         return session;
+    }
+
+    /** The first session waits for a check of the CLI, which tells the driver what the CLI supports. */
+    private void requireChecked()
+    {
+        requireAvailable();
+        if (!checked) {
+            AgentStatus status = status();
+            if (!status.ready()) {
+                throw new AgentException(status.detail());
+            }
+        }
     }
 
     private void requireAvailable()
