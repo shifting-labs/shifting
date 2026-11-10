@@ -105,7 +105,7 @@ struct PairingView: View {
         }
       }
     }
-    .navigationTitle("Add a Mac")
+    .navigationTitle("Pair a Mac")
     .navigationBarTitleDisplayMode(.inline)
     .onDisappear { code = "" }
   }

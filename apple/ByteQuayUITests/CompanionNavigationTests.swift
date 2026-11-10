@@ -35,7 +35,7 @@ final class CompanionNavigationTests: XCTestCase {
     capture("Recent pull requests")
 
     app.tabBars.buttons["Settings"].tap()
-    app.buttons["Circles"].tap()
+    app.buttons["settingsCircles"].tap()
     XCTAssertTrue(app.navigationBars["Circles"].waitForExistence(timeout: 5))
     capture("Circles")
     app.buttons["exitPreview"].tap()
@@ -109,11 +109,11 @@ final class CompanionNavigationTests: XCTestCase {
   @MainActor
   func testUnsignedPairingInDarkModeWithLargeText() {
     let app = XCUIApplication()
-    app.launchArguments = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL", "-AppleInterfaceStyle", "Dark"]
+    app.launchArguments = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL", "-AppleInterfaceStyle", "Dark", "--ui-dark"]
     app.launch()
     app.tabBars.buttons["Settings"].tap()
-    app.buttons["Add a Mac"].tap()
-    XCTAssertTrue(app.navigationBars["Add a Mac"].waitForExistence(timeout: 5))
+    app.buttons["pairMac"].tap()
+    XCTAssertTrue(app.navigationBars["Pair a Mac"].waitForExistence(timeout: 5))
     reveal(app.staticTexts["iCloud pairing is not available in this build."], in: app)
     XCTAssertFalse(app.textFields["pairingCode"].exists)
     XCTAssertFalse(app.buttons["requestPairing"].exists)
@@ -125,7 +125,7 @@ final class CompanionNavigationTests: XCTestCase {
     let app = XCUIApplication()
     app.launch()
     app.tabBars.buttons["Settings"].tap()
-    app.buttons["Add a Mac"].tap()
+    app.buttons["pairMac"].tap()
     let code = app.textFields["pairingCode"]
     guard code.waitForExistence(timeout: 3) else {
       throw XCTSkip("Typing an invitation requires a signed CloudKit-enabled build; unsigned pairing stays unavailable.")

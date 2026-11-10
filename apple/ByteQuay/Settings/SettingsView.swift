@@ -18,6 +18,10 @@ struct SettingsView: View {
   @Environment(AppStore.self) private var store
   @Environment(CompanionSyncService.self) private var sync
 
+  private var recentCount: Int {
+    store.pullRequests.filter { store.recentVisitDate(for: $0) != nil }.count
+  }
+
   var body: some View {
     List {
       Section("Macs") {
@@ -26,22 +30,18 @@ struct SettingsView: View {
             .foregroundStyle(.secondary)
         }
         ForEach(store.isPreview ? store.macs : []) { mac in
+          let repositoryCount = store.repositories.filter { $0.macID == mac.id }.count
           NavigationLink { MacDetailView(mac: mac) } label: {
-            HStack(spacing: 12) {
-              Image(systemName: "desktopcomputer").foregroundStyle(.teal)
-              VStack(alignment: .leading, spacing: 4) {
-                Text(mac.name).font(.headline)
-                Text(mac.accountLabel).font(.caption).foregroundStyle(.secondary)
-                Text("Sample Mac · Last contact \(mac.lastContact.formatted(.relative(presentation: .numeric)))")
-                  .font(.caption).foregroundStyle(.secondary)
-              }
-            }
+            SettingsRow(title: mac.name, symbol: "desktopcomputer", color: .teal,
+                        detail: "Sample Mac · \(repositoryCount == 1 ? "1 repository" : "\(repositoryCount) repositories")")
           }
         }
         if !store.isPreview {
           ForEach(sync.accountVerified ? sync.paired : []) { entry in
             NavigationLink { PairedMacDetailView(macID: entry.id) } label: {
-              Label(entry.grant.macName, systemImage: entry.grant.status == .active ? "desktopcomputer" : "exclamationmark.circle")
+              SettingsRow(title: entry.grant.macName,
+                          symbol: entry.grant.status == .active ? "desktopcomputer" : "exclamationmark.circle", color: .teal,
+                          detail: entry.grant.status == .active ? "Approved by Mac" : "Revoked by Mac")
             }
           }
           if sync.accountVerified, !sync.pending.isEmpty {
@@ -49,7 +49,9 @@ struct SettingsView: View {
           }
         }
         NavigationLink { PairingView() } label: {
-          Label("Add a Mac", systemImage: "plus")
+          Label("Pair a Mac", systemImage: "plus")
+            .foregroundStyle(CompanionStyle.accent)
+            .accessibilityIdentifier("pairMac")
         }
       }
       if !store.isPreview, sync.hasLinks, !sync.accountVerified {
@@ -59,27 +61,33 @@ struct SettingsView: View {
             .disabled(sync.isRefreshing)
         }
       }
-      Section("Saved on each Mac") {
+      Section {
         NavigationLink { WatchedRepositoriesView() } label: {
-          Label("Watched repositories", systemImage: "shippingbox")
-        }
+          SettingsRow(title: "Watched repositories", symbol: "eye",
+                      detail: "\(store.repositories.count) on \(Set(store.repositories.map(\.macID)).count) Macs")
+        }.accessibilityIdentifier("settingsRepositories")
         NavigationLink { CirclesView() } label: {
-          Label("Circles", systemImage: "person.2")
-        }
+          SettingsRow(title: "Circles", symbol: "person.2", detail: "\(store.circles.count) · saved on each Mac")
+        }.accessibilityIdentifier("settingsCircles")
+      } header: {
+        Text("Saved on each Mac")
+      } footer: {
+        Text("Each Mac keeps its own repositories and Circles. Local visibility only changes this iPhone.")
       }
       Section("On this iPhone") {
         if !store.isPreview {
           NavigationLink("Requests") { RequestOutboxView() }
         }
         NavigationLink { RecentHistoryView() } label: {
-          Label("Recent history", systemImage: "clock.arrow.circlepath")
-        }
+          SettingsRow(title: "Recent history", symbol: "clock.arrow.circlepath", detail: "\(recentCount) · kept \(store.recentDays) days")
+        }.accessibilityIdentifier("settingsRecent")
         NavigationLink { SyncedStorageView() } label: {
-          Label("Synced storage", systemImage: "externaldrive")
+          SettingsRow(title: "Synced storage", symbol: "externaldrive",
+                      detail: !store.isPreview ? sync.contentBytes.map { "\(ByteCountFormatter.string(fromByteCount: $0, countStyle: .decimal)) of 750 MB" } ?? "Usage not checked" : "Sample preview · Usage not checked")
         }
         NavigationLink { VoiceSettingsView() } label: {
-          Label("Voice", systemImage: "waveform")
-        }
+          SettingsRow(title: "Voice", symbol: "waveform", detail: "On-device dictation and playback")
+        }.accessibilityIdentifier("settingsVoice")
       }
       CloudConnectionSection()
       Section {
@@ -94,8 +102,36 @@ struct SettingsView: View {
         }
       }
     }
+    .listSectionSpacing(24)
+    .contentMargins(.horizontal, 16, for: .scrollContent)
     .navigationTitle("Settings")
+    .toolbarTitleDisplayMode(.inlineLarge)
     .refreshable { await sync.refresh(store: store) }
+  }
+}
+
+private struct SettingsRow: View {
+  let title: String
+  let symbol: String
+  var color: Color = .secondary
+  let detail: String
+
+  var body: some View {
+    HStack(spacing: 12) {
+      Image(systemName: symbol)
+        .font(.system(size: 17))
+        .foregroundStyle(color)
+        .frame(width: 32, height: 32)
+        .background(CompanionStyle.background, in: RoundedRectangle(cornerRadius: 8))
+        .accessibilityHidden(true)
+      VStack(alignment: .leading, spacing: 3) {
+        Text(title).foregroundStyle(.primary)
+        Text(detail).font(.caption).foregroundStyle(.secondary)
+      }
+      .fixedSize(horizontal: false, vertical: true)
+    }
+    .padding(.vertical, 3)
+    .frame(minHeight: 44)
   }
 }
 
@@ -130,6 +166,7 @@ private struct MacDetailView: View {
 struct WatchedRepositoriesView: View {
   @Environment(AppStore.self) private var store
   @Environment(CompanionSyncService.self) private var sync
+  @State private var selectedRepository: WatchedRepository?
 
   var body: some View {
     List {
@@ -142,16 +179,25 @@ struct WatchedRepositoriesView: View {
             ReadStatusView(state: sync.reads.state(.catalog, macID: mac.id))
           }
           ForEach(store.repositories.filter { $0.macID == mac.id }, id: \.scopedID) { repository in
-            VStack(alignment: .leading, spacing: 8) {
-              Text(repository.name).font(.headline)
-              Text(repository.accountLabel).font(.caption).foregroundStyle(.secondary)
-              Toggle("Show on this iPhone", isOn: Binding(
-                get: { store.repositories.first { $0.scopedID == repository.scopedID }?.isVisible ?? false },
-                set: { store.setRepositoryVisible($0, id: repository.id, macID: repository.macID) }
-              ))
-              .font(.subheadline)
+            Button { selectedRepository = repository } label: {
+              HStack(alignment: .top, spacing: 10) {
+                Image(systemName: "folder").foregroundStyle(.secondary).padding(.top, 2)
+                VStack(alignment: .leading, spacing: 4) {
+                  Text(repository.name).font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
+                  Text(repository.accountLabel).font(.caption).foregroundStyle(.secondary)
+                  if !repository.isVisible {
+                    Label("Hidden on this iPhone", systemImage: "eye.slash").font(.caption).foregroundStyle(.secondary)
+                  }
+                }
+                Spacer(minLength: 4)
+                Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary)
+              }
+              .frame(minHeight: 44)
+              .padding(.vertical, 4)
+              .contentShape(Rectangle())
             }
-            .padding(.vertical, 4)
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("watchedRepository-\(repository.scopedID)")
           }
         }
       }
@@ -164,10 +210,52 @@ struct WatchedRepositoriesView: View {
         }
       }
     }
+    .listSectionSpacing(24)
+    .contentMargins(.horizontal, 16, for: .scrollContent)
+    .sheet(item: $selectedRepository) { repository in
+      WatchedRepositorySheet(repository: repository)
+    }
     .navigationTitle("Watched repositories")
     .modifier(ReadPolling(addresses: store.macs.map { ReadAddress(macID: $0.id, query: .catalog) }))
     .modifier(ReadRefresh(addresses: store.macs.map { ReadAddress(macID: $0.id, query: .catalog) }))
     .navigationBarTitleDisplayMode(.inline)
+  }
+}
+
+private struct WatchedRepositorySheet: View {
+  @Environment(AppStore.self) private var store
+  @Environment(\.dismiss) private var dismiss
+  @Environment(\.dynamicTypeSize) private var textSize
+  let repository: WatchedRepository
+
+  var body: some View {
+    NavigationStack {
+      List {
+        Section {
+          Text(repository.name).font(.title2.weight(.semibold))
+          OriginLabel(macID: repository.macID)
+          Text(repository.accountLabel).font(.subheadline).foregroundStyle(.secondary)
+        }
+        Section {
+          Toggle("Show on this iPhone", isOn: Binding(
+            get: { store.repositories.first { $0.scopedID == repository.scopedID }?.isVisible ?? false },
+            set: { store.setRepositoryVisible($0, id: repository.id, macID: repository.macID) }
+          ))
+          .accessibilityIdentifier("repositoryVisibility")
+        } footer: {
+          Text("Only changes what this iPhone lists. The Mac keeps watching either way.")
+        }
+        Section {
+          Text("Manage watched repositories in ByteQuay on \(store.macName(repository.macID)).")
+            .font(.footnote).foregroundStyle(.secondary)
+        }
+      }
+      .navigationTitle("Watched repository")
+      .navigationBarTitleDisplayMode(.inline)
+      .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+    }
+    .presentationDetents(textSize.isAccessibilitySize ? [.large] : [.medium, .large])
+    .presentationDragIndicator(.visible)
   }
 }
 
@@ -177,6 +265,11 @@ struct CirclesView: View {
 
   var body: some View {
     List {
+      Section {
+        Text("Private groups of people on one hosting account. They aren’t hosting teams, and nobody is notified.")
+          .font(.footnote).foregroundStyle(.secondary)
+      }
+      .listRowBackground(Color.clear)
       if store.circles.isEmpty {
         ContentUnavailableView("No Circles received", systemImage: "person.2", description: Text("Connect a Mac to see its private groups of people."))
       }
@@ -188,7 +281,7 @@ struct CirclesView: View {
           ForEach(store.circles.filter { $0.macID == mac.id }, id: \.scopedID) { circle in
             NavigationLink { CircleDetailView(circle: circle) } label: {
               VStack(alignment: .leading, spacing: 5) {
-                Text(circle.name).font(.headline)
+                Label(circle.name, systemImage: "person.2").font(.subheadline.weight(.semibold))
                 Text("\(circle.members.count == 1 ? "1 person" : "\(circle.members.count) people") · \(circle.repositoryNames.isEmpty ? "Any repository" : "Selected repositories")")
                   .font(.caption).foregroundStyle(.secondary)
                 Text(circle.accountLabel).font(.caption).foregroundStyle(.secondary)
@@ -203,7 +296,10 @@ struct CirclesView: View {
           .font(.footnote).foregroundStyle(.secondary)
       }
     }
+    .listSectionSpacing(24)
+    .contentMargins(.horizontal, 16, for: .scrollContent)
     .navigationTitle("Circles")
+    .navigationBarTitleDisplayMode(.inline)
     .modifier(ReadPolling(addresses: store.macs.map { ReadAddress(macID: $0.id, query: .catalog) }))
     .modifier(ReadRefresh(addresses: store.macs.map { ReadAddress(macID: $0.id, query: .catalog) }))
   }
@@ -220,7 +316,16 @@ private struct CircleDetailView: View {
         LabeledContent("Account", value: circle.accountLabel)
       }
       Section("People") {
-        ForEach(circle.members, id: \.self) { Label($0, systemImage: "person.crop.circle") }
+        ForEach(circle.members, id: \.self) { member in
+          HStack(spacing: 12) {
+            Text(String(member.prefix(1)).uppercased())
+              .font(.system(size: 12, weight: .semibold)).foregroundStyle(CompanionStyle.accent)
+              .frame(width: 32, height: 32)
+              .background(CompanionStyle.accent.opacity(0.08), in: Circle())
+              .accessibilityHidden(true)
+            Text(member)
+          }.frame(minHeight: 44)
+        }
       }
       Section("Repository scope") {
         if circle.repositoryNames.isEmpty {
