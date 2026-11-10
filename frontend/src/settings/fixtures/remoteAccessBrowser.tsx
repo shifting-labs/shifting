@@ -56,7 +56,10 @@ export async function run(): Promise<{ name: string }[]> {
     assert(approvals === 0 && value.phones.length === 0, 'Creating an invitation does not approve a phone');
     publish({ pendingPhone: { invitationID: 'invitation', claimID: 'claim', name: 'My iPhone', fingerprint: '1234 abcd', expiresAt: Date.now() + 300_000 } });
     await until(() => button('Approve iPhone') !== undefined, 'The candidate needs explicit approval');
-    assert(document.body.textContent?.includes('1234 abcd'), 'The phone fingerprint is shown');
+    const details = document.querySelector('details');
+    assert(details !== null && !details.open, 'Connection details are collapsed during normal approval');
+    details.querySelector('summary')?.click();
+    assert(details.open && details.textContent?.includes('1234 abcd'), 'The fingerprint is available in optional connection details');
     button('Approve iPhone')?.click();
     await until(() => value.phones.length === 1 && button('Remove') !== undefined, 'The approved phone is listed');
     assert(Number(approvals) === 1, 'Only the approval click grants access');

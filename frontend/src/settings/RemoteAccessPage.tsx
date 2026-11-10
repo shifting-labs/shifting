@@ -54,7 +54,10 @@ export function RemoteAccessContents({ value, busy, name, setName, copied, now, 
           <textarea aria-label="Pairing code" readOnly value={invitation.code} rows={3} className="setw-input" />
           <button type="button" className="setw-btn" onClick={copy}>{copied ? 'Copied' : 'Copy code'}</button>
         </SettingsRow>}
-        {phone !== null && <SettingsRow title={`Approve ${phone.name}?`} subtitle={`Phone key: ${phone.fingerprint}. Approve only the phone you are pairing.`}>
+        {phone !== null && <SettingsRow title={`Approve ${phone.name}?`} subtitle={<>
+          Approve the iPhone you are pairing to connect it to this Mac.
+          <details><summary>Connection details</summary>Phone key: {phone.fingerprint}</details>
+        </>}>
           <button type="button" className="setw-btn-primary" disabled={busy} onClick={() => act('approve')}>Approve iPhone</button>
         </SettingsRow>}
       </SettingsCard>

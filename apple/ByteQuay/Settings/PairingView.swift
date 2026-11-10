@@ -69,10 +69,12 @@ struct PairingView: View {
         ForEach(sync.accountVerified ? sync.pending : []) { entry in
           Section(entry.macName) {
             Label(entry.submitted ? "Waiting for Mac approval" : "Delivery not confirmed", systemImage: "clock")
-            LabeledContent("iPhone fingerprint", value: entry.fingerprint)
-              .font(.subheadline.monospaced())
-            Text("Compare this fingerprint with the request on your Mac before approving.")
+            Text("Approve this iPhone in ByteQuay’s iPhone access settings on your Mac.")
               .font(.footnote).foregroundStyle(.secondary)
+            DisclosureGroup("Connection details") {
+              LabeledContent("iPhone fingerprint", value: entry.fingerprint)
+                .font(.subheadline.monospaced())
+            }
             if entry.expiresAt > .now {
               Text("Invitation expires \(entry.expiresAt.formatted(.relative(presentation: .numeric)))")
                 .font(.footnote).foregroundStyle(.secondary)

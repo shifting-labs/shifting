@@ -119,7 +119,8 @@ continues.
 - [x] Implement persistent Mac opt-in, short-lived invitations, verified phone
   claims, explicit Mac approval, revocation, and renewable grant receipts.
 - [x] Implement desktop Settings → Personal → iPhone access, including code
-  transfer, fingerprint comparison, paired phones, storage, and errors.
+  transfer, one-time Mac approval, optional connection details, paired phones,
+  storage, and errors.
 - [x] Implement Electron helper supervision, trusted-main-frame-only IPC,
   bounded framing, timeouts, account-change suspension, and cleanup retry.
 - [x] Package the complete unsigned helper; support an explicitly supplied

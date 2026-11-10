@@ -85,10 +85,11 @@ in the device Keychain. Electron owns its lifetime and talks to it over bounded
 stdin/stdout frames; the backend session secret never enters the helper.
 
 In the desktop app, **Settings → Personal → iPhone access** enables publication
-for this Mac. Create a pairing code, paste it on the phone, compare the displayed
-phone-key fingerprints, and approve that phone on the Mac. Pair each additional
-Mac separately. The backend stores authority locally; a cloud record cannot
-approve a phone. Disable or revoke withdraws local authority immediately and
+for this Mac. Create a pairing code, paste it on the phone, and approve that
+phone once on the Mac. Pair each additional Mac separately. Fingerprints are
+available under **Connection details** for troubleshooting; users do not need
+to compare them during setup. The backend stores authority locally; a cloud
+record cannot approve a phone. Disable or revoke withdraws local authority immediately and
 retries cloud cleanup if offline. Task views carry their Mac and freshness.
 
 On iPhone, **Work → Inbox** combines task-result and decision references from
