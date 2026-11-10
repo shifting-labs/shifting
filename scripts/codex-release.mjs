@@ -59,7 +59,7 @@ export function sha256(file) {
   return createHash("sha256").update(readFileSync(file)).digest("hex");
 }
 
-/** Downloads OpenAI's npm package for one architecture into {@code work}, checks npm's checksum, and returns its vendor folder. */
+/** Downloads OpenAI's npm package for one architecture into {@code work}, checks npm's checksum, and returns its vendor folder and integrity. */
 export async function download(architecture, work) {
   const release = version();
   const metadata = await json(`https://registry.npmjs.org/@openai/codex/${release}-darwin-${architecture}`);
@@ -71,7 +71,7 @@ export async function download(architecture, work) {
   }
   writeFileSync(join(work, "package.tgz"), tarball);
   run("tar", ["-xzf", join(work, "package.tgz"), "-C", work]);
-  return join(work, "package", "vendor", ARCHITECTURES[architecture].triple);
+  return { vendor: join(work, "package", "vendor", ARCHITECTURES[architecture].triple), integrity: metadata.dist.integrity };
 }
 
 /** Checks that {@code vendor} is Codex's own layout for the pinned release. */

@@ -63,7 +63,7 @@ if (matches(target)) {
 mkdirSync(vendor, { recursive: true });
 const stage = mkdtempSync(join(vendor, ".codex-"));
 try {
-  const source = values.from ?? await download(arch, stage);
+  const source = values.from ?? (await download(arch, stage)).vendor;
   checkLayout(source);
   const image = join(stage, "codex");
   for (const file of FILES) {

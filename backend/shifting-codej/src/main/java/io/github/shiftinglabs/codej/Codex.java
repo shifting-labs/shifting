@@ -70,7 +70,7 @@ public final class Codex
         private Builder() {}
 
         /**
-         * Runs this Codex executable. It must report {@link #VERSION} or newer; a newer release can
+         * Runs this Codex executable instead of downloading one. It must report {@link #VERSION} or newer; a newer release can
          * change the App Server protocol, so tested support covers {@link #VERSION} only.
          *
          * @param codex the executable
@@ -195,7 +195,12 @@ public final class Codex
         }
 
         /**
-         * Builds the agent. Starts no process.
+         * Builds the agent. Starts no process. Without {@link #executable(Path)}, the first build on this Mac downloads OpenAI's
+         * Codex {@link #VERSION}, about 120 MB, from npm: from {@code https://registry.npmjs.org/}, or from the mirror the system
+         * property {@code codej.codex.registry} or the environment variable {@code CODEJ_CODEX_REGISTRY} names. The download must
+         * match the SHA-512 and file checksums this library records. It is kept in {@code ~/Library/Caches/shifting-codej/codex},
+         * so later builds reuse it without a request; a release no build has used for thirty days is deleted. When the download
+         * fails, the agent is still built and {@link Agent#status()} says why.
          *
          * @return the agent; close it to stop its sessions
          * @throws IllegalStateException when more than one of {@link #account}, {@link #gateway} and {@link #deepSeek} is set

@@ -153,17 +153,18 @@ public final class DriverAgent
 
     public static Agent codex(CodexSettings settings)
     {
+        return codex(settings, CodexBinary.standard());
+    }
+
+    static Agent codex(CodexSettings settings, CodexBinary binary)
+    {
         StateFolder state = StateFolder.open(settings.stateDirectory().orElse(DEFAULT_STATE));
         Path home = settings.home().orElse(state.root().resolve("codex")).toAbsolutePath();
         Optional<String> unavailable = Optional.empty();
         Optional<Path> chosen = settings.executable();
         if (chosen.isEmpty()) {
             try {
-                chosen = CodexBinary.unpack();
-                if (chosen.isEmpty()) {
-                    unavailable = Optional.of("Codex " + Codex.VERSION + " is not on the classpath: add " + CodexBinary.coordinates()
-                            + ", or set Codex.builder().executable(path)");
-                }
+                chosen = Optional.of(binary.install());
             }
             catch (AgentException failure) {
                 unavailable = Optional.of(failure.getMessage());

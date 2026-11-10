@@ -57,19 +57,6 @@ class TestBuilders
     }
 
     @Test
-    void codexWithoutItsBinaryJarSaysWhatToAdd()
-    {
-        try (Agent codex = Codex.builder().stateDirectory(folder.resolve("state")).build()) {
-            AgentStatus status = codex.status();
-            assertThat(status.readiness()).isEqualTo(AgentStatus.Readiness.CLI_MISSING);
-            assertThat(status.detail()).contains("io.github.shifting-labs:shifting-codej-binary:" + Codex.VERSION, "executable(path)");
-            assertThatThrownBy(() -> codex.startSession(SessionOptions.in(folder).build()))
-                    .isInstanceOf(AgentException.class)
-                    .hasMessage(status.detail());
-        }
-    }
-
-    @Test
     void codexNotesANewerExecutableIsUntested()
             throws IOException
     {

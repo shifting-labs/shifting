@@ -47,9 +47,9 @@ codex --version
 To move to a newer Codex:
 
 - Update `Codex.VERSION`.
-- Record its files' SHA-256 in
+- Record its npm package's integrity and its files' SHA-256 in
   `backend/shifting-codej/src/main/resources/io/github/shiftinglabs/codej/sdk/impl/codex-checksums.properties`;
-  `node scripts/codex-binary-jar.mjs --arch arm64` prints them.
+  `node scripts/codex-checksums.mjs --arch arm64` prints them.
 - Re-pin `scripts/codex-app-server-compat.mjs` and regenerate the App Server
   compatibility fixture with its `--update-bindings` option.
 
