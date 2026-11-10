@@ -30,6 +30,13 @@ have read-only inspection and local review.
 The cross-Mac attention inbox and its combined integration checks are complete;
 live multi-Mac delivery verification remains open.
 
+**Main features first:** finish the ordinary Assistant, task, and PR flows and
+fix bugs that prevent using them. Xcode UI tests are authorized for the test
+simulator where native computer controls fail. Additional retention, deletion,
+and recovery work is paused in isolated worktrees until these main flows work.
+Keep those outstanding checks visible; they do not take priority over making
+the primary screens and actions usable.
+
 The remaining-controls run paired successfully, displayed Today links and the
 task's initial result, then exposed a navigation defect before any control
 command was sent: catalog refresh could replace an open task and discard its
@@ -490,6 +497,9 @@ Finish the following steps in order. Independent implementation can run in
 parallel, but a passing build or fixture never substitutes for a required live
 or physical-device check. Fix failures in the current step before marking it
 complete; keep its verified evidence and remaining limits separate.
+First prove the normal Assistant/task and PR paths below. Extended interruption,
+recovery, and retention checks follow those working flows rather than delaying
+their implementation and basic verification.
 
 ### 1. Assistant and task control — in progress
 
