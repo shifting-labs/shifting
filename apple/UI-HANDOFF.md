@@ -3,8 +3,10 @@
 The presentation changes are integrated across PR browsing/details, Assistant,
 Work/Inbox, and Settings. They preserve the existing remote actions and scope.
 The main Assistant/task, PR, and foreground two-Mac flows have earlier controlled
-live verification; matching-current-build smoke, VoiceOver, and physical-device
-checks remain open in [IMPLEMENTATION.md](IMPLEMENTATION.md).
+live verification. The integrated build has passed eight signed Assistant/task
+actions; its final stop request exposed the ended-reply outcome described in
+[IMPLEMENTATION.md](IMPLEMENTATION.md). Current PR/two-Mac smoke, VoiceOver, and
+physical-device checks remain open.
 
 ## Completed presentation slices
 
@@ -23,6 +25,13 @@ overview polling, but embedded Discussion and Files need their own queries.
 Commit `0c553fabaf` separates those lifetimes and adds a hosted test that loads
 both sections for the originating Mac without preloaded section data. The
 earlier pairing-during-refresh fix remains intact.
+
+The signed integration check also exposed toolbar overflow with long Mac names.
+Commit `0aa268f2a7` bounds the visible name while preserving its full accessible
+label, keeps Work actions visible, and replaces persistent “Waiting for Mac”
+local-save labels with directions to check Request status. Four additional
+hosted renders cover Work at 375/430 points, large-text dark mode, and compact
+Assistant. This updated UI is installed in the signed test simulator.
 
 Native navigation, menus, semantic text, and scrollable accessibility layouts
 adapt the prototype to iOS. Review/Approve stack at accessibility sizes;
