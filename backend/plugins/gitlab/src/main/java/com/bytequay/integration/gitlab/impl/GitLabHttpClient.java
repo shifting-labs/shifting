@@ -17,6 +17,7 @@ import com.bytequay.core.hosting.HostingAccess;
 import com.bytequay.core.hosting.HostingFailure;
 import com.bytequay.core.hosting.HostingProvider;
 import com.bytequay.core.hosting.HostingTarget;
+import com.bytequay.core.hosting.WriteAuthorization;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -138,6 +139,16 @@ final class GitLabHttpClient
         return request(access, "POST", path, Optional.empty(), Optional.of(body), responseType);
     }
 
+    <T> Response<T> post(HostingAccess access, String path, Object body, Class<T> responseType, WriteAuthorization authorization)
+    {
+        return request(access, "POST", path, Optional.empty(), Optional.of(body), responseType, Optional.of(authorization));
+    }
+
+    <T> Response<T> put(HostingAccess access, String path, Object body, Class<T> responseType, WriteAuthorization authorization)
+    {
+        return request(access, "PUT", path, Optional.empty(), Optional.of(body), responseType, Optional.of(authorization));
+    }
+
     /** Posts a GraphQL query to the server's GraphQL endpoint, which sits beside the REST API's {@code /v4}. */
     <T> Response<T> graphql(HostingAccess access, String query, Map<String, Object> variables, Class<T> responseType)
     {
@@ -162,12 +173,25 @@ final class GitLabHttpClient
 
     private <T> Response<T> request(HostingAccess access, String method, String path, Optional<String> validator, Optional<Object> body, Class<T> responseType)
     {
+        return request(access, method, path, validator, body, responseType, Optional.empty());
+    }
+
+    private <T> Response<T> request(HostingAccess access, String method, String path, Optional<String> validator, Optional<Object> body, Class<T> responseType,
+            Optional<WriteAuthorization> authorization)
+    {
         requireNonNull(access, "access is null");
-        return request(access, method, URI.create(access.server().apiBaseUrl() + "/" + path), operation(method, path), endpointTemplate(path), validator, body, responseType);
+        return request(access, method, URI.create(access.server().apiBaseUrl() + "/" + path),
+                operation(method, path), endpointTemplate(path), validator, body, responseType, authorization);
     }
 
     private <T> Response<T> request(HostingAccess access, String method, URI endpoint, String operation, String template,
             Optional<String> validator, Optional<Object> body, Class<T> responseType)
+    {
+        return request(access, method, endpoint, operation, template, validator, body, responseType, Optional.empty());
+    }
+
+    private <T> Response<T> request(HostingAccess access, String method, URI endpoint, String operation, String template,
+            Optional<String> validator, Optional<Object> body, Class<T> responseType, Optional<WriteAuthorization> authorization)
     {
         requireNonNull(access, "access is null");
         requireNonNull(validator, "validator is null");
@@ -186,7 +210,7 @@ final class GitLabHttpClient
             if (body.isPresent()) {
                 request.header("Content-Type", "application/json");
             }
-            HttpResponse<byte[]> response = readResponse(request.method(method, payload).build(), operation);
+            HttpResponse<byte[]> response = readResponse(request.method(method, payload).build(), operation, authorization);
             requestId = response.headers().firstValue("X-Request-Id")
                     .filter(value -> value.matches("[A-Za-z0-9_-]{1,128}") && !value.contains(token));
             int status = response.statusCode();
@@ -343,9 +367,10 @@ final class GitLabHttpClient
         };
     }
 
-    private HttpResponse<byte[]> readResponse(HttpRequest request, String operation)
+    private HttpResponse<byte[]> readResponse(HttpRequest request, String operation, Optional<WriteAuthorization> authorization)
     {
         try {
+            authorization.ifPresent(WriteAuthorization::beforeWrite);
             return http.send(request, HttpResponse.BodyHandlers.ofByteArray());
         }
         catch (InterruptedException e) {

@@ -20,6 +20,7 @@ import com.bytequay.agent.core.AgentTaskService;
 import com.bytequay.agent.core.AgentTurnService;
 import com.bytequay.agent.core.RepositoryIdentity;
 import com.bytequay.agent.core.TaskId;
+import com.bytequay.agent.core.store.AgentTaskStore;
 import com.bytequay.agent.spi.AgentLaneId;
 import com.bytequay.agent.spi.AgentPermissionPolicy;
 import com.bytequay.app.service.recent.RecentTouchRecorder;
@@ -53,8 +54,9 @@ class TestInteractiveTaskAdmission
     private final InteractiveAgentTaskCreator creator = mock(InteractiveAgentTaskCreator.class, withSettings().mockMaker(MockMakers.INLINE));
     private final WorkItemService work = mock(WorkItemService.class);
     private final AgentTaskService tasks = mock(AgentTaskService.class);
+    private final AgentTaskStore taskStore = mock(AgentTaskStore.class);
     private final AgentTurnService turns = mock(AgentTurnService.class);
-    private final InteractiveAgentTaskStarter starter = new InteractiveAgentTaskStarter(creator, mock(IssueDevelopmentService.class), work, tasks, turns,
+    private final InteractiveAgentTaskStarter starter = new InteractiveAgentTaskStarter(creator, mock(IssueDevelopmentService.class), work, tasks, taskStore, turns,
             mock(AgentResourceService.class), mock(ModelSettingsService.class), mock(AgentTaskStartupProgress.class, withSettings().mockMaker(MockMakers.INLINE)),
             mock(RecentTouchRecorder.class),
             mock(InteractiveTaskNaming.class));
@@ -89,6 +91,25 @@ class TestInteractiveTaskAdmission
             persist.run();
         }, () -> order.add("turnAuthorized"), () -> order.add("beforeEffect"))).isSameAs(task);
         assertThat(order).containsExactly("prepared", "authorized", "beforeEffect", "persisted", "turnAuthorized", "turn");
+    }
+
+    @Test
+    void freeTextAdmissionGuardsTheDefaultInsertAfterPreparation()
+    {
+        InteractiveTaskStart free = new InteractiveTaskStart(id, "workspace", "User prompt", AgentLaneId.CODEX_CLI, defaults, "companion:request",
+                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), ImmutableList.of());
+        when(creator.create(any(), anyString(), anyString(), any(), any(), anyString(), any(), any(), any(), any(), any())).thenAnswer(call -> {
+            call.<Optional<Consumer<AgentTask>>>getArgument(10).orElseThrow().accept(task);
+            return task;
+        });
+        assertThatThrownBy(() -> starter.start(free, persist -> { throw new IllegalStateException("Revoked during preparation"); }, () -> {}, () -> {}))
+                .hasMessage("Revoked during preparation");
+        verify(taskStore, never()).insert(any());
+        verify(turns, never()).start(any(), any());
+        when(tasks.get(id)).thenReturn(task);
+        starter.start(free, Runnable::run, () -> {}, () -> {});
+        verify(taskStore).insert(task);
+        verify(work, never()).persistAttempt(any(), anyString());
     }
 
     @Test

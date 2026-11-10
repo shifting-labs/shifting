@@ -70,6 +70,7 @@ import com.bytequay.core.hosting.HostingTarget;
 import com.bytequay.core.hosting.PullRequestCardSummary;
 import com.bytequay.core.hosting.PullRequestDiscovery;
 import com.bytequay.core.hosting.PullRequestListPage;
+import com.bytequay.core.hosting.WriteAuthorization;
 import com.bytequay.core.store.AppSettingsStore;
 import com.bytequay.core.store.PrDetailStore;
 import com.bytequay.core.store.PrViewStateStore;
@@ -1606,6 +1607,11 @@ public class PullRequestService
         actions.closePullRequest(route);
     }
 
+    public void closePullRequest(PullRequestRead route, WriteAuthorization authorization)
+    {
+        actions.closePullRequest(route, Optional.of(authorization));
+    }
+
     public void reopenPullRequest(PullRequestRead route)
     {
         actions.reopenPullRequest(route);
@@ -1677,6 +1683,11 @@ public class PullRequestService
         return actions.submitReview(route, prId, event, body, comments, commitId);
     }
 
+    public Posted approveReview(PullRequestRead route, long prId, String commitId, WriteAuthorization authorization)
+    {
+        return actions.submitReview(route, prId, "APPROVE", "", ImmutableList.of(), commitId, Optional.of(authorization));
+    }
+
     /**
      * A write the provider accepted. The threads are what it returned for the new comments, empty when they
      * could not be read back; a review id limits them to that review.
@@ -1712,6 +1723,11 @@ public class PullRequestService
     public MergeResult mergePullRequest(PullRequestRead route, long prId, String strategy, String headSha)
     {
         return actions.mergePullRequest(route, prId, strategy, headSha);
+    }
+
+    public MergeResult mergePullRequest(PullRequestRead route, long prId, String strategy, String headSha, WriteAuthorization authorization)
+    {
+        return actions.mergePullRequest(route, prId, strategy, headSha, Optional.of(authorization));
     }
 
     public void removeFromMergeQueue(PullRequestRead route, boolean autoMerge)

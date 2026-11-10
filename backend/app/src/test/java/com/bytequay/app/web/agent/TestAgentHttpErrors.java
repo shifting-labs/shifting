@@ -159,6 +159,7 @@ class TestAgentHttpErrors
                         mock(IssueDevelopmentService.class),
                         mock(WorkItemService.class),
                         taskService,
+                        mock(AgentTaskStore.class),
                         turnService,
                         mock(AgentResourceService.class),
                         mock(ModelSettingsService.class),

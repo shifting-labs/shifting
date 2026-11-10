@@ -22,6 +22,7 @@ import com.bytequay.agent.core.StartAgentTurnCommand;
 import com.bytequay.agent.core.StoreAgentAttachmentCommand;
 import com.bytequay.agent.core.StoredAgentAttachment;
 import com.bytequay.agent.core.TaskId;
+import com.bytequay.agent.core.store.AgentTaskStore;
 import com.bytequay.agent.spi.AgentAttachment;
 import com.bytequay.app.service.recent.RecentTouchRecorder;
 import com.bytequay.app.service.settings.ModelSettingsService;
@@ -53,6 +54,7 @@ public class InteractiveAgentTaskStarter
     private final IssueDevelopmentService issueDevelopment;
     private final WorkItemService workItems;
     private final AgentTaskService taskService;
+    private final AgentTaskStore taskStore;
     private final AgentTurnService turnService;
     private final AgentResourceService resourceService;
     private final ModelSettingsService modelSettings;
@@ -65,6 +67,7 @@ public class InteractiveAgentTaskStarter
             IssueDevelopmentService issueDevelopment,
             WorkItemService workItems,
             AgentTaskService taskService,
+            AgentTaskStore taskStore,
             AgentTurnService turnService,
             AgentResourceService resourceService,
             ModelSettingsService modelSettings,
@@ -76,6 +79,7 @@ public class InteractiveAgentTaskStarter
         this.issueDevelopment = requireNonNull(issueDevelopment, "issueDevelopment is null");
         this.workItems = requireNonNull(workItems, "workItems is null");
         this.taskService = requireNonNull(taskService, "taskService is null");
+        this.taskStore = requireNonNull(taskStore, "taskStore is null");
         this.turnService = requireNonNull(turnService, "turnService is null");
         this.resourceService = requireNonNull(resourceService, "resourceService is null");
         this.modelSettings = requireNonNull(modelSettings, "modelSettings is null");
@@ -134,6 +138,8 @@ public class InteractiveAgentTaskStarter
                     source.<Consumer<AgentTask>>map(accepted -> prepared -> issueDevelopment.persistTask(prepared, accepted, start.message()))
                             .or(() -> jiraSource.map(accepted -> prepared -> issueDevelopment.persistTask(prepared, accepted, start.message())))
                             .or(() -> start.workItemId().map(id -> prepared -> workItems.persistAttempt(prepared, id)))
+                            // Core still prepares resources and rolls them back on refusal; this replaces only its default task insert.
+                            .or(() -> admission.map(ignored -> taskStore::insert))
                             .map(writer -> admission.<Consumer<AgentTask>>map(guard -> prepared -> guard.persist().accept(() -> {
                                 source.ifPresent(value -> issueDevelopment.requireCurrent(start.workspaceId(), value));
                                 jiraSource.ifPresent(value -> issueDevelopment.requireCurrent(start.workspaceId(), value));

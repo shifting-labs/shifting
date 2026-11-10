@@ -24,6 +24,7 @@ import com.bytequay.core.hosting.HostingTarget;
 import com.bytequay.core.hosting.MergeStrategy;
 import com.bytequay.core.hosting.Reaction;
 import com.bytequay.core.hosting.ReviewVerdict;
+import com.bytequay.core.hosting.WriteAuthorization;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.ImmutableList;
@@ -47,6 +48,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalLong;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 
 import static com.bytequay.core.hosting.HostingFailure.Kind.INVALID_RESPONSE;
@@ -262,6 +264,25 @@ class TestGitLabPullRequestWriter
                 .isInstanceOfSatisfying(HostingFailure.class, failure -> assertThat(failure.kind()).isEqualTo(MISSING_OR_INACCESSIBLE))
                 .hasMessageContaining("nobody");
         assertThat(received).noneMatch(request -> request.key().startsWith("PUT "));
+    }
+
+    @Test
+    void revocationDuringApprovalPreflightPreventsItsPost()
+    {
+        responses.put("GET " + PREFIX, "{\"sha\":\"" + HEAD + "\"}");
+        responses.put("GET /gitlab/api/v4/user", "{\"id\":3,\"username\":\"reviewer\"}");
+        AtomicBoolean current = new AtomicBoolean(true);
+        beforeResponse = key -> {
+            if (key.equals("GET /gitlab/api/v4/user")) {
+                current.set(false);
+            }
+        };
+        assertThatThrownBy(() -> writer.approve(target(), 7, HEAD, new WriteAuthorization(() -> {
+            if (!current.get()) {
+                throw new IllegalStateException("Revoked");
+            }
+        }))).isInstanceOf(WriteAuthorization.Refused.class);
+        assertThat(received).extracting(Request::key).containsExactly("GET " + PREFIX, "GET /gitlab/api/v4/user");
     }
 
     @Test

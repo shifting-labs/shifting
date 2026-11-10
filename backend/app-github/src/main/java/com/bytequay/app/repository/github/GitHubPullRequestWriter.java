@@ -32,6 +32,7 @@ import com.bytequay.core.hosting.PullRequestWriter;
 import com.bytequay.core.hosting.Reaction;
 import com.bytequay.core.hosting.ReviewVerdict;
 import com.bytequay.core.hosting.SubmittedReview;
+import com.bytequay.core.hosting.WriteAuthorization;
 import com.google.common.collect.ImmutableList;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -107,6 +108,18 @@ public class GitHubPullRequestWriter
     public void close(HostingTarget target, int number)
     {
         writes.closePullRequest(target.access().token(), ref(target, number));
+    }
+
+    @Override
+    public void close(HostingTarget target, int number, WriteAuthorization authorization)
+    {
+        writes.closePullRequest(target.access().token(), ref(target, number), authorization);
+    }
+
+    @Override
+    public SubmittedReview approve(HostingTarget target, int number, String commitId, WriteAuthorization authorization)
+    {
+        return new SubmittedReview(Optional.of(writes.approve(target.access().token(), ref(target, number), commitId, authorization)), ImmutableList.of());
     }
 
     @Override
@@ -205,13 +218,27 @@ public class GitHubPullRequestWriter
     @Override
     public MergeResult merge(HostingTarget target, int number, MergeStrategy strategy, String headSha)
     {
+        return merge(target, number, strategy, headSha, Optional.empty());
+    }
+
+    @Override
+    public MergeResult merge(HostingTarget target, int number, MergeStrategy strategy, String headSha, WriteAuthorization authorization)
+    {
+        return merge(target, number, strategy, headSha, Optional.of(authorization));
+    }
+
+    private MergeResult merge(HostingTarget target, int number, MergeStrategy strategy, String headSha, Optional<WriteAuthorization> authorization)
+    {
         PullRequestRef ref = ref(target, number);
         String token = target.access().token();
         if (strategy == MergeStrategy.WHEN_READY) {
-            return writes.enablePullRequestAutoMerge(token, node(target, number), headSha);
+            String nodeId = node(target, number);
+            return authorization.map(value -> writes.enablePullRequestAutoMerge(token, nodeId, headSha, value))
+                    .orElseGet(() -> writes.enablePullRequestAutoMerge(token, nodeId, headSha));
         }
         if (strategy == MergeStrategy.QUEUE) {
-            return writes.enqueuePullRequest(token, node(target, number), headSha);
+            String nodeId = node(target, number);
+            return authorization.map(value -> writes.enqueuePullRequest(token, nodeId, headSha, value)).orElseGet(() -> writes.enqueuePullRequest(token, nodeId, headSha));
         }
         // The default GitHub merge is a rebase.
         String method = switch (strategy) {
@@ -220,11 +247,13 @@ public class GitHubPullRequestWriter
             default -> "rebase";
         };
         try {
-            return writes.mergePullRequest(token, ref, new MergePullRequestCommand(method, Optional.empty(), Optional.empty(), Optional.of(headSha)));
+            MergePullRequestCommand command = new MergePullRequestCommand(method, Optional.empty(), Optional.empty(), Optional.of(headSha));
+            return authorization.map(value -> writes.mergePullRequest(token, ref, command, value)).orElseGet(() -> writes.mergePullRequest(token, ref, command));
         }
         catch (ResponseStatusException failure) {
             if (failure.getStatusCode().value() == 405 && failure.getReason() != null && failure.getReason().toLowerCase(Locale.ROOT).contains("merge queue")) {
-                return writes.enqueuePullRequest(token, node(target, number), headSha);
+                String nodeId = node(target, number);
+                return authorization.map(value -> writes.enqueuePullRequest(token, nodeId, headSha, value)).orElseGet(() -> writes.enqueuePullRequest(token, nodeId, headSha));
             }
             throw failure;
         }

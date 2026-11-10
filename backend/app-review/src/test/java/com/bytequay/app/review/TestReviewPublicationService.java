@@ -28,6 +28,7 @@ import com.bytequay.core.hosting.HostingCapabilities;
 import com.bytequay.core.hosting.HostingInstance;
 import com.bytequay.core.hosting.HostingProvider;
 import com.bytequay.core.hosting.HostingRepository;
+import com.bytequay.core.hosting.WriteAuthorization;
 import com.bytequay.core.review.AgentReview;
 import com.bytequay.core.review.AgentReviewStore;
 import com.bytequay.core.review.ReviewAnchor;
@@ -488,6 +489,37 @@ class TestReviewPublicationService
         assertThat(sent.getValue().commitId()).isEqualTo(REVIEWED_HEAD);
         assertThat(sent.getValue().line()).isEqualTo(131);
         verifyNoMoreInteractions(ignoreStubs(pullRequests));
+    }
+
+    @Test
+    void refusedAuthorityReleasesOnlyAnUnsentApprovalReservation()
+    {
+        when(pullRequests.getPullRequestDetail(ROUTE)).thenReturn(detail());
+        WriteAuthorization authorization = new WriteAuthorization(() -> { throw new IllegalStateException("Revoked"); });
+        when(pullRequests.approveReview(ROUTE, PR_ID, REVIEWED_HEAD, authorization)).thenAnswer(call -> {
+            authorization.beforeWrite();
+            throw new AssertionError("The mutation must not run");
+        });
+        assertThatThrownBy(() -> service.approve(ROUTE, 0, REVIEWED_HEAD, authorization)).isInstanceOf(WriteAuthorization.Refused.class);
+        ReviewDraft released = service.draft(ROUTE);
+        assertThat(released.reviewPublication()).isEmpty();
+        assertThat(released.event()).isEqualTo("APPROVE");
+    }
+
+    @Test
+    void aLostApprovalReplyKeepsItsReservationUncertain()
+    {
+        when(pullRequests.getPullRequestDetail(ROUTE)).thenReturn(detail());
+        WriteAuthorization authorization = new WriteAuthorization(() -> {});
+        when(pullRequests.approveReview(ROUTE, PR_ID, REVIEWED_HEAD, authorization)).thenAnswer(call -> {
+            authorization.beforeWrite();
+            throw new IllegalStateException("Reply lost after sending");
+        });
+        assertThatThrownBy(() -> service.approve(ROUTE, 0, REVIEWED_HEAD, authorization)).hasMessage("Reply lost after sending");
+        ReviewDraft uncertain = service.draft(ROUTE);
+        assertThat(uncertain.reviewPublication()).get().satisfies(value -> assertThat(value.state()).isEqualTo(ReviewPublication.State.UNCERTAIN));
+        assertThatThrownBy(() -> service.approve(ROUTE, uncertain.version(), REVIEWED_HEAD, new WriteAuthorization(() -> {})))
+                .hasMessageContaining("unknown outcome");
     }
 
     @Test

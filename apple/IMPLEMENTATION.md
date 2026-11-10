@@ -109,7 +109,7 @@ deployment, and physical-iPhone verification are still outstanding.
   automatically; acknowledging uncertainty must not claim execution succeeded.
 - [x] Enforce five-minute limits for PR writes, stop/steer, and decisions;
   enforce 24-hour unaccepted Assistant/task-start limits and source deadlines.
-- [ ] Recheck authorization after provider preparation and rate-limit waits,
+- [x] Recheck authorization after provider preparation and rate-limit waits,
   immediately before remote writes; cover delayed task preparation too.
 - [x] Cover duplicate delivery, lost acknowledgement, revoked phones, expired
   requests, clock differences, account changes, and restart recovery in scoped
@@ -129,6 +129,13 @@ Git. It verifies successful task start/follow-up and duplicate delivery, plus
 immediate merge, queued merge, accepted automatic merge, close, and exact-head
 private-review start against recording hosting ports. Review completion and
 the phone/CloudKit path are outside this fixture.
+
+The final-write checks carry the original phone authority through merge,
+close, and empty approval operations. A refusal before any HTTP write can be
+reported as rejected and releases an unsent approval reservation. A later failure
+after a write attempt stays uncertain. Generic task starts recheck pairing after
+worktree preparation, before task persistence and the initial turn; accepted
+long-lived starts retain their existing transport-expiry policy.
 
 ## 5. Assistant, tasks, and work items — in progress
 
@@ -303,6 +310,8 @@ maximum cannot be guaranteed. The 750 MB admission cap supplies headroom.
 | Connected PR details and durable outcomes | Shared Swift: 74 tests pass; native models: 91 tests pass, with focused confirmation/outcome reruns after final changes. Five UI cases pass, with one expected signed-only skip. App-hosted PR and request-outcome rendering checks pass and screenshots were inspected in light/dark and large text. iPhone and Mac-helper consumer builds pass. Coverage includes repository/pairing changes, scoped navigation, immutable queued outcomes, original-action validation, expiry, and uncertain delivery. Connected navigation taps, VoiceOver, and live mutations remain open. |
 | Controlled backend execution | Five signed HTTP/SQLite integration scenarios pass: task start and follow-up complete through a deterministic provider; PR merge, queue, automatic merge, and close produce explicit receipts; exact-head private-review start reaches the provider. Duplicate requests do not repeat operations. Hosting ports and Git are isolated fixtures; this does not verify CloudKit delivery, completed review analysis, or real hosting writes. |
 | PR workflow affected consumers | The isolated `core -amd verify` run passes all 17 affected modules: 6,450 tests reported, zero failures/errors, and one opt-in benchmark skipped. Checkstyle, license checks, and packaging pass. Desktop read/request/host transport: 44 tests pass; full TypeScript, scoped lint, and SwiftFormat pass. |
+| Authorization after preparation | All 147 focused checks pass, followed by the isolated 17-module `core -amd verify`: 6,460 tests reported, zero failures/errors, and one opt-in benchmark skipped. Coverage includes revocation during provider lookup/rate-limit waits, denial during a merge fallback after a write attempt, unsent versus uncertain approval reservations, and pairing checks before free-text task persistence/initial-turn admission. Independent review found no actionable issues. |
+| Current signed native products | The PR/outcome iPhone simulator app and native Mac helper build with the existing signing configuration. CloudKit Development and development APNs configuration are verified; the Mac helper signature/profile also verify. These products have not yet proved successful task execution through CloudKit. |
 | Signing and live service access | Signed Mac and simulator CloudKit checks pass; isolated backend pairing, signed status delivery, phone cache revocation, and cloud cleanup pass |
 | Live command/read delivery | Actual phone Assistant request reaches the real Electron host and isolated backend; duplicate is deduplicated, signed disabled-Assistant rejection is visible on phone, catalog/conversation reads reach backend, revocation clears phone data. Fixture cleanup restores the 8 KiB accounting-only baseline and stops the isolated backend. |
 | Live concurrent diagnostic writes | Three simultaneous probes fail closed on conflicting content; a following check confirms the 4 KiB accounting baseline is restored. Distinct-document multi-writer and failure-injection checks remain open. |
@@ -318,8 +327,9 @@ overlapping; they are not a total of unique tests.
 
 ## Current next steps
 
-1. Finish final-write authorization checks after provider waits, then exercise
-   successful signed phone task/review/PR flows and lost-response recovery.
+1. Exercise successful signed phone task/review/PR flows and lost-response
+   recovery. The live fixture must first establish safe ownership of its Mac
+   identity and cloud records; the normal helper shares its Mac Keychain identity.
 2. Integrate the parallel Assistant UI work; verify connected work-item screens,
    source-aware starts, Assistant replies, and approval/question interactions.
 3. Exercise two Macs, finish deletion propagation and notification/reconnect

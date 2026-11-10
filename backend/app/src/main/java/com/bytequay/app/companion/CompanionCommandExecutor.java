@@ -59,6 +59,7 @@ import com.bytequay.app.workspace.WorkspaceHostingService;
 import com.bytequay.core.domain.CompanionRequest;
 import com.bytequay.core.domain.MergeResult;
 import com.bytequay.core.domain.PullRequestDetail;
+import com.bytequay.core.hosting.WriteAuthorization;
 import com.bytequay.core.review.ReviewDraft;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -151,14 +152,7 @@ public class CompanionCommandExecutor
                 String id = assistant.send(conversation, message.text(), message.context().visibleReferences(), message.context().onScreenReference(), key);
                 yield done("Message accepted by Assistant", "assistantMessage", id, Optional.empty());
             }
-            case StartTask task -> {
-                ItemTaskStarter.Start input = checked(() -> starts.freeText(task.workspaceId(), task.prompt()), "This workspace is no longer available");
-                TaskId id = new TaskId(UUID.nameUUIDFromBytes(key.getBytes(StandardCharsets.UTF_8)));
-                authorizePairing(accepted);
-                ItemTaskStarter.Started started = starts.start(input, Optional.empty(), id, key)
-                        .orElseThrow(() -> new Refused("The workspace's development model is not ready"));
-                yield done("Task accepted by the Mac", "task", started.task().id().toString(), Optional.of(task.workspaceId()));
-            }
+            case StartTask task -> startTask(accepted, task, key);
             case StartReview review -> {
                 PullRequestRead route = route(review.target());
                 current(request, accepted, review.target(), route);
@@ -173,6 +167,30 @@ public class CompanionCommandExecutor
             case Steer steer -> steer(request, accepted, steer.target(), steer.text(), key);
             case ReplyToDecision answer -> answer(request, accepted, answer);
         };
+    }
+
+    private Outcome startTask(CompanionRequest accepted, StartTask input, String key)
+    {
+        ItemTaskStarter.Start start = checked(() -> starts.freeText(input.workspaceId(), input.prompt()), "This workspace is no longer available");
+        TaskId id = new TaskId(UUID.nameUUIDFromBytes(key.getBytes(StandardCharsets.UTF_8)));
+        AtomicBoolean effectStarted = new AtomicBoolean(tasks.find(id).isPresent());
+        try {
+            authorizePairing(accepted);
+            ItemTaskStarter.Started started = starts.start(start, Optional.empty(), id, key,
+                    persist -> pairing.authorized(accepted.grantId(), grant -> {
+                        authorizePairing(accepted);
+                        persist.run();
+                        return true;
+                    }), () -> authorizePairing(accepted), () -> effectStarted.set(true))
+                    .orElseThrow(() -> new Refused("The workspace's development model is not ready"));
+            return done("Task accepted by the Mac", "task", started.task().id().toString(), Optional.of(input.workspaceId()));
+        }
+        catch (RuntimeException failure) {
+            if (!effectStarted.get()) {
+                throw new Refused("The task could not start; check pairing and model readiness on the Mac");
+            }
+            throw new IllegalStateException("Task start needs checking on the Mac; it will not be repeated", failure);
+        }
     }
 
     private Outcome startWorkItem(Request request, CompanionRequest accepted, StartWorkItem input, String key)
@@ -326,13 +344,23 @@ public class CompanionCommandExecutor
 
     private Outcome write(Request request, CompanionRequest accepted, WritePullRequest write)
     {
+        try {
+            return write(request, accepted, write, new WriteAuthorization(() -> authorize(request, accepted)));
+        }
+        catch (WriteAuthorization.Refused refused) {
+            throw new Refused("This action expired or the phone is no longer paired; refresh before sending it again");
+        }
+    }
+
+    private Outcome write(Request request, CompanionRequest accepted, WritePullRequest write, WriteAuthorization authorization)
+    {
         PullRequestRead route = route(write.target());
         PullRequestDetail detail = current(request, accepted, write.target(), route);
         String id = Long.toString(detail.id());
         switch (write.action()) {
             case "close" -> {
                 require(detail.viewerCanWrite(), "You cannot close this pull request with the selected account");
-                pulls.closePullRequest(route);
+                pulls.closePullRequest(route, authorization);
                 return pullRequestDone("Pull request closed", id, write.target(), "closed");
             }
             case "approve" -> {
@@ -342,7 +370,7 @@ public class CompanionCommandExecutor
                         "Send or settle the existing review draft on the Mac before approving here");
                 ReviewDraft saved = publications.saveReview(route, draft.version(), "", "APPROVE");
                 current(request, accepted, write.target(), route);
-                ReviewPublicationService.Publication sent = publications.submit(route, saved.version(), "", "APPROVE", write.target().expectedHead());
+                ReviewPublicationService.Publication sent = publications.approve(route, saved.version(), write.target().expectedHead(), authorization);
                 return new Outcome(sent.uncertainReason().isPresent() ? "Approval outcome needs checking on the Mac" : "Pull request approved",
                         new CompanionRequest.Result("pullRequest", id, Optional.of(write.target().workspaceId()),
                                 sent.uncertainReason().isPresent() ? Optional.empty() : Optional.of("approved")), sent.uncertainReason().isPresent());
@@ -358,7 +386,7 @@ public class CompanionCommandExecutor
                 require(queue || detail.ciStatus() != PullRequestDetail.CiStatus.PENDING && !"blocked".equalsIgnoreCase(detail.mergeableState()),
                         "The host is still waiting for checks or merge requirements");
                 authorize(request, accepted);
-                MergeResult merged = pulls.mergePullRequest(route, detail.id(), queue ? "when-ready" : "default", write.target().expectedHead());
+                MergeResult merged = pulls.mergePullRequest(route, detail.id(), queue ? "when-ready" : "default", write.target().expectedHead(), authorization);
                 require(merged.merged() || merged.queued() || merged.autoMergeEnabled(), "The host did not accept this merge");
                 if (merged.merged()) {
                     return pullRequestDone("Pull request merged", id, write.target(), "merged");

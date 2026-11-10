@@ -217,6 +217,15 @@ public class ItemTaskStarter
         return start(start, agent, taskId, key, settings.developmentAutomation());
     }
 
+    /** Rechecks authority after slow preparation and before task persistence and initial-turn admission. */
+    public Optional<Started> start(Start start, Optional<String> agent, TaskId taskId, String key, Consumer<Runnable> authorizeAdmission,
+            Runnable authorizeTurn, Runnable beforeEffect)
+    {
+        checkArgument(start.issue().isEmpty() && start.jira().isEmpty() && start.workItemId().isEmpty(), "Use source-aware admission for a work item");
+        return start(start, agent, taskId, key, settings.developmentAutomation(),
+                request -> starter.start(request, authorizeAdmission, authorizeTurn, beforeEffect));
+    }
+
     /** Starts it with this automation rather than the user's saved one, such as a rule's work, which only commits locally. */
     public Optional<Started> start(Start start, Optional<String> agent, TaskId taskId, String key, DevelopmentAutomation automation)
     {

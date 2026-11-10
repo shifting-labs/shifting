@@ -32,6 +32,7 @@ import com.bytequay.core.hosting.PullRequestWriter;
 import com.bytequay.core.hosting.Reaction;
 import com.bytequay.core.hosting.ReviewVerdict;
 import com.bytequay.core.hosting.SubmittedReview;
+import com.bytequay.core.hosting.WriteAuthorization;
 import com.bytequay.integration.gitlab.impl.GitLabMergeRequestResponse.DiffRefs;
 import com.bytequay.integration.gitlab.impl.GitLabMergeRequestResponse.Pipeline;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
@@ -164,6 +165,18 @@ public final class GitLabPullRequestWriter
     }
 
     @Override
+    public void close(HostingTarget target, int number, WriteAuthorization authorization)
+    {
+        http.put(target.access(), mergeRequestPath(target, number), new State("close"), Void.class, authorization);
+    }
+
+    @Override
+    public SubmittedReview approve(HostingTarget target, int number, String commitId, WriteAuthorization authorization)
+    {
+        return submitReview(target, number, ReviewVerdict.APPROVE, "", ImmutableList.of(), commitId, Optional.of(authorization));
+    }
+
+    @Override
     public void reopen(HostingTarget target, int number)
     {
         http.put(target.access(), mergeRequestPath(target, number), new State("reopen"), Void.class);
@@ -237,6 +250,12 @@ public final class GitLabPullRequestWriter
     public SubmittedReview submitReview(HostingTarget target, int number, ReviewVerdict verdict, String body,
             List<InlineReviewComment> comments, String commitId)
     {
+        return submitReview(target, number, verdict, body, comments, commitId, Optional.empty());
+    }
+
+    private SubmittedReview submitReview(HostingTarget target, int number, ReviewVerdict verdict, String body,
+            List<InlineReviewComment> comments, String commitId, Optional<WriteAuthorization> authorization)
+    {
         checkArgument(verdict != ReviewVerdict.REQUEST_CHANGES, "GitLab request-changes reviews are not supported by this connection");
         comments.forEach(GitLabPullRequestWriter::validateComment);
         String path = mergeRequestPath(target, number);
@@ -264,7 +283,12 @@ public final class GitLabPullRequestWriter
                 published++;
             }
             if (verdict == ReviewVerdict.APPROVE) {
-                http.post(target.access(), path + "/approve", new Sha(commitId), Void.class);
+                if (authorization.isPresent()) {
+                    http.post(target.access(), path + "/approve", new Sha(commitId), Void.class, authorization.orElseThrow());
+                }
+                else {
+                    http.post(target.access(), path + "/approve", new Sha(commitId), Void.class);
+                }
             }
         }
         catch (RuntimeException failure) {
@@ -281,13 +305,26 @@ public final class GitLabPullRequestWriter
     @Override
     public MergeResult merge(HostingTarget target, int number, MergeStrategy strategy, String headSha)
     {
+        return merge(target, number, strategy, headSha, Optional.empty());
+    }
+
+    @Override
+    public MergeResult merge(HostingTarget target, int number, MergeStrategy strategy, String headSha, WriteAuthorization authorization)
+    {
+        return merge(target, number, strategy, headSha, Optional.of(authorization));
+    }
+
+    private MergeResult merge(HostingTarget target, int number, MergeStrategy strategy, String headSha, Optional<WriteAuthorization> authorization)
+    {
         Object command = switch (strategy) {
             case DEFAULT -> new Sha(headSha);
             case MERGE -> new Merge(headSha, false);
             case SQUASH -> new Merge(headSha, true);
             case REBASE, WHEN_READY, QUEUE -> throw new IllegalArgumentException("GitLab's merge method is configured by the project; rebase merge is not a per-request choice");
         };
-        var result = http.put(target.access(), mergeRequestPath(target, number) + "/merge", command, GitLabMergeRequestResponse.class).body().orElseThrow();
+        String path = mergeRequestPath(target, number) + "/merge";
+        var result = authorization.map(value -> http.put(target.access(), path, command, GitLabMergeRequestResponse.class, value))
+                .orElseGet(() -> http.put(target.access(), path, command, GitLabMergeRequestResponse.class)).body().orElseThrow();
         return new MergeResult(result.mergeCommitSha(), "merged".equals(result.state()), "merged".equals(result.state()) ? "Merged" : "GitLab has not merged this request");
     }
 

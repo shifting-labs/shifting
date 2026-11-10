@@ -21,6 +21,7 @@ import com.bytequay.core.domain.PrReviewState;
 import com.bytequay.core.domain.PrTimelineEvent;
 import com.bytequay.core.domain.PullRequestRef;
 import com.bytequay.core.domain.RepoRef;
+import com.bytequay.core.hosting.WriteAuthorization;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.google.common.collect.ImmutableList;
@@ -63,8 +64,9 @@ public class GitHubPullRequestWriteClient
 
     public GitHubPullRequestWriteClient(RestClient gitHubRestClient, @Qualifier("gitHubGraphQLRestClient") RestClient graphQlRestClient)
     {
-        this.gitHubRestClient = requireNonNull(gitHubRestClient, "gitHubRestClient is null");
-        this.graphQlRestClient = requireNonNull(graphQlRestClient, "graphQlRestClient is null");
+        // The authority interceptor is last, after the existing GitHub rate-limit capacity wait.
+        this.gitHubRestClient = requireNonNull(gitHubRestClient, "gitHubRestClient is null").mutate().requestInterceptor(GitHubApiSupport.authorizeWrites()).build();
+        this.graphQlRestClient = requireNonNull(graphQlRestClient, "graphQlRestClient is null").mutate().requestInterceptor(GitHubApiSupport.authorizeWrites()).build();
     }
 
     public PrTimelineEvent createIssueComment(String pat, PullRequestRef pr, String body)
@@ -129,6 +131,12 @@ public class GitHubPullRequestWriteClient
         translating(() -> send(gitHubRestClient, HttpMethod.PATCH, pat, ImmutableMap.of("state", "closed"),
                 "/repos/{owner}/{repo}/pulls/{number}", pr.owner(), pr.repo(), pr.number())
                 .toBodilessEntity());
+    }
+
+    public void closePullRequest(String pat, PullRequestRef pr, WriteAuthorization authorization)
+    {
+        translating(() -> send(gitHubRestClient, HttpMethod.PATCH, pat, ImmutableMap.of("state", "closed"), authorization,
+                "/repos/{owner}/{repo}/pulls/{number}", pr.owner(), pr.repo(), pr.number()).toBodilessEntity());
     }
 
     public void reopenPullRequest(String pat, PullRequestRef pr)
@@ -278,6 +286,17 @@ public class GitHubPullRequestWriteClient
                     "/repos/{owner}/{repo}/pulls/{number}/comments", pr.owner(), pr.repo(), pr.number())
                     .body(GitHubReviewComment.class), "Empty response from GitHub when posting review comment");
             return GitHubPullRequestReadClient.toReviewThreadEvent(posted);
+        });
+    }
+
+    public PrReviewState approve(String pat, PullRequestRef pr, String commitId, WriteAuthorization authorization)
+    {
+        checkText(commitId, "review commit");
+        return translating(() -> {
+            GitHubReview response = requireBody(send(gitHubRestClient, HttpMethod.POST, pat,
+                    ImmutableMap.of("commit_id", commitId, "event", "APPROVE", "body", ""), authorization,
+                    "/repos/{owner}/{repo}/pulls/{number}/reviews", pr.owner(), pr.repo(), pr.number()).body(GitHubReview.class), "Empty review response from GitHub");
+            return response.toReviewState();
         });
     }
 
@@ -460,14 +479,26 @@ public class GitHubPullRequestWriteClient
 
     public MergeResult mergePullRequest(String pat, PullRequestRef pr, MergePullRequestCommand command)
     {
+        return mergePullRequest(pat, pr, command, Optional.empty());
+    }
+
+    public MergeResult mergePullRequest(String pat, PullRequestRef pr, MergePullRequestCommand command, WriteAuthorization authorization)
+    {
+        return mergePullRequest(pat, pr, command, Optional.of(authorization));
+    }
+
+    private MergeResult mergePullRequest(String pat, PullRequestRef pr, MergePullRequestCommand command, Optional<WriteAuthorization> authorization)
+    {
         Map<String, Object> body = new HashMap<>();
         body.put("merge_method", command.mergeMethod());
         command.commitTitle().ifPresent(value -> body.put("commit_title", value));
         command.commitMessage().ifPresent(value -> body.put("commit_message", value));
         command.sha().ifPresent(value -> body.put("sha", value));
         return translating(() -> {
-            MergeResponse response = send(gitHubRestClient, HttpMethod.PUT, pat, body, "/repos/{owner}/{repo}/pulls/{number}/merge", pr.owner(), pr.repo(), pr.number())
-                    .body(MergeResponse.class);
+            RestClient.ResponseSpec request = authorization.map(value -> send(gitHubRestClient, HttpMethod.PUT, pat, body, value,
+                    "/repos/{owner}/{repo}/pulls/{number}/merge", pr.owner(), pr.repo(), pr.number()))
+                    .orElseGet(() -> send(gitHubRestClient, HttpMethod.PUT, pat, body, "/repos/{owner}/{repo}/pulls/{number}/merge", pr.owner(), pr.repo(), pr.number()));
+            MergeResponse response = request.body(MergeResponse.class);
             return response == null ? null : response.toDomain();
         });
     }
@@ -485,19 +516,39 @@ public class GitHubPullRequestWriteClient
 
     public MergeResult enqueuePullRequest(String pat, String pullRequestNodeId, String headSha)
     {
+        return enqueuePullRequest(pat, pullRequestNodeId, headSha, Optional.empty());
+    }
+
+    public MergeResult enqueuePullRequest(String pat, String pullRequestNodeId, String headSha, WriteAuthorization authorization)
+    {
+        return enqueuePullRequest(pat, pullRequestNodeId, headSha, Optional.of(authorization));
+    }
+
+    private MergeResult enqueuePullRequest(String pat, String pullRequestNodeId, String headSha, Optional<WriteAuthorization> authorization)
+    {
         String mutation = "mutation($id: ID!, $head: GitObjectID!) { enqueuePullRequest(input: { pullRequestId: $id, expectedHeadOid: $head }) {"
                 + " mergeQueueEntry { position state } } }";
         JsonNode entry = graphqlData(pat, mutation, ImmutableMap.of("id", pullRequestNodeId, "head", headSha),
-                HttpStatus.UNPROCESSABLE_ENTITY, "GitHub enqueuePullRequest failed").path("enqueuePullRequest").path("mergeQueueEntry");
+                HttpStatus.UNPROCESSABLE_ENTITY, "GitHub enqueuePullRequest failed", authorization).path("enqueuePullRequest").path("mergeQueueEntry");
         return queueResult(entry, "GitHub enqueuePullRequest returned no queue entry");
     }
 
     public MergeResult enablePullRequestAutoMerge(String pat, String pullRequestNodeId, String headSha)
     {
+        return enablePullRequestAutoMerge(pat, pullRequestNodeId, headSha, Optional.empty());
+    }
+
+    public MergeResult enablePullRequestAutoMerge(String pat, String pullRequestNodeId, String headSha, WriteAuthorization authorization)
+    {
+        return enablePullRequestAutoMerge(pat, pullRequestNodeId, headSha, Optional.of(authorization));
+    }
+
+    private MergeResult enablePullRequestAutoMerge(String pat, String pullRequestNodeId, String headSha, Optional<WriteAuthorization> authorization)
+    {
         String mutation = "mutation($id: ID!, $head: GitObjectID!) { enablePullRequestAutoMerge(input: { pullRequestId: $id, expectedHeadOid: $head, mergeMethod: REBASE }) {"
                 + " pullRequest { autoMergeRequest { enabledAt } mergeQueueEntry { position state } } } }";
         JsonNode pullRequest = graphqlData(pat, mutation, ImmutableMap.of("id", pullRequestNodeId, "head", headSha),
-                HttpStatus.UNPROCESSABLE_ENTITY, "GitHub enablePullRequestAutoMerge failed").path("enablePullRequestAutoMerge").path("pullRequest");
+                HttpStatus.UNPROCESSABLE_ENTITY, "GitHub enablePullRequestAutoMerge failed", authorization).path("enablePullRequestAutoMerge").path("pullRequest");
         JsonNode autoMerge = pullRequest.path("autoMergeRequest");
         JsonNode entry = pullRequest.path("mergeQueueEntry");
         if (!pullRequest.isObject() || !pullRequest.has("autoMergeRequest") || !pullRequest.has("mergeQueueEntry")
@@ -538,7 +589,14 @@ public class GitHubPullRequestWriteClient
 
     private JsonNode graphqlData(String pat, String query, Map<String, Object> variables, HttpStatus errorStatus, String failureMessage)
     {
-        JsonNode response = requireBody(translating(() -> graphql(graphQlRestClient, pat, query, variables).body(JsonNode.class)), failureMessage);
+        return graphqlData(pat, query, variables, errorStatus, failureMessage, Optional.empty());
+    }
+
+    private JsonNode graphqlData(String pat, String query, Map<String, Object> variables, HttpStatus errorStatus, String failureMessage,
+            Optional<WriteAuthorization> authorization)
+    {
+        JsonNode response = requireBody(translating(() -> authorization.map(value -> graphql(graphQlRestClient, pat, query, variables, value))
+                .orElseGet(() -> graphql(graphQlRestClient, pat, query, variables)).body(JsonNode.class)), failureMessage);
         if (!response.isObject()) {
             throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, failureMessage);
         }

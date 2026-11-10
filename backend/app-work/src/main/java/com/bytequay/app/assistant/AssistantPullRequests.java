@@ -30,6 +30,7 @@ import com.bytequay.core.domain.Workspace;
 import com.bytequay.core.hosting.HostingIntegration;
 import com.bytequay.core.hosting.HostingProvider;
 import com.bytequay.core.hosting.HostingTarget;
+import com.bytequay.core.hosting.WriteAuthorization;
 import com.bytequay.core.review.ReviewDraft;
 import com.bytequay.core.store.PrDetailStore;
 import com.bytequay.core.store.PullRequestStore;
@@ -44,6 +45,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Supplier;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
@@ -95,12 +97,26 @@ class AssistantPullRequests
         void check(String workspaceId, long accountId, int number, String head);
     }
 
+    private static <T> T authorized(Supplier<T> action)
+    {
+        try {
+            return action.get();
+        }
+        catch (WriteAuthorization.Refused refused) {
+            throw new AssistantActionGuard.Refused("This phone action expired or its pairing changed before it was sent; send a new message");
+        }
+    }
+
     /** Closes it, as its page's Close pull request does. */
     AssistantWork.Done close(String ref, WriteGuard guard)
     {
         Read pr = open(resolve(ref));
         guard.check(pr.found().workspace().id(), pr.found().route().session().accountId(), pr.found().number(), pr.detail().headSha());
-        service.closePullRequest(pr.found().route());
+        authorized(() -> {
+            service.closePullRequest(pr.found().route(), new WriteAuthorization(() -> guard.check(
+                    pr.found().workspace().id(), pr.found().route().session().accountId(), pr.found().number(), pr.detail().headSha())));
+            return true;
+        });
         return pr.done("Closed", Optional.empty());
     }
 
@@ -201,7 +217,8 @@ class AssistantPullRequests
         guard.check(found.workspace().id(), found.route().session().accountId(), found.number(), head);
         ReviewDraft saved = reviews.saveReview(found.route(), draft.version(), draft.body(), "APPROVE");
         guard.check(found.workspace().id(), found.route().session().accountId(), found.number(), head);
-        ReviewPublicationService.Publication sent = reviews.submit(found.route(), saved.version(), saved.body().strip(), "APPROVE", head);
+        ReviewPublicationService.Publication sent = authorized(() -> reviews.approve(found.route(), saved.version(), head,
+                new WriteAuthorization(() -> guard.check(found.workspace().id(), found.route().session().accountId(), found.number(), head))));
         if (sent.uncertainReason().isPresent()) {
             throw new AssistantWork.Refused("The approval outcome is not confirmed; check the pull request before trying again", Optional.of(found.target()));
         }
@@ -272,7 +289,8 @@ class AssistantPullRequests
         refuseUnless(!method.equals("rebase") || found.route().session().access().server().provider() != HostingProvider.GITLAB,
                 "GitLab merges with the project's own method; ask to merge it without naming rebase", Optional.empty());
         guard.check(found.workspace().id(), found.route().session().accountId(), found.number(), detail.headSha());
-        MergeResult result = service.mergePullRequest(found.route(), found.id(), method, detail.headSha());
+        MergeResult result = authorized(() -> service.mergePullRequest(found.route(), found.id(), method, detail.headSha(), new WriteAuthorization(() ->
+                guard.check(found.workspace().id(), found.route().session().accountId(), found.number(), detail.headSha()))));
         String title = clip(detail.title(), TITLE);
         String into = Optional.ofNullable(detail.baseRef()).orElse("its base branch");
         if (result.merged()) {

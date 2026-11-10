@@ -44,6 +44,12 @@ public interface PullRequestWriter
 
     void close(HostingTarget target, int number);
 
+    /** Rechecks authority at the HTTP boundary, after provider preparation and request capacity waits. */
+    void close(HostingTarget target, int number, WriteAuthorization authorization);
+
+    /** Publishes only an empty approval at the observed head, with a final authority check before the mutation. */
+    SubmittedReview approve(HostingTarget target, int number, String commitId, WriteAuthorization authorization);
+
     /** Reopens a closed request that was not merged. */
     void reopen(HostingTarget target, int number);
 
@@ -67,6 +73,8 @@ public interface PullRequestWriter
     SubmittedReview submitReview(HostingTarget target, int number, ReviewVerdict verdict, String body, List<InlineReviewComment> comments, String commitId);
 
     MergeResult merge(HostingTarget target, int number, MergeStrategy strategy, String headSha);
+
+    MergeResult merge(HostingTarget target, int number, MergeStrategy strategy, String headSha, WriteAuthorization authorization);
 
     void rerunFailedChecks(HostingTarget target, int number);
 

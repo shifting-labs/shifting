@@ -13,6 +13,7 @@
  */
 package com.bytequay.app.repository.github;
 
+import com.bytequay.core.hosting.WriteAuthorization;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.ImmutableMap;
@@ -21,6 +22,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.MediaType;
+import org.springframework.http.client.ClientHttpRequestInterceptor;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientResponseException;
 import org.springframework.web.server.ResponseStatusException;
@@ -44,7 +46,32 @@ final class GitHubApiSupport
      *  images and all) that carry nothing actionable, so we collapse those. */
     private static final int MAX_LOGGED_BODY = 1000;
 
+    private static final String WRITE_AUTHORIZATION = WriteAuthorization.class.getName();
+
     private GitHubApiSupport() {}
+
+    static ClientHttpRequestInterceptor authorizeWrites()
+    {
+        return (request, body, execution) -> {
+            if (request.getAttributes().get(WRITE_AUTHORIZATION) instanceof WriteAuthorization authorization) {
+                authorization.beforeWrite();
+            }
+            return execution.execute(request, body);
+        };
+    }
+
+    static RestClient.ResponseSpec send(RestClient client, HttpMethod method, String pat, Object body, WriteAuthorization authorization,
+            String uri, Object... uriVariables)
+    {
+        return client.method(method).uri(uri, uriVariables).header("Authorization", authorization(pat)).contentType(MediaType.APPLICATION_JSON)
+                .attribute(WRITE_AUTHORIZATION, authorization).body(body).retrieve();
+    }
+
+    static RestClient.ResponseSpec graphql(RestClient client, String pat, String query, Object variables, WriteAuthorization authorization)
+    {
+        return client.post().header("Authorization", authorization(pat)).attribute(WRITE_AUTHORIZATION, authorization)
+                .body(ImmutableMap.of("query", query, "variables", variables)).retrieve();
+    }
 
     static String authorization(String pat)
     {

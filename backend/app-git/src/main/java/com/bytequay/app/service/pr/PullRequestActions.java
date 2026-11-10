@@ -33,6 +33,7 @@ import com.bytequay.core.hosting.MergeStrategy;
 import com.bytequay.core.hosting.Reaction;
 import com.bytequay.core.hosting.ReviewVerdict;
 import com.bytequay.core.hosting.SubmittedReview;
+import com.bytequay.core.hosting.WriteAuthorization;
 import com.bytequay.core.store.PrDetailStore;
 import com.bytequay.core.store.PrViewStateStore;
 import com.bytequay.core.store.PullRequestStore;
@@ -219,7 +220,17 @@ final class PullRequestActions
 
     void closePullRequest(PullRequestRead route)
     {
-        integrations.of(route.target()).writer().close(route.target(), route.number());
+        closePullRequest(route, Optional.empty());
+    }
+
+    void closePullRequest(PullRequestRead route, Optional<WriteAuthorization> authorization)
+    {
+        if (authorization.isPresent()) {
+            integrations.of(route.target()).writer().close(route.target(), route.number(), authorization.orElseThrow());
+        }
+        else {
+            integrations.of(route.target()).writer().close(route.target(), route.number());
+        }
         afterWrite(route, () -> {
             recent.pullRequestAction(rowId.apply(route).orElseThrow(), RecentReason.EDITED, 0);
             invalidatePullRequestCaches(route);
@@ -394,6 +405,12 @@ final class PullRequestActions
      */
     Posted submitReview(PullRequestRead route, long prId, String event, String body, List<InlineReviewComment> comments, String commitId)
     {
+        return submitReview(route, prId, event, body, comments, commitId, Optional.empty());
+    }
+
+    Posted submitReview(PullRequestRead route, long prId, String event, String body, List<InlineReviewComment> comments, String commitId,
+            Optional<WriteAuthorization> authorization)
+    {
         checkText(commitId, "review commit");
         checkText(event, "review event");
         ReviewVerdict verdict = ReviewVerdict.parse(event).orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "unsupported review event"));
@@ -415,8 +432,8 @@ final class PullRequestActions
         }
 
         PullRequestDetail before = readDetail.apply(route);
-        SubmittedReview submitted = integrations.of(route.target()).writer().submitReview(route.target(), route.number(),
-                verdict, reviewBody, reviewComments, commitId);
+        SubmittedReview submitted = authorization.map(value -> integrations.of(route.target()).writer().approve(route.target(), route.number(), commitId, value))
+                .orElseGet(() -> integrations.of(route.target()).writer().submitReview(route.target(), route.number(), verdict, reviewBody, reviewComments, commitId));
         Optional<PrReviewState> created = submitted.review();
         List<PrTimelineEvent> events = submitted.events();
         PullRequestDetail detail = afterWrite(route, () -> {
@@ -558,6 +575,11 @@ final class PullRequestActions
 
     MergeResult mergePullRequest(PullRequestRead route, long prId, String strategy, String headSha)
     {
+        return mergePullRequest(route, prId, strategy, headSha, Optional.empty());
+    }
+
+    MergeResult mergePullRequest(PullRequestRead route, long prId, String strategy, String headSha, Optional<WriteAuthorization> authorization)
+    {
         checkText(headSha, "pull request head commit");
         MergeStrategy method = MergeStrategy.parse(strategy).orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "unsupported merge strategy"));
         if (rowId.apply(route).filter(id -> id == prId).isEmpty()) {
@@ -565,7 +587,8 @@ final class PullRequestActions
         }
         MergeResult result;
         try {
-            result = integrations.of(route.target()).writer().merge(route.target(), route.number(), method, headSha);
+            result = authorization.map(value -> integrations.of(route.target()).writer().merge(route.target(), route.number(), method, headSha, value))
+                    .orElseGet(() -> integrations.of(route.target()).writer().merge(route.target(), route.number(), method, headSha));
         }
         finally {
             afterWrite(route, () -> invalidatePullRequestDetail(route));

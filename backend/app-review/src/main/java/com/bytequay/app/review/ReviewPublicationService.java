@@ -17,6 +17,7 @@ import com.bytequay.app.service.pr.PullRequestRead;
 import com.bytequay.app.service.pr.PullRequestService;
 import com.bytequay.core.domain.InlineReviewComment;
 import com.bytequay.core.domain.PullRequestDetail;
+import com.bytequay.core.hosting.WriteAuthorization;
 import com.bytequay.core.review.AgentReview;
 import com.bytequay.core.review.AgentReviewStore;
 import com.bytequay.core.review.ReviewAnchor;
@@ -375,6 +376,17 @@ public class ReviewPublicationService
     /** Publishes the included, eligible items with the user's chosen review text and event. */
     public Publication submit(PullRequestRead route, long expectedVersion, String body, String event, String headSha)
     {
+        return submit(route, expectedVersion, body, event, headSha, Optional.empty());
+    }
+
+    /** Empty approval only: any existing draft content must be sent separately by its owner. */
+    public Publication approve(PullRequestRead route, long expectedVersion, String headSha, WriteAuthorization authorization)
+    {
+        return submit(route, expectedVersion, "", "APPROVE", headSha, Optional.of(authorization));
+    }
+
+    private Publication submit(PullRequestRead route, long expectedVersion, String body, String event, String headSha, Optional<WriteAuthorization> authorization)
+    {
         if (headSha == null || headSha.isBlank()) {
             throw new ReviewInvalidRequestException("Refresh the pull request before submitting a review");
         }
@@ -387,6 +399,9 @@ public class ReviewPublicationService
             if (draft.reviewPublication().isPresent()
                     || draft.items().stream().anyMatch(item -> item.publication().filter(value -> value.state() != ReviewPublication.State.PUBLISHED).isPresent())) {
                 throw new ReviewConflictException("An earlier send is in flight or has an unknown outcome; check it on the remote before submitting again");
+            }
+            if (authorization.isPresent() && (!draft.body().isBlank() || !draft.items().isEmpty())) {
+                throw new ReviewConflictException("Send or settle the existing review draft before approving here");
             }
             List<ReviewDraftItem> sending = draft.items().stream().filter(item -> item.included() && !item.published()).collect(toImmutableList());
             requireSendable(sending);
@@ -435,9 +450,10 @@ public class ReviewPublicationService
                 Reservation group = new Reservation(reservation.attemptId(), reservation.draft(), batch);
                 PullRequestService.Posted posted;
                 try {
-                    posted = pullRequests.submitReview(route, prId, last ? chosen : "COMMENT", last ? text : "",
-                            batch.stream().map(item -> comment(item, route)).collect(toImmutableList()),
-                            batch.stream().filter(item -> item.replyToCommentId().isEmpty()).flatMap(item -> item.commitId().stream()).findFirst().orElse(headSha));
+                    posted = authorization.map(value -> pullRequests.approveReview(route, prId, headSha, value))
+                            .orElseGet(() -> pullRequests.submitReview(route, prId, last ? chosen : "COMMENT", last ? text : "",
+                                    batch.stream().map(item -> comment(item, route)).collect(toImmutableList()),
+                                    batch.stream().filter(item -> item.replyToCommentId().isEmpty()).flatMap(item -> item.commitId().stream()).findFirst().orElse(headSha)));
                 }
                 catch (RuntimeException failure) {
                     // The review text rides the last batch, so a failure before it leaves the text unsent too.
@@ -626,7 +642,7 @@ public class ReviewPublicationService
     /** The server, or a check before the write, answered without acting, so nothing went out. */
     private static boolean refused(RuntimeException failure)
     {
-        return failure instanceof ResponseStatusException response && REFUSED.contains(response.getStatusCode().value());
+        return failure instanceof WriteAuthorization.Refused || failure instanceof ResponseStatusException response && REFUSED.contains(response.getStatusCode().value());
     }
 
     /** An earlier send under the same comment box key may go again only once nothing about it is unknown. */

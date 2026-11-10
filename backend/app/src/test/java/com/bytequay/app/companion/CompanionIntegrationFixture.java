@@ -43,6 +43,7 @@ import com.bytequay.core.hosting.RemoteHostingRepository;
 import com.bytequay.core.hosting.RepositoryMetadataReader;
 import com.bytequay.core.hosting.RepositoryVisibility;
 import com.bytequay.core.hosting.TeamActivityReader;
+import com.bytequay.core.hosting.WriteAuthorization;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 
@@ -147,6 +148,15 @@ final class CompanionIntegrationFixture
             closed.add(call.getArgument(1));
             return null;
         }).when(writer).close(any(), anyInt());
+        when(writer.merge(any(), anyInt(), any(), anyString(), any(WriteAuthorization.class))).thenAnswer(call -> {
+            call.<WriteAuthorization>getArgument(4).beforeWrite();
+            return writer.merge(call.getArgument(0), call.getArgument(1), call.getArgument(2), call.getArgument(3));
+        });
+        doAnswer(call -> {
+            call.<WriteAuthorization>getArgument(2).beforeWrite();
+            writer.close(call.getArgument(0), call.getArgument(1));
+            return null;
+        }).when(writer).close(any(), anyInt(), any(WriteAuthorization.class));
         integration = new HostingIntegration(GITHUB, Optional.empty(), HostingCapabilities.ALL, accounts, repositories, reader, contents, writer,
                 mock(IssueClient.class), mock(RepositoryMetadataReader.class), mock(PullRequestDiscovery.class), mock(PullRequestCi.class), mock(TeamActivityReader.class));
     }

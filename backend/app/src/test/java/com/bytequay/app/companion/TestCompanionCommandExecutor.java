@@ -294,6 +294,31 @@ class TestCompanionCommandExecutor
     }
 
     @Test
+    void freeTextStartRechecksPairingAfterPreparationAndNeverRejectsAnAdmittedTaskAsUnsent()
+            throws Exception
+    {
+        CompanionRequestsFixture test = new CompanionRequestsFixture();
+        Request request = request(new CompanionRequestContract.StartTask("workspace", "User prompt"));
+        test.service.accept(CompanionRequestsFixture.signed(request));
+        when(starts.freeText("workspace", "User prompt")).thenReturn(new ItemTaskStarter.Start("workspace", "User prompt",
+                Optional.empty(), Optional.empty(), Optional.empty()));
+        doAnswer(call -> {
+            doThrow(new IllegalStateException("Revoked during preparation")).when(test.pairing).authorized(anyString(), any());
+            call.<Consumer<Runnable>>getArgument(4).accept(() -> { throw new AssertionError("Must not persist a revoked task"); });
+            throw new AssertionError("Revoked task admitted");
+        }).when(starts).start(any(), any(), any(), anyString(), any(), any(), any());
+        assertThatThrownBy(() -> executor(test).execute(request, test.rows.get(ID))).isInstanceOf(CompanionCommandExecutor.Refused.class);
+        CompanionRequestsFixture fresh = new CompanionRequestsFixture();
+        fresh.service.accept(CompanionRequestsFixture.signed(request));
+        doAnswer(call -> {
+            call.<Consumer<Runnable>>getArgument(4).accept(call.getArgument(6));
+            throw new CompanionCommandExecutor.Refused("Revoked after durable task admission");
+        }).when(starts).start(any(), any(), any(), anyString(), any(), any(), any());
+        assertThatThrownBy(() -> executor(fresh).execute(request, fresh.rows.get(ID)))
+                .isInstanceOf(IllegalStateException.class).isNotInstanceOf(CompanionCommandExecutor.Refused.class);
+    }
+
+    @Test
     void workItemStartUsesCanonicalSourceAndNeverLosesItsStableOriginalIdentity()
             throws Exception
     {
