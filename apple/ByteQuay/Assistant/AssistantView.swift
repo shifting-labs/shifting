@@ -23,6 +23,7 @@ struct AssistantView: View {
   @State private var stopReply: AssistantStop?
   @State private var attachment: AssistantPRAttachment?
   @State private var voice = VoiceInputService()
+  @State private var playback = VoicePlaybackService()
   @State private var action: AssistantAction?
   @State private var section = "Conversation"
   @State private var composerDestination: CompanionMac?
@@ -88,11 +89,12 @@ struct AssistantView: View {
     .modifier(ReadPolling(addresses: readAddresses))
     .modifier(ReadRefresh(addresses: readAddresses))
     .onAppear { prepareConversation() }
-    .onDisappear { voice.cancel() }
-    .onChange(of: store.selectedMacID) { _, _ in voice.cancel(); attachment = nil; prepareConversation() }
-    .onChange(of: sync.navigationID) { _, _ in attachment = nil }
-    .onChange(of: section) { _, _ in voice.cancel() }
-    .onChange(of: store.isPreview) { _, _ in voice.cancel() }
+    .onDisappear { voice.cancel(); playback.stop() }
+    .onChange(of: store.selectedMacID) { _, _ in voice.cancel(); playback.stop(); attachment = nil; prepareConversation() }
+    .onChange(of: sync.navigationID) { _, _ in voice.cancel(); playback.stop(); attachment = nil }
+    .onChange(of: conversationIDs) { _, _ in voice.cancel(); playback.stop() }
+    .onChange(of: section) { _, _ in voice.cancel(); playback.stop() }
+    .onChange(of: store.isPreview) { _, _ in voice.cancel(); playback.stop() }
     .confirmationDialog("Stop the observed Assistant reply?", isPresented: Binding(get: { stopReply != nil }, set: {
       if !$0 {
         stopReply = nil
@@ -216,7 +218,7 @@ struct AssistantView: View {
         let state = sync.reads.state(.messages(conversationID: id, limit: 50), macID: mac.id)
         if case let .messages(value) = state.data {
           ForEach(value.messages, id: \.id) { message in
-            AssistantMessageView(message: message, macID: mac.id, conversationID: id, canNavigate: navigationMessages(mac.id).contains(where: { $0.id == message.id }), sourceGrant: state.sourceGrant)
+            AssistantMessageView(message: message, macID: mac.id, conversationID: id, canNavigate: navigationMessages(mac.id).contains(where: { $0.id == message.id }), sourceGrant: state.sourceGrant, playback: playback, beforePlayback: { voice.cancel() })
           }
           if value.messages.isEmpty {
             Text("No messages in this conversation yet.").foregroundStyle(.secondary)
@@ -374,9 +376,15 @@ struct AssistantView: View {
           } else if voice.isActive {
             voice.finish()
           } else {
+            playback.stop()
+            let conversationID = conversationIDs[mac.id]
+            let navigationID = sync.navigationID
             Task {
+              guard store.selectedMacID == mac.id, !store.isPreview, sync.navigationID == navigationID,
+                    conversationIDs[mac.id] == conversationID, section == "Conversation" else { return }
               await voice.start { text in
-                guard store.selectedMacID == mac.id, !store.isPreview else { return }
+                guard store.selectedMacID == mac.id, !store.isPreview, sync.navigationID == navigationID,
+                      conversationIDs[mac.id] == conversationID, section == "Conversation" else { return }
                 let existing = store.draft(for: mac.id)
                 store.setDraft(existing.isEmpty ? text : existing + "\n" + text, for: mac.id)
               }

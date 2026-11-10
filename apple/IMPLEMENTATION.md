@@ -344,7 +344,14 @@ cards only navigates and does not authorize or execute an action.
   command outbox as typed text.
 - [ ] Keep audio and partial transcription off CloudKit and out of persistent
   task history; test lifecycle and failure paths on a real iPhone.
-- [ ] Add optional local spoken replies and their stop/play controls.
+- [x] Add explicit local **Play reply** / **Stop playback** controls for received
+  Assistant replies, with no recordings or provider/cloud calls. Reply/context
+  changes, navigation, backgrounding, and interruptions stop playback; dictation
+  and playback stop each other. Conversation changes also cancel dictation.
+  Focused simulator checks passed: 19 Swift tests, one hosted light/dark-large
+  render/lifecycle check, and two existing reply-composer UI regressions.
+- [ ] Verify microphone and speaker output, audio routes, interruptions, and
+  installed speech-language availability on a physical iPhone.
 
 ## 8. Complete retention and storage pressure handling
 
@@ -551,8 +558,8 @@ This closes the remaining storage/recovery implementation in sections 2, 8, 9.
 
 - Review all connected screens against the approved design. Finish consistent
   loading, empty, stale, offline, error, refresh, and retry behavior.
-- Finish optional local spoken replies with play/stop controls; validate voice
-  draft cancellation and permissions without persisting audio or partial text.
+- Verify local spoken replies and voice draft cancellation/permissions on a
+  physical iPhone, without persisting audio or partial text.
 - Check light/dark appearance, large text, VoiceOver, keyboard behavior, and
   accessible controls across Assistant, Work, PRs, Settings, and the inbox.
 

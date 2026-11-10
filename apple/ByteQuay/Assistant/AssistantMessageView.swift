@@ -21,12 +21,35 @@ struct AssistantMessageView: View {
   let conversationID: String
   let canNavigate: Bool
   let sourceGrant: PairingGrant?
+  let playback: VoicePlaybackService
+  let beforePlayback: () -> Void
+
+  private var spokenReply: VoicePlaybackService.Reply? {
+    VoicePlaybackService.Reply(message: message, macID: macID, conversationID: conversationID)
+  }
 
   var body: some View {
     Surface {
       Label(title, systemImage: symbol).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
       if !message.text.isEmpty {
         Text(message.text).textSelection(.enabled)
+      }
+      if let reply = spokenReply {
+        let speaking = playback.reply == reply && playback.isSpeaking
+        Button(speaking ? "Stop playback" : "Play reply", systemImage: speaking ? "stop.fill" : "speaker.wave.2") {
+          if speaking {
+            playback.stop()
+          } else {
+            beforePlayback()
+            playback.play(reply)
+          }
+        }
+        .frame(minHeight: 44)
+        .accessibilityHint(speaking ? "Stops reading this reply." : "Reads this reply aloud on this iPhone.")
+        .accessibilityIdentifier("assistantPlayback-\(message.id)")
+        if playback.reply == reply, let status = playback.message {
+          Text(status).font(.caption).foregroundStyle(.secondary)
+        }
       }
       if let proposal = message.proposal {
         if let repository = proposal.repository {
@@ -75,6 +98,8 @@ struct AssistantMessageView: View {
       Text(Date(timeIntervalSince1970: Double(message.at) / 1000), format: .dateTime.month().day().hour().minute())
         .font(.caption2).foregroundStyle(.secondary)
     }
+    .onDisappear { playback.stop(ifPlaying: spokenReply) }
+    .onChange(of: spokenReply) { old, _ in playback.stop(ifPlaying: old) }
   }
 
   @ViewBuilder

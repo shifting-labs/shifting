@@ -270,7 +270,7 @@ private final class OnDeviceVoiceDriver: VoiceInputDriver {
 
 private enum VoiceDriverFailure: Error { case unavailable }
 
-private final class VoiceNotificationObservers {
+final class VoiceNotificationObservers {
   private let center: NotificationCenter
   private var tokens: [NSObjectProtocol]
 

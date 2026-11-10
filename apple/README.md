@@ -32,6 +32,20 @@ being connected and verified; the checklist distinguishes implementation from
 completed end-to-end checks. The separate connection check uses a synthetic
 record; that diagnostic alone does not establish pairing or remote execution.
 
+In an Assistant conversation, **Play reply** reads the displayed reply aloud
+using the iPhone's local speech synthesis; **Stop playback** stops it. Playback
+never starts automatically. Leaving the conversation, changing its Mac or reply,
+backgrounding the app, or starting dictation stops playback. No audio file is
+created, uploaded, or added to task history.
+
+The microphone button requests dictation permissions only when pressed. On
+supported devices and languages, recognized text becomes an unsent draft; only
+**Send** queues it for the Mac. Changing conversations cancels pending dictation.
+Playback and dictation stop each other. Simulator checks cover cancellation and
+controls in light mode and large-text dark mode; real microphone/speaker output,
+audio routes, interruptions, and available language assets still require a
+physical iPhone check.
+
 From the repository root, compile the app and its tests without signing:
 
 ```sh
