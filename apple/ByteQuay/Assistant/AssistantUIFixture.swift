@@ -64,7 +64,7 @@
       try defaults.set(JSONEncoder().encode(Pairings(scope: scope, pending: [], paired: [PairedMac(grant: grant)])), forKey: "companionPairings")
       let cloud = try AssistantFixtureCloud(mac: mac, grant: grant, scenario: scenario)
       self.cloud = cloud
-      store = AppStore(defaults: defaults, recentFile: nil)
+      store = AppStore(defaults: defaults, recentFile: nil, attentionFile: nil)
       let outboxFile = scenario == .reply ? FileManager.default.temporaryDirectory.appending(path: "ByteQuayAssistantReplyFixture.json") : nil
       if let outboxFile, FileManager.default.fileExists(atPath: outboxFile.path) {
         try FileManager.default.removeItem(at: outboxFile)

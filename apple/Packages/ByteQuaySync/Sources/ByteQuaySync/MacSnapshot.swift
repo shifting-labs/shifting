@@ -17,22 +17,29 @@ public struct SnapshotProjection: Codable, Equatable, Sendable {
   public let version: Int
   public let tasks: [Task]
   public let truncated: Bool
+  public let attention: [Attention]
+  public let attentionTruncated: Bool
 
-  public init(version: Int = 1, tasks: [Task], truncated: Bool) throws {
+  public init(version: Int = 1, tasks: [Task], truncated: Bool, attention: [Attention] = [], attentionTruncated: Bool = false) throws {
     try PairingValidation.version(version)
     guard tasks.count <= 200, Set(tasks.map(\.id)).count == tasks.count else { throw PairingError.invalidData }
     self.version = version
     self.tasks = tasks
     self.truncated = truncated
+    guard attention.count <= 200, Set(attention.map { "\($0.kind.rawValue):\($0.id)" }).count == attention.count,
+          try PairingCodec.encode(attention).count <= 64 * 1024 else { throw PairingError.invalidData }
+    self.attention = attention
+    self.attentionTruncated = attentionTruncated
     guard try PairingCodec.encode(self).count <= 240 * 1024 else { throw PairingError.invalidData }
   }
 
-  private enum CodingKeys: String, CodingKey { case version, tasks, truncated }
+  private enum CodingKeys: String, CodingKey { case version, tasks, truncated, attention, attentionTruncated }
 
   public init(from decoder: any Decoder) throws {
     let values = try decoder.container(keyedBy: CodingKeys.self)
     try self.init(version: values.decode(Int.self, forKey: .version), tasks: values.decode([Task].self, forKey: .tasks),
-                  truncated: values.decode(Bool.self, forKey: .truncated))
+                  truncated: values.decode(Bool.self, forKey: .truncated), attention: values.decode([Attention].self, forKey: .attention),
+                  attentionTruncated: values.decode(Bool.self, forKey: .attentionTruncated))
   }
 
   public struct Task: Codable, Equatable, Sendable {
@@ -102,9 +109,11 @@ public struct MacSnapshot: Codable, Equatable, Sendable {
     try PairingValidation.account(accountScope)
     try PairingValidation.name(macName)
     try PairingValidation.lifetime(issuedAt: publishedAt, expiresAt: expiresAt, maximum: PairingValidation.receiptLifetime)
-    guard snapshot.tasks.allSatisfy({ $0.startedAt <= publishedAt || $0.startedAt - publishedAt <= PairingValidation.clockSkew }) else {
-      throw PairingError.invalidData
-    }
+    guard snapshot.tasks.allSatisfy({ $0.startedAt <= publishedAt || $0.startedAt - publishedAt <= PairingValidation.clockSkew }), snapshot.attention.allSatisfy({ row in
+      (row.occurredAt <= publishedAt || row.occurredAt - publishedAt <= PairingValidation.clockSkew)
+        && (row.revision <= publishedAt || row.revision - publishedAt <= PairingValidation.clockSkew)
+        && row.expiresAt <= expiresAt
+    }) else { throw PairingError.invalidData }
     self.version = version
     self.macID = macID
     self.accountScope = accountScope

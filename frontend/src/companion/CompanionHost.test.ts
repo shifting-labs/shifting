@@ -193,9 +193,9 @@ it('does not enable local authority when native identity verification fails', as
 it('allowlists task fields and rejects unbounded snapshots', () => {
   const task = { id, workspaceID: id, title: 'Check the build', repository: 'sample/project', kind: 'development', targetID: id,
     status: 'RUNNING', startedAt: 1, expiresAt: null, pullRequestNumber: null, logs: 'private tool trace' };
-  expect(taskSnapshot({ version: 1, tasks: [task], truncated: false })).toEqual({ version: 1, tasks: [{ ...task, logs: undefined }], truncated: false });
-  expect(JSON.stringify(taskSnapshot({ version: 1, tasks: [task], truncated: false }))).not.toContain('private tool trace');
-  expect(() => taskSnapshot({ version: 1, tasks: Array(201).fill(task), truncated: false })).toThrow();
+  expect(taskSnapshot({ version: 1, tasks: [task], truncated: false, attention: [], attentionTruncated: false })).toEqual({ version: 1, tasks: [{ ...task, logs: undefined }], truncated: false, attention: [], attentionTruncated: false });
+  expect(JSON.stringify(taskSnapshot({ version: 1, tasks: [task], truncated: false, attention: [], attentionTruncated: false }))).not.toContain('private tool trace');
+  expect(() => taskSnapshot({ version: 1, tasks: Array(201).fill(task), truncated: false, attention: [], attentionTruncated: false })).toThrow();
 });
 
 
@@ -215,7 +215,7 @@ function commandFixture() {
   base.backend.mockImplementation(async path => {
     base.calls.push(path);
     if (path === '/disable') saved = { ...paired, enabled: false, grants: [], revision: 2 };
-    if (path === '/snapshot') return { version: 1, tasks: [], truncated: false };
+    if (path === '/snapshot') return { version: 1, tasks: [], truncated: false, attention: [], attentionTruncated: false };
     if (path === '/receipts') return { version: 1, receipts: [receipt], truncated: false };
     if (path === '/receipts/ack') return { acknowledged: 1 };
     return saved;
@@ -232,7 +232,7 @@ function catchUpFixture() {
   base.backend.mockImplementation(async path => {
     base.calls.push(path);
     if (path === '/disable') saved = { ...paired, enabled: false, grants: [], revision: 2 };
-    if (path === '/snapshot') return { version: 1, tasks: [], truncated: false };
+    if (path === '/snapshot') return { version: 1, tasks: [], truncated: false, attention: [], attentionTruncated: false };
     if (path === '/receipts') return { version: 1, receipts: [], truncated: false };
     return saved;
   });
@@ -501,4 +501,21 @@ it('drops a pending read response after access is disabled', async () => {
   resolve({ version: 1, generatedAt: 1, workspaces: [], circles: [], truncated: false });
   await Promise.all([started, disabled]);
   expect(helper.request.mock.calls.some(([operation]) => operation === 'publishReadResult')).toBe(false);
+});
+
+
+it('attention snapshot strips bodies and distinguishes result and decision source namespaces', () => {
+  const id = '11111111-1111-4111-8111-111111111111';
+  const taskID = '22222222-2222-4222-8222-222222222222';
+  const result = { id, kind: 'result', workspaceID: 'workspace', taskID, turnID: id, decisionID: null,
+    title: 'Result ready', occurredAt: 1000, revision: 0, status: 'available', expiresAt: 900000000, deadline: null, body: 'private result' };
+  const decision = { ...result, kind: 'decision', decisionID: id, status: 'pending', deadline: 301000, expiresAt: 301000 + 7 * 86400000 };
+  const snapshot = { version: 1, tasks: [], truncated: false, attention: [result, decision], attentionTruncated: true };
+  const encoded = JSON.stringify(taskSnapshot(snapshot));
+  expect(encoded).not.toContain('private result');
+  expect(encoded).toContain('attentionTruncated');
+  expect(() => taskSnapshot({ ...snapshot, attention: [decision, decision] })).toThrow();
+  expect(() => taskSnapshot({ ...snapshot, attention: [{ ...decision, deadline: 302000 }] })).toThrow();
+  expect(() => taskSnapshot({ ...snapshot, attention: [{ ...result, taskID: 'invalid' }] })).toThrow();
+  expect(() => taskSnapshot({ ...snapshot, attention: [{ ...result, title: '🧭'.repeat(65) }] })).toThrow();
 });

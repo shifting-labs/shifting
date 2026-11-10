@@ -313,7 +313,7 @@ private struct SyncFixture {
   }
 
   func store() -> AppStore {
-    AppStore(defaults: defaults)
+    AppStore(defaults: defaults, attentionFile: nil)
   }
 
   func clean() {

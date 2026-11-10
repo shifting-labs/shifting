@@ -42,15 +42,18 @@ public class CompanionSnapshotService
 
     private final RunningTaskReader tasks;
     private final ObjectMapper mapper;
+    private final CompanionAttentionReader attention;
 
-    public CompanionSnapshotService(RunningTaskReader tasks, ObjectMapper mapper)
+    public CompanionSnapshotService(RunningTaskReader tasks, ObjectMapper mapper, CompanionAttentionReader attention)
     {
         this.tasks = requireNonNull(tasks, "tasks is null");
         this.mapper = requireNonNull(mapper, "mapper is null");
+        this.attention = requireNonNull(attention, "attention is null");
     }
 
     public Snapshot current()
     {
+        CompanionAttentionContract.Index index = attention.current();
         List<Task> selected = new ArrayList<>();
         boolean truncated = false;
         List<RunningTask> ordered = tasks.current().stream().sorted(comparingInt(CompanionSnapshotService::priority)
@@ -67,12 +70,12 @@ public class CompanionSnapshotService
                     task.startedAt().toEpochMilli(), task.expiresAt().map(value -> value.toEpochMilli()),
                     task.pullRequestNumber().isPresent() ? Optional.of(task.pullRequestNumber().getAsInt()) : Optional.empty()));
             // false is one byte longer than true; reserve the larger envelope while selecting cards.
-            if (encodedSize(new Snapshot(1, selected, false)) > MAX_BYTES) {
+            if (encodedSize(new Snapshot(1, selected, false, index.entries(), false)) > MAX_BYTES) {
                 selected.removeLast();
                 truncated = true;
             }
         }
-        return new Snapshot(1, selected, truncated);
+        return new Snapshot(1, selected, truncated, index.entries(), index.truncated());
     }
 
     private int encodedSize(Snapshot snapshot)
@@ -94,13 +97,13 @@ public class CompanionSnapshotService
         };
     }
 
-    private static boolean identity(String value)
+    static boolean identity(String value)
     {
         return value != null && !value.isBlank() && StandardCharsets.UTF_8.newEncoder().canEncode(value)
                 && value.getBytes(StandardCharsets.UTF_8).length <= 256 && value.codePoints().noneMatch(Character::isISOControl);
     }
 
-    private static String bounded(String value, int maximumBytes)
+    static String bounded(String value, int maximumBytes)
     {
         int bytes = 0;
         int end = 0;

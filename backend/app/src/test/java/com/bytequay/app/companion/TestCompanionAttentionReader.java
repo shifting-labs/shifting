@@ -1,0 +1,136 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package com.bytequay.app.companion;
+
+import com.bytequay.agent.core.AgentAttention;
+import com.bytequay.agent.core.AgentEventPayload.ApprovalOutcome;
+import com.bytequay.agent.core.TaskId;
+import com.bytequay.agent.core.TurnId;
+import com.bytequay.agent.core.store.AgentAttentionStore;
+import com.bytequay.agent.spi.AgentApprovalHandler;
+import com.bytequay.app.companion.CompanionAttentionContract.Entry;
+import com.bytequay.app.companion.CompanionAttentionContract.Index;
+import com.bytequay.core.store.WorkspaceStore;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableSet;
+import org.junit.jupiter.api.Test;
+
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.stream.IntStream;
+
+import static com.bytequay.app.companion.TestCompanionCatalogService.workspace;
+import static com.google.common.collect.ImmutableList.toImmutableList;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+class TestCompanionAttentionReader
+{
+    private static final Instant NOW = Instant.parse("2026-09-01T12:00:00Z");
+    private static final ObjectMapper MAPPER = new ObjectMapper().findAndRegisterModules();
+    private final AgentAttentionStore source = mock(AgentAttentionStore.class);
+    private final WorkspaceStore workspaces = mock(WorkspaceStore.class);
+
+    @Test
+    void usesOnlyWatchedSourceScopeAndAuthoritativeDecisionTimes()
+    {
+        AgentAttention pending = decision(Optional.empty(), Optional.empty(), NOW.minusSeconds(30));
+        AgentAttention answered = decision(Optional.of(NOW.minusSeconds(1)), Optional.of(ApprovalOutcome.ALLOWED), NOW.minusSeconds(60));
+        when(source.decisions(any(), any(), any(), eq(201))).thenReturn(ImmutableList.of(answered, pending));
+        when(source.results(any(), any(), eq(201))).thenReturn(ImmutableList.of());
+        Index index = reader().current();
+        assertThat(index.entries()).extracting(Entry::status).containsExactly("pending", "resolved");
+        assertThat(index.entries().getFirst().deadline()).contains(pending.occurredAt().plus(AgentApprovalHandler.WAIT).toEpochMilli());
+        assertThat(index.entries().get(1).revision()).isEqualTo(answered.resolvedAt().orElseThrow().toEpochMilli());
+        verify(source).decisions(eq(ImmutableSet.of("watched")), eq(NOW.minus(AgentApprovalHandler.WAIT)), any(), eq(201));
+        assertThat(index.truncated()).isFalse();
+    }
+
+    @Test
+    void keepsResultIdentityStableAcrossDailyLeaseRenewalAndExpiresTerminalResults()
+    {
+        AgentAttention result = result("Task", Optional.empty());
+        AgentAttention expired = result("Old", Optional.of(NOW.minus(Duration.ofDays(8))));
+        when(source.decisions(any(), any(), any(), eq(201))).thenReturn(ImmutableList.of());
+        when(source.results(any(), any(), eq(201))).thenReturn(ImmutableList.of(result, expired));
+        Entry row = reader().current().entries().getFirst();
+        assertThat(row.id()).isEqualTo(result.id());
+        assertThat(row.revision()).isZero();
+        assertThat(row.expiresAt()).isEqualTo(Instant.parse("2026-10-01T00:00:00Z").toEpochMilli());
+        assertThat(reader().current().entries()).hasSize(1);
+    }
+
+    @Test
+    void expiredDecisionIsNotReportedAsAnAnswer()
+    {
+        when(source.decisions(any(), any(), any(), eq(201))).thenReturn(ImmutableList.of(decision(Optional.empty(), Optional.empty(), NOW.minusSeconds(301))));
+        when(source.results(any(), any(), eq(201))).thenReturn(ImmutableList.of());
+        assertThat(reader().current().entries().getFirst().status()).isEqualTo("expired");
+    }
+
+    @Test
+    void boundsEscapedMetadataAndRetainsPendingAheadOfResults()
+            throws Exception
+    {
+        when(source.decisions(any(), any(), any(), eq(201))).thenReturn(ImmutableList.of(decision(Optional.empty(), Optional.empty(), NOW.minusSeconds(30))));
+        when(source.results(any(), any(), eq(201))).thenReturn(IntStream.range(0, 201)
+                .mapToObj(index -> result("\u0001".repeat(1000), Optional.empty())).collect(toImmutableList()));
+        Index index = reader().current();
+        assertThat(index.entries().getFirst().status()).isEqualTo("pending");
+        assertThat(index.truncated()).isTrue();
+        assertThat(index.entries()).hasSizeLessThan(200);
+        assertThat(MAPPER.writeValueAsBytes(index.entries())).hasSizeLessThanOrEqualTo(64 * 1024);
+        assertThat(MAPPER.writeValueAsString(index)).doesNotContain("body", "requestJson", "logs", "command", "answers");
+    }
+
+    @Test
+    void disclosesSaturatedSourcePagesEvenWhenTheExpiryBoundaryIsFiltered()
+    {
+        when(source.decisions(any(), any(), any(), eq(201))).thenReturn(ImmutableList.of());
+        when(source.results(any(), any(), eq(201))).thenReturn(ImmutableList.<AgentAttention>builder()
+                .addAll(IntStream.range(0, 200).mapToObj(index -> result("", Optional.empty())).collect(toImmutableList()))
+                .add(result("", Optional.of(NOW.minus(Duration.ofDays(7))))).build());
+        Index index = reader().current();
+        assertThat(index.entries()).hasSize(200);
+        assertThat(index.truncated()).isTrue();
+    }
+
+    private CompanionAttentionReader reader()
+    {
+        when(workspaces.findAll()).thenReturn(ImmutableList.of(workspace("watched", "Project")));
+        return new CompanionAttentionReader(source, workspaces, MAPPER, Clock.fixed(NOW, ZoneOffset.UTC));
+    }
+
+    private static AgentAttention decision(Optional<Instant> resolvedAt, Optional<ApprovalOutcome> outcome, Instant requestedAt)
+    {
+        return new AgentAttention(UUID.randomUUID().toString(), AgentAttention.Kind.DECISION, "watched", TaskId.random(), Optional.of(TurnId.random()),
+                "Decision needed", requestedAt, Optional.empty(), resolvedAt, outcome);
+    }
+
+    private static AgentAttention result(String title, Optional<Instant> terminalAt)
+    {
+        TurnId turnId = TurnId.random();
+        return new AgentAttention(turnId.toString(), AgentAttention.Kind.RESULT, "watched", TaskId.random(), Optional.of(turnId), title,
+                NOW.minus(Duration.ofDays(9)), terminalAt, Optional.empty(), Optional.empty());
+    }
+}

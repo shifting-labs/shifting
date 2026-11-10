@@ -47,10 +47,13 @@ task = {
     "status": "RUNNING", "startedAt": 2_000_000_000_000,
     "expiresAt": None, "pullRequestNumber": None,
 }
-snapshot = {"version": 1, "tasks": [task], "truncated": False}
+snapshot = {"version": 1, "tasks": [task], "truncated": False, "attention": [], "attentionTruncated": False}
+attention = {"id": request_id, "kind": "decision", "workspaceID": "workspace", "taskID": request_id,
+    "turnID": request_id, "decisionID": request_id, "title": "Decision needed", "occurredAt": 2_000_000_000_000,
+    "revision": 0, "status": "pending", "expiresAt": 2_000_000_300_000 + 7 * 86_400_000, "deadline": 2_000_000_300_000}
 check = request("checkConnection")
 sync = request("synchronize", {"state": state, "snapshot": snapshot})
-large_snapshot = {"version": 1, "truncated": False, "tasks": [
+large_snapshot = {"version": 1, "truncated": False, "attention": [], "attentionTruncated": False, "tasks": [
     {**task, "id": f"task-{index}", "targetID": f"task-{index}", "title": "x" * 1500}
     for index in range(60)
 ]}
@@ -111,6 +114,13 @@ cases = [
     }}), "invalidRequest", False),
     ("snapshot bounds title UTF-8", request("synchronize", {"state": state, "snapshot": {
         **snapshot, "tasks": [{**task, "title": "🧭" * 501}],
+    }}), "invalidRequest", False),
+    ("attention accepts exact metadata", request("synchronize", {"state": state, "snapshot": {**snapshot, "attention": [attention]}}), "unavailable", True),
+    ("attention rejects changed deadline", request("synchronize", {"state": state, "snapshot": {
+        **snapshot, "attention": [{**attention, "deadline": 2_000_000_900_000}],
+    }}), "invalidRequest", False),
+    ("attention rejects duplicate sources", request("synchronize", {"state": state, "snapshot": {
+        **snapshot, "attention": [attention, attention],
     }}), "invalidRequest", False),
     ("control boundary", padded(check, control_bytes), "unavailable", True),
     ("control overflow", padded(check, control_bytes + 1), "requestTooLarge", True),

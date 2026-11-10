@@ -1,0 +1,113 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+import SwiftUI
+
+struct AttentionTaskRoute: Hashable {
+  let macID: UUID
+  let workspaceID: String
+  let taskID: String
+
+  init(_ entry: AttentionEntry) {
+    macID = entry.macID; workspaceID = entry.workspaceID; taskID = entry.taskID
+  }
+}
+
+struct AttentionInboxView: View {
+  @Environment(AppStore.self) private var store
+  @State private var unreadOnly = true
+  @State private var macID: UUID?
+  @State private var destination: AttentionTaskRoute?
+
+  init(macID: UUID? = nil) {
+    _macID = State(initialValue: macID)
+  }
+
+  var body: some View {
+    TimelineView(.periodic(from: .now, by: 30)) { context in
+      let rows = store.isPreview ? [] : store.attention.visible(macID: macID, unreadOnly: unreadOnly, now: context.date)
+      let unreadCount = store.isPreview ? 0 : store.attention.visible(macID: macID, unreadOnly: true, now: context.date).count
+      LazyVStack(alignment: .leading, spacing: 16) {
+        Picker("Inbox Mac", selection: $macID) {
+          Text("All Macs").tag(UUID?.none)
+          ForEach(macOptions, id: \.id) { mac in Text(mac.name).tag(Optional(mac.id)) }
+        }.accessibilityIdentifier("inboxMacScope")
+        Picker("Inbox items", selection: $unreadOnly) {
+          Text("Unread (\(unreadCount))").tag(true)
+          Text("All").tag(false)
+        }.pickerStyle(.segmented)
+        Text("Results and decisions from your Macs. Open a task to see its current details.")
+          .font(.footnote).foregroundStyle(.secondary)
+        if !store.isPreview, store.attention.isTruncated(macID: macID) {
+          Label("Some inbox items could not be included. Existing items and read marks have been kept.", systemImage: "exclamationmark.circle")
+            .font(.footnote).foregroundStyle(.orange)
+        }
+        if let message = store.attention.message, !store.isPreview {
+          Text(message).font(.footnote).foregroundStyle(.orange)
+        }
+        if rows.isEmpty {
+          ContentUnavailableView(unreadOnly ? "No unread items" : "No inbox items", systemImage: "tray",
+                                 description: Text(store.isPreview ? "Results and decisions will appear here after pairing a Mac." : "Task results and decisions will appear here. Read and resolved items leave the list after seven days."))
+        }
+        ForEach(rows) { entry in
+          if let display = entry.display {
+            Button {
+              destination = AttentionTaskRoute(entry)
+              store.attention.markRead(entry)
+            } label: {
+              Surface {
+                HStack(alignment: .top) {
+                  Label(entry.status(at: context.date), systemImage: entry.kind == .decision ? "questionmark.circle" : "checkmark.bubble")
+                    .font(.subheadline.weight(.semibold))
+                  Spacer()
+                  if entry.readAt == nil {
+                    Image(systemName: "circle.fill").font(.caption2).accessibilityLabel("Unread")
+                  }
+                }
+                Text(display.item.title).font(.headline)
+                Label(display.macName, systemImage: "desktopcomputer").font(.caption).foregroundStyle(.secondary)
+                Text(Date(timeIntervalSince1970: Double(entry.occurredAt) / 1000).formatted()).font(.caption).foregroundStyle(.secondary)
+                if let deadline = display.item.deadline, display.item.status == .pending, deadline > AttentionEntry.milliseconds(context.date) {
+                  Text("Decision deadline: \(Date(timeIntervalSince1970: Double(deadline) / 1000).formatted(date: .omitted, time: .standard))")
+                    .font(.caption).foregroundStyle(.orange)
+                }
+                if let contact = store.macs.first(where: { $0.id == entry.macID })?.lastContact {
+                  Text("Mac update \(contact.formatted(.relative(presentation: .numeric)))").font(.caption).foregroundStyle(.secondary)
+                } else {
+                  Text("Saved on this iPhone · Mac status unavailable").font(.caption).foregroundStyle(.secondary)
+                }
+              }
+              .foregroundStyle(.primary)
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("attention-\(entry.id)")
+            .accessibilityHint("Opens this task on its original Mac and marks this inbox item read on this iPhone.")
+          }
+        }
+      }
+    }
+    .navigationDestination(item: $destination) { route in
+      ConnectedTaskDetail(taskID: route.taskID, macID: route.macID, workspaceID: route.workspaceID)
+    }
+  }
+
+  private var macOptions: [(id: UUID, name: String)] {
+    var names = Dictionary(uniqueKeysWithValues: store.macs.map { ($0.id, $0.name) })
+    if !store.isPreview {
+      for entry in store.attention.visible() where names[entry.macID] == nil {
+        names[entry.macID] = entry.display?.macName
+      }
+    }
+    return names.map { (id: $0.key, name: $0.value) }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+  }
+}

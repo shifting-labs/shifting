@@ -344,7 +344,7 @@ actor CompanionTransport {
     let document = try CloudDocument(key: CloudDocument.key(.macSnapshot, id: identity.id), kind: .macSnapshot,
                                      macID: identity.id, expiresAt: date(expiry), retainWhileActive: projection.tasks.contains {
                                        ["RUNNING", "WAITING", "BLOCKED"].contains($0.status.rawValue)
-                                     }, payload: signed.encoded())
+                                     } || projection.attention.contains { $0.status == .pending && ($0.deadline ?? 0) > now }, payload: signed.encoded())
     try await cloud.putDocument(document, accountScope: scope)
     snapshotAbsent = false
     lastProjection = data

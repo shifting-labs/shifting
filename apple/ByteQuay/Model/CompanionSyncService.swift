@@ -229,6 +229,9 @@ final class CompanionSyncService {
           try await refresh(entry, phone: phone, scope: scope, generation: current, cloud: cloud)
         } catch {
           try checkGeneration(current)
+          if error as? PairingError == .revoked {
+            store.attention.remove(macID: entry.id)
+          }
           if error as? PairingError == .expired || error as? PairingError == .revoked {
             removeSnapshot(entry.id)
           } else {
@@ -443,6 +446,7 @@ final class CompanionSyncService {
       store.clearConnectedData(clearHistory: true)
     }
     savedScope = scope
+    store.activateAttention(scope: scope, macIDs: Set(paired.filter { $0.grant.status == .active }.map(\.id)))
     reads.activate(accountScope: scope)
     outbox.activate(accountScope: scope)
     accountVerified = true

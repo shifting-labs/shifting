@@ -40,8 +40,39 @@ export function taskSnapshot(value: unknown): object {
     }
     return result;
   });
-  const snapshot = { version: 1, tasks, truncated: data.truncated };
-  if (Buffer.byteLength(JSON.stringify(snapshot)) > 256 * 1024) throw new Error('The mobile task snapshot is too large.');
+  if (!Array.isArray(data.attention) || data.attention.length > 200 || typeof data.attentionTruncated !== 'boolean') throw new Error('Invalid mobile attention index.');
+  const seen = new Set<string>();
+  const attention = data.attention.map(item => {
+    const row = object(item);
+    const id = companionID(row.id).toLowerCase();
+    const taskID = companionID(row.taskID).toLowerCase();
+    const turnID = row.turnID === null ? null : companionID(row.turnID).toLowerCase();
+    const decisionID = row.decisionID === null ? null : companionID(row.decisionID).toLowerCase();
+    if (!['result', 'decision'].includes(String(row.kind)) || !['available', 'pending', 'resolved', 'denied', 'cancelled', 'expired'].includes(String(row.status))
+      || typeof row.workspaceID !== 'string' || !row.workspaceID.trim() || Buffer.byteLength(row.workspaceID) > 256 || [...row.workspaceID].some(character => character.charCodeAt(0) < 32 || character.charCodeAt(0) === 127)
+      || typeof row.title !== 'string' || Buffer.byteLength(row.title) > 256) throw new Error('Invalid mobile attention reference.');
+    for (const key of ['occurredAt', 'revision', 'expiresAt']) {
+      if (!Number.isSafeInteger(row[key]) || (row[key] as number) < 0) throw new Error('Invalid mobile attention time.');
+    }
+    const occurredAt = row.occurredAt as number;
+    const revision = row.revision as number;
+    const expiresAt = row.expiresAt as number;
+    if (expiresAt <= occurredAt) throw new Error('Invalid mobile attention expiry.');
+    if (row.kind === 'decision') {
+      if (row.status === 'available' || decisionID !== id || turnID === null || row.deadline !== occurredAt + 300_000
+        || (row.status === 'pending' ? revision !== 0 : revision < occurredAt)
+        || expiresAt !== (revision === 0 ? Number(row.deadline) : revision) + 7 * 86_400_000) throw new Error('Invalid mobile decision reference.');
+    } else if (row.status !== 'available' || row.deadline !== null || decisionID !== null
+      || (turnID !== null ? turnID !== id || revision !== 0 : id !== taskID || revision < occurredAt)) throw new Error('Invalid mobile result reference.');
+    const key = `${row.kind}:${id}`;
+    if (seen.has(key)) throw new Error('Duplicate mobile attention reference.');
+    seen.add(key);
+    return { id, kind: row.kind, workspaceID: row.workspaceID, taskID, turnID, decisionID, title: row.title,
+      occurredAt, revision, status: row.status, expiresAt, deadline: row.deadline };
+  });
+  if (Buffer.byteLength(JSON.stringify(attention)) > 64 * 1024) throw new Error('The mobile attention index is too large.');
+  const snapshot = { version: 1, tasks, truncated: data.truncated, attention, attentionTruncated: data.attentionTruncated };
+  if (Buffer.byteLength(JSON.stringify(snapshot)) > 240 * 1024) throw new Error('The mobile task snapshot is too large.');
   return snapshot;
 }
 

@@ -42,7 +42,7 @@ final class ConnectedPullRequestRenderTests: XCTestCase {
     defer { try? FileManager.default.removeItem(at: directory) }
     let grant = try fixture.grant()
     let cloud = try PRRenderCloud(fixture: fixture, grant: grant, stale: false)
-    let store = AppStore(defaults: defaults, recentFile: nil)
+    let store = AppStore(defaults: defaults, recentFile: nil, attentionFile: nil)
     let sync = CompanionSyncService(isEnabled: true, defaults: defaults, cacheDirectory: directory, outboxFile: directory.appending(path: "requests.json"),
                                     makeCloud: { cloud }, identity: { fixture.phone }, publicIdentity: { try fixture.phone.publicIdentity })
     let snapshot = try MacSnapshot(macID: fixture.mac.id, accountScope: fixture.scope, macName: "Fixture Mac", publishedAt: fixture.milliseconds,
@@ -103,7 +103,7 @@ final class ConnectedPullRequestRenderTests: XCTestCase {
     struct Saved: Encodable { let scope: String; let pending: [PendingPairing]; let paired: [PairedMac] }
     try defaults.set(JSONEncoder().encode(Saved(scope: fixture.scope, pending: [], paired: [PairedMac(grant: grant)])), forKey: "companionPairings")
     let cloud = try PRRenderCloud(fixture: fixture, grant: grant, stale: stale)
-    let store = AppStore(defaults: defaults, recentFile: nil)
+    let store = AppStore(defaults: defaults, recentFile: nil, attentionFile: nil)
     let sync = CompanionSyncService(isEnabled: true, defaults: defaults, cacheDirectory: nil, outboxFile: nil,
                                     makeCloud: { cloud }, identity: { fixture.phone }, publicIdentity: { try fixture.phone.publicIdentity })
     await sync.refresh(store: store)

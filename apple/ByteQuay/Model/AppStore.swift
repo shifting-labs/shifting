@@ -18,6 +18,7 @@ import Observation
 @MainActor
 @Observable
 final class AppStore {
+  let attention: AttentionInbox
   private(set) var isPreview = false
   var selectedMacID: UUID?
   private(set) var macs: [CompanionMac] = []
@@ -38,7 +39,8 @@ final class AppStore {
   private var savedRecentDays: Int
   @ObservationIgnored private let defaults: UserDefaults
 
-  init(defaults: UserDefaults = .standard, recentFile: URL? = RecentCardsCache.defaultFile) {
+  init(defaults: UserDefaults = .standard, recentFile: URL? = RecentCardsCache.defaultFile, attentionFile: URL? = AttentionInbox.defaultFile) {
+    attention = AttentionInbox(file: attentionFile)
     self.defaults = defaults
     recentCache = RecentCardsCache(file: recentFile)
     hiddenRepositories = Set((defaults.stringArray(forKey: "hiddenRepositories") ?? []).prefix(500).filter { $0.utf8.count <= 1024 })
@@ -218,6 +220,7 @@ final class AppStore {
 
   func clearConnectedData(clearHistory: Bool = false) {
     if clearHistory {
+      attention.suspend()
       recentScope = nil
       recent = RecentHistory()
       recentCards = []
@@ -240,6 +243,9 @@ final class AppStore {
     guard !isPreview else { return }
     let millis = Int64(now.timeIntervalSince1970 * 1000)
     let current = snapshots.filter { $0.expiresAt > millis }
+    for snapshot in current {
+      attention.merge(snapshot, now: now)
+    }
     macs = current.map {
       CompanionMac(id: $0.macID, name: $0.macName, accountLabel: "iCloud", lastContact: Date(timeIntervalSince1970: Double($0.publishedAt) / 1000))
     }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
@@ -334,12 +340,19 @@ final class AppStore {
 
   func removeSavedData(macID: UUID) {
     guard !isPreview else { return }
+    attention.remove(macID: macID)
     recent.remove(macID: macID)
     recentCards.removeAll { $0.macID == macID }
     drafts.removeValue(forKey: macID)
     hiddenRepositories = hiddenRepositories.filter { !$0.hasPrefix(macID.uuidString + "/") }
     defaults.set(Array(hiddenRepositories), forKey: "hiddenRepositories")
     persistRecent()
+  }
+
+  func activateAttention(scope: String, macIDs: Set<UUID>) {
+    guard !isPreview else { return }
+    attention.activate(scope: scope)
+    attention.retain(macs: macIDs)
   }
 
   func activateRecent(scope: String) {

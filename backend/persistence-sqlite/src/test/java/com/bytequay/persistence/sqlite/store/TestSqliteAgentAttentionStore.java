@@ -1,0 +1,154 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package com.bytequay.persistence.sqlite.store;
+
+import com.bytequay.agent.core.AgentApproval;
+import com.bytequay.agent.core.AgentAttention;
+import com.bytequay.agent.core.AgentEventPayload.ApprovalOutcome;
+import com.bytequay.agent.core.AgentMetrics;
+import com.bytequay.agent.core.AgentTask;
+import com.bytequay.agent.core.AgentTurn;
+import com.bytequay.agent.core.AgentTurnSettings;
+import com.bytequay.agent.core.ApprovalDecision;
+import com.bytequay.agent.core.ApprovalId;
+import com.bytequay.agent.core.ApprovalRequest;
+import com.bytequay.agent.core.DevelopmentTurnOrigin;
+import com.bytequay.agent.core.RepositoryIdentity;
+import com.bytequay.agent.core.TaskId;
+import com.bytequay.agent.core.TaskSummary;
+import com.bytequay.agent.core.TurnId;
+import com.bytequay.agent.core.TurnState;
+import com.bytequay.agent.core.store.AgentApprovalStore;
+import com.bytequay.agent.core.store.AgentAttentionStore;
+import com.bytequay.agent.core.store.AgentTaskStore;
+import com.bytequay.agent.core.store.AgentTurnStore;
+import com.bytequay.agent.spi.AgentLaneId;
+import com.bytequay.agent.spi.AgentPermissionPolicy;
+import com.bytequay.agent.spi.DevelopmentResultReport;
+import com.bytequay.agent.spi.ProviderAgentEventSource;
+import com.bytequay.agent.spi.ProviderApprovalRequest;
+import com.bytequay.agent.spi.ProviderTurnRef;
+import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableSet;
+import jakarta.persistence.EntityManager;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+
+import java.nio.file.Path;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Optional;
+
+import static com.bytequay.agent.core.AgentTaskFixtures.created;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+class TestSqliteAgentAttentionStore
+        extends AbstractTestTransactionalSqliteStore
+{
+    private static final Instant NOW = Instant.parse("2026-09-01T00:00:00Z");
+
+    @Autowired
+    private AgentAttentionStore attention;
+    @Autowired
+    private AgentApprovalStore approvals;
+    @Autowired
+    private AgentTaskStore tasks;
+    @Autowired
+    private AgentTurnStore turns;
+    @Autowired
+    private EntityManager entityManager;
+
+    @Test
+    void pagesScopedDecisionHeadersWithoutLoadingApprovalBodies()
+    {
+        AgentTask watched = task("watched");
+        AgentTask other = task("other");
+        AgentApproval pending = approval(watched, NOW.minusSeconds(60));
+        AgentApproval resolved = approval(watched, NOW.minusSeconds(10));
+        approvals.insert(pending);
+        approvals.insert(resolved);
+        approvals.insert(approval(other, NOW));
+        approvals.resolve(resolved.request().id(), new ApprovalDecision(resolved.request().id(), ApprovalDecision.Decision.ALLOW,
+                Optional.empty(), false, NOW, false), ApprovalOutcome.ALLOWED);
+        entityManager.flush();
+        entityManager.createQuery("UPDATE AgentApprovalEntity SET requestJson = 'not JSON'").executeUpdate();
+        entityManager.clear();
+        assertThat(attention.decisions(ImmutableSet.of("watched"), NOW.minusSeconds(300), NOW.minusSeconds(3600), 1))
+                .extracting(AgentAttention::id).containsExactly(pending.request().id().toString());
+        assertThat(attention.decisions(ImmutableSet.of("watched"), NOW.minusSeconds(300), NOW.minusSeconds(3600), 201))
+                .extracting(AgentAttention::outcome).containsExactly(Optional.empty(), Optional.of(ApprovalOutcome.ALLOWED));
+        assertThat(attention.decisions(ImmutableSet.of(), NOW, NOW, 1)).isEmpty();
+        assertThatThrownBy(() -> attention.decisions(ImmutableSet.of("watched"), NOW, NOW, 202)).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void pagesLatestResultIdentitiesAndTerminalFallbackWithoutReadingAnyResultBody()
+    {
+        AgentTask watched = task("watched");
+        AgentTask other = task("other");
+        AgentTask fallback = task("watched");
+        AgentTask expired = task("watched");
+        AgentTurn older = result(watched, NOW.minusSeconds(30), Optional.empty());
+        AgentTurn latest = result(watched, NOW.minusSeconds(10), Optional.empty());
+        result(watched, NOW, Optional.of(new DevelopmentTurnOrigin(DevelopmentTurnOrigin.Kind.REFINE_SUMMARY, latest.id())));
+        result(other, NOW, Optional.empty());
+        AgentTurnSettings settings = new AgentTurnSettings(Optional.empty(), Optional.empty(), AgentPermissionPolicy.AUTO, Duration.ZERO,
+                ImmutableList.of(), Optional.empty(), Optional.empty());
+        turns.insert(AgentTurn.accepted(TurnId.random(), watched.id(), "unfinished-result", settings, NOW.plusSeconds(1))
+                .withDevelopmentResult(new DevelopmentResultReport(true, Optional.of("unfinished result"))));
+        TaskSummary summary = new TaskSummary("private result", Optional.empty(), AgentMetrics.empty(), Optional.empty(), ImmutableList.of());
+        tasks.update(fallback.complete(summary, NOW, NOW.plus(Duration.ofDays(30))));
+        tasks.update(expired.complete(summary, NOW.minus(Duration.ofDays(9)), NOW.plus(Duration.ofDays(30))));
+        entityManager.flush();
+        entityManager.createNativeQuery("UPDATE agent_turn SET development_result = 'not JSON'").executeUpdate();
+        entityManager.createQuery("UPDATE AgentTaskEntity SET summaryJson = 'not JSON' WHERE summaryJson IS NOT NULL").executeUpdate();
+        entityManager.clear();
+        assertThat(attention.results(ImmutableSet.of("watched"), NOW.minus(Duration.ofDays(7)), 201))
+                .extracting(AgentAttention::id).containsExactly(fallback.id().toString(), latest.id().toString()).doesNotContain(older.id().toString());
+        assertThat(attention.results(ImmutableSet.of("watched"), NOW.minus(Duration.ofDays(7)), 1)).hasSize(1);
+        assertThat(attention.results(ImmutableSet.of(), NOW, 1)).isEmpty();
+    }
+
+    private AgentTask task(String workspace)
+    {
+        AgentTask task = created(TaskId.random(), Optional.of(workspace), true, "Fixture task", AgentLaneId.CODEX_CLI,
+                new RepositoryIdentity("example", "project"), Path.of("/tmp/fixture-task"), AgentPermissionPolicy.AUTO, NOW.minus(Duration.ofDays(10)));
+        tasks.insert(task);
+        return task;
+    }
+
+    private AgentApproval approval(AgentTask task, Instant requested)
+    {
+        ProviderApprovalRequest request = new ProviderApprovalRequest(ProviderApprovalRequest.Kind.OTHER, "Decision", "private approval body",
+                ImmutableList.of(), ImmutableList.of(ProviderApprovalRequest.Decision.ALLOW_ONCE, ProviderApprovalRequest.Decision.DENY), false,
+                new ProviderAgentEventSource(Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty()), requested);
+        return AgentApproval.pending(new ApprovalRequest(ApprovalId.random(), task.id(), TurnId.random(), request, requested));
+    }
+
+    private AgentTurn result(AgentTask task, Instant at, Optional<DevelopmentTurnOrigin> origin)
+    {
+        AgentTurnSettings settings = new AgentTurnSettings(Optional.empty(), Optional.empty(), AgentPermissionPolicy.AUTO, Duration.ZERO,
+                ImmutableList.of(), Optional.empty(), Optional.empty());
+        AgentTurn turn = AgentTurn.accepted(TurnId.random(), task.id(), at.toString(), settings, at);
+        if (origin.isPresent()) {
+            turn = turn.withDevelopmentOrigin(origin.orElseThrow());
+        }
+        turn = turn.markDeliveryStarted(at).running(new ProviderTurnRef(at.toString()), Optional.empty())
+                .withDevelopmentResult(new DevelopmentResultReport(true, Optional.of("private result body")))
+                .finish(TurnState.COMPLETED, AgentMetrics.empty(), Optional.empty(), at);
+        turns.insert(turn);
+        return turn;
+    }
+}

@@ -18,13 +18,17 @@ struct WorkView: View {
   @Environment(AppStore.self) private var store
   @Environment(CompanionSyncService.self) private var sync
   @State private var filter = WorkFilter.active
-  @State private var showItems = false
+  @State private var section = WorkSection.tasks
   @State private var showNewTask = false
   @State private var workspaceID = ""
 
   init(workspaceID: String = "", showItems: Bool = false) {
     _workspaceID = State(initialValue: workspaceID)
-    _showItems = State(initialValue: showItems)
+    _section = State(initialValue: showItems ? .items : .tasks)
+  }
+
+  private var showItems: Bool {
+    section == .items
   }
 
   private var tasks: [TaskSummary] {
@@ -42,22 +46,23 @@ struct WorkView: View {
 
   var body: some View {
     ScrollView {
-      if store.macs.isEmpty {
+      if store.macs.isEmpty, store.attention.visible().isEmpty {
         UnpairedView().padding(.top, 28)
       } else {
         VStack(spacing: 16) {
-          Picker("Work type", selection: $showItems) {
-            Text("Tasks").tag(false)
-            Text("Work items").tag(true)
+          Picker("Work type", selection: $section) {
+            Text("Tasks").tag(WorkSection.tasks)
+            Text("Work items").tag(WorkSection.items)
+            Text("Inbox").tag(WorkSection.inbox)
           }
           .pickerStyle(.segmented)
-          if !showItems {
+          if section == .tasks {
             Picker("Work status", selection: $filter) {
               ForEach(WorkFilter.allCases, id: \.self) { Text($0.title).tag($0) }
             }
             .pickerStyle(.segmented)
           }
-          if !store.isPreview, showItems || filter == .completed {
+          if !store.isPreview, showItems || section == .tasks && filter == .completed {
             Picker("Repository", selection: $workspaceID) {
               Text("Choose a repository").tag("")
               ForEach(store.repositories.filter { $0.macID == store.selectedMacID }, id: \.scopedID) { Text($0.name).tag($0.id) }
@@ -66,7 +71,9 @@ struct WorkView: View {
               Text("Choose a Mac to load its work items and older task results.").foregroundStyle(.secondary)
             }
           }
-          if showItems {
+          if section == .inbox {
+            AttentionInboxView(macID: store.selectedMacID)
+          } else if showItems {
             if !store.isPreview {
               if let id = store.selectedMacID, !workspaceID.isEmpty {
                 ReadStatusView(state: sync.reads.state(.workItems(workspaceID: workspaceID), macID: id))
@@ -129,7 +136,9 @@ struct WorkView: View {
       if !store.isPreview {
         ToolbarItem(placement: .topBarLeading) { NavigationLink("Requests") { RequestOutboxView(macID: store.selectedMacID) } }
       }
-      ToolbarItem(placement: .topBarTrailing) { MacScopePicker() }
+      if section != .inbox {
+        ToolbarItem(placement: .topBarTrailing) { MacScopePicker() }
+      }
       ToolbarItem(placement: .topBarTrailing) {
         Button("New task", systemImage: "plus") { showNewTask = true }
           .disabled(store.macs.isEmpty)
@@ -142,7 +151,7 @@ struct WorkView: View {
   }
 
   private var workReads: [ReadAddress] {
-    guard let macID = store.selectedMacID else { return [] }
+    guard section != .inbox, let macID = store.selectedMacID else { return [] }
     var values = [ReadAddress(macID: macID, query: .catalog)]
     if showItems, !workspaceID.isEmpty {
       values.append(ReadAddress(macID: macID, query: .workItems(workspaceID: workspaceID)))
@@ -163,6 +172,8 @@ struct WorkView: View {
     return results?.excludingSnapshotTasks(store.tasks, macID: macID) ?? []
   }
 }
+
+private enum WorkSection { case tasks, items, inbox }
 
 private enum WorkFilter: CaseIterable {
   case active, needsYou, completed

@@ -25,6 +25,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.OptionalInt;
+import java.util.UUID;
 import java.util.stream.IntStream;
 
 import static com.google.common.collect.ImmutableList.toImmutableList;
@@ -90,11 +91,35 @@ class TestCompanionSnapshotService
         assertThat(snapshot.truncated()).isTrue();
     }
 
+    @Test
+    void reservesAttentionMetadataInsideTheExistingWholeSnapshotBound()
+            throws Exception
+    {
+        List<CompanionAttentionContract.Entry> entries = IntStream.range(0, 90).mapToObj(index -> {
+            String id = UUID.randomUUID().toString();
+            return new CompanionAttentionContract.Entry(id, "decision", "workspace", UUID.randomUUID().toString(), Optional.of(UUID.randomUUID().toString()),
+                    Optional.of(id), "Needs a decision", STARTED.toEpochMilli(), 0, "pending", STARTED.plusSeconds(604800 + 300).toEpochMilli(),
+                    Optional.of(STARTED.plusSeconds(300).toEpochMilli()));
+        }).collect(toImmutableList());
+        RunningTaskReader reader = mock(RunningTaskReader.class);
+        when(reader.current()).thenReturn(IntStream.range(0, 200)
+                .mapToObj(index -> task("task-" + index, "\u0001".repeat(2000), "\u0002".repeat(1600), RunningTask.Status.RUNNING)).collect(toImmutableList()));
+        CompanionAttentionReader attention = mock(CompanionAttentionReader.class);
+        when(attention.current()).thenReturn(new CompanionAttentionContract.Index(entries, true));
+        Snapshot snapshot = new CompanionSnapshotService(reader, MAPPER, attention).current();
+        assertThat(snapshot.attention()).containsExactlyElementsOf(entries);
+        assertThat(snapshot.attentionTruncated()).isTrue();
+        assertThat(snapshot.truncated()).isTrue();
+        assertThat(MAPPER.writeValueAsBytes(snapshot)).hasSizeLessThanOrEqualTo(CompanionSnapshotService.MAX_BYTES);
+    }
+
     private static Snapshot snapshot(List<RunningTask> rows)
     {
         RunningTaskReader reader = mock(RunningTaskReader.class);
         when(reader.current()).thenReturn(rows);
-        return new CompanionSnapshotService(reader, MAPPER).current();
+        CompanionAttentionReader attention = mock(CompanionAttentionReader.class);
+        when(attention.current()).thenReturn(new CompanionAttentionContract.Index(ImmutableList.of(), false));
+        return new CompanionSnapshotService(reader, MAPPER, attention).current();
     }
 
     private static RunningTask task(String id, String title, String repository, RunningTask.Status status)

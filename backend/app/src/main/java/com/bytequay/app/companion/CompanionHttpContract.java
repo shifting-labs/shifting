@@ -169,11 +169,12 @@ public final class CompanionHttpContract
         }
     }
 
-    public record Snapshot(int version, List<Task> tasks, boolean truncated)
+    public record Snapshot(int version, List<Task> tasks, boolean truncated, List<CompanionAttentionContract.Entry> attention, boolean attentionTruncated)
     {
         public Snapshot
         {
             tasks = ImmutableList.copyOf(tasks);
+            attention = ImmutableList.copyOf(attention);
         }
     }
 

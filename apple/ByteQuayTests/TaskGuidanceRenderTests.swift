@@ -28,7 +28,7 @@ final class TaskGuidanceRenderTests: XCTestCase {
       defer { defaults.removePersistentDomain(forName: suite) }
       struct Saved: Encodable { let scope: String; let pending: [PendingPairing]; let paired: [PairedMac] }
       try defaults.set(JSONEncoder().encode(Saved(scope: grant.accountScope, pending: [], paired: [PairedMac(grant: grant)])), forKey: "companionPairings")
-      let store = AppStore(defaults: defaults, recentFile: nil)
+      let store = AppStore(defaults: defaults, recentFile: nil, attentionFile: nil)
       let sync = CompanionSyncService(isEnabled: true, defaults: defaults, cacheDirectory: nil, outboxFile: nil,
                                       makeCloud: { cloud }, identity: { phone }, publicIdentity: { try phone.publicIdentity })
       await sync.refresh(store: store)
