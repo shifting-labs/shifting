@@ -17,12 +17,16 @@ rejection receipt, and revocation have passed a live signed simulator check.
 Controlled backend tests now cover successful task execution/follow-up, PR
 merge/queue/automatic-merge/close, and review start. A controlled task now also
 completes through the signed phone, CloudKit, Electron, and Mac backend, with its
-stored result visible on the phone. The Assistant UI is integrated into main.
-Successful live Assistant and PR-action checks, production deployment, and
+stored result visible on the phone. A signed Assistant request now also returns
+its reply and opens the correct task on the phone. Its approval expired before
+an answer, so successful decision completion and the remaining Assistant/task
+flows are still unverified. Live PR-action checks, production deployment, and
 physical-iPhone verification remain outstanding.
 
 **Current checkpoint:** completion step 1 below is in progress. The integrated
-Assistant build needs a successful signed remote conversation. Follow the
+Assistant reply/navigation check passed; the next live check must complete its
+approval and task result within the real source deadline. Guidance drafts also
+need to retain their composing turn when the task changes. Follow the
 [completion order](#completion-order-and-finish-criteria) rather than treating
 the numbered feature sections as separate requests for permission to continue.
 
@@ -207,6 +211,17 @@ long-lived starts retain their existing transport-expiry policy.
 - [ ] Verify successful Assistant replies, task follow-ups, steering/stopping,
   and approval/question answers end to end using controlled providers.
 
+The latest signed Assistant run returned the expected reply and a typed task
+link through CloudKit, the production Electron host, and isolated real backend
+services. Opening the link reached the correct task and approval card. The
+five-minute source deadline elapsed before an answer; the phone correctly
+disabled the expired decision. No approval success or final task result is
+claimed for this run. Revocation cleared the phone connection. Reviewed,
+paginated cleanup and an independent read-only scan restored the 8 KiB
+accounting-only cloud baseline; all owned processes exited. The next controlled
+fixture starts its ordinary approval only after the Assistant opens the task,
+without changing production deadlines.
+
 Typed, signed read requests and bounded responses connect the native helper
 and phone screens to fixed backend routes.
 Browsing uses a separate replaceable cache rather than the durable action queue.
@@ -379,6 +394,8 @@ devices, and live delivery remain open; these fixtures prove no remote execution
 | Current task plans | The affected app gate passes 586 tests with zero failures/errors/skips after a test-free install; Checkstyle and packaging pass. All 81 desktop companion tests, scoped ESLint, and full TypeScript pass. Native: 15 model tests and one app-hosted plan-render test pass; light/dark large-text screenshots and SwiftFormat are checked. Tests bind plans to active turns, validate states/bounds, and disclose budget omissions. Live delivery of this added projection remains unverified. |
 | New Assistant conversations | A native UI regression sends to two newly created conversations and receives canonical lowercase-ID replies through the real outbox/read UI with a signed in-memory cloud. The corrected fixture fails with the original uppercase-ID generation and passes with the fix. Combined native checks pass 97 model tests, three app-hosted render tests, and seven Assistant UI tests. The fixture uses its own durable outbox while read caching is disabled; other display fixtures still cannot enqueue. This is local regression evidence, not a successful live CloudKit reply. |
 | Current-turn subagents | The affected backend gate passes 5,767 tests, with one existing opt-in benchmark skipped and no failures/errors. All 89 companion frontend tests, scoped lint, and full TypeScript checking pass. Native: nine model tests, one app-hosted rendering test, a generic build, and SwiftFormat pass; light/dark large-text screenshots were inspected. Checks cover atomic lifecycle persistence, replay exclusion, resumed child turns, parent termination/recovery, bounds, and exact active-turn projection. Signed live delivery remains unverified. |
+| Latest companion integration | The seven preceding companion changes pass the integrated affected backend gate: 5,177 tests pass, one existing opt-in benchmark is skipped, and no failures/errors remain. All 106 affected frontend tests and full TypeScript checking pass. The subsequent current-subagent gate is listed above. Matching signed phone/helper products build and pass strict signature verification; building them does not establish live delivery. |
+| Signed Assistant reply and task navigation | The actual phone receives the fixed Assistant reply and opens the correct task and pending approval. The approval expires before an answer, so decision completion, final result, and full-flow duplicate verification remain open. The phone visibly clears the revoked connection. Recovery preserves its original partial-cleanup journal, reconciles exact run ownership, completes paginated cleanup, and independently confirms the 8 KiB accounting-only baseline with all owned processes stopped. Temporary expiry shortening applies only to the already-revoked test receipt. |
 | Physical iPhone | App product builds; no physical-device run verified |
 
 The earlier companion checks ran in isolated checkouts while the runtime work
@@ -420,6 +437,9 @@ complete; keep its verified evidence and remaining limits separate.
   stopping, exact approval/question answers, latest result, and current state.
 - Complete compact goal/current-request/plan/subagent fields from authoritative
   Mac state where missing. Never synthesize them from task titles or sync logs.
+- Keep a guidance draft bound to the task, turn, and pairing it was composed
+  for. If they change, preserve the draft and require explicit review before
+  using the current turn.
 - Verify duplicate delivery and an interrupted acknowledgement without repeating
   execution. Keep uncertain outcomes visibly distinct from success.
 
