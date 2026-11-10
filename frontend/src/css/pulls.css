@@ -849,8 +849,12 @@
 
 .markdown-body { padding: 16px 18px 20px; color: var(--text-1); font-size: var(--ui-font-size); line-height: 1.53; overflow-wrap: anywhere; }
 .pull-request-overview .pr-description > .markdown-body { padding: 20px 18px 24px; font-size: var(--ui-font-size); line-height: 1.55; }
-.pr-description-editor { display: grid; gap: 10px; padding: 16px 18px; }
-.pr-description-editor textarea { width: 100%; min-height: 180px; resize: vertical; border: 1px solid var(--accent); border-radius: 8px; outline: 0; background: var(--surface-canvas); color: var(--fg-strong); padding: 11px 13px; font: inherit; font-family: var(--font-mono); font-size: var(--ui-font-size); line-height: 1.5; }
+.pr-description-editor { max-width: none; gap: 10px; border: 0; border-radius: 0; padding: 16px 18px; }
+.pr-description-editor .pull-diff-review__bar { margin: 0; padding: 0; }
+.pr-description-editor textarea,
+.pr-description-editor .pull-diff-review__preview { min-height: min(360px, 50vh); max-height: 70vh; }
+.pr-description-editor textarea { color: var(--fg-strong); padding: 11px 13px; font-family: var(--font-mono); line-height: 1.5; }
+.pr-description-editor .pull-diff-review__preview { overflow: auto; }
 .pr-description-editor__actions { display: flex; justify-content: flex-end; gap: 8px; }
 .pr-description-editor__actions button { border: 1px solid var(--line-default); border-radius: 7px; background: light-dark(#f6f8fa, var(--dark-subtle)); color: var(--fg-strong); padding: 6px 12px; font: inherit; }
 .pr-description-editor__actions button.is-primary { border-color: var(--fg-success); background: light-dark(#1f883d, #287a43); color: var(--on-solid); }

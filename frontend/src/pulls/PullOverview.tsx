@@ -398,24 +398,16 @@ function DescriptionCard({ pr, detail, fallbackAuthor, fallbackUrl, onDetailUpda
           } : undefined,
         }} />
       {editing ? (
-        <div className="pr-description-editor">
-          <textarea aria-label="Pull request description" value={draft} rows={10} autoFocus
-            onChange={event => setDraft(event.target.value)}
-            onKeyDown={event => {
-              if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') {
-                event.preventDefault();
-                void saveEdit();
-              }
-            }} />
-          <div className="pr-description-editor__actions">
-            <button type="button" disabled={saving} onClick={() => {
-              setEditing(false);
-              setError(null);
-            }}>Cancel</button>
-            <button className="is-primary" type="button" disabled={saving || draft === body}
-              onClick={() => { void saveEdit(); }}>Save</button>
-          </div>
-        </div>
+        <MarkdownEditor className="pr-description-editor" ariaLabel="Pull request description"
+          value={draft} onChange={setDraft} repository={detail.repo} busy={saving} autoFocus
+          onSubmit={() => { void saveEdit(); }}>
+          <button type="button" disabled={saving} onClick={() => {
+            setEditing(false);
+            setError(null);
+          }}>Cancel</button>
+          <button className="is-primary" type="button" disabled={saving || draft === body}
+            onClick={() => { void saveEdit(); }}>Save</button>
+        </MarkdownEditor>
       ) : (
         <MarkdownBody body={displayBody} repository={detail.repo} tasksDisabled={saving}
           onTaskToggle={canEdit ? (taskIndex, checked) => {

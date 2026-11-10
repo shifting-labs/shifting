@@ -12,6 +12,7 @@
  * limitations under the License.
  */
 
+import '../../css/markdown-editor.css';
 import { timelineActivity, prDetail } from './pullRequest';
 import { EMPTY_TIMELINE_PAYLOAD as payload } from '../model';
 import { flushSync } from 'react-dom';
@@ -32,7 +33,7 @@ import type { CodeHostRef } from '../code-tests/contracts';
 import type { AgentReviewDto, ReviewDraftDto } from '../agent-review/contracts';
 import { reviewDraftFixture, reviewFixture } from '../agent-review/fixtures/review';
 import '../../css/base.css';
-import { element as fixtureElement, assert, changeInput, controlTimers, settle, until } from '../../fixtures/harness';
+import { element as fixtureElement, assert, changeInput, controlTimers, settle, textButton, until } from '../../fixtures/harness';
 import { loadHandled } from '../../home/attention';
 import { setCached } from '../../dataCache';
 import { ZOOM_REFERENCE } from '../../githubReference';
@@ -1821,6 +1822,86 @@ export async function runTitleEdit(): Promise<string> {
     detail = { ...detail, viewerCanWrite: false }; render();
     assert(host.querySelector('[aria-label="Edit pull request title"]') === null, 'Another author requires write permission');
     return 'Inline title edits preserve drafts and scope writes to the selected PR';
+  }
+  finally {
+    dispose();
+    window.bridge = original;
+  }
+}
+
+export async function runDescriptionEdit(): Promise<string> {
+  const original = window.bridge;
+  const { host, root, dispose } = createFixtureRoot();
+  let detail: PullRequestDetailDto = { ...reviewDetail(reviewFixture()), viewerCanWrite: true, body: 'Original description' };
+  const writes: { repo: string; number: number; body: string; answer: ReturnType<typeof Promise.withResolvers<void>> }[] = [];
+  window.bridge = { ...original,
+    getUserProfile: async () => { throw new Error('No viewer in this fixture'); },
+    updatePrDescription: (repo, number, body) => {
+      const answer = Promise.withResolvers<void>();
+      writes.push({ repo, number, body, answer });
+      return answer.promise;
+    },
+  };
+  const render = () => flushSync(() => root.render(<PullOverview pr={remotePullRequest(detail, 'viewer')}
+    detail={detail} onRefresh={async () => {}} onDetailUpdate={(repo, number, update) => {
+      if (repo === detail.repo && number === detail.number) { detail = update(detail); render(); }
+    }} />));
+  const card = () => fixtureElement('.pr-description', host);
+  const input = () => fixtureElement<HTMLTextAreaElement>('[aria-label="Pull request description"]', card());
+  const click = async (label: string) => { textButton(label, card()).click(); await settle(); };
+  const type = async (value: string) => { changeInput(input(), value); await settle(); };
+  const draft = '<!-- Template note -->\n## Updated description\n\nKeep **bold text** and `code`.\n\n- [ ] Run checks\n';
+  try {
+    render(); await settle();
+    await click('Edit description');
+    assert(input().value === detail.body && document.activeElement === input(), 'Editing must focus and prefill the description');
+    const bounds = input().getBoundingClientRect();
+    const editorBounds = fixtureElement('.pr-description-editor', card()).getBoundingClientRect();
+    const cardBounds = card().getBoundingClientRect();
+    assert(bounds.height >= Math.min(360, innerHeight * 0.5) && getComputedStyle(input()).resize === 'vertical',
+      'The description editor must start taller and remain resizable');
+    assert(Math.abs(editorBounds.width - cardBounds.width) <= 2 && bounds.right < cardBounds.right
+      && cardBounds.right <= host.getBoundingClientRect().right && (innerWidth < 900 || editorBounds.width > 780),
+    'The editor must use the full description card width and fit narrow panes');
+    assert(textButton('Save', card()).disabled, 'An unchanged description must not write');
+    await type('Long description line\n'.repeat(80));
+    assert(input().getBoundingClientRect().height > bounds.height
+      && input().getBoundingClientRect().height <= innerHeight * 0.7 + 1, 'Long descriptions must grow within the viewport limit');
+    await type(draft);
+    await click('Preview');
+    const preview = fixtureElement('.pull-diff-review__preview', card());
+    assert(preview.querySelector('h2')?.textContent === 'Updated description'
+      && preview.querySelector('strong')?.textContent === 'bold text'
+      && !preview.textContent?.includes('Template note') && input().hidden,
+    'Preview must render the unsaved Markdown and hide template comments');
+    assert(preview.getBoundingClientRect().height >= Math.min(360, innerHeight * 0.5)
+      && writes.length === 0, 'Preview must retain the larger editing space without writing');
+    await click('Write');
+    assert(input().value === draft && !input().hidden, 'Switching back to Write must preserve the exact Markdown draft');
+    await click('Preview');
+    await click('Save');
+    assert(Number(writes.length) === 1 && writes[0].repo === detail.repo && writes[0].number === detail.number
+      && writes[0].body === draft, 'Save from Preview must send the exact draft to this PR');
+    writes[0].answer.reject(new Error('Permission denied'));
+    await settle();
+    assert(input().value === draft && card().querySelector('[role="alert"]')?.textContent?.includes('Permission denied'),
+      'A failed save must retain the draft and show its error');
+    await click('Preview');
+    await click('Save');
+    writes[1].answer.resolve();
+    await settle();
+    assert(detail.body === draft && card().querySelector('.pr-description-editor') === null,
+      'Successful saves must update the description and close the editor');
+    await click('Edit description');
+    await type('  \n');
+    await click('Preview');
+    assert(card().querySelector('.pull-diff-review__preview')?.textContent === 'Nothing to preview',
+      'An empty draft must explain the empty preview');
+    await click('Cancel');
+    await click('Edit description');
+    assert(input().value === draft && !input().hidden && Number(writes.length) === 2,
+      'Cancel must discard unsaved text and reopen the saved description in Write without another write');
+    return 'Description editing provides a larger Markdown preview while preserving drafts and explicit saves';
   }
   finally {
     dispose();
