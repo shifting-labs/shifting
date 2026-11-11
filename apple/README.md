@@ -77,6 +77,30 @@ For a physical-device build, put `DEVELOPMENT_TEAM = <your-team-id>` in the
 ignored `apple/Local.xcconfig`. Device provisioning and CloudKit configuration
 remain separate from simulator verification.
 
+## Install on a personal iPhone
+
+1. Connect the iPhone by USB, unlock it, and accept **Trust This Computer**.
+   In iPhone **Settings → Privacy & Security → Developer Mode**, enable the
+   setting, restart, and confirm **Turn On** after unlocking.
+2. Open `apple/ByteQuay.xcodeproj` in Xcode, select the **ByteQuay** scheme and
+   the connected iPhone, then run. Use the configured development team and
+   automatic signing. Xcode must register this phone and obtain a profile that
+   includes it; a generic device build may reuse a profile for other devices.
+3. Use the same iCloud account on the iPhone and the Mac. This development build
+   uses the Development CloudKit environment, so use the matching signed Debug
+   Mac helper below.
+4. Start the desktop with `BYTEQUAY_COMPANION_HELPER_APP` pointing to that
+   complete signed helper app. Restart an older desktop session after its tasks
+   finish so it loads the current backend and helper.
+5. On the Mac, open **Settings → Personal → iPhone access**, enable access, and
+   create a pairing code. On the phone, open **Settings → Pair a Mac**, enter
+   the code, then approve the phone on the Mac. Repeat for each Mac.
+
+Keep the installed app when updating: build and run the same bundle identifier
+on the same phone to preserve its local pairing and drafts. The development
+profile expires; rebuild with current signing when Xcode reports that it needs
+renewal. TestFlight and Production CloudKit require separate distribution setup.
+
 ## Mac connection helper
 
 The **ByteQuayMacHelper** scheme builds a sandboxed macOS 14+ app-like helper
