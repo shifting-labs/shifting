@@ -450,9 +450,73 @@ function readFixture() {
     if (path === '/catalog') return { version: 1, generatedAt: 1, workspaces: [], circles: [], truncated: false, privateField: 'private' };
     return normal(path);
   });
-  base.helper.request.mockImplementation(async () => ({ id, status: 'ok', readRequests: [{ request: signed, query: { kind: 'catalog' } }] }));
+  let pending = true;
+  base.helper.request.mockImplementation(async operation => {
+    if (operation !== 'synchronize' || !pending) return { id, status: 'ok' };
+    pending = false;
+    return { id, status: 'ok', readRequests: [{ request: signed, query: { kind: 'catalog' } }] };
+  });
   return base;
 }
+
+it('drains pending reads in yielded rounds after the cloud cursor is caught up', async () => {
+  vi.useFakeTimers();
+  const { host, helper, backend } = readFixture();
+  const pending = [signed, { payload: 'Yg==', signature: 'YQ==' }];
+  let finish!: (reply: HelperReply) => void;
+  helper.request.mockImplementation(async operation => {
+    if (operation === 'synchronize') return { id, status: 'ok', moreChanges: false, requests: [signed],
+      readRequests: pending.length === 0 ? [] : [{ request: pending[0], query: { kind: 'catalog' } }] };
+    pending.shift();
+    if (pending.length === 1) return new Promise(resolve => { finish = resolve; });
+    return { id, status: 'ok' };
+  });
+  const started = host.start();
+  await vi.advanceTimersByTimeAsync(20_000);
+  expect(helper.request.mock.calls.map(([operation]) => operation)).toEqual(['synchronize', 'publishReadResult']);
+  expect(backend.mock.calls.findIndex(([path]) => path === '/requests'))
+    .toBeLessThan(backend.mock.calls.findIndex(([path]) => path === '/catalog'));
+  finish({ id, status: 'ok' });
+  await started;
+  expect(helper.request).toHaveBeenCalledTimes(2);
+  await vi.advanceTimersByTimeAsync(10);
+  expect(helper.request.mock.calls.map(([operation]) => operation))
+    .toEqual(['synchronize', 'publishReadResult', 'synchronize', 'publishReadResult', 'synchronize']);
+  expect(helper.request.mock.calls.filter(([operation]) => operation === 'publishReadResult').map(([, payload]) => payload))
+    .toEqual([expect.objectContaining({ request: signed }), expect.objectContaining({ request: { payload: 'Yg==', signature: 'YQ==' } })]);
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(helper.request).toHaveBeenCalledTimes(5);
+});
+
+it('returns to normal polling after read publication fails', async () => {
+  vi.useFakeTimers();
+  const { host, helper } = readFixture();
+  const normal = helper.request.getMockImplementation();
+  if (!normal) throw new Error('Missing helper fixture.');
+  helper.request.mockImplementation(async (operation, payload) => {
+    if (operation === 'publishReadResult') throw new Error('Connection interrupted');
+    return normal(operation, payload);
+  });
+  await host.start();
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(helper.request).toHaveBeenCalledTimes(2);
+  await vi.advanceTimersByTimeAsync(19_000);
+  expect(helper.request).toHaveBeenCalledTimes(3);
+});
+
+it('defers pending read catch-up for a publication cooldown', async () => {
+  vi.useFakeTimers();
+  const { host, helper } = readFixture();
+  const normal = helper.request.getMockImplementation();
+  if (!normal) throw new Error('Missing helper fixture.');
+  helper.request.mockImplementation(async (operation, payload) => operation === 'publishReadResult'
+    ? { id, status: 'ok', retryAfterSeconds: 60.5 } : normal(operation, payload));
+  await host.start();
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(helper.request).toHaveBeenCalledTimes(2);
+  await vi.advanceTimersByTimeAsync(20_000);
+  expect(helper.request).toHaveBeenCalledTimes(3);
+});
 
 it('publishes only the bounded selected read without consuming a durable action slot', async () => {
   const { host, helper, backend } = readFixture();
@@ -572,6 +636,7 @@ it.each([
 });
 
 it('does not fetch or publish a read while its source checkpoint is unavailable', async () => {
+  vi.useFakeTimers();
   const { host, helper, backend } = readFixture();
   const normal = backend.getMockImplementation();
   if (!normal) throw new Error('Missing backend fixture.');
@@ -579,6 +644,8 @@ it('does not fetch or publish a read while its source checkpoint is unavailable'
   await host.start();
   expect(backend).not.toHaveBeenCalledWith('/catalog');
   expect(helper.request.mock.calls.some(([operation]) => operation === 'publishReadResult')).toBe(false);
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(helper.request).toHaveBeenCalledOnce();
 });
 
 it('never acknowledges a mismatched marker lease or publishes a snapshot after it', async () => {

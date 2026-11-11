@@ -266,13 +266,14 @@ export class CompanionHost {
         }
         const requestMessage = await this.exchangeRequests(generation, reply.requests);
         if (!this.current(generation)) return;
-        await this.exchangeReads(generation, reply.readRequests);
+        const readHandled = await this.exchangeReads(generation, reply.readRequests);
         if (!this.current(generation)) return;
         if (reply.contentBytes !== undefined && (!Number.isSafeInteger(reply.contentBytes) || reply.contentBytes < 0)) throw new Error('Invalid companion storage usage.');
         if (!state.enabled) this.cleanupPending = reply.message !== undefined;
         this.publish({ availability: state.enabled ? 'ready' : 'disabled', lastSyncedAt: Date.now(), contentBytes: reply.contentBytes ?? null,
           message: requestMessage ?? reply.message ?? null });
-        moreChanges = reply.moreChanges === true;
+        // A drained cloud cursor can still leave reads waiting in the helper's bounded inbox.
+        moreChanges = reply.moreChanges === true || readHandled;
         completed = true;
       }
       catch (failure) { if (this.current(generation)) await this.failed(failure); }
@@ -335,16 +336,17 @@ export class CompanionHost {
     return sources.current;
   }
 
-  private async exchangeReads(generation: number, requests: unknown): Promise<void> {
-    if (this.activeState(generation) === null) return;
+  private async exchangeReads(generation: number, requests: unknown): Promise<boolean> {
+    let handled = false;
+    if (this.activeState(generation) === null) return handled;
     for (const read of readRequests(requests)) {
-      if (this.activeState(generation) === null) return;
+      if (this.activeState(generation) === null) return handled;
       const source = await this.exchangeSources(generation);
-      if (source === null || this.activeState(generation) === null) return;
+      if (source === null || this.activeState(generation) === null) return handled;
       let result: { status: 'ok'; data: string } | { status: 'unavailable' | 'failed'; message: string };
       try {
         const data = await this.host.backend(readRoute(read.query));
-        if (this.activeState(generation) === null) return;
+        if (this.activeState(generation) === null) return handled;
         result = { status: 'ok', data: readProjection(read.query, data) };
       }
       catch (failure) {
@@ -353,9 +355,12 @@ export class CompanionHost {
           : { status: 'failed', message: 'This view could not be refreshed. The last received data may still be available.' };
       }
       const state = this.activeState(generation);
-      if (state === null) return;
-      await this.host.helper.request('publishReadResult', { state, request: read.request, ...result, source });
+      if (state === null) return handled;
+      const reply = await this.host.helper.request('publishReadResult', { state, request: read.request, ...result, source });
+      this.cooldown.defer(reply.retryAfterSeconds);
+      handled = true;
     }
+    return handled;
   }
 
   private async failed(failure: unknown): Promise<void> {
