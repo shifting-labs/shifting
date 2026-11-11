@@ -11,7 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { RULE_NOTICE, RULE_RESULT_NOTICE, type AppNotice } from '../notices/contracts';
+import { QUESTION_NOTICE, RULE_NOTICE, RULE_RESULT_NOTICE, type AppNotice } from '../notices/contracts';
 import { flag, list, object, oneOf, optionalCount, optionalText, text } from '../pulls/wireParse';
 
 /*
@@ -44,7 +44,10 @@ export type DigestReview = {
   /** The development task that wrote the pull request, which takes findings to fix. */
   fixTask: string | null;
 };
-export type ResultDigest = { noticeId: string; host: 'GitHub' | 'GitLab'; pull: DigestPull | null; review: DigestReview | null; report: string | null };
+/** `options` are the answers a not-ready turn's question offers, as buttons. */
+export type ResultDigest = {
+  noticeId: string; host: 'GitHub' | 'GitLab'; pull: DigestPull | null; review: DigestReview | null; report: string | null; options: string[];
+};
 
 const strings = (value: unknown): string[] => list(value).map(item => text(item));
 const integer = (value: unknown): number | null => typeof value === 'number' && Number.isInteger(value) ? value : null;
@@ -93,7 +96,7 @@ export function parseDigests(value: unknown): ResultDigest[] {
     const digest = object(item, 'digest');
     return {
       noticeId: text(digest.noticeId), host: digest.host === 'GitLab' ? 'GitLab' : 'GitHub', pull: parsePull(digest.pull), review: parseReview(digest.review),
-      report: optionalText(digest.report),
+      report: optionalText(digest.report), options: strings(digest.options),
     };
   });
 }
@@ -110,11 +113,13 @@ export function inDecision(notice: AppNotice): boolean {
 export type DigestRequest = { noticeId: string; workspaceId: string; reviewId?: string; pullRequest?: string; turnId?: string };
 
 export function digestRequest(notice: AppNotice): DigestRequest | null {
-  if (inDecision(notice) || notice.taskId.startsWith('rule:')) return null;
+  // A turn's question card reads the agent's whole report and its answers from it; other decisions have nothing to digest.
+  const asked = notice.id.startsWith(QUESTION_NOTICE);
+  if (inDecision(notice) && !asked || notice.taskId.startsWith('rule:')) return null;
   const request: DigestRequest = { noticeId: notice.id, workspaceId: notice.workspaceId };
   if (notice.reviewId !== null) request.reviewId = notice.reviewId;
   if (notice.pullRequest !== null) request.pullRequest = notice.pullRequest;
-  if (notice.turnId !== null && notice.kind === 'TURN_FINISHED') request.turnId = notice.turnId;
+  if (notice.turnId !== null && (notice.kind === 'TURN_FINISHED' || asked)) request.turnId = notice.turnId;
   return request.reviewId === undefined && request.pullRequest === undefined && request.turnId === undefined ? null : request;
 }
 

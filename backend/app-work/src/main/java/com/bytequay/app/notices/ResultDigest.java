@@ -25,8 +25,9 @@ import static java.util.Objects.requireNonNull;
  * and the agent's own report of a development turn.
  *
  * @param host the hosting provider's name, GitHub or GitLab, for the receipt's link
+ * @param options the answers a not-ready turn's question offers, which the card gives as buttons
  */
-public record ResultDigest(String noticeId, String host, Optional<Pull> pull, Optional<Review> review, Optional<String> report)
+public record ResultDigest(String noticeId, String host, Optional<Pull> pull, Optional<Review> review, Optional<String> report, List<String> options)
 {
     public ResultDigest
     {
@@ -35,6 +36,7 @@ public record ResultDigest(String noticeId, String host, Optional<Pull> pull, Op
         requireNonNull(pull, "pull is null");
         requireNonNull(review, "review is null");
         requireNonNull(report, "report is null");
+        options = ImmutableList.copyOf(options);
     }
 
     /**

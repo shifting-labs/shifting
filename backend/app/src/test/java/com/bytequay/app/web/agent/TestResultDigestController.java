@@ -17,6 +17,7 @@ import com.bytequay.app.notices.ResultDigest;
 import com.bytequay.app.notices.ResultDigestService;
 import com.bytequay.app.web.GlobalExceptionHandler;
 import com.fasterxml.jackson.databind.SerializationFeature;
+import com.google.common.collect.ImmutableList;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
 import org.springframework.http.converter.json.Jackson2ObjectMapperBuilder;
@@ -47,7 +48,7 @@ class TestResultDigestController
             throws Exception
     {
         when(digests.digest(new ResultDigestService.Request("finished:turn", "workspace", Optional.empty(), Optional.of("owner/repo#62"), Optional.of("turn"))))
-                .thenReturn(new ResultDigest("finished:turn", "GitHub", Optional.empty(), Optional.empty(), Optional.of("Moved session storage to Redis.")));
+                .thenReturn(new ResultDigest("finished:turn", "GitHub", Optional.empty(), Optional.empty(), Optional.of("Moved session storage to Redis."), ImmutableList.of()));
 
         http.perform(post("/agent/notices/digests").contentType(MediaType.APPLICATION_JSON)
                         .content("[{\"noticeId\":\"finished:turn\",\"workspaceId\":\"workspace\",\"pullRequest\":\"owner/repo#62\",\"turnId\":\"turn\"}]"))

@@ -40,7 +40,7 @@ const finding = (id: string, severity: string | null, fields: Partial<DigestRevi
   id, label: `F-${id}`, title: `Finding ${id}`, body: 'Why it matters.', severity, path: 'src/a.ts', line: 3, outdated: false, version: 1, revision: 1, ran: null, ...fields,
 });
 
-const digest = (fields: Partial<ResultDigest> = {}): ResultDigest => ({ noticeId: 'finished:turn', host: 'GitHub', pull: null, review: null, report: null, ...fields });
+const digest = (fields: Partial<ResultDigest> = {}): ResultDigest => ({ noticeId: 'finished:turn', host: 'GitHub', pull: null, review: null, report: null, options: [], ...fields });
 const reviewNotice = notice({ id: 'finished:review', reviewId: 'r1', message: '2 open findings' });
 
 describe('Decision or Results', () => {
@@ -61,6 +61,10 @@ describe('Decision or Results', () => {
     expect(digestRequest(notice({ kind: 'FAILURE', id: 'failed:turn', pullRequest: null }))).toBeNull();
     expect(digestRequest(notice({ id: 'approval:a', kind: 'APPROVAL' }))).toBeNull();
     expect(digestRequest(notice({ id: 'rule-action:r:pr:1:MERGED', taskId: 'rule:r' }))).toBeNull();
+    // A turn's question reads the agent's whole report and its answers; an AskUserQuestion card answers from its approval.
+    expect(digestRequest(notice({ id: 'question:turn', kind: 'QUESTION', pullRequest: null })))
+      .toEqual({ noticeId: 'question:turn', workspaceId: 'ws', turnId: 'turn' });
+    expect(digestRequest(notice({ id: 'approval:a', kind: 'QUESTION' }))).toBeNull();
   });
 });
 
@@ -134,9 +138,11 @@ describe('what a card says', () => {
   });
 
   it('parses the backend’s digest and refuses one that is malformed', () => {
-    const [read] = parseDigests([{ noticeId: 'n', host: 'GitLab', report: null, review: null, pull: { ...pull(), checks: [{ name: 'test', state: 'failing', url: null }] } }]);
+    const [read] = parseDigests([{ noticeId: 'n', host: 'GitLab', report: null, review: null, options: [], pull: { ...pull(), checks: [{ name: 'test', state: 'failing', url: null }] } }]);
     expect(read.host).toBe('GitLab');
     expect(read.pull?.checks).toEqual([{ name: 'test', state: 'failing', url: null }]);
+    expect(read.options).toEqual([]);
+    expect(parseDigests([{ noticeId: 'q', host: 'GitHub', options: ['Keep it', 'Remove it'] }])[0].options).toEqual(['Keep it', 'Remove it']);
     expect(() => parseDigests([{ noticeId: 'n', host: 'GitHub', pull: { ...pull(), state: 'opened' } }])).toThrow();
   });
 });

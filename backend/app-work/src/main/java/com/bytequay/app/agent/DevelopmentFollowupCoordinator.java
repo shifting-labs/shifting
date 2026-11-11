@@ -580,8 +580,8 @@ public class DevelopmentFollowupCoordinator
                 generated-with trailer. Preserve previously reported local validation limitations.
                 Do not push or create a pull request in this turn.
 
-                Call report_development_result before ending: readyForDelivery=false if a user decision remains, and ask
-                in the final response; otherwise report readiness. ByteQuay controls later stages using accepted automation settings.
+                Call report_development_result before ending: readyForDelivery=false with a question if a user decision
+                remains, and ask it in the final response; otherwise report readiness. ByteQuay controls later stages using accepted automation settings.
                 """.formatted(quote(baseline.worktree().canonicalWorktree().toString()), quote(baseline.worktree().generatedBranch()), local.headSha());
     }
 
@@ -730,7 +730,7 @@ public class DevelopmentFollowupCoordinator
                 or an AI disclosure, even if the repository requires one.
 
                 If the tool refuses or its result is uncertain, stop without retrying and report its response.
-                Call report_development_result before ending: readyForDelivery=false if a user decision is needed, and ask it;
+                Call report_development_result before ending: readyForDelivery=false with a question if a user decision is needed;
                 otherwise report readiness.
                 """.formatted(quote(baseline.worktree().canonicalWorktree().toString()), quote(baseline.worktree().generatedBranch()), local.headSha(),
                         route.baseRepository().fullName(), quote(route.baseBranch()), route.headRepository().fullName(), quote(route.headBranch()),

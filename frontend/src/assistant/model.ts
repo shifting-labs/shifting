@@ -51,8 +51,8 @@ export function onOpenAssistant(listener: (request: AssistantRequest) => void): 
   return () => window.removeEventListener(OPEN_EVENT, handle);
 }
 
-/** One card of a view: a task's notice, or a task still running. A result also says where it sits in Results, from its digest. */
-export type WaitingCard = { key: string; group: 'decision'; at: number; notice: AppNotice }
+/** One card of a view: a task's notice, or a task still running. A result also says where it sits in Results, from its digest; a turn's question reads its answers from one. */
+export type WaitingCard = { key: string; group: 'decision'; at: number; notice: AppNotice; digest?: ResultDigest }
   | { key: string; group: 'finished'; at: number; notice: AppNotice; lane: Lane; digest?: ResultDigest }
   | { key: string; group: 'running'; at: number; task: RunningTask };
 
@@ -63,8 +63,8 @@ export type WaitingCard = { key: string; group: 'decision'; at: number; notice: 
 export function waitingCards(notices: AppNotice[], tasks: RunningTask[], digests: ReadonlyMap<string, ResultDigest> = new Map()): WaitingCard[] {
   const cards: WaitingCard[] = notices.map(notice => {
     const at = Date.parse(notice.occurredAt);
-    if (inDecision(notice)) return { key: notice.id, group: 'decision', at, notice };
     const digest = digests.get(notice.id);
+    if (inDecision(notice)) return { key: notice.id, group: 'decision', at, notice, digest };
     return { key: notice.id, group: 'finished', at, notice, lane: laneOf(notice, digest), digest };
   });
   for (const task of tasks) {

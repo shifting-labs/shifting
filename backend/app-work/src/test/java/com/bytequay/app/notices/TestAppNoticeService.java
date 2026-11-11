@@ -40,6 +40,7 @@ import com.bytequay.agent.core.store.QueuedInputStore;
 import com.bytequay.agent.spi.AgentApprovalHandler;
 import com.bytequay.agent.spi.AgentLaneId;
 import com.bytequay.agent.spi.AgentPermissionPolicy;
+import com.bytequay.agent.spi.DevelopmentQuestion;
 import com.bytequay.agent.spi.DevelopmentResultReport;
 import com.bytequay.agent.spi.ProviderAgentEventSource;
 import com.bytequay.agent.spi.ProviderApprovalRequest;
@@ -764,6 +765,19 @@ class TestAppNoticeService
         });
         show(task, asked, turnAt(NOW.plusSeconds(20)));
         assertThat(service.current()).isEmpty();
+    }
+
+    @Test
+    void aQuestionCardAsksTheDecisionNotTheReport()
+    {
+        AgentTurn asked = turn().withDevelopmentResult(new DevelopmentResultReport(false, Optional.of("No code changes. Two callers still read the old setting name."),
+                        Optional.empty(), ImmutableList.of(), Optional.of(new DevelopmentQuestion("Keep the old setting name?", ImmutableList.of("Keep it", "Remove it")))))
+                .finish(TurnState.COMPLETED, AgentMetrics.empty(), Optional.empty(), NOW.plusSeconds(10));
+        show(task, asked);
+        assertThat(service.current()).singleElement().satisfies(notice -> {
+            assertThat(notice.kind()).isEqualTo(AppNotice.Kind.QUESTION);
+            assertThat(notice.message()).isEqualTo("Keep the old setting name?");
+        });
     }
 
     @Test

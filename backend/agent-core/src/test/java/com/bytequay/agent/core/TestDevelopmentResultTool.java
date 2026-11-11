@@ -14,6 +14,7 @@
 package com.bytequay.agent.core;
 
 import com.bytequay.agent.spi.DevelopmentLearningSummary;
+import com.bytequay.agent.spi.DevelopmentQuestion;
 import com.bytequay.agent.spi.DevelopmentResultBridge;
 import com.bytequay.agent.spi.ReviewThreadReply;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -46,6 +47,30 @@ class TestDevelopmentResultTool
             assertThat(DevelopmentResultTool.readReceipt(DevelopmentResultTool.receipt("turn-1", report), "turn-2")).isEmpty();
         }
         assertThat(DevelopmentResultTool.parse(json.readTree("{\"readyForDelivery\":false}")).message()).isEmpty();
+    }
+
+    @Test
+    void anOpenDecisionIsAskedAsItsOwnQuestion()
+            throws Exception
+    {
+        var report = DevelopmentResultTool.parse(json.readTree("""
+                {"readyForDelivery":false,"message":"Two callers still read the old setting name.",
+                 "question":{"text":"Keep the old setting name?","options":["Keep it","Remove it"]}}
+                """), bridge);
+        assertThat(report.question()).hasValue(new DevelopmentQuestion("Keep the old setting name?", ImmutableList.of("Keep it", "Remove it")));
+        assertThat(DevelopmentResultTool.readReceipt(DevelopmentResultTool.receipt("turn-1", report), "turn-1")).contains(report);
+        assertThat(DevelopmentResultTool.parse(json.readTree("{\"readyForDelivery\":false,\"question\":{\"text\":\"Which name?\"}}")).question())
+                .hasValueSatisfying(question -> assertThat(question.options()).isEmpty());
+        assertThat(json.valueToTree(DevelopmentResultTool.schema(bridge)).at("/properties/question/required")).isEqualTo(json.readTree("[\"text\"]"));
+
+        for (String question : ImmutableList.of("{\"options\":[\"Yes\"]}", "{\"text\":\" \"}", "{\"text\":\"Go?\",\"options\":[\"a\",\"b\",\"c\",\"d\"]}",
+                "{\"text\":\"Go?\",\"options\":[1]}", "{\"text\":\"Go?\",\"why\":\"x\"}", "{\"text\":\"%s\"}".formatted("x".repeat(DevelopmentQuestion.MAXIMUM_TEXT_LENGTH + 1)))) {
+            assertThatThrownBy(() -> DevelopmentResultTool.parse(json.readTree("{\"readyForDelivery\":false,\"question\":" + question + "}")))
+                    .isInstanceOf(IllegalArgumentException.class);
+        }
+        // A ready turn waits on nothing.
+        assertThatThrownBy(() -> DevelopmentResultTool.parse(json.readTree("{\"readyForDelivery\":true,\"question\":{\"text\":\"Push it?\"}}")))
+                .hasMessage("a ready report has no open question");
     }
 
     @Test

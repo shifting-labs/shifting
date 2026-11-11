@@ -538,11 +538,13 @@ function RuleCard({ notice, focused, onClear }: NoticeCardProps) {
 const NOTICE_ICONS: Partial<Record<AppNotice['kind'], LucideIcon>> = { QUESTION: MessageCircleQuestion, RECOVERY: Hourglass, STUCK: TimerOff, QUEUE_PAUSED: Clock };
 
 /**
- * A decision the task's own page answers: a question asked at the end of a turn, which takes a reply here, a turn that looks stuck, a
- * recovery, a paused queue, or CI Autofix waiting on the user. The line is the notice's own, verbatim.
+ * A decision the task's own page answers: a question asked at the end of a turn, which takes the agent's offered answers or a reply here,
+ * a turn that looks stuck, a recovery, a paused queue, or CI Autofix waiting on the user. The line is the notice's own, verbatim.
  */
 function TaskNoticeCard({ notice, focused, digest, onOpen, onClear }: NoticeCardProps) {
   const [full, setFull] = useState(false);
+  const answering = useAsyncAction();
+  const [answerKey] = useState(() => crypto.randomUUID());
   const left = useTimeLeft(notice.expiresAt);
   const offer = notice.report?.offer ?? null;
   const commits = useTaskCommits(notice, offer === 'PUSH');
@@ -551,25 +553,31 @@ function TaskNoticeCard({ notice, focused, digest, onOpen, onClear }: NoticeCard
   const open: CardAction = { id: 'open', label: NOTICE_ACTIONS[notice.kind] === 'View task' ? 'Open task' : NOTICE_ACTIONS[notice.kind], icon: stuck ? SquareTerminal
     : notice.kind === 'RECOVERY' ? Search : undefined, run: async () => onOpen() };
   if (asked) {
-    // The question's whole text comes with the result's facts; the notice holds its first part.
-    const question = digest?.report ?? notice.message;
-    const verdict = firstSentence(question, 200);
+    // The notice asks the agent's decision itself, or starts its report when it named none; the whole report comes with the result's facts.
+    const verdict = notice.message.length <= 200 ? notice.message : firstSentence(notice.message, 200);
+    const details = digest?.report ?? notice.message;
+    const options = digest?.options ?? [];
+    const answer = async (text: string, key: string) => {
+      await sendToTask(notice.taskId, text, key);
+      settleCard({ noticeId: notice.id, icon: MessageSquareReply, lead: `Answered “${firstSentence(text, 60)}”`, rest: notice.title,
+        link: { label: 'Open task', open: onOpen } });
+    };
     return (
       <CardRow strip="decide" id={notice.id} focused={focused} urgent={left?.urgent === true} icon={MessageCircleQuestion} tone="warn" verdict={verdict} source={taskSource(notice)}
-        side={<StatePill text="Waiting" expiresAt={notice.expiresAt} />}>
-        {question.trim() !== verdict && <>
-          {full && <div className="assistant-full">{question}</div>}
+        side={<StatePill text="Waiting" expiresAt={notice.expiresAt} />} actions={<ActionBar secondary={[{ ...open, label: 'Open task' }]} onClear={onClear} />}>
+        {options.length > 0 && <div className="assistant-options" role="group" aria-label={verdict}>
+          {options.map((option, index) => <button key={option} type="button" className="assistant-option" disabled={answering.busy}
+            onClick={() => void answering.run(() => answer(option, `${answerKey}:${index}`))}>{option}</button>)}
+        </div>}
+        {answering.error !== null && <p className="assistant-card__fail" role="alert">{answering.error}</p>}
+        {details.trim() !== verdict && <>
+          {full && <div className="assistant-full">{details}</div>}
           <button type="button" className="assistant-fold-toggle" aria-expanded={full} onClick={() => setFull(value => !value)}>
-            {full ? <ChevronDown size={12} aria-hidden="true" /> : <ChevronRight size={12} aria-hidden="true" />}{full ? 'Less' : 'Full question'}
+            {full ? <ChevronDown size={12} aria-hidden="true" /> : <ChevronRight size={12} aria-hidden="true" />}{full ? 'Less' : 'Details'}
           </button>
         </>}
         {offer !== null && <OfferLine notice={notice} offer={offer} commits={commits} />}
-        <ReplyBox label="Answer in your own words" placeholder="Or answer in your own words"
-          onSend={async (text, key) => {
-            await sendToTask(notice.taskId, text, key);
-            settleCard({ noticeId: notice.id, icon: MessageSquareReply, lead: `Answered “${firstSentence(text, 60)}”`, rest: notice.title,
-              link: { label: 'Open task', open: onOpen } });
-          }} />
+        <ReplyBox label="Answer in your own words" placeholder={options.length > 0 ? 'Or answer in your own words' : 'Answer in your own words'} onSend={answer} />
       </CardRow>
     );
   }

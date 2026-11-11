@@ -116,7 +116,7 @@ class TestAssistantFindings
                 .hasMessage("F-4 isn't an open finding of this review; open ones: F-1, F-2, F-3");
         reviewed(openReview("r1", "ws1", "example/harbor", OptionalInt.empty(), REVIEWER.toString(), Optional.of(DEVELOPER.toString()), NOW), true);
         assertThatThrownBy(() -> findings.post(REF, ImmutableList.of("F-1"))).hasMessage("This review has no pull request to post to");
-        when(digests.review("r1")).thenReturn(Optional.of(new ResultDigest(REF, "GitHub", Optional.empty(), Optional.empty(), Optional.empty())));
+        when(digests.review("r1")).thenReturn(Optional.of(new ResultDigest(REF, "GitHub", Optional.empty(), Optional.empty(), Optional.empty(), ImmutableList.of())));
         assertThatThrownBy(() -> findings.post(REF, ImmutableList.of("F-1"))).hasMessage("This review has no finished result to act on yet");
         assertThatThrownBy(() -> findings.post("review:gone", ImmutableList.of("F-1"))).hasMessage("That review is gone");
         verify(pulls, times(1)).postFindings(any(), any(), any(), any(), any());
@@ -269,7 +269,7 @@ class TestAssistantFindings
         ResultDigest.Review result = new ResultDigest.Review(HEAD, Optional.of(HEAD), 2, 2, true, ImmutableList.of(), ImmutableList.of(), ImmutableList.of(),
                 ImmutableList.of(HIGH, MEDIUM, NIT, OUTDATED), 0, review.sourceTaskId());
         when(digests.review("r1")).thenReturn(Optional.of(new ResultDigest(REF, "GitHub", review.number().isPresent() ? Optional.of(pull) : Optional.empty(),
-                Optional.of(result), Optional.empty())));
+                Optional.of(result), Optional.empty(), ImmutableList.of())));
     }
 
     private AgentTask developer(TaskState state, Optional<WorktreeMutationClaim> claim)

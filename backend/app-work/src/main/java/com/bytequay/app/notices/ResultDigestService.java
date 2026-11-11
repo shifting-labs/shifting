@@ -16,6 +16,7 @@ package com.bytequay.app.notices;
 import com.bytequay.agent.core.AgentTurn;
 import com.bytequay.agent.core.TurnId;
 import com.bytequay.agent.core.store.AgentTurnStore;
+import com.bytequay.agent.spi.DevelopmentQuestion;
 import com.bytequay.agent.spi.DevelopmentResultReport;
 import com.bytequay.app.service.credentials.CredentialService;
 import com.bytequay.app.service.pr.PullRequestService;
@@ -104,9 +105,11 @@ public class ResultDigestService
         String host = workspace.map(Workspace::provider).filter(HostingProvider.GITLAB::equals).map(_ -> "GitLab").orElse("GitHub");
         Optional<AgentReview> review = request.reviewId().flatMap(reviews::findReview).filter(found -> found.workspaceId().equals(request.workspaceId()));
         // A review's turn reports nothing of its own; its findings say what it found.
-        Optional<String> report = review.isPresent() ? Optional.empty() : request.turnId().map(TurnId::valueOf).flatMap(turns::find)
-                .flatMap(AgentTurn::developmentResult).flatMap(DevelopmentResultReport::message).filter(text -> !text.isBlank());
-        return new ResultDigest(request.noticeId(), host, request.pullRequest().flatMap(this::pull), review.flatMap(this::review), report);
+        Optional<DevelopmentResultReport> result = review.isPresent() ? Optional.empty() : request.turnId().map(TurnId::valueOf).flatMap(turns::find)
+                .flatMap(AgentTurn::developmentResult);
+        Optional<String> report = result.flatMap(DevelopmentResultReport::message).filter(text -> !text.isBlank());
+        List<String> options = result.flatMap(DevelopmentResultReport::question).map(DevelopmentQuestion::options).orElse(ImmutableList.of());
+        return new ResultDigest(request.noticeId(), host, request.pullRequest().flatMap(this::pull), review.flatMap(this::review), report, options);
     }
 
     /** A review's digest as its result card reads it, with its pull request when it has one; empty when the review is gone. */

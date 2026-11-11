@@ -1095,14 +1095,14 @@ class TestDevelopmentFollowupCoordinator
         assertThat(commit).contains("accepted Auto commit setting", "only the completed task changes", "Verify ownership, branch and HEAD",
                 "stop and report any mismatch", "Preserve existing commits", "never amend, rebase, reset, or change branches",
                 "Do not discard changes", "Exclude ignored build output and credentials", "local validation limitations", "Do not push or create a pull request",
-                "readyForDelivery=false if a user decision remains", "ByteQuay controls later stages using accepted automation settings");
+                "readyForDelivery=false with a question", "ByteQuay controls later stages using accepted automation settings");
         assertThat(publication).contains("accepted Auto draft PR setting", "single publication of the verified revision", "Recheck branch, exact HEAD",
                 "clean staged/unstaged/untracked status (excluding ignored build output)", "no open Git operation", "Stop and report any mismatch",
                 "exactly once with title and body as tool input", "never write a body file", "its own lease", "draft PR creation or existing PR update",
                 "Do not commit, edit code, amend, rebase, reset, switch branches", "independent CI repair loop", "stop without retrying",
                 "Keep local execution details private", "commands run, test classes, counts, pass/fail results", "build or validation outcomes",
                 "logs, tooling, sandbox and environment limitations", "Never put these in the PR", "Testing, Validation or Test plan",
-                "readyForDelivery=false if a user decision is needed");
+                "readyForDelivery=false with a question");
         assertThat(summary.length()).isLessThan(1600);
         assertThat(commit.length()).isLessThan(1250);
         assertThat(publication.length()).isLessThan(3050);

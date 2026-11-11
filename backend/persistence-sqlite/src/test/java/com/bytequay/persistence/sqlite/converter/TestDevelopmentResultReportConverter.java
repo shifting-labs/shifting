@@ -15,6 +15,7 @@ package com.bytequay.persistence.sqlite.converter;
 
 import com.bytequay.agent.spi.DevelopmentLearningCommit;
 import com.bytequay.agent.spi.DevelopmentLearningSummary;
+import com.bytequay.agent.spi.DevelopmentQuestion;
 import com.bytequay.agent.spi.DevelopmentResultReport;
 import com.bytequay.agent.spi.ReviewThreadReply;
 import com.google.common.collect.ImmutableList;
@@ -40,6 +41,9 @@ class TestDevelopmentResultReportConverter
         DevelopmentResultReport replied = new DevelopmentResultReport(true, Optional.empty(), Optional.empty(),
                 ImmutableList.of(new ReviewThreadReply(11, "Renamed it.", true), new ReviewThreadReply(21, "The order is part of the API.", false)));
         assertThat(converter.convertToEntityAttribute(converter.convertToDatabaseColumn(replied))).isEqualTo(replied);
+        DevelopmentResultReport asked = new DevelopmentResultReport(false, Optional.of("Two callers still read the old setting name."), Optional.empty(), ImmutableList.of(),
+                Optional.of(new DevelopmentQuestion("Keep the old setting name?", ImmutableList.of("Keep it", "Remove it"))));
+        assertThat(converter.convertToEntityAttribute(converter.convertToDatabaseColumn(asked))).isEqualTo(asked);
         assertThat(converter.convertToEntityAttribute("{\"readyForDelivery\":false,\"message\":\"Waiting for a choice\"}"))
                 .isEqualTo(new DevelopmentResultReport(false, Optional.of("Waiting for a choice")));
         assertThat(converter.convertToEntityAttribute("{\"readyForDelivery\":true}"))

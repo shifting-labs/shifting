@@ -15,6 +15,7 @@ package com.bytequay.agent.core;
 
 import com.bytequay.agent.spi.DevelopmentLearningCommit;
 import com.bytequay.agent.spi.DevelopmentLearningSummary;
+import com.bytequay.agent.spi.DevelopmentQuestion;
 import com.bytequay.agent.spi.DevelopmentResultBridge;
 import com.bytequay.agent.spi.DevelopmentResultReport;
 import com.bytequay.agent.spi.ReviewThreadReply;
@@ -43,9 +44,10 @@ import static com.google.common.base.Preconditions.checkArgument;
 public final class DevelopmentResultTool
 {
     private static final ObjectMapper MAPPER = new ObjectMapper().registerModule(new Jdk8Module()).setSerializationInclusion(JsonInclude.Include.NON_ABSENT);
-    private static final Set<String> ARGUMENTS = ImmutableSet.of("readyForDelivery", "message", "learningSummary", "reviewReplies");
+    private static final Set<String> ARGUMENTS = ImmutableSet.of("readyForDelivery", "message", "learningSummary", "reviewReplies", "question");
     private static final Set<String> REPLY_FIELDS = ImmutableSet.of("commentId", "body", "fixed");
     private static final Set<String> SUMMARY_FIELDS = ImmutableSet.of("purpose", "commits");
+    private static final Set<String> QUESTION_FIELDS = ImmutableSet.of("text", "options");
     private static final Set<String> COMMIT_FIELDS = ImmutableSet.of("sha", "title", "summary");
     private static final int MAXIMUM_RECEIPT_LENGTH = 512_000;
 
@@ -57,7 +59,8 @@ public final class DevelopmentResultTool
         checkArgument(arguments.path("readyForDelivery").isBoolean(), "readyForDelivery must be a boolean");
         return new DevelopmentResultReport(arguments.get("readyForDelivery").booleanValue(), text(arguments, "message"),
                 arguments.has("learningSummary") ? Optional.of(summary(arguments.get("learningSummary"))) : Optional.empty(),
-                arguments.has("reviewReplies") ? replies(arguments.get("reviewReplies")) : ImmutableList.of());
+                arguments.has("reviewReplies") ? replies(arguments.get("reviewReplies")) : ImmutableList.of(),
+                arguments.has("question") ? Optional.of(question(arguments.get("question"))) : Optional.empty());
     }
 
     public static DevelopmentResultReport parse(JsonNode arguments, DevelopmentResultBridge bridge)
@@ -71,7 +74,18 @@ public final class DevelopmentResultTool
     {
         ImmutableMap.Builder<String, Object> properties = ImmutableMap.<String, Object>builder()
                 .put("readyForDelivery", ImmutableMap.of("type", "boolean"))
-                .put("message", string(DevelopmentResultReport.MAXIMUM_MESSAGE_LENGTH));
+                .put("message", string(DevelopmentResultReport.MAXIMUM_MESSAGE_LENGTH))
+                .put("question", ImmutableMap.of(
+                        "type", "object",
+                        "properties", ImmutableMap.of(
+                                "text", string(DevelopmentQuestion.MAXIMUM_TEXT_LENGTH),
+                                "options", ImmutableMap.of("type", "array", "maxItems", DevelopmentQuestion.MAXIMUM_OPTIONS,
+                                        "items", string(DevelopmentQuestion.MAXIMUM_OPTION_LENGTH))),
+                        "required", ImmutableList.of("text"), "additionalProperties", false,
+                        "description", "Only with readyForDelivery=false: the one decision you wait on, as the user reads it alone on a card. "
+                                + "text is a direct question in plain words, such as Keep the old setting name working for one more release?, "
+                                + "with no commit hash, file path, or tool name. options are short answers to click, such as Keep it and Remove it; "
+                                + "omit them when the answer needs the user's own words."));
         if (bridge.learningSummaryAllowed()) {
             properties.put("learningSummary", ImmutableMap.of(
                     "type", "object",
@@ -142,6 +156,19 @@ public final class DevelopmentResultTool
             explanations.add(new DevelopmentLearningCommit(requiredText(commit, "sha"), requiredText(commit, "title"), requiredText(commit, "summary")));
         });
         return new DevelopmentLearningSummary(requiredText(value, "purpose"), explanations.build(), Optional.empty(), "", ImmutableList.of());
+    }
+
+    private static DevelopmentQuestion question(JsonNode value)
+    {
+        object(value, QUESTION_FIELDS);
+        JsonNode options = value.path("options");
+        checkArgument(options.isMissingNode() || options.isArray(), "options must be an array");
+        ImmutableList.Builder<String> answers = ImmutableList.builder();
+        options.forEach(option -> {
+            checkArgument(option.isTextual(), "each option must be a string");
+            answers.add(option.textValue());
+        });
+        return new DevelopmentQuestion(requiredText(value, "text"), answers.build());
     }
 
     private static void checkAllowed(DevelopmentResultBridge bridge, DevelopmentResultReport report)

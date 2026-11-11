@@ -51,6 +51,8 @@ export const ARTIFACT_NOTICE = 'artifact:';
 export const RULE_NOTICE = 'rule:';
 /** A rule's finished work, asked about in place of its task's own result; its id goes on with the rule's id and the run's key. */
 export const RULE_RESULT_NOTICE = 'rule-result:';
+/** A question a development turn ended on; its `turnId` is that turn, whose report holds the agent's whole message and answers. */
+export const QUESTION_NOTICE = 'question:';
 /**
  * Replies Auto-Review fix holds before they post, answered in place like an approval: one alert says they are ready, and a second,
  * with a deadline, counts down the last minutes. The user asked for those two, so neither gets the last-minute nudge.

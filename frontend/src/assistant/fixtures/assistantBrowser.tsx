@@ -109,7 +109,7 @@ const facts = (fields: Partial<DigestPull> = {}): DigestPull => ({
   head: 'abc1234', base: 'main', additions: 42, deletions: 7, files: 2, checks: [], approvers: [], youApproved: false, mergeBlocked: false, mergeable: true, ...fields,
 });
 const passing = (name: string) => ({ name, state: 'successful' as const, url: null });
-const digestOf = (noticeId: string, fields: Partial<ResultDigest> = {}): ResultDigest => ({ noticeId, host: 'GitHub', pull: null, review: null, report: null, ...fields });
+const digestOf = (noticeId: string, fields: Partial<ResultDigest> = {}): ResultDigest => ({ noticeId, host: 'GitHub', pull: null, review: null, report: null, options: [], ...fields });
 /** What the backend tells of each result, by notice: the draft is ready to mark ready once its checks passed. */
 const DIGESTS: Record<string, ResultDigest> = {
   'finished:turn-2': digestOf('finished:turn-2', { pull: facts({ checks: [passing('test'), passing('lint')] }),
@@ -1608,6 +1608,39 @@ async function stopsATurnThatLooksStuck(): Promise<void> {
   finally { view.dispose(); }
 }
 
+async function asksTheTurnsQuestionWithItsAnswers(): Promise<void> {
+  // The facts come with the visible window's poll.
+  const visibility = Object.getOwnPropertyDescriptor(Document.prototype, 'visibilityState');
+  Object.defineProperty(Document.prototype, 'visibilityState', { configurable: true, get: () => 'visible' });
+  const asked = { ...notice('question:turn-q', 'QUESTION', 'task-q', 'Rename the retry setting'), message: 'Keep the old setting name working for one more release?' };
+  const report = 'No code changes; the branch is pushed. Two callers in other repositories still read the old name, max_retries.';
+  const words: unknown[][] = [];
+  const view = mount(VIEW, 0, [asked], [], undefined, undefined, {
+    readNoticeDigests: digests({ [asked.id]: digestOf(asked.id, { report, options: ['Keep it', 'Remove it'] }) }),
+    sendWordsToTask: async (...args: unknown[]) => { words.push(args); return { queued: false }; },
+  });
+  try {
+    await settle();
+    pill(view.host, 'decision')?.click();
+    await settle();
+    const card = element<HTMLElement>(`.assistant-card[data-card="${asked.id}"]`, view.host, 'The question waits on the user');
+    assert(card.querySelector('.assistant-card__verdict')?.textContent === asked.message, `The card asks the decision itself: ${card.textContent}`);
+    assert(card.textContent?.includes('Two callers') === false, 'The agent’s report stays folded');
+    buttonIn(card, 'Details')?.click();
+    await settle();
+    assert(card.querySelector('.assistant-full')?.textContent === report, `Details hold the whole report: ${card.querySelector('.assistant-full')?.textContent}`);
+    assert(buttonIn(card, 'Open task') !== undefined && card.querySelector('button[aria-label="Clear"]') !== null, 'It opens its task, and Clear puts it away');
+    buttonIn(card, 'Keep it')?.click();
+    await settle();
+    assert(JSON.stringify(words.map(call => call.slice(0, 2))) === JSON.stringify([['task-q', 'Keep it']]), `One click answers the task: ${JSON.stringify(words)}`);
+    assert(view.host.querySelector(`.assistant-card[data-card="${asked.id}"]`) === null, 'The answered question leaves its card');
+  }
+  finally {
+    view.dispose();
+    if (visibility !== undefined) Object.defineProperty(Document.prototype, 'visibilityState', visibility);
+  }
+}
+
 async function keepsRuleReceiptsSeparateFromCompletion(): Promise<void> {
   const result = report('rule-result', 'RESULT_READY', 'finished:rule-turn', 'Changes ready for review', 'task-rule');
   const permission = report('allowed', 'PROGRESS', 'approval:auto', 'Network request', 'task-rule');
@@ -1688,7 +1721,8 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
     ['keeps the set-up box whole with chat off', keepsTheSetUpBoxWholeWithChatOff], ['keeps a conversation for each topic', keepsAConversationForEachTopic],
     ['reports what its tasks raised', reportsWhatItsTasksRaised], ['keeps the Assistant’s reading in the card', keepsTheAssistantsReadingInTheCard],
     ['shows what a task reports while open', showsWhatATaskReportsWhileOpen],
-    ['stops a turn that looks stuck', stopsATurnThatLooksStuck], ['keeps rule receipts separate from completion', keepsRuleReceiptsSeparateFromCompletion], ['sends @rules to the Assistant', sendsRulesToTheAssistant]]);
+    ['stops a turn that looks stuck', stopsATurnThatLooksStuck], ['asks a turn’s question with its answers', asksTheTurnsQuestionWithItsAnswers],
+    ['keeps rule receipts separate from completion', keepsRuleReceiptsSeparateFromCompletion], ['sends @rules to the Assistant', sendsRulesToTheAssistant]]);
 }
 
 const receiptsView = (): AssistantViewDto => {
@@ -1784,6 +1818,8 @@ const CLEAN_REVIEW: AppNotice = { ...FINISHED_REVIEW, id: 'finished:clean', task
   pullRequestTitle: 'Add rate-limit headers', occurredAt: '2026-10-16T07:05:00Z' };
 const FAILING: AppNotice = { ...notice('finished:redis', 'TURN_FINISHED', 'task-9', 'Move sessions to Redis'), pullRequest: 'owner/repository#62', occurredAt: '2026-10-16T07:04:00Z' };
 const PREVIEW_DIGESTS: Record<string, ResultDigest> = {
+  'question:turn-task-11': digestOf('question:turn-task-11', { options: ['Keep it', 'Remove it'],
+    report: 'No code changes. Two callers in other repositories still read the old name, max_retries.' }),
   'preview:review': { ...RESULT_DIGESTS['finished:review'], noticeId: 'preview:review' },
   'preview:draft': { ...RESULT_DIGESTS['finished:draft'], noticeId: 'preview:draft' },
   'finished:clean': digestOf('finished:clean', { review: { ...REVIEWED, findings: [], filesRead: 14, filesChanged: 14, commands: [{ command: 'pnpm test --filter api', exitCode: 0 },
@@ -1799,7 +1835,8 @@ export async function showViewPreview(name: 'landing' | 'clear' | 'decision' | '
   document.body.style.background = 'var(--bg)';
   const approvals = [{ ...NOTICES[0], expiresAt: soon(3) }, { ...notice('approval:a2', 'APPROVAL', 'task-7', 'Move sessions to Redis'), repository: 'acme/api', laneId: 'codex',
     expiresAt: soon(9) }, { ...notice('approval:a3', 'QUESTION', 'task-8', 'Rotate session keys'), repository: 'acme/api', expiresAt: soon(42) },
-  { ...notice('stuck:turn-task-10:1', 'STUCK', 'task-10', 'Expose snapshot id in metadata'), message: 'Quiet 25 min · last: Running integration tests' }];
+  { ...notice('stuck:turn-task-10:1', 'STUCK', 'task-10', 'Expose snapshot id in metadata'), message: 'Quiet 25 min · last: Running integration tests' },
+  { ...notice('question:turn-task-11', 'QUESTION', 'task-11', 'Rename the retry setting'), message: 'Keep the old setting name working for one more release?' }];
   const prs = [
     mine(57, 'Add snapshot metrics', { requestedReviewers: ['sam-r'] }),
     mine(212, 'Route requests by client tags', { repo: 'acme/gateway', reviewDecision: 'CHANGES_REQUESTED' }),

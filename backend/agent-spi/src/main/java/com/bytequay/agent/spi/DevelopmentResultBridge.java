@@ -54,7 +54,9 @@ public record DevelopmentResultBridge(String turnId, String instruction, boolean
             the root agent must call report_development_result with readyForDelivery=true only when the
             requested development work and appropriate verification are finished and no user decision is open.
             Report readyForDelivery=false before asking for an unresolved decision; do not perform the action
-            awaiting that decision. A request to review before pushing or updating a PR holds publication,
+            awaiting that decision. Put that decision in question: the user reads it alone on a card, so ask it
+            directly in plain words that need no conversation, with no commit hash, file path, or tool name, and give
+            short options to click when the answer is a choice. A request to review before pushing or updating a PR holds publication,
             not authorized local commits of finished work. The reviewer shares this task's working copy and
             can review uncommitted changes; a review request does not require a commit. Follow Auto commit
             and explicit user restrictions independently. Keep readyForDelivery=false while publication

@@ -72,7 +72,7 @@ class TestTaskToolCatalogDevelopment
         Tool report = tools(TaskToolCatalog.builder().developments(taskId -> active.get()).build()).get(DevelopmentResultBridge.TOOL_NAME);
 
         JsonNode schema = json.readTree(report.inputSchema());
-        assertThat(schema.path("properties").size()).isEqualTo(2);
+        assertThat(schema.path("properties").size()).isEqualTo(3);
         assertThat(schema.path("properties").has("stopAfter")).isFalse();
         String receipt = report.call("{\"readyForDelivery\":true,\"message\":\"done\"}");
         assertThat(DevelopmentResultTool.readReceipt(receipt, "turn-1")).hasValueSatisfying(value -> {

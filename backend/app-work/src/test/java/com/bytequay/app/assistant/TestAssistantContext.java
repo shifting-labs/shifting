@@ -401,7 +401,7 @@ class TestAssistantContext
                         digestFinding("F-1", "Cache keeps evicted entries", Optional.of("high"), Optional.of("src/cache.ts"), Optional.of(40), false),
                         digestFinding("F-3", "Nit: rename evict to drop", Optional.empty(), Optional.empty(), Optional.empty(), false),
                         digestFinding("F-4", "Cache size is unbounded", Optional.of("low"), Optional.of("src/cache.ts"), Optional.of(9), true)), 0, Optional.empty())),
-                Optional.empty())));
+                Optional.empty(), ImmutableList.of())));
         AssistantContext context = new AssistantContext(reader, TODAY, ImmutableList.of(card.id()), Optional.empty(), ImmutableMap.of(), mapper, _ -> {});
 
         // The open findings the card shows, by label: an outdated one is not among them.

@@ -16,6 +16,7 @@ package com.bytequay.app.notices;
 import com.bytequay.agent.core.AgentTurn;
 import com.bytequay.agent.core.TurnId;
 import com.bytequay.agent.core.store.AgentTurnStore;
+import com.bytequay.agent.spi.DevelopmentQuestion;
 import com.bytequay.agent.spi.DevelopmentResultReport;
 import com.bytequay.app.service.credentials.CredentialService;
 import com.bytequay.app.service.pr.PullRequestService;
@@ -168,6 +169,21 @@ class TestResultDigestService
         ResultDigest unknown = service.digest(new ResultDigestService.Request("finished:turn", "gone", Optional.empty(), Optional.of("owner/repo#63"), Optional.empty()));
         assertThat(unknown.pull()).isEmpty();
         assertThat(unknown.host()).isEqualTo("GitHub");
+    }
+
+    @Test
+    void aQuestionsDigestKeepsTheWholeReportAndOffersItsAnswers()
+    {
+        TurnId turnId = TurnId.random();
+        AgentTurn turn = mock(AgentTurn.class, withSettings().mockMaker(INLINE));
+        when(turn.developmentResult()).thenReturn(Optional.of(new DevelopmentResultReport(false, Optional.of("Two callers still read the old setting name."),
+                Optional.empty(), ImmutableList.of(), Optional.of(new DevelopmentQuestion("Keep the old setting name?", ImmutableList.of("Keep it", "Remove it"))))));
+        when(turns.find(turnId)).thenReturn(Optional.of(turn));
+
+        ResultDigest digest = service.digest(request(Optional.empty(), Optional.empty(), Optional.of(turnId.toString())));
+
+        assertThat(digest.report()).contains("Two callers still read the old setting name.");
+        assertThat(digest.options()).containsExactly("Keep it", "Remove it");
     }
 
     private static ResultDigestService.Request request(Optional<String> reviewId, Optional<String> pullRequest, Optional<String> turnId)
