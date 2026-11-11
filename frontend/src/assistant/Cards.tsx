@@ -552,6 +552,8 @@ function TaskNoticeCard({ notice, focused, digest, onOpen, onClear }: NoticeCard
   const asked = notice.kind === 'QUESTION' && !notice.id.startsWith(ARTIFACT_NOTICE);
   const open: CardAction = { id: 'open', label: NOTICE_ACTIONS[notice.kind] === 'View task' ? 'Open task' : NOTICE_ACTIONS[notice.kind], icon: stuck ? SquareTerminal
     : notice.kind === 'RECOVERY' ? Search : undefined, run: async () => onOpen() };
+  // A decision is put away with a button that says so, not a corner ✕ a result card has.
+  const dismiss: CardAction = { id: 'dismiss', label: 'Dismiss', icon: X, run: async () => onClear() };
   if (asked) {
     // The notice asks the agent's decision itself, or starts its report when it named none; the whole report comes with the result's facts.
     const verdict = notice.message.length <= 200 ? notice.message : firstSentence(notice.message, 200);
@@ -564,7 +566,7 @@ function TaskNoticeCard({ notice, focused, digest, onOpen, onClear }: NoticeCard
     };
     return (
       <CardRow strip="decide" id={notice.id} focused={focused} urgent={left?.urgent === true} icon={MessageCircleQuestion} tone="warn" verdict={verdict} source={taskSource(notice)}
-        side={<StatePill text="Waiting" expiresAt={notice.expiresAt} />} actions={<ActionBar secondary={[{ ...open, label: 'Open task' }]} onClear={onClear} />}>
+        side={<StatePill text="Waiting" expiresAt={notice.expiresAt} />} actions={<ActionBar secondary={[{ ...open, label: 'Open task' }, dismiss]} />}>
         {options.length > 0 && <div className="assistant-options" role="group" aria-label={verdict}>
           {options.map((option, index) => <button key={option} type="button" className="assistant-option" disabled={answering.busy}
             onClick={() => void answering.run(() => answer(option, `${answerKey}:${index}`))}>{option}</button>)}
@@ -588,8 +590,8 @@ function TaskNoticeCard({ notice, focused, digest, onOpen, onClear }: NoticeCard
     <CardRow strip="decide" id={notice.id} focused={focused} urgent={left?.urgent === true} icon={NOTICE_ICONS[notice.kind] ?? TriangleAlert} tone="warn" verdict={verdict}
       source={taskSource(notice)} side={<StatePill text={noticeLabel(notice)} expiresAt={notice.expiresAt} urgent={stuck || notice.kind === 'RECOVERY'} />}
       actions={<ActionBar primary={notice.kind === 'QUEUE_PAUSED' || notice.kind === 'CI_ATTENTION' ? null : open}
-        secondary={notice.kind === 'QUEUE_PAUSED' || notice.kind === 'CI_ATTENTION' ? [open] : []}
-        extra={stuck && notice.turnId !== null ? <StopButton turnId={notice.turnId} /> : undefined} onClear={onClear} />}>
+        secondary={notice.kind === 'QUEUE_PAUSED' || notice.kind === 'CI_ATTENTION' ? [open, dismiss] : [dismiss]}
+        extra={stuck && notice.turnId !== null ? <StopButton turnId={notice.turnId} /> : undefined} />}>
       {line !== '' && <EvidenceLine icon={Activity}>{line}</EvidenceLine>}
     </CardRow>
   );

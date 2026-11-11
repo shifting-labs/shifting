@@ -1604,6 +1604,9 @@ async function stopsATurnThatLooksStuck(): Promise<void> {
     buttonIn(document.querySelector('dialog.bq-confirm-dialog'), 'Stop work')?.click();
     await settle();
     assert(JSON.stringify(view.calls.cancelled) === '["turn-task-3"]', `Stop cancels the stuck turn: ${JSON.stringify(view.calls.cancelled)}`);
+    buttonIn(card, 'Dismiss')?.click();
+    await settle();
+    assert(JSON.stringify(view.calls.removed) === '["stuck:turn-task-3:1"]', `Dismiss puts the decision away: ${JSON.stringify(view.calls.removed)}`);
   }
   finally { view.dispose(); }
 }
@@ -1629,7 +1632,7 @@ async function asksTheTurnsQuestionWithItsAnswers(): Promise<void> {
     buttonIn(card, 'Details')?.click();
     await settle();
     assert(card.querySelector('.assistant-full')?.textContent === report, `Details hold the whole report: ${card.querySelector('.assistant-full')?.textContent}`);
-    assert(buttonIn(card, 'Open task') !== undefined && card.querySelector('button[aria-label="Clear"]') !== null, 'It opens its task, and Clear puts it away');
+    assert(buttonIn(card, 'Open task') !== undefined && buttonIn(card, 'Dismiss') !== undefined, 'It opens its task, and a Dismiss button puts it away');
     buttonIn(card, 'Keep it')?.click();
     await settle();
     assert(JSON.stringify(words.map(call => call.slice(0, 2))) === JSON.stringify([['task-q', 'Keep it']]), `One click answers the task: ${JSON.stringify(words)}`);
