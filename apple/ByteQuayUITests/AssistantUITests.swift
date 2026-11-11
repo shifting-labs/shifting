@@ -33,6 +33,7 @@ final class AssistantUITests: XCTestCase {
       let reply = app.staticTexts["This fixture reply belongs to your new conversation."]
       XCTAssertTrue(reply.waitForExistence(timeout: 35))
       reveal(reply, in: app)
+      assertPlaybackIsReachable(in: app)
       capture("New conversation reply \(attempt + 1)")
     }
   }
@@ -59,6 +60,7 @@ final class AssistantUITests: XCTestCase {
     let reply = app.staticTexts["This fixture reply belongs to your new conversation."]
     XCTAssertTrue(reply.waitForExistence(timeout: 35))
     reveal(reply, in: app)
+    assertPlaybackIsReachable(in: app)
     capture("Sent reply · Dark · Accessibility XXXL")
   }
 
@@ -207,6 +209,15 @@ final class AssistantUITests: XCTestCase {
   @MainActor
   private func reveal(_ element: XCUIElement, in app: XCUIApplication) {
     app.revealAssistantElement(element)
+  }
+
+  @MainActor
+  private func assertPlaybackIsReachable(in app: XCUIApplication) {
+    let playback = app.buttons["assistantPlayback-fixture-reply"]
+    XCTAssertTrue(playback.waitForExistence(timeout: 5))
+    reveal(playback, in: app)
+    XCTAssertTrue(playback.isHittable)
+    XCTAssertEqual(playback.label, "Play reply")
   }
 
   @MainActor
