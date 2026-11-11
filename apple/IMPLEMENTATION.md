@@ -37,8 +37,11 @@ outcomes and duplicate checks, including completed private-review findings and
 local inspection of an unknown write outcome. Final list/catalog checks and phone
 revocation pass. An independent scan confirms empty cloud accounting after removal
 during the lease phase; both owned process groups and the helper have exited.
-The Host finalize stage did not complete. The current-build two-Mac check follows; earlier
-runs remain separate evidence below.
+The Host finalize stage did not complete. The integrated two-Mac Inbox run now
+also passes its phone outcomes, original-Mac decision routing, and unchanged
+duplicate counters. Both phone revocations, independent cloud accounting, and
+owned-process cleanup pass. Representative Assistant, PR, and two-Mac main
+flows are verified; storage integration and cleanup are now active. Earlier runs remain separate evidence below.
 
 Earlier ordinary Assistant/task, PR, and foreground two-Mac
 Inbox flows have passed controlled live checks. The same signed phone connected
@@ -96,13 +99,13 @@ followed by verified revocation, phone cache clearing, and cloud/process cleanup
 | **1 — ordinary flows verified** | Assistant and task controls passed; interrupted-delivery verification remains open | All nine backend effects and receipts verified with no duplicate execution; phone showed question/work-item results, the proposal, and the stopped reply; independent cloud/process cleanup passed |
 | **2 — ordinary flows verified** | PR browsing/review and approve, merge, queued/automatic merge, close passed | Completed finding and linked review task, selected patch/discussion, all eight outcomes, Circle/Recent/catalog scope, and unchanged duplicate-execution counters |
 | **3 — foreground flows verified** | Two-Mac attention Inbox and original-Mac task decisions passed | Matching repository names, All/Unread/Mac filters, exact results, and one completed decision per origin; offline/reconnect and physical Macs remain open |
-| **4 — UI integrated; current-build smoke in progress** | Assistant and PR flows verified; two-Mac flow next | All eight PR outcomes, private findings, catalog/Circle/Recent/pagination checks, duplicate prevention, phone revocation, and independent cloud/process cleanup pass. The grant expires during lease cleanup; Host finalize itself does not complete |
+| **4 — UI integrated; main flows verified** | Assistant, PR, and two-Mac foreground flows and independent cleanup pass | Both Macs show exact results and original-Mac Allow once completions, correct All/Unread/Mac filters and read marks, with unchanged duplicate counters. Phone revocations, empty cloud accounting, and owned-process exit pass; the separate PR Host finalize limitation remains recorded |
 | **5 — paused until main flows and UI work** | Finish stale-data deletion, storage limits, and recovery | Deletion/reconnect and concurrent-writer checks enforce content budgets within the 1 GB product target |
 | **6** | Verify and install the personal-use build | Signed physical iPhone and two actual Macs pass everyday flows, background delivery, sleep/wake, and reconnect |
 
-For everyday use on the user's real iPhone, the remaining work is four milestones:
-finish current-build feature verification; complete storage/retention cleanup;
-install and pair the physical iPhone and Macs; then pass real-device voice,
+For everyday use on the user's real iPhone, the remaining work is three milestones:
+complete storage/retention integration and cleanup; install and pair the physical
+iPhone and Macs; then pass real-device voice,
 notifications, background delivery, sleep/wake, and reconnect checks. The test
 installation precedes the final device checks; it is not a claim of readiness.
 
@@ -412,7 +415,7 @@ cards only navigates and does not authorize or execute an action.
 - [x] Review connected screens and preserve navigation/action bindings while
   integrating the approved presentation. Dedicated simulator checks cover
   light/dark, large text, search, filters, composers, and confirmation controls;
-  actual VoiceOver and the current-build two-Mac check remain open.
+  actual VoiceOver and physical-device checks remain open.
 
 The integrated signed run at source `50119777fe`, in
 `/tmp/bytequay-next-smoke/pr/live-01`, now verifies all eight command outcomes and
@@ -524,8 +527,11 @@ maximum cannot be guaranteed. The 750 MB admission cap supplies headroom.
 - [x] Verify ordinary Assistant/task/approval/review/PR actions through signed
   phone, CloudKit, Electron, and controlled backend fixtures at source `8e231`.
   Real GitHub writes require direct user action.
-- [ ] Repeat representative happy flows after UI integration with matching
-  current-main phone, helper, desktop, and backend products.
+- [x] Repeat representative Assistant, PR, and two-Mac foreground flows after
+  UI integration with byte-matching signed phone/helper inputs and controlled
+  backend/Host source `50119777fe`. The role helpers use separate fixture
+  identity/inbox namespaces. Later storage and polling changes are verified
+  separately; they were not part of these live products.
 - [x] Review light/dark and large-text layouts, keyboard interaction, and
   connected fixture states across the supported screens.
 - [ ] Verify actual VoiceOver and physical-device permission/error interactions.
@@ -549,6 +555,7 @@ the separate signed live runs above establish the stated controlled flows.
 
 | Area | Last completed check |
 | --- | --- |
+| Integrated signed two-Mac Inbox | Source `50119777fe`, `/tmp/bytequay-next-smoke/inbox/live-01`: one signed phone pairs with independently scoped A/B helpers and isolated backends using the same generic repository. All Macs initially shows two distinct results; opening each shows its exact original-Mac task and result. Unread becomes empty after both reads, All retains both rows, and each Mac filter shows only its own row. Each pending decision opens its original Mac/task; one Allow once plus the exact-Mac confirmation yields the exact completed result on the phone. Each backend records two task turns and one approval callback; both signed receipts pass and fresh duplicate counters remain unchanged. Both phone revocations visibly clear cached sources and Home is observed. Each role completes 14 revocation calls and 14 lease-phase calls. The exact 30-second test grant expires during its lease phase; fresh joint scans independently prove targeted absence, so no extra expiry helper is launched. A finishes at 13543 bytes with B's exact revoked grant preserved; B finishes at 8192 bytes. An independent 14-page baseline scan confirms empty 8192-byte accounting and zero view bytes. Both backend tests pass once with no failures, errors, or skips; all four owned process groups and helpers exit, and normal desktop authority remains zero. `root-final-verification.json` preserves the actual phone, counter, absence, accounting, and exit evidence. The test uses two isolated identities on one physical Mac, not two physical computers, signed APNs, background delivery, or the unintegrated storage changes. An expiry banner from an older revoked pairing was diagnosed separately; `aab3e2c4ba` stops polling terminal revoked grants while preserving immediate clearing of newly observed revocation. Its 18 sync-service tests and consumer build pass, but that fix is not in the live signed build. |
 | Integrated signed PR flows | Source `50119777fe`, `/tmp/bytequay-next-smoke/pr/live-01`, with byte-matching signed phone/helper production inputs: all eight signed receipts and actual effects pass, and a fresh duplicate sample leaves every counter unchanged. The real private review completes two task turns and one run with one accepted, unpublished finding; its finding and original task are visible on the phone. Approve, merge, queue, automatic merge, and close each record one write; stale-head refusal records zero writes; the lost-response fixture records one write and retains an uncertain receipt. The phone inspects that merged source and saves a local reviewed note without resending or changing the unknown outcome. Circle predicates, pagination, Recent, exact watched-repository/Circle catalog scope, overview, checks, and the README patch are observed. Discussion is empty as seeded. Revocation clears the phone after 15 calls. The 30-second test grant expires during the following 14-call lease phase, which returns 8192 bytes; an independent 14-page scan confirms empty 8192-byte accounting with zero view bytes. The expected-singleton scanner then refuses `missingGrant`, and the Host stays short of its finalize completion. Its refused report is preserved, with no retry or fabricated Host success. Both owned process groups and all helpers exit; backend authority is disabled/revoked, and the isolated backend test passes once with no failures, errors, or skips. `root-final-verification.json` records the feature results and independent cleanup without claiming normal Host finalize completion. |
 | Integrated signed Assistant controls | Source `50119777fe`, `/tmp/bytequay-next-smoke/assistant/live-01`: the matching signed phone (`0aa268f2a7`) and helper (`bfee043cf4`) have byte-identical production Apple inputs. The fixed existing-conversation prompt produces an actual proposal, one guidance reaches the running reply, and Stop interrupts that exact reply within the unchanged three-minute runtime. The phone shows the proposal, dispatched guidance, stopped reply, and completed Stop receipt. All three signed receipts and a fresh duplicate-counter sample pass with one turn, one steer, and one interrupt. Revocation visibly clears cached work; final cleanup takes 24 bounded calls across its two phases. An independent scan confirms 8 KiB accounting only and zero view bytes; both owned process groups exit, normal desktop authority remains zero, and the backend live test passes with no failures/errors/skips. `root-final-verification.json` records completion. The initial navigation drivers needed manual keyboard/menu navigation; both fixed draft-entry checks pass. PR, two-Mac, physical-device, and real-provider behavior are separate checks. |
 | Integrated signed Assistant/task check — partial | Phone/helper source `bfee043cf4`, byte-matching backend/Host source `a0944a03c9`, `/tmp/bytequay-current-main-smoke/controls/live-01`: eight actual effects and completed receipts pass. The phone shows the question result, stopped task card, linked work-item result, and Assistant proposal; follow-up and guidance are delivered. The final Stop was created after the existing three-minute Assistant timeout and returned uncertain; the fixture stops with one failed assertion. No successful cancellation or duplicate verification is claimed for this run. Cleanup uses the actual stopped backend’s persisted revocation; the phone clears its pairing, all owned processes exit, and an independent scan confirms the empty 8 KiB accounting baseline with zero view bytes. The test-only scanners and finalizer needed larger bounded pagination for 11 pages of metadata history; ownership checks remain unchanged. Normal desktop authority stays at zero. `root-final-verification.json` preserves the partial outcome and cleanup evidence. Earlier complete runs remain separate evidence. |
@@ -641,8 +648,9 @@ and foreground multiple-Mac/Inbox flows have also passed. UI integration is
 complete; the current-build smoke has passed eight Assistant/task actions and the
 separate compact proposal/guidance/Stop conversation. Its phone outcomes,
 duplicate prevention, revocation, and independent cleanup pass. The current PR
-flow and its independent cleanup also pass. Continue with the current-build
-two-Mac run.
+flow and its independent cleanup also pass. The integrated two-Mac foreground
+flow and its joint cleanup also pass. Continue with storage integration and
+the remaining physical-device checks.
 
 - Matching signed iPhone/helper builds and current-runtime fixture preflights
   are complete. The compact live check includes the committed ended-reply fix;
@@ -691,9 +699,14 @@ This closes sections 4 and 6 within the approved settings scope.
 
 ### 3. Multiple Macs and the attention inbox — foreground flows verified
 
-The signed two-instance run verified combined and per-Mac Inbox views, local
-read state, both task results, and both completed Allow once decisions with no
-duplicate execution. Offline/reconnect and two physical Macs remain open.
+Both the historical and integrated signed two-instance runs verify combined and
+per-Mac Inbox views, local read state, exact task results, and completed Allow
+once decisions with no duplicate execution. In the integrated run, All retains
+the two read result rows while Unread is empty; A/B filters and task links keep
+their original Mac despite identical repository names. Both decision results
+are visible on the phone and each backend records one callback. Both revocations,
+phone cache clearing, independent empty accounting, and owned-process cleanup
+pass. Offline/reconnect, APNs, and two physical Macs remain open.
 
 - Implement the bounded combined inbox for task results and pending decisions,
   source-Mac labels, and read/resolved state without duplicating result bodies.
@@ -713,9 +726,10 @@ This completes the missing inbox implementation in sections 3 and 9.
 - The approved visual design is integrated across the functional screens.
   [UI-HANDOFF.md](UI-HANDOFF.md) records the reviewed slices, scoped regression
   fix, native adaptations, and remaining device checks.
-- Build matching current-main phone, helper, desktop, and backend products;
-  rerun representative Assistant/task, PR, and multi-Mac happy flows, including
-  the pairing fix. Do not mix older fixtures with newer wire contracts.
+- Representative signed Assistant/task, PR, and multi-Mac happy flows pass
+  against the pinned `50119777fe` products, including pairing. Verify subsequent
+  storage/polling integration separately before the physical-device build;
+  do not mix older fixtures with newer wire contracts.
 - Review all connected screens against the approved design. Finish consistent
   loading, empty, stale, offline, error, refresh, and retry behavior.
 - Verify local spoken replies and voice draft cancellation/permissions on a
