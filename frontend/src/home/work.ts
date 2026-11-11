@@ -313,11 +313,16 @@ export function myWorkItems({ candidates, tasks, activity, work, viewerLogin, au
   for (const entry of live) {
     if (claimed.has(entry.task.id) || !ended && entry.task.state !== 'OPEN') continue;
     claim([entry]);
-    items.push(workItem({
+    const card = workItem({
       key: `task:${entry.task.id}`, source: 'local', label: '', title: entry.task.title, updatedAt: entry.task.updatedAt,
       ended: entry.task.state !== 'OPEN' ? taskStatePill(entry.task).label : taskArchived(entry.task) ? 'Archived' : null,
       target: target('TASK', { workspaceId: entry.task.workspaceId, id: entry.task.id }),
-    }, [entry], [], rows, activity, decisions));
+    }, [entry], [], rows, activity, decisions);
+    // Nothing ends a task when its pull request merges, so an idle one stays open with only ended pull requests until archived.
+    const settled = card.ended === null && card.running === null && card.decision === null && card.prs.length > 0
+      && card.prs.every(pr => pr.state === 'merged' || pr.state === 'closed');
+    if (settled && !ended) continue;
+    items.push(settled ? { ...card, ended: card.prs.some(pr => pr.state === 'merged') ? 'Merged' : 'Closed' } : card);
   }
 
   const delivered = new Set(items.flatMap(item => item.prs.map(pr => prKey(pr.repo, pr.number))));

@@ -169,6 +169,14 @@ describe('My work', () => {
       ['', 'Completed', ['owner/repository'], [laneLabel(done.laneId)]],
     ]);
   });
+
+  it('ends an idle open task whose pull request merged instead of keeping it In progress', () => {
+    const merged = { ...previewTask('ws1', 'task-1'), title: 'Backport a fix', pullRequest: { number: 9, title: 'Change 9', state: 'merged', draft: false } };
+    const drafted = { ...previewTask('ws1', 'task-2'), title: 'Draft a fix', pullRequest: { number: 10, title: 'Change 10', state: 'open', draft: true } };
+    const input: Parameters<typeof myWorkItems>[0] = { candidates: [], tasks: [merged, drafted].map(task => ({ task, workspace })), activity: {}, work: [], viewerLogin: 'me' };
+    expect(myWorkItems(input).map(item => [item.title, item.lane, item.ended])).toEqual([['Draft a fix', 'progress', null]]);
+    expect(myWorkItems({ ...input, ended: true }).map(item => [item.title, item.ended]).sort()).toEqual([['Backport a fix', 'Merged'], ['Draft a fix', null]]);
+  });
 });
 
 function feedback(event = 'commented', actor: string | null = 'ana'): NonNullable<PullRequestDto['latestActivity']> {
