@@ -90,6 +90,62 @@ import Testing
   #expect(await cloud.keys == [forged.key])
 }
 
+@Test(arguments: [false, true], [false, true])
+func sourceCleanupResumesInterruptedDeletionWithoutDoubleRefund(afterCommit: Bool, restart: Bool) async throws {
+  let f = try SourceCleanupFixture()
+  let obsolete = try (0 ..< 3).map { _ in try f.view(revision: 1) }.sorted { $0.key < $1.key }
+  let current = try f.view(revision: 2)
+  let other = try f.view(revision: 1, signer: DeviceIdentity())
+  let request = try CloudDocument(key: CloudDocument.key(.remoteRequest, id: UUID()), kind: .remoteRequest, macID: f.mac.id,
+                                  expiresAt: .now.addingTimeInterval(300), payload: Data([1]))
+  let receipt = try CloudDocument(key: CloudDocument.key(.remoteReceipt, id: UUID()), kind: .remoteReceipt, macID: f.mac.id,
+                                  expiresAt: .now.addingTimeInterval(300), retainWhileActive: true, payload: Data([2]))
+  let retained = [current, other, request, receipt]
+  let cloud = try CleanupCloud(obsolete + retained, source: f.source)
+  let before = await cloud.usage
+  await cloud.interruptRemoval(of: obsolete[1].key, afterCommit: afterCommit)
+  var cleanup = try f.cleanup()
+
+  await #expect(throws: CloudKitConnectionError.cleanupPending) { try await cloud.sweep(&cleanup) }
+  #expect(!cleanup.isComplete)
+  let removedBeforeRetry = afterCommit ? 2 : 1
+  let chargedRemoval = try obsolete.prefix(removedBeforeRetry).reduce(0) { try $0 + CleanupCloud.charge($1) }
+  #expect(await cloud.usage == before - chargedRemoval)
+  #expect(await cloud.removed.count == removedBeforeRetry)
+
+  if restart {
+    cleanup = try f.cleanup()
+  }
+  try await cloud.sweep(&cleanup)
+  #expect(cleanup.isComplete)
+  #expect(await cloud.keys == Set(retained.map(\.key)))
+  #expect(await cloud.removed.count == obsolete.count)
+  #expect(await Set(cloud.removed) == Set(obsolete.map(\.key)))
+  #expect(try await cloud.usage == 8192 + retained.reduce(0) { try $0 + CleanupCloud.charge($1) })
+  #expect(try await cloud.viewUsage == CleanupCloud.charge(current) + CleanupCloud.charge(other))
+  #expect(await cloud.requestedCursors == [nil, nil])
+}
+
+@Test(arguments: [CloudKitConnectionError.connectionFailed, .temporarilyUnavailable, .storageFull])
+func sourceCleanupRetainsUnfinishedPageAfterReadFailure(failure: CloudKitConnectionError) async throws {
+  let f = try SourceCleanupFixture()
+  let obsolete = try (0 ..< 3).map { _ in try f.view(revision: 1) }.sorted { $0.key < $1.key }
+  let cloud = try CleanupCloud(obsolete, source: f.source)
+  await cloud.failLoad(of: obsolete[1].key, with: failure)
+  var cleanup = try f.cleanup()
+
+  await #expect(throws: failure) { try await cloud.sweep(&cleanup) }
+  #expect(!cleanup.isComplete)
+  #expect(await cloud.removed == [obsolete[0].key])
+  try await cloud.sweep(&cleanup)
+  #expect(cleanup.isComplete)
+  #expect(await cloud.keys.isEmpty)
+  #expect(await cloud.usage == 8192)
+  #expect(await cloud.viewUsage == 0)
+  #expect(await cloud.removed.count == obsolete.count)
+  #expect(await cloud.requestedCursors == [nil, nil])
+}
+
 private struct SourceCleanupFixture {
   let mac = DeviceIdentity()
   let scope = String(repeating: "a", count: 64)
@@ -125,6 +181,8 @@ private actor CleanupCloud {
   var removed: [String] = []
   var replacement: CloudDocument?
   var resets = false
+  var interruptedRemoval: (key: String, afterCommit: Bool)?
+  var failedLoad: (key: String, error: CloudKitConnectionError)?
   var keys: Set<String> {
     Set(documents.keys)
   }
@@ -151,6 +209,22 @@ private actor CleanupCloud {
     resets = true
   }
 
+  func interruptRemoval(of key: String, afterCommit: Bool) {
+    interruptedRemoval = (key, afterCommit)
+  }
+
+  func failLoad(of key: String, with error: CloudKitConnectionError) {
+    failedLoad = (key, error)
+  }
+
+  func load(_ key: String) throws -> CloudDocument? {
+    if let failedLoad, failedLoad.key == key {
+      self.failedLoad = nil
+      throw failedLoad.error
+    }
+    return documents[key]
+  }
+
   func page(_ cursor: Data?) -> CloudDocumentPage? {
     requestedCursors.append(cursor)
     if resets {
@@ -162,6 +236,13 @@ private actor CleanupCloud {
   }
 
   func remove(_ key: String, payload: Data) throws {
+    let interruption = interruptedRemoval?.key == key ? interruptedRemoval : nil
+    if let interruption {
+      interruptedRemoval = nil
+      if !interruption.afterCommit {
+        throw CloudKitConnectionError.cleanupPending
+      }
+    }
     if let replacement {
       documents[key] = replacement
       self.replacement = nil
@@ -172,9 +253,12 @@ private actor CleanupCloud {
     viewUsage -= charge
     documents[key] = nil
     removed.append(key)
+    if interruption != nil {
+      throw CloudKitConnectionError.cleanupPending
+    }
   }
 
   nonisolated func sweep(_ cleanup: inout SourceViewCleanup) async throws {
-    try await cleanup.sweep(fetch: { await self.page($0) }, load: { await self.documents[$0] }, current: { self.source }, remove: { try await self.remove($0, payload: $1) })
+    try await cleanup.sweep(fetch: { await self.page($0) }, load: { try await self.load($0) }, current: { self.source }, remove: { try await self.remove($0, payload: $1) })
   }
 }

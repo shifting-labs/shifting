@@ -88,3 +88,26 @@ import Testing
   #expect(CloudKitConnection.retryDelay(CKError(.networkFailure)) == nil)
   #expect(CloudKitConnection.retryDelay(CKError(.serviceUnavailable, userInfo: [CKErrorRetryAfterKey: 1e100])) == 1e100)
 }
+
+@Test func cloudConflictsRemainDistinctFromAmbiguousWriteFailures() {
+  let conflict = CKError(.serverRecordChanged)
+  let atomicFailure = CKError(.partialFailure, userInfo: [CKPartialErrorsByItemIDKey: [
+    "budget": conflict, "document": CKError(.batchRequestFailed),
+  ]])
+  #expect(CloudKitConnection.hasConflict(conflict))
+  #expect(CloudKitConnection.hasConflict(atomicFailure))
+  #expect(CloudKitConnection.definitiveRejection(atomicFailure) == nil)
+  for code in [CKError.Code.networkFailure, .networkUnavailable, .serverResponseLost, .batchRequestFailed] {
+    let failure = CKError(code)
+    #expect(!CloudKitConnection.hasConflict(failure))
+    #expect(CloudKitConnection.definitiveRejection(failure) == nil)
+  }
+}
+
+@Test func cloudQuotaRejectionDoesNotAuthorizeAConflictRetry() {
+  let failure = CKError(.partialFailure, userInfo: [CKPartialErrorsByItemIDKey: [
+    "budget": CKError(.quotaExceeded), "document": CKError(.batchRequestFailed),
+  ]])
+  #expect(!CloudKitConnection.hasConflict(failure))
+  #expect(CloudKitConnection.definitiveRejection(failure) == .storageFull)
+}
