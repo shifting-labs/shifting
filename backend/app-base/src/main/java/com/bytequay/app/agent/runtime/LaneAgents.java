@@ -406,13 +406,13 @@ public class LaneAgents
      * As {@link #answer}, for a session that reads no repository: it works in an empty {@code folder} of its own scratch, which goes once
      * the session is shown stopped and stays while its process may still run.
      */
-    public Answer answerInScratch(AgentLaneId lane, String folder, Function<Path, SessionOptions> options, String prompt, Duration limit, Consumer<Turn> started)
+    public Answer answerInScratch(AgentLaneId lane, String folder, Function<Path, SessionOptions> options, String prompt, Duration limit)
     {
         TaskId scratchId = TaskId.random();
         TaskResources scratch = resources.allocate(scratchId);
         boolean stopped = false;
         try {
-            Answer answer = answer(lane, options.apply(scratchWorktree(scratch, folder)), Optional.empty(), prompt, limit, started, _ -> {});
+            Answer answer = answer(lane, options.apply(scratchWorktree(scratch, folder)), Optional.empty(), prompt, limit, _ -> {}, _ -> {});
             stopped = true;
             return answer;
         }

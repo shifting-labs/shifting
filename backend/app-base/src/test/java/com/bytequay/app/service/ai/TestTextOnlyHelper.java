@@ -32,7 +32,6 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -66,35 +65,16 @@ class TestTextOnlyHelper
     }
 
     @Test
-    void cancellingAnAnswerStopsItsTurn()
+    void aSecondAnswerUnderARunningKeyIsRefused()
             throws Exception
     {
         CompletableFuture<String> answer = CompletableFuture.supplyAsync(() -> helper.answer(MODEL, "Answer slowly", "", "No answer", Duration.ofMinutes(10), "exchange-1"));
         verify(agent.session, timeout(5_000)).start(any(), any(), any());
-        helper.cancel("someone-else");
-        verify(agent.turn, never()).interrupt();
-        helper.cancel("exchange-1");
-        verify(agent.turn, timeout(5_000)).interrupt();
-        assertThatThrownBy(() -> answer.get(5, TimeUnit.SECONDS)).hasCauseInstanceOf(AgentUnavailableException.class).hasMessageContaining("No answer");
-    }
-
-    @Test
-    void anAnswerCancelledBeforeItsTurnStartsIsCancelledAsItStarts()
-            throws Exception
-    {
-        CountDownLatch opening = new CountDownLatch(1);
-        CountDownLatch cancelled = new CountDownLatch(1);
-        when(agent.agent.startSession(any())).thenAnswer(call -> {
-            opening.countDown();
-            assertThat(cancelled.await(5, TimeUnit.SECONDS)).isTrue();
-            return agent.session;
-        });
-        CompletableFuture<String> answer = CompletableFuture.supplyAsync(() -> helper.answer(MODEL, "Answer slowly", "", "No answer", Duration.ofMinutes(10), "exchange-1"));
-        assertThat(opening.await(5, TimeUnit.SECONDS)).isTrue();
-        helper.cancel("exchange-1");
-        cancelled.countDown();
-        assertThatThrownBy(() -> answer.get(5, TimeUnit.SECONDS)).hasCauseInstanceOf(AgentUnavailableException.class);
-        verify(agent.turn).interrupt();
+        assertThatThrownBy(() -> helper.answer(MODEL, "Again", "", "No answer", Duration.ofMinutes(10), "exchange-1"))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("An answer is already running for exchange-1");
+        agent.answering("Done");
+        assertThat(answer.get(5, TimeUnit.SECONDS)).isEqualTo("Done");
     }
 
     @Test

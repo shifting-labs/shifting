@@ -277,7 +277,7 @@ class TestHostingPullRequestService
         when(identities.findInstance(10)).thenReturn(Optional.of(new HostingInstance(10, provider, URI.create("https://hosting.test"), URI.create("https://hosting.test/api"))));
         connections = new HostingConnectionService(identities, credentials,
                 integrations(connections(provider, mock(HostingAccounts.class), mock(HostingRepositories.class), reader)), ImmutableList.of());
-        return new HostingPullRequestService(connections, snapshots, identities, Clock.fixed(NOW, ZoneOffset.UTC));
+        return new HostingPullRequestService(connections, snapshots, Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
     private static PullRequestFetch fetched(String title, Optional<String> etag)

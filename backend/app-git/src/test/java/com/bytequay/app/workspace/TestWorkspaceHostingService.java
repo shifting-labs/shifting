@@ -94,7 +94,7 @@ class TestWorkspaceHostingService
             integrations(connections(GITHUB, mock(HostingAccounts.class), repositories, requests),
                     connections(GITLAB, mock(HostingAccounts.class), repositories, requests)), ImmutableList.of());
     private final HostingPullRequestStore snapshots = mock(HostingPullRequestStore.class);
-    private final HostingPullRequestService cache = new HostingPullRequestService(connections, snapshots, identities, Clock.fixed(NOW, ZoneOffset.UTC));
+    private final HostingPullRequestService cache = new HostingPullRequestService(connections, snapshots, Clock.fixed(NOW, ZoneOffset.UTC));
     private final PullRequestStore legacy = mock(PullRequestStore.class);
     private final WorkspaceHostingService service = new WorkspaceHostingService(workspaces, identities, connections, cache,
             new WorkspacePaths("/tmp/managed-workspaces"), Clock.fixed(NOW, ZoneOffset.UTC), legacy);

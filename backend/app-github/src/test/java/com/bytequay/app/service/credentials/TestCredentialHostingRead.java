@@ -121,15 +121,11 @@ class TestCredentialHostingRead
             cached.updateAndGet(value -> value != null && value.credentialScope().equals(call.<String>getArgument(3)) ? null : value);
             return null;
         }).when(snapshots).evict(eq(20L), eq(30L), eq(7), anyString());
-        doAnswer(ignored -> {
-            cached.set(null);
-            return null;
-        }).when(snapshots).evictRepository(30, 7);
         when(reader.fetch(any(), anyInt(), any())).thenReturn(fetched());
         HostingConnectionService connections = new HostingConnectionService(identities, manualCredentials,
                 integrations(connections(GITHUB, accounts, repositories, reader)), ImmutableList.of());
         credentials = new CredentialService(settings, ghCli, profiles, connections, mock(WorkspaceStore.class));
-        requests = new HostingPullRequestService(connections, snapshots, identities, Clock.fixed(NOW, ZoneOffset.UTC));
+        requests = new HostingPullRequestService(connections, snapshots, Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
     @Test
@@ -151,21 +147,6 @@ class TestCredentialHostingRead
         // A pasted token was verified when it connected; reads do not verify it again.
         verify(accounts, never()).verify(any());
         verifyNoInteractions(repositories);
-    }
-
-    @Test
-    void invalidationAfterAWriteNeedsNoCredentialOrRemoteResolution()
-    {
-        PullRequestFetch fetched = fetched();
-        cached.set(new HostingPullRequestSnapshot(new HostingPullRequest(40, 30, 7), 20, CONNECTED_ACCOUNT,
-                fetched.pullRequest().orElseThrow(), fetched.detail().orElseThrow(), Optional.of("manual-validator"), NOW));
-        token.set(null);
-
-        requests.invalidate(CredentialService.GITHUB_SERVER, "owner/repo", 7);
-
-        assertThat(cached).hasNullValue();
-        verify(snapshots).evictRepository(30, 7);
-        verifyNoInteractions(accounts, repositories, reader, manualCredentials);
     }
 
     @Test

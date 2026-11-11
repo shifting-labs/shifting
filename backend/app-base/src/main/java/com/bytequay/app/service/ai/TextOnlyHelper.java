@@ -19,16 +19,15 @@ import com.bytequay.app.agent.runtime.LaneAgents;
 import com.bytequay.app.service.settings.AgentModelSetting;
 import io.github.shiftinglabs.codej.Access;
 import io.github.shiftinglabs.codej.SessionOptions;
-import io.github.shiftinglabs.codej.Turn;
 import io.github.shiftinglabs.codej.TurnResult;
 import org.springframework.stereotype.Component;
 
 import java.time.Duration;
-import java.util.Map;
 import java.util.Optional;
-import java.util.UUID;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
+import static com.google.common.base.Preconditions.checkState;
 import static java.util.Objects.requireNonNull;
 
 /** Runs one tool-free model turn in disposable scratch, with no task row or Git worktree, and returns its final answer. */
@@ -38,30 +37,7 @@ public class TextOnlyHelper
     private static final Duration MAXIMUM_RUNTIME = Duration.ofSeconds(45);
 
     private final LaneAgents agents;
-    private final Map<String, Running> running = new ConcurrentHashMap<>();
-
-    /** A turn answering under a key, which {@link #cancel} stops from another thread whether it started yet or not. */
-    private static final class Running
-    {
-        private Turn turn;
-        private boolean cancelled;
-
-        synchronized void started(Turn started)
-        {
-            turn = started;
-            if (cancelled) {
-                started.interrupt();
-            }
-        }
-
-        synchronized void cancel()
-        {
-            cancelled = true;
-            if (turn != null) {
-                turn.interrupt();
-            }
-        }
-    }
+    private final Set<String> running = ConcurrentHashMap.newKeySet();
 
     public TextOnlyHelper(LaneAgents agents)
     {
@@ -87,14 +63,14 @@ public class TextOnlyHelper
     /** Runs a text request using the task's selected provider, model and effort, with a caller-specific runtime limit. */
     public String answer(AgentLaneId laneId, Optional<String> model, Optional<String> effort, String prompt, String managedInstructions, String failure, Duration maximumRuntime)
     {
-        return answer(laneId, model, effort, prompt, managedInstructions, failure, maximumRuntime, UUID.randomUUID().toString());
+        return ask(laneId, model, effort, prompt, managedInstructions, failure, maximumRuntime);
     }
 
     /**
      * Returns the model's final answer to {@code prompt}, given as long as the answer needs.
      *
      * @param maximumRuntime when the turn stops unanswered
-     * @param key what {@link #cancel} names to stop this answer
+     * @param key names this answer; another answer under the same key is refused while it runs
      */
     public String answer(AgentModelSetting model, String prompt, String managedInstructions, String failure, Duration maximumRuntime, String key)
     {
@@ -104,29 +80,16 @@ public class TextOnlyHelper
     private String answer(AgentLaneId laneId, Optional<String> model, Optional<String> effort, String prompt, String managedInstructions,
             String failure, Duration maximumRuntime, String key)
     {
-        Running current = new Running();
-        if (running.putIfAbsent(key, current) != null) {
-            throw new IllegalStateException("An answer is already running for " + key);
-        }
+        checkState(running.add(key), "An answer is already running for %s", key);
         try {
-            return answer(laneId, model, effort, prompt, managedInstructions, failure, maximumRuntime, current);
+            return ask(laneId, model, effort, prompt, managedInstructions, failure, maximumRuntime);
         }
         finally {
-            running.remove(key, current);
+            running.remove(key);
         }
     }
 
-    /** Stops the answer running under the key; it ends cancelled, and its caller is told the model could not answer. */
-    public void cancel(String key)
-    {
-        Running current = running.get(key);
-        if (current != null) {
-            current.cancel();
-        }
-    }
-
-    private String answer(AgentLaneId laneId, Optional<String> model, Optional<String> effort, String prompt, String managedInstructions,
-            String failure, Duration maximumRuntime, Running current)
+    private String ask(AgentLaneId laneId, Optional<String> model, Optional<String> effort, String prompt, String managedInstructions, String failure, Duration maximumRuntime)
     {
         TurnResult result;
         try {
@@ -138,7 +101,7 @@ public class TextOnlyHelper
                     options.instructions(managedInstructions);
                 }
                 return options.build();
-            }, prompt, maximumRuntime, current::started).result();
+            }, prompt, maximumRuntime).result();
         }
         catch (AgentUnavailableException unavailable) {
             throw new AgentUnavailableException(failure + ": " + unavailable.getMessage(), unavailable);

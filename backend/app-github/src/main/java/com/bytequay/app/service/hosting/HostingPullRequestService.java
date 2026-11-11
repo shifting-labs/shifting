@@ -17,10 +17,8 @@ import com.bytequay.core.domain.FetchedPullRequest;
 import com.bytequay.core.hosting.HostingCacheTarget;
 import com.bytequay.core.hosting.HostingFailure;
 import com.bytequay.core.hosting.HostingPullRequestSnapshot;
-import com.bytequay.core.hosting.HostingServer;
 import com.bytequay.core.hosting.PullRequestFetch;
 import com.bytequay.core.hosting.PullRequestListPage;
-import com.bytequay.core.store.HostingIdentityStore;
 import com.bytequay.core.store.HostingPullRequestStore;
 import org.springframework.stereotype.Service;
 
@@ -43,14 +41,12 @@ public class HostingPullRequestService
 {
     private final HostingConnectionService connections;
     private final HostingPullRequestStore snapshots;
-    private final HostingIdentityStore identities;
     private final Clock clock;
 
-    public HostingPullRequestService(HostingConnectionService connections, HostingPullRequestStore snapshots, HostingIdentityStore identities, Clock clock)
+    public HostingPullRequestService(HostingConnectionService connections, HostingPullRequestStore snapshots, Clock clock)
     {
         this.connections = requireNonNull(connections, "connections is null");
         this.snapshots = requireNonNull(snapshots, "snapshots is null");
-        this.identities = requireNonNull(identities, "identities is null");
         this.clock = requireNonNull(clock, "clock is null");
     }
 
@@ -107,11 +103,6 @@ public class HostingPullRequestService
     public void invalidateRepository(long repositoryId, int number)
     {
         snapshots.evictRepository(repositoryId, number);
-    }
-
-    public void invalidate(HostingServer server, String fullPath, int number)
-    {
-        identities.findRepositories(server, fullPath).forEach(repository -> invalidateRepository(repository.id(), number));
     }
 
     public HostingPullRequestSnapshot refresh(HostingReadSession session, long repositoryId, int number, boolean force)

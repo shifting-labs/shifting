@@ -235,14 +235,6 @@ public record AgentPermissionScope(
                 approveEveryEdit, sessionDeniedCommands, sessionDeniedReads);
     }
 
-    /** This scope with the command prefixes and paths the session's own options deny, added to the ones it derives. */
-    public AgentPermissionScope withSessionDenials(List<String> sessionDeniedCommands, List<String> sessionDeniedReads)
-    {
-        return new AgentPermissionScope(policy, access, review, publicationProtected, network, webSearch, noSubagents, approveEveryCommand, fixedSandbox, commits,
-                readOnlySubagents, writableRoots, unsandboxedCommands, unixSockets, standingInstructions, reviewerContext, reviewerRules, reviewSandboxedCommands,
-                approveEveryEdit, sessionDeniedCommands, sessionDeniedReads);
-    }
-
     /** Private review can read remotes but cannot write to them. */
     public boolean reviewReads()
     {

@@ -296,7 +296,7 @@ public class AgendaService
                 SessionOptions.Builder options = SessionOptions.in(folder).model(model.model()).instructions(INSTRUCTIONS).tool(session.tool());
                 model.effort().ifPresent(options::effort);
                 return options.build();
-            }, REPLY + (recapDay ? RECAP : ""), MAXIMUM_RUNTIME, _ -> {}).result();
+            }, REPLY + (recapDay ? RECAP : ""), MAXIMUM_RUNTIME).result();
             if (!(result instanceof TurnResult.Completed completed)) {
                 throw new AgentUnavailableException(result instanceof TurnResult.Failed failed ? failed.message() : "The agent stopped before it answered");
             }
