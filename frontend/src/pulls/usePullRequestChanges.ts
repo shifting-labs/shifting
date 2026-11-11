@@ -54,8 +54,6 @@ interface CommitSelection {
 
 export interface PullRequestChangesSource {
   files: DiffFileDto[];
-  /** The complete PR snapshot, retained while a commit range is selected. */
-  allFiles: DiffFileDto[];
   commits: DiffCommitDto[];
   loading: boolean;
   error: string | null;
@@ -77,7 +75,7 @@ export function usePullRequestChanges(
   const bridge = usePullRequestBridge();
   const [refreshVersion, setRefreshVersion] = useState(0);
   const [selection, setSelection] = useState<Selection | CommitSelection | null>(null);
-  const [history, setHistory] = useState<{ scope: string; commits: DiffCommitDto[]; files: DiffFileDto[] } | null>(null);
+  const [history, setHistory] = useState<{ scope: string; commits: DiffCommitDto[] } | null>(null);
   const [result, setResult] = useState<{ key: string; files: DiffFileDto[]; error: string | null } | null>(null);
   const repo = target?.repo ?? null;
   const number = target?.number ?? null;
@@ -115,7 +113,7 @@ export function usePullRequestChanges(
         bridge.fetchPrDiffFiles(repo, number),
         bridge.fetchPrDiffCommits(repo, number),
       ]).then(([files, loadedCommits]) => {
-        if (live && currentKey.current === key) setHistory({ scope, commits: loadedCommits, files });
+        if (live && currentKey.current === key) setHistory({ scope, commits: loadedCommits });
         return files;
       })
       : bridge.refreshPrDiffFiles(repo, number, selected.baseSha, selected.headSha);
@@ -148,7 +146,6 @@ export function usePullRequestChanges(
   const current = result?.key === key ? result : null;
   return {
     files: current?.files ?? [],
-    allFiles: history?.scope === scope ? history.files : [],
     commits,
     loading: active && target !== null && current === null,
     error: current?.error ?? (missingCommit ? 'This commit is not available in the published pull request. It may be unpublished or removed by a force push.' : null),

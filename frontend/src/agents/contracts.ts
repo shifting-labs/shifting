@@ -403,8 +403,7 @@ export function parseCiAutofixRun(value: unknown) {
   };
 }
 
-/** Narrows turn settings, whether they came from a turn or from the effective-settings read. */
-export function parseAgentTurnSettings(value: unknown, path = 'effectiveSettings'): AgentTurnSettingsDto {
+function parseAgentTurnSettings(value: unknown, path: string): AgentTurnSettingsDto {
   const source = object(value, path);
   return {
     ...defaults(value, path),

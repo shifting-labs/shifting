@@ -21,7 +21,7 @@ import '../css/epic-view.css';
 
 /** The Work tab's done/total, as the drawer card counts it; null before the Epic has work. */
 export function workProgress(work: WorkItemDto[], epicId: string): string | null {
-  const summary = summarize({ items: epicWork(work, epicId) }, new Set());
+  const summary = summarize({ items: epicWork(work, epicId) });
   return summary.total === 0 ? null : `${summary.finished}/${summary.total}`;
 }
 

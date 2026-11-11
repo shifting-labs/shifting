@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 
-export { default as JiraScreen, JiraTicketLayer, JiraTypeIcon, JiraWorkspaceBadge, useJiraDialog, supportedTransitionField, transitionPayload } from './renderer/JiraScreen';
+export { default as JiraScreen, JiraTicketLayer, JiraWorkspaceBadge, useJiraDialog } from './renderer/JiraScreen';
 export { default as JiraPage } from './renderer/JiraPage';
 export { default as JiraIcon } from './renderer/JiraIcon';
-export { JiraHostProvider, type JiraHost, type JiraIssueActionsProps, type JiraWorkspaceDialogProps, type JiraLaunchProps } from './renderer/host';
+export { JiraHostProvider, type JiraHost } from './renderer/host';

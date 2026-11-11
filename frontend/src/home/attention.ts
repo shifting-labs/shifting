@@ -250,7 +250,7 @@ export type AttentionDetail =
   | { kind: 'commits'; lead: string | null; commits: AttentionCommit[] }
   | { kind: 'ci'; commits: AttentionCommit[]; checks: string[] }
   | { kind: 'command'; lead: string | null; command: string }
-  | { kind: 'labels'; lead: string | null; labels: AttentionLabel[] }
+  | { kind: 'labels'; labels: AttentionLabel[] }
   | { kind: 'status'; from: AttentionStatus; to: AttentionStatus; note: string | null };
 
 /** A ticket status as a pill: blocked red, in progress blue, done green, anything else grey. */
@@ -341,7 +341,7 @@ function pullRequestSummary(item: AttentionItem, pr: PullRequestDto, viewerLogin
   // The detail shows the event the actor line names; what the item waits on fills in when that event has nothing to show.
   const detail: AttentionDetail | null = excerpt !== null ? { kind: 'quote', text: excerpt, file }
     : (activity?.event === 'labeled' || activity?.event === 'unlabeled') && label !== null
-      ? { kind: 'labels', lead: null, labels: [{ name: label, color: pr.labelColors?.[label] ?? null }] }
+      ? { kind: 'labels', labels: [{ name: label, color: pr.labelColors?.[label] ?? null }] }
       : item.kind === 'ci' ? { kind: 'ci', commits: commits.slice(0, 1), checks: pr.failingChecks ?? [] }
         : (item.kind === 'review' || item.kind === 'commits') && commits.length > 0
           ? { kind: 'commits', lead: `${plural(commits.length, 'commit')} since your last review`, commits }
@@ -446,7 +446,7 @@ export function attentionSummary(item: AttentionItem, viewerLogin: string | null
   if (item.task !== undefined) return taskSummary(item, item.task);
   if (item.pr !== null) return pullRequestSummary(item, item.pr, viewerLogin);
   const labels = item.labels.map((name): AttentionLabel => ({ name, color: null }));
-  const detail: AttentionDetail | null = labels.length === 0 ? null : { kind: 'labels', lead: null, labels };
+  const detail: AttentionDetail | null = labels.length === 0 ? null : { kind: 'labels', labels };
   if (item.jira) return jiraSummary(item, item.jira, detail);
   return {
     tag: item.issueState === 'closed' ? { label: 'Closed', tone: 'neutral' } : KIND_TAGS[item.kind],

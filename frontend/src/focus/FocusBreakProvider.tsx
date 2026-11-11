@@ -26,7 +26,6 @@ type FocusBreakState = {
   updatePreferences: (next: FocusBreakPreferences) => void;
   togglePause: () => void;
   startBreak: () => void;
-  dismiss: () => void;
 };
 
 const FocusBreakContext = createContext<FocusBreakState | null>(null);
@@ -121,7 +120,7 @@ export function FocusBreakProvider({ children }: { children: ReactNode }) {
   const dismiss = () => setClock(startClock('focus', preferences.workMinutes, Date.now()));
   const state: FocusBreakState = {
     preferences, phase: clock.phase, paused: clock.paused, remainingSeconds: Math.ceil(clock.remainingMs / 1000), error,
-    updatePreferences, dismiss,
+    updatePreferences,
     togglePause: () => setClock(current => ({ ...current, paused: !current.paused, updatedAt: Date.now() })),
     startBreak: () => { if (preferences.enabled) setClock(startClock('entering', preferences.breakMinutes, Date.now())); },
   };

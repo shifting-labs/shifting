@@ -193,7 +193,7 @@ function EpicCard({ item, work, onOpen }: { item: EpicItem; work: WorkItemDto[];
   // The workspace's issue cache holds open issues only.
   const status = jira ? statusPill(jira.status) : { name: 'Open', tone: 'green' as const };
   const name = source === null ? 'Local' : jira ? jira.key : `#${source.number}`;
-  const summary = summarize({ items: epicWork(work, epicIdentity(item)) }, new Set());
+  const summary = summarize({ items: epicWork(work, epicIdentity(item)) });
   const widths = progressWidths(summary);
   return (
     <Card compact className="epic-card" label={`Open the Epic ${name}: ${item.title}`} title={item.title} onOpen={onOpen}>

@@ -65,8 +65,6 @@ export type WorkItem = {
   /** The task working on it: the running one, else the one waiting on you, else the newest open one. */
   task: AgentTaskDto | null;
   running: { laneId: string; agent: string; text: string; since: string } | null;
-  /** The branch an open task works on while there is no pull request yet. */
-  branch: string | null;
   prs: WorkPr[];
   lane: WorkLane;
   /** One line on what to do, only when it is the viewer's move. */
@@ -199,7 +197,6 @@ function workItem(
       laneId: task.laneId, agent: laneLabel(task.laneId), since: task.mutationClaim?.acquiredAt ?? task.updatedAt,
       text: message?.author === 'AGENT' ? message.text.split('\n')[0] : 'Working',
     },
-    branch: list.length === 0 ? task?.generatedBranch ?? null : null,
     prs: list,
     lane,
     next: nextAction(lane, list),

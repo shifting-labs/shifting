@@ -60,7 +60,7 @@ export function PullRequestEpicLink({ value }: { value: PullRequestEpic }) {
 
 /** The Epic beside a wide page, styled as a workspace Home's Today card: its progress, and the work ready to start next folded below. */
 export function PullRequestEpicCard({ value }: { value: PullRequestEpic }) {
-  const summary = summarize({ items: value.work }, new Set());
+  const summary = summarize({ items: value.work });
   const widths = progressWidths(summary);
   const next = value.work.filter(item => viewOf(item, value.work) === 'next');
   return <aside className="pr-epic-card" aria-label="Epic">

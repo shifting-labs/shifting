@@ -15,7 +15,8 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, it, vi } from 'vitest';
 import { createJiraBridge } from './preload';
-import { JiraPage, JiraTicketLayer, JiraHostProvider, supportedTransitionField, transitionPayload, type JiraHost } from './renderer';
+import { JiraPage, JiraTicketLayer, JiraHostProvider, type JiraHost } from './renderer';
+import { supportedTransitionField, transitionPayload } from './renderer/JiraScreen';
 
 it('renders settings and ticket surfaces using explicit host services without desktop globals', () => {
   const invoke = vi.fn();

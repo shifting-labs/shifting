@@ -69,7 +69,6 @@ async function runHook(): Promise<string[]> {
     comparisons[0].resolve([file('first-only')]);
     await settle();
     assert(current().files[0]?.filename === 'first-only' && current().commits.length === 2, 'Selected files must preserve the full commit picker');
-    assert(current().allFiles[0]?.filename === 'all', 'A selected commit must retain the complete PR snapshot for working-copy comment checks');
     click('All');
     await settle();
     assert(current().commitRange === null && current().files[0]?.filename === 'all', 'All commits must restore the cached complete diff');
@@ -92,7 +91,6 @@ async function runHook(): Promise<string[]> {
     defaultFile = 'other-pr';
     render();
     assert(current().commitRange === null && current().files.length === 0, 'Changing PR must discard the previous selection and files before effects run');
-    assert(current().allFiles.length === 0, 'A new PR must never expose the previous PR snapshot for commenting');
     await settle();
     comparisons[3].reject(new Error('late failure from the old PR'));
     await settle();
@@ -190,7 +188,7 @@ async function runDirectCommitSelection(): Promise<string[]> {
     assert(current().commitRange?.start === 1 && current().files.length === 0 && current().loading, 'Pending comparison must not display all changes under a selected commit');
     comparisons[0].resolve([file('published-two')]);
     await settle();
-    assert(current().files[0]?.filename === 'published-two' && current().allFiles[0]?.filename === 'published-initial', 'Direct selection must retain the complete published snapshot');
+    assert(current().files[0]?.filename === 'published-two', 'Direct selection must show the selected published commit');
     completed.push('Select a published commit before first opening Changes');
 
     flushSync(() => current().selectCommit('unpublished'));

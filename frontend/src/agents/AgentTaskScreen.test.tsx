@@ -742,7 +742,7 @@ describe('agent task side panel', () => {
   it.each(['files', 'changes'] as const)('shows the published review diff for a linked task on %s', panelTab => {
     const pr = pullRequest(482, 'Fix preview output limit');
     const changes: TaskPullRequestChanges = {
-      allFiles: [], selectCommit: () => {},
+      selectCommit: () => {},
       files: [{
         filename: 'src/Example.java',
         status: 'modified',
@@ -788,7 +788,7 @@ describe('agent task side panel', () => {
       panelOpen: true, panelTab: 'files',
       pullRequests: [pullRequest(482, 'Fix preview output limit')],
       pullRequestChanges: {
-        files: [], allFiles: [], selectCommit: () => {}, loading: false, error: 'Comparison failed',
+        files: [], selectCommit: () => {}, loading: false, error: 'Comparison failed',
         commits: [{ sha: 'abcdef1', parentSha: 'abcdef0', message: 'Fix output', author: 'alice', authoredAt: null }],
       },
       pullRequestCommitRange: { start: 0, end: 0 },
@@ -806,7 +806,7 @@ describe('agent task side panel', () => {
       pullRequestChanges: { files: [{
         filename: 'src/Example.java', status: 'modified', additions: 1, deletions: 0,
         patch: '@@ -1,1 +1,2 @@\n line one\n+line two',
-      }], allFiles: [], selectCommit: () => {}, commits: [], loading: false, error: null },
+      }], selectCommit: () => {}, commits: [], loading: false, error: null },
     });
     expect(markup).toContain('src/Example.java');
     expect(markup).not.toContain('aria-label="Add a comment on new line 2"');

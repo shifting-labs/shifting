@@ -24,7 +24,6 @@ import type {
   AgentTaskDefaultsDto,
   AgentTaskDto,
   AgentTurnDto,
-  AgentTurnSettingsDto,
   Bridge,
   CreateAgentTaskRequest,
   DevelopmentAutomationDto,
@@ -96,7 +95,6 @@ export type AgentBridgePort = Pick<Bridge,
   | 'cancelCiAutofixRun'
   | 'sendCiAutofixMessage'
   | 'syncPrs'
-  | 'getEffectiveTurnSettings'
   | 'refreshAgentProviderReadiness'
   | 'openProviderSignIn'
   | 'cancelProviderSignIn'
@@ -127,8 +125,6 @@ export interface AgentTaskState {
   attachments: AgentAttachmentDto[];
   /** True while a command is in flight, so the composer cannot send twice. */
   sending: boolean;
-  /** What the next turn would run with, read from the server rather than assembled here. */
-  effective: AgentTurnSettingsDto | null;
   /** The turn the newest applied events belong to, and whether its lifecycle has ended. */
   latestTurnId: string | null;
   latestTurnSettled: boolean;
@@ -166,7 +162,6 @@ export type AgentTaskAction =
   | { type: 'message/sent'; text: string; attachments?: AgentAttachmentDto[] }
   | { type: 'message/cleared' }
   | { type: 'message/unconfirmed' }
-  | { type: 'settings/loaded'; settings: AgentTurnSettingsDto }
   | { type: 'notice/changed'; notice: string | null }
   | { type: 'queue/loaded'; queue: AgentQueuedInputDto[] }
   | { type: 'queue/upserted'; input: AgentQueuedInputDto }
@@ -188,7 +183,6 @@ export function initialAgentTaskState(): AgentTaskState {
     composer: '',
     attachments: [],
     sending: false,
-    effective: null,
     latestTurnId: null,
     latestTurnSettled: true,
     lifecycleEpoch: 0,
@@ -208,8 +202,6 @@ export function agentTaskReducer(state: AgentTaskState, action: AgentTaskAction)
       return { ...state, task: action.task, developmentProgress: !action.task.developmentContinuationUnfinished && state.developmentProgress !== null
         && !state.developmentProgress.message.startsWith('Automation stopped.')
         ? { sequence: Math.max(state.lastSequence, state.developmentProgress.sequence), message: '' } : state.developmentProgress };
-    case 'settings/loaded':
-      return { ...state, effective: action.settings };
     case 'turn/changed':
       if (state.turn?.id === action.turn.id && action.turn.version < state.turn.version) return state;
       return {

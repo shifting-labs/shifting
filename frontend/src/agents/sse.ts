@@ -20,8 +20,6 @@ export type AgentStreamStatus = 'connecting' | 'open' | 'reconnecting' | 'failed
 
 /** One complete Server-Sent Events frame. */
 interface SseFrame {
-  id?: string;
-  event?: string;
   data: string;
 }
 
@@ -66,8 +64,6 @@ export class SseFrameParser {
 }
 
 function parseFrame(raw: string): SseFrame | null {
-  let id: string | undefined;
-  let event: string | undefined;
   const data: string[] = [];
   for (const line of raw.split(/\r?\n/)) {
     // A line starting with a colon is a comment, which servers send to keep a connection warm.
@@ -78,15 +74,11 @@ function parseFrame(raw: string): SseFrame | null {
     const field = separator < 0 ? line : line.slice(0, separator);
     const rest = separator < 0 ? '' : line.slice(separator + 1);
     const value = rest.startsWith(' ') ? rest.slice(1) : rest;
-    if (field === 'id') {
-      id = value;
-    } else if (field === 'event') {
-      event = value;
-    } else if (field === 'data') {
+    if (field === 'data') {
       data.push(value);
     }
   }
-  return data.length === 0 ? null : { id, event, data: data.join('\n') };
+  return data.length === 0 ? null : { data: data.join('\n') };
 }
 
 /**

@@ -16,9 +16,6 @@ import type { ComponentProps } from 'react';
 import { JiraScreen as IntegrationScreen, JiraTicketLayer as IntegrationTicketLayer } from '@bytequay/jira/renderer';
 import { JiraIntegration } from './JiraHost';
 
-export { JiraIssueActions } from './JiraHost';
-export { supportedTransitionField, transitionPayload } from '@bytequay/jira/renderer';
-
 export default function JiraScreen(props: ComponentProps<typeof IntegrationScreen>) {
   return <JiraIntegration><IntegrationScreen {...props} /></JiraIntegration>;
 }

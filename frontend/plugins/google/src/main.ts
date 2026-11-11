@@ -17,7 +17,6 @@ import { GeminiChat } from './main/geminiChat';
 import type { GoogleStatus } from './contracts';
 
 export { GeminiSetup } from './main/geminiSetup';
-export { GeminiChat } from './main/geminiChat';
 
 export type GoogleMainHost = {
   ipc: Pick<IpcMain, 'handle'>;

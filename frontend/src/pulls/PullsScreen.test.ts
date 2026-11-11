@@ -26,9 +26,7 @@ import {
   compactToolbar,
   findCodeTask,
   loadAgentReviewContext,
-  mergePullRequestDetailStatus,
   PullFilterTabs,
-  pullRequestDetailRefreshDelay,
   pullRequestSyncNotice,
   returnedFromInAppBrowser,
   shortcutTab,
@@ -37,6 +35,7 @@ import {
   tabSlots,
   visibleTabs,
 } from './PullsScreen';
+import { mergePullRequestDetailStatus, pullRequestDetailRefreshDelay } from './usePullRequestDetail';
 
 function workspace(id: string, overrides: Partial<WorkspaceDto> = {}): WorkspaceDto {
   return workspaceFixture({

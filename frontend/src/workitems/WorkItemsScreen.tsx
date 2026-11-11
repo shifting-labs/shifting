@@ -411,7 +411,7 @@ function WorkItemDetail({ workspace, item, all, catalog, epic, publishing, onPub
   // One item may be pushed both as an issue and to Jira; its links keep both.
   const canPublish = work.state !== 'DROPPED' && !(work.links.some(link => link.kind === 'ISSUE') && work.links.some(link => link.kind === 'JIRA'));
   const blockers = waitingOn(work, all);
-  const progress = epic === null ? null : summarize({ items: epicWork(all, epic.id) }, new Set());
+  const progress = epic === null ? null : summarize({ items: epicWork(all, epic.id) });
   const toggleEpic = () => run(async () => {
     await window.bridge.setLocalWorkItemEpic(workspace.id, work.id, !work.isEpic);
     setWorkShown(!work.isEpic);

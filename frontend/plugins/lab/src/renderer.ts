@@ -12,5 +12,4 @@
  * limitations under the License.
  */
 export { default as LabPage } from './LabPage';
-export { LAB_LINK_CHANGED, openLab, readLabLink, saveLabLink, takeLabTask, useLabLaunch, useLabLink } from './labLink';
-export type { LabLink } from './labLink';
+export { openLab, saveLabLink, takeLabTask, useLabLaunch, useLabLink } from './labLink';

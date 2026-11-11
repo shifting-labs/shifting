@@ -106,7 +106,7 @@ describe('SseFrameParser', () => {
 
     const frames = parser.push(`: keep-alive\r\nid: 7\r\nevent: lifecycle\r\ndata: {"a":1}\r\n\r\n`);
 
-    expect(frames).toEqual([{ id: '7', event: 'lifecycle', data: '{"a":1}' }]);
+    expect(frames).toEqual([{ data: '{"a":1}' }]);
   });
 });
 

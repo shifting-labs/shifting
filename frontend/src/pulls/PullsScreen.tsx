@@ -171,7 +171,6 @@ const DETAIL_MIN = 460;
 const DETAIL_MAX = 1600;
 const DETAIL_DEFAULT = 'min(1120px, calc(100% - 400px))';
 const PAGE_SIZE = 50;
-export { mergePullRequestDetailStatus,pullRequestDetailRefreshDelay } from './usePullRequestDetail';
 
 export function returnedFromInAppBrowser(wasOpen: boolean, isOpen: boolean) {
   return wasOpen && !isOpen;

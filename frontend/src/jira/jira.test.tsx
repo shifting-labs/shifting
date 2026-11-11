@@ -16,7 +16,7 @@ import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { jiraLocation, jiraRoute } from './contracts';
 import { jiraAttentionItems } from './attention';
-import { JiraIssueActions } from './JiraScreen';
+import { JiraIssueActions } from './JiraHost';
 import { jiraIssue } from './fixtures/jira';
 import { parseAgentTask } from '../agents/contracts';
 import { createTaskCreationTracker } from '../agents/model';

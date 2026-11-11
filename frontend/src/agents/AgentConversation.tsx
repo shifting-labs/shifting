@@ -260,14 +260,13 @@ function commandLabel(member: CommandMember): string {
   return member.description ?? (parsed === undefined ? 'Ran command' : actionLabel(parsed));
 }
 
-const STEP_KINDS = { READ: 'READ', LIST_FILES: 'LIST', SEARCH: 'SEARCH', OTHER: 'RUN' } as const;
 // Codex runs each command through a login shell; a step shows the command inside it.
 const LOGIN_SHELL = /^\S*\/(?:ba|z)?sh -l?c (["'])([\s\S]*)\1$/;
 
 /** A task card's step; it ran from its first event to its last, and endedAt is null while it still runs. */
-export type TaskStep = { id: string; kind: string; text: string; startedAt: number; endedAt: number | null };
+export type TaskStep = { text: string; startedAt: number; endedAt: number | null };
 
-/** The newest step of the task's own agent in these events, as a task card's log line shows it: a short kind, then what it acted on. */
+/** The newest step of the task's own agent in these events, as a task card's log line shows it: what it acted on. */
 export function latestStep(events: AgentEventEnvelope[]): TaskStep | null {
   const block = projectTranscript(events).at(-1)?.blocks.findLast((each) => each.kind === 'activity');
   const member = block?.kind === 'activity' ? currentActivity(block.members) ?? block.members.at(-1) : undefined;
@@ -276,17 +275,16 @@ export function latestStep(events: AgentEventEnvelope[]): TaskStep | null {
   if (member === undefined || first === undefined) return null;
   const last = events.findLast((event) => itemKey(event) === itemKey(first)) ?? first;
   const times = { startedAt: Date.parse(first.occurredAt), endedAt: memberState(member) === 'running' ? null : Date.parse(last.occurredAt) };
-  if (member.kind === 'file') return { id: member.id, kind: 'EDIT', text: member.path, ...times };
+  if (member.kind === 'file') return { text: member.path, ...times };
   if (member.kind === 'tool') {
-    // A described tool step says what it read or searched in a parsed command's verbs, so that verb gives its kind.
+    // A described tool step says what it read or searched in a parsed command's verbs; the step shows what follows the verb.
     const label = runningActivityLabel(member);
     const verb = (['READ', 'LIST_FILES', 'SEARCH'] as const).find((kind) => label.startsWith(`${ACTION_VERBS[kind]} `));
-    return { id: member.id, kind: verb === undefined ? 'TOOL' : STEP_KINDS[verb], text: verb === undefined ? label : label.slice(ACTION_VERBS[verb].length + 1),
-      ...times };
+    return { text: verb === undefined ? label : label.slice(ACTION_VERBS[verb].length + 1), ...times };
   }
   const action = member.description === null ? member.actions.find((each) => each.kind !== 'OTHER') : undefined;
   const text = action === undefined ? member.description ?? member.command.replace(LOGIN_SHELL, '$2') : actionTarget(action);
-  return { id: member.id, kind: STEP_KINDS[action?.kind ?? 'OTHER'], text: text || 'Running command', ...times };
+  return { text: text || 'Running command', ...times };
 }
 
 /** Summary titles use provider facts; the exact shell command stays in the disclosure. */

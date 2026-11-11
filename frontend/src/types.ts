@@ -408,24 +408,7 @@ export type HostingRepositoryDto = {
 export type WorkspaceHostingBindingDto = {
   workspaceId: string; accountId: number; selectedRepositoryId: number; upstreamRepositoryId: number | null;
 };
-export type HostingPullRequestSummaryDto = {
-  repo: string; number: number; title: string; author: string; htmlUrl: string;
-  createdAt: string; updatedAt: string; origin: PullRequestDto['origin'];
-  labels: string[]; labelColors: Record<string, string>; draft: boolean; state: string;
-  closedAt: string | null; mergedAt: string | null; requestedReviewers: string[]; headRef: string | null;
-};
-export type WorkspaceHostingRequestDto = { summary: HostingPullRequestSummaryDto; pullRequest: PullRequestDto };
 export type WorkspaceHostingAttentionDto = { login: string | null; pullRequests: PullRequestDto[] };
-export type WorkspaceHostingRequestsDto = { items: WorkspaceHostingRequestDto[]; hasNext: boolean };
-export type HostingPullRequestMetadataDto = {
-  title: string; htmlUrl: string; state: string; author: string; authorAvatarUrl: string | null;
-  createdAt: string; updatedAt: string; mergedAt: string | null; body: string | null;
-  labels: string[]; labelColors: Record<string, string>; assignees: string[]; milestone: string | null;
-  draft: boolean; requestedReviewerCount: number; requestedReviewers: string[]; headRef: string | null; baseRef: string | null;
-};
-export type HostingPullRequestSnapshotDto = {
-  pullRequest: HostingPullRequestSummaryDto; detail: HostingPullRequestMetadataDto; validatedAt: string;
-};
 
 export type WorkspaceDto = {
   hostingServer: HostingServerDto;
@@ -1931,16 +1914,12 @@ export type Bridge = LabBridge & WorkItemBridge & JiraBridge & GoogleBridge & Ar
   getGitLabCliStatus: () => Promise<GitLabCliStatusDto>;
   installGitLabCli: () => Promise<GitLabCliStatusDto>;
   disconnectHostingAccount: (accountId: number) => Promise<void>;
-  resolveHostingRepository: (accountId: number, fullPath: string) => Promise<HostingRepositoryDto>;
   searchHostingRepositories: (accountId: number, query: string, limit: number) => Promise<HostingRepositoryDto[]>;
   createHostingWorkspace: (accountId: number, repositoryId: number) => Promise<WorkspaceDto>;
   getWorkspaceHosting: (workspaceId: string) => Promise<WorkspaceHostingBindingDto | null>;
   setWorkspaceHosting: (workspaceId: string, accountId: number) => Promise<WorkspaceHostingBindingDto>;
   getWorkspaceHostingViewer: (workspaceId: string) => Promise<string | null>;
   fetchWorkspaceHostingAttention: (workspaceId: string) => Promise<WorkspaceHostingAttentionDto>;
-  fetchWorkspaceHostingRequests: (workspaceId: string, page: number, pageSize: number) => Promise<WorkspaceHostingRequestsDto>;
-  fetchWorkspaceHostingRequest: (workspaceId: string, number: number) => Promise<HostingPullRequestSnapshotDto | null>;
-  refreshWorkspaceHostingRequest: (workspaceId: string, number: number) => Promise<HostingPullRequestSnapshotDto>;
   searchRepositories: (query: string, limit: number) => Promise<RepositorySearchResultDto[]>;
   previewWatch: (selectedRepositoryId: number, topology?: WatchRepositoryTopology) => Promise<WatchRepositoryPreviewDto>;
   watchRepository: (command: WatchRepositoryCommand) => Promise<WorkspaceDto>;
@@ -2301,8 +2280,6 @@ export type Bridge = LabBridge & WorkItemBridge & JiraBridge & GoogleBridge & Ar
   getCiAutofixRun: (runId: string) => Promise<CiAutofixRunDto>;
   cancelCiAutofixRun: (runId: string) => Promise<CiAutofixRunDto>;
   sendCiAutofixMessage: (runId: string, message: string, idempotencyKey: string, expectedTurnId?: string) => Promise<CiAutofixRunDto>;
-  /** What the next turn on this task would be given, derived from what starting one snapshots. */
-  getEffectiveTurnSettings: (taskId: string, workspaceId: string) => Promise<AgentTurnSettingsDto>;
   readAgentHistory: (taskId: string, before?: string, after?: string) => Promise<AgentHistoryPageDto>;
   readAgentPendingApprovals: (taskId: string, turnId: string) => Promise<AgentPendingApprovalDto[]>;
   listTaskDiscussions: (query: DiscussionQuery) => Promise<TaskDiscussionDto[]>;

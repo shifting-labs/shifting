@@ -109,7 +109,7 @@ export default function EpicView({ epic, workspaceId, repository, work, needsYou
   const items = epicWork(work, epicId);
   const shown = items.filter((item) => item.state !== 'DROPPED');
   const dropped = items.filter((item) => item.state === 'DROPPED');
-  const summary = summarize({ items }, needsYou);
+  const summary = summarize({ items });
   const widths = progressWidths(summary);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);

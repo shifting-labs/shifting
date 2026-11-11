@@ -18,7 +18,7 @@ import type { JiraIssue } from '../jira/contracts';
 import type { AgentTaskDto } from '../types';
 import { decideOnCurrent } from './changes';
 import { parseWorkItem, parseWorkItemContextLink, type GoalItemDto, type WorkItemDecision, type WorkItemDto } from './contracts';
-import { addable, goalRef, needsYouKeys, refKey, summarize, waitingOn } from './model';
+import { addable, goalRef, itemNeedsYou, needsYouKeys, refKey, summarize, viewOf, waitingOn } from './model';
 
 function item(kind: GoalItemDto['kind'], key: string, label: string, state: GoalItemDto['state'], status: string, extra: Partial<GoalItemDto> = {}): GoalItemDto {
   return { kind, key, label, title: `${label} title`, state, status, blocked: false, url: null, activity: null, addedAt: '2026-09-20T00:00:00Z', ...extra };
@@ -77,9 +77,11 @@ describe('work item model', () => {
     await expect(decideOnCurrent(rescoped, 'workspace-1', work, decision)).rejects.toBe(stale);
   });
 
-  it('counts progress, pull requests, what needs you and what is blocked', () => {
+  it('counts progress, what needs you and what is blocked', () => {
     const needsYou = needsYouKeys([attention({}), attention({ type: 'issue', number: 31302 }), attention({ number: 1 })]);
-    expect(summarize({ items: WORK }, needsYou)).toEqual({ total: 5, finished: 1, working: 3, idle: 1, prsMerged: 1, prsOpen: 1, needs: 2, blocked: 1, dropped: 0 });
+    expect(summarize({ items: WORK })).toEqual({ total: 5, finished: 1, working: 3, idle: 1, dropped: 0 });
+    expect(WORK.filter((item) => itemNeedsYou(item, needsYou))).toHaveLength(2);
+    expect(WORK.filter((item) => viewOf(item, WORK) === 'blocked')).toHaveLength(1);
     expect(waitingOn(WORK[3], WORK)).toEqual(['ENG-412 is Blocked']);
     expect(addable([ITEMS[0], item('ISSUE', 'owner/repository#1', '#1', 'IDLE', 'Open')], { items: WORK }).map(refKey)).toEqual(['ISSUE owner/repository#1']);
   });

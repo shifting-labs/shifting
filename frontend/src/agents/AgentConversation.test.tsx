@@ -214,13 +214,13 @@ describe('the step a running task card shows', () => {
   it('names the newest command by what it parsed, the command inside its login shell, or the provider\'s label', () => {
     expect(step([])).toBeNull();
     expect(step([command('read', 1, 'COMPLETED', ['/bin/zsh -lc "sed -n 1,100p DomainTranslator.java"'], [read])]))
-      .toMatchObject({ kind: 'READ', text: 'DomainTranslator.java' });
+      .toMatchObject({ text: 'DomainTranslator.java' });
     // A finished read gives way to the command still running after it, unwrapped from its shell.
     expect(step([command('read', 1, 'COMPLETED', ['sed'], [read]),
       command('build', 2, 'STARTED', ['/bin/zsh -lc \'./mvnw clean install -DskipTests\''], [{ kind: 'OTHER', name: null, path: null, query: null }])]))
-      .toMatchObject({ kind: 'RUN', text: './mvnw clean install -DskipTests' });
+      .toMatchObject({ text: './mvnw clean install -DskipTests' });
     expect(step([command('test', 1, 'STARTED', ['./mvnw test'], [], 'Run the domain translator tests')]))
-      .toMatchObject({ kind: 'RUN', text: 'Run the domain translator tests' });
+      .toMatchObject({ text: 'Run the domain translator tests' });
   });
 
   it('times a step from its first event, and to its last once it has finished', () => {
@@ -231,17 +231,17 @@ describe('the step a running task card shows', () => {
     expect(step([started, command('test', 3, 'COMPLETED', ['./mvnw test'], [], null, '2026-10-22T09:00:12Z')])).toMatchObject({ startedAt: at, endedAt: at + 12_000 });
   });
 
-  it('takes a described tool step\'s kind from its verb, and calls any other tool a tool', () => {
+  it('drops a described tool step\'s verb, and names any other tool', () => {
     const tool = (name: string, description: string | null): AgentEventEnvelope => ({
       schemaVersion: 2, eventId: name, sequence: 1, taskId: 'task', turnId: 'turn', occurredAt: '2026-10-22T09:00:00Z',
       source: { ...source, providerItemId: name, providerEventId: null }, type: 'tool',
       payload: { name, state: 'STARTED', summary: name, durationMs: null, description },
     } as AgentEventEnvelope);
     expect(step([tool('Read', 'Read core/main/DomainTranslator.java · lines 240–380')]))
-      .toMatchObject({ kind: 'READ', text: 'core/main/DomainTranslator.java · lines 240–380' });
-    expect(step([tool('Grep', 'Searched extractDecimal in plugin/files')])).toMatchObject({ kind: 'SEARCH', text: 'extractDecimal in plugin/files' });
-    expect(step([tool('Glob', 'Listed **/*.java')])).toMatchObject({ kind: 'LIST', text: '**/*.java' });
-    expect(step([tool('mcp__bytequay__work_items', null)])).toMatchObject({ kind: 'TOOL', text: 'work_items' });
+      .toMatchObject({ text: 'core/main/DomainTranslator.java · lines 240–380' });
+    expect(step([tool('Grep', 'Searched extractDecimal in plugin/files')])).toMatchObject({ text: 'extractDecimal in plugin/files' });
+    expect(step([tool('Glob', 'Listed **/*.java')])).toMatchObject({ text: '**/*.java' });
+    expect(step([tool('mcp__bytequay__work_items', null)])).toMatchObject({ text: 'work_items' });
   });
 });
 

@@ -27,7 +27,6 @@ interface StreamSender {
 interface Subscription {
   controller: AbortController;
   sender: StreamSender;
-  taskId: string;
 }
 
 /**
@@ -51,7 +50,7 @@ export class AgentSubscriptions {
     this.watch(sender);
     const subscriptionId = randomUUID();
     const controller = new AbortController();
-    this.subscriptions.set(subscriptionId, { controller, sender, taskId });
+    this.subscriptions.set(subscriptionId, { controller, sender });
 
     const push = (message: AgentStreamPayload): void => {
       if (sender.isDestroyed() || !this.subscriptions.has(subscriptionId)) {

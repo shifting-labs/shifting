@@ -66,7 +66,6 @@ import {
   parseAgentTaskStartup,
   parseAgentTasks,
   parseAgentTurn,
-  parseAgentTurnSettings,
   parseDevelopmentAutomation,
   parseModelSettings,
   parseProviderUsage,
@@ -881,9 +880,6 @@ function registerIpc(): void {
     codeTerminals.close(`task:${taskId}`);
     return backendJson(taskUrl(taskId, '', { workspaceId }), { method: 'DELETE' });
   });
-  ipcMain.handle('agent:task:effective-settings', (_event, taskId: string, workspaceId: string) =>
-    backendJson(taskUrl(taskId, '/effective-settings', { workspaceId }))
-      .then((settings) => parseAgentTurnSettings(settings)));
   ipcMain.handle('agent:history:read', async (_event, taskId: string, before?: string, after?: string) => {
     const query = new URLSearchParams();
     if (before !== undefined) query.set('before', before);
@@ -1994,8 +1990,6 @@ function registerIpc(): void {
     backendJson(`${backendBase()}/api/hosting/gitlab/cli/install`, { method: 'POST', signal: AbortSignal.timeout(720_000) }));
   ipcMain.handle('hosting:disconnect', (_event, accountId: number) =>
     backendJson(`${backendBase()}/api/hosting/accounts/${accountId}/credential`, { method: 'DELETE' }));
-  ipcMain.handle('hosting:repository', (_event, accountId: number, fullPath: string) =>
-    backendJson(`${backendBase()}/api/hosting/accounts/${accountId}/repositories/resolve`, jsonInit('POST', { fullPath })));
   ipcMain.handle('hosting:repositories:search', (_event, accountId: number, query: string, limit: number) =>
     backendJson(`${backendBase()}/api/hosting/accounts/${accountId}/repositories?${new URLSearchParams({ query, limit: String(limit) })}`));
   ipcMain.handle('hosting:workspace', (_event, accountId: number, repositoryId: number) =>
@@ -2011,12 +2005,6 @@ function registerIpc(): void {
     ]);
     return { login, pullRequests };
   });
-  ipcMain.handle('workspaces:hosting:requests', (_event, workspaceId: string, page: number, pageSize: number) =>
-    backendJson(`${workspaceUrl(workspaceId, '/hosting/requests')}?${new URLSearchParams({ page: String(page), pageSize: String(pageSize) })}`));
-  ipcMain.handle('workspaces:hosting:request', (_event, workspaceId: string, number: number) =>
-    backendJson(workspaceUrl(workspaceId, `/hosting/requests/${number}`)));
-  ipcMain.handle('workspaces:hosting:request:refresh', (_event, workspaceId: string, number: number) =>
-    backendJson(workspaceUrl(workspaceId, `/hosting/requests/${number}/refresh`), { method: 'POST' }));
   ipcMain.handle('workspaces:search', (_event, query: string, limit: number) =>
     backendJson(`${backendBase()}/api/repository-search?${new URLSearchParams({ q: query, limit: String(limit) })}`));
   ipcMain.handle('workspaces:preview', (_event, selectedRepositoryId: number, topology?: WatchRepositoryTopology) =>

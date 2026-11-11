@@ -60,7 +60,7 @@ type WorkspaceActivity = {
   runningTask: string | null;
 };
 
-type WorkspaceFailure = { at: number; message: string };
+type WorkspaceFailure = { at: number };
 
 export default function WorkspacesPage({ onOpen, defaultProvider = 'GITHUB' }: { onOpen: (workspaceId: string) => void; defaultProvider?: 'GITHUB' | 'GITLAB' }) {
   const [workspaces, setWorkspaces] = useState<WorkspaceDto[]>(() => getCached<WorkspaceDto[]>(SEED.watched) ?? []);
@@ -216,12 +216,11 @@ export default function WorkspacesPage({ onOpen, defaultProvider = 'GITHUB' }: {
         return next;
       });
     }
-    catch (failure) {
+    catch {
       setFailures(previous => ({
         ...previous,
         [workspace.id]: {
           at: Date.now(),
-          message: errorMessage(failure),
         },
       }));
     }

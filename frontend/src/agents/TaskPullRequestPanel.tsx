@@ -69,7 +69,6 @@ export const NO_PULL_REQUEST_DETAIL: TaskPullRequestDetail = {
 
 export interface TaskPullRequestChanges {
   files: DiffFileDto[];
-  allFiles: DiffFileDto[];
   commits: DiffCommitDto[];
   selectCommit: (sha: string) => void;
   loading: boolean;
@@ -78,7 +77,6 @@ export interface TaskPullRequestChanges {
 
 export const NO_PULL_REQUEST_CHANGES: TaskPullRequestChanges = {
   files: [],
-  allFiles: [],
   commits: [],
   selectCommit: () => {},
   loading: false,

@@ -376,10 +376,7 @@ export default function AgentTaskScreen({
   useEffect(() => {
     let active = true;
     void (async () => {
-      const [catalog, effective] = await Promise.all([
-        live().getModelSettings(workspaceId),
-        live().getEffectiveTurnSettings(taskId, workspaceId),
-      ]);
+      const catalog = await live().getModelSettings(workspaceId);
       if (!active) return;
       const lane = catalog.providers.find((candidate) => candidate.id === taskLaneId);
       setModels(lane?.models ?? []);
@@ -397,7 +394,6 @@ export default function AgentTaskScreen({
         });
       }
       else setProviderStatus(null);
-      dispatch({ type: 'settings/loaded', settings: effective });
     })().catch(() => { /* the composer then shows no catalog, which the list already explains */ });
     return () => { active = false; };
   }, [live, taskId, taskKeyLane, taskLaneId, workspaceId]);
@@ -705,10 +701,6 @@ export default function AgentTaskScreen({
     });
     attentionAction('update');
     applyTask(updated);
-    dispatch({
-      type: 'settings/loaded',
-      settings: await live().getEffectiveTurnSettings(taskId, workspaceId),
-    });
   });
 
   const rename = (title: string) => run(async () => {

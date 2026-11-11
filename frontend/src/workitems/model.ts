@@ -45,25 +45,16 @@ export type GoalSummary = {
   finished: number;
   working: number;
   idle: number;
-  prsMerged: number;
-  prsOpen: number;
-  needs: number;
-  blocked: number;
   dropped: number;
 };
 
-export function summarize(goal: { items: WorkItemDto[] }, needsYou: ReadonlySet<string>): GoalSummary {
+export function summarize(goal: { items: WorkItemDto[] }): GoalSummary {
   const count = (state: WorkItemState) => goal.items.filter((item) => item.state === state).length;
-  const prs = [...new Map(goal.items.flatMap((item) => item.links).filter((link) => link.kind === 'PULL_REQUEST').map((link) => [refKey(link), link])).values()];
   return {
     total: goal.items.filter((item) => item.state !== 'DROPPED').length,
     finished: count('DONE'),
     working: count('WORKING'),
     idle: count('PLANNED'),
-    prsMerged: prs.filter((item) => item.status === 'Merged').length,
-    prsOpen: prs.filter((item) => item.state === 'WORKING').length,
-    needs: goal.items.filter((item) => itemNeedsYou(item, needsYou)).length,
-    blocked: goal.items.filter((item) => viewOf(item, goal.items) === 'blocked').length,
     dropped: count('DROPPED'),
   };
 }

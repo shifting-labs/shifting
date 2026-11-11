@@ -297,17 +297,6 @@ export function createPreviewBridge(
     deleteAgentTask: async (taskId, id) => {
       record('deleteAgentTask', taskId, id);
     },
-    getEffectiveTurnSettings: async (taskId, id) => {
-      record('getEffectiveTurnSettings', taskId, id);
-      return {
-        model: previewDefaults.model,
-        effort: previewDefaults.effort,
-        serviceTier: previewDefaults.serviceTier ?? null,
-        permissionPolicy: previewDefaults.permissionPolicy,
-        maximumRuntimeMillis: 3600000,
-        attachments: [],
-      };
-    },
     readAgentHistory: async (taskId, before, after) => {
       record('readAgentHistory', taskId, before, after);
       const all = FIXTURE_EVENTS.filter((event) => event.sequence <= replayThrough);

@@ -367,7 +367,7 @@ async function landsOnWhatNeedsYou(): Promise<void> {
     occurredAt: `2026-10-16T07:0${index}:00Z` }));
   publishShownWork([{ key: 'home-1', source: 'pr', label: 'owner/repository#12', title: 'Retry flaky uploads', updatedAt: '2026-10-16T07:00:00Z',
     target: { kind: 'PULL', repo: 'owner/repository', number: 12, workspaceId: 'ws1', id: null, connectionId: null, cloudId: null }, task: null, running: null,
-    branch: null, prs: [], lane: 'needs', next: null, decision: null, keys: ['home-1'], ended: null, repos: ['owner/repository'], agents: [] } as WorkItem]);
+    prs: [], lane: 'needs', next: null, decision: null, keys: ['home-1'], ended: null, repos: ['owner/repository'], agents: [] } as WorkItem]);
   const view = mount(VIEW, 0, [...NOTICES, ...rows], [RUNNING]);
   try {
     await settle();
@@ -899,7 +899,7 @@ async function takesTheListHomeShows(): Promise<void> {
   const counted = { fetchAttentionPrs: async () => { reads++; return []; } } as unknown as Partial<Bridge>;
   const shown = { key: 'home-1', source: 'pr', label: 'owner/repository#12', title: 'Retry flaky uploads', updatedAt: '2026-10-16T07:00:00Z',
     target: { kind: 'PULL', repo: 'owner/repository', number: 12, workspaceId: 'ws1', id: null, connectionId: null, cloudId: null }, task: null, running: null,
-    branch: null, prs: [], lane: 'needs', next: null, decision: null, keys: ['home-1'], ended: null, repos: ['owner/repository'], agents: [] } as WorkItem;
+    prs: [], lane: 'needs', next: null, decision: null, keys: ['home-1'], ended: null, repos: ['owner/repository'], agents: [] } as WorkItem;
   publishShownWork([shown]);
   const view = mount(VIEW, 0, NOTICES, [], undefined, undefined, counted);
   try {

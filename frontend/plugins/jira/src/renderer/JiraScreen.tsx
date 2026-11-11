@@ -28,8 +28,8 @@ const message = (error: unknown) => error instanceof Error ? error.message : Str
 const emptyPage: JiraIssuePage = { issues: [], fetchedAt: null, error: null, nextPageToken: null };
 const GROUP_TONES: Record<string, string> = { 'To do': 'todo', 'In progress': 'progress', 'In review': 'review', Done: 'done' };
 const PRIORITY_WORDS: Record<string, string> = { urgent: 'Urgent', high: 'High', medium: 'Medium', low: 'Low', lowest: 'Lowest' };
-/** Where the page found a ticket: its board, and the sprint when the page lists it. */
-type JiraScope = { board: string; sprint: string | null };
+/** Where the page found a ticket on its board: the sprint when the page lists it. */
+type JiraScope = { sprint: string | null };
 type JiraTransition = JiraIssueDetail['transitions'][number];
 
 export function useJiraDialog(covered: boolean) {
@@ -252,7 +252,7 @@ export default function JiraScreen({ workspace }: { workspace?: { id: string; na
   const tasks = host.useTasks(scopedIssues, page.fetchedAt);
   const sameSite = !workspace && selected !== null && selected.connectionId === actualConnectionId && selected.cloudId === actualCloudId;
   const listed = sameSite && page.issues.some(issue => issue.id === selected.issueId);
-  const detailScope: JiraScope | null = sameSite && board !== null ? { board: board.name, sprint: listed ? sprint?.name ?? null : null } : null;
+  const detailScope: JiraScope | null = sameSite && board !== null ? { sprint: listed ? sprint?.name ?? null : null } : null;
   const count = `${shown.length} ticket${shown.length === 1 ? '' : 's'}${workspace ? ` assigned to ${workspace.name}` : ''}${view === 'completed' && sprintId === null ? ' · across sprints' : ''}`;
   const card = (issue: JiraIssue, group: string) => {
     const differs = issue.status.name.toLowerCase() !== group.toLowerCase();

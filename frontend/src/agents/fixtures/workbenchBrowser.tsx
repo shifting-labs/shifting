@@ -89,7 +89,7 @@ export async function run(keepMounted = false, showChanges = false, zoomChanges 
     linkPullRequest = () => setLinked(true);
     return <AgentTaskBody {...TASK_BODY_NOOPS} models={[]} state={{ ...initialAgentTaskState(), task, connection: 'open' }}
       panelOpen panelTab={tab} onSelectPanelTab={setTab} repository="owner/repo" pullRequests={linked ? [publishedPr] : []}
-      pullRequestChanges={{ files: publishedFiles, allFiles: publishedFiles, commits: [], loading: false, error: null,
+      pullRequestChanges={{ files: publishedFiles, commits: [], loading: false, error: null,
         selectCommit: sha => selectedCommits.push(sha) }}
       learning={(onSelectCommit, review) => <><textarea aria-label="Summary draft" defaultValue="Keep this explanation" />
         <button type="button" onClick={() => onSelectCommit('published-sha')}>View published commit</button>
