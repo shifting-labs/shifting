@@ -152,6 +152,10 @@
     }
 
     func ensureChangeSubscription(accountScope _: String) {}
+    func documentChanges(since _: Data?, limit _: Int, accountScope _: String) -> CloudDocumentPage? {
+      CloudDocumentPage(documents: [], deletedKeys: [], cursor: Data(), moreComing: false)
+    }
+
     func contentBytes(accountScope _: String) -> Int64 {
       4096
     }

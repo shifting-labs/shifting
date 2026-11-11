@@ -130,12 +130,22 @@ authority, publishes no application data, and does not establish cross-device
 delivery. Unsigned test hosts disable CloudKit construction explicitly.
 
 The desktop iPhone-access settings persist opt-in and pairing authority through
-the authenticated localhost backend. A five-minute invitation shares a random
-secret and the Mac's public key directly with the phone. The phone's signed
-claim also proves possession of that secret; only explicit approval on the Mac
-consumes the invitation and grants authority. Cloud acknowledgements and bounded
-task snapshots are signed by the pinned Mac key. Invitation secrets never enter
-CloudKit or backend storage. Active grants renew their 30-day cloud receipt
+the authenticated localhost backend. The Mac displays a six-digit code for a
+five-minute pairing session. Signed offers let the phone discover available
+Macs in the same private account; discovery alone does not authenticate a Mac.
+A password-authenticated key exchange proves the entered code and encrypts the
+random invitation secret and Mac key for that phone. Each offer permits one
+guess, with at most five attempts during the original session. The code and
+plaintext invitation never enter CloudKit or backend storage. Temporary offers,
+exchanges, and encrypted responses use the existing atomic budget and expiry
+cleanup; no new CloudKit query indexes are needed.
+
+The phone's existing signed claim also proves possession of the invitation
+secret. A native ByteQuay popup names the phone and Mac; only explicit approval
+consumes the invitation and grants authority. Deferring the popup preserves the
+Settings fallback without prompting again for the same claim. Cloud
+acknowledgements and bounded task snapshots are signed by the pinned Mac key.
+Active grants renew their 30-day cloud receipt
 lease daily without expiring the local pairing. Revocation remains authoritative
 locally even when publishing its acknowledgement must wait for connectivity.
 

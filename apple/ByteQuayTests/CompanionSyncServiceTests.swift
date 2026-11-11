@@ -14,7 +14,9 @@
 @testable import ByteQuay
 import ByteQuaySync
 import Foundation
+import SwiftUI
 import Testing
+import XCTest
 
 @MainActor
 struct CompanionSyncServiceTests {
@@ -65,7 +67,7 @@ struct CompanionSyncServiceTests {
     let service = first.service()
     let store = first.store()
     for fixture in [first, second] {
-      let claim = try await fixture.pair(service, store: store)
+      let claim = try await fixture.pair(service, store: store, via: first.cloud)
       try await fixture.publish(claim: claim)
       for key in [CloudDocument.key(.pairingGrant, id: claim.invitationID), CloudDocument.key(.sourceCheckpoint, id: fixture.mac.id),
                   CloudDocument.key(.macSnapshot, id: fixture.mac.id)]
@@ -159,16 +161,85 @@ struct CompanionSyncServiceTests {
     #expect(await cloud.writeCount == writes)
   }
 
+  @Test func discoveryAndSameCodePairOnlyTheSelectedMac() async throws {
+    let first = try SyncFixture()
+    let second = try SyncFixture()
+    defer { first.clean(); second.clean() }
+    let service = first.service()
+    let store = first.store()
+    try await first.cloud.offer(first.invitation, mac: first.mac)
+    try await first.cloud.offer(second.invitation, mac: second.mac)
+    await service.discoverPairingMacs(store: store)
+    #expect(Set(service.pairingMacs.map(\.id)) == [first.mac.id, second.mac.id])
+    #expect(await service.pair(code: "123456", macID: second.mac.id, phoneName: "Test iPhone", store: store))
+    let pending = try #require(service.pending.first)
+    let claim = try PairingClaimPayload.decode(pending.claim.payload)
+    #expect(pending.macID == second.mac.id && claim.invitationID == second.invitation.invitationID)
+    #expect(claim.phoneID == first.phone.id && service.paired.isEmpty)
+    #expect(await first.cloud.writtenKinds == [.pairingExchange, .pairingClaim])
+    await first.cloud.remove(CloudDocument.key(.pairingOffer, id: first.mac.id))
+    await service.discoverPairingMacs(store: store)
+    #expect(service.pairingMacs.map(\.id) == [second.mac.id])
+  }
+
+  @Test func wrongCodeDoesNotCreateAnApprovalClaim() async throws {
+    let fixture = try SyncFixture()
+    defer { fixture.clean() }
+    let service = fixture.service()
+    let store = fixture.store()
+    try await fixture.cloud.offer(fixture.invitation, mac: fixture.mac)
+    #expect(await !service.pair(code: "654321", macID: fixture.mac.id, phoneName: "Test iPhone", store: store))
+    #expect(service.pending.isEmpty && service.paired.isEmpty && !service.isPairing)
+    #expect(service.message == PairingError.codeRejected.localizedDescription)
+    #expect(await fixture.cloud.writtenKinds == [.pairingExchange])
+  }
+
+  @Test(arguments: [false, true])
+  func cancelledOrChangedAccountCannotKeepALatePairingClaim(accountChanged: Bool) async throws {
+    let fixture = try SyncFixture()
+    defer { fixture.clean() }
+    let service = fixture.service()
+    let store = fixture.store()
+    let offerID = try await fixture.cloud.offer(fixture.invitation, mac: fixture.mac)
+    await fixture.cloud.pauseRead(CloudDocument.key(.pairingResponse, id: offerID))
+    let pairing = Task { await service.pair(code: "123456", macID: fixture.mac.id, phoneName: "Test iPhone", store: store) }
+    await fixture.cloud.waitForRead()
+    if accountChanged {
+      service.accountChanged(store: store)
+    } else {
+      pairing.cancel()
+    }
+    await fixture.cloud.resumeRead()
+    #expect(await !pairing.value)
+    #expect(service.pending.isEmpty && service.paired.isEmpty && !service.isPairing)
+    #expect(await fixture.cloud.writtenKinds == [.pairingExchange])
+  }
+
+  @Test func selectedMacMustMatchTheSignedOfferBeforeAnyExchange() async throws {
+    let first = try SyncFixture()
+    let second = try SyncFixture()
+    defer { first.clean(); second.clean() }
+    try await second.cloud.offer(second.invitation, mac: second.mac)
+    let other = try #require(try await second.cloud.document(for: CloudDocument.key(.pairingOffer, id: second.mac.id), accountScope: first.scope))
+    try await first.cloud.set(CloudDocument(key: CloudDocument.key(.pairingOffer, id: first.mac.id), kind: .pairingOffer, macID: first.mac.id,
+                                            expiresAt: other.expiresAt, payload: other.payload))
+    let service = first.service()
+    #expect(await !service.pair(code: "123456", macID: first.mac.id, phoneName: "Test iPhone", store: first.store()))
+    #expect(service.pending.isEmpty && service.paired.isEmpty)
+    #expect(await first.cloud.writeCount == 0)
+  }
+
   @Test func pairingRequiresMacApprovalAndNeverPersistsTheSecret() async throws {
     let fixture = try SyncFixture()
     defer { fixture.clean() }
     let service = fixture.service()
     let store = fixture.store()
-    #expect(try await service.pair(code: fixture.invitation.encodedInvite(), phoneName: "Test iPhone", store: store))
+    _ = try await fixture.pair(service, store: store)
     #expect(service.pending.count == 1 && service.pending[0].submitted)
     #expect(service.paired.isEmpty && store.tasks.isEmpty)
     let saved = try #require(fixture.defaults.data(forKey: "companionPairings"))
     #expect(!String(decoding: saved, as: UTF8.self).contains(fixture.invitation.secret.base64EncodedString()))
+    #expect(!String(decoding: saved, as: UTF8.self).contains("\"123456\""))
     let claim = try PairingClaimPayload.decode(service.pending[0].claim.payload)
     try await fixture.publish(claim: claim)
     await service.refresh(store: store)
@@ -197,7 +268,7 @@ struct CompanionSyncServiceTests {
     var oldRead: CheckedContinuation<Void, Never>? = try #require(await first.cloud.takePausedRead())
     defer { oldRead?.resume() }
 
-    let secondClaim = try await second.pair(service, store: store)
+    let secondClaim = try await second.pair(service, store: store, via: first.cloud)
     let pending = try #require(service.pending.first)
     #expect(pending.macID == second.mac.id && pending.submitted)
     #expect(service.activeGrant(first.mac.id) != nil && !service.isRefreshing)
@@ -235,7 +306,7 @@ struct CompanionSyncServiceTests {
     let firstClaim = try await first.pair(service, store: store)
     try await first.publish(claim: firstClaim)
     await service.refresh(store: store)
-    _ = try await second.pair(service, store: store)
+    _ = try await second.pair(service, store: store, via: first.cloud)
     let pending = try #require(service.pending.first)
     let writes = await first.cloud.writeCount
 
@@ -268,7 +339,7 @@ struct CompanionSyncServiceTests {
     let revokedGrantKey = CloudDocument.key(.pairingGrant, id: revokedClaim.invitationID)
     await revoked.cloud.remove(revokedGrantKey)
     let revokedReads = await revoked.cloud.readKeys.filter { $0 == revokedGrantKey }.count
-    let activeClaim = try await active.pair(service, store: store)
+    let activeClaim = try await active.pair(service, store: store, via: revoked.cloud)
     try await active.publish(claim: activeClaim)
     for key in [CloudDocument.key(.pairingGrant, id: activeClaim.invitationID), CloudDocument.key(.sourceCheckpoint, id: active.mac.id),
                 CloudDocument.key(.macSnapshot, id: active.mac.id)]
@@ -306,7 +377,8 @@ struct CompanionSyncServiceTests {
     await service.refresh(store: store)
     #expect(store.tasks.count == 1 && store.attention.visible().count == 1)
     let invitation = try PairingInvitation.create(mac: fixture.mac.publicIdentity, name: "Test Mac", accountScope: fixture.scope, now: fixture.now)
-    #expect(try await service.pair(code: invitation.encodedInvite(), phoneName: "Test iPhone", store: store))
+    try await fixture.cloud.offer(invitation, mac: fixture.mac)
+    #expect(await service.pair(code: "123456", macID: fixture.mac.id, phoneName: "Test iPhone", store: store))
     let replacementClaim = try PairingClaimPayload.decode(#require(service.pending.first).claim.payload)
     try await fixture.grant(claim: replacementClaim, status: .revoked)
     await service.refresh(store: store)
@@ -396,11 +468,11 @@ struct CompanionSyncServiceTests {
     let disabled = CompanionSyncService(isEnabled: false, defaults: fixture.defaults, cacheDirectory: nil, outboxFile: nil,
                                         makeCloud: { preconditionFailure("Unsigned builds must not create CloudKit") },
                                         identity: { preconditionFailure("Unsigned builds must not read Keychain") })
-    #expect(await !disabled.pair(code: "anything", phoneName: "iPhone", store: store))
+    #expect(await !disabled.pair(code: "123456", macID: fixture.mac.id, phoneName: "iPhone", store: store))
     await disabled.refresh(store: store)
     store.enterPreview()
     let service = fixture.service()
-    #expect(try await !service.pair(code: fixture.invitation.encodedInvite(), phoneName: "iPhone", store: store))
+    #expect(await !service.pair(code: "123456", macID: fixture.mac.id, phoneName: "iPhone", store: store))
     await service.refresh(store: store)
     #expect(await fixture.cloud.readCount == 0)
     #expect(service.paired.isEmpty && service.pending.isEmpty)
@@ -509,7 +581,7 @@ struct CompanionSyncServiceTests {
     let firstClaim = try await first.pair(service, store: store)
     try await first.publish(claim: firstClaim)
     await service.refresh(store: store)
-    let secondClaim = try await second.pair(service, store: store)
+    let secondClaim = try await second.pair(service, store: store, via: first.cloud)
     try await second.publish(claim: secondClaim)
     let secondGrantKey = CloudDocument.key(.pairingGrant, id: secondClaim.invitationID)
     for key in [secondGrantKey, CloudDocument.key(.macSnapshot, id: second.mac.id), CloudDocument.key(.sourceCheckpoint, id: second.mac.id)] {
@@ -532,6 +604,60 @@ struct CompanionSyncServiceTests {
     await first.cloud.resumeRead()
     #expect(await refresh.value == .deferred)
     #expect(store.tasks.allSatisfy { $0.macID == second.mac.id })
+  }
+}
+
+final class PairingCodeRenderTests: XCTestCase {
+  @MainActor
+  func testDiscoveredMacAndSixDigitInputInLightAndDarkLargeText() async throws {
+    for largeText in [false, true] {
+      let fixture = try SyncFixture()
+      defer { fixture.clean() }
+      let store = fixture.store()
+      let sync = fixture.service()
+      try await fixture.cloud.offer(fixture.invitation, mac: fixture.mac)
+      await sync.discoverPairingMacs(store: store)
+      XCTAssertEqual(sync.pairingMacs.map(\.id), [fixture.mac.id])
+      let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+      let window = UIWindow(windowScene: scene)
+      let controller = UIHostingController(rootView: NavigationStack { PairingView() }
+        .environment(store).environment(sync).environment(\.dynamicTypeSize, largeText ? .accessibility3 : .large))
+      window.overrideUserInterfaceStyle = largeText ? .dark : .light
+      window.rootViewController = controller
+      window.windowLevel = .alert + 1
+      window.isHidden = false
+      defer { window.isHidden = true; window.rootViewController = nil }
+      controller.view.layoutIfNeeded()
+      try await Task.sleep(for: .milliseconds(300))
+      capture(window, name: largeText ? "Pairing dark large instructions" : "Pairing light instructions")
+      if let scroll = descendants(of: UIScrollView.self, in: controller.view).first {
+        scroll.setContentOffset(CGPoint(x: 0, y: max(0, scroll.contentSize.height - scroll.bounds.height + scroll.adjustedContentInset.bottom)), animated: false)
+      }
+      try await Task.sleep(for: .milliseconds(150))
+      let input = try XCTUnwrap(descendants(of: UITextField.self, in: controller.view).first { $0.placeholder == "Six-digit code" })
+      XCTAssertEqual(input.keyboardType, .numberPad)
+      XCTAssertEqual(input.textContentType, .oneTimeCode)
+      input.text = "123456"
+      input.sendActions(for: .editingChanged)
+      try await Task.sleep(for: .milliseconds(150))
+      XCTAssertEqual(input.text, "123456")
+      capture(window, name: largeText ? "Pairing dark large code" : "Pairing light code")
+      XCTAssertTrue(sync.pending.isEmpty && sync.paired.isEmpty)
+      let writes = await fixture.cloud.writeCount
+      XCTAssertEqual(writes, 0)
+    }
+  }
+
+  @MainActor
+  private func descendants<T: UIView>(of type: T.Type, in view: UIView) -> [T] {
+    ((view as? T).map { [$0] } ?? []) + view.subviews.flatMap { descendants(of: type, in: $0) }
+  }
+
+  @MainActor
+  private func capture(_ window: UIWindow, name: String) {
+    let image = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in window.drawHierarchy(in: window.bounds, afterScreenUpdates: true) }
+    let attachment = XCTAttachment(image: image)
+    attachment.name = name; attachment.lifetime = .keepAlways; add(attachment)
   }
 }
 
@@ -574,8 +700,9 @@ private struct SyncFixture {
     try? FileManager.default.removeItem(at: outboxFile)
   }
 
-  func pair(_ service: CompanionSyncService, store: AppStore) async throws -> PairingClaimPayload {
-    #expect(try await service.pair(code: invitation.encodedInvite(), phoneName: "Test iPhone", store: store))
+  func pair(_ service: CompanionSyncService, store: AppStore, via cloud: TestCompanionCloud? = nil) async throws -> PairingClaimPayload {
+    try await (cloud ?? self.cloud).offer(invitation, mac: mac)
+    #expect(await service.pair(code: "123456", macID: mac.id, phoneName: "Test iPhone", store: store))
     return try PairingClaimPayload.decode(#require(service.pending.first).claim.payload)
   }
 
@@ -614,6 +741,8 @@ private struct SyncFixture {
 private actor TestCompanionCloud: CompanionCloud {
   var scope: String
   private var documents: [String: CloudDocument] = [:]
+  private var pairingHosts: [UUID: PairingCodeHost] = [:]
+  private var deletedKeys: [String] = []
   private var failing = false
   private var failingAccountScope = false
   private var pause = false
@@ -625,6 +754,7 @@ private actor TestCompanionCloud: CompanionCloud {
   private(set) var readKeys: [String] = []
   private(set) var writeCount = 0
   private(set) var subscriptionCount = 0
+  private(set) var writtenKinds: [CloudDocument.Kind] = []
 
   init(scope: String) {
     self.scope = scope
@@ -667,6 +797,7 @@ private actor TestCompanionCloud: CompanionCloud {
 
   func remove(_ key: String) {
     documents.removeValue(forKey: key)
+    deletedKeys.append(key)
   }
 
   func pauseNextRead() {
@@ -704,9 +835,37 @@ private actor TestCompanionCloud: CompanionCloud {
     return value
   }
 
-  func putDocument(_ document: CloudDocument, accountScope _: String) -> Int64 {
+  @discardableResult
+  func offer(_ invitation: PairingInvitation, mac: DeviceIdentity, code: String = "123456") throws -> UUID {
+    let host = try PairingCodeHost(invitation: invitation, mac: mac, code: code, now: Int64(Date.now.timeIntervalSince1970 * 1000))
+    pairingHosts[host.offerID] = host
+    let document = try CloudDocument(key: CloudDocument.key(.pairingOffer, id: mac.id), kind: .pairingOffer, macID: mac.id,
+                                     expiresAt: Date(timeIntervalSince1970: Double(invitation.expiresAt) / 1000), payload: host.offer.encoded())
+    documents[document.key] = document
+    return host.offerID
+  }
+
+  func documentChanges(since _: Data?, limit: Int, accountScope _: String) -> CloudDocumentPage? {
+    let hints = documents.values.sorted { $0.key < $1.key }.prefix(limit).map {
+      CloudDocumentChange(key: $0.key, kind: $0.kind, macID: $0.macID, expiresAt: $0.expiresAt)
+    }
+    return CloudDocumentPage(documents: hints, deletedKeys: deletedKeys, cursor: Data([1]), moreComing: false)
+  }
+
+  func putDocument(_ document: CloudDocument, accountScope _: String) throws -> Int64 {
     writeCount += 1
-    documents[document.key] = document; return 4096
+    writtenKinds.append(document.kind)
+    documents[document.key] = document
+    if document.kind == .pairingExchange {
+      let signed = try SignedPayload.decode(document.payload)
+      let exchange = try PairingCodeExchange.decode(signed.payload)
+      let host = try #require(pairingHosts[exchange.offerID])
+      let response = try host.respond(to: signed, now: Int64(Date.now.timeIntervalSince1970 * 1000))
+      let result = try CloudDocument(key: CloudDocument.key(.pairingResponse, id: exchange.offerID), kind: .pairingResponse,
+                                     macID: document.macID, expiresAt: document.expiresAt, payload: response.encoded())
+      documents[result.key] = result
+    }
+    return 4096
   }
 
   func removeDocument(_: String, accountScope _: String, matchingPayload _: Data?) async throws -> Int64 {

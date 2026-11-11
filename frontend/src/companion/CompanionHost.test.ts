@@ -159,10 +159,10 @@ it('keeps a Swift invitation code visible when the backend canonicalizes UUID ca
     return saved;
   });
   helper.request.mockImplementation(async operation => operation === 'createInvitation'
-    ? { id, status: 'ok', invitation: { invitationID: invitationID.toUpperCase(), issuedAt: 1, expiresAt: 300_001, code: 'pair-code' } }
+    ? { id, status: 'ok', invitation: { invitationID: invitationID.toUpperCase(), issuedAt: 1, expiresAt: 300_001, code: '123456' } }
     : { id, status: 'ok', contentBytes: 0 });
   await host.invite();
-  expect(view()?.invitation).toEqual({ invitationID, issuedAt: 1, expiresAt: 300_001, code: 'pair-code' });
+  expect(view()?.invitation).toEqual({ invitationID, issuedAt: 1, expiresAt: 300_001, code: '123456' });
 });
 
 it('settles old cleanup before enabling a freshly checked identity', async () => {

@@ -16,10 +16,13 @@ import Foundation
 
 public struct CloudDocument: Equatable, Sendable {
   public enum Kind: String, Codable, Sendable {
-    case pairingClaim, pairingGrant, macSnapshot, remoteRequest, remoteReceipt, readInterest, readProjection, sourceDeletion, sourceCheckpoint
+    case pairingOffer, pairingExchange, pairingResponse, pairingClaim, pairingGrant, macSnapshot, remoteRequest, remoteReceipt, readInterest, readProjection, sourceDeletion, sourceCheckpoint
 
     var prefix: String {
       switch self {
+      case .pairingOffer: "offer-"
+      case .pairingExchange: "exchange-"
+      case .pairingResponse: "pair-response-"
       case .pairingClaim: "claim-"
       case .pairingGrant: "grant-"
       case .macSnapshot: "mac-"
@@ -37,13 +40,13 @@ public struct CloudDocument: Equatable, Sendable {
       case .macSnapshot, .readProjection: 384 * 1024
       case .remoteRequest: 128 * 1024
       case .remoteReceipt, .sourceCheckpoint: 16 * 1024
-      case .pairingClaim, .pairingGrant, .readInterest, .sourceDeletion: 8192
+      case .pairingOffer, .pairingExchange, .pairingResponse, .pairingClaim, .pairingGrant, .readInterest, .sourceDeletion: 8192
       }
     }
 
     var lifetime: TimeInterval {
       switch self {
-      case .pairingClaim, .readInterest: 300
+      case .pairingOffer, .pairingExchange, .pairingResponse, .pairingClaim, .readInterest: 300
       case .readProjection: 900
       case .remoteRequest: 86400
       case .pairingGrant, .macSnapshot, .remoteReceipt, .sourceDeletion, .sourceCheckpoint: 30 * 86400
@@ -59,7 +62,7 @@ public struct CloudDocument: Equatable, Sendable {
   public let payload: Data
 
   var mayUseCommandReserve: Bool {
-    retainWhileActive || [.pairingClaim, .pairingGrant, .remoteRequest, .remoteReceipt, .sourceDeletion, .sourceCheckpoint].contains(kind)
+    retainWhileActive || [.pairingOffer, .pairingExchange, .pairingResponse, .pairingClaim, .pairingGrant, .remoteRequest, .remoteReceipt, .sourceDeletion, .sourceCheckpoint].contains(kind)
   }
 
   var pressureEvictable: Bool {
@@ -86,7 +89,7 @@ public struct CloudDocument: Equatable, Sendable {
     guard key.hasPrefix(kind.prefix),
           let id = UUID(uuidString: String(key.dropFirst(kind.prefix.count))),
           key == Self.key(kind, id: id),
-          ![.macSnapshot, .sourceCheckpoint].contains(kind) || id == macID,
+          ![.pairingOffer, .macSnapshot, .sourceCheckpoint].contains(kind) || id == macID,
           !payload.isEmpty, payload.count <= kind.maximumBytes,
           expiresAt.timeIntervalSince1970.isFinite, expiresAt.timeIntervalSince1970 > 0,
           !retainWhileActive || kind == .macSnapshot || kind == .remoteReceipt
@@ -138,5 +141,5 @@ enum DocumentRecords {
 }
 
 private extension CloudDocument.Kind {
-  static let allKeys = [pairingClaim.prefix, pairingGrant.prefix, macSnapshot.prefix, remoteRequest.prefix, remoteReceipt.prefix, readInterest.prefix, readProjection.prefix, sourceDeletion.prefix, sourceCheckpoint.prefix]
+  static let allKeys = [pairingOffer.prefix, pairingExchange.prefix, pairingResponse.prefix, pairingClaim.prefix, pairingGrant.prefix, macSnapshot.prefix, remoteRequest.prefix, remoteReceipt.prefix, readInterest.prefix, readProjection.prefix, sourceDeletion.prefix, sourceCheckpoint.prefix]
 }

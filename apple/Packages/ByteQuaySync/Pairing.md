@@ -21,6 +21,9 @@ verifying it. Prefixes are UTF-8 and end with one LF byte:
 
 | Purpose | Prefix |
 | --- | --- |
+| Pairing offer | `ByteQuay.pairingOffer.v1\n` |
+| Pairing exchange | `ByteQuay.pairingExchange.v1\n` |
+| Pairing response | `ByteQuay.pairingResponse.v1\n` |
 | Pairing claim | `ByteQuay.pairingClaim.v1\n` |
 | Pairing grant receipt | `ByteQuay.pairingGrant.v1\n` |
 | Mac snapshot | `ByteQuay.macSnapshot.v1\n` |
@@ -31,10 +34,44 @@ verifying it. Prefixes are UTF-8 and end with one LF byte:
 
 The invitation has a cryptographically random 32-byte secret. Its HMAC-SHA256
 authenticates the same domain-prefixed claim bytes as the phone signature,
-binding the offered public key to the invitation. The secret appears only in
-the user-transferred invitation and the native helper's pending in-memory
-invitation. Never upload or log it. Restarting the helper invalidates that
-invitation; issue a new one. Expiry is at most five minutes.
+binding the offered public key to the invitation. The native helper retains
+that secret only in memory. The phone receives it inside an authenticated
+encrypted response after proving the six-digit code. Never upload the plaintext
+invitation or log it. Restarting the helper invalidates it; issue a new one.
+Expiry is at most five minutes.
+
+## Six-digit code exchange
+
+The Mac displays a uniformly generated six-digit code and a signed discovery
+offer. The code is never a record key, uploaded value, or stored verifier.
+`PairingCodeHost` uses BoringSSL SPAKE2 through exact-pinned Apple Swift Crypto
+4.5.2. `CryptoExtras` brings its C implementation into both Apple builds. The
+`CCryptoBoringSSL` module is an internal dependency API: changing the pin requires
+reviewing its symbols and rebuilding both consumers. It does not require newer
+than iOS 17 or macOS 14, but its package manifest requires Swift 6.1.
+
+One host context and offer accept one peer message. The helper permits at most
+five such attempts per original five-minute invitation, keeps the same code,
+and replaces the offer after a failed attempt. Successful proof locks the
+invitation to that phone UUID and signing key before the existing claim and
+explicit Mac approval. An accepted code response is not an approved grant.
+
+The SPAKE names bind the protocol role, account scope, Mac UUID/key/name,
+invitation/offer UUIDs and expiry. The key derivation additionally binds the
+complete canonical offer and phone UUID/key/name, exchange UUID, both SPAKE
+messages and times. HKDF-SHA256 derives separate phone-confirmation and
+invitation-encryption keys. The phone sends its signed exchange with an HMAC
+confirmation. The Mac verifies it before AES-GCM encrypting the existing full
+invitation with that same transcript as associated data. The encrypted response
+confirms the Mac's key to the phone; a discovery self-signature alone does not.
+
+The three document kinds are `pairingOffer` (keyed by Mac UUID),
+`pairingExchange` and `pairingResponse` (both keyed by offer UUID). All are at
+most 8 KiB and five minutes, charged by the ordinary atomic content budget.
+Exchange and response payloads are immutable; retries reuse exact signed bytes.
+Neither private-CloudKit access nor possession of a discovery offer grants
+command authority. The existing signed claim, single-use local invitation and
+explicit approval remain required.
 
 ## Values and wire boundaries
 

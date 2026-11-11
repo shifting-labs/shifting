@@ -50,8 +50,8 @@ export function RemoteAccessContents({ value, busy, name, setName, copied, now, 
         <SettingsRow title={invitation === null ? 'New pairing code' : 'Pairing code ready'} subtitle={invitation === null ? 'A code can pair one phone.' : `Expires ${new Date(invitation.expiresAt).toLocaleTimeString()}`}>
           <button type="button" className="setw-btn" disabled={busy || unavailable} onClick={() => act('invite')}>{invitation === null ? 'Create code' : 'Replace code'}</button>
         </SettingsRow>
-        {invitation !== null && <SettingsRow title="Transfer to your iPhone">
-          <textarea aria-label="Pairing code" readOnly value={invitation.code} rows={3} className="setw-input" />
+        {invitation !== null && <SettingsRow title="Enter this code on your iPhone">
+          <output aria-label="Six-digit pairing code" className="setw-pair-code">{invitation.code}</output>
           <button type="button" className="setw-btn" onClick={copy}>{copied ? 'Copied' : 'Copy code'}</button>
         </SettingsRow>}
         {phone !== null && <SettingsRow title={`Approve ${phone.name}?`} subtitle={<>

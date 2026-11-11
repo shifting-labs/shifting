@@ -8,10 +8,11 @@ Track completed work and remaining features in the
 
 ## Tools
 
-- Swift 6 or newer for the dependency-free `ByteQuaySync` package.
+- Swift 6.1 or newer for `ByteQuaySync`, which pins Apple Swift Crypto 4.5.2
+  for its six-digit pairing exchange.
 - SwiftFormat **0.64.6** for formatting; `swiftformat` and Apple's
   `swift-format` are different tools.
-- Xcode 16 or newer with an iOS SDK and simulator runtime for iPhone builds and UI
+- Xcode 16.3 or newer with an iOS SDK and simulator runtime for iPhone builds and UI
   verification. Command Line Tools alone cannot perform those checks.
 - Apple signing and a configured CloudKit container for device sync tests.
   Keep personal signing settings outside tracked files.
@@ -93,8 +94,9 @@ remain separate from simulator verification.
    complete signed helper app. Restart an older desktop session after its tasks
    finish so it loads the current backend and helper.
 5. On the Mac, open **Settings → Personal → iPhone access**, enable access, and
-   create a pairing code. On the phone, open **Settings → Pair a Mac**, enter
-   the code, then approve the phone on the Mac. Repeat for each Mac.
+   create a six-digit code. On the phone, open **Settings → Pair a Mac**, select
+   this Mac, enter the code, and tap **Request pairing**. Approve the ByteQuay
+   popup on the Mac. Repeat once for each Mac; later connections need no code.
 
 Keep the installed app when updating: build and run the same bundle identifier
 on the same phone to preserve its local pairing and drafts. The development
@@ -109,8 +111,11 @@ in the device Keychain. Electron owns its lifetime and talks to it over bounded
 stdin/stdout frames; the backend session secret never enters the helper.
 
 In the desktop app, **Settings → Personal → iPhone access** enables publication
-for this Mac. Create a pairing code, paste it on the phone, and approve that
-phone once on the Mac. Pair each additional Mac separately. Fingerprints are
+for this Mac. Create a six-digit code, choose the Mac on the phone, and enter
+the code. A native ByteQuay popup names the requesting iPhone and this Mac;
+approve it once to connect. The popup appears even outside Settings. **Not now**
+leaves the pending request in Settings until it expires. Pair each additional
+Mac separately; completed pairings reconnect without another code. Fingerprints are
 available under **Connection details** for troubleshooting; users do not need
 to compare them during setup. The backend stores authority locally; a cloud
 record cannot approve a phone. Disable or revoke withdraws local authority immediately and
@@ -141,6 +146,7 @@ xcodebuild build \
   CODE_SIGNING_ALLOWED=NO BYTEQUAY_CLOUDKIT_ENABLED=NO
 python3 apple/Config/verify-helper-protocol.py \
   /tmp/bytequay-mac-helper-build/Build/Products/Debug/ByteQuayMacHelper.app
+python3 apple/Config/verify-helper-pairing.py
 ```
 
 The helper accepts one JSON object per stdin line, at most 512 KiB before the
@@ -271,7 +277,7 @@ The synthetic record expires after 24 hours, but CloudKit does not remove it
 automatically. An interrupted check remains charged until a later check or an
 account-wide expiry sweep confirms its deletion. Sync sweeps bounded pages on
 connection, before growth writes, and daily, using atomic content/budget updates.
-Claims expire after five minutes; grant receipts have a renewable 30-day lease;
+Pairing offers, exchanges, encrypted responses, and claims expire after five minutes; grant receipts have a renewable 30-day lease;
 inactive status copies expire after 30 days. Active status is protected until its
 owning Mac replaces or removes it. Local pairing authority lasts until revoked,
 independently of the cloud receipt lease. The empty shared budget retains its

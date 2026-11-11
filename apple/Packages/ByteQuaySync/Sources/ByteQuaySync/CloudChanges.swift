@@ -21,6 +21,13 @@ public struct CloudDocumentChange: Sendable {
   public let macID: UUID
   public let expiresAt: Date
 
+  public init(key: String, kind: CloudDocument.Kind, macID: UUID, expiresAt: Date) {
+    self.key = key
+    self.kind = kind
+    self.macID = macID
+    self.expiresAt = expiresAt
+  }
+
   static let desiredKeys = ["version", "kind", "macID", "expiresAt"]
 
   static func decode(_ record: CKRecord) throws -> Self {

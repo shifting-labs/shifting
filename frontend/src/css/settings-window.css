@@ -386,6 +386,17 @@
 
 .setw-input:focus { border-color: var(--accent); }
 
+.setw-pair-code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 28px;
+  font-weight: 600;
+  letter-spacing: 0.18em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  user-select: all;
+}
+
+
 /* One field whose leading segment is fixed: the remote ByteQuay picked, then the branch. */
 .setw-branch {
   display: inline-flex;

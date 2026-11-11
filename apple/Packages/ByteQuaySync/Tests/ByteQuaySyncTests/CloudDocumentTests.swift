@@ -16,7 +16,7 @@ import CloudKit
 import Foundation
 import Testing
 
-@Test(arguments: [CloudDocument.Kind.pairingClaim, .pairingGrant, .macSnapshot, .remoteRequest, .remoteReceipt, .readInterest, .readProjection])
+@Test(arguments: [CloudDocument.Kind.pairingOffer, .pairingExchange, .pairingResponse, .pairingClaim, .pairingGrant, .macSnapshot, .remoteRequest, .remoteReceipt, .readInterest, .readProjection])
 func cloudDocumentsRoundTripWithChargedMetadata(kind: CloudDocument.Kind) throws {
   let mac = UUID()
   let document = try CloudDocument(key: CloudDocument.key(kind, id: mac), kind: kind, macID: mac,
@@ -47,7 +47,7 @@ func cloudDocumentsRoundTripWithChargedMetadata(kind: CloudDocument.Kind) throws
 @Test func cloudDocumentsBoundPayloadAndRetentionFields() throws {
   let mac = UUID()
   let expiry = Date(timeIntervalSince1970: 2_000_000_000)
-  for kind in [CloudDocument.Kind.pairingClaim, .pairingGrant, .macSnapshot, .remoteRequest, .remoteReceipt, .readInterest, .readProjection] {
+  for kind in [CloudDocument.Kind.pairingOffer, .pairingExchange, .pairingResponse, .pairingClaim, .pairingGrant, .macSnapshot, .remoteRequest, .remoteReceipt, .readInterest, .readProjection] {
     #expect(throws: CloudKitConnectionError.invalidCloudData) {
       try CloudDocument(key: CloudDocument.key(kind, id: mac), kind: kind, macID: mac, expiresAt: expiry, payload: Data())
     }
@@ -56,7 +56,7 @@ func cloudDocumentsRoundTripWithChargedMetadata(kind: CloudDocument.Kind) throws
                         payload: Data(repeating: 0, count: kind.maximumBytes + 1))
     }
   }
-  for kind in [CloudDocument.Kind.pairingClaim, .pairingGrant] {
+  for kind in [CloudDocument.Kind.pairingOffer, .pairingExchange, .pairingResponse, .pairingClaim, .pairingGrant] {
     #expect(throws: CloudKitConnectionError.invalidCloudData) {
       try CloudDocument(key: CloudDocument.key(kind, id: mac), kind: kind, macID: mac, expiresAt: expiry,
                         retainWhileActive: true, payload: Data([1]))
@@ -140,7 +140,7 @@ private func documentRecord(_ document: CloudDocument) throws -> CKRecord {
 
 @Test func pressureCannotEvictCommandsDecisionsOrUncertainReceipts() throws {
   let mac = UUID()
-  for kind in [CloudDocument.Kind.pairingClaim, .pairingGrant, .remoteRequest, .remoteReceipt] {
+  for kind in [CloudDocument.Kind.pairingOffer, .pairingExchange, .pairingResponse, .pairingClaim, .pairingGrant, .remoteRequest, .remoteReceipt] {
     let document = try CloudDocument(key: CloudDocument.key(kind, id: mac), kind: kind, macID: mac, expiresAt: .distantFuture, payload: Data([1]))
     #expect(document.mayUseCommandReserve)
     #expect(!document.pressureEvictable)
@@ -150,4 +150,16 @@ private func documentRecord(_ document: CloudDocument) throws -> CKRecord {
   #expect(active.mayUseCommandReserve && !active.pressureEvictable)
   let detail = try CloudDocument(key: CloudDocument.key(.readProjection, id: mac), kind: .readProjection, macID: mac, expiresAt: .distantFuture, payload: Data([1]))
   #expect(!detail.mayUseCommandReserve && detail.pressureEvictable)
+}
+
+@Test func shortCodeOfferBelongsToItsMacAndAllExchangeDocumentsExpireInFiveMinutes() throws {
+  let mac = UUID()
+  #expect(throws: CloudKitConnectionError.invalidCloudData) {
+    try CloudDocument(key: CloudDocument.key(.pairingOffer, id: UUID()), kind: .pairingOffer, macID: mac,
+                      expiresAt: .distantFuture, payload: Data([1]))
+  }
+  for kind in [CloudDocument.Kind.pairingOffer, .pairingExchange, .pairingResponse] {
+    #expect(kind.lifetime == 300)
+    #expect(kind.maximumBytes == 8192)
+  }
 }

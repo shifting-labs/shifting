@@ -32,14 +32,14 @@ it('keeps unavailable and unpaired builds honest', () => {
 });
 
 it('requires separate explicit approval and hides expired invitations and claims', () => {
-  const value: Partial<CompanionView> = { enabled: true, invitation: { invitationID: 'invite', issuedAt: 1, expiresAt: 101, code: 'private-code' },
+  const value: Partial<CompanionView> = { enabled: true, invitation: { invitationID: 'invite', issuedAt: 1, expiresAt: 101, code: '123456' },
     pendingPhone: { invitationID: 'invite', claimID: 'claim', name: 'My iPhone', fingerprint: '1234 abcd', expiresAt: 101 } };
   expect(render(value)).toContain('Approve My iPhone?');
   expect(render(value)).toContain('Approve the iPhone you are pairing to connect it to this Mac.');
   expect(render(value)).toContain('<details><summary>Connection details</summary>Phone key: 1234 abcd</details>');
-  expect(render(value)).toContain('private-code');
+  expect(render(value)).toContain('123456');
   if (!value.invitation || !value.pendingPhone) throw new Error('Missing fixture');
   const html = render({ ...value, invitation: { ...value.invitation, expiresAt: 99 }, pendingPhone: { ...value.pendingPhone, expiresAt: 99 } });
-  expect(html).not.toContain('private-code');
+  expect(html).not.toContain('123456');
   expect(html).not.toContain('Approve iPhone');
 });

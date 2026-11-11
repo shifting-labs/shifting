@@ -32,7 +32,7 @@ export async function run(): Promise<{ name: string }[]> {
     checkCompanion: () => new Promise(resolve => { finishCheck = resolve; }),
     enableCompanion: async name => publish({ enabled: true, macName: name, availability: 'ready' }),
     disableCompanion: async () => publish({ enabled: false, phones: [], invitation: null, pendingPhone: null }),
-    createCompanionInvitation: async () => publish({ invitation: { invitationID: 'invitation', issuedAt: Date.now(), expiresAt: Date.now() + 300_000, code: 'sample-pairing-code' } }),
+    createCompanionInvitation: async () => publish({ invitation: { invitationID: 'invitation', issuedAt: Date.now(), expiresAt: Date.now() + 300_000, code: '123456' } }),
     approveCompanion: async (invitationID, claimID) => {
       assert(invitationID === 'invitation' && claimID === 'claim', 'Approve keeps the displayed invitation and claim');
       approvals++;
@@ -52,7 +52,7 @@ export async function run(): Promise<{ name: string }[]> {
     toggle()?.click();
     await until(() => button('Create code') !== undefined, 'Enabling shows pairing');
     button('Create code')?.click();
-    await until(() => document.querySelector('textarea')?.value === 'sample-pairing-code', 'The code is ready for manual copying');
+    await until(() => document.querySelector('output[aria-label="Six-digit pairing code"]')?.textContent === '123456', 'The six-digit code is ready to enter on the phone');
     assert(approvals === 0 && value.phones.length === 0, 'Creating an invitation does not approve a phone');
     publish({ pendingPhone: { invitationID: 'invitation', claimID: 'claim', name: 'My iPhone', fingerprint: '1234 abcd', expiresAt: Date.now() + 300_000 } });
     await until(() => button('Approve iPhone') !== undefined, 'The candidate needs explicit approval');

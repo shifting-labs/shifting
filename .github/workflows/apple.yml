@@ -100,3 +100,5 @@ jobs:
         run: >-
           python3 apple/Config/verify-helper-protocol.py
           /tmp/bytequay-mac-helper-build/Build/Products/Debug/ByteQuayMacHelper.app
+      - name: Check six-digit pairing lifecycle without CloudKit
+        run: python3 apple/Config/verify-helper-pairing.py

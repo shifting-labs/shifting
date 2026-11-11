@@ -17,7 +17,7 @@ import Security
 
 public enum PairingError: Error, LocalizedError, Equatable, Sendable {
   case invalidData, unsupportedVersion, expired, notYetValid, wrongAccount, wrongDevice
-  case invalidSignature, invalidInvitationProof, revoked, keychainUnavailable, randomGenerationFailed
+  case invalidSignature, invalidInvitationProof, codeRejected, revoked, keychainUnavailable, randomGenerationFailed
 
   public var errorDescription: String? {
     switch self {
@@ -28,6 +28,7 @@ public enum PairingError: Error, LocalizedError, Equatable, Sendable {
     case .wrongAccount: String(localized: "Use the same iCloud account and ByteQuay environment on both devices.")
     case .wrongDevice: String(localized: "This pairing information belongs to another device or invitation.")
     case .invalidSignature, .invalidInvitationProof: String(localized: "The device's pairing proof could not be verified.")
+    case .codeRejected: String(localized: "The code did not match. Check the six digits on your Mac and try again.")
     case .revoked: String(localized: "This Mac has revoked the pairing. Create a new invitation to reconnect.")
     case .keychainUnavailable: String(localized: "ByteQuay could not access this device's pairing key. Unlock the device and try again.")
     case .randomGenerationFailed: String(localized: "A secure pairing invitation could not be created. Try again.")
@@ -36,7 +37,7 @@ public enum PairingError: Error, LocalizedError, Equatable, Sendable {
 }
 
 public enum SignaturePurpose: String, Sendable {
-  case pairingClaim, pairingGrant, macSnapshot, remoteRequest, remoteReceipt, readInterest, readProjection, sourceDeletion, sourceCheckpoint
+  case pairingOffer, pairingExchange, pairingResponse, pairingClaim, pairingGrant, macSnapshot, remoteRequest, remoteReceipt, readInterest, readProjection, sourceDeletion, sourceCheckpoint
 
   public var prefix: Data {
     Data("ByteQuay.\(rawValue).v1\n".utf8)

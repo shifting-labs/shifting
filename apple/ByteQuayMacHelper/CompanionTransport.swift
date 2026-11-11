@@ -17,7 +17,9 @@ import Foundation
 actor CompanionTransport {
   private let identities = DeviceIdentityStore(role: .mac)
   private var cloud: CloudKitConnection?
-  private var invitation: PairingInvitation?
+  private var pairing: HelperPairingSession?
+  private var publishedPairingOffer: CloudDocument?
+  private var pairingOfferAbsent = false
   private var currentScope: String?
   private var authorityRevision: Int64 = -1
   private var publishedGrants: [UUID: Data] = [:]
@@ -60,9 +62,10 @@ actor CompanionTransport {
         let (identity, scope) = try await validate(state, cloud: cloud)
         guard state.enabled, let name = state.macName else { throw HelperError.invalidRequest }
         let created = try PairingInvitation.create(mac: identity.publicIdentity, name: name, accountScope: scope, now: milliseconds())
-        invitation = created
-        response = try HelperResponse(status: .ok, invitation: HelperInvitation(invitationID: created.invitationID,
-                                                                                issuedAt: created.issuedAt, expiresAt: created.expiresAt, code: created.encodedInvite()))
+        let session = try HelperPairingSession(invitation: created, mac: identity, now: milliseconds())
+        pairing = session
+        response = HelperResponse(status: .ok, invitation: HelperInvitation(invitationID: created.invitationID,
+                                                                            issuedAt: created.issuedAt, expiresAt: created.expiresAt, code: session.code))
       case let .synchronize(state, snapshot, source):
         let (identity, scope) = try await validate(state, cloud: cloud)
         response = try await synchronize(state, snapshot: snapshot, source: source, identity: identity, scope: scope, cloud: cloud)
@@ -198,21 +201,9 @@ actor CompanionTransport {
       }
     }
 
-    var claim: PairingClaim?
-    if let invitation, state.enabled, state.invitation?.invitationID == invitation.invitationID,
-       invitation.expiresAt > now
-    {
-      if state.pendingClaim == nil,
-         let document = try await cloud.document(for: CloudDocument.key(.pairingClaim, id: invitation.invitationID), accountScope: scope)
-      {
-        guard document.kind == .pairingClaim, document.macID == identity.id else { throw PairingError.wrongDevice }
-        let candidate = try PairingClaim.decode(document.payload)
-        let payload = try candidate.verify(invitation: invitation, now: milliseconds())
-        guard document.expiresAt == date(payload.expiresAt) else { throw PairingError.invalidData }
-        claim = candidate
-      }
-    } else {
-      invitation = nil
+    let claim = try await synchronizePairing(state: state, scope: scope, identity: identity, cloud: cloud)
+    if pairing?.exhausted == true {
+      maintenanceMessage = "Too many pairing attempts. Create a new six-digit code on this Mac."
     }
     if !state.enabled {
       if try await cloud.cleanDisabledMacDocuments(macID: identity.id, accountScope: scope) {
@@ -234,6 +225,58 @@ actor CompanionTransport {
     let incoming = authorized ? try await incoming(state: state, identity: identity, scope: scope, cloud: cloud) : ([], [], false)
     return try await HelperResponse(status: .ok, message: maintenanceMessage, claim: claim,
                                     contentBytes: cloud.contentBytes(accountScope: scope), requests: incoming.0, readRequests: incoming.1, moreChanges: incoming.2)
+  }
+
+  private func synchronizePairing(state: HelperState, scope: String, identity: DeviceIdentity, cloud: CloudKitConnection) async throws -> PairingClaim? {
+    guard let pairing, state.enabled, state.invitation?.invitationID == pairing.invitation.invitationID,
+          pairing.invitation.expiresAt > milliseconds(), state.pendingClaim == nil,
+          !state.grants.contains(where: { $0.grantID == pairing.invitation.invitationID })
+    else {
+      pairing = nil
+      try await removePairingOffer(macID: identity.id, scope: scope, cloud: cloud)
+      return nil
+    }
+    // The offer is published only after the backend accepted this exact invitation.
+    try await publishPairingOffer(pairing.offer, macID: identity.id, scope: scope, cloud: cloud)
+    if let offerID = pairing.awaitingOfferID,
+       let exchange = try await cloud.document(for: CloudDocument.key(.pairingExchange, id: offerID), accountScope: scope)
+    {
+      try pairing.receive(exchange, now: milliseconds())
+    }
+    try await publishPairingOffer(pairing.offer, macID: identity.id, scope: scope, cloud: cloud)
+    if let response = pairing.pendingResponse {
+      // A lost save reply retains these exact bytes; it does not process another PAKE peer.
+      try await cloud.putDocument(response, accountScope: scope)
+      try pairing.responsePublished(now: milliseconds())
+    }
+    try await publishPairingOffer(pairing.offer, macID: identity.id, scope: scope, cloud: cloud)
+    guard pairing.acceptedPhone != nil,
+          let document = try await cloud.document(for: CloudDocument.key(.pairingClaim, id: pairing.invitation.invitationID), accountScope: scope)
+    else { return nil }
+    guard document.kind == .pairingClaim, document.macID == identity.id else { throw PairingError.wrongDevice }
+    let candidate = try PairingClaim.decode(document.payload)
+    let payload = try pairing.verify(candidate, now: milliseconds())
+    guard document.expiresAt == date(payload.expiresAt) else { throw PairingError.invalidData }
+    return candidate
+  }
+
+  private func publishPairingOffer(_ offer: CloudDocument?, macID: UUID, scope: String, cloud: CloudKitConnection) async throws {
+    guard let offer else {
+      try await removePairingOffer(macID: macID, scope: scope, cloud: cloud)
+      return
+    }
+    guard publishedPairingOffer != offer else { return }
+    try await cloud.putDocument(offer, accountScope: scope)
+    publishedPairingOffer = offer
+    pairingOfferAbsent = false
+  }
+
+  private func removePairingOffer(macID: UUID, scope: String, cloud: CloudKitConnection) async throws {
+    guard !pairingOfferAbsent else { return }
+    try await cloud.removeDocument(CloudDocument.key(.pairingOffer, id: macID), accountScope: scope,
+                                   matchingPayload: publishedPairingOffer?.payload)
+    publishedPairingOffer = nil
+    pairingOfferAbsent = true
   }
 
   private func publishSources(_ sources: HelperSources, identity: DeviceIdentity, scope: String, cloud: CloudKitConnection) async throws {
@@ -419,7 +462,9 @@ actor CompanionTransport {
   }
 
   private func resetAccount() {
-    invitation = nil
+    pairing = nil
+    publishedPairingOffer = nil
+    pairingOfferAbsent = false
     currentScope = nil
     publishedCheckpoint = nil
     sourceViewCleanup = nil

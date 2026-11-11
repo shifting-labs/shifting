@@ -18,8 +18,9 @@ let package = Package(
   name: "ByteQuaySync",
   platforms: [.iOS(.v17), .macOS(.v14)],
   products: [.library(name: "ByteQuaySync", targets: ["ByteQuaySync"])],
+  dependencies: [.package(url: "https://github.com/apple/swift-crypto.git", exact: "4.5.2")],
   targets: [
-    .target(name: "ByteQuaySync"),
+    .target(name: "ByteQuaySync", dependencies: [.product(name: "CryptoExtras", package: "swift-crypto")]),
     .testTarget(
       name: "ByteQuaySyncTests",
       dependencies: ["ByteQuaySync"],

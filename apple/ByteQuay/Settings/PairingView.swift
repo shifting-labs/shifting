@@ -18,12 +18,15 @@ struct PairingView: View {
   @Environment(CompanionSyncService.self) private var sync
   @State private var code = ""
   @State private var phoneName = "iPhone"
+  @State private var selectedMacID: UUID?
+  @State private var pairingOperation: Task<Void, Never>?
+  @FocusState private var codeFocused: Bool
 
   var body: some View {
     Form {
       Section {
         Label("Connect your Macs", systemImage: "laptopcomputer.and.iphone").font(.headline)
-        Text("On your Mac, open ByteQuay Settings → Personal → iPhone access. Enable access, then create an invitation. Use the same iCloud account on both devices.")
+        Text("On your Mac, open ByteQuay Settings → Personal → iPhone access. Enable access, then create a six-digit code. Use the same iCloud account on both devices.")
       }
       if !sync.isEnabled || store.isPreview {
         Section {
@@ -32,22 +35,49 @@ struct PairingView: View {
         }
       } else {
         Section {
+          if sync.pairingMacs.isEmpty {
+            Text(sync.isDiscoveringMacs ? "Finding your Macs…" : "Create a code on your Mac, then refresh this list.")
+              .foregroundStyle(.secondary)
+          } else {
+            Picker("Mac", selection: $selectedMacID) {
+              ForEach(sync.pairingMacs) { mac in
+                Text(mac.name).tag(Optional(mac.id))
+              }
+            }
+            .accessibilityIdentifier("pairingMac")
+            .disabled(sync.isPairing)
+          }
+          Button(sync.isDiscoveringMacs ? "Finding Macs…" : "Refresh Macs") {
+            pairingOperation = Task { await sync.discoverPairingMacs(store: store) }
+          }
+          .disabled(sync.isDiscoveringMacs || sync.isPairing)
+          if sync.pairingDiscoveryIncomplete {
+            Text("Some Macs may not be listed yet. Refresh to continue searching.")
+              .font(.footnote).foregroundStyle(.secondary)
+          }
           TextField("Name for this iPhone", text: $phoneName)
             .textContentType(.nickname)
-          TextField("Paste invitation code", text: $code)
-            .font(.caption.monospaced())
-            .accessibilityLabel("Invitation code")
-            .textInputAutocapitalization(.never)
-            .autocorrectionDisabled()
+            .disabled(sync.isPairing)
+          TextField("Six-digit code", text: $code)
+            .font(.title2.monospacedDigit())
+            .keyboardType(.numberPad)
+            .focused($codeFocused)
+            .disabled(sync.isPairing)
+            .textContentType(.oneTimeCode)
+            .accessibilityLabel("Six-digit pairing code")
             .privacySensitive()
             .accessibilityIdentifier("pairingCode")
-          PasteButton(payloadType: String.self) { values in code = values.first ?? "" }
+            .onChange(of: code) { _, value in
+              code = String(value.filter { "0123456789".contains($0) }.prefix(6))
+            }
           Button {
-            Task {
-              if await sync.pair(code: code, phoneName: phoneName, store: store) {
+            guard let selectedMacID else { return }
+            codeFocused = false
+            pairingOperation = Task {
+              if await sync.pair(code: code, macID: selectedMacID, phoneName: phoneName, store: store) {
                 code = ""
+                await sync.refresh(store: store)
               }
-              await sync.refresh(store: store)
             }
           } label: {
             HStack {
@@ -57,12 +87,12 @@ struct PairingView: View {
               }
             }
           }
-          .disabled(code.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || sync.isPairing)
+          .disabled(code.count != 6 || selectedMacID == nil || sync.isPairing || sync.isDiscoveringMacs)
           .accessibilityIdentifier("requestPairing")
         } header: {
-          Text("Invitation from your Mac")
+          Text("Code from your Mac")
         } footer: {
-          Text("Invitations expire after five minutes. Your Mac must approve this iPhone before its work appears here.")
+          Text("Codes expire after five minutes. Approve the popup on your Mac to finish connecting this iPhone.")
         }
       }
       if !store.isPreview {
@@ -107,7 +137,23 @@ struct PairingView: View {
     }
     .navigationTitle("Pair a Mac")
     .navigationBarTitleDisplayMode(.inline)
-    .onDisappear { code = "" }
+    .toolbar {
+      ToolbarItemGroup(placement: .keyboard) {
+        Spacer()
+        Button("Done") { codeFocused = false }
+      }
+    }
+    .task { await sync.discoverPairingMacs(store: store) }
+    .onChange(of: sync.pairingMacs.map(\.id), initial: true) { _, ids in
+      if selectedMacID == nil || !ids.contains(where: { $0 == selectedMacID }) {
+        selectedMacID = ids.first
+      }
+    }
+    .onDisappear {
+      code = ""
+      pairingOperation?.cancel()
+      pairingOperation = nil
+    }
   }
 }
 

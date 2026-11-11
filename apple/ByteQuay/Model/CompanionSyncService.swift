@@ -23,6 +23,7 @@ protocol CompanionCloud: Sendable {
   func putDocument(_ document: CloudDocument, accountScope: String) async throws -> Int64
   func removeDocument(_ key: String, accountScope: String, matchingPayload: Data?) async throws -> Int64
   func contentBytes(accountScope: String) async throws -> Int64
+  func documentChanges(since cursor: Data?, limit: Int, accountScope: String) async throws -> CloudDocumentPage?
 }
 
 extension CloudKitConnection: CompanionCloud {
@@ -79,6 +80,11 @@ final class CompanionSyncService {
   }
 
   private(set) var isPairing = false
+  private(set) var isDiscoveringMacs = false
+  private(set) var pairingMacs: [PairingMac] = []
+  private(set) var pairingDiscoveryIncomplete = false
+  @ObservationIgnored private var pairingDiscovery = PairingDiscovery()
+  @ObservationIgnored private var pairingDiscoveryScope: String?
   private(set) var message: String?
   private(set) var contentBytes: Int64?
   private(set) var snapshots: [UUID: MacSnapshot] = [:]
@@ -122,8 +128,35 @@ final class CompanionSyncService {
     !pending.isEmpty || !paired.isEmpty
   }
 
+  func discoverPairingMacs(store: AppStore) async {
+    guard isEnabled, !store.isPreview, !isDiscoveringMacs, !isPairing else { return }
+    isDiscoveringMacs = true
+    defer { isDiscoveringMacs = false }
+    let current = generation
+    do {
+      let cloud = connection()
+      let scope = try await cloud.accountScope()
+      try checkGeneration(current)
+      adopt(scope: scope, store: store)
+      var discovery = pairingDiscoveryScope == scope ? pairingDiscovery : PairingDiscovery()
+      try await discovery.refresh(via: cloud, accountScope: scope)
+      try checkGeneration(current)
+      pairingDiscovery = discovery
+      pairingDiscoveryScope = scope
+      pairingMacs = discovery.macs.values.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+      pairingDiscoveryIncomplete = discovery.incomplete
+      message = nil
+    } catch is CancellationError {
+      return
+    } catch {
+      if generation == current {
+        message = Self.safeMessage(error)
+      }
+    }
+  }
+
   /// Returns true once the nonsecret claim is retained, even if cloud submission is uncertain.
-  func pair(code: String, phoneName: String, store: AppStore) async -> Bool {
+  func pair(code: String, macID: UUID, phoneName: String, store: AppStore) async -> Bool {
     guard isEnabled, !store.isPreview, !isPairing else { return false }
     guard pending.count < 8, paired.count < 32 else {
       message = "Remove an old pairing before adding another Mac."
@@ -140,18 +173,21 @@ final class CompanionSyncService {
       adopt(scope: scope, store: store)
       let phone = try await identity()
       try checkGeneration(current)
-      let now = Self.now
-      let invitation = try PairingInvitation.decodeInvite(code, accountScope: scope, now: now)
+      let invitation = try await PhonePairing.invitation(code: code, macID: macID, phone: phone, phoneName: phoneName,
+                                                         via: cloud, accountScope: scope)
+      try checkGeneration(current)
       if pending.contains(where: { $0.id == invitation.invitationID }) {
         message = "This invitation already has a pending request. Refresh its status or retry the same request."
         return true
       }
-      let claim = try PairingClaim.create(invitation: invitation, phone: phone, name: phoneName, now: now)
+      let claim = try PairingClaim.create(invitation: invitation, phone: phone, name: phoneName, now: Self.now)
       let entry = PendingPairing(macID: invitation.macID, macName: invitation.macName, macPublicKey: invitation.macPublicKey, claim: claim, submitted: false)
       pending.append(entry)
       persist()
       await submit(entry, scope: scope, generation: current)
       return true
+    } catch is CancellationError {
+      return false
     } catch {
       if generation == current {
         message = Self.safeMessage(error)
@@ -501,6 +537,10 @@ final class CompanionSyncService {
       pending = []
       paired = []
       snapshots = [:]
+      pairingMacs = []
+      pairingDiscovery = PairingDiscovery()
+      pairingDiscoveryScope = nil
+      pairingDiscoveryIncomplete = false
       cache.removeAll()
       cacheRestored = false
       navigationID = UUID()

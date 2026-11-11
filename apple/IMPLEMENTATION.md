@@ -103,7 +103,7 @@ followed by verified revocation, phone cache clearing, and cloud/process cleanup
 | **3 — foreground flows verified** | Two-Mac attention Inbox and original-Mac task decisions passed | Matching repository names, All/Unread/Mac filters, exact results, and one completed decision per origin; offline/reconnect and physical Macs remain open |
 | **4 — UI integrated; main flows verified** | Assistant, PR, and two-Mac foreground flows and independent cleanup pass | Both Macs show exact results and original-Mac Allow once completions, correct All/Unread/Mac filters and read marks, with unchanged duplicate counters. Phone revocations, empty cloud accounting, and owned-process exit pass; the separate PR Host finalize limitation remains recorded |
 | **5 — implementation and small-record live check verified** | Complete remaining storage stress and recovery checks | Combined scoped tests and live two-writer accounting/stale-view cleanup pass; interrupted deletion, forced conflicts, and pressure thresholds remain open within the 1 GB product target |
-| **6 — installed; pairing UX in progress** | Simplify setup, then verify the personal-use build | Both apps are installed and Mac iCloud is verified. Six-digit entry and the Mac approval popup are being implemented before continuing real-phone checks |
+| **6 — simpler pairing implemented; device update next** | Install the updated apps, then verify the personal-use build | The original apps are installed and Mac iCloud is verified. Six-digit entry and the Mac approval popup pass scoped checks; fresh signed products are built. Updated installation and real-phone pairing remain open |
 
 The signed app is installed and launched on the user's physical iPhone. The next
 milestones are to pair the real Macs, then pass real-device voice, notifications,
@@ -179,9 +179,11 @@ continues.
 
 ## 3. Pair Macs and show current task status — in progress
 
-- [ ] **In progress:** replace long invitation text with six-digit entry on
-  iPhone. Keep the invitation secret out of CloudKit and preserve explicit Mac
+- [x] Replace long invitation text with six-digit entry on
+  iPhone. Keep the code and plaintext invitation out of CloudKit; preserve Mac
   approval, five-minute expiry, device ownership, and remembered pairings.
+  Signed Mac discovery and the encrypted exchange pass shared, helper, native,
+  and desktop checks. Updated device installation and live pairing remain open.
 - [x] Implement a native ByteQuay approval popup for a new verified phone
   request, including outside Settings. It names the phone and Mac, defaults to
   Not now, retains the Settings fallback, and does not repeat for the same claim.
@@ -656,6 +658,7 @@ the separate signed live runs above establish the stated controlled flows.
 | Earlier partial signed Assistant reply and task navigation | The actual phone receives the fixed Assistant reply and opens the correct task and pending approval. The approval expired before an answer in this earlier attempt; decision completion, final result, and duplicate verification subsequently passed in the successful signed runs recorded above. The phone visibly clears the revoked connection. Recovery preserves its original partial-cleanup journal, reconciles exact run ownership, completes paginated cleanup, and independently confirms the 8 KiB accounting-only baseline with all owned processes stopped. Temporary expiry shortening applies only to the already-revoked test receipt. |
 | Personal desktop installation | Clean source `b1dbecb2b4` plus helper-packaging fix `fb2ffc8712` builds successfully and is installed as `~/Applications/ByteQuay Development.app`. All seven helper files and the app archive match the verified package; strict helper signing passes. The old dev session had zero active task turns and exits through its cleanup handler. The installed app displays existing Home data and verifies its real iCloud connection. No database reset occurs. Evidence: `/tmp/bytequay-physical-desktop-installed.json`. Enabling real-phone access and pairing require the user's one-time approval. |
 | Physical iPhone installation | Source `4fdae218c6` with production Apple inputs matching `b1dbecb2b4`: Developer Mode, exact-device automatic registration, a fresh device build, and strict signature verification pass on iPhone 15 / iOS 26.3. The actual profile includes this phone; CloudKit Development, the expected container, development APNs, and remote-notification background mode verify. `devicectl` confirms installation and launch of `com.bytequay.iphone`. Evidence: `/tmp/bytequay-physical-phone-device-ready-product.json`, `bytequay-physical-phone-install.json`, and `bytequay-physical-phone-launch.json`. Real-Mac pairing, live phone sync, voice, and background delivery remain unverified. |
+| Six-digit pairing implementation | Shared package: 98 tests; helper: seven lifecycle tests and 78 protocol checks; native: 26 model tests with 27 parameterized executions; desktop: 141 focused tests, types, lint, and workspace build pass. Independent review and formatting pass. Desktop light/dark and native light layouts were inspected; native number-pad and six-digit input assertions pass before a removed unsupported test lookup. The render retry encounters a simulator IPC failure, so a passing hosted-render result and dark large-text phone capture are not claimed. Fresh signed physical-phone and Mac-helper products pass signature, profile, and CloudKit entitlement checks. Evidence: `/tmp/bytequay-short-pairing-native-tests-manifest.json`, `bytequay-short-pairing-helper-manifest.json`, `bytequay-short-pairing-signed-phone-product.json`, and `bytequay-short-pairing-signed-helper-manifest.json`. Installation and live six-digit pairing remain separate checks. |
 
 The earlier companion checks ran in isolated checkouts while the runtime work
 was in progress. An earlier combined run hit approval/start, queue-restart, and

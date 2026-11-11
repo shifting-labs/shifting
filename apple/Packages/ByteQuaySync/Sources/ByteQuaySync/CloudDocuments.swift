@@ -95,7 +95,7 @@ public extension CloudKitConnection {
             return used
           }
           // A retry keeps the original signed claim/request; new intent requires a new identifier.
-          guard document.kind != .pairingClaim, document.kind != .remoteRequest else { throw CloudKitConnectionError.invalidCloudData }
+          guard ![.pairingExchange, .pairingResponse, .pairingClaim, .remoteRequest].contains(document.kind) else { throw CloudKitConnectionError.invalidCloudData }
         }
         let record = existing ?? CKRecord(recordType: DocumentRecords.recordType, recordID: id)
         DocumentRecords.apply(document, to: record)

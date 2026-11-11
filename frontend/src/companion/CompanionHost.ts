@@ -181,7 +181,7 @@ export class CompanionHost {
       const reply = await this.host.helper.request('createInvitation', { state });
       const value = object(reply.invitation);
       const invitation = parseInvitation(value);
-      if (typeof value.code !== 'string' || value.code.length > 8192 || !value.code) throw new Error('Invalid pairing code.');
+      if (typeof value.code !== 'string' || !/^[0-9]{6}$/.test(value.code)) throw new Error('Invalid pairing code.');
       if (!this.current(generation)) return;
       const saved = parseState(await this.host.backend('/invitation', invitation));
       if (this.current(generation)) {
