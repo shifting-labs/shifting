@@ -18,6 +18,63 @@ import XCTest
 
 final class TaskGuidanceRenderTests: XCTestCase {
   @MainActor
+  func testReferenceLoadingAndFailureUseOnlyTheCustomHeader() async throws {
+    for largeText in [false, true] {
+      let cloud = try GuidanceCloud()
+      await cloud.holdCatalog()
+      let grant = cloud.grant
+      let phone = cloud.phone
+      let suite = "Reference-render-\(UUID().uuidString)"
+      let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+      defer { defaults.removePersistentDomain(forName: suite) }
+      struct Saved: Encodable { let scope: String; let pending: [PendingPairing]; let paired: [PairedMac] }
+      try defaults.set(JSONEncoder().encode(Saved(scope: grant.accountScope, pending: [], paired: [PairedMac(grant: grant)])), forKey: "companionPairings")
+      let store = AppStore(defaults: defaults, recentFile: nil, attentionFile: nil)
+      let sync = CompanionSyncService(isEnabled: true, defaults: defaults, cacheDirectory: nil, outboxFile: nil,
+                                      makeCloud: { cloud }, identity: { phone }, publicIdentity: { try phone.publicIdentity })
+      let refresh = await sync.refresh(store: store)
+      XCTAssertEqual(refresh, .newData)
+      let reference = ReadAssistantReference(kind: "task", workspaceID: "workspace", hostingAccountID: 1, hostingRepositoryID: 2,
+                                             taskID: GuidanceCloud.taskID, workItemID: nil, number: nil, title: "Review pull request checks", state: "COMPLETED")
+      let selection = AssistantReferenceSelection(reference: reference, grant: grant)
+      let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+      let window = UIWindow(windowScene: scene)
+      let controller = UIHostingController(rootView: NavigationStack(path: .constant(["reference"])) {
+        Text("Assistant").navigationDestination(for: String.self) { _ in
+          AssistantReferenceDestination(selection: selection)
+        }
+      }.environment(store).environment(sync).environment(\.scenePhase, .active).environment(\.dynamicTypeSize, largeText ? .accessibility3 : .large))
+      window.overrideUserInterfaceStyle = largeText ? .dark : .light
+      window.rootViewController = controller
+      window.windowLevel = .alert + 1
+      window.isHidden = false
+      defer { window.isHidden = true; window.rootViewController = nil }
+      controller.view.layoutIfNeeded()
+      for _ in 0 ..< 100 where !sync.reads.state(.catalog, macID: grant.macID).isWaiting {
+        try await Task.sleep(for: .milliseconds(50))
+      }
+      try await Task.sleep(for: .milliseconds(250))
+      let navigation = try XCTUnwrap(navigationController(in: controller))
+      XCTAssertEqual(navigation.viewControllers.count, 2, "Exercise a pushed destination, which can show a native Back button")
+      XCTAssertTrue(sync.reads.state(.catalog, macID: grant.macID).isWaiting)
+      XCTAssertNil(sync.reads.state(.catalog, macID: grant.macID).data)
+      XCTAssertTrue(navigation.isNavigationBarHidden)
+      captureBottom(window, controller: controller, name: largeText ? "Reference waiting dark large" : "Reference waiting light")
+
+      await cloud.failCatalogRefresh()
+      await sync.release(.catalog, macID: grant.macID)
+      await sync.load(.catalog, macID: grant.macID, store: store)
+      XCTAssertNotNil(sync.reads.state(.catalog, macID: grant.macID).message)
+      XCTAssertNil(sync.reads.state(.catalog, macID: grant.macID).data)
+      try await Task.sleep(for: .milliseconds(150))
+      XCTAssertTrue(navigation.isNavigationBarHidden)
+      captureBottom(window, controller: controller, name: largeText ? "Reference failed dark large" : "Reference failed light")
+      XCTAssertTrue(sync.outbox.visibleEntries.isEmpty)
+      sync.accountChanged(store: store)
+    }
+  }
+
+  @MainActor
   func testLinkedTaskDraftSurvivesCatalogRefreshAndReplacementTurn() async throws {
     for largeText in [false, true] {
       let cloud = try GuidanceCloud()
@@ -92,6 +149,14 @@ final class TaskGuidanceRenderTests: XCTestCase {
   }
 
   @MainActor
+  private func navigationController(in controller: UIViewController) -> UINavigationController? {
+    if let navigation = controller as? UINavigationController {
+      return navigation
+    }
+    return controller.children.lazy.compactMap { self.navigationController(in: $0) }.first
+  }
+
+  @MainActor
   private func captureBottom(_ window: UIWindow, controller: UIViewController, name: String) {
     controller.view.layoutIfNeeded()
     if let scroll = find(UIScrollView.self, in: controller.view) {
@@ -115,6 +180,7 @@ private actor GuidanceCloud: CompanionCloud {
   let source: SourceRevision
   private var turnID = "22222222-2222-4222-8222-222222222222"
   private var catalogFails = false
+  private var catalogPending = false
   private var documents: [String: CloudDocument] = [:]
 
   init() throws {
@@ -146,7 +212,12 @@ private actor GuidanceCloud: CompanionCloud {
   }
 
   func failCatalogRefresh() {
+    catalogPending = false
     catalogFails = true
+  }
+
+  func holdCatalog() {
+    catalogPending = true
   }
 
   func accountScope() -> String {
@@ -172,6 +243,9 @@ private actor GuidanceCloud: CompanionCloud {
     let interest = try ReadInterest.decode(SignedPayload.decode(document.payload).payload)
     let now = Int64(Date.now.timeIntervalSince1970 * 1000)
     if interest.query == .catalog {
+      if catalogPending {
+        return 8192
+      }
       let catalog: [String: Any] = ["version": 1, "generatedAt": now, "workspaces": [["id": "workspace", "name": "Project", "repository": "example/project", "watched": true,
                                                                                       "hostingAccountID": 1, "hostingRepositoryID": 2, "provider": "github", "serverHost": "github.com"]],
                                     "circles": [], "truncated": false]

@@ -105,6 +105,10 @@ struct AssistantReferenceDestination: View {
         }
       }
     }
+    .background(CompanionStyle.background)
+    .foregroundStyle(CompanionStyle.primaryText)
+    .toolbar(.hidden, for: .navigationBar)
+    .toolbar(.hidden, for: .tabBar)
     .modifier(ReadPolling(addresses: [ReadAddress(macID: selection.macID, query: .catalog)]))
     .onChange(of: workspaceMatches, initial: true) { _, matches in
       // Refreshing the same catalog must not unmount a task and discard its draft.
