@@ -143,24 +143,6 @@ final class CompanionNavigationTests: XCTestCase {
   }
 
   @MainActor
-  func testPairingInvitationCanBeTypedInEnabledBuild() throws {
-    let app = XCUIApplication()
-    app.launch()
-    app.buttons["tab-settings"].tap()
-    app.buttons["pairMac"].tap()
-    let code = app.textFields["pairingCode"]
-    guard code.waitForExistence(timeout: 3) else {
-      throw XCTSkip("Typing an invitation requires a signed CloudKit-enabled build; unsigned pairing stays unavailable.")
-    }
-    let request = app.buttons["requestPairing"]
-    XCTAssertFalse(request.isEnabled)
-    code.tap()
-    code.typeText("bytequay-pair:v1:sample")
-    XCTAssertTrue(request.isEnabled)
-    capture("Invitation code editing")
-  }
-
-  @MainActor
   private func reveal(_ element: XCUIElement, in app: XCUIApplication) {
     for _ in 0 ..< 8 {
       if element.exists, element.isHittable {

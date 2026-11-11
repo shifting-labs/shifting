@@ -182,6 +182,18 @@ struct CompanionSyncServiceTests {
     #expect(service.pairingMacs.map(\.id) == [second.mac.id])
   }
 
+  @Test(arguments: ["", "12345", "1234567", "１２３４５６", "12a456", "bytequay-pair:v1:sample"])
+  func malformedCodeDoesNotPublishAnExchangeOrClaim(code: String) async throws {
+    let fixture = try SyncFixture()
+    defer { fixture.clean() }
+    let service = fixture.service()
+    let store = fixture.store()
+    try await fixture.cloud.offer(fixture.invitation, mac: fixture.mac)
+    #expect(await !service.pair(code: code, macID: fixture.mac.id, phoneName: "Test iPhone", store: store))
+    #expect(service.pending.isEmpty && service.paired.isEmpty && !service.isPairing)
+    #expect(await fixture.cloud.writeCount == 0)
+  }
+
   @Test func wrongCodeDoesNotCreateAnApprovalClaim() async throws {
     let fixture = try SyncFixture()
     defer { fixture.clean() }
@@ -637,10 +649,14 @@ final class PairingCodeRenderTests: XCTestCase {
       let input = try XCTUnwrap(descendants(of: UITextField.self, in: controller.view).first { $0.placeholder == "Six-digit code" })
       XCTAssertEqual(input.keyboardType, .numberPad)
       XCTAssertEqual(input.textContentType, .oneTimeCode)
-      input.text = "123456"
-      input.sendActions(for: .editingChanged)
-      try await Task.sleep(for: .milliseconds(150))
-      XCTAssertEqual(input.text, "123456")
+      for (pasted, expected) in [("bytequay-pair:v1:sample", "1"), ("12 345", "12345"), ("0001234", "000123"),
+                                 ("１２３４５６", ""), ("1a2 3-4.5/6８7", "123456")]
+      {
+        input.text = pasted
+        input.sendActions(for: .editingChanged)
+        try await Task.sleep(for: .milliseconds(150))
+        XCTAssertEqual(input.text, expected)
+      }
       capture(window, name: largeText ? "Pairing dark large code" : "Pairing light code")
       XCTAssertTrue(sync.pending.isEmpty && sync.paired.isEmpty)
       let writes = await fixture.cloud.writeCount
