@@ -31,7 +31,7 @@ local SQLite database.
 The packaged app carries its own Codex: release `0.164.0`, the one the agent SDK
 runs. The SDK, [shifting-codej](https://github.com/shifting-labs/shifting-codej),
 comes from Maven Central at the `shifting-codej.version` in `backend/pom.xml`,
-and its version starts with that Codex release (`0.164.0-1-rc1`). Packaging runs
+and its version starts with that Codex release (`0.164.0-1`). Packaging runs
 `scripts/codex-bundle.mjs`, which takes OpenAI's files from its npm package and
 keeps only files whose SHA-256 the SDK's jar records. They ship unchanged, with
 OpenAI's signature. To package without downloading, point
