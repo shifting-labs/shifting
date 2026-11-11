@@ -59,11 +59,11 @@ final class CompanionReadService {
   }
 
   func activate(accountScope: String) {
-    guard scope != accountScope else { return }
+    guard scope != accountScope else { expireViews(); return }
     suspend()
     scope = accountScope
     cache.retainOnly(scope: accountScope)
-    expireResults()
+    expireViews()
   }
 
   func suspend() {
@@ -80,7 +80,9 @@ final class CompanionReadService {
 
   func state(_ query: ReadQuery, macID: UUID) -> ReadViewState {
     var value = states[ReadAddress(macID: macID, query: query)] ?? ReadViewState()
-    value.data = value.data?.retainingResults(at: Int64(clock().timeIntervalSince1970 * 1000))
+    let now = clock()
+    value.data = value.generatedAt.map { now.timeIntervalSince($0) < 86400 } == true
+      ? value.data?.retainingResults(at: Int64(now.timeIntervalSince1970 * 1000)) : nil
     return value
   }
 
@@ -106,7 +108,7 @@ final class CompanionReadService {
   func load(_ query: ReadQuery, grant: PairingGrant, phone: DeviceIdentity, via cloud: any CompanionCloud, now: Date = .now, forceRefresh: Bool = false) async {
     let address = ReadAddress(macID: grant.macID, query: query)
     guard scope == grant.accountScope, !busy.contains(address), active.contains(address) || (active.count < 32 && active.filter { $0.macID == grant.macID }.count < 8) else { return }
-    expireResults()
+    expireViews()
     active.insert(address)
     busy.insert(address)
     let current = generation
@@ -190,7 +192,7 @@ final class CompanionReadService {
       try cache.save(JSONEncoder().encode(stored), documentID: id, scope: grant.accountScope)
       states[address] = ReadViewState(sourceGrant: grant, data: value, generatedAt: Date(timeIntervalSince1970: Double(projection.generatedAt) / 1000),
                                       isUnavailable: projection.status == .unavailable)
-      expireResults()
+      expireViews()
       record.completedAt = now
       pending[address] = record
     } catch {
@@ -234,7 +236,7 @@ final class CompanionReadService {
     }
   }
 
-  private func expireResults() {
+  private func expireViews() {
     expiryTask?.cancel()
     expiryTask = nil
     guard let scope else { return }
@@ -243,7 +245,9 @@ final class CompanionReadService {
     cache.remove(scope: scope) { data in
       guard let saved = try? JSONDecoder().decode(StoredRead.self, from: data),
             let projection = try? ReadProjection.decode(saved.projection.payload) else { return true }
-      guard let deadline = try? projection.resultExpiresAt else { return false }
+      let (cacheDeadline, overflow) = projection.generatedAt.addingReportingOverflow(86_400_000)
+      guard !overflow else { return true }
+      let deadline = min(cacheDeadline, (try? projection.resultExpiresAt) ?? Int64.max)
       if deadline <= now {
         return true
       }
@@ -251,7 +255,14 @@ final class CompanionReadService {
       return false
     }
     for address in Array(states.keys) {
-      guard var state = states[address] else { continue }
+      guard var state = states[address], state.data != nil, let generated = state.generatedAt else { continue }
+      let cacheDeadline = Int64(generated.timeIntervalSince1970 * 1000) + 86_400_000
+      if cacheDeadline <= now {
+        state.data = nil
+        states[address] = state
+        continue
+      }
+      next = min(next ?? cacheDeadline, cacheDeadline)
       let retained = state.data?.retainingResults(at: now)
       if retained != state.data {
         state.data = retained
@@ -265,7 +276,7 @@ final class CompanionReadService {
     let delay = max(0.001, Double(next - now) / 1000)
     expiryTask = Task { [weak self] in
       do { try await Task.sleep(for: .seconds(delay)) } catch { return }
-      self?.expireResults()
+      self?.expireViews()
     }
   }
 

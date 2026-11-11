@@ -14,11 +14,117 @@
 @testable import ByteQuay
 import ByteQuaySync
 import Foundation
+import Observation
 import os
 import Testing
 
 @MainActor
 struct CompanionReadServiceTests {
+  @Test func activationRemovesCacheWithOverflowingRetentionDeadline() throws {
+    let f = try ReadServiceFixture()
+    defer { f.clean() }
+    let timestamp = Int64(f.now.timeIntervalSince1970 * 1000)
+    let interest = try ReadInterest(grantID: f.grant.grantID, phoneID: f.phone.id, destinationMacID: f.mac.id,
+                                    accountScope: f.scope, createdAt: timestamp, expiresAt: timestamp + 300_000, query: .catalog)
+    let projection = try ReadProjection(interest: interest, generatedAt: Int64.max - 900_000, status: .unavailable)
+    let signed = try f.mac.sign(payload: projection.encoded(), purpose: .readProjection)
+    let stored = try JSONSerialization.data(withJSONObject: ["interest": JSONSerialization.jsonObject(with: interest.encoded()),
+                                                             "projection": JSONSerialization.jsonObject(with: signed.encoded())])
+    let cache = CompanionSnapshotCache(directory: f.directory.appending(path: "views"))
+    let id = try interest.cacheID
+    try cache.save(stored, documentID: id, scope: f.scope)
+    let service = f.service()
+    defer { service.suspend() }
+    #expect(cache.load(documentID: id, scope: f.scope) == nil)
+    #expect(service.states.isEmpty)
+  }
+
+  @Test func cachedViewExpiresAt24HoursWithoutLoadAndActivationRemovesItsFile() async throws {
+    let f = try ReadServiceFixture()
+    defer { f.clean() }
+    let time = OSAllocatedUnfairLock(initialState: f.now)
+    let service = f.service(clock: { time.withLock { $0 } })
+    defer { service.suspend() }
+    await service.load(.catalog, grant: f.grant, phone: f.phone, via: f.cloud, now: f.now)
+    try await f.publish(status: .ok)
+    await service.load(.catalog, grant: f.grant, phone: f.phone, via: f.cloud, now: f.now)
+    let id = try ReadQuery.catalog.cacheID(accountScope: f.scope, macID: f.mac.id, phoneID: f.phone.id)
+    let cache = CompanionSnapshotCache(directory: f.directory.appending(path: "views"))
+    let writes = await f.cloud.writes.count
+    time.withLock { $0 = f.now.addingTimeInterval(86399.999) }
+    #expect(service.state(.catalog, macID: f.mac.id).data != nil)
+    time.withLock { $0 = f.now.addingTimeInterval(86400) }
+    #expect(service.state(.catalog, macID: f.mac.id).data == nil)
+    // Foreground activation cleans files even when the account has not changed.
+    service.activate(accountScope: f.scope)
+    #expect(cache.load(documentID: id, scope: f.scope) == nil)
+    #expect(service.states[ReadAddress(macID: f.mac.id, query: .catalog)]?.data == nil)
+    #expect(await f.cloud.writes.count == writes)
+  }
+
+  @Test func idleCacheTimerUpdatesObserversAndPreservesPendingRefresh() async throws {
+    let f = try ReadServiceFixture(now: Date.now.addingTimeInterval(-86400 + 3))
+    defer { f.clean() }
+    let generatedAt = f.now
+    let original = f.service(clock: { generatedAt })
+    await original.load(.catalog, grant: f.grant, phone: f.phone, via: f.cloud, now: f.now)
+    try await f.publish(status: .ok)
+    await original.load(.catalog, grant: f.grant, phone: f.phone, via: f.cloud, now: f.now)
+    original.suspend()
+    let service = f.service()
+    defer { service.suspend() }
+    let refreshAt = Date.now
+    await service.load(.catalog, grant: f.grant, phone: f.phone, via: f.cloud, now: refreshAt)
+    #expect(service.state(.catalog, macID: f.mac.id).data != nil)
+    #expect(service.state(.catalog, macID: f.mac.id).isWaiting)
+    let observed = OSAllocatedUnfairLock(initialState: false)
+    withObservationTracking { _ = service.state(.catalog, macID: f.mac.id) } onChange: {
+      observed.withLock { $0 = true }
+    }
+    let writes = await f.cloud.writes
+    let cache = CompanionSnapshotCache(directory: f.directory.appending(path: "views"))
+    let id = try ReadQuery.catalog.cacheID(accountScope: f.scope, macID: f.mac.id, phoneID: f.phone.id)
+    for _ in 0 ..< 60 where cache.load(documentID: id, scope: f.scope) != nil {
+      try await Task.sleep(for: .milliseconds(100))
+    }
+    #expect(observed.withLock { $0 })
+    #expect(service.states[ReadAddress(macID: f.mac.id, query: .catalog)]?.data == nil)
+    #expect(service.state(.catalog, macID: f.mac.id).isWaiting)
+    #expect(cache.load(documentID: id, scope: f.scope) == nil)
+    #expect(await f.cloud.writes == writes)
+    await service.load(.catalog, grant: f.grant, phone: f.phone, via: f.cloud)
+    #expect(await f.cloud.writes == writes)
+    try await f.publish(status: .ok, now: .now)
+    await service.load(.catalog, grant: f.grant, phone: f.phone, via: f.cloud)
+    #expect(service.state(.catalog, macID: f.mac.id).data != nil)
+    #expect(!service.state(.catalog, macID: f.mac.id).isWaiting)
+  }
+
+  @Test func activationPrunesUnopenedExpiredFilesAndKeepsAnotherMacCache() async throws {
+    let f = try ReadServiceFixture()
+    let second = try ReadServiceFixture(phone: f.phone, directory: f.directory, now: f.now.addingTimeInterval(3600))
+    defer { f.clean() }
+    let time = OSAllocatedUnfairLock(initialState: f.now)
+    let service = f.service(clock: { time.withLock { $0 } })
+    for fixture in [f, second] {
+      await service.load(.catalog, grant: fixture.grant, phone: fixture.phone, via: fixture.cloud, now: fixture.now)
+      try await fixture.publish(status: .ok)
+      await service.load(.catalog, grant: fixture.grant, phone: fixture.phone, via: fixture.cloud, now: fixture.now)
+    }
+    service.suspend()
+    time.withLock { $0 = f.now.addingTimeInterval(86400) }
+    let restarted = f.service(clock: { time.withLock { $0 } })
+    defer { restarted.suspend() }
+    let cache = CompanionSnapshotCache(directory: f.directory.appending(path: "views"))
+    let oldID = try ReadQuery.catalog.cacheID(accountScope: f.scope, macID: f.mac.id, phoneID: f.phone.id)
+    let newerID = try ReadQuery.catalog.cacheID(accountScope: second.scope, macID: second.mac.id, phoneID: second.phone.id)
+    #expect(cache.load(documentID: oldID, scope: f.scope) == nil)
+    #expect(cache.load(documentID: newerID, scope: f.scope) != nil)
+    await restarted.load(.catalog, grant: second.grant, phone: second.phone, via: second.cloud, now: f.now.addingTimeInterval(86400))
+    #expect(restarted.state(.catalog, macID: second.mac.id).data != nil)
+    #expect(restarted.state(.catalog, macID: second.mac.id).isCached)
+  }
+
   @Test func resultExpiryAppliesWithoutRefreshAndDeletesRawCacheOnRestore() async throws {
     let f = try ReadServiceFixture()
     defer { f.clean() }
