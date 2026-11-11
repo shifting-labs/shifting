@@ -15,6 +15,14 @@ import { testBrowserScenarios } from '../../fixtures/browserScenarios';
 
 testBrowserScenarios([
   {
+    name: 'configures a review before starting without changing global settings',
+    expected: 5, timeout: 30_000,
+    fixture: {
+      prefix: 'bytequay-review-start-', entry: 'src/pulls/agent-review/fixtures/reviewStartBrowser.tsx', global: 'ReviewStartTests',
+      styles: true, charset: true, width: 900, height: 800,
+    },
+  },
+  {
     name: 'changes the next review provider and model in the shared conversation composer',
     expected: 1, timeout: 120_000,
     fixture: {

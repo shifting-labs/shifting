@@ -87,12 +87,13 @@ describe('starting a review', () => {
     expect(html).not.toContain('>Reviewing</strong>');
   });
 
-  it('offers Start review and separates private availability from publication rights', () => {
+  it('offers Start review without introductory copy', () => {
     const html = tab(null);
-    expect(html).toContain('No agent review yet');
+    expect(html).not.toContain('>Review configuration<');
+    expect(html).not.toContain('No agent review yet');
+    expect(html).not.toContain('exact head into a managed worktree');
     expect(html).toContain('Start review');
-    expect(html).toContain('Private review is available on your own and closed pull requests too');
-    expect(html).toContain('normal review permissions');
+    expect(html).not.toContain('Private review is available');
   });
 
   it('offers to watch the repository before starting a review', () => {

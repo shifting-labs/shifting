@@ -11,7 +11,6 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { AgentSetupNotice, useAgentAvailability } from '../../agents/availability';
 import { PanelsTopLeft } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
@@ -55,6 +54,7 @@ import ReviewDetails from './ReviewDetails';
 import ReviewFindingCard from './ReviewFindingCard';
 import { PASSES, ReviewActivityPanel, ReviewEvidencePanel, useReviewActivity } from './ReviewRunPanels';
 import ReviewSummaryCard from './ReviewSummaryCard';
+import ReviewStart from './ReviewStart';
 import { FindingsHead, shownRound } from './SummaryTimeline';
 import type { AgentReviewDto, ReviewFindingDto, ReviewRunDto } from './contracts';
 import { findingLines } from './contracts';
@@ -130,9 +130,7 @@ export default function AgentReviewTab({
   localReview?: LocalReviewThreads;
   onSelectCommit?: (sha: string, snapshot?: { headSha: string; baseSha: string }) => void;
 }) {
-  const availability = useAgentAvailability(workspaceId);
   useNoticeSource(mode === 'conversation' ? review?.task.id ?? null : null);
-  const [starting, setStarting] = useState(false);
   const [watchRepositoryId, setWatchRepositoryId] = useState<number | null>(null);
   const [pendingAction, setPendingAction] = useState<PendingAction | null>(null);
   const busy = pendingAction !== null;
@@ -512,16 +510,6 @@ export default function AgentReviewTab({
   const chosenCommits = commitRange === null ? undefined : startCommits.slice(commitRange.start, commitRange.end + 1).map(commit => commit.sha);
   const commitPicker = startRepo !== undefined && <CommitPicker commits={startCommits} range={commitRange} onChange={setCommitRange} />;
 
-  const start = () => {
-    if (workspaceId === undefined || detail === null || !availability.review) return;
-    setStarting(true);
-    setError(null);
-    void window.bridge.startAgentReview(workspaceId, detail.repo, detail.number, chosenCommits)
-      .then(updated => { onReviewChange(updated); recordReviewAttentionAction(updated, 'prompt'); })
-      .catch(failure => setError(errorMessage(failure)))
-      .finally(() => setStarting(false));
-  };
-
   const navigate = useCallback((finding: ReviewFindingDto) => {
     // A finding about the whole pull request has no lines to show in Changes.
     const lines = findingLines(finding);
@@ -578,39 +566,16 @@ export default function AgentReviewTab({
 
   if (review === null) {
     if (detail === null) return null;
-    if (!availability.review) return <><LocalComments localReview={localReview} /><AgentSetupNotice workspaceId={workspaceId} /></>;
     const commits = detail.recentActivity.filter(activity => activity.eventType === 'committed').length;
     return (
       <ReviewCommentIndex className="agr-summary">
       <LocalComments localReview={localReview} />
-      <div className="agr-empty">
-        <svg width="26" height="26" viewBox="0 0 16 16" fill="none" aria-hidden="true" className="agr-empty__icon">
-          <path d="M2.5 3.5h11v7h-6l-3 2.5v-2.5h-2z" stroke="currentColor" strokeWidth="1.2" strokeLinejoin="round" />
-          <path d="M5.5 6.5h5M5.5 8.5h3" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />
-        </svg>
-        <div className="agr-empty__title">No agent review yet</div>
-        <p>
-          ByteQuay checks out this pull request&apos;s exact head into a managed worktree and starts a private review
-          task. Nothing is posted — you decide what, if anything, becomes a comment.
-        </p>
-        <div className="agr-empty__actions">
-          {commitPicker}
-          <button type="button" className="agr-action is-primary" disabled={starting} onClick={start}>
-            {starting ? 'Starting…' : 'Start review'}
-          </button>
-          <span className="agr-empty__scope">
-            {chosenCommits !== undefined ? `${chosenCommits.length} of ${plural(startCommits.length, 'commit')}` : <>
-              {detail.changedFiles} {detail.changedFiles === 1 ? 'file' : 'files'}
-              {commits > 0 ? `, ${commits} ${commits === 1 ? 'commit' : 'commits'}` : ''}
-            </>}
-          </span>
-        </div>
-        {error !== null && <div className="agr-error" role="alert">{error}</div>}
-        <div className="agr-empty__note">
-          Private review is available on your own and closed pull requests too. Publishing comments still follows the
-          pull request&apos;s normal review permissions.
-        </div>
-      </div>
+      <ReviewStart key={`${workspaceId}:${detail.repo}:${detail.number}`} workspaceId={workspaceId} detail={detail}
+        commits={chosenCommits} commitPicker={commitPicker} onReviewChange={onReviewChange}
+        scope={chosenCommits !== undefined ? `${chosenCommits.length} of ${plural(startCommits.length, 'commit')}` : <>
+          {detail.changedFiles} {detail.changedFiles === 1 ? 'file' : 'files'}
+          {commits > 0 ? `, ${commits} ${commits === 1 ? 'commit' : 'commits'}` : ''}
+        </>} />
       </ReviewCommentIndex>
     );
   }

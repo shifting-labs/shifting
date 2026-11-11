@@ -500,6 +500,10 @@ Watch the repository and pick a ready Review model first.
 
 1. Choose **WorkBench → Summary → Start review**, or **Review changes** in a
    task. If the task's agent is working, the review starts when it finishes.
+   Before starting a pull request's first review in Summary, choose its provider,
+   model, effort, and fast mode where supported. These choices apply only to that
+   review; leave them unchanged or click the reset icon (**Use global review
+   settings**) beside the selectors to use your global Review configuration.
    To review only some commits, pick them in **Commits** and click **Save** first.
    The same picker in **Changes** applies selections only after **Save**;
    **Cancel** discards changes to the selection. **Review again** later covers

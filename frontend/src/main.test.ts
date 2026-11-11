@@ -53,6 +53,7 @@ vi.mock('electron', () => ({
     getAppPath: () => process.cwd(), getPath: () => '/tmp/bytequay-main-test', getVersion: () => 'test', setAboutPanelOptions: vi.fn(),
   },
   protocol: { registerSchemesAsPrivileged: vi.fn() },
+  powerMonitor: { on: vi.fn() },
   session: { defaultSession: { webRequest: { onHeadersReceived: vi.fn() } } },
   globalShortcut: { register: () => true },
   ipcMain: { handle: (channel: string, handler: (...args: unknown[]) => Promise<unknown>) => desktop.handlers.set(channel, handler), on: vi.fn() },
@@ -481,6 +482,18 @@ it('routes CI detail reads and replies to the authenticated CI API', async () =>
     headers: withHeaders({ 'Content-Type': 'application/json', 'X-ByteQuay-Session': 'test-session', 'Idempotency-Key': 'steer-key' }),
   }));
   expect(fetch).toHaveBeenCalledTimes(3);
+});
+
+it('passes the first review configuration and commit scope to the review API', async () => {
+  await startMain();
+  const fetch = vi.fn(async () => new Response(JSON.stringify(runningReviewFixture()), { headers: { 'Content-Type': 'application/json' } }));
+  vi.stubGlobal('fetch', fetch);
+  const configuration = { laneId: 'claude', model: 'opus', effort: 'high', serviceTier: null };
+  const commits = ['a'.repeat(40)];
+  await desktop.handlers.get('review:start')?.({}, 'workspace-1', 'owner/repository', 42, commits, configuration);
+  expect(fetch).toHaveBeenLastCalledWith('http://127.0.0.1:9527/api/agent-review', expect.objectContaining({
+    method: 'POST', body: JSON.stringify({ workspaceId: 'workspace-1', repo: 'owner/repository', number: 42, commits, configuration }),
+  }));
 });
 
 it.each([

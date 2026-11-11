@@ -318,6 +318,78 @@ class TestAgentReviewService
     }
 
     @Test
+    void startUsesTheSelectedConfigurationWithoutChangingSavedDefaults()
+    {
+        AgentLaneId selectedLane = new AgentLaneId("claude");
+        ReviewConfiguration configuration = new ReviewConfiguration(selectedLane, "opus", Optional.of("Max"), Optional.empty());
+        when(fixture.lanes.status(eq(selectedLane), any()))
+                .thenReturn(new AgentProviderStatus(selectedLane, AgentProviderStatus.Readiness.READY, Optional.empty(), "ready", AgentCapabilities.none()));
+
+        fixture.service.start(WORKSPACE, REPO, NUMBER, ImmutableList.of(), Optional.of(configuration));
+
+        ArgumentCaptor<CreateAgentTaskCommand> create = ArgumentCaptor.forClass(CreateAgentTaskCommand.class);
+        verify(fixture.tasks).create(create.capture());
+        assertThat(create.getValue().laneId()).isEqualTo(selectedLane);
+        assertThat(create.getValue().defaults()).isEqualTo(new AgentTaskDefaults(Optional.of("opus"), Optional.of("Max"), AgentPermissionPolicy.AUTO, Optional.empty()));
+        verify(fixture.models).validateWorkspaceAccess("claude", Optional.of(WORKSPACE));
+        verify(fixture.models).validateSelection("claude", "opus", Optional.of("Max"), Optional.empty());
+        verify(fixture.models, never()).agentModel(any(), any());
+        verify(fixture.lanes).checkWorkspaceAccess(selectedLane, Optional.of(WORKSPACE));
+        verify(fixture.turns).start(any());
+    }
+
+    @Test
+    void startWithoutAConfigurationUsesTheWorkspaceReviewDefaults()
+    {
+        fixture.service.start(WORKSPACE, REPO, NUMBER, ImmutableList.of(), Optional.empty());
+
+        verify(fixture.models).agentModel(AgentModelType.REVIEW, Optional.of(WORKSPACE));
+        verify(fixture.tasks).create(argThat(command -> command.laneId().equals(LANE) && command.defaults().equals(DEFAULTS)));
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void invalidStartConfigurationCannotCreateAReview(boolean forbiddenAccount)
+    {
+        ReviewConfiguration configuration = new ReviewConfiguration(LANE, "gpt-5-codex", Optional.of("high"), Optional.of("fast"));
+        IllegalArgumentException failure = new IllegalArgumentException(forbiddenAccount ? "Account belongs to another workspace" : "Unknown effort or service tier");
+        if (forbiddenAccount) {
+            doThrow(failure).when(fixture.models).validateWorkspaceAccess("codex", Optional.of(WORKSPACE));
+        }
+        else {
+            doThrow(failure).when(fixture.models).validateSelection("codex", "gpt-5-codex", Optional.of("high"), Optional.of("fast"));
+        }
+
+        assertThatThrownBy(() -> fixture.service.start(WORKSPACE, REPO, NUMBER, ImmutableList.of(), Optional.of(configuration))).isSameAs(failure);
+
+        assertThat(fixture.store.listOpenReviews()).isEmpty();
+        verify(fixture.tasks, never()).create(any());
+        verify(fixture.turns, never()).start(any());
+    }
+
+    @Test
+    void startAppliesConfigurationBeforeStartingAPreparedReviewButKeepsAnExistingRun()
+    {
+        when(fixture.tasks.prepare(any(CreateAgentTaskCommand.class))).thenReturn(idleTask());
+        AgentReviewProjection prepared = fixture.service.prepare(WORKSPACE, REPO, NUMBER);
+        ReviewConfiguration configuration = new ReviewConfiguration(LANE, "gpt-5-codex", Optional.of("high"), Optional.of("fast"));
+
+        AgentReviewProjection started = fixture.service.start(WORKSPACE, REPO, NUMBER, ImmutableList.of(), Optional.of(configuration));
+
+        assertThat(started.review().id()).isEqualTo(prepared.review().id());
+        assertThat(started.runs()).hasSize(1);
+        InOrder order = inOrder(fixture.tasks, fixture.turns);
+        order.verify(fixture.tasks).updateDefaults(argThat(command -> command.defaults().laneId().equals(Optional.of(LANE))
+                && command.defaults().effort().equals(Optional.of("high")) && command.defaults().serviceTier().equals(Optional.of("fast"))));
+        order.verify(fixture.turns).start(any());
+
+        fixture.service.start(WORKSPACE, REPO, NUMBER, ImmutableList.of(), Optional.of(configuration));
+
+        verify(fixture.tasks, times(1)).updateDefaults(any());
+        verify(fixture.turns, times(1)).start(any());
+    }
+
+    @Test
     void composerSelectionUpdatesOnlyTheReviewTaskAndChecksWorkspaceAccess()
     {
         AgentReviewProjection review = fixture.service.start(WORKSPACE, REPO, NUMBER);

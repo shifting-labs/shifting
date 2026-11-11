@@ -43,6 +43,7 @@ export function ProviderPicker({ providers, selectedId, onSelect, onOpenSettings
   }, true, open);
   const cardId = useId();
   const selected = providers.find((provider) => provider.id === selectedId);
+  const label = selected?.label ?? (selectedId === '' ? 'Select provider' : laneLabel(selectedId));
   const focusTarget = providerFocusTarget(providers, selectedId);
 
   const close = (restoreFocus = false): void => {
@@ -63,7 +64,7 @@ export function ProviderPicker({ providers, selectedId, onSelect, onOpenSettings
         ref={triggerRef}
         type="button"
         className="agt-compose__chip"
-        aria-label={`Provider: ${selected?.label ?? laneLabel(selectedId)}`}
+        aria-label={`Provider: ${label}`}
         disabled={disabled}
         aria-haspopup="dialog"
         aria-expanded={open}
@@ -76,7 +77,7 @@ export function ProviderPicker({ providers, selectedId, onSelect, onOpenSettings
         }}
         onClick={() => setOpen((value) => !value)}
       >
-        <ProviderIcon id={selectedId} size={13} />{selected?.label ?? laneLabel(selectedId)} <Chevron open size={11} />
+        <ProviderIcon id={selectedId} size={13} />{label} <Chevron open size={11} />
       </button>
       {open && (
         <div

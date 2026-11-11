@@ -95,6 +95,7 @@ import {
   parseAgentReview,
   parseAgentReviews,
   parseReviewDraft,
+  type ReviewModelSelection,
 } from './pulls/agent-review/contracts';
 import { parseWorktreeChanges, codeHostKey, parseCodeHost, parseLocalRun, parseLocalRunOutput, parseLocalRuns, parseReviewCodeFile, parseReviewCodeFiles } from './pulls/code-tests/contracts';
 import { AgentSubscriptions } from './agents/subscriptions';
@@ -1117,8 +1118,8 @@ function registerIpc(): void {
     return value === null ? null : parseAgentReview(value);
   });
   // Starting or updating a review fetches remote refs and waits for provider startup before responding.
-  ipcMain.handle('review:start', (_event, workspaceId: string, repo: string, number: number, commits?: string[]) =>
-    review('', {}, { method: 'POST', body: JSON.stringify({ workspaceId, repo, number, commits }), signal: AbortSignal.timeout(15 * 60_000) }));
+  ipcMain.handle('review:start', (_event, workspaceId: string, repo: string, number: number, commits?: string[], configuration?: ReviewModelSelection) =>
+    review('', {}, { method: 'POST', body: JSON.stringify({ workspaceId, repo, number, commits, configuration }), signal: AbortSignal.timeout(15 * 60_000) }));
   ipcMain.handle('review:worktree:prepare', (_event, workspaceId: string, repo: string, number: number) =>
     review('/worktree', {}, { method: 'POST', body: JSON.stringify({ workspaceId, repo, number }), signal: AbortSignal.timeout(15 * 60_000) }));
   ipcMain.handle('review:task:find', async (_event, workspaceId: string, taskId: string) => {

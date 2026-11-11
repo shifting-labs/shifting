@@ -22,6 +22,7 @@ import '../css/modals.css';
 import AgentReviewTab from '../pulls/agent-review/AgentReviewTab';
 import type { PullRequestDetailDto, RepositorySearchResultDto, WatchRepositoryCommand, WatchRepositoryPreviewDto, WatchRepositoryTopology, WorkspaceDto } from '../types';
 import { assert, settle, element as requiredElement } from './harness';
+import { PREVIEW_CATALOG } from '../agents/fixtures/previewBridge';
 
 const repository = { owner: 'octocat', repo: 'project' };
 const result: RepositorySearchResultDto = {
@@ -139,6 +140,7 @@ export async function run(): Promise<string[]> {
       },
       // Start review offers the PR's commits.
       fetchPrDiffCommits: async () => [],
+      getModelSettings: async () => PREVIEW_CATALOG,
     } satisfies Partial<Window['bridge']> });
     const detail: PullRequestDetailDto = {
       id: 1, repo: result.fullName, number: 2, title: 'Update project', htmlUrl: null, state: 'open', draft: false,

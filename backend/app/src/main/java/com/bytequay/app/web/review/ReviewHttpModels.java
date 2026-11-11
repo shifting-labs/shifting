@@ -13,10 +13,12 @@
  */
 package com.bytequay.app.web.review;
 
+import com.bytequay.agent.spi.AgentLaneId;
 import com.bytequay.app.review.AgentReviewProjection;
 import com.bytequay.app.review.AgentReviewProjection.TaskView;
 import com.bytequay.app.review.AgentReviewProjection.TurnView;
 import com.bytequay.app.review.AgentReviewProjection.WorktreeSyncView;
+import com.bytequay.app.review.ReviewConfiguration;
 import com.bytequay.app.review.ReviewPublicationService;
 import com.bytequay.core.review.AgentReview;
 import com.bytequay.core.review.ReviewAnchor;
@@ -328,7 +330,15 @@ final class ReviewHttpModels
     record PublishResponse(DraftResponse draft, List<String> publishedItemIds, Optional<String> uncertainReason) {}
 
     /** A review start; {@code commits} are the consecutive commits, oldest first, its first run covers, and absent or empty means the whole pull request. */
-    record StartRequest(String workspaceId, String repo, Integer number, Optional<List<String>> commits) {}
+    record StartRequest(String workspaceId, String repo, Integer number, Optional<List<String>> commits, Optional<ConfigurationRequest> configuration) {}
+
+    record ConfigurationRequest(String laneId, String model, Optional<String> effort, Optional<String> serviceTier)
+    {
+        ReviewConfiguration selection()
+        {
+            return new ReviewConfiguration(new AgentLaneId(laneId), model, effort, serviceTier);
+        }
+    }
 
     record StopRuntimeRequest(String generation) {}
 

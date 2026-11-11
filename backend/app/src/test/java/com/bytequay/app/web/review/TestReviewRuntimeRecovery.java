@@ -49,6 +49,7 @@ import com.bytequay.app.process.OwnedProcessRecovery;
 import com.bytequay.app.process.ProcessSupervisor;
 import com.bytequay.app.review.AgentReviewProjection;
 import com.bytequay.app.review.AgentReviewService;
+import com.bytequay.app.review.ReviewConfiguration;
 import com.bytequay.app.review.ReviewPublicationService;
 import com.bytequay.app.service.hosting.HostingReadSession;
 import com.bytequay.app.service.pr.PullRequestRead;
@@ -130,6 +131,29 @@ class TestReviewRuntimeRecovery
     private final ReviewController controller = new ReviewController(
             reviews, publications, pullRequests, turns, mock(AgentEventService.class), mock(AgentApprovalService.class), recovery, new AgentStreamRegistry(),
             memories, new WriteVersion());
+
+    @Test
+    void startPassesAnOptionalReviewConfigurationWithoutChangingTheDefaultRequest()
+            throws Exception
+    {
+        ReviewConfiguration configuration = new ReviewConfiguration(new AgentLaneId("codex"), "gpt-5-codex", Optional.of("high"), Optional.of("fast"));
+        when(reviews.start("workspace-1", "owner/repo", 7, ImmutableList.of("head"), Optional.of(configuration))).thenReturn(projection());
+        when(reviews.start("workspace-1", "owner/repo", 7, ImmutableList.of(), Optional.empty())).thenReturn(projection());
+        MockMvc mvc = standaloneSetup(controller).build();
+
+        mvc.perform(post("/api/agent-review").contentType("application/json").content("""
+                {"workspaceId":"workspace-1","repo":"owner/repo","number":7,"commits":["head"],
+                 "configuration":{"laneId":"codex","model":"gpt-5-codex","effort":"high","serviceTier":"fast"}}
+                """))
+                .andExpect(status().isOk());
+        mvc.perform(post("/api/agent-review").contentType("application/json").content("""
+                {"workspaceId":"workspace-1","repo":"owner/repo","number":7}
+                """))
+                .andExpect(status().isOk());
+
+        verify(reviews).start("workspace-1", "owner/repo", 7, ImmutableList.of("head"), Optional.of(configuration));
+        verify(reviews).start("workspace-1", "owner/repo", 7, ImmutableList.of(), Optional.empty());
+    }
 
     @Test
     void reviewValuesKeepTheirExactJsonFieldsWithoutExposingStoredRunInternals()

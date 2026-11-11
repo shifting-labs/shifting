@@ -1467,6 +1467,7 @@ export async function runStartChosenCommits(): Promise<string> {
   const started: Array<string[] | undefined> = [];
   const original = window.bridge;
   window.bridge = { ...original,
+    getModelSettings: createPreviewBridge('workspace').getModelSettings,
     fetchPrDiffCommits: async () => [commit('a', 'Add the parser'), commit('b', 'Reset the parser'), commit('c', 'Fix the parser')],
     startAgentReview: async (_workspaceId, _repo, _number, commits) => { started.push(commits); return reviewFixture(); },
   };

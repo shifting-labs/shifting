@@ -303,7 +303,13 @@ public class AgentReviewService
      */
     public AgentReviewProjection start(String workspaceId, String repo, int number, List<String> commits)
     {
-        return prepare(workspaceId, repo, number, true, commits, Optional.empty(), Optional.empty(), () -> {});
+        return start(workspaceId, repo, number, commits, Optional.empty());
+    }
+
+    /** An explicit configuration applies to this review only; absence retains the workspace's Review defaults. */
+    public AgentReviewProjection start(String workspaceId, String repo, int number, List<String> commits, Optional<ReviewConfiguration> configuration)
+    {
+        return prepare(workspaceId, repo, number, true, commits, configuration, Optional.empty(), Optional.empty(), () -> {});
     }
 
     /** A rule may create a review, but cannot claim or resume one the user opened concurrently. */
@@ -314,25 +320,26 @@ public class AgentReviewService
             if (store.findOpenReview(workspaceId, repository, number).isPresent() || !authorized.getAsBoolean()) {
                 return Optional.empty();
             }
-            return Optional.of(prepare(workspaceId, repository, number, true, ImmutableList.of(), Optional.of(focus), Optional.empty(), () -> {}));
+            return Optional.of(prepare(workspaceId, repository, number, true, ImmutableList.of(), Optional.empty(), Optional.of(focus), Optional.empty(), () -> {}));
         });
     }
 
     /** Prepares the PR working copy for exploration without starting an agent review. */
     public AgentReviewProjection prepare(String workspaceId, String repo, int number)
     {
-        return prepare(workspaceId, repo, number, false, ImmutableList.of(), Optional.empty(), Optional.empty(), () -> {});
+        return prepare(workspaceId, repo, number, false, ImmutableList.of(), Optional.empty(), Optional.empty(), Optional.empty(), () -> {});
     }
 
     /** Starts only the revision the remote user previewed; the snapshot, not an earlier cache read, supplies the comparison. */
     public AgentReviewProjection startAtHead(String workspaceId, String repo, int number, String expectedHead, Runnable authorize)
     {
         checkArgument(expectedHead != null && expectedHead.matches("(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{64})"), "Invalid review head");
-        return prepare(workspaceId, repo, number, true, ImmutableList.of(), Optional.empty(), Optional.of(expectedHead), requireNonNull(authorize, "authorize is null"));
+        return prepare(workspaceId, repo, number, true, ImmutableList.of(), Optional.empty(), Optional.empty(), Optional.of(expectedHead),
+                requireNonNull(authorize, "authorize is null"));
     }
 
-    private AgentReviewProjection prepare(String workspaceId, String repo, int number, boolean startReview, List<String> commits, Optional<String> focus,
-            Optional<String> expectedHead, Runnable authorize)
+    private AgentReviewProjection prepare(String workspaceId, String repo, int number, boolean startReview, List<String> commits,
+            Optional<ReviewConfiguration> configuration, Optional<String> focus, Optional<String> expectedHead, Runnable authorize)
     {
         String repository = normalize(repo);
         Lock lock = startLocks.get(workspaceId + "/" + repository + "#" + number);
@@ -353,9 +360,19 @@ public class AgentReviewService
                     checkArgument(expectedHead.orElseThrow().equalsIgnoreCase(runs.getLast().headSha()), "The open review is at another revision; refresh the pull request");
                     authorize.run();
                 }
-                return withLock(locks.lock(reviewId), () -> startReview && store.listRuns(reviewId).isEmpty() ? resume(reviewId, commits) : projection(reviewId));
+                return withLock(locks.lock(reviewId), () -> {
+                    if (!startReview || !store.listRuns(reviewId).isEmpty()) {
+                        return projection(reviewId);
+                    }
+                    configuration.ifPresent(value -> configure(reviewId, tasks.get(TaskId.valueOf(existing.orElseThrow().taskId())).version(),
+                            value.laneId(), value.model(), value.effort(), value.serviceTier()));
+                    return resume(reviewId, commits);
+                });
             }
-            ModelSelection selection = selectModel(workspaceId);
+            ModelSelection selection = configuration.map(value -> {
+                validateConfiguration(workspaceId, value.laneId(), value.model(), value.effort(), value.serviceTier());
+                return new ModelSelection(value.laneId(), new AgentTaskDefaults(Optional.of(value.model()), value.effort(), AgentPermissionPolicy.AUTO, value.serviceTier()));
+            }).orElseGet(() -> selectModel(workspaceId));
             if (startReview) {
                 WorkflowAgentTasks.requireReady(lanes, selection.laneId());
             }
@@ -446,14 +463,19 @@ public class AgentReviewService
         return withLock(locks.lock(reviewId), () -> {
             AgentReview review = requireOpen(reviewId);
             AgentTask task = tasks.get(TaskId.valueOf(review.taskId()));
-            models.validateWorkspaceAccess(lane.value(), Optional.of(review.workspaceId()));
-            models.validateSelection(lane.value(), model, effort, serviceTier);
-            lanes.checkWorkspaceAccess(lane, task.workspaceId());
-            lanes.require(lane);
+            validateConfiguration(review.workspaceId(), lane, model, effort, serviceTier);
             tasks.updateDefaults(new UpdateAgentTaskDefaultsCommand(task.id(), expectedVersion,
                     new AgentTaskDefaults(Optional.of(model), effort, AgentPermissionPolicy.AUTO, serviceTier).withLaneId(lane)));
             return projection(reviewId);
         });
+    }
+
+    private void validateConfiguration(String workspaceId, AgentLaneId lane, String model, Optional<String> effort, Optional<String> serviceTier)
+    {
+        models.validateWorkspaceAccess(lane.value(), Optional.of(workspaceId));
+        models.validateSelection(lane.value(), model, effort, serviceTier);
+        lanes.checkWorkspaceAccess(lane, Optional.of(workspaceId));
+        lanes.require(lane);
     }
 
     /** Cancels the active run and pauses follow-up; the review and its discussion stay open. */

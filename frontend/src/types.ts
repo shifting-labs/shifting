@@ -43,6 +43,7 @@ import type {
   AgentReviewDto,
   ReviewDraftDto,
   ReviewEvent,
+  ReviewModelSelection,
   ReviewSide,
 } from './pulls/agent-review/contracts';
 import type { WorktreeChangesDto, WorktreeChangesRequest, CodeHostRef, LocalRunDto, LocalRunOutputDto, ReviewCodeFileDto, ReviewCodeFilesDto } from './pulls/code-tests/contracts';
@@ -2377,7 +2378,7 @@ export type Bridge = LabBridge & WorkItemBridge & JiraBridge & GoogleBridge & Ar
    * Starts a private review, or returns the open one: one review per workspace and pull request. `commits` are the
    * consecutive commits, oldest first, the first run covers; omitted for the whole pull request.
    */
-  startAgentReview: (workspaceId: string, repo: string, number: number, commits?: string[]) => Promise<AgentReviewDto>;
+  startAgentReview: (workspaceId: string, repo: string, number: number, commits?: string[], configuration?: ReviewModelSelection) => Promise<AgentReviewDto>;
   prepareReviewWorktree: (workspaceId: string, repo: string, number: number) => Promise<AgentReviewDto>;
   findTaskAgentReview: (workspaceId: string, taskId: string) => Promise<AgentReviewDto | null>;
   startTaskAgentReview: (workspaceId: string, taskId: string) => Promise<AgentReviewDto>;
