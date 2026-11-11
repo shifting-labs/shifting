@@ -14,7 +14,7 @@
 
 import { useAgentAvailability } from './availability';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Eye, EyeOff, GitPullRequest, Pencil, SquareCheck, Sun } from 'lucide-react';
+import { Eye, EyeOff, Pencil, SquareCheck, Sun } from 'lucide-react';
 import RepoAvatar from '../RepoAvatar';
 import AttentionList from '../home/AttentionList';
 import TodayList, { ACTION_ICONS, openTarget, useWideWindow } from '../home/TodayList';
@@ -319,9 +319,6 @@ export function AgentHomeView({
           </>}
           <TaskShortcuts draft={draft} onDraftChange={onDraftChange} disabled={busy} backports={backports}
             reference={composer.reference} onReferenceChange={composer.onReferenceChange} />
-          <button type="button" className="agt-start" disabled={busy} onClick={() => onDraftChange('@contribute ')}>
-            <GitPullRequest size={13} strokeWidth={1.9} aria-hidden="true" />Contribute
-          </button>
         </> : undefined}>
           {error !== null && <div className="cmt-error" role="alert">{error}</div>}
           <TaskComposer {...composer} workspaceId={workspaceId} backport={backports} />

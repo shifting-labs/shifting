@@ -267,6 +267,16 @@ export async function runComposer() {
         await type(text); assert(option() === null, 'Unrelated or completed text has no suggestion');
       }
       assert(pill?.textContent === 'Backport', `${surface}: Backport pill sits next to repository`);
+      const contribute = element<HTMLButtonElement>('[title="Add @contribute to the composer"]', view.host, `${surface}: Contribute shortcut exists`);
+      await type('Improve error messages'); contribute.click(); await settle();
+      assert(value() === '@contribute Improve error messages' && document.activeElement === input && caret() === 12 && view.sends.length === 0,
+        'Contribute preserves the draft and focuses the input without sending');
+      contribute.click(); await settle();
+      assert(value() === '@contribute Improve error messages', 'Repeated clicks do not duplicate Contribute');
+      pill?.click(); await settle();
+      assert(value() === '@backport Improve error messages', 'Switching shortcuts replaces Contribute and preserves the draft');
+      contribute.click(); await settle();
+      assert(value() === '@contribute Improve error messages', 'Contribute replaces the previous shortcut');
       await type('oss/repo #1234'); pill?.click(); await settle();
       assert(value() === '@backport oss/repo #1234' && document.activeElement === input, 'Pill preserves draft and focuses input');
       pill?.click(); await settle();

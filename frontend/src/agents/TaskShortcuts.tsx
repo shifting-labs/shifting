@@ -11,13 +11,14 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { CircleDot, GitBranch, ListChecks } from 'lucide-react';
+import { CircleDot, GitBranch, GitPullRequest, ListChecks } from 'lucide-react';
 import { removeReferenceDraft, type ComposerReference } from './composerReference';
 
 const SHORTCUTS = [
   { name: 'backport', label: 'Backport', icon: GitBranch },
   { name: 'fix', label: 'Fix issues and failures', icon: CircleDot },
   { name: 'review', label: 'Review code and suggest changes', icon: ListChecks },
+  { name: 'contribute', label: 'Contribute', icon: GitPullRequest },
 ] as const;
 
 function startTaskRequest(button: HTMLButtonElement, name: string, draft: string, onDraftChange: (draft: string) => void): void {
