@@ -54,6 +54,8 @@ import com.bytequay.app.service.pr.PullRequestService;
 import com.bytequay.app.service.settings.SetupPreferences;
 import com.bytequay.app.service.settings.SetupSettingsService;
 import com.bytequay.app.workspace.WorkspaceHostingService;
+import com.bytequay.core.domain.CompanionSourceDeletion;
+import com.bytequay.core.store.CompanionSourceStore;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import org.junit.jupiter.api.Test;
@@ -64,6 +66,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Consumer;
@@ -79,6 +82,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
@@ -102,6 +106,38 @@ class TestCompanionCommandExecutor
     private final CompanionCatalogService catalog = mock(CompanionCatalogService.class);
     private final AgentApprovalStore approvals = mock(AgentApprovalStore.class);
     private final AgentApprovalService decisions = mock(AgentApprovalService.class);
+    private final CompanionSourceStore sources = mock(CompanionSourceStore.class);
+
+    @Test
+    void aDeletedConversationCannotBeRecreatedByAnOldRemoteRequest()
+            throws Exception
+    {
+        CompanionRequestsFixture test = new CompanionRequestsFixture();
+        AssistantMessage operation = new AssistantMessage(ID.toUpperCase(Locale.ROOT), "A previously submitted message",
+                new AssistantContext(ImmutableList.of(), Optional.empty(), ImmutableList.of()));
+        Request request = request(operation);
+        test.service.accept(CompanionRequestsFixture.signed(request));
+        when(setup.preferences()).thenReturn(new SetupPreferences(SetupPreferences.Step.COMPLETE, true));
+        when(sources.deletedAfter(CompanionSourceDeletion.Kind.CONVERSATION, ID, request.createdAt() - 30_000)).thenReturn(true);
+        assertThatThrownBy(() -> executor(test).execute(request, test.rows.get(ID))).isInstanceOf(CompanionCommandExecutor.Refused.class).hasMessageContaining("was deleted");
+        verifyNoInteractions(assistant);
+    }
+
+    @Test
+    void deletionWhileAssistantWaitsIsRefusedAtFinalAdmission()
+            throws Exception
+    {
+        CompanionRequestsFixture test = new CompanionRequestsFixture();
+        Request request = request(new AssistantMessage(ID, "A waiting message", new AssistantContext(ImmutableList.of(), Optional.empty(), ImmutableList.of())));
+        test.service.accept(CompanionRequestsFixture.signed(request));
+        when(setup.preferences()).thenReturn(new SetupPreferences(SetupPreferences.Step.COMPLETE, true));
+        when(assistant.send(anyString(), anyString(), any(), any(), anyString(), any())).thenAnswer(call -> {
+            when(sources.deletedAfter(CompanionSourceDeletion.Kind.CONVERSATION, ID, request.createdAt() - 30_000)).thenReturn(true);
+            call.<Runnable>getArgument(5).run();
+            throw new AssertionError("A deleted conversation must not accept the message");
+        });
+        assertThatThrownBy(() -> executor(test).execute(request, test.rows.get(ID))).isInstanceOf(CompanionCommandExecutor.Refused.class).hasMessageContaining("was deleted");
+    }
 
     @Test
     void sendsAssistantWithPersistedOriginKeyAndExactPhoneContext()
@@ -113,9 +149,10 @@ class TestCompanionCommandExecutor
         Request request = request(operation);
         test.service.accept(CompanionRequestsFixture.signed(request));
         when(setup.preferences()).thenReturn(new SetupPreferences(SetupPreferences.Step.COMPLETE, true));
-        when(assistant.send(anyString(), anyString(), any(), any(), anyString())).thenReturn("message-id");
+        when(assistant.send(anyString(), anyString(), any(), any(), anyString(), any())).thenReturn("message-id");
         assertThat(executor(test).execute(request, test.rows.get(ID)).result().id()).isEqualTo("message-id");
-        verify(assistant).send(ID, operation.text(), operation.context().visibleReferences(), operation.context().onScreenReference(), "companion:" + ID);
+        verify(assistant).send(eq(ID), eq(operation.text()), eq(operation.context().visibleReferences()), eq(operation.context().onScreenReference()),
+                eq("companion:" + ID), any());
     }
 
     @Test
@@ -446,7 +483,7 @@ class TestCompanionCommandExecutor
         return new CompanionCommandExecutor(assistant, setup, starts, mock(AgentReviewService.class), turns, tasks, turnStore, queues, catalog, workItems,
                 approvals, decisions,
                 mock(WorkspaceHostingService.class), mock(PullRequestService.class), mock(ReviewPublicationService.class), test.pairing,
-                CompanionRequestsFixture.MAPPER, clock);
+                CompanionRequestsFixture.MAPPER, clock, sources);
     }
 
     private static Request request(Operation operation)

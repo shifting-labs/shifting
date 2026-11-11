@@ -124,7 +124,7 @@
       self.grant = grant
       self.scenario = scenario
       let now = Int64(Date.now.timeIntervalSince1970 * 1000)
-      let snapshot = try MacSnapshot(macID: mac.id, accountScope: grant.accountScope, macName: grant.macName,
+      let snapshot = try MacSnapshot(source: SourceRevision(epoch: UUID(uuidString: "00000000-0000-0000-0000-000000000001")!, revision: 0), macID: mac.id, accountScope: grant.accountScope, macName: grant.macName,
                                      publishedAt: now, expiresAt: now + 86_400_000,
                                      snapshot: SnapshotProjection(tasks: [], truncated: false))
       let grantDocument = try CloudDocument(key: CloudDocument.key(.pairingGrant, id: grant.grantID), kind: .pairingGrant, macID: mac.id,
@@ -199,7 +199,7 @@
       }
       let now = interest.createdAt
       let data = try response(interest.query, at: now).map { try JSONSerialization.data(withJSONObject: $0, options: [.sortedKeys]) }
-      let projection = try ReadProjection(interest: interest, generatedAt: now, status: data == nil ? .unavailable : .ok, data: data)
+      let projection = try ReadProjection(source: SourceRevision(epoch: UUID(uuidString: "00000000-0000-0000-0000-000000000001")!, revision: 0), interest: interest, generatedAt: now, status: data == nil ? .unavailable : .ok, data: data)
       let value = try CloudDocument(key: CloudDocument.key(.readProjection, id: interest.cacheID), kind: .readProjection, macID: mac.id,
                                     expiresAt: Date(timeIntervalSince1970: Double(projection.expiresAt) / 1000),
                                     payload: mac.sign(payload: projection.encoded(), purpose: .readProjection).encoded())

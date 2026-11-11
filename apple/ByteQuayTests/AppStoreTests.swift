@@ -27,7 +27,7 @@ struct AppStoreTests {
     let now = Date.now
     let milliseconds = Int64(now.timeIntervalSince1970 * 1000)
     try store.replaceConnectedSnapshots(macs.map {
-      try MacSnapshot(macID: $0, accountScope: String(repeating: "a", count: 64), macName: "Test Mac", publishedAt: milliseconds,
+      try MacSnapshot(source: SourceRevision(epoch: UUID(uuidString: "00000000-0000-0000-0000-000000000001")!, revision: 0), macID: $0, accountScope: String(repeating: "a", count: 64), macName: "Test Mac", publishedAt: milliseconds,
                       expiresAt: milliseconds + 86_400_000, snapshot: SnapshotProjection(tasks: [], truncated: false))
     }, now: now)
     for macID in macs {

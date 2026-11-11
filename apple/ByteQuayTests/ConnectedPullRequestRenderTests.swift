@@ -60,7 +60,7 @@ final class ConnectedPullRequestRenderTests: XCTestCase {
     let store = AppStore(defaults: defaults, recentFile: nil, attentionFile: nil)
     let sync = CompanionSyncService(isEnabled: true, defaults: defaults, cacheDirectory: directory, outboxFile: directory.appending(path: "requests.json"),
                                     makeCloud: { cloud }, identity: { fixture.phone }, publicIdentity: { try fixture.phone.publicIdentity })
-    let snapshot = try MacSnapshot(macID: fixture.mac.id, accountScope: fixture.scope, macName: "Fixture Mac", publishedAt: fixture.milliseconds,
+    let snapshot = try MacSnapshot(source: SourceRevision(epoch: UUID(uuidString: "00000000-0000-0000-0000-000000000001")!, revision: 0), macID: fixture.mac.id, accountScope: fixture.scope, macName: "Fixture Mac", publishedAt: fixture.milliseconds,
                                    expiresAt: fixture.milliseconds + 86_400_000, snapshot: SnapshotProjection(tasks: [], truncated: false))
     store.replaceConnectedSnapshots([snapshot])
     store.rememberOpenedPullRequest(fixture.request())
@@ -224,7 +224,7 @@ private actor PRRenderCloud: CompanionCloud {
     let grantDocument = try CloudDocument(key: CloudDocument.key(.pairingGrant, id: grant.grantID), kind: .pairingGrant, macID: mac.id,
                                           expiresAt: Date(timeIntervalSince1970: Double(grant.expiresAt) / 1000), payload: signedGrant.encoded())
     documents[grantDocument.key] = grantDocument
-    let snapshot = try MacSnapshot(macID: mac.id, accountScope: scope, macName: "Fixture Mac", publishedAt: fixture.milliseconds,
+    let snapshot = try MacSnapshot(source: SourceRevision(epoch: UUID(uuidString: "00000000-0000-0000-0000-000000000001")!, revision: 0), macID: mac.id, accountScope: scope, macName: "Fixture Mac", publishedAt: fixture.milliseconds,
                                    expiresAt: fixture.milliseconds + 86_400_000, snapshot: SnapshotProjection(tasks: [], truncated: false))
     let signedSnapshot = try mac.sign(payload: snapshot.encoded(), purpose: .macSnapshot)
     let snapshotDocument = try CloudDocument(key: CloudDocument.key(.macSnapshot, id: mac.id), kind: .macSnapshot, macID: mac.id,
@@ -259,7 +259,7 @@ private actor PRRenderCloud: CompanionCloud {
     case .pullRequestFiles: files
     default: detail
     }
-    let projection = try ReadProjection(interest: interest, generatedAt: Int64(Date.now.timeIntervalSince1970 * 1000), status: .ok, data: data)
+    let projection = try ReadProjection(source: SourceRevision(epoch: UUID(uuidString: "00000000-0000-0000-0000-000000000001")!, revision: 0), interest: interest, generatedAt: Int64(Date.now.timeIntervalSince1970 * 1000), status: .ok, data: data)
     let signed = try mac.sign(payload: projection.encoded(), purpose: .readProjection)
     let result = try CloudDocument(key: CloudDocument.key(.readProjection, id: interest.cacheID), kind: .readProjection, macID: mac.id,
                                    expiresAt: Date(timeIntervalSince1970: Double(projection.expiresAt) / 1000), payload: signed.encoded())

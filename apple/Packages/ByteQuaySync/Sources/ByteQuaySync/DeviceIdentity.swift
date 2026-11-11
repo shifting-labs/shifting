@@ -36,7 +36,7 @@ public enum PairingError: Error, LocalizedError, Equatable, Sendable {
 }
 
 public enum SignaturePurpose: String, Sendable {
-  case pairingClaim, pairingGrant, macSnapshot, remoteRequest, remoteReceipt, readInterest, readProjection
+  case pairingClaim, pairingGrant, macSnapshot, remoteRequest, remoteReceipt, readInterest, readProjection, sourceDeletion, sourceCheckpoint
 
   public var prefix: Data {
     Data("ByteQuay.\(rawValue).v1\n".utf8)

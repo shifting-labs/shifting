@@ -839,6 +839,67 @@ class TestAssistantConversation
     }
 
     @Test
+    void admissionRechecksASourceAfterWaitingBehindConversationRetention()
+            throws Exception
+    {
+        store.save(AssistantConversation.start(C1, "Old source", now.get().minus(Duration.ofDays(31))));
+        CompletableFuture<Void> entered = new CompletableFuture<>();
+        CompletableFuture<Void> release = new CompletableFuture<>();
+        var retaining = executor.submit(() -> assistant.send(C2, "A new conversation", ImmutableList.of(), Optional.empty(), "fresh", () -> {
+            entered.complete(null);
+            release.join();
+        }));
+        try {
+            entered.get(5, TimeUnit.SECONDS);
+            assertThat(store.find(C1)).isPresent();
+            CompletableFuture<Void> waiting = new CompletableFuture<>();
+            var delayed = executor.submit(() -> {
+                waiting.complete(null);
+                return assistant.send(C1, "Old phone input", ImmutableList.of(), Optional.empty(), "delayed", () -> {
+                    if (store.find(C1).isEmpty()) {
+                        throw new AgentConflictException("The source was deleted");
+                    }
+                });
+            });
+            waiting.get(5, TimeUnit.SECONDS);
+            release.complete(null);
+            retaining.get(5, TimeUnit.SECONDS);
+            assertThatThrownBy(() -> delayed.get(5, TimeUnit.SECONDS)).hasCauseInstanceOf(AgentConflictException.class);
+            assertThat(store.find(C1)).isEmpty();
+            assertThat(store.items(C1)).isEmpty();
+        }
+        finally {
+            release.complete(null);
+        }
+        waitForReply();
+    }
+
+    @Test
+    void admittedTaskCommandKeepsItsConversationDuringPreparation()
+    {
+        store.save(AssistantConversation.start(C1, "Old source", now.get().minus(Duration.ofDays(31))));
+        String command = "@fix owner/repository #7 keep it small";
+        when(actions.startCommand(C1, command, "admitted-command")).thenAnswer(call -> {
+            assistant.send(C2, "Another new conversation", ImmutableList.of(), Optional.empty(), "fresh");
+            assertThat(store.find(C1)).isPresent();
+            return AssistantItem.receipt(C1, now.get(), "Started @fix", AssistantReceipt.done(AssistantReceipt.Operation.START_TASK, Optional.of(STARTED)));
+        });
+        assistant.send(C1, command, ImmutableList.of(), Optional.empty(), "admitted-command", () -> assertThat(store.find(C1)).isPresent());
+        assertThat(store.items(C1)).extracting(AssistantItem::kind).containsExactly(USER, RECEIPT);
+        waitForReply();
+    }
+
+    @Test
+    void refusedTaskCommandDoesNotPrepareWorkOrCreateAConversation()
+    {
+        assertThatThrownBy(() -> assistant.send(C1, "@fix owner/repository #7 keep it small", ImmutableList.of(), Optional.empty(), "refused", () -> {
+            throw new AgentConflictException("The source was deleted");
+        })).isInstanceOf(AgentConflictException.class);
+        verify(actions, never()).startCommand(any(), any(), any());
+        assertThat(store.find(C1)).isEmpty();
+    }
+
+    @Test
     void aTypedTaskCommandStartsItsTaskWithNoModelAndTheTaskReportsBack()
     {
         String command = "@fix owner/repository #7 keep it small";

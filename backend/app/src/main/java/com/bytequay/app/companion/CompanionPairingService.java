@@ -93,6 +93,15 @@ public class CompanionPairingService
         return action.apply(grant);
     }
 
+    synchronized <T> T publishing(Function<State, T> action)
+    {
+        State current = enabled();
+        if (current.grants().stream().noneMatch(grant -> grant.status().equals("active"))) {
+            throw conflict("Pair a phone before publishing companion data");
+        }
+        return action.apply(current);
+    }
+
     public synchronized State state()
     {
         return leased(read());

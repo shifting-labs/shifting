@@ -16,6 +16,7 @@ import { BackendHttpError } from '../backendHttpError';
 import { companionID, companionName, object, parseClaim, parseIdentity, parseInvitation, parseState, type CompanionState, type CompanionView } from './contracts';
 import { HelperCooldown, HelperFailure, type HelperClient } from './HelperClient';
 import { publishedReceipts, requestReceipts, signedRequests } from './requestTransport';
+import { publishedSources, sameSource, sourceFeed, type SourceRevision } from './sourceTransport';
 import { readProjection, readRequests, readRoute } from './readTransport';
 
 interface Host {
@@ -251,10 +252,11 @@ export class CompanionHost {
         const state = parseState(await this.host.backend('/state'));
         if (!this.current(generation) || state.macID === null) return;
         this.receive(state);
-        const snapshot = state.enabled && state.grants.some(grant => grant.status === 'active')
-          ? taskSnapshot(await this.host.backend('/snapshot')) : undefined;
+        const source = await this.exchangeSources(generation);
         if (!this.current(generation)) return;
-        const reply = await this.host.helper.request('synchronize', { state, ...(snapshot === undefined ? {} : { snapshot }) });
+        const snapshot = source === null ? undefined : taskSnapshot(await this.host.backend('/snapshot'));
+        if (!this.current(generation)) return;
+        const reply = await this.host.helper.request('synchronize', { state, ...(snapshot === undefined ? {} : { snapshot, source }) });
         if (!this.current(generation)) return;
         this.cooldown.defer(reply.retryAfterSeconds);
         if (state.enabled && reply.claim !== undefined && reply.claim !== null) {
@@ -309,15 +311,41 @@ export class CompanionHost {
     return message;
   }
 
+  private async exchangeSources(generation: number): Promise<SourceRevision | null> {
+    let state = this.activeState(generation);
+    if (state === null) return null;
+    let sources = sourceFeed(await this.host.backend('/sources'), state);
+    if (this.activeState(generation) === null) return null;
+    if (sources.pending.length > 0) {
+      const reply = await this.host.helper.request('publishSources', { state, sources: { ...sources, checkpoint: null } });
+      if (this.activeState(generation) === null) return null;
+      this.cooldown.defer(reply.retryAfterSeconds);
+      const publications = publishedSources(reply.publishedSources, sources.pending);
+      await this.host.backend('/sources/ack', { macID: sources.macID, accountScope: sources.accountScope, publications });
+      state = this.activeState(generation);
+      if (state === null) return null;
+      sources = sourceFeed(await this.host.backend('/sources'), state);
+      if (this.activeState(generation) === null) return null;
+    }
+    if (sources.pending.length > 0 || sources.checkpoint === null || !sameSource(sources.current, sources.checkpoint.source)) return null;
+    const reply = await this.host.helper.request('publishSources', { state, sources });
+    if (this.activeState(generation) === null) return null;
+    this.cooldown.defer(reply.retryAfterSeconds);
+    publishedSources(reply.publishedSources, []);
+    return sources.current;
+  }
+
   private async exchangeReads(generation: number, requests: unknown): Promise<void> {
     if (this.activeState(generation) === null) return;
     for (const read of readRequests(requests)) {
       if (this.activeState(generation) === null) return;
+      const source = await this.exchangeSources(generation);
+      if (source === null || this.activeState(generation) === null) return;
       let result: { status: 'ok'; data: string } | { status: 'unavailable' | 'failed'; message: string };
       try {
-        const source = await this.host.backend(readRoute(read.query));
+        const data = await this.host.backend(readRoute(read.query));
         if (this.activeState(generation) === null) return;
-        result = { status: 'ok', data: readProjection(read.query, source) };
+        result = { status: 'ok', data: readProjection(read.query, data) };
       }
       catch (failure) {
         result = failure instanceof BackendHttpError && [404, 409].includes(failure.status) && failure.code === 'COMPANION_READ_UNAVAILABLE'
@@ -326,7 +354,7 @@ export class CompanionHost {
       }
       const state = this.activeState(generation);
       if (state === null) return;
-      await this.host.helper.request('publishReadResult', { state, request: read.request, ...result });
+      await this.host.helper.request('publishReadResult', { state, request: read.request, ...result, source });
     }
   }
 

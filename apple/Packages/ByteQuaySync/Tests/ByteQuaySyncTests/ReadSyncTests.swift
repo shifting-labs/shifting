@@ -51,7 +51,7 @@ import Testing
   #expect(try first.cacheID != first.query.cacheID(accountScope: f.scope, macID: UUID(), phoneID: f.phone.id))
   #expect(try first.cacheID != first.query.cacheID(accountScope: f.scope, macID: f.mac.id, phoneID: UUID()))
   #expect(try first.cacheID != f.interest(.pullRequests(workspaceID: "workspace", page: 2, pageSize: 30)).cacheID)
-  let projection = try ReadProjection(interest: first, generatedAt: f.now, status: .ok,
+  let projection = try ReadProjection(source: SourceRevision(epoch: #require(UUID(uuidString: "00000000-0000-0000-0000-000000000001")), revision: 0), interest: first, generatedAt: f.now, status: .ok,
                                       data: JSONSerialization.data(withJSONObject: ["version": 1, "generatedAt": f.now, "pullRequests": []]))
   let signed = try f.mac.sign(payload: projection.encoded(), purpose: .readProjection)
   #expect(try signed.verifiedReadProjection(interest: first, mac: f.mac.publicIdentity, accountScope: f.scope, now: f.now) == projection)
@@ -82,12 +82,12 @@ import Testing
     #expect(throws: PairingError.invalidData) { try f.interest(query) }
   }
   #expect(throws: PairingError.invalidData) {
-    try ReadProjection(interest: interest, generatedAt: f.now, status: .ok, data: Data(repeating: 0, count: ReadProjection.maximumDataBytes + 1))
+    try ReadProjection(source: SourceRevision(epoch: #require(UUID(uuidString: "00000000-0000-0000-0000-000000000001")), revision: 0), interest: interest, generatedAt: f.now, status: .ok, data: Data(repeating: 0, count: ReadProjection.maximumDataBytes + 1))
   }
   #expect(throws: PairingError.invalidData) {
-    try ReadProjection(interest: interest, generatedAt: f.now, status: .unavailable, data: Data("{}".utf8))
+    try ReadProjection(source: SourceRevision(epoch: #require(UUID(uuidString: "00000000-0000-0000-0000-000000000001")), revision: 0), interest: interest, generatedAt: f.now, status: .unavailable, data: Data("{}".utf8))
   }
-  let large = try ReadProjection(interest: interest, generatedAt: f.now, status: .ok,
+  let large = try ReadProjection(source: SourceRevision(epoch: #require(UUID(uuidString: "00000000-0000-0000-0000-000000000001")), revision: 0), interest: interest, generatedAt: f.now, status: .ok,
                                  data: JSONSerialization.data(withJSONObject: ["text": String(repeating: "x", count: 128_000)]))
   let signed = try f.mac.sign(payload: large.encoded(), purpose: .readProjection)
   #expect(try signed.encoded().count < 384 * 1024)
@@ -99,11 +99,11 @@ import Testing
 @Test func failedReadsAreAuthenticatedBoundedAndNeverCarryFreshData() throws {
   let f = try ReadFixture()
   let interest = try f.interest(.catalog)
-  let failed = try ReadProjection(interest: interest, generatedAt: f.now, status: .failed, message: "Refresh failed")
+  let failed = try ReadProjection(source: SourceRevision(epoch: #require(UUID(uuidString: "00000000-0000-0000-0000-000000000001")), revision: 0), interest: interest, generatedAt: f.now, status: .failed, message: "Refresh failed")
   let signed = try f.mac.sign(payload: failed.encoded(), purpose: .readProjection)
   #expect(try signed.verifiedReadProjection(interest: interest, mac: f.mac.publicIdentity, accountScope: f.scope, now: f.now).status == .failed)
-  #expect(throws: PairingError.invalidData) { try ReadProjection(interest: interest, generatedAt: f.now, status: .failed, data: Data("{}".utf8)) }
-  #expect(throws: PairingError.invalidData) { try ReadProjection(interest: interest, generatedAt: f.now, status: .failed, message: String(repeating: "x", count: 257)) }
+  #expect(throws: PairingError.invalidData) { try ReadProjection(source: SourceRevision(epoch: #require(UUID(uuidString: "00000000-0000-0000-0000-000000000001")), revision: 0), interest: interest, generatedAt: f.now, status: .failed, data: Data("{}".utf8)) }
+  #expect(throws: PairingError.invalidData) { try ReadProjection(source: SourceRevision(epoch: #require(UUID(uuidString: "00000000-0000-0000-0000-000000000001")), revision: 0), interest: interest, generatedAt: f.now, status: .failed, message: String(repeating: "x", count: 257)) }
   #expect(throws: PairingError.wrongDevice) {
     try signed.verifiedReadProjection(interest: f.interest(.catalog), mac: f.mac.publicIdentity, accountScope: f.scope, now: f.now)
   }

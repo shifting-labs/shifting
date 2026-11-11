@@ -18,6 +18,7 @@ public struct ReadProjection: Codable, Equatable, Sendable {
   public enum Status: String, Codable, Sendable { case ok, unavailable, failed }
   public static let maximumDataBytes = 128 * 1024
   public let version: Int
+  public let source: SourceRevision
   public let requestID: UUID
   public let grantID: UUID
   public let phoneID: UUID
@@ -30,9 +31,10 @@ public struct ReadProjection: Codable, Equatable, Sendable {
   public let data: Data?
   public let message: String?
 
-  public init(interest: ReadInterest, generatedAt: Int64, status: Status, data: Data? = nil, message: String? = nil) throws {
+  public init(source: SourceRevision, interest: ReadInterest, generatedAt: Int64, status: Status, data: Data? = nil, message: String? = nil) throws {
     guard generatedAt >= 0, generatedAt <= Int64.max - 900_000 else { throw PairingError.invalidData }
     version = 1
+    self.source = source
     requestID = interest.requestID
     grantID = interest.grantID
     phoneID = interest.phoneID
@@ -49,6 +51,7 @@ public struct ReadProjection: Codable, Equatable, Sendable {
 
   private func validate() throws {
     try PairingValidation.version(version)
+    try source.validate()
     try PairingValidation.account(accountScope)
     try PairingValidation.lifetime(issuedAt: generatedAt, expiresAt: expiresAt, maximum: 900_000)
     try query.validate()

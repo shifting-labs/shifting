@@ -49,14 +49,14 @@ private func attention(kind: SnapshotProjection.Attention.Kind = .result, id: St
 @Test func attentionRejectsUnsignedSourceTimeClaimsInsideSignedSnapshot() throws {
   let projection = try SnapshotProjection(tasks: [], truncated: false, attention: [attention()])
   #expect(throws: PairingError.invalidData) {
-    try MacSnapshot(macID: UUID(), accountScope: String(repeating: "a", count: 64), macName: "Mac",
+    try MacSnapshot(source: SourceRevision(epoch: #require(UUID(uuidString: "00000000-0000-0000-0000-000000000001")), revision: 0), macID: UUID(), accountScope: String(repeating: "a", count: 64), macName: "Mac",
                     publishedAt: now - 60000, expiresAt: now + 30 * 86_400_000, snapshot: projection)
   }
 }
 
 @Test func attentionSourceTimeValidationDoesNotOverflowAtTheIntegerBoundary() throws {
   let projection = try SnapshotProjection(tasks: [], truncated: false, attention: [attention()])
-  let snapshot = try MacSnapshot(macID: UUID(), accountScope: String(repeating: "a", count: 64), macName: "Mac",
+  let snapshot = try MacSnapshot(source: SourceRevision(epoch: #require(UUID(uuidString: "00000000-0000-0000-0000-000000000001")), revision: 0), macID: UUID(), accountScope: String(repeating: "a", count: 64), macName: "Mac",
                                  publishedAt: Int64.max - 1, expiresAt: Int64.max, snapshot: projection)
   #expect(snapshot.publishedAt == Int64.max - 1)
 }

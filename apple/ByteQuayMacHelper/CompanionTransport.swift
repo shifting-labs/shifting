@@ -24,6 +24,13 @@ actor CompanionTransport {
   private var publishedReceipts: [UUID: Data] = [:]
   private var inbox: RequestInbox?
   private var lastProjection: Data?
+  private var publishedCheckpoint: SourceCheckpoint?
+  private var publishedSource: SourceRevision? {
+    publishedCheckpoint?.source
+  }
+
+  private var sourceViewCleanup: SourceViewCleanup?
+  private var snapshotSource: SourceRevision?
   private var lastSnapshotAt = Date.distantPast
   private var snapshotAbsent = false
   private var lastCleanupAt = Date.distantPast
@@ -56,9 +63,16 @@ actor CompanionTransport {
         invitation = created
         response = try HelperResponse(status: .ok, invitation: HelperInvitation(invitationID: created.invitationID,
                                                                                 issuedAt: created.issuedAt, expiresAt: created.expiresAt, code: created.encodedInvite()))
-      case let .synchronize(state, snapshot):
+      case let .synchronize(state, snapshot, source):
         let (identity, scope) = try await validate(state, cloud: cloud)
-        response = try await synchronize(state, snapshot: snapshot, identity: identity, scope: scope, cloud: cloud)
+        response = try await synchronize(state, snapshot: snapshot, source: source, identity: identity, scope: scope, cloud: cloud)
+      case let .publishSources(state, sources):
+        let (identity, scope) = try await validate(state, cloud: cloud)
+        guard state.enabled, state.grants.contains(where: { $0.status == .active }) else { throw HelperError.invalidRequest }
+        try await publishSources(sources, identity: identity, scope: scope, cloud: cloud)
+        response = HelperResponse(status: .ok, publishedSources: sources.pending.map {
+          SourceAcknowledgement(deletionID: $0.deletionID, revision: $0.source.revision, issuedAt: $0.issuedAt, expiresAt: $0.expiresAt)
+        })
       case let .publishReceipts(state, receipts):
         let (identity, scope) = try await validate(state, cloud: cloud)
         guard state.enabled, state.grants.contains(where: { $0.status == .active }) else { throw HelperError.invalidRequest }
@@ -111,7 +125,7 @@ actor CompanionTransport {
     return (identity, scope)
   }
 
-  private func synchronize(_ state: HelperState, snapshot: SnapshotProjection?, identity: DeviceIdentity,
+  private func synchronize(_ state: HelperState, snapshot: SnapshotProjection?, source: SourceRevision?, identity: DeviceIdentity,
                            scope: String, cloud: CloudKitConnection) async throws -> HelperResponse
   {
     let now = milliseconds()
@@ -143,16 +157,45 @@ actor CompanionTransport {
 
     let authorized = state.enabled && state.grants.contains { $0.status == .active }
     if authorized {
-      guard let snapshot, let name = state.macName else { throw HelperError.invalidRequest }
-      try await publish(snapshot, name: name, identity: identity, scope: scope, cloud: cloud)
+      if let snapshot, let source {
+        guard source == publishedSource, let name = state.macName else { throw HelperError.invalidRequest }
+        try await publish(snapshot, source: source, name: name, identity: identity, scope: scope, cloud: cloud)
+      } else {
+        guard snapshot == nil, source == nil else { throw HelperError.invalidRequest }
+      }
     } else {
-      guard snapshot == nil else { throw HelperError.invalidRequest }
+      guard snapshot == nil, source == nil else { throw HelperError.invalidRequest }
       if !snapshotAbsent {
         try await cloud.removeDocument(CloudDocument.key(.macSnapshot, id: identity.id), accountScope: scope)
         snapshotAbsent = true
       }
       lastProjection = nil
       lastSnapshotAt = .distantPast
+    }
+
+    if authorized, var cleanup = sourceViewCleanup, !cleanup.isComplete {
+      do {
+        try await cleanup.sweep(fetch: { cursor in
+          try await cloud.documentChanges(since: cursor, limit: 100, accountScope: scope)
+        }, load: { key in
+          try await cloud.document(for: key, accountScope: scope)
+        }, current: {
+          guard let document = try await cloud.document(for: CloudDocument.key(.sourceCheckpoint, id: identity.id), accountScope: scope),
+                document.kind == .sourceCheckpoint, document.macID == identity.id else { throw PairingError.invalidData }
+          let value = try SignedPayload.decode(document.payload).verifiedSourceCheckpoint(mac: identity.publicIdentity, accountScope: scope,
+                                                                                          now: Int64(Date.now.timeIntervalSince1970 * 1000))
+          guard document.expiresAt == Date(timeIntervalSince1970: Double(value.expiresAt) / 1000) else { throw PairingError.invalidData }
+          return value.source
+        }, remove: { key, payload in
+          _ = try await cloud.removeDocument(key, accountScope: scope, matchingPayload: payload)
+        })
+        sourceViewCleanup = cleanup
+      } catch let error as CloudKitConnectionError where error == .accountChanged { throw error }
+      catch {
+        sourceViewCleanup = cleanup
+        try Task.checkCancellation()
+        maintenanceMessage = "Sync completed. Stale cloud data cleanup will retry."
+      }
     }
 
     var claim: PairingClaim?
@@ -191,6 +234,28 @@ actor CompanionTransport {
     let incoming = authorized ? try await incoming(state: state, identity: identity, scope: scope, cloud: cloud) : ([], [], false)
     return try await HelperResponse(status: .ok, message: maintenanceMessage, claim: claim,
                                     contentBytes: cloud.contentBytes(accountScope: scope), requests: incoming.0, readRequests: incoming.1, moreChanges: incoming.2)
+  }
+
+  private func publishSources(_ sources: HelperSources, identity: DeviceIdentity, scope: String, cloud: CloudKitConnection) async throws {
+    let now = milliseconds()
+    try sources.validate(mac: identity.publicIdentity, scope: scope, now: now)
+    for marker in sources.pending {
+      let signed = try identity.sign(payload: marker.encoded(), purpose: .sourceDeletion)
+      let document = try CloudDocument(key: CloudDocument.key(.sourceDeletion, id: marker.deletionID), kind: .sourceDeletion,
+                                       macID: identity.id, expiresAt: date(marker.expiresAt), payload: signed.encoded())
+      try await cloud.putDocument(document, accountScope: scope)
+    }
+    guard let checkpoint = sources.checkpoint, publishedSource != checkpoint.source || publishedCheckpoint?.needsRenewal(at: now) != false else { return }
+    let value = try SourceCheckpoint(macID: identity.id, accountScope: scope, source: checkpoint.source, recent: checkpoint.recent,
+                                     publishedAt: now, expiresAt: now + SourceDeletion.retention)
+    let signed = try identity.sign(payload: value.encoded(), purpose: .sourceCheckpoint)
+    let document = try CloudDocument(key: CloudDocument.key(.sourceCheckpoint, id: identity.id), kind: .sourceCheckpoint,
+                                     macID: identity.id, expiresAt: date(value.expiresAt), payload: signed.encoded())
+    try await cloud.putDocument(document, accountScope: scope)
+    publishedCheckpoint = value
+    if sourceViewCleanup?.source != value.source {
+      sourceViewCleanup = try SourceViewCleanup(source: value.source, mac: identity.publicIdentity, accountScope: scope)
+    }
   }
 
   private func publishReceipts(_ receipts: [RequestReceipt], state: HelperState, identity: DeviceIdentity,
@@ -295,6 +360,7 @@ actor CompanionTransport {
   private func publishReadResult(_ result: HelperReadResult, state: HelperState, identity: DeviceIdentity,
                                  scope: String, cloud: CloudKitConnection) async throws
   {
+    guard result.source == publishedSource else { throw HelperError.invalidRequest }
     let interest = try verifyInterest(result.request, state: state, identity: identity, scope: scope)
     let cacheID = try interest.cacheID
     let interestKey = CloudDocument.key(.readInterest, id: cacheID)
@@ -305,7 +371,7 @@ actor CompanionTransport {
     case .unavailable: "This view is unavailable in its current Mac and repository scope."
     case .failed: "This view could not be refreshed. The last received data may still be available."
     }
-    let projection = try ReadProjection(interest: interest, generatedAt: milliseconds(), status: result.status, data: result.data, message: message)
+    let projection = try ReadProjection(source: result.source, interest: interest, generatedAt: milliseconds(), status: result.status, data: result.data, message: message)
     let signed = try identity.sign(payload: projection.encoded(), purpose: .readProjection)
     let document = try CloudDocument(key: CloudDocument.key(.readProjection, id: cacheID), kind: .readProjection,
                                      macID: identity.id, expiresAt: date(projection.expiresAt), payload: signed.encoded())
@@ -321,13 +387,13 @@ actor CompanionTransport {
     inbox = checkpoint
   }
 
-  private func publish(_ projection: SnapshotProjection, name: String, identity: DeviceIdentity,
+  private func publish(_ projection: SnapshotProjection, source: SourceRevision, name: String, identity: DeviceIdentity,
                        scope: String, cloud: CloudKitConnection) async throws
   {
     let encoder = JSONEncoder()
     encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
     let data = try encoder.encode(projection)
-    guard data != lastProjection || Date.now.timeIntervalSince(lastSnapshotAt) >= 120 else { return }
+    guard source != snapshotSource || data != lastProjection || Date.now.timeIntervalSince(lastSnapshotAt) >= 120 else { return }
     let defaults = UserDefaults.standard
     let key = "publishedAt.\(scope).\(identity.id.uuidString)"
     let previous = defaults.object(forKey: key) as? Int64 ?? 0
@@ -335,7 +401,7 @@ actor CompanionTransport {
     guard previous < Int64.max, previous <= now + 30000 else { throw PairingError.notYetValid }
     let publishedAt = max(now, previous + 1)
     let expiry = publishedAt + 30 * 86400 * 1000
-    let snapshot = try MacSnapshot(macID: identity.id, accountScope: scope, macName: name,
+    let snapshot = try MacSnapshot(source: source, macID: identity.id, accountScope: scope, macName: name,
                                    publishedAt: publishedAt, expiresAt: expiry, snapshot: projection)
     let signed = try identity.sign(payload: snapshot.encoded(), purpose: .macSnapshot)
     // Save the replay watermark before publishing; an interrupted write can safely leave a gap.
@@ -348,12 +414,16 @@ actor CompanionTransport {
     try await cloud.putDocument(document, accountScope: scope)
     snapshotAbsent = false
     lastProjection = data
+    snapshotSource = source
     lastSnapshotAt = .now
   }
 
   private func resetAccount() {
     invitation = nil
     currentScope = nil
+    publishedCheckpoint = nil
+    sourceViewCleanup = nil
+    snapshotSource = nil
     authorityRevision = -1
     publishedGrants.removeAll()
     publishedReceipts.removeAll()

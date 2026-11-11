@@ -30,6 +30,7 @@ final class AppStore {
   private(set) var messages: [AssistantMessage] = []
   private(set) var drafts: [UUID: String] = [:]
   private var recent = RecentHistory()
+  private var sourceFences: [UUID: SourceRevision] = [:]
   private var recentCards: [PullRequestSummary] = []
   private var recentScope: String?
   private var hiddenRepositories: Set<String> = []
@@ -352,16 +353,57 @@ final class AppStore {
     persistRecent()
   }
 
-  func activateAttention(scope: String, macIDs: Set<UUID>) {
+  func removeDeletedSource(_ source: SourceDeletion) {
     guard !isPreview else { return }
+    attention.remove(source: source)
+    switch source.kind {
+    case .task:
+      tasks.removeAll { $0.macID == source.macID && UUID(uuidString: $0.id) == UUID(uuidString: source.sourceID) }
+    case .workspace:
+      tasks.removeAll { $0.macID == source.macID && $0.workspaceID == source.sourceID }
+      workItems.removeAll { $0.macID == source.macID && $0.workspaceID == source.sourceID }
+      repositories.removeAll { $0.macID == source.macID && $0.id == source.sourceID }
+      pullRequests.removeAll { $0.macID == source.macID && $0.workspaceID == source.sourceID }
+      recentCards.removeAll { $0.macID == source.macID && $0.workspaceID == source.sourceID }
+      recent.remove(macID: source.macID, workspaceID: source.sourceID)
+      persistRecent()
+    case .conversation: break
+    }
+  }
+
+  func confirmSource(_ source: SourceRevision, macID: UUID) {
+    sourceFences[macID] = source
+    recent.confirmSource(source, macID: macID)
+    attention.confirmSource(source, macID: macID)
+    persistRecent()
+  }
+
+  func rebuildDisplayCache(macID: UUID) {
+    guard !isPreview else { return }
+    attention.remove(macID: macID)
+    recent.remove(macID: macID)
+    recentCards.removeAll { $0.macID == macID }
+    tasks.removeAll { $0.macID == macID }
+    workItems.removeAll { $0.macID == macID }
+    pullRequests.removeAll { $0.macID == macID }
+    circles.removeAll { $0.macID == macID }
+    repositories.removeAll { $0.macID == macID }
+    persistRecent()
+  }
+
+  func activateAttention(scope: String, macIDs: Set<UUID>, sources: [UUID: SourceRevision] = [:]) {
+    guard !isPreview else { return }
+    sourceFences = sources
+    recent.retainSources(sources)
     attention.activate(scope: scope)
+    attention.retainSources(sources)
     attention.retain(macs: macIDs)
   }
 
   func activateRecent(scope: String, now: Date = .now) {
     guard !isPreview else { return }
     if recentScope != scope {
-      recentCards = recentCache.load(scope: scope, now: now)
+      recentCards = recentCache.load(scope: scope, sources: sourceFences, now: now)
       recentScope = scope
     }
     recent.prune(now: now, days: recentDays)
@@ -380,7 +422,7 @@ final class AppStore {
     }
     recentCards.removeAll { !$0.isRetained(at: now) || recent.lastVisit(to: $0, now: now, days: savedRecentDays) == nil }
     if let recentScope {
-      recentCache.save(recentCards, scope: recentScope, now: now)
+      recentCache.save(recentCards, scope: recentScope, sources: sourceFences, now: now)
     }
     if let data = try? JSONEncoder().encode(recent) {
       defaults.set(data, forKey: "recentVisits")

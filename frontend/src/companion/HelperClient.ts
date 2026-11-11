@@ -16,10 +16,10 @@ import { randomUUID } from 'node:crypto';
 import { companionID } from './contracts';
 
 export const FRAME_BYTES = 512 * 1024;
-export type HelperOperation = 'checkConnection' | 'identity' | 'createInvitation' | 'synchronize' | 'publishReceipts' | 'publishReadResult';
+export type HelperOperation = 'checkConnection' | 'identity' | 'createInvitation' | 'synchronize' | 'publishReceipts' | 'publishReadResult' | 'publishSources';
 export type HelperReply = { id: string; status: 'ok' | 'error' | 'unavailable' | 'invalidRequest' | 'requestTooLarge';
   message?: string; code?: string; identity?: unknown; invitation?: unknown; check?: unknown; claim?: unknown; contentBytes?: number;
-  requests?: unknown; publishedReceipts?: unknown; readRequests?: unknown; retryAfterSeconds?: number; moreChanges?: boolean };
+  requests?: unknown; publishedReceipts?: unknown; publishedSources?: unknown; readRequests?: unknown; retryAfterSeconds?: number; moreChanges?: boolean };
 
 export class HelperFailure extends Error {
   constructor(message: string, readonly code?: string, readonly retryAfterSeconds?: number) { super(message); }
@@ -94,7 +94,7 @@ export class HelperClient {
     if (retryAfterSeconds !== undefined) return Promise.reject(new HelperFailure('iCloud is temporarily unavailable. Try again later.', 'cloudUnavailable', retryAfterSeconds));
     const id = randomUUID();
     const encoded = Buffer.from(JSON.stringify({ id, operation, ...(payload === undefined ? {} : { payload }) }) + '\n');
-    if (encoded.length > FRAME_BYTES || !['synchronize', 'publishReceipts', 'publishReadResult'].includes(operation) && encoded.length > 64 * 1024) {
+    if (encoded.length > FRAME_BYTES || !['synchronize', 'publishReceipts', 'publishReadResult', 'publishSources'].includes(operation) && encoded.length > 64 * 1024) {
       return Promise.reject(new Error('The companion request is too large.'));
     }
     if (this.pending.size >= 4) return Promise.reject(new Error('The companion helper is busy.'));

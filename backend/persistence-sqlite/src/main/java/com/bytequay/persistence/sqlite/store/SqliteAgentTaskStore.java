@@ -21,6 +21,7 @@ import com.bytequay.agent.core.TaskId;
 import com.bytequay.agent.core.TaskState;
 import com.bytequay.agent.core.store.AgentTaskStore;
 import com.bytequay.agent.spi.AgentPermissionPolicy;
+import com.bytequay.core.domain.CompanionSourceDeletion;
 import com.bytequay.persistence.sqlite.entity.AgentTaskEntity;
 import com.bytequay.persistence.sqlite.entity.AgentTurnEntity;
 import com.bytequay.persistence.sqlite.repository.AgentApprovalJpaRepository;
@@ -71,6 +72,7 @@ public class SqliteAgentTaskStore
     private final RecentTextJpaRepository recentTexts;
     private final LocalReviewThreadJpaRepository reviewThreads;
     private final EntityManager entities;
+    private final SqliteCompanionSources sources;
 
     public SqliteAgentTaskStore(
             AgentTaskJpaRepository repository,
@@ -84,7 +86,8 @@ public class SqliteAgentTaskStore
             RecentTouchJpaRepository recentTouches,
             RecentTextJpaRepository recentTexts,
             LocalReviewThreadJpaRepository reviewThreads,
-            EntityManager entities)
+            EntityManager entities,
+            SqliteCompanionSources sources)
     {
         this.repository = requireNonNull(repository, "repository is null");
         this.turns = requireNonNull(turns, "turns is null");
@@ -98,6 +101,7 @@ public class SqliteAgentTaskStore
         this.recentTexts = requireNonNull(recentTexts, "recentTexts is null");
         this.reviewThreads = requireNonNull(reviewThreads, "reviewThreads is null");
         this.entities = requireNonNull(entities, "entities is null");
+        this.sources = requireNonNull(sources, "sources is null");
     }
 
     @Override
@@ -211,6 +215,7 @@ public class SqliteAgentTaskStore
     {
         requireDeletable(taskId);
         String id = taskId.toString();
+        repository.findById(id).ifPresent(task -> sources.record(CompanionSourceDeletion.Kind.TASK, id, task.toDomain().workspaceId()));
         rebases.deleteByAgentTaskId(id);
         recentTouches.deleteByItemKey("task:" + id);
         recentTexts.deleteByItemKey("task:" + id);

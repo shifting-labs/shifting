@@ -77,15 +77,15 @@ it('rejects pending work when the helper exits without retrying a mutation itsel
 });
 
 
-it('allows bounded receipt publication frames above the control limit', async () => {
+it.each(['publishReceipts', 'publishSources'] as const)('allows bounded %s frames above the control limit', async operation => {
   const { child, client, launch } = fixture();
-  const pending = client.request('publishReceipts', { receipts: [{ message: 'x'.repeat(70 * 1024) }] });
+  const pending = client.request(operation, { receipts: [{ message: 'x'.repeat(70 * 1024) }] });
   const request = JSON.parse(child.stdin.read().toString());
-  expect(request.operation).toBe('publishReceipts');
+  expect(request.operation).toBe(operation);
   child.stdout.write(JSON.stringify({ id: request.id, status: 'ok', publishedReceipts: [] }) + '\n');
   await expect(pending).resolves.toMatchObject({ publishedReceipts: [] });
   expect(launch).toHaveBeenCalledOnce();
-  await expect(client.request('publishReceipts', { receipts: [{ message: 'x'.repeat(FRAME_BYTES) }] })).rejects.toThrow('too large');
+  await expect(client.request(operation, { receipts: [{ message: 'x'.repeat(FRAME_BYTES) }] })).rejects.toThrow('too large');
   client.stop();
 });
 

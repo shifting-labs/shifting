@@ -18,6 +18,41 @@ import Testing
 
 @MainActor
 struct AttentionInboxTests {
+  @Test func failedDeletionSaveCannotRestoreOldGenerationAfterRestart() throws {
+    let f = InboxFixture()
+    defer { try? FileManager.default.removeItem(at: f.file.deletingLastPathComponent()) }
+    let inbox = AttentionInbox(file: f.file)
+    inbox.activate(scope: f.scope, now: f.now)
+    let item = try f.result()
+    let original = try f.snapshot([item])
+    inbox.merge(original, now: f.now)
+    inbox.confirmSource(original.source, macID: f.mac)
+    let before = AttentionInbox(file: f.file)
+    before.activate(scope: f.scope, now: f.now)
+    before.retainSources([f.mac: original.source])
+    #expect(before.visible(now: f.now).count == 1)
+    let oldBytes = try Data(contentsOf: f.file)
+    try FileManager.default.removeItem(at: f.file)
+    try FileManager.default.createDirectory(at: f.file, withIntermediateDirectories: false)
+    let source = try SourceRevision(epoch: original.source.epoch, revision: 1)
+    let marker = try SourceDeletion(macID: f.mac, accountScope: f.scope, deletionID: UUID(), source: source, kind: .task,
+                                    sourceID: f.taskID, workspaceID: "workspace", deletedAt: f.ms, issuedAt: f.ms, expiresAt: f.ms + SourceDeletion.retention)
+    inbox.remove(source: marker)
+    inbox.confirmSource(source, macID: f.mac)
+    #expect(inbox.visible(now: f.now).isEmpty)
+    // Simulate the old protected file remaining after both writes failed.
+    try FileManager.default.removeItem(at: f.file)
+    try oldBytes.write(to: f.file)
+    let restored = AttentionInbox(file: f.file)
+    restored.activate(scope: f.scope, now: f.now)
+    restored.retainSources([f.mac: source])
+    #expect(restored.visible(now: f.now).isEmpty)
+    let twice = AttentionInbox(file: f.file)
+    twice.activate(scope: f.scope, now: f.now)
+    twice.retainSources([f.mac: source])
+    #expect(twice.visible(now: f.now).isEmpty)
+  }
+
   @Test func readFlagsAndRoutesKeepIdenticalSourcesOnTheirOriginalMac() throws {
     let f = InboxFixture()
     let inbox = AttentionInbox(file: nil)
@@ -58,13 +93,13 @@ struct AttentionInboxTests {
     let signedFirst = try f.macIdentity.sign(payload: f.snapshot([item]).encoded(), purpose: .macSnapshot)
     let signedSecond = try f.otherIdentity.sign(payload: f.snapshot([item], macID: f.otherMac).encoded(), purpose: .macSnapshot)
     let second = try signedSecond.verifiedSnapshot(mac: f.otherIdentity.publicIdentity, accountScope: f.scope, now: f.ms)
-    store.activateAttention(scope: f.scope, macIDs: [f.mac, f.otherMac])
+    try store.activateAttention(scope: f.scope, macIDs: [f.mac, f.otherMac], sources: [f.mac: f.snapshot([]).source, f.otherMac: f.snapshot([]).source])
     try store.replaceConnectedSnapshots([signedFirst.verifiedSnapshot(mac: f.macIdentity.publicIdentity, accountScope: f.scope, now: f.ms), second], now: f.now)
     try store.attention.markRead(#require(store.attention.visible(macID: f.mac, now: f.now).first), now: f.now)
 
     let restored = AppStore(defaults: defaults, recentFile: nil, attentionFile: f.file)
     #expect(restored.attention.visible(now: f.now).isEmpty)
-    restored.activateAttention(scope: f.scope, macIDs: [f.mac, f.otherMac])
+    try restored.activateAttention(scope: f.scope, macIDs: [f.mac, f.otherMac], sources: [f.mac: f.snapshot([]).source, f.otherMac: f.snapshot([]).source])
     restored.replaceConnectedSnapshots([], now: f.now)
     #expect(restored.attention.visible(unreadOnly: true, now: f.now).map(\.macID) == [f.otherMac])
     let later = f.now.addingTimeInterval(1)
@@ -278,7 +313,7 @@ struct InboxFixture {
 
   func snapshot(_ items: [SnapshotProjection.Attention], macID: UUID? = nil, scope: String? = nil, truncated: Bool = false, now: Date? = nil) throws -> MacSnapshot {
     let published = AttentionEntry.milliseconds(now ?? self.now)
-    return try MacSnapshot(macID: macID ?? mac, accountScope: scope ?? self.scope, macName: macID == otherMac ? "Studio Mac" : "Travel Mac", publishedAt: published,
+    return try MacSnapshot(source: SourceRevision(epoch: UUID(uuidString: "00000000-0000-0000-0000-000000000001")!, revision: 0), macID: macID ?? mac, accountScope: scope ?? self.scope, macName: macID == otherMac ? "Studio Mac" : "Travel Mac", publishedAt: published,
                            expiresAt: published + 30 * 86_400_000,
                            snapshot: SnapshotProjection(tasks: [], truncated: false, attention: items, attentionTruncated: truncated))
   }

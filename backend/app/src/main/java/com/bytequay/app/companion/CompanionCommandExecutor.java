@@ -58,10 +58,12 @@ import com.bytequay.app.service.settings.SetupSettingsService;
 import com.bytequay.app.workspace.WorkspaceHostingRead;
 import com.bytequay.app.workspace.WorkspaceHostingService;
 import com.bytequay.core.domain.CompanionRequest;
+import com.bytequay.core.domain.CompanionSourceDeletion;
 import com.bytequay.core.domain.MergeResult;
 import com.bytequay.core.domain.PullRequestDetail;
 import com.bytequay.core.hosting.WriteAuthorization;
 import com.bytequay.core.review.ReviewDraft;
+import com.bytequay.core.store.CompanionSourceStore;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.ImmutableList;
@@ -104,11 +106,12 @@ public class CompanionCommandExecutor
     private final CompanionPairingService pairing;
     private final ObjectMapper mapper;
     private final Clock clock;
+    private final CompanionSourceStore sources;
 
     public CompanionCommandExecutor(AssistantService assistant, SetupSettingsService setup, ItemTaskStarter starts, AgentReviewService reviews, AgentTurnService turns,
             AgentTaskStore tasks, AgentTurnStore turnStore, QueuedInputStore queues, CompanionCatalogService catalog, CompanionWorkItemReader workItems,
             AgentApprovalStore approvals, AgentApprovalService decisions, WorkspaceHostingService hosting, PullRequestService pulls,
-            ReviewPublicationService publications, CompanionPairingService pairing, ObjectMapper mapper, Clock clock)
+            ReviewPublicationService publications, CompanionPairingService pairing, ObjectMapper mapper, Clock clock, CompanionSourceStore sources)
     {
         this.assistant = requireNonNull(assistant, "assistant is null");
         this.setup = requireNonNull(setup, "setup is null");
@@ -128,6 +131,7 @@ public class CompanionCommandExecutor
         this.pairing = requireNonNull(pairing, "pairing is null");
         this.mapper = requireNonNull(mapper, "mapper is null");
         this.clock = requireNonNull(clock, "clock is null");
+        this.sources = requireNonNull(sources, "sources is null");
     }
 
     public record Outcome(String message, CompanionRequest.Result result, boolean uncertain) {}
@@ -149,11 +153,12 @@ public class CompanionCommandExecutor
                 String conversation = checked(() -> CompanionRequestContract.uuid(message.conversationId()), "Choose a valid Assistant conversation");
                 require(message.text().length() <= AssistantService.MAXIMUM_TEXT, "The Assistant message is too long");
                 require(setup.preferences().assistantEnabled(), "Enable Assistant on the Mac before sending a message");
-                authorizePairing(accepted);
-                String id = assistant.send(conversation, message.text(), message.context().visibleReferences(), message.context().onScreenReference(), key);
+                authorizePairing(request, accepted);
+                String id = assistant.send(conversation, message.text(), message.context().visibleReferences(), message.context().onScreenReference(), key,
+                        () -> authorizePairing(request, accepted));
                 yield done("Message accepted by Assistant", "assistantMessage", id, Optional.empty());
             }
-            case StartTask task -> startTask(accepted, task, key);
+            case StartTask task -> startTask(request, accepted, task, key);
             case StartReview review -> {
                 PullRequestRead route = route(review.target());
                 current(request, accepted, review.target(), route);
@@ -170,19 +175,19 @@ public class CompanionCommandExecutor
         };
     }
 
-    private Outcome startTask(CompanionRequest accepted, StartTask input, String key)
+    private Outcome startTask(Request request, CompanionRequest accepted, StartTask input, String key)
     {
         ItemTaskStarter.Start start = checked(() -> starts.freeText(input.workspaceId(), input.prompt()), "This workspace is no longer available");
         TaskId id = new TaskId(UUID.nameUUIDFromBytes(key.getBytes(StandardCharsets.UTF_8)));
         AtomicBoolean effectStarted = new AtomicBoolean(tasks.find(id).isPresent());
         try {
-            authorizePairing(accepted);
+            authorizePairing(request, accepted);
             ItemTaskStarter.Started started = starts.start(start, Optional.empty(), id, key,
                     persist -> pairing.authorized(accepted.grantId(), grant -> {
-                        authorizePairing(accepted);
+                        authorizePairing(request, accepted);
                         persist.run();
                         return true;
-                    }), () -> authorizePairing(accepted), () -> effectStarted.set(true))
+                    }), () -> authorizePairing(request, accepted), () -> effectStarted.set(true))
                     .orElseThrow(() -> new Refused("The workspace's development model is not ready"));
             return done("Task accepted by the Mac", "task", started.task().id().toString(), Optional.of(input.workspaceId()));
         }
@@ -435,17 +440,52 @@ public class CompanionCommandExecutor
 
     private void authorize(Request request, CompanionRequest accepted)
     {
-        authorizePairing(accepted);
+        authorizePairing(request, accepted);
         require(clock.millis() < Math.min(request.expiresAt(), request.createdAt() + SHORT_LIFETIME), "This action expired; refresh and send it again");
     }
 
-    private void authorizePairing(CompanionRequest accepted)
+    private void authorizePairing(Request request, CompanionRequest accepted)
     {
+        requireSource(request, accepted);
         checked(() -> pairing.authorized(accepted.grantId(), grant -> {
             require(grant.phoneId().equals(accepted.phoneId()) && grant.accountScope().equals(accepted.accountScope()) && grant.macId().equals(accepted.macId()),
                     "The phone pairing changed");
             return grant;
         }), "This phone is no longer paired");
+    }
+
+    private void requireSource(Request request, CompanionRequest accepted)
+    {
+        // The phone clock may be ahead within the accepted skew; it cannot place an old request after a local deletion.
+        long observedAt = Math.min(accepted.acceptedAt(), request.createdAt() - Math.min(request.createdAt(), 30_000));
+        switch (request.operation()) {
+            case AssistantMessage value -> requireSource(CompanionSourceDeletion.Kind.CONVERSATION, value.conversationId(), observedAt);
+            case StartTask value -> requireSource(CompanionSourceDeletion.Kind.WORKSPACE, value.workspaceId(), observedAt);
+            case StartWorkItem value -> requireSource(CompanionSourceDeletion.Kind.WORKSPACE, value.workspaceId(), observedAt);
+            case StartReview value -> requireSource(CompanionSourceDeletion.Kind.WORKSPACE, value.target().workspaceId(), observedAt);
+            case WritePullRequest value -> requireSource(CompanionSourceDeletion.Kind.WORKSPACE, value.target().workspaceId(), observedAt);
+            case ContinueTask value -> {
+                requireSource(CompanionSourceDeletion.Kind.WORKSPACE, value.workspaceId(), observedAt);
+                requireSource(CompanionSourceDeletion.Kind.TASK, value.taskId(), observedAt);
+            }
+            case Stop value -> requireSource(value.target(), observedAt);
+            case Steer value -> requireSource(value.target(), observedAt);
+            case ReplyToDecision value -> requireSource(CompanionSourceDeletion.Kind.TASK, value.taskId(), observedAt);
+        }
+    }
+
+    private void requireSource(ExecutionTarget target, long createdAt)
+    {
+        switch (target) {
+            case TaskTarget value -> requireSource(CompanionSourceDeletion.Kind.TASK, value.taskId(), createdAt);
+            case ReplyTarget value -> requireSource(CompanionSourceDeletion.Kind.CONVERSATION, value.conversationId(), createdAt);
+        }
+    }
+
+    private void requireSource(CompanionSourceDeletion.Kind kind, String id, long createdAt)
+    {
+        String sourceId = kind == CompanionSourceDeletion.Kind.WORKSPACE ? id : CompanionRequestContract.uuid(id);
+        require(!sources.deletedAfter(kind, sourceId, createdAt), "This source was deleted; refresh the Mac's current work before sending a new request");
     }
 
     private static Outcome done(String message, String kind, String id, Optional<String> workspace)

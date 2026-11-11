@@ -60,6 +60,7 @@ struct PairedMac: Codable, Identifiable {
   var grant: PairingGrant
   var lastPublishedAt: Int64?
   var lastDigest: Data?
+  var sources: SourceProgress?
   var id: UUID {
     grant.macID
   }
@@ -239,7 +240,7 @@ final class CompanionSyncService {
       }
       for entry in paired {
         do {
-          try await refresh(entry, phone: phone, scope: scope, generation: current, cloud: cloud)
+          try await refresh(entry, phone: phone, scope: scope, generation: current, cloud: cloud, store: store)
         } catch {
           try checkGeneration(current)
           if error as? PairingError == .revoked {
@@ -333,6 +334,7 @@ final class CompanionSyncService {
       let phone = try await identity()
       try checkGeneration(current)
       try Task.checkCancellation()
+      try await synchronizeSources(grant: grant, store: store, generation: current)
       await reads.load(query, grant: grant, phone: phone, via: connection(), forceRefresh: forceRefresh)
       try checkGeneration(current)
       store.apply(reads.state(query, macID: macID), query: query, macID: macID)
@@ -357,6 +359,7 @@ final class CompanionSyncService {
     do {
       let phone = try await identity()
       try checkGeneration(current)
+      try await synchronizeSources(grant: grant, store: store, generation: current)
       let id = try outbox.enqueue(operation, grant: grant, phone: phone, inspectionOrigin: inspectionOrigin)
       Task { await outbox.deliver(id, via: connection(), grant: grant) }
       return id
@@ -368,9 +371,12 @@ final class CompanionSyncService {
     }
   }
 
-  func retryRequest(_ id: UUID) async {
+  func retryRequest(_ id: UUID, store: AppStore) async {
     guard let entry = outbox.visibleEntries.first(where: { $0.id == id }), let grant = activeGrant(entry.request.destinationMacID) else { return }
-    await outbox.deliver(id, via: connection(), grant: grant)
+    do {
+      try await synchronizeSources(grant: grant, store: store, generation: generation)
+      await outbox.deliver(id, via: connection(), grant: grant)
+    } catch { message = Self.safeMessage(error) }
   }
 
   private func submit(_ entry: PendingPairing, scope: String, generation current: UUID) async {
@@ -392,7 +398,7 @@ final class CompanionSyncService {
     }
   }
 
-  private func refresh(_ entry: PairedMac, phone: DevicePublicIdentity, scope: String, generation current: UUID, cloud: any CompanionCloud) async throws {
+  private func refresh(_ entry: PairedMac, phone: DevicePublicIdentity, scope: String, generation current: UUID, cloud: any CompanionCloud, store: AppStore) async throws {
     let mac = try DevicePublicIdentity(id: entry.id, publicKey: entry.grant.macPublicKey)
     let document = try await cloud.document(for: CloudDocument.key(.pairingGrant, id: entry.grant.grantID), accountScope: scope)
     try checkGeneration(current)
@@ -408,6 +414,7 @@ final class CompanionSyncService {
       removeSnapshot(entry.id)
       throw PairingError.revoked
     }
+    try await synchronizeSources(grant: grant, store: store, generation: current)
     let snapshotDocument = try await cloud.document(for: CloudDocument.key(.macSnapshot, id: entry.id), accountScope: scope)
     try checkGeneration(current)
     guard let snapshotDocument else {
@@ -417,7 +424,7 @@ final class CompanionSyncService {
     guard snapshotDocument.kind == .macSnapshot, snapshotDocument.macID == mac.id, snapshotDocument.expiresAt > .now else { throw PairingError.invalidData }
     let signed = try SignedPayload.decode(snapshotDocument.payload)
     let snapshot = try signed.verifiedSnapshot(mac: mac, accountScope: scope, now: Self.now)
-    guard snapshotDocument.expiresAt == Date(timeIntervalSince1970: Double(snapshot.expiresAt) / 1000) else { throw PairingError.invalidData }
+    guard snapshot.source == paired.first(where: { $0.id == entry.id })?.sources?.source, snapshotDocument.expiresAt == Date(timeIntervalSince1970: Double(snapshot.expiresAt) / 1000) else { throw PairingError.invalidData }
     let digest = Data(SHA256.hash(data: signed.payload))
     if let previous = entry.lastPublishedAt {
       guard snapshot.publishedAt > previous || snapshot.publishedAt == previous && entry.lastDigest == digest else { throw PairingError.invalidData }
@@ -428,6 +435,40 @@ final class CompanionSyncService {
     snapshots[entry.id] = snapshot
     persist()
     cache.save(snapshotDocument.payload, documentID: entry.id, scope: scope)
+  }
+
+  private func synchronizeSources(grant: PairingGrant, store: AppStore, generation current: UUID) async throws {
+    guard let entry = paired.first(where: { $0.id == grant.macID }), entry.grant.grantID == grant.grantID else { throw PairingError.revoked }
+    if entry.sources?.needsRebuild(at: Self.now) != false {
+      reads.clear(macID: grant.macID)
+      snapshots.removeValue(forKey: grant.macID)
+      cache.remove(documentID: grant.macID, scope: grant.accountScope)
+      store.rebuildDisplayCache(macID: grant.macID)
+    }
+    let update = try await SourceUpdate.fetch(grant: grant, previous: entry.sources, via: connection(), now: Self.now)
+    try checkGeneration(current)
+    guard let index = paired.firstIndex(where: { $0.id == grant.macID }), paired[index].grant == grant else { throw PairingError.revoked }
+    // A concurrently completed newer checkpoint wins; this read may never roll the source back.
+    if let latest = paired[index].sources, latest != entry.sources {
+      guard latest.source == update.progress.source, latest.publishedAt <= update.progress.publishedAt,
+            latest.publishedAt != update.progress.publishedAt || latest.digest == update.progress.digest else { throw PairingError.invalidData }
+    }
+    if update.rebuild {
+      snapshots.removeValue(forKey: grant.macID)
+      store.rebuildDisplayCache(macID: grant.macID)
+    } else if !update.deletions.isEmpty {
+      snapshots[grant.macID] = try snapshots[grant.macID]?.removing(update.deletions)
+      for marker in update.deletions {
+        store.removeDeletedSource(marker)
+      }
+    }
+    if update.rebuild || paired[index].sources?.source != update.progress.source {
+      cache.remove(documentID: grant.macID, scope: grant.accountScope)
+    }
+    reads.adoptSource(update.progress.source, macID: grant.macID)
+    store.confirmSource(update.progress.source, macID: grant.macID)
+    paired[index].sources = update.progress
+    persist()
   }
 
   private func verifiedGrant(_ document: CloudDocument, mac: DevicePublicIdentity, phone: DevicePublicIdentity,
@@ -460,7 +501,8 @@ final class CompanionSyncService {
       store.clearConnectedData(clearHistory: true)
     }
     savedScope = scope
-    store.activateAttention(scope: scope, macIDs: Set(paired.filter { $0.grant.status == .active }.map(\.id)))
+    store.activateAttention(scope: scope, macIDs: Set(paired.filter { $0.grant.status == .active }.map(\.id)),
+                            sources: Dictionary(uniqueKeysWithValues: paired.compactMap { entry in entry.sources.map { (entry.id, $0.source) } }))
     reads.activate(accountScope: scope)
     outbox.activate(accountScope: scope)
     accountVerified = true
@@ -495,10 +537,11 @@ final class CompanionSyncService {
       do {
         let mac = try DevicePublicIdentity(id: entry.id, publicKey: entry.grant.macPublicKey)
         try entry.grant.checkReceipt(mac: mac, phone: phone, accountScope: scope, now: Self.now)
-        guard entry.grant.status == .active, let data = cache.load(documentID: entry.id, scope: scope) else { continue }
+        guard entry.grant.status == .active, let sources = entry.sources, !sources.needsRebuild(at: Self.now), let data = cache.load(documentID: entry.id, scope: scope) else { continue }
         let signed = try SignedPayload.decode(data)
         let snapshot = try signed.verifiedSnapshot(mac: mac, accountScope: scope, now: Self.now)
-        guard snapshot.publishedAt == entry.lastPublishedAt, Data(SHA256.hash(data: signed.payload)) == entry.lastDigest else { throw PairingError.invalidData }
+        guard snapshot.source == sources.source, snapshot.publishedAt == entry.lastPublishedAt, Data(SHA256.hash(data: signed.payload)) == entry.lastDigest else { throw PairingError.invalidData }
+        reads.adoptSource(sources.source, macID: entry.id)
         snapshots[entry.id] = snapshot
       } catch { cache.remove(documentID: entry.id, scope: scope) }
     }
@@ -516,7 +559,7 @@ final class CompanionSyncService {
         guard let value = try? PairingClaimPayload.decode(entry.claim.payload), value.accountScope == scope,
               value.macID == entry.macID, (try? DevicePublicIdentity(id: entry.macID, publicKey: entry.macPublicKey)) != nil else { return false }
         return entry.macName.utf8.count <= 120
-      } && paired.allSatisfy { $0.grant.accountScope == scope && ($0.lastPublishedAt == nil && $0.lastDigest == nil || $0.lastPublishedAt != nil && $0.lastDigest?.count == 32) }
+      } && paired.allSatisfy { ($0.sources?.isValid ?? true) && $0.grant.accountScope == scope && ($0.lastPublishedAt == nil && $0.lastDigest == nil || $0.lastPublishedAt != nil && $0.lastDigest?.count == 32) }
     }
   }
 

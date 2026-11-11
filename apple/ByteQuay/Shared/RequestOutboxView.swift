@@ -47,7 +47,7 @@ struct RequestOutboxView: View {
           }
           Text(entry.request.createdAt.formatted()).font(.caption).foregroundStyle(.secondary)
           if entry.receipt == nil, entry.request.expiresAt > .now {
-            Button("Retry the same request") { Task { await sync.retryRequest(entry.id) } }
+            Button("Retry the same request") { Task { await sync.retryRequest(entry.id, store: store) } }
           }
           if entry.delivery == .localUnsent, entry.receipt == nil {
             Button("Discard unsent request", role: .destructive) { try? sync.outbox.discardUnsent(entry.id) }

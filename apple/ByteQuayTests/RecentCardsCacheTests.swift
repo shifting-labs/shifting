@@ -27,24 +27,26 @@ struct RecentCardsCacheTests {
     let scope = String(repeating: "a", count: 64)
     let card = PreviewContent(now: .now).pullRequests[0]
     var history = RecentHistory()
+    try history.confirmSource(SourceRevision(epoch: card.macID, revision: 0), macID: card.macID)
     history.record(card, now: .now.addingTimeInterval(-1), days: 14)
     try defaults.set(JSONEncoder().encode(history), forKey: "recentVisits")
     let cache = RecentCardsCache(file: file)
-    cache.save([card], scope: scope)
-    #expect(cache.load(scope: String(repeating: "b", count: 64)).isEmpty)
-    let restored = try #require(cache.load(scope: scope).first)
+    try cache.save([card], scope: scope, sources: [card.macID: SourceRevision(epoch: card.macID, revision: 0)])
+    #expect(cache.load(scope: String(repeating: "b", count: 64), sources: [:]).isEmpty)
+    let restored = try #require(try cache.load(scope: scope, sources: [card.macID: SourceRevision(epoch: card.macID, revision: 0)]).first)
     #expect(restored.headSHA.isEmpty && restored.summary.isEmpty && restored.requestedReviewers.isEmpty)
     let store = AppStore(defaults: defaults, recentFile: file)
     #expect(store.pullRequests.isEmpty)
     let now = Int64(Date.now.timeIntervalSince1970 * 1000)
-    let snapshot = try MacSnapshot(macID: card.macID, accountScope: scope, macName: "Test Mac", publishedAt: now,
+    let snapshot = try MacSnapshot(source: SourceRevision(epoch: #require(UUID(uuidString: "00000000-0000-0000-0000-000000000001")), revision: 0), macID: card.macID, accountScope: scope, macName: "Test Mac", publishedAt: now,
                                    expiresAt: now + 86_400_000, snapshot: SnapshotProjection(tasks: [], truncated: false))
     store.replaceConnectedSnapshots([snapshot])
     #expect(store.pullRequests.isEmpty)
+    try store.activateAttention(scope: scope, macIDs: [card.macID], sources: [card.macID: SourceRevision(epoch: card.macID, revision: 0)])
     store.activateRecent(scope: scope)
     #expect(store.filteredPullRequests(section: .recent).map(\.scopedID) == [card.scopedID])
     store.removeSavedData(macID: card.macID)
-    #expect(cache.load(scope: scope).isEmpty)
+    #expect(try cache.load(scope: scope, sources: [card.macID: SourceRevision(epoch: card.macID, revision: 0)]).isEmpty)
     #expect(store.filteredPullRequests(section: .recent).isEmpty)
   }
 
@@ -57,7 +59,7 @@ struct RecentCardsCacheTests {
     let scope = String(repeating: "a", count: 64)
     let card = PreviewContent(now: .now).pullRequests[0]
     let cache = RecentCardsCache(file: file)
-    cache.save([card], scope: scope)
+    try cache.save([card], scope: scope, sources: [card.macID: SourceRevision(epoch: card.macID, revision: 0)])
     let original = try Data(contentsOf: file)
     let store = AppStore(defaults: defaults, recentFile: file)
     store.enterPreview()
@@ -65,7 +67,8 @@ struct RecentCardsCacheTests {
     store.clearRecent()
     #expect(try Data(contentsOf: file) == original)
     store.exitPreview()
+    try store.activateAttention(scope: scope, macIDs: [card.macID], sources: [card.macID: SourceRevision(epoch: card.macID, revision: 0)])
     store.activateRecent(scope: scope)
-    #expect(cache.load(scope: scope).isEmpty)
+    #expect(try cache.load(scope: scope, sources: [card.macID: SourceRevision(epoch: card.macID, revision: 0)]).isEmpty)
   }
 }

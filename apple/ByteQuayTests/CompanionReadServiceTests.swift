@@ -20,13 +20,33 @@ import Testing
 
 @MainActor
 struct CompanionReadServiceTests {
+  @Test func anOlderSourceCannotRefillDeletedCacheEvenWithTheNewRequestID() async throws {
+    let f = try ReadServiceFixture()
+    defer { f.clean() }
+    let service = f.service()
+    await service.load(.catalog, grant: f.grant, phone: f.phone, via: f.cloud, now: f.now)
+    try await f.publish(status: .ok)
+    await service.load(.catalog, grant: f.grant, phone: f.phone, via: f.cloud, now: f.now)
+    #expect(service.state(.catalog, macID: f.mac.id).data != nil)
+    let newer = try SourceRevision(epoch: #require(UUID(uuidString: "00000000-0000-0000-0000-000000000001")), revision: 1)
+    service.adoptSource(newer, macID: f.mac.id)
+    #expect(service.state(.catalog, macID: f.mac.id).data == nil)
+    await service.load(.catalog, grant: f.grant, phone: f.phone, via: f.cloud, now: f.now)
+    try await f.publish(status: .ok)
+    await service.load(.catalog, grant: f.grant, phone: f.phone, via: f.cloud, now: f.now)
+    #expect(service.state(.catalog, macID: f.mac.id).data == nil)
+    try await f.publish(status: .ok, source: newer)
+    await service.load(.catalog, grant: f.grant, phone: f.phone, via: f.cloud, now: f.now)
+    #expect(service.state(.catalog, macID: f.mac.id).data != nil)
+  }
+
   @Test func activationRemovesCacheWithOverflowingRetentionDeadline() throws {
     let f = try ReadServiceFixture()
     defer { f.clean() }
     let timestamp = Int64(f.now.timeIntervalSince1970 * 1000)
     let interest = try ReadInterest(grantID: f.grant.grantID, phoneID: f.phone.id, destinationMacID: f.mac.id,
                                     accountScope: f.scope, createdAt: timestamp, expiresAt: timestamp + 300_000, query: .catalog)
-    let projection = try ReadProjection(interest: interest, generatedAt: Int64.max - 900_000, status: .unavailable)
+    let projection = try ReadProjection(source: SourceRevision(epoch: #require(UUID(uuidString: "00000000-0000-0000-0000-000000000001")), revision: 0), interest: interest, generatedAt: Int64.max - 900_000, status: .unavailable)
     let signed = try f.mac.sign(payload: projection.encoded(), purpose: .readProjection)
     let stored = try JSONSerialization.data(withJSONObject: ["interest": JSONSerialization.jsonObject(with: interest.encoded()),
                                                              "projection": JSONSerialization.jsonObject(with: signed.encoded())])
@@ -107,6 +127,7 @@ struct CompanionReadServiceTests {
     let time = OSAllocatedUnfairLock(initialState: f.now)
     let service = f.service(clock: { time.withLock { $0 } })
     for fixture in [f, second] {
+      try service.adoptSource(SourceRevision(epoch: #require(UUID(uuidString: "00000000-0000-0000-0000-000000000001")), revision: 0), macID: fixture.mac.id)
       await service.load(.catalog, grant: fixture.grant, phone: fixture.phone, via: fixture.cloud, now: fixture.now)
       try await fixture.publish(status: .ok)
       await service.load(.catalog, grant: fixture.grant, phone: fixture.phone, via: fixture.cloud, now: fixture.now)
@@ -120,6 +141,7 @@ struct CompanionReadServiceTests {
     let newerID = try ReadQuery.catalog.cacheID(accountScope: second.scope, macID: second.mac.id, phoneID: second.phone.id)
     #expect(cache.load(documentID: oldID, scope: f.scope) == nil)
     #expect(cache.load(documentID: newerID, scope: f.scope) != nil)
+    try restarted.adoptSource(SourceRevision(epoch: #require(UUID(uuidString: "00000000-0000-0000-0000-000000000001")), revision: 0), macID: second.mac.id)
     await restarted.load(.catalog, grant: second.grant, phone: second.phone, via: second.cloud, now: f.now.addingTimeInterval(86400))
     #expect(restarted.state(.catalog, macID: second.mac.id).data != nil)
     #expect(restarted.state(.catalog, macID: second.mac.id).isCached)
@@ -324,9 +346,10 @@ struct CompanionReadServiceTests {
     defer { defaults.removePersistentDomain(forName: suite) }
     let recentFile = f.directory.appending(path: "recent/cards.json")
     let store = AppStore(defaults: defaults, recentFile: recentFile)
-    let snapshot = try MacSnapshot(macID: f.mac.id, accountScope: f.scope, macName: "Fixture Mac", publishedAt: Int64(f.now.timeIntervalSince1970 * 1000),
+    let snapshot = try MacSnapshot(source: SourceRevision(epoch: #require(UUID(uuidString: "00000000-0000-0000-0000-000000000001")), revision: 0), macID: f.mac.id, accountScope: f.scope, macName: "Fixture Mac", publishedAt: Int64(f.now.timeIntervalSince1970 * 1000),
                                    expiresAt: f.grant.expiresAt, snapshot: SnapshotProjection(tasks: [], truncated: false))
     store.replaceConnectedSnapshots([snapshot], now: f.now)
+    store.activateAttention(scope: f.scope, macIDs: [f.mac.id], sources: [f.mac.id: snapshot.source])
     store.activateRecent(scope: f.scope)
     store.rememberOpenedPullRequest(pr.request())
     store.visit(pr.request(), now: f.now)
@@ -347,6 +370,7 @@ struct CompanionReadServiceTests {
     #expect(restored.data == received.data && restored.generatedAt == received.generatedAt && restored.isCached)
     let restoredStore = AppStore(defaults: defaults, recentFile: recentFile)
     restoredStore.replaceConnectedSnapshots([snapshot], now: f.now)
+    restoredStore.activateAttention(scope: f.scope, macIDs: [f.mac.id], sources: [f.mac.id: snapshot.source])
     restoredStore.activateRecent(scope: f.scope)
     #expect(restoredStore.filteredPullRequests(section: .recent, now: f.now).count == 1)
     restarted.clear(macID: f.mac.id)
@@ -396,6 +420,7 @@ struct CompanionReadServiceTests {
     #expect(service.states.isEmpty)
     #expect(await f.cloud.documents.isEmpty)
     service.activate(accountScope: f.scope)
+    try service.adoptSource(SourceRevision(epoch: #require(UUID(uuidString: "00000000-0000-0000-0000-000000000001")), revision: 0), macID: f.mac.id)
     await service.load(.catalog, grant: f.grant, phone: f.phone, via: f.cloud, now: f.now)
     let old = try #require(await f.cloud.writes.last)
     let replacement = try CloudDocument(key: old.key, kind: .readInterest, macID: f.mac.id,
@@ -411,6 +436,7 @@ struct CompanionReadServiceTests {
     defer { f.clean() }
     let service = f.service()
     for fixture in [f, second] {
+      try service.adoptSource(SourceRevision(epoch: #require(UUID(uuidString: "00000000-0000-0000-0000-000000000001")), revision: 0), macID: fixture.mac.id)
       await service.load(.catalog, grant: fixture.grant, phone: fixture.phone, via: fixture.cloud, now: fixture.now)
       try await fixture.publish(status: .ok)
       await service.load(.catalog, grant: fixture.grant, phone: fixture.phone, via: fixture.cloud, now: fixture.now)
@@ -419,6 +445,7 @@ struct CompanionReadServiceTests {
     #expect(service.state(.catalog, macID: f.mac.id).data == nil)
     #expect(service.state(.catalog, macID: second.mac.id).data != nil)
     let restarted = second.service()
+    try restarted.adoptSource(SourceRevision(epoch: #require(UUID(uuidString: "00000000-0000-0000-0000-000000000001")), revision: 0), macID: second.mac.id)
     await restarted.load(.catalog, grant: second.grant, phone: second.phone, via: second.cloud, now: second.now.addingTimeInterval(60))
     #expect(restarted.state(.catalog, macID: second.mac.id).data != nil)
     #expect(restarted.state(.catalog, macID: second.mac.id).isCached)
@@ -451,6 +478,7 @@ private struct ReadServiceFixture {
   func service(clock: @escaping @Sendable () -> Date = { .now }) -> CompanionReadService {
     let service = CompanionReadService(cacheDirectory: directory.appending(path: "views"), clock: clock)
     service.activate(accountScope: scope)
+    service.adoptSource(try! SourceRevision(epoch: UUID(uuidString: "00000000-0000-0000-0000-000000000001")!, revision: 0), macID: mac.id)
     return service
   }
 
@@ -462,13 +490,13 @@ private struct ReadServiceFixture {
                                                                     "expiresAt": Int64(expiresAt.timeIntervalSince1970 * 1000), "cardExpiresAt": timestamp + 2_592_000_000, "readyForDelivery": NSNull(), "truncated": false]]])
   }
 
-  func publish(status: ReadProjection.Status, now: Date? = nil, signer: DeviceIdentity? = nil, data supplied: Data? = nil) async throws {
+  func publish(status: ReadProjection.Status, source: SourceRevision? = nil, now: Date? = nil, signer: DeviceIdentity? = nil, data supplied: Data? = nil) async throws {
     let submitted = try #require(await cloud.writes.last)
     let interest = try ReadInterest.decode(SignedPayload.decode(submitted.payload).payload)
     let timestamp = Int64((now ?? self.now).timeIntervalSince1970 * 1000)
     let data = status == .ok ? try supplied ?? JSONSerialization.data(withJSONObject: ["version": 1, "generatedAt": timestamp, "truncated": false,
                                                                                        "workspaces": [], "circles": []]) : nil
-    let projection = try ReadProjection(interest: interest, generatedAt: timestamp, status: status, data: data)
+    let projection = try ReadProjection(source: source ?? SourceRevision(epoch: UUID(uuidString: "00000000-0000-0000-0000-000000000001")!, revision: 0), interest: interest, generatedAt: timestamp, status: status, data: data)
     let document = try CloudDocument(key: CloudDocument.key(.readProjection, id: interest.cacheID), kind: .readProjection, macID: mac.id,
                                      expiresAt: Date(timeIntervalSince1970: Double(projection.expiresAt) / 1000),
                                      payload: (signer ?? mac).sign(payload: projection.encoded(), purpose: .readProjection).encoded())

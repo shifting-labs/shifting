@@ -24,13 +24,14 @@ struct HelperRequest: Decodable {
     case checkConnection
     case identity(String)
     case createInvitation(HelperState)
-    case synchronize(HelperState, SnapshotProjection?)
+    case synchronize(HelperState, SnapshotProjection?, SourceRevision?)
     case publishReceipts(HelperState, [RequestReceipt])
+    case publishSources(HelperState, HelperSources)
     case publishReadResult(HelperState, HelperReadResult)
 
     var isControl: Bool {
       switch self {
-      case .synchronize, .publishReceipts, .publishReadResult: false
+      case .synchronize, .publishReceipts, .publishReadResult, .publishSources: false
       default: true
       }
     }
@@ -64,17 +65,24 @@ struct HelperRequest: Decodable {
       guard keys == ["state"] else { throw HelperError.invalidRequest }
       operation = try .createInvitation(payload.decode(HelperState.self, forKey: Field("state")))
     case "synchronize":
-      guard keys.isSubset(of: ["state", "snapshot"]) else { throw HelperError.invalidRequest }
-      operation = try .synchronize(payload.decode(HelperState.self, forKey: Field("state")),
-                                   payload.decodeIfPresent(SnapshotProjection.self, forKey: Field("snapshot")))
+      guard keys.isSubset(of: ["state", "snapshot", "source"]) else { throw HelperError.invalidRequest }
+      let snapshot = try payload.decodeIfPresent(SnapshotProjection.self, forKey: Field("snapshot"))
+      let source = try payload.decodeIfPresent(SourceRevision.self, forKey: Field("source"))
+      guard (snapshot == nil) == (source == nil) else { throw HelperError.invalidRequest }
+      operation = try .synchronize(payload.decode(HelperState.self, forKey: Field("state")), snapshot, source)
+    case "publishSources":
+      guard keys == ["state", "sources"] else { throw HelperError.invalidRequest }
+      let sources = try payload.decode(HelperSources.self, forKey: Field("sources"))
+      try sources.validateStructure()
+      operation = try .publishSources(payload.decode(HelperState.self, forKey: Field("state")), sources)
     case "publishReceipts":
       guard keys == ["state", "receipts"] else { throw HelperError.invalidRequest }
       let receipts = try payload.decode([RequestReceipt].self, forKey: Field("receipts"))
       guard receipts.count <= 32, Set(receipts.map(\.requestID)).count == receipts.count else { throw HelperError.invalidRequest }
       operation = try .publishReceipts(payload.decode(HelperState.self, forKey: Field("state")), receipts)
     case "publishReadResult":
-      guard keys.isSubset(of: ["state", "request", "status", "data", "message"]) else { throw HelperError.invalidRequest }
-      let result = try HelperReadResult(request: payload.decode(SignedPayload.self, forKey: Field("request")),
+      guard keys.isSubset(of: ["state", "request", "status", "data", "message", "source"]) else { throw HelperError.invalidRequest }
+      let result = try HelperReadResult(source: payload.decode(SourceRevision.self, forKey: Field("source")), request: payload.decode(SignedPayload.self, forKey: Field("request")),
                                         status: payload.decode(ReadProjection.Status.self, forKey: Field("status")),
                                         data: payload.decodeIfPresent(Data.self, forKey: Field("data")),
                                         message: payload.decodeIfPresent(String.self, forKey: Field("message")))
@@ -170,14 +178,16 @@ struct HelperReadRequest: Encodable {
 }
 
 struct HelperReadResult {
+  let source: SourceRevision
   let request: SignedPayload
   let status: ReadProjection.Status
   let data: Data?
   let message: String?
 
-  init(request: SignedPayload, status: ReadProjection.Status, data: Data?, message: String?) throws {
+  init(source: SourceRevision, request: SignedPayload, status: ReadProjection.Status, data: Data?, message: String?) throws {
     let interest = try ReadInterest.decode(request.payload)
-    _ = try ReadProjection(interest: interest, generatedAt: 0, status: status, data: data, message: message)
+    _ = try ReadProjection(source: source, interest: interest, generatedAt: 0, status: status, data: data, message: message)
+    self.source = source
     self.request = request
     self.status = status
     self.data = data
@@ -198,6 +208,7 @@ struct HelperResponse: Encodable {
   var retryAfterSeconds: Double?
   var requests: [SignedPayload]?
   var publishedReceipts: [ReceiptAcknowledgement]?
+  var publishedSources: [SourceAcknowledgement]?
   var readRequests: [HelperReadRequest]?
   var moreChanges: Bool?
 

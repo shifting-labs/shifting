@@ -20,6 +20,9 @@ import type { CompanionState, CompanionView } from './contracts';
 const id = '11111111-1111-4111-8111-111111111111';
 const state: CompanionState = { version: 1, enabled: true, macID: id, accountScope: 'a'.repeat(64), macName: 'Office Mac', macPublicKey: 'YQ==',
   revision: 1, invitation: null, pendingClaim: null, grants: [] };
+const source = { epoch: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', revision: 0 };
+const sources = { version: 1, macID: id, accountScope: state.accountScope, current: source, pending: [],
+  checkpoint: { version: 1, macID: id, accountScope: state.accountScope, source, recent: [] } };
 const hosts: CompanionHost[] = [];
 afterEach(() => { for (const host of hosts.splice(0)) host.stop(); vi.useRealTimers(); });
 
@@ -33,15 +36,18 @@ function fixture() {
     return saved;
   });
   const helper = { available: true, stop: vi.fn(), request: vi.fn(async (_operation: HelperOperation, _payload?: object): Promise<HelperReply> => ({ id, status: 'ok', contentBytes: 0 })) };
-  const host = new CompanionHost({ helper, backend, changed: value => { view = value; } }, () => Date.now());
+  const sourceRequest = vi.fn(async (_payload?: object): Promise<HelperReply> => ({ id, status: 'ok', publishedSources: [] }));
+  const transport = { ...helper, request: (operation: HelperOperation, payload?: object) => operation === 'publishSources' ? sourceRequest(payload) : helper.request(operation, payload) };
+  const host = new CompanionHost({ helper: transport, backend, changed: value => { view = value; } }, () => Date.now());
   hosts.push(host);
-  return { host, helper, backend, calls, view: () => view };
+  return { host, helper, sourceRequest, backend, calls, view: () => view };
 }
 
 it('does not read or publish task summaries before a phone is approved', async () => {
   const { host, calls, helper } = fixture();
   await host.start();
   expect(calls).not.toContain('/snapshot');
+  expect(calls).not.toContain('/sources');
   expect(helper.request).toHaveBeenCalledWith('synchronize', { state });
 });
 
@@ -215,6 +221,7 @@ function commandFixture() {
   base.backend.mockImplementation(async path => {
     base.calls.push(path);
     if (path === '/disable') saved = { ...paired, enabled: false, grants: [], revision: 2 };
+    if (path === '/sources') return sources;
     if (path === '/snapshot') return { version: 1, tasks: [], truncated: false, attention: [], attentionTruncated: false };
     if (path === '/receipts') return { version: 1, receipts: [receipt], truncated: false };
     if (path === '/receipts/ack') return { acknowledged: 1 };
@@ -232,6 +239,7 @@ function catchUpFixture() {
   base.backend.mockImplementation(async path => {
     base.calls.push(path);
     if (path === '/disable') saved = { ...paired, enabled: false, grants: [], revision: 2 };
+    if (path === '/sources') return sources;
     if (path === '/snapshot') return { version: 1, tasks: [], truncated: false, attention: [], attentionTruncated: false };
     if (path === '/receipts') return { version: 1, receipts: [], truncated: false };
     return saved;
@@ -359,7 +367,7 @@ it('does not let hints bypass throttling, disabled access, or shutdown', async (
 it('forwards signed commands to the ledger and acknowledges only matching confirmed receipt publication', async () => {
   const { host, helper, backend, calls } = commandFixture();
   await host.start();
-  expect(calls).toEqual(['/state', '/state', '/snapshot', '/requests', '/receipts', '/receipts/ack']);
+  expect(calls).toEqual(['/state', '/state', '/sources', '/snapshot', '/requests', '/receipts', '/receipts/ack']);
   expect(backend).toHaveBeenCalledWith('/requests', signed);
   expect(helper.request).toHaveBeenLastCalledWith('publishReceipts', { state: paired, receipts: [receipt] });
   expect(backend).toHaveBeenCalledWith('/receipts/ack', { acknowledgements: [acknowledgement] });
@@ -452,7 +460,7 @@ it('publishes only the bounded selected read without consuming a durable action 
   expect(backend).toHaveBeenCalledWith('/catalog');
   expect(backend.mock.calls.some(([path]) => path === '/requests')).toBe(false);
   const publication = helper.request.mock.calls.find(([operation]) => operation === 'publishReadResult')?.[1];
-  expect(publication).toEqual({ state: paired, request: signed, status: 'ok', data: Buffer.from(JSON.stringify({ version: 1, generatedAt: 1, truncated: false,
+  expect(publication).toEqual({ state: paired, source, request: signed, status: 'ok', data: Buffer.from(JSON.stringify({ version: 1, generatedAt: 1, truncated: false,
     workspaces: [], circles: [] })).toString('base64') });
 });
 
@@ -462,7 +470,7 @@ it('invalidates a selected view only for the explicit local unavailable classifi
   if (!normal) throw new Error('Missing backend fixture.');
   backend.mockImplementation(async path => { if (path === '/catalog') throw new BackendHttpError('private database details', 409, 'COMPANION_READ_UNAVAILABLE'); return normal(path); });
   await host.start();
-  expect(helper.request).toHaveBeenLastCalledWith('publishReadResult', { state: paired, request: signed, status: 'unavailable',
+  expect(helper.request).toHaveBeenLastCalledWith('publishReadResult', { state: paired, source, request: signed, status: 'unavailable',
     message: 'This view is unavailable in its current Mac and repository scope.' });
 });
 
@@ -474,7 +482,7 @@ it.each([new Error('private database details'), new BackendHttpError('Provider n
   if (!normal) throw new Error('Missing backend fixture.');
   backend.mockImplementation(async path => { if (path === '/catalog') throw failure; return normal(path); });
   await host.start();
-  expect(helper.request).toHaveBeenLastCalledWith('publishReadResult', { state: paired, request: signed, status: 'failed',
+  expect(helper.request).toHaveBeenLastCalledWith('publishReadResult', { state: paired, source, request: signed, status: 'failed',
     message: 'This view could not be refreshed. The last received data may still be available.' });
 });
 
@@ -484,7 +492,7 @@ it('treats malformed read data as a failed refresh without publishing the invali
   if (!normal) throw new Error('Missing backend fixture.');
   backend.mockImplementation(async path => path === '/catalog' ? { private: 'invalid projection' } : normal(path));
   await host.start();
-  expect(helper.request).toHaveBeenLastCalledWith('publishReadResult', { state: paired, request: signed, status: 'failed',
+  expect(helper.request).toHaveBeenLastCalledWith('publishReadResult', { state: paired, source, request: signed, status: 'failed',
     message: 'This view could not be refreshed. The last received data may still be available.' });
 });
 
@@ -518,4 +526,151 @@ it('attention snapshot strips bodies and distinguishes result and decision sourc
   expect(() => taskSnapshot({ ...snapshot, attention: [{ ...decision, deadline: 302000 }] })).toThrow();
   expect(() => taskSnapshot({ ...snapshot, attention: [{ ...result, taskID: 'invalid' }] })).toThrow();
   expect(() => taskSnapshot({ ...snapshot, attention: [{ ...result, title: '🧭'.repeat(65) }] })).toThrow();
+});
+
+const deletion = { version: 1, macID: id, accountScope: state.accountScope, deletionID: requestID, source: { ...source, revision: 1 },
+  kind: 'task', sourceID: phoneID, workspaceID: 'workspace', deletedAt: 1, issuedAt: 10, expiresAt: 10 + 30 * 86_400_000 };
+const sourcePublication = { deletionID: requestID, revision: 1, issuedAt: deletion.issuedAt, expiresAt: deletion.expiresAt };
+const pendingSources = { ...sources, current: deletion.source, pending: [deletion], checkpoint: null };
+const confirmedSources = { ...sources, current: deletion.source, checkpoint: { ...sources.checkpoint, source: deletion.source,
+  recent: [{ deletionID: requestID, revision: 1 }] } };
+
+it('publishes and confirms deletion markers before capturing the snapshot source', async () => {
+  const { host, helper, sourceRequest, backend, calls } = commandFixture();
+  const normal = backend.getMockImplementation();
+  if (!normal) throw new Error('Missing backend fixture.');
+  let confirmed = false;
+  backend.mockImplementation(async (path, body) => {
+    if (path === '/sources') { calls.push(path); return confirmed ? confirmedSources : pendingSources; }
+    if (path === '/sources/ack') { calls.push(path); confirmed = true; return { acknowledged: 1 }; }
+    return normal(path, body);
+  });
+  sourceRequest.mockImplementation(async () => ({ id, status: 'ok', publishedSources: confirmed ? [] : [sourcePublication] }));
+  await host.start();
+  expect(sourceRequest.mock.calls).toEqual([[{ state: paired, sources: pendingSources }], [{ state: paired, sources: confirmedSources }]]);
+  expect(backend).toHaveBeenCalledWith('/sources/ack', { macID: id, accountScope: state.accountScope, publications: [sourcePublication] });
+  expect(calls.indexOf('/sources/ack')).toBeLessThan(calls.indexOf('/snapshot'));
+  expect(helper.request).toHaveBeenCalledWith('synchronize', { state: paired, source: deletion.source,
+    snapshot: { version: 1, tasks: [], truncated: false, attention: [], attentionTruncated: false } });
+});
+
+it.each([
+  { ...sources, checkpoint: null },
+  { ...confirmedSources, current: { ...source, revision: 2 } },
+  pendingSources,
+])('continues commands and receipts while a source backlog prevents new display data', async feed => {
+  const { host, helper, sourceRequest, backend } = commandFixture();
+  const normal = backend.getMockImplementation();
+  if (!normal) throw new Error('Missing backend fixture.');
+  backend.mockImplementation(async (path, body) => path === '/sources' ? feed : path === '/sources/ack' ? { acknowledged: 0 } : normal(path, body));
+  sourceRequest.mockResolvedValue({ id, status: 'ok', publishedSources: [sourcePublication] });
+  await host.start();
+  expect(backend).not.toHaveBeenCalledWith('/snapshot');
+  expect(helper.request).toHaveBeenCalledWith('synchronize', { state: paired });
+  expect(backend).toHaveBeenCalledWith('/requests', signed);
+  expect(backend).toHaveBeenCalledWith('/receipts/ack', { acknowledgements: [acknowledgement] });
+});
+
+it('does not fetch or publish a read while its source checkpoint is unavailable', async () => {
+  const { host, helper, backend } = readFixture();
+  const normal = backend.getMockImplementation();
+  if (!normal) throw new Error('Missing backend fixture.');
+  backend.mockImplementation(async (path, body) => path === '/sources' ? { ...sources, checkpoint: null } : normal(path, body));
+  await host.start();
+  expect(backend).not.toHaveBeenCalledWith('/catalog');
+  expect(helper.request.mock.calls.some(([operation]) => operation === 'publishReadResult')).toBe(false);
+});
+
+it('never acknowledges a mismatched marker lease or publishes a snapshot after it', async () => {
+  const { host, sourceRequest, backend, view } = commandFixture();
+  const normal = backend.getMockImplementation();
+  if (!normal) throw new Error('Missing backend fixture.');
+  backend.mockImplementation(async (path, body) => path === '/sources' ? pendingSources : normal(path, body));
+  sourceRequest.mockResolvedValue({ id, status: 'ok', publishedSources: [{ ...sourcePublication, expiresAt: deletion.expiresAt + 1 }] });
+  await host.start();
+  expect(backend.mock.calls.some(([path]) => path === '/sources/ack' || path === '/snapshot')).toBe(false);
+  expect(view()?.availability).toBe('error');
+});
+
+it('retries the same deletion lease after a lost acknowledgement', async () => {
+  vi.useFakeTimers();
+  const { host, sourceRequest, backend } = commandFixture();
+  const normal = backend.getMockImplementation();
+  if (!normal) throw new Error('Missing backend fixture.');
+  let attempts = 0;
+  backend.mockImplementation(async (path, body) => {
+    if (path === '/sources') return attempts > 1 ? confirmedSources : pendingSources;
+    if (path === '/sources/ack') { if (++attempts === 1) throw new Error('Acknowledgement lost'); return { acknowledged: 1 }; }
+    return normal(path, body);
+  });
+  sourceRequest.mockImplementation(async () => ({ id, status: 'ok', publishedSources: attempts > 1 ? [] : [sourcePublication] }));
+  await host.start();
+  await vi.advanceTimersByTimeAsync(20_000);
+  expect(sourceRequest.mock.calls.slice(0, 2)).toEqual([[{ state: paired, sources: pendingSources }], [{ state: paired, sources: pendingSources }]]);
+  expect(backend.mock.calls.filter(([path]) => path === '/sources/ack')).toEqual([
+    ['/sources/ack', { macID: id, accountScope: state.accountScope, publications: [sourcePublication] }],
+    ['/sources/ack', { macID: id, accountScope: state.accountScope, publications: [sourcePublication] }],
+  ]);
+  expect(backend).toHaveBeenCalledWith('/snapshot');
+});
+
+it('does not acknowledge a source publication that finishes after disable', async () => {
+  const { host, sourceRequest, backend, helper, calls } = commandFixture();
+  const normal = backend.getMockImplementation();
+  if (!normal) throw new Error('Missing backend fixture.');
+  backend.mockImplementation(async (path, body) => path === '/sources' ? pendingSources : normal(path, body));
+  let finish!: (value: HelperReply) => void;
+  sourceRequest.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+  const started = host.start();
+  await vi.waitFor(() => expect(sourceRequest).toHaveBeenCalledOnce());
+  const disabled = host.disable();
+  await vi.waitFor(() => expect(calls).toContain('/disable'));
+  finish({ id, status: 'ok', publishedSources: [sourcePublication] });
+  await Promise.all([started, disabled]);
+  expect(backend.mock.calls.some(([path]) => path === '/sources/ack' || path === '/snapshot')).toBe(false);
+  expect(helper.request).toHaveBeenLastCalledWith('synchronize', { state: { ...paired, enabled: false, grants: [], revision: 2 } });
+});
+
+it('captures source before each read and never labels an older response with a later revision', async () => {
+  const { host, helper, sourceRequest, backend } = readFixture();
+  const normal = backend.getMockImplementation();
+  if (!normal) throw new Error('Missing backend fixture.');
+  let changed = false;
+  backend.mockImplementation(async (path, body) => {
+    if (path === '/sources') return changed ? confirmedSources : sources;
+    if (path === '/catalog') changed = true;
+    return normal(path, body);
+  });
+  await host.start();
+  expect(sourceRequest.mock.calls).toEqual([[{ state: paired, sources }], [{ state: paired, sources }]]);
+  expect(helper.request).toHaveBeenLastCalledWith('publishReadResult', expect.objectContaining({ source }));
+});
+
+it('rechecks source after command processing before serving a read', async () => {
+  const { host, helper, sourceRequest, backend } = readFixture();
+  const normal = backend.getMockImplementation();
+  if (!normal) throw new Error('Missing backend fixture.');
+  let changed = false;
+  backend.mockImplementation(async (path, body) => {
+    if (path === '/sources') return changed ? confirmedSources : sources;
+    if (path === '/requests') { changed = true; return paired; }
+    return normal(path, body);
+  });
+  helper.request.mockImplementation(async () => ({ id, status: 'ok', requests: [signed], readRequests: [{ request: signed, query: { kind: 'catalog' } }] }));
+  await host.start();
+  expect(sourceRequest.mock.calls).toEqual([[{ state: paired, sources }], [{ state: paired, sources: confirmedSources }]]);
+  expect(helper.request).toHaveBeenLastCalledWith('publishReadResult', expect.objectContaining({ source: deletion.source }));
+});
+
+
+it('never bundles a raced checkpoint with a pending marker publication', async () => {
+  const { host, sourceRequest, backend } = commandFixture();
+  const normal = backend.getMockImplementation();
+  if (!normal) throw new Error('Missing backend fixture.');
+  backend.mockImplementation(async (path, body) => path === '/sources' ? { ...pendingSources, checkpoint: confirmedSources.checkpoint }
+    : path === '/sources/ack' ? { acknowledged: 0 } : normal(path, body));
+  sourceRequest.mockResolvedValue({ id, status: 'ok', publishedSources: [sourcePublication] });
+  await host.start();
+  expect(sourceRequest.mock.calls).toEqual([[{ state: paired, sources: pendingSources }]]);
+  expect(backend).not.toHaveBeenCalledWith('/snapshot');
 });

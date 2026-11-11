@@ -57,16 +57,18 @@ struct ReadRetentionTests {
     let deadline = try Date(timeIntervalSince1970: Double(#require(detail.cardExpiresAt)) / 1000)
     let closed = card(macID: UUID(), state: .closed, expiresAt: deadline)
     let open = card(macID: UUID(), state: .open, expiresAt: nil)
+    let sources = try [closed.macID: SourceRevision(epoch: closed.macID, revision: 0), open.macID: SourceRevision(epoch: open.macID, revision: 0)]
     let cache = RecentCardsCache(file: file)
-    cache.save([closed, open], scope: String(repeating: "a", count: 64), now: deadline.addingTimeInterval(-1))
-    #expect(cache.load(scope: String(repeating: "a", count: 64), now: deadline.addingTimeInterval(-1)).count == 2)
-    #expect(cache.load(scope: String(repeating: "a", count: 64), now: deadline).map(\.macID) == [open.macID])
+    cache.save([closed, open], scope: String(repeating: "a", count: 64), sources: sources, now: deadline.addingTimeInterval(-1))
+    #expect(cache.load(scope: String(repeating: "a", count: 64), sources: sources, now: deadline.addingTimeInterval(-1)).count == 2)
+    #expect(cache.load(scope: String(repeating: "a", count: 64), sources: sources, now: deadline).map(\.macID) == [open.macID])
     let store = AppStore(defaults: defaults, recentFile: nil, attentionFile: nil)
     store.recentDays = 90
     #expect(store.filteredPullRequests(section: .yours, now: deadline, from: [closed, open]).map(\.macID) == [open.macID])
-    cache.save([closed, open], scope: String(repeating: "a", count: 64), now: deadline)
+    cache.save([closed, open], scope: String(repeating: "a", count: 64), sources: sources, now: deadline)
     let bytes = try Data(contentsOf: file)
-    #expect(!String(decoding: bytes, as: UTF8.self).contains(closed.macID.uuidString))
+    let cards = try #require((JSONSerialization.jsonObject(with: bytes) as? [String: Any])?["cards"] as? [[String: Any]])
+    #expect(cards.count == 1 && cards.first?["macID"] as? String == open.macID.uuidString)
     let unverified = card(macID: UUID(), state: .closed, expiresAt: nil)
     #expect(!unverified.isRetained(at: deadline))
   }
@@ -84,22 +86,26 @@ struct ReadRetentionTests {
     }
     let macID = UUID()
     let closed = card(macID: macID, state: .closed, expiresAt: now.addingTimeInterval(3))
+    let source = try SourceRevision(epoch: macID, revision: 0)
     var history = RecentHistory()
+    history.confirmSource(source, macID: macID)
     history.record(closed, now: now, days: 90)
     defaults.set(90, forKey: "recentDays")
     try defaults.set(JSONEncoder().encode(history), forKey: "recentVisits")
     let cache = RecentCardsCache(file: file)
-    cache.save([closed], scope: scope, now: now)
+    cache.save([closed], scope: scope, sources: [macID: source], now: now)
     let store = AppStore(defaults: defaults, recentFile: file, attentionFile: nil)
     let timestamp = Int64(now.timeIntervalSince1970 * 1000)
-    try store.replaceConnectedSnapshots([MacSnapshot(macID: macID, accountScope: scope, macName: "Example Mac", publishedAt: timestamp,
+    try store.replaceConnectedSnapshots([MacSnapshot(source: source, macID: macID, accountScope: scope, macName: "Example Mac", publishedAt: timestamp,
                                                      expiresAt: timestamp + 86_400_000, snapshot: SnapshotProjection(tasks: [], truncated: false))], now: now)
+    store.activateAttention(scope: scope, macIDs: [macID], sources: [macID: source])
     store.activateRecent(scope: scope, now: now)
     #expect(store.filteredPullRequests(section: .recent, now: now).count == 1)
-    for _ in 0 ..< 60 where String(decoding: (try? Data(contentsOf: file)) ?? Data(), as: UTF8.self).contains(macID.uuidString) {
+    for _ in 0 ..< 60 where !store.pullRequests.isEmpty {
       try await Task.sleep(for: .milliseconds(100))
     }
-    #expect(try !String(decoding: Data(contentsOf: file), as: UTF8.self).contains(macID.uuidString))
+    let cards = try #require((JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any])?["cards"] as? [[String: Any]])
+    #expect(cards.isEmpty)
     #expect(store.pullRequests.isEmpty)
     #expect(store.filteredPullRequests(section: .recent).isEmpty)
     store.clearConnectedData(clearHistory: true)

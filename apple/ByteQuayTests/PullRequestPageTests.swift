@@ -26,7 +26,7 @@ struct PullRequestPageTests {
     let macID = UUID()
     let now = Date.now
     let milliseconds = Int64(now.timeIntervalSince1970 * 1000)
-    let snapshot = try MacSnapshot(macID: macID, accountScope: String(repeating: "a", count: 64), macName: "Fixture Mac",
+    let snapshot = try MacSnapshot(source: SourceRevision(epoch: #require(UUID(uuidString: "00000000-0000-0000-0000-000000000001")), revision: 0), macID: macID, accountScope: String(repeating: "a", count: 64), macName: "Fixture Mac",
                                    publishedAt: milliseconds, expiresAt: milliseconds + 86_400_000, snapshot: SnapshotProjection(tasks: [], truncated: false))
     store.replaceConnectedSnapshots([snapshot])
     store.selectedMacID = macID
@@ -94,7 +94,7 @@ struct PullRequestPageTests {
     let store = AppStore(defaults: defaults, recentFile: nil)
     let macID = UUID(), now = Date.now
     let milliseconds = Int64(now.timeIntervalSince1970 * 1000)
-    let snapshot = try MacSnapshot(macID: macID, accountScope: String(repeating: "a", count: 64), macName: "Fixture Mac",
+    let snapshot = try MacSnapshot(source: SourceRevision(epoch: #require(UUID(uuidString: "00000000-0000-0000-0000-000000000001")), revision: 0), macID: macID, accountScope: String(repeating: "a", count: 64), macName: "Fixture Mac",
                                    publishedAt: milliseconds, expiresAt: milliseconds + 86_400_000, snapshot: SnapshotProjection(tasks: [], truncated: false))
     store.replaceConnectedSnapshots([snapshot])
     store.selectedMacID = macID

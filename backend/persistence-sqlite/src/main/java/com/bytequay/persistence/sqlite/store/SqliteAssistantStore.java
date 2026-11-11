@@ -19,6 +19,7 @@ import com.bytequay.core.domain.AssistantConversation;
 import com.bytequay.core.domain.AssistantFollow;
 import com.bytequay.core.domain.AssistantItem;
 import com.bytequay.core.domain.AssistantReceipt;
+import com.bytequay.core.domain.CompanionSourceDeletion;
 import com.bytequay.core.store.AssistantDelivery;
 import com.bytequay.core.store.AssistantItems;
 import com.bytequay.core.store.AssistantStore;
@@ -57,15 +58,17 @@ public class SqliteAssistantStore
     private final AssistantActionJpaRepository actions;
     private final AssistantFollowJpaRepository follows;
     private final AssistantAssessmentJpaRepository assessments;
+    private final SqliteCompanionSources sources;
 
     public SqliteAssistantStore(AssistantConversationJpaRepository conversations, AssistantItemJpaRepository items, AssistantActionJpaRepository actions,
-            AssistantFollowJpaRepository follows, AssistantAssessmentJpaRepository assessments)
+            AssistantFollowJpaRepository follows, AssistantAssessmentJpaRepository assessments, SqliteCompanionSources sources)
     {
         this.conversations = requireNonNull(conversations, "conversations is null");
         this.items = requireNonNull(items, "items is null");
         this.actions = requireNonNull(actions, "actions is null");
         this.follows = requireNonNull(follows, "follows is null");
         this.assessments = requireNonNull(assessments, "assessments is null");
+        this.sources = requireNonNull(sources, "sources is null");
     }
 
     @Override
@@ -240,6 +243,7 @@ public class SqliteAssistantStore
                 Stream.concat(queued().stream(), interrupted().stream()).map(AssistantItem::conversationId)).collect(toImmutableList());
         List<AssistantConversationEntity> old = conversations.findByUpdatedAtBefore(updatedBefore).stream()
                 .filter(conversation -> !retained.contains(conversation.getId())).collect(toImmutableList());
+        old.forEach(conversation -> sources.record(CompanionSourceDeletion.Kind.CONVERSATION, conversation.getId(), Optional.empty()));
         items.deleteByConversationIdIn(old.stream().map(AssistantConversationEntity::getId).collect(toImmutableList()));
         assessments.deleteByConversationIdIn(old.stream().map(AssistantConversationEntity::getId).collect(toImmutableList()));
         conversations.deleteAll(old);

@@ -123,7 +123,7 @@ private actor GuidanceCloud: CompanionCloud {
     let record = try CloudDocument(key: CloudDocument.key(.pairingGrant, id: grant.grantID), kind: .pairingGrant, macID: mac.id,
                                    expiresAt: Date(timeIntervalSince1970: Double(grant.expiresAt) / 1000), payload: signedGrant.encoded())
     documents[record.key] = record
-    let snapshot = try MacSnapshot(macID: mac.id, accountScope: grant.accountScope, macName: "Fixture Mac", publishedAt: now,
+    let snapshot = try MacSnapshot(source: SourceRevision(epoch: UUID(uuidString: "00000000-0000-0000-0000-000000000001")!, revision: 0), macID: mac.id, accountScope: grant.accountScope, macName: "Fixture Mac", publishedAt: now,
                                    expiresAt: now + 86_400_000, snapshot: SnapshotProjection(tasks: [], truncated: false))
     let signed = try mac.sign(payload: snapshot.encoded(), purpose: .macSnapshot)
     let status = try CloudDocument(key: CloudDocument.key(.macSnapshot, id: mac.id), kind: .macSnapshot, macID: mac.id,
@@ -165,7 +165,7 @@ private actor GuidanceCloud: CompanionCloud {
       let catalog: [String: Any] = ["version": 1, "generatedAt": now, "workspaces": [["id": "workspace", "name": "Project", "repository": "example/project", "watched": true,
                                                                                       "hostingAccountID": 1, "hostingRepositoryID": 2, "provider": "github", "serverHost": "github.com"]],
                                     "circles": [], "truncated": false]
-      let projection = try ReadProjection(interest: interest, generatedAt: now, status: catalogFails ? .failed : .ok,
+      let projection = try ReadProjection(source: SourceRevision(epoch: UUID(uuidString: "00000000-0000-0000-0000-000000000001")!, revision: 0), interest: interest, generatedAt: now, status: catalogFails ? .failed : .ok,
                                           data: catalogFails ? nil : JSONSerialization.data(withJSONObject: catalog), message: catalogFails ? "Refresh unavailable" : nil)
       try save(projection, interest: interest)
       return 8192
@@ -178,7 +178,7 @@ private actor GuidanceCloud: CompanionCloud {
                                  "state": "OPEN", "taskVersion": 7, "interactive": true, "followUpAvailability": "running", "updatedAt": now, "currentTurn": turn,
                                  "latestResult": NSNull(), "queuedInputs": [], "queueTruncated": false, "subagents": [], "subagentsTruncated": false,
                                  "decisions": [], "decisionsUnavailable": false, "truncated": false]
-    let projection = try ReadProjection(interest: interest, generatedAt: now, status: .ok, data: JSONSerialization.data(withJSONObject: detail))
+    let projection = try ReadProjection(source: SourceRevision(epoch: UUID(uuidString: "00000000-0000-0000-0000-000000000001")!, revision: 0), interest: interest, generatedAt: now, status: .ok, data: JSONSerialization.data(withJSONObject: detail))
     try save(projection, interest: interest)
     return 8192
   }

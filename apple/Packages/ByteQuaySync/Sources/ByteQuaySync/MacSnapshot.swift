@@ -101,8 +101,9 @@ public struct MacSnapshot: Codable, Equatable, Sendable {
   public let publishedAt: Int64
   public let expiresAt: Int64
   public let snapshot: SnapshotProjection
+  public let source: SourceRevision
 
-  public init(version: Int = 1, macID: UUID, accountScope: String, macName: String, publishedAt: Int64,
+  public init(source: SourceRevision, version: Int = 1, macID: UUID, accountScope: String, macName: String, publishedAt: Int64,
               expiresAt: Int64, snapshot: SnapshotProjection) throws
   {
     try PairingValidation.version(version)
@@ -121,14 +122,16 @@ public struct MacSnapshot: Codable, Equatable, Sendable {
     self.publishedAt = publishedAt
     self.expiresAt = expiresAt
     self.snapshot = snapshot
+    try source.validate()
+    self.source = source
     guard try PairingCodec.encode(self).count <= SignedPayload.maximumPayloadBytes else { throw PairingError.invalidData }
   }
 
-  private enum CodingKeys: String, CodingKey { case version, macID, accountScope, macName, publishedAt, expiresAt, snapshot }
+  private enum CodingKeys: String, CodingKey { case version, macID, accountScope, macName, publishedAt, expiresAt, snapshot, source }
 
   public init(from decoder: any Decoder) throws {
     let v = try decoder.container(keyedBy: CodingKeys.self)
-    try self.init(version: v.decode(Int.self, forKey: .version), macID: v.decode(UUID.self, forKey: .macID),
+    try self.init(source: v.decode(SourceRevision.self, forKey: .source), version: v.decode(Int.self, forKey: .version), macID: v.decode(UUID.self, forKey: .macID),
                   accountScope: v.decode(String.self, forKey: .accountScope), macName: v.decode(String.self, forKey: .macName),
                   publishedAt: v.decode(Int64.self, forKey: .publishedAt), expiresAt: v.decode(Int64.self, forKey: .expiresAt),
                   snapshot: v.decode(SnapshotProjection.self, forKey: .snapshot))

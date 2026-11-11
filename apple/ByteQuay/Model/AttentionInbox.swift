@@ -74,8 +74,9 @@ final class AttentionInbox {
       .appending(path: "CompanionAttention", directoryHint: .isDirectory).appending(path: "inbox.json")
   }
 
-  private struct Saved: Codable { let version: Int; let scope: String; let entries: [AttentionEntry] }
+  private struct Saved: Codable { let version: Int; let scope: String; let entries: [AttentionEntry]; let sources: [String: SourceRevision]? }
   private var scope: String?
+  private var sources: [String: SourceRevision] = [:]
   private var entries: [AttentionEntry] = []
   private var readable = true
   private var truncatedMacs: Set<UUID> = []
@@ -102,7 +103,7 @@ final class AttentionInbox {
     guard next.count == 64, next.allSatisfy({ "0123456789abcdef".contains($0) }) else { suspend(); return }
     guard scope != next else { prune(now: now); return }
     scope = next
-    entries = []; readable = true; message = nil; capacityLimited = []; truncatedMacs = []
+    entries = []; sources = [:]; readable = true; message = nil; capacityLimited = []; truncatedMacs = []
     guard let file, FileManager.default.fileExists(atPath: file.path) else { return }
     do {
       let bytes = try file.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? Self.maximumBytes + 1
@@ -128,6 +129,7 @@ final class AttentionInbox {
       }
       guard Dictionary(grouping: saved.entries, by: \.macID).values.allSatisfy({ $0.count <= Self.maximumPerMac }) else { throw PairingError.invalidData }
       entries = saved.entries
+      sources = saved.sources ?? [:]
       prune(now: now)
     } catch {
       entries = []; readable = false
@@ -136,13 +138,40 @@ final class AttentionInbox {
   }
 
   func suspend() {
-    scope = nil; entries = []; truncatedMacs = []; capacityLimited = []; message = nil
+    scope = nil; sources = [:]; entries = []; truncatedMacs = []; capacityLimited = []; message = nil
   }
 
   func remove(macID: UUID) {
     truncatedMacs.remove(macID)
     capacityLimited.remove(macID)
     retain(macs: Set(entries.map(\.macID)).subtracting([macID]))
+  }
+
+  func retainSources(_ expected: [UUID: SourceRevision]) {
+    let kept = entries.filter { row in expected[row.macID] != nil && sources[row.macID.uuidString] == expected[row.macID] }
+    sources = Dictionary(uniqueKeysWithValues: expected.map { ($0.key.uuidString, $0.value) })
+    do { try save(kept) }
+    catch { entries = kept; message = "Older source caches are hidden until they can be refreshed." }
+  }
+
+  func confirmSource(_ source: SourceRevision, macID: UUID) {
+    sources[macID.uuidString] = source
+    do { try save(entries) }
+    catch { message = "The source cache could not be saved. It will be rebuilt on restart." }
+  }
+
+  func remove(source: SourceDeletion) {
+    let kept = entries.filter { row in
+      guard row.macID == source.macID else { return true }
+      return switch source.kind {
+      case .task: UUID(uuidString: row.taskID) != UUID(uuidString: source.sourceID)
+      case .workspace: row.workspaceID != source.sourceID
+      case .conversation: true
+      }
+    }
+    guard kept != entries else { return }
+    do { try save(kept) }
+    catch { entries = kept; message = "Deleted items are hidden. Their saved cache could not be cleared yet." }
   }
 
   func retain(macs: Set<UUID>) {
@@ -159,6 +188,9 @@ final class AttentionInbox {
   }
 
   func merge(_ snapshot: MacSnapshot, now: Date = .now) {
+    if sources[snapshot.macID.uuidString] == nil {
+      sources[snapshot.macID.uuidString] = snapshot.source
+    }
     guard scope == snapshot.accountScope else { return }
     if snapshot.snapshot.attentionTruncated {
       truncatedMacs.insert(snapshot.macID)
@@ -254,7 +286,7 @@ final class AttentionInbox {
 
   private func save(_ values: [AttentionEntry]) throws {
     guard readable, let scope else { throw PairingError.invalidData }
-    let data = try JSONEncoder().encode(Saved(version: 1, scope: scope, entries: values))
+    let data = try JSONEncoder().encode(Saved(version: 1, scope: scope, entries: values, sources: sources))
     guard values.count <= Self.maximumCount, data.count <= Self.maximumBytes else { throw PairingError.invalidData }
     if let file {
       var folder = file.deletingLastPathComponent()

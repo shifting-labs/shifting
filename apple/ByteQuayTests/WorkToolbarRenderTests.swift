@@ -27,7 +27,7 @@ final class WorkToolbarRenderTests: XCTestCase {
     let macID = UUID()
     let name = "ByteQuay Controls fixture Mac"
     let now = Int64(Date.now.timeIntervalSince1970 * 1000)
-    let snapshot = try MacSnapshot(macID: macID, accountScope: String(repeating: "a", count: 64), macName: name,
+    let snapshot = try MacSnapshot(source: SourceRevision(epoch: macID, revision: 0), macID: macID, accountScope: String(repeating: "a", count: 64), macName: name,
                                    publishedAt: now, expiresAt: now + 86_400_000, snapshot: SnapshotProjection(tasks: [], truncated: false))
     store.replaceConnectedSnapshots([snapshot])
     store.selectedMacID = macID

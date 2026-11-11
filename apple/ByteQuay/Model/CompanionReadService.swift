@@ -39,6 +39,7 @@ struct ReadViewState {
 final class CompanionReadService {
   private(set) var states: [ReadAddress: ReadViewState] = [:]
   private var scope: String?
+  private var sources: [UUID: SourceRevision] = [:]
   private var generation = UUID()
   @ObservationIgnored private var pending: [ReadAddress: PendingRead] = [:]
   @ObservationIgnored private var active: Set<ReadAddress> = []
@@ -71,6 +72,7 @@ final class CompanionReadService {
     expiryTask = nil
     generation = UUID()
     scope = nil
+    sources = [:]
     states = [:]
     pending = [:]
     active = []
@@ -84,6 +86,15 @@ final class CompanionReadService {
     value.data = value.generatedAt.map { now.timeIntervalSince($0) < 86400 } == true
       ? value.data?.retainingDisplay(at: Int64(now.timeIntervalSince1970 * 1000)) : nil
     return value
+  }
+
+  /// A new source generation invalidates old authority and every raw signed read for this Mac.
+  func adoptSource(_ source: SourceRevision, macID: UUID) {
+    guard sources[macID] != source else { return }
+    if sources[macID] != nil {
+      clear(macID: macID)
+    }
+    sources[macID] = source
   }
 
   func clear(macID: UUID) {
@@ -107,7 +118,7 @@ final class CompanionReadService {
 
   func load(_ query: ReadQuery, grant: PairingGrant, phone: DeviceIdentity, via cloud: any CompanionCloud, now: Date = .now, forceRefresh: Bool = false) async {
     let address = ReadAddress(macID: grant.macID, query: query)
-    guard scope == grant.accountScope, !busy.contains(address), active.contains(address) || (active.count < 32 && active.filter { $0.macID == grant.macID }.count < 8) else { return }
+    guard let source = sources[grant.macID], scope == grant.accountScope, !busy.contains(address), active.contains(address) || (active.count < 32 && active.filter { $0.macID == grant.macID }.count < 8) else { return }
     expireViews()
     active.insert(address)
     busy.insert(address)
@@ -157,7 +168,7 @@ final class CompanionReadService {
         let document = try CloudDocument(key: CloudDocument.key(.readInterest, id: id), kind: .readInterest, macID: mac.id,
                                          expiresAt: Date(timeIntervalSince1970: Double(record.interest.expiresAt) / 1000), payload: record.signed.encoded())
         _ = try await cloud.putDocument(document, accountScope: grant.accountScope)
-        guard generation == current, active.contains(address), pending[address]?.interest.requestID == record.interest.requestID else {
+        guard generation == current, sources[grant.macID] == source, active.contains(address), pending[address]?.interest.requestID == record.interest.requestID else {
           _ = try? await cloud.removeDocument(document.key, accountScope: grant.accountScope, matchingPayload: document.payload)
           return
         }
@@ -165,13 +176,13 @@ final class CompanionReadService {
         pending[address] = record
       }
       let document = try await cloud.document(for: CloudDocument.key(.readProjection, id: id), accountScope: grant.accountScope)
-      guard generation == current, active.contains(address), pending[address]?.interest.requestID == record.interest.requestID, let document else { return }
+      guard generation == current, sources[grant.macID] == source, active.contains(address), pending[address]?.interest.requestID == record.interest.requestID, let document else { return }
       let signed = try SignedPayload.decode(document.payload)
       let decoded = try ReadProjection.decode(signed.payload)
       // A prior response may still occupy this deterministic cache key while the Mac handles this attempt.
       guard decoded.requestID == record.interest.requestID else { return }
       let projection = try signed.verifiedReadProjection(interest: record.interest, mac: mac, accountScope: grant.accountScope, now: max(milliseconds, Int64(clock().timeIntervalSince1970 * 1000)))
-      guard document.kind == .readProjection, document.macID == mac.id,
+      guard projection.source == source, document.kind == .readProjection, document.macID == mac.id,
             document.expiresAt == Date(timeIntervalSince1970: Double(projection.expiresAt) / 1000) else { throw PairingError.invalidData }
       if projection.status == .failed {
         // A failed refresh neither replaces the last signed success nor renews its action authority.
@@ -183,6 +194,7 @@ final class CompanionReadService {
         pending[address] = record
         return
       }
+      guard projection.source == sources[grant.macID] else { throw PairingError.invalidData }
       let value = try projection.data.map { try ReadData.decode($0, query: query) }
       let stored = StoredRead(interest: record.interest, projection: signed)
       // Persist an unavailable scope too: an older success must not reappear as usable after the Mac invalidates it.
@@ -217,11 +229,12 @@ final class CompanionReadService {
     do {
       guard let data = cache.load(documentID: id, scope: grant.accountScope) else { return ReadViewState() }
       let saved = try JSONDecoder().decode(StoredRead.self, from: data)
-      guard saved.interest.grantID == grant.grantID, saved.interest.phoneID == grant.phoneID, saved.interest.query == query else { throw PairingError.wrongDevice }
+      guard sources[grant.macID] != nil, saved.interest.grantID == grant.grantID, saved.interest.phoneID == grant.phoneID, saved.interest.query == query else { throw PairingError.wrongDevice }
       try saved.projection.verify(publicKey: mac.publicKey, purpose: .readProjection)
       let projection = try ReadProjection.decode(saved.projection.payload)
       try projection.check(interest: saved.interest, mac: mac, accountScope: grant.accountScope)
       guard projection.generatedAt <= now + 30000, projection.generatedAt > now - 86_400_000 else { throw PairingError.expired }
+      guard projection.source == sources[grant.macID] else { throw PairingError.invalidData }
       let value = try projection.data.map { try ReadData.decode($0, query: query) }
       if let deadline = try projection.displayExpiresAt, deadline <= now {
         // A redacted value can remain in memory, but the original signed body cannot remain on disk.

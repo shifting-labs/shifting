@@ -13,6 +13,7 @@
  */
 package com.bytequay.persistence.sqlite.store;
 
+import com.bytequay.core.domain.CompanionSourceDeletion;
 import com.bytequay.core.domain.Workspace;
 import com.bytequay.core.hosting.HostingAccount;
 import com.bytequay.core.hosting.HostingInstance;
@@ -45,15 +46,17 @@ public class SqliteWorkspaceStore
 {
     private final WorkspaceJpaRepository repository;
     private final SqliteWorkspacePurge purge;
+    private final SqliteCompanionSources sources;
     private final HostingAccountJpaRepository hostingAccounts;
     private final HostingInstanceJpaRepository hostingInstances;
     private final HostingRepositoryJpaRepository hostingRepositories;
 
     public SqliteWorkspaceStore(WorkspaceJpaRepository repository, SqliteWorkspacePurge purge, HostingAccountJpaRepository hostingAccounts,
-            HostingInstanceJpaRepository hostingInstances, HostingRepositoryJpaRepository hostingRepositories)
+            HostingInstanceJpaRepository hostingInstances, HostingRepositoryJpaRepository hostingRepositories, SqliteCompanionSources sources)
     {
         this.repository = requireNonNull(repository, "repository is null");
         this.purge = requireNonNull(purge, "purge is null");
+        this.sources = requireNonNull(sources, "sources is null");
         this.hostingAccounts = requireNonNull(hostingAccounts, "hostingAccounts is null");
         this.hostingInstances = requireNonNull(hostingInstances, "hostingInstances is null");
         this.hostingRepositories = requireNonNull(hostingRepositories, "hostingRepositories is null");
@@ -185,6 +188,9 @@ public class SqliteWorkspaceStore
     @Transactional
     public void delete(String workspaceId)
     {
-        findById(workspaceId).ifPresent(purge::delete);
+        findById(workspaceId).ifPresent(workspace -> {
+            sources.record(CompanionSourceDeletion.Kind.WORKSPACE, workspaceId, Optional.of(workspaceId));
+            purge.delete(workspace);
+        });
     }
 }

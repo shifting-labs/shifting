@@ -11,6 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import ByteQuaySync
 import Foundation
 
 struct CompanionMac: Identifiable, Hashable, Sendable {
@@ -164,6 +165,19 @@ struct RecentVisit: Codable, Equatable, Sendable {
 struct RecentHistory: Codable, Equatable, Sendable {
   static let maximumCount = 500
   private(set) var visits: [RecentVisit] = []
+  private var sources: [String: SourceRevision]?
+
+  mutating func retainSources(_ expected: [UUID: SourceRevision]) {
+    visits.removeAll { expected[$0.macID] == nil || sources?[$0.macID.uuidString] != expected[$0.macID] }
+    sources = Dictionary(uniqueKeysWithValues: expected.map { ($0.key.uuidString, $0.value) })
+  }
+
+  mutating func confirmSource(_ source: SourceRevision, macID: UUID) {
+    if sources == nil {
+      sources = [:]
+    }
+    sources?[macID.uuidString] = source
+  }
 
   mutating func record(_ pullRequest: PullRequestSummary, now: Date, days: Int) {
     visits.removeAll { $0.macID == pullRequest.macID && $0.workspaceID == pullRequest.workspaceID && $0.pullRequestID == pullRequest.id }
@@ -173,6 +187,10 @@ struct RecentHistory: Codable, Equatable, Sendable {
 
   mutating func remove(macID: UUID) {
     visits.removeAll { $0.macID == macID }
+  }
+
+  mutating func remove(macID: UUID, workspaceID: String) {
+    visits.removeAll { $0.macID == macID && $0.workspaceID == workspaceID }
   }
 
   mutating func prune(now: Date, days: Int) {

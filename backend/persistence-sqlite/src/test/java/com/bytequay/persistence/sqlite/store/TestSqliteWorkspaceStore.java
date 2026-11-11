@@ -83,6 +83,9 @@ class TestSqliteWorkspaceStore
     private SqliteWorkspaceStore store;
 
     @Autowired
+    private SqliteCompanionSourceStore companionSources;
+
+    @Autowired
     private WorkspaceJpaRepository repository;
 
     @Autowired
@@ -246,6 +249,11 @@ class TestSqliteWorkspaceStore
 
         store.delete(removed.id());
 
+        assertThat(companionSources.awaitingPublication("a".repeat(64), Instant.now().toEpochMilli(), 32)).singleElement().satisfies(marker -> {
+            assertThat(marker.kind().name()).isEqualTo("WORKSPACE");
+            assertThat(marker.sourceId()).isEqualTo(removed.id());
+            assertThat(marker.workspaceId()).contains(removed.id());
+        });
         assertThat(jdbc.queryForList("SELECT id FROM local_run", String.class)).containsExactly("run-" + retained.id());
         assertThat(jdbc.queryForList("SELECT run_id FROM local_run_output", String.class)).containsExactly("run-" + retained.id());
     }

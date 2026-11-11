@@ -11,6 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import ByteQuaySync
 import Foundation
 
 /// Minimal local navigation cards. They never carry a description, patch, or head used to authorize a write.
@@ -23,7 +24,7 @@ struct RecentCardsCache {
 
   let file: URL?
 
-  func load(scope: String, now: Date = .now) -> [PullRequestSummary] {
+  func load(scope: String, sources: [UUID: SourceRevision], now: Date = .now) -> [PullRequestSummary] {
     guard let file else { return [] }
     do {
       let size = try file.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? Self.maximumBytes + 1
@@ -31,16 +32,16 @@ struct RecentCardsCache {
       let saved = try JSONDecoder().decode(Saved.self, from: Data(contentsOf: file))
       guard saved.version == 1, saved.scope == scope, saved.cards.count <= 500 else { return [] }
       return saved.cards.filter { card in
-        card.id.utf8.count <= 256 && card.workspaceID.utf8.count <= 256 && card.title.utf8.count <= 2000 && card.repository.utf8.count <= 1600
+        sources[card.macID] != nil && saved.sources?[card.macID.uuidString] == sources[card.macID] && card.id.utf8.count <= 256 && card.workspaceID.utf8.count <= 256 && card.title.utf8.count <= 2000 && card.repository.utf8.count <= 1600
           && card.headSHA.isEmpty && card.summary.isEmpty && card.number > 0 && card.isRetained(at: now)
       }
     } catch { return [] }
   }
 
-  func save(_ cards: [PullRequestSummary], scope: String, now: Date = .now) {
+  func save(_ cards: [PullRequestSummary], scope: String, sources: [UUID: SourceRevision], now: Date = .now) {
     guard let file else { return }
     do {
-      let data = try JSONEncoder().encode(Saved(version: 1, scope: scope, cards: cards.filter { $0.isRetained(at: now) }.prefix(500).map(\.recentCard)))
+      let data = try JSONEncoder().encode(Saved(version: 1, scope: scope, cards: cards.filter { $0.isRetained(at: now) }.prefix(500).map(\.recentCard), sources: Dictionary(uniqueKeysWithValues: sources.map { ($0.key.uuidString, $0.value) })))
       guard data.count <= Self.maximumBytes else { throw CocoaError(.fileWriteOutOfSpace) }
       var folder = file.deletingLastPathComponent()
       try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -61,6 +62,7 @@ struct RecentCardsCache {
     let version: Int
     let scope: String
     let cards: [PullRequestSummary]
+    let sources: [String: SourceRevision]?
   }
 }
 

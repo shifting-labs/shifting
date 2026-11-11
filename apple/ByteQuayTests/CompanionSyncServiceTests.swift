@@ -38,7 +38,7 @@ struct CompanionSyncServiceTests {
     let pending = try SnapshotProjection.Attention(id: pendingID, kind: .decision, workspaceID: "workspace", taskID: taskID, turnID: resultID, decisionID: pendingID,
                                                    title: "Current pending decision", occurredAt: fixture.now, revision: 0, status: .pending,
                                                    expiresAt: fixture.now + 300_000 + 7 * 86_400_000, deadline: fixture.now + 300_000)
-    let snapshot = try MacSnapshot(macID: fixture.mac.id, accountScope: fixture.scope, macName: "Fixture Mac", publishedAt: fixture.now,
+    let snapshot = try MacSnapshot(source: SourceRevision(epoch: #require(UUID(uuidString: "00000000-0000-0000-0000-000000000001")), revision: 0), macID: fixture.mac.id, accountScope: fixture.scope, macName: "Fixture Mac", publishedAt: fixture.now,
                                    expiresAt: fixture.now + 30 * 86_400_000, snapshot: SnapshotProjection(tasks: [], truncated: false, attention: [result, resolved, pending]))
     let pastDate = Date(timeIntervalSince1970: Double(past) / 1000)
     store.attention.merge(snapshot, now: pastDate)
@@ -56,6 +56,77 @@ struct CompanionSyncServiceTests {
     restored.activate(scope: fixture.scope)
     restored.merge(snapshot)
     #expect(restored.visible(unreadOnly: true).map(\.sourceID) == [pending.id])
+  }
+
+  @Test func workspaceDeletionClearsOnlyItsMacBeforeSnapshotRestore() async throws {
+    let first = try SyncFixture()
+    let second = try SyncFixture()
+    defer { first.clean(); second.clean() }
+    let service = first.service()
+    let store = first.store()
+    for fixture in [first, second] {
+      let claim = try await fixture.pair(service, store: store)
+      try await fixture.publish(claim: claim)
+      for key in [CloudDocument.key(.pairingGrant, id: claim.invitationID), CloudDocument.key(.sourceCheckpoint, id: fixture.mac.id),
+                  CloudDocument.key(.macSnapshot, id: fixture.mac.id)]
+      {
+        let document = try #require(try await fixture.cloud.document(for: key, accountScope: first.scope))
+        await first.cloud.set(document)
+      }
+      await service.refresh(store: store)
+    }
+    #expect(Set(store.tasks.map(\.macID)) == [first.mac.id, second.mac.id])
+    let previous = try #require(service.paired.first(where: { $0.id == first.mac.id })?.sources)
+    let source = try SourceRevision(epoch: previous.source.epoch, revision: 1)
+    let now = Int64(Date.now.timeIntervalSince1970 * 1000) + 1
+    let marker = try SourceDeletion(macID: first.mac.id, accountScope: first.scope, deletionID: UUID(), source: source, kind: .workspace,
+                                    sourceID: "workspace-1", workspaceID: "workspace-1", deletedAt: now, issuedAt: now, expiresAt: now + SourceDeletion.retention)
+    let checkpoint = try SourceCheckpoint(macID: first.mac.id, accountScope: first.scope, source: source,
+                                          recent: [SourceCheckpoint.Reference(deletionID: marker.deletionID, revision: 1)], publishedAt: now, expiresAt: now + SourceDeletion.retention)
+    for (kind, id, payload, purpose): (CloudDocument.Kind, UUID, Data, SignaturePurpose) in try [
+      (.sourceDeletion, marker.deletionID, marker.encoded(), .sourceDeletion),
+      (.sourceCheckpoint, first.mac.id, checkpoint.encoded(), .sourceCheckpoint),
+    ] {
+      try await first.cloud.set(CloudDocument(key: CloudDocument.key(kind, id: id), kind: kind, macID: first.mac.id,
+                                              expiresAt: Date(timeIntervalSince1970: Double(now + SourceDeletion.retention) / 1000),
+                                              payload: first.mac.sign(payload: payload, purpose: purpose).encoded()))
+    }
+    await service.refresh(store: store)
+    #expect(store.tasks.map(\.macID) == [second.mac.id])
+    let cache = CompanionSnapshotCache(directory: first.cache)
+    #expect(cache.load(documentID: first.mac.id, scope: first.scope) == nil)
+    #expect(cache.load(documentID: second.mac.id, scope: first.scope) != nil)
+    await first.cloud.failReads(true)
+    let restored = first.service()
+    let restoredStore = first.store()
+    await restored.refresh(store: restoredStore)
+    #expect(restoredStore.tasks.map(\.macID) == [second.mac.id])
+  }
+
+  @Test func thirtyDaySourceRebuildPreservesEveryPendingRequest() async throws {
+    let f = try SyncFixture()
+    defer { f.clean() }
+    let service = f.service()
+    let store = f.store()
+    let claim = try await f.pair(service, store: store)
+    try await f.publish(claim: claim)
+    await service.refresh(store: store)
+    let grant = try #require(service.activeGrant(f.mac.id))
+    let id = try service.outbox.enqueue(.startTask(workspaceID: "workspace-1", prompt: "Preserve this pending request"), grant: grant, phone: f.phone)
+    let signed = try #require(service.outbox.visibleEntries.first?.signedRequest)
+    let data = try #require(f.defaults.data(forKey: "companionPairings"))
+    var saved = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+    var pairs = try #require(saved["paired"] as? [[String: Any]])
+    var sources = try #require(pairs[0]["sources"] as? [String: Any])
+    sources["verifiedAt"] = f.now - SourceDeletion.retention
+    pairs[0]["sources"] = sources; saved["paired"] = pairs
+    try f.defaults.set(JSONSerialization.data(withJSONObject: saved), forKey: "companionPairings")
+    let restored = f.service()
+    await restored.refresh(store: store)
+    #expect(restored.outbox.visibleEntries.count == 1)
+    #expect(restored.outbox.visibleEntries.first?.id == id)
+    #expect(restored.outbox.visibleEntries.first?.signedRequest == signed)
+    #expect(restored.paired.first?.sources?.verifiedAt ?? 0 > f.now - 1000)
   }
 
   @Test func leavingAViewWhileIdentityLoadsDoesNotCreateALateReadInterest() async throws {
@@ -135,7 +206,7 @@ struct CompanionSyncServiceTests {
 
     try await second.publish(claim: secondClaim)
     let secondGrantKey = CloudDocument.key(.pairingGrant, id: secondClaim.invitationID)
-    for key in [secondGrantKey, CloudDocument.key(.macSnapshot, id: second.mac.id)] {
+    for key in [secondGrantKey, CloudDocument.key(.macSnapshot, id: second.mac.id), CloudDocument.key(.sourceCheckpoint, id: second.mac.id)] {
       let document = try #require(try await second.cloud.document(for: key, accountScope: second.scope))
       await first.cloud.set(document)
     }
@@ -371,7 +442,7 @@ struct CompanionSyncServiceTests {
     let secondClaim = try await second.pair(service, store: store)
     try await second.publish(claim: secondClaim)
     let secondGrantKey = CloudDocument.key(.pairingGrant, id: secondClaim.invitationID)
-    for key in [secondGrantKey, CloudDocument.key(.macSnapshot, id: second.mac.id)] {
+    for key in [secondGrantKey, CloudDocument.key(.macSnapshot, id: second.mac.id), CloudDocument.key(.sourceCheckpoint, id: second.mac.id)] {
       let document = try #require(try await second.cloud.document(for: key, accountScope: second.scope))
       await first.cloud.set(document)
     }
@@ -440,6 +511,11 @@ private struct SyncFixture {
 
   func publish(claim: PairingClaimPayload) async throws {
     try await grant(claim: claim)
+    let source = try SourceRevision(epoch: UUID(uuidString: "00000000-0000-0000-0000-000000000001")!, revision: 0)
+    let checkpoint = try SourceCheckpoint(macID: mac.id, accountScope: scope, source: source, recent: [], publishedAt: now, expiresAt: now + SourceDeletion.retention)
+    let signed = try mac.sign(payload: checkpoint.encoded(), purpose: .sourceCheckpoint)
+    try await cloud.set(CloudDocument(key: CloudDocument.key(.sourceCheckpoint, id: mac.id), kind: .sourceCheckpoint, macID: mac.id,
+                                      expiresAt: Date(timeIntervalSince1970: Double(checkpoint.expiresAt) / 1000), payload: signed.encoded()))
     try await snapshot(publishedAt: now, title: "Sample task")
   }
 
@@ -456,7 +532,7 @@ private struct SyncFixture {
   func snapshot(publishedAt: Int64, title: String) async throws {
     let task = try SnapshotProjection.Task(id: "task-1", workspaceID: "workspace-1", title: title, repository: "sample/app",
                                            kind: .task, targetID: "target-1", status: .running, startedAt: now - 1000)
-    let value = try MacSnapshot(macID: mac.id, accountScope: scope, macName: "Test Mac", publishedAt: publishedAt,
+    let value = try MacSnapshot(source: SourceRevision(epoch: UUID(uuidString: "00000000-0000-0000-0000-000000000001")!, revision: 0), macID: mac.id, accountScope: scope, macName: "Test Mac", publishedAt: publishedAt,
                                 expiresAt: publishedAt + 86_400_000, snapshot: SnapshotProjection(tasks: [task], truncated: false))
     let signed = try mac.sign(payload: value.encoded(), purpose: .macSnapshot)
     let document = try CloudDocument(key: CloudDocument.key(.macSnapshot, id: mac.id), kind: .macSnapshot, macID: mac.id,

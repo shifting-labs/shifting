@@ -28,7 +28,7 @@ final class VoicePlaybackRenderTests: XCTestCase {
       defer { defaults.removePersistentDomain(forName: suite) }
       let store = AppStore(defaults: defaults, recentFile: nil, attentionFile: nil)
       let now = Int64(Date.now.timeIntervalSince1970 * 1000)
-      let snapshot = try MacSnapshot(macID: fixture.macID, accountScope: String(repeating: "a", count: 64), macName: "Fixture Mac", publishedAt: now,
+      let snapshot = try MacSnapshot(source: SourceRevision(epoch: XCTUnwrap(UUID(uuidString: "00000000-0000-0000-0000-000000000001")), revision: 0), macID: fixture.macID, accountScope: String(repeating: "a", count: 64), macName: "Fixture Mac", publishedAt: now,
                                      expiresAt: now + 86_400_000, snapshot: SnapshotProjection(tasks: [], truncated: false))
       store.replaceConnectedSnapshots([snapshot])
       let sync = CompanionSyncService(isEnabled: false, defaults: defaults, cacheDirectory: nil, outboxFile: nil)

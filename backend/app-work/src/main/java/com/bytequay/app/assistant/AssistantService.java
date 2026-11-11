@@ -222,15 +222,22 @@ public class AssistantService
      */
     public String send(String conversationId, String text, List<String> visible, Optional<String> onScreen, String key)
     {
+        return send(conversationId, text, visible, onScreen, key, () -> {});
+    }
+
+    public String send(String conversationId, String text, List<String> visible, Optional<String> onScreen, String key, Runnable authorize)
+    {
         checkArgument(AssistantConversation.isId(conversationId), "conversationId is not a conversation id");
         requireNonNull(text, "text is null");
         requireNonNull(key, "key is null");
+        requireNonNull(authorize, "authorize is null");
         if (AssistantActions.isTaskCommand(text)) {
             Optional<AssistantItem> sent = store.items(conversationId).stream().filter(item -> item.key().filter(key::equals).isPresent()).findFirst();
             if (sent.isPresent()) {
                 return sent.orElseThrow().id();
             }
             checkEnabled();
+            admit(conversationId, authorize);
             // Outside append and slot locks: preparing the task's worktree must not block another conversation.
             AssistantItem message = AssistantItem.user(conversationId, clock.instant(), text, visible, onScreen, key);
             return kept(message, actions.startCommand(conversationId, text, key));
@@ -242,6 +249,7 @@ public class AssistantService
                 return sent.orElseThrow().id();
             }
             return start(conversationId, true, () -> {
+                admit(conversationId, authorize);
                 boolean fresh = store.find(conversationId).isEmpty();
                 AssistantItem message = AssistantItem.user(conversationId, clock.instant(), text, visible, onScreen, key);
                 append(message, true);
@@ -251,6 +259,13 @@ public class AssistantService
                 return message;
             });
         }
+    }
+
+    private synchronized void admit(String conversationId, Runnable authorize)
+    {
+        authorize.run();
+        // Retention must not remove the accepted source while a direct task command prepares its worktree.
+        store.find(conversationId).ifPresent(value -> store.save(touched(value, clock.instant())));
     }
 
     /**
@@ -824,7 +839,7 @@ public class AssistantService
      * Drops the conversations, items, actions and folders past retention; called when a conversation begins. A folder that names no kept
      * conversation goes too, such as one of the day folders conversations used to have.
      */
-    private void retain()
+    private synchronized void retain()
     {
         store.deleteBefore(clock.instant().minus(Duration.ofDays(RETAINED_DAYS)), currentDay().minusDays(RETAINED_DAYS));
         if (!Files.isDirectory(folders)) {

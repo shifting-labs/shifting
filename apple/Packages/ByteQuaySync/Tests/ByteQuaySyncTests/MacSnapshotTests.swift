@@ -81,7 +81,7 @@ import Testing
     try SnapshotProjection.Task(id: status.rawValue, workspaceID: "workspace", title: "Task", repository: "example/project",
                                 kind: .task, targetID: "task", status: status, startedAt: 900_000)
   }
-  let snapshot = try MacSnapshot(macID: UUID(), accountScope: String(repeating: "a", count: 64), macName: "Mac",
+  let snapshot = try MacSnapshot(source: SourceRevision(epoch: #require(UUID(uuidString: "00000000-0000-0000-0000-000000000001")), revision: 0), macID: UUID(), accountScope: String(repeating: "a", count: 64), macName: "Mac",
                                  publishedAt: 1_000_000, expiresAt: 2_000_000, snapshot: SnapshotProjection(tasks: tasks, truncated: true))
   #expect(try MacSnapshot.decode(snapshot.encoded()).snapshot.tasks.map(\.status) == statuses)
   #expect(throws: PairingError.invalidData) {
@@ -89,7 +89,7 @@ import Testing
                                 kind: .task, targetID: "task", status: .completed, startedAt: 1000, expiresAt: 999)
   }
   #expect(throws: PairingError.invalidData) {
-    try MacSnapshot(macID: UUID(), accountScope: snapshot.accountScope, macName: "Mac", publishedAt: 1000,
+    try MacSnapshot(source: SourceRevision(epoch: #require(UUID(uuidString: "00000000-0000-0000-0000-000000000001")), revision: 0), macID: UUID(), accountScope: snapshot.accountScope, macName: "Mac", publishedAt: 1000,
                     expiresAt: 2000, snapshot: snapshot.snapshot)
   }
 }
@@ -100,6 +100,6 @@ private func statusTask(id: String = "task", title: String = "Example task", rep
 }
 
 private func statusSnapshot(mac: UUID) throws -> MacSnapshot {
-  try MacSnapshot(macID: mac, accountScope: String(repeating: "a", count: 64), macName: "Example Mac",
+  try MacSnapshot(source: SourceRevision(epoch: UUID(uuidString: "00000000-0000-0000-0000-000000000001")!, revision: 0), macID: mac, accountScope: String(repeating: "a", count: 64), macName: "Example Mac",
                   publishedAt: 1_000_000, expiresAt: 2_000_000, snapshot: SnapshotProjection(tasks: [statusTask()], truncated: false))
 }
