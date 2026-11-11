@@ -500,8 +500,10 @@ Watch the repository and pick a ready Review model first.
 
 1. Choose **WorkBench → Summary → Start review**, or **Review changes** in a
    task. If the task's agent is working, the review starts when it finishes.
-   To review only some commits, pick them in **Commits** first. **Review
-   again** later covers the whole pull request.
+   To review only some commits, pick them in **Commits** and click **Save** first.
+   The same picker in **Changes** applies selections only after **Save**;
+   **Cancel** discards changes to the selection. **Review again** later covers
+   the whole pull request.
 2. Read **What changed** and the findings. Each finding appears as soon as the
    agent confirms it and stays Provisional until the review finishes.
    **Walkthrough** follows one example input through the code, step by step,

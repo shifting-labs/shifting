@@ -54,6 +54,10 @@ const reviewDetail = (review: AgentReviewDto): PullRequestDetailDto => {
 };
 
 export async function runMainScreen(keepMounted = false, explore = false, missingDiff: 'full' | 'status' | null = null): Promise<string> {
+  const history = [...commits, ...Array.from({ length: 12 }, (_, index): DiffCommitDto => ({
+    sha: `extra-${index}`, parentSha: index === 0 ? 'two' : `extra-${index - 1}`,
+    message: `Additional change ${index + 1}`, author: null, authoredAt: null,
+  }))];
   let detail: PullRequestDetailDto = prDetail({
     id: 7, repo: 'owner/repo', number: 7, title: 'Implementation', htmlUrl: null, draft: true,
     mergeable: null, mergeableState: null, author: 'alice', updatedAt: '2026-01-01T00:00:00Z',
@@ -106,7 +110,7 @@ export async function runMainScreen(keepMounted = false, explore = false, missin
       if (!diffAvailable) throw new Error('Pull request diff has not been refreshed');
       return [file('all.txt')];
     },
-    fetchPrDiffCommits: async () => commits,
+    fetchPrDiffCommits: async () => history,
     refreshPrDiffFiles: async (_repo, _number, base, head) => { comparisons.push([base, head]); return [file('selected.txt')]; },
     recordRecentTouch: async () => {},
   } satisfies Pick<Bridge, 'getUserProfile' | 'getWorkspaceHostingViewer' | 'fetchWorkspaceHostingAttention' | 'fetchPrs' | 'onPullRequestsSynced' | 'listWorkspaces' | 'listLocalReviewComments' | 'fetchPullRequestDetailByRef'
@@ -177,10 +181,15 @@ export async function runMainScreen(keepMounted = false, explore = false, missin
     const pane = host.querySelector('.pull-detail')?.getBoundingClientRect();
     assert(menu !== undefined && pane !== undefined && menu.width > 100 && menu.left >= pane.left && menu.right <= pane.right,
       'The portaled commit picker must stay within the detail pane');
+    const actions = fixtureElement('.pull-commit-picker__actions', host).getBoundingClientRect();
+    const commitList = fixtureElement('.pull-commit-picker__list', host);
+    assert(actions.bottom <= window.innerHeight && commitList.scrollHeight > commitList.clientHeight,
+      'A long commit list must scroll while Save and Cancel remain visible');
     choice.click();
-    picker.open = false;
     await settle();
-    assert(comparisons.length === 1 && comparisons[0][0] === 'base' && comparisons[0][1] === 'one'
+    assert(picker.open && comparisons.length === 0, 'Choosing a commit must keep the picker open without loading a comparison');
+    textButton('Save', fixtureElement('.pull-commit-picker__actions', host)).click(); await settle();
+    assert(Number(comparisons.length) === 1 && comparisons[0][0] === 'base' && comparisons[0][1] === 'one'
       && host.textContent?.includes('selected.txt') === true, 'Main PR commit selection must show the requested comparison');
     const add = fixtureElement<HTMLButtonElement>('[aria-label="Add a comment on new line 1"]', host, 'Reviewable PR must offer the shared inline composer');
     add.click();
@@ -1469,18 +1478,28 @@ export async function runStartChosenCommits(): Promise<string> {
     assert(start !== undefined, 'Missing Start review');
     const picker = host.querySelector<HTMLDetailsElement>('details.pull-commit-picker');
     assert(picker !== null, 'Missing commit picker');
-    picker.open = true;
+    const initialScope = host.querySelector('.agr-empty__scope')?.textContent;
+    picker.open = true; await settle();
     host.querySelector<HTMLInputElement>('input[aria-label^="Select bbbbbbb"]')?.click();
     await settle();
+    assert(picker.open && host.querySelector('.agr-empty__scope')?.textContent === initialScope,
+      'Draft commit choices must leave the Start review scope unchanged');
+    start.click();
+    await until(() => started.length === 1 && !start.disabled, 'Start with the saved all-commits selection');
+    assert(started[0] === undefined, 'Starting a review must ignore an unsaved commit choice');
+    textButton('Save', fixtureElement('.pull-commit-picker__actions', host)).click(); await settle();
     assert(host.querySelector('.agr-empty__scope')?.textContent === '1 of 3 commits', 'The scope names the chosen commits');
     start.click();
-    await until(() => started.length === 1 && !start.disabled, 'Start the review');
-    picker.open = true;
+    await until(() => started.length === 2 && !start.disabled, 'Start the review');
+    picker.open = true; await settle();
     host.querySelector<HTMLButtonElement>('.pull-commit-picker__all')?.click();
     await settle();
+    assert(picker.open && host.querySelector('.agr-empty__scope')?.textContent === '1 of 3 commits',
+      'Staging all commits must preserve the saved review scope');
+    textButton('Save', fixtureElement('.pull-commit-picker__actions', host)).click(); await settle();
     start.click();
-    await until(() => started.length === 2, 'Start the review again');
-    assert(JSON.stringify(started) === JSON.stringify([['b'.repeat(40)], undefined]), `Start sends only the chosen commits: ${JSON.stringify(started)}`);
+    await until(() => started.length === 3, 'Start the review again');
+    assert(JSON.stringify(started) === JSON.stringify([undefined, ['b'.repeat(40)], undefined]), `Start sends only saved commit choices: ${JSON.stringify(started)}`);
     return 'Start review covers the chosen commits';
   }
   finally {

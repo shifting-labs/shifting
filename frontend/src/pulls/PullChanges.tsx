@@ -489,7 +489,10 @@ export function CommitPicker({ commits, range, onChange }: {
   onChange: (range: CommitRange) => void;
 }) {
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [draftRange, setDraftRange] = useState<CommitRange>(range);
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set());
+
+  useEffect(() => setDraftRange(range), [commits, range]);
 
   const pickerRef = usePopoverDismiss<HTMLDetailsElement>(event => {
     if (pickerRef.current) pickerRef.current.open = false;
@@ -506,7 +509,11 @@ export function CommitPicker({ commits, range, onChange }: {
 
   return (
     <details className="pull-commit-picker" ref={pickerRef}
-      onToggle={event => { setPickerOpen(event.currentTarget.open); if (!event.currentTarget.open) setExpanded(new Set()); }}>
+      onToggle={event => {
+        setPickerOpen(event.currentTarget.open);
+        if (event.currentTarget.open) setDraftRange(range);
+        else setExpanded(new Set());
+      }}>
       <summary aria-label={`Choose commits, ${selectedCount} selected`}>
         <GitCommitHorizontal size={16} strokeWidth={1.5} aria-hidden="true" />
         <span>Commits</span>
@@ -516,14 +523,11 @@ export function CommitPicker({ commits, range, onChange }: {
         <button
           type="button"
           className="pull-commit-picker__all"
-          aria-pressed={range === null}
-          onClick={() => {
-            if (range !== null) onChange(null);
-            closePicker();
-          }}
+          aria-pressed={draftRange === null}
+          onClick={() => setDraftRange(null)}
         >
           <span className="pull-commit-picker__check" aria-hidden="true">
-            {range === null && <Check size={16} strokeWidth={1.8} aria-hidden="true" />}
+            {draftRange === null && <Check size={16} strokeWidth={1.8} aria-hidden="true" />}
           </span>
           <span>All commits</span>
           <span>{commits.length} {commits.length === 1 ? 'commit' : 'commits'}</span>
@@ -532,7 +536,7 @@ export function CommitPicker({ commits, range, onChange }: {
         <div className="pull-commit-picker__list" role="group"
           aria-label="Select a consecutive commit range; commits between selected endpoints are included">
           {commits.map((commit, index) => {
-            const selected = range !== null && index >= range.start && index <= range.end;
+            const selected = draftRange !== null && index >= draftRange.start && index <= draftRange.end;
             const { subject, body } = splitCommitMessage(commit.message);
             const open = body !== '' && expanded.has(commit.sha);
             const age = relativeTime(commit.authoredAt);
@@ -544,11 +548,7 @@ export function CommitPicker({ commits, range, onChange }: {
                     type="checkbox"
                     checked={selected}
                     aria-label={`${selected ? 'Deselect' : 'Select'} ${shortSha(commit.sha)}: ${subject}`}
-                    onChange={() => {
-                      const next = nextCommitRange(range, index, commits.length);
-                      if (next !== range) onChange(next);
-                      closePicker();
-                    }}
+                    onChange={() => setDraftRange(current => nextCommitRange(current, index, commits.length))}
                   />
                   {/* A nested button is the click target, so the label never forwards its click to the checkbox. */}
                   {body === '' ? <span aria-hidden="true" /> : (
@@ -574,6 +574,13 @@ export function CommitPicker({ commits, range, onChange }: {
               </Fragment>
             );
           })}
+        </div>
+        <div className="pull-commit-picker__actions">
+          <button type="button" onClick={closePicker}>Cancel</button>
+          <button type="button" className="is-primary" onClick={() => {
+            if (draftRange?.start !== range?.start || draftRange?.end !== range?.end) onChange(draftRange);
+            closePicker();
+          }}>Save</button>
         </div>
       </div>
     </details>

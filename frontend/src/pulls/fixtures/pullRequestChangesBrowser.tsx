@@ -236,9 +236,12 @@ async function runCommitMessages(): Promise<string> {
     { ...commits[1], author: 'bob', message: 'Reuse the partition helper\n\nOne place builds the map.' },
     { sha: 'three', parentSha: 'two', message: 'Deduplicate fragments', author: null, authoredAt: null },
   ];
+  let displayedHistory = history;
+  let changes = 0;
   function Picker() {
     const [range, setRange] = useState<CommitRange>(null);
-    return <DiffViewer files={['first.ts', 'second.ts', 'third.ts'].map(file)} commits={history} commitRange={range} onCommitRangeChange={setRange} />;
+    return <DiffViewer files={['first.ts', 'second.ts', 'third.ts'].map(file)} commits={displayedHistory} commitRange={range}
+      onCommitRangeChange={next => { changes++; setRange(next); }} />;
   }
   const { host, root, dispose } = createFixtureRoot();
   host.style.cssText = 'display: flex; height: 220px; width: 600px';
@@ -253,7 +256,11 @@ async function runCommitMessages(): Promise<string> {
     const picker = element<HTMLDetailsElement>('.pull-commit-picker');
     const summary = element<HTMLElement>('.pull-commit-picker > summary');
     const assertClosed = () => assert(!picker.open && document.activeElement === summary,
-      'Choosing commits must close the picker and return focus to its button');
+      'Saving or cancelling commits must close the picker and return focus to its button');
+    const save = async () => {
+      textButton('Save', element('.pull-commit-picker__actions')).click(); await settle();
+      assertClosed();
+    };
     assert(!picker.open, 'The commit picker must start collapsed');
     summary.click();
     await settle();
@@ -272,7 +279,9 @@ async function runCommitMessages(): Promise<string> {
     assert(scroll.scrollTop > 0, 'The fixture must start below the top of the diffs');
     element<HTMLInputElement>('[aria-label="Select one: Simplify collectors"]').click();
     await settle();
-    assertClosed();
+    assert(picker.open && changes === 0 && host.querySelector('.pull-commit-message') === null && scroll.scrollTop > 0,
+      'Choosing a commit must stay open without changing the diff or its scroll position');
+    await save();
     const message = element<HTMLElement>('.pull-commit-message');
     assert(message.querySelector('h3')?.textContent === 'Simplify collectors' && message.querySelector('pre')?.textContent === body,
       'Selecting one commit must show its title and full body above the diffs');
@@ -298,7 +307,12 @@ async function runCommitMessages(): Promise<string> {
       'Hiding a message must keep the picker open and preserve the selection');
     element<HTMLInputElement>('[aria-label="Select two: Reuse the partition helper"]').click();
     await settle();
-    assertClosed();
+    element<HTMLInputElement>('[aria-label="Select three: Deduplicate fragments"]').click(); await settle();
+    element<HTMLInputElement>('[aria-label="Deselect three: Deduplicate fragments"]').click(); await settle();
+    assert(picker.open && Number(changes) === 1 && summary.getAttribute('aria-label') === 'Choose commits, 1 selected'
+      && element('.pull-commit-message h3').textContent === 'Simplify collectors',
+    'Several range edits must remain staged while the diff and applied count stay unchanged');
+    await save();
     assert(summary.getAttribute('aria-label') === 'Choose commits, 2 selected', 'Reopening the picker must allow extending the selected range');
     assert(host.querySelector('.pull-commit-message') === null, 'A range must not show one commit message');
     scroll.scrollTop = scroll.scrollHeight;
@@ -306,7 +320,7 @@ async function runCommitMessages(): Promise<string> {
     await settle();
     element<HTMLInputElement>('[aria-label="Deselect one: Simplify collectors"]').click();
     await settle();
-    assertClosed();
+    await save();
     assert(element('.pull-commit-message h3').textContent === 'Reuse the partition helper'
       && element('.pull-commit-message pre').textContent === 'One place builds the map.'
       && element('.pull-commit-message footer strong').textContent === 'bob' && scroll.scrollTop === 0,
@@ -315,8 +329,42 @@ async function runCommitMessages(): Promise<string> {
     await settle();
     element<HTMLButtonElement>('.pull-commit-picker__all').click();
     await settle();
+    assert(picker.open && element('.pull-commit-message h3').textContent === 'Reuse the partition helper',
+      'All commits must remain staged until Save');
+    textButton('Cancel', element('.pull-commit-picker__actions')).click(); await settle();
     assertClosed();
+    const assertSavedSelection = async () => {
+      summary.click(); await settle();
+      assert(element<HTMLInputElement>('[aria-label="Deselect two: Reuse the partition helper"]').checked
+        && !element<HTMLInputElement>('[aria-label="Select one: Simplify collectors"]').checked && Number(changes) === 3,
+      'Reopening must restore the saved range without applying discarded edits');
+    };
+    await assertSavedSelection();
+    element<HTMLInputElement>('[aria-label="Select one: Simplify collectors"]').click(); await settle();
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); await settle();
+    assertClosed();
+    await assertSavedSelection();
+    element<HTMLButtonElement>('.pull-commit-picker__all').click(); await settle();
+    document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); await settle();
+    assert(!picker.open, 'An outside press must close the picker');
+    await assertSavedSelection();
+    element<HTMLInputElement>('[aria-label="Select one: Simplify collectors"]').click(); await settle();
+    element<HTMLInputElement>('[aria-label="Deselect one: Simplify collectors"]').click(); await settle();
+    await save();
+    assert(Number(changes) === 3, 'Saving a changed-then-restored range must not reload the diff');
+    await assertSavedSelection();
+    element<HTMLButtonElement>('.pull-commit-picker__all').click(); await settle();
+    await save();
     assert(host.querySelector('.pull-commit-message') === null, 'All commits must clear the selected commit message');
+    summary.click(); await settle();
+    element<HTMLInputElement>('[aria-label="Select three: Deduplicate fragments"]').click(); await settle();
+    displayedHistory = [{ ...history[0], sha: 'replacement' }];
+    flushSync(() => root.render(<Picker />)); await settle();
+    assert(picker.open && element<HTMLButtonElement>('.pull-commit-picker__all').getAttribute('aria-pressed') === 'true'
+      && summary.getAttribute('aria-label') === 'Choose commits, 1 selected',
+    'A refreshed history must discard a draft based on old commit positions');
+    await save();
+    assert(Number(changes) === 4, 'Saving after a history refresh must not apply the stale draft');
     return 'Show commit messages without changing the selection';
   }
   finally {

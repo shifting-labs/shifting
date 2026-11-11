@@ -44,7 +44,7 @@ it.each([
   ['fits the description editor and preview into a narrow pane',
     'runDescriptionEdit()', 'Description editing provides a larger Markdown preview', { width: 650, height: 700 }],
   ['retains staged comments when reselecting a PR and acknowledges it when leaving zoom',
-    'runMainScreen()', 'Main PR page', {}],
+    'runMainScreen()', 'Main PR page', { width: 1000, height: 620 }],
   ['follows the review on Changes when a review opens over the task list',
     'runOverlayChangesStream()', 'follows its review on Changes', { width: 1250, height: 850 }],
   ['looks up exact PR numbers and shows newly discovered PRs without repeating list reads',

@@ -215,8 +215,10 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
     assert(await staged(), 'A background detail refresh must keep the staged review');
 
     const range = fixtureElement<HTMLInputElement>('[aria-label="Select two: two"]', host, 'The diff must offer its commit picker');
+    fixtureElement<HTMLElement>('.pull-commit-picker > summary', host).click(); await settle();
     range.click();
-    for (let attempt = 0; attempt < 30 && host.querySelector('[aria-label="Deselect two: two"]') === null; attempt++) await settle();
+    await settle();
+    textButton('Save', fixtureElement('.pull-commit-picker__actions', host)).click(); await settle();
     assert(await staged(), 'Narrowing the diff to selected commits must keep the staged review');
 
     button('PR #').click(); await settle();
