@@ -97,6 +97,8 @@ import com.bytequay.agent.spi.SessionAccess;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import io.github.shiftinglabs.codej.Tool;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;
@@ -161,8 +163,8 @@ public final class DefaultAgentTurnService
 
     private static final List<String> UNSANDBOXED_MAVEN = ImmutableList.of("mvn *", "./mvnw *", "mvnd *");
     private static final List<String> DOCKER_SOCKETS = ImmutableList.of("/var/run/docker.sock", "~/.docker/run/docker.sock", "~/.orbstack/run/docker.sock");
-    private static final System.Logger log = System.getLogger(DefaultAgentTurnService.class.getName());
-    private static final System.Logger sendTiming = System.getLogger("com.bytequay.agent.SendTiming");
+    private static final Logger log = LoggerFactory.getLogger(DefaultAgentTurnService.class);
+    private static final Logger sendTiming = LoggerFactory.getLogger("com.bytequay.agent.SendTiming");
 
     private final AgentTaskStore taskStore;
     private final AgentTurnStore turnStore;
@@ -297,8 +299,7 @@ public final class DefaultAgentTurnService
 
     private static void timing(String phase, TaskId taskId, Object turnId)
     {
-        sendTiming.log(System.Logger.Level.DEBUG,
-                () -> "send-timing phase=" + phase + " epochMs=" + System.currentTimeMillis() + " taskId=" + taskId + " turnId=" + turnId);
+        sendTiming.debug("send-timing phase={} epochMs={} taskId={} turnId={}", phase, System.currentTimeMillis(), taskId, turnId);
     }
 
     @Override
@@ -507,7 +508,7 @@ public final class DefaultAgentTurnService
             // The ownership change is already durable. A notification failure must not strand a
             // successfully claimed run or turn a released writer into a failed operation; the
             // outbox retains this refresh for the next task request or startup recovery.
-            log.log(System.Logger.Level.WARNING, "Working-copy refresh will retry for task " + task.id(), failure);
+            log.warn("Working-copy refresh will retry for task {}", task.id(), failure);
         }
         return updated;
     }
@@ -2210,7 +2211,7 @@ public final class DefaultAgentTurnService
                     }
                     catch (RuntimeException withdrawFailure) {
                         // The card then closes when its turn ends or its wait expires.
-                        log.log(System.Logger.Level.WARNING, "Cannot withdraw approval " + approval.id(), withdrawFailure);
+                        log.warn("Cannot withdraw approval {}", approval.id(), withdrawFailure);
                     }
                 }
             });
@@ -2227,13 +2228,13 @@ public final class DefaultAgentTurnService
             catch (RuntimeException settleFailure) {
                 // Nothing reads the stage whenComplete returns. The handle stays registered, so any later read of the task
                 // retries; one retry here keeps a passing storage failure from leaving the turn running until someone looks.
-                log.log(System.Logger.Level.WARNING, "Turn " + turn.id() + " finished but could not be settled; retrying", settleFailure);
+                log.warn("Turn {} finished but could not be settled; retrying", turn.id(), settleFailure);
                 CompletableFuture.delayedExecutor(SETTLE_RETRY_DELAY.toMillis(), TimeUnit.MILLISECONDS, queueStarter).execute(() -> {
                     try {
                         retryCompletedTurn(turnStore.require(turn.id()));
                     }
                     catch (RuntimeException retryFailure) {
-                        log.log(System.Logger.Level.WARNING, "Turn " + turn.id() + " still could not be settled; the next read of its task retries", retryFailure);
+                        log.warn("Turn {} still could not be settled; the next read of its task retries", turn.id(), retryFailure);
                     }
                 });
             }
@@ -2297,7 +2298,7 @@ public final class DefaultAgentTurnService
             reviewTurnInput.finished(taskStore.require(observedTurn.taskId()), turnStore.require(observedTurn.id()));
         }
         catch (RuntimeException failure) {
-            log.log(System.Logger.Level.WARNING, "The end of turn " + observedTurn.id() + " was not reported to the reference resolver", failure);
+            log.warn("The end of turn {} was not reported to the reference resolver", observedTurn.id(), failure);
         }
     }
 
@@ -2796,7 +2797,7 @@ public final class DefaultAgentTurnService
                 retryWait.accept(delay.orElseThrow(), () -> restart(result));
             }
             catch (RuntimeException retryFailure) {
-                log.log(System.Logger.Level.WARNING, "Turn " + turnId + " could not be retried", retryFailure);
+                log.warn("Turn {} could not be retried", turnId, retryFailure);
                 completion.complete(result);
             }
         }

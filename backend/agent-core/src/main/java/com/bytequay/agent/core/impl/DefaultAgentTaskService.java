@@ -40,6 +40,8 @@ import com.bytequay.agent.core.store.AgentTaskStore;
 import com.bytequay.agent.spi.AgentLaneId;
 import com.bytequay.agent.spi.AgentProviderStatus;
 import com.bytequay.agent.spi.AgentProviderUnavailableException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.time.Clock;
 import java.time.Instant;
@@ -53,7 +55,7 @@ import static java.util.Objects.requireNonNull;
 public final class DefaultAgentTaskService
         implements AgentTaskService
 {
-    private static final System.Logger sendTiming = System.getLogger("com.bytequay.agent.SendTiming");
+    private static final Logger sendTiming = LoggerFactory.getLogger("com.bytequay.agent.SendTiming");
 
     private final AgentTaskStore taskStore;
     private final WorktreeService worktreeService;
@@ -82,8 +84,7 @@ public final class DefaultAgentTaskService
         requireNonNull(command, "command is null");
         requireNonNull(persistTask, "persistTask is null");
         lanes.checkWorkspaceAccess(command.laneId(), Optional.of(command.workspaceId()));
-        sendTiming.log(System.Logger.Level.DEBUG,
-                () -> "send-timing phase=task.core_readiness.begin epochMs=" + System.currentTimeMillis() + " taskId=" + command.taskId() + " turnId=-");
+        sendTiming.debug("send-timing phase=task.core_readiness.begin epochMs={} taskId={} turnId=-", System.currentTimeMillis(), command.taskId());
         if (command.useTrustedCreationReadiness()) {
             // Only the application creator supplies this after validating the same lane and defaults
             // before repository preparation. Workspace access still applies here.
@@ -92,21 +93,19 @@ public final class DefaultAgentTaskService
         else {
             requireReady(command.laneId());
         }
-        sendTiming.log(System.Logger.Level.DEBUG,
-                () -> "send-timing phase=task.core_readiness.end epochMs=" + System.currentTimeMillis() + " taskId=" + command.taskId() + " turnId=-");
+        sendTiming.debug("send-timing phase=task.core_readiness.end epochMs={} taskId={} turnId=-", System.currentTimeMillis(), command.taskId());
         if (taskStore.find(command.taskId()).isPresent()) {
             throw new AgentConflictException("Task already exists: " + command.taskId());
         }
 
-        sendTiming.log(System.Logger.Level.DEBUG,
-                () -> "send-timing phase=task.worktree.begin epochMs=" + System.currentTimeMillis() + " taskId=" + command.taskId() + " turnId=-");
+        sendTiming.debug("send-timing phase=task.worktree.begin epochMs={} taskId={} turnId=-", System.currentTimeMillis(), command.taskId());
         TaskWorktree worktree = worktreeService.provision(new ProvisionWorktreeCommand(
                 command.taskId(),
                 command.workspaceId(),
                 command.physicalRepository(),
                 command.startCommit(),
                 command.generatedBranch()));
-        sendTiming.log(System.Logger.Level.DEBUG, () -> "send-timing phase=task.worktree.end epochMs=" + System.currentTimeMillis() + " taskId=" + command.taskId() + " turnId=-");
+        sendTiming.debug("send-timing phase=task.worktree.end epochMs={} taskId={} turnId=-", System.currentTimeMillis(), command.taskId());
         return createManaged(
                 command.taskId(),
                 true,
@@ -278,13 +277,13 @@ public final class DefaultAgentTaskService
     {
         AgentTask task;
         try {
-            sendTiming.log(System.Logger.Level.DEBUG, () -> "send-timing phase=task.resources.begin epochMs=" + System.currentTimeMillis() + " taskId=" + taskId + " turnId=-");
+            sendTiming.debug("send-timing phase=task.resources.begin epochMs={} taskId={} turnId=-", System.currentTimeMillis(), taskId);
             resourceService.allocate(taskId);
-            sendTiming.log(System.Logger.Level.DEBUG, () -> "send-timing phase=task.resources.end epochMs=" + System.currentTimeMillis() + " taskId=" + taskId + " turnId=-");
+            sendTiming.debug("send-timing phase=task.resources.end epochMs={} taskId={} turnId=-", System.currentTimeMillis(), taskId);
             task = AgentTask.created(taskId, interactive, creationFingerprint, title, titleSource, laneId, worktree, defaults, Instant.now(clock));
-            sendTiming.log(System.Logger.Level.DEBUG, () -> "send-timing phase=task.persist.begin epochMs=" + System.currentTimeMillis() + " taskId=" + taskId + " turnId=-");
+            sendTiming.debug("send-timing phase=task.persist.begin epochMs={} taskId={} turnId=-", System.currentTimeMillis(), taskId);
             persistTask.accept(task);
-            sendTiming.log(System.Logger.Level.DEBUG, () -> "send-timing phase=task.persist.end epochMs=" + System.currentTimeMillis() + " taskId=" + taskId + " turnId=-");
+            sendTiming.debug("send-timing phase=task.persist.end epochMs={} taskId={} turnId=-", System.currentTimeMillis(), taskId);
         }
         catch (RuntimeException failure) {
             rollbackManagedCreation(taskId, worktree, failure);

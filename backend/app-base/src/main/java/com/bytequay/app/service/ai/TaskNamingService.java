@@ -20,6 +20,8 @@ import com.bytequay.agent.spi.AgentLaneId;
 import com.bytequay.app.service.settings.AgentSkillService;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 import java.io.IOException;
@@ -33,7 +35,7 @@ import static java.util.Objects.requireNonNull;
 public final class TaskNamingService
         implements AgentTaskTitleService
 {
-    private static final System.Logger log = System.getLogger(TaskNamingService.class.getName());
+    private static final Logger log = LoggerFactory.getLogger(TaskNamingService.class);
     private static final ObjectMapper MAPPER = new ObjectMapper();
     private static final String FAILURE = "The selected model could not name the task";
     private static final String INSTRUCTIONS = """
@@ -93,7 +95,7 @@ public final class TaskNamingService
             return Optional.of(new TaskNames(names.path("title").textValue(), names.path("branch").textValue()));
         }
         catch (IOException | RuntimeException failure) {
-            log.log(System.Logger.Level.DEBUG, "Task naming failed", failure);
+            log.debug("Task naming failed", failure);
             return Optional.empty();
         }
     }

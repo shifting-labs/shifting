@@ -34,6 +34,8 @@ import com.bytequay.agent.core.store.AgentTurnStore;
 import com.bytequay.agent.core.store.AgentUnitOfWork;
 import com.bytequay.agent.core.store.QueuedInputStore;
 import com.bytequay.agent.core.store.SteerDeliveryStore;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.time.Clock;
 import java.time.Duration;
@@ -51,7 +53,7 @@ import static java.util.Objects.requireNonNull;
 
 public final class AgentMaintenance
 {
-    private static final System.Logger log = System.getLogger(AgentMaintenance.class.getName());
+    private static final Logger log = LoggerFactory.getLogger(AgentMaintenance.class);
     private static final String INTERRUPTION_REASON = AgentTurn.RESTART_REASON;
     private static final String VERIFIED_STOP_REASON = INTERRUPTION_REASON + "; its provider process is verified stopped";
     private static final String UNVERIFIED_STOP_REASON = INTERRUPTION_REASON + "; a process it started could not be verified stopped, so the worktree stays reserved";
@@ -111,8 +113,8 @@ public final class AgentMaintenance
                     else if (!task.worktreeMutationClaim().equals(Optional.of(claim))) {
                         // One task's rows disagree with each other. Leave it to the user's mark-failed
                         // action instead of keeping every other task from being served.
-                        log.log(System.Logger.Level.ERROR, "Skipping recovery of task " + task.id() + ": its active turn " + current.id()
-                                + " does not own the worktree claim " + task.worktreeMutationClaim().orElseThrow());
+                        log.error("Skipping recovery of task {}: its active turn {} does not own the worktree claim {}",
+                                task.id(), current.id(), task.worktreeMutationClaim().orElseThrow());
                         return;
                     }
                     if (current.startedAt().isPresent()) {
@@ -359,7 +361,7 @@ public final class AgentMaintenance
                 }
                 catch (AgentConflictException raced) {
                     // Something else moved the task first; the next pass sees the result.
-                    log.log(System.Logger.Level.DEBUG, "Task " + due.id() + " was not archived: " + raced.getMessage());
+                    log.debug("Task {} was not archived: {}", due.id(), raced.getMessage());
                 }
             }
         }
@@ -376,7 +378,7 @@ public final class AgentMaintenance
             }
             catch (RuntimeException failure) {
                 // A task that throws before recording a retry keeps its place in the list; it must not stop the ones behind it.
-                log.log(System.Logger.Level.WARNING, "Agent runtime cleanup failed for task " + due.id() + ": " + failure);
+                log.warn("Agent runtime cleanup failed for task {}: {}", due.id(), failure.toString());
             }
         }
     }

@@ -39,6 +39,8 @@ import com.bytequay.agent.core.store.AgentTurnStore;
 import com.bytequay.agent.core.store.AgentUnitOfWork;
 import com.bytequay.agent.core.store.QueuedInputStore;
 import com.bytequay.agent.core.store.TaskLogStore;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.time.Clock;
 import java.time.Duration;
@@ -59,7 +61,7 @@ import static java.util.Objects.requireNonNull;
 public final class DefaultAgentCompletionService
         implements AgentCompletionService
 {
-    private static final System.Logger log = System.getLogger(DefaultAgentCompletionService.class.getName());
+    private static final Logger log = LoggerFactory.getLogger(DefaultAgentCompletionService.class);
 
     private final AgentTaskStore taskStore;
     private final AgentTurnStore turnStore;
@@ -358,7 +360,7 @@ public final class DefaultAgentCompletionService
             }
             catch (RuntimeException failure) {
                 taskStore.update(task.withCleanupState(CleanupState.RETRY_PENDING, Optional.of(message(failure)), Instant.now(clock)));
-                log.log(System.Logger.Level.WARNING, "Agent runtime cleanup remains pending for task " + taskId + ": " + message(failure));
+                log.warn("Agent runtime cleanup remains pending for task {}: {}", taskId, message(failure));
                 return;
             }
             taskStore.update(task.withCleanupState(CleanupState.DELETED, Optional.empty(), Instant.now(clock)));

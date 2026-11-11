@@ -47,6 +47,8 @@ import io.github.shiftinglabs.codej.SessionRef;
 import io.github.shiftinglabs.codej.Turn;
 import io.github.shiftinglabs.codej.TurnOptions;
 import io.github.shiftinglabs.codej.TurnResult;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
@@ -80,7 +82,7 @@ import static java.util.Objects.requireNonNull;
 public class LaneAgents
         implements AgentLanes, AutoCloseable
 {
-    private static final System.Logger log = System.getLogger(LaneAgents.class.getName());
+    private static final Logger log = LoggerFactory.getLogger(LaneAgents.class);
     /** The server name ByteQuay's tools have always had; its prompts, metrics and saved conversations name them by it. */
     private static final String TOOL_SERVER = "bytequay";
 
@@ -335,7 +337,7 @@ public class LaneAgents
                 require(cli.lane());
             }
             catch (RuntimeException failure) {
-                log.log(System.Logger.Level.WARNING, "Could not build " + cli.lane() + "'s agent to check for processes an earlier run left", failure);
+                log.warn("Could not build {}'s agent to check for processes an earlier run left", cli.lane(), failure);
             }
         }
         return agents.values().stream().flatMap(agent -> agent.unconfirmedDirectories().stream()).collect(toImmutableSet());
@@ -419,7 +421,7 @@ public class LaneAgents
                 resources.delete(scratchId);
             }
             else {
-                log.log(System.Logger.Level.WARNING, "Retaining one-shot scratch because its provider may still be running for " + scratchId);
+                log.warn("Retaining one-shot scratch because its provider may still be running for {}", scratchId);
             }
         }
     }
@@ -454,7 +456,7 @@ public class LaneAgents
                 }
             }
             catch (RuntimeException failure) {
-                log.log(System.Logger.Level.WARNING, "Could not confirm that " + lane.lane() + "'s sessions stopped", failure);
+                log.warn("Could not confirm that {}'s sessions stopped", lane.lane(), failure);
             }
         }
     }
