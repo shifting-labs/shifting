@@ -31,6 +31,7 @@ import com.google.common.collect.ImmutableMap;
 import org.springframework.stereotype.Service;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -108,6 +109,10 @@ public class CompanionWorkReader
         boolean truncated = source.size() > recent.size();
         long now = clock.millis();
         for (AgentTask task : recent) {
+            Optional<Long> cardExpiresAt = task.terminalAt().map(value -> value.plus(Duration.ofDays(30)).toEpochMilli());
+            if (cardExpiresAt.filter(value -> value <= now).isPresent()) {
+                continue;
+            }
             Optional<AgentTurn> turn = Optional.ofNullable(latest.get(task.id())).filter(value -> value.taskId().equals(task.id()));
             Optional<DevelopmentResultReport> report = turn.flatMap(AgentTurn::developmentResult);
             Optional<String> result = report.map(value -> value.message().orElse(value.readyForDelivery()
@@ -122,7 +127,7 @@ public class CompanionWorkReader
             boolean shortened = !title.equals(task.title()) || displayed.filter(value -> !value.equals(result.orElseThrow())).isPresent();
             truncated |= shortened;
             selected.add(new TaskResult(task.id().toString(), title, task.state().name(), turn.map(value -> value.id().toString()), displayed,
-                    turn.map(value -> value.endedAt().orElse(value.createdAt())).orElse(task.updatedAt()).toEpochMilli(), expiresAt,
+                    turn.map(value -> value.endedAt().orElse(value.createdAt())).orElse(task.updatedAt()).toEpochMilli(), expiresAt, cardExpiresAt,
                     report.map(DevelopmentResultReport::readyForDelivery), shortened));
             if (!fits(mapper, new TaskResults(1, now, workspaceId, selected, false))) {
                 selected.removeLast();

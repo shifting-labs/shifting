@@ -33,8 +33,11 @@ import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.Optional;
@@ -61,6 +64,35 @@ class TestCompanionCatalogService
     private final PrDetailStore details = mock(PrDetailStore.class);
     private final TeamService teams = mock(TeamService.class);
     private final CompanionCatalogService service = new CompanionCatalogService(workspaces, hosting, teams, details, MAPPER, Clock.fixed(NOW, ZoneOffset.UTC));
+
+    @ParameterizedTest
+    @CsvSource({"closed,-1", "closed,0", "closed,1", "merged,0", "merged,1"})
+    void terminalCardsUseSourceEndTimeAndKeepPageContinuation(String state, long millisecondsUntilExpiry)
+    {
+        when(workspaces.isWatched("workspace")).thenReturn(true);
+        when(workspaces.findById("workspace")).thenReturn(Optional.of(workspace("workspace", "Project")));
+        when(workspaces.findHostingBinding("workspace")).thenReturn(Optional.of(new WorkspaceHostingBinding("workspace", 8, 70, Optional.empty())));
+        Instant endedAt = NOW.minus(Duration.ofDays(30)).plusMillis(millisecondsUntilExpiry);
+        FetchedPullRequest summary = summary("Renamed recently", state, endedAt, state.equals("merged") ? endedAt : null);
+        when(hosting.cachedPullRequests("workspace", 2, 20)).thenReturn(new WorkspacePullRequestPage(ImmutableList.of(new WorkspacePullRequestRow(summary, row(summary))), true));
+        var page = service.pullRequests("workspace", 2, 20);
+        assertThat(page.page()).isEqualTo(2);
+        assertThat(page.hasNext()).isTrue();
+        assertThat(page.truncated()).isFalse();
+        if (millisecondsUntilExpiry > 0) {
+            assertThat(page.pullRequests()).singleElement().satisfies(value -> assertThat(value.expiresAt()).contains(NOW.toEpochMilli() + millisecondsUntilExpiry));
+        }
+        else {
+            assertThat(page.pullRequests()).isEmpty();
+        }
+        FetchedPullRequest unknown = summary("Unverifiable close time", state, null, null);
+        when(hosting.cachedPullRequests("workspace", 2, 20)).thenReturn(new WorkspacePullRequestPage(ImmutableList.of(new WorkspacePullRequestRow(unknown, row(unknown))), true));
+        assertThat(service.pullRequests("workspace", 2, 20)).satisfies(value -> {
+            assertThat(value.pullRequests()).isEmpty();
+            assertThat(value.truncated()).isTrue();
+            assertThat(value.hasNext()).isTrue();
+        });
+    }
 
     @Test
     void retainsAccountScopesForIdenticalRepositoryAndCircleNames()
@@ -153,14 +185,20 @@ class TestCompanionCatalogService
     static PullRequest row(FetchedPullRequest summary)
     {
         return new PullRequest(42, summary.repo(), summary.number(), summary.title(), summary.author(), summary.htmlUrl(), NOW, NOW,
-                summary.origin(), ImmutableList.of(), ImmutableMap.of(), false, null, null, null, ImmutableList.of(), null, 1, 1, 0, "open", null, null,
+                summary.origin(), ImmutableList.of(), ImmutableMap.of(), false, null, null, null, ImmutableList.of(), null, 1, 1, 0,
+                summary.state(), summary.closedAt(), summary.mergedAt(),
                 null, null, null, "feature", NOW, null, null, null);
     }
 
     private static FetchedPullRequest summary(String title)
     {
+        return summary(title, "open", null, null);
+    }
+
+    private static FetchedPullRequest summary(String title, String state, Instant closedAt, Instant mergedAt)
+    {
         return new FetchedPullRequest(11L, "example/project", 7, title, "bob", "https://github.com/example/project/pull/7", NOW, NOW,
-                PullRequest.Origin.REVIEW_REQUESTED, ImmutableList.of(), ImmutableMap.of(), false, "open", null, null,
+                PullRequest.Origin.REVIEW_REQUESTED, ImmutableList.of(), ImmutableMap.of(), false, state, closedAt, mergedAt,
                 ImmutableList.of("alice", "example/reviewers"), null, null, "branch");
     }
 }

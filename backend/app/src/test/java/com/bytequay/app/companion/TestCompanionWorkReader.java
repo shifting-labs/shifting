@@ -34,6 +34,8 @@ import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.nio.file.Path;
 import java.time.Clock;
@@ -60,6 +62,31 @@ class TestCompanionWorkReader
     private final AgentTaskStore tasks = mock(AgentTaskStore.class);
     private final AgentTurnStore turns = mock(AgentTurnStore.class);
     private final CompanionWorkReader reader = new CompanionWorkReader(catalog, items, tasks, turns, MAPPER, Clock.fixed(NOW, ZoneOffset.UTC));
+
+    @ParameterizedTest
+    @ValueSource(longs = {-1, 0, 1})
+    void completedCardsExpireFromTerminalTimeEvenAfterRenaming(long millisecondsUntilExpiry)
+    {
+        TaskId id = TaskId.random();
+        AgentTask task = created(id, Optional.of("workspace"), true, "Task", AgentLaneId.CODEX_CLI,
+                RepositoryIdentity.valueOf("example/project"), Path.of("/tmp/project"),
+                AgentTaskDefaults.forPermission(AgentPermissionPolicy.AUTO), NOW.minus(Duration.ofDays(60)));
+        task = task.complete(new TaskSummary("Old result", Optional.empty(), task.metrics(), Optional.empty(), ImmutableList.of()),
+                NOW.minus(Duration.ofDays(30)).plusMillis(millisecondsUntilExpiry), NOW.plus(Duration.ofDays(30))).withTitle("Renamed task", TitleSource.USER, NOW);
+        when(tasks.listRecentInteractive("workspace", 101)).thenReturn(ImmutableList.of(task));
+        var page = reader.taskResults("workspace");
+        assertThat(page.truncated()).isFalse();
+        if (millisecondsUntilExpiry > 0) {
+            assertThat(page.results()).singleElement().satisfies(value -> {
+                assertThat(value.taskId()).isEqualTo(id.toString());
+                assertThat(value.cardExpiresAt()).contains(NOW.toEpochMilli() + millisecondsUntilExpiry);
+                assertThat(value.text()).isEmpty();
+            });
+        }
+        else {
+            assertThat(page.results()).isEmpty();
+        }
+    }
 
     @Test
     void limitsWorkItemsAndOmitsAcceptanceHistoryAndOtherWorkspaceData()

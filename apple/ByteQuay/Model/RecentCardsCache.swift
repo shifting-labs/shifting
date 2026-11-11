@@ -23,7 +23,7 @@ struct RecentCardsCache {
 
   let file: URL?
 
-  func load(scope: String) -> [PullRequestSummary] {
+  func load(scope: String, now: Date = .now) -> [PullRequestSummary] {
     guard let file else { return [] }
     do {
       let size = try file.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? Self.maximumBytes + 1
@@ -32,15 +32,15 @@ struct RecentCardsCache {
       guard saved.version == 1, saved.scope == scope, saved.cards.count <= 500 else { return [] }
       return saved.cards.filter { card in
         card.id.utf8.count <= 256 && card.workspaceID.utf8.count <= 256 && card.title.utf8.count <= 2000 && card.repository.utf8.count <= 1600
-          && card.headSHA.isEmpty && card.summary.isEmpty && card.number > 0
+          && card.headSHA.isEmpty && card.summary.isEmpty && card.number > 0 && card.isRetained(at: now)
       }
     } catch { return [] }
   }
 
-  func save(_ cards: [PullRequestSummary], scope: String) {
+  func save(_ cards: [PullRequestSummary], scope: String, now: Date = .now) {
     guard let file else { return }
     do {
-      let data = try JSONEncoder().encode(Saved(version: 1, scope: scope, cards: cards.prefix(500).map(\.recentCard)))
+      let data = try JSONEncoder().encode(Saved(version: 1, scope: scope, cards: cards.filter { $0.isRetained(at: now) }.prefix(500).map(\.recentCard)))
       guard data.count <= Self.maximumBytes else { throw CocoaError(.fileWriteOutOfSpace) }
       var folder = file.deletingLastPathComponent()
       try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -68,6 +68,7 @@ extension PullRequestSummary {
   var recentCard: Self {
     Self(id: id, macID: macID, workspaceID: workspaceID, repository: repository, hostingAccountID: hostingAccountID, provider: provider,
          serverHost: serverHost, number: number, title: title, author: author, reviewRequester: reviewRequester, requestedReviewers: [],
-         reviewRequested: reviewRequested, isMine: isMine, isWatched: isWatched, state: state, summary: "", checksSummary: "Open to refresh", headSHA: "", updatedAt: updatedAt)
+         reviewRequested: reviewRequested, isMine: isMine, isWatched: isWatched, state: state, summary: "", checksSummary: "Open to refresh", headSHA: "", updatedAt: updatedAt,
+         expiresAt: expiresAt)
   }
 }

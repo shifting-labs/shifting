@@ -243,17 +243,17 @@
                                                      "state": "ANSWER_REQUIRED", "occurredAt": now - 30000, "reference": reference("task", title: "Improve repository cache"), "truncated": false]]])
       case .conversations:
         if scenario == .reply {
-          return envelope(["conversations": repliedConversations.sorted().map { ["id": $0, "title": "Fixture conversation", "updatedAt": now] as [String: Any] }])
+          return envelope(["conversations": repliedConversations.sorted().map { ["id": $0, "title": "Fixture conversation", "updatedAt": now, "expiresAt": now + 604_800_000] as [String: Any] }])
         }
-        return envelope(["conversations": [["id": "10000000-0000-4000-8000-000000000001", "title": "Example conversation", "updatedAt": now]]])
+        return envelope(["conversations": [["id": "10000000-0000-4000-8000-000000000001", "title": "Example conversation", "updatedAt": now, "expiresAt": now + 604_800_000]]])
       case let .messages(id, _):
         if scenario == .reply {
           guard repliedConversations.contains(id.lowercased()) else { return nil }
-          return envelope(["conversation": ["id": id.lowercased(), "title": "Fixture conversation", "updatedAt": now],
+          return envelope(["conversation": ["id": id.lowercased(), "title": "Fixture conversation", "updatedAt": now, "expiresAt": now + 604_800_000],
                            "messages": [["id": "fixture-reply", "kind": "REPLY", "text": "This fixture reply belongs to your new conversation.",
                                          "at": now, "truncated": false, "references": []]]])
         }
-        let conversation: [String: Any] = ["id": id, "title": "Example conversation", "updatedAt": now]
+        let conversation: [String: Any] = ["id": id, "title": "Example conversation", "updatedAt": now, "expiresAt": now + 604_800_000]
         guard id.lowercased() == "10000000-0000-4000-8000-000000000001" else { return envelope(["conversation": conversation, "messages": []]) }
         func message(_ id: String, kind: String, text: String, values: [String: Any] = [:]) -> [String: Any] {
           ["id": id, "kind": kind, "text": text, "at": now, "truncated": false, "references": []].merging(values) { _, value in value }

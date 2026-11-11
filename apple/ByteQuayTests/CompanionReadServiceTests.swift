@@ -190,6 +190,35 @@ struct CompanionReadServiceTests {
     #expect(await f.cloud.writes.count == writes)
   }
 
+  @Test func assistantHistoryCannotSurviveItsSourceInactivityDeadlineInMemoryOrOnDisk() async throws {
+    let f = try ReadServiceFixture()
+    defer { f.clean() }
+    let time = OSAllocatedUnfairLock(initialState: f.now)
+    let service = f.service(clock: { time.withLock { $0 } })
+    let id = UUID().uuidString
+    let query = ReadQuery.messages(conversationID: id, limit: 50)
+    let timestamp = Int64(f.now.timeIntervalSince1970 * 1000)
+    let body: [String: Any] = ["version": 1, "generatedAt": timestamp, "truncated": false,
+                               "conversation": ["id": id, "title": "Chat", "updatedAt": timestamp - 604_740_000, "expiresAt": timestamp + 60000],
+                               "messages": [["id": "reply", "kind": "REPLY", "text": "Old Assistant display", "at": timestamp - 604_740_000, "truncated": false]]]
+    await service.load(query, grant: f.grant, phone: f.phone, via: f.cloud, now: f.now)
+    try await f.publish(status: .ok, data: JSONSerialization.data(withJSONObject: body))
+    await service.load(query, grant: f.grant, phone: f.phone, via: f.cloud, now: f.now)
+    time.withLock { $0 = f.now.addingTimeInterval(59) }
+    let restored = f.service(clock: { time.withLock { $0 } })
+    await restored.load(query, grant: f.grant, phone: f.phone, via: f.cloud, now: f.now.addingTimeInterval(59))
+    guard case let .messages(before) = restored.state(query, macID: f.mac.id).data else { Issue.record("Expected cached history"); return }
+    #expect(before.messages.count == 1 && restored.state(query, macID: f.mac.id).isCached)
+    time.withLock { $0 = f.now.addingTimeInterval(60) }
+    guard case let .messages(after) = restored.state(query, macID: f.mac.id).data else { Issue.record("Lost conversation identity"); return }
+    #expect(after.messages.isEmpty && after.conversation.id == id)
+    let restarted = f.service(clock: { time.withLock { $0 } })
+    let cache = CompanionSnapshotCache(directory: f.directory.appending(path: "views"))
+    let cacheID = try query.cacheID(accountScope: f.scope, macID: f.mac.id, phoneID: f.phone.id)
+    #expect(cache.load(documentID: cacheID, scope: f.scope) == nil)
+    service.suspend(); restored.suspend(); restarted.suspend()
+  }
+
   @Test func manualRefreshBypassesCompletedThrottleButKeepsThePendingRequest() async throws {
     let f = try ReadServiceFixture()
     defer { f.clean() }
@@ -430,7 +459,7 @@ private struct ReadServiceFixture {
     return try JSONSerialization.data(withJSONObject: ["version": 1, "generatedAt": timestamp, "workspaceID": "workspace", "truncated": false,
                                                        "results": [["taskID": taskID, "title": "Finished task", "state": "COMPLETED", "turnID": NSNull(),
                                                                     "text": "Expiring result body", "updatedAt": timestamp - 1000,
-                                                                    "expiresAt": Int64(expiresAt.timeIntervalSince1970 * 1000), "readyForDelivery": NSNull(), "truncated": false]]])
+                                                                    "expiresAt": Int64(expiresAt.timeIntervalSince1970 * 1000), "cardExpiresAt": timestamp + 2_592_000_000, "readyForDelivery": NSNull(), "truncated": false]]])
   }
 
   func publish(status: ReadProjection.Status, now: Date? = nil, signer: DeviceIdentity? = nil, data supplied: Data? = nil) async throws {

@@ -34,6 +34,7 @@ final class AppStore {
   private var recentScope: String?
   private var hiddenRepositories: Set<String> = []
   @ObservationIgnored private let recentCache: RecentCardsCache
+  @ObservationIgnored private var recentExpiryTask: Task<Void, Never>?
   private var previewRecent = RecentHistory()
   private var previewRecentDays = 14
   private var savedRecentDays: Int
@@ -104,7 +105,7 @@ final class AppStore {
     }
     let query = search.trimmingCharacters(in: .whitespacesAndNewlines)
     return (requests ?? pullRequests).filter { pr in
-      guard selectedMacID == nil || pr.macID == selectedMacID, circle == .none || selectedCircles.contains(where: { $0.matches(pr) }),
+      guard isPreview || pr.isRetained(at: now), selectedMacID == nil || pr.macID == selectedMacID, circle == .none || selectedCircles.contains(where: { $0.matches(pr) }),
             query.isEmpty || "\(pr.title) \(pr.repository) \(pr.author) #\(pr.number)"
               .localizedCaseInsensitiveContains(query) else { return false }
       switch section {
@@ -126,7 +127,7 @@ final class AppStore {
   }
 
   func visit(_ pullRequest: PullRequestSummary, now: Date = .now) {
-    guard pullRequests.contains(where: { $0.scopedID == pullRequest.scopedID }) else { return }
+    guard isPreview || pullRequest.isRetained(at: now), pullRequests.contains(where: { $0.scopedID == pullRequest.scopedID }) else { return }
     if isPreview {
       previewRecent.record(pullRequest, now: now, days: recentDays)
     } else {
@@ -220,6 +221,8 @@ final class AppStore {
 
   func clearConnectedData(clearHistory: Bool = false) {
     if clearHistory {
+      recentExpiryTask?.cancel()
+      recentExpiryTask = nil
       attention.suspend()
       recentScope = nil
       recent = RecentHistory()
@@ -355,27 +358,38 @@ final class AppStore {
     attention.retain(macs: macIDs)
   }
 
-  func activateRecent(scope: String) {
+  func activateRecent(scope: String, now: Date = .now) {
     guard !isPreview else { return }
     if recentScope != scope {
-      recentCards = recentCache.load(scope: scope)
+      recentCards = recentCache.load(scope: scope, now: now)
       recentScope = scope
     }
-    recent.prune(now: .now, days: recentDays)
+    recent.prune(now: now, days: recentDays)
     let available = Set(macs.map(\.id))
-    recentCards.removeAll { !available.contains($0.macID) || recent.lastVisit(to: $0, now: .now, days: recentDays) == nil }
+    recentCards.removeAll { !available.contains($0.macID) || !$0.isRetained(at: now) || recent.lastVisit(to: $0, now: now, days: recentDays) == nil }
     let existing = Set(pullRequests.map(\.scopedID))
     pullRequests += recentCards.filter { !existing.contains($0.scopedID) }
-    persistRecent()
+    persistRecent(now: now)
   }
 
   private func persistRecent(now: Date = .now) {
-    recentCards.removeAll { recent.lastVisit(to: $0, now: now, days: recentDays) == nil }
+    recentExpiryTask?.cancel()
+    recentExpiryTask = nil
+    if !isPreview {
+      pullRequests.removeAll { !$0.isRetained(at: now) }
+    }
+    recentCards.removeAll { !$0.isRetained(at: now) || recent.lastVisit(to: $0, now: now, days: savedRecentDays) == nil }
     if let recentScope {
-      recentCache.save(recentCards, scope: recentScope)
+      recentCache.save(recentCards, scope: recentScope, now: now)
     }
     if let data = try? JSONEncoder().encode(recent) {
       defaults.set(data, forKey: "recentVisits")
+    }
+    if let deadline = (recentCards + (isPreview ? [] : pullRequests)).compactMap(\.expiresAt).min() {
+      recentExpiryTask = Task { [weak self] in
+        do { try await Task.sleep(for: .seconds(max(0.001, deadline.timeIntervalSince(now)))) } catch { return }
+        self?.persistRecent()
+      }
     }
   }
 }
@@ -388,7 +402,8 @@ extension ReadPullRequests {
                          number: row.number, title: row.title, author: row.author, reviewRequester: row.reviewRequester,
                          requestedReviewers: row.requestedReviewers, reviewRequested: row.origin == "REVIEW_REQUESTED", isMine: row.origin == "AUTHORED", isWatched: true,
                          state: PullRequestState(rawValue: row.state.lowercased()) ?? .unknown, summary: "Open to load the current description and checks.",
-                         checksSummary: row.ciStatus ?? "Checks not loaded", headSHA: row.expectedHead ?? "", updatedAt: Date(timeIntervalSince1970: Double(row.updatedAt) / 1000))
+                         checksSummary: row.ciStatus ?? "Checks not loaded", headSHA: row.expectedHead ?? "", updatedAt: Date(timeIntervalSince1970: Double(row.updatedAt) / 1000),
+                         expiresAt: row.expiresAt.map { Date(timeIntervalSince1970: Double($0) / 1000) })
     }
   }
 }

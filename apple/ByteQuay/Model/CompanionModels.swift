@@ -79,8 +79,16 @@ struct PullRequestSummary: Codable, Identifiable, Hashable, Sendable {
   let checksSummary: String
   let headSHA: String
   let updatedAt: Date
+  var expiresAt: Date? = nil
   var scopedID: String {
     "\(macID.uuidString)/\(workspaceID)/\(id)"
+  }
+
+  func isRetained(at now: Date) -> Bool {
+    if state == .closed || state == .merged {
+      return expiresAt.map { $0 > now } ?? false
+    }
+    return expiresAt.map { $0 > now } ?? true
   }
 }
 

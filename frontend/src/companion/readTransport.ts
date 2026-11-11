@@ -69,12 +69,12 @@ const head = (value: unknown): string => {
   return value;
 };
 const envelope = { version, generatedAt: number, truncated: boolean };
-const conversation = fields({ id, title: text(2000), updatedAt: number, runningReplyID: nullable(id) });
+const conversation = fields({ id, title: text(2000), updatedAt: number, expiresAt: number, runningReplyID: nullable(id) });
 const workspace = fields({ id, name: text(2000), repository: text(1600), watched: boolean, hostingAccountID: nullable(positive),
   hostingRepositoryID: nullable(positive), provider: text(32), serverHost: id, lastMetadataSyncAt: nullable(number) });
 const circle = fields({ id, hostingAccountID: positive, provider: text(32), serverHost: id, name: text(400), repositories: list(text(1600), 100), memberLogins: list(id, 200) });
 const pullRequest = fields({ id: positive, number: positive, repository: text(1600), title: text(2000), author: id, state: text(32), draft: boolean,
-  updatedAt: number, origin: text(32), requestedReviewers: list(id, 200), reviewRequester: nullable(id), ciStatus: nullable(text(32)), expectedHead: nullable(head), truncated: boolean });
+  updatedAt: number, expiresAt: nullable(number), origin: text(32), requestedReviewers: list(id, 200), reviewRequester: nullable(id), ciStatus: nullable(text(32)), expectedHead: nullable(head), truncated: boolean });
 const check = fields({ id: nullable(positive), name: text(1000), status: nullable(text(100)), conclusion: nullable(text(100)), startedAt: nullable(number), completedAt: nullable(number) });
 const uuid: Parse = value => {
   const result = id(value);
@@ -113,7 +113,7 @@ const message: Parse = value => {
 };
 const workItem = fields({ id, title: text(2000), kind: text(32), state: text(32), priority: text(32), revision: number, updatedAt: number, taskIDs: list(id, 100), truncated: boolean });
 const taskResult = fields({ taskID: id, title: text(2000), state: text(32), turnID: nullable(id), text: nullable(text(16 * 1024)), updatedAt: number, expiresAt: number,
-  readyForDelivery: nullable(boolean), truncated: boolean });
+  cardExpiresAt: nullable(number), readyForDelivery: nullable(boolean), truncated: boolean });
 function path(value: unknown): string {
   const result = string(value, 2048);
   if (!result || Array.from(result).some(character => /[\p{Cc}]/u.test(character))) throw new Error('Invalid companion file path.');
@@ -151,7 +151,8 @@ const schemas: Record<ReadQuery['kind'], Parse> = {
     id: nullable(positive), number: positive, title: text(2000), author: text(256), state: text(32), draft: boolean, body: text(16 * 1024), expectedHead: nullable(head),
     requestedReviewers: list(id, 200), requestedReviewersComplete: boolean, viewerCanWrite: nullable(boolean), validatedAt: number, permissionsValidatedAt: nullable(number),
     checksValidatedAt: nullable(number), checks: list(check, 100), checksComplete: boolean,
-    headRef: nullable(text(1000)), baseRef: nullable(text(1000)), linkedTask: nullable(prTaskLink), privateReview: nullable(prReviewLink), linksComplete: boolean, stale: boolean }),
+    headRef: nullable(text(1000)), baseRef: nullable(text(1000)), linkedTask: nullable(prTaskLink), privateReview: nullable(prReviewLink), linksComplete: boolean, stale: boolean,
+    cardExpiresAt: nullable(number) }),
   workItems: fields({ ...envelope, workspaceID: id, workItems: list(workItem, 100) }),
   taskResults: fields({ ...envelope, workspaceID: id, results: list(taskResult, 100) }),
 };

@@ -44,7 +44,7 @@ struct CompanionReadDataTests {
   @Test func latestMessagesRetainRunningIdentityAndRespectTheRequestedLimit() throws {
     let message: [String: Any] = ["id": "reply-1", "kind": "REPLY", "text": "The result is ready", "at": 2, "truncated": false]
     var value: [String: Any] = ["version": 1, "generatedAt": 3, "truncated": true,
-                                "conversation": ["id": conversationID, "title": "Current work", "updatedAt": 2, "runningReplyID": "running-user-message"],
+                                "conversation": ["id": conversationID, "title": "Current work", "updatedAt": 2, "expiresAt": 86_400_000, "runningReplyID": "running-user-message"],
                                 "messages": [message]]
     guard case let .messages(read) = try ReadData.decode(json(value), query: .messages(conversationID: conversationID, limit: 1)) else {
       Issue.record("Expected latest messages"); return

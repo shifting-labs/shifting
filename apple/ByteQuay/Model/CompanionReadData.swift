@@ -176,7 +176,7 @@ struct ReadPullRequests: Decodable, Equatable, Sendable {
   let lastMetadataSyncAt: Int64?
   let page: Int
   let pageSize: Int
-  let pullRequests: [ReadPullRequest]
+  var pullRequests: [ReadPullRequest]
   let hasNext: Bool
   let truncated: Bool
 
@@ -203,6 +203,7 @@ struct ReadPullRequest: Decodable, Equatable, Sendable {
   let state: String
   let draft: Bool
   let updatedAt: Int64
+  let expiresAt: Int64?
   let origin: String
   let requestedReviewers: [String]
   let reviewRequester: String?
@@ -218,6 +219,8 @@ struct ReadPullRequest: Decodable, Equatable, Sendable {
     try ReadBounds.id(author)
     try ReadBounds.text(state, 32)
     try ReadBounds.time(updatedAt)
+    try ReadBounds.optionalTime(expiresAt)
+    guard !["closed", "merged"].contains(state.lowercased()) || expiresAt != nil else { throw PairingError.invalidData }
     try ReadBounds.text(origin, 32)
     try ReadBounds.count(requestedReviewers, 200)
     try requestedReviewers.forEach(ReadBounds.id)
@@ -262,6 +265,7 @@ struct ReadPullRequestDetail: Decodable, Equatable, Sendable {
   let linkedTask: ReadPullRequestTaskLink?
   let privateReview: ReadPullRequestReviewLink?
   let linksComplete: Bool
+  let cardExpiresAt: Int64?
 
   fileprivate func validate() throws {
     try ReadBounds.envelope(version, generatedAt)
@@ -275,6 +279,7 @@ struct ReadPullRequestDetail: Decodable, Equatable, Sendable {
     try ReadBounds.text(author, 256)
     try ReadBounds.text(state, 32)
     try ReadBounds.text(body, 16 * 1024)
+    try ReadBounds.optionalTime(cardExpiresAt)
     try ReadBounds.head(expectedHead)
     try ReadBounds.count(requestedReviewers, 200)
     try requestedReviewers.forEach(ReadBounds.id)
@@ -317,7 +322,7 @@ struct ReadCheck: Decodable, Equatable, Sendable {
 struct ReadConversations: Decodable, Equatable, Sendable {
   let version: Int
   let generatedAt: Int64
-  let conversations: [ReadConversation]
+  var conversations: [ReadConversation]
   let truncated: Bool
 
   fileprivate func validate() throws {
@@ -332,12 +337,14 @@ struct ReadConversation: Decodable, Equatable, Sendable {
   let id: String
   let title: String
   let updatedAt: Int64
+  let expiresAt: Int64
   let runningReplyID: String?
 
   fileprivate func validate() throws {
     try ReadBounds.id(id)
     try ReadBounds.text(title, 2000)
     try ReadBounds.time(updatedAt)
+    try ReadBounds.time(expiresAt)
     if let runningReplyID {
       try ReadBounds.id(runningReplyID)
     }
@@ -348,7 +355,7 @@ struct ReadMessages: Decodable, Equatable, Sendable {
   let version: Int
   let generatedAt: Int64
   let conversation: ReadConversation
-  let messages: [ReadMessage]
+  var messages: [ReadMessage]
   let truncated: Bool
 
   fileprivate func validate() throws {
@@ -460,6 +467,7 @@ struct ReadTaskResult: Decodable, Equatable, Sendable {
   var text: String?
   let updatedAt: Int64
   let expiresAt: Int64
+  let cardExpiresAt: Int64?
   let readyForDelivery: Bool?
   let truncated: Bool
 
@@ -475,6 +483,8 @@ struct ReadTaskResult: Decodable, Equatable, Sendable {
     }
     try ReadBounds.time(updatedAt)
     try ReadBounds.time(expiresAt)
+    try ReadBounds.optionalTime(cardExpiresAt)
+    guard !["COMPLETED", "FAILED"].contains(state) || cardExpiresAt != nil else { throw PairingError.invalidData }
   }
 }
 

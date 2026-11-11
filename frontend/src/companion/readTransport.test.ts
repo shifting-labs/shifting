@@ -15,12 +15,12 @@ import { expect, it } from 'vitest';
 import { READ_BYTES, readProjection, readRequests, readRoute } from './readTransport';
 
 const signed = { payload: 'YQ==', signature: 'YQ==' };
-const conversation = { id: 'conversation-1', title: 'Current chat', updatedAt: 1, runningReplyID: null };
+const conversation = { id: 'conversation-1', title: 'Current chat', updatedAt: 1, expiresAt: 86400000, runningReplyID: null };
 
 it('keeps expired result identities without retaining their body and requires the source deadline', () => {
   const query = { kind: 'taskResults' as const, workspaceID: 'workspace' };
   const row = { taskID: 'task', title: 'Finished task', state: 'COMPLETED', turnID: null, text: null, updatedAt: 2,
-    expiresAt: 1, readyForDelivery: null, truncated: false };
+    expiresAt: 1, cardExpiresAt: 1000, readyForDelivery: null, truncated: false };
   const data = { version: 1, generatedAt: 2, truncated: false, workspaceID: 'workspace', results: [row] };
   expect(JSON.parse(Buffer.from(readProjection(query, data), 'base64').toString())).toEqual(data);
   for (const expiresAt of [undefined, null, -1, 1.5, true]) {
@@ -58,7 +58,7 @@ it('rejects another workspace or conversation and measures escaped JSON against 
 });
 
 it('keeps Circle scope, recipients, and actual review requester separate', () => {
-  const row = { id: 42, number: 7, repository: 'example/project', title: 'Change', author: 'alice', state: 'open', draft: false, updatedAt: 1, origin: 'REVIEW_REQUESTED',
+  const row = { id: 42, number: 7, repository: 'example/project', title: 'Change', author: 'alice', state: 'open', draft: false, updatedAt: 1, expiresAt: null, origin: 'REVIEW_REQUESTED',
     requestedReviewers: ['bob'], reviewRequester: 'carol', ciStatus: null, expectedHead: null, truncated: false };
   const data = { version: 1, generatedAt: 1, truncated: false, workspaceID: 'workspace', hostingAccountID: 8, hostingRepositoryID: 70, provider: 'GITHUB',
     serverHost: 'github.com', lastMetadataSyncAt: 1, page: 1, pageSize: 40, pullRequests: [row], hasNext: false };
@@ -114,13 +114,15 @@ const prDetail = { version: 1, generatedAt: 2, workspaceID: 'workspace', hosting
   headRef: 'feature', baseRef: 'main', linkedTask: { workspaceID: 'workspace', hostingAccountID: 8, hostingRepositoryID: 70, number: 7,
     taskID: linkedTaskID, title: 'Linked work', state: 'OPEN' },
   privateReview: { workspaceID: 'workspace', hostingAccountID: 8, hostingRepositoryID: 70, number: 7, reviewID: 'private-review', taskID: linkedTaskID,
-    state: 'OPEN', observedHead: expectedHead, updatedAt: 2 }, linksComplete: true, stale: false, truncated: false };
+    state: 'OPEN', observedHead: expectedHead, updatedAt: 2 }, linksComplete: true, stale: false, truncated: false, cardExpiresAt: null };
 
 it('exports bounded branch labels and only exact scoped task and private review navigation', () => {
   const query = { kind: 'pullRequest' as const, workspaceID: 'workspace', number: 7 };
   const extra = { ...prDetail, linkedTask: { ...prDetail.linkedTask, localPath: '/private/worktree' },
     privateReview: { ...prDetail.privateReview, findings: ['private finding'], investigation: 'private context' } };
   expect(JSON.parse(Buffer.from(readProjection(query, extra), 'base64').toString())).toEqual(prDetail);
+  const closed = { ...prDetail, state: 'closed', cardExpiresAt: 86400000 };
+  expect(JSON.parse(Buffer.from(readProjection(query, closed), 'base64').toString()).cardExpiresAt).toBe(closed.cardExpiresAt);
   for (const field of ['linkedTask', 'privateReview'] as const) {
     for (const altered of [{ workspaceID: 'other' }, { hostingAccountID: 9 }, { hostingRepositoryID: 71 }, { number: 8 }, { taskID: 'invalid' }]) {
       expect(() => readProjection(query, { ...prDetail, [field]: { ...prDetail[field], ...altered } })).toThrow();

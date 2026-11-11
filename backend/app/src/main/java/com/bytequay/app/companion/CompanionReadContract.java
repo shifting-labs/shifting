@@ -61,7 +61,8 @@ public final class CompanionReadContract
         }
     }
 
-    public record PullRequest(long id, int number, String repository, String title, String author, String state, boolean draft, long updatedAt, String origin,
+    public record PullRequest(long id, int number, String repository, String title, String author, String state, boolean draft, long updatedAt,
+            Optional<Long> expiresAt, String origin,
             List<String> requestedReviewers, Optional<String> reviewRequester, Optional<String> ciStatus, Optional<String> expectedHead, boolean truncated)
     {
         public PullRequest
@@ -76,7 +77,8 @@ public final class CompanionReadContract
             String body, Optional<String> expectedHead, List<String> requestedReviewers, boolean requestedReviewersComplete,
             Optional<Boolean> viewerCanWrite, long validatedAt, Optional<Long> permissionsValidatedAt, Optional<Long> checksValidatedAt,
             List<Check> checks, boolean checksComplete, Optional<String> headRef, Optional<String> baseRef,
-            Optional<PullRequestTaskLink> linkedTask, Optional<PullRequestReviewLink> privateReview, boolean linksComplete, boolean stale, boolean truncated)
+            Optional<PullRequestTaskLink> linkedTask, Optional<PullRequestReviewLink> privateReview, boolean linksComplete, boolean stale, boolean truncated,
+            Optional<Long> cardExpiresAt)
     {
         public PullRequestDetail
         {
@@ -102,7 +104,7 @@ public final class CompanionReadContract
         }
     }
 
-    public record Conversation(String id, String title, long updatedAt, @JsonProperty("runningReplyID") Optional<String> runningReplyId) {}
+    public record Conversation(String id, String title, long updatedAt, long expiresAt, @JsonProperty("runningReplyID") Optional<String> runningReplyId) {}
 
     public record Messages(int version, long generatedAt, Conversation conversation, List<Message> messages, boolean truncated)
     {
@@ -154,5 +156,5 @@ public final class CompanionReadContract
     }
 
     public record TaskResult(@JsonProperty("taskID") String taskId, String title, String state, @JsonProperty("turnID") Optional<String> turnId,
-            Optional<String> text, long updatedAt, long expiresAt, Optional<Boolean> readyForDelivery, boolean truncated) {}
+            Optional<String> text, long updatedAt, long expiresAt, Optional<Long> cardExpiresAt, Optional<Boolean> readyForDelivery, boolean truncated) {}
 }

@@ -40,7 +40,7 @@ public struct ReadProjection: Codable, Equatable, Sendable {
     accountScope = interest.accountScope
     query = interest.query
     self.generatedAt = generatedAt
-    expiresAt = try min(generatedAt + 900_000, Self.resultExpiry(in: data, query: interest.query) ?? Int64.max)
+    expiresAt = try min(generatedAt + 900_000, Self.displayExpiry(in: data, query: interest.query) ?? Int64.max)
     self.status = status
     self.data = data
     self.message = message
@@ -52,7 +52,7 @@ public struct ReadProjection: Codable, Equatable, Sendable {
     try PairingValidation.account(accountScope)
     try PairingValidation.lifetime(issuedAt: generatedAt, expiresAt: expiresAt, maximum: 900_000)
     try query.validate()
-    if let deadline = try resultExpiresAt, expiresAt > deadline {
+    if let deadline = try displayExpiresAt, expiresAt > deadline {
       throw PairingError.invalidData
     }
     guard message.map({ !$0.isEmpty && $0.utf8.count <= 256 }) ?? true else { throw PairingError.invalidData }
@@ -65,43 +65,82 @@ public struct ReadProjection: Codable, Equatable, Sendable {
     }
   }
 
-  /// The source deadline also limits the signed cloud record; a fresh transport lease cannot extend result retention.
-  public var resultExpiresAt: Int64? {
-    get throws { try Self.resultExpiry(in: data, query: query) }
+  /// Source display deadlines also limit the signed cloud record; a fresh transport lease cannot extend retention.
+  public var displayExpiresAt: Int64? {
+    get throws { try Self.displayExpiry(in: data, query: query) }
   }
 
-  private static func resultExpiry(in data: Data?, query: ReadQuery) throws -> Int64? {
+  private static func displayExpiry(in data: Data?, query: ReadQuery) throws -> Int64? {
     guard let data else { return nil }
-    let envelope: ResultEnvelope
     do {
       switch query {
-      case .task, .taskResults: envelope = try JSONDecoder().decode(ResultEnvelope.self, from: data)
+      case .task, .taskResults, .pullRequests, .conversations, .messages: break
       default: return nil
       }
-      let results: [ResultDeadline]
-      switch query {
-      case .task: results = envelope.latestResult.map { [$0] } ?? []
-      default:
-        guard let values = envelope.results, values.count <= 100 else { throw PairingError.invalidData }
-        results = values
-      }
+      guard data.count <= maximumDataBytes else { throw PairingError.invalidData }
+      let envelope = try JSONDecoder().decode(DisplayEnvelope.self, from: data)
       guard envelope.generatedAt >= 0, envelope.generatedAt <= 253_402_300_799_999 else { throw PairingError.invalidData }
-      for result in results {
-        guard result.expiresAt >= 0, result.expiresAt <= 253_402_300_799_999,
-              result.text == nil || result.expiresAt > envelope.generatedAt && result.expiresAt <= envelope.generatedAt + 604_800_000 else { throw PairingError.invalidData }
+      var deadlines: [Int64] = []
+      func retain(_ deadline: Int64?, maximum: Int64) throws {
+        guard let deadline else { return }
+        guard deadline > envelope.generatedAt, deadline <= envelope.generatedAt + maximum else { throw PairingError.invalidData }
+        deadlines.append(deadline)
       }
-      return results.filter { $0.text != nil }.map(\.expiresAt).min()
+      switch query {
+      case .task, .taskResults:
+        let results: [ResultDeadline]
+        if case .task = query {
+          results = envelope.latestResult.map { [$0] } ?? []
+        } else {
+          guard let values = envelope.results, values.count <= 100 else { throw PairingError.invalidData }
+          results = values
+        }
+        for result in results {
+          guard result.expiresAt >= 0, result.expiresAt <= 253_402_300_799_999 else { throw PairingError.invalidData }
+          if result.text != nil {
+            try retain(result.expiresAt, maximum: 604_800_000)
+          }
+          try retain(result.cardExpiresAt, maximum: 2_592_000_000)
+        }
+      case .pullRequests:
+        guard let rows = envelope.pullRequests, rows.count <= 100 else { throw PairingError.invalidData }
+        for row in rows {
+          try retain(row.expiresAt, maximum: 2_592_000_000)
+        }
+      case .conversations:
+        guard let rows = envelope.conversations, rows.count <= 50 else { throw PairingError.invalidData }
+        for row in rows {
+          try retain(row.expiresAt, maximum: 604_800_000)
+        }
+      case .messages:
+        guard let conversation = envelope.conversation else { throw PairingError.invalidData }
+        try retain(conversation.expiresAt, maximum: 604_800_000)
+      default: break
+      }
+      return deadlines.min()
     } catch { throw PairingError.invalidData }
   }
 
-  private struct ResultEnvelope: Decodable {
+  private struct DisplayEnvelope: Decodable {
     let generatedAt: Int64
     let latestResult: ResultDeadline?
     let results: [ResultDeadline]?
+    let pullRequests: [CardDeadline]?
+    let conversations: [ConversationDeadline]?
+    let conversation: ConversationDeadline?
   }
 
   private struct ResultDeadline: Decodable {
     let text: String?
+    let expiresAt: Int64
+    let cardExpiresAt: Int64?
+  }
+
+  private struct CardDeadline: Decodable {
+    let expiresAt: Int64?
+  }
+
+  private struct ConversationDeadline: Decodable {
     let expiresAt: Int64
   }
 

@@ -22,7 +22,7 @@ const today = { version: 1, generatedAt: 2, day: '2026-01-02', state: 'READY', e
     reference, truncated: false }],
   attention: [{ id: 'notice', title: 'Permission needed', message: 'Open the task to review the exact request.', state: 'APPROVAL_REQUIRED', occurredAt: 1,
     expiresAt: 300001, reference, truncated: false }], truncated: false };
-const conversation = { id: taskID, title: 'Current chat', updatedAt: 1, runningReplyID: null };
+const conversation = { id: taskID, title: 'Current chat', updatedAt: 1, expiresAt: 86400000, runningReplyID: null };
 const message = { id: 'message', kind: 'REPLY', text: 'A bounded reply', at: 1, truncated: false, navigation: null, references: [reference],
   proposal: null, result: null, report: null };
 const messagesQuery = { kind: 'messages' as const, conversationID: conversation.id, limit: 30 };

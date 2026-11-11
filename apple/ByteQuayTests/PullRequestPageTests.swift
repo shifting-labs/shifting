@@ -125,7 +125,7 @@ struct PullRequestPageTests {
     let milliseconds = Int64(now.timeIntervalSince1970 * 1000)
     let rows = ids.map { id in
       ReadPullRequest(id: id, number: Int(id), repository: "sample/app", title: "Pull request \(id)", author: "alex", state: "OPEN",
-                      draft: false, updatedAt: updatedAt ?? milliseconds, origin: "REVIEW_REQUESTED", requestedReviewers: [], reviewRequester: nil,
+                      draft: false, updatedAt: updatedAt ?? milliseconds, expiresAt: nil, origin: "REVIEW_REQUESTED", requestedReviewers: [], reviewRequester: nil,
                       ciStatus: nil, expectedHead: nil, truncated: false)
     }
     let value = ReadPullRequests(version: 1, generatedAt: milliseconds, workspaceID: "app", hostingAccountID: 1, hostingRepositoryID: 2,

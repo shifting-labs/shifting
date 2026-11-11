@@ -23,6 +23,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.time.Clock;
 import java.time.Duration;
@@ -50,6 +52,26 @@ class TestCompanionConversationReader
     private final CompanionConversationReader reader = new CompanionConversationReader(store, assistant, mock(CompanionNavigationReader.class),
             new CompanionAssistantPresentation(assistant, mock(CompanionAssistantReferences.class)), MAPPER,
             Clock.fixed(NOW, ZoneOffset.UTC));
+
+    @ParameterizedTest
+    @ValueSource(longs = {-1, 0, 1})
+    void inactivityDeadlineIsExactButPendingInputKeepsItsContext(long millisecondsUntilExpiry)
+    {
+        var conversation = AssistantConversation.start(ID, "Conversation", NOW.minus(Duration.ofDays(7)).plusMillis(millisecondsUntilExpiry));
+        when(store.find(ID)).thenReturn(Optional.of(conversation));
+        when(store.recentConversations(NOW.minus(Duration.ofDays(7)), 51)).thenReturn(ImmutableList.of(conversation));
+        when(store.latestItems(ID, 1)).thenReturn(new AssistantItems(ImmutableList.of(), false));
+        assertThat(reader.conversations().conversations()).hasSize(millisecondsUntilExpiry > 0 ? 1 : 0);
+        if (millisecondsUntilExpiry > 0) {
+            assertThat(reader.messages(ID, 1).conversation().expiresAt()).isEqualTo(NOW.toEpochMilli() + millisecondsUntilExpiry);
+        }
+        else {
+            assertThatThrownBy(() -> reader.messages(ID, 1)).isInstanceOf(CompanionReadUnavailable.class);
+        }
+        when(store.hasPendingItems(ID)).thenReturn(true);
+        assertThat(reader.messages(ID, 1).conversation().expiresAt()).isEqualTo(NOW.plus(Duration.ofDays(1)).toEpochMilli());
+        assertThat(reader.conversations().conversations()).hasSize(1);
+    }
 
     @Test
     void latestMessagesKeepRunningIdentityButNeverReadWholeHistoryOrServePrivateState()

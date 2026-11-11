@@ -43,10 +43,13 @@ import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.nio.file.Path;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.Optional;
@@ -113,6 +116,24 @@ class TestCompanionPullRequestReader
         assertThat(MAPPER.writeValueAsString(result)).doesNotContain("private-log", "timeline", "patch");
         verify(details, never()).find(42);
         verify(hosting, never()).readPullRequest("workspace", 7);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"closed,29", "closed,31", "merged,29", "merged,31"})
+    void directNavigationKeepsTheOriginalCardDeadlineWithoutExpiringRequestedDetail(String state, int daysAgo)
+    {
+        Instant endedAt = NOW.minus(Duration.ofDays(daysAgo));
+        Instant mergedAt = state.equals("merged") ? endedAt : null;
+        var summary = new FetchedPullRequest(11L, "example/project", 7, "Renamed change", "alice", "https://github.com/example/project/pull/7", NOW, NOW,
+                PullRequest.Origin.AUTHORED, ImmutableList.of(), ImmutableMap.of(), false, state, endedAt, mergedAt, ImmutableList.of("bob"), null, null, "feature");
+        var detail = new PrRawDetail("Renamed change", "https://github.com/example/project/pull/7", state, "alice", "", NOW, NOW, mergedAt,
+                "Body", ImmutableList.of(), ImmutableMap.of(), ImmutableList.of(), null, false, null, null, 1, 1, 1, 1, ImmutableList.of("bob"), HEAD, "feature", "main");
+        when(hosting.cachedPullRequest("workspace", 7)).thenReturn(Optional.of(new HostingPullRequestSnapshot(
+                new HostingPullRequest(12, 70, 7), 8, CONNECTED_ACCOUNT, summary, detail, Optional.empty(), NOW)));
+        var result = reader.detail("workspace", 7);
+        assertThat(result.cardExpiresAt()).contains(endedAt.plus(Duration.ofDays(30)).toEpochMilli());
+        assertThat(result.body()).isEqualTo("Body");
+        assertThat(result.validatedAt()).isEqualTo(NOW.toEpochMilli());
     }
 
     @Test

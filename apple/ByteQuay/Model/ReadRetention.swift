@@ -14,15 +14,18 @@
 import Foundation
 
 extension ReadData {
-  var nextResultExpiry: Int64? {
+  var nextDisplayExpiry: Int64? {
     switch self {
     case let .task(detail): detail.latestResult?.expiresAt
-    case let .taskResults(page): page.results.filter { $0.text != nil }.map(\.expiresAt).min()
+    case let .taskResults(page): (page.results.filter { $0.text != nil }.map(\.expiresAt) + page.results.compactMap(\.cardExpiresAt)).min()
+    case let .pullRequests(page): page.pullRequests.compactMap(\.expiresAt).min()
+    case let .conversations(page): page.conversations.map(\.expiresAt).min()
+    case let .messages(page): page.messages.isEmpty ? nil : page.conversation.expiresAt
     default: nil
     }
   }
 
-  func retainingResults(at now: Int64) -> Self {
+  func retainingDisplay(at now: Int64) -> Self {
     switch self {
     case var .task(detail):
       if let result = detail.latestResult, result.expiresAt <= now {
@@ -30,7 +33,7 @@ extension ReadData {
       }
       return .task(detail)
     case var .taskResults(page):
-      page.results = page.results.map { result in
+      page.results = page.results.filter { $0.cardExpiresAt.map { $0 > now } ?? true }.map { result in
         var value = result
         if value.expiresAt <= now {
           value.text = nil
@@ -38,6 +41,17 @@ extension ReadData {
         return value
       }
       return .taskResults(page)
+    case var .pullRequests(page):
+      page.pullRequests.removeAll { $0.expiresAt.map { $0 <= now } ?? false }
+      return .pullRequests(page)
+    case var .conversations(page):
+      page.conversations.removeAll { $0.expiresAt <= now }
+      return .conversations(page)
+    case var .messages(page):
+      if page.conversation.expiresAt <= now {
+        page.messages = []
+      }
+      return .messages(page)
     default: return self
     }
   }

@@ -51,7 +51,8 @@ import Testing
   #expect(try first.cacheID != first.query.cacheID(accountScope: f.scope, macID: UUID(), phoneID: f.phone.id))
   #expect(try first.cacheID != first.query.cacheID(accountScope: f.scope, macID: f.mac.id, phoneID: UUID()))
   #expect(try first.cacheID != f.interest(.pullRequests(workspaceID: "workspace", page: 2, pageSize: 30)).cacheID)
-  let projection = try ReadProjection(interest: first, generatedAt: f.now, status: .ok, data: Data("{\"version\":1}".utf8))
+  let projection = try ReadProjection(interest: first, generatedAt: f.now, status: .ok,
+                                      data: JSONSerialization.data(withJSONObject: ["version": 1, "generatedAt": f.now, "pullRequests": []]))
   let signed = try f.mac.sign(payload: projection.encoded(), purpose: .readProjection)
   #expect(try signed.verifiedReadProjection(interest: first, mac: f.mac.publicIdentity, accountScope: f.scope, now: f.now) == projection)
   #expect(throws: PairingError.wrongDevice) {

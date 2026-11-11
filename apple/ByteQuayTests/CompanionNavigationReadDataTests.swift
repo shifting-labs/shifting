@@ -89,7 +89,7 @@ struct CompanionNavigationReadDataTests {
 
   private func decode(_ navigation: [String: Any], kind: String = "RECEIPT") throws -> ReadData {
     let value: [String: Any] = ["version": 1, "generatedAt": 3, "truncated": false,
-                                "conversation": ["id": conversationID, "title": "Current work", "updatedAt": 2, "runningReplyID": NSNull()],
+                                "conversation": ["id": conversationID, "title": "Current work", "updatedAt": 2, "expiresAt": 86_400_000, "runningReplyID": NSNull()],
                                 "messages": [["id": "receipt", "kind": kind, "text": "Open requested destination", "at": 2, "truncated": false, "navigation": navigation]]]
     return try ReadData.decode(JSONSerialization.data(withJSONObject: value), query: .messages(conversationID: conversationID, limit: 1))
   }

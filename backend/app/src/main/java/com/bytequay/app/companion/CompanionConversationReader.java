@@ -68,7 +68,10 @@ public class CompanionConversationReader
         boolean truncated = source.size() > 50;
         long now = clock.millis();
         for (AssistantConversation conversation : source.stream().limit(50).toList()) {
-            Conversation row = conversation(conversation);
+            Conversation row = conversation(conversation, now);
+            if (row.expiresAt() <= now) {
+                continue;
+            }
             truncated |= !row.title().equals(conversation.title());
             selected.add(row);
             if (!fits(mapper, new Conversations(1, now, selected, false))) {
@@ -85,14 +88,14 @@ public class CompanionConversationReader
         checkArgument(limit > 0 && limit <= 50, "Assistant history limit must be between 1 and 50");
         AssistantConversation source = store.find(id)
                 .orElseThrow(() -> new CompanionReadUnavailable(HttpStatus.NOT_FOUND, "Assistant conversation was not found"));
-        if (source.updatedAt().isBefore(clock.instant().minus(Duration.ofDays(7))) && !store.hasPendingItems(id)) {
+        long now = clock.millis();
+        Conversation conversation = conversation(source, now);
+        if (conversation.expiresAt() <= now) {
             throw new CompanionReadUnavailable(HttpStatus.NOT_FOUND, "This inactive conversation is no longer available on the phone");
         }
-        Conversation conversation = conversation(source);
         AssistantItems tail = store.latestItems(id, limit);
         List<Message> selected = new ArrayList<>();
         boolean truncated = tail.hasEarlier() || !conversation.title().equals(source.title());
-        long now = clock.millis();
         // Fill newest first, dropping old display text before the current reply when the JSON budget is reached.
         for (AssistantItem item : tail.items().reversed()) {
             if (!identity(item.id())) {
@@ -133,8 +136,9 @@ public class CompanionConversationReader
         return new Messages(1, now, conversation, selected, truncated);
     }
 
-    private Conversation conversation(AssistantConversation value)
+    private Conversation conversation(AssistantConversation value, long now)
     {
-        return new Conversation(value.id(), text(value.title(), 2000), value.updatedAt().toEpochMilli(), assistant.runningReplyId(value.id()));
+        long expiresAt = store.hasPendingItems(value.id()) ? now + Duration.ofDays(1).toMillis() : value.updatedAt().plus(Duration.ofDays(7)).toEpochMilli();
+        return new Conversation(value.id(), text(value.title(), 2000), value.updatedAt().toEpochMilli(), expiresAt, assistant.runningReplyId(value.id()));
     }
 }

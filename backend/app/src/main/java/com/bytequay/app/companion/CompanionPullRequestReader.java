@@ -44,6 +44,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -208,12 +209,15 @@ public class CompanionPullRequestReader
     {
         PrRawDetail raw = snapshot.detail();
         String state = raw.mergedAt() != null ? "merged" : text(Optional.ofNullable(raw.state()).orElse("unknown"), 32);
+        boolean terminal = "closed".equalsIgnoreCase(state) || "merged".equalsIgnoreCase(state);
+        Instant endedAt = raw.mergedAt() != null ? raw.mergedAt() : snapshot.pullRequest().closedAt();
+        Optional<Long> cardExpiresAt = terminal ? Optional.ofNullable(endedAt).map(value -> value.plus(Duration.ofDays(30)).toEpochMilli()) : Optional.empty();
         return new PullRequestDetail(1, now, workspace.id(), binding.accountId(), binding.monitoredRepositoryId(), workspace.provider().name(), workspace.server().host(),
                 id, snapshot.request().number(), title, text(raw.author(), 256), state, raw.draft(), body,
                 head, reviewers, reviewersComplete, metadata.flatMap(CachedPrMetadata::viewerCanWrite), snapshot.validatedAt().toEpochMilli(),
                 freshness.metadataAt().map(Instant::toEpochMilli), freshness.checksAt().map(Instant::toEpochMilli), checks, checksComplete,
                 ref(raw.headRef()), ref(raw.baseRef()), links.task(), links.review(), links.complete(),
-                snapshot.validatedAt().isBefore(Instant.ofEpochMilli(now).minusSeconds(60)), truncated);
+                snapshot.validatedAt().isBefore(Instant.ofEpochMilli(now).minusSeconds(60)), truncated || terminal && cardExpiresAt.isEmpty(), cardExpiresAt);
     }
 
     private static Optional<Long> epoch(Instant value)

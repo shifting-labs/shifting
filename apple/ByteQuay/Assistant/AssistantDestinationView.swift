@@ -107,7 +107,8 @@ struct NavigationPullRequestView: View {
                               hostingAccountID: String(detail.hostingAccountID), provider: detail.provider, serverHost: detail.serverHost, number: detail.number,
                               title: detail.title, author: detail.author, reviewRequester: nil, requestedReviewers: detail.requestedReviewers,
                               reviewRequested: false, isMine: false, isWatched: workspace.watched, state: PullRequestState(rawValue: detail.state.lowercased()) ?? .unknown,
-                              summary: detail.body, checksSummary: "Open to refresh", headSHA: detail.expectedHead ?? "", updatedAt: Date(timeIntervalSince1970: Double(detail.validatedAt) / 1000))
+                              summary: detail.body, checksSummary: "Open to refresh", headSHA: detail.expectedHead ?? "", updatedAt: Date(timeIntervalSince1970: Double(detail.validatedAt) / 1000),
+                              expiresAt: detail.cardExpiresAt.map { Date(timeIntervalSince1970: Double($0) / 1000) })
   }
 
   var body: some View {

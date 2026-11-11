@@ -34,6 +34,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
 import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -135,6 +137,16 @@ public class CompanionCatalogService
         long now = clock.millis();
         for (WorkspacePullRequestRow row : cached.items()) {
             var source = row.summary();
+            boolean terminal = "closed".equalsIgnoreCase(source.state()) || "merged".equalsIgnoreCase(source.state());
+            Instant endedAt = row.pullRequest().mergedAt() != null ? row.pullRequest().mergedAt() : row.pullRequest().closedAt();
+            Optional<Long> expiresAt = terminal ? Optional.ofNullable(endedAt).map(value -> value.plus(Duration.ofDays(30)).toEpochMilli()) : Optional.empty();
+            if (terminal && expiresAt.isEmpty()) {
+                truncated = true;
+                continue;
+            }
+            if (expiresAt.filter(value -> value <= now).isPresent()) {
+                continue;
+            }
             if (!identity(source.author()) || !complete(source.repo(), 1600) || source.requestedReviewers().size() > 200
                     || source.requestedReviewers().stream().anyMatch(value -> !identity(value))) {
                 truncated = true;
@@ -144,7 +156,7 @@ public class CompanionCatalogService
             boolean shortened = !title.equals(source.title());
             truncated |= shortened;
             selected.add(new CompanionReadContract.PullRequest(row.pullRequest().id(), source.number(), source.repo(), title, source.author(), source.state(),
-                    source.draft(), source.updatedAt().toEpochMilli(), source.origin().name(), source.requestedReviewers(),
+                    source.draft(), source.updatedAt().toEpochMilli(), expiresAt, source.origin().name(), source.requestedReviewers(),
                     source.origin() == Origin.REVIEW_REQUESTED ? reviewRequester(activities.get(row.pullRequest().id()), viewer) : Optional.empty(),
                     Optional.ofNullable(row.pullRequest().ciStatus()).map(Enum::name), Optional.empty(), shortened));
             if (!fits(mapper, page(workspace, binding, page, pageSize, selected, cached.hasNext(), false, now))) {

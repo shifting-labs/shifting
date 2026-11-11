@@ -38,7 +38,7 @@ struct AssistantPresentationTests {
 
   @Test func messagesKeepProposalResultFailureAndOriginalOrder() throws {
     let json = """
-    {"version":1,"generatedAt":2000000000000,"conversation":{"id":"00000000-0000-4000-8000-000000000003","title":"Work","updatedAt":2000000000000},"truncated":false,"messages":[
+    {"version":1,"generatedAt":2000000000000,"conversation":{"id":"00000000-0000-4000-8000-000000000003","title":"Work","updatedAt":2000000000000,"expiresAt":2000604800000},"truncated":false,"messages":[
       {"id":"draft","kind":"DRAFT","text":"Proposed task","at":2000000000000,"truncated":false,"references":[],"proposal":{"kind":"DRAFT","body":"Stored acceptance criteria","repository":"sample/project","workspaceID":"workspace","workItemID":"work-1","truncated":false}},
       {"id":"result","kind":"RECEIPT","text":"Stopped named turn","at":2000000000001,"truncated":false,"references":[],"result":{"operation":"STOP","outcome":"DONE","detail":"Named turn stopped"}},
       {"id":"failure","kind":"FAILURE","text":"Provider unavailable","at":2000000000002,"truncated":false}

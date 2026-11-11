@@ -82,7 +82,7 @@ final class CompanionReadService {
     var value = states[ReadAddress(macID: macID, query: query)] ?? ReadViewState()
     let now = clock()
     value.data = value.generatedAt.map { now.timeIntervalSince($0) < 86400 } == true
-      ? value.data?.retainingResults(at: Int64(now.timeIntervalSince1970 * 1000)) : nil
+      ? value.data?.retainingDisplay(at: Int64(now.timeIntervalSince1970 * 1000)) : nil
     return value
   }
 
@@ -223,11 +223,11 @@ final class CompanionReadService {
       try projection.check(interest: saved.interest, mac: mac, accountScope: grant.accountScope)
       guard projection.generatedAt <= now + 30000, projection.generatedAt > now - 86_400_000 else { throw PairingError.expired }
       let value = try projection.data.map { try ReadData.decode($0, query: query) }
-      if let deadline = try projection.resultExpiresAt, deadline <= now {
+      if let deadline = try projection.displayExpiresAt, deadline <= now {
         // A redacted value can remain in memory, but the original signed body cannot remain on disk.
         cache.remove(documentID: id, scope: grant.accountScope)
       }
-      return ReadViewState(sourceGrant: grant, data: value?.retainingResults(at: now),
+      return ReadViewState(sourceGrant: grant, data: value?.retainingDisplay(at: now),
                            generatedAt: Date(timeIntervalSince1970: Double(projection.generatedAt) / 1000),
                            isUnavailable: projection.status == .unavailable, isCached: true)
     } catch {
@@ -247,7 +247,7 @@ final class CompanionReadService {
             let projection = try? ReadProjection.decode(saved.projection.payload) else { return true }
       let (cacheDeadline, overflow) = projection.generatedAt.addingReportingOverflow(86_400_000)
       guard !overflow else { return true }
-      let deadline = min(cacheDeadline, (try? projection.resultExpiresAt) ?? Int64.max)
+      let deadline = min(cacheDeadline, (try? projection.displayExpiresAt) ?? Int64.max)
       if deadline <= now {
         return true
       }
@@ -263,12 +263,12 @@ final class CompanionReadService {
         continue
       }
       next = min(next ?? cacheDeadline, cacheDeadline)
-      let retained = state.data?.retainingResults(at: now)
+      let retained = state.data?.retainingDisplay(at: now)
       if retained != state.data {
         state.data = retained
         states[address] = state
       }
-      if let deadline = retained?.nextResultExpiry {
+      if let deadline = retained?.nextDisplayExpiry {
         next = min(next ?? deadline, deadline)
       }
     }

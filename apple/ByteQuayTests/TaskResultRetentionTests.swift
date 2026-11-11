@@ -27,20 +27,20 @@ struct TaskResultRetentionTests {
                                                                                          updatedAt: 1, expiresAt: 100, truncated: false),
                                 queuedInputs: [queued], queueTruncated: false, subagents: [], subagentsTruncated: false, decisions: [], decisionsUnavailable: false, truncated: false)
     let value = ReadData.task(detail)
-    #expect(value.retainingResults(at: 99) == value)
-    guard case let .task(expired) = value.retainingResults(at: 100) else { Issue.record("Task identity was lost"); return }
+    #expect(value.retainingDisplay(at: 99) == value)
+    guard case let .task(expired) = value.retainingDisplay(at: 100) else { Issue.record("Task identity was lost"); return }
     #expect(expired.latestResult == nil && expired.taskID == id && expired.taskVersion == 7)
     #expect(expired.currentTurn == current && expired.queuedInputs == [queued])
   }
 
   @Test func resultListKeepsIdentityAndOnlyFreshBodies() {
     let old = ReadTaskResult(taskID: UUID().uuidString, title: "Finished task", state: "COMPLETED", turnID: nil, text: "Expired result",
-                             updatedAt: 1, expiresAt: 100, readyForDelivery: nil, truncated: false)
+                             updatedAt: 1, expiresAt: 100, cardExpiresAt: 300, readyForDelivery: nil, truncated: false)
     let active = ReadTaskResult(taskID: UUID().uuidString, title: "Active task", state: "OPEN", turnID: nil, text: "Latest result",
-                                updatedAt: 1, expiresAt: 200, readyForDelivery: true, truncated: false)
+                                updatedAt: 1, expiresAt: 200, cardExpiresAt: nil, readyForDelivery: true, truncated: false)
     let page = ReadData.taskResults(ReadTaskResults(version: 1, generatedAt: 10, workspaceID: "workspace", results: [old, active], truncated: false))
-    guard case let .taskResults(expired) = page.retainingResults(at: 100) else { Issue.record("Results lost"); return }
+    guard case let .taskResults(expired) = page.retainingDisplay(at: 100) else { Issue.record("Results lost"); return }
     #expect(expired.results[0].text == nil && expired.results[0].taskID == old.taskID && expired.results[0].state == "COMPLETED")
-    #expect(expired.results[1] == active && ReadData.taskResults(expired).nextResultExpiry == 200)
+    #expect(expired.results[1] == active && ReadData.taskResults(expired).nextDisplayExpiry == 200)
   }
 }
