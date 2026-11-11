@@ -15,16 +15,13 @@ package com.bytequay.app.web.hosting;
 
 import com.bytequay.app.service.hosting.HostingConnection;
 import com.bytequay.app.service.hosting.HostingConnectionService;
-import com.bytequay.app.service.hosting.HostingPullRequestService;
 import com.bytequay.app.workspace.WorkspaceHostingService;
 import com.bytequay.app.workspace.WorkspaceRepositoryService;
 import com.bytequay.app.workspace.WorkspaceSummary;
 import com.bytequay.core.hosting.HostingPermissions;
 import com.bytequay.core.hosting.HostingProvider;
-import com.bytequay.core.hosting.HostingPullRequestSnapshot;
 import com.bytequay.core.hosting.HostingRepository;
 import com.bytequay.core.hosting.HostingServer;
-import com.bytequay.core.hosting.PullRequestListPage;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -47,14 +44,12 @@ import static java.util.Objects.requireNonNull;
 public class HostingController
 {
     private final HostingConnectionService connections;
-    private final HostingPullRequestService requests;
     private final WorkspaceHostingService workspaces;
     private final WorkspaceRepositoryService repositories;
 
-    public HostingController(HostingConnectionService connections, HostingPullRequestService requests, WorkspaceHostingService workspaces, WorkspaceRepositoryService repositories)
+    public HostingController(HostingConnectionService connections, WorkspaceHostingService workspaces, WorkspaceRepositoryService repositories)
     {
         this.connections = requireNonNull(connections, "connections is null");
-        this.requests = requireNonNull(requests, "requests is null");
         this.workspaces = requireNonNull(workspaces, "workspaces is null");
         this.repositories = requireNonNull(repositories, "repositories is null");
     }
@@ -89,12 +84,6 @@ public class HostingController
         return connections.connectCli(server.provider(), server.webBaseUrl(), server.apiBaseUrl());
     }
 
-    @PostMapping("/accounts/{accountId}/repositories/resolve")
-    public HostingRepository repository(@PathVariable long accountId, @RequestBody RepositoryRequest request)
-    {
-        return connections.resolveRepository(accountId, request.fullPath());
-    }
-
     @GetMapping("/accounts/{accountId}/repositories")
     public List<HostingRepository> searchRepositories(@PathVariable long accountId,
             @RequestParam(defaultValue = "") String query, @RequestParam(defaultValue = "30") int limit)
@@ -108,32 +97,6 @@ public class HostingController
         var workspace = workspaces.watch(accountId, request.repositoryId(), Optional.ofNullable(request.name()));
         repositories.requestSync(workspace.id());
         return repositories.summary(workspace);
-    }
-
-    @GetMapping("/accounts/{accountId}/repositories/{repositoryId}/requests")
-    public PullRequestListPage pullRequests(@PathVariable long accountId, @PathVariable long repositoryId,
-            @RequestParam(defaultValue = "false") boolean openOnly, @RequestParam(defaultValue = "1") int page, @RequestParam(defaultValue = "100") int pageSize)
-    {
-        return requests.refreshPage(connections.readSession(accountId), repositoryId, openOnly, page, pageSize);
-    }
-
-    @GetMapping("/accounts/{accountId}/repositories/{repositoryId}/requests/cached")
-    public PullRequestListPage cachedPullRequests(@PathVariable long accountId, @PathVariable long repositoryId,
-            @RequestParam(defaultValue = "1") int page, @RequestParam(defaultValue = "100") int pageSize)
-    {
-        return requests.cachedPage(connections.readSession(accountId), repositoryId, page, pageSize);
-    }
-
-    @GetMapping("/accounts/{accountId}/repositories/{repositoryId}/requests/{number}")
-    public HostingPullRequestSnapshot pullRequest(@PathVariable long accountId, @PathVariable long repositoryId, @PathVariable int number)
-    {
-        return requests.refresh(accountId, repositoryId, number);
-    }
-
-    @GetMapping("/accounts/{accountId}/repositories/{repositoryId}/requests/{number}/cached")
-    public Optional<HostingPullRequestSnapshot> cachedPullRequest(@PathVariable long accountId, @PathVariable long repositoryId, @PathVariable int number)
-    {
-        return requests.cached(accountId, repositoryId, number);
     }
 
     public record ConnectRequest(HostingProvider provider, URI webBaseUrl, URI apiBaseUrl, String token)
@@ -150,8 +113,6 @@ public class HostingController
             return "ConnectRequest[provider=" + provider + ", token=<redacted>]";
         }
     }
-
-    public record RepositoryRequest(String fullPath) {}
 
     public record WatchRequest(long repositoryId, String name) {}
 }

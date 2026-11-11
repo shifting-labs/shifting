@@ -1658,8 +1658,7 @@ public final class DefaultAgentTurnService
         }
     }
 
-    @Override
-    public AgentTurnSettings effectiveSettings(TaskId taskId)
+    AgentTurnSettings effectiveSettings(TaskId taskId)
     {
         requireNonNull(taskId, "taskId is null");
         // Attachments belong to a message, not to a task, so a described turn carries none.

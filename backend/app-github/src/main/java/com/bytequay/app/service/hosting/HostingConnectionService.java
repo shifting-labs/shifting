@@ -150,11 +150,6 @@ public class HostingConnectionService
         return integrations.of(session.access().server()).repositories().visibility(session.access(), fullPath);
     }
 
-    public HostingRepository resolveRepository(long accountId, String fullPath)
-    {
-        return resolveRepository(readSession(accountId), fullPath);
-    }
-
     public List<HostingRepository> searchRepositories(long accountId, String query, int limit)
     {
         checkArgument(limit > 0 && limit <= 30, "limit must be between 1 and 30");

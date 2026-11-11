@@ -137,7 +137,7 @@ class TestWorkspaceHostingService
     void routesCachedRefreshToTheExplicitAccountAndMonitoredRepository()
     {
         service.bind("workspace", 20);
-        HostingPullRequestSnapshot snapshot = service.readPullRequest("workspace", 7);
+        HostingPullRequestSnapshot snapshot = service.readPullRequest(service.captureRead("workspace"), 7);
         assertThat(snapshot.accountId()).isEqualTo(20);
         assertThat(snapshot.request().repositoryId()).isEqualTo(31);
         assertThat(snapshot.pullRequest()).isEqualTo(fetched().pullRequest().orElseThrow().withViewerOrigin("alice"));
@@ -259,7 +259,7 @@ class TestWorkspaceHostingService
         gitLab("https://gitlab.com");
         Workspace workspace = service.watch(40, 60, Optional.empty());
 
-        HostingPullRequestSnapshot snapshot = service.readPullRequest(workspace.id(), 7);
+        HostingPullRequestSnapshot snapshot = service.readPullRequest(service.captureRead(workspace.id()), 7);
 
         assertThat(snapshot.accountId()).isEqualTo(40);
         assertThat(snapshot.request().repositoryId()).isEqualTo(60);
@@ -277,7 +277,6 @@ class TestWorkspaceHostingService
         assertThatThrownBy(() -> service.cachedPullRequests("workspace", 0, 50)).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> service.cachedPullRequests("workspace", 1, 101)).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> service.cachedPullRequest("workspace", 0)).isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> service.readPullRequest("workspace", 0)).isInstanceOf(IllegalArgumentException.class);
         verifyNoInteractions(identities, credentials, repositories, requests, snapshots, legacy);
     }
 
@@ -340,7 +339,7 @@ class TestWorkspaceHostingService
         WorkspaceHostingBinding binding = service.bind("workspace", 20);
         when(credentials.find(20)).thenReturn(Optional.empty());
         assertThat(service.findBinding("workspace")).contains(binding);
-        assertThatThrownBy(() -> service.readPullRequest("workspace", 7))
+        assertThatThrownBy(() -> service.readPullRequest(service.captureRead("workspace"), 7))
                 .isInstanceOfSatisfying(HostingFailure.class, failure -> assertThat(failure.kind()).isEqualTo(AUTHENTICATION_REQUIRED));
         verifyNoInteractions(requests);
     }

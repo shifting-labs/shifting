@@ -61,6 +61,8 @@ import static com.bytequay.core.hosting.HostingPullRequestSnapshot.CONNECTED_ACC
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anySet;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -115,7 +117,7 @@ class TestCompanionPullRequestReader
         assertThat(result.stale()).isFalse();
         assertThat(MAPPER.writeValueAsString(result)).doesNotContain("private-log", "timeline", "patch");
         verify(details, never()).find(42);
-        verify(hosting, never()).readPullRequest("workspace", 7);
+        verify(hosting, never()).readPullRequest(any(), anyInt());
     }
 
     @ParameterizedTest

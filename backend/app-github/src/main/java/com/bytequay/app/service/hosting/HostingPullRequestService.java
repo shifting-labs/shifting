@@ -50,11 +50,6 @@ public class HostingPullRequestService
         this.clock = requireNonNull(clock, "clock is null");
     }
 
-    public Optional<HostingPullRequestSnapshot> cached(long accountId, long repositoryId, int number)
-    {
-        return cached(connections.readSession(accountId), repositoryId, number);
-    }
-
     public Optional<HostingPullRequestSnapshot> cached(HostingReadSession session, long repositoryId, int number)
     {
         return snapshots.find(session.accountId(), repositoryId, number).filter(snapshot -> snapshot.credentialScope().equals(session.credentialScope()));
@@ -63,11 +58,6 @@ public class HostingPullRequestService
     public Optional<HostingPullRequestSnapshot> cached(HostingCacheTarget target, int number)
     {
         return snapshots.find(target.accountId(), target.repositoryId(), number).filter(snapshot -> snapshot.credentialScope().equals(target.credentialScope()));
-    }
-
-    public HostingPullRequestSnapshot refresh(long accountId, long repositoryId, int number)
-    {
-        return refresh(connections.readSession(accountId), repositoryId, number, false);
     }
 
     public PullRequestListPage refreshPage(HostingReadSession session, long repositoryId, boolean openOnly, int page, int pageSize)

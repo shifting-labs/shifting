@@ -19,29 +19,20 @@ import com.bytequay.app.service.gitlab.GitLabCliStatus;
 import com.bytequay.app.service.gitlab.GlabCliService;
 import com.bytequay.app.service.hosting.HostingConnection;
 import com.bytequay.app.service.hosting.HostingConnectionService;
-import com.bytequay.app.service.hosting.HostingPullRequestService;
-import com.bytequay.app.service.hosting.HostingReadSession;
 import com.bytequay.app.web.GlobalExceptionHandler;
 import com.bytequay.app.web.agent.AgentRequestFilter;
 import com.bytequay.app.workspace.WorkspaceHostingService;
 import com.bytequay.app.workspace.WorkspaceRepositoryService;
 import com.bytequay.app.workspace.WorkspaceSummary;
-import com.bytequay.core.domain.FetchedPullRequest;
-import com.bytequay.core.domain.PrRawDetail;
-import com.bytequay.core.domain.PullRequest;
 import com.bytequay.core.domain.RepoRef;
 import com.bytequay.core.domain.Workspace;
-import com.bytequay.core.hosting.HostingAccess;
 import com.bytequay.core.hosting.HostingAccount;
 import com.bytequay.core.hosting.HostingCapabilities;
 import com.bytequay.core.hosting.HostingFailure;
 import com.bytequay.core.hosting.HostingInstance;
 import com.bytequay.core.hosting.HostingPermissions;
-import com.bytequay.core.hosting.HostingPullRequest;
-import com.bytequay.core.hosting.HostingPullRequestSnapshot;
 import com.bytequay.core.hosting.HostingRepository;
 import com.bytequay.core.hosting.HostingServer;
-import com.bytequay.core.hosting.PullRequestListPage;
 import com.bytequay.core.store.HostingCredentialStore;
 import com.bytequay.core.store.HostingIdentityStore;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -49,7 +40,6 @@ import com.fasterxml.jackson.databind.SerializationFeature;
 import com.fasterxml.jackson.datatype.jdk8.Jdk8Module;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import com.google.common.collect.ImmutableList;
-import com.google.common.collect.ImmutableMap;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -103,7 +93,6 @@ class TestHostingController
             """;
 
     private final HostingConnectionService connections = mock(HostingConnectionService.class);
-    private final HostingPullRequestService requests = mock(HostingPullRequestService.class);
     private final WorkspaceHostingService workspaces = mock(WorkspaceHostingService.class);
     private final WorkspaceRepositoryService repositories = mock(WorkspaceRepositoryService.class);
     private final GlabCliService cli = mock(GlabCliService.class);
@@ -117,12 +106,7 @@ class TestHostingController
             "GET,/api/hosting/gitlab/cli",
             "POST,/api/hosting/gitlab/cli/install",
             "DELETE,/api/hosting/accounts/7/credential",
-            "POST,/api/hosting/accounts/7/repositories/resolve",
-            "POST,/api/hosting/accounts/7/workspaces",
-            "GET,/api/hosting/accounts/7/repositories/11/requests",
-            "GET,/api/hosting/accounts/7/repositories/11/requests/cached",
-            "GET,/api/hosting/accounts/7/repositories/11/requests/17",
-            "GET,/api/hosting/accounts/7/repositories/11/requests/17/cached"})
+            "POST,/api/hosting/accounts/7/workspaces"})
     void protectsEveryHostingEndpointWithTheDesktopSession(String method, String path)
             throws Exception
     {
@@ -137,7 +121,7 @@ class TestHostingController
                         .contentType(MediaType.APPLICATION_JSON).content(CONNECT_BODY))
                 .andExpect(status().isForbidden());
 
-        verifyNoInteractions(connections, requests, cli);
+        verifyNoInteractions(connections, cli);
     }
 
     @Test
@@ -153,7 +137,7 @@ class TestHostingController
 
         verify(cli).status();
         verifyNoMoreInteractions(cli);
-        verifyNoInteractions(connections, requests);
+        verifyNoInteractions(connections);
     }
 
     @Test
@@ -168,7 +152,7 @@ class TestHostingController
 
         verify(cli).install();
         verifyNoMoreInteractions(cli);
-        verifyNoInteractions(connections, requests);
+        verifyNoInteractions(connections);
     }
 
     @Test
@@ -180,7 +164,7 @@ class TestHostingController
             return request;
         })).andExpect(status().isForbidden());
 
-        verifyNoInteractions(connections, requests);
+        verifyNoInteractions(connections);
     }
 
     @Test
@@ -272,100 +256,7 @@ class TestHostingController
         assertThat(body).doesNotContain(TOKEN, SESSION);
         verify(connections).checkPermissions(7);
         verifyNoMoreInteractions(connections);
-        verifyNoInteractions(cli, requests);
-    }
-
-    @Test
-    void returnsSharedIdentityAndSelectedAccountMetadata()
-            throws Exception
-    {
-        String url = WEB + "/group/project/-/merge_requests/17";
-        FetchedPullRequest summary = new FetchedPullRequest(99L, "group/project", 17, "Change", "alice", url, Instant.EPOCH, Instant.EPOCH, PullRequest.Origin.OTHER,
-                ImmutableList.of(), ImmutableMap.of(), false, "open", null, null, ImmutableList.of(), null, null, "topic");
-        PrRawDetail detail = new PrRawDetail("Change", url, "open", "alice", null, Instant.EPOCH, Instant.EPOCH, null, "Account-specific details", ImmutableList.of(),
-                ImmutableMap.of(), ImmutableList.of(), null, false, null, null, -1, -1, -1, -1, ImmutableList.of(), "head", "topic", "main", "base");
-        when(requests.refresh(7, 11, 17)).thenReturn(new HostingPullRequestSnapshot(new HostingPullRequest(50, 11, 17), 7, HostingPullRequestSnapshot.CONNECTED_ACCOUNT, summary, detail,
-                Optional.of("etag"), Instant.EPOCH));
-        String body = mvc(connections).perform(get("/api/hosting/accounts/7/repositories/11/requests/17").header(SESSION_HEADER, SESSION))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.request.id").value(50))
-                .andExpect(jsonPath("$.request.repositoryId").value(11))
-                .andExpect(jsonPath("$.accountId").value(7))
-                .andExpect(jsonPath("$.detail.body").value("Account-specific details"))
-                .andExpect(jsonPath("$.detail.additions").value(-1))
-                .andReturn().getResponse().getContentAsString();
-        assertThat(body).doesNotContain(TOKEN, SESSION);
-        verifyNoInteractions(connections);
-    }
-
-    @Test
-    void readsOnlyTheSelectedAccountCache()
-            throws Exception
-    {
-        when(requests.cached(7, 11, 17)).thenReturn(Optional.empty());
-        mvc(connections).perform(get("/api/hosting/accounts/7/repositories/11/requests/17/cached").header(SESSION_HEADER, SESSION))
-                .andExpect(status().isOk());
-        verify(requests).cached(7, 11, 17);
-        verifyNoInteractions(connections);
-    }
-
-    @Test
-    void listsTheFirstRepositoryPageByDefault()
-            throws Exception
-    {
-        HostingReadSession session = new HostingReadSession(7, HostingPullRequestSnapshot.CONNECTED_ACCOUNT, new HostingAccess(INSTANCE, TOKEN));
-        when(connections.readSession(7)).thenReturn(session);
-        when(requests.refreshPage(session, 11, false, 1, 100)).thenReturn(new PullRequestListPage(ImmutableList.of(), false));
-
-        mvc(connections).perform(get("/api/hosting/accounts/7/repositories/11/requests").header(SESSION_HEADER, SESSION))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.items").isEmpty())
-                .andExpect(jsonPath("$.hasNext").value(false));
-
-        verify(requests).refreshPage(session, 11, false, 1, 100);
-    }
-
-    @Test
-    void listsTheRequestedPageForTheSelectedAccount()
-            throws Exception
-    {
-        HostingReadSession session = new HostingReadSession(7, HostingPullRequestSnapshot.CONNECTED_ACCOUNT, new HostingAccess(INSTANCE, TOKEN));
-        FetchedPullRequest summary = new FetchedPullRequest(99L, "group/project", 17, "Change", "alice", WEB + "/group/project/-/merge_requests/17",
-                Instant.EPOCH, Instant.EPOCH, PullRequest.Origin.OTHER, ImmutableList.of(), ImmutableMap.of(), false, "open", null, null, ImmutableList.of(), null, null, "topic");
-        when(connections.readSession(7)).thenReturn(session);
-        when(requests.refreshPage(session, 11, true, 3, 25)).thenReturn(new PullRequestListPage(ImmutableList.of(summary), true));
-
-        String body = mvc(connections).perform(get("/api/hosting/accounts/7/repositories/11/requests")
-                        .param("openOnly", "true").param("page", "3").param("pageSize", "25").header(SESSION_HEADER, SESSION))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.items[0].number").value(17))
-                .andExpect(jsonPath("$.items[0].repo").value("group/project"))
-                .andExpect(jsonPath("$.hasNext").value(true))
-                .andReturn().getResponse().getContentAsString();
-
-        assertThat(body).doesNotContain(TOKEN, SESSION);
-        verify(connections).readSession(7);
-        verify(requests).refreshPage(session, 11, true, 3, 25);
-        verifyNoMoreInteractions(connections, requests);
-    }
-
-    @ParameterizedTest
-    @CsvSource({"'',1,100", "?page=2&pageSize=25,2,25"})
-    void readsRepositoryPagesFromTheSelectedAccountCache(String query, int page, int pageSize)
-            throws Exception
-    {
-        HostingReadSession session = new HostingReadSession(7, HostingPullRequestSnapshot.CONNECTED_ACCOUNT, new HostingAccess(INSTANCE, TOKEN));
-        when(connections.readSession(7)).thenReturn(session);
-        when(requests.cachedPage(session, 11, page, pageSize)).thenReturn(new PullRequestListPage(ImmutableList.of(), false));
-
-        mvc(connections).perform(get("/api/hosting/accounts/7/repositories/11/requests/cached" + query).header(SESSION_HEADER, SESSION))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.items").isEmpty())
-                .andExpect(jsonPath("$.hasNext").value(false));
-
-        verify(connections).readSession(7);
-        verify(requests).cachedPage(session, 11, page, pageSize);
-        verifyNoMoreInteractions(connections, requests);
+        verifyNoInteractions(cli);
     }
 
     @ParameterizedTest
@@ -375,9 +266,9 @@ class TestHostingController
             throws Exception
     {
         Optional<Duration> retryAfter = kind == HostingFailure.Kind.RATE_LIMITED ? Optional.of(Duration.ofSeconds(37)) : Optional.empty();
-        when(requests.refresh(7, 11, 17)).thenThrow(new HostingFailure(kind, "Remote operation could not complete", retryAfter));
+        when(connections.searchRepositories(7, "", 30)).thenThrow(new HostingFailure(kind, "Remote operation could not complete", retryAfter));
 
-        var result = mvc(connections).perform(get("/api/hosting/accounts/7/repositories/11/requests/17").header(SESSION_HEADER, SESSION))
+        var result = mvc(connections).perform(get("/api/hosting/accounts/7/repositories").header(SESSION_HEADER, SESSION))
                 .andExpect(status().is(expectedStatus))
                 .andExpect(jsonPath("$.status").value(expectedStatus))
                 .andExpect(jsonPath("$.kind").value(kind.name()))
@@ -389,7 +280,7 @@ class TestHostingController
             result.andExpect(jsonPath("$.retryAfterSeconds").doesNotExist());
         }
         assertThat(result.andReturn().getResponse().getContentAsString()).doesNotContain(TOKEN, SESSION);
-        verify(requests).refresh(7, 11, 17);
+        verify(connections).searchRepositories(7, "", 30);
         verifyNoMoreInteractions(connections);
     }
 
@@ -404,7 +295,7 @@ class TestHostingController
                 .andReturn().getResponse().getContentAsString();
 
         assertThat(response).doesNotContain(TOKEN, SESSION);
-        verifyNoInteractions(connections, requests);
+        verifyNoInteractions(connections);
     }
 
     @Test
@@ -420,26 +311,6 @@ class TestHostingController
                 .andReturn().getResponse().getContentAsString();
 
         assertThat(body).doesNotContain(TOKEN, "Internal validation");
-    }
-
-    @Test
-    void resolvesTheRepositoryForTheSelectedAccountWithItsNestedPath()
-            throws Exception
-    {
-        HostingRepository repository = new HostingRepository(11, 3, "42", "group/subgroup/repo", URI.create(WEB + "/group/subgroup/repo"),
-                URI.create(WEB + "/group/subgroup/repo.git"), Optional.empty(), Optional.of("main"));
-        when(connections.resolveRepository(7, "group/subgroup/repo")).thenReturn(repository);
-
-        mvc(connections).perform(post("/api/hosting/accounts/7/repositories/resolve").header(SESSION_HEADER, SESSION)
-                        .contentType(MediaType.APPLICATION_JSON).content("{\"fullPath\":\"group/subgroup/repo\"}"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.id").value(11))
-                .andExpect(jsonPath("$.remoteId").value("42"))
-                .andExpect(jsonPath("$.fullPath").value("group/subgroup/repo"))
-                .andExpect(jsonPath("$.defaultBranch").value("main"));
-
-        verify(connections).resolveRepository(7, "group/subgroup/repo");
-        verifyNoMoreInteractions(connections);
     }
 
     @Test
@@ -512,7 +383,7 @@ class TestHostingController
 
         verify(workspaces).watch(7, 11, Optional.of("Project"));
         verify(repositories).requestSync("workspace");
-        verifyNoInteractions(connections, requests);
+        verifyNoInteractions(connections);
     }
 
     private static Stream<String> malformedConnections()
@@ -528,7 +399,7 @@ class TestHostingController
                 Path.of("/tmp/agent-claude-home"));
         ObjectMapper mapper = Jackson2ObjectMapperBuilder.json().modules(new Jdk8Module(), new JavaTimeModule())
                 .featuresToDisable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS).build();
-        return standaloneSetup(new HostingController(service, requests, workspaces, repositories), new GitLabSetupController(cli))
+        return standaloneSetup(new HostingController(service, workspaces, repositories), new GitLabSetupController(cli))
                 .setControllerAdvice(new GlobalExceptionHandler(), new HostingExceptionHandler())
                 .setMessageConverters(new MappingJackson2HttpMessageConverter(mapper))
                 .addFilters(new AgentRequestFilter(properties, mapper, new AgentServingGate()))

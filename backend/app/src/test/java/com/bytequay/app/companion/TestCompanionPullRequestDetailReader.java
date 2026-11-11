@@ -50,6 +50,8 @@ import java.util.OptionalLong;
 import static com.bytequay.core.hosting.HostingPullRequestSnapshot.CONNECTED_ACCOUNT;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -158,7 +160,7 @@ class TestCompanionPullRequestDetailReader
         assertThat(page.stale()).isFalse();
         assertThat(MAPPER.writeValueAsBytes(page)).hasSizeLessThanOrEqualTo(128 * 1024);
         verify(details, never()).find(42);
-        verify(hosting, never()).readPullRequest("workspace", 7);
+        verify(hosting, never()).readPullRequest(any(), anyInt());
     }
 
     @Test

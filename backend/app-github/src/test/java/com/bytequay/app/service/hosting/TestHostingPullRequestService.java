@@ -117,11 +117,11 @@ class TestHostingPullRequestService
     void storesBothProvidersThroughTheSameCache(HostingProvider provider)
     {
         service = service(provider);
-        HostingPullRequestSnapshot result = service.refresh(20, 30, 7);
+        HostingPullRequestSnapshot result = service.refresh(connections.readSession(20), 30, 7, false);
         assertThat(result.request()).isEqualTo(new HostingPullRequest(40, 30, 7));
         assertThat(result.pullRequest().title()).isEqualTo("First");
         assertThat(result.validatedAt()).isEqualTo(NOW);
-        assertThat(service.cached(20, 30, 7)).contains(result);
+        assertThat(service.cached(connections.readSession(20), 30, 7)).contains(result);
     }
 
     @ParameterizedTest
@@ -170,7 +170,7 @@ class TestHostingPullRequestService
     @Test
     void detailRefreshKeepsTheViewersOriginInStoredListSummaries()
     {
-        HostingPullRequestSnapshot result = service.refresh(20, 30, 7);
+        HostingPullRequestSnapshot result = service.refresh(connections.readSession(20), 30, 7, false);
 
         assertThat(result.pullRequest().origin()).isEqualTo(AUTHORED);
     }
@@ -178,10 +178,10 @@ class TestHostingPullRequestService
     @Test
     void conditionalRefreshReturnsCompleteMetadataAndKeepsIdentity()
     {
-        HostingPullRequestSnapshot first = service.refresh(20, 30, 7);
+        HostingPullRequestSnapshot first = service.refresh(connections.readSession(20), 30, 7, false);
         when(reader.fetch(any(), eq(7), eq(Optional.of("v1"))))
                 .thenReturn(new PullRequestFetch(Optional.empty(), Optional.of("v2")));
-        HostingPullRequestSnapshot validated = service.refresh(20, 30, 7);
+        HostingPullRequestSnapshot validated = service.refresh(connections.readSession(20), 30, 7, false);
         assertThat(validated.request()).isEqualTo(first.request());
         assertThat(validated.detail()).isEqualTo(first.detail());
         assertThat(validated.etag()).contains("v2");
@@ -191,20 +191,20 @@ class TestHostingPullRequestService
     @Test
     void anotherAccountCannotReadOrValidateTheFirstAccountsSnapshot()
     {
-        service.refresh(20, 30, 7);
-        assertThat(service.cached(21, 30, 7)).isEmpty();
+        service.refresh(connections.readSession(20), 30, 7, false);
+        assertThat(service.cached(connections.readSession(21), 30, 7)).isEmpty();
         reset(reader);
         when(reader.fetch(any(), eq(7), eq(Optional.empty()))).thenReturn(fetched("Second account", Optional.of("other")));
-        HostingPullRequestSnapshot second = service.refresh(21, 30, 7);
+        HostingPullRequestSnapshot second = service.refresh(connections.readSession(21), 30, 7, false);
         assertThat(second.request()).isEqualTo(cache.get(20L).request());
-        assertThat(service.cached(20, 30, 7).orElseThrow().pullRequest().title()).isEqualTo("First");
+        assertThat(service.cached(connections.readSession(20), 30, 7).orElseThrow().pullRequest().title()).isEqualTo("First");
         assertThat(second.pullRequest().title()).isEqualTo("Second account");
     }
 
     @Test
     void scopesFromTheSameAccountNeverShareMetadataOrValidators()
     {
-        service.refresh(20, 30, 7);
+        service.refresh(connections.readSession(20), 30, 7, false);
         HostingReadSession connected = connections.readSession(20);
         HostingReadSession desktop = new HostingReadSession(20, "github-global", connected.access());
         assertThat(service.cached(desktop, 30, 7)).isEmpty();
@@ -214,14 +214,14 @@ class TestHostingPullRequestService
         HostingPullRequestSnapshot result = service.refresh(desktop, 30, 7, false);
 
         assertThat(result.credentialScope()).isEqualTo("github-global");
-        assertThat(service.cached(20, 30, 7)).isEmpty();
+        assertThat(service.cached(connections.readSession(20), 30, 7)).isEmpty();
         assertThat(service.cached(desktop, 30, 7)).contains(result);
     }
 
     @Test
     void forcedRefreshDropsTheMatchingScopesValidator()
     {
-        service.refresh(20, 30, 7);
+        service.refresh(connections.readSession(20), 30, 7, false);
         reset(reader);
         when(reader.fetch(any(), eq(7), eq(Optional.empty()))).thenReturn(fetched("Forced", Optional.empty()));
 
@@ -233,10 +233,10 @@ class TestHostingPullRequestService
     @Test
     void disconnectPreventsCachedReadsWithoutRemoteIo()
     {
-        service.refresh(20, 30, 7);
+        service.refresh(connections.readSession(20), 30, 7, false);
         tokens.remove(20L);
         reset(reader);
-        assertThatThrownBy(() -> service.cached(20, 30, 7))
+        assertThatThrownBy(() -> service.cached(connections.readSession(20), 30, 7))
                 .isInstanceOfSatisfying(HostingFailure.class, failure -> assertThat(failure.kind()).isEqualTo(AUTHENTICATION_REQUIRED));
         verifyNoInteractions(reader);
         assertThat(cache).containsKey(20L);
@@ -246,28 +246,28 @@ class TestHostingPullRequestService
     @EnumSource(value = HostingFailure.Kind.class, names = {"AUTHENTICATION_REQUIRED", "FORBIDDEN", "MISSING_OR_INACCESSIBLE"})
     void accessFailureEvictsOnlyTheAffectedAccount(HostingFailure.Kind kind)
     {
-        service.refresh(20, 30, 7);
-        service.refresh(21, 30, 7);
+        service.refresh(connections.readSession(20), 30, 7, false);
+        service.refresh(connections.readSession(21), 30, 7, false);
         when(reader.fetch(any(), anyInt(), any())).thenThrow(new HostingFailure(kind, "Access unavailable"));
-        assertThatThrownBy(() -> service.refresh(20, 30, 7)).isInstanceOf(HostingFailure.class);
+        assertThatThrownBy(() -> service.refresh(connections.readSession(20), 30, 7, false)).isInstanceOf(HostingFailure.class);
         assertThat(cache).doesNotContainKey(20L).containsKey(21L);
     }
 
     @Test
     void temporaryFailurePreservesExplicitlyReadableCachedData()
     {
-        HostingPullRequestSnapshot previous = service.refresh(20, 30, 7);
+        HostingPullRequestSnapshot previous = service.refresh(connections.readSession(20), 30, 7, false);
         when(reader.fetch(any(), anyInt(), any())).thenThrow(new HostingFailure(UNAVAILABLE, "Offline"));
-        assertThatThrownBy(() -> service.refresh(20, 30, 7)).isInstanceOf(HostingFailure.class);
-        assertThat(service.cached(20, 30, 7)).contains(previous);
+        assertThatThrownBy(() -> service.refresh(connections.readSession(20), 30, 7, false)).isInstanceOf(HostingFailure.class);
+        assertThat(service.cached(connections.readSession(20), 30, 7)).contains(previous);
     }
 
     @Test
     void incompleteResponseCannotReplaceACompleteSnapshot()
     {
-        HostingPullRequestSnapshot previous = service.refresh(20, 30, 7);
+        HostingPullRequestSnapshot previous = service.refresh(connections.readSession(20), 30, 7, false);
         when(reader.fetch(any(), anyInt(), any())).thenReturn(new PullRequestFetch(Optional.of(previous.pullRequest()), Optional.empty()));
-        assertThatThrownBy(() -> service.refresh(20, 30, 7))
+        assertThatThrownBy(() -> service.refresh(connections.readSession(20), 30, 7, false))
                 .isInstanceOfSatisfying(HostingFailure.class, failure -> assertThat(failure.kind()).isEqualTo(INVALID_RESPONSE));
         assertThat(cache.get(20L)).isEqualTo(previous);
     }

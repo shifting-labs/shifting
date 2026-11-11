@@ -486,14 +486,6 @@ public class AgentController
         return ResponseEntity.noContent().build();
     }
 
-    @GetMapping("/tasks/{taskId}/effective-settings")
-    public InteractiveAgentHttpContract.TurnSettings effectiveSettings(@PathVariable String taskId, @RequestParam String workspaceId)
-    {
-        TaskId id = TaskId.valueOf(taskId);
-        taskService.getInteractive(workspaceId, id);
-        return InteractiveAgentHttpContract.settings(turnService.effectiveSettings(id));
-    }
-
     @GetMapping("/tasks")
     public List<InteractiveAgentHttpContract.TaskResponse> listTasks(@RequestParam String workspaceId, @RequestParam(defaultValue = "100") int limit)
     {

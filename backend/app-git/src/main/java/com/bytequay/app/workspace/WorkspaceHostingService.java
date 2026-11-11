@@ -253,12 +253,6 @@ public class WorkspaceHostingService
         }
     }
 
-    public HostingPullRequestSnapshot readPullRequest(String workspaceId, int number)
-    {
-        checkArgument(number > 0, "number must be positive");
-        return readPullRequest(captureRead(workspaceId), number);
-    }
-
     public Optional<HostingPullRequestSnapshot> cachedPullRequest(String workspaceId, int number)
     {
         checkArgument(number > 0, "number must be positive");

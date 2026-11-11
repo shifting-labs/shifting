@@ -303,7 +303,7 @@ class TestHostingConnectionService
         when(cli.readToken(any())).thenReturn("other-token");
         when(accounts.verify(any())).thenReturn(new RemoteHostingAccount("43", "bob"));
 
-        assertThatThrownBy(() -> service.resolveRepository(20, "group/project"))
+        assertThatThrownBy(() -> service.resolveRepository(service.readSession(20), "group/project"))
                 .isInstanceOfSatisfying(HostingFailure.class, failure -> assertThat(failure.kind()).isEqualTo(AUTHENTICATION_REQUIRED));
         verifyNoInteractions(repositories);
     }
