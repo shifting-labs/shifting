@@ -80,7 +80,7 @@ export async function prepareCompanion(root, platform, optional, env = process.e
     if (run('/usr/libexec/PlistBuddy', ['-c', 'Print :CFBundleIdentifier', plist]).trim() !== 'com.bytequay.companion-helper'
       || run('/usr/libexec/PlistBuddy', ['-c', 'Print :ByteQuayCloudKitEnabled', plist]).trim() !== 'YES') throw new Error('The supplied app is not a CloudKit-enabled ByteQuay helper.');
     run('/usr/bin/codesign', ['--verify', '--strict', supplied]);
-    run('/usr/bin/lipo', ['-verify_arch', arch, join(supplied, 'Contents', 'MacOS', 'ByteQuayMacHelper')]);
+    run('/usr/bin/lipo', [join(supplied, 'Contents', 'MacOS', 'ByteQuayMacHelper'), '-verify_arch', arch]);
   }
   const staging = await mkdtemp(join(vendor, '.companion-'));
   try {

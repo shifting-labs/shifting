@@ -159,6 +159,10 @@ continues.
   development signing, and Development/Production environment selection.
 - [x] Build the signed Mac helper, signed simulator app, and physical-device
   app product; resolve Apple's iPhone/container registration failure.
+- [x] Package the desktop with the complete signed Development helper,
+  preserving its signature and profile. Correct the architecture-check argument
+  order that rejected valid signed helpers; four script tests, actual helper
+  preparation, and a clean desktop package build pass.
 - [x] Verify independent live private-CloudKit write/read/delete checks from
   the Mac and signed iPhone simulator.
 - [x] Implement shared-zone atomic content/budget updates, conflict retries,
