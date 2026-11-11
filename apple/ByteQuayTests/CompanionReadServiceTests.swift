@@ -389,6 +389,47 @@ struct CompanionReadServiceTests {
     #expect(state.message != nil && !state.isWaiting && !state.isUnavailable)
   }
 
+  @Test(arguments: [false, true]) func cancelledRefreshPreservesReceivedDataWithoutShowingFailure(wrappedError: Bool) async throws {
+    let f = try ReadServiceFixture()
+    defer { f.clean() }
+    let service = f.service()
+    await service.load(.catalog, grant: f.grant, phone: f.phone, via: f.cloud, now: f.now)
+    try await f.publish(status: .ok)
+    await service.load(.catalog, grant: f.grant, phone: f.phone, via: f.cloud, now: f.now)
+    let received = service.state(.catalog, macID: f.mac.id)
+    #expect(received.data != nil && received.message == nil && !received.isCached)
+
+    await f.cloud.pauseNextWrite(failure: wrappedError ? .connectionFailed : nil)
+    let loading = Task { await service.load(.catalog, grant: f.grant, phone: f.phone, via: f.cloud, now: f.now.addingTimeInterval(21)) }
+    await f.cloud.waitForWrite()
+    loading.cancel()
+    await f.cloud.resumeWrite()
+    await loading.value
+    let cancelled = service.state(.catalog, macID: f.mac.id)
+    #expect(cancelled.data == received.data && cancelled.generatedAt == received.generatedAt && cancelled.sourceGrant == received.sourceGrant)
+    #expect(cancelled.message == nil && !cancelled.isWaiting && !cancelled.isUnavailable && !cancelled.isCached)
+
+    await service.release(.catalog, macID: f.mac.id, via: f.cloud)
+    await service.load(.catalog, grant: f.grant, phone: f.phone, via: f.cloud, now: f.now.addingTimeInterval(22))
+    try await f.publish(status: .ok, now: f.now.addingTimeInterval(23))
+    await service.load(.catalog, grant: f.grant, phone: f.phone, via: f.cloud, now: f.now.addingTimeInterval(24))
+    #expect(service.state(.catalog, macID: f.mac.id).generatedAt == f.now.addingTimeInterval(23))
+    #expect(service.state(.catalog, macID: f.mac.id).message == nil)
+  }
+
+  @Test func uncancelledCloudFailureStillShowsRetry() async throws {
+    let f = try ReadServiceFixture()
+    defer { f.clean() }
+    let service = f.service()
+    await f.cloud.pauseNextWrite(failure: .connectionFailed)
+    let loading = Task { await service.load(.catalog, grant: f.grant, phone: f.phone, via: f.cloud, now: f.now) }
+    await f.cloud.waitForWrite()
+    await f.cloud.resumeWrite()
+    await loading.value
+    let failed = service.state(.catalog, macID: f.mac.id)
+    #expect(failed.message != nil && !failed.isWaiting && failed.data == nil && failed.generatedAt == nil)
+  }
+
   @Test func staleCacheIsExplicitAndExpiresWithoutExtendingCloudAuthority() async throws {
     let f = try ReadServiceFixture()
     defer { f.clean() }
@@ -512,6 +553,7 @@ private actor ReadServiceCloud: CompanionCloud {
   var documents: [String: CloudDocument] = [:]
   var writes: [CloudDocument] = []
   private var pauseWrite = false
+  private var writeFailure: CloudKitConnectionError?
   private var blocked: CheckedContinuation<Void, Never>?
   private var waiter: CheckedContinuation<Void, Never>?
 
@@ -540,8 +582,9 @@ private actor ReadServiceCloud: CompanionCloud {
     return 4096
   }
 
-  func pauseNextWrite() {
+  func pauseNextWrite(failure: CloudKitConnectionError? = nil) {
     pauseWrite = true
+    writeFailure = failure
   }
 
   func waitForWrite() async {
@@ -555,13 +598,18 @@ private actor ReadServiceCloud: CompanionCloud {
     blocked?.resume(); blocked = nil
   }
 
-  func putDocument(_ document: CloudDocument, accountScope _: String) async -> Int64 {
+  func putDocument(_ document: CloudDocument, accountScope _: String) async throws -> Int64 {
     writes.append(document)
     documents[document.key] = document
     if pauseWrite {
       pauseWrite = false
       await withCheckedContinuation { blocked = $0; waiter?.resume(); waiter = nil }
     }
+    if let failure = writeFailure {
+      writeFailure = nil
+      throw failure
+    }
+    try Task.checkCancellation()
     return 4096
   }
 }

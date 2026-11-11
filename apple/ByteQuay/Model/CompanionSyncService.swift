@@ -378,6 +378,7 @@ final class CompanionSyncService {
       try Task.checkCancellation()
       try await synchronizeSources(grant: grant, store: store, generation: current)
       await reads.load(query, grant: grant, phone: phone, via: connection(), forceRefresh: forceRefresh)
+      try Task.checkCancellation()
       try checkGeneration(current)
       store.apply(reads.state(query, macID: macID), query: query, macID: macID)
     } catch {}

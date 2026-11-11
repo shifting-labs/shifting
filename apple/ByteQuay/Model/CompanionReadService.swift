@@ -209,8 +209,9 @@ final class CompanionReadService {
       pending[address] = record
     } catch {
       guard generation == current, active.contains(address) else { return }
-      states[address, default: ReadViewState()].message = "This view could not be refreshed. Showing the last received data, if available."
       states[address]?.isWaiting = false
+      guard !Task.isCancelled, !(error is CancellationError) else { return }
+      states[address, default: ReadViewState()].message = "This view could not be refreshed. Showing the last received data, if available."
       let hasCachedData = states[address]?.data != nil
       states[address]?.isCached = hasCachedData
     }
