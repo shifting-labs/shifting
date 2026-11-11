@@ -365,7 +365,7 @@ and an evicted source that the Mac has also deleted cannot be reconstructed.
 
 ## Backend organization
 
-The backend is an eighteen-module Maven application. Modules define dependency and
+The backend is a fifteen-module Maven application. Modules define dependency and
 ownership boundaries; they are not independently deployed services.
 
 | Module | Responsibility |
@@ -373,9 +373,6 @@ ownership boundaries; they are not independently deployed services.
 | `core` | Shared domain values and feature storage contracts. |
 | `agent-spi` | ByteQuay's agent contract: lane ids, saved conversation references, permission scopes, approval requests, turn results, and the task-tool bridges. |
 | `agent-core` | Task and turn coordination, approvals, queues, lifecycle rules, and agent storage contracts. |
-| `shifting-codej-cli` | Provider protocols, process ownership, and the drivers' own contract, which the SDK keeps private. |
-| `shifting-codej-api` | The public agent API: agents, sessions, turns, events, approvals and tools. |
-| `shifting-codej` | That API over the provider drivers, with the `Codex` and `Claude` builders. |
 | `persistence-sqlite` | Hibernate entities, repositories, credential persistence, and implementations of storage contracts. |
 | `plugins/google` | Google connector processes, accounts, and bounded in-memory mail/calendar caches. |
 | `plugins/jira` | Jira authentication, remote API operations, mapping, and cached provider data. |
@@ -397,10 +394,8 @@ app-git -> app-github
 app-github -> app-base
 app-base -> core, agent-core, shifting-codej
 persistence-sqlite -> core, agent-core
-agent-spi -> shifting-codej-api, core
+agent-spi -> shifting-codej, core
 agent-core -> agent-spi
-shifting-codej-cli -> shifting-codej-api
-shifting-codej -> shifting-codej-api, shifting-codej-cli
 integration-google -> core
 integration-jira -> core
 integration-github -> core
@@ -408,11 +403,11 @@ integration-gitlab -> core
 ```
 
 Dependencies point toward framework-free contracts. No module depends on `app`;
-it is the composition root and executable. The agent SDK's modules,
-`shifting-codej-api`, `shifting-codej-cli` and `shifting-codej`, depend on
-nothing else in ByteQuay and have their own parent, `shifting-codej-parent`, with
-their own version and library versions. ByteQuay reaches them only through the
-public API; a Checkstyle rule refuses imports of their internals. The application modules between
+it is the composition root and executable. The agent SDK, `shifting-codej`,
+is one jar from Maven Central at the `shifting-codej.version` in
+`backend/pom.xml`; its source lives in its own repository. ByteQuay reaches it
+only through its public API: a Checkstyle rule refuses imports of its internals,
+including the Guava and Jackson copies it carries. The application modules between
 `app-base` and `app` each use only modules below them, so a change runs the
 tests of its own module and those above it; `app-review` and `app-delivery` do
 not depend on each other, so Maven can build and test them in parallel. Where

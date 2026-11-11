@@ -12,17 +12,19 @@
  * limitations under the License.
  */
 
-// The pinned Codex release, as the agent SDK records it, and OpenAI's npm package that carries it.
+// The Codex release the agent SDK runs, as the shifting-codej jar ByteQuay builds with records it, and OpenAI's npm
+// package that carries it.
 
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 export const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 
-const SDK = join(root, "backend", "shifting-codej", "src", "main");
+const CHECKSUMS = "io/github/shiftinglabs/codej/sdk/impl/codex-checksums.properties";
 
 export const ARCHITECTURES = {
   arm64: { triple: "aarch64-apple-darwin", classifier: "osx-aarch_64" },
@@ -32,19 +34,33 @@ export const ARCHITECTURES = {
 // The launcher, its code-mode host and the ripgrep it searches with. The voice resources stay out.
 export const FILES = ["codex-package.json", "bin/codex", "bin/codex-code-mode-host", "codex-path/rg"];
 
-/** Codex.VERSION, the one release the SDK runs. */
-export function version() {
-  const source = readFileSync(join(SDK, "java", "io", "github", "shiftinglabs", "codej", "Codex.java"), "utf8");
-  const match = source.match(/public static final String VERSION = "([^"]+)";/);
+/** The shifting-codej release ByteQuay builds with, as backend/pom.xml names it. */
+function codej() {
+  const match = readFileSync(join(root, "backend", "pom.xml"), "utf8").match(/<shifting-codej\.version>([^<]+)<\/shifting-codej\.version>/);
   if (!match) {
-    throw new Error("Codex.java names no VERSION");
+    throw new Error("backend/pom.xml names no shifting-codej.version");
   }
   return match[1];
 }
 
+/** Codex.VERSION, the one release the SDK runs: codej's version up to its -N, so 0.164.0 for 0.164.0-1-rc1. */
+export function version() {
+  return codej().replace(/-.*$/s, "");
+}
+
 /** The SHA-256 the SDK records for each file of one architecture; empty when it records none yet. */
 export function checksums(classifier) {
-  const recorded = readFileSync(join(SDK, "resources", "io", "github", "shiftinglabs", "codej", "sdk", "impl", "codex-checksums.properties"), "utf8");
+  const release = codej();
+  // Maven's default local repository: a build that sets another maven.repo.local isn't found here.
+  const jar = join(homedir(), ".m2", "repository", "io", "github", "shifting-labs", "shifting-codej", release, `shifting-codej-${release}.jar`);
+  if (!existsSync(jar)) {
+    throw new Error(`${jar} is missing: build the backend first, which downloads it`);
+  }
+  const read = spawnSync("unzip", ["-p", jar, CHECKSUMS], { encoding: "utf8" });
+  if (read.status !== 0) {
+    throw new Error(`${jar} holds no ${CHECKSUMS}`);
+  }
+  const recorded = read.stdout;
   const found = new Map();
   for (const line of recorded.split("\n")) {
     const match = line.match(/^([^#=\s][^=]*)=([0-9a-f]{64})\s*$/);

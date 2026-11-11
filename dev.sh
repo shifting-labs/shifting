@@ -154,7 +154,7 @@ echo "[dev] building backend..."
 # A separate process group lets cleanup() stop the build on Ctrl+C.
 # Checkstyle and license checks remain enforced by CI and `mvn verify`.
 # Force the app JAR to rebuild when only a dependency module changed; otherwise
-# Maven may leave Spring Boot's repackaged JAR with old shifting-codej-cli classes.
+# Maven may leave Spring Boot's repackaged JAR with old agent-core classes.
 set -m
 ( cd "$ROOT/backend" \
     && exec mvn -B -ntp -pl app -am package \

@@ -13,7 +13,7 @@ LOG_STALE = 3600
 GROWTH_SPAN, CPU_SPAN, ORPHAN_SPAN = 600, 120, 30
 END_WINDOW = 120
 CPU_CORES = 0.5
-PROCESS = "backend/shifting-codej-cli/src/main/java/io/github/shiftinglabs/codej/cli/process/impl/DefaultProcessSupervisor.java"
+PROCESS = "../shifting-codej/shifting-codej-cli/src/main/java/io/github/shiftinglabs/codej/cli/process/impl/DefaultProcessSupervisor.java"
 TARGETS = {
     "app": ("Desktop", ("app", "window", "gpu", "helpers"), "frontend/src/main.ts"),
     "backend": ("Backend", ("backend",), "backend/agent-core/src/main/java/com/bytequay/agent/core/impl/AgentRuntimeRegistry.java"),

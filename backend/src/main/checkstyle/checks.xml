@@ -8,23 +8,6 @@
         <property name="onCommentFormat" value='"""'/>
     </module>
 
-    <!-- The agent SDK's own modules may use its internals; everything else uses its public API. -->
-    <module name="SuppressionSingleFilter">
-        <property name="checks" value="IllegalImport"/>
-        <property name="files" value="[\\/]shifting-codej(-cli)?[\\/]src[\\/]"/>
-    </module>
-
-    <!-- The agent SDK names no host application; ByteQuay's own modules may. -->
-    <module name="RegexpSingleline">
-        <property name="id" value="sdkNamesNoHost"/>
-        <property name="format" value="(?i)bytequay"/>
-        <property name="message" value="The agent SDK must not name ByteQuay"/>
-    </module>
-    <module name="SuppressionSingleFilter">
-        <property name="id" value="sdkNamesNoHost"/>
-        <property name="files" value="^(?!.*[\\/]shifting-codej(-api|-cli)?[\\/]src[\\/]).*$"/>
-    </module>
-
     <module name="FileTabCharacter" />
     <module name="NewlineAtEndOfFile">
         <property name="lineSeparator" value="lf" />
@@ -104,8 +87,9 @@
     <module name="TreeWalker">
         <module name="SuppressWarningsHolder" />
 
+        <!-- ByteQuay uses only codej's public API; its jar also carries Guava and Jackson relocated under internal. -->
         <module name="IllegalImport">
-            <property name="illegalPkgs" value="io.github.shiftinglabs.codej.cli, io.github.shiftinglabs.codej.sdk.impl"/>
+            <property name="illegalPkgs" value="io.github.shiftinglabs.codej.cli, io.github.shiftinglabs.codej.sdk.impl, io.github.shiftinglabs.codej.internal"/>
         </module>
 
         <module name="SuppressionXpathSingleFilter">

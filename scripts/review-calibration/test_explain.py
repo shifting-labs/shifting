@@ -66,7 +66,7 @@ class TestCommits(unittest.TestCase):
         for name, prefixes in explain.AREAS.items():
             for prefix in prefixes:
                 with self.subTest(part=name, path=prefix):
-                    self.assertTrue((explain.ROOT / prefix).exists())
+                    self.assertTrue((explain.ROOT / prefix).exists() or prefix.startswith("backend/shifting-codej"))  # in the SDK's repository now
         self.assertEqual(explain.area("backend/shifting-codej-cli/src/main/java/io/github/shiftinglabs/codej/cli/mcp/PermissionBroker.java"), "tools and approvals")
         self.assertIsNone(explain.area("backend/shifting-codej-cli/src/test/java/io/github/shiftinglabs/codej/cli/mcp/TestPermissionBroker.java"))  # a test is not agent code
 

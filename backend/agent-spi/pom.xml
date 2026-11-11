@@ -17,7 +17,7 @@
     <dependencies>
         <dependency>
             <groupId>io.github.shifting-labs</groupId>
-            <artifactId>shifting-codej-api</artifactId>
+            <artifactId>shifting-codej</artifactId>
             <version>${shifting-codej.version}</version>
         </dependency>
 

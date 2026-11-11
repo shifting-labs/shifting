@@ -170,11 +170,12 @@ class TestResources(unittest.TestCase):
         for name in data:
             pandas.testing.assert_frame_equal(data[name], before[name])
         root = Path(__file__).resolve().parents[2]
+        codej = (root.parent / "shifting-codej").is_dir()  # the agent SDK's checkout, beside ByteQuay's when it is there
         for one in made["findings"]:
-            self.assertTrue((root / one["where"]).exists())
+            self.assertTrue((root / one["where"]).exists() or not codej and one["where"].startswith("../shifting-codej/"))
         for _, _, path in health.TARGETS.values():
             self.assertTrue((root / path).exists())
-        self.assertTrue((root / health.PROCESS).exists())
+        self.assertTrue((root / health.PROCESS).exists() or not codej)
 
 
 if __name__ == "__main__":

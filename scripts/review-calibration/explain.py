@@ -15,7 +15,8 @@ import activity
 import charts
 
 ROOT = Path(__file__).resolve().parents[2]  # ByteQuay's repository, which the lab lives in
-# Where a commit to the agent code landed, by the folders and files of ByteQuay that make up each part.
+# Where a commit to the agent code landed, by the folders and files of ByteQuay that make up each part. The agent SDK's
+# folders, backend/shifting-codej-cli among them, now live in the SDK's own repository; they stay for the commits before.
 AREAS = {
     "instructions and context": ("backend/shifting-codej-cli/src/main/java/io/github/shiftinglabs/codej/cli/ProviderInstructions.java",
                                  "backend/agent-spi/src/main/java/com/bytequay/agent/spi/AgentCommandPolicy.java", "backend/app-work/src/main/java/com/bytequay/app/agent/",

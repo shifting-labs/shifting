@@ -31,9 +31,8 @@ async function fixture(t) {
   }
   await cp(new URL('./codex-notices', import.meta.url), join(scripts, 'codex-notices'), { recursive: true });
   await writeFile(join(root, 'LICENSE'), 'Apache License\n');
-  const sdk = join(root, 'backend', 'shifting-codej', 'src', 'main');
-  await mkdir(join(sdk, 'java', 'io', 'github', 'shiftinglabs', 'codej'), { recursive: true });
-  await writeFile(join(sdk, 'java', 'io', 'github', 'shiftinglabs', 'codej', 'Codex.java'), 'public static final String VERSION = "9.9.9";\n');
+  await mkdir(join(root, 'backend'));
+  await writeFile(join(root, 'backend', 'pom.xml'), '<properties>\n  <shifting-codej.version>9.9.9-1</shifting-codej.version>\n</properties>\n');
 
   const source = join(root, 'codex install');
   const contents = { 'codex-package.json': JSON.stringify({ version: '9.9.9', entrypoint: 'bin/codex', pathDir: 'codex-path' }), ...FILES };
@@ -43,14 +42,19 @@ async function fixture(t) {
     await writeFile(join(source, file), text);
     lines.push(`osx-aarch_64/${file}=${createHash('sha256').update(text).digest('hex')}`);
   }
-  const recorded = join(sdk, 'resources', 'io', 'github', 'shiftinglabs', 'codej', 'sdk', 'impl');
+  // The checksums come from the shifting-codej jar in the local Maven repository of HOME, which the test points at root.
+  const classes = join(root, 'classes');
+  const recorded = join(classes, 'io', 'github', 'shiftinglabs', 'codej', 'sdk', 'impl');
   await mkdir(recorded, { recursive: true });
   await writeFile(join(recorded, 'codex-checksums.properties'), `${lines.join('\n')}\n`);
+  const release = join(root, '.m2', 'repository', 'io', 'github', 'shifting-labs', 'shifting-codej', '9.9.9-1');
+  await mkdir(release, { recursive: true });
+  assert.equal(spawnSync('zip', ['-q', '-r', join(release, 'shifting-codej-9.9.9-1.jar'), 'io'], { cwd: classes }).status, 0);
   return { root, script: join(scripts, 'codex-bundle.mjs'), source, target: join(root, 'frontend', 'vendor', 'codex') };
 }
 
-function bundle({ script }, ...args) {
-  return spawnSync(process.execPath, [script, ...args], { encoding: 'utf8' });
+function bundle({ root, script }, ...args) {
+  return spawnSync(process.execPath, [script, ...args], { encoding: 'utf8', env: { ...process.env, HOME: root } });
 }
 
 test('copies the recorded Codex files with their notices, runnable, and reuses them', async t => {

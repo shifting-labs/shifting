@@ -141,10 +141,11 @@ class TestRecords(unittest.TestCase):
         self.assertEqual((made[("codex-task", "c1")]["cost"], made[("other-task", "d1")]["cost"]), (9.0, None))
 
     def test_application_still_counts_tokens_and_cost_the_way_the_lab_reads_them(self):
-        if not BACKEND.is_dir():
-            self.skipTest("the application's source is not beside the lab")
-        codex = (BACKEND / "shifting-codej-cli/src/main/java/io/github/shiftinglabs/codej/cli/codex/CodexEventMapper.java").read_text()
-        claude = (BACKEND / "shifting-codej-cli/src/main/java/io/github/shiftinglabs/codej/cli/claude/ClaudeEventMapper.java").read_text()
+        codej = BACKEND.parent.parent / "shifting-codej" / "shifting-codej-cli/src/main/java/io/github/shiftinglabs/codej/cli"
+        if not BACKEND.is_dir() or not codej.is_dir():
+            self.skipTest("the application's or the agent SDK's source is not beside the lab")
+        codex = (codej / "codex/CodexEventMapper.java").read_text()
+        claude = (codej / "claude/ClaudeEventMapper.java").read_text()
         service = (BACKEND / "agent-core/src/main/java/com/bytequay/agent/core/impl/DefaultAgentMetricsService.java").read_text()
         # If one of these fails, the application changed how it stores a turn's tokens or cost: change OWN in records.py to match.
         # Codex reports the running total of a thread, and the application takes out what the thread had before the turn.

@@ -28,10 +28,12 @@ service within the documented architecture and explicitly approved product scope
 No Docker or PostgreSQL installation is required. Runtime data is stored in a
 local SQLite database.
 
-The packaged app carries its own Codex: release `0.164.0`, `Codex.VERSION` in
-`backend/shifting-codej/src/main/java/io/github/shiftinglabs/codej/Codex.java`. Packaging runs
+The packaged app carries its own Codex: release `0.164.0`, the one the agent SDK
+runs. The SDK, [shifting-codej](https://github.com/shifting-labs/shifting-codej),
+comes from Maven Central at the `shifting-codej.version` in `backend/pom.xml`,
+and its version starts with that Codex release (`0.164.0-1-rc1`). Packaging runs
 `scripts/codex-bundle.mjs`, which takes OpenAI's files from its npm package and
-keeps only files whose SHA-256 the agent SDK records. They ship unchanged, with
+keeps only files whose SHA-256 the SDK's jar records. They ship unchanged, with
 OpenAI's signature. To package without downloading, point
 `BYTEQUAY_CODEX_FROM` at a local install's vendor folder, such as
 `$(npm root -g)/@openai/codex/node_modules/@openai/codex-darwin-arm64/vendor/aarch64-apple-darwin`.
@@ -44,18 +46,16 @@ npm install -g @openai/codex@0.164.0
 codex --version
 ```
 
-To move to a newer Codex:
+To move to a newer Codex, release shifting-codej on it, as its repository
+describes, then set `shifting-codej.version` to that release. The next package
+then carries the new Codex.
 
-- Update `Codex.VERSION`.
-- Record its npm package's integrity and its files' SHA-256 in
-  `backend/shifting-codej/src/main/resources/io/github/shiftinglabs/codej/sdk/impl/codex-checksums.properties`;
-  `node scripts/codex-checksums.mjs --arch arm64` prints them.
-- Re-pin `scripts/codex-app-server-compat.mjs` and regenerate the App Server
-  compatibility fixture with its `--update-bindings` option.
+To try an SDK change in ByteQuay before it is released, install the SDK from its
+checkout with `mvn install`, then build ByteQuay with
+`-Dshifting-codej.version=` set to the SDK's `-SNAPSHOT` version.
 
-The next package then carries the new release. ByteQuay never installs or
-updates Claude Code; an older Claude CLI asks for `claude update`. Choose
-**Check** after upgrading.
+ByteQuay never installs or updates Claude Code; an older Claude CLI asks for
+`claude update`. Choose **Check** after upgrading.
 
 The `0.164.0` minimum includes the GPT-6.1 Sol catalog added in Codex `0.159.1`.
 ByteQuay discovers available models through the CLI's `model/list` response;
@@ -354,11 +354,8 @@ Key creation and billing remain in Google AI Studio.
 .
 ├── backend/          # Maven reactor for the Spring Boot sidecar
 │   ├── core/         # Shared domain values and storage ports
-│   ├── shifting-codej-api/ # Public agent API: agents, sessions, turns, events, tools
 │   ├── agent-spi/    # Provider contracts and normalized events
 │   ├── agent-core/   # Agent task, turn, approval, queue, and retention logic
-│   ├── shifting-codej-cli/ # Codex App Server and Claude CLI adapters
-│   ├── shifting-codej/ # The public API over those adapters: Codex and Claude builders
 │   ├── persistence-sqlite/ # JPA, SQLite, and credential storage
 │   ├── plugins/      # Google, Jira, GitHub and GitLab integration modules
 │   ├── app-base/     # Agent helpers, model settings, text helpers, Git runner
@@ -406,7 +403,7 @@ with commas, and add `-T 2` so independent modules, such as `app-review` and
 ```bash
 cd backend
 mvn -q install -DskipTests -Dcheckstyle.skip -Dlicense.skip
-mvn -T 2 -pl :app-review,:shifting-codej-cli -amd verify
+mvn -T 2 -pl :app-review,:agent-core -amd verify
 ```
 
 While working inside one module, `mvn -pl :app-git verify` runs only its own

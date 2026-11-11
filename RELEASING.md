@@ -37,9 +37,8 @@ The app reads its own version from `frontend/package.json` through
 | `backend/pom.xml`                                         | top-level `<version>`                   |
 | every module `pom.xml` under `backend/`                   | parent `<version>`                      |
 
-The agent SDK's modules keep their own version, which follows the Codex release they run
-(`backend/shifting-codej-parent/pom.xml`). A ByteQuay release leaves it and the
-`shifting-codej.version` property alone, so check after `versions:set` that they kept their value.
+The `shifting-codej.version` property in `backend/pom.xml` names the agent SDK release from Maven
+Central, which follows the Codex release it runs. A ByteQuay release leaves it alone.
 
 The poms change together from `backend/`:
 

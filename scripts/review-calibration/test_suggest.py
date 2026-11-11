@@ -158,7 +158,7 @@ class TestSuggestions(unittest.TestCase):
             self.skipTest("the application's source is not beside the lab")
         places ={place for _, where, _ in suggest.PROVIDERS.values() for place in [where]}
         places |= {(suggest.APPROVALS, "WAIT"), (suggest.INSTRUCTIONS, "compose"), (suggest.CONTEXT, "ContextBuildService"),
-                   (suggest.MEMORY, "MemoryDelivery"), (suggest.GUIDELINES, "MAX_TOTAL_BYTES"), (suggest.REVIEW_TOOLS, "ReviewTools"), (suggest.PERMISSIONS, "CALL_TOOL"),
+                   (suggest.MEMORY, "MemoryDelivery"), (suggest.GUIDELINES, "MAX_TOTAL_BYTES"), (suggest.REVIEW_TOOLS, "ReviewTools"), (suggest.PERMISSIONS, "callTool"),
                    (suggest.REVIEW_SERVICE, "repairAssignment")}
         found = suggest.suggestions(data([row(after={suggest.START: {"seconds": 300.0, "times": 1}}, long_runs=[("maven", 900.0)],
                                               hops=[{"from": activity.BYTEQUAY, "to": activity.BYTEQUAY, "gap": activity.GAPS[1], "times": 99, "seconds": 900.0}],
@@ -167,8 +167,11 @@ class TestSuggestions(unittest.TestCase):
                                              [review("2026-01-05T10:00:00Z", 3600.0, True)] * 3 + [review("2026-01-05T10:00:00Z", 60.0, False)]))
         self.assertEqual(len(found), 7, "one of every kind")
         self.assertLessEqual({place for one in found for place in one.where if place[0]}, places)
+        codej = (ROOT.parent / "shifting-codej").is_dir()
         for path, name in places:
             with self.subTest(path=path):
+                if path.startswith("../shifting-codej/") and not codej:
+                    continue  # the agent SDK's checkout is not beside ByteQuay's
                 self.assertIn(name, (ROOT / path).read_text())
 
     def test_the_text_says_what_where_and_what_to_watch_and_names_no_command_argument(self):

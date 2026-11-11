@@ -49,13 +49,6 @@
         </dependency>
 
         <dependency>
-            <groupId>io.github.shifting-labs</groupId>
-            <artifactId>shifting-codej</artifactId>
-            <version>${shifting-codej.version}</version>
-            <scope>test</scope>
-        </dependency>
-
-        <dependency>
             <groupId>org.junit.jupiter</groupId>
             <artifactId>junit-jupiter</artifactId>
             <scope>test</scope>

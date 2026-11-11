@@ -27,12 +27,13 @@ ASKED_AGAIN = 0.15  # the share of review runs asked again above which it is a s
 BEFORE = 7  # days before a noted change that the days since it are compared with
 START, AFTER_TOOLS = "at the start of a turn", "after " + activity.BYTEQUAY
 
-# The places in ByteQuay a suggestion points to, from the repository root, each with a name to look for in it. A test
-# checks that each file is still there and still holds that name, so a move in ByteQuay breaks the test and not the advice.
-CODEX_DRIVER = "backend/shifting-codej-cli/src/main/java/io/github/shiftinglabs/codej/cli/codex/CodexCliDriver.java"
-PERMISSIONS = "backend/shifting-codej-cli/src/main/java/io/github/shiftinglabs/codej/cli/mcp/PermissionBroker.java"
+# The places in ByteQuay a suggestion points to, from the repository root, each with a name to look for in it; the agent
+# SDK's sit in its checkout beside ByteQuay's. A test checks that each file is still there and still holds that name, so a
+# move in ByteQuay breaks the test and not the advice.
+CODEX_DRIVER = "../shifting-codej/shifting-codej-cli/src/main/java/io/github/shiftinglabs/codej/cli/codex/CodexCliDriver.java"
+PERMISSIONS = "../shifting-codej/shifting-codej-cli/src/main/java/io/github/shiftinglabs/codej/cli/mcp/PermissionBroker.java"
 APPROVALS = "backend/agent-spi/src/main/java/com/bytequay/agent/spi/AgentApprovalHandler.java"
-INSTRUCTIONS = "backend/shifting-codej-cli/src/main/java/io/github/shiftinglabs/codej/cli/ProviderInstructions.java"
+INSTRUCTIONS = "../shifting-codej/shifting-codej-cli/src/main/java/io/github/shiftinglabs/codej/cli/ProviderInstructions.java"
 MEMORY = "backend/app-review/src/main/java/com/bytequay/app/memory/MemoryDelivery.java"
 CONTEXT = "backend/app-review/src/main/java/com/bytequay/app/context/ContextBuildService.java"
 GUIDELINES = "backend/app-review/src/main/java/com/bytequay/app/context/RepositoryGuidelineReader.java"
@@ -251,7 +252,7 @@ def after_tools(data):
     advice = ("Calls made right after one another often fetch the next piece of the same thing. A call that returns both, or a result that says what to "
               "fetch next, saves the hop. Only the short hops are counted as what this could save.")
     return [Suggestion("Let one ByteQuay tool call return what the next one fetches", weekly(float(hopped["seconds"].sum()), data.days), seen, advice,
-                       ((REVIEW_TOOLS, "ReviewTools"), (PERMISSIONS, "CALL_TOOL")), "model seconds after a ByteQuay tool call", model_after(AFTER_TOOLS))]
+                       ((REVIEW_TOOLS, "ReviewTools"), (PERMISSIONS, "callTool")), "model seconds after a ByteQuay tool call", model_after(AFTER_TOOLS))]
 
 
 def long_minutes(name):
