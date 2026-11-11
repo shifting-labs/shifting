@@ -59,7 +59,6 @@ import com.bytequay.core.cherrypick.CherryPickLifecycle.Hold;
 import com.bytequay.core.cherrypick.CherryPickLifecycle.Note;
 import com.bytequay.core.cherrypick.CherryPickLifecycle.Stage;
 import com.bytequay.core.domain.RepoRef;
-import com.bytequay.core.domain.UserProfile;
 import com.bytequay.core.store.CommitHistoryStore;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
@@ -123,6 +122,7 @@ class TestCherryPickExecutionService
     private ScriptedCherryPickAgent agent;
     private LaneAgents lanes;
     private CredentialService credentials;
+    private WorkspaceHostingService hosting;
     private WorkspaceRepositoryService workspaceRepositories;
 
     @BeforeEach
@@ -146,8 +146,8 @@ class TestCherryPickExecutionService
 
         store = new InMemoryCherryPickExecutionStore();
         credentials = mock(CredentialService.class);
-        when(credentials.resolveGitHubCredential()).thenReturn(new CredentialService.GitHubCredential(
-                "token", new UserProfile("contributor", "Sam", "", "", 0, 0, 0, "", "", "", "")));
+        hosting = mock(WorkspaceHostingService.class);
+        when(hosting.viewerLogin(WORKSPACE_ID)).thenReturn(Optional.of("contributor"));
         when(credentials.gitAuthenticationEnvironment(anyString(), anyCollection()))
                 .thenReturn(ImmutableMap.of());
         WorkspaceRemoteSourceService remoteSources = mock(WorkspaceRemoteSourceService.class);
@@ -174,7 +174,7 @@ class TestCherryPickExecutionService
                 agent.turns,
                 agent.completion,
                 lanes,
-                credentials,
+                hosting,
                 workspaceRepositories,
                 workspacePaths,
                 delivery(store, previews, CLOCK),
@@ -356,7 +356,7 @@ class TestCherryPickExecutionService
         TaskId taskId = TaskId.valueOf(persisted.agentTaskId().orElseThrow());
         assertThatThrownBy(() -> agent.get(taskId)).isInstanceOf(AgentTaskNotFoundException.class);
         assertThat(head(persisted.workspace().worktree())).isEqualTo(persisted.range().initialTargetSha());
-        when(credentials.resolveGitHubCredential()).thenThrow(new IllegalStateException("GitHub credentials unavailable"));
+        when(hosting.viewerLogin(WORKSPACE_ID)).thenThrow(new IllegalStateException("Hosting account unavailable"));
 
         CherryPickExecution recovered = service.advance(persisted.id());
 

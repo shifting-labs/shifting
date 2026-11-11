@@ -47,15 +47,13 @@ import com.bytequay.app.agent.runtime.LaneAgents;
 import com.bytequay.app.git.command.GitCommandRunner;
 import com.bytequay.app.memory.MemoryHarvestService;
 import com.bytequay.app.service.InMemoryAppSettingsStore;
-import com.bytequay.app.service.credentials.CredentialService;
-import com.bytequay.app.service.credentials.CredentialService.GitHubCredential;
 import com.bytequay.app.service.settings.AgentModelSetting;
 import com.bytequay.app.service.settings.AgentModelType;
 import com.bytequay.app.service.settings.ModelSettingsService;
+import com.bytequay.app.workspace.WorkspaceHostingService;
 import com.bytequay.app.workspace.WorkspaceRepositoryContext;
 import com.bytequay.app.workspace.WorkspaceRepositoryService;
 import com.bytequay.core.domain.RepoRef;
-import com.bytequay.core.domain.UserProfile;
 import com.bytequay.core.memory.MemorySource;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.datatype.jdk8.Jdk8Module;
@@ -119,7 +117,7 @@ class TestContextBuildService
     private final AgentApprovalService approvals = mock(AgentApprovalService.class);
     private final WorkspaceRepositoryService workspaces = mock(WorkspaceRepositoryService.class);
     private final ModelSettingsService models = mock(ModelSettingsService.class);
-    private final CredentialService credentials = mock(CredentialService.class);
+    private final WorkspaceHostingService hosting = mock(WorkspaceHostingService.class);
     private final LaneAgents lanes = mock(LaneAgents.class);
     private final ContextBuildCoordinator coordinator = mock(ContextBuildCoordinator.class);
     private final MemoryHarvestService harvests = mock(MemoryHarvestService.class);
@@ -138,7 +136,7 @@ class TestContextBuildService
                 OptionalLong.of(7), REPOSITORY, "upstream", "origin", "main", ImmutableList.of()));
         when(models.agentModel(AgentModelType.REVIEW, Optional.of(WORKSPACE)))
                 .thenReturn(new AgentModelSetting(AgentModelType.REVIEW, true, LANE.value(), "Codex", "model", "Model", Optional.of("medium")));
-        when(credentials.resolveGitHubCredential()).thenReturn(new GitHubCredential("token", new UserProfile("contributor", "Contributor", "", "", 0, 0, 0, "", "", "", "")));
+        when(hosting.viewerLogin(WORKSPACE)).thenReturn(Optional.of("contributor"));
         when(lanes.status(eq(LANE), any())).thenReturn(new AgentProviderStatus(LANE, AgentProviderStatus.Readiness.READY, Optional.empty(), "Ready", AgentCapabilities.none()));
         when(git.run(REPOSITORY_PATH, "rev-parse", "--verify", SHA + "^{commit}")).thenReturn(new GitCommandRunner.Result(0, SHA + "\n", false));
         when(taskStore.find(any(TaskId.class))).thenAnswer(call -> Optional.ofNullable(savedTasks.get(call.getArgument(0))));
@@ -187,7 +185,7 @@ class TestContextBuildService
         DefaultListableBeanFactory beans = new DefaultListableBeanFactory();
         beans.registerSingleton("contextBuildCoordinator", coordinator);
         beans.registerSingleton("memoryHarvestService", harvests);
-        service = new ContextBuildService(builds, workspaces, models, credentials, lanes, tasks, taskStore, turns, turnStore, completions, approvals, checks,
+        service = new ContextBuildService(builds, workspaces, models, hosting, lanes, tasks, taskStore, turns, turnStore, completions, approvals, checks,
                 worktrees, beans.getBeanProvider(ContextBuildCoordinator.class), beans.getBeanProvider(MemoryHarvestService.class), git, mapper,
                 Clock.fixed(NOW, ZoneOffset.UTC));
     }
@@ -312,7 +310,7 @@ class TestContextBuildService
         assertThatThrownBy(() -> start("check", 0)).isInstanceOf(AgentProviderUnavailableException.class);
 
         assertThat(builds.find(WORKSPACE)).isEmpty();
-        verifyNoInteractions(tasks, turns, git, credentials, coordinator);
+        verifyNoInteractions(tasks, turns, git, hosting, coordinator);
     }
 
     @Test

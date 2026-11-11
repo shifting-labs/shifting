@@ -31,11 +31,12 @@ import com.bytequay.agent.core.TurnId;
 import com.bytequay.agent.core.TurnState;
 import com.bytequay.agent.spi.AgentLaneId;
 import com.bytequay.agent.spi.AgentPermissionPolicy;
+import com.bytequay.agent.spi.AgentUnavailableException;
 import com.bytequay.app.agent.runtime.LaneAgents;
 import com.bytequay.app.git.GitSequencerDriver;
 import com.bytequay.app.git.command.GitCommandRunner;
 import com.bytequay.app.git.command.SequenceState;
-import com.bytequay.app.service.credentials.CredentialService;
+import com.bytequay.app.workspace.WorkspaceHostingService;
 import com.bytequay.app.workspace.WorkspacePaths;
 import com.bytequay.app.workspace.WorkspaceRepositoryContext;
 import com.bytequay.app.workspace.WorkspaceRepositoryService;
@@ -118,7 +119,7 @@ public class CherryPickExecutionService
     private final AgentTurnService turns;
     private final AgentCompletionService completions;
     private final LaneAgents lanes;
-    private final CredentialService credentials;
+    private final WorkspaceHostingService hosting;
     private final WorkspaceRepositoryService workspaceRepositories;
     private final WorkspacePaths workspacePaths;
     private final CherryPickDelivery delivery;
@@ -135,7 +136,7 @@ public class CherryPickExecutionService
             AgentTurnService turns,
             AgentCompletionService completions,
             LaneAgents lanes,
-            CredentialService credentials,
+            WorkspaceHostingService hosting,
             WorkspaceRepositoryService workspaceRepositories,
             WorkspacePaths workspacePaths,
             CherryPickDelivery delivery,
@@ -149,7 +150,7 @@ public class CherryPickExecutionService
         this.turns = requireNonNull(turns, "turns is null");
         this.completions = requireNonNull(completions, "completions is null");
         this.lanes = requireNonNull(lanes, "lanes is null");
-        this.credentials = requireNonNull(credentials, "credentials is null");
+        this.hosting = requireNonNull(hosting, "hosting is null");
         this.workspaceRepositories = requireNonNull(workspaceRepositories, "workspaceRepositories is null");
         this.workspacePaths = requireNonNull(workspacePaths, "workspacePaths is null");
         this.delivery = requireNonNull(delivery, "delivery is null");
@@ -201,7 +202,8 @@ public class CherryPickExecutionService
         checkArgument(workspace.repository().equals(repository) && selectedRepository.equals(physicalRepository), "Workspace repository routing changed before start");
 
         TaskId taskId = TaskId.random();
-        String branch = TaskBranches.generate(taskId, credentials.resolveGitHubCredential().profile().login(), "Cherry-pick " + preview.targetBranch());
+        String login = hosting.viewerLogin(workspaceId).orElseThrow(() -> new AgentUnavailableException("Select a hosting account for this workspace"));
+        String branch = TaskBranches.generate(taskId, login, "Cherry-pick " + preview.targetBranch());
         CherryPickExecution proposed = CherryPickExecution.create(
                 CherryPickExecutionId.random(),
                 command.idempotencyKey(),

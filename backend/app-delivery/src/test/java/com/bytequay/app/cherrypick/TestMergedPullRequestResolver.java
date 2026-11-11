@@ -44,7 +44,6 @@ import com.bytequay.core.cherrypick.MergedPullRequestRange;
 import com.bytequay.core.domain.PullRequestRef;
 import com.bytequay.core.domain.RemoteSource;
 import com.bytequay.core.domain.RepoRef;
-import com.bytequay.core.domain.UserProfile;
 import com.bytequay.core.hosting.HostingAccess;
 import com.bytequay.core.hosting.HostingInstance;
 import com.bytequay.core.hosting.HostingRepository;
@@ -259,10 +258,10 @@ class TestMergedPullRequestResolver
         var lanes = mock(LaneAgents.class);
         when(lanes.status(eq(AgentLaneId.CLAUDE_CLI), any()))
                 .thenReturn(new AgentProviderStatus(AgentLaneId.CLAUDE_CLI, AgentProviderStatus.Readiness.READY, Optional.of("fixture"), "Ready", capabilities));
-        when(credentials.resolveGitHubCredential()).thenReturn(new CredentialService.GitHubCredential("fixture", new UserProfile("test", "", "", "", 0, 0, 0, "", "", "", "")));
+        when(hosting.viewerLogin(WORKSPACE)).thenReturn(Optional.of("test"));
         var store = new InMemoryCherryPickExecutionStore();
         var service = new CherryPickExecutionService(previews, store, new GitSequencerDriver(GIT), GIT, agent.tasks, agent.turns, agent.completion, lanes,
-                credentials, workspaces, paths, TestCherryPickExecutionService.delivery(store, previews, Clock.systemUTC()), Clock.systemUTC());
+                hosting, workspaces, paths, TestCherryPickExecutionService.delivery(store, previews, Clock.systemUTC()), Clock.systemUTC());
         var execution = service.start(new StartCherryPickExecutionCommand(preview.previewId(), preview.sourceBaseSha(), preview.sourceTipSha(), preview.targetSha(),
                 ImmutableList.of(), "claude", Optional.empty(), Optional.empty(), "landed-range",
                 new CherryPickExecution.PullRequestDraft("Backport P3", "Use the landed P3 result"), false), WORKSPACE, clone, new RepositoryIdentity("internal", "p2"));

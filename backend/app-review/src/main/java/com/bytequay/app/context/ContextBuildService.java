@@ -36,15 +36,16 @@ import com.bytequay.agent.core.store.AgentTaskStore;
 import com.bytequay.agent.core.store.AgentTurnStore;
 import com.bytequay.agent.spi.AgentLaneId;
 import com.bytequay.agent.spi.AgentPermissionPolicy;
+import com.bytequay.agent.spi.AgentUnavailableException;
 import com.bytequay.app.agent.runtime.LaneAgents;
 import com.bytequay.app.agent.runtime.WorkflowAgentTasks;
 import com.bytequay.app.git.command.GitCommandRunner;
 import com.bytequay.app.memory.MemoryHarvestService;
-import com.bytequay.app.service.credentials.CredentialService;
 import com.bytequay.app.service.settings.AgentModelSetting;
 import com.bytequay.app.service.settings.AgentModelType;
 import com.bytequay.app.service.settings.ModelSettingsService;
 import com.bytequay.app.utils.ContextText;
+import com.bytequay.app.workspace.WorkspaceHostingService;
 import com.bytequay.app.workspace.WorkspaceOperationLocks;
 import com.bytequay.app.workspace.WorkspaceRepositoryContext;
 import com.bytequay.app.workspace.WorkspaceRepositoryService;
@@ -89,7 +90,7 @@ public class ContextBuildService
     private final ContextBuildStore builds;
     private final WorkspaceRepositoryService workspaces;
     private final ModelSettingsService models;
-    private final CredentialService credentials;
+    private final WorkspaceHostingService hosting;
     private final LaneAgents lanes;
     private final AgentTaskService tasks;
     private final AgentTaskStore taskStore;
@@ -107,7 +108,7 @@ public class ContextBuildService
     private final Striped<Lock> locks = Striped.lock(64);
 
     public ContextBuildService(
-            ContextBuildStore builds, WorkspaceRepositoryService workspaces, ModelSettingsService models, CredentialService credentials,
+            ContextBuildStore builds, WorkspaceRepositoryService workspaces, ModelSettingsService models, WorkspaceHostingService hosting,
             LaneAgents lanes, AgentTaskService tasks, AgentTaskStore taskStore, AgentTurnService turns, AgentTurnStore turnStore,
             AgentCompletionService completions, AgentApprovalService approvals, ContextSpecCheckStore checks, WorktreeService worktrees,
             ObjectProvider<ContextBuildCoordinator> coordinator, ObjectProvider<MemoryHarvestService> harvests, GitCommandRunner git, ObjectMapper mapper, Clock clock)
@@ -115,7 +116,7 @@ public class ContextBuildService
         this.builds = requireNonNull(builds, "builds is null");
         this.workspaces = requireNonNull(workspaces, "workspaces is null");
         this.models = requireNonNull(models, "models is null");
-        this.credentials = requireNonNull(credentials, "credentials is null");
+        this.hosting = requireNonNull(hosting, "hosting is null");
         this.lanes = requireNonNull(lanes, "lanes is null");
         this.tasks = requireNonNull(tasks, "tasks is null");
         this.taskStore = requireNonNull(taskStore, "taskStore is null");
@@ -186,7 +187,8 @@ public class ContextBuildService
                 case ContextBuild.Check ignored -> "Check ";
                 case ContextBuild.Harvest ignored -> "Learn from ";
             }) + workspace.monitoredRepository().fullName();
-            String branch = continued.map(ContextBuild::branch).orElseGet(() -> TaskBranches.generate(id, credentials.resolveGitHubCredential().profile().login(), title));
+            String branch = continued.map(ContextBuild::branch).orElseGet(() -> TaskBranches.generate(id, hosting.viewerLogin(workspaceId)
+                    .orElseThrow(() -> new AgentUnavailableException("Select a hosting account for this workspace")), title));
             ContextBuild build = new ContextBuild(
                     Math.addExact(request.expectedBuildSequence(), 1),
                     request.requestKey(),
