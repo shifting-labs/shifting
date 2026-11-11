@@ -33,10 +33,11 @@ const WORKSPACE = {
 
 function render(page: AppPage, workspace: WorkspaceDto | null, {
   settings = false,
+  githubConnected = true,
   jiraConnected = false,
   googleConnected = false,
   workspaceTab = 'home',
-}: { settings?: boolean; jiraConnected?: boolean; googleConnected?: boolean; workspaceTab?: WorkspaceTab } = {}) {
+}: { settings?: boolean; githubConnected?: boolean; jiraConnected?: boolean; googleConnected?: boolean; workspaceTab?: WorkspaceTab } = {}) {
   return renderToStaticMarkup(
     <AppSidebar
       page={page}
@@ -50,6 +51,7 @@ function render(page: AppPage, workspace: WorkspaceDto | null, {
       workspace={workspace}
       workspaceTab={workspaceTab}
       onWorkspaceTab={vi.fn()}
+      githubConnected={githubConnected}
       jiraConnected={jiraConnected}
       googleConnected={googleConnected}
       settings={settings ? {
@@ -83,6 +85,7 @@ describe('app sidebar', () => {
     for (const markup of [app, workspace, render('jira', null, { jiraConnected: true })]) {
       expect(navLabels(markup, 'Global navigation')).toEqual(['Home', 'Workspaces', 'Circles', 'Recent']);
     }
+    expect(navLabels(render('workspaces', null, { githubConnected: false }), 'Global navigation')).toEqual(['Workspaces', 'Circles', 'Recent']);
     expect(render('workspaces', null)).toContain('aria-label="Workspaces" aria-current="page"');
     expect(render('teams', null)).toContain('aria-label="Circles" aria-current="page"');
     expect(workspace).not.toContain('aria-label="Workspaces" aria-current="page"');

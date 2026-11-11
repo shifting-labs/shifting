@@ -27,6 +27,7 @@ import { JIRA_CHANGED, anyJiraConnected, type JiraConnection } from './jira/cont
 import HomePage from './home/HomePage';
 import { openTarget } from './home/TodayList';
 import TeamsPage from './teams/TeamsPage';
+import { GITHUB_ACCOUNT_CHANGED } from './teams/useTeams';
 import { reloadHandled } from './home/attention';
 import { loadPinned } from './home/pinned';
 import { openArtifact } from './artifacts/ArtifactsPage';
@@ -219,6 +220,13 @@ function AppContent() {
   }, []);
 
   useEffect(() => { void initialize(); }, [initialize]);
+
+  // A GitHub sign-in added or removed in Settings brings Home back or takes it away without a restart.
+  useEffect(() => {
+    const changed = () => { void window.bridge.hasPat().then(setGithubConnected).catch(() => {}); };
+    window.addEventListener(GITHUB_ACCOUNT_CHANGED, changed);
+    return () => window.removeEventListener(GITHUB_ACCOUNT_CHANGED, changed);
+  }, []);
 
   useEffect(() => listenForLabTasks(), []);
 
@@ -557,9 +565,13 @@ function AppContent() {
     navigateTo(`#/${next}`, 'push');
   }, [navigateTo, page, updateWorkspace, workspace]);
 
+  // Replaced, not pushed: a pushed redirect leaves the Home entry behind, so Back lands on it and bounces again.
   useEffect(() => {
-    if (status === 'ready' && !githubConnected && (page === 'home' || page === 'work')) navigatePage('workspaces');
-  }, [githubConnected, navigatePage, page, status]);
+    if (status === 'ready' && !githubConnected && (page === 'home' || page === 'work')) {
+      setPage('workspaces');
+      replaceCurrentRoute('#/workspaces');
+    }
+  }, [githubConnected, page, replaceCurrentRoute, status]);
 
   const openTaskComposer = useCallback((workspaceId: string | null) => {
     const activeTasks = [...document.querySelectorAll<HTMLButtonElement>('[data-task-list="active"]')]
@@ -735,6 +747,7 @@ function AppContent() {
     <div className="app-shell" inert={layers.length > 0}>
         <AppSidebar
           page={page}
+          githubConnected={githubConnected}
           jiraConnected={jiraConnected}
           googleConnected={Boolean(googleStatus?.snapshot)}
           browserRailVisible={railVisible}

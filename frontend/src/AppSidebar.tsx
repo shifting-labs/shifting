@@ -128,6 +128,7 @@ export default function AppSidebar({
   workspaceTab,
   relatedWorkspaceId = null,
   onWorkspaceTab,
+  githubConnected = true,
   jiraConnected = false,
   googleConnected = false,
   browserRailVisible,
@@ -145,6 +146,8 @@ export default function AppSidebar({
   workspaceTab: WorkspaceTab;
   relatedWorkspaceId?: string | null;
   onWorkspaceTab: (tab: WorkspaceTab) => void;
+  /** Home shows the desktop GitHub sign-in's work, so a GitLab-only setup has no Home. */
+  githubConnected?: boolean;
   jiraConnected?: boolean;
   googleConnected?: boolean;
   browserRailVisible: boolean;
@@ -346,7 +349,7 @@ export default function AppSidebar({
       {collapsed && historyControls}
       {settingsBody !== null ? settingsBody : <>
       <nav className="app-sidebar__nav" aria-label="Global navigation">
-        {GLOBAL_NAV_ITEMS.map(navItem)}
+        {GLOBAL_NAV_ITEMS.filter(item => item.page !== 'home' || githubConnected).map(navItem)}
         <div className="app-sidebar__rule" />
       </nav>
       {workspace === null ? (
