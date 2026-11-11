@@ -182,9 +182,12 @@ continues.
 - [ ] **In progress:** replace long invitation text with six-digit entry on
   iPhone. Keep the invitation secret out of CloudKit and preserve explicit Mac
   approval, five-minute expiry, device ownership, and remembered pairings.
-- [ ] **In progress:** show a native ByteQuay approval popup for a new verified
-  phone request, including outside Settings. Name the phone and Mac; retain
-  the Settings fallback and avoid repeated prompts for the same request.
+- [x] Implement a native ByteQuay approval popup for a new verified phone
+  request, including outside Settings. It names the phone and Mac, defaults to
+  Not now, retains the Settings fallback, and does not repeat for the same claim.
+  The captured request is rechecked before approval. All 127 scoped desktop
+  tests, types, lint, and package assembly pass; live popup observation remains
+  part of the pending six-digit device check.
 - [x] Implement persistent Mac opt-in, short-lived invitations, verified phone
   claims, explicit Mac approval, revocation, and renewable grant receipts.
 - [x] Implement desktop Settings → Personal → iPhone access, including code

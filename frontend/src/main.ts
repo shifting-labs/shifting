@@ -104,6 +104,7 @@ import { CodeTerminals, parseTerminalLaunch, terminalEnvironment } from './termi
 import { Dictation } from './dictation/dictation';
 import { HelperClient } from './companion/HelperClient';
 import { CompanionHost } from './companion/CompanionHost';
+import { PairingApprovalPrompt } from './companion/PairingApprovalPrompt';
 import { registerCompanionIpc } from './companion/ipc';
 import { clipboardImagePng, MAX_ATTACHMENT_BYTES } from './agents/clipboardImage';
 import type {
@@ -674,8 +675,13 @@ const companion = new CompanionHost({
     : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
   changed: value => {
     if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.webContents.isDestroyed()) mainWindow.webContents.send('companion:changed', value);
+    void pairingApproval.update(value).catch(() => console.warn('Could not show iPhone approval. Use Settings → iPhone access.'));
   },
 });
+const pairingApproval = new PairingApprovalPrompt(async () => {
+  await ensureWindow();
+  return quitting ? null : mainWindow;
+}, (invitationID, claimID) => companion.approve(invitationID, claimID));
 companionHelper.onCloudChange = () => companion.refreshHint();
 
 const agentSubscriptions = new AgentSubscriptions((taskId, after, signal) => fetch(
@@ -2346,6 +2352,7 @@ function stopDesktopServices(): void {
   if (quitting) return;
   quitting = true;
   clearTimeout(backendRecoveryTimer);
+  pairingApproval.stop();
   companion.stop();
   stopLab();
   appNotices.stop();
