@@ -19,7 +19,7 @@
   /// Exercises connected decoding and views with signed in-memory records; no real cloud or execution is reachable.
   @MainActor
   final class AssistantUIFixture {
-    enum Scenario: String, Sendable { case loaded, empty, loading, failure, stale, offline, reply }
+    enum Scenario: String, Sendable { case loaded, dense, empty, loading, failure, stale, offline, reply }
     let store: AppStore
     let sync: CompanionSyncService
     let isDark = ProcessInfo.processInfo.arguments.contains("--assistant-ui-dark")
@@ -242,14 +242,23 @@
                                          "hostingAccountID": 1, "hostingRepositoryID": 2, "provider": "GITHUB", "serverHost": "github.com"]], "circles": []])
       case .assistantToday:
         let empty = scenario == .empty
+        var attention: [[String: Any]] = empty ? [] : [["id": "fixture-attention", "title": "Cache question", "message": "Review the task's exact question before answering.",
+                                                        "state": "ANSWER_REQUIRED", "occurredAt": now - 30000, "reference": reference("task", title: "Improve repository cache"), "truncated": false]]
+        if scenario == .dense {
+          attention.append(["id": "fixture-running", "title": "Search task running", "message": "The Mac is checking keyboard navigation.",
+                            "state": "PROGRESS", "occurredAt": now - 60000, "reference": reference("task", title: "Improve repository cache"), "truncated": false])
+          attention += (1 ... 17).map { index in
+            ["id": "fixture-result-\(index)", "title": "Completed result \(index)", "message": "The task result is ready to inspect.",
+             "state": "RESULT_READY", "occurredAt": now - Int64(index * 60000), "reference": reference("task", title: "Improve repository cache"), "truncated": false]
+          }
+        }
         return envelope(["day": "2026-11-10", "state": "READY", "enabled": true, "agendaGeneratedAt": now,
                          "summary": empty ? "No items in this Mac's agenda." : "Review the cache question and prepare the search improvements.",
                          "items": empty ? [] : [["id": "fixture-today-work", "title": "Prepare search improvements", "action": "Review work item",
                                                  "reason": "The acceptance criteria are ready to review.", "status": "open", "reference": reference("workItem", title: "Improve search"), "truncated": false],
                                                 ["id": "fixture-today-pr", "title": "Review pagination", "action": "Open pull request",
                                                  "reason": "The Mac included this PR in Today.", "status": "open", "reference": reference("pullRequest", title: "Keep filters on next page"), "truncated": false]],
-                         "attention": empty ? [] : [["id": "fixture-attention", "title": "Cache question", "message": "Review the task's exact question before answering.",
-                                                     "state": "ANSWER_REQUIRED", "occurredAt": now - 30000, "reference": reference("task", title: "Improve repository cache"), "truncated": false]]])
+                         "attention": attention])
       case .conversations:
         if scenario == .reply {
           return envelope(["conversations": repliedConversations.sorted().map { ["id": $0, "title": "Fixture conversation", "updatedAt": now, "expiresAt": now + 604_800_000] as [String: Any] }])

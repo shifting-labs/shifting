@@ -15,6 +15,51 @@ import XCTest
 
 final class AssistantDesignUITests: XCTestCase {
   @MainActor
+  func testDenseResultsKeepChatsReachableAndExpandOnRequest() {
+    continueAfterFailure = false
+    for largeText in [false, true] {
+      let app = XCUIApplication()
+      app.launchArguments = ["--assistant-ui-fixture", "dense", "--ui-design-capture"]
+      if largeText {
+        app.launchArguments += ["--assistant-ui-dark", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL", "-AppleInterfaceStyle", "Dark"]
+      }
+      app.launch()
+      let toggle = app.buttons["assistantResultsToggle"]
+      XCTAssertTrue(toggle.waitForExistence(timeout: 10))
+      XCTAssertEqual(toggle.label, "Show all 17 results")
+      XCTAssertTrue(app.staticTexts["Cache question"].exists)
+      XCTAssertTrue(app.staticTexts["Search task running"].exists)
+      XCTAssertTrue(app.staticTexts["Completed result 1"].exists)
+      XCTAssertTrue(app.staticTexts["Completed result 2"].exists)
+      XCTAssertFalse(app.staticTexts["Completed result 3"].exists)
+      capture("Dense Assistant home \(largeText ? "dark large" : "light")")
+      let chat = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "assistantChat-")).firstMatch
+      app.revealAssistantElement(chat)
+      XCTAssertTrue(chat.isHittable)
+      capture("Dense Assistant chats \(largeText ? "dark large" : "light")")
+      chat.tap()
+      XCTAssertTrue(app.buttons["assistantConversationOptions"].waitForExistence(timeout: 10))
+      XCTAssertEqual(app.staticTexts["screenTitle"].label, "Example conversation")
+      XCTAssertTrue(app.staticTexts["Fixture Mac"].firstMatch.exists)
+      app.buttons["designBack"].tap()
+      app.revealAssistantElement(toggle)
+      toggle.tap()
+      for index in 1 ... 17 {
+        XCTAssertTrue(app.staticTexts["Completed result \(index)"].exists)
+      }
+      app.revealAssistantElement(toggle)
+      XCTAssertEqual(toggle.label, "Show fewer results")
+      capture("Expanded Assistant results \(largeText ? "dark large" : "light")")
+      toggle.tap()
+      XCTAssertEqual(toggle.label, "Show all 17 results")
+      XCTAssertFalse(app.staticTexts["Completed result 3"].exists)
+      app.revealAssistantElement(chat)
+      XCTAssertTrue(chat.isHittable)
+      app.terminate()
+    }
+  }
+
+  @MainActor
   func testChatListOpensOriginalConversationAndComposer() {
     continueAfterFailure = false
     for largeText in [false, true] {

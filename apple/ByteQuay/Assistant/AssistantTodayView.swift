@@ -184,11 +184,16 @@ struct AssistantTodayView: View {
 
 struct AssistantHomeTodayView: View {
   @Environment(CompanionSyncService.self) private var sync
+  @State private var showAllResults = false
   let macs: [CompanionMac]
 
   private func cards(_ mac: CompanionMac, states: [String]) -> [ReadAssistantAttention] {
     guard case let .assistantToday(today) = sync.reads.state(.assistantToday, macID: mac.id).data else { return [] }
     return today.attention.filter { states.contains($0.state) }
+  }
+
+  private var resultCount: Int {
+    macs.reduce(0) { $0 + cards($1, states: ["RESULT_READY", "COMPLETED"]).count }
   }
 
   var body: some View {
@@ -213,7 +218,21 @@ struct AssistantHomeTodayView: View {
       }
       group("Needs you", states: ["APPROVAL_REQUIRED", "ANSWER_REQUIRED", "PROPOSAL", "ATTENTION"])
       group("Running", states: ["PROGRESS"])
-      group("Results", states: ["RESULT_READY", "COMPLETED"])
+      group("Results", states: ["RESULT_READY", "COMPLETED"], previewLimit: showAllResults ? nil : 2)
+      if resultCount > 2 {
+        Button {
+          showAllResults.toggle()
+        } label: {
+          if showAllResults {
+            Text("Show fewer results")
+          } else {
+            Text("Show all \(resultCount) results")
+          }
+        }
+        .designFont(14).frame(minHeight: 44).padding(.horizontal, 4)
+        .accessibilityValue(showAllResults ? "Expanded" : "Collapsed")
+        .accessibilityIdentifier("assistantResultsToggle")
+      }
       ForEach(macs) { mac in
         if case let .assistantToday(today) = sync.reads.state(.assistantToday, macID: mac.id).data, today.truncated {
           VStack(alignment: .leading, spacing: 4) {
@@ -227,17 +246,18 @@ struct AssistantHomeTodayView: View {
   }
 
   @ViewBuilder
-  private func group(_ title: LocalizedStringKey, states: [String]) -> some View {
-    let count = macs.reduce(0) { $0 + cards($1, states: states).count }
-    if count > 0 {
-      AssistantSectionHeading(title: title, count: count, isPartial: macs.contains { mac in
+  private func group(_ title: LocalizedStringKey, states: [String], previewLimit: Int? = nil) -> some View {
+    let matching = macs.flatMap { mac in cards(mac, states: states).map { (macID: mac.id, card: $0) } }
+    let visible = Array(matching.prefix(previewLimit ?? matching.count))
+    if !matching.isEmpty {
+      AssistantSectionHeading(title: title, count: matching.count, isPartial: macs.contains { mac in
         if case let .assistantToday(today) = sync.reads.state(.assistantToday, macID: mac.id).data {
           return today.truncated
         }
         return false
       })
       ForEach(macs) { mac in
-        ForEach(cards(mac, states: states), id: \.id) { card in
+        ForEach(visible.filter { $0.macID == mac.id }.map(\.card), id: \.id) { card in
           let source = sync.reads.state(.assistantToday, macID: mac.id).sourceGrant
           if let reference = card.reference {
             AssistantReferenceButton(reference: reference, macID: mac.id, sourceGrant: source) {
