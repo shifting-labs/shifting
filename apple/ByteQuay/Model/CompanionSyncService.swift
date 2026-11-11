@@ -181,6 +181,9 @@ final class CompanionSyncService {
 
   @discardableResult
   func refresh(store: AppStore, receiveOnly: Bool = false) async -> CompanionRefreshResult {
+    if !store.isPreview {
+      store.attention.prune()
+    }
     guard isEnabled, !store.isPreview, hasLinks else { return .noData }
     guard !isRefreshing, !isPairing else { return .deferred }
     let current = generation

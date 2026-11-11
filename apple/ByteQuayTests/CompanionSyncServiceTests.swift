@@ -18,6 +18,46 @@ import Testing
 
 @MainActor
 struct CompanionSyncServiceTests {
+  @Test func offlineRefreshPrunesOldInboxDisplayAndPreservesReadMarksAndPendingDecisions() async throws {
+    let fixture = try SyncFixture()
+    defer { fixture.clean() }
+    let file = fixture.cache.appending(path: "inbox.json")
+    let store = AppStore(defaults: fixture.defaults, recentFile: nil, attentionFile: file)
+    let service = fixture.service()
+    _ = try await fixture.pair(service, store: store)
+    let past = fixture.now - 8 * 86_400_000
+    let taskID = UUID().uuidString
+    let resultID = UUID().uuidString
+    let resolvedID = UUID().uuidString
+    let pendingID = UUID().uuidString
+    let result = try SnapshotProjection.Attention(id: resultID, kind: .result, workspaceID: "workspace", taskID: taskID, turnID: resultID,
+                                                  title: "Old read result", occurredAt: past, revision: 0, status: .available, expiresAt: fixture.now + 22 * 86_400_000)
+    let resolved = try SnapshotProjection.Attention(id: resolvedID, kind: .decision, workspaceID: "workspace", taskID: taskID, turnID: resultID, decisionID: resolvedID,
+                                                    title: "Old resolved decision", occurredAt: past, revision: past, status: .resolved,
+                                                    expiresAt: past + 7 * 86_400_000, deadline: past + 300_000)
+    let pending = try SnapshotProjection.Attention(id: pendingID, kind: .decision, workspaceID: "workspace", taskID: taskID, turnID: resultID, decisionID: pendingID,
+                                                   title: "Current pending decision", occurredAt: fixture.now, revision: 0, status: .pending,
+                                                   expiresAt: fixture.now + 300_000 + 7 * 86_400_000, deadline: fixture.now + 300_000)
+    let snapshot = try MacSnapshot(macID: fixture.mac.id, accountScope: fixture.scope, macName: "Fixture Mac", publishedAt: fixture.now,
+                                   expiresAt: fixture.now + 30 * 86_400_000, snapshot: SnapshotProjection(tasks: [], truncated: false, attention: [result, resolved, pending]))
+    let pastDate = Date(timeIntervalSince1970: Double(past) / 1000)
+    store.attention.merge(snapshot, now: pastDate)
+    try store.attention.markRead(#require(store.attention.visible(now: pastDate).first { $0.sourceID == result.id }), now: pastDate)
+    #expect(try String(decoding: Data(contentsOf: file), as: UTF8.self).contains("Old read result"))
+    await fixture.cloud.failAccountScope()
+    #expect(await service.refresh(store: store) == .failed)
+    let saved = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any])
+    let entries = try #require(saved["entries"] as? [[String: Any]])
+    let watermark = try #require(entries.first { $0["sourceID"] as? String == result.id })
+    #expect(watermark["display"] == nil && watermark["readAt"] as? Int64 == past)
+    #expect(!entries.contains { $0["sourceID"] as? String == resolved.id })
+    #expect(store.attention.visible().map(\.sourceID) == [pending.id])
+    let restored = AttentionInbox(file: file)
+    restored.activate(scope: fixture.scope)
+    restored.merge(snapshot)
+    #expect(restored.visible(unreadOnly: true).map(\.sourceID) == [pending.id])
+  }
+
   @Test func leavingAViewWhileIdentityLoadsDoesNotCreateALateReadInterest() async throws {
     let fixture = try SyncFixture()
     defer { fixture.clean() }
@@ -429,6 +469,7 @@ private actor TestCompanionCloud: CompanionCloud {
   var scope: String
   private var documents: [String: CloudDocument] = [:]
   private var failing = false
+  private var failingAccountScope = false
   private var pause = false
   private var pausedKey: String?
   private var failingKey: String?
@@ -446,8 +487,15 @@ private actor TestCompanionCloud: CompanionCloud {
     subscriptionCount += 1
   }
 
-  func accountScope() -> String {
-    scope
+  func accountScope() throws -> String {
+    if failingAccountScope {
+      throw CloudKitConnectionError.connectionFailed
+    }
+    return scope
+  }
+
+  func failAccountScope() {
+    failingAccountScope = true
   }
 
   func setScope(_ value: String) {
