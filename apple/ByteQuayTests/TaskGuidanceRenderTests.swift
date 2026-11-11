@@ -31,8 +31,10 @@ final class TaskGuidanceRenderTests: XCTestCase {
       let store = AppStore(defaults: defaults, recentFile: nil, attentionFile: nil)
       let sync = CompanionSyncService(isEnabled: true, defaults: defaults, cacheDirectory: nil, outboxFile: nil,
                                       makeCloud: { cloud }, identity: { phone }, publicIdentity: { try phone.publicIdentity })
-      await sync.refresh(store: store)
+      let refresh = await sync.refresh(store: store)
+      XCTAssertEqual(refresh, .newData, sync.message ?? "Expected the fixture snapshot to be accepted")
       XCTAssertTrue(sync.accountVerified)
+      XCTAssertEqual(sync.paired.first { $0.id == grant.macID }?.sources?.source, cloud.source)
       await sync.load(.catalog, macID: grant.macID, store: store)
       let query = ReadQuery.task(workspaceID: "workspace", taskID: GuidanceCloud.taskID)
       await sync.load(query, macID: grant.macID, store: store)
@@ -110,12 +112,14 @@ private actor GuidanceCloud: CompanionCloud {
   let phone = DeviceIdentity()
   let mac = DeviceIdentity()
   let grant: PairingGrant
+  let source: SourceRevision
   private var turnID = "22222222-2222-4222-8222-222222222222"
   private var catalogFails = false
   private var documents: [String: CloudDocument] = [:]
 
   init() throws {
     let now = Int64(Date.now.timeIntervalSince1970 * 1000)
+    source = try SourceRevision(epoch: UUID(uuidString: "00000000-0000-0000-0000-000000000001")!, revision: 0)
     grant = try PairingGrant(grantID: UUID(), claimID: UUID(), macID: mac.id, accountScope: String(repeating: "a", count: 64), macName: "Fixture Mac",
                              macPublicKey: mac.publicIdentity.publicKey, phoneID: phone.id, phoneName: "Fixture iPhone", phonePublicKey: phone.publicIdentity.publicKey,
                              issuedAt: now, expiresAt: now + 86_400_000, revision: 1, status: .active)
@@ -123,7 +127,13 @@ private actor GuidanceCloud: CompanionCloud {
     let record = try CloudDocument(key: CloudDocument.key(.pairingGrant, id: grant.grantID), kind: .pairingGrant, macID: mac.id,
                                    expiresAt: Date(timeIntervalSince1970: Double(grant.expiresAt) / 1000), payload: signedGrant.encoded())
     documents[record.key] = record
-    let snapshot = try MacSnapshot(source: SourceRevision(epoch: UUID(uuidString: "00000000-0000-0000-0000-000000000001")!, revision: 0), macID: mac.id, accountScope: grant.accountScope, macName: "Fixture Mac", publishedAt: now,
+    let checkpoint = try SourceCheckpoint(macID: mac.id, accountScope: grant.accountScope, source: source, recent: [],
+                                          publishedAt: now, expiresAt: now + SourceDeletion.retention)
+    let signedCheckpoint = try mac.sign(payload: checkpoint.encoded(), purpose: .sourceCheckpoint)
+    let checkpointDocument = try CloudDocument(key: CloudDocument.key(.sourceCheckpoint, id: mac.id), kind: .sourceCheckpoint, macID: mac.id,
+                                               expiresAt: Date(timeIntervalSince1970: Double(checkpoint.expiresAt) / 1000), payload: signedCheckpoint.encoded())
+    documents[checkpointDocument.key] = checkpointDocument
+    let snapshot = try MacSnapshot(source: source, macID: mac.id, accountScope: grant.accountScope, macName: "Fixture Mac", publishedAt: now,
                                    expiresAt: now + 86_400_000, snapshot: SnapshotProjection(tasks: [], truncated: false))
     let signed = try mac.sign(payload: snapshot.encoded(), purpose: .macSnapshot)
     let status = try CloudDocument(key: CloudDocument.key(.macSnapshot, id: mac.id), kind: .macSnapshot, macID: mac.id,
@@ -165,7 +175,7 @@ private actor GuidanceCloud: CompanionCloud {
       let catalog: [String: Any] = ["version": 1, "generatedAt": now, "workspaces": [["id": "workspace", "name": "Project", "repository": "example/project", "watched": true,
                                                                                       "hostingAccountID": 1, "hostingRepositoryID": 2, "provider": "github", "serverHost": "github.com"]],
                                     "circles": [], "truncated": false]
-      let projection = try ReadProjection(source: SourceRevision(epoch: UUID(uuidString: "00000000-0000-0000-0000-000000000001")!, revision: 0), interest: interest, generatedAt: now, status: catalogFails ? .failed : .ok,
+      let projection = try ReadProjection(source: source, interest: interest, generatedAt: now, status: catalogFails ? .failed : .ok,
                                           data: catalogFails ? nil : JSONSerialization.data(withJSONObject: catalog), message: catalogFails ? "Refresh unavailable" : nil)
       try save(projection, interest: interest)
       return 8192
@@ -178,7 +188,7 @@ private actor GuidanceCloud: CompanionCloud {
                                  "state": "OPEN", "taskVersion": 7, "interactive": true, "followUpAvailability": "running", "updatedAt": now, "currentTurn": turn,
                                  "latestResult": NSNull(), "queuedInputs": [], "queueTruncated": false, "subagents": [], "subagentsTruncated": false,
                                  "decisions": [], "decisionsUnavailable": false, "truncated": false]
-    let projection = try ReadProjection(source: SourceRevision(epoch: UUID(uuidString: "00000000-0000-0000-0000-000000000001")!, revision: 0), interest: interest, generatedAt: now, status: .ok, data: JSONSerialization.data(withJSONObject: detail))
+    let projection = try ReadProjection(source: source, interest: interest, generatedAt: now, status: .ok, data: JSONSerialization.data(withJSONObject: detail))
     try save(projection, interest: interest)
     return 8192
   }

@@ -133,7 +133,12 @@
       let statusDocument = try CloudDocument(key: CloudDocument.key(.macSnapshot, id: mac.id), kind: .macSnapshot, macID: mac.id,
                                              expiresAt: Date(timeIntervalSince1970: Double(snapshot.expiresAt) / 1000), retainWhileActive: true,
                                              payload: mac.sign(payload: snapshot.encoded(), purpose: .macSnapshot).encoded())
-      documents = [grantDocument.key: grantDocument, statusDocument.key: statusDocument]
+      let checkpoint = try SourceCheckpoint(macID: mac.id, accountScope: grant.accountScope, source: snapshot.source, recent: [],
+                                            publishedAt: now, expiresAt: now + SourceDeletion.retention)
+      let checkpointDocument = try CloudDocument(key: CloudDocument.key(.sourceCheckpoint, id: mac.id), kind: .sourceCheckpoint, macID: mac.id,
+                                                 expiresAt: Date(timeIntervalSince1970: Double(checkpoint.expiresAt) / 1000),
+                                                 payload: mac.sign(payload: checkpoint.encoded(), purpose: .sourceCheckpoint).encoded())
+      documents = [grantDocument.key: grantDocument, statusDocument.key: statusDocument, checkpointDocument.key: checkpointDocument]
     }
 
     func failToday() {

@@ -121,8 +121,10 @@ final class ConnectedPullRequestRenderTests: XCTestCase {
     let store = AppStore(defaults: defaults, recentFile: nil, attentionFile: nil)
     let sync = CompanionSyncService(isEnabled: true, defaults: defaults, cacheDirectory: nil, outboxFile: nil,
                                     makeCloud: { cloud }, identity: { fixture.phone }, publicIdentity: { try fixture.phone.publicIdentity })
-    await sync.refresh(store: store)
+    let refresh = await sync.refresh(store: store)
+    XCTAssertEqual(refresh, .newData, sync.message ?? "Expected the fixture snapshot to be accepted")
     XCTAssertTrue(sync.accountVerified)
+    XCTAssertNotNil(sync.paired.first { $0.id == fixture.mac.id }?.sources)
     let query = ReadQuery.pullRequest(workspaceID: "workspace", number: 12)
     await sync.load(query, macID: fixture.mac.id, store: store)
     XCTAssertNotNil(sync.reads.state(query, macID: fixture.mac.id).data)
@@ -197,6 +199,7 @@ final class ConnectedPullRequestRenderTests: XCTestCase {
 private actor PRRenderCloud: CompanionCloud {
   let scope: String
   let mac: DeviceIdentity
+  let source: SourceRevision
   let detail: Data
   let discussion: Data
   let files: Data
@@ -206,6 +209,7 @@ private actor PRRenderCloud: CompanionCloud {
   init(fixture: PRDetailFixture, grant: PairingGrant, stale: Bool) throws {
     scope = fixture.scope
     mac = fixture.mac
+    source = try SourceRevision(epoch: UUID(uuidString: "00000000-0000-0000-0000-000000000001")!, revision: 0)
     detail = try JSONSerialization.data(withJSONObject: fixture.json(stale ? ["stale": true, "viewerCanWrite": NSNull(), "permissionsValidatedAt": NSNull(),
                                                                               "requestedReviewers": [], "requestedReviewersComplete": false, "linksComplete": false,
                                                                               "body": "Cached description. The Mac will check this version when refreshed."] : [:]))
@@ -224,7 +228,13 @@ private actor PRRenderCloud: CompanionCloud {
     let grantDocument = try CloudDocument(key: CloudDocument.key(.pairingGrant, id: grant.grantID), kind: .pairingGrant, macID: mac.id,
                                           expiresAt: Date(timeIntervalSince1970: Double(grant.expiresAt) / 1000), payload: signedGrant.encoded())
     documents[grantDocument.key] = grantDocument
-    let snapshot = try MacSnapshot(source: SourceRevision(epoch: UUID(uuidString: "00000000-0000-0000-0000-000000000001")!, revision: 0), macID: mac.id, accountScope: scope, macName: "Fixture Mac", publishedAt: fixture.milliseconds,
+    let checkpoint = try SourceCheckpoint(macID: mac.id, accountScope: scope, source: source, recent: [],
+                                          publishedAt: fixture.milliseconds, expiresAt: fixture.milliseconds + SourceDeletion.retention)
+    let signedCheckpoint = try mac.sign(payload: checkpoint.encoded(), purpose: .sourceCheckpoint)
+    let checkpointDocument = try CloudDocument(key: CloudDocument.key(.sourceCheckpoint, id: mac.id), kind: .sourceCheckpoint, macID: mac.id,
+                                               expiresAt: Date(timeIntervalSince1970: Double(checkpoint.expiresAt) / 1000), payload: signedCheckpoint.encoded())
+    documents[checkpointDocument.key] = checkpointDocument
+    let snapshot = try MacSnapshot(source: source, macID: mac.id, accountScope: scope, macName: "Fixture Mac", publishedAt: fixture.milliseconds,
                                    expiresAt: fixture.milliseconds + 86_400_000, snapshot: SnapshotProjection(tasks: [], truncated: false))
     let signedSnapshot = try mac.sign(payload: snapshot.encoded(), purpose: .macSnapshot)
     let snapshotDocument = try CloudDocument(key: CloudDocument.key(.macSnapshot, id: mac.id), kind: .macSnapshot, macID: mac.id,
@@ -259,7 +269,7 @@ private actor PRRenderCloud: CompanionCloud {
     case .pullRequestFiles: files
     default: detail
     }
-    let projection = try ReadProjection(source: SourceRevision(epoch: UUID(uuidString: "00000000-0000-0000-0000-000000000001")!, revision: 0), interest: interest, generatedAt: Int64(Date.now.timeIntervalSince1970 * 1000), status: .ok, data: data)
+    let projection = try ReadProjection(source: source, interest: interest, generatedAt: Int64(Date.now.timeIntervalSince1970 * 1000), status: .ok, data: data)
     let signed = try mac.sign(payload: projection.encoded(), purpose: .readProjection)
     let result = try CloudDocument(key: CloudDocument.key(.readProjection, id: interest.cacheID), kind: .readProjection, macID: mac.id,
                                    expiresAt: Date(timeIntervalSince1970: Double(projection.expiresAt) / 1000), payload: signed.encoded())
