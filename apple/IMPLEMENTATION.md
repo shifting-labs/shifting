@@ -103,14 +103,14 @@ followed by verified revocation, phone cache clearing, and cloud/process cleanup
 | **3 — foreground flows verified** | Two-Mac attention Inbox and original-Mac task decisions passed | Matching repository names, All/Unread/Mac filters, exact results, and one completed decision per origin; offline/reconnect and physical Macs remain open |
 | **4 — UI integrated; main flows verified** | Assistant, PR, and two-Mac foreground flows and independent cleanup pass | Both Macs show exact results and original-Mac Allow once completions, correct All/Unread/Mac filters and read marks, with unchanged duplicate counters. Phone revocations, empty cloud accounting, and owned-process exit pass; the separate PR Host finalize limitation remains recorded |
 | **5 — implementation and small-record live check verified** | Complete remaining storage stress and recovery checks | Combined scoped tests and live two-writer accounting/stale-view cleanup pass; interrupted deletion, forced conflicts, and pressure thresholds remain open within the 1 GB product target |
-| **6 — in progress** | Verify and install the personal-use build | The connected iPhone is trusted and the app compiles; device provisioning and installation await Developer Mode. Physical everyday flows, background delivery, sleep/wake, and reconnect remain open |
+| **6 — installed; pairing next** | Verify the personal-use build | The signed app is installed and launched on the physical iPhone 15. Real-Mac pairing, everyday flows, voice, background delivery, sleep/wake, and reconnect remain open |
 
-For everyday use on the user's real iPhone, the next milestones are to install
-and pair the physical iPhone and Macs, then pass real-device voice, notifications,
+The signed app is installed and launched on the user's physical iPhone. The next
+milestones are to pair the real Macs, then pass real-device voice, notifications,
 background delivery, sleep/wake, and reconnect checks. Storage implementation is
 integrated; interrupted cleanup, forced conflicts, and pressure scenarios remain
-separate verification items. Physical-device signing, installation, and readiness
-are not established by the simulator checks.
+separate verification items. Device signing and installation are now verified;
+ordinary physical-device use is not established by the simulator checks.
 
 Follow the detailed [completion order](#completion-order-and-finish-criteria).
 The numbered feature sections below are an inventory, not separate requests for
@@ -562,6 +562,9 @@ maximum cannot be guaranteed. The 750 MB admission cap supplies headroom.
 - [x] Review light/dark and large-text layouts, keyboard interaction, and
   connected fixture states across the supported screens.
 - [ ] Verify actual VoiceOver and physical-device permission/error interactions.
+- [x] Provision, install, and launch the signed Development app on the physical
+  iPhone 15. Verify its exact device registration, signature, CloudKit container,
+  and APNs entitlement; this does not establish live phone sync or APNs delivery.
 - [ ] Test signed physical iPhone behavior; simulator success is insufficient
   for microphone, background delivery, and distribution verification.
 - [ ] Finish production signing, provisioning, privacy descriptions, release
@@ -634,7 +637,7 @@ the separate signed live runs above establish the stated controlled flows.
 | Cross-Mac attention inbox | The isolated source checks pass 80 shared tests, 37 Host tests, 48 helper protocol cases, and 30 native model tests plus one app-hosted rendering test. Independent source review and light/dark large-text inspection pass. Two synthetic Mac keys verify separate identities, saved/offline filtering, new-result unread state, read-mark persistence, revocation, and capacity priority. The final combined source `b623182368` passes the nine-module affected backend gate: 5,196 tests pass and one existing opt-in benchmark is skipped. All 90 desktop companion tests, full TypeScript checking, 136 native model tests, and seven app-hosted rendering tests pass. Matching signed simulator/helper builds and CloudKit Development entitlements verify. Subsequent foreground Inbox delivery and separate running Mac instances passed as recorded above; physical Macs and APNs remain open. |
 | Latest companion integration | The seven preceding companion changes pass the integrated affected backend gate: 5,177 tests pass, one existing opt-in benchmark is skipped, and no failures/errors remain. All 106 affected frontend tests and full TypeScript checking pass. The subsequent current-subagent gate is listed above. Matching signed phone/helper products build and pass strict signature verification; building them does not establish live delivery. |
 | Earlier partial signed Assistant reply and task navigation | The actual phone receives the fixed Assistant reply and opens the correct task and pending approval. The approval expired before an answer in this earlier attempt; decision completion, final result, and duplicate verification subsequently passed in the successful signed runs recorded above. The phone visibly clears the revoked connection. Recovery preserves its original partial-cleanup journal, reconciles exact run ownership, completes paginated cleanup, and independently confirms the 8 KiB accounting-only baseline with all owned processes stopped. Temporary expiry shortening applies only to the already-revoked test receipt. |
-| Physical iPhone | Source `b1dbecb2b4`: the connected iPhone 15 is USB-paired, but Developer Mode is disabled. A generic iOS Debug build succeeds with a valid signature and Development CloudKit/APNs; its reused profile does not include this newly connected phone. Exact-device provisioning, installation, launch, and ordinary physical-device checks remain pending. |
+| Physical iPhone installation | Source `4fdae218c6` with production Apple inputs matching `b1dbecb2b4`: Developer Mode, exact-device automatic registration, a fresh device build, and strict signature verification pass on iPhone 15 / iOS 26.3. The actual profile includes this phone; CloudKit Development, the expected container, development APNs, and remote-notification background mode verify. `devicectl` confirms installation and launch of `com.bytequay.iphone`. Evidence: `/tmp/bytequay-physical-phone-device-ready-product.json`, `bytequay-physical-phone-install.json`, and `bytequay-physical-phone-launch.json`. Real-Mac pairing, live phone sync, voice, and background delivery remain unverified. |
 
 The earlier companion checks ran in isolated checkouts while the runtime work
 was in progress. An earlier combined run hit approval/start, queue-restart, and
