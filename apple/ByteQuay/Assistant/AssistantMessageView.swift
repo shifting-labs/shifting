@@ -15,6 +15,7 @@ import ByteQuaySync
 import SwiftUI
 
 struct AssistantMessageView: View {
+  @Environment(AppStore.self) private var store
   @Environment(\.dynamicTypeSize) private var textSize
   let message: ReadMessage
   let macID: UUID
@@ -29,30 +30,28 @@ struct AssistantMessageView: View {
   }
 
   var body: some View {
-    VStack(alignment: message.kind == "USER" ? .trailing : .leading, spacing: 6) {
+    VStack(alignment: message.kind == "USER" ? .trailing : .leading, spacing: 5) {
       content
-        .padding(message.kind == "USER" ? 12 : 0)
-        .background(message.kind == "USER" ? Color.cyan.opacity(0.12) : Color.clear, in: RoundedRectangle(cornerRadius: 18))
-      ViewThatFits(in: .horizontal) {
-        HStack(spacing: 8) {
-          OriginLabel(macID: macID)
-          timestamp
+        .padding(.horizontal, message.kind == "USER" ? 14 : 0)
+        .padding(.vertical, message.kind == "USER" ? 10 : 0)
+        .background(message.kind == "USER" ? AssistantPalette.bubble : Color.clear,
+                    in: UnevenRoundedRectangle(topLeadingRadius: 20, bottomLeadingRadius: 20, bottomTrailingRadius: 6, topTrailingRadius: 20))
+      if message.kind == "USER" {
+        HStack(spacing: 4) {
+          DesignIcon("check", size: 13)
+          Text("Received by \(store.macName(macID))").designFont(12.5, weight: .medium, relativeTo: .caption)
         }
-        VStack(alignment: .leading, spacing: 4) {
-          OriginLabel(macID: macID)
-          timestamp
-        }
+        .foregroundStyle(CompanionStyle.accent)
+        .padding(.horizontal, 8).padding(.vertical, 3)
+        .background(AssistantPalette.bubble, in: Capsule())
       }
     }
+    .foregroundStyle(CompanionStyle.primaryText)
     .frame(maxWidth: .infinity, alignment: message.kind == "USER" ? .trailing : .leading)
-    .padding(.leading, message.kind == "USER" && !textSize.isAccessibilitySize ? 28 : 0)
+    .padding(.leading, message.kind == "USER" && !textSize.isAccessibilitySize ? 31 : 0)
+    .accessibilityValue(Date(timeIntervalSince1970: Double(message.at) / 1000).formatted(date: .abbreviated, time: .shortened))
     .onDisappear { playback.stop(ifPlaying: spokenReply) }
     .onChange(of: spokenReply) { old, _ in playback.stop(ifPlaying: old) }
-  }
-
-  private var timestamp: some View {
-    Text(Date(timeIntervalSince1970: Double(message.at) / 1000), format: .dateTime.month().day().hour().minute())
-      .font(.caption2).foregroundStyle(.secondary)
   }
 
   private var content: some View {
@@ -61,22 +60,34 @@ struct AssistantMessageView: View {
         Label(title, systemImage: symbol).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
       }
       if !message.text.isEmpty {
-        Text(message.text).textSelection(.enabled)
+        Text(message.text).designFont(16).lineSpacing(2).textSelection(.enabled)
+          .padding(.trailing, message.kind == "USER" ? 0 : 24)
           .accessibilityHint(message.kind == "USER" ? "Message from you" : "Message from Assistant")
       }
       if let reply = spokenReply {
         let speaking = playback.reply == reply && playback.isSpeaking
-        Button(speaking ? "Stop playback" : "Play reply", systemImage: speaking ? "stop.fill" : "speaker.wave.2") {
+        Button {
           if speaking {
             playback.stop()
           } else {
             beforePlayback()
             playback.play(reply)
           }
+        } label: {
+          HStack(spacing: 5) {
+            if speaking {
+              Image(systemName: "stop.fill").font(.system(size: 14))
+            } else {
+              DesignIcon("volume-2", size: 14)
+            }
+            Text(speaking ? "Stop" : "Listen").designFont(13, relativeTo: .caption)
+          }
+          .foregroundStyle(CompanionStyle.secondaryText)
+          .padding(.horizontal, 8).frame(minHeight: 30)
+          .contentShape(Rectangle().inset(by: -7))
         }
-        .font(.caption)
-        .foregroundStyle(.secondary)
-        .frame(minHeight: 44)
+        .buttonStyle(.plain).padding(.leading, -8)
+        .accessibilityLabel(speaking ? "Stop playback" : "Play reply")
         .accessibilityHint(speaking ? "Stops reading this reply." : "Reads this reply aloud on this iPhone.")
         .accessibilityIdentifier("assistantPlayback-\(message.id)")
         if playback.reply == reply, let status = playback.message {
@@ -116,7 +127,17 @@ struct AssistantMessageView: View {
         }
       }
       ForEach(Array((message.references ?? []).enumerated()), id: \.offset) { _, reference in
-        AssistantReferenceLink(reference: reference, macID: macID, sourceGrant: sourceGrant)
+        AssistantReferenceButton(reference: reference, macID: macID, sourceGrant: sourceGrant) {
+          AssistantCard(color: reference.state == "COMPLETED" ? CompanionStyle.success : CompanionStyle.accent,
+                        symbol: reference.state == "COMPLETED" ? "circle-check" : ["RUNNING", "PROGRESS"].contains(reference.state ?? "") ? "loader-circle" : reference.kind == "workItem" ? "list-checks" : reference.kind == "pullRequest" ? "git-pull-request" : "circle-dot")
+          {
+            Text(reference.title).designFont(16).foregroundStyle(CompanionStyle.primaryText)
+            if let state = reference.state {
+              Text(state.replacingOccurrences(of: "_", with: " ").capitalized)
+                .designFont(13, relativeTo: .caption).foregroundStyle(CompanionStyle.secondaryText)
+            }
+          }
+        }
       }
       if canNavigate, let navigation = message.navigation {
         NavigationLink { AssistantDestinationView(navigation: navigation, conversationID: conversationID) } label: {

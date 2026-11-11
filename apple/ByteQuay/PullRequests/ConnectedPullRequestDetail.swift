@@ -118,30 +118,37 @@ struct ConnectedPullRequestDetail: View {
   }
 
   private var screen: some View {
-    ScrollView {
-      VStack(alignment: .leading, spacing: 16) {
-        header
-        freshness
-        if let detail {
-          PullRequestDetailTabs(selection: $tab)
-          detailContent(detail)
+    VStack(spacing: 0) {
+      CompanionDetailHeader(title: "#\(request.number)", subtitle: request.repository) { moreActions }
+      ScrollView {
+        VStack(alignment: .leading, spacing: 12) {
+          header
+          if state.isWaiting || state.isUnavailable || state.isStale || state.message != nil || (state.data != nil && detail == nil) {
+            freshness
+          }
+          if let detail {
+            PullRequestDetailTabs(selection: $tab)
+            detailContent(detail)
+          }
+          HStack(alignment: .top) {
+            if let date = state.generatedAt {
+              Text("Updated \(date.formatted(.relative(presentation: .numeric)))")
+                .designFont(13, relativeTo: .footnote).foregroundStyle(CompanionStyle.secondaryText)
+            }
+            Spacer(minLength: 8)
+            PullRequestRefreshControl(addresses: addresses).designFont(13, relativeTo: .footnote).frame(minHeight: 44)
+          }
+          if let message = sync.message {
+            Text(message).font(.footnote).foregroundStyle(CompanionStyle.secondaryText)
+          }
         }
-        if let message = sync.message {
-          Text(message).font(.footnote).foregroundStyle(.secondary)
-        }
-      }.padding(16)
-    }
-    .background(CompanionStyle.background)
-    .navigationTitle("#\(request.number)").navigationBarTitleDisplayMode(.inline)
-    .toolbar {
-      ToolbarItem(placement: .principal) {
-        VStack(spacing: 2) {
-          Text("#\(request.number)").font(.headline)
-          Text(request.repository).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-        }
-        .accessibilityElement(children: .combine)
+        .padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 16)
       }
     }
+    .background(CompanionStyle.background)
+    .foregroundStyle(CompanionStyle.primaryText)
+    .toolbar(.hidden, for: .navigationBar)
+    .toolbar(.hidden, for: .tabBar)
     .safeAreaInset(edge: .bottom, spacing: 0) { actionBar }
     .modifier(ReadPolling(addresses: polls ? addresses : []))
     .onAppear { visible = true }
@@ -150,13 +157,7 @@ struct ConnectedPullRequestDetail: View {
 
   private var freshness: some View {
     VStack(alignment: .leading, spacing: 8) {
-      HStack(alignment: .top) {
-        ReadStatusView(state: state)
-        Spacer(minLength: 8)
-        PullRequestRefreshControl(addresses: addresses)
-          .font(.caption.weight(.medium))
-          .frame(minHeight: 44)
-      }
+      ReadStatusView(state: state)
       if state.data != nil, detail == nil {
         Text("Details could not be matched to this pull request. Refresh, or reopen it from the list.").font(.footnote).foregroundStyle(.orange)
       }
@@ -190,30 +191,39 @@ struct ConnectedPullRequestDetail: View {
   }
 
   private var header: some View {
-    VStack(alignment: .leading, spacing: 8) {
-      let state = detail.map { PullRequestState(rawValue: $0.state.lowercased()) ?? .unknown } ?? request.state
-      HStack {
-        StatusLabel(title: state.title, symbol: state.symbol, color: state.color)
+    VStack(alignment: .leading, spacing: 0) {
+      HStack(spacing: 8) {
+        let state = detail.flatMap { PullRequestState(rawValue: $0.state.lowercased()) } ?? request.state
+        PullRequestStateBadge(state: state)
         if detail?.draft == true {
           StatusLabel(title: "Draft", symbol: "pencil", color: .secondary)
         }
       }
-      Text(detail?.title ?? request.title).font(.title2.weight(.semibold))
+      Text(detail?.title ?? request.title).designFont(22, weight: .bold, relativeTo: .title2)
+        .lineSpacing(2).padding(.top, 8)
       if let detail {
-        Text("\(detail.author.isEmpty ? "Unknown author" : detail.author) · \(detail.headRef ?? "Unknown branch") → \(detail.baseRef ?? "Unknown base")")
-          .font(.subheadline).foregroundStyle(.secondary)
+        Text("\(detail.author.isEmpty ? "Unknown author" : detail.author) · into \(detail.baseRef ?? "Unknown base") from \(detail.headRef ?? "Unknown branch")")
+          .designFont(14, relativeTo: .subheadline).foregroundStyle(CompanionStyle.secondaryText).lineSpacing(2).padding(.top, 4)
       }
-      Label("Via \(store.macName(request.macID)) · \(request.repository)", systemImage: "desktopcomputer")
-        .font(.caption).foregroundStyle(.secondary)
-        .fixedSize(horizontal: false, vertical: true)
+      HStack(spacing: 6) {
+        DesignIcon("monitor", size: 15)
+        Text("Via \(store.macName(request.macID)) · \(request.repository) · \(accountLabel)")
+      }
+      .designFont(13.5, relativeTo: .footnote).foregroundStyle(CompanionStyle.secondaryText)
+      .fixedSize(horizontal: false, vertical: true).padding(.top, 8)
     }
   }
 
+  private var accountLabel: String {
+    store.repositories.first { $0.id == request.workspaceID && $0.macID == request.macID }?.accountLabel ?? request.serverHost
+  }
+
   private func relatedWork(_ detail: ReadPullRequestDetail) -> some View {
-    Surface {
-      Label("Private review", systemImage: "sparkles").font(.subheadline.weight(.semibold))
+    PullRequestCard {
+      HStack(spacing: 7) { DesignIcon("search-check", size: 17); Text("Private review") }
+        .designFont(15, weight: .semibold, relativeTo: .subheadline)
       Text("Private, on \(store.macName(request.macID)). It doesn’t approve the PR — Approve is a separate hosting action.")
-        .font(.footnote).foregroundStyle(.secondary)
+        .designFont(14, relativeTo: .subheadline).foregroundStyle(CompanionStyle.secondaryText)
       if let head = detail.expectedHead {
         Button {
           destination = .section(request: request, head: head, section: .review, hostingRepositoryID: detail.hostingRepositoryID, review: detail.privateReview)
@@ -264,61 +274,68 @@ struct ConnectedPullRequestDetail: View {
         Text("Saved on this iPhone. Follow Request status for the Mac's acknowledgement.")
           .font(.caption).foregroundStyle(.secondary)
       }
-      HStack(spacing: 10) {
-        if let detail {
-          actionLayout {
-            Button { confirmation = actionContext(); review = true } label: {
-              Label("Review", systemImage: "sparkles").frame(maxWidth: .infinity, minHeight: 44)
+      if let detail {
+        actionLayout {
+          Button { confirmation = actionContext(); review = true } label: {
+            HStack(spacing: 7) { DesignIcon("search-check", size: 17); Text("Review") }
+              .frame(maxWidth: .infinity)
+          }
+          .buttonStyle(PullRequestActionButtonStyle())
+          .disabled(actionContext() == nil || sending)
+          .accessibilityLabel("Start private review")
+          if detail.state.uppercased() == "OPEN", !request.isMine {
+            Button { confirmation = actionContext(); action = .approve } label: {
+              HStack(spacing: 7) { DesignIcon("check", size: 18); Text("Approve") }
+                .frame(maxWidth: .infinity)
             }
-            .buttonStyle(.bordered)
+            .buttonStyle(PullRequestActionButtonStyle(prominent: true))
             .disabled(actionContext() == nil || sending)
-            .accessibilityLabel("Start private review")
-            if detail.state.uppercased() == "OPEN", !request.isMine {
-              Button { confirmation = actionContext(); action = .approve } label: {
-                Text("Approve").frame(maxWidth: .infinity, minHeight: 44)
-              }
-              .buttonStyle(.borderedProminent)
-              .disabled(actionContext() == nil || sending)
-              .accessibilityLabel("Approve pull request")
-            }
+            .accessibilityLabel("Approve pull request")
           }
-          Menu {
-            Button("Ask Assistant about this PR", systemImage: "sparkles") {
-              if let attachable {
-                assistantAttachment = attachable
-                store.selectedMacID = request.macID
-                showAssistant = true
-              }
-            }.disabled(attachable == nil)
-            if detail.state.uppercased() == "OPEN" {
-              Button("Merge pull request", systemImage: "arrow.triangle.merge") { confirmation = actionContext(requiresWrite: true); action = .merge }
-                .disabled(detail.draft || actionContext(requiresWrite: true) == nil || sending)
-              Button("Close pull request", systemImage: "xmark.circle", role: .destructive) { confirmation = actionContext(requiresWrite: true); action = .close }
-                .disabled(actionContext(requiresWrite: true) == nil || sending)
-            }
-            Button("Request status", systemImage: "tray") { showRequests = true }
-          } label: {
-            Image(systemName: "ellipsis").frame(minWidth: 44, minHeight: 44)
-          }
-          .accessibilityLabel("More pull request actions")
-        } else {
-          NavigationLink("Request status") { RequestOutboxView(macID: request.macID) }
-            .frame(minHeight: 44)
         }
+      } else {
+        NavigationLink("Request status") { RequestOutboxView(macID: request.macID) }.frame(minHeight: 44)
       }
-      .font(.subheadline.weight(.semibold))
       if queued {
         NavigationLink("Request status") { RequestOutboxView(macID: request.macID) }
           .font(.footnote).frame(minHeight: 44)
       }
     }
-    .padding(.horizontal, 16).padding(.vertical, 10)
-    .background(.bar)
-    .overlay(alignment: .top) { Divider() }
+    .padding(8)
+    .background(CompanionStyle.surface.opacity(0.90), in: RoundedRectangle(cornerRadius: 32))
+    .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 32))
+    .overlay { RoundedRectangle(cornerRadius: 32).strokeBorder(CompanionStyle.border, lineWidth: 0.5) }
+    .shadow(color: .black.opacity(0.12), radius: 12, y: 6)
+    .padding(.horizontal, 12).padding(.bottom, 4)
   }
 
   private var actionLayout: AnyLayout {
-    textSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 10))
+    textSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
+  }
+
+  private var moreActions: some View {
+    Menu {
+      if let detail {
+        Button("Ask Assistant about this PR", systemImage: "sparkles") {
+          if let attachable {
+            assistantAttachment = attachable
+            store.selectedMacID = request.macID
+            showAssistant = true
+          }
+        }.disabled(attachable == nil)
+        if detail.state.uppercased() == "OPEN" {
+          Button("Merge pull request", systemImage: "arrow.triangle.merge") { confirmation = actionContext(requiresWrite: true); action = .merge }
+            .disabled(detail.draft || actionContext(requiresWrite: true) == nil || sending)
+          Button("Close pull request", systemImage: "xmark.circle", role: .destructive) { confirmation = actionContext(requiresWrite: true); action = .close }
+            .disabled(actionContext(requiresWrite: true) == nil || sending)
+        }
+      }
+      Button("Request status", systemImage: "tray") { showRequests = true }
+    } label: {
+      Image(systemName: "ellipsis").frame(width: 44, height: 44)
+    }
+    .buttonStyle(.plain)
+    .accessibilityLabel("More pull request actions")
   }
 
   private func send(_ operation: RemoteOperation, confirmation: PullRequestActionContext) {
@@ -335,30 +352,68 @@ struct ConnectedPullRequestDetail: View {
   }
 }
 
+struct PullRequestStateBadge: View {
+  let state: PullRequestState
+
+  var body: some View {
+    HStack(spacing: 5) { DesignIcon(state.designIcon, size: 14); Text(state.title) }
+      .designFont(13.5, weight: .semibold, relativeTo: .footnote)
+      .foregroundStyle(state.color).padding(.horizontal, 10).frame(minHeight: 26)
+      .background(state == .open ? CompanionStyle.successBackground : state.color.opacity(0.12), in: Capsule())
+  }
+}
+
+struct PullRequestActionButtonStyle: ButtonStyle {
+  @Environment(\.isEnabled) private var isEnabled
+  var prominent = false
+
+  func makeBody(configuration: Configuration) -> some View {
+    configuration.label
+      .designFont(16, weight: .semibold, relativeTo: .subheadline)
+      .foregroundStyle(prominent ? .white : CompanionStyle.primaryText)
+      .padding(.horizontal, 12).frame(minHeight: 48)
+      .background(prominent ? CompanionStyle.success : CompanionStyle.surface, in: Capsule())
+      .overlay { Capsule().strokeBorder(prominent ? .clear : CompanionStyle.border, lineWidth: 1) }
+      .opacity(!isEnabled ? 0.45 : configuration.isPressed ? 0.7 : 1)
+  }
+}
+
 struct PullRequestDetailTabs: View {
+  @Environment(\.dynamicTypeSize) private var textSize
   @Binding var selection: PullRequestDetailTab
 
   var body: some View {
     ScrollView(.horizontal, showsIndicators: false) {
-      HStack(spacing: 4) {
-        ForEach(PullRequestDetailTab.allCases) { item in
-          Button { selection = item } label: {
-            Text(item.rawValue)
-              .font(.subheadline.weight(selection == item ? .semibold : .regular))
-              .padding(.horizontal, 12)
-              .frame(minHeight: 44)
-              .background(selection == item ? CompanionStyle.surface : .clear, in: RoundedRectangle(cornerRadius: 8))
-              .foregroundStyle(selection == item ? .primary : .secondary)
-          }
-          .buttonStyle(.plain)
-          .accessibilityAddTraits(selection == item ? .isSelected : [])
-          .accessibilityIdentifier("prTab\(item.rawValue)")
-        }
+      if textSize.isAccessibilitySize {
+        buttons
+      } else {
+        buttons.containerRelativeFrame(.horizontal)
       }
-      .padding(3)
     }
-    .background(Color(uiColor: .tertiarySystemFill), in: RoundedRectangle(cornerRadius: 11))
+    .background(CompanionStyle.field, in: RoundedRectangle(cornerRadius: 10))
     .accessibilityIdentifier("prDetailTabs")
+  }
+
+  private var buttons: some View {
+    HStack(spacing: 0) {
+      ForEach(PullRequestDetailTab.allCases) { item in
+        Button { selection = item } label: {
+          Text(item.rawValue)
+            .designFont(13.5, weight: selection == item ? .semibold : .medium, relativeTo: .footnote)
+            .fixedSize(horizontal: textSize.isAccessibilitySize, vertical: true)
+            .padding(.horizontal, textSize.isAccessibilitySize ? 12 : 0)
+            .frame(minHeight: 34).frame(maxWidth: .infinity)
+            .background(selection == item ? CompanionStyle.surface : .clear, in: RoundedRectangle(cornerRadius: 8))
+            .shadow(color: .black.opacity(selection == item ? 0.16 : 0), radius: 1.5, y: 1)
+            .foregroundStyle(selection == item ? CompanionStyle.primaryText : CompanionStyle.secondaryText)
+            .padding(.vertical, 5).contentShape(Rectangle()).padding(.vertical, -5)
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selection == item ? .isSelected : [])
+        .accessibilityIdentifier("prTab\(item.rawValue)")
+      }
+    }
+    .padding(2)
   }
 }
 

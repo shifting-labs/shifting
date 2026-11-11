@@ -57,7 +57,9 @@ struct RequestOutboxView: View {
       if let message = sync.outbox.message {
         Text(message).foregroundStyle(.secondary)
       }
-    }.navigationTitle("Requests")
-      .modifier(ReadRefresh(addresses: []))
+    }
+    .safeAreaInset(edge: .top, spacing: 0) { CompanionDetailHeader(title: "Requests") }
+    .toolbar(.hidden, for: .navigationBar)
+    .modifier(ReadRefresh(addresses: []))
   }
 }

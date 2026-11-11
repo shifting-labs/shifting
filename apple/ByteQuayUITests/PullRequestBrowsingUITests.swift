@@ -19,13 +19,14 @@ final class PullRequestBrowsingUITests: XCTestCase {
     continueAfterFailure = false
     for largeText in [false, true] {
       let app = XCUIApplication()
+      app.launchArguments = ["--ui-design-capture"]
       if largeText {
-        app.launchArguments = ["--ui-dark", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+        app.launchArguments += ["--ui-dark", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
       }
       app.launch()
       XCTAssertTrue(app.buttons["enterPreview"].waitForExistence(timeout: 10))
       app.buttons["enterPreview"].tap()
-      app.tabBars.buttons["Pull requests"].tap()
+      app.buttons["tab-pullRequests"].tap()
       let search = app.textFields["pullRequestSearch"]
       XCTAssertTrue(search.waitForExistence(timeout: 5))
       capture(largeText ? "PR browsing · Dark · Accessibility XXXL" : "PR browsing · Light")
@@ -42,7 +43,8 @@ final class PullRequestBrowsingUITests: XCTestCase {
       XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Cache repository metadata between refreshes")).firstMatch.exists)
       capture(largeText ? "PR search result · Dark · Accessibility XXXL" : "PR search result · Light")
       matching.tap()
-      XCTAssertTrue(app.navigationBars["#142"].waitForExistence(timeout: 5))
+      XCTAssertTrue(app.staticTexts["screenTitle"].waitForExistence(timeout: 5))
+      XCTAssertEqual(app.staticTexts["screenTitle"].label, "#142")
       capture(largeText ? "PR detail actions · Dark · Accessibility XXXL" : "PR detail actions · Light")
       selectTab("Checks", in: app)
       XCTAssertTrue(app.staticTexts["This preview includes the checks summary. Connect a Mac to load individual checks."].waitForExistence(timeout: 5))
@@ -61,8 +63,9 @@ final class PullRequestBrowsingUITests: XCTestCase {
       XCTAssertTrue(app.staticTexts["No request will be sent. Connect a Mac to perform this action when remote access is available."].exists)
       capture(largeText ? "PR review preview confirmation · Dark · Accessibility XXXL" : "PR review preview confirmation · Light")
       app.buttons["Done"].tap()
-      XCTAssertTrue(app.navigationBars["#142"].waitForExistence(timeout: 5))
-      app.navigationBars.buttons.element(boundBy: 0).tap()
+      XCTAssertTrue(app.staticTexts["screenTitle"].waitForExistence(timeout: 5))
+      XCTAssertEqual(app.staticTexts["screenTitle"].label, "#142")
+      app.buttons["designBack"].tap()
       let clear = app.buttons["Clear search"]
       for _ in 0 ..< 10 where !clear.isHittable {
         app.swipeDown()
@@ -80,21 +83,25 @@ final class PullRequestBrowsingUITests: XCTestCase {
   private func selectTab(_ title: String, in app: XCUIApplication) {
     let tabs = app.scrollViews["prDetailTabs"]
     XCTAssertTrue(tabs.waitForExistence(timeout: 5))
-    let top = app.navigationBars.firstMatch.frame.maxY + 8
+    let header = app.otherElements["detailHeader"]
+    XCTAssertTrue(header.waitForExistence(timeout: 5))
+    let top = header.frame.maxY + 8
     let bottom = app.buttons["Start private review"].frame.minY - 16
+    XCTAssertGreaterThan(bottom - top, tabs.frame.height + 48)
     let origin = app.coordinate(withNormalizedOffset: .zero)
-    let upper = origin.withOffset(CGVector(dx: app.frame.midX, dy: top + 24))
-    let lower = origin.withOffset(CGVector(dx: app.frame.midX, dy: bottom - 24))
-    // A scroll view can be hittable while its tab buttons are behind the action bar.
+    let center = (top + bottom) / 2
+    // Keep both gesture endpoints below the full header, including its scaled subtitle.
     for _ in 0 ..< 8 {
       if tabs.frame.minY >= top, tabs.frame.maxY <= bottom {
         break
       }
-      if tabs.frame.maxY > bottom {
-        lower.press(forDuration: 0.05, thenDragTo: upper)
-      } else {
-        upper.press(forDuration: 0.05, thenDragTo: lower)
-      }
+      let delta = tabs.frame.midY - center
+      let distance = min(abs(delta), (bottom - top) * 0.6)
+      let startY = center + (delta > 0 ? distance / 2 : -distance / 2)
+      let endY = center + (delta > 0 ? -distance / 2 : distance / 2)
+      let start = origin.withOffset(CGVector(dx: app.frame.midX, dy: startY))
+      let end = origin.withOffset(CGVector(dx: app.frame.midX, dy: endY))
+      start.press(forDuration: 0.1, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.2)
     }
     XCTAssertGreaterThanOrEqual(tabs.frame.minY, top)
     XCTAssertLessThanOrEqual(tabs.frame.maxY, bottom)
@@ -109,6 +116,8 @@ final class PullRequestBrowsingUITests: XCTestCase {
     XCTAssertTrue(button.isHittable)
     button.tap()
     XCTAssertTrue(button.isSelected)
+    XCTAssertGreaterThanOrEqual(button.frame.minY, top)
+    XCTAssertLessThanOrEqual(button.frame.maxY, bottom)
   }
 
   @MainActor

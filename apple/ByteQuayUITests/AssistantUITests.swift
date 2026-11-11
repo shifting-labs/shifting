@@ -18,15 +18,13 @@ final class AssistantUITests: XCTestCase {
   func testNewConversationsReceiveCanonicalMacReplies() {
     continueAfterFailure = false
     let app = launch("reply")
-    app.buttons["macScope"].tap()
-    app.collectionViews.buttons["Fixture Mac"].tap()
+    chooseDestination(in: app)
     for attempt in 0 ..< 2 {
       if attempt > 0 {
-        let newConversation = app.buttons["New conversation"].firstMatch
-        reveal(newConversation, in: app)
-        newConversation.tap()
+        app.buttons["assistantConversationOptions"].tap()
+        app.buttons["New conversation"].firstMatch.tap()
       }
-      let editor = app.textViews["assistantDraft"]
+      let editor = editor(in: app)
       XCTAssertTrue(editor.waitForExistence(timeout: 5))
       editor.tap()
       editor.typeText("Fixture reply check.")
@@ -43,10 +41,13 @@ final class AssistantUITests: XCTestCase {
   func testSendingFromAccessibilityComposerRevealsReply() {
     continueAfterFailure = false
     let app = launch("reply", appearance: ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL", "-AppleInterfaceStyle", "Dark"])
-    app.buttons["macScope"].tap()
-    app.collectionViews.buttons["Fixture Mac"].tap()
+    chooseDestination(in: app)
     app.buttons["assistantWriteMessage"].tap()
-    let editor = app.textViews["assistantDraft"]
+    let destination = app.staticTexts["assistantComposerDestination"]
+    XCTAssertTrue(destination.waitForExistence(timeout: 5))
+    XCTAssertEqual(destination.label, "Sends to Fixture Mac")
+    XCTAssertFalse(app.buttons["assistantDestination"].isHittable, "The sheet must keep its captured Mac; its label and Send action must share that destination.")
+    let editor = editor(in: app)
     XCTAssertTrue(editor.waitForExistence(timeout: 5))
     editor.tap()
     editor.typeText("Fixture reply check.")
@@ -71,7 +72,8 @@ final class AssistantUITests: XCTestCase {
     XCTAssertTrue(app.staticTexts["Reduce repeated lookups while retaining fresh repository state."].waitForExistence(timeout: 10))
     XCTAssertTrue(app.staticTexts["Fixture Mac"].firstMatch.exists)
     capture("Assistant linked task")
-    app.navigationBars.buttons.element(boundBy: 0).tap()
+    goBack(in: app)
+    openToday(in: app)
     let item = app.buttons["Open Work item: Improve search"]
     reveal(item, in: app)
     item.tap()
@@ -83,12 +85,7 @@ final class AssistantUITests: XCTestCase {
   @MainActor
   func testConnectedProposalsAndActionResults() {
     let app = launch("loaded")
-    app.buttons["macScope"].tap()
-    app.collectionViews.buttons["Fixture Mac"].tap()
-    let picker = app.buttons["assistantConversation"]
-    reveal(picker, in: app)
-    picker.tap()
-    app.collectionViews.buttons["Example conversation"].tap()
+    openChat(in: app)
     reveal(app.staticTexts["Task proposal"], in: app)
     XCTAssertTrue(app.staticTexts["Improve keyboard navigation in search results and verify selection remains visible."].exists)
     capture("Assistant proposal")
@@ -109,6 +106,7 @@ final class AssistantUITests: XCTestCase {
     app.terminate()
     app = launch("empty")
     XCTAssertTrue(app.staticTexts["No attention cards in this Mac's latest update."].waitForExistence(timeout: 10))
+    openToday(in: app)
     reveal(app.staticTexts["No planned items in this Mac's agenda."], in: app)
     capture("Assistant empty Today")
     app.terminate()
@@ -141,6 +139,7 @@ final class AssistantUITests: XCTestCase {
     reveal(task, in: app)
     XCTAssertTrue(task.isHittable)
     capture("Assistant reference · Dark · Accessibility XXXL")
+    openToday(in: app)
     reveal(app.staticTexts["Prepare search improvements"], in: app)
     capture("Assistant Today · Dark · Accessibility XXXL")
   }
@@ -148,21 +147,52 @@ final class AssistantUITests: XCTestCase {
   @MainActor
   func testConnectedConversationInDarkModeWithLargeText() {
     let app = launch("loaded", appearance: ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL", "-AppleInterfaceStyle", "Dark"])
-    app.buttons["macScope"].tap()
-    app.collectionViews.buttons["Fixture Mac"].tap()
-    let picker = app.buttons["assistantConversation"]
-    reveal(picker, in: app)
-    picker.tap()
-    app.collectionViews.buttons["Example conversation"].tap()
+    openChat(in: app)
     reveal(app.staticTexts["Task proposal"], in: app)
     capture("Assistant proposal · Dark · Accessibility XXXL")
     reveal(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Mac reported done")).firstMatch, in: app)
     capture("Assistant result · Dark · Accessibility XXXL")
     app.buttons["assistantWriteMessage"].tap()
-    XCTAssertTrue(app.textViews["assistantDraft"].waitForExistence(timeout: 5))
+    XCTAssertTrue(editor(in: app).waitForExistence(timeout: 5))
     capture("Assistant composer · Dark · Accessibility XXXL")
     app.buttons["Done"].tap()
     XCTAssertTrue(app.buttons["assistantWriteMessage"].waitForExistence(timeout: 5))
+  }
+
+  @MainActor
+  private func editor(in app: XCUIApplication) -> XCUIElement {
+    app.descendants(matching: .any).matching(identifier: "assistantDraft").firstMatch
+  }
+
+  @MainActor
+  private func chooseDestination(in app: XCUIApplication) {
+    app.buttons["assistantDestination"].tap()
+    app.buttons["Fixture Mac"].firstMatch.tap()
+  }
+
+  @MainActor
+  private func openChat(in app: XCUIApplication) {
+    let chat = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "assistantChat-")).firstMatch
+    reveal(chat, in: app)
+    chat.tap()
+    XCTAssertTrue(app.buttons["assistantConversationOptions"].waitForExistence(timeout: 5))
+  }
+
+  @MainActor
+  private func openToday(in app: XCUIApplication) {
+    let options = app.buttons["Assistant options"]
+    reveal(options, in: app)
+    options.tap()
+    app.buttons["Today · Fixture Mac"].firstMatch.tap()
+  }
+
+  @MainActor
+  private func goBack(in app: XCUIApplication) {
+    if app.buttons["designBack"].exists {
+      app.buttons["designBack"].tap()
+    } else {
+      app.navigationBars.buttons.element(boundBy: 0).tap()
+    }
   }
 
   @MainActor
@@ -176,31 +206,7 @@ final class AssistantUITests: XCTestCase {
 
   @MainActor
   private func reveal(_ element: XCUIElement, in app: XCUIApplication) {
-    for _ in 0 ..< 16 {
-      let scroll = app.scrollViews.firstMatch
-      let editor = app.textViews["assistantDraft"]
-      let composeButton = app.buttons["assistantWriteMessage"]
-      let top = max(scroll.frame.minY, app.navigationBars.firstMatch.frame.maxY) + 12
-      let bottom = editor.exists ? editor.frame.minY - 64 : composeButton.exists ? composeButton.frame.minY - 12 : app.tabBars.firstMatch.frame.minY - 12
-      let visible = CGRect(x: scroll.frame.minX, y: top, width: scroll.frame.width, height: max(0, bottom - top))
-      if element.exists {
-        let target = element.frame
-        let fullyVisible = target.height < visible.height - 24
-          ? target.minY >= top + 12 && target.maxY <= bottom - 12
-          : target.minY <= visible.midY && target.maxY >= visible.midY
-        if fullyVisible, element.elementType != .button || element.isHittable {
-          return
-        }
-      }
-      let origin = app.coordinate(withNormalizedOffset: .zero)
-      let offset = element.exists ? element.frame.midY - visible.midY : visible.height
-      let distance = min(max(abs(offset), 60), visible.height * 0.6)
-      let moveDown = offset < 0
-      let start = origin.withOffset(CGVector(dx: scroll.frame.midX, dy: moveDown ? top + 12 : bottom - 12))
-      let end = origin.withOffset(CGVector(dx: scroll.frame.midX, dy: moveDown ? top + 12 + distance : bottom - 12 - distance))
-      start.press(forDuration: 0.1, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.2)
-    }
-    XCTAssertTrue(element.exists && element.isHittable, "Expected Assistant content to remain reachable by scrolling.")
+    app.revealAssistantElement(element)
   }
 
   @MainActor

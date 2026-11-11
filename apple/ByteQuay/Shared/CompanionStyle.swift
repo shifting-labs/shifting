@@ -14,13 +14,168 @@
 import SwiftUI
 
 enum CompanionStyle {
-  static let accent = Color(uiColor: UIColor { traits in
-    traits.userInterfaceStyle == .dark
-      ? UIColor(red: 0.50, green: 0.71, blue: 1, alpha: 1)
-      : UIColor(red: 0.035, green: 0.41, blue: 0.85, alpha: 1)
-  })
-  static let background = Color(uiColor: .systemGroupedBackground)
-  static let surface = Color(uiColor: .secondarySystemGroupedBackground)
+  static var isDesignCapture: Bool {
+    #if DEBUG
+      ProcessInfo.processInfo.arguments.contains("--ui-design-capture")
+    #else
+      false
+    #endif
+  }
+
+  static let accent = color(0x0969DA, 0x80B6FF)
+  static let background = color(0xF6F8FA, 0x1E2025)
+  static let surface = color(0xFFFFFF, 0x292D35)
+  static let primaryText = color(0x1F2328, 0xC9CDD4)
+  static let secondaryText = color(0x57606A, 0xA9B2BF)
+  static let border = color(0xE3E3E6, 0x414854)
+  static let separator = color(0xEFEFF0, 0x333943)
+  static let field = color(0xECEFF2, 0x30353E)
+  static let success = color(0x1F883D, 0x287A43)
+  static let successText = color(0x1A7F37, 0x7DCE96)
+  static let successBackground = color(0xDAFBE1, 0x233B2C)
+  static let teal = color(0x39757A, 0x7FC8CF)
+
+  private static func color(_ light: UInt32, _ dark: UInt32) -> Color {
+    Color(uiColor: UIColor { traits in
+      let hex = traits.userInterfaceStyle == .dark ? dark : light
+      return UIColor(red: CGFloat((hex >> 16) & 255) / 255,
+                     green: CGFloat((hex >> 8) & 255) / 255,
+                     blue: CGFloat(hex & 255) / 255, alpha: 1)
+    })
+  }
+}
+
+struct DesignIcon: View {
+  let name: String
+  var size: CGFloat
+
+  init(_ name: String, size: CGFloat = 18) {
+    self.name = name
+    self.size = size
+  }
+
+  var body: some View {
+    Image("Design-\(name)")
+      .resizable()
+      .renderingMode(.template)
+      .frame(width: size, height: size)
+      .accessibilityHidden(true)
+  }
+}
+
+private struct DesignFont: ViewModifier {
+  @ScaledMetric private var size: CGFloat
+  let weight: Font.Weight
+
+  init(size: CGFloat, weight: Font.Weight, relativeTo: Font.TextStyle) {
+    _size = ScaledMetric(wrappedValue: size, relativeTo: relativeTo)
+    self.weight = weight
+  }
+
+  func body(content: Content) -> some View {
+    content.font(.system(size: size, weight: weight))
+  }
+}
+
+extension View {
+  func designFont(_ size: CGFloat, weight: Font.Weight = .regular, relativeTo: Font.TextStyle = .body) -> some View {
+    modifier(DesignFont(size: size, weight: weight, relativeTo: relativeTo))
+  }
+}
+
+struct CompanionRootHeader<Actions: View>: View {
+  let title: String
+  var horizontalPadding: CGFloat = 16
+  @ViewBuilder var actions: Actions
+
+  var body: some View {
+    HStack(alignment: .bottom, spacing: 10) {
+      Text(title)
+        .designFont(34, weight: .bold, relativeTo: .largeTitle)
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityAddTraits(.isHeader)
+        .accessibilityIdentifier("screenTitle")
+      actions.padding(.bottom, -2).offset(y: -2)
+    }
+    .foregroundStyle(CompanionStyle.primaryText)
+    .padding(.horizontal, horizontalPadding)
+    .padding(.top, -4)
+    .padding(.bottom, 4)
+    .background(CompanionStyle.background)
+  }
+}
+
+extension CompanionRootHeader where Actions == EmptyView {
+  init(title: String, horizontalPadding: CGFloat = 16) {
+    self.title = title
+    self.horizontalPadding = horizontalPadding
+    actions = EmptyView()
+  }
+}
+
+struct CompanionDetailHeader<Actions: View>: View {
+  @Environment(\.dismiss) private var dismiss
+  let title: String
+  var subtitle: String?
+  var background: Color
+  var backBackground: Color
+  @ViewBuilder var actions: Actions
+
+  init(title: String, subtitle: String? = nil, background: Color = CompanionStyle.background, backBackground: Color = CompanionStyle.surface, @ViewBuilder actions: () -> Actions) {
+    self.title = title
+    self.subtitle = subtitle
+    self.background = background
+    self.backBackground = backBackground
+    self.actions = actions()
+  }
+
+  var body: some View {
+    HStack(spacing: 8) {
+      Button { dismiss() } label: {
+        DesignIcon("chevron-left", size: 22)
+          .frame(width: 44, height: 44)
+          .background(backBackground, in: Circle())
+          .overlay { Circle().strokeBorder(CompanionStyle.border, lineWidth: 0.5) }
+      }
+      .buttonStyle(.plain)
+      .accessibilityLabel("Back")
+      .accessibilityIdentifier("designBack")
+      VStack(spacing: 1) {
+        Text(title).designFont(17, weight: .semibold)
+          .accessibilityAddTraits(.isHeader)
+          .accessibilityIdentifier("screenTitle")
+        if let subtitle {
+          Text(subtitle).designFont(13, relativeTo: .caption)
+            .foregroundStyle(CompanionStyle.secondaryText)
+        }
+      }
+      .fixedSize(horizontal: false, vertical: true)
+      .frame(maxWidth: .infinity)
+      ZStack {
+        Color.clear.frame(width: 44, height: 44).accessibilityHidden(true)
+        actions
+      }
+    }
+    .foregroundStyle(CompanionStyle.primaryText)
+    .padding(.horizontal, 12)
+    .padding(.top, -6)
+    .padding(.bottom, 8)
+    .background(background)
+    .overlay(alignment: .bottom) { CompanionStyle.border.frame(height: 0.5) }
+    .accessibilityElement(children: .contain)
+    .accessibilityIdentifier("detailHeader")
+  }
+}
+
+extension CompanionDetailHeader where Actions == EmptyView {
+  init(title: String, subtitle: String? = nil, background: Color = CompanionStyle.background, backBackground: Color = CompanionStyle.surface) {
+    self.title = title
+    self.subtitle = subtitle
+    self.background = background
+    self.backBackground = backBackground
+    actions = EmptyView()
+  }
 }
 
 struct Surface<Content: View>: View {
@@ -32,12 +187,13 @@ struct Surface<Content: View>: View {
       .padding(16)
       .background(CompanionStyle.surface, in: RoundedRectangle(cornerRadius: 16))
       .overlay {
-        RoundedRectangle(cornerRadius: 16).strokeBorder(.primary.opacity(0.06))
+        RoundedRectangle(cornerRadius: 16).strokeBorder(CompanionStyle.border)
       }
   }
 }
 
 struct MacScopePicker: View {
+  var compact = false
   @Environment(AppStore.self) private var store
   @Environment(\.dynamicTypeSize) private var textSize
 
@@ -52,21 +208,21 @@ struct MacScopePicker: View {
       }
     } label: {
       HStack(spacing: 6) {
-        Image(systemName: store.selectedMacID == nil ? "square.grid.2x2" : "desktopcomputer")
-        if !textSize.isAccessibilitySize {
+        DesignIcon(store.selectedMacID == nil ? "layout-grid" : "monitor", size: 16)
+        if !compact, !textSize.isAccessibilitySize {
           Text(store.selectedMacID.map(store.macName) ?? "All Macs")
             .truncationMode(.tail)
             .frame(maxWidth: 72)
-          Image(systemName: "chevron.down").font(.caption2.weight(.semibold))
+          DesignIcon("chevron-down", size: 13)
         }
       }
-      .font(.subheadline.weight(.medium))
+      .designFont(14, weight: .semibold, relativeTo: .subheadline)
       .lineLimit(1)
       .padding(.horizontal, 12)
-      .frame(minWidth: 44, minHeight: 36)
-      .foregroundStyle(.primary)
-      .background(CompanionStyle.surface, in: Capsule())
-      .overlay { Capsule().strokeBorder(.primary.opacity(0.08)) }
+      .frame(minWidth: 44, minHeight: 40)
+      .foregroundStyle(CompanionStyle.primaryText)
+      .background(CompanionStyle.surface.opacity(0.85), in: Capsule())
+      .overlay { Capsule().strokeBorder(CompanionStyle.border, lineWidth: 0.5) }
       .frame(minHeight: 44)
     }
     .buttonStyle(.plain)
@@ -94,9 +250,11 @@ struct OriginLabel: View {
   let macID: UUID
 
   var body: some View {
-    Label(store.macName(macID), systemImage: "desktopcomputer")
-      .font(.caption)
-      .foregroundStyle(.secondary)
+    HStack(spacing: 5) {
+      DesignIcon("monitor", size: 14).foregroundStyle(CompanionStyle.teal)
+      Text(store.macName(macID)).designFont(13, relativeTo: .caption)
+    }
+    .foregroundStyle(CompanionStyle.secondaryText)
   }
 }
 

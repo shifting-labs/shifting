@@ -61,21 +61,8 @@ final class WorkToolbarRenderTests: XCTestCase {
       attachment.name = "\(assistant ? "Assistant" : "Work") toolbar \(Int(width)) \(largeText ? "dark large" : "light")"
       attachment.lifetime = .keepAlways
       add(attachment)
-      let bar = try XCTUnwrap(navigationBar(in: controller.view))
-      XCTAssertEqual(bar.topItem?.title, assistant ? "Assistant" : "Work")
-      if !assistant {
-        XCTAssertTrue(bar.prefersLargeTitles)
-      }
       XCTAssertEqual(store.selectedMacID, macID)
       XCTAssertEqual(store.macName(macID), name)
     }
-  }
-
-  @MainActor
-  private func navigationBar(in view: UIView) -> UINavigationBar? {
-    if let bar = view as? UINavigationBar {
-      return bar
-    }
-    return view.subviews.lazy.compactMap { self.navigationBar(in: $0) }.first
   }
 }

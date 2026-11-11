@@ -34,11 +34,17 @@ final class AttentionInboxRenderTests: XCTestCase {
     let sync = CompanionSyncService(isEnabled: false, defaults: defaults, cacheDirectory: nil, outboxFile: nil)
     store.activateAttention(scope: f.scope, macIDs: [f.mac, f.otherMac])
     try store.replaceConnectedSnapshots([f.snapshot([result], now: now), f.snapshot([decision], macID: f.otherMac, now: now)], now: now)
-    for dark in [false, true] {
+    XCTAssertEqual(store.attention.visible(unreadOnly: true).count, 2)
+    let readResult = try XCTUnwrap(store.attention.visible().first { $0.macID == f.mac })
+    store.attention.markRead(readResult)
+    for (dark, unreadOnly) in [(false, true), (false, false), (true, true), (true, false)] {
       let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
       let window = UIWindow(windowScene: scene)
       let controller = UIHostingController(rootView: NavigationStack {
-        WorkView()
+        ScrollView { AttentionInboxView(unreadOnly: unreadOnly).padding(16) }
+          .background(CompanionStyle.background)
+          .safeAreaInset(edge: .top, spacing: 0) { CompanionDetailHeader(title: "Inbox") }
+          .toolbar(.hidden, for: .navigationBar)
       }.environment(store).environment(sync).environment(\.scenePhase, .active).environment(\.dynamicTypeSize, dark ? .accessibility3 : .large))
       window.overrideUserInterfaceStyle = dark ? .dark : .light
       window.rootViewController = controller
@@ -47,19 +53,17 @@ final class AttentionInboxRenderTests: XCTestCase {
       defer { window.isHidden = true; window.rootViewController = nil }
       controller.view.layoutIfNeeded()
       try await Task.sleep(for: .milliseconds(250))
-      let selector = try XCTUnwrap(find(UISegmentedControl.self, in: controller.view))
-      XCTAssertEqual(selector.titleForSegment(at: 0), "Tasks")
-      XCTAssertEqual(selector.titleForSegment(at: 2), "Inbox")
-      selector.selectedSegmentIndex = 2
-      selector.sendActions(for: .valueChanged)
-      try await Task.sleep(for: .milliseconds(250))
-      capture(window, name: dark ? "Inbox dark large" : "Inbox light")
+      let name = "Inbox \(unreadOnly ? "unread" : "all") \(dark ? "dark large" : "light")"
+      capture(window, name: name)
       if dark, let scroll = find(UIScrollView.self, in: controller.view) {
         scroll.setContentOffset(CGPoint(x: 0, y: max(0, scroll.contentSize.height - scroll.bounds.height + scroll.adjustedContentInset.bottom)), animated: false)
         try await Task.sleep(for: .milliseconds(100))
-        capture(window, name: "Inbox dark large final row")
+        capture(window, name: "\(name) final row")
       }
-      XCTAssertEqual(store.attention.visible(unreadOnly: true).count, 2)
+      XCTAssertEqual(Set(store.attention.visible(unreadOnly: unreadOnly).map(\.macID)),
+                     unreadOnly ? Set([f.otherMac]) : Set([f.mac, f.otherMac]))
+      XCTAssertEqual(store.attention.visible(unreadOnly: true).count, 1)
+      XCTAssertEqual(store.attention.visible(unreadOnly: false).count, 2)
       XCTAssertTrue(sync.outbox.visibleEntries.isEmpty)
     }
   }

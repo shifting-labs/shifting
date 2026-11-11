@@ -29,8 +29,9 @@ struct AttentionInboxView: View {
   @State private var macID: UUID?
   @State private var destination: AttentionTaskRoute?
 
-  init(macID: UUID? = nil) {
+  init(macID: UUID? = nil, unreadOnly: Bool = true) {
     _macID = State(initialValue: macID)
+    _unreadOnly = State(initialValue: unreadOnly)
   }
 
   var body: some View {
@@ -38,16 +39,32 @@ struct AttentionInboxView: View {
       let rows = store.isPreview ? [] : store.attention.visible(macID: macID, unreadOnly: unreadOnly, now: context.date)
       let unreadCount = store.isPreview ? 0 : store.attention.visible(macID: macID, unreadOnly: true, now: context.date).count
       LazyVStack(alignment: .leading, spacing: 10) {
-        Picker("Inbox Mac", selection: $macID) {
-          Text("All Macs").tag(UUID?.none)
-          ForEach(macOptions, id: \.id) { mac in Text(mac.name).tag(Optional(mac.id)) }
-        }.accessibilityIdentifier("inboxMacScope")
-        Picker("Inbox items", selection: $unreadOnly) {
-          Text("Unread (\(unreadCount))").tag(true)
-          Text("All").tag(false)
-        }.pickerStyle(.segmented)
+        Menu {
+          Picker("Inbox Mac", selection: $macID) {
+            Text("All Macs").tag(UUID?.none)
+            ForEach(macOptions, id: \.id) { mac in Text(mac.name).tag(Optional(mac.id)) }
+          }
+        } label: {
+          HStack(spacing: 6) {
+            DesignIcon(macID == nil ? "layout-grid" : "monitor", size: 16)
+            Text(macOptions.first(where: { $0.id == macID })?.name ?? "All Macs")
+            DesignIcon("chevron-down", size: 14)
+          }
+          .designFont(14, weight: .semibold, relativeTo: .subheadline)
+          .padding(.horizontal, 12).frame(minHeight: 44)
+          .foregroundStyle(CompanionStyle.primaryText)
+          .background(CompanionStyle.surface, in: Capsule())
+          .overlay { Capsule().strokeBorder(CompanionStyle.border, lineWidth: 0.5) }
+        }
+        .accessibilityIdentifier("inboxMacScope")
+        WorkSegmentedControl {
+          WorkSegmentButton("Unread (\(unreadCount))", selected: unreadOnly) { unreadOnly = true }
+            .accessibilityIdentifier("inboxUnread")
+          WorkSegmentButton("All", selected: !unreadOnly) { unreadOnly = false }
+            .accessibilityIdentifier("inboxAll")
+        }
         Text("Results and decisions from your Macs. Open a task to see its current details.")
-          .font(.footnote).foregroundStyle(.secondary)
+          .designFont(13, relativeTo: .footnote).foregroundStyle(CompanionStyle.secondaryText)
         if !store.isPreview, store.attention.isTruncated(macID: macID) {
           Label("Some inbox items could not be included. Existing items and read marks have been kept.", systemImage: "exclamationmark.circle")
             .font(.footnote).foregroundStyle(.orange)
@@ -68,39 +85,43 @@ struct AttentionInboxView: View {
               destination = AttentionTaskRoute(entry)
               store.attention.markRead(entry)
             } label: {
-              WorkStatusCard(color: entry.kind == .decision ? .orange : .green) {
+              WorkStatusCard(color: entry.kind == .decision ? WorkStyle.attention : CompanionStyle.success) {
                 HStack(alignment: .top, spacing: 10) {
-                  Image(systemName: entry.kind == .decision ? "questionmark.circle" : "checkmark.bubble")
-                    .foregroundStyle(entry.kind == .decision ? Color.orange : .green)
+                  DesignIcon(entry.kind == .decision ? "message-circle-question" : "circle-check", size: 18)
+                    .frame(width: 22, alignment: .leading).padding(.top, 1)
+                    .foregroundStyle(entry.kind == .decision ? WorkStyle.attention : CompanionStyle.success)
                     .accessibilityHidden(true)
-                  VStack(alignment: .leading, spacing: 5) {
+                  VStack(alignment: .leading, spacing: 3) {
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
-                      Text(display.item.title).font(.subheadline.weight(.semibold))
+                      Text(display.item.title).designFont(16).lineSpacing(2)
                         .frame(maxWidth: .infinity, alignment: .leading)
                       if entry.readAt == nil {
                         Image(systemName: "circle.fill").font(.caption2).foregroundStyle(CompanionStyle.accent).accessibilityLabel("Unread")
                       }
                     }
-                    Text(entry.status(at: context.date)).font(.caption).foregroundStyle(entry.kind == .decision ? Color.orange : .green)
-                    Label(display.macName, systemImage: "desktopcomputer").font(.caption).foregroundStyle(.secondary)
+                    Text(entry.status(at: context.date)).designFont(13, relativeTo: .caption)
+                      .foregroundStyle(entry.kind == .decision ? WorkStyle.attention : CompanionStyle.success)
+                    HStack(spacing: 5) {
+                      DesignIcon("monitor", size: 14).foregroundStyle(WorkStyle.mac)
+                      Text(display.macName).designFont(13, relativeTo: .caption).foregroundStyle(CompanionStyle.secondaryText)
+                    }.padding(.top, 4)
                     let occurred = Date(timeIntervalSince1970: Double(entry.occurredAt) / 1000)
-                    Text(occurred, style: .relative).font(.caption).foregroundStyle(.secondary)
+                    Text(occurred, style: .relative).designFont(13, relativeTo: .caption).foregroundStyle(CompanionStyle.secondaryText)
                       .accessibilityLabel(occurred.formatted())
                     if let deadline = display.item.deadline, display.item.status == .pending, deadline > AttentionEntry.milliseconds(context.date) {
                       Text("Decision deadline: \(Date(timeIntervalSince1970: Double(deadline) / 1000).formatted(date: .omitted, time: .standard))")
-                        .font(.caption).foregroundStyle(.orange)
+                        .designFont(13, relativeTo: .caption).foregroundStyle(WorkStyle.attention)
                     }
                     if let contact = store.macs.first(where: { $0.id == entry.macID })?.lastContact {
-                      Text("Mac update \(contact.formatted(.relative(presentation: .numeric)))").font(.caption).foregroundStyle(.secondary)
+                      Text("Mac update \(contact.formatted(.relative(presentation: .numeric)))").designFont(13, relativeTo: .caption).foregroundStyle(CompanionStyle.secondaryText)
                     } else {
-                      Text("Saved on this iPhone · Mac status unavailable").font(.caption).foregroundStyle(.secondary)
+                      Text("Saved on this iPhone · Mac status unavailable").designFont(13, relativeTo: .caption).foregroundStyle(CompanionStyle.secondaryText)
                     }
                   }
                   .frame(maxWidth: .infinity, alignment: .leading)
-                  Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary).accessibilityHidden(true)
                 }
               }
-              .foregroundStyle(.primary)
+              .foregroundStyle(CompanionStyle.primaryText)
             }
             .buttonStyle(.plain)
             .accessibilityElement(children: .combine)

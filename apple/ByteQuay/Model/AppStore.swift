@@ -93,6 +93,7 @@ final class AppStore {
     section: PRSection,
     circle: CircleFilter = .none,
     search: String = "",
+    includingHiddenRepositoryScopedID: String? = nil,
     now: Date = .now,
     from requests: [PullRequestSummary]? = nil
   ) -> [PullRequestSummary] {
@@ -115,7 +116,7 @@ final class AppStore {
       case .yours: return pr.isMine
       case .watched:
         return pr.isWatched && repositories.contains {
-          $0.id == pr.workspaceID && $0.macID == pr.macID && $0.isVisible
+          $0.id == pr.workspaceID && $0.macID == pr.macID && ($0.isVisible || $0.scopedID == includingHiddenRepositoryScopedID)
         }
       }
     }.sorted {

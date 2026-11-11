@@ -182,20 +182,153 @@ struct AssistantTodayView: View {
   }
 }
 
+struct AssistantHomeTodayView: View {
+  @Environment(CompanionSyncService.self) private var sync
+  let macs: [CompanionMac]
+
+  private func cards(_ mac: CompanionMac, states: [String]) -> [ReadAssistantAttention] {
+    guard case let .assistantToday(today) = sync.reads.state(.assistantToday, macID: mac.id).data else { return [] }
+    return today.attention.filter { states.contains($0.state) }
+  }
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 10) {
+      ForEach(macs) { mac in
+        let state = sync.reads.state(.assistantToday, macID: mac.id)
+        if state.isStale || state.data == nil || !sync.accountVerified {
+          VStack(alignment: .leading, spacing: 4) {
+            AssistantOrigin(macID: mac.id)
+            AssistantReadStatus(state: state, macID: mac.id, query: .assistantToday)
+            if state.isUnavailable {
+              Text("Today unavailable").designFont(16)
+            } else if state.message != nil, state.data == nil {
+              Text("Could not load Today").designFont(16)
+            }
+          }
+        }
+        if case let .assistantToday(today) = state.data, today.attention.isEmpty {
+          Text("No attention cards in this Mac's latest update.")
+            .designFont(14).foregroundStyle(CompanionStyle.secondaryText)
+        }
+      }
+      group("Needs you", states: ["APPROVAL_REQUIRED", "ANSWER_REQUIRED", "PROPOSAL", "ATTENTION"])
+      group("Running", states: ["PROGRESS"])
+      group("Results", states: ["RESULT_READY", "COMPLETED"])
+      ForEach(macs) { mac in
+        if case let .assistantToday(today) = sync.reads.state(.assistantToday, macID: mac.id).data, today.truncated {
+          VStack(alignment: .leading, spacing: 4) {
+            AssistantOrigin(macID: mac.id)
+            Text("This bounded view omits some cards or text. Open ByteQuay on the Mac for the complete view.")
+              .designFont(13, relativeTo: .caption).foregroundStyle(CompanionStyle.secondaryText)
+          }
+        }
+      }
+    }
+  }
+
+  @ViewBuilder
+  private func group(_ title: LocalizedStringKey, states: [String]) -> some View {
+    let count = macs.reduce(0) { $0 + cards($1, states: states).count }
+    if count > 0 {
+      AssistantSectionHeading(title: title, count: count, isPartial: macs.contains { mac in
+        if case let .assistantToday(today) = sync.reads.state(.assistantToday, macID: mac.id).data {
+          return today.truncated
+        }
+        return false
+      })
+      ForEach(macs) { mac in
+        ForEach(cards(mac, states: states), id: \.id) { card in
+          let source = sync.reads.state(.assistantToday, macID: mac.id).sourceGrant
+          if let reference = card.reference {
+            AssistantReferenceButton(reference: reference, macID: mac.id, sourceGrant: source) {
+              AssistantAttentionCard(card: card, macID: mac.id)
+            }
+          } else {
+            AssistantAttentionCard(card: card, macID: mac.id)
+              .accessibilityHint("Open this item on the Mac.")
+          }
+        }
+      }
+    }
+  }
+}
+
+struct AssistantAttentionCard: View {
+  @Environment(\.dynamicTypeSize) private var textSize
+  let card: ReadAssistantAttention
+  let macID: UUID
+
+  private var color: Color {
+    card.state == "PROGRESS" ? CompanionStyle.accent : ["RESULT_READY", "COMPLETED"].contains(card.state) ? CompanionStyle.success : AssistantPalette.warning
+  }
+
+  var body: some View {
+    AssistantCard(color: color, symbol: card.state == "PROGRESS" ? "loader-circle" : ["RESULT_READY", "COMPLETED"].contains(card.state) ? "circle-check" : "message-circle-question", rail: card.state == "PROGRESS" || ["RESULT_READY", "COMPLETED"].contains(card.state) ? nil : Color(red: 212 / 255, green: 167 / 255, blue: 44 / 255)) {
+      HStack(alignment: .top, spacing: 10) {
+        VStack(alignment: .leading, spacing: 3) {
+          Text(card.title).designFont(16).foregroundStyle(CompanionStyle.primaryText)
+            .lineSpacing(2).padding(.vertical, 1)
+            .fixedSize(horizontal: false, vertical: true)
+          Text(card.message).designFont(13, relativeTo: .caption)
+            .foregroundStyle(CompanionStyle.secondaryText)
+            .lineLimit(textSize.isAccessibilitySize ? nil : 1).frame(minHeight: 18)
+          AssistantOrigin(macID: macID).padding(.top, 4)
+          if card.truncated {
+            Text("Card shortened for iPhone.").designFont(12, relativeTo: .caption)
+              .foregroundStyle(CompanionStyle.secondaryText)
+          }
+        }.frame(maxWidth: .infinity, alignment: .leading)
+        if !textSize.isAccessibilitySize {
+          time
+        }
+      }
+      if textSize.isAccessibilitySize {
+        time
+      }
+    }
+    .accessibilityElement(children: .combine)
+    .accessibilityValue(card.state.replacingOccurrences(of: "_", with: " ").capitalized)
+  }
+
+  @ViewBuilder
+  private var time: some View {
+    if let expires = card.expiresAt {
+      let deadline = Date(timeIntervalSince1970: Double(expires) / 1000)
+      if deadline > .now {
+        HStack(spacing: 3) {
+          Text(timerInterval: Date.now ... deadline, countsDown: true).monospacedDigit()
+          Text("left")
+        }
+        .designFont(13, relativeTo: .caption).fixedSize()
+        .foregroundStyle(CompanionStyle.secondaryText)
+      } else {
+        Text("Expired").designFont(13, relativeTo: .caption).foregroundStyle(CompanionStyle.secondaryText)
+      }
+    } else {
+      AssistantRelativeTime(milliseconds: card.occurredAt)
+    }
+  }
+}
+
 struct AssistantSectionHeading: View {
   let title: LocalizedStringKey
   var count: Int?
+  var isPartial = false
 
   var body: some View {
     HStack(spacing: 6) {
-      Text(title).textCase(.uppercase)
+      Text(title).textCase(.uppercase).designFont(13, weight: .semibold, relativeTo: .caption)
       if let count {
-        Text(count, format: .number)
+        Text(count, format: .number).designFont(13, weight: .medium, relativeTo: .caption)
+        if isPartial {
+          Text("shown").designFont(13, relativeTo: .caption)
+        }
       }
     }
-    .font(.caption.weight(.semibold))
-    .foregroundStyle(.secondary)
-    .padding(.top, 4)
+    .frame(minHeight: 18)
+    .tracking(0.2)
+    .foregroundStyle(CompanionStyle.secondaryText)
+    .padding(.top, 8).padding(.horizontal, 4)
     .accessibilityElement(children: .combine)
     .accessibilityAddTraits(.isHeader)
   }
@@ -204,20 +337,64 @@ struct AssistantSectionHeading: View {
 struct AssistantCard<Content: View>: View {
   let color: Color
   let symbol: String
+  var rail: Color?
   @ViewBuilder var content: Content
 
   var body: some View {
     HStack(alignment: .top, spacing: 10) {
-      Image(systemName: symbol).font(.system(size: 17)).foregroundStyle(color).frame(width: 20).accessibilityHidden(true)
-      VStack(alignment: .leading, spacing: 6) { content }
+      Group {
+        if ["loader-circle", "circle-check", "message-circle-question", "list-checks", "git-pull-request", "circle-dot"].contains(symbol) {
+          DesignIcon(symbol, size: 18)
+        } else {
+          Image(systemName: symbol).font(.system(size: 18))
+        }
+      }
+      .foregroundStyle(color).frame(width: 22, height: 21, alignment: .leading).accessibilityHidden(true)
+      VStack(alignment: .leading, spacing: 4) { content }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
-    .padding(12)
-    .padding(.leading, 4)
-    .background(CompanionStyle.surface, in: RoundedRectangle(cornerRadius: 12))
+    .padding(.vertical, 13).padding(.leading, 19).padding(.trailing, 15)
+    .background(CompanionStyle.surface, in: RoundedRectangle(cornerRadius: 14))
     .overlay(alignment: .leading) {
-      RoundedRectangle(cornerRadius: 1).fill(color).frame(width: 2).padding(.vertical, 12).padding(.leading, 6)
+      RoundedRectangle(cornerRadius: 2).fill(rail ?? color).frame(width: 3).padding(.vertical, 13).padding(.leading, 7)
     }
-    .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(.primary.opacity(0.08)) }
+    .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(CompanionStyle.border) }
   }
+}
+
+struct AssistantOrigin: View {
+  @Environment(AppStore.self) private var store
+  let macID: UUID
+
+  var body: some View {
+    HStack(spacing: 5) {
+      DesignIcon("monitor", size: 14).foregroundStyle(AssistantPalette.teal)
+      Text(store.macName(macID)).designFont(13, relativeTo: .caption)
+        .foregroundStyle(CompanionStyle.secondaryText)
+    }.frame(minHeight: 18)
+  }
+}
+
+struct AssistantRelativeTime: View {
+  let milliseconds: Int64
+  var clock = false
+
+  var body: some View {
+    Group {
+      if clock {
+        Text(Date(timeIntervalSince1970: Double(milliseconds) / 1000), format: .dateTime.hour(.defaultDigits(amPM: .omitted)).minute())
+      } else {
+        Text(Date(timeIntervalSince1970: Double(milliseconds) / 1000), style: .relative)
+      }
+    }
+    .designFont(13, relativeTo: .caption).monospacedDigit()
+    .foregroundStyle(CompanionStyle.secondaryText).fixedSize().frame(minHeight: 21)
+  }
+}
+
+enum AssistantPalette {
+  static let bubble = Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? UIColor(red: 37 / 255, green: 53 / 255, blue: 76 / 255, alpha: 1) : UIColor(red: 221 / 255, green: 244 / 255, blue: 255 / 255, alpha: 1) })
+  static let warning = Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? UIColor(red: 234 / 255, green: 196 / 255, blue: 121 / 255, alpha: 1) : UIColor(red: 154 / 255, green: 103 / 255, blue: 0, alpha: 1) })
+  static let teal = Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? UIColor(red: 118 / 255, green: 201 / 255, blue: 194 / 255, alpha: 1) : UIColor(red: 27 / 255, green: 124 / 255, blue: 131 / 255, alpha: 1) })
+  static let conversation = Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? UIColor(red: 30 / 255, green: 32 / 255, blue: 37 / 255, alpha: 1) : .white })
 }

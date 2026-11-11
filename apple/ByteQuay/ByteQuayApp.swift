@@ -22,7 +22,7 @@ struct ByteQuayApp: App {
     WindowGroup {
       VStack(spacing: 0) {
         #if DEBUG
-          if delegate.assistantFixture != nil {
+          if delegate.assistantFixture != nil, !CompanionStyle.isDesignCapture {
             AssistantUIFixtureBadge()
           }
         #endif
@@ -32,6 +32,7 @@ struct ByteQuayApp: App {
       .environment(delegate.sync)
       .environment(delegate.connection)
       .tint(CompanionStyle.accent)
+      .foregroundStyle(CompanionStyle.primaryText)
       #if DEBUG
         .preferredColorScheme(ProcessInfo.processInfo.arguments.contains("--ui-dark") ? .dark : delegate.assistantFixture.map { $0.isDark ? .dark : .light })
         .task { await delegate.assistantFixture?.prepare() }
@@ -57,7 +58,7 @@ struct CompanionView: View {
 
   var body: some View {
     VStack(spacing: 0) {
-      if store.isPreview {
+      if store.isPreview, !CompanionStyle.isDesignCapture {
         HStack {
           Label(textSize.isAccessibilitySize ? "Preview" : "Preview · Sample data", systemImage: "eye")
             .font(.caption)
@@ -75,17 +76,21 @@ struct CompanionView: View {
         .background(CompanionStyle.accent.opacity(0.08))
       }
       TabView(selection: $tab) {
-        NavigationStack { AssistantView() }
+        NavigationStack { AssistantView().modifier(CompanionTabBarInset(selection: $tab)) }
           .tabItem { Label("Assistant", systemImage: "bubble.left") }
+          .toolbar(.hidden, for: .tabBar)
           .tag(CompanionTab.assistant)
-        NavigationStack { WorkView() }
+        NavigationStack { WorkView().modifier(CompanionTabBarInset(selection: $tab)) }
           .tabItem { Label("Work", systemImage: "checklist") }
+          .toolbar(.hidden, for: .tabBar)
           .tag(CompanionTab.work)
-        NavigationStack { PullRequestsView() }
+        NavigationStack { PullRequestsView().modifier(CompanionTabBarInset(selection: $tab)) }
           .tabItem { Label("Pull requests", systemImage: "arrow.triangle.pull") }
+          .toolbar(.hidden, for: .tabBar)
           .tag(CompanionTab.pullRequests)
-        NavigationStack { SettingsView() }
+        NavigationStack { SettingsView().modifier(CompanionTabBarInset(selection: $tab)) }
           .tabItem { Label("Settings", systemImage: "gearshape") }
+          .toolbar(.hidden, for: .tabBar)
           .tag(CompanionTab.settings)
       }
       .id("\(store.isPreview)-\(sync.navigationID)")
@@ -104,8 +109,65 @@ struct CompanionView: View {
   }
 }
 
-enum CompanionTab: Hashable {
+enum CompanionTab: String, Hashable, CaseIterable {
   case assistant, work, pullRequests, settings
+}
+
+private struct CompanionTabBarInset: ViewModifier {
+  @Binding var selection: CompanionTab
+  @State private var keyboardVisible = false
+
+  func body(content: Content) -> some View {
+    content
+      .safeAreaInset(edge: .bottom, spacing: 0) {
+        if !keyboardVisible {
+          CompanionTabBar(selection: $selection)
+            .padding(.horizontal, 14)
+            .padding(.bottom, -10)
+        }
+      }
+      .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in keyboardVisible = true }
+      .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in keyboardVisible = false }
+  }
+}
+
+private struct CompanionTabBar: View {
+  @Binding var selection: CompanionTab
+
+  var body: some View {
+    HStack(spacing: 0) {
+      tab(.assistant, title: "Assistant", icon: "message-circle")
+      tab(.work, title: "Work", icon: "list-checks")
+      tab(.pullRequests, title: "Pull requests", icon: "git-pull-request")
+      tab(.settings, title: "Settings", icon: "settings")
+    }
+    .padding(4)
+    .frame(height: 73)
+    .background(CompanionStyle.surface.opacity(0.86), in: Capsule())
+    .background(.ultraThinMaterial, in: Capsule())
+    .overlay { Capsule().strokeBorder(CompanionStyle.border, lineWidth: 0.5) }
+    .shadow(color: .black.opacity(0.12), radius: 12, y: 6)
+    .accessibilityElement(children: .contain)
+    .accessibilityIdentifier("companionTabBar")
+  }
+
+  private func tab(_ value: CompanionTab, title: String, icon: String) -> some View {
+    Button { selection = value } label: {
+      VStack(spacing: 2) {
+        DesignIcon(icon, size: 23)
+        Text(title).font(.system(size: 10.5, weight: .semibold))
+          .lineLimit(1)
+      }
+      .foregroundStyle(selection == value ? CompanionStyle.accent : CompanionStyle.primaryText)
+      .frame(maxWidth: .infinity, maxHeight: .infinity)
+      .background(selection == value ? CompanionStyle.accent.opacity(0.10) : .clear, in: Capsule())
+      .contentShape(Capsule())
+    }
+    .buttonStyle(.plain)
+    .accessibilityLabel(title)
+    .accessibilityAddTraits(selection == value ? .isSelected : [])
+    .accessibilityIdentifier("tab-\(value.rawValue)")
+  }
 }
 
 #Preview("Unpaired") {

@@ -15,33 +15,71 @@ import XCTest
 
 final class WorkPresentationUITests: XCTestCase {
   @MainActor
+  func testWorkItemsAndInboxRemainReachableFromWork() {
+    continueAfterFailure = false
+    let app = XCUIApplication()
+    app.launchArguments = ["--ui-design-capture"]
+    app.launch()
+    XCTAssertTrue(app.buttons["enterPreview"].waitForExistence(timeout: 10))
+    app.buttons["enterPreview"].tap()
+    app.buttons["tab-work"].tap()
+    app.buttons["workItems"].tap()
+    let item = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Make search results easier to scan")).firstMatch
+    XCTAssertTrue(item.waitForExistence(timeout: 5))
+    capture("Work items · Light")
+    item.tap()
+    XCTAssertEqual(app.staticTexts["screenTitle"].label, "Work item")
+    capture("Work item detail · Light")
+    app.buttons["Start task"].tap()
+    XCTAssertTrue(app.navigationBars["Start task"].waitForExistence(timeout: 5))
+    XCTAssertTrue(app.staticTexts["Studio Mac"].exists)
+    app.buttons["Done"].tap()
+    app.buttons["designBack"].tap()
+    app.buttons["workOptions"].tap()
+    app.buttons["Inbox"].tap()
+    XCTAssertTrue(app.staticTexts["No unread items"].waitForExistence(timeout: 5))
+    XCTAssertEqual(app.staticTexts["screenTitle"].label, "Inbox")
+    XCTAssertTrue(app.buttons["inboxUnread"].isSelected)
+    app.buttons["inboxAll"].tap()
+    XCTAssertTrue(app.staticTexts["No inbox items"].waitForExistence(timeout: 5))
+    XCTAssertTrue(app.buttons["inboxAll"].isSelected)
+    XCTAssertFalse(app.buttons["inboxUnread"].isSelected)
+    app.buttons["inboxUnread"].tap()
+    XCTAssertTrue(app.staticTexts["No unread items"].waitForExistence(timeout: 5))
+    XCTAssertTrue(app.buttons["inboxUnread"].isSelected)
+    XCTAssertFalse(app.buttons["inboxAll"].isSelected)
+    capture("Inbox · Light")
+    app.terminate()
+  }
+
+  @MainActor
   func testTaskSectionsAndComposerInLightAndDarkLargeText() {
     continueAfterFailure = false
     for largeText in [false, true] {
       let app = XCUIApplication()
+      app.launchArguments = ["--ui-design-capture"]
       if largeText {
-        app.launchArguments = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL", "-AppleInterfaceStyle", "Dark", "--ui-dark"]
+        app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL", "-AppleInterfaceStyle", "Dark", "--ui-dark"]
       }
       app.launch()
       XCTAssertTrue(app.buttons["enterPreview"].waitForExistence(timeout: 10))
       app.buttons["enterPreview"].tap()
-      app.tabBars.buttons["Work"].tap()
-      XCTAssertTrue(app.segmentedControls.buttons["Tasks"].waitForExistence(timeout: 5))
+      app.buttons["tab-work"].tap()
+      XCTAssertTrue(app.buttons["workTasks"].waitForExistence(timeout: 5))
       capture(largeText ? "Work · Dark · Accessibility XXXL" : "Work · Light")
-      app.segmentedControls.buttons["Completed"].tap()
+      app.buttons["workOptions"].tap()
+      app.buttons["Completed"].tap()
       let completed = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Add keyboard shortcuts to search")).firstMatch
       reveal(completed, in: app)
       XCTAssertTrue(completed.isHittable)
       capture(largeText ? "Work results · Dark · Accessibility XXXL" : "Work results · Light")
-      let active = app.segmentedControls.buttons["Active"]
-      for _ in 0 ..< 10 where !active.isHittable {
-        app.swipeDown()
-      }
-      active.tap()
+      app.buttons["workOptions"].tap()
+      app.buttons["Active"].tap()
       let task = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Fix pagination on the activity feed")).firstMatch
       reveal(task, in: app)
       task.tap()
-      XCTAssertTrue(app.navigationBars["Task"].waitForExistence(timeout: 5))
+      XCTAssertTrue(app.staticTexts["screenTitle"].waitForExistence(timeout: 5))
+      XCTAssertEqual(app.staticTexts["screenTitle"].label, "Task")
       capture(largeText ? "Task detail · Dark · Accessibility XXXL" : "Task detail · Light")
       let editor = app.descendants(matching: .any).matching(identifier: "previewTaskFollowUp").firstMatch
       reveal(editor, in: app)

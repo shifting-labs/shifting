@@ -25,116 +25,137 @@ struct PullRequestsView: View {
   @State private var circle = CircleFilter.none
   @State private var search = ""
   @State private var repository = ""
+  @State private var includingHiddenRepositoryScopedID: String?
   @State private var state: PullRequestState?
   @State private var refreshing = false
   @State private var isVisible = false
   @FocusState private var searching: Bool
+  let showsBackButton: Bool
 
-  init(workspaceID: String = "", section: PRSection = .recent) {
+  init(workspaceID: String = "", section: PRSection = .recent, repository: String = "", circle: CircleFilter = .none, includingHiddenRepositoryScopedID: String? = nil, showsBackButton: Bool = false) {
     _workspaceID = State(initialValue: workspaceID)
     _section = State(initialValue: section)
+    _repository = State(initialValue: repository)
+    _circle = State(initialValue: circle)
+    _includingHiddenRepositoryScopedID = State(initialValue: includingHiddenRepositoryScopedID)
+    self.showsBackButton = showsBackButton
   }
 
   private var requests: [PullRequestSummary] {
     let pageRows = !store.isPreview && section != .recent ? Self.pageRows(read: pageRead, query: listQuery, macID: store.selectedMacID) : nil
-    return store.filteredPullRequests(section: section, circle: circle, search: search, from: pageRows).filter {
+    return store.filteredPullRequests(section: section, circle: circle, search: search, includingHiddenRepositoryScopedID: includingHiddenRepositoryScopedID, from: pageRows).filter {
       (workspaceID.isEmpty || $0.workspaceID == workspaceID) && (repository.isEmpty || $0.repository == repository) && (state == nil || $0.state == state)
     }
   }
 
   var body: some View {
-    ScrollView {
-      if store.macs.isEmpty {
-        UnpairedView().padding(.top, 28)
+    VStack(spacing: 0) {
+      if showsBackButton {
+        CompanionDetailHeader(title: "Pull requests") { MacScopePicker(compact: true) }
       } else {
-        VStack(alignment: .leading, spacing: 14) {
-          searchField
-          sections
-          filters
-          if !store.isPreview {
-            Picker("Load repository", selection: $workspaceID) {
-              Text("Choose a repository").tag("")
-              ForEach(store.repositories.filter { $0.macID == store.selectedMacID }, id: \.scopedID) { Text($0.name).tag($0.id) }
+        CompanionRootHeader(title: "Pull requests") { MacScopePicker(compact: true) }
+      }
+      ScrollView {
+        if store.macs.isEmpty {
+          UnpairedView().padding(.top, 28)
+        } else {
+          VStack(alignment: .leading, spacing: 12) {
+            VStack(spacing: 0) {
+              searchField
+              sections.padding(.top, 10)
+              filters.padding(.top, 8)
             }
-            if let macID = store.selectedMacID {
-              ReadStatusView(state: sync.reads.state(.catalog, macID: macID))
-              if !workspaceID.isEmpty, section != .recent {
-                ReadStatusView(state: pageRead)
-                Button(pageRead.message == nil ? "Refresh this page" : "Retry this page", systemImage: "arrow.clockwise") {
-                  Task { await refreshPage() }
-                }
-                .disabled(refreshing || pageRead.isWaiting || !sync.accountVerified || phase != .active)
-                .accessibilityIdentifier("refreshPullRequestPage")
-                HStack {
-                  Button("Previous") { page -= 1 }.disabled(page <= 1)
-                  Spacer()
-                  Text("Page \(page)").font(.caption)
-                  Spacer()
-                  Button("Next") { page += 1 }.disabled(!hasNext)
-                }
+            if !store.isPreview {
+              Picker("Load repository", selection: $workspaceID) {
+                Text("Choose a repository").tag("")
+                ForEach(store.repositories.filter { $0.macID == store.selectedMacID }, id: \.scopedID) { Text($0.name).tag($0.id) }
               }
-            } else {
-              Text("Choose a Mac and repository to load its pull requests.").font(.footnote).foregroundStyle(.secondary)
-              ForEach(store.macs) { mac in
-                if case let .catalog(catalog) = sync.reads.state(.catalog, macID: mac.id).data, catalog.truncated {
-                  VStack(alignment: .leading, spacing: 4) {
-                    Text(mac.name).font(.caption.weight(.semibold))
-                    ReadStatusView(state: sync.reads.state(.catalog, macID: mac.id))
+              if let macID = store.selectedMacID {
+                ReadStatusView(state: sync.reads.state(.catalog, macID: macID))
+                if !workspaceID.isEmpty, section != .recent {
+                  ReadStatusView(state: pageRead)
+                  Button(pageRead.message == nil ? "Refresh this page" : "Retry this page", systemImage: "arrow.clockwise") {
+                    Task { await refreshPage() }
+                  }
+                  .disabled(refreshing || pageRead.isWaiting || !sync.accountVerified || phase != .active)
+                  .accessibilityIdentifier("refreshPullRequestPage")
+                  HStack {
+                    Button("Previous") { page -= 1 }.disabled(page <= 1)
+                    Spacer()
+                    Text("Page \(page)").font(.caption)
+                    Spacer()
+                    Button("Next") { page += 1 }.disabled(!hasNext)
+                  }
+                }
+              } else {
+                Text("Choose a Mac and repository to load its pull requests.").font(.footnote).foregroundStyle(.secondary)
+                ForEach(store.macs) { mac in
+                  if case let .catalog(catalog) = sync.reads.state(.catalog, macID: mac.id).data, catalog.truncated {
+                    VStack(alignment: .leading, spacing: 4) {
+                      Text(mac.name).font(.caption.weight(.semibold))
+                      ReadStatusView(state: sync.reads.state(.catalog, macID: mac.id))
+                    }
                   }
                 }
               }
             }
-          }
-          if section == .recent {
-            let layout = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(alignment: .top))
-            layout {
-              Text("PRs you open on this iPhone. Your history stays here.")
-                .font(.footnote).foregroundStyle(.secondary)
-              if !textSize.isAccessibilitySize {
-                Spacer(minLength: 8)
-              }
-              NavigationLink("Manage") { RecentHistoryView() }
-                .font(.footnote)
-                .frame(minWidth: 44, minHeight: 44, alignment: .topTrailing)
-            }
-          }
-          if requests.isEmpty {
-            ContentUnavailableView(section == .recent ? "No recent pull requests" : "No matching pull requests",
-                                   systemImage: "arrow.triangle.pull",
-                                   description: Text(section == .recent ? "Open a PR from another list to find it here later." : "Try another filter or Mac."))
-          }
-          if section == .recent {
-            ForEach(recentDays, id: \.self) { day in
-              VStack(alignment: .leading, spacing: 8) {
-                Text(dayTitle(day)).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-                  .padding(.horizontal, 4)
-                requestGroup(requests.filter { request in
-                  store.recentVisitDate(for: request).map { Calendar.current.isDate($0, inSameDayAs: day) } == true
-                })
+            if section == .recent {
+              let layout = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(alignment: .top))
+              layout {
+                HStack(spacing: 8) {
+                  DesignIcon("smartphone", size: 14)
+                  Text("On this iPhone · kept \(store.recentDays) days. Browsing on your Macs isn’t included.")
+                }
+                .designFont(13, relativeTo: .footnote).foregroundStyle(CompanionStyle.secondaryText)
+                if !textSize.isAccessibilitySize {
+                  Spacer(minLength: 8)
+                }
+                NavigationLink("Manage") { RecentHistoryView() }
+                  .designFont(13, relativeTo: .footnote)
+                  .foregroundStyle(CompanionStyle.accent)
+                  .frame(minWidth: 44, minHeight: 32, alignment: .topTrailing)
               }
             }
-          } else {
-            requestGroup(requests)
+            if requests.isEmpty {
+              ContentUnavailableView(section == .recent ? "No recent pull requests" : "No matching pull requests",
+                                     systemImage: "arrow.triangle.pull",
+                                     description: Text(section == .recent ? "Open a PR from another list to find it here later." : "Try another filter or Mac."))
+            }
+            if section == .recent {
+              ForEach(recentDays, id: \.self) { day in
+                VStack(alignment: .leading, spacing: 8) {
+                  Text(dayTitle(day)).textCase(.uppercase)
+                    .designFont(13, weight: .semibold, relativeTo: .footnote).foregroundStyle(CompanionStyle.secondaryText)
+                    .padding(.horizontal, 4).padding(.top, 12).padding(.bottom, 2)
+                  requestGroup(requests.filter { request in
+                    store.recentVisitDate(for: request).map { Calendar.current.isDate($0, inSameDayAs: day) } == true
+                  })
+                }
+              }
+            } else {
+              requestGroup(requests)
+            }
           }
+          .padding(.horizontal, 16).padding(.top, 6).padding(.bottom, 16)
         }
-        .padding(16)
       }
+      .scrollDismissesKeyboard(.interactively)
     }
     .background(CompanionStyle.background)
-    .navigationTitle("Pull requests")
-    .toolbarTitleDisplayMode(.inline)
-    .scrollDismissesKeyboard(.interactively)
-    .toolbar { MacScopeToolbar() }
+    .foregroundStyle(CompanionStyle.primaryText)
+    .toolbar(.hidden, for: .navigationBar)
     .onAppear { isVisible = true }
     .onDisappear { isVisible = false }
     .onChange(of: store.selectedMacID) { _, _ in
       circle = .none
       repository = ""
       workspaceID = ""
+      includingHiddenRepositoryScopedID = nil
       page = 1
     }
     .onChange(of: workspaceID) { _, id in
       page = 1
+      includingHiddenRepositoryScopedID = nil
       repository = store.repositories.first { $0.id == id && $0.macID == store.selectedMacID }?.name ?? ""
     }
     .refreshable { await refreshPage() }
@@ -198,9 +219,10 @@ struct PullRequestsView: View {
 
   private var searchField: some View {
     HStack(spacing: 8) {
-      Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+      DesignIcon("search", size: 17).foregroundStyle(CompanionStyle.secondaryText)
         .accessibilityHidden(true)
-      TextField("Title, repository, or #", text: $search)
+      TextField("Search title, repository or #", text: $search,
+                prompt: Text("Search title, repository or #").foregroundStyle(CompanionStyle.secondaryText))
         .textInputAutocapitalization(.never)
         .autocorrectionDisabled()
         .submitLabel(.search)
@@ -219,11 +241,11 @@ struct PullRequestsView: View {
         .accessibilityLabel("Clear search")
       }
     }
-    .font(.subheadline)
+    .designFont(16, relativeTo: .subheadline)
     .padding(.leading, 12)
     .padding(.trailing, search.isEmpty ? 12 : 0)
-    .frame(minHeight: 44)
-    .background(Color(uiColor: .tertiarySystemFill), in: RoundedRectangle(cornerRadius: 12))
+    .frame(minHeight: 40)
+    .background(CompanionStyle.field, in: RoundedRectangle(cornerRadius: 12))
   }
 
   private func requestGroup(_ values: [PullRequestSummary]) -> some View {
@@ -231,13 +253,14 @@ struct PullRequestsView: View {
       ForEach(values, id: \.scopedID) { request in
         requestLink(request)
         if request.scopedID != values.last?.scopedID {
-          Divider().padding(.leading, 44)
+          CompanionStyle.separator.frame(height: 1)
         }
       }
     }
+    .padding(1)
     .background(CompanionStyle.surface, in: RoundedRectangle(cornerRadius: 16))
     .overlay {
-      RoundedRectangle(cornerRadius: 16).strokeBorder(Color(uiColor: .separator).opacity(0.3))
+      RoundedRectangle(cornerRadius: 16).strokeBorder(CompanionStyle.border, lineWidth: 1)
     }
   }
 
@@ -253,32 +276,40 @@ struct PullRequestsView: View {
 
   private var sections: some View {
     ScrollView(.horizontal, showsIndicators: false) {
-      HStack(spacing: 8) {
-        sectionButton("Recent", symbol: "clock.arrow.circlepath", value: .recent)
-        sectionButton("Review requested", symbol: "person.crop.circle.badge.checkmark", value: .reviewRequested)
-        sectionButton("Yours", symbol: "person", value: .yours)
+      HStack(spacing: 6) {
+        sectionButton("Recent", symbol: "history", value: .recent)
+        sectionButton("Review requested", symbol: "user-check", value: .reviewRequested)
+        sectionButton("Yours", symbol: "user", value: .yours)
         sectionButton("Watched", symbol: "eye", value: .watched)
       }
     }
   }
 
   private func sectionButton(_ title: LocalizedStringKey, symbol: String, value: PRSection) -> some View {
-    Button { section = value } label: {
-      Label(title, systemImage: symbol)
-        .font(.subheadline.weight(.semibold))
-        .padding(.horizontal, 14)
-        .padding(.vertical, 10)
-        .background(section == value ? Color(uiColor: .label) : CompanionStyle.surface, in: Capsule())
-        .foregroundStyle(section == value ? Color(uiColor: .systemBackground) : .primary)
-        .frame(minHeight: 44)
+    let count = store.filteredPullRequests(section: value, circle: circle, includingHiddenRepositoryScopedID: includingHiddenRepositoryScopedID).count
+    return Button { section = value } label: {
+      HStack(spacing: 6) {
+        DesignIcon(symbol, size: 16)
+        Text(title)
+        Text(String(count)).fontWeight(.regular)
+      }
+      .designFont(14, weight: .semibold, relativeTo: .subheadline)
+      .padding(.leading, 10).padding(.trailing, 12)
+      .frame(minHeight: 36)
+      .background(section == value ? CompanionStyle.primaryText : CompanionStyle.surface, in: Capsule())
+      .overlay { Capsule().strokeBorder(section == value ? .clear : CompanionStyle.border, lineWidth: 1) }
+      .foregroundStyle(section == value ? CompanionStyle.background : CompanionStyle.primaryText)
+      .padding(.vertical, 4).contentShape(Rectangle()).padding(.vertical, -4)
     }
     .buttonStyle(.plain)
+    .accessibilityLabel(Text(title))
+    .accessibilityValue(String(count))
     .accessibilityAddTraits(section == value ? .isSelected : [])
   }
 
   private var filters: some View {
     ScrollView(.horizontal, showsIndicators: false) {
-      HStack(spacing: 8) {
+      HStack(spacing: 6) {
         Menu {
           Picker("Circle", selection: $circle) {
             Text("Everyone").tag(CircleFilter.none)
@@ -287,7 +318,7 @@ struct PullRequestsView: View {
               Text("\(item.name) · \(store.macName(item.macID))").tag(CircleFilter.circle(item.scopedID))
             }
           }
-        } label: { filterLabel(circleTitle, symbol: "person.2") }
+        } label: { filterLabel(circleTitle, symbol: "users") }
         Menu {
           Picker("Repository", selection: $repository) {
             Text("All repositories").tag("")
@@ -295,7 +326,7 @@ struct PullRequestsView: View {
               store.selectedMacID == nil || $0.macID == store.selectedMacID
             }.map(\.repository))).sorted(), id: \.self) { Text($0).tag($0) }
           }
-        } label: { filterLabel(repository.isEmpty ? "Repository" : repository, symbol: "shippingbox") }
+        } label: { filterLabel(repository.isEmpty ? "Repository" : repository, symbol: "folder-git-2") }
         Menu {
           Picker("State", selection: $state) {
             Text("All states").tag(nil as PullRequestState?)
@@ -303,24 +334,25 @@ struct PullRequestsView: View {
             Text("Merged").tag(Optional(PullRequestState.merged))
             Text("Closed").tag(Optional(PullRequestState.closed))
           }
-        } label: { filterLabel(state?.title ?? "State", symbol: "line.3.horizontal.decrease") }
+        } label: { filterLabel(state?.title ?? "State", symbol: "git-pull-request") }
       }
       .buttonStyle(.plain)
     }
   }
 
   private func filterLabel(_ title: String, symbol: String) -> some View {
-    HStack(spacing: 6) {
-      Label(title, systemImage: symbol)
-      Image(systemName: "chevron.down").font(.caption2.weight(.semibold)).accessibilityHidden(true)
+    HStack(spacing: 5) {
+      DesignIcon(symbol, size: 15)
+      Text(title)
+      DesignIcon("chevron-down", size: 12)
     }
-    .font(.caption.weight(.medium))
-    .foregroundStyle(.primary)
-    .padding(.horizontal, 11)
-    .padding(.vertical, 8)
+    .designFont(13.5, weight: .medium, relativeTo: .footnote)
+    .foregroundStyle(CompanionStyle.primaryText)
+    .padding(.leading, 11).padding(.trailing, 10)
+    .frame(minHeight: 34)
     .background(CompanionStyle.surface, in: Capsule())
-    .overlay { Capsule().strokeBorder(Color(uiColor: .separator).opacity(0.45)) }
-    .frame(minHeight: 44)
+    .overlay { Capsule().strokeBorder(CompanionStyle.border, lineWidth: 1) }
+    .padding(.vertical, 5).contentShape(Rectangle()).padding(.vertical, -5)
   }
 
   private var circleTitle: String {
@@ -341,54 +373,76 @@ struct PullRequestRow: View {
     store.repositories.first { $0.id == request.workspaceID && $0.macID == request.macID }?.accountLabel ?? request.serverHost
   }
 
+  private var updatedAge: String {
+    let formatter = DateComponentsFormatter()
+    formatter.allowedUnits = [.day, .hour, .minute, .second]
+    formatter.maximumUnitCount = 1
+    formatter.unitsStyle = .short
+    return formatter.string(from: max(0, Date.now.timeIntervalSince(request.updatedAt))) ?? "0 sec"
+  }
+
   var body: some View {
-    HStack(alignment: .top, spacing: 10) {
-      Image(systemName: request.state.symbol)
-        .font(.subheadline)
+    HStack(alignment: .top, spacing: 12) {
+      DesignIcon(request.state.designIcon, size: 18)
         .foregroundStyle(request.state.color)
-        .frame(width: 18)
-        .padding(.top, 2)
-        .accessibilityHidden(true)
-      VStack(alignment: .leading, spacing: 5) {
-        Text(request.title).font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
-          .fixedSize(horizontal: false, vertical: true)
-        Text("\(request.repository) #\(request.number) · \(request.isMine ? "you" : request.author) · \(request.updatedAt.formatted(.relative(presentation: .numeric)))")
-          .font(.caption).foregroundStyle(.secondary)
-          .fixedSize(horizontal: false, vertical: true)
-        ViewThatFits(in: .horizontal) {
-          HStack(spacing: 5) {
-            Text(request.state.title).foregroundStyle(request.state.color)
-            Text("· \(request.checksSummary)").foregroundStyle(.secondary)
-          }
-          VStack(alignment: .leading, spacing: 3) {
-            Text(request.state.title).foregroundStyle(request.state.color)
-            Text(request.checksSummary).foregroundStyle(.secondary)
-          }
-        }
-        .font(.caption)
-        if request.reviewRequested {
-          Text("Review requested").font(.caption).foregroundStyle(.secondary)
-        }
-        Label("\(store.macName(request.macID)) · \(accountLabel)", systemImage: "desktopcomputer")
-          .font(.caption).foregroundStyle(.secondary)
-          .fixedSize(horizontal: false, vertical: true)
-        if let viewedAt {
-          Text("Viewed \(viewedAt.formatted(date: .omitted, time: .shortened))")
-            .font(.caption).foregroundStyle(.secondary)
-        }
-      }
-      .frame(maxWidth: .infinity, alignment: .leading)
-      Image(systemName: "chevron.right")
-        .font(.caption.weight(.semibold))
-        .foregroundStyle(.tertiary)
         .padding(.top, 3)
         .accessibilityHidden(true)
+      VStack(alignment: .leading, spacing: 0) {
+        Text(request.title).designFont(16, weight: .semibold, relativeTo: .subheadline)
+          .foregroundStyle(CompanionStyle.primaryText).lineSpacing(2)
+          .fixedSize(horizontal: false, vertical: true)
+        Text("\(request.repository) #\(request.number) · \(request.isMine ? "you" : request.author) · \(updatedAge)")
+          .designFont(13, relativeTo: .footnote).foregroundStyle(CompanionStyle.secondaryText)
+          .fixedSize(horizontal: false, vertical: true).padding(.top, 2)
+        if let viewedAt {
+          HStack(spacing: 5) {
+            DesignIcon("history", size: 13)
+            Text("Viewed · \(viewedAt.formatted(date: .omitted, time: .shortened))")
+          }
+          .designFont(13, relativeTo: .footnote).foregroundStyle(CompanionStyle.secondaryText).padding(.top, 3)
+        }
+        ViewThatFits(in: .horizontal) {
+          HStack(spacing: 10) { status; checks; reviewStatus }.fixedSize(horizontal: true, vertical: false)
+          VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 10) { status; checks }
+            reviewStatus
+          }
+        }
+        .designFont(13, relativeTo: .footnote)
+        .foregroundStyle(CompanionStyle.secondaryText).padding(.top, 6)
+        HStack(alignment: .center, spacing: 5) {
+          DesignIcon("monitor", size: 14).foregroundStyle(CompanionStyle.teal)
+          Text("\(store.macName(request.macID)) · \(accountLabel)")
+        }
+        .designFont(13, relativeTo: .footnote).foregroundStyle(CompanionStyle.secondaryText)
+        .fixedSize(horizontal: false, vertical: true).padding(.top, 4)
+      }
+      .frame(maxWidth: .infinity, alignment: .leading)
+      DesignIcon("chevron-right", size: 16)
+        .foregroundStyle(CompanionStyle.secondaryText.opacity(0.65))
+        .padding(.top, 1).accessibilityHidden(true)
     }
-    .padding(.horizontal, 14)
-    .padding(.vertical, 13)
+    .padding(.horizontal, 14).padding(.vertical, 12)
     .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
     .contentShape(Rectangle())
     .accessibilityElement(children: .combine)
+  }
+
+  private var status: some View {
+    Text(request.state.title).fontWeight(.semibold).foregroundStyle(request.state.color)
+  }
+
+  private var checks: some View {
+    HStack(spacing: 4) {
+      DesignIcon("circle-dot", size: 13)
+      Text(request.checksSummary)
+    }
+  }
+
+  @ViewBuilder private var reviewStatus: some View {
+    if request.reviewRequested {
+      Text("Needs review")
+    }
   }
 }
 
@@ -409,32 +463,31 @@ struct PullRequestDetailView: View {
   }
 
   private var previewBody: some View {
-    ScrollView {
-      VStack(alignment: .leading, spacing: 16) {
-        VStack(alignment: .leading, spacing: 8) {
-          StatusLabel(title: request.state.title, symbol: request.state.symbol, color: request.state.color)
-          Text(request.title).font(.title2.weight(.semibold))
-          Text(request.author).font(.subheadline).foregroundStyle(.secondary)
-          Label("Via \(store.macName(request.macID)) · \(request.repository)", systemImage: "desktopcomputer")
-            .font(.caption).foregroundStyle(.secondary)
+    VStack(spacing: 0) {
+      CompanionDetailHeader(title: "#\(request.number)", subtitle: request.repository) { previewMoreActions }
+      ScrollView {
+        VStack(alignment: .leading, spacing: 12) {
+          VStack(alignment: .leading, spacing: 0) {
+            PullRequestStateBadge(state: request.state)
+            Text(request.title).designFont(22, weight: .bold, relativeTo: .title2).lineSpacing(2).padding(.top, 8)
+            Text(request.author).designFont(14, relativeTo: .subheadline)
+              .foregroundStyle(CompanionStyle.secondaryText).padding(.top, 4)
+            HStack(spacing: 6) {
+              DesignIcon("monitor", size: 15)
+              Text("Via \(store.macName(request.macID)) · \(request.repository)")
+            }
+            .designFont(13.5, relativeTo: .footnote).foregroundStyle(CompanionStyle.secondaryText).padding(.top, 8)
+          }
+          PullRequestDetailTabs(selection: $tab)
+          previewSection
         }
-        PullRequestDetailTabs(selection: $tab)
-        previewSection
+        .padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 16)
       }
-      .padding(16)
     }
     .background(CompanionStyle.background)
-    .navigationTitle("#\(request.number)")
-    .navigationBarTitleDisplayMode(.inline)
-    .toolbar {
-      ToolbarItem(placement: .principal) {
-        VStack(spacing: 2) {
-          Text("#\(request.number)").font(.headline)
-          Text(request.repository).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-        }
-        .accessibilityElement(children: .combine)
-      }
-    }
+    .foregroundStyle(CompanionStyle.primaryText)
+    .toolbar(.hidden, for: .navigationBar)
+    .toolbar(.hidden, for: .tabBar)
     .safeAreaInset(edge: .bottom, spacing: 0) { previewActions }
     .task(id: scenePhase) {
       guard scenePhase == .active else { return }
@@ -455,34 +508,32 @@ struct PullRequestDetailView: View {
   private var previewSection: some View {
     switch tab {
     case .overview:
-      Surface {
-        LabeledContent { Text(request.checksSummary).foregroundStyle(.secondary) } label: {
-          Label("Checks", systemImage: "checkmark.circle")
-        }
-        Divider()
-        LabeledContent { Text(String(request.headSHA.prefix(8))).font(.subheadline.monospaced()).foregroundStyle(.secondary) } label: {
-          Label("Version", systemImage: "point.topleft.down.curvedto.point.bottomright.up")
-        }
+      VStack(spacing: 0) {
+        PullRequestFactRow(title: "Checks", icon: "circle-dot", value: request.checksSummary)
+        CompanionStyle.separator.frame(height: 1)
+        PullRequestFactRow(title: "Version", icon: "git-commit-horizontal", value: String(request.headSHA.prefix(8)))
       }
-      .font(.subheadline)
-      Surface {
-        Text("Description").font(.caption.weight(.semibold)).textCase(.uppercase).foregroundStyle(.secondary)
-        Text(request.summary).textSelection(.enabled)
+      .background(CompanionStyle.surface, in: RoundedRectangle(cornerRadius: 16))
+      .overlay { RoundedRectangle(cornerRadius: 16).strokeBorder(CompanionStyle.border, lineWidth: 1) }
+      PullRequestCard {
+        Text("Description").designFont(13, weight: .semibold, relativeTo: .footnote).textCase(.uppercase).foregroundStyle(CompanionStyle.secondaryText)
+        Text(request.summary).designFont(15, relativeTo: .subheadline).lineSpacing(3).textSelection(.enabled)
       }
-      Surface {
-        Label("Private review", systemImage: "sparkles").font(.subheadline.weight(.semibold))
+      PullRequestCard {
+        HStack(spacing: 7) { DesignIcon("search-check", size: 17); Text("Private review") }
+          .designFont(15, weight: .semibold, relativeTo: .subheadline)
         Text("A private review does not publish an approval or comment.")
-          .font(.footnote).foregroundStyle(.secondary)
+          .designFont(14, relativeTo: .subheadline).foregroundStyle(CompanionStyle.secondaryText)
         NavigationLink {
           unavailableSection("Review findings", symbol: "text.magnifyingglass")
             .navigationTitle("Review findings").navigationBarTitleDisplayMode(.inline)
+            .toolbar(.visible, for: .navigationBar)
         } label: {
           HStack {
             Text("Review findings")
             Spacer()
-            Image(systemName: "chevron.right").font(.caption)
-          }
-          .frame(minHeight: 44)
+            DesignIcon("chevron-right", size: 16)
+          }.frame(minHeight: 44)
         }
       }
       Text("Actions must apply to the version you reviewed.").font(.footnote).foregroundStyle(.secondary)
@@ -504,39 +555,43 @@ struct PullRequestDetailView: View {
   }
 
   private var previewActions: some View {
-    HStack(spacing: 10) {
-      actionLayout {
-        Button { action = .review } label: {
-          Label("Review", systemImage: "sparkles").frame(maxWidth: .infinity, minHeight: 44)
-        }
-        .buttonStyle(.bordered)
-        .accessibilityLabel("Start private review")
-        if request.state == .open, !request.isMine {
-          Button { action = .approve } label: {
-            Text("Approve").frame(maxWidth: .infinity, minHeight: 44)
-          }
-          .buttonStyle(.borderedProminent)
-          .accessibilityLabel("Approve pull request")
-        }
+    actionLayout {
+      Button { action = .review } label: {
+        HStack(spacing: 7) { DesignIcon("search-check", size: 17); Text("Review") }.frame(maxWidth: .infinity)
       }
-      if request.state == .open {
-        Menu {
-          Button("Merge pull request", systemImage: "arrow.triangle.merge") { action = .merge }
-          Button("Close pull request", systemImage: "xmark.circle", role: .destructive) { action = .close }
-        } label: {
-          Image(systemName: "ellipsis").frame(minWidth: 44, minHeight: 44)
+      .buttonStyle(PullRequestActionButtonStyle())
+      .accessibilityLabel("Start private review")
+      if request.state == .open, !request.isMine {
+        Button { action = .approve } label: {
+          HStack(spacing: 7) { DesignIcon("check", size: 18); Text("Approve") }.frame(maxWidth: .infinity)
         }
-        .accessibilityLabel("More pull request actions")
+        .buttonStyle(PullRequestActionButtonStyle(prominent: true))
+        .accessibilityLabel("Approve pull request")
       }
     }
-    .font(.subheadline.weight(.semibold))
-    .padding(.horizontal, 16).padding(.vertical, 10)
-    .background(.bar)
-    .overlay(alignment: .top) { Divider() }
+    .padding(8)
+    .background(CompanionStyle.surface.opacity(0.90), in: RoundedRectangle(cornerRadius: 32))
+    .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 32))
+    .overlay { RoundedRectangle(cornerRadius: 32).strokeBorder(CompanionStyle.border, lineWidth: 0.5) }
+    .shadow(color: .black.opacity(0.12), radius: 12, y: 6)
+    .padding(.horizontal, 12).padding(.bottom, 4)
+  }
+
+  @ViewBuilder private var previewMoreActions: some View {
+    if request.state == .open {
+      Menu {
+        Button("Merge pull request", systemImage: "arrow.triangle.merge") { action = .merge }
+        Button("Close pull request", systemImage: "xmark.circle", role: .destructive) { action = .close }
+      } label: {
+        Image(systemName: "ellipsis").frame(width: 44, height: 44)
+      }
+      .buttonStyle(.plain)
+      .accessibilityLabel("More pull request actions")
+    }
   }
 
   private var actionLayout: AnyLayout {
-    textSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 10))
+    textSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
   }
 }
 
@@ -575,9 +630,18 @@ extension PullRequestState {
     }
   }
 
+  var designIcon: String {
+    switch self {
+    case .open: "git-pull-request"
+    case .merged: "git-merge"
+    case .closed: "git-pull-request-closed"
+    case .unknown: "circle-help"
+    }
+  }
+
   var color: Color {
     switch self {
-    case .open: .green
+    case .open: CompanionStyle.successText
     case .merged: .purple
     case .closed: .red
     case .unknown: .secondary

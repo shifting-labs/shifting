@@ -15,10 +15,28 @@ import ByteQuaySync
 import SwiftUI
 
 struct AssistantReferenceLink: View {
+  let reference: ReadAssistantReference
+  let macID: UUID
+  let sourceGrant: PairingGrant?
+
+  var body: some View {
+    AssistantReferenceButton(reference: reference, macID: macID, sourceGrant: sourceGrant) {
+      HStack(spacing: 6) {
+        Text("Open \(reference.label): \(reference.title)")
+        DesignIcon("chevron-right", size: 13)
+      }
+      .designFont(13, weight: .medium, relativeTo: .caption)
+      .multilineTextAlignment(.leading).frame(minHeight: 44)
+    }
+  }
+}
+
+struct AssistantReferenceButton<Label: View>: View {
   @Environment(CompanionSyncService.self) private var sync
   let reference: ReadAssistantReference
   let macID: UUID
   let sourceGrant: PairingGrant?
+  @ViewBuilder var label: Label
   @State private var selection: AssistantReferenceSelection?
 
   var body: some View {
@@ -27,21 +45,17 @@ struct AssistantReferenceLink: View {
       let captured = AssistantReferenceSelection(reference: reference, grant: sourceGrant)
       guard captured.matches(sync.activeGrant(macID)) else { return }
       selection = captured
-    } label: {
-      HStack(spacing: 6) {
-        Text("Open \(reference.label): \(reference.title)")
-        Image(systemName: "chevron.right").font(.caption2.weight(.semibold))
-      }
-      .font(.caption.weight(.medium)).multilineTextAlignment(.leading).frame(minHeight: 44)
-    }
-    .disabled(sourceGrant.map { $0.macID != macID || !AssistantReferenceSelection(reference: reference, grant: $0).matches(sync.activeGrant(macID)) } ?? true)
-    .accessibilityLabel("Open \(reference.label): \(reference.title)")
-    .accessibilityIdentifier("assistantReference-\(reference.kind)-\(reference.taskID ?? reference.workItemID ?? String(reference.number ?? 0))")
-    .navigationDestination(item: $selection) { AssistantReferenceDestination(selection: $0) }
+    } label: { label }
+      .buttonStyle(.plain)
+      .disabled(sourceGrant.map { $0.macID != macID || !AssistantReferenceSelection(reference: reference, grant: $0).matches(sync.activeGrant(macID)) } ?? true)
+      .accessibilityLabel("Open \(reference.label): \(reference.title)")
+      .accessibilityIdentifier("assistantReference-\(reference.kind)-\(reference.taskID ?? reference.workItemID ?? String(reference.number ?? 0))")
+      .navigationDestination(item: $selection) { AssistantReferenceDestination(selection: $0) }
   }
 }
 
 struct AssistantReferenceDestination: View {
+  @Environment(AppStore.self) private var store
   @Environment(CompanionSyncService.self) private var sync
   let selection: AssistantReferenceSelection
   @State private var openedSelection: AssistantReferenceSelection?
@@ -61,7 +75,10 @@ struct AssistantReferenceDestination: View {
   var body: some View {
     Group {
       if !selection.matches(sync.activeGrant(selection.macID)) {
-        ContentUnavailableView("Reference unavailable", systemImage: "lock", description: Text("The original Mac or pairing is no longer available. Reopen the card after reconnecting."))
+        VStack(spacing: 0) {
+          CompanionDetailHeader(title: reference.title, subtitle: store.macName(selection.macID))
+          ContentUnavailableView("Reference unavailable", systemImage: "lock", description: Text("The original Mac or pairing is no longer available. Reopen the card after reconnecting."))
+        }
       } else if workspaceMatches {
         switch reference.kind {
         case "task":
@@ -74,16 +91,17 @@ struct AssistantReferenceDestination: View {
         default: EmptyView()
         }
       } else {
-        ScrollView {
-          Surface {
-            Text(reference.title).font(.headline)
-            OriginLabel(macID: selection.macID)
-            Text("Checking the original workspace and hosting account before opening this reference.").font(.subheadline)
-            AssistantReadStatus(state: catalog, macID: selection.macID, query: .catalog)
-            if catalog.data != nil, !catalog.isStale {
-              Text("The original workspace or hosting account is no longer available in this Mac's catalog.").foregroundStyle(.secondary)
-            }
-          }.padding()
+        VStack(spacing: 0) {
+          CompanionDetailHeader(title: reference.title, subtitle: store.macName(selection.macID))
+          ScrollView {
+            Surface {
+              Text("Checking the original workspace and hosting account before opening this reference.").font(.subheadline)
+              AssistantReadStatus(state: catalog, macID: selection.macID, query: .catalog)
+              if catalog.data != nil, !catalog.isStale {
+                Text("The original workspace or hosting account is no longer available in this Mac's catalog.").foregroundStyle(.secondary)
+              }
+            }.padding()
+          }
         }
       }
     }

@@ -25,77 +25,103 @@ struct AssistantView: View {
   @State private var voice = VoiceInputService()
   @State private var playback = VoicePlaybackService()
   @State private var action: AssistantAction?
-  @State private var section = "Conversation"
+  private let conversationMacID: UUID?
+  @State private var composeMacID: UUID?
+  @State private var openedChat: AssistantChatRoute?
   @State private var composerDestination: CompanionMac?
   @FocusState private var focusedComposer: UUID?
 
   init(attachment: AssistantPRAttachment? = nil) {
     _attachment = State(initialValue: attachment)
+    conversationMacID = attachment?.macID
+    _conversationIDs = State(initialValue: attachment.map { [$0.macID: UUID().uuidString.lowercased()] } ?? [:])
+  }
+
+  private init(macID: UUID, conversationID: String) {
+    conversationMacID = macID
+    _conversationIDs = State(initialValue: [macID: conversationID])
+  }
+
+  private var isConversation: Bool {
+    conversationMacID != nil
   }
 
   private var destination: CompanionMac? {
-    store.macs.first { $0.id == store.selectedMacID }
+    store.macs.first { $0.id == (conversationMacID ?? composeMacID) }
+  }
+
+  private var visibleMacs: [CompanionMac] {
+    store.macs.filter { store.selectedMacID == nil || store.selectedMacID == $0.id }
   }
 
   var body: some View {
-    ScrollView {
-      if store.macs.isEmpty {
-        UnpairedView().padding(.top, 28)
+    VStack(spacing: 0) {
+      if isConversation {
+        CompanionDetailHeader(title: conversationTitle, subtitle: destination?.name, background: AssistantPalette.conversation, backBackground: CompanionStyle.background) {
+          conversationMenu
+        }
       } else {
-        VStack(alignment: .leading, spacing: 16) {
+        CompanionRootHeader(title: "Assistant") { MacScopePicker() }
+      }
+      ScrollView {
+        if store.macs.isEmpty {
+          UnpairedView().padding(.top, 28)
+        } else if isConversation {
           if let destination {
-            if !store.isPreview {
-              Picker("Assistant section", selection: $section) {
-                Text("Today").tag("Today")
-                Text("Conversation").tag("Conversation")
-              }.pickerStyle(.segmented)
-            }
-            if section == "Today", !store.isPreview {
-              AssistantTodayView(mac: destination)
-            } else {
-              conversation(for: destination)
-            }
+            conversation(for: destination).padding(.horizontal, 16).padding(.top, 12).padding(.bottom, 16)
           } else {
+            ContentUnavailableView("Mac unavailable", systemImage: "desktopcomputer", description: Text("This conversation stays with its original Mac. Reconnect that Mac to continue."))
+          }
+        } else {
+          VStack(alignment: .leading, spacing: 10) {
             if store.isPreview {
               inbox
             } else {
-              ForEach(store.macs) { AssistantTodayView(mac: $0) }
+              AssistantHomeTodayView(macs: visibleMacs)
               chats
-              macChoices
             }
           }
+          .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 16)
         }
-        .padding(16)
       }
+      .scrollDismissesKeyboard(.interactively)
+      .modifier(ReadRefresh(addresses: readAddresses))
     }
-    .scrollDismissesKeyboard(.interactively)
-    .background(destination != nil && section == "Conversation" ? CompanionStyle.surface : CompanionStyle.background)
-    .navigationTitle(conversationTitle)
-    .toolbarTitleDisplayMode(.inline)
-    .toolbar {
-      MacScopeToolbar()
-    }
+    .foregroundStyle(CompanionStyle.primaryText)
+    .background(isConversation ? AssistantPalette.conversation : CompanionStyle.background)
+    .toolbar(.hidden, for: .navigationBar)
     .safeAreaInset(edge: .bottom, spacing: 0) {
-      if let destination, section == "Conversation" || store.isPreview {
-        if textSize.isAccessibilitySize {
-          Button("Message", systemImage: "square.and.pencil") { composerDestination = destination }
-            .frame(maxWidth: .infinity, minHeight: 44).padding(12).background(.regularMaterial)
-            .accessibilityLabel("Write a message to \(destination.name)")
-            .accessibilityIdentifier("assistantWriteMessage")
+      if !store.macs.isEmpty {
+        if let destination {
+          if textSize.isAccessibilitySize {
+            VStack(alignment: .leading, spacing: 4) {
+              if !isConversation {
+                destinationPicker
+              }
+              Button("Message", systemImage: "square.and.pencil") { composerDestination = destination }
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .accessibilityLabel("Write a message to \(destination.name)")
+                .accessibilityIdentifier("assistantWriteMessage")
+            }.padding(12).background(.regularMaterial)
+          } else {
+            composer(for: destination)
+          }
         } else {
-          composer(for: destination)
+          unaddressedComposer
         }
       }
     }
     .modifier(ReadPolling(addresses: readAddresses))
-    .modifier(ReadRefresh(addresses: readAddresses))
     .onAppear { prepareConversation() }
     .onDisappear { voice.cancel(); playback.stop() }
-    .onChange(of: store.selectedMacID) { _, _ in voice.cancel(); playback.stop(); attachment = nil; prepareConversation() }
+    .onChange(of: store.selectedMacID) { _, _ in voice.cancel(); playback.stop() }
+    .onChange(of: composeMacID) { _, _ in voice.cancel(); playback.stop(); prepareConversation() }
     .onChange(of: sync.navigationID) { _, _ in voice.cancel(); playback.stop(); attachment = nil }
     .onChange(of: conversationIDs) { _, _ in voice.cancel(); playback.stop() }
-    .onChange(of: section) { _, _ in voice.cancel(); playback.stop() }
     .onChange(of: store.isPreview) { _, _ in voice.cancel(); playback.stop() }
+    .navigationDestination(item: $openedChat) { route in
+      AssistantView(macID: route.macID, conversationID: route.conversationID)
+    }
     .confirmationDialog("Stop the observed Assistant reply?", isPresented: Binding(get: { stopReply != nil }, set: {
       if !$0 {
         stopReply = nil
@@ -111,15 +137,27 @@ struct AssistantView: View {
       NavigationStack {
         VStack(spacing: 0) {
           #if DEBUG
-            if AssistantUIFixture.launchScenario != nil {
+            if AssistantUIFixture.launchScenario != nil, !CompanionStyle.isDesignCapture {
               AssistantUIFixtureBadge()
             }
           #endif
-          ScrollView { composer(for: mac) }
+          ScrollView { composer(for: mac, locked: true) }
             .scrollDismissesKeyboard(.interactively)
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+          HStack {
+            if voice.isActive {
+              Button("Cancel dictation") { voice.cancel() }
+            }
+            Spacer()
+            composerActions(for: mac)
+          }
+          .padding(12)
+          .background(.regularMaterial)
         }
         .navigationTitle("Message")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar(.visible, for: .navigationBar)
         .toolbar {
           ToolbarItem(placement: .confirmationAction) { Button("Done") { composerDestination = nil } }
         }
@@ -131,17 +169,16 @@ struct AssistantView: View {
   }
 
   private var conversationTitle: String {
-    guard let destination, section == "Conversation", let id = conversationIDs[destination.id],
+    guard let destination, let id = conversationIDs[destination.id],
           let conversation = conversations(destination.id).first(where: { $0.id == id }) else { return String(localized: "Assistant") }
     return conversation.title
   }
 
   private var inbox: some View {
-    VStack(alignment: .leading, spacing: 12) {
+    VStack(alignment: .leading, spacing: 10) {
       previewTasks("Needs you", status: .needsInput)
       previewTasks("Running", status: .running)
       previewTasks("Results", status: .completed)
-      macChoices
     }
   }
 
@@ -152,12 +189,26 @@ struct AssistantView: View {
       AssistantSectionHeading(title: title, count: tasks.count)
       ForEach(tasks, id: \.scopedID) { task in
         NavigationLink { TaskDetailView(task: task) } label: {
-          AssistantCard(color: status == .needsInput ? .orange : status == .completed ? .green : CompanionStyle.accent,
-                        symbol: status == .needsInput ? "questionmark.circle" : status == .completed ? "checkmark.circle" : "circle.dotted")
+          AssistantCard(color: status == .needsInput ? AssistantPalette.warning : status == .completed ? CompanionStyle.success : CompanionStyle.accent,
+                        symbol: status == .needsInput ? "message-circle-question" : status == .completed ? "circle-check" : "loader-circle",
+                        rail: status == .needsInput ? Color(red: 212 / 255, green: 167 / 255, blue: 44 / 255) : nil)
           {
-            Text(task.title).font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
-            Text(task.latestResult ?? task.currentRequest).font(.subheadline).foregroundStyle(.secondary)
-            OriginLabel(macID: task.macID)
+            HStack(alignment: .top, spacing: 10) {
+              VStack(alignment: .leading, spacing: 3) {
+                Text(task.title).designFont(16).foregroundStyle(CompanionStyle.primaryText)
+                  .lineSpacing(2).padding(.vertical, 1).fixedSize(horizontal: false, vertical: true)
+                Text(task.latestResult ?? task.currentRequest).designFont(13, relativeTo: .caption)
+                  .foregroundStyle(CompanionStyle.secondaryText)
+                  .lineLimit(textSize.isAccessibilitySize ? nil : 1).frame(minHeight: 18)
+                AssistantOrigin(macID: task.macID).padding(.top, 4)
+              }.frame(maxWidth: .infinity, alignment: .leading)
+              if !textSize.isAccessibilitySize {
+                AssistantRelativeTime(milliseconds: Int64(task.updatedAt.timeIntervalSince1970 * 1000))
+              }
+            }
+            if textSize.isAccessibilitySize {
+              AssistantRelativeTime(milliseconds: Int64(task.updatedAt.timeIntervalSince1970 * 1000))
+            }
           }
         }
         .buttonStyle(.plain)
@@ -166,85 +217,166 @@ struct AssistantView: View {
   }
 
   private var chats: some View {
-    VStack(alignment: .leading, spacing: 8) {
-      AssistantSectionHeading(title: "Chats")
+    VStack(alignment: .leading, spacing: 10) {
+      HStack(alignment: .firstTextBaseline) {
+        AssistantSectionHeading(title: "Chats")
+        Spacer()
+        Menu {
+          ForEach(visibleMacs) { mac in
+            NavigationLink("Today · \(mac.name)") {
+              ScrollView { AssistantTodayView(mac: mac).padding(16) }
+                .safeAreaInset(edge: .top, spacing: 0) { CompanionDetailHeader(title: "Today", subtitle: mac.name) }
+                .toolbar(.hidden, for: .navigationBar)
+                .modifier(ReadPolling(addresses: [ReadAddress(macID: mac.id, query: .assistantToday)]))
+            }
+            NavigationLink("Requests · \(mac.name)") { RequestOutboxView(macID: mac.id) }
+          }
+        } label: { Image(systemName: "ellipsis").frame(width: 44, height: 26) }
+          .accessibilityLabel("Assistant options")
+      }
       VStack(spacing: 0) {
-        ForEach(store.macs) { mac in
+        ForEach(visibleMacs) { mac in
           ForEach(conversations(mac.id), id: \.id) { conversation in
-            Button {
-              conversationIDs[mac.id] = conversation.id
-              section = "Conversation"
-              store.selectedMacID = mac.id
-            } label: {
-              HStack(alignment: .top, spacing: 10) {
-                Image(systemName: "bubble.left").foregroundStyle(.secondary)
-                VStack(alignment: .leading, spacing: 5) {
-                  Text(conversation.title).font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
-                  OriginLabel(macID: mac.id)
-                  Text(Date(timeIntervalSince1970: Double(conversation.updatedAt) / 1000), style: .relative)
-                    .font(.caption).foregroundStyle(.secondary)
-                }.frame(maxWidth: .infinity, alignment: .leading)
-                Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary)
+            Button { openedChat = AssistantChatRoute(macID: mac.id, conversationID: conversation.id) } label: {
+              HStack(alignment: .top, spacing: 12) {
+                DesignIcon("message-circle", size: 18)
+                  .foregroundStyle(AssistantPalette.teal)
+                  .frame(width: 34, height: 34)
+                  .background(CompanionStyle.background, in: RoundedRectangle(cornerRadius: 10))
+                VStack(alignment: .leading, spacing: 1) {
+                  HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(conversation.title).designFont(16, weight: .semibold)
+                      .lineLimit(textSize.isAccessibilitySize ? nil : 1)
+                      .frame(maxWidth: .infinity, alignment: .leading)
+                    if !textSize.isAccessibilitySize {
+                      AssistantRelativeTime(milliseconds: conversation.updatedAt, clock: true)
+                    }
+                  }.frame(minHeight: 22)
+                  if let preview = chatPreview(macID: mac.id, conversationID: conversation.id) {
+                    Text(preview).designFont(14).lineLimit(textSize.isAccessibilitySize ? nil : 2)
+                      .foregroundStyle(CompanionStyle.secondaryText)
+                  }
+                  AssistantOrigin(macID: mac.id).frame(minHeight: 22).padding(.top, 5)
+                  if textSize.isAccessibilitySize {
+                    AssistantRelativeTime(milliseconds: conversation.updatedAt, clock: true)
+                  }
+                }
               }
-              .padding(12).frame(minHeight: 44)
+              .padding(.vertical, 13).padding(.horizontal, 15)
+              .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+              .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("assistantChat-\(mac.id)-\(conversation.id)")
-            Divider().padding(.leading, 42)
+            if mac.id != visibleMacs.last?.id || conversation.id != conversations(mac.id).last?.id {
+              CompanionStyle.separator.frame(height: 1).padding(.leading, 60)
+            }
           }
-          ReadStatusView(state: sync.reads.state(.conversations, macID: mac.id))
-            .font(.caption).padding(.horizontal, 12)
         }
       }
-      .background(CompanionStyle.surface, in: RoundedRectangle(cornerRadius: 14))
-      .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(.primary.opacity(0.08)) }
+      .background(CompanionStyle.surface, in: RoundedRectangle(cornerRadius: 16))
+      .overlay { RoundedRectangle(cornerRadius: 16).strokeBorder(CompanionStyle.border) }
+      ForEach(visibleMacs) { mac in
+        let state = sync.reads.state(.conversations, macID: mac.id)
+        if state.isStale || state.data == nil {
+          ReadStatusView(state: state).designFont(13, relativeTo: .caption)
+        }
+        if case let .conversations(value) = state.data, value.truncated {
+          Text("Some conversations are omitted from this bounded view.").designFont(13, relativeTo: .caption)
+            .foregroundStyle(CompanionStyle.secondaryText)
+        }
+      }
     }
   }
 
-  private var macChoices: some View {
-    VStack(alignment: .leading, spacing: 4) {
-      Text("Choose a Mac").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+  private func chatPreview(macID: UUID, conversationID: String) -> String? {
+    guard case let .messages(value) = sync.reads.state(.messages(conversationID: conversationID, limit: 50), macID: macID).data else { return nil }
+    return value.messages.last(where: { !$0.text.isEmpty })?.text
+  }
+
+  private var conversationMenu: some View {
+    Menu {
+      if let destination {
+        Button("New conversation", systemImage: "square.and.pencil") {
+          conversationIDs[destination.id] = UUID().uuidString.lowercased()
+          attachment = nil
+        }
+        Picker("Conversation", selection: Binding(get: { conversationIDs[destination.id] ?? "" }, set: { conversationIDs[destination.id] = $0 })) {
+          if let id = conversationIDs[destination.id], !conversations(destination.id).contains(where: { $0.id == id }) {
+            Text("New conversation").tag(id)
+          }
+          ForEach(conversations(destination.id), id: \.id) { Text($0.title).tag($0.id) }
+        }.accessibilityIdentifier("assistantConversation")
+        NavigationLink("Requests") { RequestOutboxView(macID: destination.id) }
+        Text("Last contact \(destination.lastContact.formatted(.relative(presentation: .numeric)))")
+      }
+    } label: {
+      Image(systemName: "ellipsis").frame(width: 44, height: 44)
+        .foregroundStyle(CompanionStyle.secondaryText)
+    }
+    .accessibilityLabel("Conversation options")
+    .accessibilityIdentifier("assistantConversationOptions")
+  }
+
+  private var destinationPicker: some View {
+    Menu {
       ForEach(store.macs) { mac in
-        Button {
-          section = "Conversation"
-          store.selectedMacID = mac.id
-        } label: {
-          HStack {
-            Label(mac.name, systemImage: "desktopcomputer")
-            Spacer()
-            Image(systemName: "square.and.pencil")
-          }.font(.subheadline).frame(minHeight: 44)
+        Button(mac.name) {
+          composeMacID = mac.id
+          if store.isPreview {
+            let id = conversationIDs[mac.id] ?? UUID().uuidString.lowercased()
+            conversationIDs[mac.id] = id
+            openedChat = AssistantChatRoute(macID: mac.id, conversationID: id)
+          }
         }
       }
+    } label: {
+      HStack(spacing: 5) {
+        Text("To").foregroundStyle(CompanionStyle.secondaryText)
+        DesignIcon(destination == nil ? "circle-help" : "monitor", size: 15)
+          .foregroundStyle(destination == nil ? AssistantPalette.warning : AssistantPalette.teal)
+        Text(destination?.name ?? String(localized: "Choose a Mac")).fontWeight(.medium)
+        DesignIcon("chevron-down", size: 13)
+      }
+      .designFont(13.5, relativeTo: .caption)
+      .padding(.leading, 9).padding(.trailing, 11).frame(minHeight: 30)
+      .overlay { Capsule().strokeBorder(CompanionStyle.border) }
+      .offset(x: -6)
     }
+    .buttonStyle(.plain)
+    .accessibilityLabel(destination.map { "Send to \($0.name)" } ?? "Choose a Mac for this message")
+    .accessibilityIdentifier("assistantDestination")
+  }
+
+  private var unaddressedComposer: some View {
+    VStack(alignment: .leading, spacing: 4) {
+      destinationPicker
+      if !textSize.isAccessibilitySize {
+        HStack(spacing: 6) {
+          Text("Message the Assistant").designFont(17)
+            .foregroundStyle(CompanionStyle.secondaryText).frame(maxWidth: .infinity, alignment: .leading)
+          DesignIcon("mic", size: 22).frame(width: 40, height: 40)
+          DesignIcon("arrow-up", size: 22).frame(width: 40, height: 40)
+            .background(CompanionStyle.field, in: Circle())
+        }
+        .foregroundStyle(CompanionStyle.secondaryText)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Choose a Mac to write a message")
+      }
+    }
+    .padding(.vertical, 9).padding(.leading, 15).padding(.trailing, 9)
+    .background(CompanionStyle.surface.opacity(0.92), in: RoundedRectangle(cornerRadius: 26))
+    .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 26))
+    .overlay { RoundedRectangle(cornerRadius: 26).strokeBorder(CompanionStyle.border) }
+    .shadow(color: .black.opacity(0.10), radius: 12, y: 6)
+    .padding(.horizontal, 10).padding(.top, 8).padding(.bottom, -2)
   }
 
   private func conversation(for mac: CompanionMac) -> some View {
-    VStack(alignment: .leading, spacing: 16) {
-      Label("Last contact \(mac.lastContact.formatted(.relative(presentation: .numeric)))", systemImage: "clock")
-        .font(.caption)
-        .foregroundStyle(.secondary)
-      if !store.isPreview {
-        Picker("Conversation", selection: Binding(get: { conversationIDs[mac.id] ?? "" }, set: { conversationIDs[mac.id] = $0.isEmpty ? UUID().uuidString.lowercased() : $0 })) {
-          Text("New conversation").tag(conversationIDs[mac.id].flatMap { id in conversations(mac.id).contains(where: { $0.id == id }) ? nil : id } ?? "")
-          ForEach(conversations(mac.id), id: \.id) { Text($0.title).tag($0.id) }
-        }.accessibilityIdentifier("assistantConversation")
-        let layout = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading)) : AnyLayout(HStackLayout())
-        layout {
-          Button("New conversation", systemImage: "square.and.pencil") { conversationIDs[mac.id] = UUID().uuidString.lowercased() }
-          if !textSize.isAccessibilitySize {
-            Spacer()
-          }
-          NavigationLink("Requests") { RequestOutboxView(macID: mac.id) }
-        }.font(.subheadline)
-        ReadStatusView(state: sync.reads.state(.conversations, macID: mac.id))
-        if case let .conversations(value) = sync.reads.state(.conversations, macID: mac.id).data, value.truncated {
-          Text("Some conversations are omitted from this bounded view.").font(.caption).foregroundStyle(.secondary)
-        }
-      }
+    VStack(alignment: .leading, spacing: 12) {
       Text("Recent messages only. Earlier history stays on \(mac.name).")
-        .font(.caption).foregroundStyle(.secondary)
-        .multilineTextAlignment(.center).frame(maxWidth: .infinity)
+        .designFont(12.5, relativeTo: .caption).foregroundStyle(CompanionStyle.secondaryText)
+        .multilineTextAlignment(.center).frame(maxWidth: .infinity).padding(.horizontal, 20).padding(.vertical, 2)
       if store.isPreview {
         ForEach(displayedMessages(mac.id), id: \.scopedID) { message in
           messageText(message.text, isUser: message.role == .user)
@@ -264,7 +396,7 @@ struct AssistantView: View {
         } else if !conversations(mac.id).contains(where: { $0.id == id }), pendingMessages(mac.id).isEmpty {
           Text("Start a conversation with this Mac. Your message is sent only when you choose Send.").foregroundStyle(.secondary)
         }
-        if conversations(mac.id).contains(where: { $0.id == id }) || !pendingMessages(mac.id).isEmpty {
+        if conversations(mac.id).contains(where: { $0.id == id }) || !pendingMessages(mac.id).isEmpty, state.isStale || state.data == nil {
           AssistantReadStatus(state: state, macID: mac.id, query: .messages(conversationID: id, limit: 50))
         }
       }
@@ -278,23 +410,17 @@ struct AssistantView: View {
           }.frame(maxWidth: .infinity, alignment: .trailing)
         }
       }
-      ForEach(store.isPreview ? store.visibleTasks : [], id: \.scopedID) { task in
+      ForEach(store.isPreview ? store.tasks.filter { $0.macID == mac.id } : [], id: \.scopedID) { task in
         NavigationLink { TaskDetailView(task: task) } label: { TaskRow(task: task) }
           .buttonStyle(.plain)
       }
-      Text(store.isPreview ? "Only recent messages and the latest task results appear here." : "Recent messages and task summaries are requested from this Mac. Full logs remain on the Mac.")
-        .font(.footnote)
-        .foregroundStyle(.secondary)
     }
   }
 
   private var readAddresses: [ReadAddress] {
     guard !store.isPreview else { return [] }
-    guard let destination else {
-      return store.macs.flatMap { [ReadAddress(macID: $0.id, query: .assistantToday), ReadAddress(macID: $0.id, query: .conversations)] }
-    }
-    if section == "Today" {
-      return [ReadAddress(macID: destination.id, query: .assistantToday)]
+    guard isConversation, let destination else {
+      return visibleMacs.flatMap { [ReadAddress(macID: $0.id, query: .assistantToday), ReadAddress(macID: $0.id, query: .conversations)] }
     }
     var values = [ReadAddress(macID: destination.id, query: .catalog), ReadAddress(macID: destination.id, query: .conversations)]
     if let id = conversationIDs[destination.id], conversations(destination.id).contains(where: { $0.id == id }) || !pendingMessages(destination.id).isEmpty {
@@ -360,8 +486,8 @@ struct AssistantView: View {
     }.prefix(5))
   }
 
-  private func composer(for mac: CompanionMac) -> some View {
-    VStack(alignment: .leading, spacing: 8) {
+  private func composer(for mac: CompanionMac, locked: Bool = false) -> some View {
+    VStack(alignment: .leading, spacing: 4) {
       if let attachment {
         VStack(alignment: .leading, spacing: 4) {
           HStack {
@@ -375,8 +501,15 @@ struct AssistantView: View {
           }
         }
       }
-      Label("To \(mac.name)", systemImage: "desktopcomputer")
-        .font(.caption).foregroundStyle(.secondary)
+      if isConversation || locked {
+        HStack(spacing: 5) {
+          DesignIcon("lock", size: 13)
+          Text("Sends to \(mac.name)").designFont(13, relativeTo: .caption)
+            .accessibilityIdentifier("assistantComposerDestination")
+        }.foregroundStyle(CompanionStyle.secondaryText).frame(minHeight: 30)
+      } else {
+        destinationPicker
+      }
       if !store.isPreview, let target = runningReply(mac.id) {
         HStack {
           Text("Reply running").font(.caption).foregroundStyle(.secondary)
@@ -394,71 +527,21 @@ struct AssistantView: View {
           Button("Stop reply", role: .destructive) { stopReply = AssistantStop(macID: mac.id, target: target) }
         }.font(.caption)
       }
-      HStack(alignment: .bottom, spacing: 10) {
-        TextEditor(text: Binding(
+      HStack(alignment: .bottom, spacing: 6) {
+        TextField("Message the Assistant", text: Binding(
           get: { store.draft(for: mac.id) },
           set: { store.setDraft($0, for: mac.id) }
-        ))
-        .focused($focusedComposer, equals: mac.id)
-        .frame(height: textSize.isAccessibilitySize ? 120 : focusedComposer == mac.id || !store.draft(for: mac.id).isEmpty ? 72 : 44)
-        .scrollContentBackground(.hidden)
-        .accessibilityLabel("Ask ByteQuay")
-        .padding(.horizontal, 4)
-        .overlay(alignment: .topLeading) {
-          if store.draft(for: mac.id).isEmpty {
-            Text("Message the Assistant")
-              .foregroundStyle(.tertiary).padding(.top, 8).padding(.leading, 8)
-              .allowsHitTesting(false).accessibilityHidden(true)
-          }
+        ), axis: .vertical)
+          .designFont(17)
+          .lineLimit(1 ... 5)
+          .focused($focusedComposer, equals: mac.id)
+          .padding(.vertical, 9)
+          .frame(minHeight: 40)
+          .accessibilityLabel("Ask ByteQuay")
+          .accessibilityIdentifier("assistantDraft")
+        if !locked {
+          composerActions(for: mac)
         }
-        .accessibilityIdentifier("assistantDraft")
-        Button {
-          if store.isPreview {
-            action = AssistantAction(title: "Voice input", macName: mac.name,
-                                     detail: "Voice input transcribes on this iPhone. Only the text you send goes to your Mac; recordings stay off iCloud.")
-          } else if voice.isActive {
-            voice.finish()
-          } else {
-            playback.stop()
-            let conversationID = conversationIDs[mac.id]
-            let navigationID = sync.navigationID
-            Task {
-              guard store.selectedMacID == mac.id, !store.isPreview, sync.navigationID == navigationID,
-                    conversationIDs[mac.id] == conversationID, section == "Conversation" else { return }
-              await voice.start { text in
-                guard store.selectedMacID == mac.id, !store.isPreview, sync.navigationID == navigationID,
-                      conversationIDs[mac.id] == conversationID, section == "Conversation" else { return }
-                let existing = store.draft(for: mac.id)
-                store.setDraft(existing.isEmpty ? text : existing + "\n" + text, for: mac.id)
-              }
-            }
-          }
-        } label: {
-          Image(systemName: voice.isActive ? "stop.circle.fill" : "mic").frame(width: 44, height: 44)
-        }
-        .accessibilityLabel(store.isPreview ? "Voice input preview" : voice.isActive ? "Finish dictation" : "Dictate on this iPhone")
-        .disabled(voice.phase == .requestingPermission || voice.phase == .finishing)
-        Button {
-          if store.isPreview {
-            action = AssistantAction(title: "Send to Assistant", macName: mac.name, detail: store.draft(for: mac.id))
-          } else if let id = conversationIDs[mac.id] {
-            let capturedContext = attachedContext(mac.id)
-            guard attachment == nil || capturedContext != nil else { return }
-            let context = capturedContext ?? AssistantContext()
-            let text = store.draft(for: mac.id)
-            sending = true
-            Task {
-              if await sync.send(.assistantMessage(conversationID: id, text: text, context: context), macID: mac.id, store: store) != nil {
-                finishSend(text, to: mac.id)
-              }
-              sending = false
-            }
-          }
-        } label: {
-          Image(systemName: "arrow.up.circle.fill").font(.title).frame(width: 44, height: 44)
-        }
-        .disabled(sending || (attachment != nil && attachedContext(mac.id) == nil) || (!store.isPreview && sync.activeGrant(mac.id) == nil) || store.draft(for: mac.id).utf8.count > 32 * 1024 || store.draft(for: mac.id).utf16.count > 16 * 1024 || store.draft(for: mac.id).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-        .accessibilityLabel(store.isPreview ? "Preview sending message" : "Send message")
       }
       if voice.isActive {
         HStack {
@@ -480,23 +563,96 @@ struct AssistantView: View {
       if !store.isPreview, let message = sync.message {
         Text(message).font(.caption).foregroundStyle(.secondary)
       }
-      Text(store.isPreview ? "Preview draft · Nothing is sent" : "Only Send queues this text for the selected Mac.")
-        .font(.caption2).foregroundStyle(.secondary)
+      if store.isPreview {
+        Text("Preview draft · Nothing is sent").designFont(12, relativeTo: .caption).foregroundStyle(CompanionStyle.secondaryText)
+      }
     }
-    .padding(12)
-    .background(CompanionStyle.surface, in: RoundedRectangle(cornerRadius: 24))
-    .overlay { RoundedRectangle(cornerRadius: 24).strokeBorder(.primary.opacity(0.08)) }
-    .padding(.horizontal, 12)
-    .padding(.vertical, 8)
-    .background(.regularMaterial)
+    .padding(.vertical, 9).padding(.leading, 15).padding(.trailing, 9)
+    .background(CompanionStyle.surface.opacity(0.92), in: RoundedRectangle(cornerRadius: 26))
+    .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 26))
+    .overlay { RoundedRectangle(cornerRadius: 26).strokeBorder(CompanionStyle.border) }
+    .shadow(color: .black.opacity(0.10), radius: 12, y: 6)
+    .padding(.horizontal, 10).padding(.top, 8).padding(.bottom, isConversation || locked ? 8 : -2)
+  }
+
+  private func composerActions(for mac: CompanionMac) -> some View {
+    HStack(spacing: 6) {
+      Button {
+        if store.isPreview {
+          action = AssistantAction(title: "Voice input", macName: mac.name,
+                                   detail: "Voice input transcribes on this iPhone. Only the text you send goes to your Mac; recordings stay off iCloud.")
+        } else if voice.isActive {
+          voice.finish()
+        } else {
+          playback.stop()
+          let conversationID = conversationIDs[mac.id]
+          let navigationID = sync.navigationID
+          Task {
+            guard destination?.id == mac.id, !store.isPreview, sync.navigationID == navigationID,
+                  conversationIDs[mac.id] == conversationID else { return }
+            await voice.start { text in
+              guard destination?.id == mac.id, !store.isPreview, sync.navigationID == navigationID,
+                    conversationIDs[mac.id] == conversationID else { return }
+              let existing = store.draft(for: mac.id)
+              store.setDraft(existing.isEmpty ? text : existing + "\n" + text, for: mac.id)
+            }
+          }
+        }
+      } label: {
+        Group {
+          if voice.isActive {
+            Image(systemName: "stop.circle.fill").font(.system(size: 22))
+          } else {
+            DesignIcon("mic", size: 22)
+          }
+        }
+        .foregroundStyle(CompanionStyle.secondaryText)
+        .frame(width: 40, height: 40).contentShape(Rectangle().inset(by: -2))
+      }
+      .accessibilityLabel(store.isPreview ? "Voice input preview" : voice.isActive ? "Finish dictation" : "Dictate on this iPhone")
+      .disabled(voice.phase == .requestingPermission || voice.phase == .finishing)
+      Button {
+        if store.isPreview {
+          action = AssistantAction(title: "Send to Assistant", macName: mac.name, detail: store.draft(for: mac.id))
+        } else if let id = conversationIDs[mac.id] {
+          let capturedContext = attachedContext(mac.id)
+          guard attachment == nil || capturedContext != nil else { return }
+          let context = capturedContext ?? AssistantContext()
+          let text = store.draft(for: mac.id)
+          sending = true
+          Task {
+            if await sync.send(.assistantMessage(conversationID: id, text: text, context: context), macID: mac.id, store: store) != nil {
+              finishSend(text, to: mac.id)
+            }
+            sending = false
+          }
+        }
+      } label: {
+        DesignIcon("arrow-up", size: 22)
+          .foregroundStyle(canSend(to: mac) ? .white : CompanionStyle.secondaryText)
+          .frame(width: 40, height: 40)
+          .background(canSend(to: mac) ? CompanionStyle.success : CompanionStyle.field, in: Circle())
+          .contentShape(Rectangle().inset(by: -2))
+      }
+      .disabled(!canSend(to: mac))
+      .accessibilityLabel(store.isPreview ? "Preview sending message" : "Send message")
+    }
+  }
+
+  private func canSend(to mac: CompanionMac) -> Bool {
+    !sending && (attachment == nil || attachedContext(mac.id) != nil)
+      && (store.isPreview || sync.activeGrant(mac.id) != nil)
+      && store.draft(for: mac.id).utf8.count <= 32 * 1024
+      && store.draft(for: mac.id).utf16.count <= 16 * 1024
+      && !store.draft(for: mac.id).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
   }
 
   private func messageText(_ text: String, isUser: Bool) -> some View {
     Text(text)
-      .textSelection(.enabled)
+      .designFont(16).textSelection(.enabled)
       .accessibilityHint(isUser ? "Message from you" : "Message from Assistant")
-      .padding(isUser ? 12 : 0)
-      .background(isUser ? Color.cyan.opacity(0.12) : Color.clear, in: RoundedRectangle(cornerRadius: 18))
+      .padding(.horizontal, isUser ? 14 : 0).padding(.vertical, isUser ? 10 : 0)
+      .background(isUser ? AssistantPalette.bubble : Color.clear, in: UnevenRoundedRectangle(topLeadingRadius: 20, bottomLeadingRadius: 20, bottomTrailingRadius: 6, topTrailingRadius: 20))
       .frame(maxWidth: .infinity, alignment: isUser ? .trailing : .leading)
       .padding(.leading, isUser && !textSize.isAccessibilitySize ? 28 : 0)
   }
@@ -504,8 +660,11 @@ struct AssistantView: View {
   private func finishSend(_ text: String, to macID: UUID) {
     guard store.draft(for: macID) == text else { return }
     store.setDraft("", for: macID)
-    guard store.selectedMacID == macID else { return }
+    guard destination?.id == macID else { return }
     focusedComposer = nil
+    if !isConversation, let conversationID = conversationIDs[macID] {
+      openedChat = AssistantChatRoute(macID: macID, conversationID: conversationID)
+    }
     if composerDestination?.id == macID {
       composerDestination = nil
     }
@@ -522,4 +681,9 @@ private struct AssistantAction: Identifiable {
 private struct AssistantStop {
   let macID: UUID
   let target: ExecutionTarget
+}
+
+private struct AssistantChatRoute: Hashable {
+  let macID: UUID
+  let conversationID: String
 }

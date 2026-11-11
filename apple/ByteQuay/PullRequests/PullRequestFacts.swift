@@ -17,55 +17,91 @@ struct PullRequestFacts: View {
   let detail: ReadPullRequestDetail
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 16) {
+    VStack(alignment: .leading, spacing: 12) {
       VStack(spacing: 0) {
-        fact("Checks", symbol: "checkmark.circle", value: detail.checksComplete ? "\(detail.checks.count) reported" : "Incomplete")
-        Divider().padding(.leading, 44)
-        fact("Review requested", symbol: "person.badge.clock", value: detail.requestedReviewers.isEmpty
+        PullRequestFactRow(title: "Checks", icon: "circle-dot", value: checksSummary)
+        CompanionStyle.separator.frame(height: 1)
+        PullRequestFactRow(title: "Review requested", icon: "user-check", value: detail.requestedReviewers.isEmpty
           ? (detail.requestedReviewersComplete ? "None" : "Unavailable") : detail.requestedReviewers.joined(separator: ", "))
-        Divider().padding(.leading, 44)
-        fact("Version", symbol: "point.topleft.down.curvedto.point.bottomright.up", value: detail.expectedHead.map { String($0.prefix(8)) } ?? "Unavailable")
+        CompanionStyle.separator.frame(height: 1)
+        PullRequestFactRow(title: "Version", icon: "git-commit-horizontal", value: detail.expectedHead.map { String($0.prefix(8)) } ?? "Unavailable")
       }
       .background(CompanionStyle.surface, in: RoundedRectangle(cornerRadius: 16))
-      .overlay { RoundedRectangle(cornerRadius: 16).strokeBorder(.primary.opacity(0.08)) }
+      .overlay { RoundedRectangle(cornerRadius: 16).strokeBorder(CompanionStyle.border, lineWidth: 1) }
       if detail.stale {
         Text("Cached on the Mac. Refresh to request current details; actions stay unavailable until verified.")
           .font(.footnote).foregroundStyle(.orange)
       }
       if !detail.requestedReviewersComplete {
-        Text("This list may be incomplete. Refresh to request the current reviewers.").font(.caption).foregroundStyle(.secondary)
+        Text("This list may be incomplete. Refresh to request the current reviewers.").font(.caption).foregroundStyle(CompanionStyle.secondaryText)
       }
-      Surface {
-        Text("Description").font(.caption.weight(.semibold)).textCase(.uppercase).foregroundStyle(.secondary)
-        Text(detail.body.isEmpty ? "No description." : detail.body).textSelection(.enabled)
+      PullRequestCard {
+        Text("Description").designFont(13, weight: .semibold, relativeTo: .footnote)
+          .textCase(.uppercase).foregroundStyle(CompanionStyle.secondaryText)
+        Text(detail.body.isEmpty ? "No description." : detail.body)
+          .designFont(15, relativeTo: .subheadline).lineSpacing(3).textSelection(.enabled)
         if detail.truncated {
-          Text("Some text or related work was shortened for iPhone.").font(.caption).foregroundStyle(.secondary)
+          Text("Some text or related work was shortened for iPhone.").font(.caption).foregroundStyle(CompanionStyle.secondaryText)
         }
       }
       DisclosureGroup("Viewed commit") {
         Text(detail.expectedHead ?? "Unavailable").font(.caption.monospaced()).textSelection(.enabled)
           .frame(maxWidth: .infinity, alignment: .leading).padding(.top, 6)
       }
-      .font(.footnote).foregroundStyle(.secondary)
+      .designFont(13, relativeTo: .footnote).foregroundStyle(CompanionStyle.secondaryText)
     }
   }
 
-  private func fact(_ title: LocalizedStringKey, symbol: String, value: String) -> some View {
+  private var checksSummary: String {
+    guard detail.checksComplete else { return "Incomplete" }
+    let passed = detail.checks.filter { $0.conclusion?.lowercased() == "success" }.count
+    let running = detail.checks.filter { $0.conclusion == nil && $0.status?.lowercased() != "completed" }.count
+    let other = detail.checks.count - passed - running
+    let parts = [passed > 0 ? "\(passed) passed" : nil, running > 0 ? "\(running) running" : nil, other > 0 ? "\(other) other" : nil]
+      .compactMap(\.self)
+    return parts.isEmpty ? "None reported" : parts.joined(separator: " · ")
+  }
+}
+
+struct PullRequestCard<Content: View>: View {
+  @ViewBuilder var content: Content
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 8) { content }
+      .frame(maxWidth: .infinity, alignment: .leading)
+      .padding(14)
+      .background(CompanionStyle.surface, in: RoundedRectangle(cornerRadius: 16))
+      .overlay { RoundedRectangle(cornerRadius: 16).strokeBorder(CompanionStyle.border, lineWidth: 1) }
+  }
+}
+
+struct PullRequestFactRow: View {
+  let title: LocalizedStringKey
+  let icon: String
+  let value: String
+
+  var body: some View {
     ViewThatFits(in: .horizontal) {
-      HStack(alignment: .firstTextBaseline, spacing: 16) {
-        Label(title, systemImage: symbol)
+      HStack(spacing: 10) {
+        label.fixedSize(horizontal: true, vertical: false)
         Spacer(minLength: 8)
-        Text(value).foregroundStyle(.secondary).multilineTextAlignment(.trailing)
+        Text(value).designFont(14, relativeTo: .subheadline).foregroundStyle(CompanionStyle.secondaryText)
+          .fixedSize(horizontal: true, vertical: false)
       }
-      .fixedSize(horizontal: true, vertical: false)
       VStack(alignment: .leading, spacing: 6) {
-        Label(title, systemImage: symbol)
-        Text(value).foregroundStyle(.secondary).padding(.leading, 28)
+        label
+        Text(value).designFont(14, relativeTo: .subheadline).foregroundStyle(CompanionStyle.secondaryText).padding(.leading, 28)
       }
     }
-    .font(.subheadline)
-    .padding(.horizontal, 14).padding(.vertical, 13)
-    .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+    .padding(.horizontal, 14).padding(.vertical, 11)
+    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+  }
+
+  private var label: some View {
+    HStack(spacing: 10) {
+      DesignIcon(icon, size: 18).foregroundStyle(CompanionStyle.secondaryText)
+      Text(title).designFont(15, relativeTo: .subheadline)
+    }
   }
 }
 
@@ -77,49 +113,62 @@ struct PullRequestChecks: View {
       VStack(spacing: 0) {
         ForEach(Array(detail.checks.enumerated()), id: \.offset) { index, check in
           if index > 0 {
-            Divider().padding(.leading, 44)
+            CompanionStyle.separator.frame(height: 1)
           }
           ViewThatFits(in: .horizontal) {
-            HStack(alignment: .firstTextBaseline, spacing: 12) {
-              checkName(check)
+            HStack(spacing: 10) {
+              checkName(check).fixedSize(horizontal: true, vertical: false)
               Spacer(minLength: 8)
-              Text(check.conclusion ?? check.status ?? "Unknown").foregroundStyle(.secondary)
+              checkValue(check).fixedSize(horizontal: true, vertical: false)
             }
-            .fixedSize(horizontal: true, vertical: false)
             VStack(alignment: .leading, spacing: 6) {
               checkName(check)
-              Text(check.conclusion ?? check.status ?? "Unknown").foregroundStyle(.secondary).padding(.leading, 28)
+              checkValue(check).padding(.leading, 28)
             }
           }
-          .font(.subheadline)
-          .padding(14)
+          .padding(.horizontal, 14).padding(.vertical, 12)
+          .frame(maxWidth: .infinity, minHeight: 46, alignment: .leading)
         }
         if detail.checks.isEmpty {
           Text(detail.checksComplete ? "No checks reported." : "Checks are unavailable.")
-            .foregroundStyle(.secondary).padding(16).frame(maxWidth: .infinity, alignment: .leading)
+            .foregroundStyle(CompanionStyle.secondaryText).padding(16).frame(maxWidth: .infinity, alignment: .leading)
         }
       }
       .background(CompanionStyle.surface, in: RoundedRectangle(cornerRadius: 16))
-      .overlay { RoundedRectangle(cornerRadius: 16).strokeBorder(.primary.opacity(0.08)) }
+      .overlay { RoundedRectangle(cornerRadius: 16).strokeBorder(CompanionStyle.border, lineWidth: 1) }
       if !detail.checksComplete {
-        Text("The Mac has not cached every check.").font(.caption).foregroundStyle(.secondary)
+        Text("The Mac has not cached every check.").font(.caption).foregroundStyle(CompanionStyle.secondaryText)
       }
       if detail.stale {
         Text("Cached on the Mac. Refresh to request current details.").font(.caption).foregroundStyle(.orange)
       }
+      Text("Logs stay on GitHub and the Mac.").designFont(13, relativeTo: .footnote)
+        .foregroundStyle(CompanionStyle.secondaryText).padding(.horizontal, 4)
     }
   }
 
   private func checkName(_ check: ReadCheck) -> some View {
-    Label {
-      Text(check.name).font(.subheadline.monospaced())
-    } icon: {
+    HStack(spacing: 10) {
       switch check.conclusion?.lowercased() {
-      case "success": Image(systemName: "checkmark.circle").foregroundStyle(.green)
-      case "failure", "timed_out", "action_required": Image(systemName: "xmark.circle").foregroundStyle(.red)
-      default: Image(systemName: "clock").foregroundStyle(.secondary)
+      case "success": DesignIcon("circle-check", size: 17).foregroundStyle(CompanionStyle.successText)
+      case "failure", "timed_out", "action_required": DesignIcon("circle-x", size: 17).foregroundStyle(.red)
+      default: DesignIcon("circle-dot", size: 17).foregroundStyle(CompanionStyle.secondaryText)
       }
+      Text(check.name).monospaced().designFont(14, relativeTo: .subheadline)
     }
+    .accessibilityLabel("\(check.name), \(check.conclusion ?? check.status ?? "Unknown")")
+  }
+
+  private func checkValue(_ check: ReadCheck) -> some View {
+    let status = (check.conclusion ?? check.status ?? "Unknown").replacingOccurrences(of: "_", with: " ").capitalized
+    let value: String
+    if let started = check.startedAt, let completed = check.completedAt, completed >= started {
+      let duration = Duration.milliseconds(completed - started).formatted(.units(allowed: [.minutes, .seconds], width: .narrow))
+      value = check.conclusion?.lowercased() == "success" ? duration : "\(status) · \(duration)"
+    } else {
+      value = status
+    }
+    return Text(value).designFont(13, relativeTo: .footnote).foregroundStyle(CompanionStyle.secondaryText)
   }
 }
 

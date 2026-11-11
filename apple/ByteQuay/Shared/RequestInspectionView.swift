@@ -96,7 +96,8 @@ struct RequestInspectionView: View {
       }.padding(16)
     }
     .background(CompanionStyle.background)
-    .navigationTitle("Inspect request").navigationBarTitleDisplayMode(.inline)
+    .safeAreaInset(edge: .top, spacing: 0) { CompanionDetailHeader(title: "Inspect request") }
+    .toolbar(.hidden, for: .navigationBar)
     .modifier(ReadPolling(addresses: addresses))
     .modifier(ReadRefresh(addresses: addresses))
   }

@@ -46,47 +46,62 @@ struct ConnectedWorkItemDetail: View {
 
   var body: some View {
     ScrollView {
-      VStack(alignment: .leading, spacing: 16) {
-        Text(detail?.title ?? "Work item").font(.title2.weight(.bold))
-        if let repository = store.repositories.first(where: { $0.macID == macID && $0.id == workspaceID }) {
-          Text(repository.name).font(.caption).foregroundStyle(.secondary)
-        }
-        OriginLabel(macID: macID)
-        ReadStatusView(state: state)
-        if let detail {
-          WorkStatusCard(color: CompanionStyle.accent) {
-            LabeledContent("Status", value: detail.state.capitalized)
-            LabeledContent("Priority", value: detail.priority.capitalized)
-            LabeledContent("Type", value: detail.isEpic ? "Epic" : detail.kind.capitalized)
-            LabeledContent("Completion", value: detail.completionRule == "MERGED_DELIVERY" ? "Merged delivery" : "Accepted result")
+      VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 6) {
+          if let detail, !detail.sourceLabel.isEmpty {
+            Label(detail.sourceLabel, systemImage: detail.source == .local ? "doc.text" : "ticket")
+              .designFont(13, relativeTo: .caption).foregroundStyle(CompanionStyle.secondaryText)
           }
-          WorkSectionHeading(title: "ACCEPTANCE CRITERIA")
-          Surface {
-            Text(detail.acceptanceCriteria.isEmpty ? "No acceptance criteria provided." : detail.acceptanceCriteria).textSelection(.enabled)
-            if detail.truncated {
-              Text("Some text or links were shortened for iPhone. The Mac keeps the full context.").font(.caption).foregroundStyle(.secondary)
+          Text(detail?.title ?? "Work item").designFont(24, weight: .bold, relativeTo: .title2).lineSpacing(2)
+          ViewThatFits(in: .horizontal) {
+            HStack(spacing: 6) {
+              WorkOriginLabel(macID: macID, size: 14)
+              Text("· \(repositoryName)").designFont(14, relativeTo: .subheadline)
+              if let detail {
+                Text("· \(detail.state.capitalized)").designFont(14, relativeTo: .subheadline)
+              }
+            }
+            VStack(alignment: .leading, spacing: 4) {
+              WorkOriginLabel(macID: macID, size: 14)
+              Text(repositoryName).designFont(14, relativeTo: .subheadline)
+              if let detail {
+                Text(detail.state.capitalized).designFont(14, relativeTo: .subheadline)
+              }
             }
           }
-          if detail.source != .local || !detail.sourceBody.isEmpty {
-            Surface {
-              Text(detail.sourceLabel.isEmpty ? "Source" : detail.sourceLabel).font(.headline)
+          .foregroundStyle(CompanionStyle.secondaryText)
+        }
+        ReadStatusView(state: state)
+        if let detail {
+          WorkSurface {
+            if detail.source != .local || !detail.sourceBody.isEmpty {
               if !detail.sourceTitle.isEmpty {
-                Text(detail.sourceTitle).font(.subheadline.weight(.semibold))
+                Text(detail.sourceTitle).designFont(15, weight: .semibold, relativeTo: .subheadline)
               }
               if !detail.sourceBody.isEmpty {
-                Text(detail.sourceBody).textSelection(.enabled)
+                Text(detail.sourceBody).designFont(15, relativeTo: .subheadline).lineSpacing(3).textSelection(.enabled)
               }
               if detail.sourceTruncated {
                 Text("Source text shortened for iPhone.").font(.caption).foregroundStyle(.secondary)
               }
             }
+            WorkSectionHeading(title: "DONE WHEN")
+            Text(detail.acceptanceCriteria.isEmpty ? "No acceptance criteria provided." : detail.acceptanceCriteria)
+              .designFont(15, relativeTo: .subheadline).lineSpacing(3).textSelection(.enabled)
+            if detail.truncated {
+              Text("Some text or links were shortened for iPhone. The Mac keeps the full context.").font(.caption).foregroundStyle(.secondary)
+            }
           }
-          Surface {
+          WorkSurface {
+            DisclosureGroup("Work item details") {
+              LabeledContent("Status", value: detail.state.capitalized)
+              LabeledContent("Priority", value: detail.priority.capitalized)
+              LabeledContent("Type", value: detail.isEpic ? "Epic" : detail.kind.capitalized)
+              LabeledContent("Completion", value: detail.completionRule == "MERGED_DELIVERY" ? "Merged delivery" : "Accepted result")
+            }
             let captured = startContext
             Text(detail.startAvailability.explanation).font(.footnote).foregroundStyle(.secondary)
             if detail.startAvailability == .available {
-              Button(detail.startTitle) { start(captured) }
-                .buttonStyle(.borderedProminent).disabled(captured == nil || sending || queued)
               if captured == nil {
                 Text("Wait for a fresh update from this Mac before starting.").font(.caption).foregroundStyle(.secondary)
               }
@@ -103,7 +118,7 @@ struct ConnectedWorkItemDetail: View {
             }
           }
           if !detail.taskLinks.isEmpty {
-            Surface {
+            WorkSurface {
               Text("Linked tasks").font(.headline)
               ForEach(detail.taskLinks, id: \.taskID) { link in
                 NavigationLink {
@@ -118,7 +133,7 @@ struct ConnectedWorkItemDetail: View {
             }
           }
           if !detail.pullRequestLinks.isEmpty {
-            Surface {
+            WorkSurface {
               Text("Linked pull requests").font(.headline)
               ForEach(detail.pullRequestLinks) { link in
                 NavigationLink("#\(link.number) · \(link.title)") {
@@ -129,7 +144,7 @@ struct ConnectedWorkItemDetail: View {
             }
           }
           if detail.epicID != nil || !detail.contextLinks.isEmpty || !detail.blockedBy.isEmpty {
-            Surface {
+            WorkSurface {
               Text("Related work").font(.headline)
               if let epicID = detail.localEpicID {
                 itemLink("Parent Epic", id: epicID)
@@ -144,9 +159,31 @@ struct ConnectedWorkItemDetail: View {
       }.padding(16)
     }
     .background(CompanionStyle.background)
-    .navigationTitle("Work item").navigationBarTitleDisplayMode(.inline)
+    .foregroundStyle(CompanionStyle.primaryText)
+    .safeAreaInset(edge: .top, spacing: 0) { CompanionDetailHeader(title: "Work item") }
+    .safeAreaInset(edge: .bottom, spacing: 0) {
+      if let detail, detail.startAvailability == .available {
+        let captured = startContext
+        VStack(spacing: 8) {
+          Text("Runs on \(store.macName(macID)) · \(repositoryName)")
+            .designFont(13, relativeTo: .caption).foregroundStyle(CompanionStyle.secondaryText)
+            .multilineTextAlignment(.center)
+          Button { start(captured) } label: {
+            Label(detail.startTitle, systemImage: "play")
+          }
+          .buttonStyle(WorkStartButtonStyle()).disabled(captured == nil || sending || queued)
+        }
+        .padding(.horizontal, 16).padding(.top, 12).padding(.bottom, 6)
+        .background(CompanionStyle.background.opacity(0.96))
+      }
+    }
+    .toolbar(.hidden, for: .navigationBar)
     .modifier(ReadPolling(addresses: [address]))
     .modifier(ReadRefresh(addresses: [address]))
+  }
+
+  private var repositoryName: String {
+    store.repositories.first(where: { $0.macID == macID && $0.id == workspaceID })?.name ?? workspaceID
   }
 
   private func itemLink(_ title: String, id: String) -> some View {

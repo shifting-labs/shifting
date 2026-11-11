@@ -1,134 +1,91 @@
 # iPhone UI implementation handoff
 
-The presentation changes are integrated across PR browsing/details, Assistant,
-Work/Inbox, and Settings. They preserve the existing remote actions and scope.
-The main Assistant/task, PR, and foreground two-Mac flows have earlier controlled
-live verification. The integrated build has passed eight signed Assistant/task
-actions; its final stop request exposed the ended-reply outcome described in
-[IMPLEMENTATION.md](IMPLEMENTATION.md). Current PR/two-Mac smoke, VoiceOver, and
-physical-device checks remain open.
+The approved rendered design
+is the presentation source of truth. Inspect it before changing the UI; the older
+Desktop HTML predates watched-repository settings, Circles, and Recent. Do not
+use the earlier native-layout adaptation as the visual reference.
 
-## Completed presentation slices
+## Presentation implementation
 
-The design session inspected the rendered current artifact and supplied four
-commits, applied in order:
+The current refactor measures the rendered phone at 402 × 874 points. Shared
+colors, typography, outlines, corner radii, spacing, headers, and the floating
+tab bar follow that reference. The design's outline icons are bundled as local
+template assets with their upstream license in `ByteQuay/DesignIcons-LICENSE.txt`.
+Text scales with Dynamic Type; accessibility layouts keep controls reachable
+with the keyboard visible.
 
-| Source commit | Presentation |
-| --- | --- |
-| `b1ac751a1f` | PR search/category/filter chips, Recent groups, compact rows, detail tabs, and bottom actions |
-| `e56a5a0782` | Assistant Today/Chats, scoped references, response layout, and composer |
-| `075242ca41` | Work status groups, task/work-item detail, Inbox, and bottom composers |
-| `151990493f` | Paired Macs, watched repository visibility sheets, Circles, Recent, storage, and voice settings |
+- PR browsing uses the measured search field, category/filter chips, Recent
+  groups, compact rows, and source labels. Details use the custom Back header,
+  section tabs, fact rows, and two-button Review/Approve capsule. Other supported
+  actions remain in More; confirmations and returned outcomes remain intact.
+- Assistant opens on Needs you, Running, Results, and Chats. Conversations have
+  the reference message layout and composer. Home's Mac scope filters the feed;
+  the separate To selector chooses a new message's destination. An opened
+  conversation and its draft retain their original Mac.
+- Work uses Tasks/Work items, state groups, compact rows, detail cards, and
+  bottom composers. Inbox, request status, and existing filters remain reachable
+  from the options menu. Editor identity and unsent task guidance are preserved.
+- Settings uses the measured groups and rows for Macs, watched repositories,
+  Circles, Recent, storage, voice, and account access. Repository and Circle
+  buttons open existing scoped PR views. Explicitly browsing a hidden repository
+  does not change its saved visibility or reveal another hidden repository.
 
-Integration review found one functional regression: linked PR navigation owns
-overview polling, but embedded Discussion and Files need their own queries.
-Commit `0c553fabaf` separates those lifetimes and adds a hosted test that loads
-both sections for the originating Mac without preloaded section data. The
-earlier pairing-during-refresh fix remains intact.
+The app continues to display real availability, freshness, request state, and
+source scope. Preview and connected test fixtures use generic sample data.
+`--ui-design-capture` hides only their fixture banner in DEBUG builds for
+geometry comparisons; normal preview keeps its label and Exit control.
 
-The signed integration check also exposed toolbar overflow with long Mac names.
-Commit `0aa268f2a7` bounds the visible name while preserving its full accessible
-label, keeps Work actions visible, and replaces persistent “Waiting for Mac”
-local-save labels with directions to check Request status. Four additional
-hosted renders cover Work at 375/430 points, large-text dark mode, and compact
-Assistant. This updated UI is installed in the signed test simulator.
+## Boundaries and remaining design differences
 
-Native navigation, menus, semantic text, and scrollable accessibility layouts
-adapt the prototype to iOS. Review/Approve stack at accessibility sizes;
-Assistant uses its existing accessibility composer sheet. Remote repository
-watch/unwatch, Circle editing, task dictation, and additional provider/model
-controls remain outside this presentation change; it adds no placeholder success.
+The refactor changes presentation, assets, and one local PR visibility query.
+It does not change backend services, CloudKit transport, signing, entitlements,
+or shared sync contracts. The existing linked-PR section polling, source
+checkpoints, pairing refresh ownership, and six-digit pairing remain intact.
 
-## Integration verification
+Some prototype controls have no existing functional contract: remote repository
+watch/unwatch and fork consent, Circle editing, task dictation, extra provider
+or delivery-mode controls, automatic reading of replies, and per-device/per-kind
+cloud storage breakdown and removal. These are not represented as working
+controls. Existing manual voice controls and available storage information stay
+usable. Adding those capabilities requires a separately scoped functional
+change; a visual refactor must not invent their data or success states.
 
-The combined app run passes 149 model tests, 10 connected rendering/regression
-tests, and 17 UI tests. One signed-pairing test is intentionally skipped on the
-dedicated unsigned simulator; no tests fail. SwiftFormat 0.64.6 passes all 22
-changed Swift files. Source review found no further actionable regressions.
+Sample content and counts differ from the prototype. iOS draws its own status
+bar and keyboard. Accessibility sizes use scrolling and, for Assistant, the
+existing dedicated composer sheet. These differences should not be described
+as a pixel-identical implementation of every prototype state.
 
-The original presentation evidence is in `/tmp/bytequay-iphone-ui-results`.
-The combined result bundle is `/tmp/bytequay-iphone-ui-integration-tests.xcresult`,
-with current captures and their test-to-file manifest in
-`/tmp/bytequay-iphone-ui-integration-screens`. Light/dark, large text, keyboards,
-PR sections/actions, task composers, Inbox, repository visibility, and Circles
-were inspected. The run uses `CODE_SIGNING_ALLOWED=NO` and
-`BYTEQUAY_CLOUDKIT_ENABLED=NO`; it does not verify live remote delivery.
+## Verification evidence
 
-Xcode returned success and exported the results despite its existing post-test
-diagnostic warning about locating `simctl` through the global Command Line Tools
-selection. Test execution used the explicit full-Xcode `DEVELOPER_DIR` override.
+Use the dedicated unsigned `ByteQuay iPhone Design UI` simulator
+(`SIMULATOR-UDID`) and the independent derived-data directory
+`/tmp/bytequay-iphone-ui-exact-build`. Builds use `CODE_SIGNING_ALLOWED=NO` and
+`BYTEQUAY_CLOUDKIT_ENABLED=NO`, with the full Xcode `DEVELOPER_DIR` override.
+Never operate the existing signed iPhone 17 simulator or live hosts for this
+presentation work.
 
-## Design reference
+The final checks cover 174 model tests, 12 connected rendering checks, and
+20 UI tests, with the signed-pairing test skipped in the unsigned build. The
+full run and focused follow-ups are retained separately; the initial Assistant
+capture startup assertion was corrected and its light/dark keyboard test passed
+on rerun. SwiftFormat passes all 32 changed Swift files.
 
-The latest user-supplied reference is
-the Claude artifact.
-Inspect its rendered screens and interactions before changing SwiftUI. No exact
-export or revision of that artifact is currently pinned in this repository.
-If it cannot be opened, ask for its current HTML export; do not claim a visual
-match without seeing it.
+Rendered reference captures and DOM measurements are in
+`/tmp/bytequay-design-reference`. App screenshots and test bundles are exported
+under `/tmp/bytequay-iphone-ui-exact-*`. The screenshot comparison is
+`/tmp/bytequay-iphone-ui-design-evidence/index.html`, with test provenance in its
+capture manifest and verification report. Verify light/dark appearance, default and
+accessibility text, keyboard layouts, scrolling, Back navigation, source scope,
+and local preference persistence. A successful build alone is not visual
+verification. The signed pairing UI test is intentionally skipped in an unsigned
+build; live remote delivery and physical-device voice remain separate checks.
 
-The earlier Desktop file, `ByteQuay iPhone Prototype (standalone).html`, is a
-useful style reference but predates the requested watched-repository settings,
-Circles, and Recent PRs. Do not remove those implemented features to match the
-older file. The current behavior contract is in `docs/design.md` and
-`docs/architecture.md`.
+## Contribution workflow
 
-## Design-session work boundaries
-
-- Read `ByteQuay.md`, `CONTRIBUTING.md`, `apple/AGENTS.md`, and the Apple README
-  before implementation. Follow the existing Swift development contract and
-  Ice Cubes style reference already recorded there.
-- Work on a separate `codex/iphone-ui-design` branch and worktree, such as
-  `/tmp/bytequay-iphone-ui`. Do not change or commit files in the main checkout.
-- Own SwiftUI presentation, local UI assets, and focused rendering/UI checks.
-  Preserve live data bindings, Mac/account/repository scope, drafts, confirmations,
-  request outcomes, accessibility, and all supported navigation.
-- Leave backend services, CloudKit transport, shared sync contracts, signing,
-  entitlements, and the main implementation checklist to the functional-work
-  session. Report a needed cross-layer change instead of silently making it.
-- Use an independent derived-data directory and a dedicated unsigned simulator.
-  Do not operate the signed `iPhone 17 — iOS 26.5` simulator, existing live test
-  hosts/helpers, normal desktop database, or iCloud account. Xcode UI tests are
-  authorized on the dedicated UI simulator. Existing preview and connected-data
-  rendering fixtures can exercise presentation without live cloud writes.
-- Commit each coherent verified screen change. Do not merge or cherry-pick into
-  main; return commit IDs, affected files, screenshots, and verification results
-  for integration by the functional-work session.
-
-## Completed implementation order
-
-1. Inspect the latest prototype and compare it with the existing app. Record a
-   short screen-by-screen gap list; distinguish observed design requirements
-   from assumptions.
-2. Match PR browsing first: header and Mac selector, search and filters,
-   Recent/Circles, compact rows, status/check metadata, and navigation.
-3. Match PR details, sections, and action placement. Make pre-send refusals and
-   returned outcomes visible without changing command authorization or deadlines.
-4. Apply the same visual language to Assistant/composer, Work/task details and
-   Inbox, then Macs/watched repositories/Circles and the other Settings screens.
-5. Check connected fixture screens in light and dark appearance, large text,
-   keyboard-open layouts, and scrolling/navigation. Inspect actual renders;
-   a build alone is not visual verification.
-
-The implementation uses compact grouped rows, restrained spacing and metadata,
-a pill-shaped Mac selector, and deliberate action/composer placement. Future
-presentation changes should confirm exact choices against the current artifact.
-
-Completion means the approved design is visibly implemented across the supported
-screens, ordinary interactions still work, affected checks pass, and screenshots
-show the result. Physical-device voice, physical-Mac/offline/background routing, and production
-CloudKit verification remain separate functional checks.
-
-## Preserved functional integration
-
-Main commit `87135108e4` fixes adding another Mac during a slow status refresh.
-Preserve its `CompanionSyncService` refresh ownership and the two functional
-`PairingView` changes: Request pairing and Retry same request no longer disable
-while `sync.isRefreshing`; the refresh button still does. Rebase or retain those
-predicates when integrating presentation changes. Fourteen service tests and the
-consumer build passed; this commit does not change layout.
-
-Foreground multi-Mac Inbox verification now passed with two isolated Mac
-identities. Both results, Mac/All/Unread filters, original-task navigation, and
-one completed decision per Mac were observed. Physical two-Mac and background
-checks remain separate.
+Read `ByteQuay.md`, `CONTRIBUTING.md`, `apple/AGENTS.md`, and the Apple README.
+Work in `/tmp/bytequay-iphone-ui` on a separate `codex/` branch, preserving all
+existing functionality and bindings. Format changed Swift with the pinned
+SwiftFormat configuration, run affected checks, inspect actual screenshots,
+and commit each coherent verified change. Return commit IDs and evidence.
+Integration into main requires an explicit user instruction; this design
+revision has that instruction. Preserve unrelated working-tree changes.

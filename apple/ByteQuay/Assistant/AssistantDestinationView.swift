@@ -48,7 +48,10 @@ struct AssistantDestinationView: View {
       if didSelectOrigin {
         destination
       } else {
-        ProgressView()
+        VStack(spacing: 0) {
+          CompanionDetailHeader(title: "Assistant")
+          ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
       }
     }
     .onAppear {
@@ -69,21 +72,24 @@ struct AssistantDestinationView: View {
         }
       case "workspace":
         if target.section == "pullRequests" {
-          PullRequestsView(workspaceID: target.workspaceID ?? "", section: .watched)
+          PullRequestsView(workspaceID: target.workspaceID ?? "", section: .watched, showsBackButton: true)
         } else {
-          WorkView(workspaceID: target.workspaceID ?? "", showItems: target.section == "workItems")
+          WorkView(workspaceID: target.workspaceID ?? "", showItems: target.section == "workItems", showsBackButton: true)
         }
       case "page":
         switch target.page {
-        case "pullRequests": PullRequestsView(section: .watched)
-        case "recent": PullRequestsView()
+        case "pullRequests": PullRequestsView(section: .watched, showsBackButton: true)
+        case "recent": PullRequestsView(showsBackButton: true)
         case "circles": CirclesView()
-        default: SettingsView()
+        default: SettingsView(showsBackButton: true)
         }
       default: EmptyView()
       }
     } else {
-      ContentUnavailableView("Destination unavailable", systemImage: "exclamationmark.circle", description: Text("The original request or this Mac's pairing is no longer available on this iPhone."))
+      VStack(spacing: 0) {
+        CompanionDetailHeader(title: "Assistant")
+        ContentUnavailableView("Destination unavailable", systemImage: "exclamationmark.circle", description: Text("The original request or this Mac's pairing is no longer available on this iPhone."))
+      }
     }
   }
 }
@@ -118,13 +124,16 @@ struct NavigationPullRequestView: View {
           .onAppear { store.rememberOpenedPullRequest(request) }
           .onChange(of: request) { _, value in store.rememberOpenedPullRequest(value) }
       } else {
-        VStack(alignment: .leading, spacing: 16) {
-          Text("Pull request #\(target.number ?? 0)").font(.title2)
-          OriginLabel(macID: macID)
-          ReadStatusView(state: sync.reads.state(query, macID: macID))
-          ReadStatusView(state: sync.reads.state(.catalog, macID: macID))
-          Text("The exact repository and hosting account must be available on this Mac before opening the PR.").font(.footnote).foregroundStyle(.secondary)
-        }.padding(16)
+        VStack(spacing: 0) {
+          CompanionDetailHeader(title: "Pull request #\(target.number ?? 0)", subtitle: store.macName(macID))
+          ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+              ReadStatusView(state: sync.reads.state(query, macID: macID))
+              ReadStatusView(state: sync.reads.state(.catalog, macID: macID))
+              Text("The exact repository and hosting account must be available on this Mac before opening the PR.").font(.footnote).foregroundStyle(.secondary)
+            }.padding(16)
+          }
+        }
       }
     }
     .modifier(ReadPolling(addresses: visible ? [ReadAddress(macID: macID, query: query), ReadAddress(macID: macID, query: .catalog)] : []))

@@ -94,25 +94,37 @@ struct ConnectedTaskDetail: View {
 
   var body: some View {
     ScrollView {
-      VStack(alignment: .leading, spacing: 16) {
-        Text(detail?.title ?? title).font(.title2.weight(.bold))
-        ViewThatFits(in: .horizontal) {
-          HStack(spacing: 8) {
-            OriginLabel(macID: macID)
-            Text(detail?.repository ?? repository).font(.caption).foregroundStyle(.secondary)
+      VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 6) {
+          Text(detail?.title ?? title).designFont(24, weight: .bold, relativeTo: .title2).lineSpacing(2)
+          ViewThatFits(in: .horizontal) {
+            HStack(spacing: 6) {
+              WorkOriginLabel(macID: macID, size: 14)
+              Text("· \(detail?.repository ?? repository)").designFont(14, relativeTo: .subheadline)
+            }
+            VStack(alignment: .leading, spacing: 4) {
+              WorkOriginLabel(macID: macID, size: 14)
+              Text(detail?.repository ?? repository).designFont(14, relativeTo: .subheadline)
+            }
           }
-          VStack(alignment: .leading, spacing: 4) {
-            OriginLabel(macID: macID)
-            Text(detail?.repository ?? repository).font(.caption).foregroundStyle(.secondary)
-          }
+          .foregroundStyle(CompanionStyle.secondaryText)
         }
         ReadStatusView(state: read)
         if let detail {
-          WorkStatusCard(color: detail.decisions.isEmpty ? CompanionStyle.accent : .orange) {
-            Label(detail.state.capitalized, systemImage: detail.currentTurn == nil ? "checklist" : "circle.dotted")
-              .font(.subheadline.weight(.semibold))
+          WorkSurface(spacing: 8, radius: 16) {
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+              DesignIcon(detail.currentTurn == nil ? "list-checks" : "loader-circle", size: 22)
+                .foregroundStyle(detail.decisions.isEmpty ? CompanionStyle.accent : WorkStyle.attention)
+              Text(detail.currentTurn?.state.capitalized ?? detail.state.capitalized)
+                .designFont(18, weight: .semibold).frame(maxWidth: .infinity, alignment: .leading)
+              if let turn = detail.currentTurn {
+                Text("\(turn.elapsedMilliseconds / 60000) min").designFont(13, relativeTo: .caption)
+                  .foregroundStyle(CompanionStyle.secondaryText)
+              }
+            }
             if let turn = detail.currentTurn {
-              Text("\(turn.state.capitalized) · \(turn.elapsedMilliseconds / 60000) min elapsed").font(.caption).foregroundStyle(.secondary)
+              Text(detail.state.capitalized).designFont(15, relativeTo: .subheadline)
+                .foregroundStyle(CompanionStyle.secondaryText).padding(.leading, 32)
               if turn.cancellationRequested {
                 Label("Stop requested", systemImage: "stop.circle")
               }
@@ -125,8 +137,8 @@ struct ConnectedTaskDetail: View {
           }
           if let result = detail.latestResult {
             WorkSectionHeading(title: "LATEST RESULT")
-            Surface {
-              Text(result.text).textSelection(.enabled)
+            WorkSurface {
+              Text(result.text).designFont(15, relativeTo: .subheadline).lineSpacing(3).textSelection(.enabled)
               if result.truncated {
                 Text("Result shortened on iPhone.").font(.caption).foregroundStyle(.secondary)
               }
@@ -159,11 +171,11 @@ struct ConnectedTaskDetail: View {
             }
           }
           if detail.currentTurn == nil || followUpContext != nil, textSize.isAccessibilitySize || !pinsFollowUp {
-            followUpComposer(detail)
+            WorkComposerSurface { followUpComposer(detail) }
           }
         }
         if showsGuidance, textSize.isAccessibilitySize || pinsFollowUp {
-          guidanceComposer
+          WorkComposerSurface { guidanceComposer }
         }
         NavigationLink("Request status") { RequestOutboxView(macID: macID) }
         if let message = sync.message {
@@ -171,21 +183,24 @@ struct ConnectedTaskDetail: View {
         }
       }.padding(16)
     }
-    .background(CompanionStyle.background).navigationTitle("Task").navigationBarTitleDisplayMode(.inline)
+    .background(CompanionStyle.background)
+    .foregroundStyle(CompanionStyle.primaryText)
+    .safeAreaInset(edge: .top, spacing: 0) { CompanionDetailHeader(title: "Task") }
+    .toolbar(.hidden, for: .navigationBar)
     .scrollDismissesKeyboard(.interactively)
     .safeAreaInset(edge: .bottom, spacing: 0) {
       if !textSize.isAccessibilitySize {
         VStack(spacing: 0) {
           if pinsFollowUp {
             if let detail {
-              followUpComposer(detail)
+              WorkComposerSurface { followUpComposer(detail) }
             }
           } else if showsGuidance {
-            guidanceComposer
+            WorkComposerSurface { guidanceComposer }
           }
         }
-        .padding(12)
-        .background(.regularMaterial)
+        .padding(.horizontal, 10)
+        .padding(.bottom, 4)
       }
     }
     .toolbar {
@@ -213,29 +228,41 @@ struct ConnectedTaskDetail: View {
   }
 
   private var guidanceComposer: some View {
-    VStack(alignment: .leading, spacing: 8) {
-      HStack(alignment: .firstTextBaseline) {
-        Text("Guide this task on \(store.macName(macID))").font(.caption).foregroundStyle(.secondary)
-        Spacer(minLength: 8)
+    VStack(alignment: .leading, spacing: 4) {
+      let sourceLayout = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline))
+      sourceLayout {
+        HStack(spacing: 5) {
+          DesignIcon("lock", size: 13)
+          Text("To \(store.macName(macID))")
+        }.designFont(13, relativeTo: .caption).foregroundStyle(CompanionStyle.secondaryText)
+        if !textSize.isAccessibilitySize {
+          Spacer(minLength: 8)
+        }
         if detail?.currentTurn != nil {
-          Button("Stop this turn", role: .destructive) { stopTarget = target }
-            .font(.caption.weight(.semibold)).frame(minHeight: 44)
-            .disabled(target == nil || sending)
+          Button(role: .destructive) { stopTarget = target } label: {
+            Label("Stop turn", systemImage: "stop")
+          }
+          .buttonStyle(WorkStopButtonStyle()).accessibilityLabel("Stop this turn")
+          .disabled(target == nil || sending)
         }
       }
-      HStack(alignment: .bottom, spacing: 8) {
+      HStack(alignment: textSize.isAccessibilitySize ? .top : .bottom, spacing: 8) {
         TextEditor(text: Binding(get: { steer }, set: { updateGuidance($0) }))
           .focused($focusedComposer, equals: .guidance)
-          .frame(height: textSize.isAccessibilitySize ? 140 : 72)
+          .designFont(17)
+          .frame(height: textSize.isAccessibilitySize ? 140 : 44)
           .scrollContentBackground(.hidden)
-          .padding(5)
-          .background(CompanionStyle.surface, in: RoundedRectangle(cornerRadius: 14))
-          .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(Color(uiColor: .separator).opacity(0.4)) }
+          .overlay(alignment: .topLeading) {
+            if steer.isEmpty {
+              Text("Guide this turn…").designFont(17).foregroundStyle(CompanionStyle.secondaryText)
+                .padding(.top, 8).padding(.leading, 5).allowsHitTesting(false).accessibilityHidden(true)
+            }
+          }
           .accessibilityLabel("Task guidance").accessibilityIdentifier("taskGuidance")
         Button { sendGuidance() } label: {
-          Image(systemName: "arrow.up").font(.body.weight(.semibold)).frame(minWidth: 20, minHeight: 20)
+          DesignIcon("arrow-up", size: 22)
         }
-        .buttonStyle(.borderedProminent).buttonBorderShape(.circle)
+        .buttonStyle(WorkSendButtonStyle())
         .accessibilityLabel("Send guidance")
         .disabled(sending || guidanceContext == nil || guidanceNeedsReview || read.isStale || steer.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || steer.utf8.count > RemoteRequest.maximumTextBytes)
       }
@@ -296,23 +323,30 @@ struct ConnectedTaskDetail: View {
   }
 
   private func followUpComposer(_ detail: ReadTaskDetail) -> some View {
-    VStack(alignment: .leading, spacing: 8) {
-      Text("Follow up on \(store.macName(macID))").font(.caption).foregroundStyle(.secondary)
-      Text(detail.followUpAvailability.explanation).font(.footnote).foregroundStyle(.secondary)
+    VStack(alignment: .leading, spacing: 4) {
+      HStack(spacing: 5) {
+        DesignIcon("lock", size: 13)
+        Text("Follow up on \(store.macName(macID))")
+      }.designFont(13, relativeTo: .caption).foregroundStyle(CompanionStyle.secondaryText)
+      Text(detail.followUpAvailability.explanation).designFont(13, relativeTo: .footnote).foregroundStyle(CompanionStyle.secondaryText)
       if followUpContext != nil {
-        HStack(alignment: .bottom, spacing: 8) {
+        HStack(alignment: textSize.isAccessibilitySize ? .top : .bottom, spacing: 8) {
           TextEditor(text: $followUp)
             .focused($focusedComposer, equals: .followUp)
-            .frame(height: textSize.isAccessibilitySize ? 140 : 72)
+            .designFont(17)
+            .frame(height: textSize.isAccessibilitySize ? 140 : 44)
             .scrollContentBackground(.hidden)
-            .padding(5)
-            .background(CompanionStyle.surface, in: RoundedRectangle(cornerRadius: 14))
-            .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(Color(uiColor: .separator).opacity(0.4)) }
+            .overlay(alignment: .topLeading) {
+              if followUp.isEmpty {
+                Text("Add a follow-up…").designFont(17).foregroundStyle(CompanionStyle.secondaryText)
+                  .padding(.top, 8).padding(.leading, 5).allowsHitTesting(false).accessibilityHidden(true)
+              }
+            }
             .accessibilityLabel("Task follow-up").accessibilityIdentifier("taskFollowUp")
           Button { sendFollowUp() } label: {
-            Image(systemName: "arrow.up").font(.body.weight(.semibold)).frame(minWidth: 20, minHeight: 20)
+            DesignIcon("arrow-up", size: 22)
           }
-          .buttonStyle(.borderedProminent).buttonBorderShape(.circle)
+          .buttonStyle(WorkSendButtonStyle())
           .accessibilityLabel("Send follow-up")
           .disabled(sending || followUpNeedsReview || read.isStale || followUp.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || followUp.utf8.count > RemoteRequest.maximumTextBytes)
         }
@@ -533,11 +567,11 @@ struct TaskRequestView: View {
   let isStale: Bool
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 8) {
+    VStack(alignment: .leading, spacing: 6) {
       WorkSectionHeading(title: "YOUR REQUEST")
-      Surface {
+      WorkSurface {
         if let original {
-          Text(original.text).textSelection(.enabled)
+          Text(original.text).designFont(15, relativeTo: .subheadline).lineSpacing(3).textSelection(.enabled)
           if original.truncated {
             Text("Request shortened on iPhone. Full text remains on the Mac.").font(.caption).foregroundStyle(.secondary)
           }
