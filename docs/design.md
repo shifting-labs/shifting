@@ -88,7 +88,13 @@ Circles preserves each complete account, server, repository, and member rule.
 Recent pull requests reflect browsing on the phone, with local retention and
 clear controls; desktop viewing history is separate.
 
-Remote access is enabled and paired separately for each Mac. Removing a pairing
+Remote access is enabled and paired separately for each Mac. Setup presents a
+six-digit code on the Mac for entry on the iPhone. A new verified phone request
+opens a ByteQuay approval popup even outside Settings, naming the phone and Mac
+and offering approval or deferral. Settings retains the pending request as a
+fallback. Completed pairings reconnect without entering another code; adding a
+Mac requires its own one-time setup. Long invitation payloads and device
+fingerprints are not part of ordinary setup. Removing a pairing
 withdraws future command authority when the Mac receives the revocation and
 clears that phone's local views when it reconnects. Disabling remote access for
 a Mac schedules its shared cloud views for cleanup without deleting work on

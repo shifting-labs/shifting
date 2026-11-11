@@ -103,7 +103,7 @@ followed by verified revocation, phone cache clearing, and cloud/process cleanup
 | **3 — foreground flows verified** | Two-Mac attention Inbox and original-Mac task decisions passed | Matching repository names, All/Unread/Mac filters, exact results, and one completed decision per origin; offline/reconnect and physical Macs remain open |
 | **4 — UI integrated; main flows verified** | Assistant, PR, and two-Mac foreground flows and independent cleanup pass | Both Macs show exact results and original-Mac Allow once completions, correct All/Unread/Mac filters and read marks, with unchanged duplicate counters. Phone revocations, empty cloud accounting, and owned-process exit pass; the separate PR Host finalize limitation remains recorded |
 | **5 — implementation and small-record live check verified** | Complete remaining storage stress and recovery checks | Combined scoped tests and live two-writer accounting/stale-view cleanup pass; interrupted deletion, forced conflicts, and pressure thresholds remain open within the 1 GB product target |
-| **6 — installed; pairing next** | Verify the personal-use build | The signed app is installed and launched on the physical iPhone 15. Real-Mac pairing, everyday flows, voice, background delivery, sleep/wake, and reconnect remain open |
+| **6 — installed; pairing UX in progress** | Simplify setup, then verify the personal-use build | Both apps are installed and Mac iCloud is verified. Six-digit entry and the Mac approval popup are being implemented before continuing real-phone checks |
 
 The signed app is installed and launched on the user's physical iPhone. The next
 milestones are to pair the real Macs, then pass real-device voice, notifications,
@@ -179,6 +179,12 @@ continues.
 
 ## 3. Pair Macs and show current task status — in progress
 
+- [ ] **In progress:** replace long invitation text with six-digit entry on
+  iPhone. Keep the invitation secret out of CloudKit and preserve explicit Mac
+  approval, five-minute expiry, device ownership, and remembered pairings.
+- [ ] **In progress:** show a native ByteQuay approval popup for a new verified
+  phone request, including outside Settings. Name the phone and Mac; retain
+  the Settings fallback and avoid repeated prompts for the same request.
 - [x] Implement persistent Mac opt-in, short-lived invitations, verified phone
   claims, explicit Mac approval, revocation, and renewable grant receipts.
 - [x] Implement desktop Settings → Personal → iPhone access, including code
