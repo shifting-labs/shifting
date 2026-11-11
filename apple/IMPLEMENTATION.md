@@ -26,15 +26,14 @@ merge, queued/automatic merge, close, and distinct rejected/unknown outcomes wit
 controlled hosting. Interrupted delivery, production deployment, and
 physical-iPhone verification remain outstanding.
 
-**Current checkpoint:** the approved UI is integrated and verified in a combined
-unsigned run. A matching signed build has now passed eight Assistant/task actions,
-including phone-visible question and work-item results, task stopping, a proposal,
-and reply guidance. The final reply-stop request arrived after the existing
-three-minute Assistant timeout and returned an unconfirmed outcome. The ended-reply
-outcome is now fixed and passes the 614-test affected app gate. This live run is
-partial: repeat the compact Assistant check within its runtime limit. PR and
-two-Mac smoke checks on the integrated build remain next; the earlier successful
-evidence below is preserved.
+**Current checkpoint:** the integrated signed app now passes the compact Assistant
+check: proposal, guidance, and successful reply cancellation within the unchanged
+three-minute runtime. All three backend effects and signed receipts match, the
+phone shows the proposal and stopped reply, and duplicate delivery causes no
+second execution. Revocation clears the phone; independent cloud/process cleanup
+passes. This completes the remaining Assistant confirmation after the earlier
+eight-action task/Assistant run. Current-build PR and two-Mac checks are next;
+the earlier partial run and successful historical evidence remain separate below.
 
 Earlier ordinary Assistant/task, PR, and foreground two-Mac
 Inbox flows have passed controlled live checks. The same signed phone connected
@@ -92,7 +91,7 @@ followed by verified revocation, phone cache clearing, and cloud/process cleanup
 | **1 — ordinary flows verified** | Assistant and task controls passed; interrupted-delivery verification remains open | All nine backend effects and receipts verified with no duplicate execution; phone showed question/work-item results, the proposal, and the stopped reply; independent cloud/process cleanup passed |
 | **2 — ordinary flows verified** | PR browsing/review and approve, merge, queued/automatic merge, close passed | Completed finding and linked review task, selected patch/discussion, all eight outcomes, Circle/Recent/catalog scope, and unchanged duplicate-execution counters |
 | **3 — foreground flows verified** | Two-Mac attention Inbox and original-Mac task decisions passed | Matching repository names, All/Unread/Mac filters, exact results, and one completed decision per origin; offline/reconnect and physical Macs remain open |
-| **4 — UI integrated; current-build smoke in progress** | Verify the compact Assistant controls, then current PR and two-Mac flows | Combined UI checks and eight signed Assistant/task actions pass. The ended-reply outcome fix passes 614 app tests; successful cancellation still needs current-build live confirmation |
+| **4 — UI integrated; current-build smoke in progress** | Assistant controls verified; finish current PR and two-Mac flows | Compact Assistant proposal/guidance/Stop, phone outcomes, signed receipts, duplicate prevention, and independent cleanup pass. Earlier task actions and combined UI checks remain verified |
 | **5 — paused until main flows and UI work** | Finish stale-data deletion, storage limits, and recovery | Deletion/reconnect and concurrent-writer checks enforce content budgets within the 1 GB product target |
 | **6** | Verify and install the personal-use build | Signed physical iPhone and two actual Macs pass everyday flows, background delivery, sleep/wake, and reconnect |
 
@@ -526,8 +525,9 @@ the separate signed live runs above establish the stated controlled flows.
 
 | Area | Last completed check |
 | --- | --- |
+| Integrated signed Assistant controls | Source `50119777fe`, `/tmp/bytequay-next-smoke/assistant/live-01`: the matching signed phone (`0aa268f2a7`) and helper (`bfee043cf4`) have byte-identical production Apple inputs. The fixed existing-conversation prompt produces an actual proposal, one guidance reaches the running reply, and Stop interrupts that exact reply within the unchanged three-minute runtime. The phone shows the proposal, dispatched guidance, stopped reply, and completed Stop receipt. All three signed receipts and a fresh duplicate-counter sample pass with one turn, one steer, and one interrupt. Revocation visibly clears cached work; final cleanup takes 24 bounded calls across its two phases. An independent scan confirms 8 KiB accounting only and zero view bytes; both owned process groups exit, normal desktop authority remains zero, and the backend live test passes with no failures/errors/skips. `root-final-verification.json` records completion. The initial navigation drivers needed manual keyboard/menu navigation; both fixed draft-entry checks pass. PR, two-Mac, physical-device, and real-provider behavior are separate checks. |
 | Integrated signed Assistant/task check — partial | Phone/helper source `bfee043cf4`, byte-matching backend/Host source `a0944a03c9`, `/tmp/bytequay-current-main-smoke/controls/live-01`: eight actual effects and completed receipts pass. The phone shows the question result, stopped task card, linked work-item result, and Assistant proposal; follow-up and guidance are delivered. The final Stop was created after the existing three-minute Assistant timeout and returned uncertain; the fixture stops with one failed assertion. No successful cancellation or duplicate verification is claimed for this run. Cleanup uses the actual stopped backend’s persisted revocation; the phone clears its pairing, all owned processes exit, and an independent scan confirms the empty 8 KiB accounting baseline with zero view bytes. The test-only scanners and finalizer needed larger bounded pagination for 11 pages of metadata history; ownership checks remain unchanged. Normal desktop authority stays at zero. `root-final-verification.json` preserves the partial outcome and cleanup evidence. Earlier complete runs remain separate evidence. |
-| Ended Assistant reply outcomes | Commit `939f9994be` converts only the service's known exact-reply/readiness conflict to a clear rejected receipt for stop/guidance. Other provider failures remain uncertain and protected. Test-free install and `mvn -T 2 -pl :app -amd verify` pass 614 tests with no failures/errors/skips, Checkstyle, and packaging; independent review passes. The runtime limit is unchanged. Live verification of the new refusal and successful cancellation remains open. |
+| Ended Assistant reply outcomes | Commit `939f9994be` converts only the service's known exact-reply/readiness conflict to a clear rejected receipt for stop/guidance. Other provider failures remain uncertain and protected. Test-free install and `mvn -T 2 -pl :app -amd verify` pass 614 tests with no failures/errors/skips, Checkstyle, and packaging; independent review passes. The runtime limit is unchanged. Successful live cancellation now passes above; deliberate ended-reply refusal remains covered by the scoped tests rather than an additional live failure scenario. |
 | Compact toolbar and request labels | Commit `0aa268f2a7` keeps long Mac names from hiding Work/Assistant controls and makes local-save messages direct users to Request status. One additional hosted test supplies four inspected renders: 375/430-point Work, large-text dark Work, and 375-point Assistant. Existing guidance rendering and SwiftFormat pass. The updated signed simulator app builds, its actual CloudKit Development/APNs entitlements verify, and it is installed in the test simulator. The live partial run used the preceding UI source. |
 | Integrated approved iPhone UI | Four presentation slices plus linked-PR section polling fix pass one combined unsigned iPhone 17 Pro run: 149 model tests, 10 connected rendering/regression tests, and 17 UI tests pass; one signed-pairing test is intentionally skipped. No failures. SwiftFormat 0.64.6 passes all 22 changed Swift files. Source review and light/dark large-text screenshots cover PRs, Assistant, Work/Inbox, Macs, repository visibility, and Circles. CloudKit is disabled for these checks. Results: `/tmp/bytequay-iphone-ui-integration-tests.xcresult`; captures: `/tmp/bytequay-iphone-ui-integration-screens`. Matching signed delivery, VoiceOver, and physical devices remain separate checks. |
 | Current backend/Host smoke preparation | Source `a0944a03c9`: fresh isolated copies of the existing fixtures pass all nine Assistant/task stages, eight PR stages, and one approval/result stage on each of two Mac instances, with actual HTTP effects and unchanged duplicate counters. All four fixture processes exit. All 164 Host/policy tests pass. The public SDK imports are adapted to the current standalone modules; no production code changes are needed. `/tmp/bytequay-current-main-smoke/manifest.json` records provenance and evidence. This verifies local compatibility; no native helper, simulator, or CloudKit delivery is exercised by these preflights. |
@@ -613,12 +613,13 @@ and work-item results, draft proposal, and stopped Assistant reply. Phone
 revocation, independent cloud accounting, and owned-process cleanup passed.
 Interrupted acknowledgement verification remains open in section 4. Ordinary PR
 and foreground multiple-Mac/Inbox flows have also passed. UI integration is
-complete; the current-build smoke has passed eight Assistant/task actions. The
-ended-reply outcome fix is committed. Verify a compact reply-control conversation
-before current PR and two-Mac runs.
+complete; the current-build smoke has passed eight Assistant/task actions and the
+separate compact proposal/guidance/Stop conversation. Its phone outcomes,
+duplicate prevention, revocation, and independent cleanup pass. Continue with
+current PR and two-Mac runs.
 
 - Matching signed iPhone/helper builds and current-runtime fixture preflights
-  are complete. Include the committed ended-reply fix in the next backend build;
+  are complete. The compact live check includes the committed ended-reply fix;
   preserve the earlier successful task-run evidence.
 - Verify typed Assistant request, returned structured reply, Today/cards,
   proposal/result display, explicit linked navigation, and reply cancellation
