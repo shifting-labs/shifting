@@ -75,12 +75,12 @@ Mac picker and clearer local-save labels are fixed and checked in four compact,
 large-text, and Assistant renders. Remaining current-build live checks, actual
 VoiceOver, and physical devices stay open.
 
-**Main features first:** finish the ordinary Assistant, task, and PR flows and
-fix bugs that prevent using them. Xcode UI tests are authorized for the test
-simulator where native computer controls fail. Additional retention, deletion,
-and recovery work is paused in isolated worktrees until these main flows work.
-Keep those outstanding checks visible; they do not take priority over making
-the primary screens and actions usable.
+**Main features first:** finish ordinary-flow verification and fix bugs that
+prevent using the primary screens and actions. Xcode UI tests are authorized for
+the test simulator where native computer controls fail. Retention and source
+deletion are now integrated on main and checked together; live storage
+contention, interrupted cleanup, and physical-device checks
+remain open. Those checks do not replace ordinary-flow verification.
 
 An earlier remaining-controls run paired successfully, displayed Today links and the
 task's initial result, then exposed a navigation defect before any control
@@ -100,7 +100,7 @@ followed by verified revocation, phone cache clearing, and cloud/process cleanup
 | **2 — ordinary flows verified** | PR browsing/review and approve, merge, queued/automatic merge, close passed | Completed finding and linked review task, selected patch/discussion, all eight outcomes, Circle/Recent/catalog scope, and unchanged duplicate-execution counters |
 | **3 — foreground flows verified** | Two-Mac attention Inbox and original-Mac task decisions passed | Matching repository names, All/Unread/Mac filters, exact results, and one completed decision per origin; offline/reconnect and physical Macs remain open |
 | **4 — UI integrated; main flows verified** | Assistant, PR, and two-Mac foreground flows and independent cleanup pass | Both Macs show exact results and original-Mac Allow once completions, correct All/Unread/Mac filters and read marks, with unchanged duplicate counters. Phone revocations, empty cloud accounting, and owned-process exit pass; the separate PR Host finalize limitation remains recorded |
-| **5 — paused until main flows and UI work** | Finish stale-data deletion, storage limits, and recovery | Deletion/reconnect and concurrent-writer checks enforce content budgets within the 1 GB product target |
+| **5 — implementation verified; live checks pending** | Verify retention, source deletion, and storage cleanup in the signed app | Combined scoped tests cover deadlines, persistent deletion fences, offline Inbox pruning, and preserved pending requests; live budget contention and interrupted cleanup remain open within the 1 GB product target |
 | **6** | Verify and install the personal-use build | Signed physical iPhone and two actual Macs pass everyday flows, background delivery, sleep/wake, and reconnect |
 
 For everyday use on the user's real iPhone, the remaining work is three milestones:
@@ -482,10 +482,17 @@ that the visual design is finished.
   current controls and compact identities. Expired signed cache files are
   removed while the app runs, or on its next activation after OS suspension or
   termination; this does not claim immediate disk removal while the app cannot run.
-- [ ] Finish the remaining per-type ceilings: compact completed/closed cards
-  30 days, cached Assistant conversations seven days of inactivity, and
-  requested PR detail 24 hours. Verify read/resolved notification cleanup across
-  sync and cache paths against its seven-day policy.
+- [x] Expire compact completed task and closed PR cards after 30 days from
+  their source completion/closure timestamp. Expire cached Assistant display
+  after seven days of inactivity, preserving pending input and active references.
+  Source refreshes cannot renew those deadlines.
+- [x] Remove loaded and signed raw requested-view caches, including PR detail,
+  after 24 hours from their signed generation time, or an earlier source deadline.
+  Timers run while the app is active; activation enforces expiry after suspension.
+- [x] Compact read/resolved Inbox display after seven days, keeping the small
+  read watermark until source expiry. Prune before cloud refresh guards and
+  account reads, so offline failures cannot retain old display indefinitely;
+  pending decisions remain intact.
 - [x] Enforce the 100 MB requested-detail cache inside the total content cap,
   with a separate counter updated atomically with the account budget.
 - [x] At 500 MB, evict expired data, then oldest reconstructible detail and
@@ -494,8 +501,15 @@ that the visual design is finished.
   preserve pending input, unresolved decisions, and uncertain receipts.
 - [x] Keep settled receipts beyond replay expiry and for 30 days; retain
   uncertain outcomes until reconciliation.
-- [ ] Propagate source deletion, retain deletion markers for 30 days, and
-  rebuild stale clients before they can write or restore deleted content.
+- [x] Journal task, workspace, and conversation deletions transactionally;
+  publish signed deletion markers for 30 days with a source checkpoint.
+  Bind snapshots and requested views to that checkpoint, persist phone cache
+  generations, and rebuild stale clients before writes or cache restoration.
+  Rebuilds retain pending/uncertain requests and other Macs' data.
+- [x] Remove obsolete same-Mac requested-view bodies in bounded helper cleanup,
+  rechecking their signature, exact payload, and current checkpoint. Existing
+  atomic account/view accounting protects replacements and newer generations;
+  commands, receipts, other Macs, and original Mac work are not deletion targets.
 - [ ] Test stale-data cleanup across multiple Macs and interrupted deletion;
   mobile eviction must never delete the original Mac work.
 
@@ -512,6 +526,9 @@ maximum cannot be guaranteed. The 750 MB admission cap supplies headroom.
   offline Macs; read/resolved rows leave the list after seven days. Foreground
   delivery from two isolated Mac instances passed; physical-device notifications
   and background delivery remain open.
+- [x] Prune expired/read Inbox display before cloud access even while offline;
+  retain read watermarks and pending decisions. Stop polling already-revoked
+  pairings while keeping their Settings row and clearing their cached work.
 - [x] Bound metadata-only change scans and persist each page with pending
   request identifiers; reset invalid/expired cursors without losing pending work.
 - [x] Continue backlog scans in yielded bounded rounds while inbox capacity
@@ -567,6 +584,7 @@ the separate signed live runs above establish the stated controlled flows.
 | Pairing during slow status refresh | Commit `87135108e4` lets explicit pair/retry supersede a waiting refresh; refresh ownership prevents older completion from clearing newer state. Both pairing buttons remain usable during refresh. Fourteen sync-service tests pass, including delayed-read overlap and same-claim retry; final native consumer build, SwiftFormat, and independent review pass. The integrated signed build pairs successfully; a deliberately slow live refresh remains unverified. |
 | Successful signed PR workflows | Source `8e231168741a`, corrected PR fixture `live-01`: all eight requests have actual backend effects and signed receipts, and duplicate delivery leaves counters unchanged. The real private review completes two turns and produces one accepted finding, shown with its linked task on the phone. Phone checks cover author/branches/head/description/checks, selected README patch, populated discussion, distinct approve/merge/queue/automatic-merge/close/rejected/unknown outcomes, local uncertainty inspection, requester Circle filtering, watched repositories, Circle definitions, Recent visits, and retention/clear controls. The preceding run also verifies pagination and all Circle predicates. Revocation clears the phone; final independent accounting is 8 KiB with zero view bytes, all owned processes/helpers exit, and normal desktop authority remains unchanged. Cleanup required a fresh read-only reconciliation after the temporary combined page cap; the original journal is preserved. The backend's one live test has no failures/errors/skips. Hosting/provider ports are controlled fixtures: real GitHub writes, physical devices, two-Mac delivery, and the later UI integration are not implied by that historical run. |
 | Latest task-result retention | The affected app gate passes 612 tests with no failures/errors/skips after a test-free install. Shared Swift: 82; focused native models: 37 across five suites; frontend transport: 19. Native app/helper builds, full TypeScript, scoped lint, SwiftFormat, and independent review pass. Checks cover terminal-time boundaries, renames, active old results, fallback text, signed lease renewal, offline reads, cache restoration, and timer-driven deletion. No live cleanup timing is inferred. |
+| Retention and source-deletion integration | Five isolated commits combine 24-hour read-cache expiry, 30-day cards/seven-day Assistant display, offline Inbox pruning, source-deletion checkpoints, and revoked-pairing polling. On base `899f35b41b`, the combined checks pass 408 backend tests across four affected modules, 111 desktop Host/transport tests, and 66 native models across seven suites, plus full TypeScript, scoped lint, and formatting. The source-deletion slice's prior required gate reported 6,031 tests (6,030 passed, one opt-in skip), followed by 1,548 passing tests for its final affected consumers. Its unchanged shared package passes 90 tests and its unsigned helper passes 78 protocol checks. The integration retains the offline prune hook alongside persistent source fences and preserves pending requests during rebuild. No live CloudKit deletion, concurrent-writer budget check, or physical-device result is claimed by these local gates. |
 | Shared Swift contracts, crypto, storage records, snapshots, commands, and reads | 54 tests pass in the committed follow-up checkout, including exact decision deadlines |
 | Standalone backend and affected consumers | Isolated staged sources pass all 17 affected modules: 6,413 tests pass, zero failures/errors; one opt-in log benchmark is skipped. Checkstyle, license checks, and packaging pass. |
 | Current backend command/read/Assistant consumers | The complete isolated run includes app 544, app-work 924, app-review 849, and persistence 380 tests; scoped companion/navigation checks also pass. |
@@ -743,10 +761,11 @@ step 6. This closes the UI work in sections 0, 6, 7, and 9.
 
 ### 5. Retention, deletion, and recovery
 
-- Apply the stated retention ceilings to every synced data type, including the
-  new inbox; keep pending input, unresolved decisions, and uncertain receipts.
-- Implement source-deletion propagation, 30-day deletion markers, and stale
-  client rebuilds so reconnect cannot restore deleted copies.
+- Retention ceilings and offline Inbox pruning are implemented and pass combined
+  checks. Keep pending input, unresolved decisions, and uncertain receipts.
+- Transactional source-deletion propagation, 30-day signed markers, persistent
+  cache generations, and stale-client rebuilds are implemented. Bounded cleanup
+  removes obsolete same-Mac view bodies without deleting original Mac work.
 - Exercise interrupted deletion, distinct concurrent writers, lost responses,
   budget contention, unavailable iCloud storage, and service throttling. Check
   both the 750 MB account content cap and 100 MB detail subcap without filling
@@ -757,7 +776,8 @@ step 6. This closes the UI work in sections 0, 6, 7, and 9.
 **Finish:** bounded tests and live small-record concurrency/failure checks prove
 cleanup and admission behavior; no mobile cleanup deletes original Mac work.
 Apple-managed overhead remains outside the enforceable content counter.
-This closes the remaining storage/recovery implementation in sections 2, 8, 9.
+Implementation is checked in sections 2, 8, and 9; live storage and recovery
+verification remains open.
 
 ### 6. Device verification and personal installation
 
