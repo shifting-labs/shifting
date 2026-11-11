@@ -1409,6 +1409,42 @@ class TestPullRequestService
     }
 
     @Test
+    void readsAStoredRequestWithoutARouteThroughTheAccountThatReadsItWhenThereIsNoDesktopSignIn()
+    {
+        HostingInstance gitlab = new HostingInstance(2, GITLAB, URI.create("https://gitlab.example.com"), URI.create("https://gitlab.example.com/api/v4"));
+        HostingReadSession gitlabSession = new HostingReadSession(11, "hosting-account", new HostingAccess(gitlab, "gitlab-token"));
+        HostingRepository project = new HostingRepository(21, 2, "500", "group/project", URI.create("https://gitlab.example.com/group/project"),
+                URI.create("https://gitlab.example.com/group/project.git"), Optional.empty(), Optional.of("main"));
+        when(credentialService.isGitHubAccountConfigured()).thenReturn(false);
+        when(connections.connections()).thenReturn(ImmutableList.of(connection(new HostingAccount(11, 2, "200", "me"), gitlab, true)));
+        when(store.findIdByRepoAndNumber("group/project", 4)).thenReturn(Optional.of(5L));
+        PullRequest row = rowWithId(5);
+        when(store.findById(5L)).thenReturn(Optional.of(row));
+        when(requests.readingAccounts(ImmutableSet.of(5L))).thenReturn(ImmutableMap.of(5L, ImmutableSet.of(11L)));
+        when(connections.readSession(11)).thenReturn(gitlabSession);
+        when(connections.account(gitlabSession)).thenReturn(new HostingAccount(11, 2, "200", "me"));
+        when(connections.findRepository(gitlabSession, "group/project")).thenReturn(Optional.of(project));
+
+        PullRequestRead route = service.prepareRead("group/project", 4);
+
+        assertThat(route.target()).isEqualTo(new HostingTarget(gitlabSession.access(), project));
+        assertThat(route.login()).isEqualTo("me");
+        verify(credentialService, never()).captureHostingRead();
+    }
+
+    @Test
+    void readsAStoredRequestWithoutARouteThroughTheDesktopSignInWhenItReadsIt()
+    {
+        when(store.findIdByRepoAndNumber("owner/repo", 7)).thenReturn(Optional.of(5L));
+        when(requests.readingAccounts(ImmutableSet.of(5L))).thenReturn(ImmutableMap.of(5L, ImmutableSet.of(10L)));
+
+        PullRequestRead route = service.prepareRead("owner/repo", 7);
+
+        assertThat(route.target()).isEqualTo(new HostingTarget(session.access(), hostingRepository("owner/repo")));
+        verify(store, never()).findById(5L);
+    }
+
+    @Test
     void routesAttentionRowsThroughAWorkspaceOnTheirRepositoryWatchedFirstElseAnUnwatchedOne()
     {
         Workspace unwatched = workspace("unwatched");
@@ -2799,6 +2835,7 @@ class TestPullRequestService
     void rejectsEmptyTitlesBeforeWriting(String title)
     {
         assertThatThrownBy(() -> service.updateTitle(service.prepareRead("owner/repo", 7), title)).isInstanceOf(IllegalArgumentException.class);
+        verify(store).findIdByRepoAndNumber("owner/repo", 7);
         verify(store).findByHostingRepository(20, 7);
         verifyNoMoreInteractions(store);
         verifyNoInteractions(writes, detailStore, recent);
@@ -2812,6 +2849,7 @@ class TestPullRequestService
 
         assertThatThrownBy(() -> service.updateTitle(service.prepareRead("owner/repo", 7), "Updated title")).isSameAs(failure);
 
+        verify(store).findIdByRepoAndNumber("owner/repo", 7);
         verify(store).findByHostingRepository(20, 7);
         verifyNoMoreInteractions(store);
         verifyNoInteractions(detailStore, recent);
@@ -2944,6 +2982,7 @@ class TestPullRequestService
                 () -> service.editComment(service.prepareRead("owner/repo", 7), "review", -1L, "edited"))) {
             assertThatThrownBy(edit).isInstanceOfSatisfying(ResponseStatusException.class, failure -> assertThat(failure.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST));
         }
+        verify(store, times(6)).findIdByRepoAndNumber("owner/repo", 7);
         verify(store, times(6)).findByHostingRepository(20, 7);
         verifyNoMoreInteractions(store);
         verifyNoInteractions(writes, detailStore, recent);

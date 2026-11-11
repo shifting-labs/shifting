@@ -1228,10 +1228,22 @@ public class PullRequestService
                 .orElseGet(() -> refreshPullRequestDetailFromRemote(route).detail());
     }
 
-    /** Captures account and repository identity once before reading desktop projections. */
+    /**
+     * Captures account and repository identity once before reading desktop projections. A stored request the desktop sign-in does not read,
+     * such as a GitLab merge request, opens the way Needs attention opens it; any other request reads through the desktop sign-in.
+     */
     public PullRequestRead prepareRead(String repo, int number)
     {
-        PullRequestRead route = requestRead(credentialService.captureHostingRead(), repo, number);
+        Optional<HostingReadSession> desktop = credentialService.isGitHubAccountConfigured() ? Optional.of(credentialService.captureHostingRead()) : Optional.empty();
+        Optional<PullRequestRoute> stored = store.findIdByRepoAndNumber(repo, number)
+                .filter(id -> desktop.filter(session -> requests.readingAccounts(ImmutableSet.of(id)).getOrDefault(id, ImmutableSet.of()).contains(session.accountId())).isEmpty())
+                .flatMap(store::findById)
+                .map(row -> attentionRoutes(ImmutableList.of(row)).get(row.id()))
+                .filter(route -> route.workspaceId().isPresent() || route.accountId().isPresent());
+        if (stored.isPresent()) {
+            return prepareRead(stored.orElseThrow(), repo, number);
+        }
+        PullRequestRead route = requestRead(desktop.orElseGet(credentialService::captureHostingRead), repo, number);
         prepareRead(route);
         return route;
     }
