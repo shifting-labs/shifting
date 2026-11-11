@@ -71,7 +71,7 @@ export type JiraSourceRequest = {
 };
 export type JiraTaskSource = JiraSourceRequest & { url: string; initialTurnId: string | null; instructions: string };
 export type JiraLocation = { connectionId: string; cloudId: string; issueId: string };
-export type JiraQuery = { connectionId: string; cloudId: string; boardId: number; sprintId: number | null; mine: boolean; coassigned?: boolean; completed?: boolean; nextPageToken?: string };
+export type JiraQuery = { connectionId: string; cloudId: string; boardId: number | null; sprintId: number | null; mine: boolean; coassigned?: boolean; completed?: boolean; nextPageToken?: string };
 export type JiraBridge = {
   getJiraConfig: () => Promise<{ configured: boolean }>;
   listJiraConnections: () => Promise<JiraConnection[]>;
@@ -82,7 +82,7 @@ export type JiraBridge = {
   refreshJiraConnection: (id: string) => Promise<JiraConnection>;
   disconnectJira: (id: string) => Promise<void>;
   listJiraBoards: (connectionId: string, cloudId: string, refresh?: boolean) => Promise<JiraBoard[]>;
-  listJiraSprints: (connectionId: string, cloudId: string, boardId: number, refresh?: boolean) => Promise<JiraSprint[]>;
+  listJiraSprints: (connectionId: string, cloudId: string, boardId: number | null, refresh?: boolean) => Promise<JiraSprint[]>;
   listJiraIssues: (query: JiraQuery, refresh?: boolean) => Promise<JiraIssuePage>;
   listWorkspaceJiraIssues: (workspaceId: string, refresh?: boolean) => Promise<JiraIssuePage>;
   getJiraIssue: (location: JiraLocation, refresh?: boolean, automatic?: boolean) => Promise<JiraIssueDetail>;

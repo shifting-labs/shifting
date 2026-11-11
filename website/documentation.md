@@ -893,7 +893,11 @@ GitLab activity comes from your watched GitLab projects.
 
 1. Open **Settings → Integrations → Jira → Add account** with your site, email,
    and API token.
-2. Open **Jira**, choose a board and a sprint or backlog, then open a ticket.
+2. Open **Jira** to see tickets assigned to you across all boards and sprints.
+   **Board** and **Sprint** are separate, optional filters; choose **All boards**
+   or **All sprints** to clear either one. **Completed** shows finished work,
+   including tickets from closed sprints. To open any ticket on the selected
+   site directly, enter its issue key in search and press **Enter** or **Open**.
 3. In the ticket's **Details**, choose **Assign workspace**. The workspace's
    **Work items → Jira** lists its assigned tickets across boards, sprints,
    sites, and assignees, under **Open** or **Completed**.

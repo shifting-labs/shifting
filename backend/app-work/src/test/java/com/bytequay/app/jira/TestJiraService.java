@@ -354,7 +354,8 @@ class TestJiraService
         doReturn(json("{\"issues\":[" + ticket() + "],\"isLast\":true}")).when(remote)
                 .request(eq("connection"), eq("cloud"), startsWith("/rest/software/"), eq("GET"), any());
         jira.poll();
-        assertThat(jira.issues("connection", "cloud", 82, Optional.of(9L), true, false, false, false, Optional.empty()).issues()).extracting(JiraIssue::id).containsExactly("1001");
+        assertThat(jira.issues("connection", "cloud", Optional.of(82L), Optional.of(9L), true, false, false, false, Optional.empty()).issues())
+                .extracting(JiraIssue::id).containsExactly("1001");
         verify(remote).request(eq("connection"), eq("cloud"), startsWith("/rest/software/"), eq("GET"), any());
     }
 

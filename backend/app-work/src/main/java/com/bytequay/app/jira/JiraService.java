@@ -238,12 +238,12 @@ public class JiraService
         return client.boards(connectionId, cloudId, refresh);
     }
 
-    public List<JiraDtos.Sprint> sprints(String connectionId, String cloudId, long boardId, boolean refresh)
+    public List<JiraDtos.Sprint> sprints(String connectionId, String cloudId, Optional<Long> boardId, boolean refresh)
     {
         return client.sprints(connectionId, cloudId, boardId, refresh);
     }
 
-    public JiraDtos.IssuePage issues(String connectionId, String cloudId, long boardId, Optional<Long> sprintId, boolean mine, boolean coassigned, boolean completed,
+    public JiraDtos.IssuePage issues(String connectionId, String cloudId, Optional<Long> boardId, Optional<Long> sprintId, boolean mine, boolean coassigned, boolean completed,
             boolean refresh, Optional<String> nextPageToken)
     {
         return client.issues(connectionId, cloudId, boardId, sprintId, mine, coassigned, completed, refresh, nextPageToken);

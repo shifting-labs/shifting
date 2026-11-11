@@ -97,13 +97,28 @@ public class DefaultJiraClient
     }
 
     @Override
-    public List<JiraDtos.Sprint> sprints(String connectionId, String cloudId, long boardId, boolean refresh)
+    public List<JiraDtos.Sprint> sprints(String connectionId, String cloudId, Optional<Long> boardId, boolean refresh)
+    {
+        if (boardId.isPresent()) {
+            return boardSprints(connectionId, cloudId, boardId.orElseThrow(), refresh, true);
+        }
+        Map<Long, JiraDtos.Sprint> result = new LinkedHashMap<>();
+        for (JiraDtos.Board board : boards(connectionId, cloudId, refresh)) {
+            if (board.type().equals("scrum")) {
+                boardSprints(connectionId, cloudId, board.id(), refresh, true).forEach(sprint -> result.put(sprint.id(), sprint));
+            }
+        }
+        return ImmutableList.copyOf(result.values());
+    }
+
+    private List<JiraDtos.Sprint> boardSprints(String connectionId, String cloudId, long boardId, boolean refresh, boolean includeClosed)
     {
         checkArgument(boardId > 0, "Invalid board id");
-        String key = siteKey(connectionId, cloudId) + ".sprints." + boardId;
+        String key = siteKey(connectionId, cloudId) + ".sprints." + (includeClosed ? "all." : "") + boardId;
         if (refresh) {
             try {
-                cache.write(key, paged(connectionId, cloudId, "/rest/agile/1.0/board/" + boardId + "/sprint", "values", ImmutableMap.of("state", "active,future"),
+                String state = includeClosed ? "active,future,closed" : "active,future";
+                cache.write(key, paged(connectionId, cloudId, "/rest/agile/1.0/board/" + boardId + "/sprint", "values", ImmutableMap.of("state", state),
                         item -> JiraMapping.response(item, JiraDtos.Sprint.class, responses)));
             }
             catch (ResponseStatusException failure) {
@@ -118,11 +133,11 @@ public class DefaultJiraClient
     }
 
     @Override
-    public JiraDtos.IssuePage issues(String connectionId, String cloudId, long boardId, Optional<Long> sprintId, boolean mine, boolean coassigned, boolean completed,
+    public JiraDtos.IssuePage issues(String connectionId, String cloudId, Optional<Long> boardId, Optional<Long> sprintId, boolean mine, boolean coassigned, boolean completed,
             boolean refresh, Optional<String> nextPageToken)
     {
-        Scope scope = new Scope(segment(connectionId), segment(cloudId), boardId, completed ? Optional.empty() : sprintId, mine, coassigned, completed);
-        checkArgument(boardId > 0 && sprintId.map(id -> id > 0).orElse(true), "Invalid board or sprint id");
+        Scope scope = new Scope(segment(connectionId), segment(cloudId), boardId, sprintId, mine, coassigned, completed);
+        checkArgument(boardId.map(id -> id > 0).orElse(true) && sprintId.map(id -> id > 0).orElse(true), "Invalid board or sprint id");
         checkArgument(nextPageToken.map(token -> !token.isBlank() && token.length() <= 16384).orElse(true), "Invalid page token");
         checkArgument(refresh || nextPageToken.isEmpty(), "Page tokens require a refresh");
         if (refresh) {
@@ -136,7 +151,7 @@ public class DefaultJiraClient
 
     private JiraDtos.IssuePage refreshScope(Scope scope, Optional<String> nextPageToken)
     {
-        // A slow history must not hold up another board; concurrent readers of the same scope share its refresh.
+        // A slow history must not hold up another search; concurrent readers of the same scope share its refresh.
         FutureTask<JiraDtos.IssuePage> work = new FutureTask<>(() -> fetchScope(scope, nextPageToken));
         FutureTask<JiraDtos.IssuePage> running = refreshes.putIfAbsent(scope, work);
         if (running != null) {
@@ -161,32 +176,30 @@ public class DefaultJiraClient
         }
         try {
             String siteUrl = connections.site(scope.connectionId(), scope.cloudId()).url();
-            String path = "/rest/software/1.0/board/" + scope.boardId()
-                    + (scope.completed() ? "/issue" : scope.sprintId().map(id -> "/sprint/" + id + "/issue").orElse("/backlog"));
+            String path = scope.boardId().map(id -> "/rest/software/1.0/board/" + id
+                    + scope.sprintId().map(sprint -> "/sprint/" + sprint).orElse("") + "/issue").orElse("/rest/api/3/search/jql");
             Map<String, Object> params = new LinkedHashMap<>();
             params.put("maxResults", 100);
             params.put("fields", BOARD_FIELDS);
             String assignment = assignmentQuery(scope);
+            List<String> clauses = new ArrayList<>();
             if (scope.completed()) {
-                params.put("jql", "statusCategory = Done" + (assignment.isEmpty() ? "" : " AND " + assignment) + " ORDER BY statusCategoryChangedDate DESC, resolved DESC");
+                clauses.add("statusCategory = Done");
             }
-            else if (!assignment.isEmpty()) {
-                params.put("jql", assignment);
+            if (!assignment.isEmpty()) {
+                clauses.add(assignment);
             }
-            nextPageToken.ifPresent(token -> params.put("nextPageToken", token));
-            JsonNode response;
-            try {
-                response = get(scope.connectionId(), scope.cloudId(), query(path, params));
-            }
-            catch (ResponseStatusException failure) {
-                if (failure.getStatusCode() != HttpStatus.UNPROCESSABLE_ENTITY || !path.endsWith("/backlog")) {
-                    throw failure;
+            if (scope.boardId().isEmpty()) {
+                scope.sprintId().ifPresent(id -> clauses.add("sprint = " + id));
+                if (clauses.isEmpty()) {
+                    // Enhanced search requires a JQL restriction even when every visible ticket is requested.
+                    clauses.add("project IS NOT EMPTY");
                 }
-                // Jira rejects the backlog of a Kanban board that has none; its open tickets are the board's own.
-                // ponytail: one rejected request per refresh of such a board; remember the answer per board if that shows.
-                params.put("jql", "statusCategory != Done" + (assignment.isEmpty() ? "" : " AND " + assignment));
-                response = get(scope.connectionId(), scope.cloudId(), query("/rest/software/1.0/board/" + scope.boardId() + "/issue", params));
             }
+            String order = scope.completed() ? "statusCategoryChangedDate DESC, resolved DESC" : "updated DESC";
+            params.put("jql", String.join(" AND ", clauses) + " ORDER BY " + order);
+            nextPageToken.ifPresent(token -> params.put("nextPageToken", token));
+            JsonNode response = get(scope.connectionId(), scope.cloudId(), query(path, params));
             Optional<String> next = response.path("isLast").asBoolean() ? Optional.empty() : JiraMapping.text(response, "nextPageToken");
             if (next.isPresent() && next.equals(nextPageToken)) {
                 throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Jira repeated a page token. Refresh tickets to start again.");
@@ -583,7 +596,7 @@ public class DefaultJiraClient
         return ImmutableList.copyOf(result.values());
     }
 
-    /** Watched-board tickets assigned to the connected account; the rest of a board is nobody's attention item. */
+    /** Watched tickets assigned to the connected account; other people's tickets are not attention items. */
     @Override
     public List<JiraIssue> attention()
     {
@@ -612,8 +625,8 @@ public class DefaultJiraClient
             }
             try {
                 String board = siteKey(scope.connectionId(), scope.cloudId()) + "." + scope.boardId();
-                if (refreshedBoards.add(board)) {
-                    for (JiraDtos.Sprint sprint : sprints(scope.connectionId(), scope.cloudId(), scope.boardId(), true)) {
+                if (scope.boardId().isPresent() && refreshedBoards.add(board)) {
+                    for (JiraDtos.Sprint sprint : boardSprints(scope.connectionId(), scope.cloudId(), scope.boardId().orElseThrow(), true, false)) {
                         if (sprint.state().equals("active")) {
                             Scope active = new Scope(scope.connectionId(), scope.cloudId(), scope.boardId(), Optional.of(sprint.id()), true, false, false);
                             remember(active);
@@ -846,12 +859,12 @@ public class DefaultJiraClient
         return siteKey(connectionId, cloudId) + ".issue." + segment(issueId);
     }
 
-    private record Scope(String connectionId, String cloudId, long boardId, Optional<Long> sprintId, boolean mine, boolean coassigned, boolean completed)
+    private record Scope(String connectionId, String cloudId, Optional<Long> boardId, Optional<Long> sprintId, boolean mine, boolean coassigned, boolean completed)
     {
         String key()
         {
-            return siteKey(connectionId, cloudId) + ".scope." + boardId + "."
-                    + (completed ? "completed" : sprintId.map(String::valueOf).orElse("backlog")) + "." + mine + (coassigned ? ".coassigned" : "");
+            return siteKey(connectionId, cloudId) + ".scope." + boardId.map(String::valueOf).orElse("all") + "."
+                    + sprintId.map(String::valueOf).orElse("all") + "." + mine + (coassigned ? ".coassigned" : "") + (completed ? ".completed" : "");
         }
     }
 

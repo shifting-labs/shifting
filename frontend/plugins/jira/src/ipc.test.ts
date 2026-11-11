@@ -79,6 +79,26 @@ describe('Jira desktop boundary', () => {
     expect(requests).toHaveBeenLastCalledWith('/api/jira/workspaces/workspace%20%2F%20one/issues/refresh', { method: 'POST', signal: expect.any(AbortSignal) });
   });
 
+  it('omits unset board and sprint filters independently', async () => {
+    const { bridge, requests } = connect();
+    for (const boardId of [null, 7]) {
+      for (const sprintId of [null, 11]) {
+        await bridge.listJiraIssues({ ...location, boardId, sprintId, mine: true });
+        const [path] = requests.mock.calls[requests.mock.calls.length - 1];
+        expect(Object.fromEntries(new URL(path, 'http://localhost').searchParams)).toEqual({
+          mine: 'true', ...(boardId === null ? {} : { boardId: '7' }), ...(sprintId === null ? {} : { sprintId: '11' }),
+        });
+      }
+    }
+    const sitePath = '/api/jira/connections/account%20%2F%20one/sites/site%3Ftwo';
+    await bridge.listJiraSprints(location.connectionId, location.cloudId, null);
+    expect(requests).toHaveBeenLastCalledWith(`${sitePath}/sprints`, { method: 'GET' });
+    await bridge.listJiraSprints(location.connectionId, location.cloudId, 7, true);
+    expect(requests).toHaveBeenLastCalledWith(`${sitePath}/sprints/refresh?boardId=7`, { method: 'POST' });
+    await bridge.refreshJiraIssueByKey(location.connectionId, location.cloudId, 'ENG-999');
+    expect(requests).toHaveBeenLastCalledWith(`${sitePath}/keys/ENG-999/refresh`, { method: 'POST' });
+  });
+
   it('unlinks only the task displayed on the selected ticket', async () => {
     const { bridge, requests } = connect();
     await bridge.unlinkJiraTask(location, 'task / one');

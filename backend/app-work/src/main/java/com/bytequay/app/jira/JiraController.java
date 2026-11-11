@@ -129,20 +129,20 @@ public class JiraController
         return jira.boards(connectionId, cloudId, true);
     }
 
-    @GetMapping(SITE + "/boards/{boardId}/sprints")
-    public List<JiraDtos.Sprint> sprints(@PathVariable String connectionId, @PathVariable String cloudId, @PathVariable long boardId)
+    @GetMapping(SITE + "/sprints")
+    public List<JiraDtos.Sprint> sprints(@PathVariable String connectionId, @PathVariable String cloudId, @RequestParam Optional<Long> boardId)
     {
         return jira.sprints(connectionId, cloudId, boardId, false);
     }
 
-    @PostMapping(SITE + "/boards/{boardId}/sprints/refresh")
-    public List<JiraDtos.Sprint> refreshSprints(@PathVariable String connectionId, @PathVariable String cloudId, @PathVariable long boardId)
+    @PostMapping(SITE + "/sprints/refresh")
+    public List<JiraDtos.Sprint> refreshSprints(@PathVariable String connectionId, @PathVariable String cloudId, @RequestParam Optional<Long> boardId)
     {
         return jira.sprints(connectionId, cloudId, boardId, true);
     }
 
     @GetMapping(SITE + "/issues")
-    public JiraDtos.IssuePage issues(@PathVariable String connectionId, @PathVariable String cloudId, @RequestParam long boardId,
+    public JiraDtos.IssuePage issues(@PathVariable String connectionId, @PathVariable String cloudId, @RequestParam Optional<Long> boardId,
             @RequestParam Optional<Long> sprintId, @RequestParam(defaultValue = "true") boolean mine, @RequestParam(defaultValue = "false") boolean coassigned,
             @RequestParam(defaultValue = "false") boolean completed)
     {
@@ -162,7 +162,7 @@ public class JiraController
     }
 
     @PostMapping(SITE + "/issues/refresh")
-    public JiraDtos.IssuePage refreshIssues(@PathVariable String connectionId, @PathVariable String cloudId, @RequestParam long boardId,
+    public JiraDtos.IssuePage refreshIssues(@PathVariable String connectionId, @PathVariable String cloudId, @RequestParam Optional<Long> boardId,
             @RequestParam Optional<Long> sprintId, @RequestParam(defaultValue = "true") boolean mine, @RequestParam(defaultValue = "false") boolean coassigned,
             @RequestParam(defaultValue = "false") boolean completed,
             @RequestParam Optional<String> nextPageToken)

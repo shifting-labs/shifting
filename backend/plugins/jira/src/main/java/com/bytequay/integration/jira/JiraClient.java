@@ -28,9 +28,9 @@ public interface JiraClient
 
     List<JiraDtos.Board> boards(String connectionId, String cloudId, boolean refresh);
 
-    List<JiraDtos.Sprint> sprints(String connectionId, String cloudId, long boardId, boolean refresh);
+    List<JiraDtos.Sprint> sprints(String connectionId, String cloudId, Optional<Long> boardId, boolean refresh);
 
-    JiraDtos.IssuePage issues(String connectionId, String cloudId, long boardId, Optional<Long> sprintId, boolean mine, boolean coassigned, boolean completed,
+    JiraDtos.IssuePage issues(String connectionId, String cloudId, Optional<Long> boardId, Optional<Long> sprintId, boolean mine, boolean coassigned, boolean completed,
             boolean refresh, Optional<String> nextPageToken);
 
     JiraIssue issue(String connectionId, String cloudId, String issueId);

@@ -35,10 +35,11 @@ export function registerJiraIpc({ ipc, backend }: JiraMainHost): void {
   ipc.handle('jira:disconnect', (_event, id: string) => backend(`/api/jira/connections/${encodeURIComponent(id)}`, { method: 'DELETE' }));
   ipc.handle('jira:boards', (_event, connectionId: string, cloudId: string, refresh: boolean) =>
     backend(`${jiraSitePath(connectionId, cloudId)}/boards${refresh ? '/refresh' : ''}`, { method: refresh ? 'POST' : 'GET' }));
-  ipc.handle('jira:sprints', (_event, connectionId: string, cloudId: string, boardId: number, refresh: boolean) =>
-    backend(`${jiraSitePath(connectionId, cloudId)}/boards/${encodeURIComponent(String(boardId))}/sprints${refresh ? '/refresh' : ''}`, { method: refresh ? 'POST' : 'GET' }));
+  ipc.handle('jira:sprints', (_event, connectionId: string, cloudId: string, boardId: number | null, refresh: boolean) =>
+    backend(`${jiraSitePath(connectionId, cloudId)}/sprints${refresh ? '/refresh' : ''}${boardId === null ? '' : `?boardId=${encodeURIComponent(String(boardId))}`}`, { method: refresh ? 'POST' : 'GET' }));
   ipc.handle('jira:issues', (_event, query: JiraQuery, refresh: boolean) => {
-    const params = new URLSearchParams({ boardId: String(query.boardId), mine: String(query.mine) });
+    const params = new URLSearchParams({ mine: String(query.mine) });
+    if (query.boardId !== null) params.set('boardId', String(query.boardId));
     if (query.sprintId !== null) params.set('sprintId', String(query.sprintId));
     if (query.coassigned) params.set('coassigned', 'true');
     if (query.completed) params.set('completed', 'true');

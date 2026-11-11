@@ -51,16 +51,12 @@
 .jira-actions { display: inline-flex; flex: none; align-items: center; gap: 2px; }
 .jira-detail__bar .jira-actions { gap: 10px; }
 
-/* Filters: the scope a board and sprint name, then one-click filters and search. */
+/* Independent board and sprint filters, assignment and search. */
 .jira-toolbar { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 9px 24px; border-bottom: 1px solid light-dark(#e3e3e6, var(--dark-border)); }
 .jira-anchor { position: relative; min-width: 0; }
 .jira-scope { display: inline-flex; align-items: center; gap: 7px; height: 30px; padding: 0 10px; border: 1px solid var(--line-default); border-radius: 6px; box-sizing: border-box; background: var(--surface-canvas); color: var(--text-1); font: inherit; font-size: 13px; white-space: nowrap; cursor: pointer; }
 .jira-scope:hover, .jira-scope[aria-expanded=true] { background: light-dark(#f6f8fa, var(--dark-subtle)); }
 .jira-scope svg { color: var(--fg-muted); }
-.jira-scope__board { font-weight: 600; }
-.jira-scope__sep { color: var(--fg-dim); }
-.jira-scope__state { display: inline-flex; align-items: center; gap: 4px; color: var(--fg-success); font-size: 11.5px; font-weight: 600; }
-.jira-scope__state::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
 .jira-toolbar__rule { width: 1px; height: 18px; margin: 0 4px; background: light-dark(#e3e3e6, var(--dark-subtle)); }
 .jira-chip-button { display: inline-flex; flex: none; align-items: center; gap: 5px; height: 28px; padding: 0 10px; border: 1px solid var(--line-default); border-radius: 14px; box-sizing: border-box; background: var(--surface-canvas); color: var(--text-1); font: inherit; font-size: 12.5px; white-space: nowrap; cursor: pointer; }
 .jira-chip-button:hover { background: light-dark(#f6f8fa, var(--dark-subtle)); }
