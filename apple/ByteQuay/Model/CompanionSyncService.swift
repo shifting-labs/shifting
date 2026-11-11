@@ -231,6 +231,12 @@ final class CompanionSyncService {
           paired.removeAll { $0.id == mac.id }
           paired.append(PairedMac(grant: grant))
           pending.removeAll { $0.id == entry.id }
+          if grant.status == .revoked {
+            removeSnapshot(mac.id)
+            store.attention.remove(macID: mac.id)
+            store.replaceConnectedSnapshots(Array(snapshots.values))
+            message = Self.safeMessage(PairingError.revoked)
+          }
           persist()
         } catch {
           try checkGeneration(current)
@@ -238,7 +244,7 @@ final class CompanionSyncService {
           message = Self.safeMessage(error)
         }
       }
-      for entry in paired {
+      for entry in paired where entry.grant.status == .active {
         do {
           try await refresh(entry, phone: phone, scope: scope, generation: current, cloud: cloud, store: store)
         } catch {

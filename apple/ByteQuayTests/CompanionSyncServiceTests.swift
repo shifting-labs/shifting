@@ -251,6 +251,76 @@ struct CompanionSyncServiceTests {
     #expect(first.service().pending.first?.claim == pending.claim)
   }
 
+  @Test func cleanedUpRevokedPairingDoesNotReportExpiryForAnotherMac() async throws {
+    let revoked = try SyncFixture()
+    let active = try SyncFixture()
+    defer { revoked.clean(); active.clean() }
+    let service = revoked.service()
+    let store = revoked.store()
+    let revokedClaim = try await revoked.pair(service, store: store)
+    try await revoked.publish(claim: revokedClaim)
+    await service.refresh(store: store)
+    try await revoked.grant(claim: revokedClaim, status: .revoked, revision: 2)
+    await service.refresh(store: store)
+    #expect(service.paired.first?.grant.status == .revoked)
+    #expect(service.snapshots.isEmpty && store.tasks.isEmpty)
+
+    let revokedGrantKey = CloudDocument.key(.pairingGrant, id: revokedClaim.invitationID)
+    await revoked.cloud.remove(revokedGrantKey)
+    let revokedReads = await revoked.cloud.readKeys.filter { $0 == revokedGrantKey }.count
+    let activeClaim = try await active.pair(service, store: store)
+    try await active.publish(claim: activeClaim)
+    for key in [CloudDocument.key(.pairingGrant, id: activeClaim.invitationID), CloudDocument.key(.sourceCheckpoint, id: active.mac.id),
+                CloudDocument.key(.macSnapshot, id: active.mac.id)]
+    {
+      let document = try #require(try await active.cloud.document(for: key, accountScope: active.scope))
+      await revoked.cloud.set(document)
+    }
+    #expect(await service.refresh(store: store) == .newData)
+    #expect(service.message == nil)
+    #expect(store.tasks.map(\.macID) == [active.mac.id])
+    #expect(service.activeGrant(revoked.mac.id) == nil && service.activeGrant(active.mac.id) != nil)
+    #expect(service.paired.first(where: { $0.id == revoked.mac.id })?.grant.status == .revoked)
+
+    let restored = revoked.service()
+    let restoredStore = revoked.store()
+    await restored.refresh(store: restoredStore)
+    #expect(restored.message == nil)
+    #expect(restoredStore.tasks.map(\.macID) == [active.mac.id])
+    #expect(restored.paired.first(where: { $0.id == revoked.mac.id })?.grant.status == .revoked)
+    #expect(await revoked.cloud.readKeys.filter { $0 == revokedGrantKey }.count == revokedReads)
+  }
+
+  @Test func revokedReplacementPairingImmediatelyClearsThePreviousMacData() async throws {
+    let fixture = try SyncFixture()
+    defer { fixture.clean() }
+    let service = fixture.service()
+    let store = fixture.store()
+    let claim = try await fixture.pair(service, store: store)
+    try await fixture.publish(claim: claim)
+    let turnID = UUID().uuidString
+    let item = try SnapshotProjection.Attention(id: turnID, kind: .result, workspaceID: "workspace-1", taskID: UUID().uuidString,
+                                                turnID: turnID, title: "A completed task", occurredAt: fixture.now, revision: 0,
+                                                status: .available, expiresAt: fixture.now + 86_400_000)
+    try await fixture.snapshot(publishedAt: fixture.now + 1, title: "Previous task", attention: [item])
+    await service.refresh(store: store)
+    #expect(store.tasks.count == 1 && store.attention.visible().count == 1)
+    let invitation = try PairingInvitation.create(mac: fixture.mac.publicIdentity, name: "Test Mac", accountScope: fixture.scope, now: fixture.now)
+    #expect(try await service.pair(code: invitation.encodedInvite(), phoneName: "Test iPhone", store: store))
+    let replacementClaim = try PairingClaimPayload.decode(#require(service.pending.first).claim.payload)
+    try await fixture.grant(claim: replacementClaim, status: .revoked)
+    await service.refresh(store: store)
+    #expect(service.pending.isEmpty && service.paired.count == 1)
+    #expect(service.paired.first?.grant.grantID == replacementClaim.invitationID)
+    #expect(service.paired.first?.grant.status == .revoked && service.activeGrant(fixture.mac.id) == nil)
+    #expect(service.snapshots.isEmpty && store.tasks.isEmpty && store.attention.visible().isEmpty)
+    #expect(CompanionSnapshotCache(directory: fixture.cache).load(documentID: fixture.mac.id, scope: fixture.scope) == nil)
+    #expect(service.message == PairingError.revoked.localizedDescription)
+    await fixture.cloud.remove(CloudDocument.key(.pairingGrant, id: replacementClaim.invitationID))
+    await service.refresh(store: store)
+    #expect(service.message == nil && store.tasks.isEmpty)
+  }
+
   @Test func missingSnapshotRevocationAndReplayNeverKeepFalseLiveStatus() async throws {
     let fixture = try SyncFixture()
     defer { fixture.clean() }
@@ -529,11 +599,11 @@ private struct SyncFixture {
     await cloud.set(document)
   }
 
-  func snapshot(publishedAt: Int64, title: String) async throws {
+  func snapshot(publishedAt: Int64, title: String, attention: [SnapshotProjection.Attention] = []) async throws {
     let task = try SnapshotProjection.Task(id: "task-1", workspaceID: "workspace-1", title: title, repository: "sample/app",
                                            kind: .task, targetID: "target-1", status: .running, startedAt: now - 1000)
     let value = try MacSnapshot(source: SourceRevision(epoch: UUID(uuidString: "00000000-0000-0000-0000-000000000001")!, revision: 0), macID: mac.id, accountScope: scope, macName: "Test Mac", publishedAt: publishedAt,
-                                expiresAt: publishedAt + 86_400_000, snapshot: SnapshotProjection(tasks: [task], truncated: false))
+                                expiresAt: publishedAt + 86_400_000, snapshot: SnapshotProjection(tasks: [task], truncated: false, attention: attention))
     let signed = try mac.sign(payload: value.encoded(), purpose: .macSnapshot)
     let document = try CloudDocument(key: CloudDocument.key(.macSnapshot, id: mac.id), kind: .macSnapshot, macID: mac.id,
                                      expiresAt: Date(timeIntervalSince1970: Double(value.expiresAt) / 1000), retainWhileActive: true, payload: signed.encoded())
@@ -552,6 +622,7 @@ private actor TestCompanionCloud: CompanionCloud {
   private var blocked: CheckedContinuation<Void, Never>?
   private var waiter: CheckedContinuation<Void, Never>?
   private(set) var readCount = 0
+  private(set) var readKeys: [String] = []
   private(set) var writeCount = 0
   private(set) var subscriptionCount = 0
 
@@ -620,6 +691,7 @@ private actor TestCompanionCloud: CompanionCloud {
 
   func document(for key: String, accountScope _: String) async throws -> CloudDocument? {
     readCount += 1
+    readKeys.append(key)
     let value = documents[key]
     if pause || pausedKey == key {
       pause = false
