@@ -78,9 +78,9 @@ VoiceOver, and physical devices stay open.
 **Main features first:** finish ordinary-flow verification and fix bugs that
 prevent using the primary screens and actions. Xcode UI tests are authorized for
 the test simulator where native computer controls fail. Retention and source
-deletion are now integrated on main and checked together; live storage
-contention, interrupted cleanup, and physical-device checks
-remain open. Those checks do not replace ordinary-flow verification.
+deletion are integrated on main and checked together. A live small-record check
+also verifies two-writer accounting and obsolete-view cleanup. Forced conflicts,
+interrupted cleanup, pressure thresholds, and physical-device checks remain open.
 
 An earlier remaining-controls run paired successfully, displayed Today links and the
 task's initial result, then exposed a navigation defect before any control
@@ -100,14 +100,15 @@ followed by verified revocation, phone cache clearing, and cloud/process cleanup
 | **2 — ordinary flows verified** | PR browsing/review and approve, merge, queued/automatic merge, close passed | Completed finding and linked review task, selected patch/discussion, all eight outcomes, Circle/Recent/catalog scope, and unchanged duplicate-execution counters |
 | **3 — foreground flows verified** | Two-Mac attention Inbox and original-Mac task decisions passed | Matching repository names, All/Unread/Mac filters, exact results, and one completed decision per origin; offline/reconnect and physical Macs remain open |
 | **4 — UI integrated; main flows verified** | Assistant, PR, and two-Mac foreground flows and independent cleanup pass | Both Macs show exact results and original-Mac Allow once completions, correct All/Unread/Mac filters and read marks, with unchanged duplicate counters. Phone revocations, empty cloud accounting, and owned-process exit pass; the separate PR Host finalize limitation remains recorded |
-| **5 — implementation verified; live checks pending** | Verify retention, source deletion, and storage cleanup in the signed app | Combined scoped tests cover deadlines, persistent deletion fences, offline Inbox pruning, and preserved pending requests; live budget contention and interrupted cleanup remain open within the 1 GB product target |
+| **5 — implementation and small-record live check verified** | Complete remaining storage stress and recovery checks | Combined scoped tests and live two-writer accounting/stale-view cleanup pass; interrupted deletion, forced conflicts, and pressure thresholds remain open within the 1 GB product target |
 | **6** | Verify and install the personal-use build | Signed physical iPhone and two actual Macs pass everyday flows, background delivery, sleep/wake, and reconnect |
 
-For everyday use on the user's real iPhone, the remaining work is three milestones:
-complete storage/retention integration and cleanup; install and pair the physical
-iPhone and Macs; then pass real-device voice,
-notifications, background delivery, sleep/wake, and reconnect checks. The test
-installation precedes the final device checks; it is not a claim of readiness.
+For everyday use on the user's real iPhone, the next milestones are to install
+and pair the physical iPhone and Macs, then pass real-device voice, notifications,
+background delivery, sleep/wake, and reconnect checks. Storage implementation is
+integrated; interrupted cleanup, forced conflicts, and pressure scenarios remain
+separate verification items. Physical-device signing, installation, and readiness
+are not established by the simulator checks.
 
 Follow the detailed [completion order](#completion-order-and-finish-criteria).
 The numbered feature sections below are an inventory, not separate requests for
@@ -163,8 +164,11 @@ continues.
 - [x] Implement expiry sweeps for current record types, with protected active
   snapshots and confirmed deletion before reclaiming their storage charge.
 - [x] Keep unsigned builds and automated tests from constructing CloudKit.
-- [ ] Verify multi-writer budget behavior under live CloudKit contention and
-  failure injection; unit checks alone do not establish this behavior.
+- [x] Verify live small-record writes from two independent Mac identities,
+  overlapping client calls, exact account/view charges, and conditional refunds.
+  Server-side conflict retries were not instrumented.
+- [ ] Verify forced CloudKit budget conflicts and failure injection; overlapping
+  client calls alone do not establish those behaviors.
 - [ ] Deploy and verify the production CloudKit schema and distribution setup.
 
 ## 3. Pair Macs and show current task status — in progress
@@ -510,8 +514,12 @@ that the visual design is finished.
   rechecking their signature, exact payload, and current checkpoint. Existing
   atomic account/view accounting protects replacements and newer generations;
   commands, receipts, other Macs, and original Mac work are not deletion targets.
-- [ ] Test stale-data cleanup across multiple Macs and interrupted deletion;
-  mobile eviction must never delete the original Mac work.
+- [x] Verify live stale-view cleanup across two independent Mac identities:
+  delete two obsolete views while preserving the current view and the other
+  Mac's replacement, with exact account/view accounting and final empty cleanup.
+  This uses small synthetic records on one physical Mac.
+- [ ] Verify interrupted deletion, forced conflicts, and pressure-threshold
+  cleanup; mobile eviction must never delete the original Mac work.
 
 The enforced cap measures app-owned content and accounting reserves. Apple's
 storage overhead is outside that counter, so an exact iCloud-reported 1 GB
@@ -585,6 +593,7 @@ the separate signed live runs above establish the stated controlled flows.
 | Successful signed PR workflows | Source `8e231168741a`, corrected PR fixture `live-01`: all eight requests have actual backend effects and signed receipts, and duplicate delivery leaves counters unchanged. The real private review completes two turns and produces one accepted finding, shown with its linked task on the phone. Phone checks cover author/branches/head/description/checks, selected README patch, populated discussion, distinct approve/merge/queue/automatic-merge/close/rejected/unknown outcomes, local uncertainty inspection, requester Circle filtering, watched repositories, Circle definitions, Recent visits, and retention/clear controls. The preceding run also verifies pagination and all Circle predicates. Revocation clears the phone; final independent accounting is 8 KiB with zero view bytes, all owned processes/helpers exit, and normal desktop authority remains unchanged. Cleanup required a fresh read-only reconciliation after the temporary combined page cap; the original journal is preserved. The backend's one live test has no failures/errors/skips. Hosting/provider ports are controlled fixtures: real GitHub writes, physical devices, two-Mac delivery, and the later UI integration are not implied by that historical run. |
 | Latest task-result retention | The affected app gate passes 612 tests with no failures/errors/skips after a test-free install. Shared Swift: 82; focused native models: 37 across five suites; frontend transport: 19. Native app/helper builds, full TypeScript, scoped lint, SwiftFormat, and independent review pass. Checks cover terminal-time boundaries, renames, active old results, fallback text, signed lease renewal, offline reads, cache restoration, and timer-driven deletion. No live cleanup timing is inferred. |
 | Retention and source-deletion integration | Five isolated commits combine 24-hour read-cache expiry, 30-day cards/seven-day Assistant display, offline Inbox pruning, source-deletion checkpoints, and revoked-pairing polling. On base `899f35b41b`, the combined checks pass 408 backend tests across four affected modules, 111 desktop Host/transport tests, and 66 native models across seven suites, plus full TypeScript, scoped lint, and formatting. The source-deletion slice's prior required gate reported 6,031 tests (6,030 passed, one opt-in skip), followed by 1,548 passing tests for its final affected consumers. Its unchanged shared package passes 90 tests and its unsigned helper passes 78 protocol checks. The integration retains the offline prune hook alongside persistent source fences and preserves pending requests during rebuild. No live CloudKit deletion, concurrent-writer budget check, or physical-device result is claimed by these local gates. |
+| Live small-record storage accounting | Shared source `941b11266e`, byte-matching integrated storage source `b5236715ff`, run `31b01f53-5931-4b9b-946e-28ed32aab5a8`: eight keys and ten writes from two in-memory Mac identities pass. Initial account/view bytes are 43413/20704; deleting two stale views preserves current A and replacement B at 33601/10804. A short-lived interest raises account bytes to 38499, then its exact refund restores 33601. Three different-Mac client-call intervals overlap, at most 4152 ms; server conflicts are not instrumented. Final cleanup and an independent 15-page scan confirm 8192 account bytes and zero view bytes. The owned process and helpers exit; normal desktop authority remains zero. `root-final-verification.json` records completion. No pressure-threshold fill, interrupted deletion, physical-device, or end-to-end phone source-deletion claim is made. |
 | Shared Swift contracts, crypto, storage records, snapshots, commands, and reads | 54 tests pass in the committed follow-up checkout, including exact decision deadlines |
 | Standalone backend and affected consumers | Isolated staged sources pass all 17 affected modules: 6,413 tests pass, zero failures/errors; one opt-in log benchmark is skipped. Checkstyle, license checks, and packaging pass. |
 | Current backend command/read/Assistant consumers | The complete isolated run includes app 544, app-work 924, app-review 849, and persistence 380 tests; scoped companion/navigation checks also pass. |
@@ -610,7 +619,7 @@ the separate signed live runs above establish the stated controlled flows.
 | Successful signed task execution | The real simulator UI loads the catalog and submits the fixed task through CloudKit, the production host in Electron, and an isolated backend. The provider completes one turn; completed receipt, duplicate no-replay, task-detail publication, and the exact result text on the phone are verified. Revocation visibly clears the phone connection; cleanup and an independent full cloud scan restore the 8 KiB accounting-only baseline, and owned processes exit. Some controls required direct user taps because Simulator accessibility automation did not expose them reliably. |
 | Successful signed Assistant approval flow | Source `86cac904b6`: actual phone message, returned reply, explicit linked-task navigation, Allow once, actual decision callback, and exact completed result are verified. One Assistant turn and one task turn execute; both receipts and duplicate no-replay pass. Revocation clears the phone. Reviewed recovery of an expired test grant and an independent scan restore the empty 8 KiB accounting baseline; all owned processes exit and normal Mac opt-in remains unchanged. This uses a deterministic provider and the production host inside Electron, not real provider/hosting traffic or the full desktop renderer. Later native guidance, refresh, and request-inspection changes were verified separately and were not in this signed build. |
 | Successful signed remaining controls | Source `8e231168741a`, run `live-05`: two task follow-ups, task guidance, the actual question answer, task stop, linked local work-item start, Assistant proposal, reply guidance, and reply cancellation all have verified effects and receipts. The phone displayed the exact question and work-item results, the draft proposal, and “The reply was stopped”. All nine original requests were redelivered with unchanged execution counters. Task stopping was verified by its backend effect and receipt; the stopped task source was not reopened on phone. Revocation visibly cleared the phone, an independent scan confirmed the empty 8 KiB accounting-only baseline with zero view bytes, and all owned process groups/helpers exited. Normal desktop companion authority remained unchanged at zero; the backend's one live fixture test passed without failures/errors. This uses deterministic providers and local fixture data; it does not verify source-backed/Jira writes, PR actions, two Macs, physical devices, or APNs. |
-| Live concurrent diagnostic writes | Three simultaneous probes fail closed on conflicting content; a following check confirms the 4 KiB accounting baseline is restored. Distinct-document multi-writer and failure-injection checks remain open. |
+| Live concurrent diagnostic writes | Three simultaneous probes fail closed on conflicting content; a following check confirms the 4 KiB accounting baseline is restored. The small-record check above verifies distinct-document writers; forced conflicts and failure injection remain open. |
 | Combined main integration: backend | The 17-module affected-consumer gate plus the final app rerun report 6,484 tests: 6,483 pass, one opt-in benchmark is skipped, and no failures/errors remain. Checkstyle, license, and packaging pass. Two test fixtures were adapted to main's current runtime API; production behavior was unchanged by those fixes. |
 | Combined main integration: Apple | Shared Swift: 75 tests; native models: 96 tests; app-hosted rendering: 2 tests; UI: 11 pass and one expected signed-only skip. Unsigned iPhone Debug tests, Release simulator build, Mac-helper build, and 43 helper protocol cases pass, explicitly using `BYTEQUAY_CLOUDKIT_ENABLED=NO`. SwiftFormat 0.64.6 passes. Assistant light/dark and accessibility XXXL screenshots were inspected. |
 | Combined main integration: desktop | All 107 unit tests, two Chromium settings interaction scenarios, and four helper build-script tests pass. Full TypeScript and changed-file ESLint pass. Desktop packaging and live CloudKit were not rerun for this integration. |
@@ -766,18 +775,20 @@ step 6. This closes the UI work in sections 0, 6, 7, and 9.
 - Transactional source-deletion propagation, 30-day signed markers, persistent
   cache generations, and stale-client rebuilds are implemented. Bounded cleanup
   removes obsolete same-Mac view bodies without deleting original Mac work.
-- Exercise interrupted deletion, distinct concurrent writers, lost responses,
-  budget contention, unavailable iCloud storage, and service throttling. Check
-  both the 750 MB account content cap and 100 MB detail subcap without filling
-  the user's real account with hundreds of megabytes of test data.
+- The live small-record check verifies distinct writers, exact account/view
+  charges, obsolete-view removal, expiry refunds, and final empty accounting.
+  Client-call overlap is observed; server conflict retries are not instrumented.
+- Exercise interrupted deletion, forced conflicts, lost responses, unavailable
+  iCloud storage, service throttling, and pressure thresholds. The 500 MB cleanup,
+  750 MB admission, and 100 MB view limits remain covered by bounded tests;
+  the live check does not fill the user's account to those limits.
 - Verify account changes, network loss, and process restart preserve ownership,
   request state, and accurate accounting. Reconcile before replaying anything.
 
-**Finish:** bounded tests and live small-record concurrency/failure checks prove
-cleanup and admission behavior; no mobile cleanup deletes original Mac work.
-Apple-managed overhead remains outside the enforceable content counter.
-Implementation is checked in sections 2, 8, and 9; live storage and recovery
-verification remains open.
+**Remaining:** interrupted cleanup, forced conflicts, and pressure scenarios
+need verification beyond the completed bounded tests and small-record live check.
+No mobile cleanup deletes original Mac work. Apple-managed overhead remains
+outside the enforceable content counter. Physical-device checks follow below.
 
 ### 6. Device verification and personal installation
 
