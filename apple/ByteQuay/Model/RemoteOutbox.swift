@@ -237,7 +237,7 @@ final class RemoteOutbox {
       try replace(attempted)
       let document = try CloudDocument(key: CloudDocument.key(.remoteRequest, id: entry.id), kind: .remoteRequest,
                                        macID: entry.request.destinationMacID, expiresAt: entry.request.expiresAt, payload: entry.signedRequest.encoded())
-      _ = try await cloud.putDocument(document, accountScope: entry.request.accountScope)
+      try await cloud.putDocument(document, accountScope: entry.request.accountScope)
       try check(current)
       attempted.delivery = .cloudSubmitted
       try replace(attempted)

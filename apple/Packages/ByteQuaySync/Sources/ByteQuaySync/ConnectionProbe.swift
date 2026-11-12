@@ -16,12 +16,10 @@ import Foundation
 
 public struct ConnectionCheck: Sendable {
   public let verifiedAt: Date
-  public let contentBytes: Int64
   public let roundTripMilliseconds: Int
 
-  public init(verifiedAt: Date, contentBytes: Int64, roundTripMilliseconds: Int) {
+  public init(verifiedAt: Date, roundTripMilliseconds: Int) {
     self.verifiedAt = verifiedAt
-    self.contentBytes = contentBytes
     self.roundTripMilliseconds = roundTripMilliseconds
   }
 }
@@ -96,56 +94,29 @@ struct ConnectionProbe: Codable, Equatable, Sendable {
 
 enum ProbeRecords {
   static let zoneID = CKRecordZone.ID(zoneName: "ByteQuayCompanion", ownerName: CKCurrentUserDefaultName)
-  static let budgetID = CKRecord.ID(recordName: "account-budget", zoneID: zoneID)
-  static let budgetType = "ByteQuayBudget"
   static let probeType = "ByteQuayConnectionProbe"
-  // A fixed reserve counts app-owned record/zone metadata without claiming Apple's storage measurement.
-  static let budgetCharge: Int64 = 4096
-  static let metadataCharge: Int64 = 4096
 
   static func probeID(_ id: UUID) -> CKRecord.ID {
     CKRecord.ID(recordName: "connection-\(id.uuidString.lowercased())", zoneID: zoneID)
   }
 
-  static func charge(_ record: CKRecord) throws -> Int64 {
-    guard record.recordType == probeType, record.recordID.zoneID == zoneID,
-          record.recordID.recordName.hasPrefix("connection-"),
-          UUID(uuidString: String(record.recordID.recordName.dropFirst("connection-".count))) != nil,
-          Set(record.allKeys()) == ["payload"], let data = record["payload"] as? Data
-    else { throw CloudKitConnectionError.invalidCloudData }
-    _ = try ConnectionProbe.decode(data)
-    return metadataCharge + Int64(data.count + record.recordID.recordName.utf8.count + probeType.utf8.count + "payload".utf8.count)
-  }
-
-  static func usedBytes(_ record: CKRecord) throws -> Int64 {
-    guard record.recordType == budgetType, record.recordID == budgetID,
-          Set(record.allKeys()) == ["version", "usedBytes"],
-          let version = integer(record["version"]), let used = integer(record["usedBytes"])
-    else { throw CloudKitConnectionError.invalidCloudData }
-    guard version == 1 else { throw CloudKitConnectionError.unsupportedVersion }
-    guard (budgetCharge ... BudgetPolicy.contentLimitBytes).contains(used) else { throw CloudKitConnectionError.invalidCloudData }
-    return used
-  }
-
-  static func nextBudget(current: Int64, replacing: Int64, with charge: Int64, preservingCommandReserve: Bool = false) throws -> Int64 {
-    guard current >= budgetCharge, replacing <= current - budgetCharge else { throw CloudKitConnectionError.invalidCloudData }
-    do { return try BudgetPolicy.admitting(currentBytes: current, replacingBytes: replacing, withBytes: charge, preservingCommandReserve: preservingCommandReserve) }
-    catch BudgetError.limitExceeded { throw CloudKitConnectionError.storageFull }
-    catch { throw CloudKitConnectionError.invalidCloudData }
-  }
-
-  static func newBudget() -> CKRecord {
-    let record = CKRecord(recordType: budgetType, recordID: budgetID)
-    record["version"] = Int64(1)
-    record["usedBytes"] = budgetCharge
+  /// The expiry is a plain field so the cleanup sweep can find a probe left by an interrupted check.
+  static func record(_ probe: ConnectionProbe, id: CKRecord.ID) throws -> CKRecord {
+    let record = CKRecord(recordType: probeType, recordID: id)
+    record["expiresAt"] = probe.expiresAt
+    record["payload"] = try probe.encoded()
     return record
   }
 
-  static func verify(_ expected: ConnectionProbe, budget: CKRecord?, record: CKRecord?, now: Date) throws {
-    guard let budget, let record, let payload = record["payload"] as? Data,
-          try ConnectionProbe.decode(payload) == expected, expected.expiresAt > now,
-          try usedBytes(budget) >= budgetCharge + charge(record)
-    else { throw CloudKitConnectionError.uncertainOutcome }
+  static func decode(_ record: CKRecord) throws -> ConnectionProbe {
+    guard record.recordType == probeType, record.recordID.zoneID == zoneID,
+          record.recordID.recordName.hasPrefix("connection-"),
+          UUID(uuidString: String(record.recordID.recordName.dropFirst("connection-".count))) != nil,
+          Set(record.allKeys()) == ["expiresAt", "payload"], let data = record["payload"] as? Data
+    else { throw CloudKitConnectionError.invalidCloudData }
+    let probe = try ConnectionProbe.decode(data)
+    guard record["expiresAt"] as? Date == probe.expiresAt else { throw CloudKitConnectionError.invalidCloudData }
+    return probe
   }
 
   static func integer(_ value: CKRecordValue?) -> Int64? {

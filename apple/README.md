@@ -159,7 +159,7 @@ newline. Control requests additionally have a 64 KiB limit:
 
 Each complete request receives one JSON response line. A successful check
 has `status: "ok"`, the request `id`, and `check` containing
-`verifiedAt` (Unix milliseconds), `roundTripMilliseconds`, and `contentBytes`.
+`verifiedAt` (Unix milliseconds) and `roundTripMilliseconds`.
 That status verifies this client's synthetic CloudKit round trip only.
 Failures use `error` or `unavailable` with a fixed safe message, or
 `invalidRequest` / `requestTooLarge` for rejected input. Oversized lines are
@@ -263,7 +263,7 @@ xcodebuild build \
 ```
 
 The check requires an iCloud account on the running device. It writes, reads,
-and removes a small synthetic record under the shared storage budget. It sends
+and removes a small synthetic record. It sends
 no task, repository, prompt, credential, recording, or Mac name. Run the iPhone
 check separately on a signed build using the same iCloud account and CloudKit
 environment; two successful local round trips do not establish pairing or
@@ -275,21 +275,20 @@ simulator connection check, build with signing enabled and the default
 `BYTEQUAY_CLOUDKIT_ENABLED=YES`; keep automated tests on the disabled flag.
 
 The synthetic record expires after 24 hours, but CloudKit does not remove it
-automatically. An interrupted check remains charged until a later check or an
-account-wide expiry sweep confirms its deletion. Sync sweeps bounded pages on
-connection, before growth writes, and daily, using atomic content/budget updates.
-Pairing offers, exchanges, encrypted responses, and claims expire after five minutes; grant receipts have a renewable 30-day lease;
-inactive status copies expire after 30 days. Active status is protected until its
-owning Mac replaces or removes it. Local pairing authority lasts until revoked,
-independently of the cloud receipt lease. The empty shared budget retains its
-4 KiB accounting reserve, plus 4 KiB once requested-view accounting is created.
-Requested views use five-minute interests and 15-minute cloud results, with
-at most 24 hours of explicitly stale phone caching. They share a 100 MB subcap
-inside the account cap, with cleanup beginning at 90 MB. Ordinary display
-growth cannot consume the last 10 MB reserved for commands and receipts.
-Pressure cleanup removes reconstructible views and unprotected completed status
-copies, never pending commands or uncertain receipts. Disabling a Mac removes
-its cloud copies while retaining local execution records and revocation receipts.
+automatically; an interrupted check leaves it for the cleanup sweep. Each Mac
+helper and the phone sweep the zone when they start and once a day, reading
+only each record's kind, expiry, protection flag, and size, and deleting every
+expired record. Pairing offers, exchanges, encrypted responses, and claims
+expire after five minutes; grant receipts have a renewable 30-day lease; status
+copies expire after 30 days unless their Mac publishes them again. Local pairing
+authority lasts until revoked, independently of the cloud receipt lease.
+Requested views use five-minute interests and 15-minute cloud results, with at
+most 24 hours of explicitly stale phone caching. The sweep also adds up record
+sizes; above 100 MB, which ordinary use never reaches, it removes rebuildable
+views and status copies without active work, never pending commands or
+uncertain receipts. When iCloud storage is full, a write runs the sweep once
+and tries again before it fails. Disabling a Mac removes its cloud copies while
+retaining local execution records and revocation receipts.
 
 The phone action outbox keeps the exact signed input before attempting upload.
 Its 64-entry/8 MiB local bound reserves space for later receipts. Under pressure
@@ -344,8 +343,8 @@ swift build --package-path /tmp/bytequay-swiftformat-0.64.6 -c release --product
 
 Package tests validate data and policy without an iCloud account. Request
 validation does not authenticate a phone, grant execution authority, or execute
-an operation. Budget arithmetic is not a distributed CloudKit quota: transport
-must atomically update content and the shared budget before uploads are admitted.
+an operation. The sweep's size total is a measurement, not a quota: the user's
+iCloud storage is the only hard limit.
 
 `checkPullRequestWriteContext(target:now:)` defines the preview and time limits
 for PR writes, including actions derived from Assistant text. A message may

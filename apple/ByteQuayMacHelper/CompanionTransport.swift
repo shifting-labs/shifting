@@ -51,8 +51,7 @@ actor CompanionTransport {
         let probeID = defaults.string(forKey: "connectionProbeID").flatMap(UUID.init(uuidString:)) ?? UUID()
         defaults.set(probeID.uuidString, forKey: "connectionProbeID")
         let check = try await cloud.checkConnection(probeID: probeID)
-        response = HelperResponse(status: .ok, check: HelperCheck(verifiedAt: check.verifiedAt,
-                                                                  roundTripMilliseconds: check.roundTripMilliseconds, contentBytes: check.contentBytes))
+        response = HelperResponse(status: .ok, check: HelperCheck(verifiedAt: check.verifiedAt, roundTripMilliseconds: check.roundTripMilliseconds))
       case let .identity(name):
         let scope = try await cloud.accountScope()
         let identity = try await identities.loadOrCreate().publicIdentity
@@ -196,7 +195,7 @@ actor CompanionTransport {
           guard document.expiresAt == Date(timeIntervalSince1970: Double(value.expiresAt) / 1000) else { throw PairingError.invalidData }
           return value.source
         }, remove: { key, payload in
-          _ = try await cloud.removeDocument(key, accountScope: scope, matchingPayload: payload)
+          try await cloud.removeDocument(key, accountScope: scope, matchingPayload: payload)
         })
         sourceViewCleanup = cleanup
       } catch let error as CloudKitConnectionError where error == .accountChanged { throw error }
@@ -236,10 +235,8 @@ actor CompanionTransport {
       }
     }
     let incoming = authorized ? try await incoming(state: state, identity: identity, scope: scope, cloud: cloud) : ([], [], false)
-    // A failed storage reading must not discard the requests already read.
-    let contentBytes = try? await cloud.contentBytes(accountScope: scope)
-    return HelperResponse(status: .ok, message: maintenanceMessage, claim: claim,
-                          contentBytes: contentBytes, requests: incoming.0, readRequests: incoming.1, moreChanges: incoming.2)
+    return await HelperResponse(status: .ok, message: maintenanceMessage, claim: claim, contentBytes: cloud.contentBytes(accountScope: scope),
+                                requests: incoming.0, readRequests: incoming.1, moreChanges: incoming.2)
   }
 
   /// Publishing can wait for the next sync; only an account change or cancellation stops delivery of phone requests.

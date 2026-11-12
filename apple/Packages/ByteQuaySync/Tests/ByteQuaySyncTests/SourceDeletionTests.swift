@@ -36,8 +36,7 @@ import Testing
   }
   let document = try CloudDocument(key: CloudDocument.key(.sourceDeletion, id: marker.deletionID), kind: .sourceDeletion,
                                    macID: mac.id, expiresAt: Date(timeIntervalSince1970: Double(marker.expiresAt) / 1000), payload: signed.encoded())
-  #expect(document.mayUseCommandReserve)
-  #expect(!document.pressureEvictable)
+  #expect(!document.kind.isImmutable)
 }
 
 @Test func checkpointsRequireACompleteContiguousCatchupOrARebuild() throws {

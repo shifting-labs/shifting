@@ -55,9 +55,9 @@ assets, dependencies, or project configuration.
 - PR writes retain the head/revision the phone showed, plus the original
   request ID and policy-bounded expiry. Test stale revisions and unknown
   outcomes; retrying delivery must not blindly repeat an external operation.
-- The 750 MB content admission policy is account-wide. Actual enforcement
-  requires atomic CloudKit content/budget updates; a local counter alone is
-  insufficient. Preserve pending decisions and uncertain receipts during cleanup.
+- Keep iCloud use small through per-record size caps, expiry, and count caps;
+  there is no account-wide byte counter. Preserve pending decisions and
+  uncertain receipts during cleanup until their hard lifetime ends.
 - Do not sync old task turns, tool activity, provider output, or recordings.
   Keep the phone's Recent browsing history local unless the product explicitly
   changes that policy. Fixture content uses generic repositories and people.

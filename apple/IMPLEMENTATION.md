@@ -198,10 +198,11 @@ continues.
 - [x] Verify live small-record writes from two independent Mac identities,
   overlapping client calls, exact account/view charges, and conditional refunds.
   Server-side conflict retries were not instrumented.
-- [ ] Remove the account-wide byte budget and its pressure cleanup, as the
+- [x] Remove the account-wide byte budget and its pressure cleanup, as the
   revised [storage design](../docs/architecture.md#storage-limits-and-cleanup)
   describes: per-record caps, expiry, a daily sweep on every client, and a
-  100 MB size check. Its conflict and pressure verification is no longer needed.
+  100 MB size check. Shared package, helper protocol, phone, and desktop checks
+  pass; a live run against iCloud remains open.
 - [ ] Deploy and verify the production CloudKit schema and distribution setup.
 
 ## 3. Pair Macs and show current task status — in progress

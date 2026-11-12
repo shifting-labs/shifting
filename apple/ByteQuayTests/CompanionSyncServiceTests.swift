@@ -496,6 +496,20 @@ struct CompanionSyncServiceTests {
     #expect(restored.activeGrant(fixture.mac.id) == nil)
   }
 
+  @Test func phoneSweepsExpiredCloudCopiesOnceADayButNotFromPushes() async throws {
+    let fixture = try SyncFixture()
+    defer { fixture.clean() }
+    let service = fixture.service()
+    let store = fixture.store()
+    let claim = try await fixture.pair(service, store: store)
+    try await fixture.publish(claim: claim)
+    _ = await service.refresh(store: store, receiveOnly: true)
+    #expect(await fixture.cloud.sweeps == 0)
+    await service.refresh(store: store)
+    await service.refresh(store: store)
+    #expect(await fixture.cloud.sweeps == 1)
+  }
+
   @Test func lateAccountCompletionDoesNotRepopulateTheOldAccount() async throws {
     let fixture = try SyncFixture()
     defer { fixture.clean() }
@@ -907,7 +921,7 @@ private actor TestCompanionCloud: CompanionCloud {
     return CloudDocumentPage(documents: hints, deletedKeys: deletedKeys, cursor: Data([1]), moreComing: false)
   }
 
-  func putDocument(_ document: CloudDocument, accountScope _: String) throws -> Int64 {
+  func putDocument(_ document: CloudDocument, accountScope _: String) throws {
     writeCount += 1
     writtenKinds.append(document.kind)
     documents[document.key] = document
@@ -920,14 +934,20 @@ private actor TestCompanionCloud: CompanionCloud {
                                      macID: document.macID, expiresAt: document.expiresAt, payload: response.encoded())
       documents[result.key] = result
     }
-    return 4096
+    return
   }
 
-  func removeDocument(_: String, accountScope _: String, matchingPayload _: Data?) async throws -> Int64 {
-    0
+  func removeDocument(_: String, accountScope _: String, matchingPayload _: Data?) async throws {
   }
 
-  func contentBytes(accountScope _: String) -> Int64 {
+  func contentBytes(accountScope _: String) -> Int64? {
     4096
+  }
+
+  private(set) var sweeps = 0
+
+  func cleanExpiredDocuments(accountScope _: String) -> Bool {
+    sweeps += 1
+    return false
   }
 }

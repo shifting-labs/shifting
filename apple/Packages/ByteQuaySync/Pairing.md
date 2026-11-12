@@ -67,7 +67,7 @@ confirms the Mac's key to the phone; a discovery self-signature alone does not.
 
 The three document kinds are `pairingOffer` (keyed by Mac UUID),
 `pairingExchange` and `pairingResponse` (both keyed by offer UUID). All are at
-most 8 KiB and five minutes, charged by the ordinary atomic content budget.
+most 8 KiB and five minutes, and the ordinary cleanup sweep removes them.
 Exchange and response payloads are immutable; retries reuse exact signed bytes.
 Neither private-CloudKit access nor possession of a discovery offer grants
 command authority. The existing signed claim, single-use local invitation and
@@ -112,9 +112,9 @@ request prefix. Verification requires the current local active grant, matching
 account/Mac/phone identities, the existing operation-specific expiry checks,
 and durable idempotent admission. A cloud save is not execution acceptance.
 
-All claim, grant, request, and snapshot cloud records must use the common atomic
-content/budget transaction. These pure cryptographic APIs perform no CloudKit
-writes, approve no grants, and execute no commands.
+Claim, grant, request, and snapshot cloud records use the common document
+writer. These pure cryptographic APIs perform no CloudKit writes, approve no
+grants, and execute no commands.
 
 ## Cross-language fixture
 

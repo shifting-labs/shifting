@@ -40,7 +40,9 @@ export function RemoteAccessContents({ value, busy, name, setName, copied, now, 
       <SettingsRow title="iCloud connection" subtitle={value.lastSyncedAt === null ? 'No successful sync yet.' : `Last synced ${new Date(value.lastSyncedAt).toLocaleString()}`}>
         <button type="button" className="setw-btn" disabled={busy || unavailable} onClick={() => act('check')}>Check connection</button>
       </SettingsRow>
-      {value.contentBytes !== null && <SettingsRow title="Synced storage" subtitle="1 GB total budget across your Macs; old mobile copies are cleaned up automatically.">
+      {value.contentBytes !== null && <SettingsRow title="Synced storage" subtitle={value.contentBytes > 100_000_000
+        ? 'More than 100 MB was found, which points to a problem. ByteQuay removed copies it can rebuild.'
+        : 'Measured by the daily cleanup. Normal use takes a few MB of your iCloud storage.'}>
         <span>{(value.contentBytes / 1_000_000).toFixed(1)} MB</span>
       </SettingsRow>}
     </SettingsCard>

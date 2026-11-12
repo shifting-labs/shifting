@@ -405,12 +405,15 @@ private actor OutboxCloud: CompanionCloud {
     String(repeating: "a", count: 64)
   }
 
-  func removeDocument(_: String, accountScope _: String, matchingPayload _: Data?) async throws -> Int64 {
-    0
+  func removeDocument(_: String, accountScope _: String, matchingPayload _: Data?) async throws {
   }
 
-  func contentBytes(accountScope _: String) -> Int64 {
+  func contentBytes(accountScope _: String) -> Int64? {
     4096
+  }
+
+  func cleanExpiredDocuments(accountScope _: String) -> Bool {
+    false
   }
 
   private(set) var reads = 0
@@ -443,7 +446,7 @@ private actor OutboxCloud: CompanionCloud {
     blocked?.resume(); blocked = nil
   }
 
-  func putDocument(_ document: CloudDocument, accountScope _: String) async throws -> Int64 {
+  func putDocument(_ document: CloudDocument, accountScope _: String) async throws {
     writes.append(document)
     documents[document.key] = document
     if pauseWrite {
@@ -453,6 +456,6 @@ private actor OutboxCloud: CompanionCloud {
     if loseReply {
       loseReply = false; throw CloudKitConnectionError.uncertainOutcome
     }
-    return 4096
+    return
   }
 }

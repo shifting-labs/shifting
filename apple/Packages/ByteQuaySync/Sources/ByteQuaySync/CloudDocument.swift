@@ -44,6 +44,11 @@ public struct CloudDocument: Equatable, Sendable {
       }
     }
 
+    /// A signed claim or request keeps its first bytes: a retry of the same bytes succeeds, and new intent needs a new key.
+    var isImmutable: Bool {
+      [.pairingExchange, .pairingResponse, .pairingClaim, .remoteRequest].contains(self)
+    }
+
     var lifetime: TimeInterval {
       switch self {
       case .pairingOffer, .pairingExchange, .pairingResponse, .pairingClaim, .readInterest: 300
@@ -60,14 +65,6 @@ public struct CloudDocument: Equatable, Sendable {
   public let expiresAt: Date
   public let retainWhileActive: Bool
   public let payload: Data
-
-  var mayUseCommandReserve: Bool {
-    retainWhileActive || [.pairingOffer, .pairingExchange, .pairingResponse, .pairingClaim, .pairingGrant, .remoteRequest, .remoteReceipt, .sourceDeletion, .sourceCheckpoint].contains(kind)
-  }
-
-  var pressureEvictable: Bool {
-    !retainWhileActive && [.readProjection, .macSnapshot].contains(kind)
-  }
 
   public init(key: String, kind: Kind, macID: UUID, expiresAt: Date,
               retainWhileActive: Bool = false, payload: Data) throws
@@ -99,7 +96,7 @@ public struct CloudDocument: Equatable, Sendable {
 
 enum DocumentRecords {
   static let recordType = "ByteQuayDocument"
-  static let keys: Set<String> = ["version", "kind", "macID", "expiresAt", "retained", "payload"]
+  static let keys: Set<String> = ["version", "kind", "macID", "expiresAt", "retained", "size", "payload"]
 
   static func id(_ key: String) throws -> CKRecord.ID {
     guard CloudDocument.Kind.allKeys.contains(where: { prefix in
@@ -117,7 +114,7 @@ enum DocumentRecords {
           let rawMac = record["macID"] as? String, let mac = UUID(uuidString: rawMac),
           rawMac == mac.uuidString.lowercased(), let expiry = record["expiresAt"] as? Date,
           let retained = ProbeRecords.integer(record["retained"]), [0, 1].contains(retained),
-          let payload = record["payload"] as? Data
+          let payload = record["payload"] as? Data, ProbeRecords.integer(record["size"]) == Int64(payload.count)
     else { throw CloudKitConnectionError.invalidCloudData }
     return try CloudDocument(key: record.recordID.recordName, kind: kind, macID: mac,
                              expiresAt: expiry, retainWhileActive: retained == 1, payload: payload)
@@ -129,14 +126,9 @@ enum DocumentRecords {
     record["macID"] = document.macID.uuidString.lowercased()
     record["expiresAt"] = document.expiresAt
     record["retained"] = Int64(document.retainWhileActive ? 1 : 0)
+    // A plain size lets the cleanup sweep add up the zone without downloading payloads.
+    record["size"] = Int64(document.payload.count)
     record["payload"] = document.payload
-  }
-
-  static func charge(_ record: CKRecord) throws -> Int64 {
-    let document = try decode(record)
-    return ProbeRecords.metadataCharge + Int64(document.payload.count + document.key.utf8.count
-      + recordType.utf8.count + keys.reduce(0) { $0 + $1.utf8.count }
-      + document.kind.rawValue.utf8.count + 36 + 8 * 3)
   }
 }
 

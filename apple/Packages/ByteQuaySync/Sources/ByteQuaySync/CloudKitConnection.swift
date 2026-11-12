@@ -27,8 +27,7 @@ public actor CloudKitConnection {
   private var retry = CloudRetryGate()
   var subscriptions = CloudSubscriptionState()
   var subscriptionsChecking: Set<String> = []
-  var cleanupToken: CKServerChangeToken?
-  var cleanupScope: String?
+  var sweep = CloudSweep()
   var disabledMacCleanupToken: CKServerChangeToken?
   var disabledMacCleanupScope: String?
   var disabledMacCleanupID: UUID?
@@ -52,12 +51,15 @@ public actor CloudKitConnection {
       try await ensureZone(account: account)
       let probe = ConnectionProbe(now: .now)
       let id = ProbeRecords.probeID(probeID)
-      try await saveProbe(probe, id: id, account: account)
-      try await verifyProbe(probe, id: id, account: account)
-      let used = try await removeProbe(probe, id: id, account: account)
       try await verifyAccount(account)
+      try await modify(saving: [ProbeRecords.record(probe, id: id)], deleting: [], savePolicy: .allKeys)
+      // Reading the nonce back proves the write reached this account; a probe left by an interruption expires and is swept.
+      guard let saved = try await fetchRecord(id, account: account), try ProbeRecords.decode(saved) == probe else {
+        throw CloudKitConnectionError.uncertainOutcome
+      }
+      try await delete([id], account: account)
       let elapsed = started.duration(to: .now).components
-      return ConnectionCheck(verifiedAt: .now, contentBytes: used,
+      return ConnectionCheck(verifiedAt: .now,
                              roundTripMilliseconds: Int(elapsed.seconds * 1000 + elapsed.attoseconds / 1_000_000_000_000_000))
     } catch {
       throw safeError(error)
@@ -126,20 +128,6 @@ public actor CloudKitConnection {
     guard zone.capabilities.contains(.atomic) else { throw CloudKitConnectionError.notConfigured }
   }
 
-  private func load(id: CKRecord.ID, account: Account) async throws -> (budget: CKRecord?, probe: CKRecord?) {
-    try await verifyAccount(account)
-    // The budget must be read first: a later replacement then invalidates its CAS tag.
-    let budget = try await fetchRecord(ProbeRecords.budgetID, account: account)
-    let probe = try await fetchRecord(id, account: account)
-    if let budget {
-      _ = try ProbeRecords.usedBytes(budget)
-    }
-    if let probe {
-      _ = try ProbeRecords.charge(probe)
-    }
-    return (budget, probe)
-  }
-
   func fetchRecord(_ id: CKRecord.ID, account: Account) async throws -> CKRecord? {
     try await verifyAccount(account)
     do {
@@ -156,100 +144,12 @@ public actor CloudKitConnection {
     }
   }
 
-  func initialBudget(account: Account) async throws -> CKRecord {
-    // Missing accounting cannot be reconstructed from a partial or unknown populated zone.
-    let changes = try await database.recordZoneChanges(inZoneWith: ProbeRecords.zoneID, since: nil, desiredKeys: [], resultsLimit: 1)
-    try await verifyAccount(account)
-    guard !changes.moreComing, changes.modificationResultsByID.isEmpty, changes.deletions.isEmpty else {
-      throw CloudKitConnectionError.invalidCloudData
-    }
-    return ProbeRecords.newBudget()
-  }
-
-  private func saveProbe(_ probe: ConnectionProbe, id: CKRecord.ID, account: Account) async throws {
-    // An interrupted probe stays charged until a later check or the account-wide expiry sweep confirms its deletion.
-    for attempt in 0 ..< 3 {
-      let snapshot = try await load(id: id, account: account)
-      let budget: CKRecord
-      if let current = snapshot.budget {
-        budget = current
-      } else {
-        guard snapshot.probe == nil else { throw CloudKitConnectionError.invalidCloudData }
-        budget = try await initialBudget(account: account)
-      }
-      let oldCharge = try snapshot.probe.map(ProbeRecords.charge) ?? 0
-      let record = snapshot.probe ?? CKRecord(recordType: ProbeRecords.probeType, recordID: id)
-      record["payload"] = try probe.encoded()
-      budget["usedBytes"] = try ProbeRecords.nextBudget(current: ProbeRecords.usedBytes(budget), replacing: oldCharge, with: ProbeRecords.charge(record))
-      try await verifyAccount(account)
-      do {
-        try await modify(saving: [budget, record], deleting: [])
-        try await verifyAccount(account)
-        return
-      } catch {
-        try await verifyAccount(account)
-        if Self.hasConflict(error) {
-          if attempt < 2 {
-            continue
-          }
-          throw CloudKitConnectionError.busy
-        }
-        if let rejection = Self.definitiveRejection(error) {
-          throw rejection
-        }
-        // A lost response is settled by the stored nonce, never by repeating the write.
-        do {
-          try await verifyProbe(probe, id: id, account: account)
-          return
-        } catch let error as CloudKitConnectionError where error == .accountChanged { throw error }
-        catch { throw CloudKitConnectionError.uncertainOutcome }
-      }
-    }
-  }
-
-  private func verifyProbe(_ expected: ConnectionProbe, id: CKRecord.ID, account: Account) async throws {
-    let snapshot = try await load(id: id, account: account)
-    try ProbeRecords.verify(expected, budget: snapshot.budget, record: snapshot.probe, now: .now)
-  }
-
-  func removeProbe(_ expected: ConnectionProbe, id: CKRecord.ID, account: Account) async throws -> Int64 {
-    for attempt in 0 ..< 3 {
-      let snapshot = try await load(id: id, account: account)
-      guard let budget = snapshot.budget else { throw CloudKitConnectionError.invalidCloudData }
-      let current = try ProbeRecords.usedBytes(budget)
-      guard let record = snapshot.probe else { return current }
-      guard let payload = record["payload"] as? Data, try ConnectionProbe.decode(payload) == expected else {
-        throw CloudKitConnectionError.cleanupPending
-      }
-      budget["usedBytes"] = try ProbeRecords.nextBudget(current: current, replacing: ProbeRecords.charge(record), with: 0)
-      try await verifyAccount(account)
-      do {
-        try await modify(saving: [budget], deleting: [id])
-      } catch {
-        try await verifyAccount(account)
-        if Self.hasConflict(error), attempt < 2 {
-          continue
-        }
-        return try await confirmCleanup(id: id, account: account)
-      }
-      return try await confirmCleanup(id: id, account: account)
-    }
-    throw CloudKitConnectionError.cleanupPending
-  }
-
-  private func confirmCleanup(id: CKRecord.ID, account: Account) async throws -> Int64 {
-    do {
-      let confirmed = try await load(id: id, account: account)
-      guard confirmed.probe == nil, let budget = confirmed.budget else { throw CloudKitConnectionError.cleanupPending }
-      return try ProbeRecords.usedBytes(budget)
-    } catch let error as CloudKitConnectionError where error == .accountChanged { throw error }
-    catch { throw CloudKitConnectionError.cleanupPending }
-  }
-
-  func modify(saving: [CKRecord], deleting: [CKRecord.ID]) async throws {
+  func modify(saving: [CKRecord], deleting: [CKRecord.ID], savePolicy: CKModifyRecordsOperation.RecordSavePolicy = .ifServerRecordUnchanged,
+              atomically: Bool = true) async throws
+  {
     try checkRetry()
     do {
-      let results = try await database.modifyRecords(saving: saving, deleting: deleting, savePolicy: .ifServerRecordUnchanged, atomically: true)
+      let results = try await database.modifyRecords(saving: saving, deleting: deleting, savePolicy: savePolicy, atomically: atomically)
       guard Set(results.saveResults.keys) == Set(saving.map(\.recordID)), Set(results.deleteResults.keys) == Set(deleting) else {
         throw CloudKitConnectionError.uncertainOutcome
       }
@@ -273,8 +173,30 @@ public actor CloudKitConnection {
     }
   }
 
+  /// Deleting a record that another client already removed counts as done.
+  func delete(_ ids: [CKRecord.ID], account: Account) async throws {
+    for start in stride(from: 0, to: ids.count, by: 200) {
+      try await verifyAccount(account)
+      do { try await modify(saving: [], deleting: Array(ids[start ..< min(start + 200, ids.count)]), savePolicy: .allKeys, atomically: false) }
+      catch where Self.onlyMissing(error) {}
+      try await verifyAccount(account)
+    }
+  }
+
   private struct BatchFailure: Error {
     let errors: [any Error]
+  }
+
+  static func onlyMissing(_ error: any Error) -> Bool {
+    if let batch = error as? BatchFailure {
+      return !batch.errors.isEmpty && batch.errors.allSatisfy(onlyMissing)
+    }
+    guard let cloud = error as? CKError else { return false }
+    if cloud.code == .unknownItem {
+      return true
+    }
+    guard cloud.code == .partialFailure, let partial = cloud.partialErrorsByItemID, !partial.isEmpty else { return false }
+    return partial.values.allSatisfy(onlyMissing)
   }
 
   static func hasConflict(_ error: any Error) -> Bool {

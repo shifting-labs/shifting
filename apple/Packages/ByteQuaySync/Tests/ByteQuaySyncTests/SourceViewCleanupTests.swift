@@ -195,10 +195,7 @@ private actor CleanupCloud {
   }
 
   static func charge(_ document: CloudDocument) throws -> Int64 {
-    let record = try DocumentRecords.id(document.key)
-    let value = CKRecord(recordType: DocumentRecords.recordType, recordID: record)
-    DocumentRecords.apply(document, to: value)
-    return try DocumentRecords.charge(value)
+    Int64(document.payload.count)
   }
 
   func replaceBeforeDeletion(_ value: CloudDocument) {

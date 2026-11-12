@@ -161,8 +161,12 @@
       CloudDocumentPage(documents: [], deletedKeys: [], cursor: Data(), moreComing: false)
     }
 
-    func contentBytes(accountScope _: String) -> Int64 {
+    func contentBytes(accountScope _: String) -> Int64? {
       4096
+    }
+
+    func cleanExpiredDocuments(accountScope _: String) -> Bool {
+      false
     }
 
     func document(for key: String, accountScope _: String) throws -> CloudDocument? {
@@ -172,14 +176,14 @@
       return documents[key]
     }
 
-    func removeDocument(_ key: String, accountScope _: String, matchingPayload: Data?) -> Int64 {
+    func removeDocument(_ key: String, accountScope _: String, matchingPayload: Data?) {
       if matchingPayload == nil || documents[key]?.payload == matchingPayload {
         documents.removeValue(forKey: key)
       }
-      return 4096
+      return
     }
 
-    func putDocument(_ document: CloudDocument, accountScope _: String) throws -> Int64 {
+    func putDocument(_ document: CloudDocument, accountScope _: String) throws {
       if offline {
         throw CloudKitConnectionError.connectionFailed
       }
@@ -190,7 +194,7 @@
         guard case let .assistantMessage(id, text, _) = request.operation, text == "Fixture reply check." else { throw PairingError.invalidData }
         // Java stores UUIDs in this form, independently of the spelling the phone sent.
         repliedConversations.insert(id.lowercased())
-        return 4096
+        return
       }
       guard document.kind == .readInterest else { throw PairingError.invalidData }
       let signed = try SignedPayload.decode(document.payload)
@@ -203,7 +207,7 @@
           throw CloudKitConnectionError.connectionFailed
         }
         if scenario == .loading {
-          return 4096
+          return
         }
       }
       let now = interest.createdAt
@@ -213,7 +217,7 @@
                                     expiresAt: Date(timeIntervalSince1970: Double(projection.expiresAt) / 1000),
                                     payload: mac.sign(payload: projection.encoded(), purpose: .readProjection).encoded())
       documents[value.key] = value
-      return 4096
+      return
     }
 
     private func response(_ query: ReadQuery, at now: Int64) -> [String: Any]? {

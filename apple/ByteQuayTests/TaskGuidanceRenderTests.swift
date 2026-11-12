@@ -229,22 +229,26 @@ private actor GuidanceCloud: CompanionCloud {
     documents[key]
   }
 
-  func contentBytes(accountScope _: String) -> Int64 {
+  func contentBytes(accountScope _: String) -> Int64? {
     8192
   }
 
-  func removeDocument(_ key: String, accountScope _: String, matchingPayload _: Data?) -> Int64 {
-    documents.removeValue(forKey: key)
-    return 8192
+  func cleanExpiredDocuments(accountScope _: String) -> Bool {
+    false
   }
 
-  func putDocument(_ document: CloudDocument, accountScope _: String) throws -> Int64 {
+  func removeDocument(_ key: String, accountScope _: String, matchingPayload _: Data?) {
+    documents.removeValue(forKey: key)
+    return
+  }
+
+  func putDocument(_ document: CloudDocument, accountScope _: String) throws {
     guard document.kind == .readInterest else { throw PairingError.invalidData }
     let interest = try ReadInterest.decode(SignedPayload.decode(document.payload).payload)
     let now = Int64(Date.now.timeIntervalSince1970 * 1000)
     if interest.query == .catalog {
       if catalogPending {
-        return 8192
+        return
       }
       let catalog: [String: Any] = ["version": 1, "generatedAt": now, "workspaces": [["id": "workspace", "name": "Project", "repository": "example/project", "watched": true,
                                                                                       "hostingAccountID": 1, "hostingRepositoryID": 2, "provider": "github", "serverHost": "github.com"]],
@@ -252,7 +256,7 @@ private actor GuidanceCloud: CompanionCloud {
       let projection = try ReadProjection(source: source, interest: interest, generatedAt: now, status: catalogFails ? .failed : .ok,
                                           data: catalogFails ? nil : JSONSerialization.data(withJSONObject: catalog), message: catalogFails ? "Refresh unavailable" : nil)
       try save(projection, interest: interest)
-      return 8192
+      return
     }
     guard interest.query == .task(workspaceID: "workspace", taskID: Self.taskID) else { throw PairingError.invalidData }
     let turn: [String: Any] = ["turnID": turnID, "state": "RUNNING", "createdAt": now, "startedAt": now, "elapsedMilliseconds": 0, "cancellationRequested": false,
@@ -264,7 +268,7 @@ private actor GuidanceCloud: CompanionCloud {
                                  "decisions": [], "decisionsUnavailable": false, "truncated": false]
     let projection = try ReadProjection(source: source, interest: interest, generatedAt: now, status: .ok, data: JSONSerialization.data(withJSONObject: detail))
     try save(projection, interest: interest)
-    return 8192
+    return
   }
 
   private func save(_ projection: ReadProjection, interest: ReadInterest) throws {

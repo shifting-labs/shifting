@@ -20,9 +20,10 @@ protocol CompanionCloud: Sendable {
   func accountScope() async throws -> String
   func ensureChangeSubscription(accountScope: String) async throws
   func document(for key: String, accountScope: String) async throws -> CloudDocument?
-  func putDocument(_ document: CloudDocument, accountScope: String) async throws -> Int64
-  func removeDocument(_ key: String, accountScope: String, matchingPayload: Data?) async throws -> Int64
-  func contentBytes(accountScope: String) async throws -> Int64
+  func putDocument(_ document: CloudDocument, accountScope: String) async throws
+  func removeDocument(_ key: String, accountScope: String, matchingPayload: Data?) async throws
+  func contentBytes(accountScope: String) async -> Int64?
+  func cleanExpiredDocuments(accountScope: String) async throws -> Bool
   func documentChanges(since cursor: Data?, limit: Int, accountScope: String) async throws -> CloudDocumentPage?
 }
 
@@ -99,6 +100,8 @@ final class CompanionSyncService {
   @ObservationIgnored private let publicIdentity: @Sendable () async throws -> DevicePublicIdentity?
   @ObservationIgnored private let cache: CompanionSnapshotCache
   @ObservationIgnored private var cacheRestored = false
+  @ObservationIgnored private var sweepContinues = true
+  @ObservationIgnored private var lastSweepAt = Date.distantPast
   @ObservationIgnored private var cloud: (any CompanionCloud)?
 
   init(isEnabled: Bool = CloudConnectionService.buildEnablesCloudKit, defaults: UserDefaults = .standard, cacheDirectory: URL? = CompanionSnapshotCache.defaultDirectory,
@@ -300,8 +303,15 @@ final class CompanionSyncService {
       }
       let receiptsComplete = await outbox.refresh(via: cloud)
       try checkGeneration(current)
-      contentBytes = try await cloud.contentBytes(accountScope: scope)
-      try checkGeneration(current)
+      // Every device sweeps, so expired copies leave even when no Mac comes back. One page per refresh keeps it short.
+      if !receiveOnly, sweepContinues || Date.now.timeIntervalSince(lastSweepAt) >= 86400 {
+        sweepContinues = (try? await cloud.cleanExpiredDocuments(accountScope: scope)) ?? true
+        if !sweepContinues {
+          lastSweepAt = .now
+        }
+        try checkGeneration(current)
+      }
+      contentBytes = await cloud.contentBytes(accountScope: scope)
       expireSnapshots()
       store.replaceConnectedSnapshots(Array(snapshots.values))
       store.activateRecent(scope: scope)
@@ -428,12 +438,11 @@ final class CompanionSyncService {
     do {
       let document = try CloudDocument(key: CloudDocument.key(.pairingClaim, id: entry.id), kind: .pairingClaim,
                                        macID: entry.macID, expiresAt: entry.expiresAt, payload: entry.claim.encoded())
-      let bytes = try await connection().putDocument(document, accountScope: scope)
+      try await connection().putDocument(document, accountScope: scope)
       try checkGeneration(current)
       if let index = pending.firstIndex(where: { $0.id == entry.id }) {
         pending[index].submitted = true
       }
-      contentBytes = bytes
       message = "Request delivered to iCloud. Approve this iPhone in ByteQuay on your Mac."
       persist()
     } catch {

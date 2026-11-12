@@ -29,191 +29,68 @@ public extension CloudKitConnection {
     } catch { throw safeError(error) }
   }
 
-  func contentBytes(accountScope: String) async throws -> Int64 {
-    do {
-      let account = try await boundAccount(accountScope)
-      try await ensureZone(account: account)
-      guard let budget = try await fetchRecord(ProbeRecords.budgetID, account: account) else {
-        _ = try await initialBudget(account: account)
-        return 0
-      }
-      return try ProbeRecords.usedBytes(budget)
-    } catch { throw safeError(error) }
+  /// What the last finished cleanup sweep found in this account, or nil before one has finished.
+  func contentBytes(accountScope: String) -> Int64? {
+    sweep.scope == accountScope ? sweep.measuredBytes : nil
   }
 
-  @discardableResult
-  func putDocument(_ document: CloudDocument, accountScope: String) async throws -> Int64 {
+  /// Each record has one writer that replaces it in place, except signed claims and requests, which keep their first bytes.
+  func putDocument(_ document: CloudDocument, accountScope: String) async throws {
     do {
       try document.validate()
       guard document.expiresAt <= Date.now.addingTimeInterval(document.kind.lifetime + 30) else {
         throw CloudKitConnectionError.invalidCloudData
       }
-      // Continue a bounded sweep before growth; the budget CAS still gates admission.
-      do { _ = try await cleanExpiredDocuments(accountScope: accountScope) }
-      catch let error as CloudKitConnectionError where error == .accountChanged { throw error }
-      catch {
-        // An unrelated stale record must not block revocation receipts; admission still fails closed below.
-        try Task.checkCancellation()
-      }
       let account = try await boundAccount(accountScope)
       try await ensureZone(account: account)
-      let id = try DocumentRecords.id(document.key)
-      for attempt in 0 ..< 3 {
-        // Sequential reads make every intervening content mutation invalidate this budget tag.
-        let existingBudget = try await fetchRecord(ProbeRecords.budgetID, account: account)
-        let existing = try await fetchRecord(id, account: account)
-        let budget: CKRecord
-        if let existingBudget {
-          budget = existingBudget
-        } else {
-          guard existing == nil else { throw CloudKitConnectionError.invalidCloudData }
-          budget = try await initialBudget(account: account)
-        }
-        let used = try ProbeRecords.usedBytes(budget)
-        let oldCharge = try existing.map(DocumentRecords.charge) ?? 0
-        _ = try ProbeRecords.nextBudget(current: used, replacing: oldCharge, with: oldCharge)
-        var viewBudget: CKRecord?
-        var viewBytes: Int64 = 0
-        var addedMetadata: Int64 = 0
-        if document.kind == .readProjection {
-          if let current = try await fetchRecord(ProjectionBudget.id, account: account) {
-            viewBudget = current
-            viewBytes = try ProjectionBudget.usedBytes(current, accountBytes: used)
-            guard oldCharge <= viewBytes else { throw CloudKitConnectionError.invalidCloudData }
-          } else {
-            guard existing == nil else { throw CloudKitConnectionError.invalidCloudData }
-            viewBudget = try await initialProjectionBudget(account: account)
-            addedMetadata = ProjectionBudget.metadataCharge
-          }
-        }
-        if let existing {
-          let previous = try DocumentRecords.decode(existing)
-          guard previous.kind == document.kind, previous.macID == document.macID else {
-            throw CloudKitConnectionError.invalidCloudData
-          }
-          if previous == document {
-            return used
-          }
-          // A retry keeps the original signed claim/request; new intent requires a new identifier.
-          guard ![.pairingExchange, .pairingResponse, .pairingClaim, .remoteRequest].contains(document.kind) else { throw CloudKitConnectionError.invalidCloudData }
-        }
-        let record = existing ?? CKRecord(recordType: DocumentRecords.recordType, recordID: id)
-        DocumentRecords.apply(document, to: record)
-        let charge = try DocumentRecords.charge(record)
-        let next = try ProbeRecords.nextBudget(current: used, replacing: oldCharge, with: charge + addedMetadata, preservingCommandReserve: !document.mayUseCommandReserve)
-        if let viewBudget {
-          try ProjectionBudget.replacing(viewBudget, current: viewBytes, oldCharge: oldCharge, newCharge: charge)
-        }
-        budget["usedBytes"] = next
-        try await verifyAccount(account)
-        do {
-          try await modify(saving: [budget, record] + (viewBudget.map { [$0] } ?? []), deleting: [])
-          try await verifyAccount(account)
-          return next
-        } catch {
-          try await verifyAccount(account)
-          if Self.hasConflict(error) {
-            if attempt < 2 {
-              continue
-            }
-            throw CloudKitConnectionError.busy
-          }
-          if let rejection = Self.definitiveRejection(error) {
-            throw rejection
-          }
-          // Read back the exact payload after an ambiguous save; never debit a second time.
-          guard let confirmed = try? await fetchRecord(id, account: account),
-                (try? DocumentRecords.decode(confirmed)) == document,
-                let confirmedBudget = try? await fetchRecord(ProbeRecords.budgetID, account: account)
-          else { throw CloudKitConnectionError.uncertainOutcome }
-          try await verifyAccount(account)
-          let confirmedUsed = try ProbeRecords.usedBytes(confirmedBudget)
-          let charge = try DocumentRecords.charge(confirmed)
-          _ = try ProbeRecords.nextBudget(current: confirmedUsed, replacing: charge, with: charge)
-          if document.kind == .readProjection {
-            guard let confirmedViews = try await fetchRecord(ProjectionBudget.id, account: account),
-                  try ProjectionBudget.usedBytes(confirmedViews, accountBytes: confirmedUsed) >= charge
-            else {
-              throw CloudKitConnectionError.uncertainOutcome
-            }
-          }
-          return confirmedUsed
+      let record = try CKRecord(recordType: DocumentRecords.recordType, recordID: DocumentRecords.id(document.key))
+      DocumentRecords.apply(document, to: record)
+      do {
+        try await save(record, immutable: document.kind.isImmutable, account: account, accountScope: accountScope)
+      } catch where document.kind.isImmutable && Self.hasConflict(error) {
+        // A retry after a lost reply finds its own bytes already saved.
+        guard let current = try await fetchRecord(record.recordID, account: account), try DocumentRecords.decode(current) == document else {
+          throw CloudKitConnectionError.invalidCloudData
         }
       }
-      throw CloudKitConnectionError.busy
+      try await verifyAccount(account)
     } catch { throw safeError(error) }
   }
 
-  @discardableResult
-  func removeDocument(_ key: String, accountScope: String, matchingPayload: Data? = nil) async throws -> Int64 {
+  func removeDocument(_ key: String, accountScope: String, matchingPayload: Data? = nil) async throws {
     do {
       let account = try await boundAccount(accountScope)
       try await ensureZone(account: account)
-      return try await deleteDocument(key, account: account, expiredOnly: false, matchingPayload: matchingPayload)
+      let id = try DocumentRecords.id(key)
+      if let matchingPayload {
+        // A view refresh may replace its interest while the previous response is being published.
+        guard let record = try await fetchRecord(id, account: account), try DocumentRecords.decode(record).payload == matchingPayload else { return }
+      }
+      try await delete([id], account: account)
     } catch { throw safeError(error) }
   }
 
-  /// One bounded sweep page. Call again while true; a finished sweep restarts from the beginning next time.
+  /// One page of the cleanup sweep. Call again while true; the next pass starts from the beginning of the zone.
   func cleanExpiredDocuments(accountScope: String) async throws -> Bool {
     do {
       let account = try await boundAccount(accountScope)
       try await ensureZone(account: account)
-      if cleanupScope != accountScope {
-        cleanupToken = nil
-        cleanupScope = accountScope
+      if sweep.scope != accountScope {
+        sweep = CloudSweep(scope: accountScope)
       }
-      let changes = try await database.recordZoneChanges(inZoneWith: ProbeRecords.zoneID, since: cleanupToken, resultsLimit: 100)
+      let changes = try await database.recordZoneChanges(inZoneWith: ProbeRecords.zoneID, since: sweep.cursor,
+                                                         desiredKeys: CloudSweep.desiredKeys, resultsLimit: 200)
       try await verifyAccount(account)
-      let now = Date.now
-      var candidates: [CloudDocument] = []
-      for result in changes.modificationResultsByID.values {
-        let record = try result.get().record
-        if record.recordType == DocumentRecords.recordType {
-          // Unknown or malformed content is not safe to debit, but cannot block cleanup of other records.
-          if let document = try? DocumentRecords.decode(record), !document.retainWhileActive,
-             document.expiresAt <= now || document.pressureEvictable
-          {
-            candidates.append(document)
-          }
-        } else if record.recordType == ProbeRecords.probeType,
-                  let data = record["payload"] as? Data,
-                  let probe = try? ConnectionProbe.decode(data), probe.expiresAt <= now
-        {
-          // The nonce check in removeProbe preserves a newer check on the same installation.
-          do { _ = try await removeProbe(probe, id: record.recordID, account: account) }
-          catch CloudKitConnectionError.cleanupPending { continue }
-        }
+      let records = changes.modificationResultsByID.values.compactMap { try? $0.get().record }
+      try await delete(sweep.read(records, now: .now), account: account)
+      if changes.moreComing {
+        sweep.cursor = changes.changeToken
+        return true
       }
-      if candidates.contains(where: { $0.expiresAt > now }) {
-        guard let budget = try await fetchRecord(ProbeRecords.budgetID, account: account) else { throw CloudKitConnectionError.invalidCloudData }
-        let used = try ProbeRecords.usedBytes(budget)
-        let views = try await fetchRecord(ProjectionBudget.id, account: account)
-        let viewBytes = try views.map { try ProjectionBudget.usedBytes($0, accountBytes: used) } ?? 0
-        candidates = candidates.filter { document in
-          document.expiresAt <= now || used >= BudgetPolicy.cleanupThresholdBytes
-            || document.kind == .readProjection && viewBytes >= BudgetPolicy.detailCleanupThresholdBytes
-        }
-      }
-      // Expired content first; then the oldest requested views before compact completed-work copies.
-      candidates.sort {
-        let left = $0.expiresAt <= now ? 0 : $0.kind == .readProjection ? 1 : 2
-        let right = $1.expiresAt <= now ? 0 : $1.kind == .readProjection ? 1 : 2
-        return left == right ? $0.expiresAt < $1.expiresAt : left < right
-      }
-      var deleted = 0
-      for document in candidates {
-        _ = try await deleteDocument(document.key, account: account, expiredOnly: true, allowPressure: true)
-        deleted += 1
-        // Keep this page's starting cursor so a long cleanup cannot block one sync operation indefinitely.
-        if deleted == 8 {
-          return true
-        }
-      }
-      try await verifyAccount(account)
-      cleanupToken = changes.moreComing ? changes.changeToken : nil
-      return changes.moreComing
+      try await delete(sweep.finish(), account: account)
+      return false
     } catch let error as CKError where error.code == .changeTokenExpired {
-      cleanupToken = nil
+      sweep = CloudSweep(scope: accountScope)
       return true
     } catch { throw safeError(error) }
   }
@@ -228,19 +105,14 @@ public extension CloudKitConnection {
         disabledMacCleanupScope = accountScope
         disabledMacCleanupID = macID
       }
-      let changes = try await database.recordZoneChanges(inZoneWith: ProbeRecords.zoneID, since: disabledMacCleanupToken, resultsLimit: 100)
+      let changes = try await database.recordZoneChanges(inZoneWith: ProbeRecords.zoneID, since: disabledMacCleanupToken,
+                                                         desiredKeys: ["kind", "macID"], resultsLimit: 200)
       try await verifyAccount(account)
-      var removed = 0
-      for result in changes.modificationResultsByID.values {
-        let record = try result.get().record
-        guard let document = try? DocumentRecords.decode(record), document.macID == macID,
-              document.kind != .pairingGrant else { continue }
-        _ = try await deleteDocument(document.key, account: account, expiredOnly: false, matchingPayload: document.payload)
-        removed += 1
-        if removed == 8 {
-          return true
-        }
+      let owned = changes.modificationResultsByID.values.compactMap { try? $0.get().record }.filter {
+        $0.recordType == DocumentRecords.recordType && $0["macID"] as? String == macID.uuidString.lowercased()
+          && $0["kind"] as? String != CloudDocument.Kind.pairingGrant.rawValue
       }
+      try await delete(owned.map(\.recordID), account: account)
       disabledMacCleanupToken = changes.moreComing ? changes.changeToken : nil
       return changes.moreComing
     } catch let error as CKError where error.code == .changeTokenExpired {
@@ -262,73 +134,19 @@ extension CloudKitConnection {
     return account
   }
 
-  func deletionNeeded(_ document: CloudDocument, account: Account, budget: CKRecord? = nil) async throws -> Bool {
-    guard !document.retainWhileActive else { return false }
-    if document.expiresAt <= .now {
-      return true
-    }
-    guard document.pressureEvictable else { return false }
-    let current: CKRecord? = if let budget {
-      budget
-    } else {
-      try await fetchRecord(ProbeRecords.budgetID, account: account)
-    }
-    guard let current else { throw CloudKitConnectionError.invalidCloudData }
-    let used = try ProbeRecords.usedBytes(current)
-    if used >= BudgetPolicy.cleanupThresholdBytes {
-      return true
-    }
-    guard document.kind == .readProjection, let views = try await fetchRecord(ProjectionBudget.id, account: account) else { return false }
-    return try ProjectionBudget.usedBytes(views, accountBytes: used) >= BudgetPolicy.detailCleanupThresholdBytes
-  }
-
-  func deleteDocument(_ key: String, account: Account, expiredOnly: Bool, matchingPayload: Data? = nil, allowPressure: Bool = false) async throws -> Int64 {
-    let id = try DocumentRecords.id(key)
-    for attempt in 0 ..< 3 {
-      let budget = try await fetchRecord(ProbeRecords.budgetID, account: account)
-      let record = try await fetchRecord(id, account: account)
-      guard let budget else {
-        guard record == nil else { throw CloudKitConnectionError.invalidCloudData }
-        _ = try await initialBudget(account: account)
-        return 0
+  /// When iCloud is full, clear expired copies once and try a single time more; the caller keeps its input unsent otherwise.
+  private func save(_ record: CKRecord, immutable: Bool, account: Account, accountScope: String) async throws {
+    let policy: CKModifyRecordsOperation.RecordSavePolicy = immutable ? .ifServerRecordUnchanged : .allKeys
+    try await verifyAccount(account)
+    do {
+      try await modify(saving: [record], deleting: [], savePolicy: policy)
+    } catch where Self.definitiveRejection(error) == .storageFull {
+      var pages = 0
+      while pages < 8, try await cleanExpiredDocuments(accountScope: accountScope) {
+        pages += 1
       }
-      let used = try ProbeRecords.usedBytes(budget)
-      guard let record else { return used }
-      let document = try DocumentRecords.decode(record)
-      // A view refresh may replace its interest while the previous response is being published.
-      if let matchingPayload, document.payload != matchingPayload {
-        return used
-      }
-      if expiredOnly {
-        if allowPressure {
-          guard try await deletionNeeded(document, account: account, budget: budget) else { return used }
-        } else if document.expiresAt > .now || document.retainWhileActive {
-          return used
-        }
-      }
-      let charge = try DocumentRecords.charge(record)
-      var changes = [budget]
-      if document.kind == .readProjection {
-        guard let views = try await fetchRecord(ProjectionBudget.id, account: account) else { throw CloudKitConnectionError.invalidCloudData }
-        let viewBytes = try ProjectionBudget.usedBytes(views, accountBytes: used)
-        try ProjectionBudget.replacing(views, current: viewBytes, oldCharge: charge, newCharge: 0)
-        changes.append(views)
-      }
-      budget["usedBytes"] = try ProbeRecords.nextBudget(current: used, replacing: charge, with: 0)
       try await verifyAccount(account)
-      do { try await modify(saving: changes, deleting: [id]) }
-      catch {
-        try await verifyAccount(account)
-        if Self.hasConflict(error), attempt < 2 {
-          continue
-        }
-        // No automatic retry when the deletion's outcome is unknown.
-      }
-      guard try await fetchRecord(id, account: account) == nil,
-            let confirmed = try await fetchRecord(ProbeRecords.budgetID, account: account)
-      else { throw CloudKitConnectionError.cleanupPending }
-      return try ProbeRecords.usedBytes(confirmed)
+      try await modify(saving: [record], deleting: [], savePolicy: policy)
     }
-    throw CloudKitConnectionError.cleanupPending
   }
 }

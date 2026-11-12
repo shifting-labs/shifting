@@ -17,16 +17,14 @@ import Foundation
 import Testing
 
 @Test(arguments: [CloudDocument.Kind.pairingOffer, .pairingExchange, .pairingResponse, .pairingClaim, .pairingGrant, .macSnapshot, .remoteRequest, .remoteReceipt, .readInterest, .readProjection])
-func cloudDocumentsRoundTripWithChargedMetadata(kind: CloudDocument.Kind) throws {
+func cloudDocumentsRoundTripWithTheirPayloadSize(kind: CloudDocument.Kind) throws {
   let mac = UUID()
   let document = try CloudDocument(key: CloudDocument.key(kind, id: mac), kind: kind, macID: mac,
                                    expiresAt: Date(timeIntervalSince1970: 2_000_000_000), payload: Data("Public projection".utf8))
   let record = try documentRecord(document)
   #expect(try DocumentRecords.decode(record) == document)
   #expect(Set(record.allKeys()) == DocumentRecords.keys)
-  #expect(try DocumentRecords.charge(record) > ProbeRecords.metadataCharge + Int64(document.payload.count))
-  let charged = try ProbeRecords.nextBudget(current: ProbeRecords.budgetCharge, replacing: 0, with: DocumentRecords.charge(record))
-  #expect(try ProbeRecords.nextBudget(current: charged, replacing: DocumentRecords.charge(record), with: 0) == ProbeRecords.budgetCharge)
+  #expect(ProbeRecords.integer(record["size"]) == Int64(document.payload.count))
 }
 
 @Test func cloudDocumentsRejectAliasesAndWrongMacSnapshotIdentity() throws {
@@ -75,8 +73,11 @@ func cloudDocumentsRoundTripWithChargedMetadata(kind: CloudDocument.Kind) throws
   let document = try sampleDocument()
   let record = try documentRecord(document)
   record["unaccounted"] = "Extra content"
-  #expect(throws: CloudKitConnectionError.invalidCloudData) { try DocumentRecords.charge(record) }
+  #expect(throws: CloudKitConnectionError.invalidCloudData) { try DocumentRecords.decode(record) }
   record["unaccounted"] = nil
+  record["size"] = Int64(document.payload.count + 1)
+  #expect(throws: CloudKitConnectionError.invalidCloudData) { try DocumentRecords.decode(record) }
+  record["size"] = Int64(document.payload.count)
   record["version"] = Int64(2)
   #expect(throws: CloudKitConnectionError.unsupportedVersion) { try DocumentRecords.decode(record) }
   record["version"] = NSNumber(value: true)
@@ -91,19 +92,11 @@ func cloudDocumentsRoundTripWithChargedMetadata(kind: CloudDocument.Kind) throws
   #expect(throws: CloudKitConnectionError.invalidCloudData) { try DocumentRecords.decode(record) }
 }
 
-@Test func cloudDocumentAccountingRejectsUnchargedReplacementAndFullBudget() throws {
+@Test func cloudDocumentsFromAnotherZoneAreRejected() throws {
   let document = try sampleDocument()
-  let charge = try DocumentRecords.charge(documentRecord(document))
-  #expect(throws: CloudKitConnectionError.invalidCloudData) {
-    try ProbeRecords.nextBudget(current: ProbeRecords.budgetCharge, replacing: charge, with: charge)
-  }
-  #expect(throws: CloudKitConnectionError.storageFull) {
-    try ProbeRecords.nextBudget(current: BudgetPolicy.contentLimitBytes, replacing: 0, with: charge)
-  }
-  #expect(try ProbeRecords.nextBudget(current: BudgetPolicy.contentLimitBytes, replacing: charge, with: charge) == BudgetPolicy.contentLimitBytes)
   let otherZone = CKRecord(recordType: DocumentRecords.recordType, recordID: CKRecord.ID(recordName: document.key))
   DocumentRecords.apply(document, to: otherZone)
-  #expect(throws: CloudKitConnectionError.invalidCloudData) { try DocumentRecords.charge(otherZone) }
+  #expect(throws: CloudKitConnectionError.invalidCloudData) { try DocumentRecords.decode(otherZone) }
 }
 
 private func sampleDocument() throws -> CloudDocument {
@@ -118,38 +111,12 @@ private func documentRecord(_ document: CloudDocument) throws -> CKRecord {
   return record
 }
 
-@Test func viewBudgetIsAccountedSeparatelyAndNeverBorrowsCommandReserve() throws {
-  let budget = ProjectionBudget.empty()
-  let reserve = ProbeRecords.budgetCharge + ProjectionBudget.metadataCharge
-  #expect(try ProjectionBudget.usedBytes(budget, accountBytes: reserve) == 0)
-  try ProjectionBudget.replacing(budget, current: 0, oldCharge: 0, newCharge: BudgetPolicy.detailCacheLimitBytes)
-  #expect(try ProjectionBudget.usedBytes(budget, accountBytes: reserve + BudgetPolicy.detailCacheLimitBytes) == BudgetPolicy.detailCacheLimitBytes)
-  #expect(throws: CloudKitConnectionError.storageFull) {
-    try ProjectionBudget.replacing(budget, current: BudgetPolicy.detailCacheLimitBytes, oldCharge: 0, newCharge: 1)
+@Test func onlySignedClaimsAndRequestsKeepTheirFirstBytes() {
+  let immutable: Set<CloudDocument.Kind> = [.pairingExchange, .pairingResponse, .pairingClaim, .remoteRequest]
+  for kind in [CloudDocument.Kind.pairingOffer, .pairingExchange, .pairingResponse, .pairingClaim, .pairingGrant, .macSnapshot, .remoteRequest,
+               .remoteReceipt, .readInterest, .readProjection, .sourceDeletion, .sourceCheckpoint] {
+    #expect(kind.isImmutable == immutable.contains(kind))
   }
-  #expect(throws: CloudKitConnectionError.invalidCloudData) {
-    try ProjectionBudget.usedBytes(budget, accountBytes: BudgetPolicy.detailCacheLimitBytes)
-  }
-  try ProjectionBudget.replacing(budget, current: BudgetPolicy.detailCacheLimitBytes, oldCharge: BudgetPolicy.detailCacheLimitBytes, newCharge: 0)
-  #expect(try ProjectionBudget.usedBytes(budget, accountBytes: reserve) == 0)
-  let ordinaryLimit = BudgetPolicy.contentLimitBytes - BudgetPolicy.commandReserveBytes
-  #expect(throws: BudgetError.limitExceeded) { try BudgetPolicy.admitting(currentBytes: ordinaryLimit, withBytes: 1, preservingCommandReserve: true) }
-  #expect(try BudgetPolicy.admitting(currentBytes: ordinaryLimit, withBytes: 1) == ordinaryLimit + 1)
-  #expect(try BudgetPolicy.admitting(currentBytes: BudgetPolicy.contentLimitBytes, replacingBytes: 2, withBytes: 1, preservingCommandReserve: true) == BudgetPolicy.contentLimitBytes - 1)
-}
-
-@Test func pressureCannotEvictCommandsDecisionsOrUncertainReceipts() throws {
-  let mac = UUID()
-  for kind in [CloudDocument.Kind.pairingOffer, .pairingExchange, .pairingResponse, .pairingClaim, .pairingGrant, .remoteRequest, .remoteReceipt] {
-    let document = try CloudDocument(key: CloudDocument.key(kind, id: mac), kind: kind, macID: mac, expiresAt: .distantFuture, payload: Data([1]))
-    #expect(document.mayUseCommandReserve)
-    #expect(!document.pressureEvictable)
-  }
-  let active = try CloudDocument(key: CloudDocument.key(.macSnapshot, id: mac), kind: .macSnapshot, macID: mac, expiresAt: .distantFuture,
-                                 retainWhileActive: true, payload: Data([1]))
-  #expect(active.mayUseCommandReserve && !active.pressureEvictable)
-  let detail = try CloudDocument(key: CloudDocument.key(.readProjection, id: mac), kind: .readProjection, macID: mac, expiresAt: .distantFuture, payload: Data([1]))
-  #expect(!detail.mayUseCommandReserve && detail.pressureEvictable)
 }
 
 @Test func shortCodeOfferBelongsToItsMacAndAllExchangeDocumentsExpireInFiveMinutes() throws {

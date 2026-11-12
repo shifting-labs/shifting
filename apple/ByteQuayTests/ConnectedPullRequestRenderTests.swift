@@ -251,15 +251,19 @@ private actor PRRenderCloud: CompanionCloud {
     documents[key]
   }
 
-  func contentBytes(accountScope _: String) -> Int64 {
+  func contentBytes(accountScope _: String) -> Int64? {
     8192
   }
 
-  func putDocument(_ document: CloudDocument, accountScope _: String) throws -> Int64 {
+  func cleanExpiredDocuments(accountScope _: String) -> Bool {
+    false
+  }
+
+  func putDocument(_ document: CloudDocument, accountScope _: String) throws {
     // Test-only memory transport stores synthetic requests without executing anything.
     if document.kind == .remoteRequest {
       documents[document.key] = document
-      return 8192
+      return
     }
     guard document.kind == .readInterest else { throw PairingError.invalidData }
     let interest = try ReadInterest.decode(SignedPayload.decode(document.payload).payload)
@@ -274,7 +278,7 @@ private actor PRRenderCloud: CompanionCloud {
     let result = try CloudDocument(key: CloudDocument.key(.readProjection, id: interest.cacheID), kind: .readProjection, macID: mac.id,
                                    expiresAt: Date(timeIntervalSince1970: Double(projection.expiresAt) / 1000), payload: signed.encoded())
     documents[result.key] = result
-    return 8192
+    return
   }
 
   func reply(to entry: OutboxEntry, outcome: RequestReceipt.Result.PullRequestOutcome?) throws {
@@ -291,8 +295,8 @@ private actor PRRenderCloud: CompanionCloud {
     documents[document.key] = document
   }
 
-  func removeDocument(_ key: String, accountScope _: String, matchingPayload _: Data?) -> Int64 {
+  func removeDocument(_ key: String, accountScope _: String, matchingPayload _: Data?) {
     documents.removeValue(forKey: key)
-    return 8192
+    return
   }
 }

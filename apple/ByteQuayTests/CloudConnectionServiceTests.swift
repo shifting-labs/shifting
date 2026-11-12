@@ -86,7 +86,7 @@ struct CloudConnectionServiceTests {
     #expect(await gate.ids == [probeID])
     #expect(service.isChecking)
 
-    let result = ConnectionCheck(verifiedAt: Date(timeIntervalSince1970: 2_000_000_000), contentBytes: 4096, roundTripMilliseconds: 12)
+    let result = ConnectionCheck(verifiedAt: Date(timeIntervalSince1970: 2_000_000_000), roundTripMilliseconds: 12)
     await gate.succeedNext(result)
     await first.value
     #expect(!service.isChecking)
@@ -95,7 +95,7 @@ struct CloudConnectionServiceTests {
       return
     }
     #expect(check.verifiedAt == result.verifiedAt)
-    #expect(check.contentBytes == result.contentBytes)
+    #expect(check.roundTripMilliseconds == result.roundTripMilliseconds)
     #expect(check.roundTripMilliseconds == result.roundTripMilliseconds)
   }
 
@@ -118,7 +118,7 @@ struct CloudConnectionServiceTests {
 
     let newCheck = Task { await service.check() }
     await gate.waitForStarts(2)
-    await gate.succeedNext(ConnectionCheck(verifiedAt: .now, contentBytes: 4096, roundTripMilliseconds: 12))
+    await gate.succeedNext(ConnectionCheck(verifiedAt: .now, roundTripMilliseconds: 12))
     await oldCheck.value
     #expect(service.isChecking)
 

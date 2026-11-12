@@ -89,7 +89,7 @@ enum PhonePairing {
                                                  phoneName: phoneName, accountScope: accountScope, now: now)
     let exchange = try CloudDocument(key: CloudDocument.key(.pairingExchange, id: mac.offer.offerID), kind: .pairingExchange,
                                      macID: macID, expiresAt: mac.expiresAt, payload: attempt.exchange.encoded())
-    _ = try await cloud.putDocument(exchange, accountScope: accountScope)
+    try await cloud.putDocument(exchange, accountScope: accountScope)
     let key = CloudDocument.key(.pairingResponse, id: mac.offer.offerID)
     while Date.now < mac.expiresAt {
       try Task.checkCancellation()

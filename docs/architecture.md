@@ -328,9 +328,10 @@ Every record has a size cap, the largest being a Mac's status snapshot or a
 requested view at 384 KB. Every kind has a fixed lifetime, and lists have count
 caps, such as the latest 50 Assistant messages per chat and 64 queued phone
 requests. Ordinary use with several Macs stays in the low megabytes. All
-records share one private custom record zone. Each record is saved on its own
-with its server change tag; no account-wide record coordinates writers, so
-devices never wait on each other to store unrelated content.
+records share one private custom record zone. Each record is saved on its own:
+a signed request or claim is never overwritten, and every other record has one
+writer that replaces it in place. No account-wide record coordinates writers,
+so devices never wait on each other to store unrelated content.
 
 The user's own iCloud storage is the only hard limit. When CloudKit reports the
 quota exceeded, new input stays visibly unsent on the phone, and the Mac runs a

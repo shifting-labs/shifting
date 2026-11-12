@@ -117,15 +117,19 @@ private actor SourceTestCloud: CompanionCloud {
     records[key]
   }
 
-  func putDocument(_ document: CloudDocument, accountScope _: String) -> Int64 {
-    writes += 1; records[document.key] = document; return 8192
+  func putDocument(_ document: CloudDocument, accountScope _: String) {
+    writes += 1; records[document.key] = document; return
   }
 
-  func removeDocument(_ key: String, accountScope _: String, matchingPayload _: Data?) -> Int64 {
-    writes += 1; records.removeValue(forKey: key); return 8192
+  func removeDocument(_ key: String, accountScope _: String, matchingPayload _: Data?) {
+    writes += 1; records.removeValue(forKey: key); return
   }
 
-  func contentBytes(accountScope _: String) -> Int64 {
+  func contentBytes(accountScope _: String) -> Int64? {
     8192
+  }
+
+  func cleanExpiredDocuments(accountScope _: String) -> Bool {
+    false
   }
 }

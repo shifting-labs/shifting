@@ -579,8 +579,12 @@ private actor ReadServiceCloud: CompanionCloud {
     String(repeating: "a", count: 64)
   }
 
-  func contentBytes(accountScope _: String) -> Int64 {
+  func contentBytes(accountScope _: String) -> Int64? {
     4096
+  }
+
+  func cleanExpiredDocuments(accountScope _: String) -> Bool {
+    false
   }
 
   func document(for key: String, accountScope _: String) -> CloudDocument? {
@@ -591,13 +595,13 @@ private actor ReadServiceCloud: CompanionCloud {
     documents[document.key] = document
   }
 
-  func removeDocument(_ key: String, accountScope _: String, matchingPayload: Data?) throws -> Int64 {
+  func removeDocument(_ key: String, accountScope _: String, matchingPayload: Data?) throws {
     // Like CloudKitConnection, refuse work from a cancelled task.
     try Task.checkCancellation()
     if matchingPayload == nil || documents[key]?.payload == matchingPayload {
       documents.removeValue(forKey: key)
     }
-    return 4096
+    return
   }
 
   func pauseNextWrite(failure: CloudKitConnectionError? = nil) {
@@ -616,7 +620,7 @@ private actor ReadServiceCloud: CompanionCloud {
     blocked?.resume(); blocked = nil
   }
 
-  func putDocument(_ document: CloudDocument, accountScope _: String) async throws -> Int64 {
+  func putDocument(_ document: CloudDocument, accountScope _: String) async throws {
     writes.append(document)
     documents[document.key] = document
     if pauseWrite {
@@ -628,6 +632,6 @@ private actor ReadServiceCloud: CompanionCloud {
       throw failure
     }
     try Task.checkCancellation()
-    return 4096
+    return
   }
 }

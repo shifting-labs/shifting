@@ -41,58 +41,14 @@ import Testing
   #expect(throws: CloudKitConnectionError.invalidCloudData) { try ConnectionProbe.decode(extended) }
 }
 
-@Test func probeAccountingIncludesItsBudgetAndConfirmedReplacement() throws {
-  let record = CKRecord(recordType: ProbeRecords.probeType, recordID: ProbeRecords.probeID(UUID()))
-  record["payload"] = try ConnectionProbe(now: .now).encoded()
-  let charge = try ProbeRecords.charge(record)
-  #expect(charge > ProbeRecords.metadataCharge)
-  let admitted = try ProbeRecords.nextBudget(current: ProbeRecords.budgetCharge, replacing: 0, with: charge)
-  #expect(try ProbeRecords.nextBudget(current: admitted, replacing: charge, with: charge) == admitted)
-  #expect(try ProbeRecords.nextBudget(current: admitted, replacing: charge, with: 0) == ProbeRecords.budgetCharge)
-  #expect(throws: CloudKitConnectionError.invalidCloudData) {
-    try ProbeRecords.nextBudget(current: ProbeRecords.budgetCharge, replacing: charge, with: 0)
-  }
-  #expect(throws: CloudKitConnectionError.storageFull) {
-    try ProbeRecords.nextBudget(current: BudgetPolicy.contentLimitBytes, replacing: 0, with: charge)
-  }
+@Test func probeRecordsCarryTheirExpiryForCleanupAndRejectOtherFields() throws {
+  let probe = ConnectionProbe(now: Date(timeIntervalSince1970: 2_000_000_000))
+  let record = try ProbeRecords.record(probe, id: ProbeRecords.probeID(UUID()))
+  #expect(try ProbeRecords.decode(record) == probe)
+  #expect(record["expiresAt"] as? Date == probe.expiresAt)
+  record["expiresAt"] = probe.expiresAt.addingTimeInterval(1)
+  #expect(throws: CloudKitConnectionError.invalidCloudData) { try ProbeRecords.decode(record) }
+  record["expiresAt"] = probe.expiresAt
   record["unaccounted"] = "Unexpected content"
-  #expect(throws: CloudKitConnectionError.invalidCloudData) { try ProbeRecords.charge(record) }
-}
-
-@Test func probeBudgetRejectsMalformedAndUnsupportedRecords() throws {
-  let budget = ProbeRecords.newBudget()
-  #expect(try ProbeRecords.usedBytes(budget) == ProbeRecords.budgetCharge)
-  budget["usedBytes"] = Int64(0)
-  #expect(throws: CloudKitConnectionError.invalidCloudData) { try ProbeRecords.usedBytes(budget) }
-  budget["usedBytes"] = BudgetPolicy.contentLimitBytes + 1
-  #expect(throws: CloudKitConnectionError.invalidCloudData) { try ProbeRecords.usedBytes(budget) }
-  budget["usedBytes"] = NSNumber(value: true)
-  #expect(throws: CloudKitConnectionError.invalidCloudData) { try ProbeRecords.usedBytes(budget) }
-  budget["usedBytes"] = NSNumber(value: 4096.5)
-  #expect(throws: CloudKitConnectionError.invalidCloudData) { try ProbeRecords.usedBytes(budget) }
-  budget["usedBytes"] = ProbeRecords.budgetCharge
-  budget["version"] = Int64(2)
-  #expect(throws: CloudKitConnectionError.unsupportedVersion) { try ProbeRecords.usedBytes(budget) }
-}
-
-@Test func lostWriteResponseRequiresMatchingNonceAndChargedBudget() throws {
-  let now = Date(timeIntervalSince1970: 2_000_000_000)
-  let expected = ConnectionProbe(now: now)
-  let record = CKRecord(recordType: ProbeRecords.probeType, recordID: ProbeRecords.probeID(UUID()))
-  record["payload"] = try expected.encoded()
-  let budget = ProbeRecords.newBudget()
-  #expect(throws: CloudKitConnectionError.uncertainOutcome) {
-    try ProbeRecords.verify(expected, budget: budget, record: record, now: now)
-  }
-  budget["usedBytes"] = try ProbeRecords.budgetCharge + ProbeRecords.charge(record)
-  try ProbeRecords.verify(expected, budget: budget, record: record, now: now)
-  #expect(throws: CloudKitConnectionError.uncertainOutcome) {
-    try ProbeRecords.verify(ConnectionProbe(now: now), budget: budget, record: record, now: now)
-  }
-  #expect(throws: CloudKitConnectionError.uncertainOutcome) {
-    try ProbeRecords.verify(expected, budget: budget, record: nil, now: now)
-  }
-  #expect(throws: CloudKitConnectionError.uncertainOutcome) {
-    try ProbeRecords.verify(expected, budget: budget, record: record, now: expected.expiresAt)
-  }
+  #expect(throws: CloudKitConnectionError.invalidCloudData) { try ProbeRecords.decode(record) }
 }

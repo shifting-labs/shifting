@@ -92,7 +92,7 @@ struct SettingsView: View {
             }.accessibilityIdentifier("settingsRecent")
             NavigationLink { SyncedStorageView() } label: {
               SettingsRow(title: "Synced storage", icon: "hard-drive",
-                          detail: !store.isPreview ? sync.contentBytes.map { "\(ByteCountFormatter.string(fromByteCount: $0, countStyle: .decimal)) of 750 MB" } ?? "Usage not checked" : "Sample preview · Usage not checked")
+                          detail: !store.isPreview ? sync.contentBytes.map { "\(ByteCountFormatter.string(fromByteCount: $0, countStyle: .decimal)) used" } ?? "Usage not checked" : "Sample preview · Usage not checked")
             }
             NavigationLink { VoiceSettingsView() } label: {
               SettingsRow(title: "Voice", icon: "mic", detail: "On-device dictation and playback")
@@ -523,8 +523,8 @@ private struct SyncedStorageView: View {
     store.isPreview ? nil : sync.contentBytes
   }
 
-  private var contentLimit: String {
-    "\(BudgetPolicy.contentLimitBytes / 1_000_000) MB"
+  private var checkLimit: String {
+    "\(CloudSweep.safetyLimitBytes / 1_000_000) MB"
   }
 
   var body: some View {
@@ -537,7 +537,7 @@ private struct SyncedStorageView: View {
             if !textSize.isAccessibilitySize {
               Spacer(minLength: 0)
             }
-            Text(contentBytes.map { "\(ByteCountFormatter.string(fromByteCount: $0, countStyle: .decimal)) of \(contentLimit)" }
+            Text(contentBytes.map { ByteCountFormatter.string(fromByteCount: $0, countStyle: .decimal) }
               ?? (store.isPreview ? "Sample preview · Usage not checked" : "Usage not checked yet"))
               .designFont(15).monospacedDigit().foregroundStyle(CompanionStyle.secondaryText)
               .accessibilityIdentifier("storageUsage")
@@ -547,17 +547,21 @@ private struct SyncedStorageView: View {
               Capsule().fill(CompanionStyle.field)
                 .overlay(alignment: .leading) {
                   Capsule().fill(CompanionStyle.accent)
-                    .frame(width: geometry.size.width * CGFloat(min(1, max(0, Double(bytes) / Double(BudgetPolicy.contentLimitBytes)))))
+                    .frame(width: geometry.size.width * CGFloat(min(1, max(0, Double(bytes) / Double(CloudSweep.safetyLimitBytes)))))
                 }
             }
             .frame(height: 6)
             .accessibilityElement()
             .accessibilityLabel("Synced content usage")
-            .accessibilityValue("\(ByteCountFormatter.string(fromByteCount: bytes, countStyle: .decimal)) of \(contentLimit)")
+            .accessibilityValue("\(ByteCountFormatter.string(fromByteCount: bytes, countStyle: .decimal)) of the \(checkLimit) cleanup check")
             .accessibilityIdentifier("storageUsageProgress")
           }
-          Text("One \(contentLimit) allowance shared by all your Macs and phones, in your iCloud account.")
+          Text("Measured by the daily cleanup on each device. Normal use takes a few megabytes of your iCloud storage.")
             .designFont(13, relativeTo: .footnote).foregroundStyle(CompanionStyle.secondaryText)
+          if let bytes = contentBytes, bytes > CloudSweep.safetyLimitBytes {
+            Text("More than \(checkLimit) was found, which points to a problem. ByteQuay removed copies it can rebuild.")
+              .designFont(13, relativeTo: .footnote).accessibilityIdentifier("storageWarning")
+          }
         }
         .fixedSize(horizontal: false, vertical: true)
         .frame(maxWidth: .infinity, alignment: .leading).padding(14)
@@ -566,10 +570,10 @@ private struct SyncedStorageView: View {
       .padding(.top, 4)
       SettingsHeading("Storage limits")
       SettingsGroup {
-        detailRow("Total budget", value: "1 GB")
-        detailRow("Synced content", value: "\(contentLimit) maximum")
+        detailRow("Largest record", value: "384 KB")
+        detailRow("Cleanup check", value: checkLimit)
       }
-      SettingsNote("Space is reserved for iCloud overhead. Apple's reported usage can differ from the content count.")
+      SettingsNote("Your iCloud plan is the only hard limit. When it is full, new requests stay on this iPhone, marked not sent.")
       SettingsHeading("Retention")
       SettingsGroup {
         Button { showsRetention.toggle() } label: {
@@ -594,7 +598,7 @@ private struct SyncedStorageView: View {
           detailRow("Request outbox", value: "8 MiB maximum")
         }
       }
-      SettingsNote("Status replaces the previous copy from each Mac. Expired data is removed when ByteQuay next connects; forgetting a Mac clears its local cache.")
+      SettingsNote("Status replaces the previous copy from each Mac. Each device clears expired data daily; forgetting a Mac clears its local cache.")
       SettingsNote("Full task histories, tool logs, and voice recordings are never synced. Pending input, unresolved decisions, and uncertain action outcomes are protected from cleanup.")
     }
   }

@@ -162,7 +162,6 @@ struct HelperInvitation: Codable {
 struct HelperCheck: Encodable {
   let verifiedAt: Date
   let roundTripMilliseconds: Int
-  let contentBytes: Int64
 }
 
 struct ReceiptAcknowledgement: Encodable {
