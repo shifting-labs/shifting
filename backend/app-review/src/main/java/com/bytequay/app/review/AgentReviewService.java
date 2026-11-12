@@ -48,7 +48,6 @@ import com.bytequay.app.agent.runtime.WorkflowAgentTasks;
 import com.bytequay.app.discussion.TaskDiscussionService;
 import com.bytequay.app.git.ReviewExperiments;
 import com.bytequay.app.git.command.GitCommandRunner;
-import com.bytequay.app.review.AgentReviewProjection.WorktreeSyncView;
 import com.bytequay.app.review.ReviewSnapshots.Snapshot;
 import com.bytequay.app.service.credentials.CredentialService;
 import com.bytequay.app.service.pr.PullRequestRead;
@@ -90,21 +89,17 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.OptionalLong;
 import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.Lock;
 import java.util.function.BooleanSupplier;
@@ -118,11 +113,9 @@ import static com.bytequay.app.review.AgentReviewService.CompletionAction.INCOMP
 import static com.bytequay.app.review.AgentReviewService.CompletionAction.INCOMPLETE_REPORT;
 import static com.bytequay.app.review.AgentReviewService.CompletionAction.REPAIR;
 import static com.bytequay.app.review.AgentReviewService.CompletionAction.VALIDATE;
-import static com.bytequay.app.review.ReviewSnapshots.GIT_OPERATION_PATHS;
+import static com.bytequay.app.review.ReviewWorktreeSync.remoteReview;
 import static com.bytequay.app.utils.Locks.withLock;
-import static com.bytequay.core.domain.Checks.isSha;
 import static com.google.common.base.Preconditions.checkArgument;
-import static com.google.common.base.Preconditions.checkState;
 import static com.google.common.collect.ImmutableList.toImmutableList;
 import static com.google.common.collect.ImmutableSet.toImmutableSet;
 import static java.nio.charset.StandardCharsets.UTF_8;
@@ -141,7 +134,7 @@ public class AgentReviewService
     // The states the pull-request store keeps for one the provider no longer shows as open.
     private static final Set<String> ENDED_PULL_REQUEST_STATES = ImmutableSet.of("merged", "closed");
 
-    private final Map<String, SyncFailure> syncFailures = new ConcurrentHashMap<>();
+    private final ReviewWorktreeSync worktreeSync;
 
     private final AgentReviewStore store;
     private final ReviewDraftStore drafts;
@@ -163,7 +156,6 @@ public class AgentReviewService
     private final ReviewExperiments experiments;
     private final PullRequestService pullRequests;
     private final PullRequestRefreshService refresh;
-    private final CredentialService credentials;
     private final WorkspaceHostingService hosting;
     private final ReviewTaskObserver observer;
     private final ReviewSweep sweeps;
@@ -222,7 +214,6 @@ public class AgentReviewService
         this.experiments = requireNonNull(experiments, "experiments is null");
         this.pullRequests = requireNonNull(pullRequests, "pullRequests is null");
         this.refresh = requireNonNull(refresh, "refresh is null");
-        this.credentials = requireNonNull(credentials, "credentials is null");
         this.hosting = requireNonNull(hosting, "hosting is null");
         this.observer = requireNonNull(observer, "observer is null");
         this.sweeps = requireNonNull(sweeps, "sweeps is null");
@@ -230,6 +221,8 @@ public class AgentReviewService
         this.clock = requireNonNull(clock, "clock is null");
         this.locks = requireNonNull(locks, "locks is null");
         this.snapshots = new ReviewSnapshots(git, browse, worktrees, pullRequests, refresh, credentials);
+        this.worktreeSync = new ReviewWorktreeSync(store, tasks, turns, turnStore, workspaces, worktrees, git, experiments, pullRequests, refresh,
+                credentials, locks, snapshots, clock);
     }
 
     /** The open review of a pull request, else its most recent ended one, else empty. */
@@ -604,7 +597,7 @@ public class AgentReviewService
         }
         String target = review.observedHeadSha().orElseThrow();
         WorkspaceRepositoryContext workspace = workspaces.requireReadyRepository(review.workspaceId());
-        if (!fetchReviewHead(review, workspace).equals(target)) {
+        if (!worktreeSync.fetchReviewHead(review, workspace).equals(target)) {
             refresh.refreshAllDetail(pullRequests.prepareRead(review.workspaceId(), review.repo(), review.number().orElseThrow()));
             throw new ReviewConflictException("The pull request's latest commit is not available yet; try again");
         }
@@ -620,9 +613,9 @@ public class AgentReviewService
                 throw new ReviewConflictException("Finish or stop the current review before updating its code");
             }
             turns.synchronizeWorktree(task.id(), task.version(),
-                    claimed -> moveWorktree(claimed, current.worktreeHeadSha().or(() -> latestRun(reviewId).map(ReviewRun::headSha)), target, workspace));
+                    claimed -> worktreeSync.moveWorktree(claimed, current.worktreeHeadSha().or(() -> latestRun(reviewId).map(ReviewRun::headSha)), target, workspace));
             store.updateReview(requireOpen(reviewId).withWorktreeHead(target, Instant.now(clock)));
-            syncFailures.remove(reviewId);
+            worktreeSync.clearFailure(reviewId);
             return projection(reviewId);
         });
     }
@@ -656,7 +649,7 @@ public class AgentReviewService
             }
             AgentTask task = tasks.get(TaskId.valueOf(current.taskId()));
             turns.synchronizeWorktree(task.id(), task.version(),
-                    claimed -> moveWorktree(claimed, current.worktreeHeadSha().or(() -> latestRun(reviewId).map(ReviewRun::headSha)), snapshot.headSha(), workspace));
+                    claimed -> worktreeSync.moveWorktree(claimed, current.worktreeHeadSha().or(() -> latestRun(reviewId).map(ReviewRun::headSha)), snapshot.headSha(), workspace));
             Instant now = Instant.now(clock);
             AgentReview synchronizedReview = requireOpen(reviewId).withObservedHead(snapshot.headSha(), now).withWorktreeHead(snapshot.headSha(), now)
                     .withFollowUpPaused(false, now);
@@ -664,7 +657,7 @@ public class AgentReviewService
                 synchronizedReview = synchronizedReview.withPullRequest(refreshedNumber.getAsInt(), snapshot.pullRequestId(), now);
             }
             store.updateReview(synchronizedReview);
-            syncFailures.remove(reviewId);
+            worktreeSync.clearFailure(reviewId);
             ReviewRun run = insertRun(current, snapshot, store.listRuns(reviewId).size() + 1, ReviewRun.Scope.FULL, Optional.empty(), ReviewStep.explanation());
             startFollowup(run, tasks.get(task.id()));
             return projection(reviewId);
@@ -1060,7 +1053,7 @@ public class AgentReviewService
             }
             return null;
         });
-        catchUpWorkingCopy(reviewId);
+        worktreeSync.catchUpWorkingCopy(reviewId);
         endFinishedReplay(reviewId);
         startAfterDeveloper(reviewId);
         startDeveloperQueue(reviewId);
@@ -1135,7 +1128,7 @@ public class AgentReviewService
                             return null;
                         });
                     }
-                    catchUpWorkingCopy(review.id());
+                    worktreeSync.catchUpWorkingCopy(review.id());
                 });
     }
 
@@ -1145,201 +1138,6 @@ public class AgentReviewService
                 .filter(review -> review.sourceTaskId().isEmpty())
                 .filter(review -> review.pullRequestId().equals(OptionalLong.of(pullRequestId)));
     }
-
-    /** Network work stays outside the review/task locks; only a still-current target may move the checkout. */
-    private void catchUpWorkingCopy(String reviewId)
-    {
-        Optional<AgentReview> stored = store.findReview(reviewId);
-        if (stored.isEmpty() || !remoteReview(stored.orElseThrow())) {
-            syncFailures.remove(reviewId);
-            return;
-        }
-        AgentReview review = stored.orElseThrow();
-        String target = review.observedHeadSha().orElseThrow();
-        try {
-            AgentTask task = tasks.get(TaskId.valueOf(review.taskId()));
-            List<ReviewRun> runs = store.listRuns(reviewId);
-            if (syncBusy(task, runs)) {
-                return;
-            }
-            if (review.worktreeHeadSha().equals(Optional.of(target)) && checkoutHead(task).equals(Optional.of(target))) {
-                return;
-            }
-            CheckoutState checkout = checkoutState(task);
-            if (syncBlocker(review, task, runs, checkout).isPresent()) {
-                return;
-            }
-            WorkspaceRepositoryContext workspace = workspaces.requireReadyRepository(review.workspaceId());
-            if (!fetchReviewHead(review, workspace).equals(target)) {
-                refresh.refreshAllDetail(pullRequests.prepareRead(review.workspaceId(), review.repo(), review.number().orElseThrow()));
-                return;
-            }
-            withLock(locks.lock(reviewId), () -> {
-                AgentReview current = requireReview(reviewId);
-                AgentTask currentTask = tasks.get(TaskId.valueOf(current.taskId()));
-                if (!remoteReview(current) || !current.observedHeadSha().equals(Optional.of(target)) || syncBusy(currentTask, store.listRuns(reviewId))) {
-                    return null;
-                }
-                turns.synchronizeWorktree(currentTask.id(), currentTask.version(), claimed -> {
-                    AgentReview latest = requireReview(reviewId);
-                    checkState(remoteReview(latest) && latest.observedHeadSha().equals(Optional.of(target)), "The observed PR head changed during catch-up");
-                    CheckoutState fresh = checkoutState(claimed);
-                    Optional<String> blocker = syncBlocker(latest, claimed, store.listRuns(reviewId), fresh);
-                    checkState(blocker.isEmpty(), "%s", blocker.orElse(""));
-                    if (!fresh.head().equals(target)) {
-                        TaskWorktree worktree = claimed.taskWorktree().orElseThrow();
-                        experiments.synchronizeClean(worktree, fresh.head(), target, () -> {
-                            checkState(requireReview(reviewId).observedHeadSha().equals(Optional.of(target)), "The observed PR head changed during catch-up");
-                            moveCleanHead(worktree, fresh.head(), target, workspace);
-                        });
-                    }
-                    store.updateReview(requireReview(reviewId).withWorktreeHead(target, Instant.now(clock)));
-                });
-                syncFailures.remove(reviewId);
-                return null;
-            });
-        }
-        catch (RuntimeException failure) {
-            syncFailures.put(reviewId, new SyncFailure(target, failure.getMessage() == null ? "Automatic catch-up could not finish" : failure.getMessage()));
-            log.debug("Review {} working copy could not catch up: {}", reviewId, failure.toString());
-        }
-    }
-
-    private String fetchReviewHead(AgentReview review, WorkspaceRepositoryContext workspace)
-    {
-        String remote = workspace.selectedRepository().equals(workspace.monitoredRepository()) ? "origin" : workspace.sourceRemote();
-        String headRef = "refs/bytequay/review/" + review.number().orElseThrow();
-        PullRequestRead route = pullRequests.prepareRead(review.workspaceId(), review.repo(), review.number().orElseThrow());
-        ImmutableList.Builder<String> fetch = ImmutableList.<String>builder()
-                .add("fetch", "--no-tags", "--no-recurse-submodules", "--no-write-fetch-head", remote, "+" + pullRequests.requestHeadRef(route) + ":" + headRef);
-        pullRequests.findPullRequestDetail(route).map(PullRequestDetail::baseRef)
-                .ifPresent(base -> fetch.add("+refs/heads/" + base + ":refs/remotes/" + remote + "/" + base));
-        GitCommandRunner.Result fetched = git.run(workspace.repository(), Duration.ofMinutes(2),
-                credentials.gitAuthenticationEnvironment(workspace.workspaceId(), ImmutableList.of(route.repository().httpCloneUrl().toString())), fetch.build());
-        checkState(fetched.successful() && !fetched.truncated(), "Cannot fetch the latest PR commit: %s", fetched.output().strip());
-        String head = snapshots.resolve(workspace.repository(), headRef);
-        checkState(isSha(head), "Cannot identify the latest PR commit");
-        return head;
-    }
-
-    private boolean syncBusy(AgentTask task, List<ReviewRun> runs)
-    {
-        return !idle(task) || runs.stream().anyMatch(ReviewRun::active) || turnStore.findActive(task.id()).isPresent() || !turns.queued(task.id()).isEmpty();
-    }
-
-    private static boolean remoteReview(AgentReview review)
-    {
-        return review.state() == AgentReview.State.OPEN && review.sourceTaskId().isEmpty() && review.number().isPresent() && review.observedHeadSha().isPresent();
-    }
-
-    private Optional<WorktreeSyncView> worktreeSync(AgentReview review, AgentTask task, List<ReviewRun> runs)
-    {
-        if (!remoteReview(review)) {
-            return Optional.empty();
-        }
-        Optional<String> head = Optional.empty();
-        boolean dirty = false;
-        try {
-            if (checkoutHead(task).equals(review.observedHeadSha())) {
-                return Optional.of(new WorktreeSyncView(WorktreeSyncView.State.CURRENT, review.observedHeadSha(), review.observedHeadSha(), false, Optional.empty()));
-            }
-            CheckoutState checkout = checkoutState(task);
-            head = Optional.of(checkout.head());
-            dirty = checkout.dirty();
-            if (head.equals(review.observedHeadSha())) {
-                return Optional.of(new WorktreeSyncView(WorktreeSyncView.State.CURRENT, head, review.observedHeadSha(), dirty, Optional.empty()));
-            }
-            if (syncBusy(task, runs)) {
-                return Optional.of(new WorktreeSyncView(WorktreeSyncView.State.PENDING, head, review.observedHeadSha(), dirty,
-                        Optional.of("Waiting for the review and its working copy to become idle")));
-            }
-            Optional<String> blocker = syncBlocker(review, task, runs, checkout);
-            if (blocker.isPresent()) {
-                return Optional.of(new WorktreeSyncView(WorktreeSyncView.State.BLOCKED, head, review.observedHeadSha(), dirty, blocker));
-            }
-            SyncFailure failure = syncFailures.get(review.id());
-            if (failure != null && review.observedHeadSha().equals(Optional.of(failure.head()))) {
-                return Optional.of(new WorktreeSyncView(WorktreeSyncView.State.UNAVAILABLE, head, review.observedHeadSha(), dirty, Optional.of(failure.reason())));
-            }
-            return Optional.of(new WorktreeSyncView(WorktreeSyncView.State.PENDING, head, review.observedHeadSha(), dirty,
-                    Optional.of("Waiting to catch up with the published PR")));
-        }
-        catch (RuntimeException failure) {
-            return Optional.of(new WorktreeSyncView(WorktreeSyncView.State.UNAVAILABLE, head, review.observedHeadSha(), dirty,
-                    Optional.ofNullable(failure.getMessage()).or(() -> Optional.of("The working copy could not be inspected"))));
-        }
-    }
-
-    private Optional<String> syncBlocker(AgentReview review, AgentTask task, List<ReviewRun> runs, CheckoutState checkout)
-    {
-        if (checkout.operation()) {
-            return Optional.of("Finish the working copy's open Git operation before catching up");
-        }
-        if (checkout.dirty()) {
-            return Optional.of("Saved local changes are preserved");
-        }
-        String expected = review.worktreeHeadSha().or(() -> runs.isEmpty() ? Optional.empty() : Optional.of(runs.getLast().headSha()))
-                .orElseGet(() -> task.taskWorktree().orElseThrow().startCommit());
-        if (!checkout.head().equals(expected) && !review.observedHeadSha().equals(Optional.of(checkout.head()))) {
-            return Optional.of("Local commits are preserved");
-        }
-        if (experiments.hasSavedExperiment(task.taskWorktree().orElseThrow())) {
-            return Optional.of("Saved private experiments are preserved");
-        }
-        return Optional.empty();
-    }
-
-    /**
-     * HEAD while the checkout is on its review branch. Every review read inspects the checkout, and on a large repository the
-     * status walk over untracked files costs most of that read; a checkout already at its target needs only HEAD.
-     */
-    private Optional<String> checkoutHead(AgentTask task)
-    {
-        TaskWorktree worktree = reviewWorktree(task);
-        GitCommandRunner.Result result = git.run(worktrees.ownedCheckout(worktree), "rev-parse", "HEAD", "--symbolic-full-name", "HEAD");
-        List<String> lines = result.successful() ? result.output().strip().lines().collect(toImmutableList()) : ImmutableList.of();
-        return lines.size() == 2 && lines.getLast().equals("refs/heads/" + worktree.generatedBranch()) ? Optional.of(lines.getFirst()) : Optional.empty();
-    }
-
-    private static TaskWorktree reviewWorktree(AgentTask task)
-    {
-        checkState(task.worktreeRemovedAt().isEmpty(), "The review working copy is no longer available");
-        return task.taskWorktree().orElseThrow(() -> new ReviewConflictException("The review has no managed working copy"));
-    }
-
-    /** One bounded status read provides actual HEAD and dirtiness without refreshing Git's index. */
-    private CheckoutState checkoutState(AgentTask task)
-    {
-        TaskWorktree worktree = reviewWorktree(task);
-        Path checkout = worktrees.ownedCheckout(worktree);
-        GitCommandRunner.Result status = git.runLocalBoundedStdout(checkout, Duration.ofSeconds(2), 128 * 1024, ImmutableList.of(
-                "--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "core.untrackedCache=false", "status", "--porcelain=v2", "--branch", "-z",
-                "--untracked-files=all", "--ignore-submodules=none"));
-        checkState(status.successful() && !status.truncated(), "Cannot inspect the working copy: %s", status.output().strip());
-        String head = "";
-        String branch = "";
-        boolean dirty = false;
-        for (String entry : status.output().split("\\x00")) {
-            if (entry.startsWith("# branch.oid ")) {
-                head = entry.substring("# branch.oid ".length());
-            }
-            else if (entry.startsWith("# branch.head ")) {
-                branch = entry.substring("# branch.head ".length());
-            }
-            else if (!entry.isEmpty() && !entry.startsWith("# ")) {
-                dirty = true;
-            }
-        }
-        checkState(isSha(head), "Cannot identify the working copy HEAD");
-        checkState(branch.equals(worktree.generatedBranch()), "The working copy is on another branch");
-        List<Path> operations = git.gitPaths(checkout, GIT_OPERATION_PATHS);
-        checkState(operations.size() == GIT_OPERATION_PATHS.size(), "Cannot inspect the working copy's Git operations");
-        return new CheckoutState(head, dirty, operations.stream().anyMatch(path -> !Files.notExists(path, LinkOption.NOFOLLOW_LINKS)));
-    }
-
-    private record CheckoutState(String head, boolean dirty, boolean operation) {}
-
-    private record SyncFailure(String head, String reason) {}
 
     /** Applies only the current assignment's accepted turn after its runtime has stopped. */
     private AgentReview settle(AgentReview review, ReviewRun run, AgentTask task)
@@ -1660,9 +1458,9 @@ public class AgentReviewService
         // Compared with the fetched head: a retry can find a newer head than the observed one, and every run must sit where the worktree does.
         try {
             turns.synchronizeWorktree(taskId, task.version(),
-                    claimed -> moveWorktree(claimed, review.worktreeHeadSha().or(() -> latest.map(ReviewRun::headSha)), snapshot.headSha(), workspace));
+                    claimed -> worktreeSync.moveWorktree(claimed, review.worktreeHeadSha().or(() -> latest.map(ReviewRun::headSha)), snapshot.headSha(), workspace));
             store.updateReview(requireReview(review.id()).withWorktreeHead(snapshot.headSha(), Instant.now(clock)));
-            syncFailures.remove(review.id());
+            worktreeSync.clearFailure(review.id());
         }
         catch (ReviewConflictException | AgentConflictException refusal) {
             store.updateReview(store.findReview(review.id()).orElseThrow().withFollowUpPaused(true, Instant.now(clock)));
@@ -1732,47 +1530,6 @@ public class AgentReviewService
      * temporarily stashed and restored at the new head; unrelated local commits are refused.
      * Ignored build output survives both moves, and a head that tracks one of its paths is refused.
      */
-    private void moveWorktree(AgentTask task, Optional<String> reviewedHead, String headSha, WorkspaceRepositoryContext workspace)
-    {
-        if (!task.ownsWorktree()) {
-            // The developer owns both HEAD and local edits. A shared review never synchronizes or discards them.
-            return;
-        }
-        TaskWorktree worktree = task.taskWorktree().orElseThrow(() -> new ReviewConflictException("The review task has no managed worktree"));
-        WorktreeSnapshot snapshot = worktrees.inspect(worktree);
-        if (snapshot.gitOperationInProgress()) {
-            throw new ReviewConflictException("The review worktree has an open Git operation; finish it before updating the review");
-        }
-        String expectedHead = reviewedHead.orElse(worktree.startCommit());
-        if (!snapshot.head().equals(expectedHead) && !snapshot.head().equals(headSha)) {
-            throw new ReviewConflictException("The review worktree has local commits on top of the reviewed head; remove them before updating the review");
-        }
-        try {
-            experiments.synchronize(worktree, expectedHead, headSha, () -> {
-                if (snapshot.head().equals(headSha)) {
-                    return;
-                }
-                moveCleanHead(worktree, snapshot.head(), headSha, workspace);
-            }).ifPresent(message -> log.info("Review task {} synchronized: {}", task.id(), message));
-        }
-        catch (RuntimeException failure) {
-            throw new ReviewConflictException(failure.getMessage(), failure);
-        }
-    }
-
-    private void moveCleanHead(TaskWorktree worktree, String previousHead, String headSha, WorkspaceRepositoryContext workspace)
-    {
-        GitCommandRunner.Result ancestry = git.run(workspace.repository(), "merge-base", "--is-ancestor", previousHead, headSha);
-        checkState(!ancestry.truncated() && (ancestry.successful() || ancestry.exitCode() == 1), "Cannot verify the new PR commit ancestry");
-        // No hooks, ignored-file overwrite, submodule recursion, or reset of private work.
-        List<String> move = ancestry.successful()
-                ? ImmutableList.of("-c", "core.hooksPath=/dev/null", "merge", "--ff-only", "--no-overwrite-ignore", headSha)
-                : ImmutableList.of("-c", "core.hooksPath=/dev/null", "checkout", "--no-overwrite-ignore", "--no-recurse-submodules", "-B", worktree.generatedBranch(), headSha);
-        GitCommandRunner.Result moved = git.run(worktree.canonicalWorktree(), move);
-        checkState(moved.successful() && !moved.truncated() && worktrees.inspect(worktree).head().equals(headSha),
-                "The review worktree could not be moved to %s: %s", ReviewPrompts.shortSha(headSha), moved.output().strip());
-    }
-
     /** Starts a commits review when commits are chosen, else a full or incremental one. */
     private void startRun(AgentReview review, Snapshot snapshot, WorkspaceRepositoryContext workspace, int ordinal, Optional<ReviewRun> previous, List<ReviewFinding> findings,
             List<ReviewCommit> selected, Optional<String> focus)
@@ -1919,7 +1676,7 @@ public class AgentReviewService
                         .flatMap(Optional::stream).findFirst(),
                 review.number().stream().mapToObj(number -> pullRequests.findWorkspaceStored(review.workspaceId(), review.repo(), number))
                         .flatMap(Optional::stream).findFirst(),
-                inspectWorktree ? worktreeSync(review, task, runs) : Optional.empty());
+                inspectWorktree ? worktreeSync.view(review, task, runs) : Optional.empty());
     }
 
     private AgentReviewProjection.MessageView messageView(TaskId taskId, ReviewMessage message)
