@@ -64,7 +64,7 @@ Use the dedicated unsigned `ByteQuay iPhone Design UI` simulator
 Never operate the existing signed iPhone 17 simulator or live hosts for this
 presentation work.
 
-The final checks cover 174 model tests, 12 connected rendering checks, and
+The original refactor checks cover 174 model tests, 12 connected rendering checks, and
 20 UI tests, with the signed-pairing test skipped in the unsigned build. The
 full run and focused follow-ups are retained separately; the initial Assistant
 capture startup assertion was corrected and its light/dark keyboard test passed
@@ -77,8 +77,19 @@ under `/tmp/bytequay-iphone-ui-exact-*`. The screenshot comparison is
 capture manifest and verification report. Verify light/dark appearance, default and
 accessibility text, keyboard layouts, scrolling, Back navigation, source scope,
 and local preference persistence. A successful build alone is not visual
-verification. The signed pairing UI test is intentionally skipped in an unsigned
-build; live remote delivery and physical-device voice remain separate checks.
+verification. The obsolete long-invitation test skipped in that run is now
+replaced by six-digit input coverage: 24 model tests, one hosted light/dark
+large-text render, and one unsigned pairing UI test pass without skips in the
+selected run. Results are in `/tmp/bytequay-finish-pairing-ui-tests.xcresult`.
+The [implementation checklist](IMPLEMENTATION.md) records the subsequent signed
+physical-phone installation and Assistant reply; physical dictation and background
+delivery remain separate checks. The subsequent dense-home fix previews two
+completed Results with Show all / Show fewer so Chats stays reachable. Two UI
+tests cover 17 results, chat navigation, and expansion/collapse in light/default
+and dark accessibility text. Reference loading/error screens now use the same
+detail header and background as loaded content, with no duplicate native Back
+button. These scoped render and UI checks are recorded in the implementation
+checklist.
 
 ## Contribution workflow
 

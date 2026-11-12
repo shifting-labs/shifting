@@ -998,10 +998,12 @@ that supports iPhone access. Sign in to the same iCloud account on every device.
 
 1. On the Mac, open **Settings → Personal → iPhone access**. Give it a
    recognizable **Mac name**, then turn on **Allow iPhone access**.
-2. Choose **Create code**, then **Copy code** and transfer it to your iPhone.
-3. On iPhone, open **Settings → Pair a Mac**, name your iPhone, paste the code,
-   and tap **Request pairing**.
-4. Return to the Mac and choose **Approve iPhone** for the phone you are pairing.
+2. Choose **Create code** to display a six-digit code.
+3. On iPhone, open **Settings → Pair a Mac**, select that Mac, name your iPhone,
+   enter the six digits, and tap **Request pairing**. Use **Refresh Macs** if
+   the Mac is not listed yet.
+4. Approve the popup on the Mac for the phone you are pairing. Pending requests
+   also remain in the Mac's **iPhone access** settings.
    Its work appears on the phone after approval and sync.
 
 Codes expire after five minutes; create another if needed. Repeat these steps
@@ -1010,17 +1012,20 @@ send updates. A saved view or last-contact time does not mean the Mac is online.
 
 ### Work from your phone
 
-Choose a Mac with the Mac selector. **All Macs** combines received work;
-choose a specific Mac before chatting or browsing its repositories. Existing
-tasks and conversations stay on their original Mac when you change selection.
+Use the Mac selector to filter received work; **All Macs** combines it. Choose
+a specific Mac before browsing its repositories. In Assistant, **To** selects
+the destination for a new message. Existing tasks and conversations stay on
+their original Mac when you change selection.
 
-- **Assistant:** open **Conversation**, type your request, and send it. **Today**
-  shows current cards; open a linked item to see its details. During a reply,
-  **Steer reply** sends guidance and **Stop reply** stops it.
-- **Work:** tap **+** to start a task, choose its Mac and repository, enter a
+- **Assistant:** choose a destination in **To**, type your request, and send it,
+  or open an existing conversation under **Chats**. **Needs you**, **Running**,
+  and **Results** show current work; open a linked item to see its details.
+  Results previews two completed items; **Show all** reveals the rest.
+  During a reply, **Steer reply** sends guidance and **Stop reply** stops it.
+- **Work:** open **… → New task**, choose its Mac and repository, enter a
   prompt, then tap **Start task**. Open a task for its current state, result,
   follow-up, guidance, stop, or pending decision controls. **Work items** opens
-  linked work; **Inbox** combines results and decisions with their source Macs.
+  linked work; **… → Inbox** combines results and decisions with their source Macs.
 - **Pull requests:** choose a Mac and repository, then a list such as **Watched**.
   Open a PR for checks, discussion, changed files, and private review findings.
   Use **Review** or **Approve** in the bottom bar; open **…** for **Merge pull
@@ -1032,8 +1037,9 @@ tasks and conversations stay on their original Mac when you change selection.
   which received repositories appear on this phone. **Recent** is phone-local;
   **Settings → Recent history** changes its retention or clears it.
 - **Voice:** tap the Assistant microphone to dictate on supported devices and
-  languages, review the draft, then send it. **Play reply** reads a reply aloud;
-  **Stop playback** stops it. Voice never sends a message automatically.
+  languages, review the draft, then send it. **Listen** reads a reply aloud;
+  **Stop** stops playback. VoiceOver calls these controls **Play reply** and
+  **Stop playback**. Voice never sends a message automatically.
 
 Use **Settings → Requests** to check requests waiting for a Mac and their
 outcomes. Refresh a view when you need a current update. Full task history and

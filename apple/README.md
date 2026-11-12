@@ -27,14 +27,15 @@ The app icon reuses [the ByteQuay logo](../assets/logo.svg), exported as an
 opaque 1024-pixel image with a full background so iOS applies its own icon mask.
 
 The app begins unpaired. Its explicit sample preview is for inspecting the
-native screens. Signed builds also support Mac-approved pairing and bounded
-current task status. Remote commands and requested Assistant/work/PR views are
-being connected and verified; the checklist distinguishes implementation from
-completed end-to-end checks. The separate connection check uses a synthetic
+native screens. Signed builds support Mac-approved pairing, bounded current
+task status, remote commands, and requested Assistant/work/PR views. The checklist
+distinguishes implemented features from completed end-to-end and physical-device
+checks. The separate connection check uses a synthetic
 record; that diagnostic alone does not establish pairing or remote execution.
 
-In an Assistant conversation, **Play reply** reads the displayed reply aloud
-using the iPhone's local speech synthesis; **Stop playback** stops it. Playback
+In an Assistant conversation, **Listen** reads the displayed reply aloud
+using the iPhone's local speech synthesis; **Stop** stops playback. VoiceOver
+labels these controls **Play reply** and **Stop playback**. Playback
 never starts automatically. Leaving the conversation, changing its Mac or reply,
 backgrounding the app, or starting dictation stops playback. No audio file is
 created, uploaded, or added to task history.

@@ -23,10 +23,33 @@ a linked local work-item start, proposal display, and reply cancellation. All ni
 remaining controls passed with duplicate delivery causing no second execution.
 The signed PR flow now also verifies completed private-review findings, approval,
 merge, queued/automatic merge, close, and distinct rejected/unknown outcomes with
-controlled hosting. Interrupted delivery, production deployment, and
-physical-iPhone verification remain outstanding.
+controlled hosting. Physical installation and six-digit pairing have passed;
+remaining physical-iPhone checks, interrupted live delivery, and production
+deployment remain outstanding.
 
-**Current checkpoint:** the integrated signed app now passes the compact Assistant
+**Current checkpoint:** the clean signed iPhone build (`d1884ae1a6`) and
+Mac update (`84edb0afc6`) are installed without an app-data reset. The Mac
+restarted with its existing database; the previous app and a private database
+snapshot are retained for rollback. Post-fix phone checks retain the saved Mac
+and chats, show compact Results, and load a fresh conversation, task result, PR
+list/detail, and selected patch. Returning from the patch shows no false refresh
+error. Recent retains the visited PR across a phone-app restart without loading
+its repository list. The user confirms audible Listen playback.
+The preceding physical-phone check verified the saved
+Mac, exact Assistant reply, PR overview/checks/discussion/files/patch, and an
+existing task with its stored result. Navigation reproduced a false refresh
+error caused by cancellation; the updated build fixes it, duplicate Back
+controls, and completed results burying Chats. The Mac now catches up queued
+reads without waiting a full polling interval between each result.
+
+Current desktop companion checks pass 141 tests; read/sync checks pass 44 tests,
+and voice/background checks pass 42 tests. Recovery coverage passes all 102
+shared tests. Six-digit input checks pass 24 model tests, one hosted render,
+and one UI test. Dense-home and reference-layout regressions pass in light and
+dark large text. Physical dictation, interruption/audio-route behavior, APNs
+delivery, live interruption recovery, and two physical Macs remain unverified.
+
+The earlier integrated signed app passes the compact Assistant
 check: proposal, guidance, and successful reply cancellation within the unchanged
 three-minute runtime. All three backend effects and signed receipts match, the
 phone shows the proposal and stopped reply, and duplicate delivery causes no
@@ -42,7 +65,7 @@ also passes its phone outcomes, original-Mac decision routing, and unchanged
 duplicate counters. Both phone revocations, independent cloud accounting, and
 owned-process cleanup pass. Representative Assistant, PR, and two-Mac main
 flows are verified. Retention/source-deletion implementation and the small-record
-live storage check are complete; physical-device installation is now active.
+live storage check are complete; physical feature verification remains open.
 Earlier runs remain separate evidence below.
 
 Earlier ordinary Assistant/task, PR, and foreground two-Mac
@@ -102,8 +125,8 @@ followed by verified revocation, phone cache clearing, and cloud/process cleanup
 | **2 — ordinary flows verified** | PR browsing/review and approve, merge, queued/automatic merge, close passed | Completed finding and linked review task, selected patch/discussion, all eight outcomes, Circle/Recent/catalog scope, and unchanged duplicate-execution counters |
 | **3 — foreground flows verified** | Two-Mac attention Inbox and original-Mac task decisions passed | Matching repository names, All/Unread/Mac filters, exact results, and one completed decision per origin; offline/reconnect and physical Macs remain open |
 | **4 — UI integrated; main flows verified** | Assistant, PR, and two-Mac foreground flows and independent cleanup pass | Both Macs show exact results and original-Mac Allow once completions, correct All/Unread/Mac filters and read marks, with unchanged duplicate counters. Phone revocations, empty cloud accounting, and owned-process exit pass; the separate PR Host finalize limitation remains recorded |
-| **5 — implementation and small-record live check verified** | Complete remaining storage stress and recovery checks | Combined scoped tests and live two-writer accounting/stale-view cleanup pass; interrupted deletion, forced conflicts, and pressure thresholds remain open within the 1 GB product target |
-| **6 — installed and paired; physical feature checks next** | Verify ordinary personal-use flows on the phone | Both updated apps are installed and launched. The user completed six-digit pairing and Mac-popup approval; the Mac shows the saved iPhone, consumed invitation, and synced iCloud status. Real-phone task/Assistant/PR flows, voice, and background delivery remain open |
+| **5 — implementation, local recovery, and small-record live check verified** | Complete remaining live storage stress and recovery checks | Combined scoped tests and live two-writer accounting/stale-view cleanup pass. Deterministic interrupted-cleanup tests pass; signed-path interruption, forced server conflicts, and pressure thresholds remain open within the 1 GB product target |
+| **6 — physical browsing verified; fixes installed** | Verify updated phone behavior and remaining device flows | Saved Mac and exact Assistant reply passed. PR overview, checks, discussion, files, patch, and an existing task result were inspected on the phone. Queue delay, cancellation error, duplicate Back, and crowded Results fixes are installed. Post-fix saved pairing/chats, conversation/task/PR refresh, patch return without false error, and audible playback pass; dictation and background delivery remain open |
 
 The signed app is installed and paired with the user's Mac. The next
 milestones are to check ordinary real-phone features, pair additional real Macs,
@@ -541,8 +564,14 @@ that the visual design is finished.
   delete two obsolete views while preserving the current view and the other
   Mac's replacement, with exact account/view accounting and final empty cleanup.
   This uses small synthetic records on one physical Mac.
-- [ ] Verify interrupted deletion, forced conflicts, and pressure-threshold
-  cleanup; mobile eviction must never delete the original Mac work.
+- [x] Verify cleanup continuation and restart after deterministic failures
+  before and after deletion, without duplicate refunds or removal of current
+  views, other Macs, pending requests, or uncertain receipts. Cover transient
+  reads and distinct conflict, lost-response, and quota classifications.
+  The fake transport does not establish server atomicity or live retry behavior.
+- [ ] Verify interrupted deletion through the signed live path, forced server
+  conflicts, and pressure-threshold cleanup; mobile eviction must never delete
+  the original Mac work.
 
 The enforced cap measures app-owned content and accounting reserves. Apple's
 storage overhead is outside that counter, so an exact iCloud-reported 1 GB
@@ -610,6 +639,14 @@ the separate signed live runs above establish the stated controlled flows.
 
 | Area | Last completed check |
 | --- | --- |
+| Clean updated apps | Phone production `d1884ae1a6`: signed build, strict signature, existing exact-device profile, Development CloudKit/APNs and background mode pass; all 167 production input hashes are unchanged and diagnostic instrumentation is absent. In-place installation passes. Mac production `84edb0afc6`: all 3,292 tracked source hashes, exact signed helper, bundled assets, and isolated backend/Codex startup pass. The Mac is installed, relaunched, and its local backend is ready with zero interrupted tasks/replies. `/tmp/bytequay-finish-installed-products.json` links product, installation, and rollback evidence. The clean phone launches through Mirroring; saved Mac/chats, compact Results, fresh conversation/task/PR data, selected patch and return without false error, Recent restoration after phone-app restart, and audible Listen playback pass. The attempted extra text check was cleared as an unsent draft after Mirroring keyboard input failed; no new message or PR write was submitted. |
+| Physical browsing and refresh diagnosis | On the paired physical phone, PR overview, checks, discussion, changed files, and a selected patch load from the original Mac. An Assistant result opens its original task and stored result. A temporary diagnostic build records only read kinds, stages, and error classes; navigating away records `CancellationError`, and returning exposes the false refresh-error banner. No PR write or new task is sent. This observation predates the fixes below; the diagnostic build is replaced by the clean signed build. |
+| Refresh and navigation fixes | `84edb0afc6` drains queued reads through yielded bounded helper batches after each published result; 141 companion tests, TypeScript, ESLint, and independent review pass. `a911162313` preserves data without a false error after cancellation; all 44 read/sync tests pass. `c86da90ce0` keeps waiting/error reference screens within the existing detail layout; six scoped tests pass and the regression fails against the original duplicate navigation bar. |
+| Assistant chat access | `d1884ae1a6` previews two completed results and adds Show all / Show fewer, preserving Needs you, Running, and original-Mac routing. Two UI tests pass in light/default and dark accessibility text, including 17 results, expansion/collapse, chat navigation, and the composer. Screenshots and independent review pass. The existing received-reply UI tests also verify the visible Listen control. |
+| Earlier physical iPhone update and Assistant | Production source `81d512f24f`, including UI commit `0e51e6cbd7`: signed device build, strict signature verification, exact-device profile, CloudKit Development, development APNs, and remote-notification mode pass. `devicectl` confirms in-place installation and launch without an app-data reset. Afterward, the user confirms the saved Mac appears and the harmless Assistant request returns exactly “iPhone connection verified.” This is user-observed physical-phone evidence, not automated UI capture. Product, install, and launch evidence are `/tmp/bytequay-finish-phone-product.json`, `/tmp/bytequay-finish-phone-install.json`, and `/tmp/bytequay-finish-phone-launch.json`. Voice, task/PR actions, and background delivery remain separate checks. |
+| Earlier desktop and voice/background checks | Source `81d512f24f`: all 138 desktop companion tests across 11 files pass. Focused native checks pass 41 model tests and one hosted light/dark large-text playback test, with 46 executions including parameters and no failures or skips. Permission cancellation, partial-text disposal, stale callbacks, playback interruption, background deadlines, and public-identity-only refresh are covered. `/tmp/bytequay-finish-voice-tests-retry.xcresult` retains results. No physical audio or APNs result is implied. |
+| Interrupted cleanup regression | Commit `16655534c9`: all 102 shared package tests pass. Cleanup continues or restarts after simulated failures before/after deletion, without duplicate refunds, and preserves current/other-Mac views, pending requests, and uncertain receipts. Transient reads and conflict/lost-response/quota error classification are covered. SwiftFormat 0.64.6, whitespace checks, and independent review pass. `/tmp/bytequay-finish-recovery-swift-test.log` records the run. Fake transport accounting does not verify live CloudKit atomicity, conflict retries, or pressure thresholds. |
+| Six-digit pairing regression | Commit `043d2ff27f`: 24 model tests, one hosted pairing render, and one unsigned UI test pass with no skips in the selected run. Six malformed codes publish no exchange or claim; the real text field filters pasted input, preserves leading zeroes, and enforces six ASCII digits in light/dark large text. The obsolete long-invitation UI test is removed. SwiftFormat 0.64.6 and whitespace checks pass. `/tmp/bytequay-finish-pairing-ui-tests.xcresult` retains results; no live pairing operation is performed. |
 | Integrated signed two-Mac Inbox | Source `50119777fe`, `/tmp/bytequay-next-smoke/inbox/live-01`: one signed phone pairs with independently scoped A/B helpers and isolated backends using the same generic repository. All Macs initially shows two distinct results; opening each shows its exact original-Mac task and result. Unread becomes empty after both reads, All retains both rows, and each Mac filter shows only its own row. Each pending decision opens its original Mac/task; one Allow once plus the exact-Mac confirmation yields the exact completed result on the phone. Each backend records two task turns and one approval callback; both signed receipts pass and fresh duplicate counters remain unchanged. Both phone revocations visibly clear cached sources and Home is observed. Each role completes 14 revocation calls and 14 lease-phase calls. The exact 30-second test grant expires during its lease phase; fresh joint scans independently prove targeted absence, so no extra expiry helper is launched. A finishes at 13543 bytes with B's exact revoked grant preserved; B finishes at 8192 bytes. An independent 14-page baseline scan confirms empty 8192-byte accounting and zero view bytes. Both backend tests pass once with no failures, errors, or skips; all four owned process groups and helpers exit, and normal desktop authority remains zero. `root-final-verification.json` preserves the actual phone, counter, absence, accounting, and exit evidence. The test uses two isolated identities on one physical Mac, not two physical computers, signed APNs, background delivery, or the unintegrated storage changes. An expiry banner from an older revoked pairing was diagnosed separately; `aab3e2c4ba` stops polling terminal revoked grants while preserving immediate clearing of newly observed revocation. Its 18 sync-service tests and consumer build pass, but that fix is not in the live signed build. |
 | Integrated signed PR flows | Source `50119777fe`, `/tmp/bytequay-next-smoke/pr/live-01`, with byte-matching signed phone/helper production inputs: all eight signed receipts and actual effects pass, and a fresh duplicate sample leaves every counter unchanged. The real private review completes two task turns and one run with one accepted, unpublished finding; its finding and original task are visible on the phone. Approve, merge, queue, automatic merge, and close each record one write; stale-head refusal records zero writes; the lost-response fixture records one write and retains an uncertain receipt. The phone inspects that merged source and saves a local reviewed note without resending or changing the unknown outcome. Circle predicates, pagination, Recent, exact watched-repository/Circle catalog scope, overview, checks, and the README patch are observed. Discussion is empty as seeded. Revocation clears the phone after 15 calls. The 30-second test grant expires during the following 14-call lease phase, which returns 8192 bytes; an independent 14-page scan confirms empty 8192-byte accounting with zero view bytes. The expected-singleton scanner then refuses `missingGrant`, and the Host stays short of its finalize completion. Its refused report is preserved, with no retry or fabricated Host success. Both owned process groups and all helpers exit; backend authority is disabled/revoked, and the isolated backend test passes once with no failures, errors, or skips. `root-final-verification.json` records the feature results and independent cleanup without claiming normal Host finalize completion. |
 | Integrated signed Assistant controls | Source `50119777fe`, `/tmp/bytequay-next-smoke/assistant/live-01`: the matching signed phone (`0aa268f2a7`) and helper (`bfee043cf4`) have byte-identical production Apple inputs. The fixed existing-conversation prompt produces an actual proposal, one guidance reaches the running reply, and Stop interrupts that exact reply within the unchanged three-minute runtime. The phone shows the proposal, dispatched guidance, stopped reply, and completed Stop receipt. All three signed receipts and a fresh duplicate-counter sample pass with one turn, one steer, and one interrupt. Revocation visibly clears cached work; final cleanup takes 24 bounded calls across its two phases. An independent scan confirms 8 KiB accounting only and zero view bytes; both owned process groups exit, normal desktop authority remains zero, and the backend live test passes with no failures/errors/skips. `root-final-verification.json` records completion. The initial navigation drivers needed manual keyboard/menu navigation; both fixed draft-entry checks pass. PR, two-Mac, physical-device, and real-provider behavior are separate checks. |
@@ -711,8 +748,8 @@ separate compact proposal/guidance/Stop conversation. Its phone outcomes,
 duplicate prevention, revocation, and independent cleanup pass. The current PR
 flow and its independent cleanup also pass. The integrated two-Mac foreground
 flow and its joint cleanup also pass. Storage integration and its small-record
-live accounting check are complete. Continue with physical-device installation
-and ordinary device checks.
+live accounting check are complete. Continue with the remaining physical-device
+feature checks.
 
 - Matching signed iPhone/helper builds and current-runtime fixture preflights
   are complete. The compact live check includes the committed ended-reply fix;
