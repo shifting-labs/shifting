@@ -17,40 +17,32 @@ import com.bytequay.agent.core.AgentCompletionService;
 import com.bytequay.agent.core.AgentConflictException;
 import com.bytequay.agent.core.AgentInputDelivery;
 import com.bytequay.agent.core.AgentTask;
-import com.bytequay.agent.core.AgentTaskDefaults;
 import com.bytequay.agent.core.AgentTaskNotFoundException;
 import com.bytequay.agent.core.AgentTaskService;
 import com.bytequay.agent.core.AgentTurn;
 import com.bytequay.agent.core.AgentTurnService;
 import com.bytequay.agent.core.CompleteAgentTaskCommand;
-import com.bytequay.agent.core.CreateAgentTaskCommand;
 import com.bytequay.agent.core.RepositoryIdentity;
 import com.bytequay.agent.core.StartAgentTurnCommand;
 import com.bytequay.agent.core.SteerAgentTurnCommand;
-import com.bytequay.agent.core.TaskBranches;
 import com.bytequay.agent.core.TaskCompletion;
 import com.bytequay.agent.core.TaskId;
 import com.bytequay.agent.core.TaskState;
-import com.bytequay.agent.core.TaskWorktree;
 import com.bytequay.agent.core.TurnId;
 import com.bytequay.agent.core.TurnState;
 import com.bytequay.agent.core.WorktreeMutationClaim;
 import com.bytequay.agent.core.WorktreeService;
 import com.bytequay.agent.core.WorktreeSnapshot;
-import com.bytequay.agent.spi.AgentLaneId;
-import com.bytequay.agent.spi.AgentPermissionPolicy;
 import com.bytequay.agent.spi.AgentTurnFailureKind;
 import com.bytequay.agent.spi.CiDescriptionProposal;
 import com.bytequay.app.agent.runtime.AgentStartupRecovery;
 import com.bytequay.app.agent.runtime.LaneAgents;
 import com.bytequay.app.pr.PullRequestTimelineService;
 import com.bytequay.app.rebase.BranchRebaseService;
-import com.bytequay.app.rebase.StartBranchRebaseCommand;
 import com.bytequay.app.service.ai.AgentAttribution;
 import com.bytequay.app.service.ai.TextOnlyHelper;
 import com.bytequay.app.service.hosting.HostingIntegrations;
 import com.bytequay.app.workspace.WorkspaceCodeSyncResult;
-import com.bytequay.app.workspace.WorkspaceException;
 import com.bytequay.app.workspace.WorkspaceHostingRead;
 import com.bytequay.app.workspace.WorkspaceHostingService;
 import com.bytequay.app.workspace.WorkspaceProvisioningService;
@@ -90,8 +82,6 @@ import com.bytequay.core.domain.RepoRef;
 import com.bytequay.core.hosting.HostingIntegration;
 import com.bytequay.core.hosting.HostingServer;
 import com.bytequay.core.hosting.HostingTarget;
-import com.bytequay.core.rebase.BranchRebase;
-import com.bytequay.core.rebase.BranchRebaseId;
 import com.bytequay.core.store.WorkspaceStore;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
@@ -102,7 +92,6 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
-import java.net.URI;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -113,15 +102,11 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.Lock;
 import java.util.function.BiConsumer;
 import java.util.function.Predicate;
 
-import static com.bytequay.app.agent.runtime.WorkflowAgentTasks.createOrGet;
-import static com.bytequay.app.agent.runtime.WorkflowAgentTasks.repositoryIdentity;
 import static com.bytequay.app.agent.runtime.WorkflowAgentTasks.requireReady;
-import static com.bytequay.app.agent.runtime.WorkflowAgentTasks.requireSelectedRepository;
 import static com.bytequay.app.utils.Locks.withLock;
 import static com.bytequay.core.domain.Checks.checkText;
 import static com.google.common.base.Ascii.truncate;
@@ -145,17 +130,16 @@ public class CiAutofixService
     private final CiAutofixStore store;
     private final WorkspaceHostingService hosting;
     private final HostingIntegrations integrations;
-    private final WorkspaceStore workspaceStore;
     private final AgentTaskService taskService;
     private final AgentTurnService turnService;
     private final AgentCompletionService completionService;
     private final LaneAgents lanes;
-    private final WorktreeService worktreeService;
     private final WorkspaceRepositoryService workspaces;
     private final WorkspaceProvisioningService provisioning;
     private final CiAutofixLogReader logReader;
     private final CiGitService gitService;
-    private final BranchRebaseService rebaseService;
+    private final CiRepairWorkspace repairWorkspace;
+    private final CiBaseRebase baseRebase;
     private final PullRequestTimelineService timelineService;
     private final Clock clock;
     private final DevelopmentCiOwnership ownership;
@@ -191,21 +175,20 @@ public class CiAutofixService
         this.store = requireNonNull(store, "store is null");
         this.hosting = requireNonNull(hosting, "hosting is null");
         this.integrations = requireNonNull(integrations, "integrations is null");
-        this.workspaceStore = requireNonNull(workspaceStore, "workspaceStore is null");
         this.taskService = requireNonNull(taskService, "taskService is null");
         this.turnService = requireNonNull(turnService, "turnService is null");
         this.completionService = requireNonNull(completionService, "completionService is null");
         this.lanes = requireNonNull(lanes, "lanes is null");
-        this.worktreeService = requireNonNull(worktreeService, "worktreeService is null");
         this.workspaces = requireNonNull(workspaces, "workspaces is null");
         this.provisioning = requireNonNull(provisioning, "provisioning is null");
         this.logReader = requireNonNull(logReader, "logReader is null");
         this.gitService = requireNonNull(gitService, "gitService is null");
-        this.rebaseService = requireNonNull(rebaseService, "rebaseService is null");
         this.timelineService = requireNonNull(timelineService, "timelineService is null");
         this.clock = requireNonNull(clock, "clock is null");
         this.ownership = requireNonNull(ownership, "ownership is null");
         this.recovery = requireNonNull(recovery, "recovery is null");
+        this.repairWorkspace = new CiRepairWorkspace(store, taskService, turnService, worktreeService, workspaces, workspaceStore, ownership, clock);
+        this.baseRebase = new CiBaseRebase(store, gitService, rebaseService, ownership, repairWorkspace, clock);
     }
 
     /** Stores one exact description repair from this run's active turn; does not write remotely. */
@@ -263,7 +246,7 @@ public class CiAutofixService
                 checkState(run.status() == Status.ACTIVE && run.currentTurnId().filter(turnId.toString()::equals).isPresent(), "CI repair turn is no longer current");
                 AgentTurn turn = turnService.get(turnId);
                 checkState(turn.taskId().equals(taskId) && turn.state().active(), "CI repair turn is no longer active");
-                inspectWorktree(run);
+                repairWorkspace.inspectWorktree(run);
                 CiHeadSnapshot snapshot = inspect(remote, run);
                 checkState(snapshot.open() && matchesPullRequestScope(run, snapshot) && snapshot.headSha().equals(run.expectedRemoteHead()), "CI pull request changed");
                 update.accept(run, snapshot);
@@ -323,7 +306,7 @@ public class CiAutofixService
             }
             return ownership.execute(run, () -> {
                 if (run.agentTaskId().isPresent()) {
-                    ensureAgentTask(run);
+                    repairWorkspace.ensureAgentTask(run);
                 }
                 return run;
             });
@@ -377,7 +360,7 @@ public class CiAutofixService
             expectedPr.ifPresent(value -> requireExpectedPullRequest(raced, value));
             return ownership.execute(raced, () -> {
                 if (raced.status() != Status.FINISHED && raced.agentTaskId().isPresent()) {
-                    ensureAgentTask(raced);
+                    repairWorkspace.ensureAgentTask(raced);
                 }
                 return raced;
             });
@@ -391,7 +374,7 @@ public class CiAutofixService
         ownership.require(run);
         if (run.agentTaskId().isPresent()) {
             try {
-                ensureAgentTask(run);
+                repairWorkspace.ensureAgentTask(run);
             }
             catch (RuntimeException failure) {
                 log.error("Cannot create agent task for CI Autofix run {}", run.id(), failure);
@@ -408,9 +391,9 @@ public class CiAutofixService
             if (inherited.isPresent()) {
                 return inherited.orElseThrow();
             }
-            CiAutofixRun assigned = assignRepairTask(run);
-            AgentTask task = requireOpenTask(assigned);
-            RebaseGate gate = ensureBranchRebase(assigned, task, snapshot, Instant.now(clock));
+            CiAutofixRun assigned = repairWorkspace.assignRepairTask(run);
+            AgentTask task = repairWorkspace.requireOpenTask(assigned);
+            CiBaseRebase.Result gate = baseRebase.ensure(assigned, task, snapshot, Instant.now(clock));
             return gate.ready() ? startFixTurn(gate.run(), task, snapshot) : gate.run();
         }
         catch (RuntimeException failure) {
@@ -450,7 +433,7 @@ public class CiAutofixService
     /** The run's pull request page on its workspace's server. */
     public String pullRequestUrl(CiAutofixRun run)
     {
-        HostingServer server = WorkspaceException.requireWorkspace(workspaceStore, run.scope().workspaceId()).server();
+        HostingServer server = repairWorkspace.server(run);
         return server.provider().pullRequestUrl(server.webBaseUrl(), run.scope().pullRequest().repoFullName(), run.scope().pullRequest().number()).toString();
     }
 
@@ -483,10 +466,7 @@ public class CiAutofixService
         }
         return switch (run.pauseReason().orElseThrow()) {
             case AUTHENTICATION_REQUIRED, INVALID_GIT_RESULT, INVALID_FIXUP_POSITION -> true;
-            case REBASE_PAUSED -> run.currentRebaseId().map(value -> rebaseService.get(BranchRebaseId.valueOf(value)))
-                    .filter(value -> value.status() == BranchRebase.Status.PAUSED
-                            && value.pauseReason().filter(reason -> reason == BranchRebase.PauseReason.UNSAFE_GIT_STATE
-                                    || reason == BranchRebase.PauseReason.RECONCILIATION_MISMATCH).isPresent()).isPresent();
+            case REBASE_PAUSED -> baseRebase.acceptsMessage(run);
             case ERROR -> endedWithoutRepair(run);
             case TURN_FAILED, TURN_INTERRUPTED, TURN_CANCELLED, RERUN_UNAVAILABLE, RERUN_EXHAUSTED -> false;
         };
@@ -573,7 +553,7 @@ public class CiAutofixService
         ownership.drain(stopping.id());
         CiAutofixRun run = get(stopping.id());
         run.agentTaskId().map(TaskId::valueOf).flatMap(this::findChild).filter(task -> task.state() == TaskState.OPEN).ifPresent(this::stopChild);
-        run.currentRebaseId().ifPresent(value -> rebaseService.stopForLostOwner(BranchRebaseId.valueOf(value)));
+        baseRebase.stopForLostOwner(run);
         if (run.status() == Status.FINISHED) {
             return run;
         }
@@ -674,13 +654,13 @@ public class CiAutofixService
                 || !head.headSha().equals(run.expectedRemoteHead())) {
             throw new CiAutofixConflictException("Pull request head or base branch changed outside this CI Autofix run");
         }
-        requireWorkspace(run);
-        AgentTask task = requireOpenTask(run);
+        repairWorkspace.requireWorkspace(run);
+        AgentTask task = repairWorkspace.requireOpenTask(run);
 
         if (run.currentRebaseId().isPresent()) {
-            return resumeBranchRebase(run, command.message());
+            return baseRebase.resume(run, command.message());
         }
-        inspectWorktree(task, run);
+        repairWorkspace.inspectWorktree(task, run);
 
         ownership.require(run);
         AgentTurn turn = turnService.start(new StartAgentTurnCommand(task.id(), command.message().strip(), ImmutableList.of(), command.idempotencyKey()));
@@ -705,7 +685,7 @@ public class CiAutofixService
             if (!run.currentTurnId().filter(target.toString()::equals).isPresent() || run.status() != Status.ACTIVE || !permitsMessage(run)) {
                 throw new CiAutofixConflictException("This CI turn is no longer accepting steering input; refresh before sending another message");
             }
-            requireOpenTask(run);
+            repairWorkspace.requireOpenTask(run);
             ownership.require(run);
             delivery = turnService.steer(new SteerAgentTurnCommand(target, command.message().strip(), ImmutableList.of(), command.idempotencyKey()));
         }
@@ -817,7 +797,7 @@ public class CiAutofixService
             return run;
         }
         if (run.agentTaskId().isPresent()) {
-            ensureAgentTask(run);
+            repairWorkspace.ensureAgentTask(run);
         }
         if (run.status() == Status.PAUSED) {
             return resumeWhenGreen(run, now);
@@ -827,7 +807,7 @@ public class CiAutofixService
             return reconciledGreen.orElseThrow();
         }
         try {
-            requireWorkspace(run);
+            repairWorkspace.requireWorkspace(run);
         }
         catch (RuntimeException failure) {
             return pause(run, PauseReason.ERROR, failureSummary("Workspace routing changed; CI Autofix was paused", failure), now);
@@ -866,7 +846,7 @@ public class CiAutofixService
         boolean refreshPreparedAttempt = preparedAttemptNeedsNewBase(run, snapshot);
         boolean basePrepared = false;
         if (run.currentRebaseId().isPresent()) {
-            RebaseGate gate = advanceBranchRebase(run, snapshot, now);
+            CiBaseRebase.Result gate = baseRebase.advance(run, snapshot, now);
             if (!gate.ready()) {
                 return gate.run();
             }
@@ -874,8 +854,8 @@ public class CiAutofixService
             basePrepared = run.latestObservedBaseSha().equals(snapshot.baseSha());
         }
         if (!basePrepared && needsBranchRebase(run, snapshot)) {
-            run = assignRepairTask(run);
-            RebaseGate gate = ensureBranchRebase(run, requireOpenTask(run), snapshot, now);
+            run = repairWorkspace.assignRepairTask(run);
+            CiBaseRebase.Result gate = baseRebase.ensure(run, repairWorkspace.requireOpenTask(run), snapshot, now);
             if (!gate.ready()) {
                 return gate.run();
             }
@@ -885,14 +865,14 @@ public class CiAutofixService
             run = store.update(run.observeBase(snapshot.headSha(), snapshot.baseSha(), now));
         }
         if (refreshPreparedAttempt) {
-            return refreshPreparedAttempt(run, requireOpenTask(run), now);
+            return refreshPreparedAttempt(run, repairWorkspace.requireOpenTask(run), now);
         }
         if (run.attempts().isEmpty()) {
             if (snapshot.actionableFailures().isEmpty()) {
                 return snapshot.green() ? finishGreenOrCheckFixups(run, now) : waitForCi(run, snapshot, now);
             }
-            run = assignRepairTask(run);
-            return prepareFixAttempt(run, requireOpenTask(run), snapshot);
+            run = repairWorkspace.assignRepairTask(run);
+            return prepareFixAttempt(run, repairWorkspace.requireOpenTask(run), snapshot);
         }
 
         CiAutofixAttempt attempt = run.attempts().getLast();
@@ -900,7 +880,7 @@ public class CiAutofixService
             if (snapshot.actionableFailures().isEmpty()) {
                 return snapshot.green() ? observeCi(run, attempt, CiResult.PASSED, snapshot, now) : waitForCi(run, snapshot, now);
             }
-            return startAttemptTurn(run, requireOpenTask(run), snapshot);
+            return startAttemptTurn(run, repairWorkspace.requireOpenTask(run), snapshot);
         }
         if (attempt.pushedSha().isEmpty()) {
             // A resumed repair may have rewritten a previously inspected, unpublished commit.
@@ -925,7 +905,7 @@ public class CiAutofixService
         if (!snapshot.headSha().equals(run.expectedRemoteHead()) || !snapshot.green()) {
             return run;
         }
-        WorktreeSnapshot worktree = inspectWorktree(run);
+        WorktreeSnapshot worktree = repairWorkspace.inspectWorktree(run);
         if (worktree.uncommitted() || worktree.gitOperationInProgress() || !worktree.head().equals(run.expectedRemoteHead())) {
             return run;
         }
@@ -1004,8 +984,8 @@ public class CiAutofixService
             return Optional.empty();
         }
         try {
-            AgentTask task = requireOpenTask(run);
-            inspectWorktree(task, run);
+            AgentTask task = repairWorkspace.requireOpenTask(run);
+            repairWorkspace.inspectWorktree(task, run);
             ownership.require(run);
             String prompt = promptBuilder.build(snapshot, run.attempts().getLast(), run.scope().baseRef(), inheritedForPrompt(run, snapshot))
                     + "\nByteQuay restarted while the previous turn was repairing CI, so the worktree may hold its unfinished changes."
@@ -1026,7 +1006,7 @@ public class CiAutofixService
 
     private CiAutofixRun inspectCompletedAttempt(CiAutofixRun run, CiAutofixAttempt attempt, CiHeadSnapshot snapshot, Instant now)
     {
-        CiGitInspection inspection = gitService.inspectAgentResult(worktreeRange(run, snapshot.baseSha()));
+        CiGitInspection inspection = gitService.inspectAgentResult(repairWorkspace.worktreeRange(run, snapshot.baseSha()));
         return switch (inspection.outcome()) {
             case READY -> journalPush(run, attempt, inspection, now);
             case NO_CHANGE -> handleNoChange(run, attempt, snapshot, now);
@@ -1043,7 +1023,7 @@ public class CiAutofixService
     private CiAutofixRun recordPushJournal(CiAutofixRun run, CiAutofixAttempt attempt, Instant now)
     {
         GitResult result = attempt.gitResult().orElseThrow();
-        inspectWorktree(run);
+        repairWorkspace.inspectWorktree(run);
         // The journal holds the branch until the push ends; while source work runs, its next push replaces this repair instead.
         return ownership.whileParentIdle(run, () -> store.update(run.recordPushJournal(
                 new PushJournal(attempt.id(), run.expectedRemoteHead(), result.localHead(), result.fingerprint(), now, 0), now))).orElseGet(() -> get(run.id()));
@@ -1069,7 +1049,7 @@ public class CiAutofixService
             }
             return advanceCiResult(run, attempt, snapshot, now);
         }
-        CiGitInspection inspection = gitService.inspectAgentResult(worktreeRange(run, snapshot.baseSha()));
+        CiGitInspection inspection = gitService.inspectAgentResult(repairWorkspace.worktreeRange(run, snapshot.baseSha()));
         if (inspection.outcome() == CiGitInspection.Outcome.INVALID) {
             return pause(run, PauseReason.INVALID_GIT_RESULT, summary("Agent Git result is invalid", inspection.diagnostics()), now);
         }
@@ -1175,8 +1155,8 @@ public class CiAutofixService
         if (rejected.isPresent()) {
             return rejected.orElseThrow();
         }
-        WorktreeSnapshot worktree = inspectWorktree(run);
-        WorkspaceRepositoryContext workspace = requireWorkspace(run);
+        WorktreeSnapshot worktree = repairWorkspace.inspectWorktree(run);
+        WorkspaceRepositoryContext workspace = repairWorkspace.requireWorkspace(run);
         ownership.require(run);
         if (get(run.id()).version() != run.version() || get(run.id()).status() != Status.ACTIVE) {
             return get(run.id());
@@ -1188,7 +1168,7 @@ public class CiAutofixService
                 worktree.worktree().generatedBranch(),
                 run.scope().headRepository().fullName().equalsIgnoreCase(run.scope().pullRequest().repoFullName()) ? workspace.sourceRemote() : workspace.targetRemote(),
                 new RepositoryIdentity(run.scope().headRepository().owner(), run.scope().headRepository().repo()),
-                webBaseUrl(run),
+                repairWorkspace.webBaseUrl(run),
                 run.scope().headRef(),
                 run.pushJournal().orElseThrow()));
         return switch (result.outcome()) {
@@ -1262,13 +1242,13 @@ public class CiAutofixService
         if (run.attemptsUsed() >= CiAutofixRun.MAX_FIX_ATTEMPTS) {
             return finishRun(run, FinishReason.MAX_ATTEMPTS, "CI still fails after " + run.attemptsUsed() + " fix attempts", now);
         }
-        return snapshot.actionableFailures().isEmpty() ? run : prepareFixAttempt(run, requireOpenTask(run), snapshot);
+        return snapshot.actionableFailures().isEmpty() ? run : prepareFixAttempt(run, repairWorkspace.requireOpenTask(run), snapshot);
     }
 
     private CiAutofixRun finishGreenOrCheckFixups(CiAutofixRun run, Instant now)
     {
         if (run.finalFixupCheck().isEmpty()) {
-            FixupPositionCheck check = gitService.checkFixupPositions(worktreeRange(run, run.latestObservedBaseSha()));
+            FixupPositionCheck check = gitService.checkFixupPositions(repairWorkspace.worktreeRange(run, run.latestObservedBaseSha()));
             boolean valid = check.result() == FixupPositionCheck.Result.VALID
                     && check.headSha().equals(run.expectedRemoteHead());
             CheckResult result = valid ? CheckResult.VALID : CheckResult.INVALID;
@@ -1285,7 +1265,7 @@ public class CiAutofixService
                 return waiting.orElseThrow();
             }
         }
-        cleanupSynchronizedBase(run);
+        baseRebase.cleanup(run);
         return completeGreenRun(run, now);
     }
 
@@ -1348,113 +1328,6 @@ public class CiAutofixService
         return store.update(run.observeCiResult(attempt.id(), result, snapshot.baseSha(), now));
     }
 
-    private RebaseGate ensureBranchRebase(CiAutofixRun run, AgentTask task, CiHeadSnapshot snapshot, Instant now)
-    {
-        SynchronizeCiBaseCommand syncCommand = synchronizeBaseCommand(run, snapshot.baseSha());
-        ownership.require(run);
-        CiBaseSynchronization synchronization = gitService.synchronizeBase(syncCommand);
-        if (synchronization.outcome() != CiBaseSynchronization.Outcome.READY) {
-            return RebaseGate.waiting(store.update(run.pause(
-                    PauseReason.REBASE_PAUSED,
-                    summary("The pull request base could not be synchronized", synchronization.diagnostics()),
-                    now)));
-        }
-        WorktreeSnapshot workspace = inspectWorktree(task, run);
-        if (workspace.uncommitted() || workspace.gitOperationInProgress()) {
-            return RebaseGate.waiting(store.update(run.pause(PauseReason.REBASE_PAUSED, "The worktree is dirty or another Git operation is open before the target rebase", now)));
-        }
-        try {
-            ownership.require(run);
-            // Source work admitted after this step sees the linked rebase; source work already running makes the rebase wait.
-            return ownership.whileParentIdle(run, () -> {
-                BranchRebase rebase = rebaseService.start(new StartBranchRebaseCommand(
-                        task.id(),
-                        workspace.worktree(),
-                        synchronization.localBaseBranch().orElseThrow(),
-                        rebaseKey(run, workspace.head(), snapshot.baseSha())));
-                verifyBranchRebaseScope(run, rebase, snapshot.baseSha());
-                if (rebase.status() == BranchRebase.Status.FINISHED) {
-                    return finishedBranchRebase(run, rebase, now);
-                }
-                return RebaseGate.waiting(store.update(run.linkBranchRebase(rebase.id().toString(), now)));
-            }).orElseGet(() -> RebaseGate.waiting(run));
-        }
-        catch (RuntimeException failure) {
-            return RebaseGate.waiting(store.update(run.pause(PauseReason.REBASE_PAUSED, failureSummary("The target rebase could not start", failure), now)));
-        }
-    }
-
-    private RebaseGate advanceBranchRebase(CiAutofixRun run, CiHeadSnapshot snapshot, Instant now)
-    {
-        BranchRebase rebase = rebaseService.get(BranchRebaseId.valueOf(run.currentRebaseId().orElseThrow()));
-        verifyBranchRebaseScope(run, rebase, rebase.baseSha());
-        if (!rebase.baseSha().equals(snapshot.baseSha())) {
-            // Finish the already-started exact rebase. A newer base is handled before the next fix action.
-            log.debug("CI Autofix run {} is finishing rebase {} before observing newer base {}", run.id(), rebase.id(), snapshot.baseSha());
-        }
-        if (rebase.status() == BranchRebase.Status.RUNNING) {
-            ownership.require(run);
-            rebase = rebaseService.advance(rebase.id());
-        }
-        if (rebase.status() == BranchRebase.Status.FINISHED) {
-            RebaseGate finished = finishedBranchRebase(run, rebase, now);
-            return rebase.baseSha().equals(snapshot.baseSha()) ? finished : RebaseGate.waiting(finished.run());
-        }
-        return switch (rebase.status()) {
-            case RUNNING -> RebaseGate.waiting(run);
-            case PAUSED -> RebaseGate.waiting(store.update(run.pause(
-                    PauseReason.REBASE_PAUSED,
-                    summary("The target rebase is paused", rebase.summary().orElse("Inspect the worktree")),
-                    now)));
-            case FINISHED -> throw new AssertionError("finished rebase was handled above");
-        };
-    }
-
-    private RebaseGate finishedBranchRebase(CiAutofixRun run, BranchRebase rebase, Instant now)
-    {
-        if (rebase.finishReason().filter(BranchRebase.FinishReason.COMPLETED::equals).isEmpty()) {
-            CiAutofixRun cleared = run.currentRebaseId().isPresent() ? run.clearBranchRebase(rebase.id().toString(), now) : run;
-            return RebaseGate.waiting(store.update(cleared.pause(PauseReason.REBASE_PAUSED, "The program-owned target rebase was cancelled", now)));
-        }
-        CiAutofixRun prepared = run.currentRebaseId().isPresent()
-                ? run.completeBranchRebase(rebase.id().toString(), rebase.baseSha(), now)
-                : run.observeBase(run.expectedRemoteHead(), rebase.baseSha(), now);
-        return RebaseGate.ready(store.update(prepared));
-    }
-
-    private CiAutofixRun resumeBranchRebase(CiAutofixRun run, String message)
-    {
-        BranchRebase rebase = rebaseService.get(BranchRebaseId.valueOf(run.currentRebaseId().orElseThrow()));
-        verifyBranchRebaseScope(run, rebase, rebase.baseSha());
-        if (rebase.status() == BranchRebase.Status.PAUSED) {
-            ownership.require(run);
-            rebase = rebaseService.sendMessage(rebase.id(), message.strip());
-        }
-        if (rebase.status() == BranchRebase.Status.PAUSED) {
-            return run;
-        }
-        Instant now = Instant.now(clock);
-        CiAutofixRun resumed = run.resume(now);
-        if (rebase.status() == BranchRebase.Status.FINISHED) {
-            return finishedBranchRebase(resumed, rebase, now).run();
-        }
-        return store.update(resumed);
-    }
-
-    private void cancelBranchRebase(CiAutofixRun run)
-    {
-        ownership.require(run);
-        run.currentRebaseId().ifPresent(value -> rebaseService.cancel(BranchRebaseId.valueOf(value)));
-    }
-
-    private void cleanupSynchronizedBase(CiAutofixRun run)
-    {
-        if (!gitService.removeSynchronizedBase(
-                synchronizeBaseCommand(run, run.latestObservedBaseSha()))) {
-            log.debug("Private CI base branch remains for run {}", run.id());
-        }
-    }
-
     private static boolean needsBranchRebase(CiAutofixRun run, CiHeadSnapshot snapshot)
     {
         if (run.attempts().isEmpty()) {
@@ -1481,51 +1354,10 @@ public class CiAutofixService
 
     private CiAutofixRun refreshPreparedAttempt(CiAutofixRun run, AgentTask task, Instant now)
     {
-        WorktreeSnapshot workspace = inspectWorktree(task, run);
+        WorktreeSnapshot workspace = repairWorkspace.inspectWorktree(task, run);
         checkArgument(!workspace.uncommitted() && !workspace.gitOperationInProgress(), "CI Autofix worktree is dirty or another Git operation is open after the target rebase");
         CiAutofixAttempt attempt = run.attempts().getLast();
         return store.update(run.updateAttempt(attempt.withPreparedInput(workspace.head(), now), now));
-    }
-
-    private void verifyBranchRebaseScope(CiAutofixRun run, BranchRebase rebase, String baseSha)
-    {
-        TaskWorktree worktree = worktree(run);
-        if (!rebase.agentTaskId().equals(run.agentTaskId().orElseThrow())
-                || !rebase.repository().equals(RepoRef.of(
-                        worktree.physicalRepository().owner(), worktree.physicalRepository().name()))
-                || !rebase.worktree().equals(worktree.canonicalWorktree())
-                || !rebase.workBranch().equals(worktree.generatedBranch())
-                || !rebase.baseBranch().equals(localBaseBranch(run))
-                || !rebase.baseSha().equals(baseSha)) {
-            throw new CiAutofixConflictException("Branch rebase is outside the CI Autofix scope");
-        }
-    }
-
-    private static String rebaseKey(CiAutofixRun run, String localHead, String baseSha)
-    {
-        return "ci-rebase:" + run.id() + ":" + localHead + ":" + baseSha;
-    }
-
-    private static String localBaseBranch(CiAutofixRun run)
-    {
-        return "bytequay/ci-base/" + run.id();
-    }
-
-    private SynchronizeCiBaseCommand synchronizeBaseCommand(CiAutofixRun run, String baseSha)
-    {
-        WorktreeSnapshot worktree = inspectWorktree(run);
-        WorkspaceRepositoryContext workspace = requireWorkspace(run);
-        return new SynchronizeCiBaseCommand(
-                workspace.workspaceId(),
-                worktree.worktree().canonicalWorktree(),
-                worktree.worktree().physicalRepository(),
-                worktree.worktree().generatedBranch(),
-                workspace.sourceRemote(),
-                repository(run.scope().pullRequest()),
-                webBaseUrl(run),
-                run.scope().baseRef(),
-                baseSha,
-                localBaseBranch(run));
     }
 
     private CiAutofixRun finishRun(CiAutofixRun run, FinishReason reason, String message, Instant now)
@@ -1533,13 +1365,13 @@ public class CiAutofixService
         Optional<AgentTask> task = Optional.empty();
         if (run.agentTaskId().isPresent()) {
             try {
-                task = Optional.of(ensureAgentTask(run));
+                task = Optional.of(repairWorkspace.ensureAgentTask(run));
             }
             catch (RuntimeException failure) {
                 return preserveUnfinishedRun(run, failureSummary("The agent task could not be verified and was preserved", failure), now);
             }
         }
-        cancelBranchRebase(run);
+        baseRebase.cancel(run);
         run.currentTurnId().ifPresent(value -> {
             AgentTurn turn = turnService.get(TurnId.valueOf(value));
             if (turn.state().active()) {
@@ -1550,7 +1382,7 @@ public class CiAutofixService
         if (task.isPresent() && run.scope().parentTaskId().isEmpty()) {
             WorktreeSnapshot worktree;
             try {
-                worktree = inspectWorktree(task.orElseThrow(), run);
+                worktree = repairWorkspace.inspectWorktree(task.orElseThrow(), run);
             }
             catch (RuntimeException failure) {
                 return preserveUnfinishedRun(run, failureSummary("The task worktree could not be verified and was preserved", failure), now);
@@ -1559,7 +1391,7 @@ public class CiAutofixService
                 return preserveUnfinishedRun(run, "The task worktree has local changes or an open Git operation and was preserved", now);
             }
         }
-        cleanupSynchronizedBase(run);
+        baseRebase.cleanup(run);
         CiAutofixRun finished = store.update(run.finish(reason, message, now));
         completeFinishedTask(finished);
         return finished;
@@ -1644,7 +1476,7 @@ public class CiAutofixService
         Remote remote = remote(run);
         List<FailureEvidence> failures = logReader.readFailures(task.id(), remote.target(), remote.integration().ci(), snapshot);
         checkArgument(!failures.isEmpty(), "CI snapshot has no readable actionable failure");
-        WorktreeSnapshot workspace = inspectWorktree(task, run);
+        WorktreeSnapshot workspace = repairWorkspace.inspectWorktree(task, run);
         checkArgument(!workspace.uncommitted() && !workspace.gitOperationInProgress(), "CI Autofix worktree is dirty or another Git operation is open before the fix attempt");
         Instant now = Instant.now(clock);
         CiAutofixAttempt attempt = CiAutofixAttempt.create(CiAutofixAttemptId.random(), run.id(), run.attempts().size() + 1, workspace.head(), failures, now);
@@ -1654,7 +1486,7 @@ public class CiAutofixService
     private CiAutofixRun startAttemptTurn(CiAutofixRun run, AgentTask task, CiHeadSnapshot snapshot)
     {
         CiAutofixAttempt attempt = run.attempts().getLast();
-        inspectWorktree(task, run);
+        repairWorkspace.inspectWorktree(task, run);
         ownership.require(run);
         String prompt = promptBuilder.build(snapshot, attempt, run.scope().baseRef(), inheritedForPrompt(run, snapshot));
         AgentTurn turn = turnService.start(new StartAgentTurnCommand(task.id(), prompt, ImmutableList.of(), attempt.id().toString()));
@@ -1800,150 +1632,6 @@ public class CiAutofixService
         return run.updateAttempt(attempt.withAgentNote(note.orElseThrow(), now), now);
     }
 
-    private AgentTask requireOpenTask(CiAutofixRun run)
-    {
-        AgentTask task = taskService.get(TaskId.valueOf(run.agentTaskId().orElseThrow()));
-        if (task.state() != TaskState.OPEN
-                || task.permissionPolicy() != AgentPermissionPolicy.CI_AUTOFIX
-                || !task.id().toString().equals(run.agentTaskId().orElseThrow())) {
-            throw new CiAutofixConflictException("CI Autofix agent task is not open for another turn");
-        }
-        return task;
-    }
-
-    private AgentTask ensureAgentTask(CiAutofixRun run)
-    {
-        ownership.require(run);
-        TaskId taskId = TaskId.valueOf(run.agentTaskId().orElseThrow());
-        RepositoryIdentity selectedRepository = repositoryIdentity(workspaces.requireReadyRepository(run.scope().workspaceId()).selectedRepository());
-        RepositoryIdentity repository = repositoryIdentity(run.scope().physicalRepository());
-        requireSelectedRepository(selectedRepository, repository, CiAutofixConflictException::new);
-        AgentTask task;
-        try {
-            task = taskService.get(taskId);
-        }
-        catch (AgentTaskNotFoundException missing) {
-            if (run.scope().parentTaskId().isPresent()) {
-                // A development task's repair task works in that task's checkout and is never provisioned on its own.
-                throw new CiAutofixConflictException("The development task's CI repair task is missing");
-            }
-            task = createOrGet(taskService, taskId, () -> taskService.create(repairTaskCommand(run, taskId, repository)));
-        }
-        return requireAgentTask(run, task, repository);
-    }
-
-    /** Gives a development run its task's repair task, created at the first failure that needs one and kept for later runs. */
-    private CiAutofixRun assignRepairTask(CiAutofixRun run)
-    {
-        if (run.agentTaskId().isPresent() || run.scope().parentTaskId().isEmpty()) {
-            return run;
-        }
-        ownership.require(run);
-        TaskId parent = TaskId.valueOf(run.scope().parentTaskId().orElseThrow());
-        RepositoryIdentity repository = repositoryIdentity(run.scope().physicalRepository());
-        AtomicReference<AgentTask> repair = new AtomicReference<>();
-        // Under the development task's lock, so one repair task is found or made.
-        turnService.shareWorktree(parent, source -> repair.set(ownership.repairTasks(parent).stream()
-                .filter(task -> task.state() == TaskState.OPEN)
-                .findFirst()
-                .orElseGet(() -> taskService.createShared(repairTaskCommand(run, TaskId.random(), repository), parent))));
-        return store.update(run.assignAgentTask(repair.get().id().toString(), Instant.now(clock)));
-    }
-
-    private static CreateAgentTaskCommand repairTaskCommand(CiAutofixRun run, TaskId taskId, RepositoryIdentity repository)
-    {
-        String title = "CI Autofix " + run.scope().pullRequest().fullName();
-        return new CreateAgentTaskCommand(
-                taskId,
-                run.scope().workspaceId(),
-                new AgentLaneId(run.scope().laneId()),
-                repository,
-                run.taskStartCommit(),
-                TaskBranches.generate(taskId, run.scope().author(), title),
-                title,
-                AgentTaskDefaults.forPermission(AgentPermissionPolicy.CI_AUTOFIX));
-    }
-
-    private static AgentTask requireAgentTask(CiAutofixRun run, AgentTask task, RepositoryIdentity repository)
-    {
-        TaskId taskId = TaskId.valueOf(run.agentTaskId().orElseThrow());
-        TaskWorktree worktree = task.taskWorktree().orElseThrow(() -> new CiAutofixConflictException("CI Autofix agent task has no managed worktree"));
-        // A development task's repair task serves each of its runs in that task's checkout, keeping the model it started with.
-        boolean scoped = run.scope().parentTaskId()
-                .map(parent -> worktree.taskId().toString().equals(parent))
-                .orElseGet(() -> task.laneId().equals(new AgentLaneId(run.scope().laneId())) && worktree.startCommit().equals(run.taskStartCommit()));
-        if (!task.id().equals(taskId)
-                || task.interactive()
-                || task.workspaceId().stream().noneMatch(run.scope().workspaceId()::equals)
-                || task.permissionPolicy() != AgentPermissionPolicy.CI_AUTOFIX
-                || !task.repository().equals(repository)
-                || !worktree.workspaceId().equals(run.scope().workspaceId())
-                || !worktree.physicalRepository().equals(repository)
-                || !scoped) {
-            throw new CiAutofixConflictException("CI Autofix agent task does not match the run");
-        }
-        return task;
-    }
-
-    private WorktreeSnapshot inspectWorktree(AgentTask task, CiAutofixRun run)
-    {
-        TaskWorktree worktree = requireTaskWorktree(task, run);
-        return worktreeService.inspect(worktree);
-    }
-
-    /** The checkout the run repairs in: a development run's is its task's own, needed before the run has a repair task. */
-    private TaskWorktree worktree(CiAutofixRun run)
-    {
-        if (run.scope().parentTaskId().isEmpty()) {
-            return requireTaskWorktree(requireOpenTask(run), run);
-        }
-        TaskWorktree worktree = ownership.parentWorktree(run);
-        if (!worktree.workspaceId().equals(run.scope().workspaceId()) || !worktree.physicalRepository().equals(repositoryIdentity(run.scope().physicalRepository()))) {
-            throw new CiAutofixConflictException("The development task's checkout does not match the CI Autofix run");
-        }
-        return worktree;
-    }
-
-    private WorktreeSnapshot inspectWorktree(CiAutofixRun run)
-    {
-        return worktreeService.inspect(worktree(run));
-    }
-
-    /** The run's checkout from {@code baseSha} to the head it expects to push over. */
-    private CiWorktreeRange worktreeRange(CiAutofixRun run, String baseSha)
-    {
-        TaskWorktree worktree = inspectWorktree(run).worktree();
-        return new CiWorktreeRange(worktree.canonicalWorktree(), worktree.physicalRepository(), webBaseUrl(run), worktree.generatedBranch(), baseSha, run.expectedRemoteHead());
-    }
-
-    private WorkspaceRepositoryContext requireWorkspace(CiAutofixRun run)
-    {
-        WorkspaceRepositoryContext workspace = workspaces.requireReadyRepository(run.scope().workspaceId());
-        TaskWorktree worktree = worktree(run);
-        if (!workspace.monitoredRepository().owner().equalsIgnoreCase(run.scope().pullRequest().owner())
-                || !workspace.monitoredRepository().repo().equalsIgnoreCase(run.scope().pullRequest().repo())
-                || !workspace.selectedRepository().owner().equalsIgnoreCase(worktree.physicalRepository().owner())
-                || !workspace.selectedRepository().repo().equalsIgnoreCase(worktree.physicalRepository().name())
-                || (!run.scope().headRepository().fullName().equalsIgnoreCase(run.scope().pullRequest().repoFullName())
-                        && !run.scope().headRepository().fullName().equalsIgnoreCase(workspace.selectedRepository().fullName()))) {
-            throw new CiAutofixConflictException("Workspace repository routing no longer matches the CI Autofix run");
-        }
-        return workspace;
-    }
-
-    private TaskWorktree requireTaskWorktree(AgentTask task, CiAutofixRun run)
-    {
-        TaskWorktree worktree = task.taskWorktree().orElseThrow(() -> new CiAutofixConflictException("CI Autofix agent task has no managed worktree"));
-        if (!worktree.workspaceId().equals(run.scope().workspaceId())
-                || !worktree.physicalRepository().equals(task.repository())
-                || !task.id().toString().equals(run.agentTaskId().orElseThrow())
-                || run.scope().parentTaskId().filter(parent -> !worktree.taskId().toString().equals(parent)).isPresent()) {
-            throw new CiAutofixConflictException("CI Autofix task worktree does not match the run");
-        }
-        // The repair task's record copies its development task's checkout; the development task's own record is the current one.
-        return run.scope().parentTaskId().isPresent() ? worktree(run) : worktree;
-    }
-
     private boolean matchesCurrentMessage(CiAutofixRun run, String idempotencyKey)
     {
         if (run.currentTurnId().isEmpty()) {
@@ -1983,11 +1671,6 @@ public class CiAutofixService
     private static String description(Remote remote, CiAutofixRun run)
     {
         return remote.integration().contents().description(remote.target(), run.scope().pullRequest().number());
-    }
-
-    private URI webBaseUrl(CiAutofixRun run)
-    {
-        return WorkspaceException.requireWorkspace(workspaceStore, run.scope().workspaceId()).server().webBaseUrl();
     }
 
     private static void validateStartCommand(StartCiAutofixCommand command)
@@ -2062,11 +1745,6 @@ public class CiAutofixService
                 "Pull request fork does not match the workspace's selected repository");
     }
 
-    private static RepositoryIdentity repository(PullRequestRef pullRequest)
-    {
-        return new RepositoryIdentity(pullRequest.owner(), pullRequest.repo());
-    }
-
     private static String terminalSummary(String prefix, AgentTurn turn)
     {
         return summary(prefix, turn.terminalReason().orElse(""));
@@ -2088,17 +1766,4 @@ public class CiAutofixService
     private record Remote(HostingIntegration integration, HostingTarget target, String login) {}
 
     private record InheritedFailures(String headSha, Set<Long> failingJobs, Map<Long, String> inherited) {}
-
-    private record RebaseGate(CiAutofixRun run, boolean ready)
-    {
-        private static RebaseGate ready(CiAutofixRun run)
-        {
-            return new RebaseGate(run, true);
-        }
-
-        private static RebaseGate waiting(CiAutofixRun run)
-        {
-            return new RebaseGate(run, false);
-        }
-    }
 }
