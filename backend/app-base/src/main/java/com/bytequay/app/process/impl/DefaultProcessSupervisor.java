@@ -23,7 +23,6 @@ import com.bytequay.app.process.ProcessExit;
 import com.bytequay.app.process.ProcessIdentity;
 import com.bytequay.app.process.ProcessOutputSink;
 import com.bytequay.app.process.ProcessSpec;
-import com.bytequay.app.process.ProcessStream;
 import com.bytequay.app.process.ProcessSupervisor;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableSet;
@@ -34,7 +33,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
-import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
@@ -49,16 +47,13 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
 import java.util.function.LongFunction;
@@ -656,39 +651,24 @@ public final class DefaultProcessSupervisor
     private final class DefaultManagedProcess
             implements ManagedProcess
     {
-        private static final int BUFFER_BYTES = 8 * 1024;
-        private static final int OUTPUT_QUEUE_CAPACITY = 256;
-
         private volatile LaunchMarker marker;
         private final Process launcher;
         private final long payloadPid;
         private final long processSession;
         private final ProcessSpec spec;
-        private final ProcessOutputSink output;
+        private final ProcessOutputPump outputPump;
         // Monotonic: a wall-clock step back would make the duration negative, and the exit could never be recorded.
         private final long startedNanos = System.nanoTime();
         private final Object inputLock = new Object();
-        private final Object outputLock = new Object();
         private final Object terminationLock = new Object();
         private final Object markerLock = new Object();
         private final ExecutorService inputExecutor;
-        private final BlockingQueue<OutputChunk> outputQueue = new LinkedBlockingQueue<>(OUTPUT_QUEUE_CAPACITY);
         private final CompletableFuture<ProcessExit> exit = new CompletableFuture<>();
-        private final CompletableFuture<Void> stdoutDone = new CompletableFuture<>();
-        private final CompletableFuture<Void> stderrDone = new CompletableFuture<>();
-        private final AtomicInteger stdoutBytes = new AtomicInteger();
-        private final AtomicInteger stderrBytes = new AtomicInteger();
-        private final AtomicBoolean stdoutTruncated = new AtomicBoolean();
-        private final AtomicBoolean stderrTruncated = new AtomicBoolean();
-        private final AtomicBoolean stdoutTruncationReported = new AtomicBoolean();
-        private final AtomicBoolean stderrTruncationReported = new AtomicBoolean();
         private final AtomicBoolean inputClosed = new AtomicBoolean();
-        private final AtomicBoolean outputClosed = new AtomicBoolean();
         private final AtomicBoolean terminating = new AtomicBoolean();
         private final AtomicBoolean verifiedStopped = new AtomicBoolean();
         private final AtomicBoolean observingDescendants = new AtomicBoolean(true);
         private final AtomicReference<ProcessExit.Reason> reason = new AtomicReference<>(ProcessExit.Reason.EXITED);
-        private final Thread outputDispatcher;
         private final Thread descendantObserver;
 
         private DefaultManagedProcess(LaunchMarker marker, Process launcher, long payloadPid, long processSession, ProcessSpec spec, ProcessOutputSink output)
@@ -698,16 +678,12 @@ public final class DefaultProcessSupervisor
             this.payloadPid = payloadPid;
             this.processSession = processSession;
             this.spec = spec;
-            this.output = output;
             this.inputExecutor = Executors.newSingleThreadExecutor(Thread.ofVirtual().name("bytequay-process-stdin-" + payloadPid).factory());
-            this.outputDispatcher = Thread.ofVirtual()
-                    .name("bytequay-process-output-" + payloadPid)
-                    .start(this::dispatchOutput);
+            this.outputPump = new ProcessOutputPump(marker.launchId(), launcher, payloadPid, spec, output, this::cancel);
             this.descendantObserver = Thread.ofVirtual()
                     .name("bytequay-process-descendants-" + payloadPid)
                     .start(this::observeDescendants);
-            Thread.ofVirtual().name("bytequay-process-stdout-" + payloadPid).start(() -> drain(launcher.getInputStream(), ProcessStream.STDOUT, stdoutDone));
-            Thread.ofVirtual().name("bytequay-process-stderr-" + payloadPid).start(() -> drain(launcher.getErrorStream(), ProcessStream.STDERR, stderrDone));
+            outputPump.start();
             launcher.onExit().whenComplete((ignored, failure) -> finish());
             if (!spec.maximumRuntime().isZero()) {
                 CompletableFuture.delayedExecutor(spec.maximumRuntime().toMillis(), TimeUnit.MILLISECONDS)
@@ -848,107 +824,6 @@ public final class DefaultProcessSupervisor
             closeInput();
         }
 
-        private void drain(InputStream stream, ProcessStream source, CompletableFuture<Void> done)
-        {
-            try (stream) {
-                byte[] buffer = new byte[BUFFER_BYTES];
-                int count;
-                while ((count = stream.read(buffer)) != -1) {
-                    offer(source, buffer, count);
-                }
-                done.complete(null);
-            }
-            catch (IOException e) {
-                done.completeExceptionally(e);
-            }
-        }
-
-        private void offer(ProcessStream source, byte[] buffer, int count)
-        {
-            AtomicBoolean truncated = truncated(source);
-            if (truncated.get()) {
-                return;
-            }
-            if (source == ProcessStream.STDOUT && spec.stdoutCaptureLimit().isEmpty()) {
-                byte[] copy = new byte[count];
-                System.arraycopy(buffer, 0, copy, 0, count);
-                offerProtocol(new OutputChunk(source, copy));
-                return;
-            }
-            AtomicInteger observed = observed(source);
-            int accepted = Math.min(count, limit(source) - observed.get());
-            if (accepted <= 0) {
-                truncated.set(true);
-                return;
-            }
-            byte[] copy = new byte[accepted];
-            System.arraycopy(buffer, 0, copy, 0, accepted);
-            synchronized (outputLock) {
-                if (!outputQueue.offer(new OutputChunk(source, copy))) {
-                    truncated.set(true);
-                    return;
-                }
-                observed.addAndGet(accepted);
-            }
-            if (accepted < count) {
-                truncated.set(true);
-            }
-        }
-
-        private void offerProtocol(OutputChunk chunk)
-        {
-            try {
-                // Wait outside outputLock so diagnostics can still be drained independently.
-                while (!stdoutTruncated.get() && !outputClosed.get()) {
-                    if (outputQueue.offer(chunk, 100, TimeUnit.MILLISECONDS)) {
-                        return;
-                    }
-                }
-            }
-            catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-                stdoutTruncated.set(true);
-                cancel();
-            }
-        }
-
-        private void dispatchOutput()
-        {
-            try {
-                while (!drainsFinished() || !outputQueue.isEmpty() || hasUnreportedTruncation()) {
-                    OutputChunk chunk = outputQueue.poll(100, TimeUnit.MILLISECONDS);
-                    if (chunk != null) {
-                        output.onOutput(chunk.stream(), ByteBuffer.wrap(chunk.bytes()).asReadOnlyBuffer());
-                    }
-                    if (outputQueue.isEmpty()) {
-                        reportTruncation(ProcessStream.STDOUT);
-                        reportTruncation(ProcessStream.STDERR);
-                    }
-                }
-            }
-            catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-                stdoutTruncated.set(true);
-                stderrTruncated.set(true);
-                cancel();
-            }
-            catch (RuntimeException failure) {
-                stdoutTruncated.set(true);
-                stderrTruncated.set(true);
-                log.warn("Process output consumer failed for launch {}: {}", launchId(), failure.getClass().getSimpleName());
-                cancel();
-            }
-        }
-
-        private void reportTruncation(ProcessStream stream)
-        {
-            AtomicBoolean truncated = truncated(stream);
-            AtomicBoolean reported = reported(stream);
-            if (truncated.get() && reported.compareAndSet(false, true)) {
-                output.onTruncated(stream);
-            }
-        }
-
         private void observeDescendants()
         {
             long nextSessionScan = 0;
@@ -1059,13 +934,8 @@ public final class DefaultProcessSupervisor
         {
             stopObservingDescendants();
             sampleSession();
-            CompletableFuture.allOf(stdoutDone, stderrDone).whenComplete((ignored, failure) -> {
-                try {
-                    outputDispatcher.join();
-                }
-                catch (InterruptedException e) {
-                    Thread.currentThread().interrupt();
-                }
+            outputPump.drained().whenComplete((ignored, failure) -> {
+                outputPump.awaitDispatch();
                 closeInput();
                 // Queued writes must run their closed-input guard so their completion stages settle.
                 inputExecutor.shutdown();
@@ -1074,8 +944,8 @@ public final class DefaultProcessSupervisor
                         reason.get(),
                         verifyTreeStopped(),
                         Duration.ofNanos(System.nanoTime() - startedNanos),
-                        stdoutTruncated.get(),
-                        stderrTruncated.get())));
+                        outputPump.stdoutTruncated(),
+                        outputPump.stderrTruncated())));
             });
         }
 
@@ -1145,7 +1015,7 @@ public final class DefaultProcessSupervisor
                 marker.descendants().ifPresent(identities -> terminateIdentities(identities, spec.cancellationGrace()));
                 launcher.destroyForcibly();
                 closeInput();
-                closeOutputStreams();
+                outputPump.closeStreams();
                 ProcessExit.TreeTermination termination = verifyTreeStopped();
                 ProcessExit terminal = exit.getNow(null);
                 if (termination == ProcessExit.TreeTermination.VERIFIED_STOPPED
@@ -1155,63 +1025,6 @@ public final class DefaultProcessSupervisor
                 }
                 return termination;
             }
-        }
-
-        private void closeOutputStreams()
-        {
-            outputClosed.set(true);
-            try {
-                launcher.getInputStream().close();
-            }
-            catch (IOException ignored) {
-                // The process already closed stdout.
-            }
-            try {
-                launcher.getErrorStream().close();
-            }
-            catch (IOException ignored) {
-                // The process already closed stderr.
-            }
-        }
-
-        private boolean drainsFinished()
-        {
-            return stdoutDone.isDone() && stderrDone.isDone();
-        }
-
-        private boolean hasUnreportedTruncation()
-        {
-            return stdoutTruncated.get() && !stdoutTruncationReported.get()
-                    || stderrTruncated.get() && !stderrTruncationReported.get();
-        }
-
-        private int limit(ProcessStream stream)
-        {
-            return stream == ProcessStream.STDOUT ? spec.stdoutCaptureLimit().orElseThrow() : spec.maximumStderrBytes();
-        }
-
-        private AtomicInteger observed(ProcessStream stream)
-        {
-            return stream == ProcessStream.STDOUT ? stdoutBytes : stderrBytes;
-        }
-
-        private AtomicBoolean truncated(ProcessStream stream)
-        {
-            return stream == ProcessStream.STDOUT ? stdoutTruncated : stderrTruncated;
-        }
-
-        private AtomicBoolean reported(ProcessStream stream)
-        {
-            return stream == ProcessStream.STDOUT ? stdoutTruncationReported : stderrTruncationReported;
-        }
-    }
-
-    private record OutputChunk(ProcessStream stream, byte[] bytes)
-    {
-        private OutputChunk
-        {
-            requireNonNull(stream, "stream is null");
-            requireNonNull(bytes, "bytes is null");
         }
     }
 }
