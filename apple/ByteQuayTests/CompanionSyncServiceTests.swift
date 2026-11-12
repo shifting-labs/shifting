@@ -477,6 +477,25 @@ struct CompanionSyncServiceTests {
     #expect(store.draft(for: fixture.mac.id) == "Keep this draft")
   }
 
+  @Test func restoredPairingsForAnotherDeviceKeyAreDropped() async throws {
+    let fixture = try SyncFixture()
+    defer { fixture.clean() }
+    let service = fixture.service()
+    let store = fixture.store()
+    let claim = try await fixture.pair(service, store: store)
+    try await fixture.publish(claim: claim)
+    await service.refresh(store: store)
+    #expect(service.paired.count == 1)
+    let restoredPhone = DeviceIdentity()
+    let cloud = fixture.cloud
+    let restored = CompanionSyncService(isEnabled: true, defaults: fixture.defaults, cacheDirectory: fixture.cache, outboxFile: fixture.outboxFile,
+                                        makeCloud: { cloud }, identity: { restoredPhone }, publicIdentity: { try restoredPhone.publicIdentity })
+    #expect(restored.paired.count == 1)
+    await restored.refresh(store: fixture.store())
+    #expect(restored.paired.isEmpty && restored.pending.isEmpty)
+    #expect(restored.activeGrant(fixture.mac.id) == nil)
+  }
+
   @Test func lateAccountCompletionDoesNotRepopulateTheOldAccount() async throws {
     let fixture = try SyncFixture()
     defer { fixture.clean() }

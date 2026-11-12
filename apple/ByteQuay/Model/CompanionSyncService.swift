@@ -247,6 +247,7 @@ final class CompanionSyncService {
       let scope = try await cloud.accountScope()
       try checkGeneration(current)
       adopt(scope: scope, store: store)
+      dropPairings(notBoundTo: phone)
       restoreCache(scope: scope, phone: phone)
       message = nil
       if !receiveOnly {
@@ -609,6 +610,21 @@ final class CompanionSyncService {
         return entry.macName.utf8.count <= 120
       } && paired.allSatisfy { ($0.sources?.isValid ?? true) && $0.grant.accountScope == scope && ($0.lastPublishedAt == nil && $0.lastDigest == nil || $0.lastPublishedAt != nil && $0.lastDigest?.count == 32) }
     }
+  }
+
+  /// A restored backup brings back saved pairings but not this device's Keychain key, so no Mac would accept them.
+  private func dropPairings(notBoundTo phone: DevicePublicIdentity) {
+    let keptPending = pending.filter { entry in
+      (try? PairingClaimPayload.decode(entry.claim.payload)).map { $0.phoneID == phone.id && $0.phonePublicKey == phone.publicKey } ?? false
+    }
+    let keptPaired = paired.filter { $0.grant.phoneID == phone.id && $0.grant.phonePublicKey == phone.publicKey }
+    guard keptPending.count != pending.count || keptPaired.count != paired.count else { return }
+    for entry in paired where !keptPaired.contains(where: { $0.id == entry.id }) {
+      removeSnapshot(entry.id)
+    }
+    pending = keptPending
+    paired = keptPaired
+    persist()
   }
 
   private func persist() {
