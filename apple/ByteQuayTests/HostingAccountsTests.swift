@@ -21,14 +21,13 @@ struct HostingAccountsTests {
   @Test func addsAGitHubAccountOnlyAfterTheServerAcceptsItsToken() async throws {
     let f = try HostingFixture()
     defer { f.clean() }
-    HostingStub.reply = { request in
-      #expect(request.url?.absoluteString == "https://api.github.com/user")
-      #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer good-token")
-      return (200, Data(#"{"login":"example-user","id":1}"#.utf8))
-    }
-    let account = try await f.accounts.add(provider: .github, serverHost: " GitHub.com ", token: " good-token\n")
+    let token = "good-token-\(UUID())"
+    HostingStub.route(token: token) { _ in StubResponse(json: #"{"login":"example-user","id":1}"#) }
+    defer { HostingStub.forget(token) }
+    let account = try await f.accounts.add(provider: .github, serverHost: " GitHub.com ", token: " \(token)\n")
+    #expect(HostingStub.requests(token).map(\.url) == ["https://api.github.com/user"])
     #expect(account == HostingAccount(provider: .github, serverHost: "github.com", login: "example-user"))
-    #expect(f.accounts.token(for: account) == "good-token")
+    #expect(f.accounts.token(for: account) == token)
     let restored = HostingAccounts(defaults: f.defaults, tokens: f.tokens, session: HostingStub.session)
     #expect(restored.accounts == [account])
     #expect(restored.account(provider: "GITHUB", serverHost: "github.com", login: "Example-User") == account)
@@ -41,19 +40,19 @@ struct HostingAccountsTests {
   @Test func selfManagedGitLabUsesItsOwnHostAndUsername() async throws {
     let f = try HostingFixture()
     defer { f.clean() }
-    HostingStub.reply = { request in
-      #expect(request.url?.absoluteString == "https://gitlab.example.com:8443/api/v4/user")
-      return (200, Data(#"{"username":"example-user"}"#.utf8))
-    }
-    let account = try await f.accounts.add(provider: .gitlab, serverHost: "gitlab.example.com:8443", token: "token")
+    let token = HostingStub.route { _ in StubResponse(json: #"{"username":"example-user"}"#) }
+    defer { HostingStub.forget(token) }
+    let account = try await f.accounts.add(provider: .gitlab, serverHost: "gitlab.example.com:8443", token: token)
+    #expect(HostingStub.requests(token).map(\.url) == ["https://gitlab.example.com:8443/api/v4/user"])
     #expect(account.login == "example-user" && account.serverHost == "gitlab.example.com:8443")
   }
 
   @Test func rejectedTokensAndMalformedServersSaveNothing() async throws {
     let f = try HostingFixture()
     defer { f.clean() }
-    HostingStub.reply = { _ in (401, Data(#"{"message":"Bad credentials"}"#.utf8)) }
-    await #expect(throws: HostingAccountError.rejected) { try await f.accounts.add(provider: .github, serverHost: "github.com", token: "bad") }
+    let token = HostingStub.route { _ in StubResponse(status: 401, json: #"{"message":"Bad credentials"}"#) }
+    defer { HostingStub.forget(token) }
+    await #expect(throws: HostingAccountError.rejected) { try await f.accounts.add(provider: .github, serverHost: "github.com", token: token) }
     for server in ["https://github.com", "github.com/owner", "user@github.com", "", "git hub.com"] {
       await #expect(throws: HostingAccountError.invalidServer) { try await f.accounts.add(provider: .github, serverHost: server, token: "token") }
     }
@@ -76,7 +75,6 @@ private struct HostingFixture {
 
   func clean() {
     defaults.removePersistentDomain(forName: suite)
-    HostingStub.reply = nil
   }
 }
 
@@ -95,37 +93,4 @@ final class MemoryHostingTokens: HostingTokenStore {
   func delete(_ id: String) {
     values.removeValue(forKey: id)
   }
-}
-
-/// Answers requests from the test's handler; no network is used.
-final class HostingStub: URLProtocol {
-  nonisolated(unsafe) static var reply: ((URLRequest) -> (Int, Data))?
-
-  static var session: URLSession {
-    let configuration = URLSessionConfiguration.ephemeral
-    configuration.protocolClasses = [HostingStub.self]
-    return URLSession(configuration: configuration)
-  }
-
-  override class func canInit(with _: URLRequest) -> Bool {
-    true
-  }
-
-  override class func canonicalRequest(for request: URLRequest) -> URLRequest {
-    request
-  }
-
-  override func startLoading() {
-    guard let reply = Self.reply, let url = request.url else {
-      client?.urlProtocol(self, didFailWithError: URLError(.notConnectedToInternet))
-      return
-    }
-    let (status, data) = reply(request)
-    let response = HTTPURLResponse(url: url, statusCode: status, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": "application/json"])!
-    client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
-    client?.urlProtocol(self, didLoad: data)
-    client?.urlProtocolDidFinishLoading(self)
-  }
-
-  override func stopLoading() {}
 }

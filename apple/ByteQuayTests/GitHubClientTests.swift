@@ -1,0 +1,129 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+@testable import ByteQuay
+import Foundation
+import Testing
+
+struct GitHubClientTests {
+  private static let row = """
+  {"number": 12, "title": "Make a small improvement", "isDraft": false, "state": "OPEN", "updatedAt": "2033-05-18T03:33:20Z",
+   "closedAt": null, "mergedAt": null, "headRefOid": "cccccccccccccccccccccccccccccccccccccccc", "author": {"login": "author-user"},
+   "reviewRequests": {"nodes": [{"requestedReviewer": {"__typename": "User", "login": "Example-User"}}, {"requestedReviewer": {"__typename": "Team", "slug": "reviewers"}}]},
+   "requests": {"nodes": [{"actor": {"login": "first-asker"}, "requestedReviewer": {"login": "example-user"}},
+                          {"actor": {"login": "other-asker"}, "requestedReviewer": {"login": "someone-else"}},
+                          {"actor": {"login": "latest-asker"}, "requestedReviewer": {"login": "example-user"}}]},
+   "rollup": {"nodes": [{"commit": {"statusCheckRollup": {"state": "FAILURE"}}}]}}
+  """
+
+  @Test func listsAWatchedRepositoryFlaggingThisPhonesReviewRequests() async throws {
+    let token = HostingStub.route { _ in
+      StubResponse(json: """
+      {"data": {"viewer": {"login": "example-user"}, "repository": {"pullRequests": {"pageInfo": {"hasNextPage": true, "endCursor": "cursor-2"},
+        "nodes": [\(Self.row), {"number": 13, "title": "Merged change", "isDraft": true, "state": "MERGED", "updatedAt": "2033-05-17T03:33:20Z",
+          "closedAt": "2033-05-17T03:33:20Z", "mergedAt": "2033-05-17T03:33:20Z", "headRefOid": "dddddddddddddddddddddddddddddddddddddddd", "author": null,
+          "reviewRequests": {"nodes": []}, "requests": {"nodes": []}, "rollup": {"nodes": []}}]}}}}
+      """)
+    }
+    defer { HostingStub.forget(token) }
+    let page = try await client(token).pullRequests(repository: "example/project", after: nil)
+    let sent = try #require(HostingStub.requests(token).first)
+    #expect(sent.url == "https://api.github.com/graphql" && sent.method == "POST")
+    let variables = try #require(sent.json?["variables"] as? [String: Any])
+    #expect(variables["owner"] as? String == "example" && variables["name"] as? String == "project" && variables["after"] is NSNull)
+    #expect(page.viewer == "example-user" && page.next == "cursor-2")
+    let first = try #require(page.pullRequests.first)
+    #expect(first.number == 12 && first.state == .open && first.checks == .failing && first.author == "author-user")
+    #expect(first.requestedReviewers == ["Example-User", "reviewers"])
+    #expect(first.viewerRequested && first.reviewRequester == "latest-asker")
+    let merged = try #require(page.pullRequests.last)
+    #expect(merged.state == .merged && merged.draft && merged.author == "ghost" && merged.endedAt != nil && !merged.viewerRequested && merged.reviewRequester == nil)
+  }
+
+  @Test func readsDetailChecksAndWritePermissionFromAnEnterpriseServer() async throws {
+    let row = Self.row.dropLast()
+    let token = HostingStub.route { _ in
+      StubResponse(json: """
+      {"data": {"viewer": {"login": "example-user"}, "repository": {"viewerPermission": "WRITE", "pullRequest": \(row),
+        "body": "Summary", "headRefName": "feature", "baseRefName": "main",
+        "checkSuites": {"nodes": [{"commit": {"statusCheckRollup": {"contexts": {"nodes": [
+          {"__typename": "CheckRun", "name": "build", "status": "COMPLETED", "conclusion": "FAILURE", "startedAt": "2033-05-18T03:00:00Z", "completedAt": "2033-05-18T03:10:00Z"},
+          {"__typename": "StatusContext", "context": "ci/legacy", "state": "PENDING", "createdAt": "2033-05-18T03:00:00Z"}]}}}}]}}}}}
+      """)
+    }
+    defer { HostingStub.forget(token) }
+    let detail = try await client(token, host: "github.example.com").pullRequest(repository: "example/project", number: 12)
+    #expect(HostingStub.requests(token).map(\.url) == ["https://github.example.com/api/graphql"])
+    #expect(detail.viewerCanWrite && detail.body == "Summary" && detail.headRef == "feature" && detail.baseRef == "main")
+    #expect(detail.checks.map(\.name) == ["build", "ci/legacy"])
+    #expect(detail.checks.first?.conclusion == "failure" && detail.checks.last?.status == "in_progress" && detail.checks.last?.conclusion == nil)
+  }
+
+  @Test func timelineMarksResolvedThreadsAndKeepsReviewOrder() async throws {
+    let token = HostingStub.route { _ in
+      StubResponse(json: """
+      {"data": {"repository": {"pullRequest": {
+        "reviewThreads": {"nodes": [{"isResolved": true, "comments": {"nodes": [{"id": "comment-1"}]}}, {"isResolved": false, "comments": {"nodes": [{"id": "comment-2"}]}}]},
+        "timelineItems": {"pageInfo": {"hasNextPage": false, "endCursor": null}, "nodes": [
+          {"__typename": "IssueComment", "id": "issue-1", "author": {"login": "author-user"}, "createdAt": "2033-05-18T03:00:00Z", "body": "Ready for review"},
+          {"__typename": "PullRequestReview", "id": "review-1", "author": {"login": "example-user"}, "submittedAt": "2033-05-18T03:05:00Z", "createdAt": "2033-05-18T03:04:00Z",
+           "state": "CHANGES_REQUESTED", "body": "Two notes", "comments": {"nodes": [
+             {"id": "comment-1", "path": "src/App.swift", "line": 10, "outdated": false, "body": "Rename this", "author": {"login": "example-user"}},
+             {"id": "comment-2", "path": "src/App.swift", "line": null, "outdated": true, "body": "Old line", "author": {"login": "example-user"}}]}},
+          {"__typename": "PullRequestReview", "id": "review-2", "author": {"login": "example-user"}, "submittedAt": null, "createdAt": "2033-05-18T03:06:00Z",
+           "state": "COMMENTED", "body": "", "comments": {"nodes": [{"id": "comment-3", "path": "README.md", "line": 2, "outdated": false, "body": "Typo", "author": null}]}},
+          {"__typename": "MergedEvent", "id": "merged-1", "actor": {"login": "author-user"}, "createdAt": "2033-05-18T04:00:00Z"}]}}}}}
+      """)
+    }
+    defer { HostingStub.forget(token) }
+    let page = try await client(token).timeline(repository: "example/project", number: 12, after: nil)
+    #expect(page.next == nil)
+    #expect(page.events.map(\.event) == ["commented", "changes_requested", "review_comment", "review_comment", "review_comment", "merged"])
+    #expect(page.events[2].thread?.resolved == true && page.events[3].thread?.resolved == false && page.events[3].thread?.outdated == true)
+    #expect(page.events[4].thread?.comments.first?.actor == "ghost")
+  }
+
+  @Test func filesUseRESTPagesAndKeepMissingPatchesMissing() async throws {
+    let token = HostingStub.route { _ in
+      StubResponse(json: """
+      [{"filename": "src/App.swift", "status": "modified", "additions": 3, "deletions": 1, "patch": "@@ -1 +1 @@\\n-old\\n+new"},
+       {"filename": "assets/logo.png", "status": "added", "additions": 0, "deletions": 0}]
+      """, headers: ["Link": #"<https://api.github.com/repos/example/project/pulls/12/files?page=3>; rel="next""#])
+    }
+    defer { HostingStub.forget(token) }
+    let page = try await client(token).files(repository: "example/project", number: 12, after: "2")
+    #expect(HostingStub.requests(token).map(\.url) == ["https://api.github.com/repos/example/project/pulls/12/files?per_page=30&page=2"])
+    #expect(page.next == "3" && page.files.count == 2)
+    #expect(page.files.first?.patch?.contains("+new") == true && page.files.last?.patch == nil)
+  }
+
+  @Test func reportsSignInLimitsAndMissingPullRequestsDistinctly() async throws {
+    let cases: [(StubResponse, HostingClientError)] = [
+      (StubResponse(status: 401, json: "{}"), .unauthorized),
+      (StubResponse(status: 403, json: "{}", headers: ["X-RateLimit-Remaining": "0"]), .rateLimited),
+      (StubResponse(json: #"{"data": null, "errors": [{"type": "NOT_FOUND"}]}"#), .notFound),
+      (StubResponse(json: #"{"data": {"viewer": {"login": "example-user"}, "repository": null}}"#), .notFound),
+      (StubResponse(json: "not json"), .invalidResponse),
+    ]
+    for (response, expected) in cases {
+      let token = HostingStub.route { _ in response }
+      defer { HostingStub.forget(token) }
+      await #expect(throws: expected) { try await client(token).pullRequests(repository: "example/project", after: nil) }
+    }
+    await #expect(throws: HostingClientError.invalidResponse) { try await client("unused").pullRequests(repository: "example/../project", after: nil) }
+  }
+
+  private func client(_ token: String, host: String = "github.com") -> GitHubClient {
+    GitHubClient(account: HostingAccount(provider: .github, serverHost: host, login: "example-user"), token: token, session: HostingStub.session)
+  }
+}

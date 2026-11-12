@@ -1,0 +1,315 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+import Foundation
+
+/// Reads pull requests with the GraphQL API, and changed files with REST, which carries each file's patch.
+struct GitHubClient: HostingClient {
+  let account: HostingAccount
+  let token: String
+  var session: URLSession = .shared
+
+  private var graphQLURL: URL {
+    // GitHub Enterprise serves GraphQL beside its REST root, not under it.
+    URL(string: account.serverHost == "github.com" ? "https://api.github.com/graphql" : "https://\(account.serverHost)/api/graphql")!
+  }
+
+  func pullRequests(repository: String, after: String?) async throws -> HostingPullRequestPage {
+    let (owner, name) = try Self.split(repository)
+    let query = """
+    query($owner: String!, $name: String!, $after: String) {
+      viewer { login }
+      repository(owner: $owner, name: $name) {
+        pullRequests(first: 30, after: $after, states: [OPEN, CLOSED, MERGED], orderBy: {field: UPDATED_AT, direction: DESC}) {
+          pageInfo { hasNextPage endCursor }
+          nodes { \(Self.row) }
+        }
+      }
+    }
+    """
+    let data: ListData = try await graphQL(query, ["owner": owner, "name": name, "after": after])
+    guard let connection = data.repository?.pullRequests else { throw HostingClientError.notFound }
+    let viewer = data.viewer.login
+    return HostingPullRequestPage(viewer: viewer, pullRequests: connection.nodes.compactMap { $0?.pullRequest(viewer: viewer) },
+                                  next: connection.pageInfo.hasNextPage ? connection.pageInfo.endCursor : nil)
+  }
+
+  func pullRequest(repository: String, number: Int) async throws -> HostingPullRequestDetail {
+    let (owner, name) = try Self.split(repository)
+    let query = """
+    query($owner: String!, $name: String!, $number: Int!) {
+      viewer { login }
+      repository(owner: $owner, name: $name) {
+        viewerPermission
+        pullRequest(number: $number) {
+          \(Self.row)
+          body headRefName baseRefName
+          checkSuites: commits(last: 1) { nodes { commit { statusCheckRollup { contexts(first: 100) { nodes {
+            __typename
+            ... on CheckRun { name status conclusion startedAt completedAt }
+            ... on StatusContext { context state createdAt }
+          } } } } } }
+        }
+      }
+    }
+    """
+    let data: DetailData = try await graphQL(query, ["owner": owner, "name": name, "number": number])
+    guard let repository = data.repository, let node = repository.pullRequest, let pullRequest = node.row.pullRequest(viewer: data.viewer.login)
+    else { throw HostingClientError.notFound }
+    let checks = (node.checkSuites.nodes.first??.commit.statusCheckRollup?.contexts.nodes ?? []).compactMap { $0?.check }
+    return HostingPullRequestDetail(viewer: data.viewer.login, pullRequest: pullRequest, body: node.body, headRef: node.headRefName,
+                                    baseRef: node.baseRefName, checks: checks,
+                                    viewerCanWrite: ["ADMIN", "MAINTAIN", "WRITE"].contains(repository.viewerPermission ?? ""))
+  }
+
+  func timeline(repository: String, number: Int, after: String?) async throws -> HostingTimelinePage {
+    let (owner, name) = try Self.split(repository)
+    let query = """
+    query($owner: String!, $name: String!, $number: Int!, $after: String) {
+      repository(owner: $owner, name: $name) {
+        pullRequest(number: $number) {
+          reviewThreads(first: 100) { nodes { isResolved comments(first: 50) { nodes { id } } } }
+          timelineItems(first: 30, after: $after, itemTypes: [ISSUE_COMMENT, PULL_REQUEST_REVIEW, REVIEW_REQUESTED_EVENT, MERGED_EVENT, CLOSED_EVENT, REOPENED_EVENT]) {
+            pageInfo { hasNextPage endCursor }
+            nodes {
+              __typename
+              ... on IssueComment { id author { login } createdAt body }
+              ... on PullRequestReview { id author { login } submittedAt createdAt state body
+                comments(first: 30) { nodes { id path line outdated body author { login } } } }
+              ... on ReviewRequestedEvent { id actor { login } createdAt requestedReviewer { ... on User { login } ... on Team { slug } } }
+              ... on MergedEvent { id actor { login } createdAt }
+              ... on ClosedEvent { id actor { login } createdAt }
+              ... on ReopenedEvent { id actor { login } createdAt }
+            }
+          }
+        }
+      }
+    }
+    """
+    let data: TimelineData = try await graphQL(query, ["owner": owner, "name": name, "number": number, "after": after])
+    guard let node = data.repository?.pullRequest else { throw HostingClientError.notFound }
+    let resolved = Set(node.reviewThreads.nodes.compactMap { $0 }.filter(\.isResolved).flatMap { $0.comments.nodes.compactMap { $0?.id } })
+    return HostingTimelinePage(events: node.timelineItems.nodes.compactMap { $0?.events(resolved: resolved) }.flatMap { $0 },
+                               next: node.timelineItems.pageInfo.hasNextPage ? node.timelineItems.pageInfo.endCursor : nil)
+  }
+
+  func files(repository: String, number: Int, after: String?) async throws -> HostingFilePage {
+    _ = try Self.split(repository)
+    let page = after.flatMap(Int.init) ?? 1
+    guard page >= 1 else { throw HostingClientError.invalidResponse }
+    var components = URLComponents(url: account.apiBase.appending(path: "repos/\(repository)/pulls/\(number)/files"), resolvingAgainstBaseURL: false)!
+    components.queryItems = [URLQueryItem(name: "per_page", value: "30"), URLQueryItem(name: "page", value: String(page))]
+    let (data, response) = try await HostingHTTP.send(URLRequest(url: components.url!), token: token, session: session)
+    let files = try HostingHTTP.decode([RESTFile].self, from: data)
+    let more = response.value(forHTTPHeaderField: "Link")?.contains(#"rel="next""#) ?? false
+    return HostingFilePage(files: files.map { HostingFile(path: $0.filename, status: $0.status, additions: $0.additions, deletions: $0.deletions, patch: $0.patch) },
+                           next: more ? String(page + 1) : nil)
+  }
+
+  // MARK: - GraphQL
+
+  private static let row = """
+  number title isDraft state updatedAt closedAt mergedAt headRefOid
+  author { login }
+  reviewRequests(first: 20) { nodes { requestedReviewer { __typename ... on User { login } ... on Team { slug } } } }
+  requests: timelineItems(itemTypes: [REVIEW_REQUESTED_EVENT], last: 20) { nodes { ... on ReviewRequestedEvent { actor { login } requestedReviewer { ... on User { login } } } } }
+  rollup: commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }
+  """
+
+  private func graphQL<T: Decodable>(_ query: String, _ variables: [String: Any?]) async throws -> T {
+    var request = URLRequest(url: graphQLURL)
+    request.httpMethod = "POST"
+    request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+    request.httpBody = try JSONSerialization.data(withJSONObject: ["query": query, "variables": variables.mapValues { $0 ?? NSNull() }])
+    let (data, _) = try await HostingHTTP.send(request, token: token, session: session)
+    let envelope = try HostingHTTP.decode(GraphQLEnvelope<T>.self, from: data)
+    if let errors = envelope.errors, !errors.isEmpty {
+      if errors.contains(where: { $0.type == "NOT_FOUND" }) {
+        throw HostingClientError.notFound
+      }
+      throw errors.contains(where: { $0.type == "RATE_LIMITED" }) ? HostingClientError.rateLimited : HostingClientError.invalidResponse
+    }
+    guard let value = envelope.data else { throw HostingClientError.invalidResponse }
+    return value
+  }
+
+  private static func split(_ repository: String) throws -> (String, String) {
+    let parts = repository.split(separator: "/", omittingEmptySubsequences: false)
+    guard parts.count == 2, parts.allSatisfy({ !$0.isEmpty && $0.allSatisfy { $0.isLetter || $0.isNumber || "-_.".contains($0) } })
+    else { throw HostingClientError.invalidResponse }
+    return (String(parts[0]), String(parts[1]))
+  }
+
+  private struct GraphQLEnvelope<T: Decodable>: Decodable {
+    struct Failure: Decodable { let type: String? }
+    let data: T?
+    let errors: [Failure]?
+  }
+
+  private struct Login: Decodable { let login: String }
+  private struct Connection<Node: Decodable>: Decodable { let nodes: [Node?] }
+  private struct PageInfo: Decodable { let hasNextPage: Bool; let endCursor: String? }
+  private struct Paged<Node: Decodable>: Decodable { let pageInfo: PageInfo; let nodes: [Node?] }
+
+  private struct Reviewer: Decodable {
+    let login: String?
+    let slug: String?
+  }
+
+  private struct Row: Decodable {
+    struct Request: Decodable { let requestedReviewer: Reviewer? }
+    struct Asked: Decodable { let actor: Login?; let requestedReviewer: Reviewer? }
+    struct Rollup: Decodable { struct Commit: Decodable { struct Status: Decodable { let state: String }; let statusCheckRollup: Status? }; let commit: Commit }
+    let number: Int
+    let title: String
+    let isDraft: Bool
+    let state: String
+    let updatedAt: Date
+    let closedAt: Date?
+    let mergedAt: Date?
+    let headRefOid: String
+    let author: Login?
+    let reviewRequests: Connection<Request>
+    let requests: Connection<Asked>
+    let rollup: Connection<Rollup>
+
+    func pullRequest(viewer: String) -> HostingPullRequest? {
+      guard let state = HostingState(rawValue: state.lowercased()) else { return nil }
+      let reviewers = reviewRequests.nodes.compactMap { $0?.requestedReviewer?.login ?? $0?.requestedReviewer?.slug }
+      let viewerRequested = reviewRequests.nodes.contains { $0?.requestedReviewer?.login?.caseInsensitiveCompare(viewer) == .orderedSame }
+      let requester = requests.nodes.compactMap { $0 }.last { $0.requestedReviewer?.login?.caseInsensitiveCompare(viewer) == .orderedSame }?.actor?.login
+      let checks: HostingCheckSummary? = switch rollup.nodes.first??.commit.statusCheckRollup?.state {
+      case "SUCCESS": .passing
+      case "FAILURE", "ERROR": .failing
+      case "PENDING", "EXPECTED": .pending
+      default: nil
+      }
+      // A deleted account shows as GitHub's placeholder user.
+      return HostingPullRequest(number: number, title: title, author: author?.login ?? "ghost", state: state, draft: isDraft, updatedAt: updatedAt,
+                                endedAt: mergedAt ?? closedAt, headSHA: headRefOid, requestedReviewers: reviewers, viewerRequested: viewerRequested,
+                                reviewRequester: viewerRequested ? requester : nil, checks: checks)
+    }
+  }
+
+  private struct ListData: Decodable {
+    struct Repository: Decodable { let pullRequests: Paged<Row> }
+    let viewer: Login
+    let repository: Repository?
+  }
+
+  private struct DetailData: Decodable {
+    struct Context: Decodable {
+      let __typename: String
+      let name: String?
+      let status: String?
+      let conclusion: String?
+      let startedAt: Date?
+      let completedAt: Date?
+      let context: String?
+      let state: String?
+      let createdAt: Date?
+
+      var check: HostingCheck? {
+        switch __typename {
+        case "CheckRun": name.map { HostingCheck(name: $0, status: status?.lowercased() ?? "queued", conclusion: conclusion?.lowercased(), startedAt: startedAt, completedAt: completedAt) }
+        case "StatusContext": context.map {
+            HostingCheck(name: $0, status: state == "PENDING" ? "in_progress" : "completed", conclusion: state == "PENDING" ? nil : state?.lowercased(),
+                         startedAt: createdAt, completedAt: nil)
+          }
+        default: nil
+        }
+      }
+    }
+
+    struct Suites: Decodable {
+      struct Commit: Decodable { struct Rollup: Decodable { let contexts: Connection<Context> }; let statusCheckRollup: Rollup? }
+      struct Node: Decodable { let commit: Commit }
+      let nodes: [Node?]
+    }
+
+    struct PullRequest: Decodable {
+      let row: Row
+      let body: String
+      let headRefName: String
+      let baseRefName: String
+      let checkSuites: Suites
+
+      private enum Keys: String, CodingKey { case body, headRefName, baseRefName, checkSuites }
+      init(from decoder: any Decoder) throws {
+        row = try Row(from: decoder)
+        let values = try decoder.container(keyedBy: Keys.self)
+        body = try values.decode(String.self, forKey: .body)
+        headRefName = try values.decode(String.self, forKey: .headRefName)
+        baseRefName = try values.decode(String.self, forKey: .baseRefName)
+        checkSuites = try values.decode(Suites.self, forKey: .checkSuites)
+      }
+    }
+
+    struct Repository: Decodable { let viewerPermission: String?; let pullRequest: PullRequest? }
+    let viewer: Login
+    let repository: Repository?
+  }
+
+  private struct TimelineData: Decodable {
+    struct Thread: Decodable { struct Comment: Decodable { let id: String }; let isResolved: Bool; let comments: Connection<Comment> }
+    struct ReviewComment: Decodable { let id: String; let path: String; let line: Int?; let outdated: Bool; let body: String; let author: Login? }
+    struct Item: Decodable {
+      let __typename: String
+      let id: String?
+      let author: Login?
+      let actor: Login?
+      let createdAt: Date?
+      let submittedAt: Date?
+      let body: String?
+      let state: String?
+      let comments: Connection<ReviewComment>?
+      let requestedReviewer: Reviewer?
+
+      func events(resolved: Set<String>) -> [HostingEvent] {
+        guard let id else { return [] }
+        switch __typename {
+        case "IssueComment":
+          return [HostingEvent(id: id, event: "commented", actor: author?.login, at: createdAt, body: body ?? "", thread: nil)]
+        case "PullRequestReview":
+          let review = HostingEvent(id: id, event: state?.lowercased() ?? "reviewed", actor: author?.login, at: submittedAt ?? createdAt, body: body ?? "", thread: nil)
+          // Each inline comment becomes its own thread entry, so the discussion reads like the host's conversation view.
+          let threads = (comments?.nodes ?? []).compactMap { $0 }.map { comment in
+            HostingEvent(id: comment.id, event: "review_comment", actor: comment.author?.login, at: submittedAt ?? createdAt, body: "",
+                         thread: HostingThread(path: comment.path, line: comment.line, resolved: resolved.contains(comment.id), outdated: comment.outdated,
+                                               comments: [HostingComment(actor: comment.author?.login ?? "ghost", body: comment.body)]))
+          }
+          return (review.body.isEmpty && !threads.isEmpty && review.event == "commented" ? [] : [review]) + threads
+        case "ReviewRequestedEvent":
+          let who = requestedReviewer?.login ?? requestedReviewer?.slug
+          return [HostingEvent(id: id, event: "review_requested", actor: actor?.login, at: createdAt, body: who.map { "Requested \($0)" } ?? "", thread: nil)]
+        case "MergedEvent": return [HostingEvent(id: id, event: "merged", actor: actor?.login, at: createdAt, body: "", thread: nil)]
+        case "ClosedEvent": return [HostingEvent(id: id, event: "closed", actor: actor?.login, at: createdAt, body: "", thread: nil)]
+        case "ReopenedEvent": return [HostingEvent(id: id, event: "reopened", actor: actor?.login, at: createdAt, body: "", thread: nil)]
+        default: return []
+        }
+      }
+    }
+
+    struct PullRequest: Decodable { let reviewThreads: Connection<Thread>; let timelineItems: Paged<Item> }
+    struct Repository: Decodable { let pullRequest: PullRequest? }
+    let repository: Repository?
+  }
+
+  private struct RESTFile: Decodable {
+    let filename: String
+    let status: String
+    let additions: Int
+    let deletions: Int
+    let patch: String?
+  }
+}
