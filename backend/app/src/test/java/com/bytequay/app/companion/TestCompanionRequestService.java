@@ -32,6 +32,7 @@ import static com.bytequay.app.companion.CompanionRequestsFixture.PHONE;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -165,6 +166,23 @@ class TestCompanionRequestService
         }
         assertThat(test.service.accept(CompanionRequestsFixture.signed(startTask(129))).status()).isEqualTo("accepted");
         verifyNoInteractions(test.commands);
+    }
+
+    @Test
+    void staleDispatchListNeverRunsASettledRequestAgain()
+            throws Exception
+    {
+        CompanionRequestsFixture test = new CompanionRequestsFixture();
+        test.service.accept(CompanionRequestsFixture.golden());
+        CompanionRequest accepted = test.rows.get(ID);
+        when(test.commands.execute(any(), any())).thenReturn(new CompanionCommandExecutor.Outcome("Task accepted by the Mac",
+                new CompanionRequest.Result("task", "task", Optional.of("workspace")), false));
+        test.service.recover();
+        test.service.dispatch();
+        when(test.store.pending(anyInt())).thenReturn(ImmutableList.of(accepted));
+        test.service.dispatch();
+        verify(test.commands, times(1)).execute(any(), any());
+        assertThat(test.rows.get(ID).state()).isEqualTo(CompanionRequest.State.COMPLETED);
     }
 
     @Test

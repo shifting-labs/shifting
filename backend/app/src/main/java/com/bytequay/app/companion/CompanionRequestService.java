@@ -145,6 +145,10 @@ public class CompanionRequestService
     {
         try {
             CompanionRequest accepted = store.find(id).orElseThrow();
+            // dispatch() may hold a pending list read before an earlier run of this request settled.
+            if (accepted.state() != CompanionRequest.State.ACCEPTED) {
+                return;
+            }
             Request request = ledger.request(accepted);
             try {
                 // Durable admission preserves a long-lived request through transport expiry, but revocation still stops work that has not begun.
