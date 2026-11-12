@@ -26,6 +26,7 @@ import com.bytequay.agent.core.store.AgentTurnStore;
 import com.bytequay.agent.core.store.QueuedInputStore;
 import com.bytequay.app.agent.RunningTask.Kind;
 import com.bytequay.app.agent.RunningTask.Status;
+import com.bytequay.app.workspace.TaskPullRequestOwnership;
 import com.bytequay.core.cherrypick.CherryPickExecution;
 import com.bytequay.core.cherrypick.CherryPickExecutionStore;
 import com.bytequay.core.cherrypick.CherryPickLifecycle;
@@ -70,10 +71,12 @@ public class RunningTaskReader
     private final CherryPickExecutionStore cherryPicks;
     private final CiAutofixStore ciFixes;
     private final PullRequestStore pullRequests;
+    private final TaskPullRequestOwnership ownership;
     private final Clock clock;
 
     public RunningTaskReader(WorkspaceStore workspaces, AgentTaskStore tasks, AgentTurnStore turns, AgentApprovalStore approvals, QueuedInputStore queues,
-            AgentReviewStore reviews, CherryPickExecutionStore cherryPicks, CiAutofixStore ciFixes, PullRequestStore pullRequests, Clock clock)
+            AgentReviewStore reviews, CherryPickExecutionStore cherryPicks, CiAutofixStore ciFixes, PullRequestStore pullRequests, TaskPullRequestOwnership ownership,
+            Clock clock)
     {
         this.workspaces = requireNonNull(workspaces, "workspaces is null");
         this.tasks = requireNonNull(tasks, "tasks is null");
@@ -84,6 +87,7 @@ public class RunningTaskReader
         this.cherryPicks = requireNonNull(cherryPicks, "cherryPicks is null");
         this.ciFixes = requireNonNull(ciFixes, "ciFixes is null");
         this.pullRequests = requireNonNull(pullRequests, "pullRequests is null");
+        this.ownership = requireNonNull(ownership, "ownership is null");
         this.clock = requireNonNull(clock, "clock is null");
     }
 
@@ -111,7 +115,8 @@ public class RunningTaskReader
         Kind kind = Kind.TASK;
         String targetId = task.id().toString();
         String title = task.title();
-        OptionalInt number = OptionalInt.empty();
+        // A development task links the pull request assigned to it or opened from its branch, from stored rows only.
+        OptionalInt number = task.interactive() ? ownership.linkedPullRequest(task).map(pr -> OptionalInt.of(pr.number())).orElse(OptionalInt.empty()) : OptionalInt.empty();
         Optional<String> branch = task.taskWorktree().map(TaskWorktree::generatedBranch);
         Optional<ReviewRunOverview> run = Optional.empty();
         if (!task.interactive()) {

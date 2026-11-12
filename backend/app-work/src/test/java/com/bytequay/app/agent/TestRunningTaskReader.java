@@ -40,6 +40,7 @@ import com.bytequay.agent.spi.ProviderApprovalRequest;
 import com.bytequay.agent.spi.ProviderTurnRef;
 import com.bytequay.app.agent.RunningTask.Kind;
 import com.bytequay.app.agent.RunningTask.Status;
+import com.bytequay.app.workspace.TaskPullRequestOwnership;
 import com.bytequay.core.cherrypick.CherryPickExecutionStore;
 import com.bytequay.core.ci.CiAutofixRun;
 import com.bytequay.core.ci.CiAutofixRunId;
@@ -96,8 +97,9 @@ class TestRunningTaskReader
     private final CherryPickExecutionStore cherryPicks = mock(CherryPickExecutionStore.class);
     private final CiAutofixStore ciFixes = mock(CiAutofixStore.class);
     private final PullRequestStore pullRequests = mock(PullRequestStore.class);
+    private final TaskPullRequestOwnership ownership = mock(TaskPullRequestOwnership.class);
     private final Clock clock = mock(Clock.class);
-    private final RunningTaskReader reader = new RunningTaskReader(workspaces, tasks, turns, approvals, queues, reviews, cherryPicks, ciFixes, pullRequests, clock);
+    private final RunningTaskReader reader = new RunningTaskReader(workspaces, tasks, turns, approvals, queues, reviews, cherryPicks, ciFixes, pullRequests, ownership, clock);
 
     @BeforeEach
     void setup()
@@ -278,6 +280,19 @@ class TestRunningTaskReader
             assertThat(item.status()).isEqualTo(Status.COMPLETED);
             assertThat(item.expiresAt()).contains(NOW.plus(Duration.ofHours(8)));
         });
+    }
+
+    @Test
+    void linksADevelopmentTaskToThePullRequestItOwns()
+    {
+        AgentTask task = task(true);
+        show(task, turn(task, NOW.minusSeconds(30)));
+        assertThat(reader.current()).singleElement().satisfies(item -> assertThat(item.pullRequestNumber()).isEmpty());
+        PullRequest pullRequest = new PullRequest(7, "owner/repo", 42, "Fix the connector", "author", "https://github.com/owner/repo/pull/42", NOW, NOW,
+                PullRequest.Origin.AUTHORED, ImmutableList.of(), ImmutableMap.of(), false, null, null, null, ImmutableList.of(), PullRequestDetail.CiStatus.PASSING,
+                1, 1, 1, "open", null, null, true, "clean", NOW, "running-task", null, NOW, null, null);
+        when(ownership.linkedPullRequest(task)).thenReturn(Optional.of(pullRequest));
+        assertThat(reader.current()).singleElement().satisfies(item -> assertThat(item.pullRequestNumber()).hasValue(42));
     }
 
     @Test
