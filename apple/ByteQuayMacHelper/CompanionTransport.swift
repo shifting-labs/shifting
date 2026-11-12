@@ -149,10 +149,12 @@ actor CompanionTransport {
         let signed = try identity.sign(payload: payload, purpose: .pairingGrant)
         let document = try CloudDocument(key: CloudDocument.key(.pairingGrant, id: grant.grantID),
                                          kind: .pairingGrant, macID: identity.id, expiresAt: date(grant.expiresAt), payload: signed.encoded())
-        try await cloud.putDocument(document, accountScope: scope)
-        // The signed acknowledgement replaces the short-lived claim after local approval.
-        try await cloud.removeDocument(CloudDocument.key(.pairingClaim, id: grant.grantID), accountScope: scope)
-        publishedGrants[grant.grantID] = payload
+        try await deferrable("Pairing status could not be published. It will retry.", to: &maintenanceMessage) {
+          try await cloud.putDocument(document, accountScope: scope)
+          // The signed acknowledgement replaces the short-lived claim after local approval.
+          try await cloud.removeDocument(CloudDocument.key(.pairingClaim, id: grant.grantID), accountScope: scope)
+          publishedGrants[grant.grantID] = payload
+        }
       }
     }
     let currentGrantIDs = Set(state.grants.map(\.grantID))
@@ -162,15 +164,19 @@ actor CompanionTransport {
     if authorized {
       if let snapshot, let source {
         guard source == publishedSource, let name = state.macName else { throw HelperError.invalidRequest }
-        try await publish(snapshot, source: source, name: name, identity: identity, scope: scope, cloud: cloud)
+        try await deferrable("Task status could not be published. It will retry.", to: &maintenanceMessage) {
+          try await publish(snapshot, source: source, name: name, identity: identity, scope: scope, cloud: cloud)
+        }
       } else {
         guard snapshot == nil, source == nil else { throw HelperError.invalidRequest }
       }
     } else {
       guard snapshot == nil, source == nil else { throw HelperError.invalidRequest }
       if !snapshotAbsent {
-        try await cloud.removeDocument(CloudDocument.key(.macSnapshot, id: identity.id), accountScope: scope)
-        snapshotAbsent = true
+        try await deferrable("Task status could not be removed from iCloud. It will retry.", to: &maintenanceMessage) {
+          try await cloud.removeDocument(CloudDocument.key(.macSnapshot, id: identity.id), accountScope: scope)
+          snapshotAbsent = true
+        }
       }
       lastProjection = nil
       lastSnapshotAt = .distantPast
@@ -201,12 +207,19 @@ actor CompanionTransport {
       }
     }
 
-    let claim = try await synchronizePairing(state: state, scope: scope, identity: identity, cloud: cloud)
+    var claim: PairingClaim?
+    try await deferrable("Pairing could not continue. It will retry.", to: &maintenanceMessage) {
+      claim = try await synchronizePairing(state: state, scope: scope, identity: identity, cloud: cloud)
+    }
     if pairing?.exhausted == true {
       maintenanceMessage = "Too many pairing attempts. Create a new six-digit code on this Mac."
     }
     if !state.enabled {
-      if try await cloud.cleanDisabledMacDocuments(macID: identity.id, accountScope: scope) {
+      var clearing = false
+      try await deferrable("iPhone access is disabled. Cloud copies are still being cleared.", to: &maintenanceMessage) {
+        clearing = try await cloud.cleanDisabledMacDocuments(macID: identity.id, accountScope: scope)
+      }
+      if clearing {
         maintenanceMessage = "iPhone access is disabled. Cloud copies are still being cleared."
       }
     }
@@ -223,8 +236,20 @@ actor CompanionTransport {
       }
     }
     let incoming = authorized ? try await incoming(state: state, identity: identity, scope: scope, cloud: cloud) : ([], [], false)
-    return try await HelperResponse(status: .ok, message: maintenanceMessage, claim: claim,
-                                    contentBytes: cloud.contentBytes(accountScope: scope), requests: incoming.0, readRequests: incoming.1, moreChanges: incoming.2)
+    // A failed storage reading must not discard the requests already read.
+    let contentBytes = try? await cloud.contentBytes(accountScope: scope)
+    return HelperResponse(status: .ok, message: maintenanceMessage, claim: claim,
+                          contentBytes: contentBytes, requests: incoming.0, readRequests: incoming.1, moreChanges: incoming.2)
+  }
+
+  /// Publishing can wait for the next sync; only an account change or cancellation stops delivery of phone requests.
+  private func deferrable(_ note: String, to message: inout String?, _ work: () async throws -> Void) async throws {
+    do { try await work() }
+    catch let error as CloudKitConnectionError where error == .accountChanged { throw error }
+    catch {
+      try Task.checkCancellation()
+      message = note
+    }
   }
 
   private func synchronizePairing(state: HelperState, scope: String, identity: DeviceIdentity, cloud: CloudKitConnection) async throws -> PairingClaim? {

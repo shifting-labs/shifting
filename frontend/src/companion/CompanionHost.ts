@@ -252,9 +252,21 @@ export class CompanionHost {
         const state = parseState(await this.host.backend('/state'));
         if (!this.current(generation) || state.macID === null) return;
         this.receive(state);
-        const source = await this.exchangeSources(generation);
-        if (!this.current(generation)) return;
-        const snapshot = source === null ? undefined : taskSnapshot(await this.host.backend('/snapshot'));
+        let source: SourceRevision | null = null;
+        let snapshot: ReturnType<typeof taskSnapshot> | undefined;
+        let statusMessage: string | null = null;
+        try {
+          source = await this.exchangeSources(generation);
+          if (!this.current(generation)) return;
+          snapshot = source === null ? undefined : taskSnapshot(await this.host.backend('/snapshot'));
+        }
+        catch (failure) {
+          if (failure instanceof HelperFailure && failure.code === 'accountChanged') throw failure;
+          // Status can wait for the next sync; phone requests must still be read.
+          source = null;
+          snapshot = undefined;
+          statusMessage = 'Task status could not be published. It will retry.';
+        }
         if (!this.current(generation)) return;
         const reply = await this.host.helper.request('synchronize', { state, ...(snapshot === undefined ? {} : { snapshot, source }) });
         if (!this.current(generation)) return;
@@ -271,7 +283,7 @@ export class CompanionHost {
         if (reply.contentBytes !== undefined && (!Number.isSafeInteger(reply.contentBytes) || reply.contentBytes < 0)) throw new Error('Invalid companion storage usage.');
         if (!state.enabled) this.cleanupPending = reply.message !== undefined;
         this.publish({ availability: state.enabled ? 'ready' : 'disabled', lastSyncedAt: Date.now(), contentBytes: reply.contentBytes ?? null,
-          message: requestMessage ?? reply.message ?? null });
+          message: requestMessage ?? statusMessage ?? reply.message ?? null });
         // A drained cloud cursor can still leave reads waiting in the helper's bounded inbox.
         moreChanges = reply.moreChanges === true || readHandled;
         completed = true;

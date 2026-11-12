@@ -667,7 +667,7 @@ it('does not fetch or publish a read while its source checkpoint is unavailable'
   expect(helper.request).toHaveBeenCalledOnce();
 });
 
-it('never acknowledges a mismatched marker lease or publishes a snapshot after it', async () => {
+it('never acknowledges a mismatched marker lease or publishes a snapshot after it, and still delivers commands', async () => {
   const { host, sourceRequest, backend, view } = commandFixture();
   const normal = backend.getMockImplementation();
   if (!normal) throw new Error('Missing backend fixture.');
@@ -675,7 +675,20 @@ it('never acknowledges a mismatched marker lease or publishes a snapshot after i
   sourceRequest.mockResolvedValue({ id, status: 'ok', publishedSources: [{ ...sourcePublication, expiresAt: deletion.expiresAt + 1 }] });
   await host.start();
   expect(backend.mock.calls.some(([path]) => path === '/sources/ack' || path === '/snapshot')).toBe(false);
-  expect(view()?.availability).toBe('error');
+  expect(backend).toHaveBeenCalledWith('/requests', signed);
+  expect(view()?.message).toBe('Task status could not be published. It will retry.');
+});
+
+it('stops the whole sync when the iCloud account changes while publishing sources', async () => {
+  const { host, sourceRequest, backend, calls, view } = commandFixture();
+  const normal = backend.getMockImplementation();
+  if (!normal) throw new Error('Missing backend fixture.');
+  backend.mockImplementation(async (path, body) => path === '/sources' ? pendingSources : normal(path, body));
+  sourceRequest.mockRejectedValue(new HelperFailure('The iCloud account changed.', 'accountChanged'));
+  await host.start();
+  expect(calls).not.toContain('/requests');
+  expect(calls).toContain('/disable');
+  expect(view()?.message).toBe('The iCloud account changed. Enable iPhone access again and pair your phone.');
 });
 
 it('retries the same deletion lease after a lost acknowledgement', async () => {
