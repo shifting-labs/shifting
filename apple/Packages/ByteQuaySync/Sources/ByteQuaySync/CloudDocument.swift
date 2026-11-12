@@ -106,15 +106,17 @@ enum DocumentRecords {
   }
 
   static func decode(_ record: CKRecord) throws -> CloudDocument {
+    // The payload is end-to-end encrypted, and only some systems list encrypted keys in allKeys().
     guard record.recordType == recordType, record.recordID.zoneID == ProbeRecords.zoneID,
-          Set(record.allKeys()) == keys, let version = ProbeRecords.integer(record["version"])
+          Set(record.allKeys()).union(["payload"]) == keys, let version = ProbeRecords.integer(record["version"])
     else { throw CloudKitConnectionError.invalidCloudData }
     guard version == 1 else { throw CloudKitConnectionError.unsupportedVersion }
     guard let rawKind = record["kind"] as? String, let kind = CloudDocument.Kind(rawValue: rawKind),
           let rawMac = record["macID"] as? String, let mac = UUID(uuidString: rawMac),
           rawMac == mac.uuidString.lowercased(), let expiry = record["expiresAt"] as? Date,
           let retained = ProbeRecords.integer(record["retained"]), [0, 1].contains(retained),
-          let payload = record["payload"] as? Data, ProbeRecords.integer(record["size"]) == Int64(payload.count)
+          record["payload"] == nil, let payload = record.encryptedValues["payload"] as? Data,
+          ProbeRecords.integer(record["size"]) == Int64(payload.count)
     else { throw CloudKitConnectionError.invalidCloudData }
     return try CloudDocument(key: record.recordID.recordName, kind: kind, macID: mac,
                              expiresAt: expiry, retainWhileActive: retained == 1, payload: payload)
@@ -128,7 +130,8 @@ enum DocumentRecords {
     record["retained"] = Int64(document.retainWhileActive ? 1 : 0)
     // A plain size lets the cleanup sweep add up the zone without downloading payloads.
     record["size"] = Int64(document.payload.count)
-    record["payload"] = document.payload
+    // Only the user's own devices can read prompts, replies, and task text; Apple stores ciphertext.
+    record.encryptedValues["payload"] = document.payload
   }
 }
 

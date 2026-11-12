@@ -25,6 +25,16 @@ func cloudDocumentsRoundTripWithTheirPayloadSize(kind: CloudDocument.Kind) throw
   #expect(try DocumentRecords.decode(record) == document)
   #expect(Set(record.allKeys()) == DocumentRecords.keys)
   #expect(ProbeRecords.integer(record["size"]) == Int64(document.payload.count))
+  #expect(record["payload"] == nil)
+  #expect(record.encryptedValues["payload"] as? Data == document.payload)
+}
+
+@Test func cloudDocumentsRejectAnUnencryptedPayload() throws {
+  let document = try sampleDocument()
+  let record = try documentRecord(document)
+  record.encryptedValues["payload"] = nil
+  record["payload"] = document.payload
+  #expect(throws: CloudKitConnectionError.invalidCloudData) { try DocumentRecords.decode(record) }
 }
 
 @Test func cloudDocumentsRejectAliasesAndWrongMacSnapshotIdentity() throws {
