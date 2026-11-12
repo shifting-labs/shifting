@@ -14,11 +14,9 @@
 package com.bytequay.app.service.pr;
 
 import com.bytequay.app.config.WriteVersion;
-import com.bytequay.app.repository.github.GitHubAccountClient;
 import com.bytequay.app.repository.github.GitHubPullRequestReadClient;
 import com.bytequay.app.repository.github.GitHubRepoClient;
 import com.bytequay.app.service.credentials.CredentialService;
-import com.bytequay.app.service.hosting.HostingConnection;
 import com.bytequay.app.service.hosting.HostingConnectionService;
 import com.bytequay.app.service.hosting.HostingIntegrations;
 import com.bytequay.app.service.hosting.HostingPullRequestService;
@@ -32,7 +30,6 @@ import com.bytequay.core.domain.DiffCommit;
 import com.bytequay.core.domain.DiffFile;
 import com.bytequay.core.domain.DiffFileContent;
 import com.bytequay.core.domain.FetchedPullRequest;
-import com.bytequay.core.domain.GithubReviewState;
 import com.bytequay.core.domain.HandledAction;
 import com.bytequay.core.domain.InlineReviewComment;
 import com.bytequay.core.domain.MergeResult;
@@ -41,7 +38,6 @@ import com.bytequay.core.domain.PrCommitLine;
 import com.bytequay.core.domain.PrDetailFreshness;
 import com.bytequay.core.domain.PrRawDetail;
 import com.bytequay.core.domain.PrReviewState;
-import com.bytequay.core.domain.PrTimelineComment;
 import com.bytequay.core.domain.PrTimelineEvent;
 import com.bytequay.core.domain.PrViewState;
 import com.bytequay.core.domain.PullRequest;
@@ -55,21 +51,14 @@ import com.bytequay.core.domain.RepositoryLabel;
 import com.bytequay.core.domain.RepositoryMetadataSnapshot;
 import com.bytequay.core.domain.StoredPrDetail;
 import com.bytequay.core.domain.Workspace;
-import com.bytequay.core.hosting.ActivityNotice;
-import com.bytequay.core.hosting.DiscoveryQuery;
-import com.bytequay.core.hosting.DiscoveryQuery.Kind;
-import com.bytequay.core.hosting.DiscoveryQuery.State;
 import com.bytequay.core.hosting.DiscussionProbe;
 import com.bytequay.core.hosting.HostingCapabilities;
 import com.bytequay.core.hosting.HostingFailure;
 import com.bytequay.core.hosting.HostingPullRequest;
 import com.bytequay.core.hosting.HostingPullRequestSnapshot;
 import com.bytequay.core.hosting.HostingRepository;
-import com.bytequay.core.hosting.HostingServer;
 import com.bytequay.core.hosting.HostingTarget;
-import com.bytequay.core.hosting.PullRequestCardSummary;
 import com.bytequay.core.hosting.PullRequestDiscovery;
-import com.bytequay.core.hosting.PullRequestListPage;
 import com.bytequay.core.hosting.WriteAuthorization;
 import com.bytequay.core.store.AppSettingsStore;
 import com.bytequay.core.store.PrDetailStore;
@@ -79,7 +68,6 @@ import com.bytequay.core.store.WorkspaceStore;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
-import com.google.common.hash.Hashing;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -89,16 +77,11 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
-import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
-import java.time.LocalDate;
-import java.time.ZoneOffset;
 import java.util.Comparator;
 import java.util.HashMap;
-import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -106,17 +89,16 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.Set;
-import java.util.TreeMap;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.locks.ReentrantLock;
-import java.util.function.BiFunction;
-import java.util.function.Consumer;
 import java.util.stream.Stream;
 
 import static com.bytequay.app.repository.github.GitHubRateLimitException.isRateLimit;
-import static com.bytequay.app.service.credentials.CredentialService.GITHUB_SERVER;
+import static com.bytequay.app.service.pr.PullRequestAttention.activityFingerprints;
+import static com.bytequay.app.service.pr.PullRequestAttention.attentionActivityAt;
+import static com.bytequay.app.service.pr.PullRequestAttention.needsReviewAgain;
+import static com.bytequay.app.service.pr.PullRequestAttention.reviewDecision;
 import static com.bytequay.app.utils.PullRequestRefUtil.parseRef;
 import static com.bytequay.core.domain.Checks.checkText;
 import static com.bytequay.core.domain.PullRequest.Origin.AUTHORED;
@@ -132,35 +114,19 @@ import static java.util.Objects.requireNonNull;
 public class PullRequestService
 {
     private static final Logger log = LoggerFactory.getLogger(PullRequestService.class);
-    private static final int CLOSED_RETENTION_DAYS = 30;
-    private static final int SEARCH_PAGE_SIZE = 100;
-    private static final Duration NOTIFICATION_SETTLE = Duration.ofMinutes(2);
     /** A first detail fetch costs many calls; a fresh database fills its warm set over several passes instead of one burst. */
     private static final int MAX_FIRST_WARMS_PER_PASS = 10;
     // Every table the attention list reads, so agent and other unrelated writes leave its version alone. A new read needs its table here.
     private static final List<String> ATTENTION_TABLES =
             ImmutableList.of("pull_requests", "pr_view_state", "watched_repo_workspaces", "pr_detail", "pr_timeline", "pr_reviews", "pr_check_runs");
-    // Timeline events that stay in the pull request's history without bringing an acknowledged card back to Needs attention.
-    private static final Set<String> QUIET_EVENTS = ImmutableSet.of(
-            "committed", "head_ref_force_pushed", "labeled", "unlabeled", "review_dismissed", "convert_to_draft", "base_ref_changed", "base_ref_force_pushed",
-            "automatic_base_change_succeeded", "automatic_base_change_failed", "auto_rebase_enabled", "head_ref_deleted", "head_ref_restored",
-            "mentioned", "subscribed", "unsubscribed", "cross-referenced", "referenced");
-
-    // Each hosting account keeps its own summaries and turns: the same path can name another server's request.
-    private final Map<Long, Map<PullRequestRef, SummaryStamp>> summaryStamps = new ConcurrentHashMap<>();
-    private final Map<Long, String> summaryCredentials = new ConcurrentHashMap<>();
-    private final Map<Long, DiscoveryQuery> lastDiscovery = new ConcurrentHashMap<>();
-    private final Map<Long, PullRequestRef> lastAttentionSummary = new ConcurrentHashMap<>();
-    private final Map<Long, PullRequestRef> lastAuthoredSummary = new ConcurrentHashMap<>();
-    private final ReentrantLock summaryLock = new ReentrantLock(true);
-    private long summaryGeneration;
     private final Map<DetailKey, DetailWork> detailRefreshes = new ConcurrentHashMap<>();
     private volatile TimelineActivities timelineActivities;
 
     private final GitHubPullRequestReadClient gitHub;
     private final PullRequestActions actions;
+    private final PullRequestAttention attention;
+    private final PullRequestDiscoverySync discovery;
     private final GitHubRepoClient repositories;
-    private final GitHubAccountClient accounts;
     private final PullRequestStore store;
     private final PullRequestRows rows;
     private final PullRequestSnapshotService snapshots;
@@ -175,8 +141,6 @@ public class PullRequestService
     private final WorkspaceHostingService workspaceHosting;
     private final WorkspaceMetadataService metadata;
     private final ApplicationContext applicationContext;
-    private final AppSettingsStore syncSettings;
-    private final WorkspaceIssueService issues;
     private final WriteVersion writes;
     private final Clock clock;
     @Autowired
@@ -184,7 +148,6 @@ public class PullRequestService
             GitHubPullRequestReadClient gitHub,
             HostingIntegrations integrations,
             GitHubRepoClient repositories,
-            GitHubAccountClient accounts,
             PullRequestStore store,
             PullRequestSnapshotService snapshots,
             PrDetailStore details,
@@ -205,7 +168,6 @@ public class PullRequestService
     {
         this.gitHub = requireNonNull(gitHub, "gitHub is null");
         this.repositories = requireNonNull(repositories, "repositories is null");
-        this.accounts = requireNonNull(accounts, "accounts is null");
         this.store = requireNonNull(store, "store is null");
         this.rows = new PullRequestRows(store, workspaces);
         this.snapshots = requireNonNull(snapshots, "snapshots is null");
@@ -220,10 +182,11 @@ public class PullRequestService
         this.integrations = requireNonNull(integrations, "integrations is null");
         this.workspaces = requireNonNull(workspaces, "workspaces is null");
         this.applicationContext = requireNonNull(applicationContext, "applicationContext is null");
-        this.syncSettings = requireNonNull(syncSettings, "syncSettings is null");
-        this.issues = requireNonNull(issues, "issues is null");
         this.writes = requireNonNull(writes, "writes is null");
         this.clock = requireNonNull(clock, "clock is null");
+        this.attention = new PullRequestAttention(viewStateStore);
+        this.discovery = new PullRequestDiscoverySync(integrations, store, rows, viewStateStore, credentialService, connections, requests,
+                workspaceHosting, workspaces, syncSettings, issues, attention, clock, route -> refreshMetadata(route, false));
         this.actions = new PullRequestActions(integrations, store, snapshots, details, viewStateStore,
                 recent, requests, this::getPullRequestDetail, this::findStoredId);
     }
@@ -241,10 +204,8 @@ public class PullRequestService
     public String attentionVersion()
     {
         Optional<String> login = credentialService.cachedLogin();
-        Set<PullRequestRef> mentions = polled(PullRequestDiscovery::mentions);
-        Set<String> stamped = summaryStamps.entrySet().stream()
-                .flatMap(account -> account.getValue().keySet().stream().map(ref -> account.getKey() + ":" + ref))
-                .collect(toImmutableSet());
+        Set<PullRequestRef> mentions = discovery.polled(PullRequestDiscovery::mentions);
+        Set<String> stamped = discovery.summaryVersions();
         return writes.current(ATTENTION_TABLES) + "-" + Objects.hash(login, mentions, stamped);
     }
 
@@ -266,7 +227,7 @@ public class PullRequestService
     private PullRequest cachedApproval(PullRequest row, PrViewState state, Optional<String> login)
     {
         if (state == null || state.handledAction() != null || state.reviewedHeadSha() == null || !Objects.equals(state.reviewedAt(), row.reviewedAt())
-                || summaryStamps.values().stream().anyMatch(stamps -> stamps.containsKey(parseRef(row.repo(), row.number())))) {
+                || discovery.summarized(parseRef(row.repo(), row.number()))) {
             return row;
         }
         PrDetailFreshness freshness = details.findFreshness(row.id());
@@ -402,7 +363,7 @@ public class PullRequestService
     /** Reads the last polled activity feed, never the provider itself. */
     public Set<Long> findMentioned(List<PullRequest> pullRequests)
     {
-        Set<PullRequestRef> mentions = polled(PullRequestDiscovery::mentions);
+        Set<PullRequestRef> mentions = discovery.polled(PullRequestDiscovery::mentions);
         return pullRequests.stream().filter(pullRequest -> mentions.contains(parseRef(pullRequest.repo(), pullRequest.number())))
                 .map(PullRequest::id).collect(toImmutableSet());
     }
@@ -460,60 +421,15 @@ public class PullRequestService
         rows.observe(new PullRequestRead(route.session(), route.repository(), number, route.login()), pullRequest);
     }
 
-    /**
-     * Discovers repository updates independently of the bounded full-detail warm set. After one complete pass, later passes
-     * read only what changed since: rereading every open and recent pull request was most of the scheduled refresh's search
-     * time, and the attention job already reads each watched repository's updates every few minutes.
-     */
+    /** Discovers repository updates independently of the full-detail warm set. */
     public void syncRepository(RepoRef repository)
     {
-        requireNonNull(repository, "repository is null");
-        HostingReadSession session = credentialService.captureHostingRead();
-        String login = connections.account(session).login();
-        syncRepository(session, connections.resolveRepository(session, repository.fullName()), login);
+        discovery.syncRepository(repository);
     }
 
     public void syncWorkspace(String workspaceId)
     {
-        WorkspaceHostingRead route = workspaceHosting.captureRead(workspaceId);
-        syncRepository(route.session(), route.repository(), route.login());
-    }
-
-    private void syncRepository(HostingReadSession session, HostingRepository repository, String login)
-    {
-        baselineSummaries(session);
-        Map<String, FetchedPullRequest> seen = new LinkedHashMap<>();
-        Consumer<List<FetchedPullRequest>> save = page -> page.forEach(row -> seen.put(row.repo() + "#" + row.number(), row));
-        String key = "hosting.repository-sync." + session.cacheScope() + "." + repository.id();
-        Instant started = clock.instant();
-        // Deleting the last workspace of a repository removes its rows, so watching it again needs the full pass.
-        Optional<Instant> synced = syncSettings.get(key).map(Instant::parse)
-                .filter(at -> at.isAfter(started.minus(Duration.ofDays(CLOSED_RETENTION_DAYS))) && !at.isAfter(started))
-                .filter(ignored -> !requests.cachedPage(session, repository.id(), 1, 1).items().isEmpty());
-        if (synced.isPresent()) {
-            discoverRepository(session, repository.id(), false, synced.orElseThrow().minusSeconds(300), save);
-        }
-        else {
-            // A full pass that fails part way must not leave an older checkpoint behind its partly saved rows.
-            syncSettings.delete(key);
-            discoverRepository(session, repository.id(), false, started.minus(Duration.ofDays(CLOSED_RETENTION_DAYS)), save);
-            discoverRepository(session, repository.id(), true, Instant.MIN, save);
-        }
-        syncSettings.put(key, started.toString());
-        enrichCards(session, login, seen.values().stream().map(row -> parseRef(row.repo(), row.number())).collect(toImmutableList()));
-        // Discovery never deletes cached rows or local marks.
-    }
-
-    private void discoverRepository(HostingReadSession session, long repositoryId, boolean openOnly, Instant since, Consumer<List<FetchedPullRequest>> save)
-    {
-        for (int page = 1; ; page++) {
-            PullRequestListPage result = requests.refreshPage(session, repositoryId, openOnly, page, SEARCH_PAGE_SIZE);
-            List<FetchedPullRequest> recent = result.items().stream().filter(row -> !row.updatedAt().isBefore(since)).collect(toImmutableList());
-            save.accept(recent);
-            if (!result.hasNext() || recent.size() < result.items().size()) {
-                return;
-            }
-        }
+        discovery.syncWorkspace(workspaceId);
     }
 
     /** Discovers one task branch without a repository-wide search or detail refresh. */
@@ -616,448 +532,22 @@ public class PullRequestService
     /** Notification ingestion and incremental discovery never wait for full detail warming. */
     public synchronized void syncAttentionSummaries()
     {
-        forEachAccount(this::syncAttentionSummaries);
+        discovery.syncAttentionSummaries();
     }
 
-    private void syncAttentionSummaries(HostingReadSession session)
-    {
-        // One load a tick: rows that discovery or the inbox touch during the tick join the changed set on their own.
-        List<PullRequest> candidates = attentionCandidates(session);
-        Set<Long> unmonitored = candidates.stream()
-                .filter(row -> row.monitoredAt() != null && "merged".equalsIgnoreCase(row.state()))
-                .map(PullRequest::id)
-                .collect(toImmutableSet());
-        unmonitored.forEach(id -> store.setMonitored(id, false));
-        String pat = session.access().token();
-        String login = connections.account(session).login();
-        baselineSummaries(session);
-        Set<PullRequestRef> changed = new LinkedHashSet<>();
-        try {
-            discovery(session).poll(session.access(), login, notice -> ingestNotification(session, login, notice, changed));
-        }
-        catch (RuntimeException failure) {
-            log.debug("Activity feed sync deferred: {}", failure.getMessage());
-        }
-        Map<String, FetchedPullRequest> seen = new LinkedHashMap<>();
-        Map<DiscoveryQuery, PullRequest.Origin> queries = new LinkedHashMap<>();
-        queries.put(DiscoveryQuery.of(Kind.AUTHORED, State.ANY), AUTHORED);
-        queries.put(DiscoveryQuery.of(Kind.REVIEW_REQUESTED, State.ANY), REVIEW_REQUESTED);
-        queries.put(DiscoveryQuery.of(Kind.REVIEWED, State.ANY), OTHER);
-        queries.put(DiscoveryQuery.of(Kind.INVOLVED, State.ANY), OTHER);
-        // Watched repositories on this server are refreshed between their repository scans.
-        workspaces.findAll().stream()
-                .filter(workspace -> workspaces.isWatched(workspace.id()) && workspace.server().equals(session.access().server()))
-                .map(workspace -> workspace.monitoredRepository().fullName()).distinct()
-                .forEach(repo -> queries.put(DiscoveryQuery.repository(repo), OTHER));
-        // One search per tick, in turn: back to back, a tick's searches land as one burst on the provider's rate limit.
-        // Each query keeps its own checkpoint, so a query that waits for its turn still reads everything since its last run.
-        List<DiscoveryQuery> order = ImmutableList.copyOf(queries.keySet());
-        int next = order.indexOf(lastDiscovery.get(session.accountId())) + 1;
-        for (int offset = 0; offset < order.size(); offset++) {
-            DiscoveryQuery query = order.get((next + offset) % order.size());
-            // A failed query uses its turn too, so it cannot starve the queries after it.
-            boolean ran = true;
-            try {
-                ran = discoverRecent(session, login, query, queries.get(query), seen);
-            }
-            catch (RuntimeException failure) {
-                if (!isRateLimit(failure)) {
-                    log.info("Recent PR discovery deferred for {}: {}", query, failure.getMessage(), failure);
-                }
-            }
-            if (ran) {
-                lastDiscovery.put(session.accountId(), query);
-                break;
-            }
-        }
-        seen.values().stream().map(row -> parseRef(row.repo(), row.number())).forEach(changed::add);
-        Map<Long, Instant> discussed = store.findDiscussionActivities(candidates.stream().map(PullRequest::id).collect(toImmutableSet()));
-        candidates.stream()
-                .filter(row -> {
-                    SummaryStamp stamp = stamps(session).get(parseRef(row.repo(), row.number()));
-                    return stamp == null || !stamp.credential().equals(pat) || !unmonitored.contains(row.id()) && timed(row)
-                            || discussionSource(row, discussed).isAfter(stamp.sourceAt());
-                })
-                .map(row -> parseRef(row.repo(), row.number())).forEach(changed::add);
-        Set<PullRequestRef> authored = candidates.stream().filter(row -> row.origin() == AUTHORED && !settled(row))
-                .map(row -> parseRef(row.repo(), row.number())).collect(toImmutableSet());
-        enrichAttentionCards(session, login, ImmutableList.copyOf(changed), authored);
-    }
-
-    /** Returns whether the query was due; one that completed within two minutes is skipped. */
-    private boolean discoverRecent(HostingReadSession session, String login, DiscoveryQuery query, PullRequest.Origin origin, Map<String, FetchedPullRequest> seen)
-    {
-        String key = "hosting.discovery." + session.accountId() + "." + Hashing.sha256().hashString(query.key(), StandardCharsets.UTF_8);
-        Instant started = clock.instant();
-        Optional<Instant> completed = syncSettings.get(key).map(Instant::parse).filter(at -> !at.isAfter(started));
-        if (completed.filter(at -> started.isBefore(at.plusSeconds(120))).isPresent()) {
-            return false;
-        }
-        Instant since = completed.orElse(started.minus(Duration.ofHours(1))).minusSeconds(300);
-        discoverQuery(session, query.updatedSince(since), page -> {
-            List<FetchedPullRequest> rows = page.stream().map(row -> row.withViewerOrigin(login))
-                    .map(row -> origin == REVIEW_REQUESTED && row.origin() != AUTHORED ? row.withOrigin(REVIEW_REQUESTED) : row)
-                    .collect(toImmutableList());
-            rows.forEach(row -> {
-                if (seen.putIfAbsent(row.repo() + "#" + row.number(), row) != null) {
-                    return;
-                }
-                if (query.kind() == Kind.REPOSITORY) {
-                    storeSummary(session, row);
-                }
-                else {
-                    saveDiscovered(session, row);
-                }
-            });
-        });
-        // A failed page leaves this query's checkpoint unchanged; already saved pages replay safely.
-        syncSettings.put(key, started.toString());
-        return true;
-    }
-
-    private void ingestNotification(HostingReadSession session, String login, ActivityNotice notice, Set<PullRequestRef> changed)
-    {
-        PullRequestRef ref = notice.ref();
-        if (!notice.pullRequest()) {
-            connections.findRepository(session, ref.repoFullName()).ifPresent(repository -> issues.refreshNotifiedIssue(repository.id(), ref.number()));
-            return;
-        }
-        if (notice.reason() == ActivityNotice.Reason.FOLLOWED_REPOSITORY) {
-            return;
-        }
-
-        PullRequestRead route = requestRead(session, ref.repoFullName(), ref.number());
-        FetchedPullRequest fetched = refreshMetadata(route, false).pullRequest().withViewerOrigin(login);
-        FetchedPullRequest observed = fetched.withInboxReviewRequest(notice.reason() == ActivityNotice.Reason.REVIEW_REQUESTED);
-        requests.saveSummaries(session, route.repository().id(), ImmutableList.of(observed));
-        PullRequest row = rows.find(route).orElseThrow();
-        store.setDashboardVisible(row.id(), true);
-        // Save the dirty marker before enrichment: a comment request failure cannot hide the notification.
-        if (notice.reason() != ActivityNotice.Reason.CI) {
-            store.observeActivity(row.id(), Optional.empty(), notice.updatedAt());
-        }
-        synchronized (summaryStamps) {
-            stamps(session).remove(ref);
-            summaryGeneration++;
-        }
-        changed.add(ref);
-        try {
-            notice.latestComment().get()
-                    .ifPresent(activity -> store.observeActivity(row.id(), Optional.of(activity), notice.updatedAt()));
-        }
-        catch (RuntimeException failure) {
-            log.debug("Notification comment preview unavailable for {}: {}", ref, failure.getMessage());
-        }
-    }
-
-    private void syncAttentionQuery(HostingReadSession session, Map<String, FetchedPullRequest> seen, DiscoveryQuery query, PullRequest.Origin origin)
-    {
-        discoverQuery(session, query, page -> page.forEach(fetched -> {
-            FetchedPullRequest pullRequest = fetched.withOrigin(origin);
-            if (seen.putIfAbsent(pullRequest.repo() + "#" + pullRequest.number(), pullRequest) == null) {
-                saveDiscovered(session, pullRequest);
-            }
-        }));
-    }
-
-    private void discoverQuery(HostingReadSession session, DiscoveryQuery query, Consumer<List<FetchedPullRequest>> save)
-    {
-        PullRequestDiscovery discovery = discovery(session);
-        for (int page = 1; page <= 10; page++) {
-            PullRequestListPage result = discovery.find(session.access(), query, page, SEARCH_PAGE_SIZE);
-            save.accept(result.items());
-            if (!result.hasNext()) {
-                return;
-            }
-        }
-        throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Pull request discovery exceeded the search result limit");
-    }
-
-    /** Discovers all personal rows, then warms only the newest full snapshots per repository. */
     public void discoverAccountPullRequests()
     {
-        forEachAccount(this::discoverAccountPullRequests);
-    }
-
-    private void discoverAccountPullRequests(HostingReadSession session)
-    {
-        String login = connections.account(session).login();
-        baselineSummaries(session);
-        Map<String, FetchedPullRequest> seen = new LinkedHashMap<>();
-        syncAttentionQuery(session, seen, DiscoveryQuery.of(Kind.AUTHORED, State.OPEN), AUTHORED);
-        Instant since = LocalDate.now(ZoneOffset.UTC).minusDays(CLOSED_RETENTION_DAYS).atStartOfDay(ZoneOffset.UTC).toInstant();
-        syncAttentionQuery(session, seen, DiscoveryQuery.of(Kind.AUTHORED, State.CLOSED).updatedSince(since), AUTHORED);
-        syncAttentionQuery(session, seen, DiscoveryQuery.of(Kind.REVIEW_REQUESTED, State.OPEN), REVIEW_REQUESTED);
-        syncAttentionQuery(session, seen, DiscoveryQuery.of(Kind.REVIEWED, State.OPEN), OTHER);
-        syncAttentionQuery(session, seen, DiscoveryQuery.of(Kind.INVOLVED, State.ANY).updatedSince(since), OTHER);
-        List<FetchedPullRequest> fresh = ImmutableList.copyOf(seen.values());
-        hideUndiscovered(session, login, fresh);
-        enrichCards(session, login, fresh.stream().map(row -> parseRef(row.repo(), row.number())).collect(toImmutableList()));
-    }
-
-    /**
-     * A restart forgets every stamp. Cards summarized again only when activity is reported, closed ones and other people's open
-     * ones, then keep what is stored, because discovery and notifications, whose checkpoints survive a restart, report whatever
-     * changes them later; summarizing a thousand of them again is twenty minutes of back-to-back GraphQL, and each saved summary
-     * rebuilds the attention list. Another account still summarizes everything.
-     */
-    private void baselineSummaries(HostingReadSession session)
-    {
-        String pat = session.access().token();
-        // Not the service monitor: a scan must not wait here for a whole pass of the summary stream.
-        synchronized (summaryStamps) {
-            String previous = summaryCredentials.get(session.accountId());
-            if (pat.equals(previous)) {
-                return;
-            }
-            Map<PullRequestRef, SummaryStamp> stamps = stamps(session);
-            stamps.clear();
-            summaryGeneration++;
-            if (previous == null) {
-                // ponytail: a change saved but not summarized before the last shutdown stays stale until the next one; persist the stamp if that shows.
-                Instant now = clock.instant();
-                List<PullRequest> rows = attentionCandidates(session).stream().filter(row -> !timed(row)).collect(toImmutableList());
-                Map<Long, Instant> discussed = store.findDiscussionActivities(rows.stream().map(PullRequest::id).collect(toImmutableSet()));
-                rows.forEach(row -> stamps.put(parseRef(row.repo(), row.number()), new SummaryStamp(pat, discussionSource(row, discussed), now)));
-            }
-            summaryCredentials.put(session.accountId(), pat);
-        }
-    }
-
-    /** Checks and mergeability move without new activity only while open; a monitored pull request has no other discovery. */
-    private static boolean settled(PullRequest row)
-    {
-        return row.monitoredAt() == null && row.state() != null && !"open".equalsIgnoreCase(row.state());
-    }
-
-    /**
-     * Rechecking every open card in the watched repositories keeps GitHub's secondary limit nearly full. Someone else's
-     * pull request is summarized or warmed again only when discovery reports activity, or while its checks are still running.
-     */
-    private static boolean timed(PullRequest row)
-    {
-        return !settled(row) && (row.origin() != OTHER || row.monitoredAt() != null || row.ciStatus() == PullRequestDetail.CiStatus.PENDING);
-    }
-
-    private void enrichCards(HostingReadSession session, String login, List<PullRequestRef> candidates)
-    {
-        int size = discovery(session).summaryBatchSize();
-        List<PullRequestRef> refs = dueSummaries(session, candidates);
-        for (int offset = 0; offset < refs.size(); offset += size) {
-            summaryLock.lock();
-            try {
-                List<PullRequestRef> batch = dueSummaries(session, refs.subList(offset, Math.min(offset + size, refs.size())));
-                enrichCardBatch(session, login, batch);
-            }
-            finally {
-                summaryLock.unlock();
-            }
-            if (Thread.currentThread().isInterrupted()) {
-                return;
-            }
-        }
-    }
-
-    /** The inbox must keep polling while a repository scan owns the summary stream; each tick attempts only one batch. */
-    private void enrichAttentionCards(HostingReadSession session, String login, List<PullRequestRef> candidates, Set<PullRequestRef> authored)
-    {
-        if (!summaryLock.tryLock()) {
-            return;
-        }
-        try {
-            List<PullRequestRef> refs = dueSummaries(session, candidates);
-            if (refs.isEmpty()) {
-                return;
-            }
-            int size = discovery(session).summaryBatchSize();
-            List<PullRequestRef> others = refs.stream().filter(ref -> !authored.contains(ref)).collect(toImmutableList());
-            // Own work gets the first slots, with one reserved for other cards so neither stream can starve the other.
-            long account = session.accountId();
-            List<PullRequestRef> priority = attentionBatch(refs.stream().filter(authored::contains).collect(toImmutableList()),
-                    Optional.ofNullable(lastAuthoredSummary.get(account)),
-                    size - (others.isEmpty() ? 0 : 1));
-            List<PullRequestRef> ordinary = attentionBatch(others, Optional.ofNullable(lastAttentionSummary.get(account)), size - priority.size());
-            // Failed and omitted summaries use their turn too, so later cards cannot starve.
-            if (!priority.isEmpty()) {
-                lastAuthoredSummary.put(account, priority.getLast());
-            }
-            if (!ordinary.isEmpty()) {
-                lastAttentionSummary.put(account, ordinary.getLast());
-            }
-            enrichCardBatch(session, login, ImmutableList.<PullRequestRef>builder().addAll(priority).addAll(ordinary).build());
-        }
-        finally {
-            summaryLock.unlock();
-        }
-    }
-
-    private static List<PullRequestRef> attentionBatch(List<PullRequestRef> refs, Optional<PullRequestRef> previous, int limit)
-    {
-        int start = refs.size() <= limit ? 0 : previous.map(refs::indexOf).orElse(-1) + 1;
-        ImmutableList.Builder<PullRequestRef> batch = ImmutableList.builder();
-        for (int index = 0; index < Math.min(refs.size(), limit); index++) {
-            batch.add(refs.get((start + index) % refs.size()));
-        }
-        return batch.build();
-    }
-
-    private List<PullRequestRef> dueSummaries(HostingReadSession session, List<PullRequestRef> candidates)
-    {
-        String pat = session.access().token();
-        Map<PullRequestRef, SummaryStamp> stamps = stamps(session);
-        Instant now = clock.instant();
-        return candidates.stream().distinct().filter(ref -> {
-            Optional<PullRequest> row = findDiscovered(session, ref);
-            SummaryStamp stamp = stamps.get(ref);
-            if (stamp == null || !stamp.credential().equals(pat) || row.isEmpty()) {
-                return true;
-            }
-            PullRequest cached = row.orElseThrow();
-            Instant source = store.findDiscussionActivityAt(cached.id()).filter(at -> at.isAfter(cached.updatedAt())).orElse(cached.updatedAt());
-            Duration interval = cached.origin() == AUTHORED || cached.ciStatus() == PullRequestDetail.CiStatus.PENDING ? Duration.ofMinutes(1) : Duration.ofMinutes(10);
-            // A notification's time trails the activity it reports, so the provider's timeline can stay behind that marker for good;
-            // a summary read a while after the notification already holds the activity.
-            boolean behind = source.isAfter(stamp.sourceAt()) && stamp.checkedAt().isBefore(source.plus(NOTIFICATION_SETTLE));
-            return behind || (timed(cached) && !now.isBefore(stamp.checkedAt().plus(interval)));
-        }).collect(toImmutableList());
-    }
-
-    /** One batch owns the summary request and its pacing delay, but never the inbox monitor. */
-    private void enrichCardBatch(HostingReadSession session, String login, List<PullRequestRef> batch)
-    {
-        if (batch.isEmpty()) {
-            return;
-        }
-        String pat = session.access().token();
-        PullRequestDiscovery discovery = discovery(session);
-        Instant now = clock.instant();
-        long generation;
-        synchronized (summaryStamps) {
-            generation = summaryGeneration;
-        }
-        Set<PullRequestRef> reviewRequests = discovery.reviewRequests(login);
-        long started = System.nanoTime();
-        try {
-            // Persist each completed batch before asking for the next one.
-            for (PullRequestCardSummary summary : discovery.summaries(session.access(), batch, login)) {
-                synchronized (summaryStamps) {
-                    if (generation != summaryGeneration) {
-                        break;
-                    }
-                }
-                FetchedPullRequest fetched = summary.pullRequest();
-                PullRequestRef ref = parseRef(fetched.repo(), fetched.number());
-                PullRequest row = storeSummary(session, fetched.withInboxReviewRequest(reviewRequests.contains(ref)));
-                if (row.updatedAt().isAfter(summary.pullRequest().updatedAt())) {
-                    continue;
-                }
-                storeCardSummary(session, row, summary, login);
-                Instant source = summary.discussionUpdatedAt().isAfter(summary.pullRequest().updatedAt()) ? summary.discussionUpdatedAt() : summary.pullRequest().updatedAt();
-                synchronized (summaryStamps) {
-                    // An inbox update or credential switch during this request must remain eligible for a newer read.
-                    if (generation == summaryGeneration) {
-                        stamps(session).put(ref, new SummaryStamp(pat, source, now));
-                    }
-                }
-            }
-        }
-        catch (RuntimeException failure) {
-            if (isRateLimit(failure) || failure instanceof HostingFailure) {
-                throw failure;
-            }
-            if (failure instanceof ResponseStatusException response && (response.getStatusCode().value() == 401
-                    || response.getStatusCode().value() == 403 || response.getStatusCode().value() == 429)) {
-                throw failure;
-            }
-            log.warn("Pull request card enrichment failed for {} requests; keeping discovered updates: {}", batch.size(), failure.getMessage(), failure);
-        }
-        try {
-            // Resting as long as each batch ran leaves half of the account's request budget to everything else.
-            Thread.sleep(Duration.ofNanos(System.nanoTime() - started));
-        }
-        catch (InterruptedException interrupted) {
-            Thread.currentThread().interrupt();
-        }
-    }
-
-    private record SummaryStamp(String credential, Instant sourceAt, Instant checkedAt) {}
-
-    /** One account's failure leaves the others to run; the first failure is reported once all of them ran. */
-    private void forEachAccount(Consumer<HostingReadSession> action)
-    {
-        RuntimeException failure = null;
-        for (HostingReadSession session : discoveryReads()) {
-            try {
-                action.accept(session);
-            }
-            catch (RuntimeException next) {
-                if (failure == null) {
-                    failure = next;
-                }
-                else {
-                    failure.addSuppressed(next);
-                }
-            }
-        }
-        if (failure != null) {
-            throw failure;
-        }
-    }
-
-    /** The desktop sign-in when one is set up, then every other connected account. */
-    private List<HostingReadSession> discoveryReads()
-    {
-        ImmutableList.Builder<HostingReadSession> reads = ImmutableList.builder();
-        Optional<HostingReadSession> desktop = credentialService.isGitHubAccountConfigured() ? Optional.of(credentialService.captureHostingRead()) : Optional.empty();
-        desktop.ifPresent(reads::add);
-        connectedDiscoveryAccounts().stream()
-                .filter(account -> desktop.filter(session -> session.accountId() == account).isEmpty())
-                .forEach(account -> reads.add(connections.readSession(account)));
-        return reads.build();
+        discovery.discoverAccountPullRequests();
     }
 
     public List<Long> connectedDiscoveryAccounts()
     {
-        return connections.connections().stream()
-                .filter(HostingConnection::connected)
-                .map(connection -> connection.account().id())
-                .collect(toImmutableList());
+        return discovery.connectedDiscoveryAccounts();
     }
 
     public boolean hasDiscoveryAccounts()
     {
-        return credentialService.isGitHubAccountConfigured() || !connectedDiscoveryAccounts().isEmpty();
-    }
-
-    private Map<PullRequestRef, SummaryStamp> stamps(HostingReadSession session)
-    {
-        return summaryStamps.computeIfAbsent(session.accountId(), ignored -> new ConcurrentHashMap<>());
-    }
-
-    /** The shared attention rows this session's account reads; only it can summarize them. */
-    private List<PullRequest> attentionCandidates(HostingReadSession session)
-    {
-        List<PullRequest> rows = store.findAttentionCandidates();
-        Map<Long, Set<Long>> readers = requests.readingAccounts(rows.stream().map(PullRequest::id).collect(toImmutableSet()));
-        return rows.stream().filter(row -> readers.getOrDefault(row.id(), ImmutableSet.of()).contains(session.accountId())).collect(toImmutableList());
-    }
-
-    /** A full pass hides this account's discovered requests that it no longer finds or is notified about. */
-    private void hideUndiscovered(HostingReadSession session, String login, List<FetchedPullRequest> fresh)
-    {
-        PullRequestDiscovery discovery = discovery(session);
-        Set<Long> kept = Stream.of(fresh.stream().map(row -> parseRef(row.repo(), row.number())), discovery.reviewRequests(login).stream(),
-                        discovery.mentions(login).stream())
-                .flatMap(refs -> refs)
-                .map(ref -> findDiscovered(session, ref))
-                .flatMap(Optional::stream)
-                .map(PullRequest::id)
-                .collect(toImmutableSet());
-        List<PullRequest> shown = store.findDashboardVisible();
-        Map<Long, Set<Long>> readers = requests.readingAccounts(shown.stream().map(PullRequest::id).collect(toImmutableSet()));
-        shown.stream()
-                .filter(row -> readers.getOrDefault(row.id(), ImmutableSet.of()).contains(session.accountId()) && !kept.contains(row.id()))
-                .forEach(row -> store.setDashboardVisible(row.id(), false));
+        return discovery.hasDiscoveryAccounts();
     }
 
     /** The workspace on the request's repository, a watched one first. */
@@ -1088,52 +578,12 @@ public class PullRequestService
         }));
     }
 
-    /** Stores a summary under its repository and returns its row. */
-    private PullRequest storeSummary(HostingReadSession session, FetchedPullRequest pullRequest)
-    {
-        HostingRepository repository = accountRepository(session, pullRequest.repo());
-        requests.saveSummaries(session, repository.id(), ImmutableList.of(pullRequest));
-        return store.findByHostingRepository(repository.id(), pullRequest.number()).orElseThrow();
-    }
-
-    /** A discovered request is stored and shown on the dashboard. */
-    private PullRequest saveDiscovered(HostingReadSession session, FetchedPullRequest pullRequest)
-    {
-        PullRequest row = storeSummary(session, pullRequest);
-        store.setDashboardVisible(row.id(), true);
-        return row;
-    }
-
-    private Optional<PullRequest> findDiscovered(HostingReadSession session, PullRequestRef ref)
-    {
-        return connections.findRepository(session, ref.repoFullName()).flatMap(repository -> store.findByHostingRepository(repository.id(), ref.number()));
-    }
-
-    private PullRequestDiscovery discovery(HostingReadSession session)
-    {
-        return integrations.of(session.access().server()).discovery();
-    }
-
-    /**
-     * What the last poll of every discovery account reported, read without a remote call: the desktop sign-in by its cached login, then each
-     * connected account by its stored login. Rows match by path and number, so a repository with the same path on another server matches too.
-     */
-    private Set<PullRequestRef> polled(BiFunction<PullRequestDiscovery, String, Set<PullRequestRef>> reported)
-    {
-        ImmutableSet.Builder<PullRequestRef> refs = ImmutableSet.builder();
-        credentialService.cachedLogin().ifPresent(login -> refs.addAll(reported.apply(integrations.of(GITHUB_SERVER).discovery(), login)));
-        connections.connections().stream().filter(HostingConnection::connected)
-                .forEach(connection -> refs.addAll(reported.apply(integrations.of(new HostingServer(connection.instance().provider(), connection.instance().webBaseUrl(),
-                        connection.instance().apiBaseUrl())).discovery(), connection.account().login())));
-        return refs.build();
-    }
-
     /** A separate slow pass warms the newest configured number of PRs in each repository. */
     public void warmRecentDetails(int limit)
     {
         Map<String, Integer> counts = new HashMap<>();
         checkArgument(limit == 10 || limit == 30, "warm limit must be 10 or 30");
-        List<PullRequest> recent = attentionCandidates(credentialService.captureHostingRead()).stream()
+        List<PullRequest> recent = discovery.attentionCandidates(credentialService.captureHostingRead()).stream()
                 .sorted(Comparator.comparing(PullRequest::updatedAt).reversed().thenComparing(Comparator.comparingInt(PullRequest::number).reversed()))
                 .filter(row -> counts.merge(row.repo().toLowerCase(Locale.ROOT), 1, Integer::sum) <= limit)
                 .toList();
@@ -1159,46 +609,6 @@ public class PullRequestService
             }
             log.warn("Could not warm PR {}#{}; retaining cached detail: {}", repo, number, failure.getMessage());
         }
-    }
-
-    private void storeCardSummary(HostingReadSession session, PullRequest row, PullRequestCardSummary summary, String login)
-    {
-        store.observeActivity(row.id(), summary.latestActivity(), summary.discussionUpdatedAt());
-        PrViewState state = viewStateStore.findByPrIds(ImmutableSet.of(row.id())).get(row.id());
-        List<PrReviewState> reviews = summary.viewerReview().map(ImmutableList::of).orElse(ImmutableList.of());
-        reconcileHandledActionFromReviews(row.id(), reviews, login, state);
-        state = viewStateStore.findByPrIds(ImmutableSet.of(row.id())).get(row.id());
-        Instant pushedAt = summary.headCommittedAt().orElse(row.headPushedAt());
-        if (row.headPushedAt() != null && (pushedAt == null || row.headPushedAt().isAfter(pushedAt))) {
-            pushedAt = row.headPushedAt();
-        }
-        if (state != null && state.handledAction() != null && state.reviewedAt() != null) {
-            boolean newHead = state.reviewedHeadSha() == null ? pushedAt != null && pushedAt.isAfter(state.reviewedAt()) : !state.reviewedHeadSha().equals(summary.headSha());
-            boolean requestedAgain = summary.reviewRequestedAt().isPresent() && summary.reviewRequestedAt().orElseThrow().isAfter(state.reviewedAt());
-            boolean dismissed = summary.viewerReview().filter(review -> "DISMISSED".equals(review.state())).isPresent();
-            if (requestedAgain || dismissed || state.handledAction() != HandledAction.APPROVED
-                    && (newHead || hasUnseenAuthorReply(session, row, summary, login, state.reviewedAt()))) {
-                viewStateStore.markNeedsReview(row.id());
-            }
-            if (newHead && (pushedAt == null || !pushedAt.isAfter(state.reviewedAt()))) {
-                // A force-push can introduce a commit older than the review; use when the changed head was observed.
-                pushedAt = row.headPushedAt() != null && row.headPushedAt().isAfter(state.reviewedAt()) ? row.headPushedAt() : Instant.now();
-            }
-        }
-        store.updateEnrichment(
-                row.id(), summary.pullRequest().updatedAt(), summary.ciStatus(), summary.additions(), summary.deletions(), summary.commentCount(),
-                summary.pullRequest().mergeable(), summary.pullRequest().mergeableState(), pushedAt, summary.pullRequest().headRef(),
-                summary.pullRequest().requestedReviewers(), row.origin(), summary.reviewRequestedAt(), summary.reviewDecision(),
-                ImmutableMap.of("summary", summary.activityVersion()));
-    }
-
-    private boolean hasUnseenAuthorReply(HostingReadSession session, PullRequest row, PullRequestCardSummary summary, String login, Instant reviewedAt)
-    {
-        if (row.author().equalsIgnoreCase(login) || !summary.pullRequest().updatedAt().isAfter(reviewedAt)) {
-            return false;
-        }
-        // A failed reply check must keep the summary eligible for retry, not clear a handled card.
-        return discovery(session).hasAuthorReplyAfter(session.access(), parseRef(row.repo(), row.number()), login, row.author(), reviewedAt, summary.activityVersion());
     }
 
     /** Returns detail for a pull request the user opened. Background readers use {@link #getPullRequestDetail} instead. */
@@ -1453,7 +863,7 @@ public class PullRequestService
         boolean missingHead = previous.filter(detail -> detail.raw().headSha() == null || detail.raw().headSha().isBlank()).isPresent();
         // A warm pass rechecks on a timer only what timed summaries follow; any other pull request waits for activity. The reactions
         // and thread resolutions the provider does not report as activity wait until someone opens it.
-        boolean timed = !policy.warm() || previousRow.filter(PullRequestService::timed).isPresent();
+        boolean timed = !policy.warm() || previousRow.filter(PullRequestDiscoverySync::timed).isPresent();
         Optional<HostingPullRequestSnapshot> cachedMetadata = requests.cached(route.session(), route.repository().id(), route.number());
         boolean metadataDue = missing || policy.force() || metadataLag || missingHead || cachedMetadata.isEmpty()
                 || (!policy.checksOnly() && (missingCoordinates || (timed && expired(times.metadataAt(), policy.freshness(), now))
@@ -1524,12 +934,6 @@ public class PullRequestService
     Instant discussionSourceUpdatedAt(PullRequest row)
     {
         return store.findDiscussionActivityAt(row.id()).filter(at -> at.isAfter(row.updatedAt())).orElse(row.updatedAt());
-    }
-
-    /** {@link #discussionSourceUpdatedAt} from discussion times read in bulk. */
-    private static Instant discussionSource(PullRequest row, Map<Long, Instant> discussed)
-    {
-        return Optional.ofNullable(discussed.get(row.id())).filter(at -> at.isAfter(row.updatedAt())).orElse(row.updatedAt());
     }
 
     private static boolean expired(Optional<Instant> validatedAt, Duration freshness, Instant now)
@@ -1764,7 +1168,7 @@ public class PullRequestService
         }
         updateListState(prId, detail);
         PrViewState viewState = viewStateStore.findByPrIds(ImmutableSet.of(prId)).get(prId);
-        reconcileHandledActionFromReviews(prId, detail.reviews(), currentLogin, viewState);
+        attention.reconcileHandledActionFromReviews(prId, detail.reviews(), currentLogin, viewState);
         viewState = viewStateStore.findByPrIds(ImmutableSet.of(prId)).get(prId);
         if (needsReviewAgain(pullRequest, detail, currentLogin, viewState)) {
             viewStateStore.markNeedsReview(prId);
@@ -1789,7 +1193,7 @@ public class PullRequestService
                 pullRequest.author().equalsIgnoreCase(currentLogin) ? AUTHORED
                         : detail.raw().requestedReviewers().stream().anyMatch(currentLogin::equalsIgnoreCase)
                                 || PullRequest.requestsTeam(detail.raw().requestedReviewers())
-                                && polled(PullRequestDiscovery::reviewRequests).contains(parseRef(pullRequest.repo(), pullRequest.number())) ? REVIEW_REQUESTED : OTHER,
+                                && discovery.polled(PullRequestDiscovery::reviewRequests).contains(parseRef(pullRequest.repo(), pullRequest.number())) ? REVIEW_REQUESTED : OTHER,
                 detail.timeline().stream()
                         .filter(event -> "review_requested".equals(event.event()) && currentLogin.equalsIgnoreCase(event.payload().requestedReviewer()))
                         .map(PrTimelineEvent::timestamp)
@@ -1797,71 +1201,6 @@ public class PullRequestService
                         .max(Comparator.naturalOrder()),
                 detail.reviewsComplete() && detail.timelineComplete() ? reviewDecision(detail.reviews(), detail.timeline()) : Optional.ofNullable(pullRequest.reviewDecision()),
                 activityFingerprints(detail));
-    }
-
-    /**
-     * The latest timeline activity that ends an acknowledgment: anything but the quiet events, bot comments and reviews, and review
-     * requests that do not name the viewer.
-     */
-    static Optional<Instant> attentionActivityAt(List<PrTimelineEvent> timeline, String viewer)
-    {
-        return timeline.stream().filter(event -> event.localEventKey().isEmpty()).flatMap(event -> switch (event.event()) {
-            case "review_thread" -> event.payload().comments().stream().filter(comment -> !bot(comment.actor(), comment.actorBot())).map(PrTimelineComment::timestamp);
-            case "commented", "reviewed" -> bot(event.actor(), event.payload().actorBot()) ? Stream.empty() : Stream.of(event.timestamp());
-            case "review_requested", "review_request_removed" -> viewer.equalsIgnoreCase(event.payload().requestedReviewer()) ? Stream.of(event.timestamp()) : Stream.empty();
-            default -> QUIET_EVENTS.contains(event.event()) ? Stream.empty() : Stream.of(event.timestamp());
-        }).filter(Objects::nonNull).max(Comparator.naturalOrder());
-    }
-
-    private static boolean bot(String actor, boolean actorBot)
-    {
-        return actorBot || actor != null && actor.endsWith("[bot]");
-    }
-
-    static Map<String, String> activityFingerprints(StoredPrDetail detail)
-    {
-        PrRawDetail raw = detail.raw();
-        PrRawDetail canonicalRaw = new PrRawDetail(
-                raw.title(), raw.htmlUrl(), raw.state(), raw.author(), raw.authorAvatarUrl(), raw.createdAt(), raw.updatedAt(), raw.mergedAt(), raw.body(),
-                raw.labels().stream().sorted().collect(toImmutableList()), new TreeMap<>(raw.labelColors()),
-                raw.assignees().stream().sorted().collect(toImmutableList()), raw.milestone(), raw.draft(), raw.mergeable(), raw.mergeableState(),
-                raw.additions(), raw.deletions(), raw.changedFiles(), raw.requestedReviewerCount(),
-                raw.requestedReviewers().stream().sorted().collect(toImmutableList()), raw.headSha(), raw.headRef(), raw.baseRef());
-        ImmutableMap.Builder<String, String> fingerprints = ImmutableMap.builder();
-        fingerprints.put("raw", fingerprint(canonicalRaw));
-        // Each successful source advances independently; a failed timeline fetch cannot hide a CI change.
-        if (detail.reviewsComplete()) {
-            fingerprints.put("reviews", fingerprint(detail.reviews().stream().map(Object::toString).sorted().collect(toImmutableList())));
-        }
-        if (detail.timelineComplete()) {
-            fingerprints.put("timeline", fingerprint(detail.timeline().stream().map(Object::toString).sorted().collect(toImmutableList())));
-        }
-        if (detail.checkRunsComplete()) {
-            fingerprints.put("checks", fingerprint(detail.checkRuns().stream().map(Object::toString).sorted().collect(toImmutableList())));
-        }
-        return fingerprints.buildOrThrow();
-    }
-
-    private static String fingerprint(Object value)
-    {
-        return Hashing.sha256().hashString(value.toString(), StandardCharsets.UTF_8).toString();
-    }
-
-    /** Like GitHub's page, a review from someone the timeline shows cannot push neither approves nor blocks the pull request. */
-    static Optional<String> reviewDecision(List<PrReviewState> reviews, List<PrTimelineEvent> timeline)
-    {
-        Set<Long> readOnly = timeline.stream()
-                .filter(event -> "reviewed".equals(event.event()) && event.remoteId() != null && Boolean.FALSE.equals(event.payload().authorCanPush()))
-                .map(PrTimelineEvent::remoteId)
-                .collect(toImmutableSet());
-        Set<String> verdicts = PrReviewState.latestVerdicts(reviews).stream()
-                .filter(review -> !readOnly.contains(review.remoteId()))
-                .map(PrReviewState::state)
-                .collect(toImmutableSet());
-        if (verdicts.contains("CHANGES_REQUESTED")) {
-            return Optional.of("CHANGES_REQUESTED");
-        }
-        return verdicts.contains("APPROVED") ? Optional.of("APPROVED") : Optional.empty();
     }
 
     private void syncDiffQuietly(PullRequestRead route, PullRequest pullRequest)
@@ -1918,124 +1257,6 @@ public class PullRequestService
         if (detail.raw() != null && detail.raw().state() != null) {
             store.updateDetails(prId, detail.raw());
         }
-    }
-
-    /**
-     * If the user has submitted a review on this PR outside the app (via the
-     * embedded github.com window, a browser tab, or the GitHub mobile app),
-     * mirror that state into {@code pr_view_state.handled_action} so the PR
-     * shows up correctly in the Handled bucket. A later remote review advances
-     * the baseline; an equal or newer local action remains authoritative.
-     */
-    private void reconcileHandledActionFromReviews(long prId, List<PrReviewState> reviews, String currentLogin, PrViewState existing)
-    {
-        PrReviewState review = latestHandledReview(reviews, currentLogin);
-        if (review == null) {
-            return;
-        }
-        // A review already recorded stays cleared once the PR needs review again; re-applying it made every refresh write the action and
-        // clear it again, and each write rebuilt the attention list. Only a newer review counts.
-        if (existing != null && (existing.handledAction() != null || existing.reviewedAt() != null)
-                && (review.submittedAt() == null || existing.reviewedAt() == null || !review.submittedAt().isAfter(existing.reviewedAt()))) {
-            return;
-        }
-        viewStateStore.markReviewed(prId, handledAction(review), review.commitId(), Optional.ofNullable(review.submittedAt()).orElse(Instant.now()));
-    }
-
-    private static PrReviewState latestHandledReview(List<PrReviewState> reviews, String currentLogin)
-    {
-        if (currentLogin == null || reviews == null || reviews.isEmpty()) {
-            return null;
-        }
-        PrReviewState derived = null;
-        for (PrReviewState r : reviews) {
-            if (r == null || !currentLogin.equalsIgnoreCase(r.login())) {
-                continue;
-            }
-            if (GithubReviewState.APPROVED.equals(r.state())
-                    || GithubReviewState.CHANGES_REQUESTED.equals(r.state())
-                    || GithubReviewState.COMMENTED.equals(r.state())) {
-                derived = r;
-            }
-            else if ("DISMISSED".equals(r.state())) {
-                // A later DISMISSED resets the derived state — if nothing
-                // else follows, the user effectively has no stance.
-                derived = null;
-            }
-        }
-        return derived;
-    }
-
-    private static HandledAction handledAction(PrReviewState review)
-    {
-        if (GithubReviewState.APPROVED.equals(review.state())) {
-            return HandledAction.APPROVED;
-        }
-        if (GithubReviewState.CHANGES_REQUESTED.equals(review.state())) {
-            return HandledAction.CHANGES_REQUESTED;
-        }
-        return HandledAction.COMMENTED;
-    }
-
-    static boolean needsReviewAgain(PullRequest pullRequest, StoredPrDetail detail, String currentLogin, PrViewState viewState)
-    {
-        if (viewState == null || viewState.handledAction() == null || viewState.reviewedAt() == null) {
-            return false;
-        }
-        if (currentLogin != null && detail.raw().requestedReviewers().stream()
-                .anyMatch(currentLogin::equalsIgnoreCase)
-                && detail.timeline().stream().anyMatch(event -> "review_requested".equals(event.event())
-                        && currentLogin.equalsIgnoreCase(event.payload().requestedReviewer())
-                        && event.timestamp() != null && event.timestamp().isAfter(viewState.reviewedAt()))) {
-            return true;
-        }
-        if (latestReviewState(detail.reviews(), currentLogin).map("DISMISSED"::equalsIgnoreCase).orElse(false)) {
-            return true;
-        }
-        // Approval keeps routine updates quiet until someone explicitly asks for review again or dismisses it.
-        if (viewState.handledAction() == HandledAction.APPROVED) {
-            return false;
-        }
-        String currentHeadSha = detail.raw().headSha();
-        if (viewState.reviewedHeadSha() != null && currentHeadSha != null
-                && !viewState.reviewedHeadSha().equals(currentHeadSha)) {
-            return true;
-        }
-        if (viewState.reviewedHeadSha() == null) {
-            Instant latestPush = PullRequestDetailMapper.latestPushAt(detail.timeline());
-            if (latestPush != null && latestPush.isAfter(viewState.reviewedAt())) {
-                return true;
-            }
-        }
-        return currentLogin != null && pullRequest.author() != null
-                && hasAuthorReplyAfter(detail.timeline(), currentLogin, pullRequest.author(), viewState.reviewedAt());
-    }
-
-    private static boolean hasAuthorReplyAfter(List<PrTimelineEvent> timeline, String currentLogin, String author, Instant reviewedAt)
-    {
-        return timeline.stream()
-                .filter(item -> "review_thread".equals(item.event()))
-                .filter(item -> item.payload().comments().stream().anyMatch(comment -> comment.inReplyToId() == null
-                        && currentLogin.equalsIgnoreCase(comment.actor())))
-                .flatMap(item -> item.payload().comments().stream())
-                .anyMatch(comment -> comment.inReplyToId() != null
-                        && author.equalsIgnoreCase(comment.actor())
-                        && comment.timestamp() != null
-                        && comment.timestamp().isAfter(reviewedAt));
-    }
-
-    private static Optional<String> latestReviewState(List<PrReviewState> reviews, String currentLogin)
-    {
-        if (currentLogin == null) {
-            return Optional.empty();
-        }
-        String state = null;
-        for (PrReviewState review : reviews) {
-            if (review != null && currentLogin.equalsIgnoreCase(review.login())) {
-                state = review.state();
-            }
-        }
-        return Optional.ofNullable(state);
     }
 
     record DetailRefresh(boolean full, PullRequestDetail detail)

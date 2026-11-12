@@ -1695,8 +1695,8 @@ class TestPullRequestService
         StoredPrDetail reordered = new StoredPrDetail(raw(), ImmutableList.of(), ImmutableList.of(), ImmutableList.of(second, first), ImmutableList.of(), false);
         StoredPrDetail changed = new StoredPrDetail(raw(), ImmutableList.of(), ImmutableList.of(),
                 ImmutableList.of(first, new PrCheckRunState(2L, "two", "completed", "failure", null, "check_run", null, null)), ImmutableList.of(), false);
-        assertThat(PullRequestService.activityFingerprints(reordered)).isEqualTo(PullRequestService.activityFingerprints(baseline));
-        assertThat(PullRequestService.activityFingerprints(changed)).isNotEqualTo(PullRequestService.activityFingerprints(baseline));
+        assertThat(PullRequestAttention.activityFingerprints(reordered)).isEqualTo(PullRequestAttention.activityFingerprints(baseline));
+        assertThat(PullRequestAttention.activityFingerprints(changed)).isNotEqualTo(PullRequestAttention.activityFingerprints(baseline));
         assertThat(PullRequestDetailMapper.aggregateCiStatus(changed.checkRuns())).isEqualTo(PullRequestDetailMapper.aggregateCiStatus(baseline.checkRuns()));
     }
 
@@ -1715,9 +1715,9 @@ class TestPullRequestService
         StoredPrDetail partial = new StoredPrDetail(reordered, ImmutableList.of(), ImmutableList.of(),
                 ImmutableList.of(new PrCheckRunState(1L, "ci", "completed", "failure", null, "check_run", null, null)), ImmutableList.of(StoredPrDetail.TIMELINE), false);
 
-        assertThat(PullRequestService.activityFingerprints(partial)).containsKey("checks").doesNotContainKey("timeline");
-        assertThat(PullRequestService.activityFingerprints(partial).get("raw")).isEqualTo(PullRequestService.activityFingerprints(baseline).get("raw"));
-        assertThat(PullRequestService.activityFingerprints(partial).get("checks")).isNotEqualTo(PullRequestService.activityFingerprints(baseline).get("checks"));
+        assertThat(PullRequestAttention.activityFingerprints(partial)).containsKey("checks").doesNotContainKey("timeline");
+        assertThat(PullRequestAttention.activityFingerprints(partial).get("raw")).isEqualTo(PullRequestAttention.activityFingerprints(baseline).get("raw"));
+        assertThat(PullRequestAttention.activityFingerprints(partial).get("checks")).isNotEqualTo(PullRequestAttention.activityFingerprints(baseline).get("checks"));
     }
 
     @Test
@@ -1737,28 +1737,28 @@ class TestPullRequestService
                         new PrTimelineComment(9L, "coderabbitai[bot]", null, true, human.plusSeconds(7), "nit", null, null, null, ImmutableList.of()))).build(), Optional.empty()),
                 new PrTimelineEvent(null, "commented", "me", human.plusSeconds(8), "posting", Optional.of("local")));
 
-        assertThat(PullRequestService.attentionActivityAt(quiet, "Me")).contains(human);
+        assertThat(PullRequestAttention.attentionActivityAt(quiet, "Me")).contains(human);
         PrTimelinePayload requestedFromMe = PrTimelinePayload.builder().requestedReviewer("me").build();
-        assertThat(PullRequestService.attentionActivityAt(ImmutableList.<PrTimelineEvent>builder().addAll(quiet)
+        assertThat(PullRequestAttention.attentionActivityAt(ImmutableList.<PrTimelineEvent>builder().addAll(quiet)
                 .add(new PrTimelineEvent(10L, "review_requested", "alice", human.plusSeconds(9), null, requestedFromMe, Optional.empty()))
                 .build(), "Me")).contains(human.plusSeconds(9));
         PrTimelineComment reply = new PrTimelineComment(12L, "bob", null, false, human.plusSeconds(20), "why?", null, null, null, ImmutableList.of());
-        assertThat(PullRequestService.attentionActivityAt(ImmutableList.of(new PrTimelineEvent(11L, "review_thread", "bob", human, null,
+        assertThat(PullRequestAttention.attentionActivityAt(ImmutableList.of(new PrTimelineEvent(11L, "review_thread", "bob", human, null,
                 PrTimelinePayload.builder().comments(ImmutableList.of(reply)).build(), Optional.empty())), "me")).contains(human.plusSeconds(20));
-        assertThat(PullRequestService.attentionActivityAt(ImmutableList.of(new PrTimelineEvent(13L, "added_to_merge_queue", "alice", human, null, Optional.empty())), "me"))
+        assertThat(PullRequestAttention.attentionActivityAt(ImmutableList.of(new PrTimelineEvent(13L, "added_to_merge_queue", "alice", human, null, Optional.empty())), "me"))
                 .contains(human);
-        assertThat(PullRequestService.attentionActivityAt(ImmutableList.of(quiet.get(1)), "me")).isEmpty();
+        assertThat(PullRequestAttention.attentionActivityAt(ImmutableList.of(quiet.get(1)), "me")).isEmpty();
     }
 
     @Test
     void reviewDecisionUsesActualLatestVerdictsAndDismissals()
     {
-        assertThat(PullRequestService.reviewDecision(ImmutableList.of(
+        assertThat(PullRequestAttention.reviewDecision(ImmutableList.of(
                 new PrReviewState(null, "reviewer", null, false, "CHANGES_REQUESTED", REVIEWED_AT, null, null, null),
                 new PrReviewState(null, "reviewer", null, false, "APPROVED", REVIEWED_AT.plusSeconds(1), null, null, null),
                 new PrReviewState(null, "reviewer", null, false, "COMMENTED", REVIEWED_AT.plusSeconds(2), null, null, null)), ImmutableList.of()))
                 .contains("APPROVED");
-        assertThat(PullRequestService.reviewDecision(ImmutableList.of(
+        assertThat(PullRequestAttention.reviewDecision(ImmutableList.of(
                 new PrReviewState(null, "reviewer", null, false, "CHANGES_REQUESTED", REVIEWED_AT, null, null, null),
                 new PrReviewState(null, "reviewer", null, false, "DISMISSED", REVIEWED_AT.plusSeconds(1), null, null, null)), ImmutableList.of()))
                 .isEmpty();
@@ -1775,8 +1775,8 @@ class TestPullRequestService
         PrTimelineEvent committer = new PrTimelineEvent(2L, "reviewed", "committer", REVIEWED_AT, null,
                 PrTimelinePayload.builder().authorCanPush(true).build(), Optional.empty());
 
-        assertThat(PullRequestService.reviewDecision(approvals.subList(0, 1), ImmutableList.of(contributor))).isEmpty();
-        assertThat(PullRequestService.reviewDecision(approvals, ImmutableList.of(contributor, committer))).contains("APPROVED");
+        assertThat(PullRequestAttention.reviewDecision(approvals.subList(0, 1), ImmutableList.of(contributor))).isEmpty();
+        assertThat(PullRequestAttention.reviewDecision(approvals, ImmutableList.of(contributor, committer))).contains("APPROVED");
     }
 
     @Test
@@ -3560,7 +3560,7 @@ class TestPullRequestService
     {
         PrViewState reviewed = new PrViewState(12L, REVIEWED_AT, REVIEWED_AT, action, "previous-head");
 
-        assertThat(PullRequestService.needsReviewAgain(storedPullRequest(), stored(), "me", reviewed)).isEqualTo(needsReview);
+        assertThat(PullRequestAttention.needsReviewAgain(storedPullRequest(), stored(), "me", reviewed)).isEqualTo(needsReview);
     }
 
     @ParameterizedTest
@@ -3577,7 +3577,7 @@ class TestPullRequestService
                 ImmutableList.of(new PrTimelineEvent(40L, "review_thread", "me", REVIEWED_AT, null, thread, Optional.empty())),
                 ImmutableList.of(), ImmutableList.of(), true);
 
-        assertThat(PullRequestService.needsReviewAgain(storedPullRequest(), detail, "me", reviewed)).isEqualTo(needsReview);
+        assertThat(PullRequestAttention.needsReviewAgain(storedPullRequest(), detail, "me", reviewed)).isEqualTo(needsReview);
     }
 
     @ParameterizedTest
@@ -3594,7 +3594,7 @@ class TestPullRequestService
                         PrTimelinePayload.builder().requestedReviewer(requestedReviewer).build(), Optional.empty())),
                 ImmutableList.of(), ImmutableList.of(), true);
 
-        assertThat(PullRequestService.needsReviewAgain(storedPullRequest(), detail, "me", reviewed)).isEqualTo(needsReview);
+        assertThat(PullRequestAttention.needsReviewAgain(storedPullRequest(), detail, "me", reviewed)).isEqualTo(needsReview);
     }
 
     @ParameterizedTest
@@ -4038,7 +4038,7 @@ class TestPullRequestService
 
     private PullRequestService newService(Clock clock)
     {
-        return new PullRequestService(gitHub, integrations, repositories, accounts, store, snapshots, detailStore, new PullRequestDetailFetcher(
+        return new PullRequestService(gitHub, integrations, repositories, store, snapshots, detailStore, new PullRequestDetailFetcher(
                 integrations,
                 Runnable::run), viewStateStore, recent, credentialService, connections, requests, workspaceHosting, metadata, workspaces, applicationContext,
                 syncSettings, issues, writeVersion, clock);
