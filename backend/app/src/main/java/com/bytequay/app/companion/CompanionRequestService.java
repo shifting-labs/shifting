@@ -49,7 +49,6 @@ import static com.bytequay.app.companion.CompanionRequestContract.DAY;
 import static com.bytequay.app.companion.CompanionRequestContract.RECEIPT_LIFETIME;
 import static com.bytequay.app.config.AsyncConfig.IO_EXECUTOR;
 import static com.google.common.base.Preconditions.checkArgument;
-import static com.google.common.base.Preconditions.checkState;
 import static com.google.common.collect.ImmutableList.toImmutableList;
 import static java.util.Objects.requireNonNull;
 
@@ -97,12 +96,14 @@ public class CompanionRequestService
                 return previous.orElseThrow();
             }
             request.current(clock.millis());
-            checkState(store.countProtected() < 128, "Too many requests await an outcome; wait for their receipts");
             long now = clock.millis();
-            Map<String, String> actions = request.operation() instanceof CompanionRequestContract.AssistantMessage
+            // A refusal must still produce a receipt; otherwise the helper resends the request until it expires.
+            boolean busy = store.countActive() >= 128;
+            Map<String, String> actions = !busy && request.operation() instanceof CompanionRequestContract.AssistantMessage
                     ? ImmutableMap.of("assistant-reply", "executing") : ImmutableMap.of();
             CompanionRequest value = new CompanionRequest(request.requestId(), grant.grantId(), request.phoneId(), request.destinationMacId(), request.accountScope(),
-                    hash, authorization.request(), request.expiresAt(), now, now, 1, CompanionRequest.State.ACCEPTED, "Accepted by the Mac",
+                    hash, authorization.request(), request.expiresAt(), now, now, 1, busy ? CompanionRequest.State.REJECTED : CompanionRequest.State.ACCEPTED,
+                    busy ? "The Mac is busy with other phone requests. Send this again after they finish." : "Accepted by the Mac",
                     Optional.empty(), actions, 0, 0, 0);
             store.insert(value);
             return value;

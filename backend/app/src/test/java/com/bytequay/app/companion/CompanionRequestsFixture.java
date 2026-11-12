@@ -104,7 +104,8 @@ final class CompanionRequestsFixture
         when(store.awaitingPublication(any(), anyLong(), anyLong(), anyInt())).thenAnswer(call -> rows.values().stream()
                 .filter(value -> value.revision() > value.cloudRevision() || value.protectedOutcome() && value.cloudLeaseExpiresAt() < call.<Long>getArgument(1)
                         || value.cloudPublishedAt() < call.<Long>getArgument(2)).limit(call.<Integer>getArgument(3)).toList());
-        when(store.countProtected()).thenAnswer(_ -> rows.values().stream().filter(CompanionRequest::protectedOutcome).count());
+        when(store.countActive()).thenAnswer(_ -> rows.values().stream().filter(value -> value.state() == CompanionRequest.State.ACCEPTED
+                || value.state() == CompanionRequest.State.EXECUTING).count());
         doAnswer(call -> {
             call.<Runnable>getArgument(0).run();
             return null;

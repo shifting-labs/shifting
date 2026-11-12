@@ -43,7 +43,7 @@ public interface CompanionRequestJpaRepository
             + "AND r.id > :afterId ORDER BY r.id ASC")
     List<CompanionRequestEntity> unresolvedAfter(String afterId, Pageable page);
 
-    long countByProtectedOutcomeTrue();
+    long countByStateIn(List<String> states);
 
     void deleteByProtectedOutcomeFalseAndUpdatedAtLessThanAndRequestExpiresAtLessThan(long updatedBefore, long now);
 }

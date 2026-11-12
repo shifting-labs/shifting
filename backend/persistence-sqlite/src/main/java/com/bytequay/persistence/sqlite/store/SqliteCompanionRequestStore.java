@@ -86,9 +86,9 @@ public class SqliteCompanionRequestStore
 
     @Override
     @Transactional(readOnly = true)
-    public long countProtected()
+    public long countActive()
     {
-        return requests.countByProtectedOutcomeTrue();
+        return requests.countByStateIn(ImmutableList.of("ACCEPTED", "EXECUTING"));
     }
 
     @Override

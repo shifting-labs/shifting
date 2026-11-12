@@ -52,7 +52,7 @@ class TestSqliteCompanionRequestStore
         assertThat(store.find("merge")).contains(queued);
         assertThat(store.replace(queued.published(50_000, 3000), queued.revision())).isTrue();
         assertThat(store.find("merge").orElseThrow().result().orElseThrow().outcome()).contains("mergeQueued");
-        assertThat(store.countProtected()).isZero();
+        assertThat(store.countActive()).isZero();
     }
 
     @Test
@@ -64,7 +64,7 @@ class TestSqliteCompanionRequestStore
         CompanionRequest action = request("action", 1000).outcome(CompanionRequest.State.COMPLETED, "sent", Optional.empty(), 2000)
                 .actions(ImmutableMap.of("action", "executing"), 2001);
         ImmutableList.of(pending, uncertain, completed, action).forEach(store::insert);
-        assertThat(store.countProtected()).isEqualTo(3);
+        assertThat(store.countActive()).isEqualTo(1);
         store.deleteSettledBefore(3000, 10_000);
         assertThat(store.find("completed")).isEmpty();
         assertThat(store.find("pending")).isPresent();

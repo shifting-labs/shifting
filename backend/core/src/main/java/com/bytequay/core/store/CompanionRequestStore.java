@@ -34,7 +34,8 @@ public interface CompanionRequestStore
 
     List<CompanionRequest> unresolvedAfter(String id, int limit);
 
-    long countProtected();
+    /** Requests admitted but not yet settled; uncertain outcomes are excluded so they never block new work. */
+    long countActive();
 
     void deleteSettledBefore(long updatedBefore, long now);
 }

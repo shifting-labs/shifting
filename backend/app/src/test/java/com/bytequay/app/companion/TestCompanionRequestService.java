@@ -149,6 +149,25 @@ class TestCompanionRequestService
     }
 
     @Test
+    void uncertainOutcomesNeverBlockNewRequestsAndABusyMacAnswersWithARejection()
+            throws Exception
+    {
+        CompanionRequestsFixture test = new CompanionRequestsFixture();
+        for (int index = 0; index < 128; index++) {
+            test.service.accept(CompanionRequestsFixture.signed(startTask(index)));
+        }
+        CompanionRequestContract.Receipt busy = test.service.accept(CompanionRequestsFixture.signed(startTask(128)));
+        assertThat(busy.status()).isEqualTo("rejected");
+        assertThat(busy.protectedOutcome()).isFalse();
+        assertThat(test.service.accept(CompanionRequestsFixture.signed(startTask(128)))).isEqualTo(busy);
+        for (String id : test.rows.keySet().stream().filter(id -> test.rows.get(id).state() == CompanionRequest.State.ACCEPTED).toList()) {
+            test.ledger.settle(id, CompanionRequest.State.UNCERTAIN, "unknown", Optional.empty());
+        }
+        assertThat(test.service.accept(CompanionRequestsFixture.signed(startTask(129))).status()).isEqualTo("accepted");
+        verifyNoInteractions(test.commands);
+    }
+
+    @Test
     void recoversReservedExecutionAsUncertainWithoutCallingTheProvider()
             throws Exception
     {
@@ -218,6 +237,12 @@ class TestCompanionRequestService
                 .getBytes(StandardCharsets.UTF_8);
         assertThatThrownBy(() -> test.ledger.decode(fractional, Request.class)).isInstanceOf(IllegalArgumentException.class);
         verifyNoInteractions(test.commands);
+    }
+
+    private static Request startTask(int index)
+    {
+        return new Request(1, String.format("aaaaaaaa-0000-0000-0000-%012d", index), PHONE, MAC, ACCOUNT, NOW, NOW + 1000,
+                new CompanionRequestContract.StartTask("workspace", "Start fixture"));
     }
 
     private static Request request(String account, long created, long expires, String prompt)
