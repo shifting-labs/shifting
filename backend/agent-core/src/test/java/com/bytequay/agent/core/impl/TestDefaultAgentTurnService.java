@@ -4770,7 +4770,7 @@ class TestDefaultAgentTurnService
     {
         service.start(command("first", "key-1"));
 
-        assertThat(driver.openedContexts().getFirst().options().instructions().orElse("")).contains(DefaultAgentTurnService.CODE_QUERY_INSTRUCTIONS);
+        assertThat(driver.openedContexts().getFirst().options().instructions().orElse("")).contains(AgentSessionPolicy.CODE_QUERY_INSTRUCTIONS);
         assertThat(codeQuery().call("{\"operation\": \"SYMBOLS\", \"path\": \"src/main.go\", \"query\": \"cleanup\", \"limit\": 20}")).isEqualTo("symbols:cleanup");
         assertThat(queriedWorktree).isEqualTo(task.taskWorktree().orElseThrow());
     }

@@ -37,8 +37,6 @@ import com.bytequay.agent.core.ApprovalDecision;
 import com.bytequay.agent.core.ApprovalId;
 import com.bytequay.agent.core.ApprovalRequest;
 import com.bytequay.agent.core.BlobRef;
-import com.bytequay.agent.core.BuildCacheRoots;
-import com.bytequay.agent.core.CherryPickCommands;
 import com.bytequay.agent.core.CodeQueryService;
 import com.bytequay.agent.core.DevelopmentAutomation;
 import com.bytequay.agent.core.DevelopmentTurnCompletion;
@@ -54,11 +52,8 @@ import com.bytequay.agent.core.ReviewTurnInputResolver;
 import com.bytequay.agent.core.StartAgentTurnCommand;
 import com.bytequay.agent.core.SteerAgentTurnCommand;
 import com.bytequay.agent.core.TaskId;
-import com.bytequay.agent.core.TaskResources;
 import com.bytequay.agent.core.TaskState;
 import com.bytequay.agent.core.TaskToolCatalog;
-import com.bytequay.agent.core.TaskWorktree;
-import com.bytequay.agent.core.TemporaryRoots;
 import com.bytequay.agent.core.ToolCounters;
 import com.bytequay.agent.core.TurnId;
 import com.bytequay.agent.core.TurnState;
@@ -70,12 +65,8 @@ import com.bytequay.agent.core.store.AgentUnitOfWork;
 import com.bytequay.agent.core.store.QueuedInputStore;
 import com.bytequay.agent.core.store.SteerDeliveryStore;
 import com.bytequay.agent.core.store.TaskLogStore;
-import com.bytequay.agent.spi.AgentApprovalHandler;
 import com.bytequay.agent.spi.AgentAttachment;
-import com.bytequay.agent.spi.AgentCommandPolicy;
 import com.bytequay.agent.spi.AgentDeliveryUncertainException;
-import com.bytequay.agent.spi.AgentPermissionPolicy;
-import com.bytequay.agent.spi.AgentPermissionScope;
 import com.bytequay.agent.spi.AgentProviderStatus;
 import com.bytequay.agent.spi.AgentProviderUnavailableException;
 import com.bytequay.agent.spi.AgentSessionContext;
@@ -85,24 +76,18 @@ import com.bytequay.agent.spi.AgentTurnFailureKind;
 import com.bytequay.agent.spi.AgentTurnInput;
 import com.bytequay.agent.spi.AgentTurnResult;
 import com.bytequay.agent.spi.AgentUnavailableException;
-import com.bytequay.agent.spi.CodeQuery;
-import com.bytequay.agent.spi.CodeQueryBridge;
 import com.bytequay.agent.spi.DevelopmentResultReport;
 import com.bytequay.agent.spi.ProviderApprovalDecision;
 import com.bytequay.agent.spi.ProviderApprovalRequest;
 import com.bytequay.agent.spi.ProviderTurnRef;
-import com.bytequay.agent.spi.ReviewBridge;
 import com.bytequay.agent.spi.RunningTurn;
-import com.bytequay.agent.spi.SessionAccess;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
-import io.github.shiftinglabs.codej.Tool;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;
-import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -144,25 +129,6 @@ import static java.util.Objects.requireNonNull;
 public final class DefaultAgentTurnService
         implements AgentTurnService
 {
-    static final String CODE_QUERY_INSTRUCTIONS = """
-            ByteQuay provides code_query for Java, Go and Rust in this task's own working copy. \
-            It shares the IDE's language services. Use SYMBOLS for a name search, DOCUMENT_SYMBOLS \
-            for an outline, or DEFINITIONS, REFERENCES, IMPLEMENTATIONS, INCOMING_CALLS and \
-            OUTGOING_CALLS at a source position. DIAGNOSTICS reads currently published diagnostics; \
-            no diagnostics is not proof of a successful build or test. Always name a repository-relative \
-            source path to activate its language. Positions and ranges use one-based lines and UTF-16 \
-            columns. Read current source before choosing a position. Supply a limit from 1 to 200. \
-            SYMBOLS also requires query; positional operations require line and column. \
-            Results include task, revision and working-copy fingerprint. They cover imported projects \
-            and can be partial while indexing. Check status and truncation, inspect the actual source, \
-            and use compiler/test/runtime evidence for correctness. Stale or unsaved results must be \
-            retried after the source is reconciled. If unavailable or unsupported, continue with normal \
-            source and text search; do not install or start another index. This is not natural-language \
-            architecture search or a repository dependency graph. Use ordinary source search for those \
-            questions and never describe text matches as semantic callers.""";
-
-    private static final List<String> UNSANDBOXED_MAVEN = ImmutableList.of("mvn *", "./mvnw *", "mvnd *");
-    private static final List<String> DOCKER_SOCKETS = ImmutableList.of("/var/run/docker.sock", "~/.docker/run/docker.sock", "~/.orbstack/run/docker.sock");
     private static final Logger log = LoggerFactory.getLogger(DefaultAgentTurnService.class);
     private static final Logger sendTiming = LoggerFactory.getLogger("com.bytequay.agent.SendTiming");
 
@@ -181,9 +147,7 @@ public final class DefaultAgentTurnService
     private final AgentTurnEventRouter eventRouter;
     private final AgentApprovalService approvalService;
     private final AgentRuntimeRegistry runtimeRegistry;
-    private final CodeQueryService codeQueries;
-    private final Function<AgentTask, String> managedInstructions;
-    private final TaskToolCatalog taskTools;
+    private final AgentSessionPolicy sessionPolicy;
     private final ReviewTurnInputResolver reviewTurnInput;
     private final Clock clock;
     private final Duration maximumTurnRuntime;
@@ -273,9 +237,6 @@ public final class DefaultAgentTurnService
         this.metricsService = requireNonNull(metricsService, "metricsService is null");
         this.approvalService = requireNonNull(approvalService, "approvalService is null");
         this.runtimeRegistry = requireNonNull(runtimeRegistry, "runtimeRegistry is null");
-        this.codeQueries = requireNonNull(codeQueries, "codeQueries is null");
-        this.managedInstructions = requireNonNull(managedInstructions, "managedInstructions is null");
-        this.taskTools = requireNonNull(taskTools, "taskTools is null");
         this.reviewTurnInput = requireNonNull(reviewTurnInput, "reviewTurnInput is null");
         this.clock = requireNonNull(clock, "clock is null");
         this.maximumTurnRuntime = requireNonNull(maximumTurnRuntime, "maximumTurnRuntime is null");
@@ -287,6 +248,7 @@ public final class DefaultAgentTurnService
         this.stopChildren = requireNonNull(stopChildren, "stopChildren is null");
         this.idleWorktreePreparation = requireNonNull(idleWorktreePreparation, "idleWorktreePreparation is null");
         this.environment = ImmutableMap.copyOf(environment);
+        this.sessionPolicy = new AgentSessionPolicy(codeQueries, managedInstructions, taskTools, this.environment);
         this.eventRouter = new AgentTurnEventRouter(turnStore, eventService, eventCommitter, metricsService, runtimeRegistry, launchedTurns::containsKey, clock);
         this.retryWait = (delay, retry) -> CompletableFuture.delayedExecutor(delay.toMillis(), TimeUnit.MILLISECONDS, this.queueStarter).execute(retry);
     }
@@ -2005,23 +1967,6 @@ public final class DefaultAgentTurnService
         unitOfWork.execute(() -> taskStore.update(taskStore.require(task.id()).releaseWorktreeMutation(claim.orElseThrow(), releasedAt)));
     }
 
-    private Optional<CodeQueryBridge> codeQueriesBridge(AgentTask task)
-    {
-        return task.taskWorktree()
-                .filter(worktree -> !task.laneId().value().startsWith("deepseek-key-"))
-                .map(worktree -> new CodeQueryBridge(query -> queryForAgent(worktree, query), CODE_QUERY_INSTRUCTIONS));
-    }
-
-    private String queryForAgent(TaskWorktree worktree, CodeQuery query)
-    {
-        try {
-            return codeQueries.query(worktree, query);
-        }
-        catch (RuntimeException failure) {
-            return "Code query unavailable. Continue with normal source and search tools. " + failure.getMessage();
-        }
-    }
-
     /** The task's open session when this turn may run on it: same worktree and setup, and kept for another turn; otherwise it is closed. */
     private Optional<TaskSessions.TaskSession> prepareExistingSession(AgentTask task, AgentTurn turn, TaskSessions.SessionPlan plan,
             Optional<TaskSessions.TaskSession> existing)
@@ -2041,82 +1986,11 @@ public final class DefaultAgentTurnService
     {
         timing("turn.session_context.begin", task.id(), turnId);
         lanes.checkWorkspaceAccess(task.laneId(), task.workspaceId());
-        TaskResources resources = resourceService.require(task.id());
-        // A CI repair writes its development task's checkout; branch admission keeps the two from writing at once.
-        SessionAccess access = task.taskWorktree().isPresent() && !task.ownsWorktree() && settings.permissionPolicy() != AgentPermissionPolicy.CI_AUTOFIX
-                ? SessionAccess.REVIEW_READ_ONLY : SessionAccess.FULL;
-        String taskId = task.id().toString();
-        boolean full = access == SessionAccess.FULL;
-        boolean cherryPick = settings.permissionPolicy() == AgentPermissionPolicy.CHERRY_PICK;
-        boolean network = full && !cherryPick;
-        boolean review = taskTools.review(taskId);
-        AgentPermissionScope base = new AgentPermissionScope(settings.permissionPolicy(), access, review, full && taskTools.issueBound(taskId));
-        // ByteQuay's command rules lead the agent's instructions and tell Claude's own reviewer what to refuse.
-        AgentPermissionScope scope = AgentCommandPolicy.apply(base
-                // Development and CI repair download dependencies while they build; a cherry-pick never needs the network.
-                .withNetwork(network)
-                // Maven's resolver cannot log in to Claude's sandbox proxy, so a build runs Maven outside it; code under review stays in.
-                .withUnsandboxedCommands(network && !review ? UNSANDBOXED_MAVEN : ImmutableList.of())
-                // Build tools such as Testcontainers connect directly to Docker, without invoking its CLI.
-                .withUnixSockets(network ? DOCKER_SOCKETS : ImmutableList.of())
-                // A session that downloads dependencies fills the user's build caches; an attended one may also use the
-                // host's temporary folders, which an unattended one could leave scripts in for later builds.
-                .withWritableRoots(ImmutableList.<Path>builder()
-                        .addAll(network ? BuildCacheRoots.writableRoots(environment) : ImmutableList.of())
-                        .addAll(full && !settings.permissionPolicy().unattended() ? TemporaryRoots.temporary(environment) : ImmutableList.of())
-                        .build())
-                // Only a turn someone attends browses the web; an unattended repair or cherry-pick works from what it was given.
-                .withWebSearch(full && !settings.permissionPolicy().unattended())
-                // An unattended repair or cherry-pick works alone, so one agent answers for every change it makes. A review starts
-                // helpers only when it is attended in its own checkout; any other review works alone too.
-                .withNoSubagents(settings.permissionPolicy().unattended() || review && (!base.reviewReads() || !taskTools.reviewChildContext(taskId)))
-                // A private review's helpers only read, so every finding it reports is the reviewer's own.
-                .withReadOnlySubagents(review)
-                // A cherry-pick may change history only by its expected fixup, so ByteQuay judges every command it runs.
-                .withApproveEveryCommand(cherryPick)
-                // A repair's automatic approval reviewer must not widen an unattended sandbox, so it is fixed at launch.
-                .withFixedSandbox(settings.permissionPolicy() == AgentPermissionPolicy.CI_AUTOFIX)
-                // A private review's experiments stay uncommitted; every other task that writes its checkout may commit there.
-                .withCommits(full && !review)
-                // A private review's experiments each ask before they change the checkout.
-                .withApproveEveryEdit(review));
-        // A session takes the task's next turns too, so its requests go to the turn that is running when they come.
-        AgentApprovalHandler approvals = (request, timeout) -> requestApproval(task.id(), request, timeout);
-        TaskToolCatalog.SessionTools offered = taskTools.forSession(taskId, scope, approvals);
-        // App Server cannot add a root-only tool to a Codex conversation that started without one; it waits for the next conversation.
-        // A session whose subagents only read resumes such a conversation alone instead, so its root-only tools stay.
-        boolean rootTools = task.laneId().usesClaude() || scope.readOnlySubagents()
-                || task.sessionReference().stream().noneMatch(reference -> reference.contractVersion() == 1);
-        List<Tool> tools = rootTools ? offered.tools() : offered.tools().stream().filter(Tool::subagents).collect(toImmutableList());
-        String instructions = managedInstructions.apply(task) + developmentInstructions(settings);
-        AgentSessionContext context = new AgentSessionContext(
-                taskId,
-                task.worktree(),
-                resources.runtimeDirectory(),
-                resources.providerDirectory(),
-                settings.permissionPolicy(),
-                task.sessionReference(),
-                // A cherry-pick runs unattended: its rule answers the agent's requests, and none becomes a card.
-                cherryPick ? CherryPickCommands::decide : review ? reviewApprovals(approvals) : approvals,
-                settings.model(),
-                settings.effort(),
-                access,
-                codeQueriesBridge(task),
-                offered.instructions().isEmpty() ? instructions : instructions + "\n\n" + offered.instructions(),
-                Optional.empty(),
-                tools)
-                // A review or an unattended turn has nobody to answer a question.
-                .withTaskScope(scope, access == SessionAccess.FULL && !scope.review() && !scope.unattended());
+        // Retained sessions route approvals to whichever turn is running when the request arrives.
+        AgentSessionContext context = sessionPolicy.context(task, settings, resourceService.require(task.id()),
+                (request, timeout) -> requestApproval(task.id(), request, timeout));
         timing("turn.session_context.end", task.id(), turnId);
         return context;
-    }
-
-    /** A review's remote and history writes are refused before any card: review authority is never extended by an approval. */
-    private static AgentApprovalHandler reviewApprovals(AgentApprovalHandler approvals)
-    {
-        return (request, timeout) -> request.command().flatMap(ReviewBridge::deniedReason)
-                .<CompletionStage<ProviderApprovalDecision>>map(reason -> CompletableFuture.completedFuture(ProviderApprovalDecision.deny(reason)))
-                .orElseGet(() -> approvals.request(request, timeout));
     }
 
     private TaskSessions.TaskSession session(AgentTask task, TurnId turnId, TaskSessions.SessionPlan plan, Optional<TaskSessions.TaskSession> prepared)
@@ -2156,39 +2030,6 @@ public final class DefaultAgentTurnService
             suppressFailure(failure, () -> runtimeRegistry.closeSession(task.id()));
             throw failure;
         }
-    }
-
-    private static String developmentInstructions(AgentTurnSettings settings)
-    {
-        return settings.developmentAutomation().map(automation -> {
-            if (!automation.enabled()) {
-                return """
-
-                        No automatic delivery is enabled for this turn. Keep investigation and experiments local
-                        unless the user explicitly requests a commit, push, or PR update; those requests follow
-                        the shared development authorization rules. This does not change the task's development scope.
-                        """;
-            }
-            return """
-
-                    Accepted development delivery for this turn:
-                    Commit finished development work: %s. Auto draft PR: %s. Auto CI fix: %s. Auto-Review fix: %s. Auto-merge: %s.
-                    Merging is ByteQuay's own step after its delay; never merge, enqueue or enable auto-merge on the pull request yourself.
-                    Normal development commits finished task work in focused commits using the repository's commit
-                    conventions, after resolving user decisions. No commit message carries an attribution,
-                    co-authorship, or generated-with trailer. A publication-only assignment must not create commits.
-                    ByteQuay requests push and draft creation in a separate scoped follow-up. Do not publish during
-                    this development turn unless the user's request explicitly asks you to. Auto CI fix selects the
-                    later bounded CI service; it does not authorize an agent to start its own unattended loop.
-                    The accepted settings alone control subsequent delivery, including ready promotion after Auto CI fix.
-                    If an explicit user request conflicts with delivery, report readyForDelivery=false and explain
-                    the conflict. Preserve unfinished work and wait for the user's decision; do not execute the conflicting step.
-                    A review-before-publication hold does not prohibit authorized local commits. Reviewers share
-                    this task's working copy and can review uncommitted changes. Do not commit solely to enable review.
-                    Keep readyForDelivery=false until the publication hold is lifted.
-                    A generated request to create a draft is one step, not a user instruction to skip later enabled steps.
-                    """.formatted(automation.autoCommit(), automation.autoDraftPr(), automation.autoCiFix(), automation.reviewFix(), automation.autoMerge());
-        }).orElse("");
     }
 
     private CompletionStage<ProviderApprovalDecision> requestApproval(TaskId taskId, ProviderApprovalRequest request, Duration timeout)
