@@ -34,7 +34,8 @@ snapshot are retained for rollback. Post-fix phone checks retain the saved Mac
 and chats, show compact Results, and load a fresh conversation, task result, PR
 list/detail, and selected patch. Returning from the patch shows no false refresh
 error. Recent retains the visited PR across a phone-app restart without loading
-its repository list. The user confirms audible Listen playback.
+its repository list. The user confirms audible Listen playback and physical-phone dictation that
+leaves recognized text as an unsent draft.
 The preceding physical-phone check verified the saved
 Mac, exact Assistant reply, PR overview/checks/discussion/files/patch, and an
 existing task with its stored result. Navigation reproduced a false refresh
@@ -46,8 +47,8 @@ Current desktop companion checks pass 141 tests; read/sync checks pass 44 tests,
 and voice/background checks pass 42 tests. Recovery coverage passes all 102
 shared tests. Six-digit input checks pass 24 model tests, one hosted render,
 and one UI test. Dense-home and reference-layout regressions pass in light and
-dark large text. Physical dictation, interruption/audio-route behavior, APNs
-delivery, live interruption recovery, and two physical Macs remain unverified.
+dark large text. Audio interruption/route changes, APNs delivery, live interruption recovery,
+and two physical Macs remain unverified.
 
 The earlier integrated signed app passes the compact Assistant
 check: proposal, guidance, and successful reply cancellation within the unchanged
@@ -126,7 +127,7 @@ followed by verified revocation, phone cache clearing, and cloud/process cleanup
 | **3 — foreground flows verified** | Two-Mac attention Inbox and original-Mac task decisions passed | Matching repository names, All/Unread/Mac filters, exact results, and one completed decision per origin; offline/reconnect and physical Macs remain open |
 | **4 — UI integrated; main flows verified** | Assistant, PR, and two-Mac foreground flows and independent cleanup pass | Both Macs show exact results and original-Mac Allow once completions, correct All/Unread/Mac filters and read marks, with unchanged duplicate counters. Phone revocations, empty cloud accounting, and owned-process exit pass; the separate PR Host finalize limitation remains recorded |
 | **5 — implementation, local recovery, and small-record live check verified** | Complete remaining live storage stress and recovery checks | Combined scoped tests and live two-writer accounting/stale-view cleanup pass. Deterministic interrupted-cleanup tests pass; signed-path interruption, forced server conflicts, and pressure thresholds remain open within the 1 GB product target |
-| **6 — physical browsing verified; fixes installed** | Verify updated phone behavior and remaining device flows | Saved Mac and exact Assistant reply passed. PR overview, checks, discussion, files, patch, and an existing task result were inspected on the phone. Queue delay, cancellation error, duplicate Back, and crowded Results fixes are installed. Post-fix saved pairing/chats, conversation/task/PR refresh, patch return without false error, and audible playback pass; dictation and background delivery remain open |
+| **6 — physical browsing verified; fixes installed** | Verify updated phone behavior and remaining device flows | Saved Mac and exact Assistant reply passed. PR overview, checks, discussion, files, patch, and an existing task result were inspected on the phone. Queue delay, cancellation error, duplicate Back, and crowded Results fixes are installed. Post-fix saved pairing/chats, conversation/task/PR refresh, patch return without false error, and audible playback and unsent dictation pass; background delivery remains open |
 
 The signed app is installed and paired with the user's Mac. The next
 milestones are to check ordinary real-phone features, pair additional real Macs,
@@ -639,7 +640,7 @@ the separate signed live runs above establish the stated controlled flows.
 
 | Area | Last completed check |
 | --- | --- |
-| Clean updated apps | Phone production `d1884ae1a6`: signed build, strict signature, existing exact-device profile, Development CloudKit/APNs and background mode pass; all 167 production input hashes are unchanged and diagnostic instrumentation is absent. In-place installation passes. Mac production `84edb0afc6`: all 3,292 tracked source hashes, exact signed helper, bundled assets, and isolated backend/Codex startup pass. The Mac is installed, relaunched, and its local backend is ready with zero interrupted tasks/replies. `/tmp/bytequay-finish-installed-products.json` links product, installation, and rollback evidence. The clean phone launches through Mirroring; saved Mac/chats, compact Results, fresh conversation/task/PR data, selected patch and return without false error, Recent restoration after phone-app restart, and audible Listen playback pass. The attempted extra text check was cleared as an unsent draft after Mirroring keyboard input failed; no new message or PR write was submitted. |
+| Clean updated apps | Phone production `d1884ae1a6`: signed build, strict signature, existing exact-device profile, Development CloudKit/APNs and background mode pass; all 167 production input hashes are unchanged and diagnostic instrumentation is absent. In-place installation passes. Mac production `84edb0afc6`: all 3,292 tracked source hashes, exact signed helper, bundled assets, and isolated backend/Codex startup pass. The Mac is installed, relaunched, and its local backend is ready with zero interrupted tasks/replies. `/tmp/bytequay-finish-installed-products.json` links product, installation, and rollback evidence. The clean phone launches through Mirroring; saved Mac/chats, compact Results, fresh conversation/task/PR data, selected patch and return without false error, Recent restoration after phone-app restart, audible Listen playback, and user-confirmed physical dictation retaining an unsent draft pass. The attempted extra text check was cleared as an unsent draft after Mirroring keyboard input failed; no new message or PR write was submitted. |
 | Physical browsing and refresh diagnosis | On the paired physical phone, PR overview, checks, discussion, changed files, and a selected patch load from the original Mac. An Assistant result opens its original task and stored result. A temporary diagnostic build records only read kinds, stages, and error classes; navigating away records `CancellationError`, and returning exposes the false refresh-error banner. No PR write or new task is sent. This observation predates the fixes below; the diagnostic build is replaced by the clean signed build. |
 | Refresh and navigation fixes | `84edb0afc6` drains queued reads through yielded bounded helper batches after each published result; 141 companion tests, TypeScript, ESLint, and independent review pass. `a911162313` preserves data without a false error after cancellation; all 44 read/sync tests pass. `c86da90ce0` keeps waiting/error reference screens within the existing detail layout; six scoped tests pass and the regression fails against the original duplicate navigation bar. |
 | Assistant chat access | `d1884ae1a6` previews two completed results and adds Show all / Show fewer, preserving Needs you, Running, and original-Mac routing. Two UI tests pass in light/default and dark accessibility text, including 17 results, expansion/collapse, chat navigation, and the composer. Screenshots and independent review pass. The existing received-reply UI tests also verify the visible Listen control. |

@@ -82,8 +82,8 @@ replaced by six-digit input coverage: 24 model tests, one hosted light/dark
 large-text render, and one unsigned pairing UI test pass without skips in the
 selected run. Results are in `/tmp/bytequay-finish-pairing-ui-tests.xcresult`.
 The [implementation checklist](IMPLEMENTATION.md) records the subsequent signed
-physical-phone installation and Assistant reply; physical dictation and background
-delivery remain separate checks. The subsequent dense-home fix previews two
+physical-phone installation and Assistant reply; physical playback and unsent dictation also pass with user confirmation.
+Background delivery remains a separate check. The subsequent dense-home fix previews two
 completed Results with Show all / Show fewer so Chats stays reachable. Two UI
 tests cover 17 results, chat navigation, and expansion/collapse in light/default
 and dark accessibility text. Reference loading/error screens now use the same
