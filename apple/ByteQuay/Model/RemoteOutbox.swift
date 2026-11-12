@@ -60,6 +60,16 @@ struct OutboxEntry: Codable, Identifiable, Sendable {
     self.review = review?.receiptRevision == receipt?.revision ? review : nil
   }
 
+  /// A final receipt can no longer change, so it needs no further cloud reads. An Assistant message's completed
+  /// receipt is not final: the Mac protects it again when the reply starts an action.
+  var isFinal: Bool {
+    guard let receipt, receipt.status.isTerminal, !receipt.protectedOutcome else { return false }
+    if case .assistantMessage = request.operation {
+      return receipt.status == .rejected
+    }
+    return true
+  }
+
   func state(now: Date = .now) -> State {
     if let receipt {
       switch receipt.status {
@@ -192,11 +202,7 @@ final class RemoteOutbox {
     let signed = try phone.sign(request: request, grantID: grant.grantID)
     let inspection = try inspectionOrigin.map { try RequestInspection(origin: $0, signedRequest: signed, operation: operation) }
     let entry = try OutboxEntry(signedRequest: signed, macPublicKey: grant.macPublicKey, phonePublicKey: publicPhone.publicKey, inspection: inspection)
-    let kept = entries.filter { entry in
-      guard let receipt = entry.receipt, receipt.status.isTerminal, !receipt.protectedOutcome else { return true }
-      return max(entry.request.expiresAt.timeIntervalSince1970, Double(receipt.updatedAt) / 1000) + 30 * 86400 > now.timeIntervalSince1970
-    }
-    var replacement = kept + [entry]
+    var replacement = Self.current(entries, now: now) + [entry]
     while true {
       do {
         try save(replacement, reservingReceipts: true)
@@ -247,8 +253,12 @@ final class RemoteOutbox {
   func refresh(via cloud: any CompanionCloud, now: Date = .now) async -> Bool {
     guard isEnabled, let scope = activeScope else { return false }
     let current = generation
+    let kept = Self.current(entries, now: now)
+    if kept.count != entries.count {
+      try? save(kept)
+    }
     var complete = true
-    for entry in entries where entry.request.accountScope == scope && entry.delivery != .localUnsent {
+    for entry in entries where entry.request.accountScope == scope && entry.delivery != .localUnsent && !entry.isFinal {
       guard !busy.contains(entry.id) else { complete = false; continue }
       busy.insert(entry.id)
       do {
@@ -338,6 +348,20 @@ final class RemoteOutbox {
       try data.write(to: file, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
       entries = updated
     } catch { throw OutboxError.storageUnavailable }
+  }
+
+  /// A settled entry leaves 30 days after it settles; one with no receipt leaves 30 days after its request expired,
+  /// since the Mac never starts an expired request and publishes any earlier outcome well within that time.
+  private static func current(_ entries: [OutboxEntry], now: Date) -> [OutboxEntry] {
+    entries.filter { entry in
+      let settledAt: TimeInterval = if let receipt = entry.receipt {
+        receipt.status.isTerminal && !receipt.protectedOutcome
+          ? max(entry.request.expiresAt.timeIntervalSince1970, Double(receipt.updatedAt) / 1000) : .infinity
+      } else {
+        entry.request.expiresAt.timeIntervalSince1970
+      }
+      return settledAt + 30 * 86400 > now.timeIntervalSince1970
+    }
   }
 
   private func check(_ current: UUID) throws {

@@ -306,6 +306,33 @@ struct RemoteOutboxTests {
     #expect(try Data(contentsOf: f.file) == before)
   }
 
+  @Test func requestsWithoutAReceiptLeaveThirtyDaysAfterExpiry() async throws {
+    let f = try OutboxFixture()
+    defer { f.clean() }
+    let outbox = f.outbox()
+    let stop = try outbox.enqueue(.stop(target: .task(taskID: "task", turnID: "turn")), grant: f.grant, phone: f.phone, now: f.now)
+    let start = try outbox.enqueue(.startTask(workspaceID: "workspace", prompt: "Inspect tests"), grant: f.grant, phone: f.phone, now: f.now)
+    await outbox.deliver(stop, via: f.cloud, grant: f.grant, now: f.now)
+    await outbox.deliver(start, via: f.cloud, grant: f.grant, now: f.now)
+    await outbox.refresh(via: f.cloud, now: f.now.addingTimeInterval(30 * 86400 + 301))
+    #expect(outbox.visibleEntries.map(\.id) == [start])
+    #expect(f.outbox().visibleEntries.map(\.id) == [start])
+  }
+
+  @Test func refreshStopsReadingFinalReceipts() async throws {
+    let f = try OutboxFixture()
+    defer { f.clean() }
+    let outbox = f.outbox()
+    let id = try outbox.enqueue(.startTask(workspaceID: "workspace", prompt: "Settled task"), grant: f.grant, phone: f.phone, now: f.now)
+    await outbox.deliver(id, via: f.cloud, grant: f.grant, now: f.now)
+    try await f.publish(#require(outbox.visibleEntries.first), status: .completed, revision: 2)
+    await outbox.refresh(via: f.cloud, now: f.now)
+    #expect(outbox.visibleEntries.first?.state(now: f.now) == .completed)
+    let reads = await f.cloud.reads
+    await outbox.refresh(via: f.cloud, now: f.now)
+    #expect(await f.cloud.reads == reads)
+  }
+
   @Test func unsignedAndExpiredUnsentRequestsNeverReachCloud() async throws {
     let f = try OutboxFixture()
     defer { f.clean() }
@@ -386,8 +413,11 @@ private actor OutboxCloud: CompanionCloud {
     4096
   }
 
+  private(set) var reads = 0
+
   func document(for key: String, accountScope _: String) -> CloudDocument? {
-    documents[key]
+    reads += 1
+    return documents[key]
   }
 
   func publish(_ document: CloudDocument) {
