@@ -44,7 +44,8 @@ public struct PullRequestTarget: Codable, Equatable, Sendable {
   fileprivate func validate() throws {
     try validateID(workspaceID, field: "workspaceID")
     try validateID(hostingAccountID, field: "hostingAccountID")
-    guard number > 0 else { throw RequestError.invalidField("number") }
+    // The Mac reads pull-request numbers as 32-bit integers; a larger one could never be admitted.
+    guard (1 ... Int64(Int32.max)).contains(number) else { throw RequestError.invalidField("number") }
     let bytes = expectedHead.utf8
     guard [40, 64].contains(bytes.count), bytes.allSatisfy({
       (48 ... 57).contains($0) || (65 ... 70).contains($0) || (97 ... 102).contains($0)

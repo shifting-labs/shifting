@@ -184,6 +184,10 @@ func pullRequestWritesRequirePhoneVisibleHeadAndCompleteTarget(action: PullReque
   #expect(throws: RequestError.invalidField("expectedHead")) {
     try RemoteRequest.decode(Data(json.replacingOccurrences(of: target.expectedHead, with: "head").utf8))
   }
+  #expect(throws: RequestError.invalidField("number")) {
+    try request(.startReview(target: PullRequestTarget(workspaceID: "workspace", hostingAccountID: "hosting-account",
+                                                       number: Int64(Int32.max) + 1, expectedHead: target.expectedHead)))
+  }
   #expect(throws: RequestError.invalidField("workspaceID")) {
     try request(.startTask(workspaceID: "", prompt: "Fix the test"))
   }
