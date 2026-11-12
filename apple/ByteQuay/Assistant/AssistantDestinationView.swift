@@ -105,9 +105,17 @@ struct NavigationPullRequestView: View {
   }
 
   private var request: PullRequestSummary? {
-    guard let workspaceID = target.workspaceID, case let .pullRequest(detail) = sync.reads.state(query, macID: macID).data,
-          detail.hostingAccountID == target.hostingAccountID, detail.hostingRepositoryID == target.hostingRepositoryID,
-          let id = detail.id, case let .catalog(catalog) = sync.reads.state(.catalog, macID: macID).data,
+    guard case let .pullRequest(detail) = sync.reads.state(query, macID: macID).data,
+          case let .catalog(catalog) = sync.reads.state(.catalog, macID: macID).data else { return nil }
+    return Self.summary(target: target, macID: macID, detail: detail, catalog: catalog)
+  }
+
+  /// A target that names no hosting account, such as a task's own pull request, is bound by its workspace's catalog entry alone.
+  static func summary(target: ReadNavigationTarget, macID: UUID, detail: ReadPullRequestDetail, catalog: ReadCatalog) -> PullRequestSummary? {
+    guard let workspaceID = target.workspaceID, detail.workspaceID == workspaceID, detail.number == target.number,
+          target.hostingAccountID.map({ $0 == detail.hostingAccountID }) ?? true,
+          target.hostingRepositoryID.map({ $0 == detail.hostingRepositoryID }) ?? true,
+          let id = detail.id,
           let workspace = catalog.workspaces.first(where: { $0.id == workspaceID && $0.hostingAccountID == detail.hostingAccountID && $0.hostingRepositoryID == detail.hostingRepositoryID }) else { return nil }
     return PullRequestSummary(id: String(id), macID: macID, workspaceID: workspaceID, repository: workspace.repository,
                               hostingAccountID: String(detail.hostingAccountID), provider: detail.provider, serverHost: detail.serverHost, number: detail.number,

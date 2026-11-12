@@ -36,6 +36,8 @@ struct TaskSummary: Identifiable, Hashable, Sendable {
   let updatedAt: Date
   let elapsedSeconds: Int
   var workspaceID: String?
+  /// The pull request the task owns or opened, in the task's workspace repository.
+  var pullRequestNumber: Int?
   var scopedID: String {
     "\(macID.uuidString)/\(id)"
   }

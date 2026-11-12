@@ -69,3 +69,29 @@ private struct NavigationFixture {
     navigation = ReadMessageNavigation(requestID: request.requestID, grantID: grant.grantID, phoneID: phone.id, macID: mac.id, accountScope: scope, target: target)
   }
 }
+
+@MainActor
+@Test func taskPullRequestLinkIsBoundByItsWorkspaceCatalogEntry() throws {
+  let mac = UUID()
+  let detail = ReadPullRequestDetail(version: 1, generatedAt: 2_000_000_000_000, workspaceID: "workspace", hostingAccountID: 2, hostingRepositoryID: 9,
+                                     provider: "GITHUB", serverHost: "github.com", id: 1, number: 12, title: "Make a small improvement", author: "someone", state: "open", draft: false,
+                                     body: "Summary", expectedHead: String(repeating: "c", count: 40), requestedReviewers: [], requestedReviewersComplete: true, viewerCanWrite: true,
+                                     validatedAt: 2_000_000_000_000, permissionsValidatedAt: nil, checksValidatedAt: nil, checks: [], checksComplete: false, stale: false, truncated: false,
+                                     headRef: nil, baseRef: nil, linkedTask: nil, privateReview: nil, linksComplete: true, cardExpiresAt: nil)
+  let workspace = ReadWorkspace(id: "workspace", name: "App", repository: "sample/app", watched: true, hostingAccountID: 2,
+                                hostingRepositoryID: 9, provider: "GITHUB", serverHost: "github.com", lastMetadataSyncAt: nil)
+  let catalog = ReadCatalog(version: 1, generatedAt: 2_000_000_000_000, workspaces: [workspace], circles: [], truncated: false)
+  func target(account: Int64?, number: Int = 12) -> ReadNavigationTarget {
+    ReadNavigationTarget(kind: "pullRequest", page: nil, workspaceID: "workspace", section: nil, taskID: nil,
+                         hostingAccountID: account, hostingRepositoryID: account.map { _ in 9 }, number: number)
+  }
+  #expect(NavigationPullRequestView.summary(target: target(account: nil), macID: mac, detail: detail, catalog: catalog)?.number == 12)
+  #expect(NavigationPullRequestView.summary(target: target(account: 2), macID: mac, detail: detail, catalog: catalog)?.repository == "sample/app")
+  #expect(NavigationPullRequestView.summary(target: target(account: 3), macID: mac, detail: detail, catalog: catalog) == nil)
+  #expect(NavigationPullRequestView.summary(target: target(account: nil, number: 13), macID: mac, detail: detail, catalog: catalog) == nil)
+  let moved = ReadCatalog(version: 1, generatedAt: 2_000_000_000_000, workspaces: [ReadWorkspace(id: "workspace", name: "App", repository: "sample/app", watched: true,
+                                                                                                  hostingAccountID: 2, hostingRepositoryID: 10, provider: "GITHUB",
+                                                                                                  serverHost: "github.com", lastMetadataSyncAt: nil)],
+                          circles: [], truncated: false)
+  #expect(NavigationPullRequestView.summary(target: target(account: nil), macID: mac, detail: detail, catalog: moved) == nil)
+}

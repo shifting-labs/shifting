@@ -298,7 +298,7 @@ struct TaskRow: View {
           Text(task.title).designFont(16).foregroundStyle(CompanionStyle.primaryText)
             .lineSpacing(2).fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, minHeight: 21, alignment: .leading)
-          Text("\(task.currentRequest) · \(task.repository)")
+          Text("\(task.currentRequest) · \(task.repository)\(task.pullRequestNumber.map { " · PR #\($0)" } ?? "")")
             .designFont(13, relativeTo: .caption).foregroundStyle(CompanionStyle.secondaryText)
             .frame(minHeight: 18).lineLimit(textSize.isAccessibilitySize ? nil : 1)
           WorkOriginLabel(macID: task.macID).padding(.top, 4)

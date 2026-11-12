@@ -276,7 +276,7 @@ final class AppStore {
                            status: status, currentRequest: "\(task.kind.rawValue.replacingOccurrences(of: "_", with: " ").capitalized) · \(task.status.rawValue.capitalized)",
                            latestResult: nil, updatedAt: Date(timeIntervalSince1970: Double(snapshot.publishedAt) / 1000),
                            elapsedSeconds: Int(max(0, ((status == .running || status == .needsInput ? millis : snapshot.publishedAt) - task.startedAt) / 1000)),
-                           workspaceID: task.workspaceID)
+                           workspaceID: task.workspaceID, pullRequestNumber: task.pullRequestNumber)
       }
     }
     let macIDs = Set(macs.map(\.id))

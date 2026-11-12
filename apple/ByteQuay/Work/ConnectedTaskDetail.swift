@@ -177,6 +177,13 @@ struct ConnectedTaskDetail: View {
         if showsGuidance, textSize.isAccessibilitySize || pinsFollowUp {
           WorkComposerSurface { guidanceComposer }
         }
+        if let number = store.tasks.first(where: { $0.macID == macID && $0.id == taskID })?.pullRequestNumber {
+          NavigationLink("Pull request #\(number)") {
+            NavigationPullRequestView(target: ReadNavigationTarget(kind: "pullRequest", page: nil, workspaceID: workspaceID, section: nil, taskID: nil,
+                                                                   hostingAccountID: nil, hostingRepositoryID: nil, number: number), macID: macID)
+          }
+          .accessibilityIdentifier("taskPullRequest")
+        }
         NavigationLink("Request status") { RequestOutboxView(macID: macID) }
         if let message = sync.message {
           Text(message).font(.footnote).foregroundStyle(.secondary)
