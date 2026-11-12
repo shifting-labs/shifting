@@ -1,0 +1,199 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+import Foundation
+
+/// Reads merge requests with the REST API, which pages by number and names the next page in a header.
+struct GitLabClient: HostingClient {
+  let account: HostingAccount
+  let token: String
+  var session: URLSession = .shared
+
+  func pullRequests(repository: String, after: String?) async throws -> HostingPullRequestPage {
+    let (data, response) = try await get(repository, "merge_requests", page: after, ["state": "all", "order_by": "updated_at", "sort": "desc"])
+    let rows = try HostingHTTP.decode([Request].self, from: data)
+    return HostingPullRequestPage(viewer: account.login, pullRequests: rows.compactMap { $0.pullRequest(viewer: account.login) }, next: Self.next(response))
+  }
+
+  func pullRequest(repository: String, number: Int) async throws -> HostingPullRequestDetail {
+    let (data, _) = try await get(repository, "merge_requests/\(number)")
+    let request = try HostingHTTP.decode(Request.self, from: data)
+    guard let pullRequest = request.pullRequest(viewer: account.login) else { throw HostingClientError.invalidResponse }
+    var checks: [HostingCheck] = []
+    if let pipeline = request.headPipeline?.id {
+      let (jobs, _) = try await get(repository, "pipelines/\(pipeline)/jobs", page: nil, [:], perPage: 100)
+      checks = try HostingHTTP.decode([Job].self, from: jobs).map(\.check)
+    }
+    return HostingPullRequestDetail(viewer: account.login, pullRequest: pullRequest, body: request.description ?? "", headRef: request.sourceBranch,
+                                    baseRef: request.targetBranch, checks: checks, viewerCanWrite: request.user?.canMerge ?? false)
+  }
+
+  func timeline(repository: String, number: Int, after: String?) async throws -> HostingTimelinePage {
+    let (data, response) = try await get(repository, "merge_requests/\(number)/discussions", page: after)
+    let discussions = try HostingHTTP.decode([Discussion].self, from: data)
+    return HostingTimelinePage(events: discussions.compactMap(\.event), next: Self.next(response))
+  }
+
+  func files(repository: String, number: Int, after: String?) async throws -> HostingFilePage {
+    let (data, response) = try await get(repository, "merge_requests/\(number)/diffs", page: after)
+    let diffs = try HostingHTTP.decode([Diff].self, from: data)
+    return HostingFilePage(files: diffs.map(\.file), next: Self.next(response))
+  }
+
+  private func get(_ repository: String, _ path: String, page: String? = nil, _ query: [String: String] = [:], perPage: Int = 30) async throws -> (Data, HTTPURLResponse) {
+    // Nested group paths are one URL-encoded segment.
+    let segments = repository.split(separator: "/", omittingEmptySubsequences: false)
+    guard segments.count >= 2, segments.allSatisfy({ !$0.isEmpty && $0 != "." && $0 != ".." && $0.allSatisfy { $0.isLetter || $0.isNumber || "-_.".contains($0) } }),
+          let project = repository.addingPercentEncoding(withAllowedCharacters: .alphanumerics.union(CharacterSet(charactersIn: "-_."))),
+          page.map({ Int($0).map { $0 >= 1 } ?? false }) ?? true,
+          var components = URLComponents(string: "\(account.apiBase.absoluteString)/projects/\(project)/\(path)")
+    else { throw HostingClientError.invalidResponse }
+    components.queryItems = query.sorted { $0.key < $1.key }.map { URLQueryItem(name: $0.key, value: $0.value) }
+      + [URLQueryItem(name: "per_page", value: String(perPage)), URLQueryItem(name: "page", value: page ?? "1")]
+    guard let url = components.url else { throw HostingClientError.invalidResponse }
+    return try await HostingHTTP.send(URLRequest(url: url), token: token, session: session)
+  }
+
+  private static func next(_ response: HTTPURLResponse) -> String? {
+    response.value(forHTTPHeaderField: "X-Next-Page").flatMap { $0.isEmpty ? nil : $0 }
+  }
+
+  private struct User: Decodable { let username: String }
+
+  private struct Request: Decodable {
+    struct Pipeline: Decodable { let id: Int?; let status: String? }
+    struct Viewer: Decodable {
+      let canMerge: Bool?
+      private enum CodingKeys: String, CodingKey { case canMerge = "can_merge" }
+    }
+    let iid: Int
+    let title: String
+    let draft: Bool?
+    let state: String
+    let updatedAt: Date
+    let closedAt: Date?
+    let mergedAt: Date?
+    let sha: String?
+    let author: User?
+    let reviewers: [User]?
+    let description: String?
+    let sourceBranch: String
+    let targetBranch: String
+    let headPipeline: Pipeline?
+    let user: Viewer?
+
+    private enum CodingKeys: String, CodingKey {
+      case iid, title, draft, state, sha, author, reviewers, description, user
+      case updatedAt = "updated_at", closedAt = "closed_at", mergedAt = "merged_at"
+      case sourceBranch = "source_branch", targetBranch = "target_branch", headPipeline = "head_pipeline"
+    }
+
+    func pullRequest(viewer: String) -> HostingPullRequest? {
+      let state: HostingState? = switch self.state {
+      case "opened": .open
+      case "merged": .merged
+      case "closed", "locked": .closed
+      default: nil
+      }
+      guard let state else { return nil }
+      let reviewers = (reviewers ?? []).map(\.username)
+      let checks: HostingCheckSummary? = switch headPipeline?.status {
+      case "success": .passing
+      case "failed", "canceled": .failing
+      case "created", "waiting_for_resource", "preparing", "pending", "running", "scheduled", "manual": .pending
+      default: nil
+      }
+      // GitLab does not report who asked for a review, so Circles match these by author only.
+      return HostingPullRequest(number: iid, title: title, author: author?.username ?? "ghost", state: state, draft: draft ?? false, updatedAt: updatedAt,
+                                endedAt: mergedAt ?? closedAt, headSHA: sha ?? "", requestedReviewers: reviewers,
+                                viewerRequested: reviewers.contains { $0.caseInsensitiveCompare(viewer) == .orderedSame }, reviewRequester: nil, checks: checks)
+    }
+  }
+
+  private struct Job: Decodable {
+    let name: String
+    let status: String
+    let startedAt: Date?
+    let finishedAt: Date?
+
+    private enum CodingKeys: String, CodingKey { case name, status, startedAt = "started_at", finishedAt = "finished_at" }
+
+    var check: HostingCheck {
+      switch status {
+      case "success": HostingCheck(name: name, status: "completed", conclusion: "success", startedAt: startedAt, completedAt: finishedAt)
+      case "failed": HostingCheck(name: name, status: "completed", conclusion: "failure", startedAt: startedAt, completedAt: finishedAt)
+      case "canceled": HostingCheck(name: name, status: "completed", conclusion: "cancelled", startedAt: startedAt, completedAt: finishedAt)
+      case "skipped": HostingCheck(name: name, status: "completed", conclusion: "skipped", startedAt: startedAt, completedAt: finishedAt)
+      case "running": HostingCheck(name: name, status: "in_progress", conclusion: nil, startedAt: startedAt, completedAt: nil)
+      default: HostingCheck(name: name, status: "queued", conclusion: nil, startedAt: startedAt, completedAt: nil)
+      }
+    }
+  }
+
+  private struct Discussion: Decodable {
+    struct Position: Decodable {
+      let newPath: String?
+      let oldPath: String?
+      let newLine: Int?
+      let oldLine: Int?
+      private enum CodingKeys: String, CodingKey { case newPath = "new_path", oldPath = "old_path", newLine = "new_line", oldLine = "old_line" }
+    }
+
+    struct Note: Decodable {
+      let id: Int
+      let type: String?
+      let body: String
+      let author: User?
+      let createdAt: Date?
+      let system: Bool
+      let resolved: Bool?
+      let position: Position?
+      private enum CodingKeys: String, CodingKey { case id, type, body, author, system, resolved, position, createdAt = "created_at" }
+    }
+
+    let id: String
+    let notes: [Note]
+
+    var event: HostingEvent? {
+      guard let first = notes.first else { return nil }
+      if first.type == "DiffNote", let position = first.position, let path = position.newPath ?? position.oldPath {
+        let thread = HostingThread(path: path, line: position.newLine ?? position.oldLine, resolved: first.resolved ?? false, outdated: false,
+                                   comments: notes.map { HostingComment(actor: $0.author?.username ?? "ghost", body: $0.body) })
+        return HostingEvent(id: id, event: "review_comment", actor: first.author?.username, at: first.createdAt, body: "", thread: thread)
+      }
+      // System notes are GitLab's activity lines, such as approvals, merges, and review requests.
+      let replies = notes.dropFirst().map { "\($0.author?.username ?? "ghost"): \($0.body)" }
+      return HostingEvent(id: id, event: first.system ? "activity" : "commented", actor: first.author?.username, at: first.createdAt,
+                          body: ([first.body] + replies).joined(separator: "\n\n"), thread: nil)
+    }
+  }
+
+  private struct Diff: Decodable {
+    let newPath: String
+    let oldPath: String
+    let newFile: Bool
+    let renamedFile: Bool
+    let deletedFile: Bool
+    let diff: String
+    private enum CodingKeys: String, CodingKey {
+      case diff, newPath = "new_path", oldPath = "old_path", newFile = "new_file", renamedFile = "renamed_file", deletedFile = "deleted_file"
+    }
+
+    var file: HostingFile {
+      let lines = diff.split(separator: "\n", omittingEmptySubsequences: false)
+      let status = newFile ? "added" : deletedFile ? "removed" : renamedFile ? "renamed" : "modified"
+      return HostingFile(path: deletedFile ? oldPath : newPath, status: status, additions: lines.count { $0.hasPrefix("+") },
+                         deletions: lines.count { $0.hasPrefix("-") }, patch: diff.isEmpty ? nil : diff)
+    }
+  }
+}
