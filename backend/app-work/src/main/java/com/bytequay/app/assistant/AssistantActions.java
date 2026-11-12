@@ -20,13 +20,11 @@ import com.bytequay.agent.core.AgentTask;
 import com.bytequay.agent.core.AgentTurnService;
 import com.bytequay.agent.core.ApprovalDecision;
 import com.bytequay.agent.core.ApprovalId;
-import com.bytequay.agent.core.ResolveApprovalCommand;
 import com.bytequay.agent.core.TaskId;
 import com.bytequay.agent.core.TaskState;
 import com.bytequay.agent.core.TurnId;
 import com.bytequay.agent.core.store.AgentApprovalStore;
 import com.bytequay.agent.core.store.AgentTaskStore;
-import com.bytequay.agent.spi.ProviderApprovalRequest;
 import com.bytequay.agent.spi.ReviewTool;
 import com.bytequay.app.agenda.AgendaRefs;
 import com.bytequay.app.agenda.ItemTaskStarter;
@@ -52,7 +50,6 @@ import com.bytequay.core.store.WorkspaceStore;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.google.common.base.Splitter;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
@@ -64,7 +61,6 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -82,7 +78,6 @@ import static com.bytequay.agent.spi.ToolSchemas.object;
 import static com.bytequay.app.agenda.AgendaReader.clip;
 import static com.google.common.base.Preconditions.checkArgument;
 import static java.util.Objects.requireNonNull;
-import static java.util.stream.Collectors.joining;
 
 /**
  * The {@code assistant_act} tool: what the assistant may do for the user, and only in the run their own message started. A call passes
@@ -101,7 +96,6 @@ class AssistantActions
     static final int MAXIMUM_ACTIONS = 5;
     private static final int MAXIMUM_ARGUMENTS = 16 * 1024;
     private static final int REASON = 200;
-    private static final int QUESTION = 400;
     private static final String NOTE = "\n\nNote from the user, in their words to the assistant: “%s”";
     private static final Map<String, Operation> OPERATIONS = ImmutableMap.<String, Operation>builder()
             .put("start_task", Operation.START_TASK)
@@ -180,16 +174,13 @@ class AssistantActions
             "tomorrow", AttentionMarkService.Snooze.TOMORROW,
             "monday", AttentionMarkService.Snooze.MONDAY);
     private static final List<String> COMMANDS = ImmutableList.of("contribute", "backport");
-    // Match the whole message: a model-selected excerpt cannot turn a refusal or a question into consent.
-    private static final Pattern APPROVAL_COMMAND = Pattern.compile("(?:please )?(allow|approve|deny|reject)(?: (?:it|this|that|(?:the|this|that) command))?"
-            + "(?: once)?(?:,? please)?[.!]?");
     // The new-task composer's commands, then the repository the panel's @ list puts after them.
     private static final Pattern TASK_COMMAND = Pattern.compile("^\\s*@(contribute|fix|review)(?=\\s|$)\\s*(\\S*)", Pattern.CASE_INSENSITIVE);
 
     private final AssistantStore store;
     private final AssistantSettings permissions;
     private final AgentApprovalStore approvals;
-    private final AgentApprovalService approvalService;
+    private final AssistantApprovals approvalAnswers;
     private final AgentTaskStore tasks;
     private final AgentTurnService turns;
     private final ItemTaskStarter starts;
@@ -228,7 +219,6 @@ class AssistantActions
         this.store = requireNonNull(store, "store is null");
         this.permissions = requireNonNull(permissions, "permissions is null");
         this.approvals = requireNonNull(approvals, "approvals is null");
-        this.approvalService = requireNonNull(approvalService, "approvalService is null");
         this.tasks = requireNonNull(tasks, "tasks is null");
         this.turns = requireNonNull(turns, "turns is null");
         this.starts = requireNonNull(starts, "starts is null");
@@ -241,6 +231,7 @@ class AssistantActions
         this.pulls = requireNonNull(pulls, "pulls is null");
         this.findings = requireNonNull(findings, "findings is null");
         this.mapper = requireNonNull(mapper, "mapper is null");
+        this.approvalAnswers = new AssistantApprovals(approvals, approvalService, mapper);
         this.clock = requireNonNull(clock, "clock is null");
         this.guard = requireNonNull(guard, "guard is null");
     }
@@ -692,61 +683,10 @@ class AssistantActions
             return (request.operation() == Operation.START_TASK ? ref.startsWith("ws:") : ImmutableSet.of("task", "review").contains(AgendaRefs.kind(ref))) && shown.contains(ref);
         }
 
-        /** A card is answered by words only while it waits, and only when it was asked before the message, which saw it. */
         private Optional<Result> approvalState(Request request)
         {
-            Operation operation = request.operation();
-            Optional<AgentApproval> found = approvalId(request.target()).flatMap(approvals::find);
-            if (found.isEmpty()) {
-                return Optional.of(Result.refused(operation, "That isn't on screen"));
-            }
-            AgentApproval approval = found.orElseThrow();
-            if (!approval.pending()) {
-                return Optional.of(Result.refused(operation, approval.decision().orElseThrow().timedOut() ? "Expired" : "Already answered"));
-            }
-            if (approval.request().requestedAt().isAfter(message.at())) {
-                return Optional.of(Result.refused(operation, "That isn't on screen"));
-            }
-            ProviderApprovalRequest card = approval.request().providerRequest();
-            boolean question = card.requestedPermissions().contains(QUESTION_TOOL);
-            if (operation == Operation.ANSWER_QUESTION) {
-                return question ? answersOffered(request, card) : Optional.of(Result.refused(operation, "Use the card's buttons: it isn't a question", Fix.BUTTONS));
-            }
-            if (question) {
-                return Optional.of(Result.refused(operation, "Pick one of the card's options", Fix.BUTTONS));
-            }
-            if (card.kind() != ProviderApprovalRequest.Kind.COMMAND) {
-                return Optional.of(Result.refused(operation, "Use the buttons: words answer only commands", Fix.BUTTONS));
-            }
-            if (!card.sandboxed()) {
-                return Optional.of(Result.refused(operation, "Use the buttons: this one runs outside the sandbox", Fix.BUTTONS));
-            }
-            boolean deny = request.text("decision").equals("deny");
-            Matcher command = APPROVAL_COMMAND.matcher(UserWords.normal(message.text()));
-            if (!command.matches() || deny != ImmutableSet.of("deny", "reject").contains(command.group(1))) {
-                return Optional.of(Result.refused(operation, "Use the card's buttons, or say 'allow once' or 'deny'", Fix.BUTTONS));
-            }
-            return card.availableDecisions().contains(deny ? ProviderApprovalRequest.Decision.DENY : ProviderApprovalRequest.Decision.ALLOW_ONCE)
-                    ? Optional.empty() : Optional.of(Result.refused(operation, "Use the card's buttons", Fix.BUTTONS));
-        }
-
-        /** Each answer names a question on the card and is one of its options, or the user's own words. */
-        private Optional<Result> answersOffered(Request request, ProviderApprovalRequest card)
-        {
-            Map<String, Offered> offered = questions(card.detail());
-            for (Map.Entry<String, JsonNode> answer : request.body().path("answers").properties()) {
-                Optional<String> question = question(offered, answer.getKey());
-                String chosen = answer.getValue().asText("").strip();
-                Optional<String> label = question.flatMap(asked -> option(offered.get(asked), chosen));
-                if (question.isEmpty() || chosen.isEmpty() || !(label.isPresent() || UserWords.inMessage(message.text(), chosen))) {
-                    return Optional.of(Result.refused(request.operation(), "Pick one of the card's options", Fix.BUTTONS));
-                }
-                // An option the message turns down, such as "the metadata table" in "not the metadata table", is not the user's answer.
-                if (UserWords.saysNot(message.text(), label.orElse(chosen))) {
-                    return Optional.of(Result.refused(request.operation(), "Your message says not to do that"));
-                }
-            }
-            return Optional.empty();
+            return approvalAnswers.check(message, request.operation(), request.target(), request.text("decision"), request.body().path("answers"))
+                    .map(refusal -> new Result(refusal.reason(), AssistantReceipt.refused(request.operation(), refusal.fix()), Optional.empty()));
         }
 
         /**
@@ -857,8 +797,8 @@ class AssistantActions
         {
             return switch (request.operation()) {
                 case START_TASK -> start(request);
-                case ANSWER_APPROVAL -> allowOrDeny(request);
-                case ANSWER_QUESTION -> answerQuestion(request);
+                case ANSWER_APPROVAL -> decided(request.operation(), approvalAnswers.allowOrDeny(request.target(), request.text("decision")));
+                case ANSWER_QUESTION -> decided(request.operation(), approvalAnswers.answerQuestion(request.target(), request.body().path("answers")));
                 case REPLY_TO_TASK -> send(request);
                 case MARK_EPIC -> done(request, work.markEpic(request.text("item")));
                 case ADD_TO_EPIC -> done(request, work.addToEpic(request.text("epic"), request.text("item")));
@@ -898,39 +838,12 @@ class AssistantActions
                     Optional.empty(), Optional.empty()), Optional.of(done.result()));
         }
 
-        private Result allowOrDeny(Request request)
+        private Result decided(Operation operation, AssistantApprovals.Resolution resolved)
         {
-            ApprovalId id = approvalId(request.target()).orElseThrow();
-            boolean allow = request.text("decision").equals("allow_once");
-            ApprovalDecision decided = approvalService.resolve(new ResolveApprovalCommand(id, allow ? ApprovalDecision.Decision.ALLOW : ApprovalDecision.Decision.DENY,
-                    Optional.empty(), false, ImmutableMap.of()));
-            return decided(id, allow ? "Allowed once · " : "Denied · ", request.operation(), decided);
-        }
-
-        private Result answerQuestion(Request request)
-        {
-            ApprovalId id = approvalId(request.target()).orElseThrow();
-            Map<String, Offered> offered = questions(approvals.find(id).orElseThrow().request().providerRequest().detail());
-            Map<String, String> answers = new LinkedHashMap<>();
-            for (Map.Entry<String, JsonNode> answer : request.body().path("answers").properties()) {
-                String question = question(offered, answer.getKey()).orElseThrow();
-                String chosen = answer.getValue().asText("").strip();
-                answers.put(question, option(offered.get(question), chosen).orElse(chosen));
-            }
-            ApprovalDecision decided = approvalService.resolve(new ResolveApprovalCommand(id, ApprovalDecision.Decision.ALLOW, Optional.empty(), false, answers));
-            Result result = decided(id, "Answered · ", request.operation(), decided);
-            // What the task was sent, beside the words it was taken from.
-            String sent = answers.entrySet().stream().map(answer -> clip(answer.getKey(), 60) + " → " + answer.getValue()).collect(joining(" · "));
-            AssistantReceipt receipt = result.receipt();
-            return new Result(result.line(), new AssistantReceipt(receipt.operation(), receipt.outcome(), Optional.of(clip(sent, REASON)), receipt.target(), receipt.page(),
-                    receipt.turnId(), receipt.fix(), receipt.words()), result.result());
-        }
-
-        private Result decided(ApprovalId id, String verb, Operation operation, ApprovalDecision decided)
-        {
-            TaskId taskId = approvals.find(id).orElseThrow().request().taskId();
-            String title = tasks.find(taskId).map(AgentTask::title).orElse("a task");
-            return new Result(verb + clip(title, 80), AssistantReceipt.done(operation, target(taskId)), Optional.of(decided.decision().name()));
+            String title = tasks.find(resolved.taskId()).map(AgentTask::title).orElse("a task");
+            AssistantReceipt receipt = new AssistantReceipt(operation, Outcome.DONE, resolved.detail(), target(resolved.taskId()), Optional.empty(), Optional.empty(),
+                    Optional.empty(), Optional.empty());
+            return new Result(resolved.verb() + clip(title, 80), receipt, Optional.of(resolved.decision().decision().name()));
         }
 
         private Result send(Request request)
@@ -1018,44 +931,6 @@ class AssistantActions
         }
     }
 
-    /** One question's option labels, and whether it takes several. */
-    private record Offered(List<String> options, boolean multiSelect) {}
-
-    /** The card's questions; none when its input has another shape. */
-    private Map<String, Offered> questions(String detail)
-    {
-        try {
-            Map<String, Offered> questions = new LinkedHashMap<>();
-            for (JsonNode question : Optional.ofNullable(mapper.readTree(detail)).map(input -> input.path("questions")).orElse(mapper.missingNode())) {
-                List<String> options = Streams.stream(question.path("options")).map(option -> option.path("label").asText("")).toList();
-                questions.put(question.path("question").asText(""), new Offered(options, question.path("multiSelect").asBoolean(false)));
-            }
-            return questions;
-        }
-        catch (JsonProcessingException unreadable) {
-            return ImmutableMap.of();
-        }
-    }
-
-    /** The card's question a call names, by its whole text or by the clipped text the read tool showed. */
-    private static Optional<String> question(Map<String, Offered> offered, String named)
-    {
-        String asked = named.strip();
-        return offered.keySet().stream().filter(question -> question.strip().equals(asked) || clip(question, QUESTION).strip().equals(asked)).findFirst();
-    }
-
-    /** The option an answer names, ignoring case; a question that takes several joins them with ", ", as the card does. */
-    private static Optional<String> option(Offered offered, String chosen)
-    {
-        Optional<String> whole = offered.options().stream().filter(label -> label.equalsIgnoreCase(chosen)).findFirst();
-        if (whole.isPresent() || !offered.multiSelect()) {
-            return whole;
-        }
-        List<String> picked = Splitter.on(',').trimResults().omitEmptyStrings().splitToList(chosen);
-        List<String> labels = picked.stream().flatMap(name -> offered.options().stream().filter(label -> label.equalsIgnoreCase(name)).findFirst().stream()).toList();
-        return !labels.isEmpty() && labels.size() == picked.size() ? Optional.of(String.join(", ", labels)) : Optional.empty();
-    }
-
     /** The strings of an array field, each trimmed and not blank. */
     private static List<String> names(JsonNode body, String field)
     {
@@ -1066,15 +941,5 @@ class AssistantActions
     private static String taskRef(AppNotice notice)
     {
         return notice.reviewId().map(AgendaRefs::review).orElseGet(() -> AgendaRefs.task(notice.taskId()));
-    }
-
-    private static Optional<ApprovalId> approvalId(String ref)
-    {
-        try {
-            return ref.startsWith("approval:") ? Optional.of(ApprovalId.valueOf(ref.substring("approval:".length()))) : Optional.empty();
-        }
-        catch (IllegalArgumentException notAnApproval) {
-            return Optional.empty();
-        }
     }
 }
