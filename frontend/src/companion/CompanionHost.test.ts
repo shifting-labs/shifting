@@ -373,6 +373,25 @@ it('forwards signed commands to the ledger and acknowledges only matching confir
   expect(backend).toHaveBeenCalledWith('/receipts/ack', { acknowledgements: [acknowledgement] });
 });
 
+it('publishes receipts in small batches and keeps each finished batch when a later one fails', async () => {
+  const { host, helper, backend } = commandFixture();
+  const many = [0, 1, 2, 3, 4, 5].map(index => ({ ...receipt, requestID: `44444444-4444-4444-8444-44444444444${index}` }));
+  const confirm = (values: typeof many) => values.map(value => ({ requestID: value.requestID, revision: value.revision, expiresAt: value.expiresAt, wireHash: value.wireHash }));
+  const normal = backend.getMockImplementation();
+  if (!normal) throw new Error('Missing backend fixture.');
+  backend.mockImplementation(async path => path === '/receipts' ? { version: 1, receipts: many, truncated: false } : normal(path));
+  helper.request.mockImplementation(async (operation, payload) => {
+    if (operation !== 'publishReceipts') return { id, status: 'ok', requests: [] };
+    const sent = (payload as { receipts: typeof many }).receipts;
+    if (sent.length < 4) throw new Error('The companion helper did not respond. Try again.');
+    return { id, status: 'ok', publishedReceipts: confirm(sent) };
+  });
+  await host.start();
+  expect(helper.request.mock.calls.filter(([operation]) => operation === 'publishReceipts')
+    .map(([, payload]) => (payload as { receipts: unknown[] }).receipts.length)).toEqual([4, 2]);
+  expect(backend.mock.calls.filter(([path]) => path === '/receipts/ack')).toEqual([['/receipts/ack', { acknowledgements: confirm(many.slice(0, 4)) }]]);
+});
+
 it('does not forward a delayed signed command after access is disabled', async () => {
   const { host, helper, calls } = commandFixture();
   let finish!: (value: HelperReply) => void;

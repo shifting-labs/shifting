@@ -304,11 +304,14 @@ export class CompanionHost {
     const state = this.activeState(generation);
     if (state === null) return null;
     const receipts = requestReceipts(feed, state);
-    if (receipts.length === 0) return message;
-    const reply = await this.host.helper.request('publishReceipts', { state, receipts });
-    if (this.activeState(generation) === null) return null;
-    const acknowledgements = publishedReceipts(reply.publishedReceipts, receipts);
-    if (acknowledgements.length > 0) await this.host.backend('/receipts/ack', { acknowledgements });
+    // Small batches stay well inside the helper timeout; a timeout would otherwise discard every finished receipt in the call.
+    for (let start = 0; start < receipts.length; start += 4) {
+      const batch = receipts.slice(start, start + 4);
+      const reply = await this.host.helper.request('publishReceipts', { state, receipts: batch });
+      if (this.activeState(generation) === null) return null;
+      const acknowledgements = publishedReceipts(reply.publishedReceipts, batch);
+      if (acknowledgements.length > 0) await this.host.backend('/receipts/ack', { acknowledgements });
+    }
     return message;
   }
 
