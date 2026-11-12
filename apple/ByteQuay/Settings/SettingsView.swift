@@ -94,6 +94,10 @@ struct SettingsView: View {
               SettingsRow(title: "Synced storage", icon: "hard-drive",
                           detail: !store.isPreview ? sync.contentBytes.map { "\(ByteCountFormatter.string(fromByteCount: $0, countStyle: .decimal)) used" } ?? "Usage not checked" : "Sample preview · Usage not checked")
             }
+            NavigationLink { HostingAccountsView() } label: {
+              SettingsRow(title: "GitHub and GitLab", icon: "git-pull-request",
+                          detail: sync.hosting.accounts.isEmpty ? "Not signed in" : "\(sync.hosting.accounts.count) signed in")
+            }.accessibilityIdentifier("settingsHosting")
             NavigationLink { VoiceSettingsView() } label: {
               SettingsRow(title: "Voice", icon: "mic", detail: "On-device dictation and playback")
             }.accessibilityIdentifier("settingsVoice")
@@ -499,6 +503,73 @@ struct RecentHistoryView: View {
     }
     .confirmationDialog("Clear recent history on this iPhone?", isPresented: $confirmClear, titleVisibility: .visible) {
       Button("Clear history", role: .destructive) { store.clearRecent() }
+    }
+  }
+}
+
+private struct HostingAccountsView: View {
+  @Environment(CompanionSyncService.self) private var sync
+  @State private var provider = HostingAccount.Provider.github
+  @State private var server = HostingAccount.Provider.github.defaultHost
+  @State private var token = ""
+  @State private var adding = false
+  @State private var message: String?
+
+  var body: some View {
+    SettingsPage(title: "GitHub and GitLab") {
+      if !sync.hosting.accounts.isEmpty {
+        SettingsGroup {
+          ForEach(sync.hosting.accounts) { account in
+            HStack(spacing: 12) {
+              VStack(alignment: .leading, spacing: 2) {
+                Text(account.login).designFont(16)
+                Text("\(account.provider.title) · \(account.serverHost)").designFont(13, relativeTo: .caption).foregroundStyle(CompanionStyle.secondaryText)
+              }
+              Spacer(minLength: 0)
+              Button("Remove", role: .destructive) { sync.hosting.remove(account) }
+                .designFont(15).accessibilityIdentifier("removeHostingAccount")
+            }
+            .padding(.horizontal, 14).frame(minHeight: 56).background(CompanionStyle.surface)
+          }
+        }
+      }
+      SettingsHeading("Add an account")
+      SettingsGroup {
+        VStack(alignment: .leading, spacing: 12) {
+          Picker("Service", selection: $provider) {
+            ForEach(HostingAccount.Provider.allCases, id: \.self) { Text($0.title).tag($0) }
+          }
+          .pickerStyle(.segmented)
+          TextField("Server", text: $server).textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.URL)
+            .accessibilityIdentifier("hostingServer")
+          SecureField("Personal access token", text: $token).textInputAutocapitalization(.never).autocorrectionDisabled()
+            .accessibilityIdentifier("hostingToken")
+          Button(adding ? "Checking…" : "Add account") { Task { await add() } }
+            .disabled(adding || token.isEmpty).accessibilityIdentifier("addHostingAccount")
+          if let message {
+            Text(message).designFont(13, relativeTo: .footnote).foregroundStyle(CompanionStyle.secondaryText)
+          }
+        }
+        .padding(14).frame(maxWidth: .infinity, alignment: .leading).background(CompanionStyle.surface)
+      }
+      .onChange(of: provider) { previous, next in
+        if server == previous.defaultHost {
+          server = next.defaultHost
+        }
+      }
+      SettingsNote("This iPhone reads pull requests from GitHub or GitLab with its own sign-in, so they open while your Macs sleep. The token stays in this iPhone's Keychain. Sign in as the account a Mac uses so its repositories match.")
+    }
+  }
+
+  private func add() async {
+    adding = true
+    defer { adding = false }
+    do {
+      try await sync.hosting.add(provider: provider, serverHost: server, token: token)
+      token = ""
+      message = nil
+    } catch {
+      message = (error as? HostingAccountError ?? .unreachable).localizedDescription
     }
   }
 }

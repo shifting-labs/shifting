@@ -96,6 +96,8 @@ final class CompanionSyncService {
   @ObservationIgnored private var pairingDiscoveryScope: String?
   private(set) var message: String?
   private(set) var contentBytes: Int64?
+  /// This iPhone's own GitHub and GitLab sign-ins, used to read pull requests without a Mac.
+  let hosting: HostingAccounts
   private(set) var snapshots: [UUID: MacSnapshot] = [:]
   private(set) var accountVerified = false
   private(set) var navigationID = UUID()
@@ -116,9 +118,11 @@ final class CompanionSyncService {
        outboxFile: URL? = RemoteOutbox.defaultFile,
        makeCloud: @escaping @Sendable () -> any CompanionCloud = { CloudKitConnection() },
        identity: @escaping @Sendable () async throws -> DeviceIdentity = { try DeviceIdentityStore(role: .phone).loadOrCreate() },
-       publicIdentity: @escaping @Sendable () async throws -> DevicePublicIdentity? = { try DeviceIdentityStore(role: .phone).loadPublicIdentity() })
+       publicIdentity: @escaping @Sendable () async throws -> DevicePublicIdentity? = { try DeviceIdentityStore(role: .phone).loadPublicIdentity() },
+       hosting: HostingAccounts? = nil)
   {
     self.isEnabled = isEnabled
+    self.hosting = hosting ?? HostingAccounts(defaults: defaults)
     reads = CompanionReadService(cacheDirectory: cacheDirectory == nil ? nil : CompanionReadService.defaultDirectory)
     outbox = RemoteOutbox(isEnabled: isEnabled, file: outboxFile)
     self.defaults = defaults
