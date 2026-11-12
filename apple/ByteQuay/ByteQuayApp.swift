@@ -103,7 +103,8 @@ struct CompanionView: View {
       while !Task.isCancelled {
         let result = await sync.refresh(store: store)
         background?.didRefresh(result)
-        do { try await Task.sleep(for: .seconds(15)) } catch { return }
+        // Pushes bring changes; this fallback covers a missed push. Lengthen it once push delivery is verified on devices.
+        do { try await Task.sleep(for: .seconds(60)) } catch { return }
       }
     }
   }
