@@ -138,3 +138,13 @@ it('preserves unavailable link disclosure and nullable branch metadata without i
   expect(JSON.parse(Buffer.from(readProjection(query, unavailable), 'base64').toString())).toEqual(unavailable);
   expect(() => readProjection(query, { ...unavailable, linksComplete: undefined })).toThrow();
 });
+
+it('forwards each catalog entry hosting login for the phone to match its own sign-in', () => {
+  const workspace = { id: 'workspace', name: 'Project', repository: 'example/project', watched: true, hostingAccountID: 7, hostingRepositoryID: 70,
+    provider: 'GITHUB', serverHost: 'github.com', lastMetadataSyncAt: null, hostingLogin: 'example-user' };
+  const circle = { id: 'circle', hostingAccountID: 7, provider: 'GITHUB', serverHost: 'github.com', name: 'Reviewers', repositories: ['example/project'],
+    memberLogins: ['example-user'], hostingLogin: null };
+  const data = { version: 1, generatedAt: 1, truncated: false, workspaces: [workspace], circles: [circle] };
+  expect(JSON.parse(Buffer.from(readProjection({ kind: 'catalog' }, data), 'base64').toString())).toEqual(data);
+  expect(() => readProjection({ kind: 'catalog' }, { ...data, workspaces: [{ ...workspace, hostingLogin: 'two words' }] })).toThrow();
+});

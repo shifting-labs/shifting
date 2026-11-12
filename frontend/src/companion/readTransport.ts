@@ -71,8 +71,9 @@ const head = (value: unknown): string => {
 const envelope = { version, generatedAt: number, truncated: boolean };
 const conversation = fields({ id, title: text(2000), updatedAt: number, expiresAt: number, runningReplyID: nullable(id) });
 const workspace = fields({ id, name: text(2000), repository: text(1600), watched: boolean, hostingAccountID: nullable(positive),
-  hostingRepositoryID: nullable(positive), provider: text(32), serverHost: id, lastMetadataSyncAt: nullable(number) });
-const circle = fields({ id, hostingAccountID: positive, provider: text(32), serverHost: id, name: text(400), repositories: list(text(1600), 100), memberLogins: list(id, 200) });
+  hostingRepositoryID: nullable(positive), provider: text(32), serverHost: id, lastMetadataSyncAt: nullable(number), hostingLogin: nullable(id) });
+const circle = fields({ id, hostingAccountID: positive, provider: text(32), serverHost: id, name: text(400), repositories: list(text(1600), 100), memberLogins: list(id, 200),
+  hostingLogin: nullable(id) });
 const pullRequest = fields({ id: positive, number: positive, repository: text(1600), title: text(2000), author: id, state: text(32), draft: boolean,
   updatedAt: number, expiresAt: nullable(number), origin: text(32), requestedReviewers: list(id, 200), reviewRequester: nullable(id), ciStatus: nullable(text(32)), expectedHead: nullable(head), truncated: boolean });
 const check = fields({ id: nullable(positive), name: text(1000), status: nullable(text(100)), conclusion: nullable(text(100)), startedAt: nullable(number), completedAt: nullable(number) });

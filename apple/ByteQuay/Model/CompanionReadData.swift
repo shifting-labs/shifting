@@ -131,9 +131,14 @@ struct ReadWorkspace: Decodable, Equatable, Sendable {
   let provider: String
   let serverHost: String
   let lastMetadataSyncAt: Int64?
+  /// The Mac's hosting login, so this phone can match its own sign-in for the same account.
+  var hostingLogin: String?
 
   fileprivate func validate() throws {
     try ReadBounds.id(id)
+    if let hostingLogin {
+      try ReadBounds.id(hostingLogin)
+    }
     try ReadBounds.text(name, 2000)
     try ReadBounds.text(repository, 1600)
     try ReadBounds.optionalPositive(hostingAccountID)
@@ -152,10 +157,14 @@ struct ReadCircle: Decodable, Equatable, Sendable {
   let name: String
   let repositories: [String]
   let memberLogins: [String]
+  var hostingLogin: String?
 
   fileprivate func validate() throws {
     try ReadBounds.id(id)
     try ReadBounds.positive(hostingAccountID)
+    if let hostingLogin {
+      try ReadBounds.id(hostingLogin)
+    }
     try ReadBounds.scope(provider, serverHost)
     try ReadBounds.text(name, 400)
     try ReadBounds.count(repositories, 100)

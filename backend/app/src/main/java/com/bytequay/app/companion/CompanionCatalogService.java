@@ -26,7 +26,9 @@ import com.bytequay.app.workspace.WorkspacePullRequestRow;
 import com.bytequay.core.domain.PrActivitySummary;
 import com.bytequay.core.domain.PullRequest.Origin;
 import com.bytequay.core.domain.Workspace;
+import com.bytequay.core.hosting.HostingAccount;
 import com.bytequay.core.hosting.WorkspaceHostingBinding;
+import com.bytequay.core.store.HostingIdentityStore;
 import com.bytequay.core.store.PrDetailStore;
 import com.bytequay.core.store.WorkspaceStore;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -60,15 +62,18 @@ public class CompanionCatalogService
 
     private final WorkspaceStore workspaces;
     private final WorkspaceHostingService hosting;
+    private final HostingIdentityStore identities;
     private final TeamService teams;
     private final PrDetailStore details;
     private final ObjectMapper mapper;
     private final Clock clock;
 
-    public CompanionCatalogService(WorkspaceStore workspaces, WorkspaceHostingService hosting, TeamService teams, PrDetailStore details, ObjectMapper mapper, Clock clock)
+    public CompanionCatalogService(WorkspaceStore workspaces, WorkspaceHostingService hosting, HostingIdentityStore identities, TeamService teams, PrDetailStore details,
+            ObjectMapper mapper, Clock clock)
     {
         this.workspaces = requireNonNull(workspaces, "workspaces is null");
         this.hosting = requireNonNull(hosting, "hosting is null");
+        this.identities = requireNonNull(identities, "identities is null");
         this.teams = requireNonNull(teams, "teams is null");
         this.details = requireNonNull(details, "details is null");
         this.mapper = requireNonNull(mapper, "mapper is null");
@@ -92,7 +97,8 @@ public class CompanionCatalogService
             truncated |= !name.equals(workspace.name());
             selected.add(new CompanionReadContract.Workspace(workspace.id(), name, workspace.monitoredRepository().fullName(), true,
                     binding.map(WorkspaceHostingBinding::accountId), binding.map(WorkspaceHostingBinding::monitoredRepositoryId),
-                    workspace.provider().name(), workspace.server().host(), workspace.lastMetadataSyncAt().map(value -> value.toEpochMilli())));
+                    workspace.provider().name(), workspace.server().host(), workspace.lastMetadataSyncAt().map(value -> value.toEpochMilli()),
+                    binding.flatMap(value -> login(value.accountId()))));
             if (!fits(mapper, new Catalog(1, now, selected, circles, false))) {
                 selected.removeLast();
                 truncated = true;
@@ -109,7 +115,7 @@ public class CompanionCatalogService
                     continue;
                 }
                 circles.add(new Circle(circle.id(), directory.accountId(), directory.server().provider().name(), directory.server().host(), circle.name(),
-                        circle.repositories(), circle.members().stream().map(TeamMember::login).collect(toImmutableList())));
+                        circle.repositories(), circle.members().stream().map(TeamMember::login).collect(toImmutableList()), login(directory.accountId())));
                 if (!fits(mapper, new Catalog(1, now, selected, circles, false))) {
                     circles.removeLast();
                     truncated = true;
@@ -165,6 +171,11 @@ public class CompanionCatalogService
             }
         }
         return page(workspace, binding, page, pageSize, selected, cached.hasNext(), truncated, now);
+    }
+
+    private Optional<String> login(long accountId)
+    {
+        return identities.findAccount(accountId).map(HostingAccount::login).filter(CompanionReadBounds::identity);
     }
 
     private static Optional<String> reviewRequester(PrActivitySummary activity, Optional<String> viewer)

@@ -30,6 +30,18 @@ struct CompanionReadDataTests {
     #expect(value.circles.first?.repositories == ["example/project"])
   }
 
+  @Test func catalogCarriesTheMacHostingLoginForMatchingAPhoneSignIn() throws {
+    var workspace: [String: Any] = ["id": "workspace", "name": "Project", "repository": "example/project", "watched": true, "hostingAccountID": 7,
+                                    "hostingRepositoryID": 70, "provider": "GITHUB", "serverHost": "github.com", "hostingLogin": "example-user"]
+    let data = try json(["version": 1, "generatedAt": 1, "truncated": false, "workspaces": [workspace], "circles": []])
+    guard case let .catalog(value) = try ReadData.decode(data, query: .catalog) else { Issue.record("Expected catalog"); return }
+    #expect(value.workspaces.first?.hostingLogin == "example-user")
+    workspace["hostingLogin"] = String(repeating: "x", count: 300)
+    #expect(throws: (any Error).self) {
+      try ReadData.decode(json(["version": 1, "generatedAt": 1, "truncated": false, "workspaces": [workspace], "circles": []]), query: .catalog)
+    }
+  }
+
   @Test func limitsBytesBeforeDecodingAndRequiresVersionAndQueryScope() throws {
     #expect(throws: (any Error).self) { try ReadData.decode(Data(repeating: 32, count: 128 * 1024 + 1), query: .catalog) }
     #expect(throws: (any Error).self) { try ReadData.decode(json(["version": 2, "generatedAt": 1, "truncated": false, "workspaces": [], "circles": []]), query: .catalog) }

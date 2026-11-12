@@ -25,7 +25,9 @@ import com.bytequay.core.domain.PrActivitySummary;
 import com.bytequay.core.domain.PullRequest;
 import com.bytequay.core.domain.RepoRef;
 import com.bytequay.core.domain.Workspace;
+import com.bytequay.core.hosting.HostingAccount;
 import com.bytequay.core.hosting.WorkspaceHostingBinding;
+import com.bytequay.core.store.HostingIdentityStore;
 import com.bytequay.core.store.PrDetailStore;
 import com.bytequay.core.store.WorkspaceStore;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -63,7 +65,8 @@ class TestCompanionCatalogService
     private final WorkspaceHostingService hosting = mock(WorkspaceHostingService.class);
     private final PrDetailStore details = mock(PrDetailStore.class);
     private final TeamService teams = mock(TeamService.class);
-    private final CompanionCatalogService service = new CompanionCatalogService(workspaces, hosting, teams, details, MAPPER, Clock.fixed(NOW, ZoneOffset.UTC));
+    private final HostingIdentityStore identities = mock(HostingIdentityStore.class);
+    private final CompanionCatalogService service = new CompanionCatalogService(workspaces, hosting, identities, teams, details, MAPPER, Clock.fixed(NOW, ZoneOffset.UTC));
 
     @ParameterizedTest
     @CsvSource({"closed,-1", "closed,0", "closed,1", "merged,0", "merged,1"})
@@ -104,8 +107,11 @@ class TestCompanionCatalogService
                 ImmutableList.of(new TeamMember(1, "alice", "Alice", "https://example.com/avatar")));
         when(teams.cachedDirectories()).thenReturn(ImmutableList.of(new TeamDirectory(7, "first", GITHUB_COM, ImmutableList.of(circle)),
                 new TeamDirectory(8, "second", GITHUB_COM, ImmutableList.of(circle))));
+        when(identities.findAccount(7)).thenReturn(Optional.of(new HostingAccount(7, 1, "500", "first-user")));
 
         var catalog = service.catalog();
+        assertThat(catalog.workspaces()).extracting(CompanionReadContract.Workspace::hostingLogin).containsExactly(Optional.of("first-user"), Optional.empty());
+        assertThat(catalog.circles()).extracting(CompanionReadContract.Circle::hostingLogin).containsExactly(Optional.of("first-user"), Optional.empty());
         assertThat(catalog.workspaces()).extracting(value -> value.hostingAccountId().orElseThrow()).containsExactly(7L, 8L);
         assertThat(catalog.workspaces()).allMatch(CompanionReadContract.Workspace::watched);
         assertThat(catalog.circles()).extracting(CompanionReadContract.Circle::hostingAccountId).containsExactly(7L, 8L);
