@@ -13,10 +13,14 @@
  */
 package com.bytequay.app.agent;
 
+import com.bytequay.agent.core.AgentEventEnvelope;
+import com.bytequay.agent.core.AgentEventPayload;
+import com.bytequay.agent.core.AgentEventSource;
 import com.bytequay.agent.core.AgentTask;
 import com.bytequay.agent.core.AgentTaskDefaults;
 import com.bytequay.agent.core.AgentTurn;
 import com.bytequay.agent.core.AgentTurnSettings;
+import com.bytequay.agent.core.EventId;
 import com.bytequay.agent.core.QueuedAgentInput;
 import com.bytequay.agent.core.RepositoryIdentity;
 import com.bytequay.agent.core.TaskId;
@@ -25,11 +29,14 @@ import com.bytequay.agent.core.TitleSource;
 import com.bytequay.agent.core.TurnId;
 import com.bytequay.agent.core.store.AgentTurnStore;
 import com.bytequay.agent.core.store.QueuedInputStore;
+import com.bytequay.agent.core.store.TaskLogStore;
 import com.bytequay.agent.spi.AgentLaneId;
 import com.bytequay.agent.spi.AgentPermissionPolicy;
 import com.bytequay.agent.spi.ProviderTurnRef;
 import com.bytequay.agent.spi.TaskPublicationBridge.Prepared;
+import com.bytequay.agent.spi.TaskPullRequestEditBridge.Edit;
 import com.bytequay.app.service.hosting.HostingIntegrations;
+import com.bytequay.app.service.hosting.HostingReadSession;
 import com.bytequay.app.service.pr.PullRequestRead;
 import com.bytequay.app.service.pr.PullRequestRefreshService;
 import com.bytequay.app.service.pr.PullRequestService;
@@ -39,11 +46,15 @@ import com.bytequay.app.workspace.WorkspaceHostingService;
 import com.bytequay.core.domain.PullRequest;
 import com.bytequay.core.domain.PullRequestIdentity;
 import com.bytequay.core.domain.PullRequestRef;
+import com.bytequay.core.domain.PullRequestTask;
 import com.bytequay.core.domain.RepoRef;
 import com.bytequay.core.hosting.HostingProvider;
 import com.bytequay.core.hosting.HostingTarget;
 import com.bytequay.core.hosting.PullRequestContentReader;
 import com.bytequay.core.hosting.PullRequestWriter;
+import com.bytequay.core.store.IssueDevelopmentStore;
+import com.bytequay.core.store.JiraIssueTaskStore;
+import com.bytequay.core.store.PullRequestTaskStore;
 import com.google.common.collect.ImmutableList;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -53,6 +64,7 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Optional;
+import java.util.function.Predicate;
 
 import static com.bytequay.agent.core.AgentTaskFixtures.created;
 import static com.bytequay.app.service.credentials.CredentialService.GITHUB_SERVER;
@@ -64,6 +76,7 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doNothing;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -111,6 +124,8 @@ class TestTaskPublicationService
     private int uncommitted;
     private PullRequestIdentity.State state = PullRequestIdentity.State.OPEN;
     private String author = "contributor";
+    private String pullRequestHead = HEAD;
+    private String body = "Keep this context.\n\nRelated work: original commit.";
 
     @BeforeEach
     void setUp()
@@ -127,11 +142,16 @@ class TestTaskPublicationService
         when(hosting.captureRead("workspace")).thenReturn(selected);
         when(integrations.of(any(HostingTarget.class))).thenReturn(pullRequests(HostingProvider.GITHUB, contents, writer));
         when(contents.identity(any(), eq(11))).thenAnswer(ignored -> new PullRequestIdentity(PullRequestRef.of("owner", "repo", 11),
-                "https://github.com/owner/repo/pull/11", HEAD_REPOSITORY, BRANCH, HEAD, BASE_REPOSITORY, "main", BASE, state, true, author));
+                "https://github.com/owner/repo/pull/11", HEAD_REPOSITORY, BRANCH, pullRequestHead, BASE_REPOSITORY, "main", BASE, state, true, author));
         doAnswer(ignored -> {
             state = PullRequestIdentity.State.CLOSED;
             return null;
         }).when(writer).close(any(), eq(11));
+        when(contents.description(any(), eq(11))).thenAnswer(ignored -> body);
+        doAnswer(call -> {
+            body = call.getArgument(1);
+            return null;
+        }).when(requests).updateDescription(any(), any());
         when(linked.number()).thenReturn(11);
         when(linked.repo()).thenReturn("owner/repo");
         when(linked.title()).thenReturn("Fix ordering");
@@ -273,6 +293,184 @@ class TestTaskPublicationService
         assertThatThrownBy(() -> service.push(id, turn.id(), Optional.empty())).hasMessageContaining("open development conversation");
         when(replacements.eligible(id)).thenReturn(Optional.of(task));
         assertThatThrownBy(() -> service.close(id, TurnId.random(), Optional.empty())).hasMessageContaining("turn ended");
+    }
+
+    @Test
+    void updatesTheCompleteDescriptionAndVerifiesItWithoutRepeatingTheWrite()
+    {
+        String expected = body;
+        String replacement = expected + "\nSource PR: https://github.com/source/repo/pull/7";
+        Prepared prepared = service.updateDescription(id, turn.id(), new Edit(expected, replacement, Optional.empty()));
+        assertThat(prepared.authorization()).isEmpty();
+        assertThat(prepared.description()).contains("https://github.com/owner/repo", "PR #11", "as contributor", replacement);
+        verify(requests, never()).updateDescription(any(), any());
+        assertThat(prepared.execute().get()).isEqualTo("Updated the description of PR #11.");
+        assertThat(body).isEqualTo(replacement);
+        assertThat(prepared.execute().get()).contains("already has that description", "nothing was changed");
+        verify(requests, times(1)).updateDescription(new PullRequestRead(selected.session(), selected.repository(), 11, selected.login()), replacement);
+        verifyNoInteractions(writer);
+    }
+
+    @Test
+    void anAlreadyAppliedDescriptionNeedsNeitherApprovalNorAnotherWrite()
+    {
+        Prepared prepared = service.updateDescription(id, turn.id(), new Edit("older body", body, Optional.empty()));
+        assertThat(prepared.authorization()).contains("nothing to update");
+        assertThat(prepared.execute().get()).contains("already has that description", "nothing was changed");
+        verify(requests, never()).updateDescription(any(), any());
+    }
+
+    @Test
+    void refusesStaleDescriptionsBeforePreparationAndAfterApproval()
+    {
+        assertThatThrownBy(() -> service.updateDescription(id, turn.id(), new Edit("outdated", "replacement", Optional.empty())))
+                .hasMessageContaining("description changed");
+        Prepared prepared = service.updateDescription(id, turn.id(), new Edit(body, "replacement", Optional.empty()));
+        body = "Someone else's edit";
+        assertThatThrownBy(() -> prepared.execute().get()).hasMessageContaining("description changed");
+        verify(requests, never()).updateDescription(any(), any());
+    }
+
+    @Test
+    void descriptionUpdatesStayWithTheTasksOwnOpenLinkedPullRequest()
+    {
+        Edit edit = new Edit(body, "replacement", Optional.empty());
+        author = "someone-else";
+        assertThatThrownBy(() -> service.updateDescription(id, turn.id(), edit)).hasMessageContaining("Only your own");
+        author = "contributor";
+        state = PullRequestIdentity.State.MERGED;
+        assertThatThrownBy(() -> service.updateDescription(id, turn.id(), edit)).hasMessageContaining("not open");
+        when(ownership.linkedPullRequest(task)).thenReturn(Optional.empty());
+        assertThatThrownBy(() -> service.updateDescription(id, turn.id(), edit)).hasMessageContaining("no linked pull request");
+        verify(requests, never()).updateDescription(any(), any());
+    }
+
+    @Test
+    void descriptionApprovalCannotBeReusedAfterTheHeadAccountOrAssignmentChanges()
+    {
+        Edit edit = new Edit(body, "replacement", Optional.empty());
+        Prepared changedHead = service.updateDescription(id, turn.id(), edit);
+        pullRequestHead = OLD;
+        assertThatThrownBy(() -> changedHead.execute().get()).hasMessageContaining("pull request changed");
+        pullRequestHead = HEAD;
+        Prepared changedAccount = service.updateDescription(id, turn.id(), edit);
+        HostingReadSession account = new HostingReadSession(99, "other", selected.session().access());
+        when(hosting.captureRead("workspace")).thenReturn(new WorkspaceHostingRead(account, selected.repository(), selected.login()));
+        assertThatThrownBy(() -> changedAccount.execute().get()).hasMessageContaining("hosting account or repository changed");
+        when(hosting.captureRead("workspace")).thenReturn(selected);
+        Prepared changedAssignment = service.updateDescription(id, turn.id(), edit);
+        when(ownership.linkedPullRequest(task)).thenReturn(Optional.empty());
+        assertThatThrownBy(() -> changedAssignment.execute().get()).hasMessageContaining("linked pull request changed");
+        verify(requests, never()).updateDescription(any(), any());
+    }
+
+    @Test
+    void queuedInputAndCancellationWithdrawDescriptionApproval()
+    {
+        Edit edit = new Edit(body, "replacement", Optional.empty());
+        Prepared queued = service.updateDescription(id, turn.id(), edit);
+        QueuedAgentInput input = mock(QueuedAgentInput.class, withSettings().mockMaker(MockMakers.INLINE));
+        when(input.state()).thenReturn(QueuedAgentInput.State.QUEUED);
+        when(queue.listQueued(id)).thenReturn(ImmutableList.of(input));
+        assertThatThrownBy(() -> queued.execute().get()).hasMessageContaining("queued messages");
+        when(queue.listQueued(id)).thenReturn(ImmutableList.of());
+        Prepared cancelled = service.updateDescription(id, turn.id(), edit);
+        when(turns.findActive(id)).thenReturn(Optional.of(turn.requestCancellation(Instant.EPOCH)));
+        assertThatThrownBy(() -> cancelled.execute().get()).hasMessageContaining("turn ended or was stopped");
+        verify(requests, never()).updateDescription(any(), any());
+    }
+
+    @Test
+    void anUnverifiedDescriptionIsAnUnknownOutcome()
+    {
+        doNothing().when(requests).updateDescription(any(), any());
+        Prepared prepared = service.updateDescription(id, turn.id(), new Edit(body, "replacement", Optional.empty()));
+        assertThatThrownBy(() -> prepared.execute().get()).hasMessageContaining("Remote result unknown", "not verified");
+    }
+
+    @Test
+    void descriptionFailuresDoNotExposeRemoteCredentials()
+    {
+        Prepared prepared = service.updateDescription(id, turn.id(), new Edit(body, "replacement", Optional.empty()));
+        doThrow(new IllegalStateException("remote failure with secret-token")).when(requests).updateDescription(any(), any());
+        assertThatThrownBy(() -> prepared.execute().get()).hasMessageContaining("outcome unknown").hasMessageNotContaining("secret-token");
+        when(contents.description(any(), eq(11))).thenThrow(new IllegalStateException("https://secret-token@example.test/repo"));
+        assertThatThrownBy(() -> service.updateDescription(id, turn.id(), new Edit(body, "replacement", Optional.empty())))
+                .hasMessageContaining("Unable to read").hasMessageNotContaining("secret-token");
+    }
+
+    @Test
+    void hostingSelectionFailuresDoNotExposeCredentialsDuringDescriptionUpdates()
+    {
+        Edit edit = new Edit(body, "replacement", Optional.empty());
+        Prepared prepared = service.updateDescription(id, turn.id(), edit);
+        when(hosting.captureRead("workspace")).thenThrow(new IllegalStateException("https://secret-token@example.test/repo"));
+        assertThatThrownBy(() -> service.updateDescription(id, turn.id(), edit))
+                .hasMessageContaining("Unable to read", "workspace's hosting account").hasMessageNotContaining("secret-token");
+        assertThatThrownBy(() -> prepared.execute().get())
+                .hasMessageContaining("Unable to read", "workspace's hosting account").hasMessageNotContaining("secret-token");
+        verify(requests, never()).updateDescription(any(), any());
+    }
+
+    @Test
+    void descriptionEditsNeedTheUsersOwnRequestForThatAction()
+    {
+        TaskLogStore logs = mock(TaskLogStore.class);
+        PullRequestTaskStore assignments = mock(PullRequestTaskStore.class);
+        TaskTurnWords currentWords = new TaskTurnWords(turns, logs, mock(IssueDevelopmentStore.class), mock(JiraIssueTaskStore.class), assignments);
+        TaskPublicationService currentService = new TaskPublicationService(replacements, turns, queue, git, hosting, integrations, ownership, requests,
+                refresh, currentWords);
+        when(turns.list(id)).thenReturn(ImmutableList.of(turn));
+        for (String said : ImmutableList.of("Please put the source PR in the PR description additional context", "Update the PR description",
+                "Add the source link to the description", "Remove the outdated link from the description")) {
+            userSaid(logs, said);
+            assertThat(currentService.updateDescription(id, turn.id(), new Edit(body, "replacement", Optional.of(said))).authorization())
+                    .as(said).contains("the user asked: “" + said + "”");
+        }
+        for (String said : ImmutableList.of("read the description", "do not update the description", "push it", "read the description and update the code",
+                "never put the source PR in the description", "do not add a link to the PR description")) {
+            userSaid(logs, said);
+            assertThat(currentService.updateDescription(id, turn.id(), new Edit(body, "replacement", Optional.of(said))).authorization()).as(said).isEmpty();
+        }
+        for (String message : ImmutableList.of("Should I update the PR description?", "Read the code first, then update the PR description",
+                "Do not update the PR description")) {
+            userSaid(logs, message);
+            assertThat(currentService.updateDescription(id, turn.id(), new Edit(body, "replacement", Optional.of("update the PR description"))).authorization())
+                    .as(message).isEmpty();
+        }
+        for (String message : ImmutableList.of("Update the description of PR #8", "Update the description of owner/repo PR #8",
+                "Update the description at https://github.com/owner/repo/pull/8")) {
+            userSaid(logs, message);
+            for (String quote : ImmutableList.of(message, "Update the description")) {
+                assertThat(currentService.updateDescription(id, turn.id(), new Edit(body, "replacement", Optional.of(quote))).authorization())
+                        .as("%s quoted from %s", quote, message).isEmpty();
+            }
+        }
+        String said = "Update the PR description";
+        userSaid(logs, said);
+        when(assignments.findByTaskId(id.toString())).thenReturn(Optional.of(new PullRequestTask(id.toString(), "workspace", "owner/repo", 11, said)));
+        assertThat(currentService.updateDescription(id, turn.id(), new Edit(body, "replacement", Optional.of(said))).authorization()).isEmpty();
+    }
+
+    @Test
+    void currentCodexAndClaudeAccountsCanUseThePublicationTools()
+    {
+        for (AgentLaneId lane : ImmutableList.of(AgentLaneId.CODEX_CLI, AgentLaneId.CLAUDE_CLI, new AgentLaneId("codex-account-personal"),
+                new AgentLaneId("claude-account-work"))) {
+            AgentTask current = task.withLaneId(lane, Instant.EPOCH);
+            when(replacements.eligible(id)).thenReturn(Optional.of(current));
+            assertThat(service.offered(id)).as(lane.value()).contains(current);
+        }
+    }
+
+    private void userSaid(TaskLogStore logs, String text)
+    {
+        AgentEventEnvelope event = new AgentEventEnvelope(AgentEventEnvelope.CURRENT_SCHEMA_VERSION, EventId.random(), 1, id, Optional.of(turn.id()),
+                AgentEventSource.root(), Instant.EPOCH, new AgentEventPayload.UserMessage(text, ImmutableList.of(), AgentEventPayload.DeliveryKind.TURN));
+        when(logs.findLatest(eq(id), any(), anyInt())).thenAnswer(call -> {
+            Predicate<AgentEventEnvelope> matches = call.getArgument(1);
+            return matches.test(event) ? Optional.of(event) : Optional.empty();
+        });
     }
 
     private DevelopmentPublicationRoute route()

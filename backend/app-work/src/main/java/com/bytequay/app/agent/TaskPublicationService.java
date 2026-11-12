@@ -19,7 +19,9 @@ import com.bytequay.agent.core.TurnId;
 import com.bytequay.agent.core.store.AgentTurnStore;
 import com.bytequay.agent.core.store.QueuedInputStore;
 import com.bytequay.agent.spi.TaskPublicationBridge.Prepared;
+import com.bytequay.agent.spi.TaskPullRequestEditBridge.Edit;
 import com.bytequay.app.service.hosting.HostingIntegrations;
+import com.bytequay.app.service.pr.PullRequestRead;
 import com.bytequay.app.service.pr.PullRequestRefreshService;
 import com.bytequay.app.service.pr.PullRequestService;
 import com.bytequay.app.workspace.TaskPullRequestOwnership;
@@ -27,6 +29,7 @@ import com.bytequay.app.workspace.WorkspaceHostingRead;
 import com.bytequay.app.workspace.WorkspaceHostingService;
 import com.bytequay.core.domain.PullRequest;
 import com.bytequay.core.domain.PullRequestIdentity;
+import com.bytequay.core.domain.UserWords;
 import com.google.common.util.concurrent.Striped;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -34,13 +37,15 @@ import org.springframework.stereotype.Service;
 
 import java.util.Optional;
 import java.util.concurrent.locks.Lock;
+import java.util.regex.Pattern;
+import java.util.stream.Stream;
 
 import static com.bytequay.app.utils.Locks.withLock;
 import static com.google.common.base.Preconditions.checkState;
 import static java.util.Objects.requireNonNull;
 
 /**
- * Pushes a development task's branch and closes its own pull request with ByteQuay's credentials, so the task's agent never asks the user
+ * Pushes a development task's branch and closes or edits its own pull request with ByteQuay's credentials, so the task's agent never asks the user
  * to run git or gh. Each action is prepared with what it will do, runs at once when the user's own words in the turn ask for it and
  * otherwise after an Allow once, and rechecks the task, the branch and the remote right before it writes.
  */
@@ -49,6 +54,12 @@ public class TaskPublicationService
 {
     private static final Logger log = LoggerFactory.getLogger(TaskPublicationService.class);
     private static final int TITLE = 80;
+    private static final String DESCRIPTION_OBJECT =
+            "(?:(?:the|this|that|its|my|our|current|existing|linked|task's|pr|pr's|pull request|pull request's)\\s+){0,6}(?:description|body)\\b";
+    private static final Pattern DESCRIPTION_EDIT = Pattern.compile("^(?:please\\s+|(?:can|could|would|will) you (?:please )?)?(?:"
+            + "(?:update|edit|change|set|rewrite|replace|clear)\\s+" + DESCRIPTION_OBJECT
+            + "|(?:add|put|include|remove|delete)\\b(?:(?!\\b(?:and|then|but|read|code)\\b)[^.!?;]){0,300}\\b(?:to|in|into|from)\\s+" + DESCRIPTION_OBJECT + ")");
+    private static final Pattern EXPLICIT_REFERENCE = Pattern.compile("#\\s*\\d|\\b(?:pr|pull request)\\s*\\d|https?://|[\\w.-]+/[\\w.-]+");
 
     private final TaskPullRequestReplacementService replacements;
     private final AgentTurnStore turns;
@@ -122,6 +133,100 @@ public class TaskPublicationService
         return new Prepared(preview, () -> withLock(operations.get(id), () -> closeNow(id, turnId, workspaceId, linked)), authorization(id, turnId, said, "close"));
     }
 
+    /** Replaces only the linked PR's description, after checking the complete body the agent read. */
+    public Prepared updateDescription(TaskId id, TurnId turnId, Edit edit)
+    {
+        AgentTask task = requireTask(id, turnId);
+        PullRequest linked = ownership.linkedPullRequest(task).orElseThrow(() -> new IllegalStateException("This task has no linked pull request to update"));
+        String workspaceId = task.workspaceId().orElseThrow();
+        WorkspaceHostingRead selected = descriptionRead(workspaceId);
+        PullRequestIdentity original = editableIdentity(selected, linked.number());
+        String current = description(selected, linked.number());
+        if (current.equals(edit.body())) {
+            return new Prepared("Description already updated", () -> "PR #" + linked.number() + " already has that description; nothing was changed.",
+                    Optional.of("nothing to update"));
+        }
+        checkState(current.equals(edit.expectedBody()), "The PR description changed; read its complete current body before preparing another update");
+        String preview = "Update the description of " + selected.repository().webUrl() + " PR #" + linked.number() + " as " + selected.login()
+                + ". Its title and branch are kept.\n\nNew complete description:\n" + edit.body();
+        return new Prepared(preview, () -> withLock(operations.get(id), () -> updateDescriptionNow(id, turnId, workspaceId, linked.number(), selected, original, edit)),
+                descriptionAuthorization(id, turnId, edit.words()));
+    }
+
+    private String updateDescriptionNow(TaskId id, TurnId turnId, String workspaceId, int number, WorkspaceHostingRead prepared,
+            PullRequestIdentity original, Edit edit)
+    {
+        AgentTask task = requireTask(id, turnId);
+        checkState(task.workspaceId().filter(workspaceId::equals).isPresent()
+                        && ownership.linkedPullRequest(task).filter(link -> link.number() == number && link.repo().equalsIgnoreCase(prepared.repository().fullPath())).isPresent(),
+                "The task's linked pull request changed; prepare a new update");
+        WorkspaceHostingRead selected = descriptionRead(workspaceId);
+        checkState(selected.session().accountId() == prepared.session().accountId() && selected.repository().id() == prepared.repository().id()
+                        && selected.session().access().server().equals(prepared.session().access().server()) && selected.login().equals(prepared.login()),
+                "The hosting account or repository changed; prepare a new update");
+        PullRequestIdentity current = editableIdentity(selected, number);
+        checkState(current.equals(original), "The pull request changed after the update was prepared; read it again");
+        String body = description(selected, number);
+        if (body.equals(edit.body())) {
+            return "PR #" + number + " already has that description; nothing was changed.";
+        }
+        checkState(body.equals(edit.expectedBody()), "The PR description changed; read its complete current body before preparing another update");
+        requireTask(id, turnId);
+        try {
+            pullRequests.updateDescription(new PullRequestRead(selected.session(), selected.repository(), number, selected.login()), edit.body());
+        }
+        catch (RuntimeException failure) {
+            throw new IllegalStateException("Description update outcome unknown; read the current description before trying again", failure);
+        }
+        checkState(description(selected, number).equals(edit.body()), "Remote result unknown: the updated description was not verified; read it before trying again");
+        return "Updated the description of PR #" + number + ".";
+    }
+
+    private PullRequestIdentity editableIdentity(WorkspaceHostingRead selected, int number)
+    {
+        PullRequestIdentity current;
+        try {
+            current = identity(selected, number);
+        }
+        catch (RuntimeException failure) {
+            throw new IllegalStateException("Unable to read the linked pull request with the workspace's hosting account", failure);
+        }
+        checkState(current.state() == PullRequestIdentity.State.OPEN, "The task's pull request is not open");
+        checkState(current.author().equalsIgnoreCase(selected.login()), "Only your own task pull request description can be updated");
+        return current;
+    }
+
+    private WorkspaceHostingRead descriptionRead(String workspaceId)
+    {
+        try {
+            return hosting.captureRead(workspaceId);
+        }
+        catch (RuntimeException failure) {
+            throw new IllegalStateException("Unable to read the linked pull request with the workspace's hosting account", failure);
+        }
+    }
+
+    private String description(WorkspaceHostingRead selected, int number)
+    {
+        try {
+            return integrations.of(selected.target()).contents().description(selected.target(), number);
+        }
+        catch (RuntimeException failure) {
+            throw new IllegalStateException("Unable to read the current PR description with the workspace's hosting account", failure);
+        }
+    }
+
+    private Optional<String> descriptionAuthorization(TaskId id, TurnId turnId, Optional<String> said)
+    {
+        // Explicit references may name a source or a target; ambiguous words need the concrete approval preview.
+        return said.filter(text -> DESCRIPTION_EDIT.matcher(UserWords.normal(text)).find())
+                .flatMap(text -> Stream.of("description", "body", "update_task_pull_request_description")
+                        .map(action -> words.authorize(id, turnId, Optional.of(text), action, message -> DESCRIPTION_EDIT.matcher(UserWords.normal(message)).find()
+                                && !EXPLICIT_REFERENCE.matcher(UserWords.normal(message)).find()))
+                        .flatMap(Optional::stream).findFirst())
+                .map(quoted -> "the user asked: “" + quoted + "”");
+    }
+
     private String pushNow(TaskId id, TurnId turnId, DevelopmentBaseline prepared, String head, Optional<String> remote, String where)
     {
         DevelopmentBaseline current = git.capture(requireTask(id, turnId));
@@ -176,7 +281,7 @@ public class TaskPublicationService
     /** The task's open conversation, in the turn that asked, with nothing else waiting to change it. */
     private AgentTask requireTask(TaskId id, TurnId turnId)
     {
-        AgentTask task = eligible(id).orElseThrow(() -> new IllegalStateException("Pushing and closing are available only to the task's open development conversation"));
+        AgentTask task = eligible(id).orElseThrow(() -> new IllegalStateException("Pull request actions are available only to the task's open development conversation"));
         checkState(turns.findActive(id).filter(turn -> turn.id().equals(turnId) && turn.cancellationRequestedAt().isEmpty() && turn.developmentOrigin().isEmpty()).isPresent(),
                 "The user turn ended or was stopped; ask again in the current conversation");
         checkState(queue.listQueued(id).stream().noneMatch(input -> input.state().live() && input.turnId().filter(turnId::equals).isEmpty()),

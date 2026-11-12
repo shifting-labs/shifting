@@ -806,6 +806,16 @@ account, and keeps the branch. Both recheck the turn, queue, branch, commit and
 remote immediately before writing, verify the remote result, and stay with the
 root agent.
 
+Task-scoped hosting tools also read current pull-request descriptions, search
+open or merged requests, and find merged requests containing a commit. They use
+the workspace's selected account and server, including for other repositories;
+remote text remains reference data rather than action authority. An attended
+development task can update its own linked request's description on the user's
+explicit current-turn words or a one-shot preview approval. Execution rechecks
+the linked request, account, head and complete expected description before
+writing through the existing request service, then verifies the stored result.
+Reviews and child agents receive no description-write authority.
+
 A branch rename records a durable intent outside the checkout before changing Git.
 Recovery reconciles only the recorded old/new branch pair at the recorded commit, under
 the task and workspace locks. Admission, completion, and cleanup reload the reconciled

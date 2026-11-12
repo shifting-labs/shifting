@@ -30,9 +30,11 @@ import com.bytequay.agent.spi.ProviderApprovalDecision;
 import com.bytequay.agent.spi.ProviderApprovalRequest;
 import com.bytequay.agent.spi.PullRequestCiBridge;
 import com.bytequay.agent.spi.PullRequestContextBridge;
+import com.bytequay.agent.spi.PullRequestLookupBridge;
 import com.bytequay.agent.spi.RelatedWorkspaceBridge;
 import com.bytequay.agent.spi.ReviewBridge;
 import com.bytequay.agent.spi.TaskPublicationBridge;
+import com.bytequay.agent.spi.TaskPullRequestEditBridge;
 import com.bytequay.agent.spi.TaskPullRequestReplacementBridge;
 import com.bytequay.agent.spi.ToolSchemas;
 import com.bytequay.agent.spi.WorkItemBridge;
@@ -85,6 +87,18 @@ public final class TaskToolCatalog
     private static final String PULL_REQUEST_CONTEXT_SCHEMA = json(ToolSchemas.object(ImmutableMap.of(
             "section", ImmutableMap.of("type", "string", "enum", ImmutableList.of("snapshot", "description", "discussion")),
             "offset", ImmutableMap.of("type", "integer", "minimum", 0, "maximum", Integer.MAX_VALUE)), "section"));
+    private static final String PULL_REQUEST_LOOKUP_DESCRIPTION = "Read live PR titles/descriptions (READ), search OPEN or MERGED titles/numbers (SEARCH), "
+            + "or find merged PRs for a commit (COMMIT), through this workspace's account on the same hosting server";
+    private static final String PULL_REQUEST_LOOKUP_SCHEMA = json(ToolSchemas.object(ImmutableMap.<String, Object>builder()
+            .put("action", ImmutableMap.of("type", "string", "enum", ImmutableList.of("READ", "SEARCH", "COMMIT")))
+            .put("repository", ImmutableMap.of("type", "string", "minLength", 1, "maxLength", 300))
+            .put("number", ImmutableMap.of("type", "integer", "minimum", 1, "maximum", Integer.MAX_VALUE))
+            .put("text", ImmutableMap.of("type", "string", "maxLength", 500))
+            .put("sha", ImmutableMap.of("type", "string", "pattern", "^([0-9a-f]{40}|[0-9a-f]{64})$"))
+            .put("merged", ImmutableMap.of("type", "boolean"))
+            .put("page", ImmutableMap.of("type", "integer", "minimum", 1, "maximum", Integer.MAX_VALUE))
+            .put("offset", ImmutableMap.of("type", "integer", "minimum", 0, "maximum", Integer.MAX_VALUE))
+            .buildOrThrow(), "action"));
     private static final String GOOGLE_WORKSPACE_DESCRIPTION = "Read the user's saved Gmail and Calendar snapshots. LIST then READ; no live sync or remote writes";
     private static final String GOOGLE_WORKSPACE_SCHEMA = json(ToolSchemas.object(ImmutableMap.of(
             "action", ImmutableMap.of("type", "string", "enum", ImmutableList.of("LIST", "READ")),
@@ -194,6 +208,12 @@ public final class TaskToolCatalog
     private static final String CLOSE_DESCRIPTION = "Close this task's own open pull request, keeping its branch. "
             + "Runs at once on the user's own words in this turn, else waits for an in-app Allow once / Deny approval; root agent only";
     private static final String WORDS_SCHEMA = json(ToolSchemas.object(ImmutableMap.of("words", WORDS)));
+    private static final String PULL_REQUEST_EDIT_DESCRIPTION = "Replace this task's existing PR description, checking expectedBody against the current full body. "
+            + "Runs on the user's own words in this turn or after an in-app Allow once / Deny preview; root agent only";
+    private static final String PULL_REQUEST_EDIT_SCHEMA = json(ToolSchemas.object(ImmutableMap.of(
+            "expectedBody", ImmutableMap.of("type", "string", "maxLength", TaskPullRequestEditBridge.MAXIMUM_BODY_CHARACTERS),
+            "body", ImmutableMap.of("type", "string", "maxLength", TaskPullRequestEditBridge.MAXIMUM_BODY_CHARACTERS),
+            "words", WORDS), "expectedBody", "body"));
     private static final String DEVELOPMENT_RESULT_DESCRIPTION = "Report current root development readiness; the user's accepted automation settings control delivery";
     private static final int MAXIMUM_DRAFT_TITLE_CHARACTERS = 256;
     private static final int MAXIMUM_DRAFT_BODY_CHARACTERS = 60_000;
@@ -226,6 +246,7 @@ public final class TaskToolCatalog
     private final BridgeResolver<ReviewBridge> reviews;
     private final BridgeResolver<IssueContextBridge> issueContexts;
     private final BridgeResolver<PullRequestContextBridge> pullRequestContexts;
+    private final BridgeResolver<PullRequestLookupBridge> pullRequestLookups;
     private final BridgeResolver<WorkItemBridge> workItems;
     private final BridgeResolver<GoogleWorkspaceBridge> googleWorkspace;
     private final BridgeResolver<PullRequestCiBridge> pullRequestChecks;
@@ -235,6 +256,7 @@ public final class TaskToolCatalog
     private final BridgeResolver<RelatedWorkspaceBridge> relatedWork;
     private final BridgeResolver<TaskPullRequestReplacementBridge> pullRequestReplacements;
     private final BridgeResolver<TaskPublicationBridge> taskPublications;
+    private final BridgeResolver<TaskPullRequestEditBridge> pullRequestEdits;
     private final BridgeResolver<DevelopmentResultBridge> developments;
     private final DraftPullRequestPublisher draftPullRequests;
 
@@ -249,6 +271,7 @@ public final class TaskToolCatalog
         private BridgeResolver<ReviewBridge> reviews = BridgeResolver.none();
         private BridgeResolver<IssueContextBridge> issueContexts = BridgeResolver.none();
         private BridgeResolver<PullRequestContextBridge> pullRequestContexts = BridgeResolver.none();
+        private BridgeResolver<PullRequestLookupBridge> pullRequestLookups = BridgeResolver.none();
         private BridgeResolver<WorkItemBridge> workItems = BridgeResolver.none();
         private BridgeResolver<GoogleWorkspaceBridge> googleWorkspace = BridgeResolver.none();
         private BridgeResolver<PullRequestCiBridge> pullRequestChecks = BridgeResolver.none();
@@ -258,6 +281,7 @@ public final class TaskToolCatalog
         private BridgeResolver<RelatedWorkspaceBridge> relatedWork = BridgeResolver.none();
         private BridgeResolver<TaskPullRequestReplacementBridge> pullRequestReplacements = BridgeResolver.none();
         private BridgeResolver<TaskPublicationBridge> taskPublications = BridgeResolver.none();
+        private BridgeResolver<TaskPullRequestEditBridge> pullRequestEdits = BridgeResolver.none();
         private BridgeResolver<DevelopmentResultBridge> developments = BridgeResolver.none();
         private DraftPullRequestPublisher draftPullRequests = DraftPullRequestPublisher.NONE;
 
@@ -266,14 +290,17 @@ public final class TaskToolCatalog
 
     @Builder(builderMethodName = "")
     private TaskToolCatalog(BridgeResolver<ReviewBridge> reviews, BridgeResolver<IssueContextBridge> issueContexts,
-            BridgeResolver<PullRequestContextBridge> pullRequestContexts, BridgeResolver<WorkItemBridge> workItems, BridgeResolver<GoogleWorkspaceBridge> googleWorkspace,
+            BridgeResolver<PullRequestContextBridge> pullRequestContexts, BridgeResolver<PullRequestLookupBridge> pullRequestLookups,
+            BridgeResolver<WorkItemBridge> workItems, BridgeResolver<GoogleWorkspaceBridge> googleWorkspace,
             BridgeResolver<PullRequestCiBridge> pullRequestChecks, CiMemoryReader ciMemory, BridgeResolver<LocalReviewBridge> localReviews, BridgeResolver<MemoryBridge> memories,
             BridgeResolver<RelatedWorkspaceBridge> relatedWork, BridgeResolver<TaskPullRequestReplacementBridge> pullRequestReplacements,
-            BridgeResolver<TaskPublicationBridge> taskPublications, BridgeResolver<DevelopmentResultBridge> developments, DraftPullRequestPublisher draftPullRequests)
+            BridgeResolver<TaskPublicationBridge> taskPublications, BridgeResolver<TaskPullRequestEditBridge> pullRequestEdits,
+            BridgeResolver<DevelopmentResultBridge> developments, DraftPullRequestPublisher draftPullRequests)
     {
         this.reviews = requireNonNull(reviews, "reviews is null");
         this.issueContexts = requireNonNull(issueContexts, "issueContexts is null");
         this.pullRequestContexts = requireNonNull(pullRequestContexts, "pullRequestContexts is null");
+        this.pullRequestLookups = requireNonNull(pullRequestLookups, "pullRequestLookups is null");
         this.workItems = requireNonNull(workItems, "workItems is null");
         this.googleWorkspace = requireNonNull(googleWorkspace, "googleWorkspace is null");
         this.pullRequestChecks = requireNonNull(pullRequestChecks, "pullRequestChecks is null");
@@ -283,6 +310,7 @@ public final class TaskToolCatalog
         this.relatedWork = requireNonNull(relatedWork, "relatedWork is null");
         this.pullRequestReplacements = requireNonNull(pullRequestReplacements, "pullRequestReplacements is null");
         this.taskPublications = requireNonNull(taskPublications, "taskPublications is null");
+        this.pullRequestEdits = requireNonNull(pullRequestEdits, "pullRequestEdits is null");
         this.developments = requireNonNull(developments, "developments is null");
         this.draftPullRequests = requireNonNull(draftPullRequests, "draftPullRequests is null");
     }
@@ -371,6 +399,10 @@ public final class TaskToolCatalog
         }
         // A review stays within the code under review.
         if (!scope.review()) {
+            pullRequestLookups.resolve(taskId).ifPresent(ignored -> {
+                tools.add(pullRequestLookupTool(taskId));
+                instructions.add(PullRequestLookupBridge.INSTRUCTION);
+            });
             developments.resolve(taskId).ifPresent(bridge -> {
                 tools.add(developmentResultTool(taskId, bridge));
                 bridge.taskRenamer().ifPresent(ignored -> tools.add(renameTaskTool(taskId, bridge)));
@@ -392,6 +424,10 @@ public final class TaskToolCatalog
                 tools.add(publicationTool(TaskPublicationBridge.PUSH_TOOL_NAME, PUSH_DESCRIPTION, true, bridge.push(), approvals));
                 tools.add(publicationTool(TaskPublicationBridge.CLOSE_TOOL_NAME, CLOSE_DESCRIPTION, false, bridge.close(), approvals));
                 instructions.add(TaskPublicationBridge.INSTRUCTION);
+            });
+            pullRequestEdits.resolve(taskId).ifPresent(ignored -> {
+                tools.add(pullRequestEditTool(taskId, approvals));
+                instructions.add(TaskPullRequestEditBridge.INSTRUCTION);
             });
         }
         return new SessionTools(tools.build(), String.join("\n\n", instructions.build()));
@@ -441,6 +477,48 @@ public final class TaskToolCatalog
                 throw new IllegalStateException(Optional.ofNullable(failure.getMessage()).orElse("Saved context is unavailable"), failure);
             }
         }).forSubagents();
+    }
+
+    private Tool pullRequestLookupTool(String taskId)
+    {
+        return Tool.withSchema(PullRequestLookupBridge.TOOL_NAME, PULL_REQUEST_LOOKUP_DESCRIPTION, PULL_REQUEST_LOOKUP_SCHEMA, arguments -> {
+            PullRequestLookupBridge.Query query = pullRequestLookupQuery(arguments);
+            try {
+                String result = pullRequestLookups.resolve(taskId).orElseThrow(() -> new IllegalStateException("PR lookup is no longer available"))
+                        .read().apply(query);
+                checkState(result.length() <= PullRequestLookupBridge.MAXIMUM_OUTPUT_LENGTH, "PR lookup exceeded the response limit; no partial result was returned");
+                return result;
+            }
+            catch (RuntimeException failure) {
+                throw new IllegalStateException("Pull request lookup stopped: " + reason(failure), failure);
+            }
+        }).forSubagents();
+    }
+
+    private static PullRequestLookupBridge.Query pullRequestLookupQuery(String arguments)
+    {
+        JsonNode input = object(arguments);
+        checkArgument(input.path("action").isTextual(), "action is required");
+        PullRequestLookupBridge.Action action = PullRequestLookupBridge.Action.valueOf(input.path("action").textValue());
+        Set<String> allowed = switch (action) {
+            case READ -> ImmutableSet.of("action", "repository", "number", "offset");
+            case SEARCH -> ImmutableSet.of("action", "repository", "text", "merged", "page");
+            case COMMIT -> ImmutableSet.of("action", "repository", "sha");
+        };
+        checkArgument(Streams.stream(input.fieldNames()).allMatch(allowed::contains), "Unexpected arguments for %s", action);
+        for (String field : ImmutableList.of("number", "page", "offset")) {
+            checkArgument(!input.has(field) || input.get(field).isIntegralNumber() && input.get(field).canConvertToInt(), "%s must be an integer", field);
+        }
+        checkArgument(!input.has("merged") || input.get("merged").isBoolean(), "merged must be a boolean");
+        return new PullRequestLookupBridge.Query(action, lookupText(input, "repository"),
+                input.has("number") ? Optional.of(input.get("number").intValue()) : Optional.empty(), lookupText(input, "text"), lookupText(input, "sha"),
+                input.path("merged").asBoolean(false), input.path("page").asInt(1), input.path("offset").asInt(0));
+    }
+
+    private static Optional<String> lookupText(JsonNode input, String field)
+    {
+        checkArgument(!input.has(field) || input.get(field).isTextual(), "%s must be a string", field);
+        return input.has(field) ? Optional.of(input.get(field).textValue()) : Optional.empty();
     }
 
     private static Tool googleWorkspaceTool(GoogleWorkspaceBridge bridge)
@@ -728,6 +806,33 @@ public final class TaskToolCatalog
         });
     }
 
+    private Tool pullRequestEditTool(String taskId, AgentApprovalHandler approvals)
+    {
+        return Tool.withSchema(TaskPullRequestEditBridge.TOOL_NAME, PULL_REQUEST_EDIT_DESCRIPTION, PULL_REQUEST_EDIT_SCHEMA, arguments -> {
+            String invalid = "Supply expectedBody, body, and optionally the user's words";
+            JsonNode input = input(arguments, invalid);
+            Optional<String> words = words(input, invalid, "expectedBody", "body");
+            checkArgument(input.path("expectedBody").isTextual() && input.path("body").isTextual(), invalid);
+            TaskPullRequestEditBridge.Edit edit = new TaskPullRequestEditBridge.Edit(input.get("expectedBody").textValue(), input.get("body").textValue(), words);
+            try {
+                TaskPublicationBridge.Prepared prepared = pullRequestEdits.resolve(taskId)
+                        .orElseThrow(() -> new IllegalStateException("PR description editing is no longer available")).prepare().apply(edit);
+                if (prepared.authorization().isEmpty()) {
+                    ProviderApprovalDecision decision = ask(approvals, "Update task PR description", prepared.description(), TaskPullRequestEditBridge.TOOL_NAME,
+                            "The description preview is too long to approve", 64 * 1024);
+                    if (decision.decision() != ProviderApprovalDecision.Decision.ALLOW) {
+                        return (decision.timedOut() ? "Approval expired." : "Not approved.")
+                                + " The description was not changed. Do not retry without a new user request.";
+                    }
+                }
+                return prepared.execute().get();
+            }
+            catch (RuntimeException failure) {
+                throw new IllegalStateException("PR description update stopped: " + reason(failure), failure);
+            }
+        });
+    }
+
     /** The user's words when the agent quotes them; any other argument besides {@code fields} is refused. */
     private static Optional<String> words(JsonNode input, String invalid, String... fields)
     {
@@ -744,7 +849,12 @@ public final class TaskToolCatalog
     /** Shows one Allow once / Deny card for a write the user's own words did not ask for, and waits for the answer. */
     private static ProviderApprovalDecision ask(AgentApprovalHandler approvals, String title, String description, String tool, String tooLong)
     {
-        checkArgument(description.length() <= MAX_PREVIEW_CHARACTERS, tooLong);
+        return ask(approvals, title, description, tool, tooLong, MAX_PREVIEW_CHARACTERS);
+    }
+
+    private static ProviderApprovalDecision ask(AgentApprovalHandler approvals, String title, String description, String tool, String tooLong, int maximumPreviewCharacters)
+    {
+        checkArgument(description.length() <= maximumPreviewCharacters, tooLong);
         ProviderApprovalRequest request = new ProviderApprovalRequest(ProviderApprovalRequest.Kind.TOOL, title, description, ImmutableList.of(tool),
                 ImmutableList.of(ALLOW_ONCE, DENY), false, ProviderAgentEventSource.root(), Instant.now());
         try {

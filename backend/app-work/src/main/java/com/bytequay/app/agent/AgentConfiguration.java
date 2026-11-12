@@ -55,9 +55,11 @@ import com.bytequay.agent.spi.LocalReviewBridge;
 import com.bytequay.agent.spi.MemoryBridge;
 import com.bytequay.agent.spi.PullRequestCiBridge;
 import com.bytequay.agent.spi.PullRequestContextBridge;
+import com.bytequay.agent.spi.PullRequestLookupBridge;
 import com.bytequay.agent.spi.RelatedWorkspaceBridge;
 import com.bytequay.agent.spi.ReviewBridge;
 import com.bytequay.agent.spi.TaskPublicationBridge;
+import com.bytequay.agent.spi.TaskPullRequestEditBridge;
 import com.bytequay.agent.spi.TaskPullRequestReplacementBridge;
 import com.bytequay.agent.spi.WorkItemBridge;
 import com.bytequay.app.agent.runtime.AgentProperties;
@@ -249,6 +251,7 @@ public class AgentConfiguration
             BridgeResolver<ReviewBridge> reviewBridges,
             BridgeResolver<IssueContextBridge> issueContexts,
             BridgeResolver<PullRequestContextBridge> pullRequestContexts,
+            BridgeResolver<PullRequestLookupBridge> pullRequestLookups,
             BridgeResolver<WorkItemBridge> workItems,
             BridgeResolver<GoogleWorkspaceBridge> googleWorkspace,
             BridgeResolver<PullRequestCiBridge> pullRequestChecks,
@@ -258,6 +261,7 @@ public class AgentConfiguration
             BridgeResolver<RelatedWorkspaceBridge> relatedWork,
             BridgeResolver<TaskPullRequestReplacementBridge> pullRequestReplacements,
             BridgeResolver<TaskPublicationBridge> taskPublications,
+            BridgeResolver<TaskPullRequestEditBridge> pullRequestEdits,
             BridgeResolver<DevelopmentResultBridge> developmentResults,
             ObjectProvider<DevelopmentFollowupCoordinator> developmentFollowups,
             @Qualifier(IO_EXECUTOR) Executor ioExecutor)
@@ -283,6 +287,7 @@ public class AgentConfiguration
                         .reviews(reviewBridges)
                         .issueContexts(issueContexts)
                         .pullRequestContexts(pullRequestContexts)
+                        .pullRequestLookups(pullRequestLookups)
                         .workItems(workItems)
                         .googleWorkspace(googleWorkspace)
                         .pullRequestChecks(pullRequestChecks)
@@ -292,6 +297,7 @@ public class AgentConfiguration
                         .relatedWork(relatedWork)
                         .pullRequestReplacements(pullRequestReplacements)
                         .taskPublications(taskPublications)
+                        .pullRequestEdits(pullRequestEdits)
                         .developments(developmentResults)
                         .draftPullRequests((taskId, title, body) -> developmentFollowups.getObject().publishDraftPullRequest(taskId, title, body))
                         .build(),

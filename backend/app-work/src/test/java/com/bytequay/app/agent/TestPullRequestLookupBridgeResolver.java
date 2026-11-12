@@ -1,0 +1,259 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package com.bytequay.app.agent;
+
+import com.bytequay.agent.core.AgentTask;
+import com.bytequay.agent.core.AgentTaskDefaults;
+import com.bytequay.agent.core.RepositoryIdentity;
+import com.bytequay.agent.core.TaskId;
+import com.bytequay.agent.core.TaskWorktree;
+import com.bytequay.agent.core.TitleSource;
+import com.bytequay.agent.core.store.AgentTaskStore;
+import com.bytequay.agent.spi.AgentLaneId;
+import com.bytequay.agent.spi.AgentPermissionPolicy;
+import com.bytequay.agent.spi.PullRequestLookupBridge;
+import com.bytequay.agent.spi.PullRequestLookupBridge.Action;
+import com.bytequay.agent.spi.PullRequestLookupBridge.Query;
+import com.bytequay.app.service.hosting.HostingConnectionService;
+import com.bytequay.app.service.hosting.HostingIntegrations;
+import com.bytequay.app.workspace.WorkspaceHostingRead;
+import com.bytequay.app.workspace.WorkspaceHostingService;
+import com.bytequay.core.domain.FetchedPullRequest;
+import com.bytequay.core.domain.PrRawDetail;
+import com.bytequay.core.domain.RepoRef;
+import com.bytequay.core.domain.Workspace;
+import com.bytequay.core.hosting.HostingIntegration;
+import com.bytequay.core.hosting.HostingTarget;
+import com.bytequay.core.hosting.PullRequestAssociation;
+import com.bytequay.core.hosting.PullRequestContentReader;
+import com.bytequay.core.hosting.PullRequestFetch;
+import com.bytequay.core.hosting.PullRequestReader;
+import com.bytequay.core.hosting.WorkspaceHostingBinding;
+import com.bytequay.core.store.WorkspaceStore;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.google.common.collect.ImmutableList;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.mockito.MockMakers;
+
+import java.nio.file.Path;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.List;
+import java.util.Optional;
+import java.util.stream.IntStream;
+
+import static com.bytequay.agent.core.AgentTaskFixtures.created;
+import static com.google.common.collect.ImmutableList.toImmutableList;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.withSettings;
+
+class TestPullRequestLookupBridgeResolver
+{
+    private static final String SHA = "a".repeat(40);
+    private final TaskId id = TaskId.random();
+    private final TaskWorktree worktree = new TaskWorktree(id, "workspace", RepositoryIdentity.valueOf("owner/repo"),
+            Path.of("/tmp", id.toString()), "bytequay/task/" + id, SHA);
+    private final AgentTask task = created(id, true, "Fix ordering", TitleSource.USER, AgentLaneId.CODEX_CLI, worktree,
+            AgentTaskDefaults.forPermission(AgentPermissionPolicy.AUTO), Instant.EPOCH);
+    private final AgentTaskStore tasks = mock(AgentTaskStore.class);
+    private final WorkspaceStore workspaces = mock(WorkspaceStore.class);
+    private final WorkspaceHostingService hosting = mock(WorkspaceHostingService.class);
+    private final HostingConnectionService connections = mock(HostingConnectionService.class);
+    private final HostingIntegrations integrations = mock(HostingIntegrations.class);
+    private final HostingIntegration integration = mock(HostingIntegration.class, withSettings().mockMaker(MockMakers.INLINE));
+    private final PullRequestReader reader = mock(PullRequestReader.class);
+    private final PullRequestContentReader contents = mock(PullRequestContentReader.class);
+    private final ObjectMapper mapper = new ObjectMapper().findAndRegisterModules();
+    private final PullRequestLookupBridgeResolver resolver = new PullRequestLookupBridgeResolver(tasks, workspaces, hosting, connections,
+            integrations, mapper, Clock.fixed(Instant.EPOCH, ZoneOffset.UTC));
+    private final WorkspaceHostingRead route = HostingTestFixture.route("owner/repo", "secret-credential");
+    private final WorkspaceHostingBinding binding = new WorkspaceHostingBinding("workspace", route.session().accountId(), route.repository().id(), Optional.empty());
+    private final Workspace workspace = mock(Workspace.class, withSettings().mockMaker(MockMakers.INLINE));
+
+    @BeforeEach
+    void setUp()
+    {
+        when(tasks.find(id)).thenReturn(Optional.of(task));
+        when(workspaces.findById("workspace")).thenReturn(Optional.of(workspace));
+        when(workspace.id()).thenReturn("workspace");
+        when(workspace.selectedRepository()).thenReturn(RepoRef.of("owner", "repo"));
+        when(workspace.monitoredRepository()).thenReturn(RepoRef.of("owner", "repo"));
+        when(workspace.server()).thenReturn(route.session().access().server());
+        when(workspaces.findHostingBinding("workspace")).thenReturn(Optional.of(binding));
+        when(hosting.captureRead("workspace")).thenReturn(route);
+        when(integrations.of(any(HostingTarget.class))).thenReturn(integration);
+        when(integration.pullRequests()).thenReturn(reader);
+        when(integration.contents()).thenReturn(contents);
+    }
+
+    @Test
+    void readsTheEntireLiveDescriptionInUnicodeSafePages()
+            throws Exception
+    {
+        String body = "x".repeat(11_999) + "😀" + "untrusted text".repeat(2_000);
+        PrRawDetail detail = mock(PrRawDetail.class, withSettings().mockMaker(MockMakers.INLINE));
+        when(detail.title()).thenReturn("Fix ordering");
+        when(detail.body()).thenReturn(body);
+        when(detail.headSha()).thenReturn(SHA);
+        when(detail.updatedAt()).thenReturn(Instant.EPOCH);
+        PullRequestFetch fetched = new PullRequestFetch(Optional.of(summary(7)), Optional.empty(), Optional.of(detail));
+        when(reader.fetch(route.target(), 7, Optional.empty())).thenReturn(fetched);
+        PullRequestLookupBridge bridge = resolver.resolve(id.toString()).orElseThrow();
+        StringBuilder restored = new StringBuilder();
+        int offset = 0;
+        while (true) {
+            JsonNode page = json(bridge, new Query(Action.READ, Optional.empty(), Optional.of(7), Optional.empty(), Optional.empty(), false, 1, offset));
+            assertThat(page.path("status").asText()).isEqualTo("available");
+            assertThat(page.path("referenceOnly").asBoolean()).isTrue();
+            assertThat(page.path("headSha").asText()).isEqualTo(SHA);
+            assertThat(page.path("updatedAt").asText()).isEqualTo(Instant.EPOCH.toString());
+            assertThat(page.toString()).doesNotContain("secret-credential", "accountId", "access");
+            String text = page.path("text").asText();
+            assertThat(text.length()).isLessThanOrEqualTo(12_000);
+            assertThat(Character.isHighSurrogate(text.charAt(text.length() - 1))).isFalse();
+            restored.append(text);
+            if (page.path("nextOffset").isNull()) {
+                break;
+            }
+            offset = page.path("nextOffset").asInt();
+        }
+        assertThat(restored.toString()).isEqualTo(body);
+        assertThat(json(bridge, new Query(Action.READ, Optional.empty(), Optional.of(7), Optional.empty(), Optional.empty(), false, 1, 12_000))
+                .path("status").asText()).isEqualTo("unavailable");
+        verifyNoInteractions(connections);
+    }
+
+    @Test
+    void looksUpCommitAssociationsInAnotherRepositoryUsingOnlyTheWorkspaceAccount()
+            throws Exception
+    {
+        WorkspaceHostingRead upstream = HostingTestFixture.route("upstream/project", "unused-secret");
+        HostingTarget target = new HostingTarget(route.session().access(), upstream.repository());
+        when(connections.resolveRepository(route.session(), "upstream/project")).thenReturn(upstream.repository());
+        when(contents.mergedWithCommit(target, SHA)).thenReturn(ImmutableList.of(new PullRequestAssociation(19, "Fix ordering",
+                "https://github.com/upstream/project/pull/19", "main", Instant.EPOCH.toString())));
+        JsonNode result = json(resolver.resolve(id.toString()).orElseThrow(), new Query(Action.COMMIT, Optional.of("upstream/project"),
+                Optional.empty(), Optional.empty(), Optional.of(SHA), false, 1, 0));
+        assertThat(result.path("status").asText()).isEqualTo("available");
+        assertThat(result.path("repository").asText()).isEqualTo("upstream/project");
+        assertThat(result.path("pullRequests").get(0).path("number").asInt()).isEqualTo(19);
+        assertThat(result.toString()).doesNotContain("secret-credential", "unused-secret", "accountId");
+        verify(connections).resolveRepository(route.session(), "upstream/project");
+        verifyNoInteractions(reader);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = AgentPermissionPolicy.class, names = {"CI_AUTOFIX", "CHERRY_PICK"})
+    void allowsLookupFromNoninteractiveDeliveryTasks(AgentPermissionPolicy policy)
+            throws Exception
+    {
+        AgentTask background = created(id, false, "Deliver change", TitleSource.USER, AgentLaneId.CLAUDE_CLI, worktree,
+                AgentTaskDefaults.forPermission(policy), Instant.EPOCH);
+        when(tasks.find(id)).thenReturn(Optional.of(background));
+        when(contents.mergedWithCommit(route.target(), SHA)).thenReturn(ImmutableList.of());
+        JsonNode result = json(resolver.resolve(id.toString()).orElseThrow(),
+                new Query(Action.COMMIT, Optional.empty(), Optional.empty(), Optional.empty(), Optional.of(SHA), false, 1, 0));
+        assertThat(result.path("status").asText()).isEqualTo("available");
+        assertThat(result.path("pullRequests")).isEmpty();
+        verify(contents).mergedWithCommit(route.target(), SHA);
+    }
+
+    @Test
+    void searchesOnePageAndDisclosesItsStateAndPossibleContinuation()
+            throws Exception
+    {
+        List<FetchedPullRequest> rows = IntStream.rangeClosed(1, 20).mapToObj(this::summary).collect(toImmutableList());
+        when(contents.search(route.target(), true, Optional.empty(), "ordering", 2, 20)).thenReturn(rows);
+        JsonNode result = json(resolver.resolve(id.toString()).orElseThrow(), new Query(Action.SEARCH, Optional.empty(), Optional.empty(),
+                Optional.of("ordering"), Optional.empty(), true, 2, 0));
+        assertThat(result.path("pullRequests")).hasSize(20);
+        assertThat(result.path("page").asInt()).isEqualTo(2);
+        assertThat(result.path("state").asText()).isEqualTo("merged");
+        assertThat(result.path("nextPage").asInt()).isEqualTo(3);
+        assertThat(result.path("coverage").asText()).contains("Closed unmerged requests are excluded");
+        verifyNoInteractions(reader, connections);
+    }
+
+    @Test
+    void neverWrapsTheSearchContinuationPageNumber()
+            throws Exception
+    {
+        List<FetchedPullRequest> rows = IntStream.rangeClosed(1, 20).mapToObj(this::summary).collect(toImmutableList());
+        when(contents.search(route.target(), false, Optional.empty(), "", Integer.MAX_VALUE, 20)).thenReturn(rows);
+        JsonNode result = json(resolver.resolve(id.toString()).orElseThrow(), new Query(Action.SEARCH, Optional.empty(), Optional.empty(),
+                Optional.empty(), Optional.empty(), false, Integer.MAX_VALUE, 0));
+        assertThat(result.path("status").asText()).isEqualTo("unavailable");
+        assertThat(result.has("nextPage")).isFalse();
+    }
+
+    @Test
+    void deniesClosedTasksAndDiscardsAResponseIfTheAccountChanges()
+            throws Exception
+    {
+        PullRequestLookupBridge bridge = resolver.resolve(id.toString()).orElseThrow();
+        when(contents.mergedWithCommit(route.target(), SHA)).thenAnswer(ignored -> {
+            when(workspaces.findHostingBinding("workspace")).thenReturn(Optional.of(new WorkspaceHostingBinding("workspace", 9, 3, Optional.empty())));
+            return ImmutableList.of(new PullRequestAssociation(7, "Changed", "https://github.com/owner/repo/pull/7", "main", Instant.EPOCH.toString()));
+        });
+        Query query = new Query(Action.COMMIT, Optional.empty(), Optional.empty(), Optional.empty(), Optional.of(SHA), false, 1, 0);
+        JsonNode result = json(bridge, query);
+        assertThat(result.path("status").asText()).isEqualTo("unavailable");
+        assertThat(result.has("pullRequests")).isFalse();
+        when(tasks.find(id)).thenReturn(Optional.of(task.fail("Stopped", Instant.EPOCH, Instant.EPOCH.plusSeconds(60))));
+        assertThat(resolver.resolve(id.toString())).isEmpty();
+        assertThat(json(bridge, query).path("status").asText()).isEqualTo("unavailable");
+    }
+
+    @Test
+    void neverReturnsRemoteFailureMessagesOrResponsesForAnotherRequest()
+            throws Exception
+    {
+        when(contents.mergedWithCommit(route.target(), SHA)).thenThrow(new IllegalStateException("secret-credential https://token@example.com/private"));
+        PullRequestLookupBridge bridge = resolver.resolve(id.toString()).orElseThrow();
+        JsonNode failed = json(bridge, new Query(Action.COMMIT, Optional.empty(), Optional.empty(), Optional.empty(), Optional.of(SHA), false, 1, 0));
+        assertThat(failed.path("status").asText()).isEqualTo("unavailable");
+        assertThat(failed.toString()).doesNotContain("secret-credential", "token@example.com", "private");
+        PullRequestFetch fetched = new PullRequestFetch(Optional.of(summary(8)), Optional.empty(),
+                Optional.of(mock(PrRawDetail.class, withSettings().mockMaker(MockMakers.INLINE))));
+        when(reader.fetch(route.target(), 7, Optional.empty())).thenReturn(fetched);
+        JsonNode wrong = json(bridge, new Query(Action.READ, Optional.empty(), Optional.of(7), Optional.empty(), Optional.empty(), false, 1, 0));
+        assertThat(wrong.path("status").asText()).isEqualTo("unavailable");
+        assertThat(wrong.has("text")).isFalse();
+    }
+
+    private JsonNode json(PullRequestLookupBridge bridge, Query query)
+            throws Exception
+    {
+        return mapper.readTree(bridge.read().apply(query));
+    }
+
+    private FetchedPullRequest summary(int number)
+    {
+        FetchedPullRequest row = mock(FetchedPullRequest.class, withSettings().mockMaker(MockMakers.INLINE));
+        when(row.number()).thenReturn(number);
+        when(row.repo()).thenReturn("owner/repo");
+        when(row.title()).thenReturn("Fix ordering");
+        return row;
+    }
+}

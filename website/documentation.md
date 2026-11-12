@@ -701,6 +701,19 @@ or **Close task pull request** card asks first. A push sends only committed work
 and stops if the branch has commits the task never had. Closing keeps the
 branch.
 
+The task's agent can look up current PR titles and descriptions, search open or
+merged PRs, and find merged PRs containing a commit. These reads use the
+workspace's selected hosting account, including other repositories on that same
+server, so you can ask it to find the source PR for a backport.
+
+Ask it to update its own linked PR's description, such as adding a source PR
+link. An explicit description-edit request in the current turn can authorize
+the edit; otherwise an **Update task PR description** card shows the full
+replacement and asks for **Allow once**. ByteQuay reads the current description
+before writing and stops if someone changed it while the update was being
+prepared. The agent keeps the other sections and verifies the saved description
+afterwards.
+
 Every step after Auto-Commit writes to GitHub, and repairs use your model
 allowance. The stop square above the composer halts automation and keeps your
 draft. CI watching runs while ByteQuay is open and resumes after a restart.

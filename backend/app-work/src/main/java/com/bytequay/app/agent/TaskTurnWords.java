@@ -28,6 +28,7 @@ import com.bytequay.core.store.PullRequestTaskStore;
 import org.springframework.stereotype.Component;
 
 import java.util.Optional;
+import java.util.function.Predicate;
 
 import static java.util.Objects.requireNonNull;
 
@@ -63,6 +64,12 @@ public class TaskTurnWords
      */
     public Optional<String> authorize(TaskId taskId, TurnId turnId, Optional<String> words, String action)
     {
+        return authorize(taskId, turnId, words, action, _ -> true);
+    }
+
+    /** Also checks the complete user message, when a quoted fragment could hide a question or an unrelated action. */
+    public Optional<String> authorize(TaskId taskId, TurnId turnId, Optional<String> words, String action, Predicate<String> request)
+    {
         if (words.filter(said -> UserWords.names(said, action)).isEmpty()) {
             return Optional.empty();
         }
@@ -73,7 +80,8 @@ public class TaskTurnWords
         }
         String said = words.orElseThrow();
         return logs.findLatest(taskId, event -> event.turnId().filter(turnId::equals).isPresent() && event.source().equals(AgentEventSource.root())
-                        && event.payload() instanceof AgentEventPayload.UserMessage message && UserWords.unsaid(message.text(), said).isEmpty(), SEARCHED_EVENTS)
+                        && event.payload() instanceof AgentEventPayload.UserMessage message && request.test(message.text())
+                        && UserWords.unsaid(message.text(), said).isEmpty(), SEARCHED_EVENTS)
                 .map(_ -> said);
     }
 
