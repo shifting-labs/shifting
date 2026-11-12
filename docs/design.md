@@ -118,15 +118,17 @@ Mac acceptance, and the operation's outcome. Cached views show their freshness;
 remote control does not promise immediate delivery or execution while a Mac is
 asleep. Pending decisions retain their deadlines.
 
-The storage budget is 1 GB per user across all paired computers, not an allowance
-for each Mac. The app admits at most 750 MB of its own synced content to leave
-headroom; Apple-managed storage overhead prevents a guarantee about the exact
-total shown by iCloud. Old results, inactive Assistant display messages, resolved
-notifications, and requested details expire. Tool logs and historical task
-turns do not enter the cache. Pending input, unresolved decisions, and uncertain
-action outcomes are protected; a full budget stops additional uploads instead
-of discarding them. The [companion architecture](architecture.md#ios-companion)
-defines accounting and stale-data cleanup.
+Synced content stays small by design: every record has a size limit and an
+expiry, and lists keep only recent items, so ordinary use with several Macs
+takes a few megabytes of the person's iCloud storage. Old results, inactive
+Assistant display messages, resolved notifications, and requested details
+expire. Tool logs and historical task turns do not enter the cache. Each device
+clears expired copies daily; an unexpectedly large total removes rebuildable
+copies and shows a warning. Pending input, unresolved decisions, and uncertain
+action outcomes are protected; when iCloud storage is full, new input stays
+visibly unsent instead of replacing them. The
+[companion architecture](architecture.md#ios-companion) defines the limits and
+stale-data cleanup.
 
 Mobile eviction removes a copy, not the source work. Explicit source deletion
 also removes the mobile copy, and reconnecting devices must not restore deleted

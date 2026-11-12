@@ -127,9 +127,9 @@ The native targets live in `apple/ByteQuay.xcodeproj` and share the local
 container, with Development data for Debug and Production data for Release.
 The standalone Mac helper accepts bounded JSON lines over stdin/stdout. Its
 connection-check operation writes, reads back, and deletes a synthetic private
-record using an atomic content/budget update. This diagnostic grants no command
-authority, publishes no application data, and does not establish cross-device
-delivery. Unsigned test hosts disable CloudKit construction explicitly.
+record. This diagnostic grants no command authority, publishes no application
+data, and does not establish cross-device delivery. Unsigned test hosts disable
+CloudKit construction explicitly.
 
 The desktop iPhone-access settings persist opt-in and pairing authority through
 the authenticated localhost backend. The Mac displays a six-digit code for a
@@ -139,8 +139,8 @@ A password-authenticated key exchange proves the entered code and encrypts the
 random invitation secret and Mac key for that phone. Each offer permits one
 guess, with at most five attempts during the original session. The code and
 plaintext invitation never enter CloudKit or backend storage. Temporary offers,
-exchanges, and encrypted responses use the existing atomic budget and expiry
-cleanup; no new CloudKit query indexes are needed.
+exchanges, and encrypted responses use the existing expiry cleanup; no new
+CloudKit query indexes are needed.
 
 The phone's existing signed claim also proves possession of the invitation
 secret. A native ByteQuay popup names the phone and Mac; only explicit approval
@@ -193,8 +193,8 @@ visit metadata and does not change the desktop's viewed or reviewed state.
 
 Each Mac publishes its own projections and validates the requesting device's
 current grant before admitting a command. After reconnect, it refreshes pairing
-state before consuming waiting requests. Grants, queued cloud requests, cursors,
-and budget state belong to the iCloud account. An account change suspends
+state before consuming waiting requests. Grants, queued cloud requests, and
+cursors belong to the iCloud account. An account change suspends
 transport and clears account-specific phone caches; authority and unsent cloud
 work do not transfer to the new account. Publishing Mac data under another
 account requires fresh opt-in and pairing. Already accepted local work keeps
@@ -208,7 +208,7 @@ running ByteQuay.
 GitHub or GitLab owns pull-request data, so the phone reads it from there with
 its own sign-in rather than through a Mac. A copy relayed through a Mac and
 CloudKit would add a round trip through both devices to every view, fail while
-the Mac sleeps, and spend the shared storage budget. Pull-request lists,
+the Mac sleeps, and use the user's iCloud storage. Pull-request lists,
 overviews, checks, reviewers, discussion, changed files, and patches therefore
 never enter CloudKit.
 
@@ -321,48 +321,39 @@ temporary recordings stay local and are discarded after acceptance or cancel;
 retry audio does not outlive the recording session. Optional spoken replies use
 the returned text on the phone. Model assets and voice settings are device-local.
 
-### Storage budget and cleanup
+### Storage limits and cleanup
 
-The mobile storage budget is **1 GB per user**, meaning 1,000,000,000 bytes across
-all paired Macs and phones together, not an allowance per computer. Writers
-enforce a stricter **750 MB admission cap** on serialized app-owned records,
-metadata, and outstanding storage reservations, leaving headroom below
-that budget. Apple-managed metadata and storage accounting are outside that
-counter: this is an enforceable content cap, not a guarantee that Apple's
-reported private-database usage stays below exactly 1 GB. Available user iCloud
-storage can also be smaller; failed admission leaves new input visibly unsent.
-A failure to publish a receipt does not turn already accepted work into an
-unsent request or authorize a retry of the operation.
+ByteQuay keeps its iCloud use small by design rather than by a shared counter.
+Every record has a size cap, the largest being a Mac's status snapshot or a
+requested view at 384 KB. Every kind has a fixed lifetime, and lists have count
+caps, such as the latest 50 Assistant messages per chat and 64 queued phone
+requests. Ordinary use with several Macs stays in the low megabytes. All
+records share one private custom record zone. Each record is saved on its own
+with its server change tag; no account-wide record coordinates writers, so
+devices never wait on each other to store unrelated content.
 
-All budgeted records share one private custom record zone and one account-wide
-budget record. A content write, replacement, or deletion updates that budget in
-the same atomic operation with matching server change tags. Concurrent writers
-refetch and recalculate after a conflict; automatic sync cannot bypass admission.
-Use bounded batches and record sizes. A reservation remains charged until its
-write is settled or its deletion is confirmed, including after a lost response.
-The budget record, request receipts, and deletion markers also count. CloudKit's
-[atomic operations](https://developer.apple.com/documentation/cloudkit/ckmodifyrecordsoperation/isatomic)
-apply within a zone, and its
-[save policy](https://developer.apple.com/documentation/cloudkit/ckmodifyrecordsoperation/savepolicy)
-supplies the change-tag precondition.
+The user's own iCloud storage is the only hard limit. When CloudKit reports the
+quota exceeded, new input stays visibly unsent on the phone, and the Mac runs a
+cleanup before trying once more. A failure to publish a receipt does not turn
+already accepted work into an unsent request or authorize a retry of the
+operation.
 
-Cleanup starts at **500 MB** and evicts expired records, then the oldest
-reconstructible requested detail and completed-work copies. Requested detail
-shares a **100 MB** cache limit within the total. A bounded
-portion of the 750 MB cap is reserved for decisions, commands, and
-acknowledgements. Pending input, unresolved decisions, active-work essentials,
-and uncertain-operation receipts are protected. If safe eviction cannot admit
-a write, further uploads stop; the limit is not exceeded and protected work is
-not silently discarded. Offline input remains local until admitted.
+Every client, each Mac helper and the phone, sweeps the zone on start and once
+a day. The sweep reads only each record's kind, owner, expiry, size, and
+protection flag, and deletes expired records from any Mac, so data from a Mac
+that never returns is still removed. Pending input, unresolved decisions,
+active-work snapshots, and uncertain-operation receipts are protected until
+their hard lifetime ends; a running Mac renews what it still needs. Deleting a
+record another client already removed is harmless.
 
-The current transport reserves 10 MB from ordinary projection growth. Requested
-views share a separate 100 MB accounting record inside the account total;
-creation, replacement, and deletion update both counters atomically. Its fixed
-metadata reserve is also charged. Cache cleanup starts at 90 MB to leave room
-for a replacement. View leases are at most 15 minutes, with explicitly stale
-phone copies bounded to 24 hours; these shorter caches fit within the retention
-ceilings below. Missing category accounting cannot be initialized over existing
-unaccounted views.
+The sweep also adds up record sizes. Above **100 MB**, far beyond ordinary use
+and therefore a sign of a defect, it removes rebuildable copies first:
+requested views, then snapshots without active work. It reports the condition
+in Settings. It never removes protected records.
+
+Requested views have leases of at most 15 minutes, with explicitly stale phone
+copies bounded to 24 hours; these shorter caches fit within the retention
+ceilings below.
 
 | Mobile/cloud data | Retention rule |
 | --- | --- |
@@ -372,17 +363,17 @@ unaccounted views.
 | Assistant display history | Latest 50 messages per chat; evict after seven days of inactivity. Preserve pending input and decision context independently. |
 | Resolved/read notifications | Seven days after resolution or acknowledgement; unresolved decisions remain protected. |
 | Completed task cards | Compact identity and outcome for 30 days; active references keep the necessary identity. |
-| Review/work-item detail | Keep active or unresolved context; otherwise use the bounded requested-detail cache. |
+| Review/work-item detail | Keep active or unresolved context; otherwise follow the requested-view lease. |
 | Pending requests and decisions | Until settled or explicitly expired; preserve uncertain execution outcomes for reconciliation. |
 | Settled action receipts | 30 days after settlement and beyond the request's expiry/replay window. |
 | Audio and provider runtime data | Never store in CloudKit. |
 
-Each connected client applies expiry when reading cached content. Cloud cleanup
-runs on connection, before growth writes, and daily while a Mac is running;
-expiry alone does not delete server records when no client is online. Cleanup
-uses the shared budget and confirmed cloud versions, so one Mac cannot evict
-another's protected pending work or overwrite a newer result. Eviction removes
-mobile copies, not source tasks, GitHub data, or working copies.
+Each client applies expiry when reading cached content, so an expired copy is
+never shown even before a sweep removes it. Expiry alone does not delete server
+records while no client is online. A sweep rechecks a record's expiry and
+protection just before deleting it; a current copy lost to a race is
+republished by its owner at its next change or renewal. Eviction removes mobile
+copies, not source tasks, GitHub data, or working copies.
 
 Explicit source deletion propagates to cloud and phone caches. Deletion markers,
 request expiry, and resettable change cursors prevent offline clients from

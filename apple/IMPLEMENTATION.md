@@ -198,8 +198,10 @@ continues.
 - [x] Verify live small-record writes from two independent Mac identities,
   overlapping client calls, exact account/view charges, and conditional refunds.
   Server-side conflict retries were not instrumented.
-- [ ] Verify forced CloudKit budget conflicts and failure injection; overlapping
-  client calls alone do not establish those behaviors.
+- [ ] Remove the account-wide byte budget and its pressure cleanup, as the
+  revised [storage design](../docs/architecture.md#storage-limits-and-cleanup)
+  describes: per-record caps, expiry, a daily sweep on every client, and a
+  100 MB size check. Its conflict and pressure verification is no longer needed.
 - [ ] Deploy and verify the production CloudKit schema and distribution setup.
 
 ## 3. Pair Macs and show current task status — in progress
@@ -570,9 +572,8 @@ that the visual design is finished.
   views, other Macs, pending requests, or uncertain receipts. Cover transient
   reads and distinct conflict, lost-response, and quota classifications.
   The fake transport does not establish server atomicity or live retry behavior.
-- [ ] Verify interrupted deletion through the signed live path, forced server
-  conflicts, and pressure-threshold cleanup; mobile eviction must never delete
-  the original Mac work.
+- [ ] Verify interrupted deletion through the signed live path; mobile
+  eviction must never delete the original Mac work.
 
 The enforced cap measures app-owned content and accounting reserves. Apple's
 storage overhead is outside that counter, so an exact iCloud-reported 1 GB
@@ -851,17 +852,14 @@ step 6. This closes the UI work in sections 0, 6, 7, and 9.
 - The live small-record check verifies distinct writers, exact account/view
   charges, obsolete-view removal, expiry refunds, and final empty accounting.
   Client-call overlap is observed; server conflict retries are not instrumented.
-- Exercise interrupted deletion, forced conflicts, lost responses, unavailable
-  iCloud storage, service throttling, and pressure thresholds. The 500 MB cleanup,
-  750 MB admission, and 100 MB view limits remain covered by bounded tests;
-  the live check does not fill the user's account to those limits.
-- Verify account changes, network loss, and process restart preserve ownership,
-  request state, and accurate accounting. Reconcile before replaying anything.
+- Exercise interrupted deletion, lost responses, full iCloud storage, and
+  service throttling.
+- Verify account changes, network loss, and process restart preserve ownership
+  and request state. Reconcile before replaying anything.
 
-**Remaining:** interrupted cleanup, forced conflicts, and pressure scenarios
-need verification beyond the completed bounded tests and small-record live check.
-No mobile cleanup deletes original Mac work. Apple-managed overhead remains
-outside the enforceable content counter. Physical-device checks follow below.
+**Remaining:** interrupted cleanup and full iCloud storage need verification
+beyond the completed bounded tests and small-record live check. No mobile
+cleanup deletes original Mac work. Physical-device checks follow below.
 
 ### 6. Device verification and personal installation
 
