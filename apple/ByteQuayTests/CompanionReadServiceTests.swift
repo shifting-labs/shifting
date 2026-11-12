@@ -417,6 +417,22 @@ struct CompanionReadServiceTests {
     #expect(service.state(.catalog, macID: f.mac.id).message == nil)
   }
 
+  @Test func leavingAViewWithdrawsItsReadEvenFromACancelledTask() async throws {
+    let f = try ReadServiceFixture()
+    defer { f.clean() }
+    let service = f.service()
+    await service.load(.catalog, grant: f.grant, phone: f.phone, via: f.cloud, now: f.now)
+    let interest = try #require(await f.cloud.writes.last)
+    #expect(await f.cloud.documents[interest.key] != nil)
+    let leaving = Task {
+      try? await Task.sleep(for: .seconds(60))
+      await service.release(.catalog, macID: f.mac.id, via: f.cloud)
+    }
+    leaving.cancel()
+    await leaving.value
+    #expect(await f.cloud.documents[interest.key] == nil)
+  }
+
   @Test func uncancelledCloudFailureStillShowsRetry() async throws {
     let f = try ReadServiceFixture()
     defer { f.clean() }
@@ -575,7 +591,9 @@ private actor ReadServiceCloud: CompanionCloud {
     documents[document.key] = document
   }
 
-  func removeDocument(_ key: String, accountScope _: String, matchingPayload: Data?) -> Int64 {
+  func removeDocument(_ key: String, accountScope _: String, matchingPayload: Data?) throws -> Int64 {
+    // Like CloudKitConnection, refuse work from a cancelled task.
+    try Task.checkCancellation()
     if matchingPayload == nil || documents[key]?.payload == matchingPayload {
       documents.removeValue(forKey: key)
     }

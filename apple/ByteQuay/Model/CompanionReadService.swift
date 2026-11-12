@@ -223,7 +223,10 @@ final class CompanionReadService {
     guard let record = pending.removeValue(forKey: address), let id = try? record.interest.cacheID,
           let bytes = try? record.signed.encoded() else { return }
     states[address]?.isWaiting = false
-    _ = try? await cloud.removeDocument(CloudDocument.key(.readInterest, id: id), accountScope: record.interest.accountScope, matchingPayload: bytes)
+    // Views release as they disappear, from a task that is already cancelled, and CloudKit refuses work from a cancelled task.
+    let key = CloudDocument.key(.readInterest, id: id)
+    let scope = record.interest.accountScope
+    await Task { _ = try? await cloud.removeDocument(key, accountScope: scope, matchingPayload: bytes) }.value
   }
 
   private func restored(id: UUID, query: ReadQuery, grant: PairingGrant, mac: DevicePublicIdentity, now: Int64) -> ReadViewState {
