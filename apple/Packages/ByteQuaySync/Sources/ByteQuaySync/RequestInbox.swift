@@ -52,16 +52,31 @@ public struct RequestInbox: Codable, Equatable, Sendable {
     }
     for document in page.documents where [.remoteRequest, .readInterest].contains(document.kind) && document.macID == macID {
       if document.expiresAt > now {
-        next.pending[document.key] = document.expiresAt
+        // A sender cannot keep a key waiting longer than its kind allows.
+        next.pending[document.key] = min(document.expiresAt, now.addingTimeInterval(document.kind.lifetime + 30))
       } else {
         next.pending.removeValue(forKey: document.key)
       }
+    }
+    for key in page.unreadableKeys {
+      guard let kind = [CloudDocument.Kind.remoteRequest, .readInterest].first(where: { key.hasPrefix($0.prefix) }) else { continue }
+      next.pending[key] = next.pending[key] ?? now.addingTimeInterval(kind.lifetime + 30)
     }
     guard next.pending.count <= Self.maximumPending, !page.cursor.isEmpty, page.cursor.count <= 32 * 1024,
           now.timeIntervalSince1970.isFinite else { throw PairingError.invalidData }
     next.cursor = page.cursor
     next.lastSynchronizedAt = now
     return next
+  }
+
+  /// After a failed fetch by key: false drops a malformed record, true keeps the key until its expiry.
+  /// Only an account change or cancellation stops the whole inbox.
+  public static func keepsKey(after error: any Error) throws -> Bool {
+    switch error {
+    case CloudKitConnectionError.accountChanged, is CancellationError: throw error
+    case CloudKitConnectionError.invalidCloudData: return false
+    default: return true
+    }
   }
 
   public func removing(_ keys: [String]) -> Self {

@@ -189,3 +189,27 @@ private final class InboxPages: @unchecked Sendable {
     }
   }
 }
+
+@Test func inboxBoundsSenderExpiryAndKeepsUnreadableCommandKeys() throws {
+  let now = Date(timeIntervalSince1970: 1_000_000)
+  let mac = UUID()
+  let farFuture = try inboxDocument(mac: mac, expiresAt: now.addingTimeInterval(365 * 86400))
+  let request = CloudDocument.key(.remoteRequest, id: UUID())
+  let read = CloudDocument.key(.readInterest, id: UUID())
+  let receipt = CloudDocument.key(.remoteReceipt, id: UUID())
+  let page = CloudDocumentPage(documents: [farFuture], deletedKeys: [], unreadableKeys: [request, read, receipt],
+                               cursor: Data([1]), moreComing: false)
+  let inbox = try RequestInbox(accountScope: String(repeating: "a", count: 64), macID: mac, now: now).applying(page, now: now)
+  #expect(Set(inbox.pendingKeys(now: now)) == Set([farFuture.key, request, read]))
+  #expect(inbox.pendingKeys(now: now.addingTimeInterval(331)).sorted() == [farFuture.key, request].sorted())
+  #expect(inbox.pendingKeys(now: now.addingTimeInterval(86400 + 31)).isEmpty)
+}
+
+@Test func inboxFetchFailuresDropOnlyMalformedRecordsAndStopOnAccountChange() throws {
+  #expect(try !RequestInbox.keepsKey(after: CloudKitConnectionError.invalidCloudData))
+  #expect(try RequestInbox.keepsKey(after: CloudKitConnectionError.unsupportedVersion))
+  #expect(try RequestInbox.keepsKey(after: CloudKitConnectionError.temporarilyUnavailable))
+  #expect(try RequestInbox.keepsKey(after: CloudKitConnectionError.connectionFailed))
+  #expect(throws: CloudKitConnectionError.accountChanged) { try RequestInbox.keepsKey(after: CloudKitConnectionError.accountChanged) }
+  #expect(throws: CancellationError.self) { try RequestInbox.keepsKey(after: CancellationError()) }
+}

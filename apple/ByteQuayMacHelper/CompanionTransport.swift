@@ -354,7 +354,16 @@ actor CompanionTransport {
       if key.hasPrefix("read-"), reads.count == 1 {
         continue
       }
-      guard let document = try await cloud.document(for: key, accountScope: scope) else {
+      let found: CloudDocument?
+      do { found = try await cloud.document(for: key, accountScope: scope) }
+      catch {
+        // A newer record version or a passing failure waits; a malformed record is dropped.
+        if try !RequestInbox.keepsKey(after: error) {
+          checkpoint = checkpoint.removing([key])
+        }
+        continue
+      }
+      guard let document = found else {
         checkpoint = checkpoint.removing([key])
         continue
       }

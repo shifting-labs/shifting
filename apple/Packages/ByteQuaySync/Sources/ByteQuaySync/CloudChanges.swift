@@ -47,12 +47,15 @@ public struct CloudDocumentChange: Sendable {
 public struct CloudDocumentPage: Sendable {
   public let documents: [CloudDocumentChange]
   public let deletedKeys: [String]
+  /// Changed records the page could not read; their keys are fetched again by name.
+  public let unreadableKeys: [String]
   public let cursor: Data
   public let moreComing: Bool
 
-  public init(documents: [CloudDocumentChange], deletedKeys: [String], cursor: Data, moreComing: Bool) {
+  public init(documents: [CloudDocumentChange], deletedKeys: [String], unreadableKeys: [String] = [], cursor: Data, moreComing: Bool) {
     self.documents = documents
     self.deletedKeys = deletedKeys
+    self.unreadableKeys = unreadableKeys
     self.cursor = cursor
     self.moreComing = moreComing
   }
@@ -78,8 +81,14 @@ public extension CloudKitConnection {
                                                          desiredKeys: CloudDocumentChange.desiredKeys, resultsLimit: limit)
       try await verifyAccount(account)
       var documents: [CloudDocumentChange] = []
-      for value in changes.modificationResultsByID.values {
-        let record = try value.get().record
+      var unreadable: [String] = []
+      for (id, value) in changes.modificationResultsByID {
+        // One unreadable record must not fail the page and stall every later request.
+        guard case let .success(modification) = value else {
+          unreadable.append(id.recordName)
+          continue
+        }
+        let record = modification.record
         guard record.recordType == DocumentRecords.recordType else { continue }
         // Malformed or newer documents are never executable and must not stall unrelated delivery.
         if let document = try? CloudDocumentChange.decode(record) {
@@ -88,8 +97,8 @@ public extension CloudKitConnection {
       }
       let next = try NSKeyedArchiver.archivedData(withRootObject: changes.changeToken, requiringSecureCoding: true)
       guard next.count <= 32 * 1024 else { throw CloudKitConnectionError.invalidCloudData }
-      return CloudDocumentPage(documents: documents,
-                               deletedKeys: changes.deletions.map(\.recordID.recordName), cursor: next, moreComing: changes.moreComing)
+      return CloudDocumentPage(documents: documents, deletedKeys: changes.deletions.map(\.recordID.recordName),
+                               unreadableKeys: unreadable, cursor: next, moreComing: changes.moreComing)
     } catch let error as CKError where error.code == .changeTokenExpired {
       subscriptions.invalidate(scope: accountScope)
       // A reset rebuilds only the bounded inbox; expired requests still cannot be admitted.
