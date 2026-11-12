@@ -75,7 +75,7 @@ public class GitHubPullRequestWriteClient
             GitHubIssueComment posted = requireBody(send(gitHubRestClient, HttpMethod.POST, pat, ImmutableMap.of("body", body),
                     "/repos/{owner}/{repo}/issues/{number}/comments", pr.owner(), pr.repo(), pr.number())
                     .body(GitHubIssueComment.class), "Empty response from GitHub when posting issue comment");
-            return GitHubPullRequestReadClient.toCommentedTimelineEvent(posted);
+            return GitHubDiscussionReader.toCommentedTimelineEvent(posted);
         });
     }
 
@@ -285,7 +285,7 @@ public class GitHubPullRequestWriteClient
             GitHubReviewComment posted = requireBody(send(gitHubRestClient, HttpMethod.POST, pat, request,
                     "/repos/{owner}/{repo}/pulls/{number}/comments", pr.owner(), pr.repo(), pr.number())
                     .body(GitHubReviewComment.class), "Empty response from GitHub when posting review comment");
-            return GitHubPullRequestReadClient.toReviewThreadEvent(posted);
+            return GitHubDiscussionReader.toReviewThreadEvent(posted);
         });
     }
 
