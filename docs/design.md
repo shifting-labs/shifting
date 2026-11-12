@@ -54,11 +54,14 @@ agent work and owns its repositories, credentials, conversations, and reviews.
 
 The person can talk or type to the Assistant, start and continue tasks, stop
 work, answer questions and approvals, and read the latest results. Pull-request
-views include descriptions, checks, discussion, changed files and requested
-patches, with actions to start a review, approve, merge, or close. These actions
-reuse the desktop's permissions and publication checks. A mobile approval must
-show the exact action being authorized; a short result summary cannot stand in
-for that decision.
+views include descriptions, checks, discussion, changed files and patches, with
+actions to start a review, approve, merge, or close. The phone reads pull
+requests from GitHub or GitLab with its own sign-in, so browsing stays quick
+and works while the Macs sleep. Approve, merge, and close go from the phone to
+the hosting service and name the version the person saw; starting a review goes
+to the Mac that will run it. A task links to the pull request it opened. A
+mobile approval must show the exact action being authorized; a short result
+summary cannot stand in for that decision.
 
 The phone presents current work. A task keeps its goal, state, current request,
 and latest answer or result. Older task turns, tool-activity history, expandable
@@ -86,7 +89,9 @@ Circle matches preserve the desktop's meaning: the author, or the person who
 explicitly requested the viewer's review, belongs to that Circle. Combining
 Circles preserves each complete account, server, repository, and member rule.
 Recent pull requests reflect browsing on the phone, with local retention and
-clear controls; desktop viewing history is separate.
+clear controls; desktop viewing history is separate. A repository whose hosting
+account is not signed in on the phone asks for that sign-in. Company servers the
+phone cannot reach are not available on the phone.
 
 Remote access is enabled and paired separately for each Mac. Setup presents a
 six-digit code on the Mac for entry on the iPhone. A new verified phone request
@@ -117,7 +122,7 @@ The storage budget is 1 GB per user across all paired computers, not an allowanc
 for each Mac. The app admits at most 750 MB of its own synced content to leave
 headroom; Apple-managed storage overhead prevents a guarantee about the exact
 total shown by iCloud. Old results, inactive Assistant display messages, resolved
-notifications, and requested PR details expire. Tool logs and historical task
+notifications, and requested details expire. Tool logs and historical task
 turns do not enter the cache. Pending input, unresolved decisions, and uncertain
 action outcomes are protected; a full budget stops additional uploads instead
 of discarding them. The [companion architecture](architecture.md#ios-companion)

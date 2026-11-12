@@ -96,13 +96,15 @@ countdown are kept by the renderer, the only part that uses them.
 ## iOS companion
 
 This is the approved architecture for an iOS companion, not a description of
-shipped mobile functionality. The companion uses the existing Assistant, work-item,
-task, approval, review, and PR services. It introduces no second agent engine,
-hosted execution service, or remotely exposed Spring backend.
+shipped mobile functionality. The companion uses each Mac's existing Assistant,
+work-item, task, approval, and review services, and reads pull requests from
+GitHub or GitLab directly. It introduces no second agent engine, hosted
+execution service, or remotely exposed Spring backend.
 
 ```mermaid
 flowchart LR
     PHONE[Native iOS companion] <--> CLOUD[User's private CloudKit database]
+    PHONE <-->|Phone's own sign-in| HOST[GitHub or GitLab]
     CLOUD <--> A[Mac A native CloudKit transport]
     CLOUD <--> B[Mac B native CloudKit transport]
     A <--> EA[Mac A Electron main]
@@ -201,6 +203,40 @@ Last contact is freshness evidence, not proof that the Mac is awake or that an
 operation was accepted. Execution requires the destination Mac to be awake and
 running ByteQuay.
 
+### Pull requests from GitHub and GitLab
+
+GitHub or GitLab owns pull-request data, so the phone reads it from there with
+its own sign-in rather than through a Mac. A copy relayed through a Mac and
+CloudKit would add a round trip through both devices to every view, fail while
+the Mac sleeps, and spend the shared storage budget. Pull-request lists,
+overviews, checks, reviewers, discussion, changed files, and patches therefore
+never enter CloudKit.
+
+The phone signs in to each hosting account itself, through the provider's
+OAuth flow or a personal access token entered on the phone, and keeps the token
+in its own Keychain. A Mac never sends hosting credentials through CloudKit or
+pairing, so revoking the phone's token leaves every Mac's sign-in intact. The
+phone requests only the scopes its reads and writes need.
+
+A Mac publishes references, not pull-request content: each watched repository
+with its provider, server, owner, name, and hosting-account login; Circle
+definitions; and, for each task or review, the pull request it owns or opened.
+The phone matches a reference to a signed-in account by provider, server, and
+login, then applies the same repository and Circle rules to the data it reads.
+A repository whose account has no sign-in on the phone shows that one is
+needed. A server the phone cannot reach, such as a company server behind a VPN,
+is unavailable on the phone; there is no fallback through the Mac. The phone
+may keep a bounded local copy of what it read to show offline, marked with its
+age; signing out of an account clears that account's copy.
+
+Approve, merge, and close go from the phone to the hosting service as direct
+user actions. The phone refreshes the pull request before confirming, and each
+write names the head the phone displayed: merge sends it as the expected head,
+so the host refuses the merge once the head has moved, and an approval is
+recorded against that commit. Merge queued on the host is distinct from merged.
+Starting an agent review, its findings, and pull-request actions requested
+through the Assistant still go to the owning Mac, which runs that work.
+
 ### Synced data and delivery
 
 CloudKit holds a bounded mobile projection and command inbox. SQLite, Git,
@@ -213,8 +249,8 @@ owning Mac. The mobile projection includes:
 | Assistant | Recent user messages and replies, delivery state, current cards, Today and work references, proposals, and action receipts. |
 | Tasks and work items | Current state and goal, latest accepted request and latest result, current plan, queued-input state, linked PR/work, and compact subagent state/results. |
 | Decisions | Exact approval scope or question, choices, source task/turn, deadline, and current resolution. |
-| Pull requests | Overview, head/base identity, checks and reviewer summaries, current permissions, linked tasks/reviews, and unavailable sections. |
-| Requested detail | Paged discussion, selected PR patches, work-item descriptions, and review findings with relevant excerpts. |
+| Pull-request references | Watched repositories with provider, server, owner, name, and hosting login; Circle definitions; the pull request each task or review owns or opened. No pull-request content. |
+| Requested detail | Work-item descriptions and agent review findings with relevant excerpts. |
 | Remote requests | Originating phone, destination Mac, stable request ID, accepted user text/action, target revision, expiry, and execution receipt. |
 
 Completed task turns, tool-activity rows, expandable output, provider traces,
@@ -222,10 +258,10 @@ source trees, and voice recordings are excluded. A short current task status is
 enough; the phone cannot expand old tool activity. Each result is stored once
 and referenced by cards and notices. Large results have a bounded display copy
 that discloses omissions. Approval scope and pending user input are never
-silently shortened to fit that display budget. PR patches are requested content,
-not a reason to replicate agent file-read output or entire review investigations.
-The initial protocol uses bounded text records, including paged patches; it
-does not upload CloudKit assets or binary attachments.
+silently shortened to fit that display budget. Review findings carry relevant
+excerpts, not agent file-read output or entire review investigations. The
+protocol uses bounded text records; it does not upload CloudKit assets or
+binary attachments.
 
 Publish changed records and replace current snapshots in place. Do not reproduce
 desktop polling snapshots, token deltas, or per-second elapsed-time updates in
@@ -245,7 +281,7 @@ cancelled when the transport envelope expires. An unknown external outcome is
 reconciled, never blindly replayed. Stop addresses the named task/turn or
 Assistant reply and takes effect only when the Mac accepts it.
 Unaccepted Assistant messages and task-start requests expire after 24 hours.
-PR writes and stop/steering requests expire after five minutes; decision replies
+Review starts and stop/steering requests expire after five minutes; decision replies
 expire at the earlier of that limit and their source decision's deadline.
 The same five-minute window applies when Assistant text requests a PR write;
 the message's longer delivery window does not extend that action's authority.
@@ -254,13 +290,14 @@ Expired input remains visible as unexecuted and needs a new user submission.
 
 Assistant messages carry the phone-visible references and current selection.
 Navigation results go to that phone, not implicitly to the Mac's current screen.
-PR writes carry the head/revision actually displayed on the phone; the Mac's
-newer cache cannot stand in for the user's preview. Existing services refresh
-permissions, checks, state, and revision before writing. The cloud budget lock
-does not coordinate independent GitHub operations across Macs; hosting state
-and the existing expected-head checks remain authoritative. Merge queued on the
-host is distinct from merged. Approvals retain their source deadline, currently
-five minutes, and a delayed answer cannot revive an expired decision.
+A PR write requested through the Assistant carries the head/revision actually
+displayed on the phone; the Mac's newer cache cannot stand in for the user's
+preview. Existing services refresh permissions, checks, state, and revision
+before writing. No cloud lock coordinates hosting operations across the phone
+and Macs; hosting state and expected-head checks remain authoritative. Merge
+queued on the host is distinct from merged. Approvals retain their source
+deadline, currently five minutes, and a delayed answer cannot revive an expired
+decision.
 
 Durable admission is distinct from dispatch into an existing application
 service. A revoked grant blocks requests that have not been dispatched. Once a
@@ -310,8 +347,8 @@ apply within a zone, and its
 supplies the change-tag precondition.
 
 Cleanup starts at **500 MB** and evicts expired records, then the oldest
-reconstructible PR detail and completed-work copies. Requested patches and
-detailed discussion share a **100 MB** cache limit within the total. A bounded
+reconstructible requested detail and completed-work copies. Requested detail
+shares a **100 MB** cache limit within the total. A bounded
 portion of the 750 MB cap is reserved for decisions, commands, and
 acknowledgements. Pending input, unresolved decisions, active-work essentials,
 and uncertain-operation receipts are protected. If safe eviction cannot admit
@@ -334,8 +371,7 @@ unaccounted views.
 | Latest task result | Keep while active and for seven days after task completion. |
 | Assistant display history | Latest 50 messages per chat; evict after seven days of inactivity. Preserve pending input and decision context independently. |
 | Resolved/read notifications | Seven days after resolution or acknowledgement; unresolved decisions remain protected. |
-| Requested PR patches and detailed discussion | 24 hours after last viewing, or earlier under the cache budget. Changed revisions invalidate current selections. |
-| Closed PR and completed task cards | Compact identity and outcome for 30 days; active references keep the necessary identity. |
+| Completed task cards | Compact identity and outcome for 30 days; active references keep the necessary identity. |
 | Review/work-item detail | Keep active or unresolved context; otherwise use the bounded requested-detail cache. |
 | Pending requests and decisions | Until settled or explicitly expired; preserve uncertain execution outcomes for reconciliation. |
 | Settled action receipts | 30 days after settlement and beyond the request's expiry/replay window. |
@@ -1008,9 +1044,10 @@ model inference. GitHub, selected model providers, and optional integrations
 receive the requests required for their features. Optional hosted authentication
 components retain their own secrets outside the desktop application.
 Enabling the iOS companion additionally sends the selected mobile projection,
-including user text and requested PR content, to the user's private CloudKit
-database. Hosting credentials, provider credentials, desktop session secrets,
-working copies, and execution logs remain outside that projection.
+including user text, to the user's private CloudKit database. Hosting
+credentials, provider credentials, desktop session secrets, working copies,
+and execution logs remain outside that projection. The phone reads pull
+requests from GitHub or GitLab with its own sign-in, kept in its Keychain.
 
 Open Lab asks Electron to refresh the Lab's saved statistics and serve its
 Insights dashboard as an ordinary page in the embedded browser. The packaged
