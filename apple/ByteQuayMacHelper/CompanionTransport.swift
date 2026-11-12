@@ -34,6 +34,7 @@ actor CompanionTransport {
   private var sourceViewCleanup: SourceViewCleanup?
   private var snapshotSource: SourceRevision?
   private var lastSnapshotAt = Date.distantPast
+  private var lastPresenceAt = Date.distantPast
   private var snapshotAbsent = false
   private var lastCleanupAt = Date.distantPast
   private var cleanupContinues = true
@@ -165,6 +166,12 @@ actor CompanionTransport {
         guard source == publishedSource, let name = state.macName else { throw HelperError.invalidRequest }
         try await deferrable("Task status could not be published. It will retry.", to: &maintenanceMessage) {
           try await publish(snapshot, source: source, name: name, identity: identity, scope: scope, cloud: cloud)
+        }
+        if Date.now.timeIntervalSince(lastPresenceAt) >= 300 {
+          try await deferrable("Task status could not be published. It will retry.", to: &maintenanceMessage) {
+            try await cloud.markPresent(macID: identity.id, accountScope: scope)
+            lastPresenceAt = .now
+          }
         }
       } else {
         guard snapshot == nil, source == nil else { throw HelperError.invalidRequest }
@@ -467,7 +474,8 @@ actor CompanionTransport {
     let encoder = JSONEncoder()
     encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
     let data = try encoder.encode(projection)
-    guard source != snapshotSource || data != lastProjection || Date.now.timeIntervalSince(lastSnapshotAt) >= 120 else { return }
+    // Status changes wake the phone, so publish only real changes, renewing weekly before the 30-day expiry.
+    guard source != snapshotSource || data != lastProjection || Date.now.timeIntervalSince(lastSnapshotAt) >= 7 * 86400 else { return }
     let defaults = UserDefaults.standard
     let key = "publishedAt.\(scope).\(identity.id.uuidString)"
     let previous = defaults.object(forKey: key) as? Int64 ?? 0
@@ -506,6 +514,7 @@ actor CompanionTransport {
     inbox = nil
     lastProjection = nil
     lastSnapshotAt = .distantPast
+    lastPresenceAt = .distantPast
     snapshotAbsent = false
     lastCleanupAt = .distantPast
     cleanupContinues = true

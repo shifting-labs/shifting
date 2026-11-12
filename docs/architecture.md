@@ -151,8 +151,12 @@ Active grants renew their 30-day cloud receipt
 lease daily without expiring the local pairing. Revocation remains authoritative
 locally even when publishing its acknowledgement must wait for connectivity.
 
-Current status publication replaces a bounded snapshot when its content changes,
-with a two-minute freshness heartbeat while remote access has an active pairing.
+Current status publication replaces a bounded snapshot only when its content
+changes, renewing it weekly before its 30-day expiry, because each replacement
+wakes the phone. While remote access has an active pairing, the Mac also
+refreshes a small presence mark every five minutes. It has its own record type,
+outside the push subscription, so it wakes no device; the phone reads it to show
+last contact. Presence is unsigned freshness evidence, never authority.
 The phone validates account, Mac identity, signature, expiry, and its last accepted
 publication timestamp before displaying a snapshot. Expensive task logs and
 conversation replay are not part of that snapshot. This initial connection

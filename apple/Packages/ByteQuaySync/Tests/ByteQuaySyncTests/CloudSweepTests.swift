@@ -66,3 +66,14 @@ private func sweepRecord(_ kind: CloudDocument.Kind, expiresAt: Date, retained: 
   record["size"] = Int64(bytes)
   return record
 }
+
+@Test func presenceMarksExpireAfterThirtyDaysAndRejectOtherFields() throws {
+  let mac = UUID()
+  let mark = PresenceRecords.record(macID: mac, seenAt: now.addingTimeInterval(-31 * 86400))
+  #expect(try PresenceRecords.seenAt(mark, macID: mac) == now.addingTimeInterval(-31 * 86400))
+  #expect(throws: CloudKitConnectionError.invalidCloudData) { try PresenceRecords.seenAt(mark, macID: UUID()) }
+  var sweep = CloudSweep()
+  #expect(sweep.read([mark], now: now) == [mark.recordID])
+  mark["expiresAt"] = now.addingTimeInterval(86400)
+  #expect(throws: CloudKitConnectionError.invalidCloudData) { try PresenceRecords.seenAt(mark, macID: mac) }
+}

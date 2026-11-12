@@ -235,6 +235,7 @@ final class AppStore {
       defaults.removeObject(forKey: "recentVisits")
     }
     guard !isPreview else { return }
+    presence = [:]
     macs = []
     tasks = []
     workItems = []
@@ -248,6 +249,9 @@ final class AppStore {
     selectedMacID = nil
   }
 
+  /// Each Mac's latest presence mark. Status is republished only when it changes, so this shows a quiet Mac is running.
+  var presence: [UUID: Date] = [:]
+
   func replaceConnectedSnapshots(_ snapshots: [MacSnapshot], now: Date = .now) {
     guard !isPreview else { return }
     let millis = Int64(now.timeIntervalSince1970 * 1000)
@@ -256,7 +260,8 @@ final class AppStore {
       attention.merge(snapshot, now: now)
     }
     macs = current.map {
-      CompanionMac(id: $0.macID, name: $0.macName, accountLabel: "iCloud", lastContact: Date(timeIntervalSince1970: Double($0.publishedAt) / 1000))
+      CompanionMac(id: $0.macID, name: $0.macName, accountLabel: "iCloud",
+                   lastContact: max(Date(timeIntervalSince1970: Double($0.publishedAt) / 1000), presence[$0.macID] ?? .distantPast))
     }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     tasks = current.flatMap { snapshot in
       snapshot.snapshot.tasks.filter { $0.expiresAt.map { $0 > millis } ?? true }.map { task in
@@ -270,7 +275,8 @@ final class AppStore {
         return TaskSummary(id: task.id, macID: snapshot.macID, title: task.title, repository: task.repository,
                            status: status, currentRequest: "\(task.kind.rawValue.replacingOccurrences(of: "_", with: " ").capitalized) · \(task.status.rawValue.capitalized)",
                            latestResult: nil, updatedAt: Date(timeIntervalSince1970: Double(snapshot.publishedAt) / 1000),
-                           elapsedSeconds: Int(max(0, (snapshot.publishedAt - task.startedAt) / 1000)), workspaceID: task.workspaceID)
+                           elapsedSeconds: Int(max(0, ((status == .running || status == .needsInput ? millis : snapshot.publishedAt) - task.startedAt) / 1000)),
+                           workspaceID: task.workspaceID)
       }
     }
     let macIDs = Set(macs.map(\.id))

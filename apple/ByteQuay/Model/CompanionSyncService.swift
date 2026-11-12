@@ -24,7 +24,15 @@ protocol CompanionCloud: Sendable {
   func removeDocument(_ key: String, accountScope: String, matchingPayload: Data?) async throws
   func contentBytes(accountScope: String) async -> Int64?
   func cleanExpiredDocuments(accountScope: String) async throws -> Bool
+  func presence(macID: UUID, accountScope: String) async throws -> Date?
   func documentChanges(since cursor: Data?, limit: Int, accountScope: String) async throws -> CloudDocumentPage?
+}
+
+extension CompanionCloud {
+  /// Test transports have no presence marks; status then shows its own publication time.
+  func presence(macID _: UUID, accountScope _: String) async throws -> Date? {
+    nil
+  }
 }
 
 extension CloudKitConnection: CompanionCloud {
@@ -312,6 +320,14 @@ final class CompanionSyncService {
         try checkGeneration(current)
       }
       contentBytes = await cloud.contentBytes(accountScope: scope)
+      if !receiveOnly {
+        var seen: [UUID: Date] = [:]
+        for entry in paired where entry.grant.status == .active && snapshots[entry.id] != nil {
+          seen[entry.id] = try? await cloud.presence(macID: entry.id, accountScope: scope)
+          try checkGeneration(current)
+        }
+        store.presence = seen
+      }
       expireSnapshots()
       store.replaceConnectedSnapshots(Array(snapshots.values))
       store.activateRecent(scope: scope)
