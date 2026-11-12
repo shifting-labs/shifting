@@ -62,27 +62,25 @@ final class CherryPickBranch
      */
     Inspection inspect(Path worktree, String baseSha, String tipSha, List<String> appliedSources, List<BranchCommit> previous, Origin origin)
     {
+        Optional<List<Commit>> history = readCommits(worktree, baseSha, tipSha);
+        if (history.isEmpty()) {
+            return Inspection.broken("Cannot read the work branch");
+        }
+        return inspectCommits(worktree, baseSha, tipSha, appliedSources, previous, origin, history.orElseThrow());
+    }
+
+    private Inspection inspectCommits(Path worktree, String baseSha, String tipSha, List<String> appliedSources, List<BranchCommit> previous, Origin origin, List<Commit> history)
+    {
         if (!git.run(worktree, "rev-list", "--min-parents=2", baseSha + ".." + tipSha).output().isBlank()) {
             return Inspection.broken("The work branch contains a merge commit");
-        }
-        GitCommandRunner.Result read = git.run(worktree, "log", "--reverse", "--format=" + RECORD + "%H" + FIELD + "%s" + FIELD + "%B", baseSha + ".." + tipSha);
-        if (!read.successful() || read.truncated()) {
-            return Inspection.broken("Cannot read the work branch");
         }
         ImmutableList.Builder<BranchCommit> commits = ImmutableList.builder();
         ImmutableList.Builder<String> sources = ImmutableList.builder();
         Set<String> fixed = new HashSet<>();
         Optional<BranchCommit> last = Optional.empty();
-        for (String record : read.output().split(RECORD)) {
-            if (record.isBlank()) {
-                continue;
-            }
-            String[] fields = record.split(FIELD, 3);
-            if (fields.length < 3) {
-                return Inspection.broken("Cannot read the work branch");
-            }
-            String sha = fields[0].strip();
-            String subject = fields[1].strip();
+        for (Commit read : history) {
+            String sha = read.sha();
+            String subject = read.subject();
             BranchCommit commit;
             if (subject.startsWith(FIXUP_PREFIX)) {
                 Optional<BranchCommit> target = last.filter(value -> value.sourceSha().isPresent());
@@ -98,7 +96,7 @@ final class CherryPickBranch
                 commit = new BranchCommit(sha, bounded(subject), Optional.empty(), Optional.of(source), Optional.of(kept));
             }
             else {
-                Optional<String> source = originSha(fields[2]);
+                Optional<String> source = read.sourceSha();
                 if (source.isEmpty()) {
                     return Inspection.broken("Commit " + sha.substring(0, 7) + " carries no cherry-pick origin line");
                 }
@@ -115,6 +113,66 @@ final class CherryPickBranch
             return Inspection.broken("A commit still contains a conflict marker");
         }
         return new Inspection(commits.build(), Optional.empty());
+    }
+
+    /** Apply-only completion checks recorded results without imposing the later publication layout rules. */
+    Inspection inspectApplied(CherryPickExecution execution, List<Commit> created)
+    {
+        Path worktree = execution.workspace().worktree();
+        int createdIndex = 0;
+        for (CherryPickItem item : execution.items()) {
+            if (item.result() != CherryPickItem.Result.APPLIED) {
+                continue;
+            }
+            if (createdIndex >= created.size()) {
+                return Inspection.broken("The work branch is missing the target for source " + item.sourceSha());
+            }
+            Commit commit = created.get(createdIndex++);
+            if (!commit.sourceSha().filter(item.sourceSha()::equals).isPresent()) {
+                return Inspection.broken("Commit " + commit.sha() + " does not record source " + item.sourceSha());
+            }
+            if (!item.targetSha().filter(commit.sha()::equals).isPresent()) {
+                return Inspection.broken("Recorded target " + item.targetSha().orElse("none") + " is not the commit on the branch");
+            }
+            if (!item.conflictPaths().isEmpty() && createdIndex < created.size()) {
+                Commit candidate = created.get(createdIndex);
+                if (candidate.sourceSha().isEmpty()
+                        && revision(worktree, candidate.sha() + "^").filter(commit.sha()::equals).isPresent()
+                        && candidate.subject().equals(FIXUP_PREFIX + commit.subject())) {
+                    createdIndex++;
+                }
+            }
+        }
+        if (createdIndex != created.size()) {
+            return Inspection.broken("The work branch holds " + (created.size() - createdIndex) + " unrecorded commit(s)");
+        }
+        return new Inspection(ImmutableList.of(), Optional.empty());
+    }
+
+    Inspection inspectDelivery(CherryPickExecution execution, List<Commit> created)
+    {
+        return inspectCommits(execution.workspace().worktree(), execution.range().initialTargetSha(), execution.currentTargetSha(),
+                appliedSources(execution), ImmutableList.of(), Origin.CONFLICT, created);
+    }
+
+    Optional<List<Commit>> readCommits(Path worktree, String baseSha, String tipSha)
+    {
+        GitCommandRunner.Result read = git.run(worktree, "log", "--reverse", "--format=" + RECORD + "%H" + FIELD + "%s" + FIELD + "%B", baseSha + ".." + tipSha);
+        if (!read.successful() || read.truncated()) {
+            return Optional.empty();
+        }
+        ImmutableList.Builder<Commit> commits = ImmutableList.builder();
+        for (String record : read.output().split(RECORD)) {
+            if (record.isBlank()) {
+                continue;
+            }
+            String[] fields = record.split(FIELD, 3);
+            if (fields.length < 3) {
+                return Optional.empty();
+            }
+            commits.add(new Commit(fields[0].strip(), fields[1].strip(), originSha(fields[2])));
+        }
+        return Optional.of(commits.build());
     }
 
     /**
@@ -217,6 +275,8 @@ final class CherryPickBranch
     {
         return subject.length() <= MAX_SUBJECT_CHARACTERS ? subject : subject.substring(0, MAX_SUBJECT_CHARACTERS);
     }
+
+    record Commit(String sha, String subject, Optional<String> sourceSha) {}
 
     record Inspection(List<BranchCommit> commits, Optional<String> problem)
     {

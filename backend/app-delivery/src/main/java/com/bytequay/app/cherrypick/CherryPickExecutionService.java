@@ -33,6 +33,7 @@ import com.bytequay.agent.spi.AgentLaneId;
 import com.bytequay.agent.spi.AgentPermissionPolicy;
 import com.bytequay.agent.spi.AgentUnavailableException;
 import com.bytequay.app.agent.runtime.LaneAgents;
+import com.bytequay.app.cherrypick.CherryPickBranch.Commit;
 import com.bytequay.app.git.GitSequencerDriver;
 import com.bytequay.app.git.command.GitCommandRunner;
 import com.bytequay.app.git.command.SequenceState;
@@ -108,8 +109,6 @@ public class CherryPickExecutionService
     private static final int MAX_MESSAGE_CHARACTERS = 16 * 1024;
     private static final int MAX_BUILD_TURNS = 2;
     private static final int MAX_LISTED_MODULES = 50;
-    private static final String FIELD = "\u001f";
-    private static final String RECORD = "\u001e";
 
     private final CherryPickPreviewService previews;
     private final CherryPickExecutionStore store;
@@ -426,24 +425,28 @@ public class CherryPickExecutionService
         if (after.kind() == SequenceState.Kind.UNSAFE) {
             return pause(execution, PauseReason.UNSAFE_GIT_STATE, after.diagnostics());
         }
-        List<CreatedCommit> created = createdCommits(worktree, expectedHead, after.head());
+        Optional<List<Commit>> history = branch.readCommits(worktree, expectedHead, after.head());
+        if (history.isEmpty()) {
+            return pause(execution, PauseReason.RECONCILIATION_MISMATCH, "Cannot read the work branch");
+        }
+        List<Commit> created = history.orElseThrow();
         if (created.size() > 1) {
             return pause(execution, PauseReason.RECONCILIATION_MISMATCH, "One source commit produced " + created.size() + " commits");
         }
-        Optional<CreatedCommit> applied = Optional.empty();
+        Optional<Commit> applied = Optional.empty();
         if (!created.isEmpty()) {
-            CreatedCommit commit = created.getFirst();
+            Commit commit = created.getFirst();
             if (commit.sourceSha().isEmpty()) {
-                return pause(execution, PauseReason.RECONCILIATION_MISMATCH, "Commit " + commit.targetSha() + " carries no cherry-pick origin line");
+                return pause(execution, PauseReason.RECONCILIATION_MISMATCH, "Commit " + commit.sha() + " carries no cherry-pick origin line");
             }
             String expectedSource = execution.pendingItems().getFirst().sourceSha();
             if (!commit.sourceSha().orElseThrow().equals(expectedSource)) {
                 return pause(execution, PauseReason.RECONCILIATION_MISMATCH,
-                        "Commit " + commit.targetSha() + " records " + commit.sourceSha().orElseThrow()
+                        "Commit " + commit.sha() + " records " + commit.sourceSha().orElseThrow()
                                 + " but the plan expects " + expectedSource);
             }
-            if (!parentOf(worktree, commit.targetSha()).equals(expectedHead)) {
-                return pause(execution, PauseReason.RECONCILIATION_MISMATCH, "Commit " + commit.targetSha() + " is not a child of " + expectedHead);
+            if (!parentOf(worktree, commit.sha()).equals(expectedHead)) {
+                return pause(execution, PauseReason.RECONCILIATION_MISMATCH, "Commit " + commit.sha() + " is not a child of " + expectedHead);
             }
             applied = Optional.of(commit);
         }
@@ -451,35 +454,12 @@ public class CherryPickExecutionService
             return pause(execution, PauseReason.UNSAFE_GIT_STATE, "A created commit still contains a conflict marker");
         }
         CherryPickExecution updated = applied
-                .map(commit -> store.save(execution.recordApplied(commit.sourceSha().orElseThrow(), commit.targetSha(), clock.instant())))
+                .map(commit -> store.save(execution.recordApplied(commit.sourceSha().orElseThrow(), commit.sha(), clock.instant())))
                 .orElse(execution);
         if (updated.pendingItems().isEmpty()) {
             return complete(updated);
         }
         return store.save(updated.withoutJournal(clock.instant()));
-    }
-
-    private List<CreatedCommit> createdCommits(Path worktree, String fromSha, String toSha)
-    {
-        if (fromSha.equals(toSha)) {
-            return ImmutableList.of();
-        }
-        GitCommandRunner.Result read = git.run(worktree, "log", "--reverse", "--format=" + RECORD + "%H" + FIELD + "%B", fromSha + ".." + toSha);
-        if (!read.successful()) {
-            return ImmutableList.of();
-        }
-        ImmutableList.Builder<CreatedCommit> created = ImmutableList.builder();
-        for (String record : read.output().split(RECORD)) {
-            if (record.isBlank()) {
-                continue;
-            }
-            String[] fields = record.split(FIELD, 2);
-            if (fields.length < 2) {
-                continue;
-            }
-            created.add(new CreatedCommit(fields[0].strip(), CherryPickBranch.originSha(fields[1])));
-        }
-        return created.build();
     }
 
     private String parentOf(Path worktree, String sha)
@@ -623,7 +603,11 @@ public class CherryPickExecutionService
         if (state.kind() != SequenceState.Kind.COMPLETED) {
             return pause(execution, PauseReason.UNSAFE_GIT_STATE, state.diagnostics().isBlank() ? "Conflict snapshot did not close cleanly" : state.diagnostics());
         }
-        List<CreatedCommit> created = createdCommits(execution.workspace().worktree(), journal.expectedHead(), state.head());
+        Optional<List<Commit>> history = branch.readCommits(execution.workspace().worktree(), journal.expectedHead(), state.head());
+        if (history.isEmpty()) {
+            return pause(execution, PauseReason.RECONCILIATION_MISMATCH, "Cannot read the work branch");
+        }
+        List<Commit> created = history.orElseThrow();
         if (created.size() != 1
                 || !created.getFirst().sourceSha().filter(sourceSha::equals).isPresent()
                 || !parentOf(execution.workspace().worktree(), state.head()).equals(journal.expectedHead())) {
@@ -956,37 +940,17 @@ public class CherryPickExecutionService
             return pause(execution, PauseReason.UNSAFE_GIT_STATE, "Cannot finish while a Git operation is open or the worktree is dirty");
         }
 
-        List<CherryPickItem> applied = execution.items().stream()
-                .filter(item -> item.result() == CherryPickItem.Result.APPLIED)
-                .collect(toImmutableList());
-        List<CreatedCommit> created = createdCommits(worktree, execution.range().initialTargetSha(), state.head());
         if (!state.head().equals(execution.currentTargetSha())) {
             return pause(execution, PauseReason.RECONCILIATION_MISMATCH, "The work branch no longer ends at the recorded target tip");
         }
-        int createdIndex = 0;
-        for (CherryPickItem item : applied) {
-            if (createdIndex >= created.size()) {
-                return pause(execution, PauseReason.RECONCILIATION_MISMATCH, "The work branch is missing the target for source " + item.sourceSha());
-            }
-            CreatedCommit commit = created.get(createdIndex++);
-            if (!commit.sourceSha().filter(sha -> sha.equals(item.sourceSha())).isPresent()) {
-                return pause(execution, PauseReason.RECONCILIATION_MISMATCH, "Commit " + commit.targetSha() + " does not record source " + item.sourceSha());
-            }
-            if (!commit.targetSha().equals(item.targetSha().orElse(null))) {
-                return pause(execution, PauseReason.RECONCILIATION_MISMATCH, "Recorded target " + item.targetSha().orElse("none") + " is not the commit on the branch");
-            }
-            if (!item.conflictPaths().isEmpty() && createdIndex < created.size()) {
-                CreatedCommit candidate = created.get(createdIndex);
-                if (candidate.sourceSha().isEmpty()
-                        && parentOf(worktree, candidate.targetSha()).equals(commit.targetSha())
-                        && subjectOf(worktree, candidate.targetSha())
-                                .equals("fixup! " + subjectOf(worktree, commit.targetSha()))) {
-                    createdIndex++;
-                }
-            }
+        Optional<List<Commit>> history = branch.readCommits(worktree, execution.range().initialTargetSha(), state.head());
+        if (history.isEmpty()) {
+            return pause(execution, PauseReason.RECONCILIATION_MISMATCH, "Cannot read the work branch");
         }
-        if (createdIndex != created.size()) {
-            return pause(execution, PauseReason.RECONCILIATION_MISMATCH, "The work branch holds " + (created.size() - createdIndex) + " unrecorded commit(s)");
+        List<Commit> created = history.orElseThrow();
+        CherryPickBranch.Inspection applied = branch.inspectApplied(execution, created);
+        if (applied.problem().isPresent()) {
+            return pause(execution, PauseReason.RECONCILIATION_MISMATCH, applied.problem().orElseThrow());
         }
         if (!git.withoutConflictMarkers(worktree, execution.range().initialTargetSha(), state.head())) {
             return pause(execution, PauseReason.UNSAFE_GIT_STATE, "A created commit still contains a conflict marker");
@@ -994,8 +958,7 @@ public class CherryPickExecutionService
 
         CherryPickExecution settled = execution.journal().isPresent() ? store.save(execution.withoutJournal(clock.instant())) : execution;
         if (settled.lifecycle().delivers()) {
-            CherryPickBranch.Inspection inspection = branch.inspect(worktree, execution.range().initialTargetSha(), state.head(),
-                    CherryPickBranch.appliedSources(settled), ImmutableList.of(), Origin.CONFLICT);
+            CherryPickBranch.Inspection inspection = branch.inspectDelivery(settled, created);
             if (inspection.problem().isPresent()) {
                 return pause(settled, PauseReason.RECONCILIATION_MISMATCH, inspection.problem().orElseThrow());
             }
@@ -1169,15 +1132,6 @@ public class CherryPickExecutionService
         }
         // Nothing for an agent to resolve; let the monitor reconcile it.
         return resumed;
-    }
-
-    private record CreatedCommit(String targetSha, Optional<String> sourceSha)
-    {
-        private CreatedCommit
-        {
-            requireNonNull(targetSha, "targetSha is null");
-            requireNonNull(sourceSha, "sourceSha is null");
-        }
     }
 
     static Optional<String> findModule(Path worktree, String path)

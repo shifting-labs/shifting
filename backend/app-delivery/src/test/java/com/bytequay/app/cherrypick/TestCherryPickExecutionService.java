@@ -31,6 +31,7 @@ import com.bytequay.app.agent.runtime.LaneAgents;
 import com.bytequay.app.ci.CiAutofixService;
 import com.bytequay.app.git.GitSequencerDriver;
 import com.bytequay.app.git.command.GitCommandRunner;
+import com.bytequay.app.git.command.SequenceState;
 import com.bytequay.app.rebase.BranchRebaseService;
 import com.bytequay.app.service.credentials.CredentialService;
 import com.bytequay.app.workspace.WorkspaceHostingService;
@@ -1065,6 +1066,49 @@ class TestCherryPickExecutionService
     }
 
     @Test
+    void refusesARecordedTargetThatIsNotTheCommitOnTheBranch()
+    {
+        String base = singleChange();
+        String source = head(upstream);
+        CherryPickExecution started = start(base, ImmutableList.of());
+        Path worktree = started.workspace().worktree();
+        git(worktree, "cherry-pick", "-x", source);
+        // Matching source order alone cannot prove that Git still holds the exact recorded result.
+        store.save(started.recordAppliedWithFixup(source, started.range().initialTargetSha(), head(worktree), CLOCK.instant()));
+
+        CherryPickExecution paused = service.advance(started.id());
+
+        assertThat(paused.status()).isEqualTo(Status.PAUSED);
+        assertThat(paused.pauseReason()).contains(PauseReason.RECONCILIATION_MISMATCH);
+        assertThat(paused.summary().orElseThrow()).contains("Recorded target");
+        assertThat(agent.taskCompleted()).isFalse();
+        assertThat(worktree).exists();
+    }
+
+    @Test
+    void finishesAnApplyOnlyRangeWithALongRecordedConflictSubject()
+    {
+        String base = conflictingChange();
+        String source = head(upstream);
+        CherryPickExecution started = start(base, ImmutableList.of());
+        Path worktree = started.workspace().worktree();
+        GitSequencerDriver driver = new GitSequencerDriver(GIT);
+        SequenceState conflict = driver.beginCherryPick(worktree, started.currentTargetSha(), source);
+        driver.commitConflictSnapshot(worktree, started.currentTargetSha(), source, conflict.conflicts());
+        git(worktree, "commit", "--quiet", "--amend", "-m", "Long subject ".repeat(100), "-m", "(cherry picked from commit " + source + ")");
+        String conflictCommit = head(worktree);
+        resolveAndFixup(worktree, "seed.txt", "resolved\n");
+        store.save(started.recordConflict(source, conflictPaths(conflict), CLOCK.instant())
+                .recordAppliedWithFixup(source, conflictCommit, head(worktree), CLOCK.instant()));
+
+        CherryPickExecution finished = service.advance(started.id());
+
+        assertThat(finished.status()).isEqualTo(Status.FINISHED);
+        assertThat(item(finished, source).targetSha()).contains(conflictCommit);
+        assertThat(agent.taskCompleted()).isTrue();
+    }
+
+    @Test
     void keepsARunningRangeMessageForTheNextTurnAndResumesAPausedRange()
     {
         String base = conflictingChange();
@@ -1115,6 +1159,30 @@ class TestCherryPickExecutionService
         assertThat(agent.get(TaskId.valueOf(built.agentTaskId().orElseThrow())).state().terminal())
                 .as("later stages still need the task and its worktree")
                 .isFalse();
+    }
+
+    @Test
+    void clearsTheApplyJournalBeforeDeliveryLayoutRefusesTheRange()
+    {
+        String base = singleChange();
+        git(upstream, "commit", "--quiet", "--amend", "-m", "fixup! Source change");
+        String source = head(upstream);
+        CherryPickExecution started = deliveringStart(base);
+        Path worktree = started.workspace().worktree();
+        git(worktree, "cherry-pick", "-x", source);
+        CherryPickExecution applied = store.save(started.recordApplied(source, head(worktree), CLOCK.instant())
+                .withJournal(new ActionJournal(ActionType.BEGIN_SEQUENCE, Optional.of(source), started.currentTargetSha(), 1, "apply", CLOCK.instant()), CLOCK.instant()));
+
+        CherryPickExecution paused = service.advance(applied.id());
+
+        assertThat(paused.status()).isEqualTo(Status.PAUSED);
+        assertThat(paused.pauseReason()).contains(PauseReason.RECONCILIATION_MISMATCH);
+        assertThat(paused.summary().orElseThrow()).contains("is not the only fixup directly after the commit it belongs to");
+        assertThat(paused.journal()).isEmpty();
+        assertThat(store.find(paused.id()).orElseThrow().journal()).isEmpty();
+        assertThat(paused.version()).isEqualTo(applied.version() + 2);
+        assertThat(agent.turnsStarted()).isZero();
+        assertThat(worktree).exists();
     }
 
     @Test
