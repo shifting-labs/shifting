@@ -25,6 +25,8 @@ public actor CloudKitConnection {
   private let accountChanges = AccountChangeMonitor()
   private var checking = false
   private var retry = CloudRetryGate()
+  private var account: Account?
+  private var readyZone: String?
   var subscriptions = CloudSubscriptionState()
   var subscriptionsChecking: Set<String> = []
   var sweep = CloudSweep()
@@ -84,6 +86,10 @@ public actor CloudKitConnection {
     do {
       try checkRetry()
       let generation = accountChanges.generation
+      // The account-change notice moves the generation, so the account is looked up again only after one.
+      if let account, account.generation == generation {
+        return account
+      }
       switch try await container.accountStatus() {
       case .available: break
       case .noAccount: throw CloudKitConnectionError.notSignedIn
@@ -93,39 +99,34 @@ public actor CloudKitConnection {
       }
       let recordName = try await container.userRecordID().recordName
       guard generation == accountChanges.generation else { throw CloudKitConnectionError.accountChanged }
-      return Account(recordName: recordName, generation: generation)
+      let value = Account(recordName: recordName, generation: generation)
+      account = value
+      return value
     } catch {
       noteRetry(error)
       throw error
     }
   }
 
+  /// Checked around each cloud call without a network request; an account change moves the generation.
   func verifyAccount(_ account: Account) async throws {
-    do {
-      try Task.checkCancellation()
-      guard account.generation == accountChanges.generation else { throw CloudKitConnectionError.accountChanged }
-      try checkRetry()
-      let recordName = try await container.userRecordID().recordName
-      guard recordName == account.recordName, account.generation == accountChanges.generation else {
-        throw CloudKitConnectionError.accountChanged
-      }
-    } catch {
-      noteRetry(error)
-      throw error
-    }
+    try Task.checkCancellation()
+    guard account.generation == accountChanges.generation else { throw CloudKitConnectionError.accountChanged }
+    try checkRetry()
   }
 
+  /// Checked once per account; a later zone-missing error clears this, so the next call creates the zone again.
   func ensureZone(account: Account) async throws {
-    let zone: CKRecordZone
+    guard readyZone != account.recordName else { return }
     do {
-      zone = try await database.recordZone(for: ProbeRecords.zoneID)
+      _ = try await database.recordZone(for: ProbeRecords.zoneID)
     } catch let error as CKError where error.code == .zoneNotFound || error.code == .unknownItem {
       try await verifyAccount(account)
-      zone = try await database.save(CKRecordZone(zoneID: ProbeRecords.zoneID))
+      _ = try await database.save(CKRecordZone(zoneID: ProbeRecords.zoneID))
       try subscriptions.invalidate(scope: scope(account))
     }
     try await verifyAccount(account)
-    guard zone.capabilities.contains(.atomic) else { throw CloudKitConnectionError.notConfigured }
+    readyZone = account.recordName
   }
 
   func fetchRecord(_ id: CKRecord.ID, account: Account) async throws -> CKRecord? {
@@ -225,6 +226,20 @@ public actor CloudKitConnection {
     if let seconds = Self.retryDelay(error) {
       retry.deferRequests(for: seconds)
     }
+    if Self.hasCode(error, [.notAuthenticated]) {
+      account = nil
+      readyZone = nil
+    } else if Self.hasCode(error, [.zoneNotFound, .userDeletedZone]) {
+      readyZone = nil
+    }
+  }
+
+  static func hasCode(_ error: any Error, _ codes: Set<CKError.Code>) -> Bool {
+    if let batch = error as? BatchFailure {
+      return batch.errors.contains { hasCode($0, codes) }
+    }
+    guard let cloud = error as? CKError else { return false }
+    return codes.contains(cloud.code) || cloud.partialErrorsByItemID?.values.contains { hasCode($0, codes) } == true
   }
 
   static func retryDelay(_ error: any Error) -> Double? {

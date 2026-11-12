@@ -111,3 +111,10 @@ import Testing
   #expect(!CloudKitConnection.hasConflict(failure))
   #expect(CloudKitConnection.definitiveRejection(failure) == .storageFull)
 }
+
+@Test func zoneAndSignInErrorsAreFoundInsideBatchFailures() {
+  let missing = CKError(.partialFailure, userInfo: [CKPartialErrorsByItemIDKey: ["document": CKError(.zoneNotFound)]])
+  #expect(CloudKitConnection.hasCode(missing, [.zoneNotFound, .userDeletedZone]))
+  #expect(CloudKitConnection.hasCode(CKError(.notAuthenticated), [.notAuthenticated]))
+  #expect(!CloudKitConnection.hasCode(CKError(.networkFailure), [.zoneNotFound, .userDeletedZone, .notAuthenticated]))
+}
