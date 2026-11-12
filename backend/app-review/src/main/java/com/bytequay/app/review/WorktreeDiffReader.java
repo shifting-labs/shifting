@@ -118,7 +118,7 @@ public class WorktreeDiffReader
     public CodeHistory historyPage(Path checkout, String revision, Optional<String> path, int offset)
     {
         checkArgument(offset >= 0 && offset <= 1_000_000, "Invalid history offset");
-        path.ifPresent(ReviewCodeService::checkPath);
+        path.ifPresent(WorkingCopyFiles::checkPath);
         String output = require(checkout, ImmutableList.<String>builder()
                 .add("log", "--no-show-signature", "--no-ext-diff", "--no-textconv", "--date-order", "--format=%H%x00%P%x00%an%x00%aI%x00%B%x00")
                 .add("--skip=" + offset, "-n", "101").addAll(path.isPresent() ? ImmutableList.of("--follow") : ImmutableList.of())
@@ -139,7 +139,7 @@ public class WorktreeDiffReader
                 : ImmutableList.of("diff-tree", "--root", "--no-commit-id", "--raw", "-z", "-r", "-M", "--no-ext-diff", "--no-textconv", revision, "--");
         Result result = read(checkout, args.toArray(String[]::new));
         checkState(result.successful(), "Cannot read commit changes: %s", result.output().strip());
-        List<String> entries = ReviewCodeService.entries(result.output(), result.truncated());
+        List<String> entries = WorkingCopyFiles.entries(result.output(), result.truncated());
         ImmutableList.Builder<CodeHistory.Change> files = ImmutableList.builder();
         for (int index = 0; index + 1 < entries.size(); ) {
             String metadata = entries.get(index++);
@@ -179,7 +179,7 @@ public class WorktreeDiffReader
         int boundary = result.output().indexOf("\0\0");
         String raw = boundary < 0 ? result.output() : result.output().substring(0, boundary + 1);
         String patch = boundary < 0 ? "" : result.output().substring(boundary + 2);
-        List<String> entries = ReviewCodeService.entries(raw, result.truncated() && boundary < 0);
+        List<String> entries = WorkingCopyFiles.entries(raw, result.truncated() && boundary < 0);
         List<String> patches = Splitter.on("\ndiff --git ").splitToList(patch);
         ImmutableList.Builder<DiffFile> files = ImmutableList.builder();
         int patchIndex = 0;
@@ -219,10 +219,10 @@ public class WorktreeDiffReader
 
     private DiffFile untracked(Path checkout, String path, Optional<String> base)
     {
-        ReviewCodeService.checkPath(path);
-        byte[] after = ReviewCodeService.readCheckout(checkout, path);
+        WorkingCopyFiles.checkPath(path);
+        byte[] after = WorkingCopyFiles.readCheckout(checkout, path);
         String code = base.isPresent() ? "M" : "A";
-        if (after.length > ReviewCodeService.MAXIMUM_FILE_BYTES) {
+        if (after.length > WorkingCopyFiles.MAXIMUM_FILE_BYTES) {
             return file(path, code, "");
         }
         byte[] before = new byte[0];
@@ -230,7 +230,7 @@ public class WorktreeDiffReader
             Result original = read(checkout, "cat-file", "blob", base.orElseThrow() + ":" + path);
             checkState(original.successful(), "Cannot read original file: %s", path);
             before = original.output().getBytes(UTF_8);
-            if (original.truncated() || before.length > ReviewCodeService.MAXIMUM_FILE_BYTES) {
+            if (original.truncated() || before.length > WorkingCopyFiles.MAXIMUM_FILE_BYTES) {
                 return file(path, code, "");
             }
         }

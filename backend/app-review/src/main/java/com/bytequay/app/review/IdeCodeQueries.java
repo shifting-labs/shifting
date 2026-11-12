@@ -159,8 +159,8 @@ public class IdeCodeQueries
         Result status = git.runStdout(root, "--no-optional-locks", "status", "--porcelain=v1", "-z", "--untracked-files=all");
         checkState(head.successful() && !head.truncated() && status.successful() && !status.truncated(), "Cannot read the working copy identity");
         String revision = head.output().strip();
-        var paths = ImmutableSortedSet.copyOf(ReviewCodeService.statusCodes(ReviewCodeService.entries(status.output(), false)).keySet());
-        return new Source(revision, ReviewCodeService.fingerprint(root, revision, paths));
+        var paths = ImmutableSortedSet.copyOf(WorkingCopyFiles.statusCodes(WorkingCopyFiles.entries(status.output(), false)).keySet());
+        return new Source(revision, WorkingCopyFiles.fingerprint(root, revision, paths));
     }
 
     private static void validateFile(Path root, String relative)

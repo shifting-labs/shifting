@@ -541,12 +541,12 @@ class TestReviewCodeService
     @Test
     void truncatedOutputDropsItsPartialEntry()
     {
-        assertThat(ReviewCodeService.entries("a\0b\0", false)).containsExactly("a", "b");
-        assertThat(ReviewCodeService.entries("a\0b\0par", true)).containsExactly("a", "b");
-        assertThat(ReviewCodeService.entries("partial", true)).isEmpty();
-        assertThat(ReviewCodeService.statusCodes(ReviewCodeService.entries(" M a\0R  new\0old\0?? u\0C  cop", true)))
+        assertThat(WorkingCopyFiles.entries("a\0b\0", false)).containsExactly("a", "b");
+        assertThat(WorkingCopyFiles.entries("a\0b\0par", true)).containsExactly("a", "b");
+        assertThat(WorkingCopyFiles.entries("partial", true)).isEmpty();
+        assertThat(WorkingCopyFiles.statusCodes(WorkingCopyFiles.entries(" M a\0R  new\0old\0?? u\0C  cop", true)))
                 .isEqualTo(ImmutableListMultimap.of("a", " M", "new", "R ", "u", "??"));
-        assertThat(ReviewCodeService.statusCodes(ReviewCodeService.entries("R  new\0ol", true))).isEqualTo(ImmutableListMultimap.of("new", "R "));
+        assertThat(WorkingCopyFiles.statusCodes(WorkingCopyFiles.entries("R  new\0ol", true))).isEqualTo(ImmutableListMultimap.of("new", "R "));
     }
 
     @Test
@@ -651,7 +651,7 @@ class TestReviewCodeService
                 new LineChange(LineChange.Kind.MODIFIED, 7, 2, ImmutableList.of("old")));
         assertThat(ReviewCodeService.lineChanges(diff, "Gone.java")).isEmpty();
         assertThat(ReviewCodeService.lineChanges(diff, "Q\"uote\tX.java")).containsExactly(new LineChange(LineChange.Kind.MODIFIED, 4, 1, ImmutableList.of("a")));
-        assertThat(ReviewCodeService.unquote("\"b/\\303\\251t\\\\\\\"é\"")).isEqualTo("b/ét\\\"é");
+        assertThat(WorkingCopyFiles.unquote("\"b/\\303\\251t\\\\\\\"é\"")).isEqualTo("b/ét\\\"é");
     }
 
     @Test
@@ -758,16 +758,16 @@ class TestReviewCodeService
             throws IOException
     {
         Files.write(checkout.resolve("src/test/image.png"), new byte[] {(byte) 0x89, 'P', 'N', 'G', 0, 1, 2});
-        byte[] large = new byte[ReviewCodeService.MAXIMUM_FILE_BYTES + 1];
+        byte[] large = new byte[WorkingCopyFiles.MAXIMUM_FILE_BYTES + 1];
         Arrays.fill(large, (byte) 'a');
         Files.write(checkout.resolve("src/test/large.txt"), large);
-        Files.write(checkout.resolve("src/test/limit.txt"), Arrays.copyOf(large, ReviewCodeService.MAXIMUM_FILE_BYTES));
+        Files.write(checkout.resolve("src/test/limit.txt"), Arrays.copyOf(large, WorkingCopyFiles.MAXIMUM_FILE_BYTES));
 
         assertUnavailable(service.file(service.reviewHost(REVIEW_ID), "src/test/image.png"), "Binary file");
         assertUnavailable(service.file(service.reviewHost(REVIEW_ID), "src/test/large.txt"), "This file is larger than 2 MiB");
         assertThat(service.file(
                 service.reviewHost(REVIEW_ID),
-                "src/test/limit.txt").content()).hasValueSatisfying(content -> assertThat(content).hasSize(ReviewCodeService.MAXIMUM_FILE_BYTES));
+                "src/test/limit.txt").content()).hasValueSatisfying(content -> assertThat(content).hasSize(WorkingCopyFiles.MAXIMUM_FILE_BYTES));
 
         git(checkout, "add", "src/test");
         git(checkout, "commit", "-m", "Binary and large files");
@@ -868,7 +868,7 @@ class TestReviewCodeService
         String hash = Hashing.sha256().hashString("production source\n", UTF_8).toString();
         assertThatThrownBy(() -> save(REVIEW_ID, "src/test/.git/config", "edited\n", hash)).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> save(REVIEW_ID, "src/test/../main/java/Code.java", "edited\n", hash)).isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> save(REVIEW_ID, TEST_PATH, "a".repeat(ReviewCodeService.MAXIMUM_FILE_BYTES + 1), hash))
+        assertThatThrownBy(() -> save(REVIEW_ID, TEST_PATH, "a".repeat(WorkingCopyFiles.MAXIMUM_FILE_BYTES + 1), hash))
                 .isInstanceOf(IllegalArgumentException.class).hasMessage("The file is larger than 2 MiB");
         assertThatThrownBy(() -> save(REVIEW_ID, "src/test/java/Missing.java", "edited\n", hash)).isInstanceOf(ReviewNotFoundException.class);
 

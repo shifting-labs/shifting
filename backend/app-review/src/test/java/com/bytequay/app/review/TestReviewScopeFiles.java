@@ -61,7 +61,7 @@ class TestReviewScopeFiles
         String head = commit("Move source");
         ReviewRun run = run(ReviewRun.Scope.FULL, base, head, ImmutableList.of(new DiffFile("新/Table.java", "renamed", 0, 0, null)));
 
-        assertThat(ReviewTools.requiredScopeFiles(GIT, repository, run, Optional.empty())).containsExactly("新/Table.java");
+        assertThat(ReviewContextReader.requiredScopeFiles(GIT, repository, run, Optional.empty())).containsExactly("新/Table.java");
     }
 
     @Test
@@ -79,7 +79,7 @@ class TestReviewScopeFiles
         ReviewRun previous = run(ReviewRun.Scope.FULL, base, priorHead, ImmutableList.of())
                 .ended(ReviewRun.State.ACCEPTED, Optional.empty(), Instant.EPOCH);
 
-        assertThat(ReviewTools.requiredScopeFiles(GIT, repository, run, Optional.of(previous))).containsExactly("metadata.bin");
+        assertThat(ReviewContextReader.requiredScopeFiles(GIT, repository, run, Optional.of(previous))).containsExactly("metadata.bin");
     }
 
     @Test
@@ -100,7 +100,7 @@ class TestReviewScopeFiles
         ReviewRun run = run(ReviewRun.Scope.COMMITS, base, head, ImmutableList.of(new DiffFile("a.txt", "modified", 1, 1, null), new DiffFile("b.txt", "modified", 1, 1, null)),
                 ImmutableList.of(new ReviewCommit(chosen, "Change b", "Developer")));
 
-        assertThat(ReviewTools.requiredScopeFiles(GIT, repository, run, Optional.empty())).containsExactly("b.txt");
+        assertThat(ReviewContextReader.requiredScopeFiles(GIT, repository, run, Optional.empty())).containsExactly("b.txt");
     }
 
     @Test
@@ -109,7 +109,7 @@ class TestReviewScopeFiles
         GitCommandRunner git = mock(GitCommandRunner.class);
         ReviewRun run = run(ReviewRun.Scope.INCREMENTAL, BASE, HEAD, ImmutableList.of(new DiffFile("current.txt", "modified", 1, 0, "patch")));
 
-        assertThat(ReviewTools.requiredScopeFiles(git, repository, run, Optional.empty())).containsExactly("current.txt");
+        assertThat(ReviewContextReader.requiredScopeFiles(git, repository, run, Optional.empty())).containsExactly("current.txt");
         verifyNoInteractions(git);
     }
 
@@ -122,7 +122,7 @@ class TestReviewScopeFiles
         for (GitCommandRunner.Result result : ImmutableList.of(new GitCommandRunner.Result(0, "partial.txt\u0000", true), GitCommandRunner.Result.failed("Missing commit"))) {
             when(git.run(repository, "diff", "--name-only", "--no-renames", "-z", BASE, HEAD, "--")).thenReturn(result);
 
-            assertThatThrownBy(() -> ReviewTools.requiredScopeFiles(git, repository, run, Optional.of(previous))).isInstanceOf(ReviewInvalidRequestException.class);
+            assertThatThrownBy(() -> ReviewContextReader.requiredScopeFiles(git, repository, run, Optional.of(previous))).isInstanceOf(ReviewInvalidRequestException.class);
         }
     }
 

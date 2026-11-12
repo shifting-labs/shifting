@@ -290,7 +290,7 @@ public class IdeExecutions
             checkText(sessionId, "sessionId", 64);
             checkArgument(scope == Scope.TESTS || scope == Scope.DEBUG || scope == Scope.RUN, "Unsupported IDE execution scope");
             checkText(label, "label", 2000);
-            requireNonNull(path, "path is null").ifPresent(ReviewCodeService::checkPath);
+            requireNonNull(path, "path is null").ifPresent(WorkingCopyFiles::checkPath);
         }
     }
 
