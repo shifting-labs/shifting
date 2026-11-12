@@ -457,6 +457,26 @@ struct CompanionSyncServiceTests {
     #expect(!FileManager.default.fileExists(atPath: fixture.cache.path))
   }
 
+  @Test func accountNoticeKeepsRecentHistoryAndOpenScreensForTheSameAccount() async throws {
+    let fixture = try SyncFixture()
+    defer { fixture.clean() }
+    try fixture.defaults.set(JSONEncoder().encode(RecentHistory()), forKey: "recentVisits")
+    let service = fixture.service()
+    let store = fixture.store()
+    let claim = try await fixture.pair(service, store: store)
+    try await fixture.publish(claim: claim)
+    await service.refresh(store: store)
+    let navigation = service.navigationID
+    store.setDraft("Keep this draft", for: fixture.mac.id)
+    service.accountChanged(store: store)
+    #expect(!service.accountVerified && store.tasks.isEmpty)
+    #expect(fixture.defaults.data(forKey: "recentVisits") != nil)
+    await service.refresh(store: store)
+    #expect(service.accountVerified && store.tasks.count == 1)
+    #expect(service.navigationID == navigation)
+    #expect(store.draft(for: fixture.mac.id) == "Keep this draft")
+  }
+
   @Test func lateAccountCompletionDoesNotRepopulateTheOldAccount() async throws {
     let fixture = try SyncFixture()
     defer { fixture.clean() }

@@ -335,6 +335,8 @@ final class CompanionSyncService {
     }
   }
 
+  /// iCloud also posts this notice when only the account status changes, so hide connected data until the account is
+  /// checked again but keep history and open screens; adopt(scope:store:) clears them when the account really differs.
   func accountChanged(store: AppStore) {
     generation = UUID()
     cloud = nil
@@ -342,11 +344,10 @@ final class CompanionSyncService {
     reads.suspend()
     outbox.suspend()
     cacheRestored = false
-    navigationID = UUID()
     snapshots = [:]
     contentBytes = nil
     message = "Checking your iCloud account before reconnecting."
-    store.clearConnectedData(clearHistory: true)
+    store.clearConnectedData()
   }
 
   func cancelRefresh() {

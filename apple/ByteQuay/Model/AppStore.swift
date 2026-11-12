@@ -221,14 +221,16 @@ final class AppStore {
     previewRecent = RecentHistory()
   }
 
+  /// Hides every connected view until the account is checked again. clearHistory also deletes this phone's Recent
+  /// history and drafts, for an account that really changed.
   func clearConnectedData(clearHistory: Bool = false) {
+    recentExpiryTask?.cancel()
+    recentExpiryTask = nil
+    attention.suspend()
+    recentScope = nil
+    recentCards = []
     if clearHistory {
-      recentExpiryTask?.cancel()
-      recentExpiryTask = nil
-      attention.suspend()
-      recentScope = nil
       recent = RecentHistory()
-      recentCards = []
       recentCache.clear()
       defaults.removeObject(forKey: "recentVisits")
     }
@@ -240,7 +242,9 @@ final class AppStore {
     circles = []
     repositories = []
     messages = []
-    drafts = [:]
+    if clearHistory {
+      drafts = [:]
+    }
     selectedMacID = nil
   }
 
