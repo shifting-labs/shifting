@@ -73,6 +73,7 @@ jobs:
           BYTEQUAY_SIGNING_KEYCHAIN: ${{ runner.temp }}/bytequay-signing.keychain-db
           APPLE_CERTIFICATE_P12_BASE64: ${{ secrets.APPLE_CERTIFICATE_P12_BASE64 }}
           APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          BYTEQUAY_HELPER_PROFILE_BASE64: ${{ secrets.BYTEQUAY_HELPER_PROFILE_BASE64 }}
           APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
           APPLE_API_KEY_ID: ${{ vars.APPLE_API_KEY_ID }}
           APPLE_API_ISSUER: ${{ vars.APPLE_API_ISSUER }}
@@ -143,4 +144,5 @@ jobs:
           if [ -f "$RUNNER_TEMP/bytequay-signing.keychain-db" ]; then
             security delete-keychain "$RUNNER_TEMP/bytequay-signing.keychain-db"
           fi
-          rm -f "$RUNNER_TEMP/bytequay-certificate.p12" "$RUNNER_TEMP/bytequay-api-key.p8" "$RUNNER_TEMP/DeveloperIDG2CA.cer"
+          rm -f "$RUNNER_TEMP/bytequay-certificate.p12" "$RUNNER_TEMP/bytequay-api-key.p8" "$RUNNER_TEMP/DeveloperIDG2CA.cer" \
+            "$RUNNER_TEMP/bytequay-helper.provisionprofile"

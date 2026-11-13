@@ -14,18 +14,55 @@
  */
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync } from 'node:fs';
+import { existsSync, writeFileSync } from 'node:fs';
 import { mkdir, mkdtemp, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-/** With a team, the helper is signed for development and reaches iCloud; without one it is unsigned with iCloud off. */
-export function buildArguments(root, arch, derived, team = null) {
+const HELPER_ID = 'com.bytequay.companion-helper';
+const CONTAINER = 'iCloud.com.bytequay.companion';
+
+/**
+ * With a team, the helper is signed for development and reaches iCloud; without one it is unsigned with iCloud off.
+ * A release builds the Production configuration unsigned; `signRelease` signs it with the team's Developer ID profile.
+ */
+export function buildArguments(root, arch, derived, team = null, release = false) {
   if (!['arm64', 'x86_64'].includes(arch)) throw new Error('Unsupported companion helper architecture');
-  const common = ['build', '-project', join(root, 'apple', 'ByteQuay.xcodeproj'), '-scheme', 'ByteQuayMacHelper', '-configuration', 'Debug',
+  const common = ['build', '-project', join(root, 'apple', 'ByteQuay.xcodeproj'), '-scheme', 'ByteQuayMacHelper', '-configuration', release ? 'Release' : 'Debug',
     '-destination', 'generic/platform=macOS', '-derivedDataPath', derived, `ARCHS=${arch}`, 'ONLY_ACTIVE_ARCH=NO'];
+  if (release) return [...common, 'CODE_SIGNING_ALLOWED=NO', 'BYTEQUAY_CLOUDKIT_ENABLED=YES'];
   return team === null ? [...common, 'CODE_SIGNING_ALLOWED=NO', 'BYTEQUAY_CLOUDKIT_ENABLED=NO']
     : [...common, '-allowProvisioningUpdates', '-allowProvisioningDeviceRegistration', 'BYTEQUAY_CLOUDKIT_ENABLED=YES'];
+}
+
+/** A signed release ships a Production helper, so everything that signs it is required. */
+export function releaseSigning(env) {
+  if (env.BYTEQUAY_SIGN_RELEASE !== '1') return null;
+  const required = name => {
+    const value = env[name]?.trim();
+    if (!value) throw new Error(`A signed release needs ${name} to sign the iPhone companion helper.`);
+    return value;
+  };
+  return { identity: required('APPLE_SIGNING_IDENTITY'), team: required('APPLE_TEAM_ID'), keychain: required('BYTEQUAY_SIGNING_KEYCHAIN'),
+    profile: required('BYTEQUAY_HELPER_PROFILE') };
+}
+
+/** A Developer ID profile for this team's helper that grants its iCloud container and push. */
+export function checkHelperProfile(profile, team, now = new Date()) {
+  const granted = profile.Entitlements ?? {};
+  const problem = !profile.TeamIdentifier?.includes(team) ? `is not for team ${team}`
+    : granted['com.apple.application-identifier'] !== `${team}.${HELPER_ID}` ? `is not for ${HELPER_ID}`
+      : profile.ProvisionsAllDevices !== true ? 'is not a Developer ID profile'
+        : !granted['com.apple.developer.icloud-container-identifiers']?.includes(CONTAINER) ? `does not grant ${CONTAINER}`
+          : granted['com.apple.developer.aps-environment'] !== 'production' ? 'does not grant push notifications'
+            : !(new Date(profile.ExpirationDate) > now) ? 'has expired' : null;
+  if (problem !== null) throw new Error(`The helper's provisioning profile ${problem}. Create it again under Developer ID in your Apple Developer account.`);
+}
+
+/** The helper's checked-in entitlements, moved to Production, plus the identifiers its profile grants. */
+export function releaseEntitlements(base, team) {
+  return { ...base, 'com.apple.developer.icloud-container-environment': 'Production', 'com.apple.developer.aps-environment': 'production',
+    'com.apple.application-identifier': `${team}.${HELPER_ID}`, 'com.apple.developer.team-identifier': team };
 }
 
 /** The development team in apple/Local.xcconfig. A release is never signed with a development iCloud helper. */
@@ -38,7 +75,7 @@ export async function developmentTeam(root, env) {
 export function prebuiltApp(env) {
   const selected = env.BYTEQUAY_COMPANION_HELPER_APP?.trim();
   if (!selected) return null;
-  if (env.BYTEQUAY_SIGN_RELEASE === '1') throw new Error('A development CloudKit helper cannot be included in a signed release. Production helper provisioning is not configured.');
+  if (env.BYTEQUAY_SIGN_RELEASE === '1') throw new Error('A signed release builds its own Production helper; unset BYTEQUAY_COMPANION_HELPER_APP.');
   if (!selected.endsWith('.app')) throw new Error('BYTEQUAY_COMPANION_HELPER_APP must name the complete signed .app');
   return resolve(selected);
 }
@@ -60,6 +97,7 @@ export async function prepareCompanion(root, platform, optional, env = process.e
   const target = join(vendor, 'companion');
   const appName = 'ByteQuayMacHelper.app';
   const supplied = prebuiltApp(env);
+  const signing = releaseSigning(env);
   const team = supplied === null ? await developmentTeam(root, env) : null;
   const environment = { ...env };
   if (!environment.DEVELOPER_DIR && existsSync('/Applications/Xcode.app/Contents/Developer')) environment.DEVELOPER_DIR = '/Applications/Xcode.app/Contents/Developer';
@@ -70,7 +108,7 @@ export async function prepareCompanion(root, platform, optional, env = process.e
     let version;
     try { version = run('xcodebuild', ['-version']); }
     catch {
-      if (!optional) throw new Error('Packaging the companion helper requires full Xcode. Install Xcode or set DEVELOPER_DIR.');
+      if (!optional || signing !== null) throw new Error('Packaging the companion helper requires full Xcode. Install Xcode or set DEVELOPER_DIR.');
       // Remove a previously copied signed helper so an ordinary build cannot silently inherit its capabilities.
       await rm(target, { recursive: true, force: true });
       await mkdir(target);
@@ -79,8 +117,8 @@ export async function prepareCompanion(root, platform, optional, env = process.e
     }
     const hash = createHash('sha256').update(platform).update(version).update(team === null ? 'unsigned-cloudkit-disabled-v1' : `signed-cloudkit-${team}-v1`);
     for (const folder of ['ByteQuayMacHelper', 'Packages/ByteQuaySync', 'ByteQuay.xcodeproj', 'Config']) await sourceDigest(join(root, 'apple', folder), hash);
-    marker = hash.digest('hex');
-    if (await readFile(join(target, '.manifest'), 'utf8').catch(() => '') === marker && existsSync(join(target, appName))) {
+    marker = signing === null ? hash.digest('hex') : undefined;
+    if (marker !== undefined && await readFile(join(target, '.manifest'), 'utf8').catch(() => '') === marker && existsSync(join(target, appName))) {
       console.log(`companion-helper: current ${team === null ? 'unsigned' : 'signed'} helper already built`);
       return;
     }
@@ -99,23 +137,41 @@ export async function prepareCompanion(root, platform, optional, env = process.e
     let source = supplied;
     if (source === null) {
       const derived = join(staging, 'build');
-      try { run('xcodebuild', buildArguments(root, arch, derived, team), true); }
+      try { run('xcodebuild', buildArguments(root, arch, derived, team, signing !== null), true); }
       catch (error) {
         if (team === null) throw error;
         // Falling back to an unsigned helper would quietly turn iPhone access off, so the start stops here instead.
         throw new Error(`The signed companion helper for team ${team} did not build. Sign in to that team in Xcode → Settings → Accounts, `
           + 'or remove DEVELOPMENT_TEAM from apple/Local.xcconfig to run without iPhone access.', { cause: error });
       }
-      source = join(derived, 'Build', 'Products', 'Debug', appName);
+      source = join(derived, 'Build', 'Products', signing === null ? 'Debug' : 'Release', appName);
     }
     run('/usr/bin/ditto', [source, join(prepared, appName)]);
+    if (signing !== null) signRelease(join(prepared, appName), root, staging, signing, run);
     if (marker !== undefined) await writeFile(join(prepared, '.manifest'), marker);
     await rm(target, { recursive: true, force: true });
     await rename(prepared, target);
-    console.log(`companion-helper: prepared ${supplied !== null ? 'explicit signed development' : team !== null ? `signed development (team ${team}, iCloud on)`
+    console.log(`companion-helper: prepared ${signing !== null ? `Production (team ${signing.team}, Developer ID)` : supplied !== null ? 'explicit signed development'
+      : team !== null ? `signed development (team ${team}, iCloud on)`
       : 'unsigned, iCloud disabled; set DEVELOPMENT_TEAM in apple/Local.xcconfig for iPhone access'} helper`);
   }
   finally { await rm(staging, { recursive: true, force: true }); }
+}
+
+/** Embeds the checked profile and signs the helper itself; release signing then leaves it as signed here. */
+function signRelease(app, root, staging, signing, run) {
+  const profileXML = join(staging, 'profile.plist');
+  const entitlementsJSON = join(staging, 'entitlements.json');
+  const entitlements = join(staging, 'helper.entitlements');
+  run('/usr/bin/security', ['cms', '-D', '-i', signing.profile, '-o', profileXML]);
+  checkHelperProfile(JSON.parse(run('/usr/bin/plutil', ['-convert', 'json', '-o', '-', profileXML])), signing.team);
+  const base = JSON.parse(run('/usr/bin/plutil', ['-convert', 'json', '-o', '-', join(root, 'apple', 'Config', 'MacHelper.entitlements')]));
+  run('/bin/cp', [signing.profile, join(app, 'Contents', 'embedded.provisionprofile')]);
+  writeFileSync(entitlementsJSON, JSON.stringify(releaseEntitlements(base, signing.team)));
+  run('/usr/bin/plutil', ['-convert', 'xml1', '-o', entitlements, entitlementsJSON]);
+  run('/usr/bin/codesign', ['--force', '--options', 'runtime', '--timestamp', '--entitlements', entitlements,
+    '--sign', signing.identity, '--keychain', signing.keychain, app], true);
+  run('/usr/bin/codesign', ['--verify', '--strict', app]);
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

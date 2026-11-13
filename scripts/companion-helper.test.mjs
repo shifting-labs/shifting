@@ -16,7 +16,7 @@ import test from 'node:test';
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { buildArguments, developmentTeam, prebuiltApp, prepareCompanion } from './companion-helper.mjs';
+import { buildArguments, checkHelperProfile, developmentTeam, prebuiltApp, prepareCompanion, releaseEntitlements, releaseSigning } from './companion-helper.mjs';
 
 test('builds unsigned with iCloud disabled and never provisions an account', () => {
   const args = buildArguments('/source with spaces', 'arm64', '/tmp/build');
@@ -45,7 +45,44 @@ test('requires an explicit complete app and rejects development helper release p
   assert.equal(prebuiltApp({}), null);
   assert.equal(prebuiltApp({ BYTEQUAY_COMPANION_HELPER_APP: '/tmp/Signed Helper.app' }), '/tmp/Signed Helper.app');
   assert.throws(() => prebuiltApp({ BYTEQUAY_COMPANION_HELPER_APP: '/tmp/Helper' }), /complete signed/);
-  assert.throws(() => prebuiltApp({ BYTEQUAY_COMPANION_HELPER_APP: '/tmp/Helper.app', BYTEQUAY_SIGN_RELEASE: '1' }), /Production helper provisioning/);
+  assert.throws(() => prebuiltApp({ BYTEQUAY_COMPANION_HELPER_APP: '/tmp/Helper.app', BYTEQUAY_SIGN_RELEASE: '1' }), /builds its own Production helper/);
+});
+
+test('a signed release builds the Production helper unsigned and requires everything that signs it', () => {
+  const args = buildArguments('/source', 'arm64', '/tmp/build', null, true);
+  assert.equal(args[args.indexOf('-configuration') + 1], 'Release');
+  assert.ok(args.includes('CODE_SIGNING_ALLOWED=NO') && args.includes('BYTEQUAY_CLOUDKIT_ENABLED=YES'));
+  assert.ok(!args.some(value => /Provision|Registration/.test(value)));
+  assert.equal(releaseSigning({}), null);
+  const env = { BYTEQUAY_SIGN_RELEASE: '1', APPLE_SIGNING_IDENTITY: 'Developer ID Application: Example (ABCDE12345)', APPLE_TEAM_ID: 'ABCDE12345',
+    BYTEQUAY_SIGNING_KEYCHAIN: '/tmp/release.keychain-db', BYTEQUAY_HELPER_PROFILE: '/tmp/helper.provisionprofile' };
+  assert.deepEqual(releaseSigning(env), { identity: env.APPLE_SIGNING_IDENTITY, team: 'ABCDE12345', keychain: env.BYTEQUAY_SIGNING_KEYCHAIN, profile: env.BYTEQUAY_HELPER_PROFILE });
+  assert.throws(() => releaseSigning({ ...env, BYTEQUAY_HELPER_PROFILE: ' ' }), /BYTEQUAY_HELPER_PROFILE/);
+});
+
+test('accepts only this team\'s Developer ID helper profile with iCloud and push', () => {
+  const now = new Date('2026-11-13T00:00:00Z');
+  const profile = { TeamIdentifier: ['ABCDE12345'], ProvisionsAllDevices: true, ExpirationDate: '2027-11-13T00:00:00Z',
+    Entitlements: { 'com.apple.application-identifier': 'ABCDE12345.com.bytequay.companion-helper', 'com.apple.developer.aps-environment': 'production',
+      'com.apple.developer.icloud-container-identifiers': ['iCloud.com.bytequay.companion'] } };
+  checkHelperProfile(profile, 'ABCDE12345', now);
+  const granted = profile.Entitlements;
+  for (const [change, reason] of [
+    [{ TeamIdentifier: ['OTHER12345'] }, /team ABCDE12345/],
+    [{ Entitlements: { ...granted, 'com.apple.application-identifier': 'ABCDE12345.com.bytequay.other' } }, /com.bytequay.companion-helper/],
+    [{ ProvisionsAllDevices: undefined }, /Developer ID/],
+    [{ Entitlements: { ...granted, 'com.apple.developer.icloud-container-identifiers': [] } }, /iCloud.com.bytequay.companion/],
+    [{ Entitlements: { ...granted, 'com.apple.developer.aps-environment': 'development' } }, /push/],
+    [{ ExpirationDate: '2026-11-12T00:00:00Z' }, /expired/],
+  ]) assert.throws(() => checkHelperProfile({ ...profile, ...change }, 'ABCDE12345', now), reason);
+});
+
+test('signs the helper for Production iCloud and push under the team\'s identifiers', () => {
+  const base = { 'com.apple.security.app-sandbox': true, 'com.apple.developer.aps-environment': 'development',
+    'com.apple.developer.icloud-container-environment': '$(BYTEQUAY_CLOUDKIT_ENVIRONMENT)' };
+  assert.deepEqual(releaseEntitlements(base, 'ABCDE12345'), { 'com.apple.security.app-sandbox': true, 'com.apple.developer.aps-environment': 'production',
+    'com.apple.developer.icloud-container-environment': 'Production', 'com.apple.application-identifier': 'ABCDE12345.com.bytequay.companion-helper',
+    'com.apple.developer.team-identifier': 'ABCDE12345' });
 });
 
 async function fixture(t) {

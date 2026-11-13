@@ -96,4 +96,14 @@ describe('native code selection', () => {
     writeFileSync(join(codex, 'codex'), Buffer.from('cffaedfe00000001', 'hex'));
     expect(ignoreSigningResource(join(codex, 'codex'))).toBe(true);
   });
+
+  it('leaves the iPhone helper with the signature that carries its iCloud entitlements', () => {
+    const directory = mkdtempSync(join(tmpdir(), 'bytequay-signing-test-'));
+    directories.push(directory);
+    const helper = join(directory, 'ByteQuay.app', 'Contents', 'Resources', 'companion', 'ByteQuayMacHelper.app');
+    mkdirSync(join(helper, 'Contents', 'MacOS'), { recursive: true });
+    writeFileSync(join(helper, 'Contents', 'MacOS', 'ByteQuayMacHelper'), Buffer.from('cffaedfe00000001', 'hex'));
+    expect(ignoreSigningResource(helper)).toBe(true);
+    expect(ignoreSigningResource(join(helper, 'Contents', 'MacOS', 'ByteQuayMacHelper'))).toBe(true);
+  });
 });

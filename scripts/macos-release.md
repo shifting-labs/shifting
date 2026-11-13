@@ -20,6 +20,7 @@ Set these GitHub Actions **secrets** on the release repository:
 | `APPLE_CERTIFICATE_P12_BASE64` | Base64 of a password-protected PKCS#12 export containing the Developer ID Application certificate and its private key |
 | `APPLE_CERTIFICATE_PASSWORD` | Password for that export |
 | `APPLE_API_KEY_P8` | Contents of the notarization App Store Connect team API key file |
+| `BYTEQUAY_HELPER_PROFILE_BASE64` | Base64 of the iPhone helper's Developer ID provisioning profile (below) |
 
 Set these Actions **variables**:
 
@@ -35,6 +36,19 @@ Keep the private key and certificate export out of Git and build artifacts.
 Store a backup securely; Apple's API private key can only be downloaded once.
 The runner creates a temporary keychain, validates notarization credentials
 before building, and removes the keychain even if the build fails.
+
+### iPhone helper profile
+
+Every release carries the iPhone companion helper, signed for Production
+iCloud. In the Apple Developer account, give the App ID
+`com.bytequay.companion-helper` the iCloud capability with the container
+`iCloud.com.bytequay.companion`, and Push Notifications. Then create a
+**Developer ID** provisioning profile for that App ID with the Developer ID
+Application certificate, download it, and store it with
+`base64 -i ByteQuay_Helper.provisionprofile | gh secret set BYTEQUAY_HELPER_PROFILE_BASE64`.
+Packaging checks the profile's team, App ID, container, push, and expiry,
+embeds it, and signs the helper itself; release signing keeps that signature.
+Renew the secret before the profile expires.
 
 ## Verification and publishing
 

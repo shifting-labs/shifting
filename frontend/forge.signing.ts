@@ -20,6 +20,8 @@ import { join } from 'node:path';
 export function ignoreSigningResource(path: string): boolean {
   // Codex keeps OpenAI's own signature, and the agent SDK's checksums of the files OpenAI built.
   if (path.includes('/Contents/Resources/codex/')) return true;
+  // The iPhone helper is already signed with its own entitlements and profile (scripts/companion-helper.mjs); re-signing drops iCloud.
+  if (path.includes('/Contents/Resources/companion/')) return true;
   const stat = lstatSync(path);
   if (stat.isSymbolicLink()) return true;
   if (stat.isDirectory()) return !/\.(app|framework)$/.test(path);

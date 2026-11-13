@@ -22,6 +22,25 @@ verify_codex() {
   done
 }
 
+# The iPhone helper keeps its own signature: Developer ID, Production iCloud and push, and its embedded profile.
+verify_companion() {
+  helper="$1/Contents/Resources/companion/ByteQuayMacHelper.app"
+  codesign --verify --strict --verbose=2 "$helper"
+  details=$(codesign --display --verbose=4 "$helper" 2>&1)
+  printf '%s\n' "$details" | grep -Fx "TeamIdentifier=$APPLE_TEAM_ID"
+  printf '%s\n' "$details" | grep -F "Authority=$APPLE_SIGNING_IDENTITY"
+  printf '%s\n' "$details" | grep -F '(runtime)'
+  printf '%s\n' "$details" | grep -E '^Timestamp='
+  test -f "$helper/Contents/embedded.provisionprofile"
+  entitlements="$RUNNER_TEMP/bytequay-helper-entitlements.plist"
+  codesign --display --entitlements - --xml "$helper" > "$entitlements"
+  [ "$(plutil -extract com.apple.developer.icloud-container-environment raw -o - "$entitlements")" = Production ]
+  [ "$(plutil -extract com.apple.developer.aps-environment raw -o - "$entitlements")" = production ]
+  [ "$(plutil -extract com.apple.application-identifier raw -o - "$entitlements")" = "$APPLE_TEAM_ID.com.bytequay.companion-helper" ]
+  [ "$(/usr/libexec/PlistBuddy -c 'Print :ByteQuayCloudKitEnabled' "$helper/Contents/Info.plist")" = YES ]
+  [ "$(/usr/libexec/PlistBuddy -c 'Print :ByteQuayCloudKitEnvironment' "$helper/Contents/Info.plist")" = Production ]
+}
+
 verify_app() {
   codesign --verify --deep --strict --verbose=2 "$1"
   details=$(codesign --display --verbose=4 "$1" 2>&1)
@@ -32,6 +51,7 @@ verify_app() {
   xcrun stapler validate "$1"
   spctl --assess --type execute --verbose=2 "$1"
   verify_codex "$1"
+  verify_companion "$1"
 }
 
 shopt -s nullglob

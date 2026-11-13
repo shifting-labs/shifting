@@ -1,7 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 
-for name in APPLE_CERTIFICATE_P12_BASE64 APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY APPLE_TEAM_ID APPLE_API_KEY_P8 APPLE_API_KEY_ID APPLE_API_ISSUER BYTEQUAY_SIGNING_KEYCHAIN BYTEQUAY_NOTARY_PROFILE RUNNER_TEMP; do
+for name in APPLE_CERTIFICATE_P12_BASE64 APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY APPLE_TEAM_ID APPLE_API_KEY_P8 APPLE_API_KEY_ID APPLE_API_ISSUER BYTEQUAY_HELPER_PROFILE_BASE64 BYTEQUAY_SIGNING_KEYCHAIN BYTEQUAY_NOTARY_PROFILE RUNNER_TEMP; do
   if [ -z "${!name:-}" ]; then
     echo "Missing required release credential: $name" >&2
     exit 1
@@ -10,6 +10,10 @@ done
 
 printf 'BYTEQUAY_SIGNING_KEYCHAIN=%s\n' "$BYTEQUAY_SIGNING_KEYCHAIN" >> "${GITHUB_ENV:?GitHub Actions environment file is required}"
 umask 077
+# The iPhone helper's Developer ID profile; scripts/companion-helper.mjs checks and embeds it.
+helper_profile="$RUNNER_TEMP/bytequay-helper.provisionprofile"
+printf '%s' "$BYTEQUAY_HELPER_PROFILE_BASE64" | base64 --decode > "$helper_profile"
+printf 'BYTEQUAY_HELPER_PROFILE=%s\n' "$helper_profile" >> "$GITHUB_ENV"
 certificate="$RUNNER_TEMP/bytequay-certificate.p12"
 api_key="$RUNNER_TEMP/bytequay-api-key.p8"
 trap 'rm -f "$certificate" "$api_key"' EXIT
