@@ -124,7 +124,8 @@ private func documentRecord(_ document: CloudDocument) throws -> CKRecord {
 @Test func onlySignedClaimsAndRequestsKeepTheirFirstBytes() {
   let immutable: Set<CloudDocument.Kind> = [.pairingExchange, .pairingResponse, .pairingClaim, .remoteRequest]
   for kind in [CloudDocument.Kind.pairingOffer, .pairingExchange, .pairingResponse, .pairingClaim, .pairingGrant, .macSnapshot, .remoteRequest,
-               .remoteReceipt, .readInterest, .readProjection, .sourceDeletion, .sourceCheckpoint] {
+               .remoteReceipt, .readInterest, .readProjection, .sourceDeletion, .sourceCheckpoint]
+  {
     #expect(kind.isImmutable == immutable.contains(kind))
   }
 }

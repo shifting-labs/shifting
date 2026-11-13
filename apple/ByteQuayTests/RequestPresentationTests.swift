@@ -34,7 +34,6 @@ struct RequestPresentationTests {
     #expect(try RequestPresentation(entry: f.entry(status: .accepted), now: later).title == "Accepted by Mac")
     #expect(try RequestPresentation(entry: f.entry(), now: later).title == "Dispatched by Mac")
   }
-
 }
 
 private struct ReceiptPresentationFixture {

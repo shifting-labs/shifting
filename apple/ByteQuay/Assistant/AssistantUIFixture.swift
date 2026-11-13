@@ -180,7 +180,6 @@
       if matchingPayload == nil || documents[key]?.payload == matchingPayload {
         documents.removeValue(forKey: key)
       }
-      return
     }
 
     func putDocument(_ document: CloudDocument, accountScope _: String) throws {
@@ -217,7 +216,6 @@
                                     expiresAt: Date(timeIntervalSince1970: Double(projection.expiresAt) / 1000),
                                     payload: mac.sign(payload: projection.encoded(), purpose: .readProjection).encoded())
       documents[value.key] = value
-      return
     }
 
     private func response(_ query: ReadQuery, at now: Int64) -> [String: Any]? {

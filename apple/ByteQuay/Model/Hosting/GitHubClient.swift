@@ -98,8 +98,8 @@ struct GitHubClient: HostingClient {
     """
     let data: TimelineData = try await graphQL(query, ["owner": owner, "name": name, "number": number, "after": after])
     guard let node = data.repository?.pullRequest else { throw HostingClientError.notFound }
-    let resolved = Set(node.reviewThreads.nodes.compactMap { $0 }.filter(\.isResolved).flatMap { $0.comments.nodes.compactMap { $0?.id } })
-    return HostingTimelinePage(events: node.timelineItems.nodes.compactMap { $0?.events(resolved: resolved) }.flatMap { $0 },
+    let resolved = Set(node.reviewThreads.nodes.compactMap(\.self).filter(\.isResolved).flatMap { $0.comments.nodes.compactMap { $0?.id } })
+    return HostingTimelinePage(events: node.timelineItems.nodes.compactMap { $0?.events(resolved: resolved) }.flatMap(\.self),
                                next: node.timelineItems.pageInfo.hasNextPage ? node.timelineItems.pageInfo.endCursor : nil)
   }
 
@@ -166,7 +166,7 @@ struct GitHubClient: HostingClient {
       let data = try await send(url, "PUT", ["merge_method": "rebase", "sha": head])
       guard (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["merged"] as? Bool == true else { throw HostingWriteError.unknown }
       return .merged
-    } catch HostingWriteError.refused(let message) where message.lowercased().contains("merge queue") {
+    } catch let HostingWriteError.refused(message) where message.lowercased().contains("merge queue") {
       // The branch gained a merge queue after the lookup.
       let data = try await mutate("""
       mutation($id: ID!, $head: GitObjectID!) { enqueuePullRequest(input: { pullRequestId: $id, expectedHeadOid: $head }) { mergeQueueEntry { state } } }
@@ -264,7 +264,7 @@ struct GitHubClient: HostingClient {
       guard let state = HostingState(rawValue: state.lowercased()) else { return nil }
       let reviewers = reviewRequests.nodes.compactMap { $0?.requestedReviewer?.login ?? $0?.requestedReviewer?.slug }
       let viewerRequested = reviewRequests.nodes.contains { $0?.requestedReviewer?.login?.caseInsensitiveCompare(viewer) == .orderedSame }
-      let requester = requests.nodes.compactMap { $0 }.last { $0.requestedReviewer?.login?.caseInsensitiveCompare(viewer) == .orderedSame }?.actor?.login
+      let requester = requests.nodes.compactMap(\.self).last { $0.requestedReviewer?.login?.caseInsensitiveCompare(viewer) == .orderedSame }?.actor?.login
       let checks: HostingCheckSummary? = switch rollup.nodes.first??.commit.statusCheckRollup?.state {
       case "SUCCESS": .passing
       case "FAILURE", "ERROR": .failing
@@ -372,7 +372,7 @@ struct GitHubClient: HostingClient {
         case "PullRequestReview":
           let review = HostingEvent(id: id, event: state?.lowercased() ?? "reviewed", actor: author?.login, at: submittedAt ?? createdAt, body: body ?? "", thread: nil)
           // Each inline comment becomes its own thread entry, so the discussion reads like the host's conversation view.
-          let threads = (comments?.nodes ?? []).compactMap { $0 }.map { comment in
+          let threads = (comments?.nodes ?? []).compactMap(\.self).map { comment in
             HostingEvent(id: comment.id, event: "review_comment", actor: comment.author?.login, at: submittedAt ?? createdAt, body: "",
                          thread: HostingThread(path: comment.path, line: comment.line, resolved: resolved.contains(comment.id), outdated: comment.outdated,
                                                comments: [HostingComment(actor: comment.author?.login ?? "ghost", body: comment.body)]))

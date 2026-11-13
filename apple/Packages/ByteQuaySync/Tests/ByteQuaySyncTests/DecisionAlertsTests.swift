@@ -30,13 +30,13 @@ private let now: Int64 = 2_000_000_000_000
   let result = try SnapshotProjection.Attention(id: task, kind: .result, workspaceID: "workspace", taskID: task, title: "Done", occurredAt: now - 5000,
                                                 revision: now - 5000, status: .available, expiresAt: now + 86_400_000)
   let projection = try SnapshotProjection(tasks: [], truncated: false, attention: [
-    waiting, try decision(at: now - 6 * 60 * 1000), try decision(at: now - 1000, status: .resolved), result,
+    waiting, decision(at: now - 6 * 60 * 1000), decision(at: now - 1000, status: .resolved), result,
   ])
   let pending = DecisionAlerts.pending(in: projection, now: now)
   #expect(pending.map(\.id) == [waiting.id] && pending.first?.deadline == waiting.deadline)
 }
 
-@Test func alertRecordsCarryNoContentNameTheirMacAndExpireWithTheDecision() throws {
+@Test func alertRecordsCarryNoContentNameTheirMacAndExpireWithTheDecision() {
   let mac = UUID()
   let decision = UUID().uuidString.lowercased()
   let deadline = Date(timeIntervalSince1970: Double(now) / 1000)

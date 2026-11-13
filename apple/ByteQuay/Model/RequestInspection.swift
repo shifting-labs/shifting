@@ -137,8 +137,8 @@ extension OutboxEntry {
     case let (.workItem(workspace, item), .workItem(value)) where value.workspaceID == workspace && value.workItemID == item: return data
     case let (.pullRequest(workspace, number), .pullRequest(value)):
       guard case let .pullRequest(repository, id) = inspection?.origin,
-            value.workspaceID == workspace, value.number == number, value.hostingRepositoryID == repository, value.id == id else { return nil }
-      guard case let .startReview(target) = request.operation else { return nil }
+            value.workspaceID == workspace, value.number == number, value.hostingRepositoryID == repository, value.id == id,
+            case let .startReview(target) = request.operation else { return nil }
       return String(value.hostingAccountID) == target.hostingAccountID ? data : nil
     default: return nil
     }

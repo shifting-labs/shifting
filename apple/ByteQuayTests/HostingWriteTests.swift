@@ -18,7 +18,7 @@ import Testing
 struct HostingWriteTests {
   private static let head = String(repeating: "c", count: 40)
 
-  @Test func gitHubApprovesTheDisplayedHeadAndClosesByState() async throws {
+  @Test func gitHubApprovesTheDisplayedHeadAndClosesByState() async {
     let token = HostingStub.route { _ in StubResponse(json: "{}") }
     defer { HostingStub.forget(token) }
     #expect(await outcome { try await github(token).write(.approve, repository: "example/project", number: 12, head: Self.head) } == .success(.approved))
@@ -32,7 +32,8 @@ struct HostingWriteTests {
 
   @Test func gitHubMergeFollowsTheBranchMergeQueue() async throws {
     for (queue, entry, expected) in [("null", "null", HostingWriteResult.merged), (#"{"id": "queue"}"#, "null", .autoMergeEnabled),
-                                     (#"{"id": "queue"}"#, #"{"state": "QUEUED"}"#, .mergeQueued)] {
+                                     (#"{"id": "queue"}"#, #"{"state": "QUEUED"}"#, .mergeQueued)]
+    {
       let token = HostingStub.route { request in
         let query = request.json?["query"] as? String ?? ""
         if query.contains("baseRefName") {
@@ -60,7 +61,7 @@ struct HostingWriteTests {
     }
   }
 
-  @Test func gitHubEnqueuesWhenTheHostRequiresItsMergeQueue() async throws {
+  @Test func gitHubEnqueuesWhenTheHostRequiresItsMergeQueue() async {
     let token = HostingStub.route { request in
       let query = request.json?["query"] as? String ?? ""
       if query.contains("baseRefName") {
@@ -78,7 +79,7 @@ struct HostingWriteTests {
     #expect(await outcome { try await github(token).write(.merge, repository: "example/project", number: 12, head: Self.head) } == .success(.mergeQueued))
   }
 
-  @Test func refusalsCarryTheHostsReasonAndOnlyAnUnsentRequestIsCalledUnsent() async throws {
+  @Test func refusalsCarryTheHostsReasonAndOnlyAnUnsentRequestIsCalledUnsent() async {
     let cases: [(StubResponse, Result<HostingWriteResult, HostingWriteError>)] = [
       // GitHub's actual answer when an author approves their own pull request.
       (StubResponse(status: 422, json: #"{"message": "Unprocessable Entity", "errors": ["Review Can not approve your own pull request"], "status": "422"}"#),
@@ -103,7 +104,7 @@ struct HostingWriteTests {
     #expect(HostingStub.requests(token).allSatisfy { !($0.json?["query"] as? String ?? "").contains("mutation") })
   }
 
-  @Test func gitLabWritesNameTheHeadOnANestedProject() async throws {
+  @Test func gitLabWritesNameTheHeadOnANestedProject() async {
     let token = HostingStub.route { request in
       request.url.hasSuffix("/merge") ? StubResponse(json: #"{"state": "merged"}"#) : StubResponse(json: "{}")
     }
@@ -119,11 +120,12 @@ struct HostingWriteTests {
     #expect(sent[2].json?["state_event"] as? String == "close")
   }
 
-  @Test func gitLabMergeIsDoneOnlyWhenTheHostSaysMerged() async throws {
+  @Test func gitLabMergeIsDoneOnlyWhenTheHostSaysMerged() async {
     for (response, expected) in [(StubResponse(json: #"{"state": "merged"}"#), Result<HostingWriteResult, HostingWriteError>.success(.merged)),
                                  (StubResponse(json: #"{"state": "opened"}"#), .failure(.unknown)),
                                  (StubResponse(status: 409, json: #"{"message": "SHA does not match HEAD of source branch"}"#),
-                                  .failure(.refused("SHA does not match HEAD of source branch")))] {
+                                  .failure(.refused("SHA does not match HEAD of source branch")))]
+    {
       let token = HostingStub.route { _ in response }
       defer { HostingStub.forget(token) }
       #expect(await outcome { try await gitlab(token).write(.merge, repository: "group/project", number: 7, head: Self.head) } == expected)

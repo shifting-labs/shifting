@@ -23,7 +23,7 @@ struct RemoteOutboxTests {
     defer { f.clean() }
     let outbox = f.outbox()
     let operation = RemoteOperation.startReview(target: PullRequestTarget(workspaceID: "workspace", hostingAccountID: "7", number: 12,
-                                                                                               expectedHead: String(repeating: "a", count: 40)))
+                                                                          expectedHead: String(repeating: "a", count: 40)))
     let origin = RequestInspectionOrigin.pullRequest(hostingRepositoryID: 9, pullRequestID: 21)
     let id = try outbox.enqueue(operation, grant: f.grant, phone: f.phone, now: f.now, inspectionOrigin: origin)
     let saved = try #require(f.outbox().visibleEntries.first)
@@ -405,8 +405,7 @@ private actor OutboxCloud: CompanionCloud {
     String(repeating: "a", count: 64)
   }
 
-  func removeDocument(_: String, accountScope _: String, matchingPayload _: Data?) async throws {
-  }
+  func removeDocument(_: String, accountScope _: String, matchingPayload _: Data?) async throws {}
 
   func contentBytes(accountScope _: String) -> Int64? {
     4096
@@ -456,6 +455,5 @@ private actor OutboxCloud: CompanionCloud {
     if loseReply {
       loseReply = false; throw CloudKitConnectionError.uncertainOutcome
     }
-    return
   }
 }

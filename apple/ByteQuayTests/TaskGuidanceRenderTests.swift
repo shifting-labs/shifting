@@ -239,7 +239,6 @@ private actor GuidanceCloud: CompanionCloud {
 
   func removeDocument(_ key: String, accountScope _: String, matchingPayload _: Data?) {
     documents.removeValue(forKey: key)
-    return
   }
 
   func putDocument(_ document: CloudDocument, accountScope _: String) throws {
@@ -268,7 +267,6 @@ private actor GuidanceCloud: CompanionCloud {
                                  "decisions": [], "decisionsUnavailable": false, "truncated": false]
     let projection = try ReadProjection(source: source, interest: interest, generatedAt: now, status: .ok, data: JSONSerialization.data(withJSONObject: detail))
     try save(projection, interest: interest)
-    return
   }
 
   private func save(_ projection: ReadProjection, interest: ReadInterest) throws {

@@ -964,11 +964,9 @@ private actor TestCompanionCloud: CompanionCloud {
                                      macID: document.macID, expiresAt: document.expiresAt, payload: response.encoded())
       documents[result.key] = result
     }
-    return
   }
 
-  func removeDocument(_: String, accountScope _: String, matchingPayload _: Data?) async throws {
-  }
+  func removeDocument(_: String, accountScope _: String, matchingPayload _: Data?) async throws {}
 
   func contentBytes(accountScope _: String) -> Int64? {
     4096

@@ -21,7 +21,8 @@ struct HostedPullRequestsTests {
   let repository = HostedPullRequests.Repository(
     workspace: ReadWorkspace(id: "workspace", name: "Project", repository: "example/project", watched: true, hostingAccountID: 2, hostingRepositoryID: 9,
                              provider: "GITHUB", serverHost: "github.com", lastMetadataSyncAt: nil, hostingLogin: "example-user"),
-    accountID: 2, repositoryID: 9)
+    accountID: 2, repositoryID: 9
+  )
 
   func pullRequest(_ number: Int, author: String = "author", state: HostingState = .open, endedAt: Date? = nil, requested: Bool = false) -> HostingPullRequest {
     HostingPullRequest(number: number, title: "Change \(number)", author: author, state: state, draft: false, updatedAt: now.addingTimeInterval(-60),
@@ -53,7 +54,8 @@ struct HostedPullRequestsTests {
     ]
     let detail = HostedPullRequests.detail(
       HostingPullRequestDetail(viewer: "example-user", pullRequest: pullRequest(12), body: "Body", headRef: "topic", baseRef: "main", checks: [], viewerCanWrite: true),
-      repository: repository, tasks: tasks, macID: macID, now: now)
+      repository: repository, tasks: tasks, macID: macID, now: now
+    )
     #expect(detail.id == 12 && detail.linkedTask?.taskID == "11111111-1111-4111-8111-111111111111" && detail.linkedTask?.state == "COMPLETED")
     #expect(detail.viewerCanWrite == true && detail.validatedAt == Int64(now.timeIntervalSince1970 * 1000))
   }

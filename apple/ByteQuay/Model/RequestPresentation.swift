@@ -69,7 +69,6 @@ extension OutboxEntry {
   var statusTitle: String {
     RequestPresentation(entry: self).title
   }
-
 }
 
 extension OutboxEntry {

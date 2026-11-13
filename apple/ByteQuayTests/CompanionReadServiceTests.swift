@@ -554,7 +554,6 @@ private actor ReadServiceCloud: CompanionCloud {
     if matchingPayload == nil || documents[key]?.payload == matchingPayload {
       documents.removeValue(forKey: key)
     }
-    return
   }
 
   func pauseNextWrite(failure: CloudKitConnectionError? = nil) {
@@ -585,6 +584,5 @@ private actor ReadServiceCloud: CompanionCloud {
       throw failure
     }
     try Task.checkCancellation()
-    return
   }
 }

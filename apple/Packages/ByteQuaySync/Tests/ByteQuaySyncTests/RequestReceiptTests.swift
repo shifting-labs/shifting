@@ -87,7 +87,8 @@ import Testing
   let json = try String(decoding: receipt.encoded(), as: UTF8.self)
   // The phone writes pull requests itself; a receipt naming a pull request outcome is from an older Mac and is refused.
   for changed in [json.replacingOccurrences(of: "\"workspaceID\":\"workspace\"", with: "\"workspaceID\":\"workspace\",\"outcome\":\"merged\""),
-                  json.replacingOccurrences(of: "\"kind\":\"task\"", with: "\"kind\":\"pullRequest\"")] {
+                  json.replacingOccurrences(of: "\"kind\":\"task\"", with: "\"kind\":\"pullRequest\"")]
+  {
     #expect(changed != json)
     #expect(throws: (any Error).self) { try RequestReceipt.decode(Data(changed.utf8)) }
   }

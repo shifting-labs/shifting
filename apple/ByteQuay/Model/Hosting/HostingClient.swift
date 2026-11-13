@@ -180,10 +180,10 @@ enum HostingHTTP {
     let response: URLResponse
     do { (data, response) = try await session.data(for: request) }
     catch let error as URLError where [.notConnectedToInternet, .cannotFindHost, .cannotConnectToHost, .dnsLookupFailed, .dataNotAllowed,
-                                       .internationalRoamingOff, .secureConnectionFailed].contains(error.code) {
+                                       .internationalRoamingOff, .secureConnectionFailed].contains(error.code)
+    {
       throw HostingWriteError.refused("The server could not be reached from this iPhone; nothing was sent.")
-    }
-    catch { throw HostingWriteError.unknown }
+    } catch { throw HostingWriteError.unknown }
     guard let http = response as? HTTPURLResponse else { throw HostingWriteError.unknown }
     switch http.statusCode {
     case 200 ..< 300: return data

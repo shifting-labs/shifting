@@ -20,7 +20,7 @@ import Foundation
 public struct CloudSweep {
   static let desiredKeys = ["kind", "expiresAt", "retained", "size"]
   public static let safetyLimitBytes: Int64 = 100_000_000
-  // Record names, field names, and Apple's own metadata are counted as a flat per-record estimate.
+  /// Record names, field names, and Apple's own metadata are counted as a flat per-record estimate.
   static let recordOverheadBytes: Int64 = 1024
 
   private struct Rebuildable {

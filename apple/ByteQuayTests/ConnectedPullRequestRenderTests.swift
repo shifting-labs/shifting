@@ -408,7 +408,6 @@ private actor PRRenderCloud: CompanionCloud {
     let result = try CloudDocument(key: CloudDocument.key(.readProjection, id: interest.cacheID), kind: .readProjection, macID: mac.id,
                                    expiresAt: Date(timeIntervalSince1970: Double(projection.expiresAt) / 1000), payload: signed.encoded())
     documents[result.key] = result
-    return
   }
 
   /// GitHub's answers for the fixture pull request, matching the content the Mac used to send.
@@ -463,6 +462,5 @@ private actor PRRenderCloud: CompanionCloud {
 
   func removeDocument(_ key: String, accountScope _: String, matchingPayload _: Data?) {
     documents.removeValue(forKey: key)
-    return
   }
 }

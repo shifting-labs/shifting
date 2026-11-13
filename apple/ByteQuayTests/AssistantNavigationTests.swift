@@ -71,7 +71,7 @@ private struct NavigationFixture {
 }
 
 @MainActor
-@Test func taskPullRequestLinkIsBoundByItsWorkspaceCatalogEntry() throws {
+@Test func taskPullRequestLinkIsBoundByItsWorkspaceCatalogEntry() {
   let mac = UUID()
   let detail = ReadPullRequestDetail(version: 1, generatedAt: 2_000_000_000_000, workspaceID: "workspace", hostingAccountID: 2, hostingRepositoryID: 9,
                                      provider: "GITHUB", serverHost: "github.com", id: 1, number: 12, title: "Make a small improvement", author: "someone", state: "open", draft: false,
@@ -90,8 +90,8 @@ private struct NavigationFixture {
   #expect(NavigationPullRequestView.summary(target: target(account: 3), macID: mac, detail: detail, catalog: catalog) == nil)
   #expect(NavigationPullRequestView.summary(target: target(account: nil, number: 13), macID: mac, detail: detail, catalog: catalog) == nil)
   let moved = ReadCatalog(version: 1, generatedAt: 2_000_000_000_000, workspaces: [ReadWorkspace(id: "workspace", name: "App", repository: "sample/app", watched: true,
-                                                                                                  hostingAccountID: 2, hostingRepositoryID: 10, provider: "GITHUB",
-                                                                                                  serverHost: "github.com", lastMetadataSyncAt: nil)],
+                                                                                                 hostingAccountID: 2, hostingRepositoryID: 10, provider: "GITHUB",
+                                                                                                 serverHost: "github.com", lastMetadataSyncAt: nil)],
                           circles: [], truncated: false)
   #expect(NavigationPullRequestView.summary(target: target(account: nil), macID: mac, detail: detail, catalog: moved) == nil)
 }

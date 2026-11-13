@@ -79,7 +79,9 @@ struct SettingsView: View {
           if !store.isPreview, alertsDenied, !sync.paired.isEmpty {
             SettingsNote("Notifications are off, so a Mac's questions can't reach you while ByteQuay is closed.")
             Button("Turn on notifications") {
-              if let url = URL(string: UIApplication.openNotificationSettingsURLString) { openURL(url) }
+              if let url = URL(string: UIApplication.openNotificationSettingsURLString) {
+                openURL(url)
+              }
             }
             .padding(.horizontal, 4)
             .foregroundStyle(CompanionStyle.accent)

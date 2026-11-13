@@ -342,7 +342,7 @@ final class CompanionSyncService {
       try checkGeneration(current)
       // Every device sweeps, so expired copies leave even when no Mac comes back. One page per refresh keeps it short.
       if !receiveOnly, sweepContinues || Date.now.timeIntervalSince(lastSweepAt) >= 86400 {
-        sweepContinues = (try? await cloud.cleanExpiredDocuments(accountScope: scope)) ?? true
+        sweepContinues = await (try? cloud.cleanExpiredDocuments(accountScope: scope)) ?? true
         if !sweepContinues {
           lastSweepAt = .now
         }

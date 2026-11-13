@@ -106,6 +106,7 @@ struct GitLabClient: HostingClient {
       let canMerge: Bool?
       private enum CodingKeys: String, CodingKey { case canMerge = "can_merge" }
     }
+
     let iid: Int
     let title: String
     let draft: Bool?

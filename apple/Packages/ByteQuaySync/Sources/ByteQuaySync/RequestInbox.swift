@@ -74,8 +74,8 @@ public struct RequestInbox: Codable, Equatable, Sendable {
   public static func keepsKey(after error: any Error) throws -> Bool {
     switch error {
     case CloudKitConnectionError.accountChanged, is CancellationError: throw error
-    case CloudKitConnectionError.invalidCloudData: return false
-    default: return true
+    case CloudKitConnectionError.invalidCloudData: false
+    default: true
     }
   }
 
