@@ -35,22 +35,24 @@ import com.bytequay.core.hosting.ReviewVerdict;
 import com.bytequay.core.hosting.SubmittedReview;
 import com.bytequay.core.hosting.WriteAuthorization;
 import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableMap;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
 
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalLong;
+import java.util.Set;
 
 import static com.bytequay.app.service.credentials.CredentialService.GITHUB_SERVER;
 import static com.bytequay.app.utils.PullRequestRefUtil.parseRef;
 import static com.google.common.base.Preconditions.checkArgument;
+import static com.google.common.collect.ImmutableSet.toImmutableSet;
 import static java.util.Objects.requireNonNull;
 
 @Component
@@ -199,9 +201,10 @@ public class GitHubPullRequestWriter
         String token = target.access().token();
         // GitHub's review events carry the verdict names.
         String event = verdict.name();
-        Map<Long, String> replies = new LinkedHashMap<>();
-        comments.stream().map(InlineReviewComment::replyToCommentId).filter(OptionalLong::isPresent).mapToLong(OptionalLong::getAsLong).distinct()
-                .forEach(id -> replies.put(id, reads.findReviewThreadId(token, ref, id)));
+        Set<Long> targets = comments.stream().map(InlineReviewComment::replyToCommentId).filter(OptionalLong::isPresent)
+                .map(OptionalLong::getAsLong).collect(toImmutableSet());
+        // One scan of the threads finds every reply's thread, however many replies the review holds.
+        Map<Long, String> replies = targets.isEmpty() ? ImmutableMap.of() : reads.findReviewThreadIds(token, ref, targets);
         PrReviewState created = replies.isEmpty() ? writes.submitReview(token, ref, event, body, comments, commitId)
                 : writes.submitReviewWithReplies(token, ref, event, body, comments, replies, commitId);
         List<PrTimelineEvent> threads = ImmutableList.of();

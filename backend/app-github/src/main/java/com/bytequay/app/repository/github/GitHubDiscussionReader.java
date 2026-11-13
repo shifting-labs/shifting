@@ -602,11 +602,22 @@ final class GitHubDiscussionReader
 
     String findReviewThreadId(String pat, PullRequestRef pr, long rootCommentId)
     {
-        GitHubReviewThreadsResponse.Thread thread = fetchReviewThreadsByRoot(pat, pr).get(rootCommentId);
-        if (thread == null || thread.id() == null) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "GitHub review thread was not found");
+        return findReviewThreadIds(pat, pr, ImmutableSet.of(rootCommentId)).get(rootCommentId);
+    }
+
+    /** The thread of each root comment, in the order asked, from one scan of the pull request's threads. */
+    Map<Long, String> findReviewThreadIds(String pat, PullRequestRef pr, Set<Long> rootCommentIds)
+    {
+        Map<Long, GitHubReviewThreadsResponse.Thread> threads = fetchReviewThreadsByRoot(pat, pr);
+        Map<Long, String> found = new LinkedHashMap<>();
+        for (long rootCommentId : rootCommentIds) {
+            GitHubReviewThreadsResponse.Thread thread = threads.get(rootCommentId);
+            if (thread == null || thread.id() == null) {
+                throw new ResponseStatusException(HttpStatus.NOT_FOUND, "GitHub review thread was not found");
+            }
+            found.put(rootCommentId, thread.id());
         }
-        return thread.id();
+        return found;
     }
 
     private static PrTimelineEvent toReviewThreadEvent(List<GitHubReviewComment> thread, GitHubReviewThreadsResponse.Thread details, Map<String, Set<String>> viewerReactions)

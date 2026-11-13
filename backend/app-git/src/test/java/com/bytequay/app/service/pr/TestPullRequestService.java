@@ -3305,7 +3305,7 @@ class TestPullRequestService
         PrTimelineEvent thread = new PrTimelineEvent(61L, "review_thread", "me", REVIEWED_AT, null, Optional.empty());
         when(store.findByHostingRepository(20, 7)).thenReturn(Optional.of(storedPullRequest()));
         when(detailStore.find(12L)).thenReturn(Optional.of(stored()));
-        when(gitHub.findReviewThreadId("pat", ref, 61)).thenReturn("PRRT_61");
+        when(gitHub.findReviewThreadIds("pat", ref, ImmutableSet.of(61L))).thenReturn(ImmutableMap.of(61L, "PRRT_61"));
         when(writes.submitReviewWithReplies("pat", ref, "COMMENT", "", ImmutableList.of(reply), ImmutableMap.of(61L, "PRRT_61"), "head"))
                 .thenReturn(review(502L, "COMMENTED", ""));
         when(gitHub.fetchPrReviewThreads("pat", ref)).thenReturn(ImmutableList.of(thread));

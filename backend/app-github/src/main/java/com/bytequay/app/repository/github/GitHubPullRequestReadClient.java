@@ -142,6 +142,11 @@ public class GitHubPullRequestReadClient
         return discussions.findReviewThreadId(pat, pr, rootCommentId);
     }
 
+    public Map<Long, String> findReviewThreadIds(String pat, PullRequestRef pr, Set<Long> rootCommentIds)
+    {
+        return discussions.findReviewThreadIds(pat, pr, rootCommentIds);
+    }
+
     /** Reads all PR states for an exact fork or same-repository head, retaining different base branches. */
     public List<PullRequestIdentity> fetchPullRequestIdentities(String pat, RepoRef baseRepository, RepoRef headRepository, String headBranch)
     {
