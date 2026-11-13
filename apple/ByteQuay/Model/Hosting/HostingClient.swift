@@ -193,10 +193,13 @@ enum HostingHTTP {
     }
   }
 
-  /// GitHub and GitLab both explain a refusal in a `message` field.
+  /// GitHub and GitLab explain a refusal in `message`, except that GitHub puts a 422's reason in `errors`
+  /// under a generic "Unprocessable Entity".
   static func refusal(_ data: Data) -> String? {
     guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
-    let text = (object["message"] as? String) ?? (object["message"] as? [String])?.joined(separator: " ") ?? (object["error"] as? String)
+    let details = (object["errors"] as? [Any] ?? []).compactMap { ($0 as? String) ?? (($0 as? [String: Any])?["message"] as? String) }
+    let text = details.isEmpty ? (object["message"] as? String) ?? (object["message"] as? [String])?.joined(separator: " ") ?? (object["error"] as? String)
+      : details.joined(separator: " ")
     return text.map { String($0.prefix(500)) }.flatMap { $0.isEmpty ? nil : $0 }
   }
 

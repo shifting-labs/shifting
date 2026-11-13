@@ -80,7 +80,11 @@ struct HostingWriteTests {
 
   @Test func refusalsCarryTheHostsReasonAndOnlyAnUnsentRequestIsCalledUnsent() async throws {
     let cases: [(StubResponse, Result<HostingWriteResult, HostingWriteError>)] = [
-      (StubResponse(status: 422, json: #"{"message": "Can not approve your own pull request"}"#), .failure(.refused("Can not approve your own pull request"))),
+      // GitHub's actual answer when an author approves their own pull request.
+      (StubResponse(status: 422, json: #"{"message": "Unprocessable Entity", "errors": ["Review Can not approve your own pull request"], "status": "422"}"#),
+       .failure(.refused("Review Can not approve your own pull request"))),
+      (StubResponse(status: 422, json: #"{"message": "Validation Failed", "errors": [{"resource": "PullRequestReview", "code": "custom", "message": "Review is invalid"}]}"#),
+       .failure(.refused("Review is invalid"))),
       (StubResponse(status: 401, json: "{}"), .failure(.refused(HostingClientError.unauthorized.localizedDescription))),
       (StubResponse(status: 502, json: "{}"), .failure(.unknown)),
       (StubResponse(failure: .timedOut), .failure(.unknown)),
