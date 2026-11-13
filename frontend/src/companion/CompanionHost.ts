@@ -282,8 +282,11 @@ export class CompanionHost {
         if (!this.current(generation)) return;
         if (reply.contentBytes !== undefined && (!Number.isSafeInteger(reply.contentBytes) || reply.contentBytes < 0)) throw new Error('Invalid companion storage usage.');
         if (!state.enabled) this.cleanupPending = reply.message !== undefined;
+        // Without this, a long iCloud cooldown looks like a Mac that stopped answering.
+        const wait = this.cooldown.remainingSeconds();
+        const limited = wait === undefined ? null : `iCloud is limiting requests from this Mac. Sync resumes in about ${Math.ceil(wait / 60)} min.`;
         this.publish({ availability: state.enabled ? 'ready' : 'disabled', lastSyncedAt: Date.now(), contentBytes: reply.contentBytes ?? null,
-          message: requestMessage ?? statusMessage ?? reply.message ?? null });
+          message: requestMessage ?? limited ?? statusMessage ?? reply.message ?? null });
         // A drained cloud cursor can still leave reads waiting in the helper's bounded inbox.
         moreChanges = reply.moreChanges === true || readHandled;
         completed = true;

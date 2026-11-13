@@ -297,13 +297,15 @@ it('stops queued catch-up after shutdown or local revocation', async () => {
 
 it('defers catch-up while CloudKit requests a cooldown', async () => {
   vi.useFakeTimers();
-  const { host, helper } = catchUpFixture();
+  const { host, helper, view } = catchUpFixture();
   helper.request.mockResolvedValueOnce({ id, status: 'ok', moreChanges: true, retryAfterSeconds: 60.5 });
   await host.start();
+  expect(view()?.message).toBe('iCloud is limiting requests from this Mac. Sync resumes in about 2 min.');
   await vi.advanceTimersByTimeAsync(60_000);
   expect(helper.request).toHaveBeenCalledOnce();
   await vi.advanceTimersByTimeAsync(20_000);
   expect(helper.request).toHaveBeenCalledTimes(2);
+  expect(view()?.message).toBeNull();
 });
 
 it('ignores wake hints before startup and coalesces a burst into one refresh', async () => {
