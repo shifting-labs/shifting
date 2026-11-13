@@ -26,6 +26,8 @@ import org.springframework.http.client.ClientHttpResponse;
 import org.springframework.mock.http.client.MockClientHttpRequest;
 import org.springframework.mock.http.client.MockClientHttpResponse;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.context.request.RequestAttributes;
+import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.io.IOException;
@@ -218,6 +220,46 @@ class TestGitHubRateLimitInterceptor
             }
             finally {
                 first.close();
+                waiting.cancel(true);
+            }
+        }
+    }
+
+    @Test
+    void aRequestForThePersonFindsASlotWhileBackgroundWorkHoldsTheRest()
+            throws Exception
+    {
+        GitHubRateLimitInterceptor interceptor = interceptor(2);
+        ClientHttpResponse scan = call(interceptor, "/repos/owner/repo", "pat", response(HttpStatus.OK, "{}"));
+        AtomicInteger requests = new AtomicInteger();
+        CountDownLatch attempted = new CountDownLatch(1);
+        try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            var waiting = executor.submit(() -> {
+                attempted.countDown();
+                return interceptor.intercept(request("/graphql", "pat"), new byte[0], (request, body) -> {
+                    requests.incrementAndGet();
+                    return response(HttpStatus.OK, "{\"data\":{}}");
+                });
+            });
+            try {
+                // Background work may hold only one of the two slots, so the second scan waits.
+                assertThat(attempted.await(1, TimeUnit.SECONDS)).isTrue();
+                assertThatThrownBy(() -> waiting.get(100, TimeUnit.MILLISECONDS)).isInstanceOf(TimeoutException.class);
+                RequestContextHolder.setRequestAttributes(mock(RequestAttributes.class));
+                try {
+                    call(interceptor, "/repos/owner/repo/pulls/1", "pat", response(HttpStatus.OK, "{}")).close();
+                }
+                finally {
+                    RequestContextHolder.resetRequestAttributes();
+                }
+                assertThat(requests).hasValue(0);
+                scan.close();
+                waiting.get(1, TimeUnit.SECONDS).close();
+                assertThat(requests).hasValue(1);
+                assertThat(interceptor.snapshot("pat").inFlight()).isZero();
+            }
+            finally {
+                scan.close();
                 waiting.cancel(true);
             }
         }

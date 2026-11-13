@@ -30,6 +30,7 @@ import org.springframework.http.client.ClientHttpRequestExecution;
 import org.springframework.http.client.ClientHttpRequestInterceptor;
 import org.springframework.http.client.ClientHttpResponse;
 import org.springframework.stereotype.Component;
+import org.springframework.web.context.request.RequestContextHolder;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
@@ -78,6 +79,8 @@ public final class GitHubRateLimitInterceptor
 
     private final Clock clock;
     private final Semaphore permits;
+    // Background work may hold all but one slot, so a request made for the person at the app always finds one free.
+    private final Semaphore backgroundPermits;
     private final int maximumConcurrent;
     private final Map<String, AccountBudget> credentials = new HashMap<>();
     private final Map<String, AccountBudget> accounts = new HashMap<>();
@@ -94,6 +97,7 @@ public final class GitHubRateLimitInterceptor
         checkArgument(maximumConcurrent > 0, "maximumConcurrent must be positive");
         this.maximumConcurrent = maximumConcurrent;
         this.permits = new Semaphore(maximumConcurrent, true);
+        this.backgroundPermits = new Semaphore(Math.max(1, maximumConcurrent - 1), true);
     }
 
     @Override
@@ -105,8 +109,21 @@ public final class GitHubRateLimitInterceptor
         String family = family(request.getURI().getPath(), body);
         String endpoint = endpoint(request.getURI().getPath());
         rejectWhileBlocked(credential, resource);
+        // Only a request the app asked for over HTTP runs for the person; scheduled scans and other threads are background work.
+        boolean background = RequestContextHolder.getRequestAttributes() == null;
         try {
-            permits.acquire();
+            if (background) {
+                backgroundPermits.acquire();
+            }
+            try {
+                permits.acquire();
+            }
+            catch (InterruptedException failure) {
+                if (background) {
+                    backgroundPermits.release();
+                }
+                throw failure;
+            }
         }
         catch (InterruptedException failure) {
             Thread.currentThread().interrupt();
@@ -120,13 +137,13 @@ public final class GitHubRateLimitInterceptor
             response = execution.execute(request, body);
         }
         catch (IOException | RuntimeException | Error failure) {
-            permits.release();
+            release(background);
             if (!(failure instanceof GitHubRateLimitException)) {
                 completed(credential, family, endpoint, resource, 0, started, Optional.empty());
             }
             throw failure;
         }
-        TrackedResponse tracked = new TrackedResponse(response, credential, family, endpoint, resource, started);
+        TrackedResponse tracked = new TrackedResponse(response, credential, family, endpoint, resource, started, background);
         try {
             int status = response.getStatusCode().value();
             tracked.status = status;
@@ -466,6 +483,14 @@ public final class GitHubRateLimitInterceptor
         private long rateLimited;
     }
 
+    private void release(boolean background)
+    {
+        permits.release();
+        if (background) {
+            backgroundPermits.release();
+        }
+    }
+
     private final class TrackedResponse
             implements ClientHttpResponse
     {
@@ -475,12 +500,14 @@ public final class GitHubRateLimitInterceptor
         private final String endpoint;
         private final String resource;
         private final long started;
+        private final boolean background;
         private final AtomicBoolean closed = new AtomicBoolean();
         private int status;
         private Optional<Long> cost = Optional.empty();
         private Optional<byte[]> buffered = Optional.empty();
 
-        private TrackedResponse(ClientHttpResponse delegate, String credential, String family, String endpoint, String resource, long started)
+        private TrackedResponse(ClientHttpResponse delegate, String credential, String family, String endpoint, String resource, long started,
+                boolean background)
         {
             this.delegate = delegate;
             this.credential = credential;
@@ -488,6 +515,7 @@ public final class GitHubRateLimitInterceptor
             this.endpoint = endpoint;
             this.resource = resource;
             this.started = started;
+            this.background = background;
         }
 
         private void buffer()
@@ -534,7 +562,7 @@ public final class GitHubRateLimitInterceptor
             }
             finally {
                 completed(credential, family, endpoint, resource, status, started, cost);
-                permits.release();
+                release(background);
             }
         }
     }
