@@ -1063,9 +1063,9 @@ public class PullRequestService
         actions.replyToReviewComment(prepareRead(repo, number), commentId, body);
     }
 
-    public void replyToReviewComment(PullRequestRead route, long commentId, String body)
+    public PullRequestDetail replyToReviewComment(PullRequestRead route, long commentId, String body)
     {
-        actions.replyToReviewComment(route, commentId, body);
+        return actions.replyToReviewComment(route, commentId, body);
     }
 
     /** Edits a posted comment or review body on the provider, then patches the cached copies of that body. */

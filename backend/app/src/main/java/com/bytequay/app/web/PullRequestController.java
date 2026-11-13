@@ -391,15 +391,14 @@ public class PullRequestController
     }
 
     @PostMapping("/prs/review-comments/{commentId}/replies")
-    public Map<String, String> replyToReviewComment(
+    public PullRequestDetail replyToReviewComment(
             @RequestParam("repo") String repo,
             @RequestParam("number") int number,
             @PathVariable("commentId") long commentId,
             @RequestBody CommentRequest request,
             @RequestParam(required = false) String workspaceId, @RequestParam(required = false) Long accountId)
     {
-        pullRequests.replyToReviewComment(pullRequests.prepareRead(PullRequestRoute.of(workspaceId, accountId), repo, number), commentId, request.body());
-        return ImmutableMap.of("result", "replied");
+        return pullRequests.replyToReviewComment(pullRequests.prepareRead(PullRequestRoute.of(workspaceId, accountId), repo, number), commentId, request.body());
     }
 
     @PostMapping("/prs/review-comments/{commentId}/resolution")

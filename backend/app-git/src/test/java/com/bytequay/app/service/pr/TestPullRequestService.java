@@ -3137,14 +3137,46 @@ class TestPullRequestService
     }
 
     @Test
-    void repliesToReviewCommentAndInvalidatesDetail()
+    void aReplyWithoutItsStoredThreadReadsThePullRequestAgain()
     {
         when(store.findByHostingRepository(20, 7)).thenReturn(Optional.of(storedPullRequest()));
+        when(detailStore.find(12L)).thenReturn(Optional.of(stored()));
+        when(writes.replyToReviewComment("pat", PullRequestRef.of("owner", "repo", 7), 99L, "fixed")).thenReturn(reviewComment(100L, 99L));
 
         service.replyToReviewComment("owner/repo", 7, 99L, "fixed");
 
         verify(writes).replyToReviewComment("pat", PullRequestRef.of("owner", "repo", 7), 99L, "fixed");
         verify(detailStore).clearRemote(12L);
+    }
+
+    @Test
+    void aReplyJoinsItsStoredThreadFromTheHostsAnswer()
+    {
+        PrTimelineEvent thread = new PrTimelineEvent(90L, "review_thread", "dana", Instant.now(), null,
+                PrTimelinePayload.builder().comments(ImmutableList.of(reviewComment(90L, null))).build(), Optional.empty());
+        StoredPrDetail cached = stored();
+        cached = new StoredPrDetail(cached.raw(), cached.reviews(), ImmutableList.of(thread), cached.checkRuns(), cached.unavailableSections(), cached.viewerCanWrite());
+        when(store.findByHostingRepository(20, 7)).thenReturn(Optional.of(storedPullRequest()));
+        when(detailStore.find(12L)).thenReturn(Optional.of(cached));
+        PrTimelineComment reply = reviewComment(91L, 90L);
+        when(writes.replyToReviewComment("pat", PullRequestRef.of("owner", "repo", 7), 90L, "fixed")).thenReturn(reply);
+
+        PullRequestDetail detail = service.replyToReviewComment(service.prepareRead("owner/repo", 7), 90L, "fixed");
+
+        ArgumentCaptor<StoredPrDetail> saved = ArgumentCaptor.forClass(StoredPrDetail.class);
+        verify(detailStore).saveCached(eq(12L), saved.capture());
+        assertThat(saved.getValue().timeline()).singleElement()
+                .satisfies(event -> assertThat(event.payload().comments()).extracting(PrTimelineComment::remoteId).containsExactly(90L, 91L));
+        assertThat(detail.recentActivity()).extracting(PullRequestDetail.ActivityItem::remoteId).containsExactly(90L);
+        // The host's answer stands in until the next refresh asks the host again; nothing is read again now.
+        verify(detailStore, never()).clearRemote(anyLong());
+        verifyNoInteractions(diffStore, gitHub);
+    }
+
+    private static PrTimelineComment reviewComment(long id, Long inReplyTo)
+    {
+        return new PrTimelineComment(id, "dana", null, false, Instant.parse("2026-08-21T00:00:00Z"), "Comment " + id, "https://example.com/c/" + id, null, inReplyTo,
+                ImmutableList.of());
     }
 
     @Test
@@ -3345,6 +3377,7 @@ class TestPullRequestService
         // The reply drops the cached detail, so the reload goes to GitHub.
         when(detailStore.find(12L)).thenReturn(Optional.of(stored()), Optional.empty());
         when(requests.refresh(session, 20, ref.number(), false)).thenThrow(new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS));
+        when(writes.replyToReviewComment("pat", ref, 61L, "Reply")).thenReturn(reviewComment(62L, 61L));
 
         PullRequestService.Posted result = service.createReviewComment(service.prepareRead("owner/repo", 7), reply);
 

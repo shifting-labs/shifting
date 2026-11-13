@@ -22,6 +22,7 @@ import com.bytequay.core.domain.InlineReviewComment;
 import com.bytequay.core.domain.MergePullRequestCommand;
 import com.bytequay.core.domain.MergeResult;
 import com.bytequay.core.domain.PrReviewState;
+import com.bytequay.core.domain.PrTimelineComment;
 import com.bytequay.core.domain.PrTimelineEvent;
 import com.bytequay.core.domain.PullRequestRef;
 import com.bytequay.core.domain.RepoRef;
@@ -87,9 +88,9 @@ public class GitHubPullRequestWriter
     }
 
     @Override
-    public void replyToReviewComment(HostingTarget target, int number, long commentId, String body)
+    public Optional<PrTimelineComment> replyToReviewComment(HostingTarget target, int number, long commentId, String body)
     {
-        writes.replyToReviewComment(target.access().token(), ref(target, number), commentId, body);
+        return Optional.of(writes.replyToReviewComment(target.access().token(), ref(target, number), commentId, body));
     }
 
     @Override

@@ -196,7 +196,7 @@ export default function PullOverview({ pr, detail, contributorsWorkspaceId, work
           <div className="pr-timeline__slot" key={item.key}
             id={item.activities[0].remoteId === null ? undefined : `pr-activity-${item.activities[0].remoteId}`}>
             <TimelineItem activities={item.activities} viewerLogin={viewerLogin} privateThreads={privateThreads}
-              pr={pr} headRef={detail.headRef ?? pr.headRef} workspaceId={contributorsWorkspaceId} onRefresh={onRefresh} onDetailUpdate={onDetailUpdate}
+              pr={pr} headRef={detail.headRef ?? pr.headRef} workspaceId={contributorsWorkspaceId} onDetailUpdate={onDetailUpdate}
               onQuote={body => setQuotedReply(current => ({ id: (current?.id ?? 0) + 1, body }))} />
           </div>
         ) : null)}
@@ -421,25 +421,24 @@ function DescriptionCard({ pr, detail, fallbackAuthor, fallbackUrl, onDetailUpda
   );
 }
 
-function TimelineItem({ activities, viewerLogin, privateThreads, pr, headRef, workspaceId, onRefresh, onDetailUpdate, onQuote }: {
+function TimelineItem({ activities, viewerLogin, privateThreads, pr, headRef, workspaceId, onDetailUpdate, onQuote }: {
   activities: Activity[];
   viewerLogin?: string;
   privateThreads?: PrivateThreads;
   pr: PullRequestDto;
   headRef: string | null;
   workspaceId?: string;
-  onRefresh: () => Promise<void>;
   onDetailUpdate: PullDetailUpdater;
   onQuote: (body: string) => void;
 }) {
   const activity = activities[0];
   if (activity.eventType === 'reviewed' && activities.some(item => item.eventType === 'review_thread')) {
     return <ReviewGroup activities={activities} viewerLogin={viewerLogin} privateThreads={privateThreads} pr={pr} workspaceId={workspaceId}
-      onRefresh={onRefresh} onDetailUpdate={onDetailUpdate} onQuote={onQuote} />;
+      onDetailUpdate={onDetailUpdate} onQuote={onQuote} />;
   }
   if (activity.eventType === 'review_thread') {
     return <ReviewThread activity={activity} viewerLogin={viewerLogin} privateThreads={privateThreads} pr={pr} workspaceId={workspaceId}
-      onRefresh={onRefresh} onDetailUpdate={onDetailUpdate} />;
+      onDetailUpdate={onDetailUpdate} />;
   }
   if (activity.eventType === 'commented' || activity.eventType === 'reviewed') {
     return <CommentCard activity={activity} viewerLogin={viewerLogin} privateThreads={privateThreads} pr={pr}
@@ -594,13 +593,12 @@ function CommentCard({ activity, viewerLogin, privateThreads, pr, onDetailUpdate
   );
 }
 
-function ReviewGroup({ activities, viewerLogin, privateThreads, pr, workspaceId, onRefresh, onDetailUpdate, onQuote }: {
+function ReviewGroup({ activities, viewerLogin, privateThreads, pr, workspaceId, onDetailUpdate, onQuote }: {
   activities: Activity[];
   viewerLogin?: string;
   privateThreads?: PrivateThreads;
   pr: PullRequestDto;
   workspaceId?: string;
-  onRefresh: () => Promise<void>;
   onDetailUpdate: PullDetailUpdater;
   onQuote: (body: string) => void;
 }) {
@@ -622,7 +620,7 @@ function ReviewGroup({ activities, viewerLogin, privateThreads, pr, workspaceId,
       )}
       {activities.slice(1).map(thread => (
         <ReviewThread key={thread.remoteId ?? `${thread.timestamp}-${thread.payload.path}`} activity={thread} privateThreads={privateThreads}
-          viewerLogin={viewerLogin} pr={pr} workspaceId={workspaceId} onRefresh={onRefresh} onDetailUpdate={onDetailUpdate} />
+          viewerLogin={viewerLogin} pr={pr} workspaceId={workspaceId} onDetailUpdate={onDetailUpdate} />
       ))}
     </section>
   );
@@ -650,13 +648,12 @@ export function updateReviewThreadResolution(
   };
 }
 
-export function ReviewThread({ activity, viewerLogin, privateThreads, pr, workspaceId, onRefresh, onDetailUpdate, showCode = true, pendingReview }: {
+export function ReviewThread({ activity, viewerLogin, privateThreads, pr, workspaceId, onDetailUpdate, showCode = true, pendingReview }: {
   activity: Activity;
   viewerLogin?: string;
   privateThreads?: PrivateThreads;
   pr: PullRequestDto;
   workspaceId?: string;
-  onRefresh: () => Promise<void>;
   onDetailUpdate: PullDetailUpdater;
   showCode?: boolean;
   pendingReview?: React.ContextType<typeof PendingReviewComments>;
@@ -700,7 +697,9 @@ export function ReviewThread({ activity, viewerLogin, privateThreads, pr, worksp
     setPosting(true);
     setError('');
     try {
-      await bridge.replyToReviewComment(pr.repo, pr.number, rootCommentId, body.trim());
+      const detail = await bridge.replyToReviewComment(pr.repo, pr.number, rootCommentId, body.trim());
+      // The answer already holds the reply in its thread, so the page shows it without reading the pull request again.
+      onDetailUpdate(pr.repo, pr.number, () => detail);
       recordAttentionAction(pullRequestAttentionKey(pr), 'comment');
     }
     catch (cause) {
@@ -713,7 +712,6 @@ export function ReviewThread({ activity, viewerLogin, privateThreads, pr, worksp
     setReplying(false);
     setPosting(false);
     setDrafted(false);
-    await onRefresh();
   };
   const changeResolution = async () => {
     if (!rootCommentId || resolutionInFlight.current) return;

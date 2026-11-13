@@ -16,6 +16,7 @@ package com.bytequay.core.hosting;
 import com.bytequay.core.domain.CreatedPullRequest;
 import com.bytequay.core.domain.InlineReviewComment;
 import com.bytequay.core.domain.MergeResult;
+import com.bytequay.core.domain.PrTimelineComment;
 import com.bytequay.core.domain.PrTimelineEvent;
 import com.bytequay.core.domain.RepoRef;
 
@@ -31,7 +32,8 @@ public interface PullRequestWriter
     /** Returns the thread, or a command result with no remote ID when no note was created. */
     PrTimelineEvent createReviewComment(HostingTarget target, int number, InlineReviewComment comment);
 
-    void replyToReviewComment(HostingTarget target, int number, long commentId, String body);
+    /** Returns the reply as the host stored it, or empty when it made no comment, such as a GitLab quick action. */
+    Optional<PrTimelineComment> replyToReviewComment(HostingTarget target, int number, long commentId, String body);
 
     void editComment(HostingTarget target, int number, CommentTarget comment, long commentId, String body);
 

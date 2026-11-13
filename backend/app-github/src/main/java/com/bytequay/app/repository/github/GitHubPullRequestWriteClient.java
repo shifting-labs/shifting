@@ -18,6 +18,7 @@ import com.bytequay.core.domain.InlineReviewComment;
 import com.bytequay.core.domain.MergePullRequestCommand;
 import com.bytequay.core.domain.MergeResult;
 import com.bytequay.core.domain.PrReviewState;
+import com.bytequay.core.domain.PrTimelineComment;
 import com.bytequay.core.domain.PrTimelineEvent;
 import com.bytequay.core.domain.PullRequestRef;
 import com.bytequay.core.domain.RepoRef;
@@ -325,12 +326,11 @@ public class GitHubPullRequestWriteClient
         return request;
     }
 
-    public void replyToReviewComment(String pat, PullRequestRef pr, long commentId, String body)
+    public PrTimelineComment replyToReviewComment(String pat, PullRequestRef pr, long commentId, String body)
     {
-        translating(() -> send(gitHubRestClient, HttpMethod.POST, pat, ImmutableMap.of("body", body),
-                "/repos/{owner}/{repo}/pulls/{number}/comments/{commentId}/replies",
-                        pr.owner(), pr.repo(), pr.number(), commentId)
-                .toBodilessEntity());
+        return translating(() -> GitHubDiscussionReader.toReplyComment(requireBody(send(gitHubRestClient, HttpMethod.POST, pat, ImmutableMap.of("body", body),
+                "/repos/{owner}/{repo}/pulls/{number}/comments/{commentId}/replies", pr.owner(), pr.repo(), pr.number(), commentId)
+                .body(GitHubReviewComment.class), "Empty response from GitHub when replying to a review comment")));
     }
 
     public void updateIssueComment(String pat, PullRequestRef pr, long commentId, String body)

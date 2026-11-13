@@ -646,6 +646,12 @@ final class GitHubDiscussionReader
         return toReviewThreadEvent(ImmutableList.of(comment), null, ImmutableMap.of());
     }
 
+    /** A posted reply as one comment of its thread. */
+    static PrTimelineComment toReplyComment(GitHubReviewComment comment)
+    {
+        return toTimelineComment(comment, null);
+    }
+
     private static PrTimelineComment toTimelineComment(GitHubReviewComment comment, Set<String> viewerReactions)
     {
         GitHubUser user = comment.user();

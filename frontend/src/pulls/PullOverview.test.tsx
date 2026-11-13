@@ -1176,7 +1176,7 @@ describe('PullOverview', () => {
 
   it.each([false, true])('shows only the original line range in a diff thread when resolved is %s', resolved => {
     const html = renderToStaticMarkup(<ReviewThread pr={pullRequest()} showCode={false}
-      onRefresh={async () => {}} onDetailUpdate={() => {}} activity={timelineActivity({}, { path: 'src/Example.java', originalLine: 44, originalStartLine: 42, startLine: 39, side: 'RIGHT', outdated: true, resolved })} />);
+      onDetailUpdate={() => {}} activity={timelineActivity({}, { path: 'src/Example.java', originalLine: 44, originalStartLine: 42, startLine: 39, side: 'RIGHT', outdated: true, resolved })} />);
 
     expect(html).toContain('<span>Comment on lines <strong>R42–R44</strong></span>');
     expect(html).not.toContain('src/Example.java');
@@ -1184,7 +1184,7 @@ describe('PullOverview', () => {
 
   it.each([false, true])('shows the commented code in a timeline thread when resolved is %s', resolved => {
     const html = renderToStaticMarkup(<ReviewThread pr={pullRequest()}
-      onRefresh={async () => {}} onDetailUpdate={() => {}} activity={timelineActivity({}, { path: 'src/Example.java', line: 11, originalLine: 11, side: 'RIGHT', resolved,
+      onDetailUpdate={() => {}} activity={timelineActivity({}, { path: 'src/Example.java', line: 11, originalLine: 11, side: 'RIGHT', resolved,
           diffHunk: '@@ -10,2 +10,2 @@ class Example\n a\n+b' })} />);
 
     expect(html).toContain('<table class="pull-diff-code is-excerpt">');
@@ -1208,7 +1208,7 @@ describe('PullOverview', () => {
 
   it('renders a review-thread suggestion as a suggested change', () => {
     const html = renderToStaticMarkup(<ReviewThread pr={pullRequest()} showCode={false}
-      onRefresh={async () => {}} onDetailUpdate={() => {}} activity={timelineActivity({}, {
+      onDetailUpdate={() => {}} activity={timelineActivity({}, {
           path: 'src/Example.java', side: 'RIGHT', line: 12, originalLine: 12,
           diffHunk: '@@ -10,3 +10,4 @@\n a\n-b\n+c\n+        .collect(toImmutableSet())',
           comments: [timelineComment({ body: '```suggestion\n        .distinct()\n```' })],
@@ -1230,7 +1230,7 @@ describe('PullOverview', () => {
   it('offers Edit only on the viewer\'s own review comments', () => {
     const comment = (remoteId: number, actor: string): PullTimelinePayloadDto['comments'][number] => (timelineComment({ remoteId, actor, body: `Comment by ${actor}`, inReplyToId: remoteId === 99 ? null : 99 }));
     const html = renderToStaticMarkup(<ReviewThread pr={pullRequest()} showCode={false} viewerLogin="Bob"
-      onRefresh={async () => {}} onDetailUpdate={() => {}} activity={timelineActivity({}, { path: 'src/Example.java', side: 'RIGHT', line: 12, comments: [comment(99, 'bob'), comment(100, 'carol')] })} />);
+      onDetailUpdate={() => {}} activity={timelineActivity({}, { path: 'src/Example.java', side: 'RIGHT', line: 12, comments: [comment(99, 'bob'), comment(100, 'carol')] })} />);
     const [own, other] = html.split('class="lrc-message pr-thread-comment"').slice(1);
 
     expect(own).toContain('>Edit</button>');

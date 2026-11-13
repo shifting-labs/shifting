@@ -108,8 +108,7 @@ final class PullRequestActions
         Optional<Long> prId = rowId.apply(route);
         PullRequestDetail before = readDetail.apply(route);
         if (comment.replyToCommentId().isPresent()) {
-            replyToReviewComment(route, comment.replyToCommentId().getAsLong(), comment.body());
-            return new Posted(afterWrite(route, () -> readDetail.apply(route), before), OptionalLong.empty(), ImmutableList.of());
+            return new Posted(reply(route, comment.replyToCommentId().getAsLong(), comment.body(), before), OptionalLong.empty(), ImmutableList.of());
         }
         PrTimelineEvent created = integrations.of(route.target()).writer().createReviewComment(route.target(), route.number(), comment);
         PullRequestDetail detail = afterWrite(route, () -> {
@@ -304,15 +303,55 @@ final class PullRequestActions
         });
     }
 
-    void replyToReviewComment(PullRequestRead route, long commentId, String body)
+    /** Posts a reply and returns the pull request with it in its thread, from the host's answer when the thread is stored here. */
+    PullRequestDetail replyToReviewComment(PullRequestRead route, long commentId, String body)
     {
         checkText(body, "reply body");
-        integrations.of(route.target()).writer().replyToReviewComment(route.target(), route.number(), commentId, body);
-        afterWrite(route, () -> {
-            invalidatePullRequestCaches(route);
-            recent.pullRequestAction(rowId.apply(route).orElseThrow(), RecentReason.COMMENTED, 0);
-            recent.wroteOnPullRequest(rowId.apply(route).orElseThrow(), RecentTextKind.COMMENT, "reply:" + commentId, body);
-        });
+        return reply(route, commentId, body, readDetail.apply(route));
+    }
+
+    private PullRequestDetail reply(PullRequestRead route, long commentId, String body, PullRequestDetail before)
+    {
+        Optional<Long> prId = rowId.apply(route);
+        Optional<PrTimelineComment> reply = integrations.of(route.target()).writer().replyToReviewComment(route.target(), route.number(), commentId, body);
+        return afterWrite(route, () -> {
+            recent.pullRequestAction(prId.orElseThrow(), RecentReason.COMMENTED, 0);
+            recent.wroteOnPullRequest(prId.orElseThrow(), RecentTextKind.COMMENT, "reply:" + commentId, body);
+            return reply.flatMap(posted -> patchThreadReply(route, prId, commentId, posted)).orElseGet(() -> {
+                // Without the reply or its stored thread, only the host's own copy shows the reply in place.
+                invalidatePullRequestCaches(route);
+                return readDetail.apply(route);
+            });
+        }, before);
+    }
+
+    /** Adds a posted reply to the stored thread holding the comment it answers; empty when no stored thread holds it. */
+    private Optional<PullRequestDetail> patchThreadReply(PullRequestRead route, Optional<Long> prId, long repliedTo, PrTimelineComment reply)
+    {
+        boolean[] found = new boolean[1];
+        Optional<StoredPrDetail> patched = prId.flatMap(id -> snapshots.patchDetail(id, cached -> {
+            List<PrTimelineEvent> timeline = cached.timeline().stream().map(event -> {
+                List<PrTimelineComment> comments = event.payload().comments();
+                if (!"review_thread".equals(event.event()) || comments.stream().noneMatch(comment -> Long.valueOf(repliedTo).equals(comment.remoteId()))) {
+                    return event;
+                }
+                found[0] = true;
+                List<PrTimelineComment> withReply = ImmutableList.<PrTimelineComment>builder()
+                        .addAll(comments.stream().filter(comment -> !Objects.equals(comment.remoteId(), reply.remoteId())).toList())
+                        .add(reply)
+                        .build();
+                return new PrTimelineEvent(event.remoteId(), event.event(), event.actor(), event.timestamp(), event.body(),
+                        event.payload().toBuilder().comments(withReply).build(), event.localEventKey());
+            }).collect(toImmutableList());
+            return new StoredPrDetail(cached.raw(), cached.reviews(), timeline, cached.checkRuns(), cached.unavailableSections(), cached.viewerCanWrite());
+        }));
+        if (!found[0]) {
+            return Optional.empty();
+        }
+        // The stored copy stays readable with the reply in place; its next refresh still asks the host.
+        invalidatePullRequestDetail(route);
+        return patched.map(detail -> PullRequestDetailMapper.toPullRequestDetail(prId.orElseThrow(), route.repository().fullPath(), route.number(), detail,
+                detail.viewerCanWrite()));
     }
 
     /** Edits a posted comment or review body remotely, then patches the cached copies of that body. */

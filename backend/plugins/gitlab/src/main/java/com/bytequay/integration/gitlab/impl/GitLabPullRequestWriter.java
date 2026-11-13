@@ -115,10 +115,19 @@ public final class GitLabPullRequestWriter
     }
 
     @Override
-    public void replyToReviewComment(HostingTarget target, int number, long commentId, String body)
+    public Optional<PrTimelineComment> replyToReviewComment(HostingTarget target, int number, long commentId, String body)
     {
         GitLabDiscussion discussion = discussion(target, number, commentId);
-        http.post(target.access(), mergeRequestPath(target, number) + "/discussions/" + encode(discussion.id()) + "/notes", new Body(body), Void.class);
+        GitLabNote reply = http.post(target.access(), mergeRequestPath(target, number) + "/discussions/" + encode(discussion.id()) + "/notes", new Body(body),
+                GitLabNote.class).body().orElseThrow();
+        // A quick action changes the merge request without leaving a note.
+        if (reply.id() == null) {
+            return Optional.empty();
+        }
+        String url = url(target.repository(), number);
+        long root = discussion.notes().getFirst().id();
+        return Optional.of(mapped("note", () -> new PrTimelineComment(reply.id(), reply.author().username(), reply.author().avatarUrl(), false,
+                Instant.parse(reply.createdAt()), reply.body(), url + "#note_" + reply.id(), null, root, ImmutableList.of())));
     }
 
     @Override

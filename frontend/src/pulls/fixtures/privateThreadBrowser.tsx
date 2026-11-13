@@ -99,7 +99,10 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
     fetchWorkspaceHostingAttention: async () => ({ login: (await window.bridge.getUserProfile?.().catch(() => null))?.login ?? null, pullRequests: await window.bridge.fetchAttentionPrs?.().catch(() => []) ?? [] }),
     getUserProfile: async () => ({ login: 'alice', name: null, avatarUrl: '', htmlUrl: '', publicRepos: 0, followers: 0, following: 0,
       bio: null, location: null, company: null, email: null }),
-    replyToReviewComment: async (...request) => { posted.push(request); },
+    replyToReviewComment: async (...request) => {
+      posted.push(request);
+      return detail;
+    },
   };
   Object.defineProperty(window, 'bridge', { configurable: true, value: pageBridge });
   const { host, root, dispose } = createFixtureRoot();
