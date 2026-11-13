@@ -1594,7 +1594,7 @@ class TestPullRequestService
         verify(gitHub, times(5)).searchPullRequestsPaged(eq("pat"), queries.capture(), eq(1), eq(100));
         String since = " updated:>=" + completed.minusSeconds(300);
         assertThat(queries.getAllValues()).containsExactly(
-                "is:pr author:@me" + since, "is:pr user-review-requested:@me" + since, "is:pr reviewed-by:@me" + since, "is:pr involves:@me" + since, "is:pr author:@me" + since);
+                "is:pr author:@me" + since, "is:pr review-requested:@me" + since, "is:pr reviewed-by:@me" + since, "is:pr involves:@me" + since, "is:pr author:@me" + since);
     }
 
     @Test

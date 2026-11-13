@@ -56,7 +56,7 @@ class TestGitHubPullRequestDiscovery
         assertThat(GitHubPullRequestDiscovery.search(DiscoveryQuery.of(Kind.AUTHORED, State.OPEN))).isEqualTo("is:pr is:open author:@me");
         assertThat(GitHubPullRequestDiscovery.search(DiscoveryQuery.of(Kind.AUTHORED, State.CLOSED).updatedSince(since)))
                 .isEqualTo("is:pr is:closed author:@me updated:>=2026-10-01T08:30:15Z");
-        assertThat(GitHubPullRequestDiscovery.search(DiscoveryQuery.of(Kind.REVIEW_REQUESTED, State.OPEN))).isEqualTo("is:pr is:open user-review-requested:@me");
+        assertThat(GitHubPullRequestDiscovery.search(DiscoveryQuery.of(Kind.REVIEW_REQUESTED, State.OPEN))).isEqualTo("is:pr is:open review-requested:@me");
         assertThat(GitHubPullRequestDiscovery.search(DiscoveryQuery.of(Kind.REVIEWED, State.ANY))).isEqualTo("is:pr reviewed-by:@me");
         assertThat(GitHubPullRequestDiscovery.search(DiscoveryQuery.of(Kind.INVOLVED, State.ANY))).isEqualTo("is:pr involves:@me");
         assertThat(GitHubPullRequestDiscovery.search(DiscoveryQuery.repository("owner/repo").updatedSince(since)))

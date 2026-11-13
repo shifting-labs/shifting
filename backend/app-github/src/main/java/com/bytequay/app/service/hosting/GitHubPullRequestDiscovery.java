@@ -68,7 +68,8 @@ public class GitHubPullRequestDiscovery
         };
         String kind = switch (query.kind()) {
             case AUTHORED -> " author:@me";
-            case REVIEW_REQUESTED -> " user-review-requested:@me";
+            // As GitHub documents, this also finds requests to the viewer's teams; user-review-requested finds only direct ones.
+            case REVIEW_REQUESTED -> " review-requested:@me";
             case REVIEWED -> " reviewed-by:@me";
             case INVOLVED -> " involves:@me";
             case REPOSITORY -> " repo:" + query.repository().orElseThrow();
