@@ -13,7 +13,7 @@ for smaller iPhones. Upload them in file order.
 | --- | --- |
 | Name | ByteQuay |
 | Subtitle | Your Mac's PRs and agents |
-| Bundle ID | `com.bytequay.iphone` |
+| Bundle ID | `io.github.shifting-labs.bytequay.iphone` |
 | Primary category | Developer Tools |
 | Secondary category | Productivity |
 | Price | Free |

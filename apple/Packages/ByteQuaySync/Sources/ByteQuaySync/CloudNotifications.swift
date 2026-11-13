@@ -20,8 +20,8 @@ public enum CloudChangeClient: String, CaseIterable, Sendable {
 
   var subscriptionID: String {
     switch self {
-    case .phone: "com.bytequay.iphone.documents.v1"
-    case .mac: "com.bytequay.companion-helper.documents.v1"
+    case .phone: "io.github.shifting-labs.bytequay.iphone.documents.v1"
+    case .mac: "io.github.shifting-labs.bytequay.companion-helper.documents.v1"
     case .phoneAlerts: DecisionAlerts.subscriptionID
     }
   }

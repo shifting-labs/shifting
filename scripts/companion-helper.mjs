@@ -19,8 +19,8 @@ import { mkdir, mkdtemp, readFile, readdir, rename, rm, writeFile } from 'node:f
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const HELPER_ID = 'com.bytequay.companion-helper';
-const CONTAINER = 'iCloud.com.bytequay.companion';
+const HELPER_ID = 'io.github.shifting-labs.bytequay.companion-helper';
+const CONTAINER = 'iCloud.io.github.shifting-labs.bytequay';
 
 /**
  * With a team, the helper is signed for development and reaches iCloud; without one it is unsigned with iCloud off.
@@ -125,7 +125,7 @@ export async function prepareCompanion(root, platform, optional, env = process.e
   }
   else {
     const plist = join(supplied, 'Contents', 'Info.plist');
-    if (run('/usr/libexec/PlistBuddy', ['-c', 'Print :CFBundleIdentifier', plist]).trim() !== 'com.bytequay.companion-helper'
+    if (run('/usr/libexec/PlistBuddy', ['-c', 'Print :CFBundleIdentifier', plist]).trim() !== 'io.github.shifting-labs.bytequay.companion-helper'
       || run('/usr/libexec/PlistBuddy', ['-c', 'Print :ByteQuayCloudKitEnabled', plist]).trim() !== 'YES') throw new Error('The supplied app is not a CloudKit-enabled ByteQuay helper.');
     run('/usr/bin/codesign', ['--verify', '--strict', supplied]);
     run('/usr/bin/lipo', [join(supplied, 'Contents', 'MacOS', 'ByteQuayMacHelper'), '-verify_arch', arch]);

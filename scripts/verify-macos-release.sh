@@ -36,7 +36,7 @@ verify_companion() {
   codesign --display --entitlements - --xml "$helper" > "$entitlements"
   [ "$(plutil -extract com.apple.developer.icloud-container-environment raw -o - "$entitlements")" = Production ]
   [ "$(plutil -extract com.apple.developer.aps-environment raw -o - "$entitlements")" = production ]
-  [ "$(plutil -extract com.apple.application-identifier raw -o - "$entitlements")" = "$APPLE_TEAM_ID.com.bytequay.companion-helper" ]
+  [ "$(plutil -extract com.apple.application-identifier raw -o - "$entitlements")" = "$APPLE_TEAM_ID.io.github.shifting-labs.bytequay.companion-helper" ]
   [ "$(/usr/libexec/PlistBuddy -c 'Print :ByteQuayCloudKitEnabled' "$helper/Contents/Info.plist")" = YES ]
   [ "$(/usr/libexec/PlistBuddy -c 'Print :ByteQuayCloudKitEnvironment' "$helper/Contents/Info.plist")" = Production ]
 }

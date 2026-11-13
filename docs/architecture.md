@@ -123,7 +123,7 @@ remain unaware of mobile transport. No cloud message can choose an arbitrary
 backend URL, shell command outside an existing authorized action, or local path.
 
 The native targets live in `apple/ByteQuay.xcodeproj` and share the local
-`ByteQuaySync` Swift package. Both use the `iCloud.com.bytequay.companion`
+`ByteQuaySync` Swift package. Both use the `iCloud.io.github.shifting-labs.bytequay`
 container, with Development data for Debug and Production data for Release.
 The standalone Mac helper accepts bounded JSON lines over stdin/stdout. Its
 connection-check operation writes, reads back, and deletes a synthetic private

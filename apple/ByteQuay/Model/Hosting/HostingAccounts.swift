@@ -84,7 +84,7 @@ protocol HostingTokenStore {
 
 /// Tokens live in this device's Keychain only, readable while the phone is unlocked.
 struct KeychainHostingTokens: HostingTokenStore {
-  var service = "com.bytequay.iphone.hosting"
+  var service = "io.github.shifting-labs.bytequay.iphone.hosting"
 
   func token(for id: String) -> String? {
     var query = query(id)

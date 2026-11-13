@@ -63,15 +63,15 @@ test('a signed release builds the Production helper unsigned and requires everyt
 test('accepts only this team\'s Developer ID helper profile with iCloud and push', () => {
   const now = new Date('2026-11-13T00:00:00Z');
   const profile = { TeamIdentifier: ['ABCDE12345'], ProvisionsAllDevices: true, ExpirationDate: '2027-11-13T00:00:00Z',
-    Entitlements: { 'com.apple.application-identifier': 'ABCDE12345.com.bytequay.companion-helper', 'com.apple.developer.aps-environment': 'production',
-      'com.apple.developer.icloud-container-identifiers': ['iCloud.com.bytequay.companion'] } };
+    Entitlements: { 'com.apple.application-identifier': 'ABCDE12345.io.github.shifting-labs.bytequay.companion-helper', 'com.apple.developer.aps-environment': 'production',
+      'com.apple.developer.icloud-container-identifiers': ['iCloud.io.github.shifting-labs.bytequay'] } };
   checkHelperProfile(profile, 'ABCDE12345', now);
   const granted = profile.Entitlements;
   for (const [change, reason] of [
     [{ TeamIdentifier: ['OTHER12345'] }, /team ABCDE12345/],
-    [{ Entitlements: { ...granted, 'com.apple.application-identifier': 'ABCDE12345.com.bytequay.other' } }, /com.bytequay.companion-helper/],
+    [{ Entitlements: { ...granted, 'com.apple.application-identifier': 'ABCDE12345.com.bytequay.other' } }, /io.github.shifting-labs.bytequay.companion-helper/],
     [{ ProvisionsAllDevices: undefined }, /Developer ID/],
-    [{ Entitlements: { ...granted, 'com.apple.developer.icloud-container-identifiers': [] } }, /iCloud.com.bytequay.companion/],
+    [{ Entitlements: { ...granted, 'com.apple.developer.icloud-container-identifiers': [] } }, /iCloud.io.github.shifting-labs.bytequay/],
     [{ Entitlements: { ...granted, 'com.apple.developer.aps-environment': 'development' } }, /push/],
     [{ ExpirationDate: '2026-11-12T00:00:00Z' }, /expired/],
   ]) assert.throws(() => checkHelperProfile({ ...profile, ...change }, 'ABCDE12345', now), reason);
@@ -81,7 +81,7 @@ test('signs the helper for Production iCloud and push under the team\'s identifi
   const base = { 'com.apple.security.app-sandbox': true, 'com.apple.developer.aps-environment': 'development',
     'com.apple.developer.icloud-container-environment': '$(BYTEQUAY_CLOUDKIT_ENVIRONMENT)' };
   assert.deepEqual(releaseEntitlements(base, 'ABCDE12345'), { 'com.apple.security.app-sandbox': true, 'com.apple.developer.aps-environment': 'production',
-    'com.apple.developer.icloud-container-environment': 'Production', 'com.apple.application-identifier': 'ABCDE12345.com.bytequay.companion-helper',
+    'com.apple.developer.icloud-container-environment': 'Production', 'com.apple.application-identifier': 'ABCDE12345.io.github.shifting-labs.bytequay.companion-helper',
     'com.apple.developer.team-identifier': 'ABCDE12345' });
 });
 

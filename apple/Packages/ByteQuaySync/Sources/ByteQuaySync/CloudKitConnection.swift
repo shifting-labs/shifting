@@ -17,7 +17,7 @@ import OSLog
 
 /// Account-bound private storage. Pairing and command authority remain with the Mac.
 public actor CloudKitConnection {
-  public static let containerIdentifier = "iCloud.com.bytequay.companion"
+  public static let containerIdentifier = "iCloud.io.github.shifting-labs.bytequay"
   private let container: CKContainer
   let database: CKDatabase
   let scopeContainerIdentifier: String
@@ -271,7 +271,7 @@ public actor CloudKitConnection {
       return sanitizedError(first)
     }
     // Record only the public error code, never cloud record names or server payloads.
-    Logger(subsystem: "com.bytequay.companion", category: "CloudKitConnection")
+    Logger(subsystem: "io.github.shifting-labs.bytequay.companion", category: "CloudKitConnection")
       .error("Connection check failed with CloudKit code \(cloud.code.rawValue, privacy: .public)")
     switch cloud.code {
     case .notAuthenticated: return CloudKitConnectionError.notSignedIn

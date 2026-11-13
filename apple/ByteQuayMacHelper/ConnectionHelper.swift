@@ -117,7 +117,7 @@ private final class HelperApplication: NSObject, NSApplicationDelegate {
   }
 
   func application(_: NSApplication, didFailToRegisterForRemoteNotificationsWithError _: any Error) {
-    Logger(subsystem: "com.bytequay.companion", category: "PushNotifications")
+    Logger(subsystem: "io.github.shifting-labs.bytequay.companion", category: "PushNotifications")
       .notice("Push registration is unavailable; periodic synchronization continues.")
   }
 }

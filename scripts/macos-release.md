@@ -41,8 +41,8 @@ before building, and removes the keychain even if the build fails.
 
 Every release carries the iPhone companion helper, signed for Production
 iCloud. In the Apple Developer account, give the App ID
-`com.bytequay.companion-helper` the iCloud capability with the container
-`iCloud.com.bytequay.companion`, and Push Notifications. Then create a
+`io.github.shifting-labs.bytequay.companion-helper` the iCloud capability with the container
+`iCloud.io.github.shifting-labs.bytequay`, and Push Notifications. Then create a
 **Developer ID** provisioning profile for that App ID with the Developer ID
 Application certificate, download it, and store it with
 `base64 -i ByteQuay_Helper.provisionprofile | gh secret set BYTEQUAY_HELPER_PROFILE_BASE64`.

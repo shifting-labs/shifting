@@ -19,7 +19,7 @@ import Foundation
 /// authority: tapping it only opens the Inbox, which shows what the signed snapshot says.
 public enum DecisionAlerts {
   static let recordType = "ByteQuayAlert"
-  static let subscriptionID = "com.bytequay.iphone.decision-alerts.v1"
+  static let subscriptionID = "io.github.shifting-labs.bytequay.iphone.decision-alerts.v1"
   static let text = "A Mac needs your decision."
 
   static func id(macID: UUID, decisionID: String) -> CKRecord.ID {

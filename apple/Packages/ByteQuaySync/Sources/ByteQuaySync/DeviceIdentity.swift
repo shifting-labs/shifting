@@ -186,7 +186,7 @@ public actor DeviceIdentityStore {
 
   private var publicIdentityQuery: [String: Any] {
     var query = keychainQuery
-    query[kSecAttrService as String] = "com.bytequay.companion.public-identity.v1"
+    query[kSecAttrService as String] = "io.github.shifting-labs.bytequay.companion.public-identity.v1"
     return query
   }
 
@@ -208,7 +208,7 @@ public actor DeviceIdentityStore {
   private var keychainQuery: [String: Any] {
     [
       kSecClass as String: kSecClassGenericPassword,
-      kSecAttrService as String: "com.bytequay.companion.identity.v1",
+      kSecAttrService as String: "io.github.shifting-labs.bytequay.companion.identity.v1",
       kSecAttrAccount as String: role.rawValue,
       kSecAttrSynchronizable as String: false,
       kSecUseDataProtectionKeychain as String: true,

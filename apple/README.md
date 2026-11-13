@@ -115,7 +115,7 @@ Store users get the iPhone app from the App Store and the Mac helper inside
 each signed ByteQuay release (see `scripts/macos-release.md`). Both use the
 Production iCloud environment; Debug builds stay on Development.
 
-1. In App Store Connect, create the app with bundle ID `com.bytequay.iphone`
+1. In App Store Connect, create the app with bundle ID `io.github.shifting-labs.bytequay.iphone`
    and fill it from [`AppStore/listing.md`](AppStore/listing.md): store text,
    review notes, App Privacy (**Data Not Collected**), and the screenshots.
 2. Create a team API key with the **App Manager** role and access to
@@ -253,10 +253,10 @@ iPhone behavior, and production export still require live verification.
 
 ## Signed CloudKit connection checks
 
-Both targets use `iCloud.com.bytequay.companion`, with the Development
+Both targets use `iCloud.io.github.shifting-labs.bytequay`, with the Development
 environment in Debug and Production in Release. Select the same development
-team for both explicit app IDs: `com.bytequay.iphone` and
-`com.bytequay.companion-helper`. An Account Holder or Admin must associate
+team for both explicit app IDs: `io.github.shifting-labs.bytequay.iphone` and
+`io.github.shifting-labs.bytequay.companion-helper`. An Account Holder or Admin must associate
 both IDs with that container and enable the CloudKit capability; Xcode automatic
 signing can then obtain matching development profiles. Container registration
 is persistent, so confirm its identifier before creating it.
@@ -326,7 +326,7 @@ and beyond the request's replay window. Assistant replies and outstanding action
 are protected independently of successful message dispatch.
 
 If a validly signed helper reports a container configuration failure, inspect
-its `com.bytequay.companion` / `CloudKitConnection` unified log category. It logs
+its `io.github.shifting-labs.bytequay.companion` / `CloudKitConnection` unified log category. It logs
 only CloudKit's numeric error code, never server payloads or record identities.
 For `badContainer` (code 5), verify the container and team in CloudKit Console;
 an embedded provisioning profile alone does not establish service availability.
