@@ -38,6 +38,7 @@ extension CompanionCloud {
 extension CloudKitConnection: CompanionCloud {
   func ensureChangeSubscription(accountScope: String) async throws {
     try await ensureChangeSubscription(accountScope: accountScope, client: .phone)
+    try await ensureChangeSubscription(accountScope: accountScope, client: .phoneAlerts)
   }
 }
 

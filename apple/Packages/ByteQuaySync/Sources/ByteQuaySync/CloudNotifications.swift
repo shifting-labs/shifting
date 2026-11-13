@@ -15,16 +15,29 @@ import CloudKit
 import Foundation
 
 public enum CloudChangeClient: String, CaseIterable, Sendable {
-  case phone, mac
+  /// `phoneAlerts` is the phone's visible notification for a new decision; the others are silent change hints.
+  case phone, mac, phoneAlerts
 
   var subscriptionID: String {
     switch self {
     case .phone: "com.bytequay.iphone.documents.v1"
     case .mac: "com.bytequay.companion-helper.documents.v1"
+    case .phoneAlerts: DecisionAlerts.subscriptionID
     }
   }
 
-  func subscription() -> CKRecordZoneSubscription {
+  func subscription() -> CKSubscription {
+    if self == .phoneAlerts {
+      let value = CKQuerySubscription(recordType: DecisionAlerts.recordType, predicate: NSPredicate(value: true), subscriptionID: subscriptionID,
+                                      options: [.firesOnRecordCreation])
+      value.zoneID = ProbeRecords.zoneID
+      let notification = CKSubscription.NotificationInfo()
+      // Generic text only: a locked phone's notification never carries a decision's content.
+      notification.alertBody = DecisionAlerts.text
+      notification.soundName = "default"
+      value.notificationInfo = notification
+      return value
+    }
     let value = CKRecordZoneSubscription(zoneID: ProbeRecords.zoneID, subscriptionID: subscriptionID)
     value.recordType = DocumentRecords.recordType
     let notification = CKSubscription.NotificationInfo()
@@ -34,6 +47,13 @@ public enum CloudChangeClient: String, CaseIterable, Sendable {
   }
 
   func matches(_ value: CKSubscription) -> Bool {
+    if self == .phoneAlerts {
+      guard let query = value as? CKQuerySubscription, let info = query.notificationInfo else { return false }
+      return query.subscriptionID == subscriptionID && query.zoneID == ProbeRecords.zoneID && query.recordType == DecisionAlerts.recordType
+        && query.predicate.predicateFormat == NSPredicate(value: true).predicateFormat && query.querySubscriptionOptions == [.firesOnRecordCreation]
+        && info.alertBody == DecisionAlerts.text && info.soundName == "default" && !info.shouldSendContentAvailable
+        && (info.desiredKeys?.isEmpty ?? true) && !info.shouldBadge && !info.shouldSendMutableContent
+    }
     guard let zone = value as? CKRecordZoneSubscription, let info = zone.notificationInfo else { return false }
     let alerts = [info.alertBody, info.alertLocalizationKey, info.alertActionLocalizationKey, info.alertLaunchImage,
                   info.title, info.titleLocalizationKey, info.subtitle, info.subtitleLocalizationKey, info.soundName, info.category, info.collapseIDKey]

@@ -26,7 +26,7 @@ struct ByteQuayApp: App {
             AssistantUIFixtureBadge()
           }
         #endif
-        CompanionView(background: delegate.background)
+        CompanionView(background: delegate.background, asksForDecisionAlerts: delegate.asksForDecisionAlerts)
       }
       .environment(delegate.store)
       .environment(delegate.sync)
@@ -54,6 +54,7 @@ struct CompanionView: View {
   @Environment(CompanionSyncService.self) private var sync
   @Environment(CloudConnectionService.self) private var connection
   var background: CompanionBackgroundRefresh?
+  var asksForDecisionAlerts = false
   @State private var tab = CompanionTab.assistant
 
   var body: some View {
@@ -94,6 +95,11 @@ struct CompanionView: View {
           .tag(CompanionTab.settings)
       }
       .id("\(store.isPreview)-\(sync.navigationID)")
+      .onChange(of: store.openInbox, initial: true) { _, open in
+        if open {
+          tab = .work
+        }
+      }
     }
     .background(CompanionStyle.background)
     .environment(connection)
@@ -103,6 +109,9 @@ struct CompanionView: View {
       while !Task.isCancelled {
         let result = await sync.refresh(store: store)
         background?.didRefresh(result)
+        if asksForDecisionAlerts, !sync.paired.isEmpty {
+          await DecisionAlertPermission.askIfNeeded()
+        }
         // Pushes bring changes; this fallback covers a missed push. Lengthen it once push delivery is verified on devices.
         do { try await Task.sleep(for: .seconds(60)) } catch { return }
       }

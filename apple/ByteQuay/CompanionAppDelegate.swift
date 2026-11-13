@@ -15,6 +15,7 @@ import ByteQuaySync
 import CloudKit
 import Combine
 import UIKit
+import UserNotifications
 
 @MainActor
 final class CompanionAppDelegate: NSObject, UIApplicationDelegate {
@@ -50,6 +51,7 @@ final class CompanionAppDelegate: NSObject, UIApplicationDelegate {
   func application(_ application: UIApplication, didFinishLaunchingWithOptions _: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
     if sync.isEnabled, !isAssistantFixture {
       application.registerForRemoteNotifications()
+      UNUserNotificationCenter.current().delegate = self
     }
     accountChanges = NotificationCenter.default.publisher(for: .CKAccountChanged)
       .receive(on: DispatchQueue.main).sink { [weak self] _ in
@@ -87,5 +89,35 @@ final class CompanionAppDelegate: NSObject, UIApplicationDelegate {
   func applicationProtectedDataDidBecomeAvailable(_: UIApplication) {
     guard sync.isEnabled, !store.isPreview, background.needsRefresh else { return }
     background.receive { _ in }
+  }
+
+  /// Decision alerts are asked for once a Mac is paired, so the request has a reason the person can see.
+  var asksForDecisionAlerts: Bool {
+    sync.isEnabled && !isAssistantFixture
+  }
+
+  private func openInbox(macID: UUID) {
+    guard !store.isPreview else { return }
+    store.selectedMacID = macID
+    store.openInbox = true
+  }
+}
+
+extension CompanionAppDelegate: UNUserNotificationCenterDelegate {
+  nonisolated func userNotificationCenter(_: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
+    DecisionAlerts.macID(fromNotification: notification.request.content.userInfo) == nil ? [] : [.banner, .list, .sound]
+  }
+
+  nonisolated func userNotificationCenter(_: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
+    guard let macID = DecisionAlerts.macID(fromNotification: response.notification.request.content.userInfo) else { return }
+    await MainActor.run { openInbox(macID: macID) }
+  }
+}
+
+enum DecisionAlertPermission {
+  static func askIfNeeded() async {
+    let center = UNUserNotificationCenter.current()
+    guard await center.notificationSettings().authorizationStatus == .notDetermined else { return }
+    _ = try? await center.requestAuthorization(options: [.alert, .sound])
   }
 }

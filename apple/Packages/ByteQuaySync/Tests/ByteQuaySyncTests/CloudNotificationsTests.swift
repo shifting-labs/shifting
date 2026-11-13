@@ -16,9 +16,9 @@ import CloudKit
 import Foundation
 import Testing
 
-@Test func changeSubscriptionsAreStableSilentAndCarryNoDocumentFields() {
-  for client in CloudChangeClient.allCases {
-    let subscription = client.subscription()
+@Test func changeSubscriptionsAreStableSilentAndCarryNoDocumentFields() throws {
+  for client in [CloudChangeClient.phone, .mac] {
+    let subscription = try #require(client.subscription() as? CKRecordZoneSubscription)
     #expect(client.matches(subscription))
     #expect(subscription.recordType == "ByteQuayDocument")
     #expect(subscription.zoneID == ProbeRecords.zoneID)
@@ -30,8 +30,24 @@ import Testing
   #expect(CloudChangeClient.phone.subscriptionID != CloudChangeClient.mac.subscriptionID)
 }
 
-@Test func subscriptionValidationRejectsPayloadAlertsAndOtherRecordTypes() {
-  let subscription = CloudChangeClient.phone.subscription()
+@Test func decisionAlertSubscriptionShowsOnlyGenericTextWhenAnAlertIsCreated() throws {
+  let subscription = try #require(CloudChangeClient.phoneAlerts.subscription() as? CKQuerySubscription)
+  #expect(CloudChangeClient.phoneAlerts.matches(subscription))
+  #expect(subscription.recordType == "ByteQuayAlert" && subscription.zoneID == ProbeRecords.zoneID)
+  #expect(subscription.querySubscriptionOptions == [.firesOnRecordCreation])
+  let info = try #require(subscription.notificationInfo)
+  #expect(info.alertBody == "A Mac needs your decision." && info.soundName == "default")
+  #expect(!info.shouldSendContentAvailable && (info.desiredKeys?.isEmpty ?? true))
+  #expect(Set(CloudChangeClient.allCases.map(\.subscriptionID)).count == CloudChangeClient.allCases.count)
+  info.desiredKeys = ["expiresAt"]
+  subscription.notificationInfo = info
+  #expect(!CloudChangeClient.phoneAlerts.matches(subscription))
+  #expect(!CloudChangeClient.phoneAlerts.matches(CloudChangeClient.phone.subscription()))
+  #expect(!CloudChangeClient.phone.matches(CloudChangeClient.phoneAlerts.subscription()))
+}
+
+@Test func subscriptionValidationRejectsPayloadAlertsAndOtherRecordTypes() throws {
+  let subscription = try #require(CloudChangeClient.phone.subscription() as? CKRecordZoneSubscription)
   let info = CKSubscription.NotificationInfo()
   info.shouldSendContentAvailable = true
   info.desiredKeys = ["payload"]

@@ -157,6 +157,12 @@ wakes the phone. While remote access has an active pairing, the Mac also
 refreshes a small presence mark every five minutes. It has its own record type,
 outside the push subscription, so it wakes no device; the phone reads it to show
 last contact. Presence is unsigned freshness evidence, never authority.
+When a decision appears, the Mac also saves a small alert record of another
+record type, named for the Mac and decision and expiring at the decision's
+deadline. The phone's subscription on that type shows a visible notification
+with generic text even while the phone is locked; it carries no content, and
+tapping it opens the Inbox, which reads the signed snapshot. A repeated save
+only updates the record, so a decision notifies once.
 The phone validates account, Mac identity, signature, expiry, and its last accepted
 publication timestamp before displaying a snapshot. Expensive task logs and
 conversation replay are not part of that snapshot. This initial connection

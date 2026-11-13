@@ -214,7 +214,9 @@ Apple can delay, coalesce, or omit background notifications, so foreground
 polling and the Mac's periodic sync remain necessary. See Apple's
 [subscription documentation](https://developer.apple.com/documentation/cloudkit/ckrecordzonesubscription)
 and [background-delivery limits](https://developer.apple.com/documentation/usernotifications/pushing-background-updates-to-your-app).
-These silent updates do not implement user-visible notification alerts.
+These silent updates show nothing. A decision instead raises a visible alert
+through a separate subscription on its own record type, which carries generic
+text only and opens the Inbox when tapped.
 
 The targets include the platform APNs entitlement and the iPhone remote
 notification background mode. Existing development profiles may need Xcode's
