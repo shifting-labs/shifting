@@ -25,6 +25,10 @@ vi.mock('node:fs', async importOriginal => {
     typeof file === 'string' && file.endsWith('bytequay-backend.jar') || fs.existsSync(file) };
 });
 
+it('names the app under the project, beside its iPhone app and helper', () => {
+  expect(config.packagerConfig?.appBundleId).toBe('io.github.shifting-labs.bytequay');
+});
+
 it('builds the current backend even when a previous package left a JAR', async () => {
   const generate = config.hooks?.generateAssets;
   if (typeof generate !== 'function') throw new Error('Missing asset generation hook');

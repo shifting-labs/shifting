@@ -62,8 +62,9 @@ After verification, `scripts/macos-update-manifest.mjs` writes an
 and size. It refuses a tag or ZIP version that differs from `frontend/package.json`.
 The app reads the latest stable release's manifest, then pins the native update
 feed to the version clicked. Do not remove a published ZIP or its manifest while
-that release is offered to users. Keep the bundle identifier and signing team
-consistent between releases. A signed build containing the updater must be
+that release is offered to users. Keep the bundle identifier
+(`io.github.shifting-labs.bytequay` from the release after 0.5.6) and signing
+team consistent between releases. A signed build containing the updater must be
 installed once before future releases can be installed from the sidebar.
 
 Check manifest generation with `node --test scripts/macos-update-manifest.test.mjs`.

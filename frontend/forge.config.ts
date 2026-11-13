@@ -43,6 +43,8 @@ const config: ForgeConfig = {
     // Product name shown in Finder, the menu bar, About box, and the
     // dock — without this Electron defaults to its own name.
     name: 'ByteQuay',
+    // The project's own ID, beside its iPhone app and helper. The sidebar updater can't cross a change of it.
+    appBundleId: 'io.github.shifting-labs.bytequay',
     // App icon embedded in the .app bundle. Extension is omitted on
     // purpose — electron-packager appends .icns on macOS.
     icon: '../build/icon',

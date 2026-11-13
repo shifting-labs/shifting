@@ -165,6 +165,12 @@ GitHub does not count them as the latest release. Keep the bundle
 identifier and signing team the same across releases. Don't delete a
 published ZIP or its manifest while that release is the latest.
 
+The release after 0.5.6 changes the bundle identifier from
+`com.electron.bytequay` to `io.github.shifting-labs.bytequay`, so 0.5.6
+can't update to it from the sidebar. Its release notes must ask people to
+download it once and to allow the microphone and notifications again;
+saved settings and credentials carry over.
+
 ---
 
 ## Universal binaries (Intel + Apple Silicon)
