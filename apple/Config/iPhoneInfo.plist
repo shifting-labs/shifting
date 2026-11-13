@@ -10,6 +10,8 @@
 	<string>$(BYTEQUAY_CLOUDKIT_ENABLED)</string>
 	<key>ByteQuayCloudKitEnvironment</key>
 	<string>$(BYTEQUAY_CLOUDKIT_ENVIRONMENT)</string>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>ByteQuay uses the microphone to turn your speech into a draft on this iPhone.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>

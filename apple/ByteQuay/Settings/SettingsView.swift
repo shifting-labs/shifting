@@ -124,6 +124,9 @@ struct SettingsView: View {
                 SettingsRow(title: "Requests", icon: "history", detail: "Delivery status and outcomes")
               }
             }
+            Link(destination: URL(string: "https://shifting-labs.github.io/bytequay/privacy.html")!) {
+              SettingsRow(title: "Privacy policy", icon: "lock", detail: "ByteQuay collects nothing")
+            }.accessibilityIdentifier("settingsPrivacy")
           }
           SettingsNote("Use the same iCloud account on your iPhone and Macs. Each Mac must separately allow remote access.")
           Button(store.isPreview ? "Exit preview" : "Explore with sample data") {
