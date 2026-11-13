@@ -259,7 +259,7 @@ public actor CloudKitConnection {
     return Self.sanitizedError(error)
   }
 
-  private static func sanitizedError(_ error: any Error) -> any Error {
+  static func sanitizedError(_ error: any Error) -> any Error {
     if error is CancellationError || error is CloudKitConnectionError {
       return error
     }
@@ -267,6 +267,9 @@ public actor CloudKitConnection {
       return sanitizedError(first)
     }
     guard let cloud = error as? CKError else { return CloudKitConnectionError.connectionFailed }
+    if cloud.code == .partialFailure, let first = cloud.partialErrorsByItemID?.values.first {
+      return sanitizedError(first)
+    }
     // Record only the public error code, never cloud record names or server payloads.
     Logger(subsystem: "com.bytequay.companion", category: "CloudKitConnection")
       .error("Connection check failed with CloudKit code \(cloud.code.rawValue, privacy: .public)")
@@ -275,6 +278,8 @@ public actor CloudKitConnection {
     case .permissionFailure, .missingEntitlement, .badContainer, .badDatabase: return CloudKitConnectionError.notConfigured
     case .quotaExceeded: return CloudKitConnectionError.storageFull
     case .serviceUnavailable, .requestRateLimited, .accountTemporarilyUnavailable, .zoneBusy: return CloudKitConnectionError.temporarilyUnavailable
+    // A field whose stored type differs from the schema's comes back as a refused request.
+    case .invalidArguments, .serverRejectedRequest: return CloudKitConnectionError.recordRejected
     default: return CloudKitConnectionError.connectionFailed
     }
   }

@@ -527,13 +527,15 @@ the build script and, after packaging, `node scripts/test-packaged-dictation.mjs
 to check the bundled helper.
 
 Forge also bundles the native iPhone connection helper from
-`apple/ByteQuay.xcodeproj`. Ordinary builds compile it without signing and keep
-CloudKit disabled. For signed local development, set
-`BYTEQUAY_COMPANION_HELPER_APP` to the complete, already provisioned
-`ByteQuayMacHelper.app`; development and packaging copy that app without changing
-its signature or embedded profile. The build scripts never create certificates
-or profiles. A development helper cannot be included in a signed release;
-production CloudKit provisioning remains separate. See the
+`apple/ByteQuay.xcodeproj`. When `apple/Local.xcconfig` sets `DEVELOPMENT_TEAM`,
+development and local packaging build it signed for that team with CloudKit on,
+letting Xcode update its development profile; if that signed build fails, the
+start stops and names the fix rather than quietly turning iPhone access off.
+Without a team, it builds unsigned with CloudKit disabled. To use a helper built
+elsewhere, set `BYTEQUAY_COMPANION_HELPER_APP` to the complete, already
+provisioned `ByteQuayMacHelper.app`; it is copied without changing its signature
+or embedded profile. A development helper cannot be included in a signed
+release; production CloudKit provisioning remains separate. See the
 [Apple development guide](apple/README.md) for signing and pairing setup.
 Run `node --test scripts/companion-helper.test.mjs` for the build-script checks.
 

@@ -16,7 +16,7 @@ import test from 'node:test';
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { buildArguments, prebuiltApp, prepareCompanion } from './companion-helper.mjs';
+import { buildArguments, developmentTeam, prebuiltApp, prepareCompanion } from './companion-helper.mjs';
 
 test('builds unsigned with iCloud disabled and never provisions an account', () => {
   const args = buildArguments('/source with spaces', 'arm64', '/tmp/build');
@@ -26,6 +26,19 @@ test('builds unsigned with iCloud disabled and never provisions an account', () 
   assert.ok(args.includes('/source with spaces/apple/ByteQuay.xcodeproj'));
   assert.ok(!args.some(value => /Provision|Registration/.test(value)));
   assert.throws(() => buildArguments('/source', 'unknown', '/tmp/build'));
+});
+
+test('a configured team builds a signed helper that reaches iCloud, never for a release', async t => {
+  const args = buildArguments('/source', 'arm64', '/tmp/build', 'ABCDE12345');
+  assert.ok(args.includes('BYTEQUAY_CLOUDKIT_ENABLED=YES') && args.includes('-allowProvisioningUpdates'));
+  assert.ok(!args.includes('CODE_SIGNING_ALLOWED=NO'));
+  const root = await mkdtemp(join(tmpdir(), 'bytequay-companion-team-test-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  assert.equal(await developmentTeam(root, {}), null);
+  await mkdir(join(root, 'apple'));
+  await writeFile(join(root, 'apple', 'Local.xcconfig'), '// Personal signing\nDEVELOPMENT_TEAM = ABCDE12345\n');
+  assert.equal(await developmentTeam(root, {}), 'ABCDE12345');
+  assert.equal(await developmentTeam(root, { BYTEQUAY_SIGN_RELEASE: '1' }), null);
 });
 
 test('requires an explicit complete app and rejects development helper release packaging', () => {
@@ -71,6 +84,19 @@ test('caches unsigned builds, rebuilds changed sources, and preserves the previo
   assert.deepEqual(await readdir(join(root, 'frontend', 'vendor')), ['companion']);
   await prepareCompanion(root, 'darwin-arm64', false, env);
   assert.notEqual(await readFile(join(target, '.manifest'), 'utf8'), marker);
+});
+
+test('a team signs the build, keeps it apart from unsigned builds, and stops with a reason when signing fails', { skip: process.platform !== 'darwin' }, async t => {
+  const { root, env, target } = await fixture(t);
+  await prepareCompanion(root, 'darwin-arm64', true, env);
+  const unsigned = await readFile(join(target, '.manifest'), 'utf8');
+  await writeFile(join(root, 'apple', 'Local.xcconfig'), 'DEVELOPMENT_TEAM = ABCDE12345\n');
+  await prepareCompanion(root, 'darwin-arm64', true, env);
+  assert.notEqual(await readFile(join(target, '.manifest'), 'utf8'), unsigned);
+  const calls = (await readFile(join(root, 'calls'), 'utf8')).trim().split('\n').map(line => JSON.parse(line));
+  assert.ok(calls.at(-1).includes('BYTEQUAY_CLOUDKIT_ENABLED=YES'));
+  await writeFile(join(root, 'apple', 'Local.xcconfig'), 'DEVELOPMENT_TEAM = FGHIJ67890\n');
+  await assert.rejects(prepareCompanion(root, 'darwin-arm64', true, { ...env, FAKE_BUILD_FAILURE: '1' }), /Xcode → Settings → Accounts/);
 });
 
 test('missing optional Xcode removes a stale signed helper instead of silently retaining access', { skip: process.platform !== 'darwin' }, async t => {

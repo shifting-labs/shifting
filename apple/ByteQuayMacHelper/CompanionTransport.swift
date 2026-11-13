@@ -258,7 +258,8 @@ actor CompanionTransport {
     catch let error as CloudKitConnectionError where error == .accountChanged { throw error }
     catch {
       try Task.checkCancellation()
-      message = note
+      // The reason names the iCloud problem, never record names or contents.
+      message = (error as? CloudKitConnectionError)?.errorDescription.map { "\(note) \($0)" } ?? note
     }
   }
 

@@ -27,7 +27,7 @@ public struct ConnectionCheck: Sendable {
 public enum CloudKitConnectionError: Error, LocalizedError, Equatable, Sendable {
   case notSignedIn, restricted, temporarilyUnavailable, accountChanged
   case invalidCloudData, unsupportedVersion, storageFull, connectionFailed
-  case notConfigured, busy, cleanupPending, uncertainOutcome
+  case notConfigured, busy, cleanupPending, uncertainOutcome, recordRejected
 
   public var errorDescription: String? {
     switch self {
@@ -37,12 +37,14 @@ public enum CloudKitConnectionError: Error, LocalizedError, Equatable, Sendable 
     case .accountChanged: String(localized: "Your iCloud account changed during the check. Start a new check.")
     case .invalidCloudData: String(localized: "The shared storage records could not be validated. Nothing else was uploaded.")
     case .unsupportedVersion: String(localized: "The shared storage format needs a newer version of ByteQuay.")
-    case .storageFull: String(localized: "There is not enough available storage for this connection check.")
-    case .connectionFailed: String(localized: "The iCloud connection check could not finish. Check your connection and try again.")
+    case .storageFull: String(localized: "Your iCloud storage is full.")
+    case .connectionFailed: String(localized: "iCloud could not be reached. Check this device's connection and try again.")
     case .notConfigured: String(localized: "This build is not configured for ByteQuay's iCloud container.")
     case .busy: String(localized: "A connection check is already running. Wait for it to finish.")
     case .cleanupPending: String(localized: "Cloud cleanup is not confirmed. ByteQuay will reconcile it when the connection returns.")
     case .uncertainOutcome: String(localized: "iCloud did not confirm the test write. A later check will reconcile the record before continuing.")
+    case .recordRejected:
+      String(localized: "iCloud refused ByteQuay's records. If a development build changed their format, reset the Development environment in CloudKit Console.")
     }
   }
 }

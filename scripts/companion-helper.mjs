@@ -19,11 +19,20 @@ import { mkdir, mkdtemp, readFile, readdir, rename, rm, writeFile } from 'node:f
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-export function buildArguments(root, arch, derived) {
+/** With a team, the helper is signed for development and reaches iCloud; without one it is unsigned with iCloud off. */
+export function buildArguments(root, arch, derived, team = null) {
   if (!['arm64', 'x86_64'].includes(arch)) throw new Error('Unsupported companion helper architecture');
-  return ['build', '-project', join(root, 'apple', 'ByteQuay.xcodeproj'), '-scheme', 'ByteQuayMacHelper', '-configuration', 'Debug',
-    '-destination', 'generic/platform=macOS', '-derivedDataPath', derived, `ARCHS=${arch}`, 'ONLY_ACTIVE_ARCH=NO',
-    'CODE_SIGNING_ALLOWED=NO', 'BYTEQUAY_CLOUDKIT_ENABLED=NO'];
+  const common = ['build', '-project', join(root, 'apple', 'ByteQuay.xcodeproj'), '-scheme', 'ByteQuayMacHelper', '-configuration', 'Debug',
+    '-destination', 'generic/platform=macOS', '-derivedDataPath', derived, `ARCHS=${arch}`, 'ONLY_ACTIVE_ARCH=NO'];
+  return team === null ? [...common, 'CODE_SIGNING_ALLOWED=NO', 'BYTEQUAY_CLOUDKIT_ENABLED=NO']
+    : [...common, '-allowProvisioningUpdates', '-allowProvisioningDeviceRegistration', 'BYTEQUAY_CLOUDKIT_ENABLED=YES'];
+}
+
+/** The development team in apple/Local.xcconfig. A release is never signed with a development iCloud helper. */
+export async function developmentTeam(root, env) {
+  if (env.BYTEQUAY_SIGN_RELEASE === '1') return null;
+  const local = await readFile(join(root, 'apple', 'Local.xcconfig'), 'utf8').catch(() => '');
+  return local.match(/^\s*DEVELOPMENT_TEAM\s*=\s*([A-Z0-9]{10})\s*$/m)?.[1] ?? null;
 }
 
 export function prebuiltApp(env) {
@@ -51,6 +60,7 @@ export async function prepareCompanion(root, platform, optional, env = process.e
   const target = join(vendor, 'companion');
   const appName = 'ByteQuayMacHelper.app';
   const supplied = prebuiltApp(env);
+  const team = supplied === null ? await developmentTeam(root, env) : null;
   const environment = { ...env };
   if (!environment.DEVELOPER_DIR && existsSync('/Applications/Xcode.app/Contents/Developer')) environment.DEVELOPER_DIR = '/Applications/Xcode.app/Contents/Developer';
   const run = (command, args, inherit = false) => execFileSync(command, args, { env: environment, encoding: 'utf8', stdio: inherit ? 'inherit' : ['ignore', 'pipe', 'pipe'] });
@@ -67,11 +77,11 @@ export async function prepareCompanion(root, platform, optional, env = process.e
       console.warn('companion-helper: unavailable without full Xcode');
       return;
     }
-    const hash = createHash('sha256').update(platform).update(version).update('unsigned-cloudkit-disabled-v1');
+    const hash = createHash('sha256').update(platform).update(version).update(team === null ? 'unsigned-cloudkit-disabled-v1' : `signed-cloudkit-${team}-v1`);
     for (const folder of ['ByteQuayMacHelper', 'Packages/ByteQuaySync', 'ByteQuay.xcodeproj', 'Config']) await sourceDigest(join(root, 'apple', folder), hash);
     marker = hash.digest('hex');
     if (await readFile(join(target, '.manifest'), 'utf8').catch(() => '') === marker && existsSync(join(target, appName))) {
-      console.log('companion-helper: current unsigned helper already built');
+      console.log(`companion-helper: current ${team === null ? 'unsigned' : 'signed'} helper already built`);
       return;
     }
   }
@@ -89,14 +99,21 @@ export async function prepareCompanion(root, platform, optional, env = process.e
     let source = supplied;
     if (source === null) {
       const derived = join(staging, 'build');
-      run('xcodebuild', buildArguments(root, arch, derived), true);
+      try { run('xcodebuild', buildArguments(root, arch, derived, team), true); }
+      catch (error) {
+        if (team === null) throw error;
+        // Falling back to an unsigned helper would quietly turn iPhone access off, so the start stops here instead.
+        throw new Error(`The signed companion helper for team ${team} did not build. Sign in to that team in Xcode → Settings → Accounts, `
+          + 'or remove DEVELOPMENT_TEAM from apple/Local.xcconfig to run without iPhone access.', { cause: error });
+      }
       source = join(derived, 'Build', 'Products', 'Debug', appName);
     }
     run('/usr/bin/ditto', [source, join(prepared, appName)]);
     if (marker !== undefined) await writeFile(join(prepared, '.manifest'), marker);
     await rm(target, { recursive: true, force: true });
     await rename(prepared, target);
-    console.log(`companion-helper: prepared ${supplied === null ? 'unsigned, iCloud disabled' : 'explicit signed development'} helper`);
+    console.log(`companion-helper: prepared ${supplied !== null ? 'explicit signed development' : team !== null ? `signed development (team ${team}, iCloud on)`
+      : 'unsigned, iCloud disabled; set DEVELOPMENT_TEAM in apple/Local.xcconfig for iPhone access'} helper`);
   }
   finally { await rm(staging, { recursive: true, force: true }); }
 }

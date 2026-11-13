@@ -102,3 +102,13 @@ import Testing
   #expect(!state.isVerified(scope: development, client: .phone))
   #expect(state.wasCreated(scope: production, client: .phone))
 }
+
+@Test func refusedRecordsAreNamedInsteadOfReportedAsAConnectionFailure() {
+  let id = CKRecord.ID(recordName: "document", zoneID: ProbeRecords.zoneID)
+  let partial = CKError(.partialFailure, userInfo: [CKPartialErrorsByItemIDKey: [id: CKError(.invalidArguments)]])
+  for error in [CKError(.invalidArguments), CKError(.serverRejectedRequest), partial] {
+    #expect(CloudKitConnection.sanitizedError(error) as? CloudKitConnectionError == .recordRejected)
+  }
+  #expect(CloudKitConnection.sanitizedError(CKError(.networkFailure)) as? CloudKitConnectionError == .connectionFailed)
+  #expect(CloudKitConnectionError.recordRejected.errorDescription?.contains("CloudKit Console") == true)
+}

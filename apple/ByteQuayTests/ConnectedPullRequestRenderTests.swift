@@ -40,6 +40,31 @@ final class ConnectedPullRequestRenderTests: XCTestCase {
   }
 
   @MainActor
+  func testAPairingTheMacNoLongerPublishesIsMarkedUnconfirmed() async throws {
+    let fixture = PRDetailFixture(now: .now)
+    let suite = "Pairing-unconfirmed-\(UUID().uuidString)"
+    let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let grant = try fixture.grant()
+    struct Saved: Encodable { let scope: String; let pending: [PendingPairing]; let paired: [PairedMac] }
+    try defaults.set(JSONEncoder().encode(Saved(scope: fixture.scope, pending: [], paired: [PairedMac(grant: grant)])), forKey: "companionPairings")
+    let cloud = try PRRenderCloud(fixture: fixture, grant: grant)
+    let store = AppStore(defaults: defaults, recentFile: nil, attentionFile: nil)
+    let sync = CompanionSyncService(isEnabled: true, defaults: defaults, cacheDirectory: nil, outboxFile: nil,
+                                    makeCloud: { cloud }, identity: { fixture.phone }, publicIdentity: { try fixture.phone.publicIdentity })
+    _ = await sync.refresh(store: store)
+    XCTAssertEqual(sync.paired.first?.statusText, "Approved by Mac")
+    // As after the Mac dropped this iPhone or its iCloud data was reset.
+    await cloud.removeDocument(CloudDocument.key(.pairingGrant, id: grant.grantID), accountScope: fixture.scope, matchingPayload: nil)
+    _ = await sync.refresh(store: store)
+    XCTAssertEqual(sync.paired.first?.statusText, "Not confirmed by Mac")
+    XCTAssertNotNil(sync.paired.first?.unconfirmedSince)
+    XCTAssertTrue(sync.message?.contains("forget that Mac here and pair again") == true)
+    XCTAssertNil(sync.snapshots[fixture.mac.id])
+    sync.accountChanged(store: store)
+  }
+
+  @MainActor
   func testMissingSignInNamesTheMacsAccountWithoutAskingTheMac() async throws {
     let fixture = PRDetailFixture(now: .now)
     let suite = "PR-sign-in-\(UUID().uuidString)"

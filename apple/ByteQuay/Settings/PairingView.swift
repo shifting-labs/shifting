@@ -20,6 +20,7 @@ struct PairingView: View {
   @State private var phoneName = "iPhone"
   @State private var selectedMacID: UUID?
   @State private var pairingOperation: Task<Void, Never>?
+  @State private var searched = false
   @FocusState private var codeFocused: Bool
 
   var body: some View {
@@ -36,8 +37,15 @@ struct PairingView: View {
       } else {
         Section {
           if sync.pairingMacs.isEmpty {
-            Text(sync.isDiscoveringMacs ? "Finding your Macs…" : "Create a code on your Mac, then refresh this list.")
-              .foregroundStyle(.secondary)
+            if sync.isDiscoveringMacs || !searched {
+              Text(sync.isDiscoveringMacs ? "Finding your Macs…" : "Create a code on your Mac, then refresh this list.")
+                .foregroundStyle(.secondary)
+            } else {
+              // Request pairing needs a Mac to send to, so say why none is listed.
+              Text("No Mac has a code waiting in this iPhone's iCloud account. Create a code on your Mac, wait a few seconds, then refresh. "
+                + "If the Mac says it can't connect to iCloud or that pairing could not continue, fix that first. Both devices must use the same Apple ID.")
+                .foregroundStyle(.secondary)
+            }
           } else {
             Picker("Mac", selection: $selectedMacID) {
               ForEach(sync.pairingMacs) { mac in
@@ -48,7 +56,10 @@ struct PairingView: View {
             .disabled(sync.isPairing)
           }
           Button(sync.isDiscoveringMacs ? "Finding Macs…" : "Refresh Macs") {
-            pairingOperation = Task { await sync.discoverPairingMacs(store: store) }
+            pairingOperation = Task {
+              await sync.discoverPairingMacs(store: store)
+              searched = true
+            }
           }
           .disabled(sync.isDiscoveringMacs || sync.isPairing)
           if sync.pairingDiscoveryIncomplete {
@@ -128,7 +139,7 @@ struct PairingView: View {
               .disabled(sync.isRefreshing || sync.isPairing)
             ForEach(sync.accountVerified ? sync.paired : []) { entry in
               NavigationLink { PairedMacDetailView(macID: entry.id) } label: {
-                Label(entry.grant.macName, systemImage: entry.grant.status == .active ? "checkmark.circle" : "xmark.circle")
+                Label(entry.grant.macName, systemImage: entry.grant.status != .active ? "xmark.circle" : entry.unconfirmedSince == nil ? "checkmark.circle" : "exclamationmark.circle")
               }
             }
           }
@@ -143,7 +154,10 @@ struct PairingView: View {
         Button("Done") { codeFocused = false }
       }
     }
-    .task { await sync.discoverPairingMacs(store: store) }
+    .task {
+      await sync.discoverPairingMacs(store: store)
+      searched = true
+    }
     .onChange(of: sync.pairingMacs.map(\.id), initial: true) { _, ids in
       if selectedMacID == nil || !ids.contains(where: { $0 == selectedMacID }) {
         selectedMacID = ids.first
@@ -169,7 +183,11 @@ struct PairedMacDetailView: View {
       if sync.accountVerified, let entry = sync.paired.first(where: { $0.id == macID }) {
         Section {
           Label(entry.grant.macName, systemImage: "desktopcomputer").font(.headline)
-          LabeledContent("Pairing", value: entry.grant.status == .active ? "Approved by Mac" : "Revoked by Mac")
+          LabeledContent("Pairing", value: entry.statusText)
+          if entry.unconfirmedSince != nil {
+            Text("This Mac isn't confirming the pairing. If its iPhone access settings don't list this iPhone, forget it here and pair again.")
+              .font(.footnote).foregroundStyle(.orange)
+          }
           if let snapshot = sync.snapshots[macID] {
             LabeledContent("Last received", value: Date(timeIntervalSince1970: Double(snapshot.publishedAt) / 1000).formatted(.relative(presentation: .numeric)))
             LabeledContent("Task cards", value: "\(snapshot.snapshot.tasks.count)")

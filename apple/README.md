@@ -91,9 +91,11 @@ remain separate from simulator verification.
 3. Use the same iCloud account on the iPhone and the Mac. This development build
    uses the Development CloudKit environment, so use the matching signed Debug
    Mac helper below.
-4. Start the desktop with `BYTEQUAY_COMPANION_HELPER_APP` pointing to that
-   complete signed helper app. Restart an older desktop session after its tasks
-   finish so it loads the current backend and helper.
+4. Start the desktop with `./dev.sh`. With `DEVELOPMENT_TEAM` in
+   `apple/Local.xcconfig`, it builds this signed Debug helper itself; otherwise
+   set `BYTEQUAY_COMPANION_HELPER_APP` to a complete signed helper app. Restart an
+   older desktop session after its tasks finish so it loads the current backend
+   and helper.
 5. On the Mac, open **Settings → Personal → iPhone access**, enable access, and
    create a six-digit code. On the phone, open **Settings → Pair a Mac**, select
    this Mac, enter the code, and tap **Request pairing**. Approve the ByteQuay
@@ -131,10 +133,12 @@ seven days, and discloses omitted entries when its bounds are reached. It does
 not copy result bodies or approval/question contents into notifications. Live
 multi-Mac and physical notification checks are tracked in the checklist.
 
-To develop with CloudKit enabled, build the signed helper as described below,
-then launch the desktop with `BYTEQUAY_COMPANION_HELPER_APP` set to the absolute
-path of that `.app`. Forge copies the complete bundle and embedded profile
-without re-signing it. A default local package uses an unsigned, CloudKit-disabled
+To develop with CloudKit enabled, set `DEVELOPMENT_TEAM` in
+`apple/Local.xcconfig`; the desktop's build then signs the helper for that team
+with CloudKit on. Alternatively, build the signed helper as described below and
+launch the desktop with `BYTEQUAY_COMPANION_HELPER_APP` set to the absolute path
+of that `.app`; Forge copies the complete bundle and embedded profile without
+re-signing it. Without a team, a local build uses an unsigned, CloudKit-disabled
 helper. Development profiles are not accepted as release distribution signing.
 
 To compile and test its local protocol without signing or contacting CloudKit:

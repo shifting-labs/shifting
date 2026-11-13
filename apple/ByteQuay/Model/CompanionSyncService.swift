@@ -72,8 +72,14 @@ struct PairedMac: Codable, Identifiable {
   var lastPublishedAt: Int64?
   var lastDigest: Data?
   var sources: SourceProgress?
+  /// Set while the Mac's grant is missing from iCloud, as when the Mac dropped this iPhone or its iCloud data was reset.
+  var unconfirmedSince: Date?
   var id: UUID {
     grant.macID
+  }
+
+  var statusText: String {
+    grant.status == .revoked ? "Revoked by Mac" : unconfirmedSince == nil ? "Approved by Mac" : "Not confirmed by Mac"
   }
 }
 
@@ -313,7 +319,9 @@ final class CompanionSyncService {
           } else {
             complete = false
           }
-          message = Self.safeMessage(error)
+          message = paired.first(where: { $0.id == entry.id })?.unconfirmedSince != nil
+            ? "\(entry.grant.macName) isn't confirming this iPhone. If its iPhone access settings don't list this iPhone, forget that Mac here and pair again."
+            : Self.safeMessage(error)
         }
         store.replaceConnectedSnapshots(Array(snapshots.values))
       }
@@ -588,10 +596,16 @@ final class CompanionSyncService {
     let document = try await cloud.document(for: CloudDocument.key(.pairingGrant, id: entry.grant.grantID), accountScope: scope)
     try checkGeneration(current)
     guard let document else {
+      if let index = paired.firstIndex(where: { $0.id == entry.id }), paired[index].unconfirmedSince == nil {
+        paired[index].unconfirmedSince = .now
+      }
       removeSnapshot(entry.id)
       throw PairingError.expired
     }
     let grant = try verifiedGrant(document, mac: mac, phone: phone, scope: scope, grantID: entry.grant.grantID)
+    if let index = paired.firstIndex(where: { $0.id == entry.id }) {
+      paired[index].unconfirmedSince = nil
+    }
     guard grant.revision >= entry.grant.revision, entry.grant.status != .revoked || grant.status == .revoked else { throw PairingError.invalidData }
     guard let grantIndex = paired.firstIndex(where: { $0.id == entry.id }) else { return }
     paired[grantIndex].grant = grant
