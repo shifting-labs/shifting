@@ -181,6 +181,19 @@ class TestGitHubPullRequestSummaryClient
     }
 
     @Test
+    void cardActivityNamesAppAuthorsAsBots()
+            throws Exception
+    {
+        ObjectNode value = row(1);
+        ObjectNode comment = value.withObject("/activity").putArray("nodes").addObject();
+        comment.put("__typename", "IssueComment").put("createdAt", "2026-09-21T11:00:00Z").put("body", "The CI run has started");
+        comment.putObject("author").put("__typename", "Bot").put("login", "github-actions");
+        graphServer.expect(requestTo(ENDPOINT)).andRespond(withSuccess(response(value), MediaType.APPLICATION_JSON));
+        PullRequestCardSummary summary = client.fetchSummaries("pat", ImmutableList.of(REF), "viewer").getFirst();
+        assertThat(summary.latestActivity().orElseThrow().actor()).contains("github-actions[bot]");
+    }
+
+    @Test
     void asksForAtMostTwoDistinctReferencesPerQueryAndDoesNotFetchEmptySelections()
             throws Exception
     {

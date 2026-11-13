@@ -107,8 +107,8 @@ public class GitHubPullRequestSummaryClient
             statusCheckRollup { state contexts(first:1) { checkRunCountsByState { state count } statusContextCountsByState { state count } } }
             activity:timelineItems(last:1) { updatedAt totalCount nodes {
               __typename
-              ... on IssueComment { createdAt author { login } body }
-              ... on PullRequestReview { createdAt author { login } body state }
+              ... on IssueComment { createdAt author { __typename login } body }
+              ... on PullRequestReview { createdAt author { __typename login } body state }
               ... on ReviewRequestedEvent { createdAt actor { login } requestedReviewer { ... on User { login } } }
               ... on MergedEvent { createdAt actor { login } }
               ... on ClosedEvent { createdAt actor { login } }
@@ -392,9 +392,15 @@ public class GitHubPullRequestSummaryClient
             return Optional.empty();
         }
         return node.createdAt().map(at -> new PrActivitySummary(event,
-                node.author().flatMap(User::login).or(() -> node.actor().flatMap(User::login)), at,
+                node.author().flatMap(GitHubPullRequestSummaryClient::actorName).or(() -> node.actor().flatMap(User::login)), at,
                 node.state(), Optional.empty(), node.requestedReviewer().flatMap(User::login),
                 PrActivitySummary.excerpt(node.body().orElse(null)), Optional.empty(), OptionalInt.empty()));
+    }
+
+    // GraphQL names an app "github-actions" where REST says "github-actions[bot]"; downstream checks rely on the suffix.
+    private static Optional<String> actorName(User user)
+    {
+        return user.login().map(login -> "Bot".equals(user.type().orElse(null)) && !login.endsWith("[bot]") ? login + "[bot]" : login);
     }
 
     private static PrReviewState review(Review review, String login)
@@ -508,7 +514,7 @@ public class GitHubPullRequestSummaryClient
             @JsonProperty(required = true) Optional<Rollup> statusCheckRollup, @JsonProperty(required = true) ActivityConnection activity,
             @JsonProperty(required = true) Nodes<Activity> reviewRequested) {}
 
-    private record User(Optional<String> login, Optional<String> avatarUrl) {}
+    private record User(@JsonProperty("__typename") Optional<String> type, Optional<String> login, Optional<String> avatarUrl) {}
 
     private record Repository(@JsonProperty(required = true) String nameWithOwner) {}
 
