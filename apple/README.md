@@ -109,6 +109,25 @@ on the same phone to preserve its local pairing and drafts. The development
 profile expires; rebuild with current signing when Xcode reports that it needs
 renewal. TestFlight and Production CloudKit require separate distribution setup.
 
+## Publish to the App Store
+
+Store users get the iPhone app from the App Store and the Mac helper inside
+each signed ByteQuay release (see `scripts/macos-release.md`). Both use the
+Production iCloud environment; Debug builds stay on Development.
+
+1. In App Store Connect, create the app with bundle ID `com.bytequay.iphone`
+   and answer App Privacy with **Data Not Collected**. The privacy policy is
+   `https://shifting-labs.github.io/bytequay/privacy.html`.
+2. Create a team API key with the **App Manager** role and access to
+   certificates, identifiers and profiles. Store it as the secret
+   `APPLE_UPLOAD_KEY_P8` and its ID as the variable `APPLE_UPLOAD_KEY_ID`; the
+   release workflow's `APPLE_TEAM_ID` and `APPLE_API_ISSUER` are reused.
+3. Deploy the Development CloudKit schema to Production before the first
+   upload. Production can only gain fields, never lose them.
+4. Run **iPhone release → Run workflow** with a version such as `1.0.0`. It
+   archives the Release build and uploads it; the build number is the run
+   number. Test it in TestFlight, then submit it for review.
+
 ## Mac connection helper
 
 The **ByteQuayMacHelper** scheme builds a sandboxed macOS 14+ app-like helper
