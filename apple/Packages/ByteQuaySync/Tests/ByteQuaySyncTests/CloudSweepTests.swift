@@ -70,10 +70,21 @@ private func sweepRecord(_ kind: CloudDocument.Kind, expiresAt: Date, retained: 
 @Test func presenceMarksExpireAfterThirtyDaysAndRejectOtherFields() throws {
   let mac = UUID()
   let mark = PresenceRecords.record(macID: mac, seenAt: now.addingTimeInterval(-31 * 86400))
-  #expect(try PresenceRecords.seenAt(mark, macID: mac) == now.addingTimeInterval(-31 * 86400))
-  #expect(throws: CloudKitConnectionError.invalidCloudData) { try PresenceRecords.seenAt(mark, macID: UUID()) }
+  #expect(try PresenceRecords.read(mark, macID: mac) == MacPresence(seenAt: now.addingTimeInterval(-31 * 86400), protocolVersion: CompanionProtocol.version))
+  #expect(throws: CloudKitConnectionError.invalidCloudData) { try PresenceRecords.read(mark, macID: UUID()) }
   var sweep = CloudSweep()
   #expect(sweep.read([mark], now: now) == [mark.recordID])
   mark["expiresAt"] = now.addingTimeInterval(86400)
-  #expect(throws: CloudKitConnectionError.invalidCloudData) { try PresenceRecords.seenAt(mark, macID: mac) }
+  #expect(throws: CloudKitConnectionError.invalidCloudData) { try PresenceRecords.read(mark, macID: mac) }
+}
+
+@Test func presenceMarksCarryTheProtocolAndNothingElse() throws {
+  let mac = UUID()
+  let newer = PresenceRecords.record(macID: mac, seenAt: now, protocolVersion: CompanionProtocol.version + 1)
+  #expect(try PresenceRecords.read(newer, macID: mac).protocolVersion == CompanionProtocol.version + 1)
+  for (key, value) in [("protocol", nil), ("protocol", "1" as CKRecordValue?), ("protocol", Int64(0) as CKRecordValue?), ("extra", Int64(1) as CKRecordValue?)] {
+    let mark = PresenceRecords.record(macID: mac, seenAt: now)
+    mark[key] = value
+    #expect(throws: CloudKitConnectionError.invalidCloudData) { try PresenceRecords.read(mark, macID: mac) }
+  }
 }

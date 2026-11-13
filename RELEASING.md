@@ -52,6 +52,13 @@ behind, so edit the frontend rows by hand. Then check that
 The release workflow refuses a tag that differs from the version in
 `frontend/package.json`.
 
+The iPhone app has its own version. A phone and a Mac talk only when their
+`CompanionProtocol.version` (in `apple/Packages/ByteQuaySync`) matches, so
+raise it only for a change an older device can't read. When you raise it,
+release the Mac first and the iPhone after it: Mac users update from the
+sidebar, while the App Store updates phones on its own schedule. Until both
+match, each side shows which device to update.
+
 ### Tag + push
 
 ```bash

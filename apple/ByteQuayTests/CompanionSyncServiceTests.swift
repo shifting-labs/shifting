@@ -60,6 +60,27 @@ struct CompanionSyncServiceTests {
     #expect(restored.visible(unreadOnly: true).map(\.sourceID) == [pending.id])
   }
 
+  @Test func aMacOnAnotherProtocolAsksForAnUpdateAndHoldsRequests() async throws {
+    let fixture = try SyncFixture()
+    defer { fixture.clean() }
+    let service = fixture.service()
+    let store = fixture.store()
+    let claim = try await fixture.pair(service, store: store)
+    try await fixture.publish(claim: claim)
+    await fixture.cloud.setPresence(MacPresence(seenAt: .now, protocolVersion: CompanionProtocol.version + 1))
+    await service.refresh(store: store)
+    #expect(service.message == "Update ByteQuay on this iPhone to keep using Test Mac.")
+    #expect(store.tasks.isEmpty)
+    #expect(await service.send(.startTask(workspaceID: "workspace-1", prompt: "Check the build"), macID: fixture.mac.id, store: store) == nil)
+    #expect(service.outbox.visibleEntries.isEmpty)
+    await fixture.cloud.setPresence(MacPresence(seenAt: .now, protocolVersion: CompanionProtocol.version - 1))
+    await service.refresh(store: store)
+    #expect(service.versionNotes[fixture.mac.id] == "Update ByteQuay on Test Mac to use it from this iPhone.")
+    await fixture.cloud.setPresence(MacPresence(seenAt: .now, protocolVersion: CompanionProtocol.version))
+    await service.refresh(store: store)
+    #expect(service.versionNotes.isEmpty && store.tasks.count == 1)
+  }
+
   @Test func workspaceDeletionClearsOnlyItsMacBeforeSnapshotRestore() async throws {
     let first = try SyncFixture()
     let second = try SyncFixture()
@@ -809,6 +830,7 @@ private struct SyncFixture {
 
 private actor TestCompanionCloud: CompanionCloud {
   var scope: String
+  private var presenceMark: MacPresence?
   private var documents: [String: CloudDocument] = [:]
   private var pairingHosts: [UUID: PairingCodeHost] = [:]
   private var deletedKeys: [String] = []
@@ -831,6 +853,14 @@ private actor TestCompanionCloud: CompanionCloud {
 
   func ensureChangeSubscription(accountScope _: String) {
     subscriptionCount += 1
+  }
+
+  func setPresence(_ value: MacPresence?) {
+    presenceMark = value
+  }
+
+  func presence(macID _: UUID, accountScope _: String) -> MacPresence? {
+    presenceMark
   }
 
   func accountScope() throws -> String {

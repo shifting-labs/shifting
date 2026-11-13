@@ -24,13 +24,13 @@ protocol CompanionCloud: Sendable {
   func removeDocument(_ key: String, accountScope: String, matchingPayload: Data?) async throws
   func contentBytes(accountScope: String) async -> Int64?
   func cleanExpiredDocuments(accountScope: String) async throws -> Bool
-  func presence(macID: UUID, accountScope: String) async throws -> Date?
+  func presence(macID: UUID, accountScope: String) async throws -> MacPresence?
   func documentChanges(since cursor: Data?, limit: Int, accountScope: String) async throws -> CloudDocumentPage?
 }
 
 extension CompanionCloud {
   /// Test transports have no presence marks; status then shows its own publication time.
-  func presence(macID _: UUID, accountScope _: String) async throws -> Date? {
+  func presence(macID _: UUID, accountScope _: String) async throws -> MacPresence? {
     nil
   }
 }
@@ -102,6 +102,8 @@ final class CompanionSyncService {
   @ObservationIgnored private var pairingDiscovery = PairingDiscovery()
   @ObservationIgnored private var pairingDiscoveryScope: String?
   private(set) var message: String?
+  /// Set for a Mac whose protocol differs from this iPhone's; nothing else is exchanged with it until one side updates.
+  private(set) var versionNotes: [UUID: String] = [:]
   private(set) var contentBytes: Int64?
   /// This iPhone's own GitHub and GitLab sign-ins, used to read pull requests without a Mac.
   let hosting: HostingAccounts
@@ -306,7 +308,18 @@ final class CompanionSyncService {
           message = Self.safeMessage(error)
         }
       }
+      var seen: [UUID: Date] = [:]
       for entry in paired where entry.grant.status == .active {
+        // Read before anything else from the Mac: an older iPhone can't decode a newer Mac's documents.
+        if !receiveOnly, let mark = try? await cloud.presence(macID: entry.id, accountScope: scope) {
+          try checkGeneration(current)
+          seen[entry.id] = mark.seenAt
+          versionNotes[entry.id] = Self.versionNote(mark.protocolVersion, macName: entry.grant.macName)
+        }
+        if let note = versionNotes[entry.id] {
+          message = note
+          continue
+        }
         do {
           try await refresh(entry, phone: phone, scope: scope, generation: current, cloud: cloud, store: store)
         } catch {
@@ -337,11 +350,6 @@ final class CompanionSyncService {
       }
       contentBytes = await cloud.contentBytes(accountScope: scope)
       if !receiveOnly {
-        var seen: [UUID: Date] = [:]
-        for entry in paired where entry.grant.status == .active && snapshots[entry.id] != nil {
-          seen[entry.id] = try? await cloud.presence(macID: entry.id, accountScope: scope)
-          try checkGeneration(current)
-        }
         store.presence = seen
       }
       expireSnapshots()
@@ -415,6 +423,13 @@ final class CompanionSyncService {
 
   func load(_ query: ReadQuery, macID: UUID, store: AppStore, forceRefresh: Bool = false) async {
     guard !Task.isCancelled, isEnabled, !store.isPreview, accountVerified, let grant = activeGrant(macID) else { return }
+    if let note = versionNotes[macID] {
+      var state = reads.state(query, macID: macID)
+      state.message = note
+      reads.adopt(state, query: query, macID: macID)
+      store.apply(reads.state(query, macID: macID), query: query, macID: macID)
+      return
+    }
     if HostedPullRequests.isHosted(query) {
       await loadHosted(query, macID: macID, grant: grant, store: store, forceRefresh: forceRefresh)
       return
@@ -549,6 +564,10 @@ final class CompanionSyncService {
   /// Success means the exact request was saved locally; its receipt supplies execution status.
   func send(_ operation: RemoteOperation, macID: UUID, store: AppStore, inspectionOrigin: RequestInspectionOrigin? = nil) async -> UUID? {
     guard isEnabled, !store.isPreview, let grant = activeGrant(macID) else { return nil }
+    if let note = versionNotes[macID] {
+      message = note
+      return nil
+    }
     let current = generation
     do {
       let phone = try await identity()
@@ -789,6 +808,16 @@ final class CompanionSyncService {
 
   private static var now: Int64 {
     Int64(Date.now.timeIntervalSince1970 * 1000)
+  }
+
+  static func versionNote(_ version: Int, macName: String) -> String? {
+    if version > CompanionProtocol.version {
+      return "Update ByteQuay on this iPhone to keep using \(macName)."
+    }
+    if version < CompanionProtocol.version {
+      return "Update ByteQuay on \(macName) to use it from this iPhone."
+    }
+    return nil
   }
 
   private static func safeMessage(_ error: any Error) -> String {

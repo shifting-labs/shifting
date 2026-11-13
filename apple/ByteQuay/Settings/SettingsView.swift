@@ -51,7 +51,7 @@ struct SettingsView: View {
               ForEach(sync.accountVerified ? sync.paired : []) { entry in
                 NavigationLink { PairedMacDetailView(macID: entry.id) } label: {
                   SettingsRow(title: entry.grant.macName, icon: "monitor", color: CompanionStyle.teal,
-                              detail: entry.statusText, prominent: true)
+                              detail: sync.versionNotes[entry.id] ?? entry.statusText, prominent: true)
                 }
               }
               if sync.accountVerified, !sync.pending.isEmpty {
