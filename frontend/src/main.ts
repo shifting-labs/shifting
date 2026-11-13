@@ -40,7 +40,7 @@ import { BrowserTabs, limitBrowserPermissions, registerBrowserTabIpc } from './b
 import { registerFocusBreakBackground } from './focusBreakBackground';
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
-import { notificationVersion, parsePrNotificationState, pendingPrNotifications, type PrNotificationState } from './prNotifications';
+import { notificationTitle, notificationVersion, parsePrNotificationState, pendingPrNotifications, type PrNotificationState } from './prNotifications';
 import { attentionUpdate, type SentAttention } from './attentionUpdates';
 import {
   parseAgentApproval,
@@ -176,6 +176,9 @@ function notificationState(): PrNotificationState {
     catch {
       prNotificationState = { handled: {}, delivered: {} };
     }
+    // ponytail: the first delivered alert saves when asks began alerting; until then each start moves it, and asks that came while the
+    // app was closed wait in Needs attention.
+    prNotificationState.asksSince ??= Date.now();
   }
   return prNotificationState;
 }
@@ -228,7 +231,7 @@ async function pollPrNotifications(): Promise<void> {
       let notification: Notification;
       try {
         notification = new Notification({
-          title: `PR updated · ${item.repo}#${item.number}`,
+          title: notificationTitle(item),
           body: item.title,
         });
       }

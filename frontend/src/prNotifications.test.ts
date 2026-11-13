@@ -13,7 +13,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { attentionCandidates, handledEntry } from './home/attention';
-import { notificationVersion, parsePrNotificationState, pendingPrNotifications, type PrNotificationState } from './prNotifications';
+import { notificationTitle, notificationVersion, parsePrNotificationState, pendingPrNotifications, type PrNotificationState } from './prNotifications';
 import { pr as pullRequest } from './pulls/fixtures/pullRequest';
 
 const baseline = '2026-09-06T10:00:00Z';
@@ -75,5 +75,35 @@ describe('monitored PR notifications', () => {
     const pinned = parsePrNotificationState({ ...empty(), pinnedKeys: [item.key, 7] });
     expect(pinned.pinnedKeys).toEqual([item.key]);
     expect(pendingPrNotifications([pr], pinned, now)).toEqual([]);
+  });
+});
+
+describe('review request and mention alerts', () => {
+  const since = Date.parse(baseline);
+  const asked = pullRequest({
+    repo: 'owner/repo', title: 'Asks for your review', author: 'someone', htmlUrl: '', createdAt: baseline, updatedAt: activity,
+    origin: 'REVIEW_REQUESTED', reviewRequestedAt: activity,
+  });
+  const asking = (): PrNotificationState => ({ ...empty(), asksSince: since });
+
+  it('alerts once per round of review without a bell, and not for requests from before these alerts began', () => {
+    const [item] = pendingPrNotifications([asked], asking(), now);
+    expect(notificationTitle(item)).toBe('Review requested · owner/repo#42');
+    const delivered = { ...asking(), delivered: { [item.key]: notificationVersion(item) } };
+    expect(pendingPrNotifications([{ ...asked, commentCount: 2, updatedAt: '2026-09-06T10:05:00Z' }], delivered, now)).toEqual([]);
+    const again = { ...asked, reviewedAt: '2026-09-06T10:02:00Z', handledAction: 'COMMENTED' as const, reviewRequestedAt: '2026-09-06T10:03:00Z' };
+    expect(pendingPrNotifications([again], delivered, now)).toHaveLength(1);
+    expect(pendingPrNotifications([{ ...asked, reviewRequestedAt: '2026-09-06T09:00:00Z' }], asking(), now)).toEqual([]);
+    expect(pendingPrNotifications([asked], empty(), now)).toEqual([]);
+  });
+
+  it('alerts once when a pull request mentions the viewer, and keeps when these alerts began', () => {
+    const mention = { ...asked, origin: 'OTHER' as const, reviewRequestedAt: null, mentioned: true };
+    const [item] = pendingPrNotifications([mention], asking(), now);
+    expect(notificationTitle(item)).toBe('You were mentioned · owner/repo#42');
+    const delivered = { ...asking(), delivered: { [item.key]: notificationVersion(item) } };
+    expect(pendingPrNotifications([{ ...mention, updatedAt: '2026-09-06T10:05:00Z' }], delivered, now)).toEqual([]);
+    expect(pendingPrNotifications([{ ...mention, mentioned: false }], asking(), now)).toEqual([]);
+    expect(parsePrNotificationState(JSON.parse(JSON.stringify(delivered))).asksSince).toBe(since);
   });
 });

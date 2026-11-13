@@ -24,19 +24,41 @@ export type PrNotificationState = {
   handled: Handled;
   delivered: Record<string, string>;
   pinnedKeys?: string[];
+  /** When alerts for review requests and mentions began, so the asks already waiting then stay quiet. */
+  asksSince?: number;
 };
 
-export function notificationVersion(item: AttentionItem, handled?: Handled[string]): string {
-  return JSON.stringify([item.pr?.monitoredAt, attentionActivityVersion(item), handled?.kind === 'snooze' ? handled.until : null]);
+/** A review request for the viewer or a mention of them, which alerts on any pull request, with or without a bell. */
+function asksViewer(item: AttentionItem): boolean {
+  return item.kind === 'review' || item.pr?.mentioned === true;
 }
 
-/** The monitoring baseline prevents enabling the bell from announcing existing activity. */
+export function notificationVersion(item: AttentionItem, handled?: Handled[string]): string {
+  const pr = item.pr;
+  const snoozed = handled?.kind === 'snooze' ? handled.until : null;
+  // ponytail: an ask alerts once per round of review, known by the viewer's last review as the review-requested rule counts it, and once
+  // per mentioned pull request; a second mention on the same one stays quiet until the inbox reports when each mention happened.
+  return JSON.stringify(pr?.monitoredAt != null ? [pr.monitoredAt, attentionActivityVersion(item), snoozed]
+    : ['ask', item.kind === 'review' ? `review:${pr?.reviewedAt ?? ''}` : null, pr?.mentioned === true, snoozed]);
+}
+
+/** What the alert says happened: a bell pull request's update, or the ask that alerts on any other one. */
+export function notificationTitle(item: AttentionItem): string {
+  const what = item.pr?.monitoredAt != null ? 'PR updated' : item.kind === 'review' ? 'Review requested' : 'You were mentioned';
+  return `${what} · ${item.repo}#${item.number}`;
+}
+
+/**
+ * A bell pull request alerts on activity after the bell was set, so enabling it does not announce what was already there. Any other
+ * pull request alerts when it asks for the viewer's review or mentions them, after asks began alerting.
+ */
 export function pendingPrNotifications(prs: PullRequestDto[], state: PrNotificationState, now: number): AttentionItem[] {
   return visibleAttention(attentionCandidates(prs), state.handled, now).filter(item => {
     const pr = item.pr;
-    return !state.pinnedKeys?.includes(item.key) && pr?.monitoredAt != null
-      && Date.parse(pr.activityAt ?? pr.updatedAt) > Date.parse(pr.monitoredAt)
-      && state.delivered[item.key] !== notificationVersion(item, state.handled[item.key]);
+    if (pr === null || state.pinnedKeys?.includes(item.key)) return false;
+    const due = pr.monitoredAt != null ? Date.parse(pr.activityAt ?? pr.updatedAt) > Date.parse(pr.monitoredAt)
+      : asksViewer(item) && Date.parse((item.kind === 'review' ? pr.reviewRequestedAt : null) ?? pr.updatedAt) > (state.asksSince ?? now);
+    return due && state.delivered[item.key] !== notificationVersion(item, state.handled[item.key]);
   });
 }
 
@@ -48,6 +70,7 @@ function object(value: unknown): value is Record<string, unknown> {
 export function parsePrNotificationState(value: unknown): PrNotificationState {
   const state: PrNotificationState = { handled: {}, delivered: {} };
   if (!object(value)) return state;
+  if (typeof value.asksSince === 'number' && Number.isFinite(value.asksSince)) state.asksSince = value.asksSince;
   if (Array.isArray(value.pinnedKeys)) state.pinnedKeys = value.pinnedKeys.filter((key): key is string => typeof key === 'string');
   if (object(value.delivered)) {
     state.delivered = Object.fromEntries(Object.entries(value.delivered).filter((entry): entry is [string, string] =>
