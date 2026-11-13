@@ -36,11 +36,14 @@ import com.google.common.collect.ImmutableList;
 import org.springframework.stereotype.Service;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.IntStream;
 
 import static com.bytequay.app.git.command.RepositoryUrls.isPlainHttps;
@@ -64,6 +67,8 @@ public class WorkspaceHostingService
     private final PullRequestRows rows;
     private final WorkspacePaths paths;
     private final Clock clock;
+    private static final Duration VERIFIED_FOR = Duration.ofMinutes(5);
+    private final Map<String, Verified> verified = new ConcurrentHashMap<>();
 
     public WorkspaceHostingService(WorkspaceStore workspaces, HostingIdentityStore identities,
             HostingConnectionService connections, HostingPullRequestService requests,
@@ -134,18 +139,30 @@ public class WorkspaceHostingService
         return RepoRef.of(path.substring(0, slash), path.substring(slash + 1));
     }
 
-    /** Reads the workspace repository from its provider to verify it is still the same one, and stores it. */
+    /**
+     * Reads the workspace repository from its provider to verify it is still the same one, and stores it. A verification stands for a few
+     * minutes per credential, so every action on the workspace does not wait for one more request; a rename or move shows within that time.
+     */
     public WorkspaceHostingRead captureRead(String workspaceId)
     {
         Workspace workspace = requireWorkspace(workspaces, workspaceId);
         WorkspaceHostingBinding binding = binding(workspaceId);
         HostingReadSession session = session(workspace, binding);
+        Instant now = clock.instant();
+        Verified known = verified.get(workspaceId);
+        if (known != null && known.credential().equals(session.credentialScope()) && known.repository().id() == binding.monitoredRepositoryId()
+                && now.isBefore(known.at().plus(VERIFIED_FOR))) {
+            return new WorkspaceHostingRead(session, known.repository(), known.login());
+        }
         HostingRepository repository = connections.resolveRepositoryById(session, Long.toString(workspace.monitoredRepositoryId()));
         HostingAccount account = account(session);
         checkArgument(repository.remoteId().equals(Long.toString(workspace.monitoredRepositoryId())), "Workspace repository identity changed");
         checkArgument(repository.id() == binding.monitoredRepositoryId(), "Workspace repository identity changed");
+        verified.put(workspaceId, new Verified(session.credentialScope(), repository, account.login(), now));
         return new WorkspaceHostingRead(session, repository, account.login());
     }
+
+    private record Verified(String credential, HostingRepository repository, String login, Instant at) {}
 
     /** Another repository on the workspace's server, read with the workspace's account, such as a cherry-pick source. */
     public HostingTarget repositoryTarget(String workspaceId, String fullPath)

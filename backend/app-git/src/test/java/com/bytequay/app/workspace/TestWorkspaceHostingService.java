@@ -161,6 +161,45 @@ class TestWorkspaceHostingService
     }
 
     @Test
+    void aVerifiedRepositoryStandsForFiveMinutesBeforeItIsReadAgain()
+    {
+        Instant[] now = {NOW};
+        Clock moving = new Clock()
+        {
+            @Override
+            public ZoneOffset getZone()
+            {
+                return ZoneOffset.UTC;
+            }
+
+            @Override
+            public Clock withZone(java.time.ZoneId zone)
+            {
+                return this;
+            }
+
+            @Override
+            public Instant instant()
+            {
+                return now[0];
+            }
+        };
+        WorkspaceHostingService timed = new WorkspaceHostingService(workspaces, identities, connections, cache,
+                new WorkspacePaths("/tmp/managed-workspaces"), moving, legacy);
+        timed.bind("workspace", 20);
+        clearInvocations(repositories);
+
+        timed.captureRead("workspace");
+        now[0] = NOW.plusSeconds(299);
+        assertThat(timed.captureRead("workspace").repository().id()).isEqualTo(31);
+        verify(repositories, times(1)).findById(any(), eq("200"));
+
+        now[0] = NOW.plusSeconds(300);
+        timed.captureRead("workspace");
+        verify(repositories, times(2)).findById(any(), eq("200"));
+    }
+
+    @Test
     void unboundWorkspaceAsksForAnAccount()
     {
         assertThatThrownBy(() -> service.captureRead("workspace"))
