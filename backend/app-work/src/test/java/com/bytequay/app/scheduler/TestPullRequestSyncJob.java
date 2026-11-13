@@ -33,9 +33,11 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Optional;
 
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -121,6 +123,35 @@ class TestPullRequestSyncJob
         job.tick();
         verify(refreshService, org.mockito.Mockito.times(2)).refreshScheduledDashboard();
         verify(refreshService, org.mockito.Mockito.times(3)).warmRecentDetails(30);
+    }
+
+    @Test
+    void aFailedPassTriesOnceMoreAfterTwoMinutesThenWaitsItsInterval()
+    {
+        PullRequestRefreshService refreshService = mock(PullRequestRefreshService.class);
+        when(refreshService.hasDiscoveryAccounts()).thenReturn(true);
+        doThrow(new IllegalStateException("network is down")).when(refreshService).refreshScheduledDashboard();
+        MutableClock clock = new MutableClock(Instant.parse("2026-09-10T08:00:00Z"));
+        PullRequestSyncJob job = new PullRequestSyncJob(
+                refreshService, mock(WorkspaceMetadataService.class),
+                mock(WorkspaceStore.class), configuredCredentials(), idleSettings(), clock);
+
+        job.tick();
+        clock.advance(Duration.ofMinutes(1));
+        job.tick();
+        verify(refreshService).refreshScheduledDashboard();
+
+        clock.advance(Duration.ofMinutes(1));
+        job.tick();
+        verify(refreshService, times(2)).refreshScheduledDashboard();
+
+        // The retry failed too, so the pass waits its full interval from there.
+        clock.advance(Duration.ofMinutes(29));
+        job.tick();
+        verify(refreshService, times(2)).refreshScheduledDashboard();
+        clock.advance(Duration.ofMinutes(1));
+        job.tick();
+        verify(refreshService, times(3)).refreshScheduledDashboard();
     }
 
     @Test

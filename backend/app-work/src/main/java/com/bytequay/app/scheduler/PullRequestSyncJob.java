@@ -13,6 +13,7 @@
  */
 package com.bytequay.app.scheduler;
 
+import com.bytequay.app.repository.github.GitHubRateLimitException.Outcome;
 import com.bytequay.app.service.credentials.CredentialService;
 import com.bytequay.app.service.pr.PullRequestRefreshService;
 import com.bytequay.app.service.settings.AppSettingsService;
@@ -48,9 +49,9 @@ public class PullRequestSyncJob
     private final CredentialService credentials;
     private final AppSettingsService appSettings;
     private final Clock clock;
-    private volatile Instant lastRefreshedAt = Instant.EPOCH;
-    private volatile Instant lastWorkspaceRefreshedAt = Instant.EPOCH;
-    private volatile Instant lastWarmedAt = Instant.EPOCH;
+    private final Pass dashboard = new Pass(Duration.ofMinutes(30));
+    private final Pass workspaceScan = new Pass(Duration.ofMinutes(30));
+    private final Pass warming = new Pass(Duration.ofMinutes(10));
 
     public PullRequestSyncJob(
             PullRequestRefreshService refreshService,
@@ -77,24 +78,57 @@ public class PullRequestSyncJob
         }
         Instant now = Instant.now(clock);
         boolean globalConfigured = credentials.isGitHubAccountConfigured();
-        if (refreshService.hasDiscoveryAccounts() && !now.isBefore(lastRefreshedAt.plus(Duration.ofMinutes(30)))) {
-            lastRefreshedAt = now;
-            refreshQuietly(log, "Pull request refresh for global dashboard", refreshService::refreshScheduledDashboard);
+        if (refreshService.hasDiscoveryAccounts() && dashboard.due(now)) {
+            dashboard.ran(now, refreshQuietly(log, "Pull request refresh for global dashboard", refreshService::refreshScheduledDashboard));
         }
-        if (!now.isBefore(lastWorkspaceRefreshedAt.plus(Duration.ofMinutes(30)))) {
-            lastWorkspaceRefreshedAt = now;
+        if (workspaceScan.due(now)) {
             List<Workspace> watched = workspaces.findAll();
-            watched.forEach(workspace -> refreshQuietly(log, "Pull request refresh for " + workspace.monitoredRepository().fullName(),
-                    () -> refreshService.refreshWorkspace(workspace.id())));
+            Outcome outcome = Outcome.DONE;
+            for (Workspace workspace : watched) {
+                if (refreshQuietly(log, "Pull request refresh for " + workspace.monitoredRepository().fullName(),
+                        () -> refreshService.refreshWorkspace(workspace.id())) == Outcome.FAILED) {
+                    outcome = Outcome.FAILED;
+                }
+            }
+            workspaceScan.ran(now, outcome);
             // Workspaces on the same hosting repository share its metadata.
             Set<Long> metadataRepositories = new HashSet<>();
             watched.stream()
                     .filter(workspace -> workspaces.findHostingRepositoryId(workspace.id()).filter(metadataRepositories::add).isPresent())
                     .forEach(workspace -> metadata.synchronize(workspace.id()));
         }
-        if (globalConfigured && !now.isBefore(lastWarmedAt.plus(Duration.ofMinutes(10)))) {
-            lastWarmedAt = now;
-            refreshQuietly(log, "Pull request refresh for warm PR details", () -> refreshService.warmRecentDetails(appSettings.preferences().prWarmCount()));
+        if (globalConfigured && warming.due(now)) {
+            warming.ran(now, refreshQuietly(log, "Pull request refresh for warm PR details",
+                    () -> refreshService.warmRecentDetails(appSettings.preferences().prWarmCount())));
+        }
+    }
+
+    /**
+     * One periodic pass, due once its interval passed. A failed pass, often the network still waking with the Mac, is tried once
+     * more after two minutes; a second failure in a row waits the full interval, so a repository that always fails cannot set the pace.
+     */
+    private static final class Pass
+    {
+        private static final Duration RETRY = Duration.ofMinutes(2);
+
+        private final Duration interval;
+        private Instant next = Instant.EPOCH;
+        private boolean retrying;
+
+        private Pass(Duration interval)
+        {
+            this.interval = requireNonNull(interval, "interval is null");
+        }
+
+        boolean due(Instant now)
+        {
+            return !now.isBefore(next);
+        }
+
+        void ran(Instant now, Outcome outcome)
+        {
+            retrying = outcome == Outcome.FAILED && !retrying;
+            next = now.plus(retrying ? RETRY : interval);
         }
     }
 }
