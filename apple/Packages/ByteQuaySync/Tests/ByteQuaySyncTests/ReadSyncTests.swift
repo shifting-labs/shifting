@@ -44,15 +44,15 @@ import Testing
 
 @Test func readCacheIdentityIsStableWithoutAcceptingAnOldAttempt() throws {
   let f = try ReadFixture()
-  let first = try f.interest(.pullRequests(workspaceID: "workspace", page: 1, pageSize: 30))
+  let first = try f.interest(.workItems(workspaceID: "workspace"))
   let second = try f.interest(first.query)
   #expect(try first.cacheID == second.cacheID)
   #expect(first.requestID != second.requestID)
   #expect(try first.cacheID != first.query.cacheID(accountScope: f.scope, macID: UUID(), phoneID: f.phone.id))
   #expect(try first.cacheID != first.query.cacheID(accountScope: f.scope, macID: f.mac.id, phoneID: UUID()))
-  #expect(try first.cacheID != f.interest(.pullRequests(workspaceID: "workspace", page: 2, pageSize: 30)).cacheID)
+  #expect(try first.cacheID != f.interest(.workItems(workspaceID: "other")).cacheID)
   let projection = try ReadProjection(source: SourceRevision(epoch: #require(UUID(uuidString: "00000000-0000-0000-0000-000000000001")), revision: 0), interest: first, generatedAt: f.now, status: .ok,
-                                      data: JSONSerialization.data(withJSONObject: ["version": 1, "generatedAt": f.now, "pullRequests": []]))
+                                      data: JSONSerialization.data(withJSONObject: ["version": 1, "generatedAt": f.now, "workItems": []]))
   let signed = try f.mac.sign(payload: projection.encoded(), purpose: .readProjection)
   #expect(try signed.verifiedReadProjection(interest: first, mac: f.mac.publicIdentity, accountScope: f.scope, now: f.now) == projection)
   #expect(throws: PairingError.wrongDevice) {
@@ -75,7 +75,13 @@ import Testing
   fields["query"] = ["kind": "catalog", "url": "https://example.com"]
   let unknown = try JSONSerialization.data(withJSONObject: fields, options: [.sortedKeys, .withoutEscapingSlashes])
   #expect(throws: PairingError.invalidData) { try ReadInterest.decode(unknown) }
-  for query in [ReadQuery.pullRequests(workspaceID: "workspace", page: 0, pageSize: 100),
+  let head = String(repeating: "a", count: 40)
+  // Pull requests come from GitHub or GitLab on the phone; neither side carries one between devices.
+  for query in [ReadQuery.pullRequests(workspaceID: "workspace", page: 1, pageSize: 30), .pullRequest(workspaceID: "workspace", number: 7),
+                .pullRequestDiscussion(workspaceID: "workspace", number: 7, expectedHead: head, page: 1, pageSize: 20),
+                .pullRequestFiles(workspaceID: "workspace", number: 7, expectedHead: head, page: 1, pageSize: 30),
+                .pullRequestPatch(workspaceID: "workspace", number: 7, expectedHead: head, path: "file.swift"),
+                .pullRequestReview(workspaceID: "workspace", number: 7, expectedHead: head, page: 0, pageSize: 20),
                 .messages(conversationID: "../history", limit: 50), .messages(conversationID: UUID().uuidString, limit: 51),
                 .workItems(workspaceID: "a\nsecond-field")]
   {

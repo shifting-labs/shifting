@@ -330,53 +330,6 @@ struct CompanionReadServiceTests {
     #expect(restored.state(.catalog, macID: f.mac.id).data == nil)
   }
 
-  @Test func failedRefreshPreservesRecentAndSignedCacheWithoutRenewingActionAuthority() async throws {
-    let pr = PRDetailFixture(now: Date.now.addingTimeInterval(-2))
-    let f = try ReadServiceFixture(mac: pr.mac, phone: pr.phone, now: pr.now)
-    defer { f.clean() }
-    let query = ReadQuery.pullRequest(workspaceID: "workspace", number: 12)
-    let service = f.service()
-    await service.load(query, grant: f.grant, phone: f.phone, via: f.cloud, now: f.now)
-    try await f.publish(status: .ok, data: JSONSerialization.data(withJSONObject: pr.json()))
-    await service.load(query, grant: f.grant, phone: f.phone, via: f.cloud, now: f.now)
-    let received = service.state(query, macID: f.mac.id)
-    _ = try PullRequestActionContext(read: received, request: pr.request(), grant: f.grant, requiresWrite: true, now: f.now)
-    let suite = "ByteQuayReadFailure.\(UUID())"
-    let defaults = try #require(UserDefaults(suiteName: suite))
-    defer { defaults.removePersistentDomain(forName: suite) }
-    let recentFile = f.directory.appending(path: "recent/cards.json")
-    let store = AppStore(defaults: defaults, recentFile: recentFile)
-    let snapshot = try MacSnapshot(source: SourceRevision(epoch: #require(UUID(uuidString: "00000000-0000-0000-0000-000000000001")), revision: 0), macID: f.mac.id, accountScope: f.scope, macName: "Fixture Mac", publishedAt: Int64(f.now.timeIntervalSince1970 * 1000),
-                                   expiresAt: f.grant.expiresAt, snapshot: SnapshotProjection(tasks: [], truncated: false))
-    store.replaceConnectedSnapshots([snapshot], now: f.now)
-    store.activateAttention(scope: f.scope, macIDs: [f.mac.id], sources: [f.mac.id: snapshot.source])
-    store.activateRecent(scope: f.scope)
-    store.rememberOpenedPullRequest(pr.request())
-    store.visit(pr.request(), now: f.now)
-    await service.load(query, grant: f.grant, phone: f.phone, via: f.cloud, now: f.now.addingTimeInterval(21))
-    try await f.publish(status: .failed, now: f.now.addingTimeInterval(22))
-    await service.load(query, grant: f.grant, phone: f.phone, via: f.cloud, now: f.now.addingTimeInterval(23))
-    let failed = service.state(query, macID: f.mac.id)
-    #expect(failed.data == received.data && failed.generatedAt == received.generatedAt && failed.sourceGrant == received.sourceGrant)
-    #expect(failed.isCached && failed.isStale && !failed.isWaiting && !failed.isUnavailable && failed.message != nil)
-    #expect(throws: (any Error).self) {
-      try PullRequestActionContext(read: failed, request: pr.request(), grant: f.grant, requiresWrite: true, now: f.now.addingTimeInterval(23))
-    }
-    store.apply(failed, query: query, macID: f.mac.id)
-    #expect(store.filteredPullRequests(section: .recent, now: f.now).count == 1)
-    let restarted = f.service()
-    await restarted.load(query, grant: f.grant, phone: f.phone, via: f.cloud, now: f.now.addingTimeInterval(25))
-    let restored = restarted.state(query, macID: f.mac.id)
-    #expect(restored.data == received.data && restored.generatedAt == received.generatedAt && restored.isCached)
-    let restoredStore = AppStore(defaults: defaults, recentFile: recentFile)
-    restoredStore.replaceConnectedSnapshots([snapshot], now: f.now)
-    restoredStore.activateAttention(scope: f.scope, macIDs: [f.mac.id], sources: [f.mac.id: snapshot.source])
-    restoredStore.activateRecent(scope: f.scope)
-    #expect(restoredStore.filteredPullRequests(section: .recent, now: f.now).count == 1)
-    restarted.clear(macID: f.mac.id)
-    #expect(restarted.state(query, macID: f.mac.id).data == nil)
-  }
-
   @Test func failedFirstReadShowsRetryWithoutInventingDataOrFreshness() async throws {
     let f = try ReadServiceFixture()
     defer { f.clean() }

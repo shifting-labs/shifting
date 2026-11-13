@@ -32,8 +32,9 @@ class TestCompanionReadController
     private final CompanionCatalogService catalog = mock(CompanionCatalogService.class);
     private final CompanionConversationReader conversations = mock(CompanionConversationReader.class);
     private final CompanionWorkReader work = mock(CompanionWorkReader.class);
-    private final CompanionPullRequestReader pullRequests = mock(CompanionPullRequestReader.class);
-    private final CompanionReadController controller = new CompanionReadController(pairing, catalog, conversations, work, pullRequests, mock(CompanionPullRequestRefresh.class));
+    private final CompanionPullRequestReviewReader reviews = mock(CompanionPullRequestReviewReader.class);
+    private final CompanionPullRequestRefresh refresh = mock(CompanionPullRequestRefresh.class);
+    private final CompanionReadController controller = new CompanionReadController(pairing, catalog, conversations, work, reviews, refresh);
 
     @Test
     void everyReadRequiresEnabledAccessAndAnActivePhoneGrant()
@@ -41,14 +42,13 @@ class TestCompanionReadController
         when(pairing.state()).thenReturn(CompanionHttpContract.State.empty());
         assertThatThrownBy(controller::catalog).isInstanceOf(ResponseStatusException.class);
         assertThatThrownBy(controller::conversations).isInstanceOf(ResponseStatusException.class);
-        assertThatThrownBy(() -> controller.pullRequests("workspace", 1, 10)).isInstanceOf(ResponseStatusException.class);
         assertThatThrownBy(() -> controller.messages("conversation", 10)).isInstanceOf(ResponseStatusException.class);
         assertThatThrownBy(() -> controller.workItems("workspace")).isInstanceOf(ResponseStatusException.class);
         assertThatThrownBy(() -> controller.taskResults("workspace")).isInstanceOf(ResponseStatusException.class);
-        assertThatThrownBy(() -> controller.pullRequest("workspace", 7)).isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> controller.review(7, "workspace", "a".repeat(40), 1, 20)).isInstanceOf(ResponseStatusException.class);
         when(pairing.state()).thenReturn(enabled(ImmutableList.of()));
         assertThatThrownBy(controller::catalog).isInstanceOf(ResponseStatusException.class);
-        verifyNoInteractions(catalog, conversations, work, pullRequests, mock(CompanionPullRequestRefresh.class));
+        verifyNoInteractions(catalog, conversations, work, reviews, refresh);
 
         String id = "11111111-1111-4111-8111-111111111111";
         CompanionHttpContract.Grant grant = new CompanionHttpContract.Grant(1, id, id, id, "a".repeat(64), "Mac", "YQ==", id, "iPhone", "YQ==", 1, 1000, 1, "active");

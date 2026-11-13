@@ -52,51 +52,20 @@ public final class CompanionReadContract
         }
     }
 
-    public record PullRequests(int version, long generatedAt, @JsonProperty("workspaceID") String workspaceId,
-            @JsonProperty("hostingAccountID") long hostingAccountId, @JsonProperty("hostingRepositoryID") long hostingRepositoryId,
-            String provider, String serverHost, Optional<Long> lastMetadataSyncAt, int page, int pageSize, List<PullRequest> pullRequests, boolean hasNext,
-            boolean truncated)
+    /** A private review's findings for one pull request head; no investigation, source file contents, or tool logs cross this boundary. */
+    public record Review(int version, long generatedAt, String workspaceID, long hostingAccountID, long hostingRepositoryID, int number, String expectedHead,
+            Optional<Long> validatedAt, boolean stale, int page, int pageSize, Optional<ReviewSummary> review, List<Finding> findings, boolean hasNext, boolean truncated)
     {
-        public PullRequests
+        public Review
         {
-            pullRequests = ImmutableList.copyOf(pullRequests);
+            findings = ImmutableList.copyOf(findings);
         }
     }
 
-    public record PullRequest(long id, int number, String repository, String title, String author, String state, boolean draft, long updatedAt,
-            Optional<Long> expiresAt, String origin,
-            List<String> requestedReviewers, Optional<String> reviewRequester, Optional<String> ciStatus, Optional<String> expectedHead, boolean truncated)
-    {
-        public PullRequest
-        {
-            requestedReviewers = ImmutableList.copyOf(requestedReviewers);
-        }
-    }
+    public record ReviewSummary(String id, String state, String taskID, long updatedAt, Optional<String> observedHead, boolean active, Optional<String> runState) {}
 
-    public record PullRequestDetail(int version, long generatedAt, @JsonProperty("workspaceID") String workspaceId,
-            @JsonProperty("hostingAccountID") long hostingAccountId, @JsonProperty("hostingRepositoryID") long hostingRepositoryId,
-            String provider, String serverHost, Optional<Long> id, int number, String title, String author, String state, boolean draft,
-            String body, Optional<String> expectedHead, List<String> requestedReviewers, boolean requestedReviewersComplete,
-            Optional<Boolean> viewerCanWrite, long validatedAt, Optional<Long> permissionsValidatedAt, Optional<Long> checksValidatedAt,
-            List<Check> checks, boolean checksComplete, Optional<String> headRef, Optional<String> baseRef,
-            Optional<PullRequestTaskLink> linkedTask, Optional<PullRequestReviewLink> privateReview, boolean linksComplete, boolean stale, boolean truncated,
-            Optional<Long> cardExpiresAt)
-    {
-        public PullRequestDetail
-        {
-            requestedReviewers = ImmutableList.copyOf(requestedReviewers);
-            checks = ImmutableList.copyOf(checks);
-        }
-    }
-
-    public record PullRequestTaskLink(@JsonProperty("workspaceID") String workspaceId, @JsonProperty("hostingAccountID") long hostingAccountId,
-            @JsonProperty("hostingRepositoryID") long hostingRepositoryId, int number, @JsonProperty("taskID") String taskId, String title, String state) {}
-
-    public record PullRequestReviewLink(@JsonProperty("workspaceID") String workspaceId, @JsonProperty("hostingAccountID") long hostingAccountId,
-            @JsonProperty("hostingRepositoryID") long hostingRepositoryId, int number, @JsonProperty("reviewID") String reviewId,
-            @JsonProperty("taskID") String taskId, String state, Optional<String> observedHead, long updatedAt) {}
-
-    public record Check(Optional<Long> id, String name, Optional<String> status, Optional<String> conclusion, Optional<Long> startedAt, Optional<Long> completedAt) {}
+    public record Finding(String id, String title, String body, Optional<String> severity, String state, String validatedHead, boolean outdated,
+            Optional<String> path, Optional<String> side, Optional<Integer> startLine, Optional<Integer> endLine, boolean truncated) {}
 
     public record Conversations(int version, long generatedAt, List<Conversation> conversations, boolean truncated)
     {

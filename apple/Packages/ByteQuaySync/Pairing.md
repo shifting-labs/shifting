@@ -250,8 +250,10 @@ An unavailable response removes prior content. Phone caches reverify the Mac
 key, scope, grant, query, and attempt before showing a cached response, retain
 it for at most 24 hours, and mark it stale. A cache never authorizes a write.
 Current task controls use `currentTurn.turnID`, never a completed result's turn.
-PR sections and patches include the exact viewed head; only the selected patch
-is requested. Full task logs, audio, and repository files are excluded.
+Pull request lists, details, discussion, files, and patches are never read
+interests: the phone reads them from GitHub or GitLab, and both devices reject an
+interest that names one. A private review's findings include the exact viewed
+head. Full task logs, audio, and repository files are excluded.
 
 Work-item details use `{kind:"workItem",workspaceID,workItemID}` and retain
 bounded task/PR/context links. Linked PR identity is navigation only; opening

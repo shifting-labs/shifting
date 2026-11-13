@@ -16,7 +16,7 @@ package com.bytequay.app.companion;
 import com.bytequay.app.companion.CompanionReadContract.Catalog;
 import com.bytequay.app.companion.CompanionReadContract.Conversations;
 import com.bytequay.app.companion.CompanionReadContract.Messages;
-import com.bytequay.app.companion.CompanionReadContract.PullRequests;
+import com.bytequay.app.companion.CompanionReadContract.Review;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -36,17 +36,17 @@ public class CompanionReadController
     private final CompanionCatalogService catalog;
     private final CompanionConversationReader conversations;
     private final CompanionWorkReader work;
-    private final CompanionPullRequestReader pullRequests;
+    private final CompanionPullRequestReviewReader reviews;
     private final CompanionPullRequestRefresh refresh;
 
     public CompanionReadController(CompanionPairingService pairing, CompanionCatalogService catalog, CompanionConversationReader conversations, CompanionWorkReader work,
-            CompanionPullRequestReader pullRequests, CompanionPullRequestRefresh refresh)
+            CompanionPullRequestReviewReader reviews, CompanionPullRequestRefresh refresh)
     {
         this.pairing = requireNonNull(pairing, "pairing is null");
         this.catalog = requireNonNull(catalog, "catalog is null");
         this.conversations = requireNonNull(conversations, "conversations is null");
         this.work = requireNonNull(work, "work is null");
-        this.pullRequests = requireNonNull(pullRequests, "pullRequests is null");
+        this.reviews = requireNonNull(reviews, "reviews is null");
         this.refresh = requireNonNull(refresh, "refresh is null");
     }
 
@@ -57,21 +57,15 @@ public class CompanionReadController
         return catalog.catalog();
     }
 
-    @GetMapping("/pull-requests")
-    public PullRequests pullRequests(@RequestParam("workspaceID") String workspaceId,
-            @RequestParam(defaultValue = "1") int page, @RequestParam(defaultValue = "40") int pageSize)
+    /** The phone reads pull requests from GitHub or GitLab itself; only a private review's findings live on this Mac. */
+    @GetMapping("/pull-requests/{number}/review")
+    public Review review(@PathVariable int number, @RequestParam("workspaceID") String workspaceId, @RequestParam String expectedHead,
+            @RequestParam(defaultValue = "1") int page, @RequestParam(defaultValue = "20") int pageSize)
     {
         requirePaired();
-        return catalog.pullRequests(workspaceId, page, pageSize);
-    }
-
-    @GetMapping("/pull-requests/{number}")
-    public CompanionReadContract.PullRequestDetail pullRequest(@RequestParam("workspaceID") String workspaceId, @PathVariable int number)
-    {
+        refresh.ensure(workspaceId, number, expectedHead);
         requirePaired();
-        refresh.ensure(workspaceId, number, "overview", java.util.Optional.empty());
-        requirePaired();
-        return pullRequests.detail(workspaceId, number);
+        return reviews.review(workspaceId, number, expectedHead, page, pageSize);
     }
 
     @GetMapping("/conversations")

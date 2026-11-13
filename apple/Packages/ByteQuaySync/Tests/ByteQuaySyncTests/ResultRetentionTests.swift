@@ -51,7 +51,6 @@ import Testing
   let now: Int64 = 1_800_000_000_000
   let conversation = UUID().uuidString
   let cases: [(ReadQuery, [String: Any])] = [
-    (.pullRequests(workspaceID: "workspace", page: 1, pageSize: 30), ["pullRequests": [["expiresAt": now + 1000], ["expiresAt": NSNull()]]]),
     (.taskResults(workspaceID: "workspace"), ["results": [["text": NSNull(), "expiresAt": now - 1, "cardExpiresAt": now + 1000]]]),
     (.conversations, ["conversations": [["expiresAt": now + 1000]]]),
     (.messages(conversationID: conversation, limit: 50), ["conversation": ["expiresAt": now + 1000]]),

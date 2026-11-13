@@ -18,14 +18,11 @@ import com.bytequay.app.service.pr.PullRequestRefreshService;
 import com.bytequay.app.service.pr.PullRequestService;
 import com.bytequay.app.workspace.WorkspaceHostingService;
 import com.bytequay.core.domain.CachedPrMetadata;
-import com.bytequay.core.domain.PrDetailFreshness;
 import com.bytequay.core.domain.PullRequest;
-import com.bytequay.core.domain.StoredPrDetail;
 import com.bytequay.core.domain.Workspace;
 import com.bytequay.core.hosting.HostingPullRequestSnapshot;
 import com.bytequay.core.hosting.WorkspaceHostingBinding;
 import com.bytequay.core.store.PrDetailStore;
-import com.bytequay.core.store.PrDiffStore;
 import com.bytequay.core.store.PullRequestStore;
 import com.bytequay.core.store.WorkspaceStore;
 import org.springframework.http.HttpStatus;
@@ -42,7 +39,7 @@ import static com.bytequay.core.hosting.HostingPullRequestSnapshot.CONNECTED_ACC
 import static com.google.common.base.Preconditions.checkArgument;
 import static java.util.Objects.requireNonNull;
 
-/** Only an explicit selected phone read can fill its missing cache; periodic catalog sync never calls this service. */
+/** Only a phone's private-review read can refresh its pull request's cached metadata; periodic catalog sync never calls this service. */
 @Service
 public class CompanionPullRequestRefresh
 {
@@ -51,64 +48,41 @@ public class CompanionPullRequestRefresh
     private final WorkspaceHostingService hosting;
     private final PullRequestStore rows;
     private final PrDetailStore details;
-    private final PrDiffStore diffs;
     private final PullRequestService requests;
     private final PullRequestRefreshService refresh;
     private final Clock clock;
 
     public CompanionPullRequestRefresh(CompanionCatalogService catalog, WorkspaceStore workspaces, WorkspaceHostingService hosting,
-            PullRequestStore rows, PrDetailStore details, PrDiffStore diffs, PullRequestService requests, PullRequestRefreshService refresh, Clock clock)
+            PullRequestStore rows, PrDetailStore details, PullRequestService requests, PullRequestRefreshService refresh, Clock clock)
     {
         this.catalog = requireNonNull(catalog, "catalog is null");
         this.workspaces = requireNonNull(workspaces, "workspaces is null");
         this.hosting = requireNonNull(hosting, "hosting is null");
         this.rows = requireNonNull(rows, "rows is null");
         this.details = requireNonNull(details, "details is null");
-        this.diffs = requireNonNull(diffs, "diffs is null");
         this.requests = requireNonNull(requests, "requests is null");
         this.refresh = requireNonNull(refresh, "refresh is null");
         this.clock = requireNonNull(clock, "clock is null");
     }
 
-    public void ensure(String workspaceId, int number, String section, Optional<String> expectedHead)
+    public void ensure(String workspaceId, int number, String expectedHead)
     {
         checkArgument(identity(workspaceId) && number > 0, "Invalid selected pull request");
         Workspace workspace = catalog.watchedWorkspace(workspaceId);
         WorkspaceHostingBinding binding = workspaces.findHostingBinding(workspaceId).orElseThrow(CompanionPullRequestRefresh::changed);
         String scope = binding.accountId() + ":" + CONNECTED_ACCOUNT + ":" + binding.monitoredRepositoryId();
         Optional<HostingPullRequestSnapshot> snapshot = snapshot(workspaceId, number, binding);
-        Optional<Long> id = rows.findByHostingRepository(binding.monitoredRepositoryId(), number).map(PullRequest::id);
-        Optional<CachedPrMetadata> metadata = metadata(id, scope);
-        PrDetailFreshness freshness = id.map(details::findFreshness).orElseGet(PrDetailFreshness::unknown);
+        Optional<CachedPrMetadata> metadata = rows.findByHostingRepository(binding.monitoredRepositoryId(), number).map(PullRequest::id)
+                .flatMap(details::findMetadata).filter(value -> value.credentialScope().filter(scope::equals).isPresent());
         boolean metadataNeeded = snapshot.isEmpty() || stale(snapshot.orElseThrow().validatedAt(), 60) || metadata.isEmpty()
                 || !Optional.ofNullable(metadata.orElseThrow().raw().headSha()).equals(snapshot.map(value -> value.detail().headSha()))
                 || !Objects.equals(metadata.orElseThrow().raw().baseSha(), snapshot.orElseThrow().detail().baseSha());
-        boolean discussionNeeded = section.equals("discussion") && (freshness.discussionAt().filter(at -> !stale(at, 60)).isEmpty()
-                || metadata.filter(value -> value.unavailableSections().stream().anyMatch(CompanionPullRequestRefresh::discussionUnavailable)).isPresent()
-                || snapshot.flatMap(value -> Optional.ofNullable(value.detail().updatedAt()))
-                        .filter(updated -> freshness.discussionSourceUpdatedAt().filter(at -> !at.isBefore(updated)).isPresent()).isEmpty());
-        boolean checksNeeded = section.equals("overview") && (freshness.checksAt().filter(at -> !stale(at, 30)).isEmpty()
-                || metadata.filter(value -> value.unavailableSections().contains(StoredPrDetail.CHECKS)).isPresent());
-        boolean diffNeeded = (section.equals("files") || section.equals("patch")) && metadata.filter(value -> value.raw().baseSha() != null && value.raw().headSha() != null
-                && id.filter(prId -> diffs.defaultDiffValidated(prId, value.raw().baseSha(), value.raw().headSha())).isPresent()).isEmpty();
-        if (metadataNeeded || discussionNeeded || checksNeeded || diffNeeded) {
+        if (metadataNeeded) {
             PullRequestRead route = requests.prepareRead(workspaceId, workspace.monitoredRepository().fullName(), number);
             if (!route.scope().equals(scope)) {
                 throw changed();
             }
-            if (metadataNeeded || discussionNeeded) {
-                refresh.refreshDetail(route);
-                requireSameBinding(workspaceId, binding);
-            }
-            requireHead(snapshot(workspaceId, number, binding), expectedHead);
-            if (checksNeeded) {
-                refresh.refreshChecks(route);
-                requireSameBinding(workspaceId, binding);
-            }
-            if (diffNeeded || metadataNeeded && (section.equals("files") || section.equals("patch"))) {
-                refresh.refreshDiffFiles(route, null, null);
-                requireSameBinding(workspaceId, binding);
-            }
+            refresh.refreshDetail(route);
         }
         requireSameBinding(workspaceId, binding);
         requireHead(snapshot(workspaceId, number, binding), expectedHead);
@@ -121,11 +95,6 @@ public class CompanionPullRequestRefresh
                 && value.credentialScope().equals(CONNECTED_ACCOUNT));
     }
 
-    private Optional<CachedPrMetadata> metadata(Optional<Long> id, String scope)
-    {
-        return id.flatMap(details::findMetadata).filter(value -> value.credentialScope().filter(scope::equals).isPresent());
-    }
-
     private void requireSameBinding(String workspaceId, WorkspaceHostingBinding binding)
     {
         catalog.watchedWorkspace(workspaceId);
@@ -134,25 +103,18 @@ public class CompanionPullRequestRefresh
         }
     }
 
-    private static void requireHead(Optional<HostingPullRequestSnapshot> snapshot, Optional<String> expectedHead)
+    private static void requireHead(Optional<HostingPullRequestSnapshot> snapshot, String expectedHead)
     {
-        if (expectedHead.isPresent()) {
-            String head = snapshot.map(value -> value.detail().headSha()).filter(value -> value.matches("(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{64})"))
-                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT, "Pull request head is not cached"));
-            if (!expectedHead.orElseThrow().equals(head)) {
-                throw changed();
-            }
+        String head = snapshot.map(value -> value.detail().headSha()).filter(value -> value.matches("(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{64})"))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT, "Pull request head is not cached"));
+        if (!expectedHead.equals(head)) {
+            throw changed();
         }
     }
 
     private boolean stale(Instant at, int seconds)
     {
         return at.isBefore(clock.instant().minusSeconds(seconds));
-    }
-
-    private static boolean discussionUnavailable(String section)
-    {
-        return section.equals(StoredPrDetail.TIMELINE) || section.equals(StoredPrDetail.COMMENTS) || section.equals(StoredPrDetail.REVIEW_THREADS);
     }
 
     private static CompanionReadUnavailable changed()

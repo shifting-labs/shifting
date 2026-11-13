@@ -1,0 +1,189 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package com.bytequay.app.companion;
+
+import com.bytequay.app.companion.CompanionReadContract.Finding;
+import com.bytequay.app.companion.CompanionReadContract.Review;
+import com.bytequay.app.companion.CompanionReadContract.ReviewSummary;
+import com.bytequay.app.workspace.WorkspaceHostingService;
+import com.bytequay.core.domain.CachedPrMetadata;
+import com.bytequay.core.domain.PullRequest;
+import com.bytequay.core.domain.Workspace;
+import com.bytequay.core.hosting.HostingPullRequestSnapshot;
+import com.bytequay.core.hosting.WorkspaceHostingBinding;
+import com.bytequay.core.review.AgentReview;
+import com.bytequay.core.review.AgentReviewStore;
+import com.bytequay.core.review.ReviewAnchor;
+import com.bytequay.core.review.ReviewFinding;
+import com.bytequay.core.review.ReviewRunOverview;
+import com.bytequay.core.store.PrDetailStore;
+import com.bytequay.core.store.PullRequestStore;
+import com.bytequay.core.store.WorkspaceStore;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableSet;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+
+import java.time.Clock;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+
+import static com.bytequay.app.companion.CompanionReadBounds.complete;
+import static com.bytequay.app.companion.CompanionReadBounds.fits;
+import static com.bytequay.app.companion.CompanionReadBounds.identity;
+import static com.bytequay.app.companion.CompanionReadBounds.text;
+import static com.bytequay.core.hosting.HostingPullRequestSnapshot.CONNECTED_ACCOUNT;
+import static com.google.common.base.Preconditions.checkArgument;
+import static java.util.Objects.requireNonNull;
+
+/** A private review's findings for a pull request the Mac has cached at the phone's displayed head and hosting account. */
+@Service
+@Transactional(readOnly = true)
+public class CompanionPullRequestReviewReader
+{
+    private final CompanionCatalogService catalog;
+    private final WorkspaceStore workspaces;
+    private final WorkspaceHostingService hosting;
+    private final PullRequestStore rows;
+    private final PrDetailStore details;
+    private final AgentReviewStore reviews;
+    private final ObjectMapper mapper;
+    private final Clock clock;
+
+    public CompanionPullRequestReviewReader(CompanionCatalogService catalog, WorkspaceStore workspaces, WorkspaceHostingService hosting,
+            PullRequestStore rows, PrDetailStore details, AgentReviewStore reviews, ObjectMapper mapper, Clock clock)
+    {
+        this.catalog = requireNonNull(catalog, "catalog is null");
+        this.workspaces = requireNonNull(workspaces, "workspaces is null");
+        this.hosting = requireNonNull(hosting, "hosting is null");
+        this.rows = requireNonNull(rows, "rows is null");
+        this.details = requireNonNull(details, "details is null");
+        this.reviews = requireNonNull(reviews, "reviews is null");
+        this.mapper = requireNonNull(mapper, "mapper is null");
+        this.clock = requireNonNull(clock, "clock is null");
+    }
+
+    public Review review(String workspaceId, int number, String head, int page, int pageSize)
+    {
+        page(page, pageSize);
+        Source source = source(workspaceId, number, head);
+        Optional<AgentReview> review = reviews.findOpenReview(workspaceId, source.repository(), number)
+                .filter(value -> value.pullRequestId().isPresent() && value.pullRequestId().getAsLong() == source.id());
+        Optional<ReviewSummary> summary = review.map(value -> {
+            Optional<ReviewRunOverview> run = Optional.ofNullable(reviews.summarizeRuns(ImmutableSet.of(value.id())).get(value.id()));
+            return new ReviewSummary(value.id(), value.state().name(), value.taskId(), value.updatedAt().toEpochMilli(), value.observedHeadSha(),
+                    run.map(ReviewRunOverview::active).orElse(false), run.map(item -> item.state().name()));
+        });
+        List<ReviewFinding> stored = review.map(value -> reviews.pageFindings(value.id(), page - 1, pageSize)).orElse(ImmutableList.of());
+        List<Finding> findings = new ArrayList<>();
+        boolean truncated = false;
+        for (ReviewFinding value : stored) {
+            Finding finding = finding(value, head);
+            findings.add(finding);
+            truncated |= finding.truncated();
+            if (!fits(mapper, review(source, page, pageSize, summary, findings, true, true))) {
+                findings.removeLast();
+                truncated = true;
+                break;
+            }
+        }
+        return review(source, page, pageSize, summary, findings, stored.size() == pageSize, truncated);
+    }
+
+    private Source source(String workspaceId, int number, String head)
+    {
+        checkArgument(identity(workspaceId) && number > 0 && head != null && head.matches("(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{64})"), "Invalid selected pull request");
+        Workspace workspace = catalog.watchedWorkspace(workspaceId);
+        WorkspaceHostingBinding binding = workspaces.findHostingBinding(workspaceId).orElseThrow(CompanionPullRequestReviewReader::unavailable);
+        HostingPullRequestSnapshot snapshot = hosting.cachedPullRequest(workspaceId, number)
+                .orElseThrow(CompanionPullRequestReviewReader::uncached);
+        if (snapshot.accountId() != binding.accountId() || snapshot.request().repositoryId() != binding.monitoredRepositoryId()
+                || snapshot.request().number() != number || !snapshot.credentialScope().equals(CONNECTED_ACCOUNT)) {
+            throw unavailable();
+        }
+        String cachedHead = Optional.ofNullable(snapshot.detail().headSha()).filter(value -> value.matches("(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{64})"))
+                .orElseThrow(CompanionPullRequestReviewReader::uncached);
+        if (!head.equals(cachedHead)) {
+            throw unavailable();
+        }
+        long id = rows.findByHostingRepository(binding.monitoredRepositoryId(), number).map(PullRequest::id).orElseThrow(CompanionPullRequestReviewReader::uncached);
+        String credential = binding.accountId() + ":" + CONNECTED_ACCOUNT + ":" + binding.monitoredRepositoryId();
+        CachedPrMetadata metadata = details.findMetadata(id).orElseThrow(CompanionPullRequestReviewReader::uncached);
+        String metadataCredential = metadata.credentialScope().filter(value -> !value.isBlank()).orElseThrow(CompanionPullRequestReviewReader::uncached);
+        if (!metadataCredential.equals(credential)) {
+            throw unavailable();
+        }
+        String metadataHead = Optional.ofNullable(metadata.raw().headSha()).filter(value -> value.matches("(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{64})"))
+                .orElseThrow(CompanionPullRequestReviewReader::uncached);
+        if (!head.equals(metadataHead)) {
+            throw unavailable();
+        }
+        if (!Objects.equals(snapshot.detail().baseSha(), metadata.raw().baseSha()) && (snapshot.detail().baseSha() == null || metadata.raw().baseSha() == null)) {
+            throw uncached();
+        }
+        if (!Objects.equals(snapshot.detail().baseSha(), metadata.raw().baseSha())) {
+            throw unavailable();
+        }
+        return new Source(workspaceId, binding.accountId(), binding.monitoredRepositoryId(), id, number, head,
+                workspace.monitoredRepository().fullName(), snapshot.validatedAt().toEpochMilli(), clock.millis());
+    }
+
+    private static Finding finding(ReviewFinding value, String head)
+    {
+        String title = text(value.title(), 2000);
+        String body = text(value.body(), 8192);
+        Optional<ReviewAnchor> anchor = value.anchor().filter(item -> path(item.path()));
+        return new Finding(value.id(), title, body, value.severity().map(severity -> text(severity, 32)), value.state().name(), value.validatedHeadSha(),
+                value.outdated() || !head.equals(value.validatedHeadSha()), anchor.map(ReviewAnchor::path), anchor.map(ReviewAnchor::side), anchor.map(ReviewAnchor::startLine),
+                anchor.map(ReviewAnchor::endLine), !title.equals(value.title()) || !body.equals(value.body()) || anchor.isEmpty() && value.anchor().isPresent());
+    }
+
+    private static Review review(Source s, int page, int size, Optional<ReviewSummary> review, List<Finding> findings, boolean hasNext, boolean truncated)
+    {
+        return new Review(1, s.now(), s.workspace(), s.account(), s.repositoryId(), s.number(), s.head(), Optional.of(s.validated()), stale(s, Optional.of(s.validated())),
+                page, size, review, ImmutableList.copyOf(findings), hasNext, truncated);
+    }
+
+    private static boolean stale(Source source, Optional<Long> validated)
+    {
+        return validated.isEmpty() || validated.orElseThrow() < source.now() - 60_000 || source.validated() < source.now() - 60_000;
+    }
+
+    private static void page(int page, int size)
+    {
+        checkArgument(page > 0 && page <= 10000 && size > 0 && size <= 50, "Invalid pull request page");
+    }
+
+    private static boolean path(String path)
+    {
+        return path != null && !path.isBlank() && complete(path, 2048) && path.codePoints().noneMatch(Character::isISOControl);
+    }
+
+    private static CompanionReadUnavailable unavailable()
+    {
+        return new CompanionReadUnavailable(HttpStatus.CONFLICT, "The selected pull request section is not available at this head and hosting account");
+    }
+
+    private static ResponseStatusException uncached()
+    {
+        return new ResponseStatusException(HttpStatus.CONFLICT, "The selected pull request section is not cached");
+    }
+
+    private record Source(String workspace, long account, long repositoryId, long id, int number, String head, String repository, long validated, long now) {}
+}

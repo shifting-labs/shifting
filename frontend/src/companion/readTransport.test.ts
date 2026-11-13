@@ -33,7 +33,7 @@ it('accepts only typed fixed reads and encodes opaque identifiers within their r
   expect(readRequests([{ request: { ...signed, secret: 'private' }, query: { kind: 'messages', conversationID, limit: 30, url: 'https://example.com' } }]))
     .toEqual([{ request: signed, query: { kind: 'messages', conversationID, limit: 30 } }]);
   expect(readRoute({ kind: 'messages', conversationID: 'folder/../id?x=1', limit: 30 })).toBe('/conversations/folder%2F..%2Fid%3Fx%3D1?limit=30');
-  expect(readRoute({ kind: 'pullRequests', workspaceID: 'one&account=other', page: 2, pageSize: 20 })).toBe('/pull-requests?workspaceID=one%26account%3Dother&page=2&pageSize=20');
+  expect(readRoute({ kind: 'workItems', workspaceID: 'one&account=other' })).toBe('/work-items?workspaceID=one%26account%3Dother');
   expect(() => readRequests([{ request: signed, query: { kind: 'exec', path: '/shutdown' } }])).toThrow();
   expect(() => readRequests([{ request: signed, query: { kind: 'messages', conversationID: 'chat', limit: 51 } }])).toThrow();
   expect(() => readRequests(Array(2).fill({ request: signed, query: { kind: 'catalog' } }))).toThrow();
@@ -57,30 +57,11 @@ it('rejects another workspace or conversation and measures escaped JSON against 
   expect(() => readProjection({ kind: 'messages', conversationID: conversation.id, limit: 30 }, oversized)).toThrow();
 });
 
-it('keeps Circle scope, recipients, and actual review requester separate', () => {
-  const row = { id: 42, number: 7, repository: 'example/project', title: 'Change', author: 'alice', state: 'open', draft: false, updatedAt: 1, expiresAt: null, origin: 'REVIEW_REQUESTED',
-    requestedReviewers: ['bob'], reviewRequester: 'carol', ciStatus: null, expectedHead: null, truncated: false };
-  const data = { version: 1, generatedAt: 1, truncated: false, workspaceID: 'workspace', hostingAccountID: 8, hostingRepositoryID: 70, provider: 'GITHUB',
-    serverHost: 'github.com', lastMetadataSyncAt: 1, page: 1, pageSize: 40, pullRequests: [row], hasNext: false };
-  expect(JSON.parse(Buffer.from(readProjection({ kind: 'pullRequests', workspaceID: 'workspace', page: 1, pageSize: 40 }, data), 'base64').toString())).toEqual(data);
-});
-
 const expectedHead = 'a'.repeat(40);
 const section = { version: 1, generatedAt: 2, truncated: false, workspaceID: 'workspace', hostingAccountID: 8, hostingRepositoryID: 70,
   number: 7, expectedHead, validatedAt: 1, stale: false };
 
-it('binds selected file reads to the exact provider path and displayed head', () => {
-  const query = { kind: 'pullRequestPatch' as const, workspaceID: 'workspace', number: 7, expectedHead, path: 'folder/../file name.java' };
-  const patch = { ...section, path: query.path, patch: '+changed', unavailableReason: null, fullFile: 'private source', investigation: 'private' };
-  const encoded = readProjection(query, patch);
-  expect(JSON.parse(Buffer.from(encoded, 'base64').toString())).toEqual({ ...section, path: query.path, patch: '+changed', unavailableReason: null });
-  expect(readRoute(query)).toContain('path=folder%2F..%2Ffile+name.java');
-  expect(() => readProjection(query, { ...patch, path: 'file name.java' })).toThrow();
-  expect(() => readProjection(query, { ...patch, expectedHead: 'b'.repeat(40) })).toThrow();
-  expect(() => readRequests([{ request: signed, query: { ...query, path: 'file\u0000name' } }])).toThrow();
-});
-
-it('bounds PR section pagination and never includes private review investigation fields', () => {
+it('bounds private review pagination and never includes investigation fields', () => {
   const query = { kind: 'pullRequestReview' as const, workspaceID: 'workspace', number: 7, expectedHead, page: 2, pageSize: 1 };
   const finding = { id: 'finding', title: 'Check retry', body: 'A bounded finding', severity: 'P2', state: 'OPEN', validatedHead: expectedHead,
     outdated: false, path: null, side: null, startLine: null, endLine: null, truncated: false, walkthrough: 'private', memories: ['private'] };
@@ -92,6 +73,13 @@ it('bounds PR section pagination and never includes private review investigation
   expect(() => readRequests([{ request: signed, query: { ...query, pageSize: 51 } }])).toThrow();
 });
 
+it('refuses pull request reads the phone answers from GitHub or GitLab itself', () => {
+  for (const query of [{ kind: 'pullRequests', workspaceID: 'workspace', page: 1, pageSize: 30 }, { kind: 'pullRequest', workspaceID: 'workspace', number: 7 },
+    { kind: 'pullRequestFiles', workspaceID: 'workspace', number: 7, expectedHead, page: 1, pageSize: 30 },
+    { kind: 'pullRequestPatch', workspaceID: 'workspace', number: 7, expectedHead, path: 'file.java' }]) {
+    expect(() => readRequests([{ request: signed, query }])).toThrow();
+  }
+});
 
 it('preserves only a recipient-bound typed Open target without arbitrary routes', () => {
   const uuid = 'd8d2cb88-1636-48bd-8221-e45d0d3fdf9e';
@@ -105,38 +93,6 @@ it('preserves only a recipient-bound typed Open target without arbitrary routes'
   expect(() => readProjection(query, { ...data, messages: [{ ...message, navigation: { ...navigation, phoneID: 'invalid' } }] })).toThrow();
   expect(() => readProjection(query, { ...data, messages: [{ ...message, kind: 'USER' }] })).toThrow();
   expect(() => readProjection(query, { ...data, messages: [{ ...message, navigation: { ...navigation, target: { ...target, page: '/private/path' } } }] })).toThrow();
-});
-
-const linkedTaskID = 'a1a1a1a1-1111-4111-8111-111111111111';
-const prDetail = { version: 1, generatedAt: 2, workspaceID: 'workspace', hostingAccountID: 8, hostingRepositoryID: 70, provider: 'GITHUB', serverHost: 'github.com',
-  id: 42, number: 7, title: 'Change', author: 'alice', state: 'open', draft: false, body: 'Body', expectedHead, requestedReviewers: ['bob'],
-  requestedReviewersComplete: true, viewerCanWrite: true, validatedAt: 2, permissionsValidatedAt: 2, checksValidatedAt: 2, checks: [], checksComplete: true,
-  headRef: 'feature', baseRef: 'main', linkedTask: { workspaceID: 'workspace', hostingAccountID: 8, hostingRepositoryID: 70, number: 7,
-    taskID: linkedTaskID, title: 'Linked work', state: 'OPEN' },
-  privateReview: { workspaceID: 'workspace', hostingAccountID: 8, hostingRepositoryID: 70, number: 7, reviewID: 'private-review', taskID: linkedTaskID,
-    state: 'OPEN', observedHead: expectedHead, updatedAt: 2 }, linksComplete: true, stale: false, truncated: false, cardExpiresAt: null };
-
-it('exports bounded branch labels and only exact scoped task and private review navigation', () => {
-  const query = { kind: 'pullRequest' as const, workspaceID: 'workspace', number: 7 };
-  const extra = { ...prDetail, linkedTask: { ...prDetail.linkedTask, localPath: '/private/worktree' },
-    privateReview: { ...prDetail.privateReview, findings: ['private finding'], investigation: 'private context' } };
-  expect(JSON.parse(Buffer.from(readProjection(query, extra), 'base64').toString())).toEqual(prDetail);
-  const closed = { ...prDetail, state: 'closed', cardExpiresAt: 86400000 };
-  expect(JSON.parse(Buffer.from(readProjection(query, closed), 'base64').toString()).cardExpiresAt).toBe(closed.cardExpiresAt);
-  for (const field of ['linkedTask', 'privateReview'] as const) {
-    for (const altered of [{ workspaceID: 'other' }, { hostingAccountID: 9 }, { hostingRepositoryID: 71 }, { number: 8 }, { taskID: 'invalid' }]) {
-      expect(() => readProjection(query, { ...prDetail, [field]: { ...prDetail[field], ...altered } })).toThrow();
-    }
-  }
-  expect(() => readProjection(query, { ...prDetail, headRef: 'a'.repeat(1001) })).toThrow();
-  expect(() => readProjection(query, { ...prDetail, privateReview: { ...prDetail.privateReview, observedHead: 'invalid' } })).toThrow();
-});
-
-it('preserves unavailable link disclosure and nullable branch metadata without inventing a target', () => {
-  const unavailable = { ...prDetail, headRef: null, baseRef: null, linkedTask: null, privateReview: null, linksComplete: false };
-  const query = { kind: 'pullRequest' as const, workspaceID: 'workspace', number: 7 };
-  expect(JSON.parse(Buffer.from(readProjection(query, unavailable), 'base64').toString())).toEqual(unavailable);
-  expect(() => readProjection(query, { ...unavailable, linksComplete: undefined })).toThrow();
 });
 
 it('forwards each catalog entry hosting login for the phone to match its own sign-in', () => {

@@ -20,7 +20,6 @@ import com.bytequay.app.service.pr.PullRequestService;
 import com.bytequay.app.workspace.WorkspaceHostingService;
 import com.bytequay.core.domain.CachedPrMetadata;
 import com.bytequay.core.domain.FetchedPullRequest;
-import com.bytequay.core.domain.PrDetailFreshness;
 import com.bytequay.core.domain.PrRawDetail;
 import com.bytequay.core.domain.PullRequest;
 import com.bytequay.core.hosting.HostingAccess;
@@ -31,7 +30,6 @@ import com.bytequay.core.hosting.HostingPullRequestSnapshot;
 import com.bytequay.core.hosting.HostingRepository;
 import com.bytequay.core.hosting.WorkspaceHostingBinding;
 import com.bytequay.core.store.PrDetailStore;
-import com.bytequay.core.store.PrDiffStore;
 import com.bytequay.core.store.PullRequestStore;
 import com.bytequay.core.store.WorkspaceStore;
 import com.google.common.collect.ImmutableList;
@@ -68,10 +66,9 @@ class TestCompanionPullRequestRefresh
     private final WorkspaceHostingService hosting = mock(WorkspaceHostingService.class);
     private final PullRequestStore rows = mock(PullRequestStore.class);
     private final PrDetailStore details = mock(PrDetailStore.class);
-    private final PrDiffStore diffs = mock(PrDiffStore.class);
     private final PullRequestService requests = mock(PullRequestService.class);
     private final PullRequestRefreshService refresh = mock(PullRequestRefreshService.class);
-    private final CompanionPullRequestRefresh reader = new CompanionPullRequestRefresh(catalog, workspaces, hosting, rows, details, diffs, requests, refresh,
+    private final CompanionPullRequestRefresh reader = new CompanionPullRequestRefresh(catalog, workspaces, hosting, rows, details, requests, refresh,
             Clock.fixed(NOW, ZoneOffset.UTC));
     private final PrRawDetail raw = new PrRawDetail("Change", "https://github.com/example/project/pull/7", "open", "alice", "", NOW, NOW, null,
             "Body", ImmutableList.of(), ImmutableMap.of(), ImmutableList.of(), null, false, null, null, 1, 1, 1, 1, ImmutableList.of("bob"), HEAD, "feature", "main", BASE);
@@ -88,25 +85,25 @@ class TestCompanionPullRequestRefresh
         when(hosting.cachedPullRequest("workspace", 7)).thenReturn(Optional.of(snapshot(8)));
         when(rows.findByHostingRepository(70, 7)).thenReturn(Optional.of(TestCompanionCatalogService.row(snapshot(8).pullRequest())));
         when(details.findMetadata(42)).thenReturn(Optional.of(new CachedPrMetadata(raw, Optional.of("8:hosting-account:70"), Optional.of(true), ImmutableList.of())));
-        when(details.findFreshness(42)).thenReturn(new PrDetailFreshness(Optional.of(NOW), Optional.of(NOW), Optional.of(NOW), Optional.of(NOW)));
         when(requests.prepareRead("workspace", "example/project", 7)).thenReturn(route);
     }
 
     @Test
-    void freshSelectedOverviewNeedsNoProviderCallOrFullDetailHydration()
+    void freshCachedPullRequestNeedsNoProviderCallOrFullDetailHydration()
     {
-        reader.ensure("workspace", 7, "overview", Optional.empty());
+        reader.ensure("workspace", 7, HEAD);
         verifyNoInteractions(requests, refresh);
         verify(details, never()).find(42);
     }
 
     @Test
-    void aMissingSelectedSectionUsesOnlyTheCapturedRepositoryRead()
+    void missingMetadataUsesOnlyTheCapturedRepositoryRead()
     {
-        when(details.findFreshness(42)).thenReturn(new PrDetailFreshness(Optional.of(NOW), Optional.empty(), Optional.of(NOW), Optional.empty()));
-        reader.ensure("workspace", 7, "discussion", Optional.of(HEAD));
+        when(details.findMetadata(42)).thenReturn(Optional.empty());
+        reader.ensure("workspace", 7, HEAD);
         verify(refresh).refreshDetail(route);
         verify(refresh, never()).refreshChecks(any());
+        verify(refresh, never()).refreshDiffFiles(any(), any(), any());
     }
 
     @Test
@@ -117,16 +114,13 @@ class TestCompanionPullRequestRefresh
             when(workspaces.findHostingBinding("workspace")).thenReturn(Optional.of(new WorkspaceHostingBinding("workspace", 9, 70, Optional.empty())));
             return null;
         }).when(refresh).refreshDetail(route);
-        assertThatThrownBy(() -> reader.ensure("workspace", 7, "overview", Optional.empty())).isInstanceOf(CompanionReadUnavailable.class);
-        verify(refresh, never()).refreshChecks(any());
+        assertThatThrownBy(() -> reader.ensure("workspace", 7, HEAD)).isInstanceOf(CompanionReadUnavailable.class);
     }
 
     @Test
-    void aChangedDisplayedHeadDoesNotReadTheRequestedDiff()
+    void aChangedDisplayedHeadIsReportedAsAChange()
     {
-        when(details.findMetadata(42)).thenReturn(Optional.empty());
-        assertThatThrownBy(() -> reader.ensure("workspace", 7, "files", Optional.of("c".repeat(40)))).isInstanceOf(CompanionReadUnavailable.class);
-        verify(refresh, never()).refreshDiffFiles(any(), any(), any());
+        assertThatThrownBy(() -> reader.ensure("workspace", 7, "c".repeat(40))).isInstanceOf(CompanionReadUnavailable.class);
     }
 
     @Test
@@ -135,16 +129,14 @@ class TestCompanionPullRequestRefresh
         when(details.findMetadata(42)).thenReturn(Optional.empty());
         HostingFailure failure = new HostingFailure(HostingFailure.Kind.MISSING_OR_INACCESSIBLE, "Provider unavailable");
         doThrow(failure).when(refresh).refreshDetail(route);
-        assertThatThrownBy(() -> reader.ensure("workspace", 7, "overview", Optional.empty())).isSameAs(failure);
-        verify(refresh, never()).refreshChecks(any());
+        assertThatThrownBy(() -> reader.ensure("workspace", 7, HEAD)).isSameAs(failure);
     }
 
     @Test
     void absentCacheAfterRefreshDoesNotClaimTheDisplayedHeadChanged()
     {
         when(hosting.cachedPullRequest("workspace", 7)).thenReturn(Optional.empty());
-        assertThatThrownBy(() -> reader.ensure("workspace", 7, "files", Optional.of(HEAD))).isExactlyInstanceOf(ResponseStatusException.class);
-        verify(refresh, never()).refreshDiffFiles(any(), any(), any());
+        assertThatThrownBy(() -> reader.ensure("workspace", 7, HEAD)).isExactlyInstanceOf(ResponseStatusException.class);
     }
 
     @Test
@@ -156,8 +148,7 @@ class TestCompanionPullRequestRefresh
         HostingPullRequestSnapshot original = snapshot(8);
         when(hosting.cachedPullRequest("workspace", 7)).thenReturn(Optional.of(new HostingPullRequestSnapshot(original.request(), original.accountId(),
                 original.credentialScope(), original.pullRequest(), incomplete, original.etag(), original.validatedAt())));
-        assertThatThrownBy(() -> reader.ensure("workspace", 7, "files", Optional.of(HEAD))).isExactlyInstanceOf(ResponseStatusException.class);
-        verify(refresh, never()).refreshDiffFiles(any(), any(), any());
+        assertThatThrownBy(() -> reader.ensure("workspace", 7, HEAD)).isExactlyInstanceOf(ResponseStatusException.class);
     }
 
     private HostingPullRequestSnapshot snapshot(long account)

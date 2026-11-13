@@ -482,6 +482,8 @@ final class CompanionSyncService {
     } catch {
       guard generation == current, !Task.isCancelled else { return }
       state.isUnavailable = error as? HostingClientError == .notFound
+      // The previous answer stays visible as stale, so it can't authorize an action until a read succeeds.
+      state.isCached = state.data != nil
       state.message = (error as? HostingClientError ?? .unavailable).localizedDescription
     }
     reads.adopt(state, query: query, macID: macID)

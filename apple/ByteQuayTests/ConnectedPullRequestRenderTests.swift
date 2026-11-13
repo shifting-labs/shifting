@@ -13,6 +13,7 @@
  */
 @testable import ByteQuay
 import ByteQuaySync
+import os
 import SwiftUI
 import XCTest
 
@@ -61,6 +62,45 @@ final class ConnectedPullRequestRenderTests: XCTestCase {
     XCTAssertEqual(state.message, "Sign in to github.com as example-user in Settings → GitHub and GitLab to read pull requests on this iPhone.")
     let interests = await cloud.interests
     XCTAssertEqual(interests.map(\.query), [.catalog])
+    sync.accountChanged(store: store)
+  }
+
+  @MainActor
+  func testFailedRefreshKeepsRecentAndStaleDataWithoutActionAuthority() async throws {
+    let fixture = PRDetailFixture(now: .now)
+    let suite = "PR-failure-\(UUID().uuidString)"
+    let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let grant = try fixture.grant()
+    struct Saved: Encodable { let scope: String; let pending: [PendingPairing]; let paired: [PairedMac] }
+    try defaults.set(JSONEncoder().encode(Saved(scope: fixture.scope, pending: [], paired: [PairedMac(grant: grant)])), forKey: "companionPairings")
+    let cloud = try PRRenderCloud(fixture: fixture, grant: grant)
+    let store = AppStore(defaults: defaults, recentFile: nil, attentionFile: nil)
+    let failing = OSAllocatedUnfairLock(initialState: false)
+    let token = HostingStub.route { request in
+      failing.withLock { $0 } ? StubResponse(status: 502, json: "{}") : PRRenderCloud.github(request, fixture: fixture)
+    }
+    defer { HostingStub.forget(token) }
+    let hosting = HostingAccounts(defaults: defaults, tokens: MemoryHostingTokens(), session: HostingStub.session)
+    _ = try await hosting.add(provider: .github, serverHost: "github.com", token: token)
+    let sync = CompanionSyncService(isEnabled: true, defaults: defaults, cacheDirectory: nil, outboxFile: nil,
+                                    makeCloud: { cloud }, identity: { fixture.phone }, publicIdentity: { try fixture.phone.publicIdentity }, hosting: hosting)
+    _ = await sync.refresh(store: store)
+    store.rememberOpenedPullRequest(fixture.request())
+    store.visit(fixture.request())
+    let query = ReadQuery.pullRequest(workspaceID: "workspace", number: 12)
+    await sync.load(query, macID: fixture.mac.id, store: store)
+    let received = sync.reads.state(query, macID: fixture.mac.id)
+    _ = try PullRequestActionContext(read: received, request: fixture.request(), grant: grant, requiresWrite: true)
+
+    failing.withLock { $0 = true }
+    await sync.load(query, macID: fixture.mac.id, store: store, forceRefresh: true)
+    let failed = sync.reads.state(query, macID: fixture.mac.id)
+    XCTAssertEqual(failed.data, received.data)
+    XCTAssertTrue(failed.isCached && failed.isStale && !failed.isUnavailable)
+    XCTAssertNotNil(failed.message)
+    XCTAssertThrowsError(try PullRequestActionContext(read: failed, request: fixture.request(), grant: grant, requiresWrite: true))
+    XCTAssertEqual(store.filteredPullRequests(section: .recent).count, 1)
     sync.accountChanged(store: store)
   }
 

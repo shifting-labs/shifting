@@ -77,7 +77,7 @@ public struct ReadProjection: Codable, Equatable, Sendable {
     guard let data else { return nil }
     do {
       switch query {
-      case .task, .taskResults, .pullRequests, .conversations, .messages: break
+      case .task, .taskResults, .conversations, .messages: break
       default: return nil
       }
       guard data.count <= maximumDataBytes else { throw PairingError.invalidData }
@@ -105,11 +105,6 @@ public struct ReadProjection: Codable, Equatable, Sendable {
           }
           try retain(result.cardExpiresAt, maximum: 2_592_000_000)
         }
-      case .pullRequests:
-        guard let rows = envelope.pullRequests, rows.count <= 100 else { throw PairingError.invalidData }
-        for row in rows {
-          try retain(row.expiresAt, maximum: 2_592_000_000)
-        }
       case .conversations:
         guard let rows = envelope.conversations, rows.count <= 50 else { throw PairingError.invalidData }
         for row in rows {
@@ -128,7 +123,6 @@ public struct ReadProjection: Codable, Equatable, Sendable {
     let generatedAt: Int64
     let latestResult: ResultDeadline?
     let results: [ResultDeadline]?
-    let pullRequests: [CardDeadline]?
     let conversations: [ConversationDeadline]?
     let conversation: ConversationDeadline?
   }
@@ -137,10 +131,6 @@ public struct ReadProjection: Codable, Equatable, Sendable {
     let text: String?
     let expiresAt: Int64
     let cardExpiresAt: Int64?
-  }
-
-  private struct CardDeadline: Decodable {
-    let expiresAt: Int64?
   }
 
   private struct ConversationDeadline: Decodable {
