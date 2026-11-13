@@ -237,6 +237,40 @@ class TestSqliteHostingPullRequestStore
     }
 
     @Test
+    void stampsWhenThisMacStoredEachVersionApartFromTheHostTime()
+            throws InterruptedException
+    {
+        Scope scope = scope(GITHUB, "https://github.com");
+        Instant before = Instant.now();
+        PullRequestEntity first = saveAndRead(scope, pullRequest(scope, 42, 7, "First", NOW));
+        assertThat(first.getUpdatedAt()).isEqualTo(NOW);
+        assertThat(first.getSyncedAt()).isAfterOrEqualTo(before);
+        assertThat(first.getUpdateSeenAt()).isEqualTo(first.getSyncedAt());
+
+        // The clock must move between reads for the stamps to tell them apart.
+        Thread.sleep(5);
+        PullRequestEntity again = saveAndRead(scope, pullRequest(scope, 42, 7, "First", NOW));
+        assertThat(again.getSyncedAt()).isAfter(first.getSyncedAt());
+        assertThat(again.getUpdateSeenAt()).isEqualTo(first.getUpdateSeenAt());
+
+        Thread.sleep(5);
+        PullRequestEntity newer = saveAndRead(scope, pullRequest(scope, 42, 7, "Second", NOW.plusSeconds(60)));
+        assertThat(newer.getSyncedAt()).isAfter(again.getSyncedAt());
+        assertThat(newer.getUpdateSeenAt()).isEqualTo(newer.getSyncedAt());
+    }
+
+    private PullRequestEntity saveAndRead(Scope scope, FetchedPullRequest pullRequest)
+    {
+        store.savePage(scope.account().id(), scope.repository().id(), CONNECTED_ACCOUNT, ImmutableList.of(pullRequest));
+        entities.flush();
+        entities.clear();
+        PullRequestEntity row = requests.findByHostingRepositoryIdAndNumber(scope.repository().id(), pullRequest.number()).orElseThrow();
+        // Detached, so the next save loads its own copy instead of changing this one.
+        entities.clear();
+        return row;
+    }
+
+    @Test
     void listPagesAreScopedToAccountRepositoryAndCredentialSource()
     {
         Scope first = scope(GITLAB, "https://gitlab.com");

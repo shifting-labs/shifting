@@ -101,6 +101,10 @@ public class PullRequestEntity
     @Column(nullable = false)
     private Instant syncedAt;
 
+    /** When this Mac first stored the host's current updatedAt; minus updatedAt, how late that change arrived. */
+    @Column(name = "update_seen_at")
+    private Instant updateSeenAt;
+
     @Column(name = "dashboard_visible", nullable = false)
     private boolean dashboardVisible;
 

@@ -88,7 +88,7 @@ public class SqliteHostingPullRequestStore
         requireNonNull(validatedAt, "validatedAt is null");
         checkText(credentialScope, "credentialScope");
         Target target = target(accountId, repositoryId);
-        PullRequestEntity request = request(target, pullRequest, validatedAt);
+        PullRequestEntity request = request(target, pullRequest, validatedAt, validatedAt);
         HostingPullRequestSnapshotEntity snapshot = snapshots.findByAccountIdAndRequestHostingRepositoryIdAndRequestNumber(accountId, repositoryId, pullRequest.number())
                 .orElseGet(() -> new HostingPullRequestSnapshotEntity(request, target.account()));
         snapshot.update(new HostingPullRequestSnapshot(request.hostingIdentity(), accountId, credentialScope, pullRequest, detail, etag, validatedAt));
@@ -113,8 +113,10 @@ public class SqliteHostingPullRequestStore
     {
         Target target = target(accountId, repositoryId);
         checkText(credentialScope, "credentialScope");
+        // The wall clock at storage time, which is all the stamp records; this store reads no other time.
+        Instant storedAt = Instant.now();
         for (FetchedPullRequest pullRequest : pullRequests) {
-            PullRequestEntity request = request(target, pullRequest, pullRequest.updatedAt());
+            PullRequestEntity request = request(target, pullRequest, pullRequest.updatedAt(), storedAt);
             HostingPullRequestSnapshotEntity snapshot = snapshots.findByAccountIdAndRequestHostingRepositoryIdAndRequestNumber(accountId, repositoryId, pullRequest.number())
                     .orElseGet(() -> new HostingPullRequestSnapshotEntity(request, target.account()));
             snapshot.updateSummary(credentialScope, pullRequest);
@@ -153,10 +155,12 @@ public class SqliteHostingPullRequestStore
                 .collect(groupingBy(ReadingAccount::getRequestId, mapping(ReadingAccount::getAccountId, toSet())));
     }
 
-    private PullRequestEntity request(Target target, FetchedPullRequest pullRequest, Instant observedAt)
+    private PullRequestEntity request(Target target, FetchedPullRequest pullRequest, Instant observedAt, Instant storedAt)
     {
         checkArgument(pullRequest.number() > 0, "number must be positive");
-        PullRequestEntity request = requests.findByHostingRepositoryIdAndNumber(target.repository().getId(), pullRequest.number()).orElseGet(() -> {
+        Optional<PullRequestEntity> stored = requests.findByHostingRepositoryIdAndNumber(target.repository().getId(), pullRequest.number());
+        Instant previousUpdatedAt = stored.map(PullRequestEntity::getUpdatedAt).orElse(null);
+        PullRequestEntity request = stored.orElseGet(() -> {
             PullRequestEntity created = PullRequestEntity.from(pullRequest, observedAt);
             created.setHostingRepository(target.repository());
             return requests.save(created);
@@ -174,6 +178,11 @@ public class SqliteHostingPullRequestStore
             }
             if ("merged".equalsIgnoreCase(request.getState())) {
                 request.setMonitoredAt(null);
+            }
+            // This Mac's time, not the host's: when the copy last caught up, and when it first held this version, which is how late it arrived.
+            request.setSyncedAt(storedAt);
+            if (!pullRequest.updatedAt().equals(previousUpdatedAt)) {
+                request.setUpdateSeenAt(storedAt);
             }
         }
         return request;
