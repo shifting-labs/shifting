@@ -33,6 +33,7 @@ import com.bytequay.agent.core.store.AgentTurnStore;
 import com.bytequay.agent.core.store.QueuedInputStore;
 import com.bytequay.agent.spi.AgentLaneId;
 import com.bytequay.agent.spi.AgentPermissionPolicy;
+import com.bytequay.agent.spi.AgentUnavailableException;
 import com.bytequay.agent.spi.ProviderApprovalRequest;
 import com.bytequay.app.agenda.ItemTaskStarter;
 import com.bytequay.app.assistant.AssistantService;
@@ -208,6 +209,33 @@ class TestCompanionCommandExecutor
             assertThat(receipt.result()).isEmpty();
             test.service.dispatch();
             verify(test.commands, times(1)).execute(any(), any());
+        }
+    }
+
+    @Test
+    void taskSteersThatSendNothingAreRefusedWithoutProtectingAnUnknownOutcome()
+            throws Exception
+    {
+        AgentTurn turn = mock(AgentTurn.class, withSettings().mockMaker(MockMakers.INLINE));
+        when(turn.id()).thenReturn(TurnId.valueOf(MAC));
+        when(turn.taskId()).thenReturn(TaskId.valueOf(ID));
+        when(turns.get(any())).thenReturn(turn);
+        for (RuntimeException failure : ImmutableList.of(new AgentConflictException("Turn is not running: " + MAC),
+                new AgentUnavailableException("Provider cannot add input to a running turn"))) {
+            doThrow(failure).when(turns).steer(any());
+            CompanionRequestsFixture test = new CompanionRequestsFixture();
+            CompanionCommandExecutor commands = executor(test);
+            when(test.commands.execute(any(), any())).thenAnswer(call -> commands.execute(call.getArgument(0), call.getArgument(1)));
+            var signed = CompanionRequestsFixture.signed(request(new Steer(new TaskTarget(ID, MAC), "Keep it short")));
+            test.service.accept(signed);
+            test.service.recover();
+            test.service.dispatch();
+
+            var receipt = test.service.accept(signed);
+            assertThat(receipt.status()).isEqualTo("rejected");
+            assertThat(receipt.message()).doesNotContain(MAC);
+            assertThat(receipt.protectedOutcome()).isFalse();
+            assertThat(receipt.result()).isEmpty();
         }
     }
 

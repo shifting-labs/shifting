@@ -31,6 +31,7 @@ import com.bytequay.agent.core.store.AgentApprovalStore;
 import com.bytequay.agent.core.store.AgentTaskStore;
 import com.bytequay.agent.core.store.AgentTurnStore;
 import com.bytequay.agent.core.store.QueuedInputStore;
+import com.bytequay.agent.spi.AgentUnavailableException;
 import com.bytequay.agent.spi.ProviderApprovalRequest;
 import com.bytequay.app.agenda.ItemTaskStarter;
 import com.bytequay.app.assistant.AssistantService;
@@ -280,7 +281,17 @@ public class CompanionCommandExecutor
                 AgentTurn turn = checked(() -> turns.get(TurnId.valueOf(task.turnId())), "That turn is no longer available");
                 require(turn.taskId().toString().equals(task.taskId()), "That turn belongs to another task");
                 authorize(request, accepted);
-                AgentInputDelivery sent = turns.steer(new SteerAgentTurnCommand(turn.id(), text, ImmutableList.of(), key));
+                AgentInputDelivery sent;
+                try {
+                    sent = turns.steer(new SteerAgentTurnCommand(turn.id(), text, ImmutableList.of(), key));
+                }
+                // Both are thrown before anything reaches the provider, so nothing needs checking.
+                catch (AgentConflictException stale) {
+                    throw new Refused("That turn is no longer running or ready for guidance");
+                }
+                catch (AgentUnavailableException unsupported) {
+                    throw new Refused("This task's agent cannot take guidance while it runs");
+                }
                 boolean uncertain = sent.state() == AgentInputDelivery.State.UNKNOWN || sent.state() == AgentInputDelivery.State.SENDING;
                 require(sent.state() != AgentInputDelivery.State.FAILED, "The task did not accept the steering message");
                 yield new Outcome(uncertain ? "Steering delivery needs checking; it will not be repeated" : "Steering accepted by the task",
