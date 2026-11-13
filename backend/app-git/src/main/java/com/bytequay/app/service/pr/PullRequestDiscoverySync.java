@@ -73,6 +73,7 @@ import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.stream.Stream;
 
+import static com.bytequay.app.repository.github.GitHubRateLimitException.describe;
 import static com.bytequay.app.repository.github.GitHubRateLimitException.isRateLimit;
 import static com.bytequay.app.service.credentials.CredentialService.GITHUB_SERVER;
 import static com.bytequay.app.utils.PullRequestRefUtil.parseRef;
@@ -236,7 +237,13 @@ final class PullRequestDiscoverySync
             discovery(session).poll(session.access(), login, notice -> ingestNotification(session, login, notice, changed));
         }
         catch (RuntimeException failure) {
-            log.debug("Activity feed sync deferred: {}", failure.getMessage());
+            // The searches below still run, but every notified change waits while the inbox fails, so a failure is not hidden.
+            if (isRateLimit(failure)) {
+                log.info("Activity feed sync waits for the rate limit: {}", failure.getMessage());
+            }
+            else {
+                log.warn("Activity feed sync deferred: {}", describe(failure));
+            }
         }
         Map<String, FetchedPullRequest> seen = new LinkedHashMap<>();
         Map<DiscoveryQuery, PullRequest.Origin> queries = new LinkedHashMap<>();

@@ -13,6 +13,7 @@
  */
 package com.bytequay.app.scheduler;
 
+import com.bytequay.app.repository.github.GitHubRateLimitException.Outcome;
 import com.bytequay.app.service.pr.PullRequestService;
 import com.bytequay.app.service.settings.AppSettingsService;
 import com.bytequay.app.workspace.WorkspaceIssueService;
@@ -21,7 +22,6 @@ import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
-import static com.bytequay.app.repository.github.GitHubRateLimitException.isRateLimit;
 import static com.bytequay.app.repository.github.GitHubRateLimitException.refreshQuietly;
 import static java.util.Objects.requireNonNull;
 
@@ -48,16 +48,10 @@ public class PullRequestAttentionSyncJob
         if (settings.inQuietHours()) {
             return;
         }
-        try {
-            if (pullRequests.hasDiscoveryAccounts()) {
-                pullRequests.syncAttentionSummaries();
-            }
-        }
-        catch (RuntimeException failure) {
-            if (isRateLimit(failure)) {
-                return;
-            }
-            log.warn("Pull request summary refresh failed: {}", failure.getMessage());
+        // A rate limit leaves the issue requests for the next tick too.
+        if (pullRequests.hasDiscoveryAccounts()
+                && refreshQuietly(log, "Pull request activity sync", pullRequests::syncAttentionSummaries) == Outcome.RATE_LIMITED) {
+            return;
         }
         refreshQuietly(log, "Recent issue refresh", issues::refreshRecentIssues);
     }
