@@ -90,12 +90,11 @@ public final class CompanionRequestContract
             @JsonSubTypes.Type(value = StartWorkItem.class, name = "startWorkItem"),
             @JsonSubTypes.Type(value = ContinueTask.class, name = "continueTask"),
             @JsonSubTypes.Type(value = StartReview.class, name = "startReview"),
-            @JsonSubTypes.Type(value = WritePullRequest.class, name = "writePullRequest"),
             @JsonSubTypes.Type(value = Stop.class, name = "stop"),
             @JsonSubTypes.Type(value = Steer.class, name = "steer"),
             @JsonSubTypes.Type(value = ReplyToDecision.class, name = "replyToDecision")})
     public sealed interface Operation
-            permits AssistantMessage, StartTask, StartWorkItem, ContinueTask, StartReview, WritePullRequest, Stop, Steer, ReplyToDecision {}
+            permits AssistantMessage, StartTask, StartWorkItem, ContinueTask, StartReview, Stop, Steer, ReplyToDecision {}
 
     public record AssistantMessage(@JsonProperty("conversationID") String conversationId, String text, AssistantContext context)
             implements Operation
@@ -175,16 +174,6 @@ public final class CompanionRequestContract
     {
         public StartReview
         {
-            requireNonNull(target, "target is null");
-        }
-    }
-
-    public record WritePullRequest(String action, PullRequestTarget target)
-            implements Operation
-    {
-        public WritePullRequest
-        {
-            checkArgument(ImmutableList.of("merge", "close", "approve").contains(action), "Unsupported pull request action");
             requireNonNull(target, "target is null");
         }
     }
@@ -273,11 +262,11 @@ public final class CompanionRequestContract
         }
     }
 
-    public record Result(String kind, String id, @JsonProperty("workspaceID") Optional<String> workspaceId, Optional<String> outcome)
+    public record Result(String kind, String id, @JsonProperty("workspaceID") Optional<String> workspaceId)
     {
         static Result of(CompanionRequest.Result result)
         {
-            return new Result(result.kind(), result.id(), result.workspaceId(), result.outcome());
+            return new Result(result.kind(), result.id(), result.workspaceId());
         }
     }
 

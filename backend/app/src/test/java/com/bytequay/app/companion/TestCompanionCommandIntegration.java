@@ -35,7 +35,6 @@ import com.bytequay.app.companion.CompanionRequestContract.Request;
 import com.bytequay.app.companion.CompanionRequestContract.SignedRequest;
 import com.bytequay.app.companion.CompanionRequestContract.StartReview;
 import com.bytequay.app.companion.CompanionRequestContract.StartTask;
-import com.bytequay.app.companion.CompanionRequestContract.WritePullRequest;
 import com.bytequay.app.git.command.GitCommandRunner;
 import com.bytequay.app.jira.JiraService;
 import com.bytequay.app.repository.github.GitHubAccountClient;
@@ -113,9 +112,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -273,62 +270,6 @@ class TestCompanionCommandIntegration
         assertThat(turns.list(taskId)).hasSize(2);
         assertThat(driver.openCount()).isEqualTo(opened);
         verifyNoInteractions(cipher, writeClient, repoClient, jira, gh);
-    }
-
-    @Test
-    void mergesTheDisplayedHeadOnceAndPersistsItsConfirmedOutcome()
-            throws Exception
-    {
-        SignedRequest command = signed(new WritePullRequest("merge", target(8)));
-        CompanionRequest result = completed(accept(command).path("requestID").asText());
-        assertThat(accept(command).path("result").path("outcome").asText()).isEqualTo("merged");
-        requests.dispatch();
-        assertThat(fixture.merged).contains(8);
-        verify(fixture.writer, times(1)).merge(any(), eq(8), any(), eq(fixture.head));
-        assertThat(requestStore.find(result.id()).orElseThrow().wireHash()).isEqualTo(result.wireHash());
-    }
-
-    @Test
-    void keepsQueuedMergeDistinctFromMergedAndClosesOnlyOnce()
-            throws Exception
-    {
-        fixture.mergeQueue = true;
-        SignedRequest queue = signed(new WritePullRequest("merge", target(9)));
-        try {
-            completed(accept(queue).path("requestID").asText());
-            assertThat(accept(queue).path("result").path("outcome").asText()).isEqualTo("mergeQueued");
-            assertThat(fixture.merged).doesNotContain(9);
-            verify(fixture.writer, times(1)).merge(any(), eq(9), any(), eq(fixture.head));
-        }
-        finally {
-            fixture.mergeQueue = false;
-        }
-        SignedRequest close = signed(new WritePullRequest("close", target(10)));
-        completed(accept(close).path("requestID").asText());
-        assertThat(accept(close).path("result").path("outcome").asText()).isEqualTo("closed");
-        requests.dispatch();
-        assertThat(fixture.closed).contains(10);
-        verify(fixture.writer, times(1)).close(any(), eq(10));
-    }
-
-    @Test
-    void retainsAcceptedAutoMergeWithoutCallingItQueuedOrMerged()
-            throws Exception
-    {
-        fixture.mergeQueue = true;
-        fixture.autoMerge = true;
-        SignedRequest command = signed(new WritePullRequest("merge", target(11)));
-        try {
-            completed(accept(command).path("requestID").asText());
-            assertThat(accept(command).path("result").path("outcome").asText()).isEqualTo("autoMergeEnabled");
-            requests.dispatch();
-            assertThat(fixture.merged).doesNotContain(11);
-            verify(fixture.writer, times(1)).merge(any(), eq(11), any(), eq(fixture.head));
-        }
-        finally {
-            fixture.autoMerge = false;
-            fixture.mergeQueue = false;
-        }
     }
 
     @Test

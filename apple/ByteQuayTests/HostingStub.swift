@@ -18,6 +18,13 @@ struct StubResponse {
   var status = 200
   var body: Data
   var headers: [String: String] = [:]
+  /// Fails the request with this network error instead of answering.
+  var failure: URLError.Code?
+
+  init(failure: URLError.Code) {
+    body = Data()
+    self.failure = failure
+  }
 
   init(status: Int = 200, json: String, headers: [String: String] = [:]) {
     self.status = status
@@ -85,6 +92,10 @@ final class HostingStub: URLProtocol {
     let recorded = StubRequest(url: url.absoluteString, method: request.httpMethod ?? "GET", authorization: authorization, body: Self.body(of: request))
     Self.log.withLock { $0[token, default: []].append(recorded) }
     let response = handler(recorded)
+    if let failure = response.failure {
+      client?.urlProtocol(self, didFailWithError: URLError(failure))
+      return
+    }
     var headers = response.headers
     headers["Content-Type"] = "application/json"
     let http = HTTPURLResponse(url: url, statusCode: response.status, httpVersion: "HTTP/1.1", headerFields: headers)!

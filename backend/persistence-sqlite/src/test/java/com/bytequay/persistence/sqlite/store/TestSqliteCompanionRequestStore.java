@@ -44,14 +44,14 @@ class TestSqliteCompanionRequestStore
     }
 
     @Test
-    void preservesConfirmedQueuedMergeAcrossReceiptPublication()
+    void preservesCompletedResultAcrossReceiptPublication()
     {
-        CompanionRequest queued = request("merge", 1000).outcome(CompanionRequest.State.COMPLETED, "Merge queued",
-                Optional.of(new CompanionRequest.Result("pullRequest", "42", Optional.of("workspace"), Optional.of("mergeQueued"))), 2000);
-        store.insert(queued);
-        assertThat(store.find("merge")).contains(queued);
-        assertThat(store.replace(queued.published(50_000, 3000), queued.revision())).isTrue();
-        assertThat(store.find("merge").orElseThrow().result().orElseThrow().outcome()).contains("mergeQueued");
+        CompanionRequest.Result result = new CompanionRequest.Result("review", "42", Optional.of("workspace"));
+        CompanionRequest started = request("review", 1000).outcome(CompanionRequest.State.COMPLETED, "Review accepted", Optional.of(result), 2000);
+        store.insert(started);
+        assertThat(store.find("review")).contains(started);
+        assertThat(store.replace(started.published(50_000, 3000), started.revision())).isTrue();
+        assertThat(store.find("review").orElseThrow().result()).contains(result);
         assertThat(store.countActive()).isZero();
     }
 

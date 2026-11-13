@@ -49,7 +49,6 @@ import com.bytequay.app.companion.CompanionRequestContract.Steer;
 import com.bytequay.app.companion.CompanionRequestContract.Stop;
 import com.bytequay.app.companion.CompanionRequestContract.TaskTarget;
 import com.bytequay.app.review.AgentReviewService;
-import com.bytequay.app.review.ReviewPublicationService;
 import com.bytequay.app.service.pr.PullRequestService;
 import com.bytequay.app.service.settings.SetupPreferences;
 import com.bytequay.app.service.settings.SetupSettingsService;
@@ -482,7 +481,7 @@ class TestCompanionCommandExecutor
     {
         return new CompanionCommandExecutor(assistant, setup, starts, mock(AgentReviewService.class), turns, tasks, turnStore, queues, catalog, workItems,
                 approvals, decisions,
-                mock(WorkspaceHostingService.class), mock(PullRequestService.class), mock(ReviewPublicationService.class), test.pairing,
+                mock(WorkspaceHostingService.class), mock(PullRequestService.class), test.pairing,
                 CompanionRequestsFixture.MAPPER, clock, sources);
     }
 

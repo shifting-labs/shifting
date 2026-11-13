@@ -29,7 +29,7 @@ final class RequestInspectionRenderTests: XCTestCase {
     let sync = CompanionSyncService(isEnabled: true, defaults: defaults, cacheDirectory: nil, outboxFile: directory.appending(path: "requests.json"))
     sync.outbox.activate(accountScope: fixture.scope)
     let target = PullRequestTarget(workspaceID: "workspace", hostingAccountID: "2", number: 12, expectedHead: fixture.head)
-    let id = try sync.outbox.enqueue(.writePullRequest(action: .merge, target: target), grant: fixture.grant(), phone: fixture.phone,
+    let id = try sync.outbox.enqueue(.startReview(target: target), grant: fixture.grant(), phone: fixture.phone,
                                      inspectionOrigin: .pullRequest(hostingRepositoryID: 9, pullRequestID: 12))
     let unsent = try XCTUnwrap(sync.outbox.visibleEntries.first)
     let receipt = try RequestReceipt(requestID: id, grantID: fixture.grantID, phoneID: fixture.phone.id, macID: fixture.mac.id, accountScope: fixture.scope,

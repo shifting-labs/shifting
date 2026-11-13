@@ -81,29 +81,16 @@ import Testing
   #expect(try RequestReceipt.decode(value.encoded()) == value)
 }
 
-@Test func confirmedPROutcomesMatchTheOriginalActionAndNeverPromoteAQueuedMerge() throws {
-  let target = PullRequestTarget(workspaceID: "workspace", hostingAccountID: "7", number: 42, expectedHead: String(repeating: "a", count: 40))
-  for (action, outcome) in [(PullRequestAction.merge, RequestReceipt.Result.PullRequestOutcome.merged), (.merge, .mergeQueued), (.merge, .autoMergeEnabled), (.close, .closed), (.approve, .approved)] {
-    let f = try ReceiptFixture(operation: .writePullRequest(action: action, target: target))
-    let result = try RequestReceipt.Result(kind: .pullRequest, id: "42", workspaceID: "workspace", outcome: outcome)
-    let receipt = try f.receipt(.completed, result: result)
-    let signed = try f.mac.sign(payload: receipt.encoded(), purpose: .remoteReceipt)
-    #expect(try signed.verifiedReceipt(request: f.signedRequest, mac: f.mac.publicIdentity, accountScope: f.scope, now: f.now).result?.outcome == outcome)
-    #expect(throws: PairingError.invalidData) { try f.receipt(.uncertain, result: result) }
-    #expect(throws: PairingError.invalidData) { try RequestReceipt.Result(kind: .task, id: "42", workspaceID: "workspace", outcome: outcome) }
-    #expect(throws: PairingError.invalidData) { try RequestReceipt.Result(kind: .pullRequest, id: "42", outcome: outcome) }
-    let wrong = try f.receipt(.completed, result: RequestReceipt.Result(kind: .pullRequest, id: "42", workspaceID: "another-workspace", outcome: outcome))
-    #expect(throws: PairingError.invalidData) { try wrong.check(request: f.signedRequest, mac: f.mac.publicIdentity, accountScope: f.scope) }
+@Test func receiptsNoLongerCarryAPullRequestOutcome() throws {
+  let f = try ReceiptFixture()
+  let receipt = try f.receipt(.completed, result: RequestReceipt.Result(kind: .task, id: "42", workspaceID: "workspace"))
+  let json = try String(decoding: receipt.encoded(), as: UTF8.self)
+  // The phone writes pull requests itself; a receipt naming a pull request outcome is from an older Mac and is refused.
+  for changed in [json.replacingOccurrences(of: "\"workspaceID\":\"workspace\"", with: "\"workspaceID\":\"workspace\",\"outcome\":\"merged\""),
+                  json.replacingOccurrences(of: "\"kind\":\"task\"", with: "\"kind\":\"pullRequest\"")] {
+    #expect(changed != json)
+    #expect(throws: (any Error).self) { try RequestReceipt.decode(Data(changed.utf8)) }
   }
-  let f = try ReceiptFixture(operation: .writePullRequest(action: .merge, target: target))
-  let queued = try f.receipt(.completed, result: RequestReceipt.Result(kind: .pullRequest, id: "42", workspaceID: "workspace", outcome: .mergeQueued))
-  let merged = try f.receipt(.completed, revision: 2, updatedAt: f.now + 1, result: RequestReceipt.Result(kind: .pullRequest, id: "42", workspaceID: "workspace", outcome: .merged))
-  #expect(throws: PairingError.invalidData) { try merged.checkSupersedes(queued) }
-  let wrongAction = try f.receipt(.completed, result: RequestReceipt.Result(kind: .pullRequest, id: "42", workspaceID: "workspace", outcome: .closed))
-  #expect(throws: PairingError.invalidData) { try wrongAction.check(request: f.signedRequest, mac: f.mac.publicIdentity, accountScope: f.scope) }
-  let nonPR = try ReceiptFixture()
-  let wrongOperation = try nonPR.receipt(.completed, result: RequestReceipt.Result(kind: .pullRequest, id: "42", workspaceID: "workspace", outcome: .merged))
-  #expect(throws: PairingError.invalidData) { try wrongOperation.check(request: nonPR.signedRequest, mac: nonPR.mac.publicIdentity, accountScope: nonPR.scope) }
 }
 
 private struct ReceiptFixture {

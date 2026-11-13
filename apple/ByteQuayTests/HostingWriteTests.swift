@@ -1,0 +1,140 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+@testable import ByteQuay
+import Foundation
+import Testing
+
+struct HostingWriteTests {
+  private static let head = String(repeating: "c", count: 40)
+
+  @Test func gitHubApprovesTheDisplayedHeadAndClosesByState() async throws {
+    let token = HostingStub.route { _ in StubResponse(json: "{}") }
+    defer { HostingStub.forget(token) }
+    #expect(await outcome { try await github(token).write(.approve, repository: "example/project", number: 12, head: Self.head) } == .success(.approved))
+    #expect(await outcome { try await github(token).write(.close, repository: "example/project", number: 12, head: Self.head) } == .success(.closed))
+    let sent = HostingStub.requests(token)
+    #expect(sent.map(\.method) == ["POST", "PATCH"])
+    #expect(sent.map(\.url) == ["https://api.github.com/repos/example/project/pulls/12/reviews", "https://api.github.com/repos/example/project/pulls/12"])
+    #expect(sent[0].json?["commit_id"] as? String == Self.head && sent[0].json?["event"] as? String == "APPROVE")
+    #expect(sent[1].json?["state"] as? String == "closed")
+  }
+
+  @Test func gitHubMergeFollowsTheBranchMergeQueue() async throws {
+    for (queue, entry, expected) in [("null", "null", HostingWriteResult.merged), (#"{"id": "queue"}"#, "null", .autoMergeEnabled),
+                                     (#"{"id": "queue"}"#, #"{"state": "QUEUED"}"#, .mergeQueued)] {
+      let token = HostingStub.route { request in
+        let query = request.json?["query"] as? String ?? ""
+        if query.contains("baseRefName") {
+          return StubResponse(json: #"{"data": {"repository": {"pullRequest": {"id": "pull-node", "baseRefName": "main"}}}}"#)
+        }
+        if query.contains("mergeQueue(branch") {
+          return StubResponse(json: #"{"data": {"repository": {"mergeQueue": \#(queue)}}}"#)
+        }
+        if query.contains("enablePullRequestAutoMerge") {
+          return StubResponse(json: #"{"data": {"enablePullRequestAutoMerge": {"pullRequest": {"autoMergeRequest": {"enabledAt": "2033-05-18T03:33:20Z"}, "mergeQueueEntry": \#(entry)}}}}"#)
+        }
+        return StubResponse(json: #"{"merged": true, "sha": "dddddddddddddddddddddddddddddddddddddddd"}"#)
+      }
+      defer { HostingStub.forget(token) }
+      #expect(await outcome { try await github(token).write(.merge, repository: "example/project", number: 12, head: Self.head) } == .success(expected))
+      let sent = HostingStub.requests(token)
+      if expected == .merged {
+        let merge = try #require(sent.last)
+        #expect(merge.method == "PUT" && merge.url == "https://api.github.com/repos/example/project/pulls/12/merge")
+        #expect(merge.json?["sha"] as? String == Self.head && merge.json?["merge_method"] as? String == "rebase")
+      } else {
+        let variables = try #require(sent.last?.json?["variables"] as? [String: Any])
+        #expect(variables["id"] as? String == "pull-node" && variables["head"] as? String == Self.head)
+      }
+    }
+  }
+
+  @Test func gitHubEnqueuesWhenTheHostRequiresItsMergeQueue() async throws {
+    let token = HostingStub.route { request in
+      let query = request.json?["query"] as? String ?? ""
+      if query.contains("baseRefName") {
+        return StubResponse(json: #"{"data": {"repository": {"pullRequest": {"id": "pull-node", "baseRefName": "main"}}}}"#)
+      }
+      if query.contains("mergeQueue(branch") {
+        return StubResponse(json: #"{"data": {"repository": {"mergeQueue": null}}}"#)
+      }
+      if query.contains("enqueuePullRequest") {
+        return StubResponse(json: #"{"data": {"enqueuePullRequest": {"mergeQueueEntry": {"state": "QUEUED"}}}}"#)
+      }
+      return StubResponse(status: 405, json: #"{"message": "Changes must be made through the merge queue"}"#)
+    }
+    defer { HostingStub.forget(token) }
+    #expect(await outcome { try await github(token).write(.merge, repository: "example/project", number: 12, head: Self.head) } == .success(.mergeQueued))
+  }
+
+  @Test func refusalsCarryTheHostsReasonAndOnlyAnUnsentRequestIsCalledUnsent() async throws {
+    let cases: [(StubResponse, Result<HostingWriteResult, HostingWriteError>)] = [
+      (StubResponse(status: 422, json: #"{"message": "Can not approve your own pull request"}"#), .failure(.refused("Can not approve your own pull request"))),
+      (StubResponse(status: 401, json: "{}"), .failure(.refused(HostingClientError.unauthorized.localizedDescription))),
+      (StubResponse(status: 502, json: "{}"), .failure(.unknown)),
+      (StubResponse(failure: .timedOut), .failure(.unknown)),
+      (StubResponse(failure: .networkConnectionLost), .failure(.unknown)),
+      (StubResponse(failure: .notConnectedToInternet), .failure(.refused("The server could not be reached from this iPhone; nothing was sent."))),
+    ]
+    for (response, expected) in cases {
+      let token = HostingStub.route { _ in response }
+      defer { HostingStub.forget(token) }
+      #expect(await outcome { try await github(token).write(.approve, repository: "example/project", number: 12, head: Self.head) } == expected)
+    }
+    let token = HostingStub.route { _ in StubResponse(json: #"{"errors": [{"message": "Pull request is in clean status"}]}"#) }
+    defer { HostingStub.forget(token) }
+    #expect(await outcome { try await github(token).write(.merge, repository: "example/project", number: 12, head: Self.head) }
+      == .failure(.refused(HostingClientError.invalidResponse.localizedDescription)))
+    #expect(HostingStub.requests(token).allSatisfy { !($0.json?["query"] as? String ?? "").contains("mutation") })
+  }
+
+  @Test func gitLabWritesNameTheHeadOnANestedProject() async throws {
+    let token = HostingStub.route { request in
+      request.url.hasSuffix("/merge") ? StubResponse(json: #"{"state": "merged"}"#) : StubResponse(json: "{}")
+    }
+    defer { HostingStub.forget(token) }
+    for action in HostingWriteAction.allCases {
+      _ = await outcome { try await gitlab(token).write(action, repository: "group/sub/project", number: 7, head: Self.head) }
+    }
+    let base = "https://gitlab.example.com/api/v4/projects/group%2Fsub%2Fproject/merge_requests/7"
+    let sent = HostingStub.requests(token)
+    #expect(sent.map(\.url) == ["\(base)/approve", "\(base)/merge", base])
+    #expect(sent.map(\.method) == ["POST", "PUT", "PUT"])
+    #expect(sent[0].json?["sha"] as? String == Self.head && sent[1].json?["sha"] as? String == Self.head)
+    #expect(sent[2].json?["state_event"] as? String == "close")
+  }
+
+  @Test func gitLabMergeIsDoneOnlyWhenTheHostSaysMerged() async throws {
+    for (response, expected) in [(StubResponse(json: #"{"state": "merged"}"#), Result<HostingWriteResult, HostingWriteError>.success(.merged)),
+                                 (StubResponse(json: #"{"state": "opened"}"#), .failure(.unknown)),
+                                 (StubResponse(status: 409, json: #"{"message": "SHA does not match HEAD of source branch"}"#),
+                                  .failure(.refused("SHA does not match HEAD of source branch")))] {
+      let token = HostingStub.route { _ in response }
+      defer { HostingStub.forget(token) }
+      #expect(await outcome { try await gitlab(token).write(.merge, repository: "group/project", number: 7, head: Self.head) } == expected)
+    }
+  }
+
+  private func outcome(_ write: () async throws -> HostingWriteResult) async -> Result<HostingWriteResult, HostingWriteError> {
+    do { return try await .success(write()) } catch { return .failure(error as? HostingWriteError ?? .unknown) }
+  }
+
+  private func github(_ token: String) -> GitHubClient {
+    GitHubClient(account: HostingAccount(provider: .github, serverHost: "github.com", login: "example-user"), token: token, session: HostingStub.session)
+  }
+
+  private func gitlab(_ token: String) -> GitLabClient {
+    GitLabClient(account: HostingAccount(provider: .gitlab, serverHost: "gitlab.example.com", login: "example-user"), token: token, session: HostingStub.session)
+  }
+}

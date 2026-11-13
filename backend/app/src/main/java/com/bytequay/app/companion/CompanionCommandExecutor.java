@@ -49,9 +49,7 @@ import com.bytequay.app.companion.CompanionRequestContract.StartWorkItem;
 import com.bytequay.app.companion.CompanionRequestContract.Steer;
 import com.bytequay.app.companion.CompanionRequestContract.Stop;
 import com.bytequay.app.companion.CompanionRequestContract.TaskTarget;
-import com.bytequay.app.companion.CompanionRequestContract.WritePullRequest;
 import com.bytequay.app.review.AgentReviewService;
-import com.bytequay.app.review.ReviewPublicationService;
 import com.bytequay.app.service.pr.PullRequestRead;
 import com.bytequay.app.service.pr.PullRequestService;
 import com.bytequay.app.service.settings.SetupSettingsService;
@@ -59,10 +57,7 @@ import com.bytequay.app.workspace.WorkspaceHostingRead;
 import com.bytequay.app.workspace.WorkspaceHostingService;
 import com.bytequay.core.domain.CompanionRequest;
 import com.bytequay.core.domain.CompanionSourceDeletion;
-import com.bytequay.core.domain.MergeResult;
 import com.bytequay.core.domain.PullRequestDetail;
-import com.bytequay.core.hosting.WriteAuthorization;
-import com.bytequay.core.review.ReviewDraft;
 import com.bytequay.core.store.CompanionSourceStore;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -102,7 +97,6 @@ public class CompanionCommandExecutor
     private final AgentApprovalService decisions;
     private final WorkspaceHostingService hosting;
     private final PullRequestService pulls;
-    private final ReviewPublicationService publications;
     private final CompanionPairingService pairing;
     private final ObjectMapper mapper;
     private final Clock clock;
@@ -111,7 +105,7 @@ public class CompanionCommandExecutor
     public CompanionCommandExecutor(AssistantService assistant, SetupSettingsService setup, ItemTaskStarter starts, AgentReviewService reviews, AgentTurnService turns,
             AgentTaskStore tasks, AgentTurnStore turnStore, QueuedInputStore queues, CompanionCatalogService catalog, CompanionWorkItemReader workItems,
             AgentApprovalStore approvals, AgentApprovalService decisions, WorkspaceHostingService hosting, PullRequestService pulls,
-            ReviewPublicationService publications, CompanionPairingService pairing, ObjectMapper mapper, Clock clock, CompanionSourceStore sources)
+            CompanionPairingService pairing, ObjectMapper mapper, Clock clock, CompanionSourceStore sources)
     {
         this.assistant = requireNonNull(assistant, "assistant is null");
         this.setup = requireNonNull(setup, "setup is null");
@@ -127,7 +121,6 @@ public class CompanionCommandExecutor
         this.decisions = requireNonNull(decisions, "decisions is null");
         this.hosting = requireNonNull(hosting, "hosting is null");
         this.pulls = requireNonNull(pulls, "pulls is null");
-        this.publications = requireNonNull(publications, "publications is null");
         this.pairing = requireNonNull(pairing, "pairing is null");
         this.mapper = requireNonNull(mapper, "mapper is null");
         this.clock = requireNonNull(clock, "clock is null");
@@ -168,7 +161,6 @@ public class CompanionCommandExecutor
             }
             case StartWorkItem work -> startWorkItem(request, accepted, work, key);
             case ContinueTask task -> continueTask(request, accepted, task, key);
-            case WritePullRequest write -> write(request, accepted, write);
             case Stop stop -> stop(request, accepted, stop.target());
             case Steer steer -> steer(request, accepted, steer.target(), steer.text(), key);
             case ReplyToDecision answer -> answer(request, accepted, answer);
@@ -358,62 +350,6 @@ public class CompanionCommandExecutor
         }
     }
 
-    private Outcome write(Request request, CompanionRequest accepted, WritePullRequest write)
-    {
-        try {
-            return write(request, accepted, write, new WriteAuthorization(() -> authorize(request, accepted)));
-        }
-        catch (WriteAuthorization.Refused refused) {
-            throw new Refused("This action expired or the phone is no longer paired; refresh before sending it again");
-        }
-    }
-
-    private Outcome write(Request request, CompanionRequest accepted, WritePullRequest write, WriteAuthorization authorization)
-    {
-        PullRequestRead route = route(write.target());
-        PullRequestDetail detail = current(request, accepted, write.target(), route);
-        String id = Long.toString(detail.id());
-        switch (write.action()) {
-            case "close" -> {
-                require(detail.viewerCanWrite(), "You cannot close this pull request with the selected account");
-                pulls.closePullRequest(route, authorization);
-                return pullRequestDone("Pull request closed", id, write.target(), "closed");
-            }
-            case "approve" -> {
-                require(!route.login().equalsIgnoreCase(detail.author()), "You cannot approve your own pull request");
-                ReviewDraft draft = checked(() -> publications.draft(route), "The review draft is unavailable");
-                require(draft.reviewPublication().isEmpty() && draft.body().isBlank() && draft.items().isEmpty(),
-                        "Send or settle the existing review draft on the Mac before approving here");
-                ReviewDraft saved = publications.saveReview(route, draft.version(), "", "APPROVE");
-                current(request, accepted, write.target(), route);
-                ReviewPublicationService.Publication sent = publications.approve(route, saved.version(), write.target().expectedHead(), authorization);
-                return new Outcome(sent.uncertainReason().isPresent() ? "Approval outcome needs checking on the Mac" : "Pull request approved",
-                        new CompanionRequest.Result("pullRequest", id, Optional.of(write.target().workspaceId()),
-                                sent.uncertainReason().isPresent() ? Optional.empty() : Optional.of("approved")), sent.uncertainReason().isPresent());
-            }
-            case "merge" -> {
-                require(detail.viewerCanWrite() && !detail.draft(), "This pull request is not ready to merge");
-                require(detail.approvalCount() > 0 && detail.reviewers().stream().noneMatch(reviewer -> "CHANGES_REQUESTED".equalsIgnoreCase(reviewer.state())),
-                        "The pull request needs approval before merging");
-                require(detail.ciStatus() != PullRequestDetail.CiStatus.FAILING && !Boolean.FALSE.equals(detail.mergeable()), "Checks or conflicts block this merge");
-                require(detail.recentActivity().stream().noneMatch(activity -> "review_thread".equals(activity.eventType()) && !activity.payload().resolved()),
-                        "Resolve review threads before merging");
-                boolean queue = detail.baseRef() != null && pulls.hasMergeQueue(route, detail.baseRef());
-                require(queue || detail.ciStatus() != PullRequestDetail.CiStatus.PENDING && !"blocked".equalsIgnoreCase(detail.mergeableState()),
-                        "The host is still waiting for checks or merge requirements");
-                authorize(request, accepted);
-                MergeResult merged = pulls.mergePullRequest(route, detail.id(), queue ? "when-ready" : "default", write.target().expectedHead(), authorization);
-                require(merged.merged() || merged.queued() || merged.autoMergeEnabled(), "The host did not accept this merge");
-                if (merged.merged()) {
-                    return pullRequestDone("Pull request merged", id, write.target(), "merged");
-                }
-                return pullRequestDone(merged.queued() ? "Pull request entered the merge queue" : "Automatic merge enabled; waiting for hosting requirements",
-                        id, write.target(), merged.queued() ? "mergeQueued" : "autoMergeEnabled");
-            }
-            default -> throw new Refused("This pull request action is unavailable");
-        }
-    }
-
     private PullRequestRead route(PullRequestTarget target)
     {
         return checked(() -> {
@@ -423,19 +359,13 @@ public class CompanionCommandExecutor
         }, "The workspace or hosting account is no longer available");
     }
 
-    private static Outcome pullRequestDone(String message, String id, PullRequestTarget target, String outcome)
-    {
-        return new Outcome(message, new CompanionRequest.Result("pullRequest", id, Optional.of(target.workspaceId()), Optional.of(outcome)), false);
-    }
-
-    private PullRequestDetail current(Request request, CompanionRequest accepted, PullRequestTarget target, PullRequestRead route)
+    private void current(Request request, CompanionRequest accepted, PullRequestTarget target, PullRequestRead route)
     {
         PullRequestDetail detail = checked(() -> pulls.refreshForAction(route), "The pull request could not be refreshed");
         authorize(request, accepted);
         require(Long.toString(route.session().accountId()).equals(target.hostingAccountId()) && target.expectedHead().equalsIgnoreCase(detail.headSha()),
                 "The pull request changed; view its current head before acting");
         require(detail.mergedAt() == null && "open".equalsIgnoreCase(detail.state()), "This pull request is no longer open");
-        return detail;
     }
 
     private void authorize(Request request, CompanionRequest accepted)
@@ -463,7 +393,6 @@ public class CompanionCommandExecutor
             case StartTask value -> requireSource(CompanionSourceDeletion.Kind.WORKSPACE, value.workspaceId(), observedAt);
             case StartWorkItem value -> requireSource(CompanionSourceDeletion.Kind.WORKSPACE, value.workspaceId(), observedAt);
             case StartReview value -> requireSource(CompanionSourceDeletion.Kind.WORKSPACE, value.target().workspaceId(), observedAt);
-            case WritePullRequest value -> requireSource(CompanionSourceDeletion.Kind.WORKSPACE, value.target().workspaceId(), observedAt);
             case ContinueTask value -> {
                 requireSource(CompanionSourceDeletion.Kind.WORKSPACE, value.workspaceId(), observedAt);
                 requireSource(CompanionSourceDeletion.Kind.TASK, value.taskId(), observedAt);

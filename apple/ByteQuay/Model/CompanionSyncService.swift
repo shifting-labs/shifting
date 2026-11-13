@@ -436,26 +436,19 @@ final class CompanionSyncService {
     }
     let current = generation
     var state = ReadViewState(sourceGrant: grant, data: previous.isHosted ? previous.data : nil, generatedAt: previous.isHosted ? previous.generatedAt : nil, isHosted: true)
-    guard case let .catalog(catalog) = reads.state(.catalog, macID: macID).data, let workspace = catalog.workspaces.first(where: { $0.id == workspaceID }) else {
-      state.message = "Waiting for this Mac's repository list."
+    let client: any HostingClient
+    let repository: HostedPullRequests.Repository
+    switch hostedBinding(workspaceID, macID: macID) {
+    case let .ready(boundClient, boundRepository):
+      (client, repository) = (boundClient, boundRepository)
+    case let .missing(message, keepsData):
+      if !keepsData {
+        state.data = nil
+      }
+      state.message = message
       reads.adopt(state, query: query, macID: macID)
       return
     }
-    guard let accountID = workspace.hostingAccountID, let repositoryID = workspace.hostingRepositoryID else {
-      state.data = nil
-      state.message = "This repository has no hosting account on its Mac."
-      reads.adopt(state, query: query, macID: macID)
-      return
-    }
-    guard let account = hosting.account(provider: workspace.provider, serverHost: workspace.serverHost, login: workspace.hostingLogin),
-          let client = hosting.client(for: account)
-    else {
-      state.data = nil
-      state.message = "Sign in to \(workspace.serverHost)\(workspace.hostingLogin.map { " as \($0)" } ?? "") in Settings → GitHub and GitLab to read pull requests on this iPhone."
-      reads.adopt(state, query: query, macID: macID)
-      return
-    }
-    let repository = HostedPullRequests.Repository(workspace: workspace, accountID: accountID, repositoryID: repositoryID)
     let cursor = HostedPullRequests.cursorKey(query, macID: macID).flatMap { hostedCursors[$0] }
     let pullRequest: String? = switch query {
     case let .pullRequestFiles(_, number, _, _, _), let .pullRequestPatch(_, number, _, _): HostedPullRequests.key(macID: macID, workspaceID: workspaceID, number: number)
@@ -488,6 +481,49 @@ final class CompanionSyncService {
     }
     reads.adopt(state, query: query, macID: macID)
     store.apply(reads.state(query, macID: macID), query: query, macID: macID)
+  }
+
+  private enum HostedBinding {
+    case ready(any HostingClient, HostedPullRequests.Repository)
+    /// A missing catalog keeps the last answer; a missing account or sign-in does not.
+    case missing(String, keepsData: Bool)
+  }
+
+  private func hostedBinding(_ workspaceID: String, macID: UUID) -> HostedBinding {
+    guard case let .catalog(catalog) = reads.state(.catalog, macID: macID).data, let workspace = catalog.workspaces.first(where: { $0.id == workspaceID }) else {
+      return .missing("Waiting for this Mac's repository list.", keepsData: true)
+    }
+    guard let accountID = workspace.hostingAccountID, let repositoryID = workspace.hostingRepositoryID else {
+      return .missing("This repository has no hosting account on its Mac.", keepsData: false)
+    }
+    guard let account = hosting.account(provider: workspace.provider, serverHost: workspace.serverHost, login: workspace.hostingLogin),
+          let client = hosting.client(for: account)
+    else {
+      return .missing("Sign in to \(workspace.serverHost)\(workspace.hostingLogin.map { " as \($0)" } ?? "") in Settings → GitHub and GitLab to read pull requests on this iPhone.",
+                      keepsData: false)
+    }
+    return .ready(client, HostedPullRequests.Repository(workspace: workspace, accountID: accountID, repositoryID: repositoryID))
+  }
+
+  /// Sends approve, merge, or close to GitHub or GitLab with this iPhone's own sign-in, then reads the pull request again,
+  /// which is also how an unknown outcome is settled; a write is never retried.
+  func write(_ action: HostingWriteAction, context: PullRequestActionContext, store: AppStore) async -> Result<HostingWriteResult, HostingWriteError> {
+    let target = context.target
+    let result: Result<HostingWriteResult, HostingWriteError>
+    switch hostedBinding(target.workspaceID, macID: context.macID) {
+    case let .ready(client, repository) where String(repository.accountID) == target.hostingAccountID:
+      do {
+        result = try await .success(client.write(action, repository: repository.workspace.repository, number: Int(target.number), head: target.expectedHead))
+      } catch {
+        result = .failure(error as? HostingWriteError ?? .unknown)
+      }
+    case .ready:
+      result = .failure(.refused("This repository's hosting account changed on its Mac. Review the current details before trying again."))
+    case let .missing(message, _):
+      result = .failure(.refused(message))
+    }
+    await load(.pullRequest(workspaceID: target.workspaceID, number: Int(target.number)), macID: context.macID, store: store, forceRefresh: true)
+    return result
   }
 
   func release(_ query: ReadQuery, macID: UUID) async {

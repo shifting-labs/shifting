@@ -33,26 +33,8 @@ struct RequestPresentation {
       title = String(localized: "Accepted by Mac")
       detail = String(localized: "The Mac is handling this request. Its result is not confirmed yet.")
     case .completed:
-      switch entry.receipt?.result?.outcome {
-      case .merged:
-        title = String(localized: "Pull request merged")
-        detail = String(localized: "The hosting service confirmed the merge.")
-      case .mergeQueued:
-        title = String(localized: "Merge queued")
-        detail = String(localized: "The hosting service accepted the queue request. Check the PR for its current merge status.")
-      case .autoMergeEnabled:
-        title = String(localized: "Automatic merge enabled")
-        detail = String(localized: "The hosting service is waiting for merge requirements. Queue entry and merge are not yet confirmed.")
-      case .closed:
-        title = String(localized: "Pull request closed")
-        detail = String(localized: "The hosting service confirmed the close action.")
-      case .approved:
-        title = String(localized: "Pull request approved")
-        detail = String(localized: "The approval was published to the hosting service.")
-      case nil:
-        title = String(localized: "Dispatched by Mac")
-        detail = String(localized: "The Mac handled the command. Follow the task, review, or Assistant for its result.")
-      }
+      title = String(localized: "Dispatched by Mac")
+      detail = String(localized: "The Mac handled the command. Follow the task, review, or Assistant for its result.")
     case .rejected:
       title = String(localized: "Rejected by Mac")
       detail = String(localized: "Read the Mac's reason and refresh the source before sending a new request.")
@@ -79,7 +61,7 @@ extension OutboxEntry {
 
   var originalPullRequestNumber: Int64? {
     switch request.operation {
-    case let .startReview(target), let .writePullRequest(_, target): target.number
+    case let .startReview(target): target.number
     default: nil
     }
   }
@@ -88,14 +70,6 @@ extension OutboxEntry {
     RequestPresentation(entry: self).title
   }
 
-  func pullRequest(in requests: [PullRequestSummary]) -> PullRequestSummary? {
-    // The receipt names the Mac's own row for the pull request; the phone keys pull requests by workspace and number.
-    guard case let .writePullRequest(_, target) = request.operation, let result = receipt?.result, result.kind == .pullRequest else { return nil }
-    return requests.first { row in
-      row.macID == request.destinationMacID && row.workspaceID == target.workspaceID && row.hostingAccountID == target.hostingAccountID
-        && Int64(row.number) == target.number
-    }
-  }
 }
 
 extension OutboxEntry {
@@ -106,7 +80,6 @@ extension OutboxEntry {
     case .startWorkItem: "Start work item task"
     case .continueTask: "Task follow-up"
     case .startReview: "Start private review"
-    case let .writePullRequest(action, _): "\(action.rawValue.capitalized) pull request"
     case .stop: "Stop turn"
     case .steer: "Steer turn"
     case .replyToDecision: "Decision response"

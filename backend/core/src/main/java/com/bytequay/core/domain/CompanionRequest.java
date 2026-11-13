@@ -14,7 +14,6 @@
 package com.bytequay.core.domain;
 
 import com.google.common.collect.ImmutableMap;
-import com.google.common.collect.ImmutableSet;
 
 import java.util.Map;
 import java.util.Optional;
@@ -33,21 +32,13 @@ public record CompanionRequest(String id, String grantId, String phoneId, String
         ACCEPTED, EXECUTING, COMPLETED, REJECTED, UNCERTAIN
     }
 
-    public record Result(String kind, String id, Optional<String> workspaceId, Optional<String> outcome)
+    public record Result(String kind, String id, Optional<String> workspaceId)
     {
-        public Result(String kind, String id, Optional<String> workspaceId)
-        {
-            this(kind, id, workspaceId, Optional.empty());
-        }
-
         public Result
         {
             checkText(kind, "kind", 64);
             checkText(id, "id", 256);
             requireNonNull(workspaceId, "workspaceId is null");
-            requireNonNull(outcome, "outcome is null");
-            checkArgument(outcome.isEmpty() || kind.equals("pullRequest") && workspaceId.isPresent()
-                    && ImmutableSet.of("merged", "mergeQueued", "autoMergeEnabled", "closed", "approved").contains(outcome.orElseThrow()), "Invalid pull request outcome");
         }
     }
 
@@ -64,7 +55,6 @@ public record CompanionRequest(String id, String grantId, String phoneId, String
         requireNonNull(state, "state is null");
         checkText(message, "message", 2048);
         requireNonNull(result, "result is null");
-        checkArgument(result.flatMap(Result::outcome).isEmpty() || state == State.COMPLETED, "Only a completed request has a confirmed PR outcome");
         actions = ImmutableMap.copyOf(actions);
         checkArgument(cloudRevision >= 0 && cloudRevision <= revision && cloudLeaseExpiresAt >= 0 && cloudPublishedAt >= 0, "Invalid cloud receipt acknowledgement");
     }

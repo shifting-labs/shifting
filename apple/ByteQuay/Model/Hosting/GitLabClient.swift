@@ -50,14 +50,44 @@ struct GitLabClient: HostingClient {
     return HostingFilePage(files: diffs.map(\.file), next: Self.next(response))
   }
 
-  private func get(_ repository: String, _ path: String, page: String? = nil, _ query: [String: String] = [:], perPage: Int = 30) async throws -> (Data, HTTPURLResponse) {
+  func write(_ action: HostingWriteAction, repository: String, number: Int, head: String) async throws -> HostingWriteResult {
+    guard let request = try? project(repository, "merge_requests/\(number)").url else {
+      throw HostingWriteError.refused(HostingClientError.invalidResponse.localizedDescription)
+    }
+    switch action {
+    case .approve:
+      _ = try await send(request.appending(path: "approve"), "POST", ["sha": head])
+      return .approved
+    case .close:
+      _ = try await send(request, "PUT", ["state_event": "close"])
+      return .closed
+    case .merge:
+      // The project's own settings choose the merge method; `sha` refuses the merge once the head has moved.
+      let data = try await send(request.appending(path: "merge"), "PUT", ["sha": head])
+      guard (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["state"] as? String == "merged" else { throw HostingWriteError.unknown }
+      return .merged
+    }
+  }
+
+  private func send(_ url: URL, _ method: String, _ body: [String: Any]) async throws -> Data {
+    var request = URLRequest(url: url)
+    request.httpMethod = method
+    return try await HostingHTTP.write(request, body: body, token: token, session: session)
+  }
+
+  private func project(_ repository: String, _ path: String) throws -> URLComponents {
     // Nested group paths are one URL-encoded segment.
     let segments = repository.split(separator: "/", omittingEmptySubsequences: false)
     guard segments.count >= 2, segments.allSatisfy({ !$0.isEmpty && $0 != "." && $0 != ".." && $0.allSatisfy { $0.isLetter || $0.isNumber || "-_.".contains($0) } }),
           let project = repository.addingPercentEncoding(withAllowedCharacters: .alphanumerics.union(CharacterSet(charactersIn: "-_."))),
-          page.map({ Int($0).map { $0 >= 1 } ?? false }) ?? true,
-          var components = URLComponents(string: "\(account.apiBase.absoluteString)/projects/\(project)/\(path)")
+          let components = URLComponents(string: "\(account.apiBase.absoluteString)/projects/\(project)/\(path)")
     else { throw HostingClientError.invalidResponse }
+    return components
+  }
+
+  private func get(_ repository: String, _ path: String, page: String? = nil, _ query: [String: String] = [:], perPage: Int = 30) async throws -> (Data, HTTPURLResponse) {
+    guard page.map({ Int($0).map { $0 >= 1 } ?? false }) ?? true else { throw HostingClientError.invalidResponse }
+    var components = try project(repository, path)
     components.queryItems = query.sorted { $0.key < $1.key }.map { URLQueryItem(name: $0.key, value: $0.value) }
       + [URLQueryItem(name: "per_page", value: String(perPage)), URLQueryItem(name: "page", value: page ?? "1")]
     guard let url = components.url else { throw HostingClientError.invalidResponse }

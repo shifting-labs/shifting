@@ -24,10 +24,6 @@ public enum RequestError: Error, Equatable, Sendable {
   case expired
 }
 
-public enum PullRequestAction: String, Codable, CaseIterable, Sendable {
-  case merge, close, approve
-}
-
 public struct PullRequestTarget: Codable, Equatable, Sendable {
   public let workspaceID: String
   public let hostingAccountID: String
@@ -173,7 +169,6 @@ public enum RemoteOperation: Codable, Equatable, Sendable {
   case startWorkItem(workspaceID: String, workItemID: String, expectedRevision: Int64, source: WorkItemSource)
   case continueTask(workspaceID: String, taskID: String, expectedTaskVersion: Int64, text: String)
   case startReview(target: PullRequestTarget)
-  case writePullRequest(action: PullRequestAction, target: PullRequestTarget)
   case stop(target: ExecutionTarget)
   case steer(target: ExecutionTarget, text: String)
   case replyToDecision(decisionID: String, taskID: String, turnID: String, sourceDeadline: Int64, answer: DecisionAnswer)
@@ -182,7 +177,7 @@ public enum RemoteOperation: Codable, Equatable, Sendable {
     case kind, conversationID, text, context, workspaceID, prompt, action, target, decisionID, taskID, turnID, sourceDeadline, answer, expectedTaskVersion, workItemID, expectedRevision, source
   }
 
-  private enum Kind: String, Codable { case assistantMessage, startTask, startWorkItem, continueTask, startReview, writePullRequest, stop, steer, replyToDecision }
+  private enum Kind: String, Codable { case assistantMessage, startTask, startWorkItem, continueTask, startReview, stop, steer, replyToDecision }
 
   public init(from decoder: any Decoder) throws {
     let v = try decoder.container(keyedBy: CodingKeys.self)
@@ -199,8 +194,6 @@ public enum RemoteOperation: Codable, Equatable, Sendable {
                                expectedTaskVersion: v.decode(Int64.self, forKey: .expectedTaskVersion), text: v.decode(String.self, forKey: .text))
     case .startReview:
       self = try .startReview(target: v.decode(PullRequestTarget.self, forKey: .target))
-    case .writePullRequest:
-      self = try .writePullRequest(action: v.decode(PullRequestAction.self, forKey: .action), target: v.decode(PullRequestTarget.self, forKey: .target))
     case .stop:
       self = try .stop(target: v.decode(ExecutionTarget.self, forKey: .target))
     case .steer:
@@ -238,10 +231,6 @@ public enum RemoteOperation: Codable, Equatable, Sendable {
     case let .startReview(target):
       try v.encode(Kind.startReview, forKey: .kind)
       try v.encode(target, forKey: .target)
-    case let .writePullRequest(action, target):
-      try v.encode(Kind.writePullRequest, forKey: .kind)
-      try v.encode(action, forKey: .action)
-      try v.encode(target, forKey: .target)
     case let .stop(target):
       try v.encode(Kind.stop, forKey: .kind)
       try v.encode(target, forKey: .target)
@@ -262,7 +251,7 @@ public enum RemoteOperation: Codable, Equatable, Sendable {
   public var maximumLifetime: TimeInterval {
     switch self {
     case .assistantMessage, .startTask: 24 * 60 * 60
-    case .startWorkItem, .continueTask, .startReview, .writePullRequest, .stop, .steer, .replyToDecision: 5 * 60
+    case .startWorkItem, .continueTask, .startReview, .stop, .steer, .replyToDecision: 5 * 60
     }
   }
 
@@ -285,7 +274,7 @@ public enum RemoteOperation: Codable, Equatable, Sendable {
       guard let id = UUID(uuidString: taskID), id.uuidString.caseInsensitiveCompare(taskID) == .orderedSame else { throw RequestError.invalidField("taskID") }
       guard expectedTaskVersion >= 0 else { throw RequestError.invalidField("expectedTaskVersion") }
       try validateText(text, field: "text")
-    case let .startReview(target), let .writePullRequest(_, target):
+    case let .startReview(target):
       try target.validate()
     case let .stop(target):
       try target.validate()
@@ -404,20 +393,14 @@ public struct RemoteRequest: Codable, Equatable, Sendable {
     guard now < expiresAt else { throw RequestError.expired }
   }
 
-  /// Before first admitting a PR write, also check the backend's grant, user intent, and current revision.
+  /// Before first admitting an Assistant PR action, also check the backend's grant, user intent, and current revision.
   /// An Assistant message's longer delivery window cannot extend its permission to act on a phone preview.
   public func checkPullRequestWriteContext(target: PullRequestTarget, now: Date) throws {
     guard now.timeIntervalSince1970.isFinite, now.timeIntervalSince(createdAt) >= -30 else { throw RequestError.notYetValid }
     let deadline = min(expiresAt, createdAt.addingTimeInterval(5 * 60))
     guard now < deadline else { throw RequestError.expired }
-    switch operation {
-    case let .writePullRequest(_, original):
-      guard target == original else { throw RequestError.invalidField("target") }
-    case let .assistantMessage(_, _, context):
-      guard context.observedPullRequests.contains(target) else { throw RequestError.invalidField("target") }
-    default:
-      throw RequestError.invalidField("operation")
-    }
+    guard case let .assistantMessage(_, _, context) = operation else { throw RequestError.invalidField("operation") }
+    guard context.observedPullRequests.contains(target) else { throw RequestError.invalidField("target") }
   }
 }
 

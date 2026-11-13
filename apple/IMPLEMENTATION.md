@@ -452,11 +452,13 @@ cards only navigates and does not authorize or execute an action.
   review findings; do not replicate entire task investigations.
 - [x] Wire starting a review and reading its current status and bounded result.
   The current projection covers the current open private review.
-- [x] Wire explicit approve, merge, and close actions with fresh permissions,
-  exact phone-visible head checks, durable receipts, and stale-state handling.
+- [x] Send approve, merge, and close from the phone to GitHub or GitLab with its
+  own sign-in, after reading the PR again and confirming its short head; each
+  write names that head. They no longer go through a Mac.
 - [x] Distinguish merged, merge queued, automatic merge enabled, closed,
-  approved, rejected, expired-unsent, and unknown outcomes in durable receipts
-  and the phone outbox. Queue acceptance never claims the PR has merged.
+  approved, refused, and unknown results on the PR screen. Queue acceptance
+  never claims the PR has merged, and an unknown result is settled by reading
+  the PR again, never by sending the write twice.
 - [x] Keep PR confirmation on its displayed commit, repository, and pairing;
   refuse stale/replaced context before enqueue and disable draft merges.
 - [x] Verify connected browsing, review execution, and confirmed PR mutations

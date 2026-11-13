@@ -24,10 +24,11 @@ struct ConnectedPullRequestDetail: View {
   var polls = true
   var pollsSections = true
   @State private var destination: PullRequestDetailDestination?
-  @State private var action: PullRequestAction?
+  @State private var action: HostingWriteAction?
   @State private var review = false
   @State private var confirmation: PullRequestActionContext?
   @State private var actionMessage: String?
+  @State private var resultMessage: String?
   @State private var visible = false
   @State private var sending = false
   @State private var queued = false
@@ -103,12 +104,12 @@ struct ConnectedPullRequestDetail: View {
         }
       }), titleVisibility: .visible) {
         if let action, let confirmation {
-          Button("\(action.rawValue.capitalized) on \(store.macName(request.macID))", role: action == .close ? .destructive : nil) {
-            send(.writePullRequest(action: action, target: confirmation.target), confirmation: confirmation)
+          Button("\(action.rawValue.capitalized) on \(request.serverHost)", role: action == .close ? .destructive : nil) {
+            write(action, confirmation: confirmation)
           }
         }
       } message: {
-        Text("\(request.repository) #\(request.number)\nViewed version: \(confirmation?.target.expectedHead ?? "Unavailable")")
+        Text("\(request.repository) #\(request.number)\nVersion \(confirmation.map { String($0.target.expectedHead.prefix(7)) } ?? "unavailable")")
       }
       .confirmationDialog("Start a private review?", isPresented: $review, titleVisibility: .visible) {
         if let confirmation {
@@ -186,7 +187,7 @@ struct ConnectedPullRequestDetail: View {
       Text("Mark this PR ready on your Mac before merging.").font(.footnote).foregroundStyle(.secondary)
     }
     if actionContext(requiresWrite: true) == nil {
-      Text("Actions need a fresh version from this Mac. Merge and close also need confirmed write permission. Use Refresh to request an update; keep ByteQuay running on the Mac.").font(.footnote).foregroundStyle(.secondary)
+      Text("Actions need a fresh read of this pull request, and merge and close need write permission on it. Use Refresh to read it again.").font(.footnote).foregroundStyle(.secondary)
     }
   }
 
@@ -270,6 +271,11 @@ struct ConnectedPullRequestDetail: View {
           .font(.footnote).foregroundStyle(.orange)
           .fixedSize(horizontal: false, vertical: true)
       }
+      if let resultMessage {
+        Label(resultMessage, systemImage: "checkmark.circle")
+          .font(.footnote).foregroundStyle(CompanionStyle.secondaryText)
+          .fixedSize(horizontal: false, vertical: true)
+      }
       if queued {
         Text("Saved on this iPhone. Follow Request status for the Mac's acknowledgement.")
           .font(.caption).foregroundStyle(.secondary)
@@ -284,7 +290,7 @@ struct ConnectedPullRequestDetail: View {
           .disabled(actionContext() == nil || sending)
           .accessibilityLabel("Start private review")
           if detail.state.uppercased() == "OPEN", !request.isMine {
-            Button { confirmation = actionContext(); action = .approve } label: {
+            Button { prepare(.approve) } label: {
               HStack(spacing: 7) { DesignIcon("check", size: 18); Text("Approve") }
                 .frame(maxWidth: .infinity)
             }
@@ -324,9 +330,9 @@ struct ConnectedPullRequestDetail: View {
           }
         }.disabled(attachable == nil)
         if detail.state.uppercased() == "OPEN" {
-          Button("Merge pull request", systemImage: "arrow.triangle.merge") { confirmation = actionContext(requiresWrite: true); action = .merge }
+          Button("Merge pull request", systemImage: "arrow.triangle.merge") { prepare(.merge) }
             .disabled(detail.draft || actionContext(requiresWrite: true) == nil || sending)
-          Button("Close pull request", systemImage: "xmark.circle", role: .destructive) { confirmation = actionContext(requiresWrite: true); action = .close }
+          Button("Close pull request", systemImage: "xmark.circle", role: .destructive) { prepare(.close) }
             .disabled(actionContext(requiresWrite: true) == nil || sending)
         }
       }
@@ -336,6 +342,41 @@ struct ConnectedPullRequestDetail: View {
     }
     .buttonStyle(.plain)
     .accessibilityLabel("More pull request actions")
+  }
+
+  /// The confirmation shows the version read just now, not the one on screen when the button was tapped.
+  private func prepare(_ next: HostingWriteAction) {
+    sending = true
+    Task {
+      defer { sending = false }
+      actionMessage = nil
+      resultMessage = nil
+      await sync.load(query, macID: request.macID, store: store, forceRefresh: true)
+      guard let current = actionContext(requiresWrite: next != .approve) else {
+        actionMessage = state.message ?? "This pull request couldn't be read again, or its version or permission changed. Review the current details before trying again."
+        return
+      }
+      confirmation = current
+      action = next
+    }
+  }
+
+  private func write(_ action: HostingWriteAction, confirmation: PullRequestActionContext) {
+    sending = true
+    Task {
+      defer { sending = false }
+      guard confirmation.matches(read: state, request: request, grant: sync.activeGrant(request.macID)) else {
+        actionMessage = "The PR version, permission, or pairing changed. Review the current details before trying again."
+        return
+      }
+      actionMessage = nil
+      switch await sync.write(action, context: confirmation, store: store) {
+      case let .success(result): resultMessage = result.title
+      case let .failure(.refused(reason)): actionMessage = reason
+      case .failure(.unknown):
+        actionMessage = "The result is unknown, so this pull request was read again. Check its state above before trying again."
+      }
+    }
   }
 
   private func send(_ operation: RemoteOperation, confirmation: PullRequestActionContext) {
@@ -348,6 +389,18 @@ struct ConnectedPullRequestDetail: View {
       }
       actionMessage = nil
       queued = await sync.send(operation, macID: confirmation.macID, store: store, inspectionOrigin: confirmation.inspectionOrigin) != nil
+    }
+  }
+}
+
+extension HostingWriteResult {
+  var title: String {
+    switch self {
+    case .approved: "Approved."
+    case .merged: "Merged."
+    case .mergeQueued: "Added to the merge queue. It merges when the queue reaches it."
+    case .autoMergeEnabled: "Automatic merge is on. It merges once the host's requirements pass."
+    case .closed: "Closed."
     }
   }
 }

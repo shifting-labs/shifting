@@ -347,7 +347,7 @@ an operation. The sweep's size total is a measurement, not a quota: the user's
 iCloud storage is the only hard limit.
 
 `checkPullRequestWriteContext(target:now:)` defines the preview and time limits
-for PR writes, including actions derived from Assistant text. A message may
+for PR actions derived from Assistant text. A message may
 arrive within 24 hours, but its PR-write intent expires after five minutes and
 must match the phone's original preview. The Java backend must enforce the
 same predicate at durable first admission, alongside pairing, intent, and fresh

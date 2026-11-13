@@ -119,7 +119,7 @@ private func fixture(replacing old: String = "", with new: String = "") throws -
     .assistantMessage(conversationID: "conversation", text: "Hello"),
     .startTask(workspaceID: "workspace", prompt: "Fix the test"),
     .continueTask(workspaceID: "workspace", taskID: requestID.uuidString, expectedTaskVersion: 7, text: "Add a regression test"),
-    .writePullRequest(action: .merge, target: PullRequestTarget(
+    .startReview(target: PullRequestTarget(
       workspaceID: "workspace", hostingAccountID: "hosting-account", number: 42,
       expectedHead: String(repeating: "c", count: 40)
     )),
@@ -168,13 +168,12 @@ private func fixture(replacing old: String = "", with new: String = "") throws -
   #expect(throws: RequestError.invalidExpiry) { try request(operation, lifetime: 301) }
 }
 
-@Test(arguments: PullRequestAction.allCases)
-func pullRequestWritesRequirePhoneVisibleHeadAndCompleteTarget(action: PullRequestAction) throws {
+@Test func pullRequestTargetsRequirePhoneVisibleHeadAndCompleteTarget() throws {
   let target = PullRequestTarget(
     workspaceID: "workspace", hostingAccountID: "hosting-account", number: 42,
     expectedHead: String(repeating: "c", count: 40)
   )
-  let value = try request(.writePullRequest(action: action, target: target))
+  let value = try request(.startReview(target: target))
   #expect(value.operation.maximumLifetime == 300)
   #expect(try RemoteRequest.decode(value.encoded()) == value)
   let json = try String(decoding: value.encoded(), as: UTF8.self)
@@ -268,15 +267,13 @@ func pullRequestWritesRequirePhoneVisibleHeadAndCompleteTarget(action: PullReque
     workspaceID: original.workspaceID, hostingAccountID: original.hostingAccountID,
     number: original.number, expectedHead: String(repeating: "b", count: 40)
   )
-  for operation in [
-    RemoteOperation.writePullRequest(action: .merge, target: original),
-    .assistantMessage(conversationID: "conversation", text: "Merge this PR", context: AssistantContext(observedPullRequests: [original])),
-  ] {
-    let value = try request(operation)
-    try value.checkPullRequestWriteContext(target: original, now: createdAt)
-    #expect(throws: RequestError.invalidField("target")) {
-      try value.checkPullRequestWriteContext(target: refreshed, now: createdAt)
-    }
+  let value = try request(.assistantMessage(conversationID: "conversation", text: "Merge this PR", context: AssistantContext(observedPullRequests: [original])))
+  try value.checkPullRequestWriteContext(target: original, now: createdAt)
+  #expect(throws: RequestError.invalidField("target")) {
+    try value.checkPullRequestWriteContext(target: refreshed, now: createdAt)
+  }
+  #expect(throws: RequestError.invalidField("operation")) {
+    try request(.startReview(target: original)).checkPullRequestWriteContext(target: original, now: createdAt)
   }
   #expect(throws: RequestError.invalidField("target")) {
     try request().checkPullRequestWriteContext(target: original, now: createdAt)

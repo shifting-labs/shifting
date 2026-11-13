@@ -149,7 +149,6 @@ Each operation has an explicit `kind` string:
 | `startWorkItem` | `workspaceID`, `workItemID`, `expectedRevision`, `source` |
 | `continueTask` | `workspaceID`, `taskID`, `expectedTaskVersion`, `text` |
 | `startReview` | `target` (complete PR identity and displayed head) |
-| `writePullRequest` | `action` (`merge`, `close`, `approve`), `target` |
 | `stop` | `target` (execution identity) |
 | `steer` | `target` (execution identity), `text` |
 | `replyToDecision` | `decisionID`, `taskID`, `turnID`, `sourceDeadline`, `answer` |
@@ -208,19 +207,12 @@ immutable local outbox entry.
 
 Status is `accepted`, `completed`, `rejected`, or `uncertain`. Completion means
 the request was dispatched; a task or Assistant turn can continue afterward.
-Results contain `kind`, `id`, optional `workspaceID`, and optional `outcome`. Kinds are
-`assistantMessage`, `task`, `review`, `pullRequest`, `turn`, `assistantReply`,
-and `decision`. Every reference stays on the receipt's originating Mac.
-
-A confirmed `pullRequest` result also carries `outcome`: `merged`,
-`mergeQueued`, `autoMergeEnabled`, `closed`, or `approved`. It requires a completed receipt and
-the original workspace. The phone checks that the outcome matches the signed
-request's PR action. A merge-queue receipt confirms admission to the host's
-queue; it never claims the merge happened. `autoMergeEnabled` confirms accepted
-merge intent while requirements are still pending, without claiming queue
-entry or completion. A terminal result is immutable; the current PR view
-supplies subsequent hosting status. Uncertain actions have
-no confirmed outcome and are never retried as new actions automatically.
+Results contain `kind`, `id`, and optional `workspaceID`. Kinds are
+`assistantMessage`, `task`, `review`, `turn`, `assistantReply`, and `decision`.
+Every reference stays on the receipt's originating Mac. Approve, merge, and
+close are not requests: the phone sends them to GitHub or GitLab itself. A
+terminal result is immutable. Uncertain actions have no confirmed outcome and
+are never retried as new actions automatically.
 
 `protectedOutcome` is true while admission, execution, or an Assistant action
 needs reconciliation, including after message dispatch completed. Protected

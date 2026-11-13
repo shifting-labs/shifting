@@ -557,7 +557,7 @@ private struct HostingAccountsView: View {
           server = next.defaultHost
         }
       }
-      SettingsNote("This iPhone reads pull requests from GitHub or GitLab with its own sign-in, so they open while your Macs sleep. The token stays in this iPhone's Keychain. Sign in as the account a Mac uses so its repositories match.")
+      SettingsNote("This iPhone reads and acts on pull requests with its own sign-in, so they work while your Macs sleep. Approve, merge, and close need a token that can write pull requests: on GitHub, Pull requests read and write; on GitLab, the api scope. The token stays in this iPhone's Keychain. Sign in as the account a Mac uses so its repositories match.")
     }
   }
 

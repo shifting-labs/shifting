@@ -38,9 +38,6 @@ struct RequestOutboxView: View {
               Label("Work is still running or needs reconciliation on the Mac.", systemImage: "clock")
             }
           }
-          if let request = entry.pullRequest(in: store.pullRequests) {
-            NavigationLink("Check pull request #\(request.number)") { ConnectedPullRequestDetail(request: request) }
-          }
           NavigationLink("Inspect current source") { RequestInspectionView(requestID: entry.id) }
           if entry.reviewedAt() != nil {
             Label("Reviewed on this iPhone · Outcome still unknown", systemImage: "eye").font(.footnote).foregroundStyle(.secondary)

@@ -105,16 +105,63 @@ final class ConnectedPullRequestRenderTests: XCTestCase {
   }
 
   @MainActor
-  func testRequestOutcomesLightAndDarkLargeText() async throws {
+  func testWritesGoToTheHostAndReadThePullRequestAgain() async throws {
+    let fixture = PRDetailFixture(now: .now)
+    let suite = "PR-write-\(UUID().uuidString)"
+    let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let grant = try fixture.grant()
+    struct Saved: Encodable { let scope: String; let pending: [PendingPairing]; let paired: [PairedMac] }
+    try defaults.set(JSONEncoder().encode(Saved(scope: fixture.scope, pending: [], paired: [PairedMac(grant: grant)])), forKey: "companionPairings")
+    let cloud = try PRRenderCloud(fixture: fixture, grant: grant)
+    let store = AppStore(defaults: defaults, recentFile: nil, attentionFile: nil)
+    let reviews = OSAllocatedUnfairLock(initialState: StubResponse(json: "{}"))
+    let token = HostingStub.route { request in
+      request.url.hasSuffix("/pulls/12/reviews") ? reviews.withLock { $0 } : PRRenderCloud.github(request, fixture: fixture)
+    }
+    defer { HostingStub.forget(token) }
+    let hosting = HostingAccounts(defaults: defaults, tokens: MemoryHostingTokens(), session: HostingStub.session)
+    _ = try await hosting.add(provider: .github, serverHost: "github.com", token: token)
+    let sync = CompanionSyncService(isEnabled: true, defaults: defaults, cacheDirectory: nil, outboxFile: nil,
+                                    makeCloud: { cloud }, identity: { fixture.phone }, publicIdentity: { try fixture.phone.publicIdentity }, hosting: hosting)
+    _ = await sync.refresh(store: store)
+    let query = ReadQuery.pullRequest(workspaceID: "workspace", number: 12)
+    await sync.load(query, macID: fixture.mac.id, store: store)
+    let context = try PullRequestActionContext(read: sync.reads.state(query, macID: fixture.mac.id), request: fixture.request(), grant: grant, requiresWrite: false)
+    func detailReads() -> Int {
+      HostingStub.requests(token).count { ($0.json?["query"] as? String)?.contains("viewerPermission") == true }
+    }
+
+    var before = detailReads()
+    let approved = await sync.write(.approve, context: context, store: store)
+    XCTAssertEqual(approved, .success(.approved))
+    XCTAssertEqual(detailReads(), before + 1)
+    let review = try XCTUnwrap(HostingStub.requests(token).last { $0.url.hasSuffix("/reviews") })
+    XCTAssertEqual(review.json?["commit_id"] as? String, fixture.head)
+
+    // A lost answer is settled by reading the pull request again, never by sending the write twice.
+    reviews.withLock { $0 = StubResponse(status: 502, json: "{}") }
+    before = detailReads()
+    let lost = await sync.write(.approve, context: context, store: store)
+    XCTAssertEqual(lost, .failure(.unknown))
+    XCTAssertEqual(detailReads(), before + 1)
+    XCTAssertEqual(HostingStub.requests(token).count { $0.url.hasSuffix("/reviews") }, 2)
+    let macRequests = await cloud.remoteRequests
+    XCTAssertEqual(macRequests, 0)
+    sync.accountChanged(store: store)
+  }
+
+  @MainActor
+  func testRequestStatusLightAndDarkLargeText() async throws {
     for largeText in [false, true] {
-      for outcome: RequestReceipt.Result.PullRequestOutcome? in [.mergeQueued, .autoMergeEnabled, nil] {
-        try await renderOutcome(outcome, largeText: largeText)
+      for uncertain in [false, true] {
+        try await renderRequest(uncertain: uncertain, largeText: largeText)
       }
     }
   }
 
   @MainActor
-  private func renderOutcome(_ outcome: RequestReceipt.Result.PullRequestOutcome?, largeText: Bool) async throws {
+  private func renderRequest(uncertain: Bool, largeText: Bool) async throws {
     let fixture = PRDetailFixture(now: .now)
     let suite = "Request-render-\(UUID().uuidString)"
     let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
@@ -132,18 +179,17 @@ final class ConnectedPullRequestRenderTests: XCTestCase {
     store.rememberOpenedPullRequest(fixture.request())
     sync.outbox.activate(accountScope: fixture.scope)
     let target = PullRequestTarget(workspaceID: "workspace", hostingAccountID: "2", number: 12, expectedHead: fixture.head)
-    let id = try sync.outbox.enqueue(.writePullRequest(action: .merge, target: target), grant: grant, phone: fixture.phone)
+    let id = try sync.outbox.enqueue(.startReview(target: target), grant: grant, phone: fixture.phone)
     await sync.outbox.deliver(id, via: cloud, grant: grant)
     let entry = try XCTUnwrap(sync.outbox.visibleEntries.first)
     XCTAssertEqual(entry.delivery, .cloudSubmitted)
-    try await cloud.reply(to: entry, outcome: outcome)
+    try await cloud.reply(to: entry, uncertain: uncertain)
     let complete = await sync.outbox.refresh(via: cloud)
     XCTAssertTrue(complete)
     let received = try XCTUnwrap(sync.outbox.visibleEntries.first)
     XCTAssertNotNil(received.signedReceipt)
-    let expected = outcome == .mergeQueued ? "Merge queued" : outcome == .autoMergeEnabled ? "Automatic merge enabled" : "Outcome unknown"
+    let expected = uncertain ? "Outcome unknown" : "Dispatched by Mac"
     XCTAssertEqual(received.statusTitle, expected)
-    XCTAssertEqual(received.pullRequest(in: store.pullRequests) != nil, outcome != nil)
 
     let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
     let window = UIWindow(windowScene: scene)
@@ -372,13 +418,17 @@ private actor PRRenderCloud: CompanionCloud {
     """)
   }
 
-  func reply(to entry: OutboxEntry, outcome: RequestReceipt.Result.PullRequestOutcome?) throws {
+  var remoteRequests: Int {
+    documents.values.count { $0.kind == .remoteRequest }
+  }
+
+  func reply(to entry: OutboxEntry, uncertain: Bool) throws {
     let now = Int64(Date.now.timeIntervalSince1970 * 1000)
-    let result = try outcome.map { try RequestReceipt.Result(kind: .pullRequest, id: "1", workspaceID: "workspace", outcome: $0) }
+    let result = try uncertain ? nil : RequestReceipt.Result(kind: .review, id: "review", workspaceID: "workspace")
     let receipt = try RequestReceipt(requestID: entry.id, grantID: entry.grantID, phoneID: entry.request.phoneID, macID: mac.id, accountScope: scope,
                                      wireHash: RequestReceipt.hash(of: entry.signedRequest), requestExpiresAt: Int64((entry.request.expiresAt.timeIntervalSince1970 * 1000).rounded()),
-                                     revision: 1, status: outcome == nil ? .uncertain : .completed, protectedOutcome: outcome == nil,
-                                     message: outcome == nil ? "Fixture: the provider response was unavailable." : "Fixture: the hosting service acknowledged the request.",
+                                     revision: 1, status: uncertain ? .uncertain : .completed, protectedOutcome: uncertain,
+                                     message: uncertain ? "Fixture: the review start could not be confirmed." : "Fixture: the private review started.",
                                      acceptedAt: now, updatedAt: now, expiresAt: now + 30 * 86_400_000, result: result)
     let signed = try mac.sign(payload: receipt.encoded(), purpose: .remoteReceipt)
     let document = try CloudDocument(key: CloudDocument.key(.remoteReceipt, id: entry.id), kind: .remoteReceipt, macID: mac.id,

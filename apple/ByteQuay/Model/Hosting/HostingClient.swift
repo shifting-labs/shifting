@@ -119,12 +119,30 @@ enum HostingClientError: Error, LocalizedError, Equatable {
   }
 }
 
+/// Approve, merge, and close are sent by this iPhone to the host itself, each naming the head it displayed.
+enum HostingWriteAction: String, CaseIterable, Sendable {
+  case approve, merge, close
+}
+
+enum HostingWriteResult: Equatable, Sendable {
+  case approved, merged, mergeQueued, autoMergeEnabled, closed
+}
+
+enum HostingWriteError: Error, Equatable {
+  /// The host answered and did not act, or nothing was sent.
+  case refused(String)
+  /// The request may have reached the host; only reading the pull request again settles it.
+  case unknown
+}
+
 /// `repository` is the host's full name, such as `owner/project`; page tokens are opaque to callers.
 protocol HostingClient: Sendable {
   func pullRequests(repository: String, after: String?) async throws -> HostingPullRequestPage
   func pullRequest(repository: String, number: Int) async throws -> HostingPullRequestDetail
   func timeline(repository: String, number: Int, after: String?) async throws -> HostingTimelinePage
   func files(repository: String, number: Int, after: String?) async throws -> HostingFilePage
+  /// Throws only `HostingWriteError`.
+  func write(_ action: HostingWriteAction, repository: String, number: Int, head: String) async throws -> HostingWriteResult
 }
 
 enum HostingHTTP {
@@ -147,6 +165,39 @@ enum HostingHTTP {
     case 404: throw HostingClientError.notFound
     default: throw HostingClientError.unavailable
     }
+  }
+
+  /// Sends one write. A request that never left this iPhone, or that the host answered with a client error, was not acted on;
+  /// anything else may have been.
+  static func write(_ request: URLRequest, body: [String: Any], token: String, session: URLSession) async throws -> Data {
+    var request = request
+    request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+    request.setValue("application/json", forHTTPHeaderField: "Accept")
+    request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+    request.timeoutInterval = 30
+    request.httpBody = try? JSONSerialization.data(withJSONObject: body)
+    let data: Data
+    let response: URLResponse
+    do { (data, response) = try await session.data(for: request) }
+    catch let error as URLError where [.notConnectedToInternet, .cannotFindHost, .cannotConnectToHost, .dnsLookupFailed, .dataNotAllowed,
+                                       .internationalRoamingOff, .secureConnectionFailed].contains(error.code) {
+      throw HostingWriteError.refused("The server could not be reached from this iPhone; nothing was sent.")
+    }
+    catch { throw HostingWriteError.unknown }
+    guard let http = response as? HTTPURLResponse else { throw HostingWriteError.unknown }
+    switch http.statusCode {
+    case 200 ..< 300: return data
+    case 401: throw HostingWriteError.refused(HostingClientError.unauthorized.localizedDescription)
+    case 400 ..< 500: throw HostingWriteError.refused(refusal(data) ?? "The server refused this action.")
+    default: throw HostingWriteError.unknown
+    }
+  }
+
+  /// GitHub and GitLab both explain a refusal in a `message` field.
+  static func refusal(_ data: Data) -> String? {
+    guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
+    let text = (object["message"] as? String) ?? (object["message"] as? [String])?.joined(separator: " ") ?? (object["error"] as? String)
+    return text.map { String($0.prefix(500)) }.flatMap { $0.isEmpty ? nil : $0 }
   }
 
   static func decode<T: Decodable>(_ type: T.Type, from data: Data) throws -> T {

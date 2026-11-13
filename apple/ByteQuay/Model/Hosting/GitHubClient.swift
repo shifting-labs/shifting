@@ -116,6 +116,83 @@ struct GitHubClient: HostingClient {
                            next: more ? String(page + 1) : nil)
   }
 
+  func write(_ action: HostingWriteAction, repository: String, number: Int, head: String) async throws -> HostingWriteResult {
+    guard let parts = try? Self.split(repository) else { throw HostingWriteError.refused(HostingClientError.invalidResponse.localizedDescription) }
+    let (owner, name) = parts
+    let pull = account.apiBase.appending(path: "repos/\(owner)/\(name)/pulls/\(number)")
+    switch action {
+    case .approve:
+      _ = try await send(pull.appending(path: "reviews"), "POST", ["commit_id": head, "event": "APPROVE", "body": ""])
+      return .approved
+    case .close:
+      _ = try await send(pull, "PATCH", ["state": "closed"])
+      return .closed
+    case .merge:
+      return try await merge(owner: owner, name: name, number: number, head: head, url: pull.appending(path: "merge"))
+    }
+  }
+
+  /// As on the Mac: a branch with a merge queue gets auto-merge, which joins the queue once its requirements pass;
+  /// any other branch gets a rebase merge pinned to the displayed head.
+  private func merge(owner: String, name: String, number: Int, head: String, url: URL) async throws -> HostingWriteResult {
+    let id: String
+    let queued: Bool
+    do {
+      let target: MergeTarget = try await graphQL("""
+      query($owner: String!, $name: String!, $number: Int!) { repository(owner: $owner, name: $name) { pullRequest(number: $number) { id baseRefName } } }
+      """, ["owner": owner, "name": name, "number": number])
+      guard let pullRequest = target.repository?.pullRequest else { throw HostingClientError.notFound }
+      let queue: QueueLookup = try await graphQL("""
+      query($owner: String!, $name: String!, $branch: String!) { repository(owner: $owner, name: $name) { mergeQueue(branch: $branch) { id } } }
+      """, ["owner": owner, "name": name, "branch": pullRequest.baseRefName])
+      (id, queued) = (pullRequest.id, queue.repository?.mergeQueue != nil)
+    } catch {
+      // Nothing was sent yet.
+      throw HostingWriteError.refused((error as? HostingClientError ?? .unavailable).localizedDescription)
+    }
+    if queued {
+      let data = try await mutate("""
+      mutation($id: ID!, $head: GitObjectID!) { enablePullRequestAutoMerge(input: { pullRequestId: $id, expectedHeadOid: $head, mergeMethod: REBASE }) {
+        pullRequest { autoMergeRequest { enabledAt } mergeQueueEntry { state } } } }
+      """, ["id": id, "head": head])
+      let pullRequest = (data["enablePullRequestAutoMerge"] as? [String: Any])?["pullRequest"] as? [String: Any]
+      if pullRequest?["mergeQueueEntry"] is [String: Any] {
+        return .mergeQueued
+      }
+      guard pullRequest?["autoMergeRequest"] is [String: Any] else { throw HostingWriteError.unknown }
+      return .autoMergeEnabled
+    }
+    do {
+      let data = try await send(url, "PUT", ["merge_method": "rebase", "sha": head])
+      guard (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["merged"] as? Bool == true else { throw HostingWriteError.unknown }
+      return .merged
+    } catch HostingWriteError.refused(let message) where message.lowercased().contains("merge queue") {
+      // The branch gained a merge queue after the lookup.
+      let data = try await mutate("""
+      mutation($id: ID!, $head: GitObjectID!) { enqueuePullRequest(input: { pullRequestId: $id, expectedHeadOid: $head }) { mergeQueueEntry { state } } }
+      """, ["id": id, "head": head])
+      guard (data["enqueuePullRequest"] as? [String: Any])?["mergeQueueEntry"] is [String: Any] else { throw HostingWriteError.unknown }
+      return .mergeQueued
+    }
+  }
+
+  private func send(_ url: URL, _ method: String, _ body: [String: Any]) async throws -> Data {
+    var request = URLRequest(url: url)
+    request.httpMethod = method
+    return try await HostingHTTP.write(request, body: body, token: token, session: session)
+  }
+
+  /// A GraphQL error answer means the mutation did not apply.
+  private func mutate(_ query: String, _ variables: [String: Any]) async throws -> [String: Any] {
+    let data = try await send(graphQLURL, "POST", ["query": query, "variables": variables])
+    guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { throw HostingWriteError.unknown }
+    if let errors = object["errors"] as? [[String: Any]], !errors.isEmpty {
+      throw HostingWriteError.refused((errors.first?["message"] as? String).map { String($0.prefix(500)) } ?? "The server refused this action.")
+    }
+    guard let value = object["data"] as? [String: Any] else { throw HostingWriteError.unknown }
+    return value
+  }
+
   // MARK: - GraphQL
 
   private static let row = """
@@ -257,6 +334,18 @@ struct GitHubClient: HostingClient {
 
     struct Repository: Decodable { let viewerPermission: String?; let pullRequest: PullRequest? }
     let viewer: Login
+    let repository: Repository?
+  }
+
+  private struct MergeTarget: Decodable {
+    struct PullRequest: Decodable { let id: String; let baseRefName: String }
+    struct Repository: Decodable { let pullRequest: PullRequest? }
+    let repository: Repository?
+  }
+
+  private struct QueueLookup: Decodable {
+    struct Queue: Decodable { let id: String }
+    struct Repository: Decodable { let mergeQueue: Queue? }
     let repository: Repository?
   }
 

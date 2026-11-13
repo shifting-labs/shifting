@@ -107,4 +107,8 @@ private actor PagedFiles: HostingClient {
   func timeline(repository _: String, number _: Int, after _: String?) throws -> HostingTimelinePage {
     throw HostingClientError.invalidResponse
   }
+
+  func write(_: HostingWriteAction, repository _: String, number _: Int, head _: String) throws -> HostingWriteResult {
+    throw HostingWriteError.unknown
+  }
 }

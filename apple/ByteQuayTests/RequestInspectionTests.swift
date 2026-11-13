@@ -30,7 +30,7 @@ struct RequestInspectionTests {
 
   @Test func lostPRResultStillInspectsOnlyTheOriginallyViewedRepositoryAndPR() throws {
     let context = try PullRequestActionContext(read: f.read(), request: f.request(), grant: f.grant(), requiresWrite: true, now: f.now)
-    let saved = try entry(.writePullRequest(action: .merge, target: context.target), origin: context.inspectionOrigin)
+    let saved = try entry(.startReview(target: context.target), origin: context.inspectionOrigin)
     let restored = try JSONDecoder().decode(OutboxEntry.self, from: JSONEncoder().encode(saved))
     #expect(restored.inspection == saved.inspection && restored.signedRequest == saved.signedRequest)
     #expect(restored.receipt == nil)
@@ -51,7 +51,7 @@ struct RequestInspectionTests {
       read.sourceGrant = try f.grant()
       #expect(restored.inspectionData(in: read, now: f.now) == nil)
     }
-    #expect(try entry(.writePullRequest(action: .merge, target: context.target)).inspectionQuery == nil)
+    #expect(try entry(.startReview(target: context.target)).inspectionQuery == nil)
   }
 
   @Test func inspectionRequiresOriginalMacAccountGrantAndKeys() throws {
@@ -116,7 +116,7 @@ struct RequestInspectionTests {
 
   @Test func unavailableOrOtherPairingReadCannotReturnPreviouslyMatchedContent() throws {
     let context = try PullRequestActionContext(read: f.read(), request: f.request(), grant: f.grant(), requiresWrite: true, now: f.now)
-    let saved = try entry(.writePullRequest(action: .close, target: context.target), origin: context.inspectionOrigin)
+    let saved = try entry(.startReview(target: context.target), origin: context.inspectionOrigin)
     var read = try f.read()
     #expect(saved.inspectionData(in: read, now: f.now) == nil)
     read.sourceGrant = try f.grant(id: UUID())

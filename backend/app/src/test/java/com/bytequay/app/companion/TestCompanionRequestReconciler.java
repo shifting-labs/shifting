@@ -22,7 +22,9 @@ import com.bytequay.agent.core.store.AgentTurnStore;
 import com.bytequay.app.companion.CompanionRequestContract.AssistantContext;
 import com.bytequay.app.companion.CompanionRequestContract.AssistantMessage;
 import com.bytequay.app.companion.CompanionRequestContract.ContinueTask;
+import com.bytequay.app.companion.CompanionRequestContract.PullRequestTarget;
 import com.bytequay.app.companion.CompanionRequestContract.Request;
+import com.bytequay.app.companion.CompanionRequestContract.StartReview;
 import com.bytequay.app.companion.CompanionRequestContract.StartTask;
 import com.bytequay.core.domain.AssistantItem;
 import com.bytequay.core.domain.CompanionRequest;
@@ -136,12 +138,12 @@ class TestCompanionRequestReconciler
     }
 
     @Test
-    void neverExecutesOrGuessesExternalWritesDuringChecks()
+    void neverRepeatsOrGuessesAReviewStartDuringChecks()
             throws Exception
     {
         CompanionRequestsFixture test = new CompanionRequestsFixture();
         test.service.accept(CompanionRequestsFixture.signed(new Request(1, ID, PHONE, MAC, ACCOUNT, NOW, NOW + 1000,
-                new CompanionRequestContract.WritePullRequest("merge", new CompanionRequestContract.PullRequestTarget("workspace", "1", 1, "a".repeat(40))))));
+                new StartReview(new PullRequestTarget("workspace", "1", 1, "a".repeat(40))))));
         test.ledger.settle(ID, CompanionRequest.State.UNCERTAIN, "Unknown", Optional.empty());
         assertThat(reconciler(test).check(ID).state()).isEqualTo(CompanionRequest.State.UNCERTAIN);
         verifyNoInteractions(assistant, tasks, turns, test.commands);

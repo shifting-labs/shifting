@@ -22,7 +22,7 @@ struct RemoteOutboxTests {
     let f = try OutboxFixture()
     defer { f.clean() }
     let outbox = f.outbox()
-    let operation = RemoteOperation.writePullRequest(action: .close, target: PullRequestTarget(workspaceID: "workspace", hostingAccountID: "7", number: 12,
+    let operation = RemoteOperation.startReview(target: PullRequestTarget(workspaceID: "workspace", hostingAccountID: "7", number: 12,
                                                                                                expectedHead: String(repeating: "a", count: 40)))
     let origin = RequestInspectionOrigin.pullRequest(hostingRepositoryID: 9, pullRequestID: 21)
     let id = try outbox.enqueue(operation, grant: f.grant, phone: f.phone, now: f.now, inspectionOrigin: origin)

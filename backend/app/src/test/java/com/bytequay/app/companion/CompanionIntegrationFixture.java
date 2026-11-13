@@ -18,7 +18,6 @@ import com.bytequay.app.git.command.GitCommandRunner;
 import com.bytequay.core.domain.DiffCommit;
 import com.bytequay.core.domain.DiffFile;
 import com.bytequay.core.domain.FetchedPullRequest;
-import com.bytequay.core.domain.MergeResult;
 import com.bytequay.core.domain.PrDiffEtags;
 import com.bytequay.core.domain.PrRawDetail;
 import com.bytequay.core.domain.PrReviewState;
@@ -43,7 +42,6 @@ import com.bytequay.core.hosting.RemoteHostingRepository;
 import com.bytequay.core.hosting.RepositoryMetadataReader;
 import com.bytequay.core.hosting.RepositoryVisibility;
 import com.bytequay.core.hosting.TeamActivityReader;
-import com.bytequay.core.hosting.WriteAuthorization;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 
@@ -56,8 +54,6 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
 
 import static com.bytequay.app.companion.CompanionRequestsFixture.NOW;
 import static com.bytequay.core.hosting.HostingProvider.GITHUB;
@@ -65,7 +61,6 @@ import static com.google.common.base.Preconditions.checkState;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -82,10 +77,6 @@ final class CompanionIntegrationFixture
     final Path repository;
     final String base;
     final String head;
-    final Set<Integer> merged = ConcurrentHashMap.newKeySet();
-    final Set<Integer> closed = ConcurrentHashMap.newKeySet();
-    boolean mergeQueue;
-    boolean autoMerge;
 
     CompanionIntegrationFixture(Path workspace, GitCommandRunner git)
             throws IOException
@@ -132,31 +123,6 @@ final class CompanionIntegrationFixture
                 ImmutableList.of(new DiffCommit(head, base, "Add fixture change", "Fixture author", TIME)), PrDiffEtags.none()));
         when(contents.identity(any(), anyInt())).thenAnswer(call -> identity(call.getArgument(1)));
         when(contents.description(any(), anyInt())).thenReturn("Controlled fixture description");
-        when(writer.hasMergeQueue(any(), anyString())).thenAnswer(_ -> mergeQueue);
-        when(writer.merge(any(), anyInt(), any(), anyString())).thenAnswer(call -> {
-            checkState(head.equals(call.<String>getArgument(3)), "Writer received a different head");
-            if (autoMerge) {
-                return MergeResult.autoMergeEnabled("Auto-merge accepted by fixture");
-            }
-            if (mergeQueue) {
-                return MergeResult.enqueued("Queued by fixture");
-            }
-            merged.add(call.getArgument(1));
-            return new MergeResult(head, true, "Merged by fixture");
-        });
-        doAnswer(call -> {
-            closed.add(call.getArgument(1));
-            return null;
-        }).when(writer).close(any(), anyInt());
-        when(writer.merge(any(), anyInt(), any(), anyString(), any(WriteAuthorization.class))).thenAnswer(call -> {
-            call.<WriteAuthorization>getArgument(4).beforeWrite();
-            return writer.merge(call.getArgument(0), call.getArgument(1), call.getArgument(2), call.getArgument(3));
-        });
-        doAnswer(call -> {
-            call.<WriteAuthorization>getArgument(2).beforeWrite();
-            writer.close(call.getArgument(0), call.getArgument(1));
-            return null;
-        }).when(writer).close(any(), anyInt(), any(WriteAuthorization.class));
         integration = new HostingIntegration(GITHUB, Optional.empty(), HostingCapabilities.ALL, accounts, repositories, reader, contents, writer,
                 mock(IssueClient.class), mock(RepositoryMetadataReader.class), mock(PullRequestDiscovery.class), mock(PullRequestCi.class), mock(TeamActivityReader.class));
     }
@@ -165,25 +131,22 @@ final class CompanionIntegrationFixture
     {
         PrRawDetail raw = raw(number);
         FetchedPullRequest listed = new FetchedPullRequest((long) number, REPOSITORY, number, raw.title(), raw.author(), raw.htmlUrl(), TIME, TIME,
-                PullRequest.Origin.OTHER, ImmutableList.of(), ImmutableMap.of(), false, raw.state(), closed.contains(number) ? TIME : null,
-                raw.mergedAt(), ImmutableList.of(), true, "clean", "feature");
+                PullRequest.Origin.OTHER, ImmutableList.of(), ImmutableMap.of(), false, raw.state(), null, raw.mergedAt(), ImmutableList.of(), true, "clean", "feature");
         return new PullRequestFetch(Optional.of(listed), Optional.empty(), Optional.of(raw));
     }
 
     private PrRawDetail raw(int number)
     {
-        return new PrRawDetail("Fixture PR", "https://github.com/" + REPOSITORY + "/pull/" + number,
-                merged.contains(number) || closed.contains(number) ? "closed" : "open", "author", "", TIME, TIME,
-                merged.contains(number) ? TIME : null, "Controlled fixture description", ImmutableList.of(), ImmutableMap.of(), ImmutableList.of(), null,
-                false, true, "clean", 1, 0, 1, 0, ImmutableList.of(), head, "feature", "main", base);
+        return new PrRawDetail("Fixture PR", "https://github.com/" + REPOSITORY + "/pull/" + number, "open", "author", "", TIME, TIME, null,
+                "Controlled fixture description", ImmutableList.of(), ImmutableMap.of(), ImmutableList.of(), null, false, true, "clean", 1, 0, 1, 0, ImmutableList.of(),
+                head, "feature", "main", base);
     }
 
     private PullRequestIdentity identity(int number)
     {
         RepoRef repo = RepoRef.of("example", "companion-fixture");
         return new PullRequestIdentity(PullRequestRef.of("example", "companion-fixture", number), raw(number).htmlUrl(), repo, "feature", head, repo, "main", base,
-                merged.contains(number) ? PullRequestIdentity.State.MERGED : closed.contains(number) ? PullRequestIdentity.State.CLOSED : PullRequestIdentity.State.OPEN,
-                false, "author");
+                PullRequestIdentity.State.OPEN, false, "author");
     }
 
     private static String git(GitCommandRunner runner, Path directory, String... arguments)
