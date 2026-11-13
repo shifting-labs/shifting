@@ -76,6 +76,7 @@ vi.mock('electron', async () => {
     ipcMain: { handle: vi.fn(), on: vi.fn() },
     Menu: { setApplicationMenu: vi.fn(), buildFromTemplate: vi.fn() },
     screen: { getPrimaryDisplay: () => ({ workAreaSize: { width: 1600, height: 1000 } }) },
+    powerMonitor: { on: vi.fn() },
   };
 });
 
