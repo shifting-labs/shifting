@@ -1025,6 +1025,20 @@ Codes expire after five minutes; create another if needed. Repeat these steps
 on each Mac. Keep each Mac awake with ByteQuay running to receive requests and
 send updates. A saved view or last-contact time does not mean the Mac is online.
 
+Allow notifications when the phone asks. A Mac's question then shows as a
+notification; tap it to open the Inbox. If notifications are off, **Settings**
+shows **Turn on notifications**.
+
+### Sign in to GitHub or GitLab
+
+The phone reads pull requests straight from GitHub or GitLab, so they load
+while your Macs sleep. Open **Settings → GitHub and GitLab**, choose the
+service and, for GitLab, its server, paste a personal access token, and tap
+**Add account**. To approve,
+merge, or close, the token must be able to write pull requests: on GitHub,
+**Pull requests** read and write; on GitLab, the `api` scope. Sign in as the
+account your Mac uses. The token stays in the phone's Keychain.
+
 ### Work from your phone
 
 Use the Mac selector to filter received work; **All Macs** combines it. Choose
@@ -1041,11 +1055,13 @@ their original Mac when you change selection.
   prompt, then tap **Start task**. Open a task for its current state, result,
   follow-up, guidance, stop, or pending decision controls. **Work items** opens
   linked work; **… → Inbox** combines results and decisions with their source Macs.
-- **Pull requests:** choose a Mac and repository, then a list such as **Watched**.
-  Open a PR for checks, discussion, changed files, and private review findings.
-  Use **Review** or **Approve** in the bottom bar; open **…** for **Merge pull
-  request**, **Close pull request**, and **Request status** when available.
-  Check the returned outcome:
+- **Pull requests:** choose a Mac and repository, then **Review requested**,
+  **Yours**, **Watched**, or **Recent**. Open a PR for checks, discussion,
+  changed files, and private review findings. **Approve** in the bottom bar,
+  and **Merge pull request** or **Close pull request** under **…**, go straight
+  to GitHub or GitLab after you confirm, and only for the version you see.
+  **Review** asks the Mac for a private review; **Request status** shows its
+  progress. Check the returned outcome:
   a queued merge or enabled automatic merge does not mean the PR has merged.
 - **Circles and Recent:** use the Circle filter in **Pull requests**; manage
   Circle membership on its Mac. **Settings → Watched repositories** controls

@@ -100,6 +100,9 @@ remain separate from simulator verification.
    create a six-digit code. On the phone, open **Settings → Pair a Mac**, select
    this Mac, enter the code, and tap **Request pairing**. Approve the ByteQuay
    popup on the Mac. Repeat once for each Mac; later connections need no code.
+6. Allow notifications when the phone asks, so a Mac's questions reach it.
+   Then open **Settings → GitHub and GitLab** and add a token that can write
+   pull requests, signed in as the account the Mac uses.
 
 Keep the installed app when updating: build and run the same bundle identifier
 on the same phone to preserve its local pairing and drafts. The development
