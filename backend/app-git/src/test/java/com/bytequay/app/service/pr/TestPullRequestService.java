@@ -1002,6 +1002,60 @@ class TestPullRequestService
                 .containsExactly(9, 10, 11, 12, 1, 13, 14, 9, 10, 2, 11, 12, 13, 14, 3);
     }
 
+    @Test
+    void notifiedCardsTakeTheNextSummarySlotsOnce()
+    {
+        List<PullRequest> candidates = IntStream.rangeClosed(1, 14)
+                .mapToObj(number -> storedPullRequest(pullRequestNumber(number).withOrigin(number > 8 ? PullRequest.Origin.AUTHORED : PullRequest.Origin.REVIEW_REQUESTED)))
+                .collect(toImmutableList());
+        when(store.findAttentionCandidates()).thenReturn(candidates);
+        when(gitHub.searchPullRequestsPaged(eq("pat"), anyString(), eq(1), eq(100)))
+                .thenReturn(new PullRequestHistoryPage(ImmutableList.of(), false));
+        service.syncAttentionSummaries();
+
+        PullRequestRef ref = PullRequestRef.of("owner", "repo", 7);
+        GitHubNotificationRef notification = new GitHubNotificationRef("thread-1", ref, true, "Title", "comment", REVIEWED_AT, Optional.empty());
+        doAnswer(invocation -> {
+            invocation.<Consumer<GitHubNotificationRef>>getArgument(2).accept(notification);
+            return null;
+        }).doNothing().when(notifications).poll(eq("pat"), eq("me"), any());
+        when(requests.refresh(session, 20, ref.number(), false)).thenReturn(snapshot(pullRequest()));
+        service.syncAttentionSummaries();
+        service.syncAttentionSummaries();
+
+        // The notified card goes before the round-robin once; the next tick goes on where the turns stopped.
+        ArgumentCaptor<List<PullRequestRef>> batches = ArgumentCaptor.forClass(List.class);
+        verify(summaries, times(3)).fetchSummaries(eq("pat"), batches.capture(), eq("me"));
+        assertThat(batches.getAllValues().stream().flatMap(List::stream).map(PullRequestRef::number))
+                .containsExactly(9, 10, 11, 12, 1, 7, 13, 14, 9, 2, 10, 11, 12, 13, 3);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void someoneElsesRunningChecksAreReadEveryMinuteOnlyWhenFollowed(boolean followed)
+    {
+        FetchedPullRequest fetched = pullRequest().withOrigin(PullRequest.Origin.OTHER);
+        PullRequest checking = checksRunning(storedPullRequest(fetched));
+        PullRequest row = followed ? monitored(checking) : checking;
+        PullRequestRef ref = PullRequestRef.of("owner", "repo", 7);
+        AtomicReference<Instant> now = new AtomicReference<>(REVIEWED_AT);
+        service = serviceAt(now);
+        when(gitHub.searchPullRequestsPaged(eq("pat"), anyString(), eq(1), eq(100)))
+                .thenReturn(new PullRequestHistoryPage(ImmutableList.of(), false));
+        when(store.findAttentionCandidates()).thenReturn(ImmutableList.of(row));
+        when(store.findByHostingRepository(20, 7)).thenReturn(Optional.of(row));
+        when(summaries.fetchSummaries("pat", ImmutableList.of(ref), "me")).thenReturn(ImmutableList.of(summary(fetched, PullRequestDetail.CiStatus.PENDING, "v1")));
+
+        service.syncAttentionSummaries();
+        now.set(REVIEWED_AT.plusSeconds(60));
+        service.syncAttentionSummaries();
+        verify(summaries, times(followed ? 2 : 1)).fetchSummaries("pat", ImmutableList.of(ref), "me");
+
+        now.set(REVIEWED_AT.plusSeconds(600));
+        service.syncAttentionSummaries();
+        verify(summaries, times(followed ? 3 : 2)).fetchSummaries("pat", ImmutableList.of(ref), "me");
+    }
+
     @ParameterizedTest
     @EnumSource(value = PullRequest.Origin.class, names = {"AUTHORED", "REVIEW_REQUESTED"})
     void personalCardsKeepRefreshingWithoutDiscoveryOrNotifications(PullRequest.Origin origin)
@@ -4114,6 +4168,14 @@ class TestPullRequestService
     private static PullRequest monitoredPullRequest(int number)
     {
         return monitored(storedPullRequest(pullRequestNumber(number)));
+    }
+
+    private static PullRequest checksRunning(PullRequest row)
+    {
+        return new PullRequest(row.id(), row.repo(), row.number(), row.title(), row.author(), row.htmlUrl(), row.createdAt(), row.updatedAt(), row.origin(),
+                row.labels(), row.labelColors(), row.draft(), row.viewedAt(), row.reviewedAt(), row.handledAction(), row.requestedReviewers(),
+                PullRequestDetail.CiStatus.PENDING, row.additions(), row.deletions(), row.commentCount(), row.state(), row.closedAt(), row.mergedAt(), row.mergeable(),
+                row.mergeableState(), row.headPushedAt(), row.headRef(), row.monitoredAt(), row.activityAt(), row.reviewRequestedAt(), row.reviewDecision());
     }
 
     private static PullRequest monitored(PullRequest row)

@@ -97,6 +97,8 @@ final class PullRequestDiscoverySync
     private final Map<Long, DiscoveryQuery> lastDiscovery = new ConcurrentHashMap<>();
     private final Map<Long, PullRequestRef> lastAttentionSummary = new ConcurrentHashMap<>();
     private final Map<Long, PullRequestRef> lastAuthoredSummary = new ConcurrentHashMap<>();
+    // Cards the inbox or a search reported since their last summary turn: they are read before the round-robin.
+    private final Map<Long, Set<PullRequestRef>> summaryNews = new ConcurrentHashMap<>();
     private final ReentrantLock summaryLock = new ReentrantLock(true);
     private long summaryGeneration;
     private final HostingIntegrations integrations;
@@ -277,7 +279,10 @@ final class PullRequestDiscoverySync
                 break;
             }
         }
-        seen.values().stream().map(row -> parseRef(row.repo(), row.number())).forEach(changed::add);
+        seen.values().stream().map(row -> parseRef(row.repo(), row.number())).forEach(ref -> {
+            changed.add(ref);
+            news(session).add(ref);
+        });
         Map<Long, Instant> discussed = store.findDiscussionActivities(candidates.stream().map(PullRequest::id).collect(toImmutableSet()));
         candidates.stream()
                 .filter(row -> {
@@ -348,6 +353,7 @@ final class PullRequestDiscoverySync
             summaryGeneration++;
         }
         changed.add(ref);
+        news(session).add(ref);
         try {
             notice.latestComment().get()
                     .ifPresent(activity -> store.observeActivity(row.id(), Optional.of(activity), notice.updatedAt()));
@@ -451,14 +457,17 @@ final class PullRequestDiscoverySync
         int size = discovery(session).summaryBatchSize();
         List<PullRequestRef> refs = dueSummaries(session, candidates);
         for (int offset = 0; offset < refs.size(); offset += size) {
+            Duration ran;
             summaryLock.lock();
             try {
                 List<PullRequestRef> batch = dueSummaries(session, refs.subList(offset, Math.min(offset + size, refs.size())));
-                enrichCardBatch(session, login, batch);
+                ran = enrichCardBatch(session, login, batch);
             }
             finally {
                 summaryLock.unlock();
             }
+            // Resting outside the lock lets the inbox tick read its batch meanwhile.
+            rest(ran);
             if (Thread.currentThread().isInterrupted()) {
                 return;
             }
@@ -471,19 +480,28 @@ final class PullRequestDiscoverySync
         if (!summaryLock.tryLock()) {
             return;
         }
+        Duration ran = Duration.ZERO;
         try {
-            List<PullRequestRef> refs = dueSummaries(session, candidates);
-            if (refs.isEmpty()) {
+            List<PullRequestRef> due = dueSummaries(session, candidates);
+            if (due.isEmpty()) {
                 return;
             }
             int size = discovery(session).summaryBatchSize();
+            // A card the inbox or a search just reported is read first, once: news lands within a tick or two instead of waiting its
+            // round-robin turn, and a read that fails leaves it to the round-robin like any other card.
+            Set<PullRequestRef> news = news(session);
+            news.retainAll(due);
+            List<PullRequestRef> fresh = due.stream().filter(news::contains).limit(size).collect(toImmutableList());
+            news.removeAll(fresh);
+            List<PullRequestRef> refs = due.stream().filter(ref -> !fresh.contains(ref)).collect(toImmutableList());
+            int room = size - fresh.size();
             List<PullRequestRef> others = refs.stream().filter(ref -> !authored.contains(ref)).collect(toImmutableList());
-            // Own work gets the first slots, with one reserved for other cards so neither stream can starve the other.
+            // Own work gets the next slots, with one reserved for other cards so neither stream can starve the other.
             long account = session.accountId();
             List<PullRequestRef> priority = attentionBatch(refs.stream().filter(authored::contains).collect(toImmutableList()),
                     Optional.ofNullable(lastAuthoredSummary.get(account)),
-                    size - (others.isEmpty() ? 0 : 1));
-            List<PullRequestRef> ordinary = attentionBatch(others, Optional.ofNullable(lastAttentionSummary.get(account)), size - priority.size());
+                    room - (others.isEmpty() ? 0 : 1));
+            List<PullRequestRef> ordinary = attentionBatch(others, Optional.ofNullable(lastAttentionSummary.get(account)), room - priority.size());
             // Failed and omitted summaries use their turn too, so later cards cannot starve.
             if (!priority.isEmpty()) {
                 lastAuthoredSummary.put(account, priority.getLast());
@@ -491,10 +509,22 @@ final class PullRequestDiscoverySync
             if (!ordinary.isEmpty()) {
                 lastAttentionSummary.put(account, ordinary.getLast());
             }
-            enrichCardBatch(session, login, ImmutableList.<PullRequestRef>builder().addAll(priority).addAll(ordinary).build());
+            ran = enrichCardBatch(session, login, ImmutableList.<PullRequestRef>builder().addAll(fresh).addAll(priority).addAll(ordinary).build());
         }
         finally {
             summaryLock.unlock();
+        }
+        rest(ran);
+    }
+
+    /** Resting as long as a batch ran leaves half of the account's request budget to everything else. */
+    private static void rest(Duration ran)
+    {
+        try {
+            Thread.sleep(ran);
+        }
+        catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
         }
     }
 
@@ -521,7 +551,11 @@ final class PullRequestDiscoverySync
             }
             PullRequest cached = row.orElseThrow();
             Instant source = store.findDiscussionActivityAt(cached.id()).filter(at -> at.isAfter(cached.updatedAt())).orElse(cached.updatedAt());
-            Duration interval = cached.origin() == AUTHORED || cached.ciStatus() == PullRequestDetail.CiStatus.PENDING ? Duration.ofMinutes(1) : Duration.ofMinutes(10);
+            // Running checks are read every minute on the viewer's own pull requests and on ones that ask them or that they follow; on every
+            // open pull request of a busy watched repository they would take the slot left for other cards each tick.
+            boolean minute = cached.origin() == AUTHORED
+                    || cached.ciStatus() == PullRequestDetail.CiStatus.PENDING && (cached.origin() != OTHER || cached.monitoredAt() != null);
+            Duration interval = minute ? Duration.ofMinutes(1) : Duration.ofMinutes(10);
             // A notification's time trails the activity it reports, so the provider's timeline can stay behind that marker for good;
             // a summary read a while after the notification already holds the activity.
             boolean behind = source.isAfter(stamp.sourceAt()) && stamp.checkedAt().isBefore(source.plus(NOTIFICATION_SETTLE));
@@ -529,11 +563,11 @@ final class PullRequestDiscoverySync
         }).collect(toImmutableList());
     }
 
-    /** One batch owns the summary request and its pacing delay, but never the inbox monitor. */
-    private void enrichCardBatch(HostingReadSession session, String login, List<PullRequestRef> batch)
+    /** One batch owns the summary request, never the inbox monitor; returns how long it ran, which the caller rests once the lock is free. */
+    private Duration enrichCardBatch(HostingReadSession session, String login, List<PullRequestRef> batch)
     {
         if (batch.isEmpty()) {
-            return;
+            return Duration.ZERO;
         }
         String pat = session.access().token();
         PullRequestDiscovery discovery = discovery(session);
@@ -578,13 +612,7 @@ final class PullRequestDiscoverySync
             }
             log.warn("Pull request card enrichment failed for {} requests; keeping discovered updates: {}", batch.size(), failure.getMessage(), failure);
         }
-        try {
-            // Resting as long as each batch ran leaves half of the account's request budget to everything else.
-            Thread.sleep(Duration.ofNanos(System.nanoTime() - started));
-        }
-        catch (InterruptedException interrupted) {
-            Thread.currentThread().interrupt();
-        }
+        return Duration.ofNanos(System.nanoTime() - started);
     }
 
     private record SummaryStamp(String credential, Instant sourceAt, Instant checkedAt) {}
@@ -639,6 +667,11 @@ final class PullRequestDiscoverySync
     private Map<PullRequestRef, SummaryStamp> stamps(HostingReadSession session)
     {
         return summaryStamps.computeIfAbsent(session.accountId(), ignored -> new ConcurrentHashMap<>());
+    }
+
+    private Set<PullRequestRef> news(HostingReadSession session)
+    {
+        return summaryNews.computeIfAbsent(session.accountId(), ignored -> ConcurrentHashMap.newKeySet());
     }
 
     /** The shared attention rows this session's account reads; only it can summarize them. */
