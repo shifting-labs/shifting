@@ -140,6 +140,14 @@ final class HostingAccounts {
     tokens.token(for: account.id)
   }
 
+  func client(for account: HostingAccount) -> (any HostingClient)? {
+    guard let token = token(for: account) else { return nil }
+    return switch account.provider {
+    case .github: GitHubClient(account: account, token: token, session: session)
+    case .gitlab: GitLabClient(account: account, token: token, session: session)
+    }
+  }
+
   /// Checks the token against the server's current-user endpoint before saving anything.
   @discardableResult
   func add(provider: HostingAccount.Provider, serverHost: String, token: String) async throws -> HostingAccount {

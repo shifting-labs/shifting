@@ -110,6 +110,9 @@ final class CompanionSyncService {
   @ObservationIgnored private let publicIdentity: @Sendable () async throws -> DevicePublicIdentity?
   @ObservationIgnored private let cache: CompanionSnapshotCache
   @ObservationIgnored private var cacheRestored = false
+  // Page cursors and loaded file diffs for pull requests read from GitHub or GitLab; memory only.
+  @ObservationIgnored private var hostedCursors: [String: String] = [:]
+  @ObservationIgnored private var hostedPatches: [String: [String: String?]] = [:]
   @ObservationIgnored private var sweepContinues = true
   @ObservationIgnored private var lastSweepAt = Date.distantPast
   @ObservationIgnored private var cloud: (any CompanionCloud)?
@@ -403,6 +406,10 @@ final class CompanionSyncService {
 
   func load(_ query: ReadQuery, macID: UUID, store: AppStore, forceRefresh: Bool = false) async {
     guard !Task.isCancelled, isEnabled, !store.isPreview, accountVerified, let grant = activeGrant(macID) else { return }
+    if HostedPullRequests.isHosted(query) {
+      await loadHosted(query, macID: macID, grant: grant, store: store, forceRefresh: forceRefresh)
+      return
+    }
     let current = generation
     do {
       let phone = try await identity()
@@ -414,6 +421,71 @@ final class CompanionSyncService {
       try checkGeneration(current)
       store.apply(reads.state(query, macID: macID), query: query, macID: macID)
     } catch {}
+  }
+
+  /// Pull requests come from GitHub or GitLab with this iPhone's own sign-in; the Mac's catalog supplies only the binding.
+  private func loadHosted(_ query: ReadQuery, macID: UUID, grant: PairingGrant, store: AppStore, forceRefresh: Bool) async {
+    guard let workspaceID = HostedPullRequests.workspaceID(query) else { return }
+    let previous = reads.state(query, macID: macID)
+    // Several views on one screen ask for the same read; one answer serves them all for a few seconds.
+    if !forceRefresh, previous.isHosted, previous.message == nil, let at = previous.generatedAt, Date.now.timeIntervalSince(at) < 15 {
+      return
+    }
+    if reads.state(.catalog, macID: macID).data == nil {
+      await load(.catalog, macID: macID, store: store)
+    }
+    let current = generation
+    var state = ReadViewState(sourceGrant: grant, data: previous.isHosted ? previous.data : nil, generatedAt: previous.isHosted ? previous.generatedAt : nil, isHosted: true)
+    guard case let .catalog(catalog) = reads.state(.catalog, macID: macID).data, let workspace = catalog.workspaces.first(where: { $0.id == workspaceID }) else {
+      state.message = "Waiting for this Mac's repository list."
+      reads.adopt(state, query: query, macID: macID)
+      return
+    }
+    guard let accountID = workspace.hostingAccountID, let repositoryID = workspace.hostingRepositoryID else {
+      state.data = nil
+      state.message = "This repository has no hosting account on its Mac."
+      reads.adopt(state, query: query, macID: macID)
+      return
+    }
+    guard let account = hosting.account(provider: workspace.provider, serverHost: workspace.serverHost, login: workspace.hostingLogin),
+          let client = hosting.client(for: account)
+    else {
+      state.data = nil
+      state.message = "Sign in to \(workspace.serverHost)\(workspace.hostingLogin.map { " as \($0)" } ?? "") in Settings → GitHub and GitLab to read pull requests on this iPhone."
+      reads.adopt(state, query: query, macID: macID)
+      return
+    }
+    let repository = HostedPullRequests.Repository(workspace: workspace, accountID: accountID, repositoryID: repositoryID)
+    let cursor = HostedPullRequests.cursorKey(query, macID: macID).flatMap { hostedCursors[$0] }
+    let pullRequest: String? = switch query {
+    case let .pullRequestFiles(_, number, _, _, _), let .pullRequestPatch(_, number, _, _): HostedPullRequests.key(macID: macID, workspaceID: workspaceID, number: number)
+    default: nil
+    }
+    if state.data == nil {
+      var loading = state
+      loading.isWaiting = true
+      loading.message = nil
+      reads.adopt(loading, query: query, macID: macID)
+    }
+    do {
+      let answer = try await HostedPullRequests.read(query, client: client, repository: repository, cursor: cursor, patches: pullRequest.flatMap { hostedPatches[$0] },
+                                                     tasks: store.tasks, macID: macID, now: .now)
+      guard generation == current, !Task.isCancelled else { return }
+      if let key = HostedPullRequests.nextCursorKey(query, macID: macID), let next = answer.next {
+        hostedCursors[key] = next
+      }
+      if let pullRequest, !answer.patches.isEmpty {
+        hostedPatches[pullRequest, default: [:]].merge(answer.patches) { _, new in new }
+      }
+      state.data = answer.data
+      state.generatedAt = .now
+    } catch {
+      guard generation == current, !Task.isCancelled else { return }
+      state.isUnavailable = error as? HostingClientError == .notFound
+      state.message = (error as? HostingClientError ?? .unavailable).localizedDescription
+    }
+    reads.adopt(state, query: query, macID: macID)
+    store.apply(reads.state(query, macID: macID), query: query, macID: macID)
   }
 
   func release(_ query: ReadQuery, macID: UUID) async {

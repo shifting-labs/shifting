@@ -28,6 +28,8 @@ struct ReadViewState {
   var isUnavailable = false
   var message: String?
   var isCached = false
+  /// Answered by this iPhone from GitHub or GitLab rather than by a Mac.
+  var isHosted = false
   var isStale: Bool {
     isCached || generatedAt.map { Date.now.timeIntervalSince($0) > 60 } ?? true
   }
@@ -78,6 +80,11 @@ final class CompanionReadService {
     active = []
     busy = []
     touched = [:]
+  }
+
+  /// Keeps a read this iPhone answered itself, such as a pull request from GitHub or GitLab, beside the Mac's reads.
+  func adopt(_ state: ReadViewState, query: ReadQuery, macID: UUID) {
+    states[ReadAddress(macID: macID, query: query)] = state
   }
 
   func state(_ query: ReadQuery, macID: UUID) -> ReadViewState {

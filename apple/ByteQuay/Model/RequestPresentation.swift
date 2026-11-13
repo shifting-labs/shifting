@@ -89,9 +89,10 @@ extension OutboxEntry {
   }
 
   func pullRequest(in requests: [PullRequestSummary]) -> PullRequestSummary? {
+    // The receipt names the Mac's own row for the pull request; the phone keys pull requests by workspace and number.
     guard case let .writePullRequest(_, target) = request.operation, let result = receipt?.result, result.kind == .pullRequest else { return nil }
     return requests.first { row in
-      row.id == result.id && row.macID == request.destinationMacID && row.workspaceID == target.workspaceID && row.hostingAccountID == target.hostingAccountID
+      row.macID == request.destinationMacID && row.workspaceID == target.workspaceID && row.hostingAccountID == target.hostingAccountID
         && Int64(row.number) == target.number
     }
   }

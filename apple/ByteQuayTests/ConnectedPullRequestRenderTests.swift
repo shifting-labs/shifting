@@ -19,23 +19,49 @@ import XCTest
 final class ConnectedPullRequestRenderTests: XCTestCase {
   @MainActor
   func testConnectedPRLightAndDarkLargeText() async throws {
-    try await render(style: .light, largeText: false, stale: false)
-    try await render(style: .dark, largeText: true, stale: true)
+    try await render(style: .light, largeText: false)
+    try await render(style: .dark, largeText: true)
   }
 
   @MainActor
   func testConnectedSectionsLightAndDarkLargeText() async throws {
     for tab in [PullRequestDetailTab.checks, .discussion, .files] {
-      try await render(style: .light, largeText: false, stale: false, tab: tab)
-      try await render(style: .dark, largeText: true, stale: false, tab: tab)
+      try await render(style: .light, largeText: false, tab: tab)
+      try await render(style: .dark, largeText: true, tab: tab)
     }
   }
 
   @MainActor
   func testLinkedDetailLoadsSectionsWithoutOwningOverviewPolling() async throws {
     for tab in [PullRequestDetailTab.discussion, .files] {
-      try await render(style: .light, largeText: false, stale: false, tab: tab, pollSections: true)
+      try await render(style: .light, largeText: false, tab: tab, pollSections: true)
     }
+  }
+
+  @MainActor
+  func testMissingSignInNamesTheMacsAccountWithoutAskingTheMac() async throws {
+    let fixture = PRDetailFixture(now: .now)
+    let suite = "PR-sign-in-\(UUID().uuidString)"
+    let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let grant = try fixture.grant()
+    struct Saved: Encodable { let scope: String; let pending: [PendingPairing]; let paired: [PairedMac] }
+    try defaults.set(JSONEncoder().encode(Saved(scope: fixture.scope, pending: [], paired: [PairedMac(grant: grant)])), forKey: "companionPairings")
+    let cloud = try PRRenderCloud(fixture: fixture, grant: grant)
+    let store = AppStore(defaults: defaults, recentFile: nil, attentionFile: nil)
+    let hosting = HostingAccounts(defaults: defaults, tokens: MemoryHostingTokens(), session: HostingStub.session)
+    let sync = CompanionSyncService(isEnabled: true, defaults: defaults, cacheDirectory: nil, outboxFile: nil,
+                                    makeCloud: { cloud }, identity: { fixture.phone }, publicIdentity: { try fixture.phone.publicIdentity }, hosting: hosting)
+    _ = await sync.refresh(store: store)
+    let query = ReadQuery.pullRequests(workspaceID: "workspace", page: 1, pageSize: 30)
+    await sync.load(query, macID: fixture.mac.id, store: store)
+    let state = sync.reads.state(query, macID: fixture.mac.id)
+    XCTAssertNil(state.data)
+    XCTAssertFalse(state.isUnavailable)
+    XCTAssertEqual(state.message, "Sign in to github.com as example-user in Settings → GitHub and GitLab to read pull requests on this iPhone.")
+    let interests = await cloud.interests
+    XCTAssertEqual(interests.map(\.query), [.catalog])
+    sync.accountChanged(store: store)
   }
 
   @MainActor
@@ -56,7 +82,7 @@ final class ConnectedPullRequestRenderTests: XCTestCase {
     defer { defaults.removePersistentDomain(forName: suite) }
     defer { try? FileManager.default.removeItem(at: directory) }
     let grant = try fixture.grant()
-    let cloud = try PRRenderCloud(fixture: fixture, grant: grant, stale: false)
+    let cloud = try PRRenderCloud(fixture: fixture, grant: grant)
     let store = AppStore(defaults: defaults, recentFile: nil, attentionFile: nil)
     let sync = CompanionSyncService(isEnabled: true, defaults: defaults, cacheDirectory: directory, outboxFile: directory.appending(path: "requests.json"),
                                     makeCloud: { cloud }, identity: { fixture.phone }, publicIdentity: { try fixture.phone.publicIdentity })
@@ -109,7 +135,7 @@ final class ConnectedPullRequestRenderTests: XCTestCase {
   }
 
   @MainActor
-  private func render(style: UIUserInterfaceStyle, largeText: Bool, stale: Bool, tab: PullRequestDetailTab = .overview, pollSections: Bool = false) async throws {
+  private func render(style: UIUserInterfaceStyle, largeText: Bool, tab: PullRequestDetailTab = .overview, pollSections: Bool = false) async throws {
     let fixture = PRDetailFixture(now: .now)
     let suite = "PR-render-\(UUID().uuidString)"
     let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
@@ -117,10 +143,15 @@ final class ConnectedPullRequestRenderTests: XCTestCase {
     let grant = try fixture.grant()
     struct Saved: Encodable { let scope: String; let pending: [PendingPairing]; let paired: [PairedMac] }
     try defaults.set(JSONEncoder().encode(Saved(scope: fixture.scope, pending: [], paired: [PairedMac(grant: grant)])), forKey: "companionPairings")
-    let cloud = try PRRenderCloud(fixture: fixture, grant: grant, stale: stale)
+    let cloud = try PRRenderCloud(fixture: fixture, grant: grant)
     let store = AppStore(defaults: defaults, recentFile: nil, attentionFile: nil)
+    // The Mac answers only the catalog; the pull request comes from a stubbed GitHub account on this phone.
+    let token = HostingStub.route { request in PRRenderCloud.github(request, fixture: fixture) }
+    defer { HostingStub.forget(token) }
+    let hosting = HostingAccounts(defaults: defaults, tokens: MemoryHostingTokens(), session: HostingStub.session)
+    _ = try await hosting.add(provider: .github, serverHost: "github.com", token: token)
     let sync = CompanionSyncService(isEnabled: true, defaults: defaults, cacheDirectory: nil, outboxFile: nil,
-                                    makeCloud: { cloud }, identity: { fixture.phone }, publicIdentity: { try fixture.phone.publicIdentity })
+                                    makeCloud: { cloud }, identity: { fixture.phone }, publicIdentity: { try fixture.phone.publicIdentity }, hosting: hosting)
     let refresh = await sync.refresh(store: store)
     XCTAssertEqual(refresh, .newData, sync.message ?? "Expected the fixture snapshot to be accepted")
     XCTAssertTrue(sync.accountVerified)
@@ -157,14 +188,16 @@ final class ConnectedPullRequestRenderTests: XCTestCase {
       }
       XCTAssertNotNil(sync.reads.state(section, macID: fixture.mac.id).data)
       let interests = await cloud.interests
-      XCTAssertEqual(interests.map(\.query), [query, section])
+      XCTAssertEqual(interests.map(\.query), [.catalog])
       XCTAssertTrue(interests.allSatisfy { $0.destinationMacID == fixture.mac.id })
+      XCTAssertTrue(HostingStub.requests(token).contains { $0.url.hasPrefix("https://api.github.com/") })
     }
     let scroll = try XCTUnwrap(scrollView(in: controller.view))
     if tab == .overview {
-      XCTAssertGreaterThan(scroll.contentSize.height, scroll.bounds.height)
+      // The floating action bar adds bottom inset, so the overview scrolls once content and insets pass the screen.
+      XCTAssertGreaterThan(scroll.contentSize.height + scroll.adjustedContentInset.top + scroll.adjustedContentInset.bottom, scroll.bounds.height)
     }
-    let name = "PR \(style == .dark ? "dark" : "light") \(largeText ? "large" : "default") \(stale ? "stale" : "fresh") \(tab.rawValue)"
+    let name = "PR \(style == .dark ? "dark" : "light") \(largeText ? "large" : "default") \(tab.rawValue)"
     capture(window, name: name)
     if largeText {
       scroll.setContentOffset(CGPoint(x: 0, y: scroll.contentSize.height * 0.35), animated: false)
@@ -200,30 +233,18 @@ private actor PRRenderCloud: CompanionCloud {
   let scope: String
   let mac: DeviceIdentity
   let source: SourceRevision
-  let detail: Data
-  let discussion: Data
-  let files: Data
+  let catalog: Data
   private(set) var interests: [ReadInterest] = []
   private var documents: [String: CloudDocument] = [:]
 
-  init(fixture: PRDetailFixture, grant: PairingGrant, stale: Bool) throws {
+  init(fixture: PRDetailFixture, grant: PairingGrant) throws {
     scope = fixture.scope
     mac = fixture.mac
     source = try SourceRevision(epoch: UUID(uuidString: "00000000-0000-0000-0000-000000000001")!, revision: 0)
-    detail = try JSONSerialization.data(withJSONObject: fixture.json(stale ? ["stale": true, "viewerCanWrite": NSNull(), "permissionsValidatedAt": NSNull(),
-                                                                              "requestedReviewers": [], "requestedReviewersComplete": false, "linksComplete": false,
-                                                                              "body": "Cached description. The Mac will check this version when refreshed."] : [:]))
-    let section: [String: Any] = ["version": 1, "generatedAt": fixture.milliseconds, "workspaceID": "workspace", "hostingAccountID": 2,
-                                  "hostingRepositoryID": 9, "number": 12, "expectedHead": fixture.head, "validatedAt": fixture.milliseconds,
-                                  "stale": stale, "page": 1, "hasNext": false, "truncated": false]
-    discussion = try JSONSerialization.data(withJSONObject: section.merging(["pageSize": 20, "events": [
-      ["id": 1, "event": "commented", "actor": "reviewer", "at": fixture.milliseconds,
-       "body": "Keyboard focus now remains on the selected result after refresh.", "truncated": false],
-    ]]) { _, new in new })
-    files = try JSONSerialization.data(withJSONObject: section.merging(["pageSize": 30, "files": [
-      ["path": "Sources/Search/SearchView.swift", "status": "modified", "additions": 24, "deletions": 8, "patchAvailable": true],
-      ["path": "Tests/SearchTests.swift", "status": "modified", "additions": 31, "deletions": 2, "patchAvailable": false],
-    ]]) { _, new in new })
+    catalog = try JSONSerialization.data(withJSONObject: ["version": 1, "generatedAt": fixture.milliseconds, "truncated": false, "circles": [], "workspaces": [
+      ["id": "workspace", "name": "Project", "repository": "example/project", "watched": true, "hostingAccountID": 2, "hostingRepositoryID": 9,
+       "provider": "GITHUB", "serverHost": "github.com", "hostingLogin": "example-user"],
+    ]])
     let signedGrant = try mac.sign(payload: grant.encoded(), purpose: .pairingGrant)
     let grantDocument = try CloudDocument(key: CloudDocument.key(.pairingGrant, id: grant.grantID), kind: .pairingGrant, macID: mac.id,
                                           expiresAt: Date(timeIntervalSince1970: Double(grant.expiresAt) / 1000), payload: signedGrant.encoded())
@@ -234,8 +255,10 @@ private actor PRRenderCloud: CompanionCloud {
     let checkpointDocument = try CloudDocument(key: CloudDocument.key(.sourceCheckpoint, id: mac.id), kind: .sourceCheckpoint, macID: mac.id,
                                                expiresAt: Date(timeIntervalSince1970: Double(checkpoint.expiresAt) / 1000), payload: signedCheckpoint.encoded())
     documents[checkpointDocument.key] = checkpointDocument
+    let task = try SnapshotProjection.Task(id: fixture.taskID, workspaceID: "workspace", title: "Improve keyboard navigation", repository: "example/project",
+                                           kind: .task, targetID: fixture.taskID, status: .running, startedAt: fixture.milliseconds - 60000, pullRequestNumber: 12)
     let snapshot = try MacSnapshot(source: source, macID: mac.id, accountScope: scope, macName: "Fixture Mac", publishedAt: fixture.milliseconds,
-                                   expiresAt: fixture.milliseconds + 86_400_000, snapshot: SnapshotProjection(tasks: [], truncated: false))
+                                   expiresAt: fixture.milliseconds + 86_400_000, snapshot: SnapshotProjection(tasks: [task], truncated: false))
     let signedSnapshot = try mac.sign(payload: snapshot.encoded(), purpose: .macSnapshot)
     let snapshotDocument = try CloudDocument(key: CloudDocument.key(.macSnapshot, id: mac.id), kind: .macSnapshot, macID: mac.id,
                                              expiresAt: Date(timeIntervalSince1970: Double(snapshot.expiresAt) / 1000), payload: signedSnapshot.encoded())
@@ -268,17 +291,45 @@ private actor PRRenderCloud: CompanionCloud {
     guard document.kind == .readInterest else { throw PairingError.invalidData }
     let interest = try ReadInterest.decode(SignedPayload.decode(document.payload).payload)
     interests.append(interest)
-    let data: Data = switch interest.query {
-    case .pullRequestDiscussion: discussion
-    case .pullRequestFiles: files
-    default: detail
-    }
-    let projection = try ReadProjection(source: source, interest: interest, generatedAt: Int64(Date.now.timeIntervalSince1970 * 1000), status: .ok, data: data)
+    guard interest.query == .catalog else { throw PairingError.invalidData }
+    let projection = try ReadProjection(source: source, interest: interest, generatedAt: Int64(Date.now.timeIntervalSince1970 * 1000), status: .ok, data: catalog)
     let signed = try mac.sign(payload: projection.encoded(), purpose: .readProjection)
     let result = try CloudDocument(key: CloudDocument.key(.readProjection, id: interest.cacheID), kind: .readProjection, macID: mac.id,
                                    expiresAt: Date(timeIntervalSince1970: Double(projection.expiresAt) / 1000), payload: signed.encoded())
     documents[result.key] = result
     return
+  }
+
+  /// GitHub's answers for the fixture pull request, matching the content the Mac used to send.
+  nonisolated static func github(_ request: StubRequest, fixture: PRDetailFixture) -> StubResponse {
+    if request.url == "https://api.github.com/user" {
+      return StubResponse(json: #"{"login": "example-user"}"#)
+    }
+    if request.url.contains("/pulls/12/files") {
+      return StubResponse(json: """
+      [{"filename": "Sources/Search/SearchView.swift", "status": "modified", "additions": 24, "deletions": 8, "patch": "@@ -1 +1 @@\\n-old\\n+new"},
+       {"filename": "Tests/SearchTests.swift", "status": "modified", "additions": 31, "deletions": 2}]
+      """)
+    }
+    let query = request.json?["query"] as? String ?? ""
+    let at = ISO8601DateFormatter().string(from: fixture.now)
+    if query.contains("timelineItems(first: 30") {
+      return StubResponse(json: """
+      {"data": {"repository": {"pullRequest": {"reviewThreads": {"nodes": []}, "timelineItems": {"pageInfo": {"hasNextPage": false, "endCursor": null}, "nodes": [
+        {"__typename": "IssueComment", "id": "comment-1", "author": {"login": "reviewer"}, "createdAt": "\(at)",
+         "body": "Keyboard focus now remains on the selected result after refresh."}]}}}}}
+      """)
+    }
+    return StubResponse(json: """
+    {"data": {"viewer": {"login": "example-user"}, "repository": {"viewerPermission": "WRITE", "pullRequest": {
+      "number": 12, "title": "Improve keyboard navigation", "isDraft": true, "state": "OPEN", "updatedAt": "\(at)", "closedAt": null, "mergedAt": null,
+      "headRefOid": "\(fixture.head)", "author": {"login": "author"},
+      "reviewRequests": {"nodes": [{"requestedReviewer": {"__typename": "User", "login": "reviewer"}}]}, "requests": {"nodes": []},
+      "rollup": {"nodes": [{"commit": {"statusCheckRollup": {"state": "SUCCESS"}}}]},
+      "body": "Adds keyboard navigation and preserves focus after refresh.", "headRefName": "improve-search", "baseRefName": "main",
+      "checkSuites": {"nodes": [{"commit": {"statusCheckRollup": {"contexts": {"nodes": [
+        {"__typename": "CheckRun", "name": "Tests", "status": "COMPLETED", "conclusion": "SUCCESS", "startedAt": "\(at)", "completedAt": "\(at)"}]}}}}]}}}}}
+    """)
   }
 
   func reply(to entry: OutboxEntry, outcome: RequestReceipt.Result.PullRequestOutcome?) throws {

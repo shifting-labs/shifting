@@ -132,7 +132,7 @@ struct PRDetailFixture {
 
   func json(_ changes: [String: Any] = [:]) -> [String: Any] {
     var value: [String: Any] = ["version": 1, "generatedAt": milliseconds, "workspaceID": "workspace", "hostingAccountID": 2, "hostingRepositoryID": 9,
-                                "provider": "GITHUB", "serverHost": "github.com", "id": 1, "number": 12, "title": "Improve keyboard navigation", "author": "author", "state": "open", "draft": true,
+                                "provider": "GITHUB", "serverHost": "github.com", "id": 12, "number": 12, "title": "Improve keyboard navigation", "author": "author", "state": "open", "draft": true,
                                 "body": "Adds keyboard navigation and preserves focus after refresh.", "expectedHead": head, "requestedReviewers": ["reviewer"], "requestedReviewersComplete": true,
                                 "viewerCanWrite": true, "validatedAt": milliseconds, "permissionsValidatedAt": milliseconds, "checksValidatedAt": milliseconds,
                                 "checks": [["id": 1, "name": "Tests", "status": "completed", "conclusion": "success", "startedAt": milliseconds, "completedAt": milliseconds]],
@@ -154,7 +154,8 @@ struct PRDetailFixture {
   }
 
   func request(macID: UUID? = nil) -> PullRequestSummary {
-    PullRequestSummary(id: "1", macID: macID ?? mac.id, workspaceID: "workspace", repository: "example/project", hostingAccountID: "2", provider: "GITHUB", serverHost: "github.com",
+    // The phone keys a pull request by its number within the Mac's workspace.
+    PullRequestSummary(id: "12", macID: macID ?? mac.id, workspaceID: "workspace", repository: "example/project", hostingAccountID: "2", provider: "GITHUB", serverHost: "github.com",
                        number: 12, title: "Improve keyboard navigation", author: "author", reviewRequester: nil, requestedReviewers: ["reviewer"], reviewRequested: true,
                        isMine: false, isWatched: true, state: .open, summary: "", checksSummary: "", headSHA: head, updatedAt: now)
   }

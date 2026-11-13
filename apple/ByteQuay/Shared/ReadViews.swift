@@ -19,10 +19,10 @@ struct ReadStatusView: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 4) {
       if state.isWaiting {
-        Label("Waiting for Mac…", systemImage: "arrow.triangle.2.circlepath")
+        Label(state.isHosted ? "Loading…" : "Waiting for Mac…", systemImage: "arrow.triangle.2.circlepath")
       }
       if state.isUnavailable {
-        Label("Details unavailable from this Mac", systemImage: "exclamationmark.circle")
+        Label(state.isHosted ? "Not available to this iPhone's account" : "Details unavailable from this Mac", systemImage: "exclamationmark.circle")
       }
       if let date = state.generatedAt {
         Text("\(state.isStale ? "Cached · " : "")Updated \(date.formatted(.relative(presentation: .numeric)))")

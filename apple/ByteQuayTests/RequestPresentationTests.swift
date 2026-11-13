@@ -44,7 +44,7 @@ struct RequestPresentationTests {
   @Test func requestNavigationKeepsItsMacWorkspaceAccountAndNumber() throws {
     let f = ReceiptPresentationFixture()
     let entry = try f.entry(outcome: .mergeQueued)
-    let wrong = [f.row(mac: UUID()), f.row(workspace: "another-workspace"), f.row(account: "8"), f.row(number: 43), f.row(id: "another-repository-pr")]
+    let wrong = [f.row(mac: UUID()), f.row(workspace: "another-workspace"), f.row(account: "8"), f.row(number: 43)]
     #expect(entry.pullRequest(in: wrong) == nil)
     #expect(entry.pullRequest(in: wrong + [f.row()]) == f.row())
     #expect(try f.entry(status: nil).pullRequest(in: [f.row()]) == nil)
