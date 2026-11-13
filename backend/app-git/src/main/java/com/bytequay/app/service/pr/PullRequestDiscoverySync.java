@@ -306,7 +306,7 @@ final class PullRequestDiscoverySync
             return false;
         }
         Instant since = completed.orElse(started.minus(Duration.ofHours(1))).minusSeconds(300);
-        discoverQuery(session, query.updatedSince(since), page -> {
+        boolean complete = discoverQuery(session, query.updatedSince(since), page -> {
             List<FetchedPullRequest> rows = page.stream().map(row -> row.withViewerOrigin(login))
                     .map(row -> origin == REVIEW_REQUESTED && row.origin() != AUTHORED ? row.withOrigin(REVIEW_REQUESTED) : row)
                     .collect(toImmutableList());
@@ -322,6 +322,11 @@ final class PullRequestDiscoverySync
                 }
             });
         });
+        if (!complete) {
+            // The newest results came first and are kept; holding the checkpoint would make this query fail the same way every turn,
+            // while repository scans and the inbox still cover the older ones it could not list.
+            log.warn("Recent pull request discovery for {} stopped at the search result limit; older results were skipped", query);
+        }
         // A failed page leaves this query's checkpoint unchanged; already saved pages replay safely.
         syncSettings.put(key, started.toString());
         return true;
@@ -365,25 +370,30 @@ final class PullRequestDiscoverySync
 
     private void syncAttentionQuery(HostingReadSession session, Map<String, FetchedPullRequest> seen, DiscoveryQuery query, PullRequest.Origin origin)
     {
-        discoverQuery(session, query, page -> page.forEach(fetched -> {
+        boolean complete = discoverQuery(session, query, page -> page.forEach(fetched -> {
             FetchedPullRequest pullRequest = fetched.withOrigin(origin);
             if (seen.putIfAbsent(pullRequest.repo() + "#" + pullRequest.number(), pullRequest) == null) {
                 saveDiscovered(session, pullRequest);
             }
         }));
+        // A sweep hides what it no longer finds, so one cut short at the limit must never count as complete.
+        if (!complete) {
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Pull request discovery exceeded the search result limit");
+        }
     }
 
-    private void discoverQuery(HostingReadSession session, DiscoveryQuery query, Consumer<List<FetchedPullRequest>> save)
+    /** Reads a query's pages, newest first, up to the provider's search result limit; returns whether it reached the last page. */
+    private boolean discoverQuery(HostingReadSession session, DiscoveryQuery query, Consumer<List<FetchedPullRequest>> save)
     {
         PullRequestDiscovery discovery = discovery(session);
         for (int page = 1; page <= 10; page++) {
             PullRequestListPage result = discovery.find(session.access(), query, page, SEARCH_PAGE_SIZE);
             save.accept(result.items());
             if (!result.hasNext()) {
-                return;
+                return true;
             }
         }
-        throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Pull request discovery exceeded the search result limit");
+        return false;
     }
 
     /** Discovers all personal rows, then warms only the newest full snapshots per repository. */

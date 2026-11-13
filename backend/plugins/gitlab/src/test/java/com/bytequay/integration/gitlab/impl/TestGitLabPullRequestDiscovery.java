@@ -45,9 +45,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Consumer;
 
 import static com.bytequay.core.hosting.HostingProvider.GITLAB;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 
 class TestGitLabPullRequestDiscovery
@@ -138,6 +141,55 @@ class TestGitLabPullRequestDiscovery
         assertThat(discovery.reviewRequests("me")).containsExactly(PullRequestRef.of("group/subgroup", "repo", 17));
         assertThat(discovery.mentions("ME")).containsExactly(PullRequestRef.of("group", "repo", 18));
         assertThat(requests).allMatch(request -> request.startsWith("/gitlab/api/v4/todos?state=pending&per_page=100&page=1"));
+    }
+
+    @Test
+    void aToDoThatFailsToIngestIsOfferedAgain()
+    {
+        replies.put("/gitlab/api/v4/todos", """
+                [{"id":1,"action_name":"review_requested","target_type":"MergeRequest","target":{"iid":17},"project":{"path_with_namespace":"group/repo"},
+                  "created_at":"2026-10-01T10:00:00Z","updated_at":"2026-10-01T10:00:00Z"}]
+                """);
+        AtomicInteger tries = new AtomicInteger();
+        List<Integer> delivered = new ArrayList<>();
+        Consumer<ActivityNotice> flaky = notice -> {
+            if (tries.incrementAndGet() == 1) {
+                throw new IllegalStateException("Database busy");
+            }
+            delivered.add(notice.ref().number());
+        };
+
+        assertThatThrownBy(() -> discovery.poll(access, "me", flaky)).isInstanceOf(IllegalStateException.class);
+        discovery.poll(access, "me", flaky);
+        discovery.poll(access, "me", flaky);
+
+        assertThat(delivered).containsExactly(17);
+    }
+
+    @Test
+    void aToDoThatKeepsFailingIsSetAsideWithoutHoldingBackTheOthers()
+    {
+        replies.put("/gitlab/api/v4/todos", """
+                [{"id":1,"action_name":"review_requested","target_type":"MergeRequest","target":{"iid":17},"project":{"path_with_namespace":"group/repo"},
+                  "created_at":"2026-10-01T10:00:00Z","updated_at":"2026-10-01T10:00:00Z"},
+                 {"id":2,"action_name":"mentioned","target_type":"MergeRequest","target":{"iid":18},"project":{"path_with_namespace":"group/repo"},
+                  "created_at":"2026-10-01T11:00:00Z"}]
+                """);
+        List<Integer> delivered = new ArrayList<>();
+        Consumer<ActivityNotice> unreadable = notice -> {
+            if (notice.ref().number() == 17) {
+                throw new IllegalStateException("Merge request not readable");
+            }
+            delivered.add(notice.ref().number());
+        };
+
+        assertThatThrownBy(() -> discovery.poll(access, "me", unreadable)).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> discovery.poll(access, "me", unreadable)).isInstanceOf(IllegalStateException.class);
+        // The third failure sets it aside until it changes, so the poll goes quiet.
+        discovery.poll(access, "me", unreadable);
+        discovery.poll(access, "me", unreadable);
+
+        assertThat(delivered).containsExactly(18);
     }
 
     @Test

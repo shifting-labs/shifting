@@ -1167,6 +1167,19 @@ class TestPullRequestService
         verifyNoInteractions(summaries, detailStore, diffStore, actions, accounts);
     }
 
+    @Test
+    void recentDiscoveryAtTheSearchLimitKeepsItsRowsAndMovesItsCheckpoint()
+    {
+        when(gitHub.searchPullRequestsPaged(eq("pat"), anyString(), anyInt(), eq(100)))
+                .thenReturn(new PullRequestHistoryPage(ImmutableList.of(pullRequest()), true));
+
+        service.syncAttentionSummaries();
+
+        verify(gitHub, times(10)).searchPullRequestsPaged(eq("pat"), anyString(), anyInt(), eq(100));
+        // A checkpoint held at the limit would make this query fail the same way every turn.
+        verify(syncSettings).put(org.mockito.ArgumentMatchers.startsWith("hosting.discovery."), anyString());
+    }
+
     @ParameterizedTest
     @ValueSource(ints = {502, 504})
     void failedMiddleCardBatchKeepsEarlierAndLaterSummariesWithoutRetrying(int upstreamStatus)

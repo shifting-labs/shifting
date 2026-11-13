@@ -36,6 +36,7 @@ import java.util.Optional;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
 import java.util.stream.IntStream;
 
 import static java.util.concurrent.TimeUnit.SECONDS;
@@ -209,6 +210,38 @@ class TestGitHubNotificationClient
         client.poll("pat", "me", item -> received.add(item.id()));
 
         assertThat(received).containsExactly("2", "1");
+    }
+
+    @Test
+    void aThreadThatKeepsFailingIsSetAsideUntilItChanges()
+            throws Exception
+    {
+        String body = "[" + thread(1, true, true, START) + "," + thread(2, true, false, START) + "]";
+        for (int poll = 0; poll < 3; poll++) {
+            server.expect(requestTo(ENDPOINT + "1")).andRespond(withSuccess(body, MediaType.APPLICATION_JSON).header(HttpHeaders.LAST_MODIFIED, MODIFIED));
+        }
+        server.expect(requestTo(ENDPOINT + "1")).andRespond(withSuccess("[" + thread(1, true, true, START.plusSeconds(600)) + "]", MediaType.APPLICATION_JSON));
+        List<String> received = new ArrayList<>();
+        Consumer<GitHubNotificationRef> unreadable = item -> {
+            if (item.id().equals("1") && item.updatedAt().equals(START)) {
+                throw new IllegalStateException("Pull request no longer readable");
+            }
+            received.add(item.id());
+        };
+
+        assertThatThrownBy(() -> client.poll("pat", "me", unreadable)).isInstanceOf(IllegalStateException.class);
+        now.set(START.plusSeconds(60));
+        assertThatThrownBy(() -> client.poll("pat", "me", unreadable)).isInstanceOf(IllegalStateException.class);
+        // The third failure sets the thread aside, so the poll completes and its checkpoint moves on.
+        now.set(START.plusSeconds(120));
+        client.poll("pat", "me", unreadable);
+        assertThat(mapper.readTree(stored.get(KEY)).path("completedAt").isNull()).isFalse();
+
+        // A newer version of the thread is read again.
+        now.set(START.plusSeconds(700));
+        client.poll("pat", "me", unreadable);
+        assertThat(received).containsExactly("2", "1");
+        server.verify();
     }
 
     @Test

@@ -21,6 +21,8 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableSet;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -46,6 +48,7 @@ import java.util.function.Consumer;
 import static com.bytequay.app.repository.github.GitHubApiSupport.get;
 import static com.bytequay.app.repository.github.GitHubApiSupport.requireBody;
 import static com.bytequay.app.repository.github.GitHubApiSupport.translating;
+import static com.bytequay.app.repository.github.GitHubRateLimitException.describe;
 import static com.bytequay.app.repository.github.GitHubRateLimitException.isRateLimit;
 import static com.google.common.collect.ImmutableSet.toImmutableSet;
 import static java.util.Objects.requireNonNull;
@@ -55,6 +58,8 @@ import static java.util.Objects.requireNonNull;
 public class GitHubNotificationClient
 {
     private static final Duration OVERLAP = Duration.ofMinutes(5);
+    private static final int INGESTION_TRIES = 3;
+    private static final Logger log = LoggerFactory.getLogger(GitHubNotificationClient.class);
     private final RestClient client;
     private final AppSettingsStore settings;
     private final ObjectMapper mapper;
@@ -62,6 +67,8 @@ public class GitHubNotificationClient
     private final Map<String, State> states = new ConcurrentHashMap<>();
     private final Map<String, Instant> pollAt = new HashMap<>();
     private final Map<String, String> credentials = new HashMap<>();
+    // Failed reads per account, thread and version; a version that keeps failing is set aside until the thread changes.
+    private final Map<String, Integer> failedIngestions = new HashMap<>();
 
     public GitHubNotificationClient(RestClient gitHubRestClient, AppSettingsStore settings, ObjectMapper mapper, Clock clock)
     {
@@ -125,13 +132,23 @@ public class GitHubNotificationClient
                     }
                     GitHubNotificationRef thread = parsed.orElseThrow();
                     if (!thread.equals(seen.get(thread.id()))) {
+                        String attempt = account + " " + thread.id() + " " + thread.updatedAt();
                         try {
                             ingest.accept(thread);
                             seen.put(thread.id(), thread);
+                            failedIngestions.remove(attempt);
                         }
                         catch (RuntimeException failure) {
                             if (isRateLimit(failure)) {
                                 throw failure;
+                            }
+                            // A thread that fails every poll would hold the checkpoint, so each poll would re-read pages back to it.
+                            if (failedIngestions.merge(attempt, 1, Integer::sum) >= INGESTION_TRIES) {
+                                failedIngestions.remove(attempt);
+                                seen.put(thread.id(), thread);
+                                log.warn("GitHub notification {} for {} set aside after {} failed reads until it changes: {}", thread.id(), thread.ref(),
+                                        INGESTION_TRIES, describe(failure));
+                                continue;
                             }
                             if (ingestionFailure.isEmpty()) {
                                 ingestionFailure = Optional.of(failure);

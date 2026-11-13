@@ -22,12 +22,14 @@ import com.bytequay.core.hosting.ActivityNotice.Reason;
 import com.bytequay.core.hosting.DiscoveryQuery;
 import com.bytequay.core.hosting.DiscoveryQuery.State;
 import com.bytequay.core.hosting.HostingAccess;
+import com.bytequay.core.hosting.HostingFailure;
 import com.bytequay.core.hosting.PullRequestCardSummary;
 import com.bytequay.core.hosting.PullRequestDiscovery;
 import com.bytequay.core.hosting.PullRequestListPage;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.google.common.base.Throwables;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableSet;
 
@@ -60,6 +62,8 @@ public final class GitLabPullRequestDiscovery
 
     // Pending to-dos stay listed until done, so each is delivered again only when it changes.
     private final Map<String, Map<Long, Instant>> delivered = new ConcurrentHashMap<>();
+    private static final int DELIVERY_TRIES = 3;
+    private final Map<String, Integer> failedDeliveries = new ConcurrentHashMap<>();
     private final Map<String, Set<PullRequestRef>> reviewRequests = new ConcurrentHashMap<>();
     private final Map<String, Set<PullRequestRef>> mentions = new ConcurrentHashMap<>();
 
@@ -107,6 +111,7 @@ public final class GitLabPullRequestDiscovery
         Map<Long, Instant> seen = delivered.computeIfAbsent(account, ignored -> new ConcurrentHashMap<>());
         Set<PullRequestRef> requested = new HashSet<>();
         Set<PullRequestRef> mentioned = new HashSet<>();
+        Optional<RuntimeException> failure = Optional.empty();
         for (Todo todo : todos) {
             PullRequestRef ref = mapped("to-do", todo::ref);
             Instant updatedAt = mapped("to-do", todo::updatedAt);
@@ -123,13 +128,37 @@ public final class GitLabPullRequestDiscovery
             if (mergeRequest && reason == Reason.MENTIONED) {
                 mentioned.add(ref);
             }
-            if (!updatedAt.equals(seen.put(todo.id(), updatedAt))) {
+            if (updatedAt.equals(seen.get(todo.id()))) {
+                continue;
+            }
+            // Delivered only once ingested, so a failed to-do is offered again; after a few failures it waits until it changes,
+            // and one bad to-do never holds back the others.
+            String attempt = account + " " + todo.id() + " " + updatedAt;
+            try {
                 notices.accept(new ActivityNotice(ref, mergeRequest, reason, updatedAt, Optional::empty));
+                seen.put(todo.id(), updatedAt);
+                failedDeliveries.remove(attempt);
+            }
+            catch (RuntimeException ingestion) {
+                if (Throwables.getCausalChain(ingestion).stream()
+                        .anyMatch(cause -> cause instanceof HostingFailure hosting && hosting.kind() == HostingFailure.Kind.RATE_LIMITED)) {
+                    throw ingestion;
+                }
+                if (failedDeliveries.merge(attempt, 1, Integer::sum) >= DELIVERY_TRIES) {
+                    failedDeliveries.remove(attempt);
+                    seen.put(todo.id(), updatedAt);
+                }
+                else if (failure.isEmpty()) {
+                    failure = Optional.of(ingestion);
+                }
             }
         }
         seen.keySet().retainAll(todos.stream().map(Todo::id).collect(ImmutableSet.toImmutableSet()));
         reviewRequests.put(login.toLowerCase(Locale.ROOT), ImmutableSet.copyOf(requested));
         mentions.put(login.toLowerCase(Locale.ROOT), ImmutableSet.copyOf(mentioned));
+        failure.ifPresent(first -> {
+            throw first;
+        });
     }
 
     @Override
