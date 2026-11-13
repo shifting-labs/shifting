@@ -1,0 +1,97 @@
+# App Store listing
+
+Text and answers for ByteQuay for iPhone in App Store Connect. Keep them in
+step with the app.
+
+The screenshots in `screenshots/` are 1320 × 2868 (6.9-inch iPhone), taken from
+the sample data with the status bar set to 9:41. App Store Connect scales them
+for smaller iPhones. Upload them in file order.
+
+## App information
+
+| Field | Value |
+| --- | --- |
+| Name | ByteQuay |
+| Subtitle | Your Mac's PRs and agents |
+| Bundle ID | `com.bytequay.iphone` |
+| Primary category | Developer Tools |
+| Secondary category | Productivity |
+| Price | Free |
+| Privacy policy URL | https://shifting-labs.github.io/bytequay/privacy.html |
+| Support URL | https://github.com/shifting-labs/bytequay/issues |
+| Marketing URL | https://shifting-labs.github.io/bytequay/ |
+| Copyright | 2026 Shifting Labs |
+
+Availability: iPhone only. Leave Apple Vision Pro off; the app isn't tested there.
+
+## Promotional text
+
+Answer your agents' questions, guide running tasks, and approve pull requests
+from your iPhone while ByteQuay works on your Mac.
+
+## Description
+
+ByteQuay for iPhone keeps your Mac's coding work moving when you're away from
+your desk.
+
+ByteQuay is a free, open-source Mac app for pull requests and coding agents.
+Pair this iPhone with ByteQuay on your Macs, then:
+
+• Talk to the Assistant on any of your Macs
+• Start tasks, follow their progress, guide them, or stop them
+• Answer an agent's question from a notification
+• Read pull requests with their checks, discussion, and changed files
+• Approve, merge, or close pull requests on GitHub or GitLab
+• See results and decisions from all your Macs in one Inbox
+
+Private by design: requests travel through your own private iCloud database,
+and pull requests load straight from GitHub or GitLab with your own token.
+ByteQuay collects nothing.
+
+Requires ByteQuay for Mac, free at shifting-labs.github.io/bytequay, and the
+same iCloud account on your iPhone and Macs. To look around first, open
+Settings and tap Explore with sample data.
+
+## Keywords
+
+pull request,code review,coding agent,developer,git,merge,remote,tasks,companion,review
+
+## What's new (1.0.0)
+
+The first release: pair your Macs, talk to the Assistant, run tasks, answer
+questions, and review pull requests from your iPhone.
+
+## App Review information
+
+Sign-in required: No.
+
+Notes:
+
+ByteQuay for iPhone is a companion to ByteQuay for Mac, a free, open-source
+desktop app (https://github.com/shifting-labs/bytequay). It has no accounts of
+its own. To see every screen without a Mac, open Settings and tap "Explore with
+sample data"; the sample shows the Assistant, tasks, a decision, pull requests,
+and settings.
+
+With a real Mac, the phone pairs using a six-digit code shown on the Mac, then
+both use the user's own private iCloud database (CloudKit). Pull requests load
+from GitHub or GitLab with a personal access token the user adds in Settings;
+it stays in the Keychain. Notifications only say "A Mac needs your decision."
+The microphone and speech recognition are used only for on-device dictation
+after the user taps the microphone.
+
+## App Privacy
+
+Data collection: **Data Not Collected**. Nothing reaches the developer: work
+stays on the user's devices and in their own iCloud, and goes directly to the
+GitHub or GitLab account they sign in to.
+
+## Age rating
+
+Answer **None** or **No** to every question; the expected rating is 4+.
+The app has no unrestricted web browsing; links open in Safari.
+
+## Export compliance
+
+The app's Info.plist sets `ITSAppUsesNonExemptEncryption` to `NO`: it uses only
+HTTPS and signatures that prove which device sent a request.

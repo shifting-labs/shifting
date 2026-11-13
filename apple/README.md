@@ -116,8 +116,8 @@ each signed ByteQuay release (see `scripts/macos-release.md`). Both use the
 Production iCloud environment; Debug builds stay on Development.
 
 1. In App Store Connect, create the app with bundle ID `com.bytequay.iphone`
-   and answer App Privacy with **Data Not Collected**. The privacy policy is
-   `https://shifting-labs.github.io/bytequay/privacy.html`.
+   and fill it from [`AppStore/listing.md`](AppStore/listing.md): store text,
+   review notes, App Privacy (**Data Not Collected**), and the screenshots.
 2. Create a team API key with the **App Manager** role and access to
    certificates, identifiers and profiles. Store it as the secret
    `APPLE_UPLOAD_KEY_P8` and its ID as the variable `APPLE_UPLOAD_KEY_ID`; the
