@@ -18,6 +18,9 @@ struct SettingsView: View {
   var showsBackButton = false
   @Environment(AppStore.self) private var store
   @Environment(CompanionSyncService.self) private var sync
+  @Environment(\.scenePhase) private var phase
+  @Environment(\.openURL) private var openURL
+  @State private var alertsDenied = false
 
   private var recentCount: Int {
     store.pullRequests.filter { store.recentVisitDate(for: $0) != nil }.count
@@ -72,6 +75,15 @@ struct SettingsView: View {
             SettingsNote("Checking your iCloud account before showing paired Macs.")
             Button("Refresh connection") { Task { await sync.refresh(store: store) } }
               .disabled(sync.isRefreshing)
+          }
+          if !store.isPreview, alertsDenied, !sync.paired.isEmpty {
+            SettingsNote("Notifications are off, so a Mac's questions can't reach you while ByteQuay is closed.")
+            Button("Turn on notifications") {
+              if let url = URL(string: UIApplication.openNotificationSettingsURLString) { openURL(url) }
+            }
+            .padding(.horizontal, 4)
+            .foregroundStyle(CompanionStyle.accent)
+            .accessibilityIdentifier("turnOnNotifications")
           }
           SettingsHeading("Saved on each Mac")
           SettingsGroup {
@@ -131,6 +143,11 @@ struct SettingsView: View {
     .buttonStyle(.plain)
     .background(CompanionStyle.background)
     .toolbar(.hidden, for: .navigationBar)
+    // Re-checked on return from iOS Settings, where the user turns them on.
+    .task(id: phase) {
+      guard phase == .active else { return }
+      alertsDenied = await DecisionAlertPermission.isDenied()
+    }
   }
 }
 

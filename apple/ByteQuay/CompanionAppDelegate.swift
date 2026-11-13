@@ -120,4 +120,8 @@ enum DecisionAlertPermission {
     guard await center.notificationSettings().authorizationStatus == .notDetermined else { return }
     _ = try? await center.requestAuthorization(options: [.alert, .sound])
   }
+
+  static func isDenied() async -> Bool {
+    await UNUserNotificationCenter.current().notificationSettings().authorizationStatus == .denied
+  }
 }
