@@ -77,6 +77,8 @@ type Props = {
   onToday?: boolean;
   /** Two lines, as both Homes list items: who and where share one line with the latest event. */
   compact?: boolean;
+  /** Whether the item has news since the viewer last looked at the list, which a dot marks. */
+  isNew?: boolean;
 };
 
 /** What the person a row leads with did: authored the pull request, opened the issue, or asked for your review. */
@@ -112,7 +114,7 @@ function latestAt(item: AttentionItem, summary: AttentionSummary): string | null
  * row opens the item's hover card; its actions take the age's place while the pointer or focus is inside.
  */
 export default function AttentionRow({
-  item, viewerLogin, showRepo, showState = true, circle = null, age, onOpen, onAcknowledge, onSnooze, onStart, onToday = false, compact = false,
+  item, viewerLogin, showRepo, showState = true, circle = null, age, onOpen, onAcknowledge, onSnooze, onStart, onToday = false, compact = false, isNew = false,
 }: Props) {
   const availability = useAgentAvailability(item.workspaceId ?? undefined);
   const hover = useHoverCard(PREVIEW_OPEN_MS);
@@ -173,7 +175,8 @@ export default function AttentionRow({
 
   return <>
     <div role="listitem" onMouseEnter={event => hover.show(event.currentTarget)} onMouseLeave={() => hover.hide()}>
-      <ItemRow className={compact ? 'atn-row is-compact' : 'atn-row'} label={`${ATTENTION_SOURCES[source].label} ${reference}: ${item.title}`} onOpen={open}
+      <ItemRow className={`atn-row${compact ? ' is-compact' : ''}${isNew ? ' is-new' : ''}`}
+        label={`${isNew ? 'New: ' : ''}${ATTENTION_SOURCES[source].label} ${reference}: ${item.title}`} onOpen={open}
         icon={<SourceIcon source={source} size={16} tinted ended={attentionEnded(item)} />}
         title={item.title}
         marks={<>

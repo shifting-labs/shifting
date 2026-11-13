@@ -456,7 +456,7 @@ export function attentionSummary(item: AttentionItem, viewerLogin: string | null
   };
 }
 
-/** Both Homes show at most this many cards; acknowledging or snoozing one brings in the next. */
+/** Both Homes show this many cards until Show more; acknowledging or snoozing one brings in the next. */
 export const ATTENTION_CARD_LIMIT = 5;
 
 export type AttentionFilter = 'all' | AttentionSource;
@@ -486,16 +486,25 @@ export function attentionRank(item: AttentionItem, directories: TeamDirectory[],
 /** Activity this recent is ranked; nobody acknowledges every old item, so older ones would bury the news. */
 const RANKED_WINDOW_MS = 7 * 86_400_000;
 
-/** The cards a filter draws, capped: the last week's activity by rank, then older items newest first. */
+/**
+ * The cards a filter draws, capped: what is new since the viewer last looked at the list, then the rest. Each part ranks the last week's
+ * activity first, then older items newest first.
+ */
 export function attentionCards(live: AttentionItem[], filter: AttentionFilter, limit = ATTENTION_CARD_LIMIT,
-  team: TeamAttentionPreference = { directories: [], viewerLogin: null }, now = Date.now()): AttentionItem[] {
+  team: TeamAttentionPreference = { directories: [], viewerLogin: null }, now = Date.now(), since = Infinity): AttentionItem[] {
   return live.flatMap(item => {
     const rank = attentionRank(item, team.directories, team.viewerLogin);
     if (rank === null || (filter !== 'all' && attentionSource(item) !== filter)
       || (team.onlyTeam && teamAttentionMatch(item, team.directories) === null)) return [];
     const recent = now - attentionAt(item) <= RANKED_WINDOW_MS;
-    return [{ item, order: recent ? rank : Number.MAX_SAFE_INTEGER }];
-  }).sort((left, right) => left.order - right.order || compareAttention(left.item, right.item)).slice(0, limit).map(entry => entry.item);
+    return [{ item, fresh: attentionIsNew(item, since), order: recent ? rank : Number.MAX_SAFE_INTEGER }];
+  }).sort((left, right) => Number(right.fresh) - Number(left.fresh) || left.order - right.order || compareAttention(left.item, right.item))
+    .slice(0, limit).map(entry => entry.item);
+}
+
+/** Whether an item's newest activity, the time its row's age shows, came after the viewer last looked at the list. */
+export function attentionIsNew(item: AttentionItem, since: number): boolean {
+  return attentionAt(item) > since;
 }
 
 /* ── Acknowledged and snoozed rows ──────────────────────────────── */

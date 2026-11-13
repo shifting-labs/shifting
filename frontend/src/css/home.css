@@ -449,13 +449,48 @@
   color: var(--fg-dim);
 }
 
-.atn-handled__action {
+.atn-handled__action,
+.atn-more__action {
   padding: 2px 0;
   border: 0;
   background: none;
   color: var(--fg-link);
   font: inherit;
   cursor: pointer;
+}
+
+/* Needs attention's parts: what is new since the viewer last looked, then the rest. */
+.atn-group {
+  margin-top: 10px;
+  font-size: 11.5px;
+  color: var(--fg-dim);
+}
+
+.atn-head + .atn-group {
+  margin-top: 4px;
+}
+
+/* A row with news since the viewer last looked, marked in its left gutter. */
+.atn-row.is-new {
+  position: relative;
+}
+
+.atn-row.is-new::before {
+  content: '';
+  position: absolute;
+  top: 17px;
+  left: 4px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.atn-more {
+  display: flex;
+  gap: 12px;
+  margin-top: 8px;
+  font-size: 11.5px;
 }
 
 /* ── Snooze menu ─────────────────────────────────────────────── */

@@ -27,6 +27,7 @@ import {
   approvedPullRequestCards,
   attentionCards,
   attentionEnded,
+  attentionIsNew,
   attentionSource,
   handledEntry,
   handledSummary,
@@ -50,6 +51,11 @@ const FILTERS: AttentionFilter[] = ['all', 'pr', 'issue', 'jira', 'task'];
 const HOME_FILTERS: AttentionFilter[] = ['all', 'pr', 'issue'];
 const OPEN_ONLY_KEY = 'bytequay.attention.openOnly';
 const MY_PR_PREVIEW_LIMIT = 2;
+/** How many more cards each Show more adds. */
+const MORE_STEP = 10;
+/** A look away shorter than this keeps the visit, so a glance at another window does not clear what is new. */
+const AWAY_MS = 60_000;
+const LOOKED_KEY = 'bytequay.attention.looked.';
 
 function loadOpenOnly(): boolean {
   try { return window.localStorage.getItem(OPEN_ONLY_KEY) === 'true'; } catch { return false; }
@@ -89,6 +95,8 @@ export default function AttentionList({
   const [showAllMyPrs, setShowAllMyPrs] = useState(false);
   const [showAllApproved, setShowAllApproved] = useState(false);
   const [showHandled, setShowHandled] = useState(false);
+  const [shown, setShown] = useState(ATTENTION_CARD_LIMIT);
+  const since = useLookedSince(myPrs ? null : scope?.workspaceId ?? variant);
   const loaded = useTeams().directories;
   const directories = useMemo(() => loaded ?? [], [loaded]);
   const [snooze, setSnooze] = useState<Anchored | null>(null);
@@ -113,11 +121,15 @@ export default function AttentionList({
       .filter(item => !(variant === 'workspace' && item.pr?.state === 'open' && pullRequestIsMine(item.pr, viewerLogin))
         && (!openOnly || attentionEnded(item) === null) && skip?.(item) !== true);
     const filters = (variant === 'home' ? HOME_FILTERS : FILTERS).filter(id => id !== 'jira' || jiraConnected || live.some(item => attentionSource(item) === 'jira'));
+    // One card past those shown says whether Show more has more to show.
     const cards = myPrs ? myPullRequestCards(reminders, handled, viewerLogin, at)
-      : attentionCards(live, filters.includes(filter) ? filter : 'all', undefined, { directories, viewerLogin, onlyTeam }, at);
+      : attentionCards(live, filters.includes(filter) ? filter : 'all', shown + 1, { directories, viewerLogin, onlyTeam }, at, since);
     const approved = myPrs ? [] : approvedPullRequestCards(reminders, handled, viewerLogin, at);
     return { filters, cards, approved };
-  }, [reminders, handled, now, variant, viewerLogin, openOnly, skip, jiraConnected, myPrs, filter, directories, onlyTeam]);
+  }, [reminders, handled, now, variant, viewerLogin, openOnly, skip, jiraConnected, myPrs, filter, directories, onlyTeam, shown, since]);
+  const listed = myPrs ? showAllMyPrs ? cards : cards.slice(0, MY_PR_PREVIEW_LIMIT) : cards.slice(0, shown);
+  const fresh = listed.filter(item => attentionIsNew(item, since));
+  const earlier = listed.filter(item => !attentionIsNew(item, since));
   const sessionEntries = session
     .map(key => handled[key])
     .filter((entry): entry is HandledEntry => entry !== undefined);
@@ -161,6 +173,26 @@ export default function AttentionList({
   const startable = (item: AttentionItem) => item.type === 'issue' && item.canStartDevelopment !== false && onStartIssue !== undefined && item.issueState !== 'closed'
     && (item.jira === undefined || item.jira.status.category !== 'done' && item.jira.task === null);
 
+  const row = (item: AttentionItem, isNew = false) => {
+    const match = teamAttentionMatch(item, directories);
+    return (
+      <AttentionRow
+        key={item.key}
+        item={item}
+        circle={match === null ? null : { match, circles: [match.circle] }}
+        viewerLogin={viewerLogin}
+        showRepo={variant === 'home'}
+        compact
+        isNew={isNew}
+        onToday={todayKeys?.has(item.key.toLowerCase()) ?? false}
+        onOpen={() => onOpen(item)}
+        onAcknowledge={myPrs ? undefined : () => acknowledge(item)}
+        onSnooze={anchor => setSnooze({ item, anchor })}
+        onStart={startable(item) ? () => onStartIssue?.(item) : undefined}
+      />
+    );
+  };
+
   // Home sets Approved by me beside Needs attention; a workspace stacks them.
   return <div className={`atn-pair is-${variant}${approved.length > 0 ? ' has-approved' : ''}`}>
     <section className={`atn-section is-${variant}`} aria-label={title}>
@@ -195,28 +227,22 @@ export default function AttentionList({
         </>}
       </div>
 
-      {cards.length > 0 ? (
-        <div className="item-list" role="list">
-          {(myPrs && !showAllMyPrs ? cards.slice(0, MY_PR_PREVIEW_LIMIT) : cards).map(item => {
-            const match = teamAttentionMatch(item, directories);
-            return (
-              <AttentionRow
-                key={item.key}
-                item={item}
-                circle={match === null ? null : { match, circles: [match.circle] }}
-                viewerLogin={viewerLogin}
-                showRepo={variant === 'home'}
-                compact
-                onToday={todayKeys?.has(item.key.toLowerCase()) ?? false}
-                onOpen={() => onOpen(item)}
-                onAcknowledge={myPrs ? undefined : () => acknowledge(item)}
-                onSnooze={anchor => setSnooze({ item, anchor })}
-                onStart={startable(item) ? () => onStartIssue?.(item) : undefined}
-              />
-            );
-          })}
-        </div>
-      ) : (
+      {cards.length > 0 ? <>
+        {fresh.length > 0 && <>
+          <div className="atn-group">New since you looked</div>
+          <div className="item-list" role="list" aria-label="New since you looked">{fresh.map(item => row(item, true))}</div>
+        </>}
+        {earlier.length > 0 && <>
+          {fresh.length > 0 && <div className="atn-group">Earlier</div>}
+          <div className="item-list" role="list" aria-label={fresh.length > 0 ? 'Earlier' : undefined}>{earlier.map(item => row(item))}</div>
+        </>}
+        {!myPrs && (cards.length > shown || shown > ATTENTION_CARD_LIMIT) && (
+          <div className="atn-more">
+            {cards.length > shown && <button type="button" className="atn-more__action" onClick={() => setShown(value => value + MORE_STEP)}>Show more</button>}
+            {shown > ATTENTION_CARD_LIMIT && <button type="button" className="atn-more__action" onClick={() => setShown(ATTENTION_CARD_LIMIT)}>Show less</button>}
+          </div>
+        )}
+      </> : (
         <div className="atn-clear">{myPrs ? 'No pull requests to show right now.' : onlyTeam ? 'Nothing from your circles needs you right now.' : openOnly ? 'Nothing open needs you right now.' : 'Nothing needs you right now.'}</div>
       )}
 
@@ -280,6 +306,50 @@ export default function AttentionList({
       </section>
     )}
   </div>;
+}
+
+function readLooked(list: string): number {
+  try {
+    const stored = Number(window.localStorage.getItem(LOOKED_KEY + list));
+    return Number.isFinite(stored) && stored > 0 ? stored : Date.now();
+  }
+  catch {
+    return Date.now();
+  }
+}
+
+/**
+ * When the viewer last looked at this list, fixed for the visit, so what came since stays grouped and dotted while they work through it.
+ * Leaving the list or its window records the time; coming back after a minute or more starts the next visit from it. A first visit has
+ * nothing new.
+ */
+function useLookedSince(list: string | null): number {
+  const [since, setSince] = useState(() => list === null ? Infinity : readLooked(list));
+  useEffect(() => {
+    if (list === null) return;
+    // A list drawn behind another window has not been looked at yet: its visit starts from the last look once the window is in front.
+    let away: number | null = document.hasFocus() ? null : since;
+    const leave = () => {
+      away ??= Date.now();
+      try { window.localStorage.setItem(LOOKED_KEY + list, String(away)); } catch { /* the next visit starts from the last saved look */ }
+    };
+    const back = () => {
+      if (away !== null && Date.now() - away >= AWAY_MS) setSince(away);
+      away = null;
+    };
+    window.addEventListener('blur', leave);
+    window.addEventListener('focus', back);
+    window.addEventListener('pagehide', leave);
+    return () => {
+      leave();
+      window.removeEventListener('blur', leave);
+      window.removeEventListener('focus', back);
+      window.removeEventListener('pagehide', leave);
+    };
+    // A list's visit reads its start once; a later visit sets it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [list]);
+  return since;
 }
 
 /** The snooze choices, under the button that asked for them; a click anywhere else closes them. */

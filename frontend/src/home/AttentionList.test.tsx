@@ -100,6 +100,26 @@ describe('AttentionList', () => {
     expect([...html.matchAll(/class="card-key">#(\d+)</g)].map(match => Number(match[1]))).toEqual([1, 3]);
   });
 
+  it('puts news since the last look first with a dot, above higher-ranked older asks, and offers more', () => {
+    const looked = Date.parse('2026-08-27T12:00:00Z');
+    vi.stubGlobal('window', { localStorage: { getItem: (key: string) => key === 'bytequay.attention.looked.home' ? String(looked) : null } });
+    const older = [1, 2, 3, 4, 5, 6].map(number => {
+      const item = prItem(number);
+      return { ...item, updatedAt: '2026-08-27T00:00:00Z', pr: item.pr === null ? null : { ...item.pr, updatedAt: '2026-08-27T00:00:00Z' } };
+    });
+    const reviewed = prItem(7, 'updated');
+    const news = { ...reviewed, pr: reviewed.pr === null ? null : { ...reviewed.pr, reviewedAt: '2026-08-20T00:00:00Z', handledAction: 'COMMENTED' as const } };
+    const html = list([...older, news]);
+    expect(html).toContain('<div class="atn-group">New since you looked</div>');
+    expect(html).toContain('<div class="atn-group">Earlier</div>');
+    expect([...html.matchAll(/class="card-key">#(\d+)</g)].map(match => Number(match[1]))).toEqual([7, 1, 2, 3, 4]);
+    expect(html.match(/ is-new"/g)).toHaveLength(1);
+    expect(html).toContain('>Show more</button>');
+    const quiet = list(older.slice(0, 5));
+    expect(quiet).not.toContain('atn-group');
+    expect(quiet).not.toContain('Show more');
+  });
+
   it('names the actual member author without labeling the latest commenter as a teammate', () => {
     mockCircle();
     const html = list([prItem(1, 'review', {

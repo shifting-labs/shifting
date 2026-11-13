@@ -548,11 +548,52 @@ async function workspacePushes(): Promise<void> {
   finally { flushSync(() => root.unmount()); await settle(); host.remove(); }
 }
 
+/** What came since the last look is grouped and dotted; a glance away keeps it, a minute away or leaving the list moves the look. */
+async function newSinceLooked(): Promise<void> {
+  const realNow = Date.now;
+  let clock = Date.parse('2026-09-05T00:00:00Z');
+  Date.now = () => clock;
+  const at = (number: number, updatedAt: string): AttentionItem => {
+    const base = item(number);
+    return { ...base, updatedAt, pr: base.pr === null ? null : { ...base.pr, updatedAt } };
+  };
+  const f = mount([item(51)]);
+  const dotted = () => f.host.querySelectorAll('.atn-row.is-new').length;
+  const send = (event: 'focus' | 'blur') => window.dispatchEvent(new Event(event));
+  try {
+    send('focus');
+    await settle();
+    assert(f.host.querySelector('.atn-group') === null, 'A first visit has nothing new');
+    await f.items([item(51), at(52, '2026-09-05T00:00:30Z')]);
+    assert(dotted() === 1 && f.host.querySelector('.atn-group')?.textContent === 'New since you looked', 'News during the visit is grouped and dotted');
+    assert(f.cards()[0]?.textContent?.includes('Review change 52') === true, 'News comes first');
+    clock += 60_000;
+    send('blur');
+    send('focus');
+    await settle();
+    assert(dotted() === 1, 'A glance at another window keeps what is new');
+    send('blur');
+    clock += 120_000;
+    send('focus');
+    await settle();
+    assert(dotted() === 0 && f.host.querySelector('.atn-group') === null, 'Coming back after a minute starts the visit from the last look');
+    await f.items([item(51), at(52, '2026-09-05T00:00:30Z'), at(53, '2026-09-05T00:02:00Z')]);
+    assert(dotted() === 1 && f.cards()[0]?.textContent?.includes('Review change 53') === true, 'Only what came after the last look is new');
+    clock += 60_000;
+    await f.remount();
+    assert(dotted() === 0, 'Leaving the list records the look');
+  }
+  finally {
+    Date.now = realNow;
+    await f.dispose();
+  }
+}
+
 export async function run(): Promise<{ name: string; error?: string }[]> {
   return runScenarios([['viewed until close', viewing], ['successful action status', actions], ['canonical post-write snapshot', canonicalSnapshot],
     ['global pins', pinning], ['timed snoozes', snoozing], ['retained reminders', retainedReminder], ['hover cards', hoverCards],
     ['latest summary wins', latestSummary], ['workspace reads only its pushes', workspacePushes], ['persistent own PRs', myPullRequests],
-    ['quiet approved PRs', approvedPullRequests]]);
+    ['quiet approved PRs', approvedPullRequests], ['new since you looked', newSinceLooked]]);
 }
 
 let preview: ReturnType<typeof mount> | null = null;
@@ -560,7 +601,8 @@ let preview: ReturnType<typeof mount> | null = null;
 export async function showPreview(): Promise<void> {
   await preview?.dispose();
   const pinned = { ...item(47), title: 'Fix checkpoint deletion-vector identity' };
-  preview = mount([pinned, { ...item(48), title: 'Support the updated connector behavior' }, item(49), approvedItem(61), approvedItem(62)]);
+  const initial = [pinned, { ...item(48), title: 'Support the updated connector behavior' }, item(49), approvedItem(61), approvedItem(62)];
+  preview = mount(initial);
   preview.host.style.cssText = 'display:grid;grid-template-columns:220px minmax(0,1fr);align-content:start;min-height:100vh;';
   const sidebar = element<HTMLElement>('aside', preview.host, 'Sidebar preview must render');
   sidebar.style.gridRow = '1 / span 2';
@@ -570,5 +612,7 @@ export async function showPreview(): Promise<void> {
   await preview.open();
   for (const action of ['review', 'post two comments']) { button(preview.host, action).click(); await settle(); }
   preview.host.querySelectorAll<HTMLElement>('.fixture-detail').forEach(detail => { detail.style.display = 'none'; });
-  await settle();
+  // News after the look heads the list with a dot; older asks past the first five wait behind Show more.
+  const news = { ...item(50), title: 'Retry a failed metadata read', updatedAt: new Date(Date.now() + 1000).toISOString() };
+  await preview.items([...initial, news, item(44), item(45), item(46)]);
 }

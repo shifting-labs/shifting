@@ -127,8 +127,10 @@ memory.
   Open issues you opened anywhere on GitHub, updated in the last 30 days,
   wait in **In review**.
   **All my work** lists everything, including finished work.
-- **Needs attention** shows up to five review requests, re-reviews, and
-  mentions. **Snooze** hides one until the time you pick.
+- **Needs attention** shows review requests, re-reviews, and mentions, five at
+  a time. What came since you last looked is on top with a dot; **Show more**
+  lists the rest. A new review request or mention also shows a macOS
+  notification. **Snooze** hides one until the time you pick.
 - **Approved by me** shows up to five open PRs you approved. A new review
   request brings one back for review.
 - Add a workspace as a **Direct clone** or **Personal fork**. **Unwatch** keeps
