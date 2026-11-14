@@ -211,21 +211,44 @@ class TestGitHubDeliveryChecks
     }
 
     @Test
-    void emptyResultsAndUnsupportedRequiredWorkflowsRemainWaiting()
+    void emptyResultsRemainWaiting()
     {
         Fixture fixture = fixture();
-        fixture.expect(response("", 0, false), "[{\"type\":\"workflows\"}]");
+        fixture.expect(response("", 0, false), "[]");
         CiDeliveryChecks result = fixture.client().fetchDeliveryChecks("token", PR);
         assertThat(result.green()).isFalse();
-        assertThat(result.waiting()).anySatisfy(value -> assertThat(value).contains("not supported"));
         assertThat(result.waiting()).anySatisfy(value -> assertThat(value).contains("No current-head", "draft"));
         fixture.verify();
     }
 
     @Test
-    void headSuccessCannotBypassSeparateMergeChecks()
+    void rulesOtherThanRequiredChecksDoNotHoldGreenCi()
     {
-        for (String state : ImmutableList.of("SUCCESS", "PENDING", "UNKNOWN", "FAILURE", "ERROR")) {
+        Fixture fixture = fixture();
+        fixture.expect(response(checkRun("build", "COMPLETED", "SUCCESS", 123, false), 1, false),
+                "[{\"type\":\"copilot_code_review\"},{\"type\":\"workflows\"},{\"type\":\"pull_request\"},{\"type\":\"future_rule\"}]");
+        CiDeliveryChecks result = fixture.client().fetchDeliveryChecks("token", PR);
+        assertThat(result.green()).isTrue();
+        fixture.verify();
+    }
+
+    @Test
+    void passingMergeChecksAreGreen()
+    {
+        Fixture fixture = fixture();
+        ObjectNode response = response(checkRun("build", "COMPLETED", "SUCCESS", 123, false), 1, false);
+        pr(response).set("potentialMergeCommit", json("""
+                {"oid":"%s","statusCheckRollup":{"commit":{"oid":"%s"},"state":"SUCCESS","contexts":{"totalCount":1}}}
+                """.formatted("c".repeat(40), "c".repeat(40))));
+        fixture.expect(response, "[]");
+        assertThat(fixture.client().fetchDeliveryChecks("token", PR).green()).isTrue();
+        fixture.verify();
+    }
+
+    @Test
+    void headSuccessCannotBypassUnfinishedOrFailedMergeChecks()
+    {
+        for (String state : ImmutableList.of("PENDING", "UNKNOWN", "FAILURE", "ERROR")) {
             Fixture fixture = fixture();
             ObjectNode response = response(checkRun("build", "COMPLETED", "SUCCESS", 123, false), 1, false);
             pr(response).set("potentialMergeCommit", json("""
@@ -284,11 +307,6 @@ class TestGitHubDeliveryChecks
         malformed.expect(response(status("external", "SUCCESS"), 1, false), "{}");
         assertThat(malformed.client().fetchDeliveryChecks("token", PR).green()).isFalse();
         malformed.verify();
-
-        Fixture unknown = fixture();
-        unknown.expect(response(status("external", "SUCCESS"), 1, false), "[{\"type\":\"future_check_policy\"}]");
-        assertThat(unknown.client().fetchDeliveryChecks("token", PR).waiting()).anySatisfy(value -> assertThat(value).contains("Unknown branch rule"));
-        unknown.verify();
     }
 
     @Test

@@ -31,7 +31,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 
 import static com.bytequay.app.repository.github.GitHubApiSupport.get;
 import static com.bytequay.app.repository.github.GitHubApiSupport.graphql;
@@ -53,11 +52,6 @@ final class GitHubDeliveryChecks
         this.graphQlRestClient = requireNonNull(graphQlRestClient, "graphQlRestClient is null");
     }
 
-    private static final Set<String> NON_CI_RULES = ImmutableSet.of(
-            "creation", "update", "deletion", "required_linear_history", "merge_queue", "required_deployments", "required_signatures", "pull_request", "non_fast_forward",
-            "commit_message_pattern", "commit_author_email_pattern", "committer_email_pattern", "branch_name_pattern", "tag_name_pattern",
-            "file_path_restriction", "max_file_path_length", "file_extension_restriction", "max_file_size");
-
     /** Reads complete current-head checks and both classic and ruleset requirements without a cached success fallback. */
     CiDeliveryChecks fetchDeliveryChecks(String pat, PullRequestRef pullRequest)
     {
@@ -70,7 +64,7 @@ final class GitHubDeliveryChecks
         try {
             List<RequiredDeliveryCheck> required = new ArrayList<>();
             readClassicRequirements(first.path("baseRef"), required);
-            readRulesetRequirements(pat, identity, required, waiting);
+            readRulesetRequirements(pat, identity, required);
             inspectMergeChecks(first, waiting, failures);
             List<JsonNode> checks = new ArrayList<>();
             Map<String, JsonNode> unique = new LinkedHashMap<>();
@@ -191,7 +185,8 @@ final class GitHubDeliveryChecks
         }
     }
 
-    private void readRulesetRequirements(String pat, PullRequestIdentity identity, List<RequiredDeliveryCheck> required, List<String> waiting)
+    /** Only required checks gate CI; GitHub enforces every other rule, such as reviews or a Copilot review, itself when the PR merges. */
+    private void readRulesetRequirements(String pat, PullRequestIdentity identity, List<RequiredDeliveryCheck> required)
     {
         boolean complete = GitHubPaginator.forEachPage(10, page -> {
             JsonNode rows = translating(() -> get(gitHubRestClient, pat,
@@ -203,8 +198,7 @@ final class GitHubDeliveryChecks
             return ImmutableList.copyOf(rows);
         }, rows -> {
             for (JsonNode rule : rows) {
-                String type = deliveryText(rule, "type");
-                if ("required_status_checks".equals(type)) {
+                if ("required_status_checks".equals(deliveryText(rule, "type"))) {
                     JsonNode checks = rule.path("parameters").path("required_status_checks");
                     checkState(checks.isArray(), "GitHub omitted ruleset required checks");
                     for (JsonNode check : checks) {
@@ -212,12 +206,6 @@ final class GitHubDeliveryChecks
                         Optional<Long> app = integration.isMissingNode() || integration.isNull() ? Optional.empty() : Optional.of(deliveryAppId(integration));
                         required.add(new RequiredDeliveryCheck(deliveryText(check, "context"), app));
                     }
-                }
-                else if ("workflows".equals(type) || "code_scanning".equals(type)) {
-                    waiting.add("Required " + type.replace('_', ' ') + " evidence is not supported by this CI check gate");
-                }
-                else if (!NON_CI_RULES.contains(type)) {
-                    waiting.add("Unknown branch rule " + type + " prevents complete required-check verification");
                 }
             }
         });
@@ -254,8 +242,8 @@ final class GitHubDeliveryChecks
             if ("FAILURE".equals(state) || "ERROR".equals(state)) {
                 failures.add("Test merge commit checks reported " + state + "; Actions Autofix cannot repair this separate check result");
             }
-            else {
-                waiting.add("Test merge commit has separate checks (" + state + "); complete required-check verification for that commit is not supported");
+            else if (!"SUCCESS".equals(state)) {
+                waiting.add("Test merge commit checks are " + state);
             }
         }
         else {
