@@ -46,7 +46,7 @@ export default function WorkspaceItemLayer({ target, onClose }: { target: Target
         <div className="pull-detail__body" role={error === null ? 'status' : 'alert'}>{error ?? 'Loading…'}</div>
       </> : target.kind === 'work'
         ? <LocalWorkItems workspace={workspace} zoomedItemId={target.itemId} headerAction={actions} />
-        : <AgentTaskScreen workspaceId={workspace.id} taskId={target.taskId} workspace={workspace} onBack={zoom.close} headerAction={actions}
+        : <AgentTaskScreen workspaceId={workspace.id} taskId={target.taskId} workspace={workspace} onBack={zoom.close} backLabel={target.from} headerAction={actions}
           onOpenPullRequest={number => zoomReference({ kind: 'pull', workspaceId: workspace.id, repo: `${workspace.monitoredOwner}/${workspace.monitoredRepo}`, number })}
           onOpenSettings={() => { window.location.hash = settingsRoute('ws-agents', workspace.id); }} />}
     </section>

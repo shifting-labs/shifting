@@ -79,11 +79,18 @@ export function InstructionCard({ action, topic, icon: Icon = MessageSquare, car
     </div>
     <div id={contentId} className="agt-instruction__content" hidden={!open}>
       {(card !== undefined || children) && <div className="agt-instruction__extra">{card}{children}</div>}
-      {meta !== undefined && <div className="agt-instruction__meta">{meta}</div>}
-      <div className="agt-instruction__prompt">
-        <CopyLinkButton value={prompt} label="prompt" />
-        <pre>{prompt}</pre>
-      </div>
+      <InstructionPrompt meta={meta} prompt={prompt} />
     </div>
   </article>;
+}
+
+/** The exact prompt with its copy button, under an optional line about it; a request's card unfolds the same block. */
+export function InstructionPrompt({ meta, prompt }: { meta?: ReactNode; prompt: string }): React.JSX.Element {
+  return <>
+    {meta !== undefined && <div className="agt-instruction__meta">{meta}</div>}
+    <div className="agt-instruction__prompt">
+      <CopyLinkButton value={prompt} label="prompt" />
+      <pre>{prompt}</pre>
+    </div>
+  </>;
 }

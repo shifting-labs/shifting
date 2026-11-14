@@ -371,6 +371,11 @@ function AppContent() {
       backToApp();
       setPaletteOpen(false);
       const target = (event as CustomEvent<ZoomedReference>).detail;
+      // A link back to the task under the layers returns to it instead of stacking a second copy on top.
+      if (target.kind === 'task' && window.location.hash === workspaceAgentTaskRoute(target.workspaceId, target.taskId)) {
+        setLayers([]);
+        return;
+      }
       // Keep the Assistant behind the detail it opened, including any further layers opened from that detail.
       if (assistantOpen) setAssistantDetails(current => new Set([...current, layerKey(target)]));
       // A reference that is already open comes back to the top, as it was, instead of opening twice; a start, such as an Epic's Run,

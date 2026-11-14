@@ -156,7 +156,7 @@ function completeTitle(status: AgentRuntimeStatus, state: AgentTaskState): strin
 
 /** The task view renders supplied task state; AgentTaskScreen owns its stream, actions, and clock. */
 export function AgentTaskBody({
-  state, models, onBack, onSend: send, onCancel, onComplete, onDecide, onCompose, onSelectModel,
+  state, models, onBack, backLabel, onSend: send, onCancel, onComplete, onDecide, onCompose, onSelectModel,
   discussions, onSelectPassage, onOpenDiscussion, onJumpToPassage, onHoverDiscussion, discussionFocus,
   onStopServer, onMarkFailed, onRename, onArchive, composerRef,
   provider = '',
@@ -271,6 +271,8 @@ export function AgentTaskBody({
   onRetryAuthentication?: () => void;
   onOpenSettings?: () => void;
   onBack: () => void;
+  /** Names what Back returns to when the task was opened over another one. */
+  backLabel?: string;
   onSend: () => void;
   onCancel: () => void;
   onComplete: () => void;
@@ -483,7 +485,7 @@ export function AgentTaskBody({
     <div className="agt-screen">
       <div className="agt-body" onClickCapture={selectPullRequestTab}>
       <section className="agt-task-column" aria-label="Agent conversation">
-      <TaskHeader onBack={onBack}
+      <TaskHeader onBack={onBack} backLabel={backLabel}
         title={<TaskTitle
           title={state.task?.title ?? 'Agent task'}
           provisional={state.task?.titleSource === 'PROVISIONAL'}

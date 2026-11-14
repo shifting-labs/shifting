@@ -88,6 +88,8 @@ interface AgentTaskScreenProps {
   /** Electron's bridge unless a test supplies its own. */
   bridge?: AgentBridgePort;
   onBack: () => void;
+  /** Names what Back returns to when the task was opened over another one. */
+  backLabel?: string;
   /** Opens the pull request found on the task's branch full width over the task. */
   onOpenPullRequest?: (number: number) => void;
   /** The workspace the task runs in; names the repository a draft pull request targets. */
@@ -143,6 +145,7 @@ export default function AgentTaskScreen({
   taskId,
   bridge: explicitBridge,
   onBack,
+  backLabel,
   onOpenPullRequest,
   workspace,
   onOpenSettings,
@@ -1349,6 +1352,7 @@ export default function AgentTaskScreen({
       providerChecking={providerChecking}
       composerRef={composerRef}
       onBack={() => withCodeDrafts(onBack)}
+      backLabel={backLabel}
       onSend={() => { void send(); }}
       onCancel={() => { void cancel(); }}
       onComplete={complete}

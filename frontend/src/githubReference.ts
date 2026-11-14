@@ -112,7 +112,8 @@ export const ZOOM_REFERENCE = 'bytequay:zoom-reference';
 
 export type ZoomedReference =
   | { kind: 'work'; workspaceId: string; itemId: string }
-  | { kind: 'task'; workspaceId: string; taskId: string }
+  /** `from` names the task the layer was opened from, so its back button can say where it returns. */
+  | { kind: 'task'; workspaceId: string; taskId: string; from?: string }
   | { kind: 'pull'; repo: string; number: number; workspaceId?: string; accountId?: number }
   | { kind: 'issue'; repo: string; number: number; workspaceId: string }
   /**

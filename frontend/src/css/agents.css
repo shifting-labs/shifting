@@ -2635,6 +2635,10 @@
   cursor: pointer;
 }
 
+/* A task opened over another names the one Back returns to. */
+.agt-headbtn.agt-task-back.is-named { flex: 0 1 auto; min-width: 0; max-width: 240px; padding: 0 8px 0 4px; font-weight: 400; font-size: 13px; }
+.agt-headbtn.agt-task-back.is-named > span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+
 .agt-headbtn > svg {
   width: 14px;
   height: 14px;
