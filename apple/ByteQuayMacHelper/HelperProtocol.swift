@@ -14,7 +14,11 @@
 import ByteQuaySync
 import Foundation
 
-enum HelperError: Error { case invalidRequest }
+enum HelperError: Error {
+  case invalidRequest
+  /// Saved state names another helper identity, as after a lost Keychain item or a new bundle ID.
+  case identityChanged
+}
 
 struct HelperRequest: Decodable {
   let id: UUID
@@ -129,7 +133,7 @@ struct HelperState: Decodable {
           pendingClaim == nil || invitation != nil,
           enabled || (invitation == nil && pendingClaim == nil && !grants.contains(where: { $0.status == .active }))
     else { throw HelperError.invalidRequest }
-    guard macID == identity.id, macPublicKey == identity.publicKey else { throw PairingError.wrongDevice }
+    guard macID == identity.id, macPublicKey == identity.publicKey else { throw HelperError.identityChanged }
     guard accountScope == scope else { throw CloudKitConnectionError.accountChanged }
     guard let macName, !macName.isEmpty, macName.utf8.count <= 120,
           macName == macName.trimmingCharacters(in: .whitespacesAndNewlines),

@@ -98,6 +98,8 @@ actor CompanionTransport {
                                 code: error == .accountChanged ? "accountChanged" : "cloudUnavailable")
     } catch let error as PairingError {
       response = HelperResponse(status: .error, message: error.errorDescription, code: "pairingInvalid")
+    } catch HelperError.identityChanged {
+      response = HelperResponse(status: .error, message: "This Mac's iPhone connection changed.", code: "identityChanged")
     } catch is HelperError {
       response = HelperResponse(status: .invalidRequest, message: "The companion request is invalid.")
     } catch {

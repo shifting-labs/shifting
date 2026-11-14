@@ -19,6 +19,9 @@ import { publishedReceipts, requestReceipts, signedRequests } from './requestTra
 import { publishedSources, sameSource, sourceFeed, type SourceRevision } from './sourceTransport';
 import { readProjection, readRequests, readRoute } from './readTransport';
 
+// After these the saved pairing can't be used: access turns off, and the phone pairs again.
+const RESET_CODES = new Set(['accountChanged', 'identityChanged']);
+
 interface Host {
   helper: Pick<HelperClient, 'available' | 'request' | 'stop'>;
   backend(path: string, body?: object): Promise<unknown>;
@@ -261,7 +264,7 @@ export class CompanionHost {
           snapshot = source === null ? undefined : taskSnapshot(await this.host.backend('/snapshot'));
         }
         catch (failure) {
-          if (failure instanceof HelperFailure && failure.code === 'accountChanged') throw failure;
+          if (failure instanceof HelperFailure && RESET_CODES.has(failure.code ?? '')) throw failure;
           // Status can wait for the next sync; phone requests must still be read.
           source = null;
           snapshot = undefined;
@@ -383,7 +386,7 @@ export class CompanionHost {
 
   private async failed(failure: unknown): Promise<void> {
     if (failure instanceof HelperFailure) this.cooldown.defer(failure.retryAfterSeconds);
-    if (failure instanceof HelperFailure && failure.code === 'accountChanged') {
+    if (failure instanceof HelperFailure && RESET_CODES.has(failure.code ?? '')) {
       this.generation += 1;
       this.suspended = true;
       this.suspensionRevoked = false;
@@ -391,7 +394,9 @@ export class CompanionHost {
       // Local authority is withdrawn even when the old iCloud account is no longer reachable for cleanup.
       try { this.receive(parseState(await this.host.backend('/disable', {}))); this.suspensionRevoked = true; }
       catch { this.publish({ enabled: false, invitation: null, pendingPhone: null, phones: [] }); }
-      this.publish({ availability: 'error', message: 'The iCloud account changed. Enable iPhone access again and pair your phone.' });
+      this.publish({ availability: 'error', message: failure.code === 'accountChanged'
+        ? 'The iCloud account changed. Enable iPhone access again and pair your phone.'
+        : 'This Mac\'s iPhone connection changed. Enable iPhone access again and pair your phone.' });
       return;
     }
     this.publish({ availability: failure instanceof HelperFailure && failure.code === 'unavailable' ? 'unavailable' : 'error',

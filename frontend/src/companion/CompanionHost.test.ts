@@ -78,6 +78,18 @@ it('suspends after an account change even if durable disable temporarily fails',
   expect(backend.mock.calls.filter(([path]) => path === '/disable')).toHaveLength(4);
 });
 
+it('turns access off and asks to pair again when the helper identity changed', async () => {
+  vi.useFakeTimers();
+  const { host, backend, helper, view } = fixture();
+  helper.request.mockRejectedValueOnce(new HelperFailure("This Mac's iPhone connection changed.", 'identityChanged'));
+  await host.start();
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(helper.request).toHaveBeenCalledOnce();
+  expect(backend.mock.calls.filter(([path]) => path === '/disable')).toHaveLength(1);
+  expect(view()?.enabled).toBe(false);
+  expect(view()?.message).toBe("This Mac's iPhone connection changed. Enable iPhone access again and pair your phone.");
+});
+
 it('retries interrupted cleanup after a restart without re-enabling task uploads', async () => {
   vi.useFakeTimers();
   const { host, backend, helper } = fixture();
