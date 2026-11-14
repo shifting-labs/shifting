@@ -15,25 +15,27 @@ import CloudKit
 import Foundation
 
 public enum CloudChangeClient: String, CaseIterable, Sendable {
-  /// `phoneAlerts` is the phone's visible notification for a new decision; the others are silent change hints.
+  /// `phoneAlerts` is the phone's visible notification for a new decision, result or stopped task; the others are silent change hints.
   case phone, mac, phoneAlerts
 
   var subscriptionID: String {
     switch self {
     case .phone: "io.github.shifting-labs.bytequay.iphone.documents.v1"
     case .mac: "io.github.shifting-labs.bytequay.companion-helper.documents.v1"
-    case .phoneAlerts: DecisionAlerts.subscriptionID
+    case .phoneAlerts: PhoneAlerts.subscriptionID
     }
   }
 
-  func subscription() -> CKSubscription {
+  /// `alerts` are the kinds a phone's alert subscription fires for; it needs at least one.
+  func subscription(alerts: Set<PhoneAlerts.Kind> = PhoneAlerts.enabledKinds()) -> CKSubscription {
     if self == .phoneAlerts {
-      let value = CKQuerySubscription(recordType: DecisionAlerts.recordType, predicate: NSPredicate(value: true), subscriptionID: subscriptionID,
+      let value = CKQuerySubscription(recordType: PhoneAlerts.recordType, predicate: PhoneAlerts.predicate(alerts), subscriptionID: subscriptionID,
                                       options: [.firesOnRecordCreation])
       value.zoneID = ProbeRecords.zoneID
       let notification = CKSubscription.NotificationInfo()
-      // Generic text only: a locked phone's notification never carries a decision's content.
-      notification.alertBody = DecisionAlerts.text
+      // The record's title names only the Mac and the kind: a locked phone's notification never carries a decision's content.
+      notification.alertLocalizationKey = "%@"
+      notification.alertLocalizationArgs = ["title"]
       notification.soundName = "default"
       value.notificationInfo = notification
       return value
@@ -46,13 +48,13 @@ public enum CloudChangeClient: String, CaseIterable, Sendable {
     return value
   }
 
-  func matches(_ value: CKSubscription) -> Bool {
+  func matches(_ value: CKSubscription, alerts: Set<PhoneAlerts.Kind> = PhoneAlerts.enabledKinds()) -> Bool {
     if self == .phoneAlerts {
       guard let query = value as? CKQuerySubscription, let info = query.notificationInfo else { return false }
-      return query.subscriptionID == subscriptionID && query.zoneID == ProbeRecords.zoneID && query.recordType == DecisionAlerts.recordType
-        && query.predicate.predicateFormat == NSPredicate(value: true).predicateFormat && query.querySubscriptionOptions == [.firesOnRecordCreation]
-        && info.alertBody == DecisionAlerts.text && info.soundName == "default" && !info.shouldSendContentAvailable
-        && (info.desiredKeys?.isEmpty ?? true) && !info.shouldBadge && !info.shouldSendMutableContent
+      return query.subscriptionID == subscriptionID && query.zoneID == ProbeRecords.zoneID && query.recordType == PhoneAlerts.recordType
+        && query.predicate.predicateFormat == PhoneAlerts.predicate(alerts).predicateFormat && query.querySubscriptionOptions == [.firesOnRecordCreation]
+        && info.alertBody == nil && info.alertLocalizationKey == "%@" && info.alertLocalizationArgs == ["title"] && info.soundName == "default"
+        && !info.shouldSendContentAvailable && (info.desiredKeys?.isEmpty ?? true) && !info.shouldBadge && !info.shouldSendMutableContent
     }
     guard let zone = value as? CKRecordZoneSubscription, let info = zone.notificationInfo else { return false }
     let alerts = [info.alertBody, info.alertLocalizationKey, info.alertActionLocalizationKey, info.alertLaunchImage,
@@ -75,6 +77,15 @@ public extension CloudKitConnection {
       guard subscriptionsChecking.insert(key).inserted else { throw CloudKitConnectionError.busy }
       defer { subscriptionsChecking.remove(key) }
       try await ensureZone(account: account)
+      if client == .phoneAlerts, PhoneAlerts.enabledKinds().isEmpty {
+        // Every kind is off: no subscription is the only one that never fires.
+        do {
+          _ = try await database.modifySubscriptions(saving: [], deleting: [client.subscriptionID])
+        } catch let error as CKError where error.code == .unknownItem {}
+        try await verifyAccount(account)
+        subscriptions.verified(scope: accountScope, client: client)
+        return
+      }
       if subscriptions.wasCreated(scope: accountScope, client: client) {
         do {
           let existing = try await database.subscription(for: client.subscriptionID)
@@ -138,6 +149,12 @@ struct CloudSubscriptionState {
     let key = Self.key(scope: scope, client: client)
     defaults.set(true, forKey: key)
     checked.insert(key)
+  }
+
+  mutating func forget(scope: String, client: CloudChangeClient) {
+    let key = Self.key(scope: scope, client: client)
+    defaults.removeObject(forKey: key)
+    checked.remove(key)
   }
 
   mutating func invalidate(scope: String) {

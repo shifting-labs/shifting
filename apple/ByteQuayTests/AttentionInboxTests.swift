@@ -308,7 +308,8 @@ struct InboxFixture {
     let id = id ?? decisionID
     return try SnapshotProjection.Attention(id: id, kind: .decision, workspaceID: "workspace", taskID: taskID,
                                             turnID: resultID, decisionID: id, title: "Review the requested action", occurredAt: ms, revision: revision, status: status,
-                                            expiresAt: (revision == 0 ? ms + 300_000 : revision) + 7 * 86_400_000, deadline: ms + 300_000)
+                                            expiresAt: (revision == 0 ? ms + 300_000 : revision) + 7 * 86_400_000, deadline: ms + 300_000,
+                                            ask: status == .pending ? .approval : nil)
   }
 
   func snapshot(_ items: [SnapshotProjection.Attention], macID: UUID? = nil, scope: String? = nil, truncated: Bool = false, now: Date? = nil) throws -> MacSnapshot {

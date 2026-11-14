@@ -37,6 +37,8 @@ actor CompanionTransport {
   private var lastPresenceAt = Date.distantPast
   /// Pending decisions whose alert record is saved; a decision drops out once it is answered or expires.
   private var alertedDecisions: Set<String> = []
+  /// The snapshot new results and stops are compared with; nil after a start, so old news never alerts again.
+  private var alertBaseline: SnapshotProjection?
   private var snapshotAbsent = false
   private var lastCleanupAt = Date.distantPast
   private var cleanupContinues = true
@@ -171,9 +173,9 @@ actor CompanionTransport {
         try await deferrable("Task status could not be published. It will retry.", to: &maintenanceMessage) {
           try await publish(snapshot, source: source, name: name, identity: identity, scope: scope, cloud: cloud)
         }
-        // After the snapshot, so the phone's Inbox already has the decision when its notification is tapped.
-        try await deferrable("A decision alert could not be sent to the iPhone. It will retry.", to: &maintenanceMessage) {
-          try await raiseDecisionAlerts(snapshot, macID: identity.id, scope: scope, cloud: cloud)
+        // After the snapshot, so the phone already has what its notification names when it is tapped.
+        try await deferrable("An alert could not be sent to the iPhone. It will retry.", to: &maintenanceMessage) {
+          try await raiseAlerts(snapshot, macID: identity.id, macName: name, scope: scope, cloud: cloud)
         }
         if Date.now.timeIntervalSince(lastPresenceAt) >= 300 {
           try await deferrable("Task status could not be published. It will retry.", to: &maintenanceMessage) {
@@ -509,13 +511,17 @@ actor CompanionTransport {
     lastSnapshotAt = .now
   }
 
-  private func raiseDecisionAlerts(_ projection: SnapshotProjection, macID: UUID, scope: String, cloud: CloudKitConnection) async throws {
-    let pending = DecisionAlerts.pending(in: projection, now: milliseconds())
-    alertedDecisions.formIntersection(pending.map(\.id))
-    for decision in pending where !alertedDecisions.contains(decision.id) {
-      try await cloud.raiseDecisionAlert(macID: macID, decisionID: decision.id, expiresAt: date(decision.deadline), accountScope: scope)
-      alertedDecisions.insert(decision.id)
+  private func raiseAlerts(_ projection: SnapshotProjection, macID: UUID, macName: String, scope: String, cloud: CloudKitConnection) async throws {
+    let alerts = PhoneAlerts.alerts(in: projection, previous: alertBaseline, now: milliseconds())
+    alertedDecisions.formIntersection(alerts.filter { $0.kind == .decision }.map(\.id))
+    for alert in alerts where !alertedDecisions.contains(alert.id) {
+      try await cloud.raiseAlert(alert, macID: macID, macName: macName, accountScope: scope)
+      if alert.kind == .decision {
+        alertedDecisions.insert(alert.id)
+      }
     }
+    // Only once every new result and stop is raised; a failed save tries them again with the next snapshot.
+    alertBaseline = projection
   }
 
   private func resetAccount() {
@@ -534,6 +540,7 @@ actor CompanionTransport {
     lastSnapshotAt = .distantPast
     lastPresenceAt = .distantPast
     alertedDecisions.removeAll()
+    alertBaseline = nil
     snapshotAbsent = false
     lastCleanupAt = .distantPast
     cleanupContinues = true

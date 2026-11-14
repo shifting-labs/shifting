@@ -621,8 +621,8 @@ it('attention snapshot strips bodies and distinguishes result and decision sourc
   const id = '11111111-1111-4111-8111-111111111111';
   const taskID = '22222222-2222-4222-8222-222222222222';
   const result = { id, kind: 'result', workspaceID: 'workspace', taskID, turnID: id, decisionID: null,
-    title: 'Result ready', occurredAt: 1000, revision: 0, status: 'available', expiresAt: 900000000, deadline: null, body: 'private result' };
-  const decision = { ...result, kind: 'decision', decisionID: id, status: 'pending', deadline: 301000, expiresAt: 301000 + 7 * 86400000 };
+    title: 'Result ready', occurredAt: 1000, revision: 0, status: 'available', expiresAt: 900000000, deadline: null, ask: null, body: 'private result' };
+  const decision = { ...result, kind: 'decision', decisionID: id, status: 'pending', deadline: 301000, expiresAt: 301000 + 7 * 86400000, ask: 'question' };
   const snapshot = { version: 1, tasks: [], truncated: false, attention: [result, decision], attentionTruncated: true };
   const encoded = JSON.stringify(taskSnapshot(snapshot));
   expect(encoded).not.toContain('private result');
@@ -631,6 +631,9 @@ it('attention snapshot strips bodies and distinguishes result and decision sourc
   expect(() => taskSnapshot({ ...snapshot, attention: [{ ...decision, deadline: 302000 }] })).toThrow();
   expect(() => taskSnapshot({ ...snapshot, attention: [{ ...result, taskID: 'invalid' }] })).toThrow();
   expect(() => taskSnapshot({ ...snapshot, attention: [{ ...result, title: '🧭'.repeat(65) }] })).toThrow();
+  expect(() => taskSnapshot({ ...snapshot, attention: [{ ...decision, ask: null }] })).toThrow();
+  expect(() => taskSnapshot({ ...snapshot, attention: [{ ...decision, ask: 'Allow npm install?' }] })).toThrow();
+  expect(() => taskSnapshot({ ...snapshot, attention: [{ ...result, ask: 'approval' }] })).toThrow();
 });
 
 const deletion = { version: 1, macID: id, accountScope: state.accountScope, deletionID: requestID, source: { ...source, revision: 1 },

@@ -39,7 +39,7 @@ struct CompanionSyncServiceTests {
                                                     expiresAt: past + 7 * 86_400_000, deadline: past + 300_000)
     let pending = try SnapshotProjection.Attention(id: pendingID, kind: .decision, workspaceID: "workspace", taskID: taskID, turnID: resultID, decisionID: pendingID,
                                                    title: "Current pending decision", occurredAt: fixture.now, revision: 0, status: .pending,
-                                                   expiresAt: fixture.now + 300_000 + 7 * 86_400_000, deadline: fixture.now + 300_000)
+                                                   expiresAt: fixture.now + 300_000 + 7 * 86_400_000, deadline: fixture.now + 300_000, ask: .approval)
     let snapshot = try MacSnapshot(source: SourceRevision(epoch: #require(UUID(uuidString: "00000000-0000-0000-0000-000000000001")), revision: 0), macID: fixture.mac.id, accountScope: fixture.scope, macName: "Fixture Mac", publishedAt: fixture.now,
                                    expiresAt: fixture.now + 30 * 86_400_000, snapshot: SnapshotProjection(tasks: [], truncated: false, attention: [result, resolved, pending]))
     let pastDate = Date(timeIntervalSince1970: Double(past) / 1000)

@@ -81,11 +81,15 @@ export function taskSnapshot(value: unknown): object {
         || expiresAt !== (revision === 0 ? Number(row.deadline) : revision) + 7 * 86_400_000) throw new Error('Invalid mobile decision reference.');
     } else if (row.status !== 'available' || row.deadline !== null || decisionID !== null
       || (turnID !== null ? turnID !== id || revision !== 0 : id !== taskID || revision < occurredAt)) throw new Error('Invalid mobile result reference.');
+    // Only a pending decision says whether it asks for an approval or an answer; its alert names that, never the question.
+    if (row.kind === 'decision' && row.status === 'pending' ? !['approval', 'question'].includes(String(row.ask)) : row.ask !== null) {
+      throw new Error('Invalid mobile decision kind.');
+    }
     const key = `${row.kind}:${id}`;
     if (seen.has(key)) throw new Error('Duplicate mobile attention reference.');
     seen.add(key);
     return { id, kind: row.kind, workspaceID: row.workspaceID, taskID, turnID, decisionID, title: row.title,
-      occurredAt, revision, status: row.status, expiresAt, deadline: row.deadline };
+      occurredAt, revision, status: row.status, expiresAt, deadline: row.deadline, ask: row.ask };
   });
   if (Buffer.byteLength(JSON.stringify(attention)) > 64 * 1024) throw new Error('The mobile attention index is too large.');
   const snapshot = { version: 1, tasks, truncated: data.truncated, attention, attentionTruncated: data.attentionTruncated };

@@ -46,7 +46,7 @@ public struct CloudSweep {
     var expired: [CKRecord.ID] = []
     for record in records {
       let expiresAt = record["expiresAt"] as? Date
-      if let expiresAt, expiresAt <= now, [DocumentRecords.recordType, ProbeRecords.probeType, PresenceRecords.recordType, DecisionAlerts.recordType].contains(record.recordType) {
+      if let expiresAt, expiresAt <= now, [DocumentRecords.recordType, ProbeRecords.probeType, PresenceRecords.recordType, PhoneAlerts.recordType].contains(record.recordType) {
         expired.append(record.recordID)
         continue
       }

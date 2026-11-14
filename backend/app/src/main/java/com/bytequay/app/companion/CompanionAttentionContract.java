@@ -23,9 +23,14 @@ public final class CompanionAttentionContract
 {
     private CompanionAttentionContract() {}
 
+    /**
+     * One decision or result the phone lists.
+     *
+     * @param ask approval or question for a pending decision, which its alert names; the question itself stays on the Mac
+     */
     public record Entry(String id, String kind, @JsonProperty("workspaceID") String workspaceId, @JsonProperty("taskID") String taskId,
             @JsonProperty("turnID") Optional<String> turnId, @JsonProperty("decisionID") Optional<String> decisionId, String title,
-            long occurredAt, long revision, String status, long expiresAt, Optional<Long> deadline) {}
+            long occurredAt, long revision, String status, long expiresAt, Optional<Long> deadline, Optional<String> ask) {}
 
     public record Index(List<Entry> entries, boolean truncated)
     {

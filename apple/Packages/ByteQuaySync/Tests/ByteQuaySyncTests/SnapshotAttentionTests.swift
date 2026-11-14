@@ -26,7 +26,7 @@ private func attention(kind: SnapshotProjection.Attention.Kind = .result, id: St
             decisionID: kind == .decision ? id : nil, title: title, occurredAt: now, revision: 0,
             status: kind == .decision ? .pending : .available,
             expiresAt: kind == .decision ? now + 300_000 + 7 * 86_400_000 : now + 30 * 86_400_000,
-            deadline: kind == .decision ? (deadline ?? now + 300_000) : nil)
+            deadline: kind == .decision ? (deadline ?? now + 300_000) : nil, ask: kind == .decision ? .approval : nil)
 }
 
 @Test func attentionKeepsKindNamespacesAndExactDecisionDeadline() throws {
@@ -37,6 +37,16 @@ private func attention(kind: SnapshotProjection.Attention.Kind = .result, id: St
   #expect(throws: PairingError.invalidData) { try attention(kind: .decision, deadline: now + 900_000) }
   #expect(throws: PairingError.invalidData) { try SnapshotProjection(tasks: [], truncated: false, attention: [decision, decision]) }
   #expect(throws: PairingError.invalidData) { try attention(title: String(repeating: "🧭", count: 65)) }
+  // Only a pending decision says what it asks for.
+  #expect(throws: PairingError.invalidData) {
+    try SnapshotProjection.Attention(id: sourceID, kind: .result, workspaceID: "workspace", taskID: taskID, turnID: sourceID, title: "Task result",
+                                     occurredAt: now, revision: 0, status: .available, expiresAt: now + 86_400_000, ask: .question)
+  }
+  #expect(throws: PairingError.invalidData) {
+    try SnapshotProjection.Attention(id: sourceID, kind: .decision, workspaceID: "workspace", taskID: taskID, turnID: sourceID, decisionID: sourceID,
+                                     title: "Task", occurredAt: now, revision: 0, status: .pending, expiresAt: now + 300_000 + 7 * 86_400_000,
+                                     deadline: now + 300_000)
+  }
 }
 
 @Test func attentionEnforcesIndependentCountAndEscapedByteBounds() throws {

@@ -13,12 +13,17 @@
  */
 package com.bytequay.app.companion;
 
+import com.bytequay.agent.core.AgentApproval;
 import com.bytequay.agent.core.AgentAttention;
 import com.bytequay.agent.core.AgentEventPayload.ApprovalOutcome;
+import com.bytequay.agent.core.ApprovalId;
+import com.bytequay.agent.core.ApprovalRequest;
 import com.bytequay.agent.core.TaskId;
 import com.bytequay.agent.core.TurnId;
+import com.bytequay.agent.core.store.AgentApprovalStore;
 import com.bytequay.agent.core.store.AgentAttentionStore;
 import com.bytequay.agent.spi.AgentApprovalHandler;
+import com.bytequay.agent.spi.ProviderApprovalRequest;
 import com.bytequay.app.companion.CompanionAttentionContract.Entry;
 import com.bytequay.app.companion.CompanionAttentionContract.Index;
 import com.bytequay.core.store.WorkspaceStore;
@@ -26,6 +31,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableSet;
 import org.junit.jupiter.api.Test;
+import org.mockito.MockMakers;
 
 import java.time.Clock;
 import java.time.Duration;
@@ -43,6 +49,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.withSettings;
 
 class TestCompanionAttentionReader
 {
@@ -50,6 +57,7 @@ class TestCompanionAttentionReader
     private static final ObjectMapper MAPPER = new ObjectMapper().findAndRegisterModules();
     private final AgentAttentionStore source = mock(AgentAttentionStore.class);
     private final WorkspaceStore workspaces = mock(WorkspaceStore.class);
+    private final AgentApprovalStore approvals = mock(AgentApprovalStore.class);
 
     @Test
     void usesOnlyWatchedSourceScopeAndAuthoritativeDecisionTimes()
@@ -62,6 +70,7 @@ class TestCompanionAttentionReader
         assertThat(index.entries()).extracting(Entry::status).containsExactly("pending", "resolved");
         assertThat(index.entries().getFirst().deadline()).contains(pending.occurredAt().plus(AgentApprovalHandler.WAIT).toEpochMilli());
         assertThat(index.entries().get(1).revision()).isEqualTo(answered.resolvedAt().orElseThrow().toEpochMilli());
+        assertThat(index.entries()).extracting(Entry::ask).containsExactly(Optional.of("approval"), Optional.empty());
         verify(source).decisions(eq(ImmutableSet.of("watched")), eq(NOW.minus(AgentApprovalHandler.WAIT)), any(), eq(201));
         assertThat(index.truncated()).isFalse();
     }
@@ -78,6 +87,23 @@ class TestCompanionAttentionReader
         assertThat(row.revision()).isZero();
         assertThat(row.expiresAt()).isEqualTo(Instant.parse("2026-10-01T00:00:00Z").toEpochMilli());
         assertThat(reader().current().entries()).hasSize(1);
+    }
+
+    @Test
+    void namesAPendingQuestionWithoutItsText()
+    {
+        AgentAttention pending = decision(Optional.empty(), Optional.empty(), NOW.minusSeconds(30));
+        AgentApproval question = mock(AgentApproval.class, withSettings().mockMaker(MockMakers.INLINE));
+        ApprovalRequest request = mock(ApprovalRequest.class, withSettings().mockMaker(MockMakers.INLINE));
+        ProviderApprovalRequest card = mock(ProviderApprovalRequest.class, withSettings().mockMaker(MockMakers.INLINE));
+        when(question.request()).thenReturn(request);
+        when(request.id()).thenReturn(ApprovalId.valueOf(pending.id()));
+        when(request.providerRequest()).thenReturn(card);
+        when(card.requestedPermissions()).thenReturn(ImmutableList.of(ProviderApprovalRequest.QUESTION_TOOL));
+        when(approvals.listPending()).thenReturn(ImmutableList.of(question));
+        when(source.decisions(any(), any(), any(), eq(201))).thenReturn(ImmutableList.of(pending));
+        when(source.results(any(), any(), eq(201))).thenReturn(ImmutableList.of());
+        assertThat(reader().current().entries().getFirst().ask()).contains("question");
     }
 
     @Test
@@ -118,7 +144,7 @@ class TestCompanionAttentionReader
     private CompanionAttentionReader reader()
     {
         when(workspaces.findAll()).thenReturn(ImmutableList.of(workspace("watched", "Project")));
-        return new CompanionAttentionReader(source, workspaces, MAPPER, Clock.fixed(NOW, ZoneOffset.UTC));
+        return new CompanionAttentionReader(source, approvals, workspaces, MAPPER, Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
     private static AgentAttention decision(Optional<Instant> resolvedAt, Optional<ApprovalOutcome> outcome, Instant requestedAt)

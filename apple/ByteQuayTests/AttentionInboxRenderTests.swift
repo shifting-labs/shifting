@@ -26,7 +26,7 @@ final class AttentionInboxRenderTests: XCTestCase {
                                                   title: "Repository checks are ready to read", occurredAt: ms, revision: 0, status: .available, expiresAt: ms + 86_400_000)
     let decision = try SnapshotProjection.Attention(id: f.decisionID, kind: .decision, workspaceID: "workspace", taskID: f.taskID,
                                                     turnID: f.resultID, decisionID: f.decisionID, title: "Review the exact action on its task", occurredAt: ms, revision: 0,
-                                                    status: .pending, expiresAt: ms + 300_000 + 7 * 86_400_000, deadline: ms + 300_000)
+                                                    status: .pending, expiresAt: ms + 300_000 + 7 * 86_400_000, deadline: ms + 300_000, ask: .approval)
     let suite = "Inbox-render-\(UUID())"
     let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
     defer { defaults.removePersistentDomain(forName: suite) }

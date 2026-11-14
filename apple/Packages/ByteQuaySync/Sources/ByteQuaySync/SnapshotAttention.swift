@@ -18,6 +18,8 @@ public extension SnapshotProjection {
   struct Attention: Codable, Equatable, Sendable {
     public enum Kind: String, Codable, Sendable { case result, decision }
     public enum Status: String, Codable, Sendable { case available, pending, resolved, denied, cancelled, expired }
+    /// What a pending decision asks for; its alert names this, never the question.
+    public enum Ask: String, Codable, Sendable { case approval, question }
 
     public let id: String
     public let kind: Kind
@@ -31,9 +33,10 @@ public extension SnapshotProjection {
     public let status: Status
     public let expiresAt: Int64
     public let deadline: Int64?
+    public let ask: Ask?
 
     public init(id: String, kind: Kind, workspaceID: String, taskID: String, turnID: String? = nil, decisionID: String? = nil,
-                title: String, occurredAt: Int64, revision: Int64, status: Status, expiresAt: Int64, deadline: Int64? = nil) throws
+                title: String, occurredAt: Int64, revision: Int64, status: Status, expiresAt: Int64, deadline: Int64? = nil, ask: Ask? = nil) throws
     {
       guard !workspaceID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, workspaceID.utf8.count <= 256,
             !workspaceID.unicodeScalars.contains(where: CharacterSet.controlCharacters.contains), title.utf8.count <= 256,
@@ -51,6 +54,8 @@ public extension SnapshotProjection {
       self.status = status
       self.expiresAt = expiresAt
       self.deadline = deadline
+      self.ask = ask
+      guard (kind == .decision && status == .pending) == (ask != nil) else { throw PairingError.invalidData }
       switch kind {
       case .result:
         guard status == .available, deadline == nil, decisionID == nil,
@@ -70,7 +75,7 @@ public extension SnapshotProjection {
     }
 
     private enum CodingKeys: String, CodingKey {
-      case id, kind, workspaceID, taskID, turnID, decisionID, title, occurredAt, revision, status, expiresAt, deadline
+      case id, kind, workspaceID, taskID, turnID, decisionID, title, occurredAt, revision, status, expiresAt, deadline, ask
     }
 
     public init(from decoder: any Decoder) throws {
@@ -80,7 +85,8 @@ public extension SnapshotProjection {
                     turnID: v.decodeIfPresent(String.self, forKey: .turnID), decisionID: v.decodeIfPresent(String.self, forKey: .decisionID),
                     title: v.decode(String.self, forKey: .title), occurredAt: v.decode(Int64.self, forKey: .occurredAt),
                     revision: v.decode(Int64.self, forKey: .revision), status: v.decode(Status.self, forKey: .status),
-                    expiresAt: v.decode(Int64.self, forKey: .expiresAt), deadline: v.decodeIfPresent(Int64.self, forKey: .deadline))
+                    expiresAt: v.decode(Int64.self, forKey: .expiresAt), deadline: v.decodeIfPresent(Int64.self, forKey: .deadline),
+                    ask: v.decodeIfPresent(Ask.self, forKey: .ask))
     }
   }
 }

@@ -50,7 +50,7 @@ task = {
 snapshot = {"version": 1, "tasks": [task], "truncated": False, "attention": [], "attentionTruncated": False}
 attention = {"id": request_id, "kind": "decision", "workspaceID": "workspace", "taskID": request_id,
     "turnID": request_id, "decisionID": request_id, "title": "Decision needed", "occurredAt": 2_000_000_000_000,
-    "revision": 0, "status": "pending", "expiresAt": 2_000_000_300_000 + 7 * 86_400_000, "deadline": 2_000_000_300_000}
+    "revision": 0, "status": "pending", "expiresAt": 2_000_000_300_000 + 7 * 86_400_000, "deadline": 2_000_000_300_000, "ask": "approval"}
 source_revision = {"epoch": request_id, "revision": 1}
 check = request("checkConnection")
 sync = request("synchronize", {"state": state, "snapshot": snapshot, "source": source_revision})

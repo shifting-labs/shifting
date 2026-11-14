@@ -699,6 +699,14 @@ final class CompanionSyncService {
     return value
   }
 
+  /// Settings › Notifications: saves which kinds alert, then saves the subscription again so only those fire.
+  /// A failure leaves the next launch to correct it, since the subscription is checked against these kinds.
+  func setAlertKinds(_ kinds: Set<PhoneAlerts.Kind>) async {
+    PhoneAlerts.setEnabledKinds(kinds)
+    guard let savedScope, let cloud = connection() as? CloudKitConnection else { return }
+    try? await cloud.refreshAlertSubscription(accountScope: savedScope)
+  }
+
   private func connection() -> any CompanionCloud {
     if let cloud {
       return cloud

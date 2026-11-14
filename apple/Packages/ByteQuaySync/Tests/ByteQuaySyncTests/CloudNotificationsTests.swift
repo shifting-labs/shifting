@@ -30,20 +30,23 @@ import Testing
   #expect(CloudChangeClient.phone.subscriptionID != CloudChangeClient.mac.subscriptionID)
 }
 
-@Test func decisionAlertSubscriptionShowsOnlyGenericTextWhenAnAlertIsCreated() throws {
-  let subscription = try #require(CloudChangeClient.phoneAlerts.subscription() as? CKQuerySubscription)
-  #expect(CloudChangeClient.phoneAlerts.matches(subscription))
+@Test func alertSubscriptionShowsTheRecordTitleForTheEnabledKinds() throws {
+  let kinds: Set<PhoneAlerts.Kind> = [.decision, .result]
+  let subscription = try #require(CloudChangeClient.phoneAlerts.subscription(alerts: kinds) as? CKQuerySubscription)
+  #expect(CloudChangeClient.phoneAlerts.matches(subscription, alerts: kinds))
+  #expect(!CloudChangeClient.phoneAlerts.matches(subscription, alerts: [.decision]))
   #expect(subscription.recordType == "ByteQuayAlert" && subscription.zoneID == ProbeRecords.zoneID)
   #expect(subscription.querySubscriptionOptions == [.firesOnRecordCreation])
+  #expect(subscription.predicate.predicateFormat == NSPredicate(format: "kind IN %@", ["decision", "result"]).predicateFormat)
   let info = try #require(subscription.notificationInfo)
-  #expect(info.alertBody == "A Mac needs your decision." && info.soundName == "default")
+  #expect(info.alertBody == nil && info.alertLocalizationKey == "%@" && info.alertLocalizationArgs == ["title"] && info.soundName == "default")
   #expect(!info.shouldSendContentAvailable && (info.desiredKeys?.isEmpty ?? true))
   #expect(Set(CloudChangeClient.allCases.map(\.subscriptionID)).count == CloudChangeClient.allCases.count)
   info.desiredKeys = ["expiresAt"]
   subscription.notificationInfo = info
-  #expect(!CloudChangeClient.phoneAlerts.matches(subscription))
-  #expect(!CloudChangeClient.phoneAlerts.matches(CloudChangeClient.phone.subscription()))
-  #expect(!CloudChangeClient.phone.matches(CloudChangeClient.phoneAlerts.subscription()))
+  #expect(!CloudChangeClient.phoneAlerts.matches(subscription, alerts: kinds))
+  #expect(!CloudChangeClient.phoneAlerts.matches(CloudChangeClient.phone.subscription(), alerts: kinds))
+  #expect(!CloudChangeClient.phone.matches(CloudChangeClient.phoneAlerts.subscription(alerts: kinds)))
 }
 
 @Test func subscriptionValidationRejectsPayloadAlertsAndOtherRecordTypes() throws {

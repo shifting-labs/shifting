@@ -105,11 +105,11 @@ final class CompanionAppDelegate: NSObject, UIApplicationDelegate {
 
 extension CompanionAppDelegate: UNUserNotificationCenterDelegate {
   nonisolated func userNotificationCenter(_: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
-    DecisionAlerts.macID(fromNotification: notification.request.content.userInfo) == nil ? [] : [.banner, .list, .sound]
+    PhoneAlerts.macID(fromNotification: notification.request.content.userInfo) == nil ? [] : [.banner, .list, .sound]
   }
 
   nonisolated func userNotificationCenter(_: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
-    guard let macID = DecisionAlerts.macID(fromNotification: response.notification.request.content.userInfo) else { return }
+    guard let macID = PhoneAlerts.macID(fromNotification: response.notification.request.content.userInfo) else { return }
     await MainActor.run { openInbox(macID: macID) }
   }
 }
