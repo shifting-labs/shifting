@@ -463,24 +463,24 @@ export type AttentionFilter = 'all' | AttentionSource;
 
 /**
  * Where an item ranks by how it involves the viewer, lowest first: their own pull requests, issues and tasks;
- * what asks them (review requests, @mentions, assignments), a circle member's ask first; pull requests they
- * reviewed or monitor; then circle members' own pull requests and issues. Null keeps it off the list, such as
- * a circle member's comment on someone else's pull request.
+ * what asks them (review requests, @mentions, assignments); pull requests they reviewed or monitor; then circle
+ * members' own pull requests and issues. Null keeps it off the list, such as a circle member's comment on someone
+ * else's pull request.
  */
 export function attentionRank(item: AttentionItem, directories: TeamDirectory[], viewerLogin: string | null): number | null {
   if (item.task) return 0;
   // The Jira attention read lists only tickets assigned to the viewer.
-  if (item.jira) return 2;
+  if (item.jira) return 1;
   const pr = item.pr;
   // A draft is still in progress; the author's own drafts stay under My PRs.
   if (pr?.draft === true) return null;
   if (pr !== null ? pullRequestIsMine(pr, viewerLogin) : viewerLogin !== null && item.author?.toLowerCase() === viewerLogin.toLowerCase()) return 0;
   // Approval keeps routine updates in Approved by me; an explicit re-request clears the approval in the backend.
   if (pr?.state === 'open' && pr.handledAction === 'APPROVED') return null;
-  const circle = teamAttentionMatch(item, directories);
-  if (item.kind === 'review' || item.kind === 'assigned' || pr?.mentioned === true) return circle === null ? 2 : 1;
-  if (pr !== null && (pr.reviewedAt !== null || pr.handledAction !== null || pr.monitoredAt != null)) return 3;
-  return circle === null ? null : 4;
+  // A circle member's ask does not outrank a newer one: the older asks nobody cleared would fill the cards and hide every new request.
+  if (item.kind === 'review' || item.kind === 'assigned' || pr?.mentioned === true) return 1;
+  if (pr !== null && (pr.reviewedAt !== null || pr.handledAction !== null || pr.monitoredAt != null)) return 2;
+  return teamAttentionMatch(item, directories) === null ? null : 3;
 }
 
 /** Activity this recent is ranked; nobody acknowledges every old item, so older ones would bury the news. */

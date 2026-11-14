@@ -62,15 +62,15 @@ describe('private team priority', () => {
     expect(circleNeeds([issue], gitlab).map(need => need.action)).toEqual(['assigned']);
   });
 
-  it('puts review requests from circle members before newer requests from outside every circle', () => {
+  it('lists review requests newest first, so older ones from circle members cannot hide a newer one', () => {
     const others = [1, 2, 3, 4].map(number => item(number, 'bob'));
     const trusted = [5, 6, 7, 8].map(number => item(number, 'alice', '2026-09-27T00:00:00Z'));
-    expect(attentionCards([...others, ...trusted], 'all', 4, preference, NOW).map(row => row.number)).toEqual([5, 6, 7, 8]);
-    expect(attentionCards([...others, trusted[0]], 'all', 4, preference, NOW).map(row => row.number)).toEqual([5, 1, 2, 3]);
-    expect(attentionCards([...others, ...trusted], 'all', 4, { ...preference, directories: [] }, NOW).map(row => row.number)).toEqual([1, 2, 3, 4]);
+    expect(attentionCards([...trusted, ...others], 'all', 4, preference, NOW).map(row => row.number)).toEqual([1, 2, 3, 4]);
+    expect(attentionCards([...trusted, others[0]], 'all', 4, preference, NOW).map(row => row.number)).toEqual([1, 5, 6, 7]);
+    expect(attentionCards([...others, item(9, 'alice', '2026-09-28T13:00:00Z')], 'all', 4, preference, NOW).map(row => row.number)).toEqual([9, 1, 2, 3]);
   });
 
-  it('does not multiply a boost for overlapping circles and preserves source and Team-only filters', () => {
+  it('orders overlapping circles the same and preserves source and Team-only filters', () => {
     const issue: AttentionItem = { ...item(7), type: 'issue', kind: 'assigned', pr: null, htmlUrl: 'https://github.com/bytequay/app/issues/7' };
     const live = [item(1, 'bob'), item(2), item(3), item(4), issue];
     const overlapping = { ...preference, directories: teams([...circles, { ...circles[0], id: 'two' }]) };

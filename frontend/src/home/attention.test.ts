@@ -287,18 +287,18 @@ describe('attentionRank', () => {
     expect(rank({ mentioned: true, draft: true })).toBeNull();
   });
 
-  it("ranks review requests and mentions next, a circle member's first", () => {
+  it("ranks review requests and mentions next, a circle member's the same as anyone's", () => {
     expect(rank({ origin: 'REVIEW_REQUESTED', author: 'alice' })).toBe(1);
-    expect(rank({ origin: 'REVIEW_REQUESTED' })).toBe(2);
-    expect(rank({ mentioned: true })).toBe(2);
+    expect(rank({ origin: 'REVIEW_REQUESTED' })).toBe(1);
+    expect(rank({ mentioned: true })).toBe(1);
     expect(rank({ author: 'alice', mentioned: true, state: 'merged' })).toBe(1);
   });
 
   it("then pull requests you reviewed or monitor, then circle members' own", () => {
-    expect(rank({ handledAction: 'CHANGES_REQUESTED', reviewedAt: '2026-08-14T00:00:00Z', headPushedAt: '2026-08-14T06:00:00Z' })).toBe(3);
-    expect(rank({ handledAction: 'COMMENTED', reviewedAt: '2026-08-14T00:00:00Z', state: 'merged' })).toBe(3);
-    expect(rank({ monitoredAt: '2026-08-14T00:00:00Z' })).toBe(3);
-    expect(rank({ author: 'alice', latestActivity: activity('commented', 'bob') })).toBe(4);
+    expect(rank({ handledAction: 'CHANGES_REQUESTED', reviewedAt: '2026-08-14T00:00:00Z', headPushedAt: '2026-08-14T06:00:00Z' })).toBe(2);
+    expect(rank({ handledAction: 'COMMENTED', reviewedAt: '2026-08-14T00:00:00Z', state: 'merged' })).toBe(2);
+    expect(rank({ monitoredAt: '2026-08-14T00:00:00Z' })).toBe(2);
+    expect(rank({ author: 'alice', latestActivity: activity('commented', 'bob') })).toBe(3);
   });
 
   it('keeps routine approved PR activity quiet even with a circle, monitoring or an older mention', () => {
@@ -308,9 +308,9 @@ describe('attentionRank', () => {
       { author: 'alice' }, { mentioned: true }, { monitoredAt: '2026-08-14T00:00:00Z' },
     ]) expect(rank({ ...approved, ...update })).toBeNull();
     expect(rank({ ...approved, origin: 'REVIEW_REQUESTED', reviewRequestedAt: '2026-08-15T00:00:00Z' })).toBeNull();
-    expect(rank({ ...approved, handledAction: null, origin: 'REVIEW_REQUESTED' })).toBe(2);
-    expect(rank({ ...approved, state: 'merged' })).toBe(3);
-    expect(rank({ ...approved, state: 'closed' })).toBe(3);
+    expect(rank({ ...approved, handledAction: null, origin: 'REVIEW_REQUESTED' })).toBe(1);
+    expect(rank({ ...approved, state: 'merged' })).toBe(2);
+    expect(rank({ ...approved, state: 'closed' })).toBe(2);
     expect(rank({ ...approved, author: 'riley' })).toBe(0);
   });
 
@@ -335,12 +335,12 @@ describe('attentionRank', () => {
   it('ranks tasks, issues and assigned Jira tickets by the same ties', () => {
     const [assigned] = issueAttentionItems(snapshot(), 'workspace-id', 'riley');
     const [unassigned] = issueAttentionItems(snapshot(), 'workspace-id', 'someone-else');
-    expect(attentionRank(assigned, directories, 'riley')).toBe(2);
+    expect(attentionRank(assigned, directories, 'riley')).toBe(1);
     expect(attentionRank({ ...assigned, author: 'alice' }, directories, 'riley')).toBe(1);
     expect(attentionRank({ ...unassigned, author: 'RILEY' }, directories, 'riley')).toBe(0);
-    expect(attentionRank({ ...unassigned, author: 'alice' }, directories, 'riley')).toBe(4);
+    expect(attentionRank({ ...unassigned, author: 'alice' }, directories, 'riley')).toBe(3);
     expect(attentionRank(unassigned, directories, 'riley')).toBeNull();
-    expect(attentionRank(jiraAttentionItems([jiraIssue])[0], directories, 'riley')).toBe(2);
+    expect(attentionRank(jiraAttentionItems([jiraIssue])[0], directories, 'riley')).toBe(1);
     const task = taskAttentionItem(previewTask('workspace', '1'), null, { id: 'workspace', name: '', repository: 'bytequay/app' });
     expect(attentionRank(task, directories, 'riley')).toBe(0);
   });

@@ -284,14 +284,14 @@ describe('AttentionList', () => {
     expect(items[0]).toBe(approval);
   });
 
-  it("puts a circle member's review request first in both Homes and leaves out an outsider's newer update", () => {
+  it("lists newer review requests above a circle member's older one in both Homes and leaves out an outsider's update", () => {
     mockCircle();
     vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-08-30T00:00:00Z'));
     const items = [1, 2, 3, 4].map(number => by(prItem(number), 'bob'));
     items.push({ ...prItem(5), updatedAt: '2026-08-24T00:00:00Z' }, { ...by(prItem(6, 'updated'), 'outsider'), updatedAt: '2026-08-29T13:00:00Z' });
     for (const variant of ['home', 'workspace'] as const) {
       const html = list(items, {}, variant);
-      expect([...html.matchAll(/class="card-key">#(\d+)</g)].map(match => Number(match[1]))).toEqual([5, 1, 2, 3, 4]);
+      expect([...html.matchAll(/class="card-key">#(\d+)</g)].map(match => Number(match[1]))).toEqual([1, 2, 3, 4, 5]);
     }
   });
 
