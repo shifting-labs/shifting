@@ -261,7 +261,7 @@ private actor GuidanceCloud: CompanionCloud {
     let turn: [String: Any] = ["turnID": turnID, "state": "RUNNING", "createdAt": now, "startedAt": now, "elapsedMilliseconds": 0, "cancellationRequested": false,
                                "request": ["kind": "turn", "text": "Check the current request.", "truncated": false], "plan": NSNull(), "planTruncated": false,
                                "subagents": NSNull(), "subagentsTruncated": false]
-    let detail: [String: Any] = ["version": 1, "generatedAt": now, "workspaceID": "workspace", "taskID": Self.taskID, "title": "Check request delivery", "repository": "example/project",
+    let detail: [String: Any] = ["version": 1, "generatedAt": now, "workspaceID": "workspace", "taskID": Self.taskID, "title": "Check request delivery", "repository": "example/project", "agent": "Codex",
                                  "state": "OPEN", "taskVersion": 7, "interactive": true, "followUpAvailability": "running", "updatedAt": now, "currentTurn": turn,
                                  "latestResult": NSNull(), "queuedInputs": [], "queueTruncated": false, "subagents": [], "subagentsTruncated": false,
                                  "decisions": [], "decisionsUnavailable": false, "truncated": false]

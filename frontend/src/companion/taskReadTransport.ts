@@ -60,7 +60,14 @@ const currentRequest = fields({ kind: oneOf('turn', 'steer'), text: text(16384),
 const currentSubagent = fields({ id, parentID: nullable(id), label: text(2000), state: oneOf('RUNNING', 'COMPLETED', 'FAILED', 'UNKNOWN'), observedAt: time });
 const currentTurn = fields({ turnID: id, state: oneOf('ACCEPTED', 'RUNNING'), createdAt: time, startedAt: nullable(time),
   elapsedMilliseconds: time, cancellationRequested: flag, request: nullable(currentRequest), plan: nullable(list(planStep, 32)), planTruncated: flag, subagents: nullable(list(currentSubagent, 32)), subagentsTruncated: flag });
-const result = fields({ turnID: nullable(id), text: text(16384), readyForDelivery: nullable(flag), updatedAt: time, expiresAt: time, truncated: flag });
+const count: Parse = value => {
+  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0 || value > 2_147_483_647) throw new Error('Invalid task result count.');
+  return value;
+};
+const checks = fields({ passed: count, failed: count, total: count });
+const lines = fields({ added: count, removed: count });
+const result = fields({ turnID: nullable(id), text: text(16384), readyForDelivery: nullable(flag), updatedAt: time, expiresAt: time, truncated: flag,
+  checks: nullable(checks), lines: nullable(lines), commits: nullable(count) });
 const queued = fields({ id, state: oneOf('QUEUED', 'STARTING', 'PAUSED', 'UNCERTAIN'), createdAt: time, updatedAt: time });
 const subagent = fields({ id, label: text(2000), state: oneOf('COMPLETED', 'FAILED', 'UNKNOWN'), startedAt: nullable(time), endedAt: nullable(time) });
 const scope = fields({ operation: oneOf('network-access', 'github-read'), hosts: list(text(253), 32), repository: nullable(text(65536)) });
@@ -69,7 +76,7 @@ const question = fields({ id, text: text(65536), header: text(65536), multiSelec
 const decision = fields({ decisionID: id, taskID: id, turnID: id, kind: oneOf('approval', 'question'), title: text(65536), detail: text(65536),
   requestedPermissions: list(text(65536), 32), scope: nullable(scope), sandboxed: flag, command: nullable(text(65536)),
   availableDecisions: list(oneOf('allowOnce', 'deny'), 2), sourceDeadline: time, questions: list(question, 16) });
-const detail = fields({ version, generatedAt: time, workspaceID: id, taskID: id, title: text(2000), repository: text(1600), state: oneOf('OPEN', 'COMPLETED', 'FAILED'),
+const detail = fields({ version, generatedAt: time, workspaceID: id, taskID: id, title: text(2000), repository: text(1600), agent: text(64), state: oneOf('OPEN', 'COMPLETED', 'FAILED'),
   taskVersion, interactive: flag, followUpAvailability: oneOf('available', 'nonInteractive', 'terminal', 'running', 'queued', 'automation', 'worktreeBusy'),
   updatedAt: time, originalRequest: nullable(originalRequest), currentTurn: nullable(currentTurn), latestResult: nullable(result),
   queuedInputs: list(queued, 32), queueTruncated: flag, subagents: list(subagent, 32), subagentsTruncated: flag,
@@ -102,6 +109,8 @@ export function parseTaskRead(value: unknown): unknown {
     const questionIDs = questions.map(item => object(item).id);
     if (new Set(questionIDs).size !== questions.length) throw new Error('Duplicate task question.');
   }
+  const evidence = parsed.latestResult === null ? null : object(parsed.latestResult).checks;
+  if (evidence != null && object(evidence).passed as number + (object(evidence).failed as number) > (object(evidence).total as number)) throw new Error('Invalid task result checks.');
   if (Buffer.byteLength(JSON.stringify(parsed)) > 128 * 1024) throw new Error('Task display exceeds its limit.');
   return parsed;
 }

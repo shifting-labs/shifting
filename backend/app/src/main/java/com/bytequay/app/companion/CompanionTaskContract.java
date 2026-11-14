@@ -25,7 +25,7 @@ public final class CompanionTaskContract
     private CompanionTaskContract() {}
 
     public record Detail(int version, long generatedAt, @JsonProperty("workspaceID") String workspaceId, @JsonProperty("taskID") String taskId,
-            String title, String repository, String state, long taskVersion, boolean interactive, String followUpAvailability,
+            String title, String repository, String agent, String state, long taskVersion, boolean interactive, String followUpAvailability,
             long updatedAt, Optional<OriginalRequest> originalRequest,
             Optional<CurrentTurn> currentTurn, Optional<Result> latestResult, List<QueuedInput> queuedInputs, boolean queueTruncated,
             List<Subagent> subagents, boolean subagentsTruncated, List<Decision> decisions, boolean decisionsUnavailable, boolean truncated)
@@ -57,7 +57,22 @@ public final class CompanionTaskContract
 
     public record CurrentRequest(String kind, String text, boolean truncated) {}
 
-    public record Result(@JsonProperty("turnID") Optional<String> turnId, String text, Optional<Boolean> readyForDelivery, long updatedAt, long expiresAt, boolean truncated) {}
+    /**
+     * The latest result, with the proof its card shows.
+     *
+     * @param checks the linked pull request's checks; lines and commits are the task's own changes since it started
+     */
+    public record Result(@JsonProperty("turnID") Optional<String> turnId, String text, Optional<Boolean> readyForDelivery, long updatedAt, long expiresAt, boolean truncated,
+            Optional<Checks> checks, Optional<Lines> lines, Optional<Integer> commits) {}
+
+    /**
+     * The linked pull request's checks of its current head.
+     *
+     * @param passed successful, neutral or skipped; failed counts cancelled too, and the rest are still running
+     */
+    public record Checks(int passed, int failed, int total) {}
+
+    public record Lines(int added, int removed) {}
 
     public record QueuedInput(String id, String state, long createdAt, long updatedAt) {}
 

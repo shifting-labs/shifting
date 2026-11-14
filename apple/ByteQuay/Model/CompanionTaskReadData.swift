@@ -21,6 +21,7 @@ struct ReadTaskDetail: Decodable, Equatable, Sendable {
   let taskID: String
   let title: String
   let repository: String
+  let agent: String
   let state: String
   let taskVersion: Int64
   let interactive: Bool
@@ -43,6 +44,7 @@ struct ReadTaskDetail: Decodable, Equatable, Sendable {
     try taskUUID(taskID)
     try ReadBounds.text(title, 2000)
     try ReadBounds.text(repository, 1600)
+    try ReadBounds.text(agent, 64)
     try ReadBounds.text(state, 32)
     guard taskVersion >= 0 else { throw PairingError.invalidData }
     if followUpAvailability == .available {
@@ -205,6 +207,22 @@ struct ReadTaskLatestResult: Decodable, Equatable, Sendable {
   let updatedAt: Int64
   let expiresAt: Int64
   let truncated: Bool
+  /// The linked pull request's checks; nil when the Mac couldn't read them.
+  let checks: Checks?
+  /// The task's own changes since it started.
+  let lines: Lines?
+  let commits: Int?
+
+  struct Checks: Decodable, Equatable, Sendable {
+    let passed: Int
+    let failed: Int
+    let total: Int
+  }
+
+  struct Lines: Decodable, Equatable, Sendable {
+    let added: Int
+    let removed: Int
+  }
 
   fileprivate func validate() throws {
     if let turnID {
@@ -213,6 +231,10 @@ struct ReadTaskLatestResult: Decodable, Equatable, Sendable {
     try ReadBounds.text(text, 16 * 1024)
     try ReadBounds.time(updatedAt)
     try ReadBounds.time(expiresAt)
+    if let checks {
+      guard checks.passed >= 0, checks.failed >= 0, checks.passed + checks.failed <= checks.total else { throw PairingError.invalidData }
+    }
+    guard (lines.map { $0.added >= 0 && $0.removed >= 0 } ?? true), (commits.map { $0 >= 0 } ?? true) else { throw PairingError.invalidData }
   }
 }
 

@@ -27,7 +27,7 @@ struct AppStoreTests {
     let now = Date(timeIntervalSince1970: 2_000_000_000)
     let published = Int64(now.timeIntervalSince1970 * 1000) - 3_600_000
     let task = try SnapshotProjection.Task(id: "task", workspaceID: "workspace", title: "Long task", repository: "example/app", kind: .task,
-                                           targetID: "target", status: .running, startedAt: published - 600_000, pullRequestNumber: 42)
+                                           targetID: "target", status: .running, startedAt: published - 600_000, pullRequestNumber: 42, agent: "Codex")
     let snapshot = try MacSnapshot(source: SourceRevision(epoch: #require(UUID(uuidString: "00000000-0000-0000-0000-000000000001")), revision: 0), macID: mac,
                                    accountScope: String(repeating: "a", count: 64), macName: "Test Mac", publishedAt: published,
                                    expiresAt: published + 86_400_000, snapshot: SnapshotProjection(tasks: [task], truncated: false))

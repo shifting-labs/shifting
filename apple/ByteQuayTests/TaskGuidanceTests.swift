@@ -143,7 +143,7 @@ struct TaskGuidanceTests {
     let currentTurn: [String: Any] = ["turnID": turn ?? turnID, "state": state, "createdAt": 2_000_000_000_000, "startedAt": 2_000_000_000_000,
                                       "elapsedMilliseconds": 0, "cancellationRequested": cancellationRequested, "request": NSNull(), "plan": NSNull(), "planTruncated": false,
                                       "subagents": NSNull(), "subagentsTruncated": false]
-    let value: [String: Any] = ["version": 1, "generatedAt": 2_000_000_000_000, "workspaceID": "workspace", "taskID": taskID, "title": "Task", "repository": "sample/app",
+    let value: [String: Any] = ["version": 1, "generatedAt": 2_000_000_000_000, "workspaceID": "workspace", "taskID": taskID, "title": "Task", "repository": "sample/app", "agent": "Codex",
                                 "state": "OPEN", "taskVersion": 7, "interactive": true, "followUpAvailability": "running", "updatedAt": 2_000_000_000_000,
                                 "currentTurn": hasTurn ? currentTurn as Any : NSNull(), "latestResult": NSNull(), "queuedInputs": [], "queueTruncated": false, "subagents": [], "subagentsTruncated": false,
                                 "decisions": [], "decisionsUnavailable": false, "truncated": false]

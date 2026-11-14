@@ -34,7 +34,7 @@ export function taskSnapshot(value: unknown): object {
   const tasks = data.tasks.map(item => {
     const row = object(item);
     const result: Record<string, unknown> = {};
-    for (const key of ['id', 'workspaceID', 'title', 'repository', 'kind', 'targetID', 'status']) {
+    for (const key of ['id', 'workspaceID', 'title', 'repository', 'kind', 'targetID', 'status', 'agent']) {
       if (typeof row[key] !== 'string' || (row[key] as string).length > 8192) throw new Error('Invalid mobile task summary.');
       result[key] = row[key];
     }

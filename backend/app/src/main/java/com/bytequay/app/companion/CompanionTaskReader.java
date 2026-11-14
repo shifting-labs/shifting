@@ -36,6 +36,7 @@ import com.bytequay.agent.core.store.QueuedInputStore;
 import com.bytequay.agent.core.store.SteerDeliveryStore;
 import com.bytequay.agent.core.store.TaskLogStore;
 import com.bytequay.agent.spi.ProviderApprovalRequest;
+import com.bytequay.app.agent.RunningTask;
 import com.bytequay.app.companion.CompanionTaskContract.CurrentRequest;
 import com.bytequay.app.companion.CompanionTaskContract.CurrentSubagent;
 import com.bytequay.app.companion.CompanionTaskContract.CurrentTurn;
@@ -81,6 +82,7 @@ import static java.util.Objects.requireNonNull;
 public class CompanionTaskReader
 {
     private final CompanionCatalogService catalog;
+    private final CompanionResultEvidence evidence;
     private final AgentTaskStore tasks;
     private final AgentTurnStore turns;
     private final AgentApprovalStore approvals;
@@ -91,10 +93,11 @@ public class CompanionTaskReader
     private final ObjectMapper mapper;
     private final Clock clock;
 
-    public CompanionTaskReader(CompanionCatalogService catalog, AgentTaskStore tasks, AgentTurnStore turns, AgentApprovalStore approvals,
+    public CompanionTaskReader(CompanionCatalogService catalog, CompanionResultEvidence evidence, AgentTaskStore tasks, AgentTurnStore turns, AgentApprovalStore approvals,
             QueuedInputStore queues, AgentEventOutboxStore outbox, SteerDeliveryStore deliveries, TaskLogStore logs, ObjectMapper mapper, Clock clock)
     {
         this.catalog = requireNonNull(catalog, "catalog is null");
+        this.evidence = requireNonNull(evidence, "evidence is null");
         this.tasks = requireNonNull(tasks, "tasks is null");
         this.turns = requireNonNull(turns, "turns is null");
         this.approvals = requireNonNull(approvals, "approvals is null");
@@ -121,8 +124,9 @@ public class CompanionTaskReader
         Optional<Result> result = resultExpiresAt <= now ? Optional.empty() : Optional.ofNullable(turns.findLatestDevelopmentResults(ImmutableSet.of(id)).get(id))
                 .filter(turn -> turn.taskId().equals(id)).flatMap(turn -> result(turn, resultExpiresAt)).or(() -> task.summary().map(summary -> {
                     String displayed = text(summary.finalResponse(), 16 * 1024);
-                    return new Result(Optional.empty(), displayed, Optional.empty(), task.updatedAt().toEpochMilli(), resultExpiresAt, !displayed.equals(summary.finalResponse()));
-                }));
+                    return new Result(Optional.empty(), displayed, Optional.empty(), task.updatedAt().toEpochMilli(), resultExpiresAt, !displayed.equals(summary.finalResponse()),
+                            Optional.empty(), Optional.empty(), Optional.empty());
+                })).map(found -> withEvidence(found, evidence.of(task)));
         List<QueuedAgentInput> queued = queues.pending(id, 33);
         List<QueuedInput> inputs = new ArrayList<>(queued.stream().limit(32).filter(input -> input.taskId().equals(id) && !input.state().historical())
                 .map(input -> new QueuedInput(input.id().toString(), input.state().name(), input.createdAt().toEpochMilli(), input.updatedAt().toEpochMilli())).toList());
@@ -153,7 +157,8 @@ public class CompanionTaskReader
                 || result.map(Result::truncated).orElse(false) || current.map(CurrentTurn::planTruncated).orElse(false)
                 || current.map(CurrentTurn::subagentsTruncated).orElse(false);
         while (true) {
-            Detail detail = new Detail(1, now, workspaceId, taskId, text(task.title(), 2000), text(task.repository().toString(), 1600), task.state().name(),
+            Detail detail = new Detail(1, now, workspaceId, taskId, text(task.title(), 2000), text(task.repository().toString(), 1600), RunningTask.agent(task.laneId()),
+                    task.state().name(),
                     task.version(), task.interactive(), CompanionTaskInput.availability(task, active.isPresent(), !queued.isEmpty()),
                     task.updatedAt().toEpochMilli(), original, current, result, inputs, queueTruncated,
                     subagents, subagentsTruncated, decisions, unavailable, truncated || queueTruncated || subagentsTruncated || unavailable);
@@ -296,8 +301,14 @@ public class CompanionTaskReader
             String source = report.message().orElse(report.readyForDelivery() ? "The latest turn is ready for delivery." : "The latest turn needs more work.");
             String displayed = text(source, 16 * 1024);
             return new Result(Optional.of(turn.id().toString()), displayed, Optional.of(report.readyForDelivery()),
-                    turn.endedAt().orElse(turn.createdAt()).toEpochMilli(), expiresAt, !displayed.equals(source));
+                    turn.endedAt().orElse(turn.createdAt()).toEpochMilli(), expiresAt, !displayed.equals(source), Optional.empty(), Optional.empty(), Optional.empty());
         });
+    }
+
+    private static Result withEvidence(Result result, CompanionResultEvidence.Evidence evidence)
+    {
+        return new Result(result.turnId(), result.text(), result.readyForDelivery(), result.updatedAt(), result.expiresAt(), result.truncated(),
+                evidence.checks(), evidence.lines(), evidence.commits());
     }
 
     private Optional<Decision> decision(AgentApproval approval)

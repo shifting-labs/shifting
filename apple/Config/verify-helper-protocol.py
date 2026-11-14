@@ -45,7 +45,7 @@ task = {
     "id": "task", "workspaceID": "workspace", "title": "Synthetic work",
     "repository": "example/project", "kind": "TASK", "targetID": "task",
     "status": "RUNNING", "startedAt": 2_000_000_000_000,
-    "expiresAt": None, "pullRequestNumber": None,
+    "expiresAt": None, "pullRequestNumber": None, "agent": "Codex",
 }
 snapshot = {"version": 1, "tasks": [task], "truncated": False, "attention": [], "attentionTruncated": False}
 attention = {"id": request_id, "kind": "decision", "workspaceID": "workspace", "taskID": request_id,

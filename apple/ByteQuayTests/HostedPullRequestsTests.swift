@@ -47,9 +47,9 @@ struct HostedPullRequestsTests {
 
   @Test func detailLinksTheTaskThatOpenedIt() {
     let tasks = [
-      TaskSummary(id: "other", macID: UUID(), title: "Elsewhere", repository: "example/project", status: .running, currentRequest: "", latestResult: nil,
+      TaskSummary(id: "other", macID: UUID(), title: "Elsewhere", repository: "example/project", agent: "Codex", status: .running, currentRequest: "", latestResult: nil,
                   updatedAt: now, elapsedSeconds: 1, workspaceID: "workspace", pullRequestNumber: 12),
-      TaskSummary(id: "11111111-1111-4111-8111-111111111111", macID: macID, title: "Opened it", repository: "example/project", status: .completed,
+      TaskSummary(id: "11111111-1111-4111-8111-111111111111", macID: macID, title: "Opened it", repository: "example/project", agent: "Codex", status: .completed,
                   currentRequest: "", latestResult: nil, updatedAt: now, elapsedSeconds: 1, workspaceID: "workspace", pullRequestNumber: 12),
     ]
     let detail = HostedPullRequests.detail(

@@ -163,9 +163,9 @@ class TestAssistantContext
         when(agenda.read(any(), any(), eq(false), anyList(), any())).thenAnswer(ignored -> AgendaFixtures.friday(1));
         when(running.current()).thenReturn(ImmutableList.of(
                 new RunningTask(TASK.id().toString(), "ws1", TASK.title(), "owner/repository", RunningTask.Kind.TASK, TASK.id().toString(), RunningTask.Status.WAITING,
-                        NOW.minusSeconds(600), Optional.empty(), OptionalInt.empty(), Optional.empty()),
+                        NOW.minusSeconds(600), Optional.empty(), OptionalInt.empty(), Optional.empty(), "Codex"),
                 new RunningTask(FINISHED.id().toString(), "ws1", "Get CI green on #31402", "owner/repository", RunningTask.Kind.CI_FIX, "31402", RunningTask.Status.RUNNING,
-                        NOW.minusSeconds(60), Optional.empty(), OptionalInt.of(31402), Optional.of("ci-fix"))));
+                        NOW.minusSeconds(60), Optional.empty(), OptionalInt.of(31402), Optional.of("ci-fix"), "Codex")));
         for (AgentTask task : ImmutableList.of(TASK, ASKING, FINISHED)) {
             when(tasks.find(task.id())).thenReturn(Optional.of(task));
         }

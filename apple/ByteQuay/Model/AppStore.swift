@@ -274,7 +274,7 @@ final class AppStore {
         case .failed: .failed
         case .stopped: .stopped
         }
-        return TaskSummary(id: task.id, macID: snapshot.macID, title: task.title, repository: task.repository,
+        return TaskSummary(id: task.id, macID: snapshot.macID, title: task.title, repository: task.repository, agent: task.agent,
                            status: status, currentRequest: "\(task.kind.rawValue.replacingOccurrences(of: "_", with: " ").capitalized) · \(task.status.rawValue.capitalized)",
                            latestResult: nil, updatedAt: Date(timeIntervalSince1970: Double(snapshot.publishedAt) / 1000),
                            elapsedSeconds: Int(max(0, ((status == .running || status == .needsInput ? millis : snapshot.publishedAt) - task.startedAt) / 1000)),

@@ -127,6 +127,7 @@ class TestRunningTaskReader
         assertThat(current).allSatisfy(item -> {
             assertThat(item.status()).isEqualTo(Status.RUNNING);
             assertThat(item.expiresAt()).isEmpty();
+            assertThat(item.agent()).isEqualTo("Codex");
         });
         verify(turns).findLatest(ImmutableSet.of(old.id(), idle.id(), newer.id()));
         verify(turns, never()).list(any());
@@ -301,6 +302,16 @@ class TestRunningTaskReader
         AgentTask task = task(false);
         show(task, turn(task, NOW));
         assertThat(reader.current()).isEmpty();
+    }
+
+    @Test
+    void namesTheAgentByItsLane()
+    {
+        assertThat(RunningTask.agent(AgentLaneId.CODEX_CLI)).isEqualTo("Codex");
+        assertThat(RunningTask.agent(new AgentLaneId(AgentLaneId.CODEX_ACCOUNT_PREFIX + "work"))).isEqualTo("Codex");
+        assertThat(RunningTask.agent(AgentLaneId.CLAUDE_CLI)).isEqualTo("Claude");
+        assertThat(RunningTask.agent(new AgentLaneId(AgentLaneId.CLAUDE_ACCOUNT_PREFIX + "work"))).isEqualTo("Claude");
+        assertThat(RunningTask.agent(new AgentLaneId("deepseek-key-1"))).isEqualTo("DeepSeek");
     }
 
     private void show(AgentTask task, AgentTurn turn)

@@ -68,7 +68,7 @@ public class CompanionSnapshotService
             truncated |= !title.equals(task.title()) || !repository.equals(task.repository());
             selected.add(new Task(task.id(), task.workspaceId(), title, repository, task.kind().name(), task.targetId(), task.status().name(),
                     task.startedAt().toEpochMilli(), task.expiresAt().map(value -> value.toEpochMilli()),
-                    task.pullRequestNumber().isPresent() ? Optional.of(task.pullRequestNumber().getAsInt()) : Optional.empty()));
+                    task.pullRequestNumber().isPresent() ? Optional.of(task.pullRequestNumber().getAsInt()) : Optional.empty(), task.agent()));
             // false is one byte longer than true; reserve the larger envelope while selecting cards.
             if (encodedSize(new Snapshot(1, selected, false, index.entries(), false)) > MAX_BYTES) {
                 selected.removeLast();

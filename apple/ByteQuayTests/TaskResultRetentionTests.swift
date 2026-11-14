@@ -21,10 +21,10 @@ struct TaskResultRetentionTests {
     let current = ReadTaskCurrentTurn(turnID: UUID().uuidString, state: "RUNNING", createdAt: 1, startedAt: 2, elapsedMilliseconds: 5,
                                       cancellationRequested: false, request: nil, plan: nil, planTruncated: false, subagents: nil, subagentsTruncated: false)
     let queued = ReadTaskQueuedInput(id: UUID().uuidString, state: "QUEUED", createdAt: 1, updatedAt: 1)
-    let detail = ReadTaskDetail(version: 1, generatedAt: 10, workspaceID: "workspace", taskID: id, title: "Task", repository: "example/project",
+    let detail = ReadTaskDetail(version: 1, generatedAt: 10, workspaceID: "workspace", taskID: id, title: "Task", repository: "example/project", agent: "Codex",
                                 state: "OPEN", taskVersion: 7, interactive: true, followUpAvailability: .running, updatedAt: 10, originalRequest: nil,
                                 currentTurn: current, latestResult: ReadTaskLatestResult(turnID: nil, text: "Old result", readyForDelivery: nil,
-                                                                                         updatedAt: 1, expiresAt: 100, truncated: false),
+                                                                                         updatedAt: 1, expiresAt: 100, truncated: false, checks: nil, lines: nil, commits: nil),
                                 queuedInputs: [queued], queueTruncated: false, subagents: [], subagentsTruncated: false, decisions: [], decisionsUnavailable: false, truncated: false)
     let value = ReadData.task(detail)
     #expect(value.retainingDisplay(at: 99) == value)

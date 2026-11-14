@@ -92,8 +92,9 @@ class TestCompanionTaskReader
     private final AgentEventOutboxStore outbox = mock(AgentEventOutboxStore.class);
     private final SteerDeliveryStore deliveries = mock(SteerDeliveryStore.class);
     private final TaskLogStore logs = mock(TaskLogStore.class);
+    private final CompanionResultEvidence evidence = mock(CompanionResultEvidence.class, ignored -> CompanionResultEvidence.Evidence.NONE);
     private final CompanionTaskReader reader = new CompanionTaskReader(
-            catalog, tasks, turns, approvals, queues, outbox, deliveries, logs, MAPPER, Clock.fixed(NOW, ZoneOffset.UTC));
+            catalog, evidence, tasks, turns, approvals, queues, outbox, deliveries, logs, MAPPER, Clock.fixed(NOW, ZoneOffset.UTC));
     private final TaskId id = TaskId.random();
     private final AgentTask task = created(id, Optional.of("workspace"), true, "Investigate the change", AgentLaneId.CODEX_CLI,
             RepositoryIdentity.valueOf("example/project"), Path.of("/tmp/private-worktree"), AgentTaskDefaults.forPermission(AgentPermissionPolicy.AUTO), NOW);
@@ -137,6 +138,23 @@ class TestCompanionTaskReader
         });
     }
 
+    @Test
+    void resultCarriesItsEvidenceAndTheTaskNamesItsAgent()
+    {
+        AgentTask completed = task.complete(new TaskSummary("Fixed the test", Optional.empty(), task.metrics(), Optional.empty(), ImmutableList.of()),
+                NOW, NOW.plus(Duration.ofDays(7)));
+        when(tasks.find(id)).thenReturn(Optional.of(completed));
+        when(evidence.of(completed)).thenReturn(new CompanionResultEvidence.Evidence(Optional.of(new CompanionTaskContract.Checks(3, 0, 3)),
+                Optional.of(new CompanionTaskContract.Lines(42, 11)), Optional.of(1)));
+        var result = reader.detail("workspace", id.toString());
+        assertThat(result.agent()).isEqualTo("Codex");
+        assertThat(result.latestResult()).get().satisfies(summary -> {
+            assertThat(summary.checks()).contains(new CompanionTaskContract.Checks(3, 0, 3));
+            assertThat(summary.lines()).contains(new CompanionTaskContract.Lines(42, 11));
+            assertThat(summary.commits()).contains(1);
+        });
+    }
+
     @ParameterizedTest
     @ValueSource(longs = {-1, 0, 1})
     void terminalResultDeadlineDoesNotRenewWithMetadataOrFallback(long millisecondsUntilExpiry)
@@ -171,7 +189,7 @@ class TestCompanionTaskReader
         when(turns.findActive(id)).thenReturn(Optional.of(active));
         when(turns.findLatestDevelopmentResults(ImmutableSet.of(id))).thenReturn(ImmutableMap.of(id, result));
         var first = reader.detail("workspace", id.toString());
-        var later = new CompanionTaskReader(catalog, tasks, turns, approvals, queues, outbox, deliveries, logs, MAPPER,
+        var later = new CompanionTaskReader(catalog, evidence, tasks, turns, approvals, queues, outbox, deliveries, logs, MAPPER,
                 Clock.fixed(NOW.plus(Duration.ofHours(2)), ZoneOffset.UTC)).detail("workspace", id.toString());
         assertThat(first.latestResult().orElseThrow().text()).isEqualTo("Still the latest result");
         assertThat(first.latestResult().orElseThrow().expiresAt()).isEqualTo(NOW.plus(Duration.ofDays(1)).toEpochMilli());

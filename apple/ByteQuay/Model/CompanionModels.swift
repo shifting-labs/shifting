@@ -30,6 +30,8 @@ struct TaskSummary: Identifiable, Hashable, Sendable {
   let macID: UUID
   let title: String
   let repository: String
+  /// The product that runs it, such as Codex or Claude.
+  let agent: String
   let status: TaskStatus
   let currentRequest: String
   let latestResult: String?

@@ -58,16 +58,19 @@ public struct SnapshotProjection: Codable, Equatable, Sendable {
     public let startedAt: Int64
     public let expiresAt: Int64?
     public let pullRequestNumber: Int?
+    /// The product that runs the task, such as Codex or Claude.
+    public let agent: String
 
     public init(id: String, workspaceID: String, title: String, repository: String, kind: Kind, targetID: String,
-                status: Status, startedAt: Int64, expiresAt: Int64? = nil, pullRequestNumber: Int? = nil) throws
+                status: Status, startedAt: Int64, expiresAt: Int64? = nil, pullRequestNumber: Int? = nil, agent: String) throws
     {
       for value in [id, workspaceID, targetID] {
         guard !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, value.utf8.count <= 256,
               !value.unicodeScalars.contains(where: CharacterSet.controlCharacters.contains) else { throw PairingError.invalidData }
       }
       guard title.utf8.count <= 2000, repository.utf8.count <= 1600, startedAt >= 0,
-            expiresAt.map({ $0 >= startedAt }) ?? true, pullRequestNumber.map({ $0 > 0 }) ?? true else { throw PairingError.invalidData }
+            expiresAt.map({ $0 >= startedAt }) ?? true, pullRequestNumber.map({ $0 > 0 }) ?? true,
+            !agent.isEmpty, agent.utf8.count <= 64 else { throw PairingError.invalidData }
       self.id = id
       self.workspaceID = workspaceID
       self.title = title
@@ -78,9 +81,10 @@ public struct SnapshotProjection: Codable, Equatable, Sendable {
       self.startedAt = startedAt
       self.expiresAt = expiresAt
       self.pullRequestNumber = pullRequestNumber
+      self.agent = agent
     }
 
-    private enum CodingKeys: String, CodingKey { case id, workspaceID, title, repository, kind, targetID, status, startedAt, expiresAt, pullRequestNumber }
+    private enum CodingKeys: String, CodingKey { case id, workspaceID, title, repository, kind, targetID, status, startedAt, expiresAt, pullRequestNumber, agent }
 
     public init(from decoder: any Decoder) throws {
       let v = try decoder.container(keyedBy: CodingKeys.self)
@@ -88,7 +92,8 @@ public struct SnapshotProjection: Codable, Equatable, Sendable {
                     title: v.decode(String.self, forKey: .title), repository: v.decode(String.self, forKey: .repository),
                     kind: v.decode(Kind.self, forKey: .kind), targetID: v.decode(String.self, forKey: .targetID),
                     status: v.decode(Status.self, forKey: .status), startedAt: v.decode(Int64.self, forKey: .startedAt),
-                    expiresAt: v.decodeIfPresent(Int64.self, forKey: .expiresAt), pullRequestNumber: v.decodeIfPresent(Int.self, forKey: .pullRequestNumber))
+                    expiresAt: v.decodeIfPresent(Int64.self, forKey: .expiresAt), pullRequestNumber: v.decodeIfPresent(Int.self, forKey: .pullRequestNumber),
+                    agent: v.decode(String.self, forKey: .agent))
     }
   }
 }

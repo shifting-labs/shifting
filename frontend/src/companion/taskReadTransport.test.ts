@@ -14,17 +14,26 @@
 import { expect, it } from 'vitest';
 import { parseTaskRead } from './taskReadTransport';
 
-const task = { version: 1, generatedAt: 2, workspaceID: 'workspace', taskID: 'task', title: 'Task', repository: 'example/project', state: 'OPEN', updatedAt: 1,
+const task = { version: 1, generatedAt: 2, workspaceID: 'workspace', taskID: 'task', title: 'Task', repository: 'example/project', agent: 'Codex', state: 'OPEN', updatedAt: 1,
   taskVersion: 3, interactive: true, followUpAvailability: 'running',
   originalRequest: null, currentTurn: { turnID: 'current', state: 'RUNNING', createdAt: 1, startedAt: 1, elapsedMilliseconds: 1, cancellationRequested: false, request: null,
     plan: null, planTruncated: false, subagents: null, subagentsTruncated: false },
-  latestResult: { turnID: 'previous', text: 'Earlier result', readyForDelivery: true, updatedAt: 1, expiresAt: 86400000, truncated: false }, queuedInputs: [], queueTruncated: false,
+  latestResult: { turnID: 'previous', text: 'Earlier result', readyForDelivery: true, updatedAt: 1, expiresAt: 86400000, truncated: false,
+    checks: { passed: 3, failed: 0, total: 3 }, lines: { added: 42, removed: 11 }, commits: 1 }, queuedInputs: [], queueTruncated: false,
   subagents: [], subagentsTruncated: false, decisions: [], decisionsUnavailable: false, truncated: false };
 const decision = { decisionID: 'decision', taskID: 'task', turnID: 'current', kind: 'approval', title: 'Run command', detail: 'Exact authorization',
   requestedPermissions: ['command'], scope: null, sandboxed: true, command: 'true', availableDecisions: ['allowOnce', 'deny'], sourceDeadline: 3000, questions: [] };
 
 it('keeps current turn separate from old results and drops unknown local fields', () => {
   expect(parseTaskRead({ ...task, privatePath: '/private/worktree', currentTurn: { ...task.currentTurn, session: 'private' } })).toEqual(task);
+});
+
+it('keeps result evidence the Mac could read and rejects impossible check counts', () => {
+  const none = { ...task.latestResult, checks: null, lines: null, commits: null };
+  expect(parseTaskRead({ ...task, latestResult: none })).toEqual({ ...task, latestResult: none });
+  expect(() => parseTaskRead({ ...task, latestResult: { ...task.latestResult, checks: { passed: 3, failed: 1, total: 3 } } })).toThrow();
+  expect(() => parseTaskRead({ ...task, latestResult: { ...task.latestResult, commits: -1 } })).toThrow();
+  expect(() => parseTaskRead({ ...task, agent: undefined })).toThrow();
 });
 
 it('shows a generic completed summary without inventing a source turn or delivery readiness', () => {

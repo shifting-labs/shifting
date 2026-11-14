@@ -179,7 +179,7 @@ public final class CompanionHttpContract
     }
 
     public record Task(String id, @JsonProperty("workspaceID") String workspaceId, String title, String repository, String kind,
-            @JsonProperty("targetID") String targetId, String status, long startedAt, Optional<Long> expiresAt, Optional<Integer> pullRequestNumber) {}
+            @JsonProperty("targetID") String targetId, String status, long startedAt, Optional<Long> expiresAt, Optional<Integer> pullRequestNumber, String agent) {}
 
     private static String uuid(String value)
     {

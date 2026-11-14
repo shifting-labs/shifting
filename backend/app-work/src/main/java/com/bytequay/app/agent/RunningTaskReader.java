@@ -219,6 +219,6 @@ public class RunningTaskReader
             OptionalInt number, Optional<String> branch)
     {
         return new RunningTask(task.id().toString(), task.workspaceId().orElseThrow(), title, task.repository().toString(), kind, targetId,
-                status, startedAt, endedAt.map(at -> at.plus(COMPLETION_RETENTION)), number, branch);
+                status, startedAt, endedAt.map(at -> at.plus(COMPLETION_RETENTION)), number, branch, RunningTask.agent(task.laneId()));
     }
 }

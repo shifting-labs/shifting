@@ -31,19 +31,19 @@ struct PreviewContent {
     ]
     tasks = [
       TaskSummary(
-        id: "task-pagination", macID: studio, title: "Fix pagination on the activity feed", repository: "sample/app",
+        id: "task-pagination", macID: studio, title: "Fix pagination on the activity feed", repository: "sample/app", agent: "Claude",
         status: .running, currentRequest: "Keep the selected filter when loading the next page.",
         latestResult: "The pagination change is ready. Checking the filter behavior before finishing.",
         updatedAt: now.addingTimeInterval(-35), elapsedSeconds: 252
       ),
       TaskSummary(
-        id: "task-cache", macID: studio, title: "Improve the repository cache", repository: "sample/engine",
+        id: "task-cache", macID: studio, title: "Improve the repository cache", repository: "sample/engine", agent: "Codex",
         status: .needsInput, currentRequest: "Reduce repeated repository lookups without hiding fresh changes.",
         latestResult: "A tradeoff needs your input: should cached repository details expire after five minutes?",
         updatedAt: now.addingTimeInterval(-90), elapsedSeconds: 468
       ),
       TaskSummary(
-        id: "task-search", macID: travel, title: "Add keyboard shortcuts to search", repository: "sample/app",
+        id: "task-search", macID: travel, title: "Add keyboard shortcuts to search", repository: "sample/app", agent: "Codex",
         status: .completed, currentRequest: "Make search usable without switching to the mouse.",
         latestResult: "Added shortcuts for opening search and moving between results. The focused checks passed.",
         updatedAt: now.addingTimeInterval(-7200), elapsedSeconds: 605

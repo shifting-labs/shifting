@@ -818,7 +818,7 @@ private struct SyncFixture {
 
   func snapshot(publishedAt: Int64, title: String, attention: [SnapshotProjection.Attention] = []) async throws {
     let task = try SnapshotProjection.Task(id: "task-1", workspaceID: "workspace-1", title: title, repository: "sample/app",
-                                           kind: .task, targetID: "target-1", status: .running, startedAt: now - 1000)
+                                           kind: .task, targetID: "target-1", status: .running, startedAt: now - 1000, agent: "Codex")
     let value = try MacSnapshot(source: SourceRevision(epoch: UUID(uuidString: "00000000-0000-0000-0000-000000000001")!, revision: 0), macID: mac.id, accountScope: scope, macName: "Test Mac", publishedAt: publishedAt,
                                 expiresAt: publishedAt + 86_400_000, snapshot: SnapshotProjection(tasks: [task], truncated: false, attention: attention))
     let signed = try mac.sign(payload: value.encoded(), purpose: .macSnapshot)

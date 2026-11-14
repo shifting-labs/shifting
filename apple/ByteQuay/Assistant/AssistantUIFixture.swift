@@ -285,7 +285,7 @@
           message("fixture-refused", kind: "RECEIPT", text: "The proposal was not executed.", values: ["result": ["operation": "START_TASK", "outcome": "REFUSED", "detail": "The source work item changed before admission."]]),
         ]])
       case let .task(workspaceID, requestedTask):
-        return envelope(["workspaceID": workspaceID, "taskID": requestedTask, "title": "Improve repository cache", "repository": "sample/app", "state": "OPEN", "taskVersion": 1,
+        return envelope(["workspaceID": workspaceID, "taskID": requestedTask, "title": "Improve repository cache", "repository": "sample/app", "agent": "Codex", "state": "OPEN", "taskVersion": 1,
                          "interactive": true, "followUpAvailability": "available", "updatedAt": now,
                          "originalRequest": ["turnID": "20000000-0000-4000-8000-000000000001", "text": "Reduce repeated lookups while retaining fresh repository state.", "truncated": false],
                          "latestResult": ["text": "The stored result is ready for review.", "updatedAt": now, "expiresAt": now + 86_400_000, "truncated": false],

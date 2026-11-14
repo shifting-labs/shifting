@@ -79,14 +79,14 @@ import Testing
   let statuses: [SnapshotProjection.Task.Status] = [.running, .waiting, .blocked, .completed, .failed, .stopped]
   let tasks = try statuses.map { status in
     try SnapshotProjection.Task(id: status.rawValue, workspaceID: "workspace", title: "Task", repository: "example/project",
-                                kind: .task, targetID: "task", status: status, startedAt: 900_000)
+                                kind: .task, targetID: "task", status: status, startedAt: 900_000, agent: "Codex")
   }
   let snapshot = try MacSnapshot(source: SourceRevision(epoch: #require(UUID(uuidString: "00000000-0000-0000-0000-000000000001")), revision: 0), macID: UUID(), accountScope: String(repeating: "a", count: 64), macName: "Mac",
                                  publishedAt: 1_000_000, expiresAt: 2_000_000, snapshot: SnapshotProjection(tasks: tasks, truncated: true))
   #expect(try MacSnapshot.decode(snapshot.encoded()).snapshot.tasks.map(\.status) == statuses)
   #expect(throws: PairingError.invalidData) {
     try SnapshotProjection.Task(id: "task", workspaceID: "workspace", title: "Task", repository: "example/project",
-                                kind: .task, targetID: "task", status: .completed, startedAt: 1000, expiresAt: 999)
+                                kind: .task, targetID: "task", status: .completed, startedAt: 1000, expiresAt: 999, agent: "Codex")
   }
   #expect(throws: PairingError.invalidData) {
     try MacSnapshot(source: SourceRevision(epoch: #require(UUID(uuidString: "00000000-0000-0000-0000-000000000001")), revision: 0), macID: UUID(), accountScope: snapshot.accountScope, macName: "Mac", publishedAt: 1000,
@@ -96,7 +96,7 @@ import Testing
 
 private func statusTask(id: String = "task", title: String = "Example task", repository: String = "example/project") throws -> SnapshotProjection.Task {
   try SnapshotProjection.Task(id: id, workspaceID: "workspace", title: title, repository: repository,
-                              kind: .task, targetID: "task", status: .running, startedAt: 900_000)
+                              kind: .task, targetID: "task", status: .running, startedAt: 900_000, agent: "Codex")
 }
 
 private func statusSnapshot(mac: UUID) throws -> MacSnapshot {

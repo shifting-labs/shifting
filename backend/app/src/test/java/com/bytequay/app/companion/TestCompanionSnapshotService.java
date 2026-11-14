@@ -43,11 +43,11 @@ class TestCompanionSnapshotService
             throws Exception
     {
         RunningTask source = new RunningTask("task-1", "workspace-1", "Review the change", "example/project", RunningTask.Kind.REVIEW, "review-1",
-                RunningTask.Status.STOPPED, STARTED, Optional.of(STARTED.plusSeconds(60)), OptionalInt.of(42), Optional.of("private-branch-value"));
+                RunningTask.Status.STOPPED, STARTED, Optional.of(STARTED.plusSeconds(60)), OptionalInt.of(42), Optional.of("private-branch-value"), "Claude");
         Snapshot snapshot = snapshot(ImmutableList.of(source));
         String json = MAPPER.writeValueAsString(snapshot);
         assertThat(json).contains("\"workspaceID\":\"workspace-1\"", "\"targetID\":\"review-1\"", "\"status\":\"STOPPED\"",
-                "\"startedAt\":1800000000000", "\"pullRequestNumber\":42");
+                "\"startedAt\":1800000000000", "\"pullRequestNumber\":42", "\"agent\":\"Claude\"");
         assertThat(json).doesNotContain("private-branch-value", "worktree", "history", "logs", "metrics", "macID");
         assertThat(snapshot.truncated()).isFalse();
     }
@@ -125,6 +125,6 @@ class TestCompanionSnapshotService
     private static RunningTask task(String id, String title, String repository, RunningTask.Status status)
     {
         return new RunningTask(id, "workspace", title, repository, RunningTask.Kind.TASK, "target", status, STARTED,
-                Optional.empty(), OptionalInt.empty(), Optional.empty());
+                Optional.empty(), OptionalInt.empty(), Optional.empty(), "Codex");
     }
 }

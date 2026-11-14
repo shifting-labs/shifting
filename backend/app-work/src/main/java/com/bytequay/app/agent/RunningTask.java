@@ -13,14 +13,26 @@
  */
 package com.bytequay.app.agent;
 
+import com.bytequay.agent.spi.AgentLaneId;
+import com.bytequay.app.agent.runtime.WorkflowAgentTasks;
+
 import java.time.Instant;
 import java.util.Optional;
 import java.util.OptionalInt;
 
-/** A navigable task in the sidebar, with a deadline only after its work has settled; the pull request and branch are what its card names. */
+/**
+ * A navigable task in the sidebar, with a deadline only after its work has settled; the pull request and branch are what its card names.
+ *
+ * @param agent the product that runs it, Codex, Claude or DeepSeek, as cards name it
+ */
 public record RunningTask(String id, String workspaceId, String title, String repository, Kind kind, String targetId,
-        Status status, Instant startedAt, Optional<Instant> expiresAt, OptionalInt pullRequestNumber, Optional<String> branch)
+        Status status, Instant startedAt, Optional<Instant> expiresAt, OptionalInt pullRequestNumber, Optional<String> branch, String agent)
 {
+    public static String agent(AgentLaneId lane)
+    {
+        return lane.usesClaude() ? "Claude" : lane.value().startsWith(WorkflowAgentTasks.DEEPSEEK_LANE_PREFIX) ? "DeepSeek" : "Codex";
+    }
+
     public enum Kind { TASK, REVIEW, CHERRY_PICK, CI_FIX }
 
     public enum Status { RUNNING, WAITING, COMPLETED, FAILED, STOPPED, BLOCKED }

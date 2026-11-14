@@ -210,10 +210,11 @@ it('does not enable local authority when native identity verification fails', as
 
 it('allowlists task fields and rejects unbounded snapshots', () => {
   const task = { id, workspaceID: id, title: 'Check the build', repository: 'sample/project', kind: 'development', targetID: id,
-    status: 'RUNNING', startedAt: 1, expiresAt: null, pullRequestNumber: null, logs: 'private tool trace' };
+    status: 'RUNNING', startedAt: 1, expiresAt: null, pullRequestNumber: null, agent: 'Claude', logs: 'private tool trace' };
   expect(taskSnapshot({ version: 1, tasks: [task], truncated: false, attention: [], attentionTruncated: false })).toEqual({ version: 1, tasks: [{ ...task, logs: undefined }], truncated: false, attention: [], attentionTruncated: false });
   expect(JSON.stringify(taskSnapshot({ version: 1, tasks: [task], truncated: false, attention: [], attentionTruncated: false }))).not.toContain('private tool trace');
   expect(() => taskSnapshot({ version: 1, tasks: Array(201).fill(task), truncated: false, attention: [], attentionTruncated: false })).toThrow();
+  expect(() => taskSnapshot({ version: 1, tasks: [{ ...task, agent: undefined }], truncated: false, attention: [], attentionTruncated: false })).toThrow();
 });
 
 

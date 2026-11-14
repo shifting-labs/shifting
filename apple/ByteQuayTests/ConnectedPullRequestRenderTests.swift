@@ -367,7 +367,7 @@ private actor PRRenderCloud: CompanionCloud {
                                                expiresAt: Date(timeIntervalSince1970: Double(checkpoint.expiresAt) / 1000), payload: signedCheckpoint.encoded())
     documents[checkpointDocument.key] = checkpointDocument
     let task = try SnapshotProjection.Task(id: fixture.taskID, workspaceID: "workspace", title: "Improve keyboard navigation", repository: "example/project",
-                                           kind: .task, targetID: fixture.taskID, status: .running, startedAt: fixture.milliseconds - 60000, pullRequestNumber: 12)
+                                           kind: .task, targetID: fixture.taskID, status: .running, startedAt: fixture.milliseconds - 60000, pullRequestNumber: 12, agent: "Codex")
     let snapshot = try MacSnapshot(source: source, macID: mac.id, accountScope: scope, macName: "Fixture Mac", publishedAt: fixture.milliseconds,
                                    expiresAt: fixture.milliseconds + 86_400_000, snapshot: SnapshotProjection(tasks: [task], truncated: false))
     let signedSnapshot = try mac.sign(payload: snapshot.encoded(), purpose: .macSnapshot)
