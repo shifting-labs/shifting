@@ -299,7 +299,7 @@ extension SampleData {
       return PullRequestSummary(id: String(number), macID: mac, workspaceID: repo, repository: "sample/\(repo)", hostingAccountID: "1",
                                 provider: gitLab ? "GITLAB" : "GITHUB", serverHost: gitLab ? "gitlab.com" : "github.com", number: number, title: title, author: author,
                                 reviewRequester: asked ? author : nil, requestedReviewers: asked ? ["alex"] : [], reviewRequested: asked, isMine: author == "alex", isWatched: true,
-                                state: state, summary: "", checksSummary: "", headSHA: head, updatedAt: at,
+                                state: state, summary: "", checksSummary: "", headSHA: fullHead(head), updatedAt: at,
                                 expiresAt: state == .open ? nil : now.addingTimeInterval(30 * 86400), draft: draft,
                                 checks: CheckCounts(passed: checks.0, failed: checks.1, pending: checks.2), comments: comments)
     }
@@ -331,5 +331,170 @@ extension SampleData {
   private static func circle(_ id: String, _ mac: UUID, _ name: String, _ people: [String], _ repositories: Set<String>, gitLab: Bool = false) -> CircleSummary {
     CircleSummary(id: id, macID: mac, name: name, hostingAccountID: "1", provider: gitLab ? "GITLAB" : "GITHUB", serverHost: gitLab ? "gitlab.com" : "github.com",
                   accountLabel: gitLab ? "gitlab.com" : "github.com", members: people, repositoryNames: repositories)
+  }
+}
+
+// MARK: - Pull request detail: description, checks, files, a diff, the timeline and commits, from the design.
+
+extension SampleData {
+  /// The design's short hashes, made full-length as hosts report them.
+  static func fullHead(_ short: String) -> String {
+    short + String(repeating: "0", count: 40 - short.count)
+  }
+
+  private static let checkNames = ["build", "typecheck", "unit-tests", "lint", "integration-tests", "e2e", "security-scan", "bundle-size", "docs", "coverage", "license", "deploy-preview"]
+
+  private static let bodies = [
+    142: "Tax rates are fetched on every cart update. This caches them per region for 10 minutes and drops a region’s entry when its rates are edited in admin.",
+    145: "Shows the order number at the top of the receipt page and in the page title, so support can find orders from a screenshot.",
+    88: "Refund requests now carry an idempotency key, so a retried request never refunds twice.",
+  ]
+
+  private static let pullFacts: [Int: (base: String, head: String, commits: Int, lines: (Int, Int), approvals: Int, labels: [String])] = [
+    142: ("main", "riley/tax-rate-cache", 3, (163, 8), 0, ["performance"]), 88: ("main", "sam/refund-idempotency", 2, (74, 12), 1, ["payments"]),
+    145: ("main", "alex/receipt-order-number", 2, (48, 6), 1, []), 91: ("main", "codex/date-kit-4-2", 1, (9, 9), 0, []),
+    57: ("main", "jules/upload-retry", 3, (96, 21), 1, ["network"]), 150: ("main", "sam/v3-webhooks", 1, (120, 3), 0, ["docs"]),
+    139: ("main", "alex/refund-rounding", 1, (9, 4), 1, []), 133: ("main", "alex/css-drawer", 3, (140, 62), 0, []),
+  ]
+
+  static func files(_ number: Int, repo: String) -> [(path: String, additions: Int, deletions: Int)] {
+    switch number {
+    case 142: [("src/tax/cache.ts", 84, 0), ("src/tax/rates.ts", 12, 7), ("src/admin/regions/save.ts", 6, 1), ("test/tax/cache.test.ts", 61, 0)]
+    case 145: [("src/receipt/Header.tsx", 31, 4), ("src/receipt/strings.ts", 3, 0), ("test/receipt/Header.test.tsx", 14, 2)]
+    default: [("src/\(repo)/index.ts", 7, 4), ("test/index.test.ts", 3, 2)]
+    }
+  }
+
+  static let patches = [
+    "src/tax/rates.ts": """
+    @@ -12,9 +12,14 @@
+     export async function ratesFor(region: Region) {
+    -  const rates = await fetchRates(region.code)
+    -  return rates.filter(r => r.active)
+    +  const cached = taxRateCache.get(region.code)
+    +  if (cached) return cached
+    +
+    +  const rates = (await fetchRates(region.code)).filter(r => r.active)
+    +  taxRateCache.set(region.code, rates)
+    +  return rates
+     }
+    """,
+    "src/tax/cache.ts": """
+    @@ -0,0 +1,9 @@
+    +const TTL = Number(process.env.TAX_CACHE_TTL ?? 600_000)
+    +
+    +export class TaxRateCache {
+    +  private entries = new Map<string, Entry>()
+    +  get(region: string) {
+    +    const e = this.entries.get(region)
+    +    return e && e.at + TTL > Date.now() ? e.rates : undefined
+    +  }
+    +}
+    """,
+    "src/receipt/Header.tsx": """
+    @@ -20,4 +20,6 @@
+       return (
+         <header>
+    +      <p className="order-number">Order {order.number}</p>
+    +      <CopyButton value={order.number} label="Copy order number" />
+         </header>
+    """,
+  ]
+
+  /// Oldest first, as the review picker lists them.
+  static func commits(_ number: Int, now: Date) -> [HostingCommit] {
+    let ago = { (minutes: Double) in now.addingTimeInterval(-minutes * 60) }
+    switch number {
+    case 142:
+      return [("b21f0c3", "Add TaxRateCache keyed by region", 120.0), ("c90a7e4", "Read tax rates through the cache", 60), ("4e1c9a2", "Invalidate a region when admin saves its rates", 31)]
+        .map { HostingCommit(sha: fullHead($0.0), title: $0.1, author: "riley", at: ago($0.2)) }
+    case 145:
+      return [("5a1e9d0", "Show the order number in the receipt header", 60.0), ("9b77d03", "Add a copy button with an accessible label", 20)]
+        .map { HostingCommit(sha: fullHead($0.0), title: $0.1, author: "alex", at: ago($0.2)) }
+    default:
+      guard let pull = pullRequests(now: now).first(where: { $0.number == number }) else { return [] }
+      let titles = ["Initial change", "Add tests", "Address review comments"]
+      let count = pullFacts[number]?.commits ?? 1
+      return (0 ..< count).map { index in
+        HostingCommit(sha: index == count - 1 ? pull.headSHA : fullHead(String(format: "%07x", 0x1000 + number * 97 + index)), title: titles[index % 3],
+                      author: pull.author, at: ago(Double(count - index) * 60))
+      }
+    }
+  }
+
+  /// Failed, then running, then passed checks, timed like the design's.
+  private static func sampleChecks(_ counts: CheckCounts?, generated: Int64) -> [ReadCheck] {
+    guard let counts else { return [] }
+    var runs: [(status: String, conclusion: String?, minutes: Double)] = []
+    runs += Array(repeating: ("completed", "failure", 2.2), count: counts.failed)
+    runs += Array(repeating: ("in_progress", nil, 3.0), count: counts.pending)
+    for index in 0 ..< counts.passed {
+      let minutes = 1 + Double(index % 4) + Double(10 + index * 7 % 50) / 60
+      runs.append(("completed", "success", minutes))
+    }
+    var checks: [ReadCheck] = []
+    for (index, run) in runs.enumerated() {
+      let started = generated - Int64(run.minutes * 60000)
+      checks.append(ReadCheck(id: Int64(index + 1), name: checkNames[index % checkNames.count], status: run.status, conclusion: run.conclusion,
+                              startedAt: started, completedAt: run.status == "completed" ? generated : nil))
+    }
+    return checks
+  }
+
+  static func pullRequestReads(now: Date) -> [(ReadAddress, ReadData)] {
+    let generated = ms(now)
+    return pullRequests(now: now).flatMap { pull -> [(ReadAddress, ReadData)] in
+      guard let fact = pullFacts[pull.number] else { return [] }
+      let gitLab = pull.provider == "GITLAB"
+      let checks = sampleChecks(pull.checks, generated: generated)
+      let detail = ReadPullRequestDetail(
+        version: 1, generatedAt: generated, workspaceID: pull.workspaceID, hostingAccountID: 1, hostingRepositoryID: 1, provider: pull.provider, serverHost: pull.serverHost,
+        id: Int64(pull.number), number: pull.number, title: pull.title, author: pull.author, state: pull.state.rawValue, draft: pull.draft, body: bodies[pull.number] ?? "",
+        expectedHead: pull.headSHA, requestedReviewers: pull.requestedReviewers, requestedReviewersComplete: true, viewerCanWrite: true, validatedAt: generated,
+        permissionsValidatedAt: generated, checksValidatedAt: generated, checks: checks, checksComplete: true, stale: false, truncated: false,
+        headRef: fact.head, baseRef: fact.base, linkedTask: nil, privateReview: nil, linksComplete: true, cardExpiresAt: pull.expiresAt.map(ms),
+        facts: HostingPullRequestFacts(commits: fact.commits, additions: fact.lines.0, deletions: fact.lines.1, approvals: fact.approvals, labels: fact.labels,
+                                       url: "https://\(pull.serverHost)/\(pull.repository)/\(gitLab ? "-/merge_requests" : "pull")/\(pull.number)",
+                                       merge: pull.repository == "sample/app" ? .queue : gitLab ? .automatic : .now, mergePending: pull.number == 57)
+      )
+      let head = pull.headSHA
+      let event = { (id: Int, kind: String, who: String, minutes: Double, body: String, path: String?) in
+        ReadPREvent(id: Int64(id), event: kind, actor: who, at: generated - Int64(minutes * 60000), body: path == nil ? body : "",
+                    thread: path.map { ReadPRThread(path: $0, line: nil, side: nil, resolved: false, outdated: false,
+                                                    comments: [ReadPRComment(id: nil, actor: who, at: nil, body: body, truncated: false)], truncated: false) },
+                    truncated: false)
+      }
+      var events = [event(1, "committed", pull.author, 120, String(fact.commits), nil)]
+      switch pull.number {
+      case 142:
+        events += [event(2, "review_comment", "sam", 40, "Do we need to drop the cache when someone edits a region’s rates in admin?", "src/tax/cache.ts"),
+                   event(3, "commented", "riley", 31, "Yes — saving a region now calls invalidateRegion().", nil), event(4, "review_requested", "riley", 25, "", nil)]
+      case 145: events += [event(2, "approved", "jules", 20, "", nil), event(3, "commented", "jules", 20, "Looks good. Nice catch on the page title.", nil)]
+      case 88: events += [event(2, "approved", "riley", 35, "", nil), event(3, "review_requested", "sam", 40, "", nil)]
+      default: break
+      }
+      if pull.state == .merged || pull.state == .closed {
+        events.append(event(9, pull.state == .merged ? "merged" : "closed", "alex", now.timeIntervalSince(pull.updatedAt) / 60, "", nil))
+      }
+      let discussion = ReadPRDiscussion(version: 1, generatedAt: generated, workspaceID: pull.workspaceID, hostingAccountID: 1, hostingRepositoryID: 1, number: pull.number,
+                                        expectedHead: head, validatedAt: generated, stale: false, page: 1, pageSize: 20, events: events, hasNext: false, truncated: false)
+      let changed = files(pull.number, repo: String(pull.repository.dropFirst("sample/".count)))
+      let fileRead = ReadPRFiles(version: 1, generatedAt: generated, workspaceID: pull.workspaceID, hostingAccountID: 1, hostingRepositoryID: 1, number: pull.number,
+                                 expectedHead: head, validatedAt: generated, stale: false, page: 1, pageSize: 30,
+                                 files: changed.map { ReadPRFile(path: $0.path, status: $0.deletions == 0 ? "added" : "modified", additions: $0.additions, deletions: $0.deletions, patchAvailable: true) },
+                                 hasNext: false, truncated: false)
+      var reads: [(ReadAddress, ReadData)] = [
+        (ReadAddress(macID: pull.macID, query: .pullRequest(workspaceID: pull.workspaceID, number: pull.number)), .pullRequest(detail)),
+        (ReadAddress(macID: pull.macID, query: .pullRequestDiscussion(workspaceID: pull.workspaceID, number: pull.number, expectedHead: head, page: 1, pageSize: 20)), .pullRequestDiscussion(discussion)),
+        (ReadAddress(macID: pull.macID, query: .pullRequestFiles(workspaceID: pull.workspaceID, number: pull.number, expectedHead: head, page: 1, pageSize: 30)), .pullRequestFiles(fileRead)),
+      ]
+      for file in changed {
+        let patch = ReadPRPatch(version: 1, generatedAt: generated, workspaceID: pull.workspaceID, hostingAccountID: 1, hostingRepositoryID: 1, number: pull.number,
+                                expectedHead: head, validatedAt: generated, stale: false, path: file.path,
+                                patch: patches[file.path] ?? "@@ -1,2 +1,3 @@\n context\n+added line\n-removed line", unavailableReason: nil, truncated: false)
+        reads.append((ReadAddress(macID: pull.macID, query: .pullRequestPatch(workspaceID: pull.workspaceID, number: pull.number, expectedHead: head, path: file.path)), .pullRequestPatch(patch)))
+      }
+      return reads
+    }
   }
 }

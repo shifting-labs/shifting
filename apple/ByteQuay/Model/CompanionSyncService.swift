@@ -117,7 +117,7 @@ final class CompanionSyncService {
   /// "Explore with sample data": the sample Macs' snapshots in the store and their reads here, until `exitSample`.
   func enterSample(store: AppStore, now: Date = .now) {
     store.enterPreview(now: now)
-    for (address, data) in SampleData.reads(now: now) {
+    for (address, data) in SampleData.reads(now: now) + SampleData.pullRequestReads(now: now) {
       // Never stale and never expired: the sample doesn't refresh.
       reads.adopt(ReadViewState(data: data, generatedAt: .distantFuture), query: address.query, macID: address.macID)
     }
@@ -563,6 +563,12 @@ final class CompanionSyncService {
 
   /// Sends approve, merge, or close to GitHub or GitLab with this iPhone's own sign-in, then reads the pull request again,
   /// which is also how an unknown outcome is settled; a write is never retried.
+  /// A pull request's commits, oldest first, read from GitHub or GitLab with this iPhone's sign-in, to choose what a private review covers.
+  func commits(workspaceID: String, number: Int, macID: UUID) async throws -> [HostingCommit] {
+    guard case let .ready(client, repository) = hostedBinding(workspaceID, macID: macID) else { throw HostingClientError.unavailable }
+    return try await client.commits(repository: repository.workspace.repository, number: number)
+  }
+
   func write(_ action: HostingWriteAction, context: PullRequestActionContext, store: AppStore) async -> Result<HostingWriteResult, HostingWriteError> {
     let target = context.target
     let result: Result<HostingWriteResult, HostingWriteError>

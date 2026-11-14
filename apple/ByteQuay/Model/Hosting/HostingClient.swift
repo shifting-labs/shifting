@@ -74,6 +74,23 @@ struct HostingPullRequestDetail: Equatable, Sendable {
   let baseRef: String
   let checks: [HostingCheck]
   let viewerCanWrite: Bool
+  /// What a pull request's header and confirm sheets show, when the host reports it.
+  var facts = HostingPullRequestFacts()
+}
+
+struct HostingPullRequestFacts: Codable, Equatable, Sendable {
+  var commits: Int?
+  var additions: Int?
+  var deletions: Int?
+  var approvals: Int?
+  var labels: [String] = []
+  var url: String?
+  /// How a merge goes: now, through the base branch's merge queue, or automatically once checks pass.
+  var merge = Merge.now
+  /// Already queued or set to merge automatically.
+  var mergePending = false
+
+  enum Merge: String, Codable, Sendable { case now, queue, automatic }
 }
 
 struct HostingComment: Equatable, Sendable {

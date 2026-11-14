@@ -151,12 +151,30 @@ final class AppStore {
     }
   }
 
-  func visit(_ pullRequest: PullRequestSummary, now: Date = .now) {
+  /// The head this iPhone last showed for a pull request; the review picker marks later commits New. Stays on this iPhone.
+  func seenHead(_ pullRequest: PullRequestSummary) -> String? {
+    guard !isPreview else { return nil }
+    return (defaults.dictionary(forKey: "seenHeads") as? [String: String])?[pullRequest.scopedID]
+  }
+
+  func markSeen(_ pullRequest: PullRequestSummary, head: String) {
+    guard !isPreview else { return }
+    var heads = (defaults.dictionary(forKey: "seenHeads") as? [String: String]) ?? [:]
+    // ponytail: a plain cap; the oldest-first order isn't kept, so a full map drops an arbitrary entry.
+    if heads[pullRequest.scopedID] == nil, heads.count >= 500, let any = heads.keys.first {
+      heads.removeValue(forKey: any)
+    }
+    heads[pullRequest.scopedID] = head
+    defaults.set(heads, forKey: "seenHeads")
+  }
+
+  /// Records an open pull request in Recent, with what this iPhone did there.
+  func visit(_ pullRequest: PullRequestSummary, action: RecentAction? = nil, now: Date = .now) {
     guard isPreview || pullRequest.isRetained(at: now), pullRequests.contains(where: { $0.scopedID == pullRequest.scopedID }) else { return }
     if isPreview {
-      previewRecent.record(pullRequest, now: now, days: recentDays)
+      previewRecent.record(pullRequest, now: now, days: recentDays, action: action)
     } else {
-      recent.record(pullRequest, now: now, days: recentDays)
+      recent.record(pullRequest, now: now, days: recentDays, action: action)
       recentCards.removeAll { $0.scopedID == pullRequest.scopedID }
       recentCards.insert(pullRequest.recentCard, at: 0)
       persistRecent(now: now)

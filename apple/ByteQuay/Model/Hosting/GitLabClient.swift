@@ -35,7 +35,8 @@ struct GitLabClient: HostingClient {
       checks = try HostingHTTP.decode([Job].self, from: jobs).map(\.check)
     }
     return HostingPullRequestDetail(viewer: account.login, pullRequest: pullRequest, body: request.description ?? "", headRef: request.sourceBranch,
-                                    baseRef: request.targetBranch, checks: checks, viewerCanWrite: request.user?.canMerge ?? false)
+                                    baseRef: request.targetBranch, checks: checks, viewerCanWrite: request.user?.canMerge ?? false,
+                                    facts: HostingPullRequestFacts(labels: request.labels ?? [], url: request.webURL, mergePending: request.mergeWhenPipelineSucceeds == true))
   }
 
   func timeline(repository: String, number: Int, after: String?) async throws -> HostingTimelinePage {
@@ -137,11 +138,15 @@ struct GitLabClient: HostingClient {
     let headPipeline: Pipeline?
     let user: Viewer?
     let userNotesCount: Int?
+    let labels: [String]?
+    let webURL: String?
+    let mergeWhenPipelineSucceeds: Bool?
 
     private enum CodingKeys: String, CodingKey {
       case iid, title, draft, state, sha, author, reviewers, description, user
       case updatedAt = "updated_at", closedAt = "closed_at", mergedAt = "merged_at"
       case sourceBranch = "source_branch", targetBranch = "target_branch", headPipeline = "head_pipeline", userNotesCount = "user_notes_count"
+      case labels, webURL = "web_url", mergeWhenPipelineSucceeds = "merge_when_pipeline_succeeds"
     }
 
     func pullRequest(viewer: String) -> HostingPullRequest? {

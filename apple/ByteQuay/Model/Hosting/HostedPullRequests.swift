@@ -151,7 +151,7 @@ enum HostedPullRequests {
                                  viewerCanWrite: pullRequest.headSHA.isEmpty ? nil : detail.viewerCanWrite, validatedAt: fetched, permissionsValidatedAt: fetched,
                                  checksValidatedAt: fetched, checks: Array(checks), checksComplete: detail.checks.count <= 100, stale: false,
                                  truncated: shortTitle || shortBody, headRef: bounded(detail.headRef, 1000).0, baseRef: bounded(detail.baseRef, 1000).0,
-                                 linkedTask: link, privateReview: nil, linksComplete: true, cardExpiresAt: ended(pullRequest).map(millis))
+                                 linkedTask: link, privateReview: nil, linksComplete: true, cardExpiresAt: ended(pullRequest).map(millis), facts: detail.facts)
   }
 
   static func discussion(_ page: HostingTimelinePage, repository: Repository, number: Int, head: String, page index: Int, now: Date) -> ReadPRDiscussion {

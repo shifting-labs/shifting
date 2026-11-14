@@ -288,6 +288,7 @@ struct ReadPullRequestDetail: Decodable, Equatable, Sendable {
   let privateReview: ReadPullRequestReviewLink?
   let linksComplete: Bool
   let cardExpiresAt: Int64?
+  var facts: HostingPullRequestFacts?
 
   fileprivate func validate() throws {
     try ReadBounds.envelope(version, generatedAt)
@@ -302,6 +303,11 @@ struct ReadPullRequestDetail: Decodable, Equatable, Sendable {
     try ReadBounds.text(state, 32)
     try ReadBounds.text(body, 16 * 1024)
     try ReadBounds.optionalTime(cardExpiresAt)
+    if let facts {
+      // Host data is untrusted: a few short labels and an https link at most.
+      guard facts.labels.count <= 50, facts.labels.allSatisfy({ $0.count <= 200 }), [facts.commits, facts.additions, facts.deletions, facts.approvals].allSatisfy({ ($0 ?? 0) >= 0 }),
+            facts.url.map({ $0.hasPrefix("https://") && $0.count <= 2048 }) ?? true else { throw PairingError.invalidData }
+    }
     try ReadBounds.head(expectedHead)
     try ReadBounds.count(requestedReviewers, 200)
     try requestedReviewers.forEach(ReadBounds.id)

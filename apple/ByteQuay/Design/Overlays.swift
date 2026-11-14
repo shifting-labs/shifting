@@ -28,6 +28,10 @@ final class Overlays {
     let id = UUID()
     let title: String
     var destructive = false
+    /// With icons, the sheet is a menu: left-aligned rows under a quiet title.
+    var icon: String?
+    var detail: String?
+    var disabled = false
     let perform: () -> Void
   }
 
@@ -108,16 +112,22 @@ private struct SheetFrame<Content: View>: View {
   @Environment(Overlays.self) private var overlays
   @ViewBuilder var content: Content
   @State private var drag: CGFloat = 0
+  @State private var height: CGFloat = 0
 
   var body: some View {
     VStack(alignment: .leading, spacing: 12) {
       Capsule().fill(BQ.strip0).frame(width: 36, height: 5).frame(maxWidth: .infinity).accessibilityHidden(true)
-      ScrollView { VStack(alignment: .leading, spacing: 12) { content } }.scrollBounceBehavior(.basedOnSize)
+      // As tall as its content, and scrolling once that passes 70 points below the top of the screen.
+      ScrollView {
+        VStack(alignment: .leading, spacing: 12) { content }
+          .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
+      }
+      .scrollBounceBehavior(.basedOnSize)
+      .frame(maxHeight: height)
     }
     .padding(EdgeInsets(top: 10, leading: 18, bottom: 22, trailing: 18))
     .background(BQ.surface, in: RoundedRectangle(cornerRadius: 32))
     .shadow(color: .black.opacity(0.18), radius: 15, y: -4)
-    .fixedSize(horizontal: false, vertical: true)
     .padding(.horizontal, 8)
     .padding(.bottom, 8)
     .padding(.top, 70)
@@ -147,26 +157,43 @@ private struct AlertBody: View {
   let actions: [Overlays.Action]
   let dismiss: () -> Void
 
+  private var menu: Bool {
+    actions.contains { $0.icon != nil }
+  }
+
   var body: some View {
     VStack(spacing: 8) {
       VStack(spacing: 0) {
         VStack(spacing: 4) {
-          Text(title).bqFont(15, 20, weight: .semibold, relativeTo: .subheadline)
+          Text(title).bqFont(menu ? 13.5 : 15, menu ? 18 : 20, weight: menu ? .regular : .semibold, relativeTo: .subheadline).foregroundStyle(menu ? BQ.fg2 : BQ.fg)
           if let message {
             Text(message).bqFont(13.5, 18, relativeTo: .footnote).foregroundStyle(BQ.fg2)
           }
         }
         .multilineTextAlignment(.center)
-        .padding(EdgeInsets(top: 16, leading: 20, bottom: 14, trailing: 20))
+        .padding(menu ? EdgeInsets(top: 12, leading: 16, bottom: 12, trailing: 16) : EdgeInsets(top: 16, leading: 20, bottom: 14, trailing: 20))
         ForEach(actions) { action in
           Button {
             dismiss()
             action.perform()
           } label: {
-            Text(action.title).bqFont(19, 24, relativeTo: .title3).foregroundStyle(action.destructive ? BQ.bad : BQ.brandText)
-              .frame(maxWidth: .infinity, minHeight: 56).contentShape(Rectangle())
+            if let icon = action.icon {
+              HStack(spacing: 12) {
+                DesignIcon(icon, size: 20)
+                Text(action.title).bqFont(18, 23, relativeTo: .body).frame(maxWidth: .infinity, alignment: .leading)
+                if let detail = action.detail {
+                  Text(detail).bqFont(14, 19, relativeTo: .subheadline).foregroundStyle(BQ.fg2)
+                }
+              }
+              .foregroundStyle(action.destructive ? BQ.bad : BQ.fg)
+              .padding(.horizontal, 20).frame(minHeight: 56).contentShape(Rectangle())
+            } else {
+              Text(action.title).bqFont(19, 24, relativeTo: .title3).foregroundStyle(action.destructive ? BQ.bad : BQ.brandText)
+                .frame(maxWidth: .infinity, minHeight: 56).contentShape(Rectangle())
+            }
           }
           .buttonStyle(.plain)
+          .disabled(action.disabled).opacity(action.disabled ? 0.4 : 1)
           .overlay(alignment: .top) { Rectangle().fill(BQ.sep).frame(height: 0.5) }
         }
       }

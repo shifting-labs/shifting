@@ -1,0 +1,950 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+import ByteQuaySync
+import SwiftUI
+
+/// One file's diff, opened from Files.
+struct PatchRoute: Hashable {
+  let pullRequest: PullRequestSummary
+  let head: String
+  let path: String
+  let additions: Int
+  let deletions: Int
+}
+
+/// A pull request: title, state and branches, then Conversation, Checks and Files, with Review, Approve and more in a floating bar.
+/// Approve, merge and close go to GitHub or GitLab with this iPhone's sign-in; the private review runs on the Mac.
+struct PullRequestScreen: View {
+  enum Tab { case conversation, checks, files }
+
+  @Environment(AppStore.self) private var store
+  @Environment(CompanionSyncService.self) private var sync
+  @Environment(Overlays.self) private var overlays
+  @Environment(Shell.self) private var shell
+  @Environment(\.scenePhase) private var phase
+  let request: PullRequestSummary
+  @State private var tab = Self.firstTab
+  #if DEBUG
+    /// `--ui-screen pr-checks` or `pr-files` opens on that tab for screenshots.
+    nonisolated(unsafe) static var firstTab = Tab.conversation
+  #else
+    static let firstTab = Tab.conversation
+  #endif
+  /// The version on screen when this opened; a newer head shows "New commits" until Refresh.
+  @State private var openedHead: String?
+  @State private var outcome: HostingWriteResult?
+  @State private var busy = false
+  @State private var message: String?
+
+  var body: some View {
+    let feed = Feed(store: store, sync: sync)
+    let mac = feed.mac(request.macID)
+    let detail = detail
+    VStack(spacing: 0) {
+      NavHeader(title: detail?.title ?? request.title, subtitle: "\(request.repository) #\(request.number)") { BackButton() } trailing: {
+        GlassButton(icon: "ellipsis", label: "More actions") { more(detail) }
+      }
+      ScrollView {
+        VStack(alignment: .leading, spacing: 14) {
+          if let detail {
+            header(detail, mac: mac)
+            tabs(detail)
+            switch tab {
+            case .conversation: conversation(detail, mac: mac)
+            case .checks: PullRequestChecks(checks: detail.checks)
+            case .files: files(detail)
+            }
+          } else if let message = state.message, !state.isWaiting {
+            VStack(spacing: 12) {
+              DesignIcon("cloud-off", size: 36).foregroundStyle(BQ.bad)
+              Text(message).bqFont(17, 22, weight: .semibold).multilineTextAlignment(.center)
+              Button("Retry") { Task { await refresh() } }.buttonStyle(BQButtonStyle(fill: false))
+            }
+            .frame(maxWidth: .infinity).padding(.top, 80).padding(.horizontal, 20)
+          } else {
+            LoadingCards()
+          }
+        }
+        .padding(.horizontal, 16).padding(.top, 6).padding(.bottom, 130)
+      }
+    }
+    .background(BQ.page)
+    .toolbar(.hidden, for: .navigationBar)
+    .hidesTabBar()
+    .overlay(alignment: .bottom) {
+      if let detail, detail.state.lowercased() == "open" {
+        actionBar(detail)
+      }
+    }
+    .modifier(ReadPolling(addresses: addresses))
+    .onChange(of: detail?.expectedHead, initial: true) { _, head in
+      if openedHead == nil {
+        openedHead = head
+      }
+    }
+    .task(id: phase == .active) {
+      guard phase == .active else { return }
+      do { try await Task.sleep(for: .seconds(2)) } catch { return }
+      store.visit(request)
+      if let head = detail?.expectedHead {
+        store.markSeen(request, head: head)
+      }
+    }
+  }
+
+  // MARK: Reads
+
+  private var query: ReadQuery {
+    .pullRequest(workspaceID: request.workspaceID, number: request.number)
+  }
+
+  private var state: ReadViewState {
+    sync.reads.state(query, macID: request.macID)
+  }
+
+  private var detail: ReadPullRequestDetail? {
+    if case let .pullRequest(value) = state.data, value.matches(request) {
+      return value
+    }
+    return nil
+  }
+
+  private func section(_ query: ReadQuery) -> ReadData? {
+    sync.reads.state(query, macID: request.macID).data
+  }
+
+  private func discussionQuery(_ head: String) -> ReadQuery {
+    .pullRequestDiscussion(workspaceID: request.workspaceID, number: request.number, expectedHead: head, page: 1, pageSize: 20)
+  }
+
+  private func filesQuery(_ head: String) -> ReadQuery {
+    .pullRequestFiles(workspaceID: request.workspaceID, number: request.number, expectedHead: head, page: 1, pageSize: 30)
+  }
+
+  private func reviewQuery(_ head: String) -> ReadQuery {
+    .pullRequestReview(workspaceID: request.workspaceID, number: request.number, expectedHead: head, page: 1, pageSize: 20)
+  }
+
+  private var addresses: [ReadAddress] {
+    guard !store.isPreview else { return [] }
+    var queries = [query, .catalog]
+    if let head = detail?.expectedHead {
+      queries += [discussionQuery(head), filesQuery(head), reviewQuery(head)]
+    }
+    return queries.map { ReadAddress(macID: request.macID, query: $0) }
+  }
+
+  private func refresh() async {
+    await sync.load(query, macID: request.macID, store: store, forceRefresh: true)
+  }
+
+  // MARK: Header
+
+  private func header(_ detail: ReadPullRequestDetail, mac: MacBadge) -> some View {
+    let pull = current(detail)
+    let facts = detail.facts
+    let state = pull.stateIcon
+    return VStack(alignment: .leading, spacing: 14) {
+      Text(detail.title).bqFont(24, 30, weight: .bold, relativeTo: .title2).foregroundStyle(BQ.fg)
+      FlowRow(spacing: 8, lineSpacing: 8) {
+        HStack(spacing: 6) {
+          DesignIcon(state.name, size: 15)
+          Text(state.label)
+        }
+        .bqFont(14, 19, weight: .semibold, relativeTo: .subheadline).foregroundStyle(state.color)
+        .padding(.horizontal, 12).frame(minHeight: 30).background(state.color.opacity(0.14), in: Capsule())
+        if let base = detail.baseRef {
+          BranchToken(name: base)
+          DesignIcon("arrow-left", size: 15).foregroundStyle(BQ.fg2).frame(minHeight: 30)
+        }
+        if let head = detail.headRef {
+          BranchToken(name: head)
+        }
+      }
+      HStack(spacing: 10) {
+        Text(detail.author.prefix(1).uppercased()).font(.system(size: 17, weight: .bold)).foregroundStyle(BQ.brandText)
+          .frame(width: 36, height: 36).background(BQ.brandTint, in: Circle()).accessibilityHidden(true)
+        VStack(alignment: .leading, spacing: 0) {
+          (Text(detail.author).fontWeight(.bold) + Text(" · \(branchLine(facts?.commits, base: detail.baseRef))").foregroundColor(BQ.fg2))
+            .bqFont(16, 21, relativeTo: .callout).foregroundStyle(BQ.fg)
+          Text(viaLine(mac)).bqFont(13, 18, relativeTo: .footnote).foregroundStyle(BQ.fg2)
+        }
+      }
+      if let openedHead, let head = detail.expectedHead, head != openedHead {
+        NoticeRow(icon: "git-commit-horizontal", text: String(localized: "New commits since you opened this"), tone: .warn, action: String(localized: "Refresh")) {
+          self.openedHead = head
+        }
+      }
+      if let chip = outcomeChip(facts) {
+        HStack { chip.chip; Spacer() }
+      }
+    }
+  }
+
+  private func branchLine(_ commits: Int?, base: String?) -> String {
+    let base = base ?? String(localized: "base")
+    guard let commits else { return String(localized: "into \(base)") }
+    return commits == 1 ? String(localized: "1 commit into \(base)") : String(localized: "\(commits) commits into \(base)")
+  }
+
+  private func viaLine(_ mac: MacBadge) -> String {
+    let host = request.provider == "GITLAB" ? "GitLab" : "GitHub"
+    return [host, login, String(localized: "via \(mac.name)")].compactMap(\.self).joined(separator: " · ")
+  }
+
+  /// This iPhone's sign-in for the repository's host, as the Mac's catalog names it.
+  private var login: String? {
+    guard case let .catalog(catalog) = sync.reads.state(.catalog, macID: request.macID).data else { return store.isPreview ? "alex" : nil }
+    return catalog.workspaces.first { $0.id == request.workspaceID }?.hostingLogin
+  }
+
+  /// The summary row with the latest state the host reported, for icons and badges.
+  private func current(_ detail: ReadPullRequestDetail) -> PullRequestSummary {
+    var pull = request
+    pull.draft = detail.draft
+    return PullRequestSummary(id: pull.id, macID: pull.macID, workspaceID: pull.workspaceID, repository: pull.repository, hostingAccountID: pull.hostingAccountID,
+                              provider: pull.provider, serverHost: pull.serverHost, number: pull.number, title: detail.title, author: detail.author,
+                              reviewRequester: pull.reviewRequester, requestedReviewers: pull.requestedReviewers, reviewRequested: pull.reviewRequested, isMine: pull.isMine,
+                              isWatched: pull.isWatched, state: PullRequestState(rawValue: detail.state.lowercased()) ?? pull.state, summary: pull.summary,
+                              checksSummary: pull.checksSummary, headSHA: detail.expectedHead ?? pull.headSHA, updatedAt: pull.updatedAt, expiresAt: pull.expiresAt,
+                              draft: detail.draft, checks: Self.counts(detail.checks), comments: pull.comments)
+  }
+
+  private func outcomeChip(_ facts: HostingPullRequestFacts?) -> Delivery? {
+    switch outcome {
+    case .mergeQueued: return Delivery(icon: "list-ordered", label: String(localized: "Queued to merge"), tone: .warn)
+    case .autoMergeEnabled: return Delivery(icon: "clock", label: String(localized: "Automatic merge on"), tone: .info)
+    case .approved: return Delivery(icon: "circle-check", label: String(localized: "Approved"), tone: .ok)
+    default: break
+    }
+    guard let facts, facts.mergePending else { return nil }
+    return facts.merge == .queue ? Delivery(icon: "list-ordered", label: String(localized: "Queued to merge"), tone: .warn)
+      : Delivery(icon: "clock", label: String(localized: "Automatic merge on"), tone: .info)
+  }
+
+  // MARK: Tabs
+
+  private func tabs(_ detail: ReadPullRequestDetail) -> some View {
+    let checks = Self.counts(detail.checks)
+    let files: ReadPRFiles? = detail.expectedHead.flatMap {
+      if case let .pullRequestFiles(value) = section(filesQuery($0)) {
+        value
+      } else {
+        nil
+      }
+    }
+    return HStack(spacing: 0) {
+      tabButton(.conversation, "Conversation", count: nil)
+      tabButton(.checks, "Checks", count: checks.map { "\($0.passed)/\($0.total)" })
+      tabButton(.files, "Files", count: files.map { String($0.files.count) })
+    }
+    .padding(.horizontal, 8)
+    .overlay(alignment: .bottom) { Rectangle().fill(BQ.sep).frame(height: 0.5) }
+    .padding(.horizontal, -16)
+  }
+
+  private func tabButton(_ value: Tab, _ title: LocalizedStringKey, count: String?) -> some View {
+    Button { tab = value } label: {
+      HStack(spacing: 5) {
+        Text(title).bqFont(15, 19, weight: .semibold, relativeTo: .subheadline).foregroundStyle(tab == value ? BQ.fg : BQ.fg2)
+        if let count {
+          Text(count).bqFont(13, 18, weight: .medium, relativeTo: .footnote).foregroundStyle(BQ.fg2)
+        }
+      }
+      .frame(maxWidth: .infinity, minHeight: 44)
+      .overlay(alignment: .bottom) { Rectangle().fill(tab == value ? BQ.brand : .clear).frame(height: 2) }
+      .contentShape(Rectangle())
+    }
+    .buttonStyle(.plain)
+    .accessibilityAddTraits(tab == value ? .isSelected : [])
+  }
+
+  // MARK: Conversation
+
+  @ViewBuilder private func conversation(_ detail: ReadPullRequestDetail, mac: MacBadge) -> some View {
+    let facts = detail.facts
+    let checks = Self.counts(detail.checks)
+    VStack(spacing: 0) {
+      if request.reviewRequested, detail.state.lowercased() == "open", outcome != .approved {
+        summaryRow(icon: "eye", color: BQ.brandText, title: String(localized: "\(request.reviewRequester ?? String(localized: "Someone")) asked for your review"))
+      }
+      summaryRow(icon: "user-check", color: BQ.fg2, title: String(localized: "Reviews"), value: reviewsText(facts?.approvals))
+      Button { tab = .checks } label: {
+        let badge = current(detail).checkBadge
+        summaryRow(icon: badge?.icon ?? "circle-dot", color: badge?.color ?? BQ.fg2, title: String(localized: "Checks"),
+                   value: checks.map { "\($0.passed)/\($0.total)" } ?? String(localized: "None"), chevron: true)
+      }
+      .buttonStyle(.plain)
+      Button { tab = .files } label: {
+        summaryRow(icon: "file-diff", color: BQ.fg2, title: String(localized: "Files changed"), value: lines(facts, detail: detail), chevron: true)
+      }
+      .buttonStyle(.plain)
+    }
+    .clipShape(RoundedRectangle(cornerRadius: 14))
+    .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(BQ.line, lineWidth: 1) }
+    if let head = detail.expectedHead {
+      PrivateReviewCard(request: request, head: head, read: section(reviewQuery(head)), mac: mac)
+    }
+    Text("Description").bqFont(20, 25, weight: .bold, relativeTo: .title3).foregroundStyle(BQ.fg)
+      .frame(maxWidth: .infinity, alignment: .leading).padding(.top, 4).padding(.bottom, 8)
+      .overlay(alignment: .bottom) { Rectangle().fill(BQ.sep).frame(height: 0.5) }
+    let paragraphs = detail.body.components(separatedBy: "\n\n").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+    if paragraphs.isEmpty {
+      Text("No description.").bqFont(17, 24).foregroundStyle(BQ.fg)
+    }
+    ForEach(paragraphs.indices, id: \.self) { index in
+      Text(verbatim: paragraphs[index]).bqFont(17, 24).foregroundStyle(BQ.fg).textSelection(.enabled)
+    }
+    if let labels = facts?.labels, !labels.isEmpty {
+      FlowRow(spacing: 6, lineSpacing: 6) {
+        ForEach(labels, id: \.self) { label in
+          Text(label).bqFont(13, 18, weight: .semibold, relativeTo: .footnote).foregroundStyle(BQ.fg)
+            .padding(.horizontal, 10).padding(.vertical, 3).overlay { Capsule().strokeBorder(BQ.line, lineWidth: 1) }
+        }
+      }
+    }
+    Text("Timeline").bqFont(20, 25, weight: .bold, relativeTo: .title3).foregroundStyle(BQ.fg).padding(.top, 8)
+    if let head = detail.expectedHead, case let .pullRequestDiscussion(discussion) = section(discussionQuery(head)) {
+      PullRequestTimeline(events: discussion.events, base: detail.baseRef ?? "")
+    } else {
+      LoadingLine()
+    }
+    HStack(spacing: 6) {
+      DesignIcon("monitor", size: 13)
+      Text("Comment on the Mac")
+    }
+    .bqFont(13, 18, relativeTo: .footnote).foregroundStyle(BQ.fg2)
+  }
+
+  private func summaryRow(icon: String, color: Color, title: String, value: String? = nil, chevron: Bool = false) -> some View {
+    HStack(spacing: 12) {
+      DesignIcon(icon, size: 18).foregroundStyle(color)
+      Text(title).bqFont(16, 21, relativeTo: .callout).foregroundStyle(BQ.fg).frame(maxWidth: .infinity, alignment: .leading)
+      if let value {
+        Text(value).bqFont(16, 21, relativeTo: .callout).monospacedDigit().foregroundStyle(BQ.fg2)
+      }
+      if chevron {
+        DesignIcon("chevron-right", size: 17).foregroundStyle(BQ.fg3)
+      }
+    }
+    .padding(.horizontal, 16).padding(.vertical, 10).frame(minHeight: 52)
+    .background(BQ.surface)
+    .rowSeparator(inset: 0)
+    .contentShape(Rectangle())
+  }
+
+  private func reviewsText(_ approvals: Int?) -> String? {
+    guard let approvals else { return nil }
+    return approvals == 0 ? String(localized: "None yet") : approvals == 1 ? String(localized: "1 approval") : String(localized: "\(approvals) approvals")
+  }
+
+  private func lines(_ facts: HostingPullRequestFacts?, detail: ReadPullRequestDetail) -> String? {
+    if let additions = facts?.additions, let deletions = facts?.deletions {
+      return "+\(additions) −\(deletions)"
+    }
+    guard let head = detail.expectedHead, case let .pullRequestFiles(files) = section(filesQuery(head)) else { return nil }
+    return "+\(files.files.map(\.additions).reduce(0, +)) −\(files.files.map(\.deletions).reduce(0, +))"
+  }
+
+  /// Passed, failed and still running, as rows and tabs count them.
+  static func counts(_ checks: [ReadCheck]) -> CheckCounts? {
+    guard !checks.isEmpty else { return nil }
+    let passed = checks.count { ["success", "neutral", "skipped"].contains($0.conclusion ?? "") }
+    let failed = checks.count { ["failure", "timed_out", "cancelled", "action_required", "error", "startup_failure", "stale"].contains($0.conclusion ?? "") }
+    return CheckCounts(passed: passed, failed: failed, pending: checks.count - passed - failed)
+  }
+
+  // MARK: Files
+
+  @ViewBuilder private func files(_ detail: ReadPullRequestDetail) -> some View {
+    if let head = detail.expectedHead, case let .pullRequestFiles(files) = section(filesQuery(head)) {
+      HStack {
+        Text("Files changed").bqFont(15, 20, weight: .semibold, relativeTo: .subheadline)
+        Spacer()
+        Text(lines(detail.facts, detail: detail) ?? "").bqFont(14, 19, relativeTo: .subheadline).foregroundStyle(BQ.fg2)
+      }
+      .foregroundStyle(BQ.fg)
+      VStack(spacing: 0) {
+        ForEach(files.files, id: \.path) { file in
+          let name = (file.path as NSString).lastPathComponent
+          let folder = (file.path as NSString).deletingLastPathComponent
+          Button {
+            shell.workPath.append(PatchRoute(pullRequest: request, head: head, path: file.path, additions: file.additions, deletions: file.deletions))
+          } label: {
+            HStack(spacing: 12) {
+              DesignIcon("file-code", size: 18).foregroundStyle(BQ.fg2)
+              VStack(alignment: .leading, spacing: 0) {
+                Text(name).bqFont(16, 21, weight: .semibold, relativeTo: .callout).foregroundStyle(BQ.fg)
+                if !folder.isEmpty {
+                  Text(folder + "/").bqFont(12.5, 17, mono: true, relativeTo: .caption).foregroundStyle(BQ.fg2)
+                }
+              }
+              .frame(maxWidth: .infinity, alignment: .leading)
+              Text("+\(file.additions)").foregroundStyle(BQ.ok)
+              Text("−\(file.deletions)").foregroundStyle(BQ.bad)
+              DesignIcon("chevron-right", size: 17).foregroundStyle(BQ.fg3)
+            }
+            .bqFont(13, 18, relativeTo: .footnote)
+            .padding(.horizontal, 16).padding(.vertical, 10).frame(minHeight: 52)
+            .background(BQ.surface).rowSeparator(inset: 0).contentShape(Rectangle())
+          }
+          .buttonStyle(.plain)
+          .accessibilityLabel("\(file.path), \(file.additions) additions, \(file.deletions) deletions")
+        }
+      }
+      .clipShape(RoundedRectangle(cornerRadius: 14))
+      .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(BQ.line, lineWidth: 1) }
+    } else {
+      LoadingLine()
+    }
+  }
+
+  // MARK: Actions
+
+  private func actionBar(_ detail: ReadPullRequestDetail) -> some View {
+    let reviewing = detail.expectedHead.map { reviewRunning(section(reviewQuery($0))) } ?? false
+    let approve = outcome == .approved || !request.isMine
+    return HStack(spacing: 8) {
+      // Review and Approve share the row 1 : 1.2, as the design's flex does; More keeps its 48 points.
+      RatioRow(weights: [reviewing ? nil : 1, approve ? 1.2 : nil].compactMap(\.self)) {
+        if !reviewing {
+          Button { confirm(.review, detail: detail) } label: {
+            barLabel("Review", icon: "sparkles", foreground: BQ.fg, background: BQ.surface, outlined: true)
+          }
+          .buttonStyle(.plain)
+        }
+        if outcome == .approved {
+          barLabel("Approved", icon: "circle-check", foreground: BQ.ok, background: BQ.okTint)
+        } else if approve {
+          Button { confirm(.approve, detail: detail) } label: {
+            barLabel("Approve", icon: "check", foreground: .white, background: BQ.brand)
+          }
+          .buttonStyle(.plain).disabled(busy)
+        }
+      }
+      Button { more(detail) } label: {
+        DesignIcon("ellipsis", size: 20).foregroundStyle(BQ.fg).frame(width: 48, height: 48)
+          .background(BQ.surface, in: Circle()).overlay { Circle().strokeBorder(BQ.line, lineWidth: 1) }
+      }
+      .buttonStyle(.plain).accessibilityLabel("More actions")
+    }
+    .padding(6)
+    .glass(in: Capsule())
+    // 28 points above the screen's bottom edge, as the design floats it.
+    .padding(.horizontal, 12).padding(.bottom, 28)
+    .frame(maxHeight: .infinity, alignment: .bottom)
+    .ignoresSafeArea(.container, edges: .bottom)
+  }
+
+  private func barLabel(_ title: LocalizedStringKey, icon: String, foreground: Color, background: Color, outlined: Bool = false) -> some View {
+    HStack(spacing: 7) {
+      DesignIcon(icon, size: 17)
+      Text(title).lineLimit(1)
+    }
+    .bqFont(16, 21, weight: .semibold, relativeTo: .callout).foregroundStyle(foreground)
+    .frame(maxWidth: .infinity, minHeight: 48).background(background, in: Capsule())
+    .overlay {
+      if outlined {
+        Capsule().strokeBorder(BQ.line, lineWidth: 1)
+      }
+    }
+  }
+
+  private func reviewRunning(_ data: ReadData?) -> Bool {
+    guard case let .pullRequestReview(review) = data, let summary = review.review else { return false }
+    return summary.active
+  }
+
+  private func more(_ detail: ReadPullRequestDetail?) {
+    let open = detail?.state.lowercased() == "open"
+    var actions: [Overlays.Action] = []
+    if let detail {
+      actions.append(.init(title: String(localized: "Merge"), icon: "git-merge", detail: detail.draft ? String(localized: "Draft") : nil,
+                           disabled: !open || detail.draft || outcomeChip(detail.facts) != nil) { confirm(.merge, detail: detail) })
+      actions.append(.init(title: String(localized: "Close"), destructive: true, icon: "git-pull-request-closed", disabled: !open) { confirm(.close, detail: detail) })
+    }
+    actions.append(.init(title: String(localized: "Copy link"), icon: "link") {
+      let link = detail?.facts?.url ?? "https://\(request.serverHost)/\(request.repository)/\(request.provider == "GITLAB" ? "-/merge_requests" : "pull")/\(request.number)"
+      UIPasteboard.general.url = URL(string: link)
+      overlays.show(toast: String(localized: "Link copied"))
+    })
+    overlays.alert("\(request.repository) #\(request.number)", actions: actions)
+  }
+
+  /// Reads the pull request again so the sheet shows the version it will act on.
+  private func confirm(_ act: PullRequestConfirm.Act, detail _: ReadPullRequestDetail) {
+    guard !busy else { return }
+    busy = true
+    Task {
+      defer { busy = false }
+      if !store.isPreview {
+        await refresh()
+      }
+      guard let current = detail else { return }
+      let context = store.isPreview ? nil : sync.activeGrant(request.macID).flatMap { grant in
+        try? PullRequestActionContext(read: state, request: request, grant: grant, requiresWrite: act == .merge || act == .close)
+      }
+      if !store.isPreview, context == nil {
+        overlays.show(toast: state.message ?? String(localized: "Couldn’t read this pull request again. Try again."))
+        return
+      }
+      let commits = act == .review ? await reviewCommits() : []
+      overlays.sheet {
+        PullRequestConfirm(act: act, request: request, detail: current, mac: Feed(store: store, sync: sync).mac(request.macID), login: login, commits: commits,
+                           seenHead: store.seenHead(request), stale: openedHead != nil && current.expectedHead != openedHead,
+                           refresh: {
+                             openedHead = current.expectedHead
+                             overlays.dismiss()
+                             confirm(act, detail: current)
+                           },
+                           run: { range in run(act, context: context, range: range) })
+      }
+    }
+  }
+
+  private func reviewCommits() async -> [HostingCommit] {
+    if store.isPreview {
+      return SampleData.commits(request.number, now: .now)
+    }
+    return await (try? sync.commits(workspaceID: request.workspaceID, number: request.number, macID: request.macID)) ?? []
+  }
+
+  private func run(_ act: PullRequestConfirm.Act, context: PullRequestActionContext?, range: [String]) {
+    overlays.dismiss()
+    guard let context, !store.isPreview else {
+      overlays.show(toast: String(localized: "Sample data · nothing was sent"))
+      return
+    }
+    busy = true
+    Task {
+      defer { busy = false }
+      guard context.matches(read: state, request: request, grant: sync.activeGrant(request.macID)) else {
+        overlays.show(toast: String(localized: "This pull request changed. Check it again before trying."))
+        return
+      }
+      switch act {
+      case .review:
+        if await sync.send(.startReview(target: context.target, commits: range), macID: context.macID, store: store, inspectionOrigin: context.inspectionOrigin) == nil {
+          overlays.show(toast: String(localized: "Couldn’t save the review request on this iPhone"))
+        }
+      case .approve, .merge, .close:
+        let action: HostingWriteAction = act == .approve ? .approve : act == .merge ? .merge : .close
+        switch await sync.write(action, context: context, store: store) {
+        case let .success(result):
+          outcome = result
+          store.visit(request, action: act == .approve ? .approved : act == .merge ? .merged : .closed)
+        case let .failure(.refused(reason)): overlays.show(toast: reason)
+        case .failure(.unknown): overlays.show(toast: String(localized: "The result is unknown; this pull request was read again"))
+        }
+      }
+    }
+  }
+}
+
+/// A branch name in a brand-tinted token.
+struct BranchToken: View {
+  let name: String
+
+  var body: some View {
+    Text(name).bqFont(13, 18, mono: true, relativeTo: .footnote).foregroundStyle(BQ.brandText)
+      .padding(.horizontal, 9).padding(.vertical, 5).background(BQ.brandTint, in: RoundedRectangle(cornerRadius: 8))
+  }
+}
+
+/// The host's checks: an outcome icon, the name, and how long it ran or has been running.
+struct PullRequestChecks: View {
+  let checks: [ReadCheck]
+
+  var body: some View {
+    if checks.isEmpty {
+      Text("No checks").bqFont(16, 21, relativeTo: .callout).foregroundStyle(BQ.fg2)
+    } else {
+      VStack(spacing: 0) {
+        ForEach(Array(checks.enumerated()), id: \.offset) { _, check in
+          let look = Self.look(check)
+          HStack(spacing: 12) {
+            DesignIcon(look.icon, size: 18).foregroundStyle(look.color)
+            Text(check.name).bqFont(14.5, 19, mono: true, relativeTo: .subheadline).foregroundStyle(BQ.fg).frame(maxWidth: .infinity, alignment: .leading)
+            Text(Self.time(check)).bqFont(13, 18, relativeTo: .footnote).foregroundStyle(BQ.fg2).multilineTextAlignment(.trailing)
+          }
+          .padding(.horizontal, 16).padding(.vertical, 10).frame(minHeight: 48)
+          .background(BQ.surface).rowSeparator(inset: 0)
+          .accessibilityElement(children: .combine)
+        }
+      }
+      .clipShape(RoundedRectangle(cornerRadius: 14))
+      .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(BQ.line, lineWidth: 1) }
+    }
+  }
+
+  static func look(_ check: ReadCheck) -> (icon: String, color: Color) {
+    switch check.conclusion ?? "" {
+    case "success", "neutral", "skipped": ("circle-check", BQ.ok)
+    case "failure", "timed_out", "cancelled", "action_required", "error", "startup_failure", "stale": ("circle-x", BQ.bad)
+    default: ("circle-dot", BQ.warn)
+    }
+  }
+
+  /// "1m 10s", "Running · 3 min", "Failed after 2m 10s".
+  static func time(_ check: ReadCheck, now: Date = .now) -> String {
+    guard let started = check.startedAt.map({ Date(timeIntervalSince1970: Double($0) / 1000) }) else { return "" }
+    guard let completed = check.completedAt.map({ Date(timeIntervalSince1970: Double($0) / 1000) }) else {
+      return String(localized: "Running · \(Feed.span(now.timeIntervalSince(started)))")
+    }
+    let seconds = max(0, Int(completed.timeIntervalSince(started)))
+    let duration = seconds >= 60 ? "\(seconds / 60)m \(seconds % 60)s" : "\(seconds)s"
+    return look(check).color == BQ.bad ? String(localized: "Failed after \(duration)") : duration
+  }
+}
+
+/// The host's timeline: events as a line of icons, comments as small cards.
+struct PullRequestTimeline: View {
+  let events: [ReadPREvent]
+  let base: String
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 0) {
+      ForEach(events, id: \.id) { event in
+        HStack(alignment: .top, spacing: 12) {
+          if let comment = Self.comment(event) {
+            Text((event.actor ?? "?").prefix(1).uppercased()).font(.system(size: 13, weight: .bold)).foregroundStyle(BQ.brandText)
+              .frame(width: 28, height: 28).background(BQ.brandTint, in: Circle())
+            VStack(alignment: .leading, spacing: 4) {
+              (Text(event.actor ?? "").fontWeight(.bold) + Text(" · \(time(event))").foregroundColor(BQ.fg2)).bqFont(14, 19, relativeTo: .subheadline)
+              if let path = event.thread?.path {
+                Text(path).bqFont(12.5, 17, relativeTo: .caption).foregroundStyle(BQ.fg2)
+              }
+              Text(verbatim: comment).bqFont(16, 22, relativeTo: .callout).textSelection(.enabled)
+            }
+            .foregroundStyle(BQ.fg)
+            .padding(.horizontal, 12).padding(.vertical, 10).frame(maxWidth: .infinity, alignment: .leading)
+            .background(BQ.surface, in: RoundedRectangle(cornerRadius: 14))
+            .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(BQ.line, lineWidth: 1) }
+          } else {
+            let look = look(event)
+            DesignIcon(look.icon, size: 16).foregroundStyle(look.color).frame(width: 28, height: 28).background(BQ.page, in: Circle())
+            (Text(event.actor ?? "").fontWeight(.bold).foregroundColor(BQ.fg) + Text(" \(look.text) · \(time(event))"))
+              .bqFont(15, 21, relativeTo: .subheadline).foregroundStyle(BQ.fg2).padding(.top, 3)
+              .frame(maxWidth: .infinity, alignment: .leading)
+          }
+        }
+        .padding(.vertical, 8)
+        .background(alignment: .leading) { Rectangle().fill(BQ.sep).frame(width: 1.5).padding(.leading, 13.25) }
+        .accessibilityElement(children: .combine)
+      }
+    }
+  }
+
+  static func comment(_ event: ReadPREvent) -> String? {
+    if event.event == "review_comment" {
+      return event.thread?.comments.first?.body
+    }
+    return ["commented"].contains(event.event) && !event.body.isEmpty ? event.body : nil
+  }
+
+  private func time(_ event: ReadPREvent) -> String {
+    event.at.map { Feed.age(Date(timeIntervalSince1970: Double($0) / 1000)) } ?? ""
+  }
+
+  private func look(_ event: ReadPREvent) -> (icon: String, color: Color, text: String) {
+    switch event.event {
+    case "committed":
+      let count = Int(event.body) ?? 1
+      return ("git-commit-horizontal", BQ.fg2, count == 1 ? String(localized: "added 1 commit") : String(localized: "added \(count) commits"))
+    case "approved": return ("circle-check", BQ.ok, String(localized: "approved"))
+    case "changes_requested": return ("file-diff", BQ.bad, String(localized: "requested changes"))
+    case "review_requested": return ("eye", BQ.fg2, String(localized: "requested a review"))
+    case "merged": return ("git-merge", BQ.merged, String(localized: "merged into \(base)"))
+    case "closed": return ("git-pull-request-closed", BQ.bad, String(localized: "closed this"))
+    case "reopened": return ("git-pull-request", BQ.ok, String(localized: "reopened this"))
+    case "commented": return ("message-square", BQ.fg2, String(localized: "reviewed"))
+    default: return ("message-square", BQ.fg2, event.body.isEmpty ? String(localized: "updated this") : event.body)
+    }
+  }
+}
+
+/// The private review on the Mac: running, waiting to be delivered, or its findings for the version it read.
+struct PrivateReviewCard: View {
+  @Environment(CompanionSyncService.self) private var sync
+  let request: PullRequestSummary
+  let head: String
+  let read: ReadData?
+  let mac: MacBadge
+
+  var body: some View {
+    let review: ReadPRReview? = if case let .pullRequestReview(value) = read {
+      value
+    } else {
+      nil
+    }
+    let pending = sync.outbox.visibleEntries.filter { entry in
+      guard entry.request.destinationMacID == request.macID, case let .startReview(target, _) = entry.request.operation else { return false }
+      return target.number == Int64(request.number) && ![.accepted, .completed].contains(entry.state())
+    }.last
+    if review?.review != nil || pending != nil {
+      VStack(alignment: .leading, spacing: 10) {
+        HStack(spacing: 8) {
+          DesignIcon("sparkles", size: 17).foregroundStyle(BQ.brandText)
+          Text("Private review").bqFont(17, 22, weight: .semibold, relativeTo: .headline).frame(maxWidth: .infinity, alignment: .leading)
+          if let review, review.review?.active == false {
+            Text(review.findings.count == 1 ? String(localized: "1 finding") : String(localized: "\(review.findings.count) findings"))
+              .bqFont(13, 18, relativeTo: .footnote).foregroundStyle(BQ.fg2)
+          }
+        }
+        if let summary = review?.review, !summary.active {
+          ForEach(review?.findings ?? [], id: \.id) { finding in
+            VStack(alignment: .leading, spacing: 5) {
+              HStack(spacing: 8) {
+                let severity = (finding.severity ?? "Low").capitalized
+                Text(severity).bqFont(12, 16, weight: .bold, relativeTo: .caption)
+                  .foregroundStyle(severity == "Low" ? BQ.fg2 : severity == "High" ? BQ.bad : BQ.warn)
+                  .padding(.horizontal, 8).padding(.vertical, 1)
+                  .background(severity == "Low" ? BQ.pill : severity == "High" ? BQ.badTint : BQ.warnTint, in: Capsule())
+                Text(finding.title).bqFont(15, 20, weight: .semibold, relativeTo: .subheadline)
+              }
+              if let path = finding.path {
+                Text(finding.startLine.map { "\(path):\($0)" } ?? path).bqFont(12.5, 17, mono: true, relativeTo: .caption).foregroundStyle(BQ.fg2)
+              }
+              if !finding.body.isEmpty {
+                Text(finding.body).bqFont(14, 19, relativeTo: .subheadline).foregroundStyle(BQ.fg).lineLimit(4)
+              }
+            }
+            .padding(.horizontal, 12).padding(.vertical, 10).frame(maxWidth: .infinity, alignment: .leading)
+            .background(BQ.raised, in: RoundedRectangle(cornerRadius: 12))
+          }
+          let observed = summary.observedHead.map { String($0.prefix(7)) } ?? ""
+          Text(summary.observedHead == head ? String(localized: "Reviewed \(observed)") : String(localized: "Reviewed \(observed) · newer commit not covered"))
+            .bqFont(13, 18, relativeTo: .footnote).foregroundStyle(BQ.fg2)
+        } else if review?.review?.active == true {
+          HStack(spacing: 8) {
+            Spinner(size: 16).foregroundStyle(BQ.info)
+            Text("Reviewing on \(mac.name)")
+          }
+          .bqFont(15, 20, relativeTo: .subheadline).foregroundStyle(BQ.fg2)
+        } else if let pending {
+          HStack { Delivery.of(pending, mac: mac).chip; Spacer() }
+        }
+      }
+      .foregroundStyle(BQ.fg)
+      .padding(14)
+      .overlay { RoundedRectangle(cornerRadius: 16).strokeBorder(BQ.line, lineWidth: 1) }
+    }
+  }
+}
+
+/// Confirms an approve, merge, close or private review, with the facts it acts on; a review picks all commits or one consecutive range.
+struct PullRequestConfirm: View {
+  enum Act { case approve, merge, close, review }
+
+  let act: Act
+  let request: PullRequestSummary
+  let detail: ReadPullRequestDetail
+  let mac: MacBadge
+  let login: String?
+  let commits: [HostingCommit]
+  let seenHead: String?
+  let stale: Bool
+  let refresh: () -> Void
+  let run: ([String]) -> Void
+  @Environment(Overlays.self) private var overlays
+  @State private var range: ClosedRange<Int>?
+  @State private var anchor: Int?
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 12) {
+      Text(title).bqFont(20, 25, weight: .bold, relativeTo: .title3).foregroundStyle(BQ.fg)
+      Text("\(request.repository) #\(request.number) · \(detail.title)").bqFont(15, 20, relativeTo: .subheadline).foregroundStyle(BQ.fg2)
+      VStack(spacing: 0) {
+        ForEach(facts, id: \.0) { label, value in
+          HStack(alignment: .firstTextBaseline, spacing: 10) {
+            Text(label).foregroundStyle(BQ.fg2).frame(width: 72, alignment: .leading)
+            Text(value).foregroundStyle(BQ.fg).frame(maxWidth: .infinity, alignment: .leading)
+          }
+          .bqFont(15, 20, relativeTo: .subheadline)
+          .padding(.horizontal, 14).padding(.vertical, 10)
+          .overlay(alignment: .bottom) { Rectangle().fill(BQ.sep).frame(height: 0.5) }
+        }
+      }
+      .clipShape(RoundedRectangle(cornerRadius: 14))
+      .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(BQ.line, lineWidth: 1) }
+      if act == .review, !commits.isEmpty {
+        picker
+      }
+      if stale, act == .approve {
+        HStack(spacing: 8) {
+          DesignIcon("git-commit-horizontal", size: 16)
+          Text("New commits since you opened this")
+        }
+        .bqFont(15, 20, relativeTo: .subheadline).foregroundStyle(BQ.warn)
+        Button(action: refresh) {
+          Label { Text("Refresh") } icon: { DesignIcon("refresh-cw", size: 17) }
+            .bqFont(17, 22, weight: .semibold, relativeTo: .headline).foregroundStyle(BQ.fg)
+            .frame(maxWidth: .infinity, minHeight: 52).overlay { Capsule().strokeBorder(BQ.line, lineWidth: 1) }
+        }
+        .buttonStyle(.plain)
+      } else {
+        Button { run(selectedCommits) } label: {
+          Text(button).bqFont(17, 22, weight: .semibold, relativeTo: .headline).foregroundStyle(act == .review ? BQ.inverse : .white)
+            .frame(maxWidth: .infinity, minHeight: 52).background(buttonColor, in: Capsule())
+        }
+        .buttonStyle(.plain)
+      }
+      Button { overlays.dismiss() } label: {
+        Text("Cancel").bqFont(17, 22, relativeTo: .headline).foregroundStyle(BQ.brandText).frame(maxWidth: .infinity, minHeight: 44)
+      }
+      .buttonStyle(.plain)
+    }
+  }
+
+  private var github: Bool {
+    request.provider != "GITLAB"
+  }
+
+  private var host: String {
+    github ? "GitHub" : "GitLab"
+  }
+
+  private var merge: HostingPullRequestFacts.Merge {
+    detail.facts?.merge ?? .now
+  }
+
+  private var title: String {
+    switch act {
+    case .approve: String(localized: "Approve #\(request.number)?")
+    case .merge: String(localized: "Merge #\(request.number)?")
+    case .close: String(localized: "Close #\(request.number)?")
+    case .review: String(localized: "Request a private review?")
+    }
+  }
+
+  private var facts: [(String, String)] {
+    let head = String((detail.expectedHead ?? "").prefix(7))
+    let commits = detail.facts?.commits.map { $0 == 1 ? String(localized: "1 commit") : String(localized: "\($0) commits") }
+    let base = detail.baseRef ?? ""
+    return switch act {
+    case .approve: [(String(localized: "Version"), [head, commits].compactMap(\.self).joined(separator: " · ")),
+                    (String(localized: "As"), login.map { String(localized: "\($0) on \(host)") } ?? host)]
+    case .merge: [(String(localized: "Into"), github ? "\(base) · rebase" : base),
+                  (String(localized: "Result"), merge == .queue ? String(localized: "Joins the merge queue")
+                    : merge == .automatic ? String(localized: "Automatic merge when checks pass") : String(localized: "Merges now"))]
+    case .close: [(String(localized: "Branch"), String(localized: "\(detail.headRef ?? "") · kept"))]
+    case .review: [(String(localized: "Runs on"), mac.name)]
+    }
+  }
+
+  private var button: String {
+    switch act {
+    case .approve: return String(localized: "Approve")
+    case .merge: return merge == .queue ? String(localized: "Merge when ready") : merge == .automatic ? String(localized: "Turn on automatic merge") : String(localized: "Merge")
+    case .close: return String(localized: "Close pull request")
+    case .review:
+      guard let range, range.count < commits.count else { return String(localized: "Review all \(commits.count) commits") }
+      return range.count == 1 ? String(localized: "Review 1 commit") : String(localized: "Review \(range.count) commits")
+    }
+  }
+
+  private var buttonColor: Color {
+    act == .review ? BQ.fg : act == .close ? BQ.bad : BQ.brand
+  }
+
+  /// Empty means all commits; otherwise the chosen consecutive range, oldest first.
+  private var selectedCommits: [String] {
+    guard let range, range.count < commits.count else { return [] }
+    return commits[range].map(\.sha)
+  }
+
+  private var picker: some View {
+    let chosen = range ?? 0 ... commits.count - 1
+    let seen = seenHead.flatMap { head in commits.firstIndex { $0.sha == head } }
+    return VStack(alignment: .leading, spacing: 8) {
+      HStack {
+        Text("COMMITS").bqFont(13, 18, weight: .semibold, relativeTo: .footnote).foregroundStyle(BQ.fg2).kerning(0.3)
+        Spacer()
+        let all = range == nil && anchor == nil
+        Button {
+          range = nil
+          anchor = nil
+        } label: {
+          Text("All \(commits.count)").bqFont(14, 19, weight: .semibold, relativeTo: .subheadline).foregroundStyle(all ? BQ.inverse : BQ.fg)
+            .padding(.horizontal, 13).frame(minHeight: 34).background(all ? BQ.fg : BQ.pill, in: Capsule())
+        }
+        .buttonStyle(.plain).accessibilityAddTraits(all ? .isSelected : [])
+      }
+      VStack(spacing: 0) {
+        ForEach(commits.indices, id: \.self) { index in
+          let commit = commits[index]
+          let on = chosen.contains(index)
+          Button { pick(index) } label: {
+            HStack(spacing: 12) {
+              ZStack {
+                VStack(spacing: 0) {
+                  Rectangle().fill(on && index > chosen.lowerBound ? BQ.brand : .clear).frame(width: 2)
+                  Rectangle().fill(on && index < chosen.upperBound ? BQ.brand : .clear).frame(width: 2)
+                }
+                .padding(.vertical, -8)
+                if on {
+                  DesignIcon("check", size: 14).foregroundStyle(.white).frame(width: 22, height: 22).background(BQ.brand, in: Circle())
+                } else {
+                  Circle().strokeBorder(BQ.fg3, lineWidth: 1.5).background(BQ.surface, in: Circle()).frame(width: 22, height: 22)
+                }
+              }
+              .frame(width: 24)
+              VStack(alignment: .leading, spacing: 2) {
+                Text(commit.title).bqFont(15, 20, weight: .semibold, relativeTo: .subheadline).foregroundStyle(BQ.fg)
+                Text([String(commit.sha.prefix(7)), commit.author, commit.at.map { Feed.age($0) }].compactMap(\.self).joined(separator: " · "))
+                  .bqFont(12.5, 17, relativeTo: .caption).foregroundStyle(BQ.fg2)
+              }
+              .frame(maxWidth: .infinity, alignment: .leading)
+              if let seen, index > seen {
+                Text("New").bqFont(12, 16, weight: .bold, relativeTo: .caption).foregroundStyle(BQ.warn)
+                  .padding(.horizontal, 8).padding(.vertical, 1).background(BQ.warnTint, in: Capsule())
+              }
+            }
+            .padding(.leading, 12).padding(.trailing, 14).padding(.vertical, 8).frame(minHeight: 56)
+            .background(on ? BQ.brandTint : BQ.surface)
+            .overlay(alignment: .bottom) { Rectangle().fill(BQ.sep).frame(height: 0.5) }
+            .contentShape(Rectangle())
+          }
+          .buttonStyle(.plain)
+          .accessibilityLabel("\(commit.title), \(String(commit.sha.prefix(7)))")
+          .accessibilityAddTraits(on ? .isSelected : [])
+        }
+      }
+      .clipShape(RoundedRectangle(cornerRadius: 14))
+      .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(BQ.line, lineWidth: 1) }
+      Text(hint(chosen)).bqFont(13.5, 18, relativeTo: .footnote).foregroundStyle(anchor == nil ? BQ.fg2 : BQ.brandText)
+    }
+  }
+
+  private func pick(_ index: Int) {
+    if let start = anchor {
+      range = min(start, index) ... max(start, index)
+      anchor = nil
+    } else {
+      range = index ... index
+      anchor = index
+    }
+  }
+
+  private func hint(_ chosen: ClosedRange<Int>) -> String {
+    if anchor != nil {
+      return String(localized: "Tap the other end of the range")
+    }
+    let first = String(commits[chosen.lowerBound].sha.prefix(7))
+    let last = String(commits[chosen.upperBound].sha.prefix(7))
+    let span = chosen.count == 1 ? first : "\(first) → \(last)"
+    return chosen.count == commits.count ? String(localized: "All \(commits.count) commits · \(span)")
+      : String(localized: "\(chosen.count) of \(commits.count) commits · \(span)")
+  }
+}

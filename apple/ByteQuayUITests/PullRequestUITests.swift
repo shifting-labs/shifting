@@ -1,0 +1,77 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+import XCTest
+
+final class PullRequestUITests: XCTestCase {
+  @MainActor
+  func testDetailTabsDiffConfirmsAndReviewRangeOnSampleData() {
+    continueAfterFailure = false
+    for dark in [false, true] {
+      let app = XCUIApplication()
+      app.launchArguments = ["--ui-sample", "--ui-design-capture", "--ui-screen", "pr-142"]
+      if dark {
+        app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL", "-AppleInterfaceStyle", "Dark", "--ui-dark"]
+      }
+      app.launch()
+      let suffix = dark ? "Dark · Large text" : "Light"
+      XCTAssertTrue(app.staticTexts["Description"].waitForExistence(timeout: 10))
+      capture("PR · \(suffix)")
+
+      app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Files")).firstMatch.tap()
+      let rates = app.buttons["src/tax/rates.ts, 12 additions, 7 deletions"]
+      XCTAssertTrue(rates.waitForExistence(timeout: 5))
+      rates.tap()
+      XCTAssertTrue(app.staticTexts["@@ -12,9 +12,14 @@"].waitForExistence(timeout: 5))
+      capture("Diff · \(suffix)")
+      app.buttons["Back"].firstMatch.tap()
+
+      app.buttons["Approve"].tap()
+      XCTAssertTrue(app.staticTexts["Approve #142?"].waitForExistence(timeout: 5))
+      capture("Approve · \(suffix)")
+      app.buttons["Approve"].firstMatch.tap()
+      XCTAssertTrue(app.staticTexts["Sample data · nothing was sent"].waitForExistence(timeout: 5))
+
+      app.buttons["Review"].tap()
+      XCTAssertTrue(app.staticTexts["Request a private review?"].waitForExistence(timeout: 5))
+      XCTAssertTrue(app.buttons["Review all 3 commits"].exists)
+      let second = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Read tax rates through the cache")).firstMatch
+      let third = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Invalidate a region")).firstMatch
+      for _ in 0 ..< 4 where !third.isHittable {
+        app.swipeUp()
+      }
+      second.tap()
+      third.tap()
+      XCTAssertTrue(app.buttons["Review 2 commits"].waitForExistence(timeout: 3))
+      capture("Review range · \(suffix)")
+      app.buttons["Cancel"].firstMatch.tap()
+
+      app.buttons["More actions"].firstMatch.tap()
+      XCTAssertTrue(app.buttons["Copy link"].waitForExistence(timeout: 5))
+      capture("More · \(suffix)")
+      app.buttons["Merge"].tap()
+      XCTAssertTrue(app.staticTexts["Merge #142?"].waitForExistence(timeout: 5))
+      XCTAssertTrue(app.staticTexts["main · rebase"].exists && app.buttons["Merge when ready"].exists)
+      capture("Merge · \(suffix)")
+      app.terminate()
+    }
+  }
+
+  @MainActor
+  private func capture(_ name: String) {
+    let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+    attachment.name = name
+    attachment.lifetime = .keepAlways
+    add(attachment)
+  }
+}

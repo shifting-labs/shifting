@@ -53,7 +53,11 @@ struct GitHubClient: HostingClient {
         viewerPermission
         pullRequest(number: $number) {
           \(Self.row)
-          body headRefName baseRefName
+          body headRefName baseRefName additions deletions url isMergeQueueEnabled isInMergeQueue
+          autoMergeRequest { enabledAt }
+          commitCount: commits(first: 1) { totalCount }
+          labels(first: 20) { nodes { name } }
+          latestReviews(first: 50) { nodes { state } }
           checkSuites: commits(last: 1) { nodes { commit { statusCheckRollup { contexts(first: 100) { nodes {
             __typename
             ... on CheckRun { name status conclusion startedAt completedAt }
@@ -67,9 +71,14 @@ struct GitHubClient: HostingClient {
     guard let repository = data.repository, let node = repository.pullRequest, let pullRequest = node.row.pullRequest(viewer: data.viewer.login)
     else { throw HostingClientError.notFound }
     let checks = (node.checkSuites.nodes.first??.commit.statusCheckRollup?.contexts.nodes ?? []).compactMap { $0?.check }
+    let facts = HostingPullRequestFacts(commits: node.commitCount?.totalCount, additions: node.additions, deletions: node.deletions,
+                                        approvals: node.latestReviews.map { $0.nodes.count { $0?.state == "APPROVED" } },
+                                        labels: node.labels?.nodes.compactMap { $0?.name } ?? [], url: node.url,
+                                        merge: node.isMergeQueueEnabled == true ? .queue : .now,
+                                        mergePending: node.isInMergeQueue == true || node.autoMergeRequest != nil)
     return HostingPullRequestDetail(viewer: data.viewer.login, pullRequest: pullRequest, body: node.body, headRef: node.headRefName,
                                     baseRef: node.baseRefName, checks: checks,
-                                    viewerCanWrite: ["ADMIN", "MAINTAIN", "WRITE"].contains(repository.viewerPermission ?? ""))
+                                    viewerCanWrite: ["ADMIN", "MAINTAIN", "WRITE"].contains(repository.viewerPermission ?? ""), facts: facts)
   }
 
   func timeline(repository: String, number: Int, after: String?) async throws -> HostingTimelinePage {
@@ -361,13 +370,29 @@ struct GitHubClient: HostingClient {
     }
 
     struct PullRequest: Decodable {
+      struct Total: Decodable { let totalCount: Int }
+      struct Name: Decodable { let name: String }
+      struct Review: Decodable { let state: String }
+      struct AutoMerge: Decodable { let enabledAt: Date? }
       let row: Row
       let body: String
       let headRefName: String
       let baseRefName: String
       let checkSuites: Suites
+      let additions: Int?
+      let deletions: Int?
+      let url: String?
+      let isMergeQueueEnabled: Bool?
+      let isInMergeQueue: Bool?
+      let autoMergeRequest: AutoMerge?
+      let commitCount: Total?
+      let labels: Connection<Name>?
+      let latestReviews: Connection<Review>?
 
-      private enum Keys: String, CodingKey { case body, headRefName, baseRefName, checkSuites }
+      private enum Keys: String, CodingKey {
+        case body, headRefName, baseRefName, checkSuites, additions, deletions, url, isMergeQueueEnabled, isInMergeQueue, autoMergeRequest, commitCount, labels, latestReviews
+      }
+
       init(from decoder: any Decoder) throws {
         row = try Row(from: decoder)
         let values = try decoder.container(keyedBy: Keys.self)
@@ -375,6 +400,15 @@ struct GitHubClient: HostingClient {
         headRefName = try values.decode(String.self, forKey: .headRefName)
         baseRefName = try values.decode(String.self, forKey: .baseRefName)
         checkSuites = try values.decode(Suites.self, forKey: .checkSuites)
+        additions = try values.decodeIfPresent(Int.self, forKey: .additions)
+        deletions = try values.decodeIfPresent(Int.self, forKey: .deletions)
+        url = try values.decodeIfPresent(String.self, forKey: .url)
+        isMergeQueueEnabled = try values.decodeIfPresent(Bool.self, forKey: .isMergeQueueEnabled)
+        isInMergeQueue = try values.decodeIfPresent(Bool.self, forKey: .isInMergeQueue)
+        autoMergeRequest = try values.decodeIfPresent(AutoMerge.self, forKey: .autoMergeRequest)
+        commitCount = try values.decodeIfPresent(Total.self, forKey: .commitCount)
+        labels = try values.decodeIfPresent(Connection<Name>.self, forKey: .labels)
+        latestReviews = try values.decodeIfPresent(Connection<Review>.self, forKey: .latestReviews)
       }
     }
 

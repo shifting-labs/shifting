@@ -44,10 +44,11 @@ struct RootView: View {
                   }
                 }
                 .navigationDestination(for: PullRequestListRoute.self) { PullRequestList(route: $0) }
-                // ponytail: the pre-v3 detail and Issues/Tasks screens until U6 and U7 replace them.
                 .navigationDestination(for: PullRequestSummary.self) { pull in
-                  PullRequestDetailView(request: pull).hidesTabBar().onAppear { store.rememberOpenedPullRequest(pull) }
+                  PullRequestScreen(request: pull).onAppear { store.rememberOpenedPullRequest(pull) }
                 }
+                .navigationDestination(for: PatchRoute.self) { PatchView(route: $0) }
+                // ponytail: the pre-v3 Issues/Tasks screens until U7 replaces them.
                 .navigationDestination(for: WorkListRoute.self) { WorkView(showItems: $0 == .issues, showsBackButton: true) }
             }
           case .settings:
@@ -136,6 +137,18 @@ extension UINavigationController: @retroactive UIGestureRecognizerDelegate {
       case "drawer": shell.drawerOpen = true
       case "chat": shell.assistantPath.append(ChatRoute(macID: SampleData.studio, conversationID: SampleData.id(101)))
       case "work": shell.area = .work
+      case let screen? where screen.hasPrefix("pr-") || screen == "patch":
+        // pr-142, pr-checks, pr-files, patch: the design's pull request states on sample data.
+        shell.area = .work
+        let number = Int(screen.dropFirst(3)) ?? 142
+        guard let pull = SampleData.pullRequests(now: .now).first(where: { $0.number == number }) else { break }
+        PullRequestScreen.firstTab = screen == "pr-checks" ? .checks : screen == "pr-files" ? .files : .conversation
+        var path = NavigationPath([PullRequestListRoute()])
+        path.append(pull)
+        if screen == "patch" {
+          path.append(PatchRoute(pullRequest: pull, head: pull.headSHA, path: "src/tax/rates.ts", additions: 12, deletions: 7))
+        }
+        shell.workPath = path
       case "prs", "prs-yours", "prs-recent", "prs-circle":
         shell.area = .work
         let list: PRSection = switch requested {

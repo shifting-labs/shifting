@@ -49,7 +49,7 @@ struct NavigationPullRequestView: View {
   var body: some View {
     Group {
       if let request {
-        ConnectedPullRequestDetail(request: request, polls: false)
+        PullRequestScreen(request: request)
           .onAppear { store.rememberOpenedPullRequest(request) }
           .onChange(of: request) { _, value in store.rememberOpenedPullRequest(value) }
       } else {

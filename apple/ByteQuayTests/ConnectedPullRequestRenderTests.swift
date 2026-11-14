@@ -25,21 +25,6 @@ final class ConnectedPullRequestRenderTests: XCTestCase {
   }
 
   @MainActor
-  func testConnectedSectionsLightAndDarkLargeText() async throws {
-    for tab in [PullRequestDetailTab.checks, .discussion, .files] {
-      try await render(style: .light, largeText: false, tab: tab)
-      try await render(style: .dark, largeText: true, tab: tab)
-    }
-  }
-
-  @MainActor
-  func testLinkedDetailLoadsSectionsWithoutOwningOverviewPolling() async throws {
-    for tab in [PullRequestDetailTab.discussion, .files] {
-      try await render(style: .light, largeText: false, tab: tab, pollSections: true)
-    }
-  }
-
-  @MainActor
   func testAPairingTheMacNoLongerPublishesIsMarkedUnconfirmed() async throws {
     let fixture = PRDetailFixture(now: .now)
     let suite = "Pairing-unconfirmed-\(UUID().uuidString)"
@@ -245,8 +230,9 @@ final class ConnectedPullRequestRenderTests: XCTestCase {
     }
   }
 
+  /// The screen reads the timeline and files itself from GitHub once it knows the head; only the private review is asked of the Mac.
   @MainActor
-  private func render(style: UIUserInterfaceStyle, largeText: Bool, tab: PullRequestDetailTab = .overview, pollSections: Bool = false) async throws {
+  private func render(style: UIUserInterfaceStyle, largeText: Bool) async throws {
     let fixture = PRDetailFixture(now: .now)
     let suite = "PR-render-\(UUID().uuidString)"
     let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
@@ -270,18 +256,11 @@ final class ConnectedPullRequestRenderTests: XCTestCase {
     let query = ReadQuery.pullRequest(workspaceID: "workspace", number: 12)
     await sync.load(query, macID: fixture.mac.id, store: store)
     XCTAssertNotNil(sync.reads.state(query, macID: fixture.mac.id).data)
-    if !pollSections, tab == .discussion || tab == .files {
-      let section: ReadQuery = tab == .discussion
-        ? .pullRequestDiscussion(workspaceID: "workspace", number: 12, expectedHead: fixture.head, page: 1, pageSize: 20)
-        : .pullRequestFiles(workspaceID: "workspace", number: 12, expectedHead: fixture.head, page: 1, pageSize: 30)
-      await sync.load(section, macID: fixture.mac.id, store: store)
-      XCTAssertNotNil(sync.reads.state(section, macID: fixture.mac.id).data)
-    }
     let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
     let window = UIWindow(windowScene: scene)
     let controller = UIHostingController(rootView: NavigationStack {
-      ConnectedPullRequestDetail(request: fixture.request(), polls: false, pollsSections: pollSections, tab: tab)
-    }.environment(store).environment(sync).environment(\.scenePhase, .active).environment(\.dynamicTypeSize, largeText ? .accessibility3 : .large))
+      PullRequestScreen(request: fixture.request())
+    }.environment(store).environment(sync).environment(Overlays()).environment(Shell()).environment(\.scenePhase, .active).environment(\.dynamicTypeSize, largeText ? .accessibility3 : .large))
     window.overrideUserInterfaceStyle = style
     window.rootViewController = controller
     window.windowLevel = .alert + 1
@@ -290,25 +269,25 @@ final class ConnectedPullRequestRenderTests: XCTestCase {
     controller.view.layoutIfNeeded()
     try await Task.sleep(for: .milliseconds(250))
     controller.view.layoutIfNeeded()
-    if pollSections {
-      let section: ReadQuery = tab == .discussion
-        ? .pullRequestDiscussion(workspaceID: "workspace", number: 12, expectedHead: fixture.head, page: 1, pageSize: 20)
-        : .pullRequestFiles(workspaceID: "workspace", number: 12, expectedHead: fixture.head, page: 1, pageSize: 30)
+    for section in [ReadQuery.pullRequestDiscussion(workspaceID: "workspace", number: 12, expectedHead: fixture.head, page: 1, pageSize: 20),
+                    .pullRequestFiles(workspaceID: "workspace", number: 12, expectedHead: fixture.head, page: 1, pageSize: 30)]
+    {
       for _ in 0 ..< 100 where sync.reads.state(section, macID: fixture.mac.id).data == nil {
         try await Task.sleep(for: .milliseconds(50))
       }
       XCTAssertNotNil(sync.reads.state(section, macID: fixture.mac.id).data)
-      let interests = await cloud.interests
-      XCTAssertEqual(interests.map(\.query), [.catalog])
-      XCTAssertTrue(interests.allSatisfy { $0.destinationMacID == fixture.mac.id })
-      XCTAssertTrue(HostingStub.requests(token).contains { $0.url.hasPrefix("https://api.github.com/") })
     }
+    let interests = await cloud.interests
+    XCTAssertTrue(interests.allSatisfy {
+      if case .pullRequestReview = $0.query {
+        return true
+      }
+      return $0.query == .catalog
+    })
+    XCTAssertTrue(HostingStub.requests(token).contains { $0.url.hasPrefix("https://api.github.com/") })
+    controller.view.layoutIfNeeded()
     let scroll = try XCTUnwrap(scrollView(in: controller.view))
-    if tab == .overview {
-      // The floating action bar adds bottom inset, so the overview scrolls once content and insets pass the screen.
-      XCTAssertGreaterThan(scroll.contentSize.height + scroll.adjustedContentInset.top + scroll.adjustedContentInset.bottom, scroll.bounds.height)
-    }
-    let name = "PR \(style == .dark ? "dark" : "light") \(largeText ? "large" : "default") \(tab.rawValue)"
+    let name = "PR \(style == .dark ? "dark" : "light") \(largeText ? "large" : "default")"
     capture(window, name: name)
     if largeText {
       scroll.setContentOffset(CGPoint(x: 0, y: scroll.contentSize.height * 0.35), animated: false)
