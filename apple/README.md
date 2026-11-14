@@ -33,16 +33,21 @@ distinguishes implemented features from completed end-to-end and physical-device
 checks. The separate connection check uses a synthetic
 record; that diagnostic alone does not establish pairing or remote execution.
 
-In an Assistant conversation, **Listen** reads the displayed reply aloud
-using the iPhone's local speech synthesis; **Stop** stops playback. VoiceOver
-labels these controls **Play reply** and **Stop playback**. Playback
-never starts automatically. Leaving the conversation, changing its Mac or reply,
-backgrounding the app, or starting dictation stops playback. No audio file is
-created, uploaded, or added to task history.
+In an Assistant conversation, **Play** reads a reply aloud using the iPhone's
+local speech synthesis; tapping it again stops playback. VoiceOver labels these
+controls **Play reply** and **Stop playback**. With **Settings → Voice → Read
+replies aloud** on, a reply to a message sent from that screen plays when it
+finishes. Leaving the conversation or backgrounding the app stops playback. No
+audio file is created, uploaded, or added to task history.
 
-The microphone button requests dictation permissions only when pressed. On
-supported devices and languages, recognized text becomes an unsent draft; only
-**Send** queues it for the Mac. Changing conversations cancels pending dictation.
+Every composer and card field has a round hold-to-talk button. Holding it for a
+moment asks for dictation permissions the first time, then records; on-device
+recognition turns the speech into text. Releasing sends that text after 3
+seconds unless **✕**, **Edit**, or **Send now** is tapped first; sliding away
+before releasing discards it. **Settings → Voice** sets 3 or 5 seconds or
+**Review before sending**, which waits for **Send** instead. With VoiceOver, a
+double-tap starts a clip and another double-tap ends it, followed by the same
+countdown. Recordings and partial transcripts are never stored or uploaded.
 Playback and dictation stop each other. Simulator checks cover cancellation and
 controls in light mode and large-text dark mode; real microphone/speaker output,
 audio routes, interruptions, and available language assets still require a
@@ -97,12 +102,14 @@ remain separate from simulator verification.
    older desktop session after its tasks finish so it loads the current backend
    and helper.
 5. On the Mac, open **Settings → Personal → iPhone access**, enable access, and
-   create a six-digit code. On the phone, open **Settings → Pair a Mac**, select
-   this Mac, enter the code, and tap **Request pairing**. Approve the ByteQuay
-   popup on the Mac. Repeat once for each Mac; later connections need no code.
-6. Allow notifications when the phone asks, so a Mac's questions reach it.
-   Then open **Settings → GitHub and GitLab** and add a token that can write
-   pull requests, signed in as the account the Mac uses.
+   create a six-digit code. On the phone, open **Settings → Pair a Mac** and
+   type the code on the keypad; if several Macs show codes, pick this one.
+   Approve the ByteQuay popup on the Mac. Repeat once for each Mac; later
+   connections need no code.
+6. Allow notifications when the phone asks, so a Mac's decisions, results, and
+   stopped tasks reach it. Then open **Settings → GitHub** or **GitLab** and
+   sign in with a token that can write pull requests, as the account the Mac
+   uses.
 
 Keep the installed app when updating: build and run the same bundle identifier
 on the same phone to preserve its local pairing and drafts. The development
@@ -152,14 +159,13 @@ to compare them during setup. The backend stores authority locally; a cloud
 record cannot approve a phone. Disable or revoke withdraws local authority immediately and
 retries cloud cleanup if offline. Task views carry their Mac and freshness.
 
-On iPhone, **Work → Inbox** combines task-result and decision references from
-paired Macs. Each entry names its source Mac; opening it marks that revision
-read on this phone and loads the original task's current details. A saved
-entry does not establish that its Mac is online. The inbox keeps local read
-marks through repeat snapshots and reconnect, removes read/resolved rows after
-seven days, and discloses omitted entries when its bounds are reached. It does
-not copy result bodies or approval/question contents into notifications. Live
-multi-Mac and physical notification checks are tracked in the checklist.
+On iPhone, the Assistant page gathers decisions and results from every paired
+Mac; each card names its source Mac, and **Tasks** in **Work** lists them by
+state. A saved card does not establish that its Mac is online. Notifications
+name only the Mac and the kind, such as "Travel Mac · Approval"; **Settings →
+Notifications** chooses decisions, results, and stopped tasks. They never carry
+result bodies or approval/question contents. Live multi-Mac and physical
+notification checks are tracked in the checklist.
 
 To develop with CloudKit enabled, set `DEVELOPMENT_TEAM` in
 `apple/Local.xcconfig`; the desktop's build then signs the helper for that team
@@ -246,9 +252,10 @@ Apple can delay, coalesce, or omit background notifications, so foreground
 polling and the Mac's periodic sync remain necessary. See Apple's
 [subscription documentation](https://developer.apple.com/documentation/cloudkit/ckrecordzonesubscription)
 and [background-delivery limits](https://developer.apple.com/documentation/usernotifications/pushing-background-updates-to-your-app).
-These silent updates show nothing. A decision instead raises a visible alert
-through a separate subscription on its own record type, which carries generic
-text only and opens the Inbox when tapped.
+These silent updates show nothing. Decisions, results, and stopped tasks instead
+raise a visible alert through a separate subscription on its own record type,
+filtered by the kinds chosen in **Settings → Notifications**. The alert reads
+"‹Mac› · ‹kind›" and opens the Assistant's Decision section when tapped.
 
 The targets include the platform APNs entitlement and the iPhone remote
 notification background mode. Existing development profiles may need Xcode's

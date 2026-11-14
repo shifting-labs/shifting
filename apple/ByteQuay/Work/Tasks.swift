@@ -99,6 +99,7 @@ struct TaskRow: View {
   var title: String?
   let line: String
   var deadline: Date?
+  var finishedAt: Date?
 
   var body: some View {
     let look = Self.look(task.status)
@@ -121,7 +122,7 @@ struct TaskRow: View {
             }
             .bqFont(14, 19, relativeTo: .subheadline)
           } else {
-            Text(Feed.span(Double(task.elapsedSeconds))).bqFont(14, 19, relativeTo: .subheadline).foregroundStyle(BQ.fg2)
+            Text(Feed.span(Double(task.runSeconds(finishedAt: finishedAt)))).bqFont(14, 19, relativeTo: .subheadline).foregroundStyle(BQ.fg2)
           }
         }
         Text(line).bqFont(15, 20, relativeTo: .subheadline).foregroundStyle(BQ.fg2)
@@ -175,7 +176,8 @@ private struct ResultRow: View {
         .padding(.horizontal, 16).frame(minHeight: 56)
       } else {
         Button { shell.workPath.append(TaskRoute(macID: result.run.task.macID, taskID: result.run.task.id)) } label: {
-          TaskRow(task: result.run.task, mac: result.run.mac, title: result.verdict, line: result.run.task.title)
+          TaskRow(task: result.run.task, mac: result.run.mac, title: result.verdict, line: result.run.task.title,
+                  finishedAt: result.result.map { Date(timeIntervalSince1970: Double($0.updatedAt) / 1000) })
         }
         .buttonStyle(.plain)
         .swipeActions(edge: .trailing, allowsFullSwipe: true) {
@@ -219,7 +221,8 @@ struct TaskScreen: View {
               } else {
                 DesignIcon(look.icon, size: 14)
               }
-              Text(task.status == .stopped || task.status == .failed ? look.label : "\(look.label) · \(Feed.span(Double(task.elapsedSeconds)))")
+              let finished = run.detail?.latestResult.map { Date(timeIntervalSince1970: Double($0.updatedAt) / 1000) }
+              Text(task.status == .stopped || task.status == .failed ? look.label : "\(look.label) · \(Feed.span(Double(task.runSeconds(finishedAt: finished))))")
             }
             .bqFont(14, 19, weight: .semibold, relativeTo: .subheadline).foregroundStyle(look.color)
             .padding(.horizontal, 10).frame(minHeight: 28).background(look.tint, in: Capsule())

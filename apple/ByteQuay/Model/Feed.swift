@@ -403,3 +403,13 @@ struct Feed {
     return date.formatted(.dateTime.month(.abbreviated).day())
   }
 }
+
+extension TaskSummary {
+  /// How long it ran: until its result for a finished task, until now for one still going.
+  func runSeconds(finishedAt: Date?) -> Int {
+    guard let finishedAt, status != .running, status != .needsInput else { return elapsedSeconds }
+    // The snapshot's time counts to when it was published, so the start is that time minus the elapsed seconds.
+    let started = updatedAt.addingTimeInterval(-Double(elapsedSeconds))
+    return max(0, Int(finishedAt.timeIntervalSince(started)))
+  }
+}

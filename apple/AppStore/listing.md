@@ -26,8 +26,8 @@ Availability: iPhone only. Leave Apple Vision Pro off; the app isn't tested ther
 
 ## Promotional text
 
-Answer your agents' questions, guide running tasks, and approve pull requests
-from your iPhone while ByteQuay works on your Mac.
+Answer your agents' questions, talk to the Assistant, and review pull requests
+from your iPhone while ByteQuay works on your Macs.
 
 ## Description
 
@@ -37,12 +37,13 @@ your desk.
 ByteQuay is a free, open-source Mac app for pull requests and coding agents.
 Pair this iPhone with ByteQuay on your Macs, then:
 
-• Talk to the Assistant on any of your Macs
-• Start tasks, follow their progress, guide them, or stop them
-• Answer an agent's question from a notification
-• Read pull requests with their checks, discussion, and changed files
+• Talk to the Assistant on any of your Macs, typing or holding to talk
+• See decisions, today's plan, running tasks, and results on one page
+• Answer an agent's question or approve a command from a notification
+• Start, guide, follow up on, or stop tasks
+• Read pull requests with their checks, discussion, and diffs
 • Approve, merge, or close pull requests on GitHub or GitLab
-• See results and decisions from all your Macs in one Inbox
+• Ask your Mac for a private review of all commits or a chosen range
 
 Private by design: requests travel through your own private iCloud database,
 and pull requests load straight from GitHub or GitLab with your own token.
@@ -70,15 +71,16 @@ Notes:
 ByteQuay for iPhone is a companion to ByteQuay for Mac, a free, open-source
 desktop app (https://github.com/shifting-labs/bytequay). It has no accounts of
 its own. To see every screen without a Mac, open Settings and tap "Explore with
-sample data"; the sample shows the Assistant, tasks, a decision, pull requests,
-and settings.
+sample data"; the sample shows the Assistant, decisions, tasks, issues, pull
+requests, and settings.
 
 With a real Mac, the phone pairs using a six-digit code shown on the Mac, then
 both use the user's own private iCloud database (CloudKit). Pull requests load
 from GitHub or GitLab with a personal access token the user adds in Settings;
-it stays in the Keychain. Notifications only say "A Mac needs your decision."
-The microphone and speech recognition are used only for on-device dictation
-after the user taps the microphone.
+it stays in the Keychain. Notifications name only the Mac and the kind, such as
+"Travel Mac · Approval". The microphone and speech recognition are used only
+for on-device dictation while the user holds the talk button; dictated text
+sends after a 3-second countdown the user can cancel or edit.
 
 ## App Privacy
 

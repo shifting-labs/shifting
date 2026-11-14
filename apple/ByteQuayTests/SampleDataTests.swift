@@ -42,3 +42,18 @@ struct SampleDataTests {
     #expect(store.macs.isEmpty && Feed(store: store, sync: sync, now: now).today == nil)
   }
 }
+
+@MainActor
+struct TaskRunTimeTests {
+  @Test func finishedTaskRunsUntilItsResultAndRunningOneUntilNow() {
+    let published = Date(timeIntervalSince1970: 2_000_000_000)
+    func task(_ status: TaskStatus) -> TaskSummary {
+      TaskSummary(id: "t", macID: SampleData.studio, title: "T", repository: "sample/app", agent: "Claude", status: status, currentRequest: "",
+                  latestResult: nil, updatedAt: published, elapsedSeconds: 11 * 3600)
+    }
+    let started = published.addingTimeInterval(-11 * 3600)
+    #expect(task(.completed).runSeconds(finishedAt: started.addingTimeInterval(48 * 60)) == 48 * 60)
+    #expect(task(.running).runSeconds(finishedAt: started.addingTimeInterval(48 * 60)) == 11 * 3600)
+    #expect(task(.completed).runSeconds(finishedAt: nil) == 11 * 3600)
+  }
+}

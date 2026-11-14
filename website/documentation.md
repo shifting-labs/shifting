@@ -1008,77 +1008,76 @@ and keeps the full break time.
 The iPhone companion is in development, not an App Store download. These steps
 assume you have the development app installed on your iPhone and a Mac build
 that supports iPhone access. Sign in to the same iCloud account on every device.
+To look around first, open **Settings → Explore with sample data**.
 
 ### Pair each Mac
 
 1. On the Mac, open **Settings → Personal → iPhone access**. Give it a
    recognizable **Mac name**, then turn on **Allow iPhone access**.
 2. Choose **Create code** to display a six-digit code.
-3. On iPhone, open **Settings → Pair a Mac**, select that Mac, name your iPhone,
-   enter the six digits, and tap **Request pairing**. Use **Refresh Macs** if
-   the Mac is not listed yet.
-4. Approve the popup on the Mac for the phone you are pairing. Pending requests
-   also remain in the Mac's **iPhone access** settings.
-   Its work appears on the phone after approval and sync.
+3. On iPhone, open **Settings → Pair a Mac** and type the six digits on the
+   keypad. If several Macs show codes, pick the one you are pairing.
+4. Approve the popup on the Mac. Its work appears on the phone after approval
+   and sync.
 
 Codes expire after five minutes; create another if needed. Repeat these steps
 on each Mac. Keep each Mac awake with ByteQuay running to receive requests and
-send updates. A saved view or last-contact time does not mean the Mac is online.
+send updates. A Mac shows **Online** in **Settings** only while it has been in
+touch in the last few minutes.
 
-Allow notifications when the phone asks. A Mac's question then shows as a
-notification; tap it to open the Inbox. If notifications are off, **Settings**
-shows **Turn on notifications**.
+Allow notifications when the phone asks. A notification names only the Mac and
+the kind, such as **Travel Mac · Approval**; tap it to open the decision.
+**Settings → Notifications** chooses **Decisions**, **Results**, and **Stopped
+tasks**. If notifications are off, **Assistant** and **Settings** show
+**Turn on**.
 
 ### Sign in to GitHub or GitLab
 
 The phone reads pull requests straight from GitHub or GitLab, so they load
-while your Macs sleep. Open **Settings → GitHub and GitLab**, choose the
-service and, for GitLab, its server, paste a personal access token, and tap
-**Add account**. To approve,
-merge, or close, the token must be able to write pull requests: on GitHub,
-**Pull requests** read and write; on GitLab, the `api` scope. Sign in as the
-account your Mac uses. The token stays in the phone's Keychain.
+while your Macs sleep. Open **Settings → GitHub** or **GitLab**, paste a
+personal access token, set the server for GitLab, and tap **Sign in**. To
+approve, merge, or close, the token must be able to write pull requests: on
+GitHub, **Pull requests** read and write; on GitLab, the `api` scope. Sign in
+as the account your Mac uses. The token stays in the phone's Keychain.
 
 ### Work from your phone
 
-Use the Mac selector to filter received work; **All Macs** combines it. Choose
-a specific Mac before browsing its repositories. In Assistant, **To** selects
-the destination for a new message. Existing tasks and conversations stay on
-their original Mac when you change selection.
+The tab bar holds **Assistant**, **Work**, and **Settings**. Work stays on the
+Mac it came from; the Mac filter in **Work** narrows what you see.
 
-- **Assistant:** choose a destination in **To**, type your request, and send it,
-  or open an existing conversation under **Chats**. **Needs you**, **Running**,
-  and **Results** show current work; open a linked item to see its details.
-  Results previews two completed items; **Show all** reveals the rest.
-  During a reply, **Steer reply** sends guidance and **Stop reply** stops it.
-- **Work:** open **… → New task**, choose its Mac and repository, enter a
-  prompt, then tap **Start task**. Open a task for its current state, result,
-  follow-up, guidance, stop, or pending decision controls. **Work items** opens
-  linked work; **… → Inbox** combines results and decisions with their source Macs.
-- **Pull requests:** choose a Mac and repository, then **Review requested**,
-  **Yours**, **Watched**, or **Recent**. Open a PR for checks, discussion,
-  changed files, and private review findings. **Approve** in the bottom bar,
-  and **Merge pull request** or **Close pull request** under **…**, go straight
-  to GitHub or GitLab after you confirm, and only for the version you see.
-  **Review** asks the Mac for a private review; **Request status** shows its
-  progress. Check the returned outcome:
-  a queued merge or enabled automatic merge does not mean the PR has merged.
-- **Circles and Recent:** use the Circle filter in **Pull requests**; manage
-  Circle membership on its Mac. **Settings → Watched repositories** controls
-  which received repositories appear on this phone. **Recent** is phone-local;
-  **Settings → Recent history** changes its retention or clears it.
-- **Voice:** tap the Assistant microphone to dictate on supported devices and
-  languages, review the draft, then send it. **Listen** reads a reply aloud;
-  **Stop** stops playback. VoiceOver calls these controls **Play reply** and
-  **Stop playback**. Voice never sends a message automatically.
+- **Assistant:** type to the Assistant, or hold the round button to talk. The
+  pill under the text chooses which Mac gets a new message. The page lists
+  **Decision**, **Today**, **Running**, **Results**, and **My work**; answer,
+  guide, stop, continue, or dismiss each card where it is, and tick off Today's
+  items. **Chats** at the top left opens earlier conversations.
+- **Work:** **Pull requests**, **Issues**, and **Tasks** open their lists;
+  a repository opens its pull requests; **Recent** shows what you opened on
+  this phone. **New task** picks a Mac, a repository, and a prompt.
+- **Pull requests:** switch between **Review requested**, **Yours**,
+  **Watched**, and **Recent**, and filter by state, repository, or Circle. A
+  pull request shows its conversation, checks, and files. **Approve**, and
+  **Merge** or **Close** under **…**, go straight to GitHub or GitLab after
+  you confirm, and only for the version you see; GitHub merges rebase. A queued
+  merge or automatic merge is not merged yet. **Review** asks the Mac for a
+  private review of all commits or a range you pick; **Copy link** copies the
+  pull request's address.
+- **Issues and tasks:** an issue's **Start task** starts it on its Mac. A task
+  shows its decision or result; guide it while it runs, follow up after, or
+  stop it. Swipe a result left to dismiss it, then **Undo** if needed.
+- **Voice:** hold the round button and speak; release, and the words send
+  after 3 seconds unless you tap **✕**, **Edit**, or **Send now**. Slide away
+  before releasing to cancel. **Settings → Voice** sets 3 or 5 seconds or
+  **Review before sending**, and **Read replies aloud**; **Play** under a reply
+  reads it on request.
 
-Use **Settings → Requests** to check requests waiting for a Mac and their
-outcomes. Refresh a view when you need a current update. Full task history and
-tool logs remain on the Mac.
+**Settings → Requests** shows each request from this phone and whether it is
+waiting, delivered, or done. **Settings → Recent history** keeps Recent for 7,
+30, or 90 days, or clears it. Full task history and tool logs remain on the Mac.
 
 To remove access, open that Mac's **iPhone access** settings and choose
-**Remove** beside the phone. **Forget on this iPhone** only removes the local
-connection; it does not revoke access on the Mac.
+**Remove** beside the phone. **Forget on this iPhone**, on the Mac's page in
+**Settings**, only removes the local connection; it does not revoke access on
+the Mac.
 
 <a id="help"></a>
 
