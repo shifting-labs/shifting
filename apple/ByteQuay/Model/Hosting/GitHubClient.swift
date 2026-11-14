@@ -116,6 +116,23 @@ struct GitHubClient: HostingClient {
                            next: more ? String(page + 1) : nil)
   }
 
+  func commits(repository: String, number: Int) async throws -> [HostingCommit] {
+    _ = try Self.split(repository)
+    var commits: [HostingCommit] = []
+    // GitHub lists at most 250 commits of a pull request, oldest first, in pages of up to 100.
+    for page in 1 ... 3 {
+      var components = URLComponents(url: account.apiBase.appending(path: "repos/\(repository)/pulls/\(number)/commits"), resolvingAgainstBaseURL: false)!
+      components.queryItems = [URLQueryItem(name: "per_page", value: "100"), URLQueryItem(name: "page", value: String(page))]
+      let (data, response) = try await HostingHTTP.send(URLRequest(url: components.url!), token: token, session: session)
+      commits += try HostingHTTP.decode([RESTCommit].self, from: data).map {
+        HostingCommit(sha: $0.sha, title: String($0.commit.message.prefix { $0 != "\n" }), author: $0.author?.login ?? $0.commit.author?.name ?? "ghost",
+                      at: $0.commit.author?.date)
+      }
+      guard response.value(forHTTPHeaderField: "Link")?.contains(#"rel="next""#) == true else { break }
+    }
+    return Array(commits.prefix(250))
+  }
+
   func write(_ action: HostingWriteAction, repository: String, number: Int, head: String) async throws -> HostingWriteResult {
     guard let parts = try? Self.split(repository) else { throw HostingWriteError.refused(HostingClientError.invalidResponse.localizedDescription) }
     let (owner, name) = parts
@@ -392,6 +409,19 @@ struct GitHubClient: HostingClient {
     struct PullRequest: Decodable { let reviewThreads: Connection<Thread>; let timelineItems: Paged<Item> }
     struct Repository: Decodable { let pullRequest: PullRequest? }
     let repository: Repository?
+  }
+
+  private struct RESTCommit: Decodable {
+    struct Commit: Decodable {
+      struct Author: Decodable { let name: String?; let date: Date? }
+      let message: String
+      let author: Author?
+    }
+
+    struct Login: Decodable { let login: String }
+    let sha: String
+    let commit: Commit
+    let author: Login?
   }
 
   private struct RESTFile: Decodable {

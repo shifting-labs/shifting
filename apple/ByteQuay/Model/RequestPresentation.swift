@@ -61,7 +61,7 @@ extension OutboxEntry {
 
   var originalPullRequestNumber: Int64? {
     switch request.operation {
-    case let .startReview(target): target.number
+    case let .startReview(target, _): target.number
     default: nil
     }
   }

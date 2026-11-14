@@ -168,13 +168,14 @@ public enum RemoteOperation: Codable, Equatable, Sendable {
   case startTask(workspaceID: String, prompt: String)
   case startWorkItem(workspaceID: String, workItemID: String, expectedRevision: Int64, source: WorkItemSource)
   case continueTask(workspaceID: String, taskID: String, expectedTaskVersion: Int64, text: String)
-  case startReview(target: PullRequestTarget)
+  /// `commits` are consecutive pull-request commits, oldest first, to review instead of the whole change; empty reviews all of it.
+  case startReview(target: PullRequestTarget, commits: [String])
   case stop(target: ExecutionTarget)
   case steer(target: ExecutionTarget, text: String)
   case replyToDecision(decisionID: String, taskID: String, turnID: String, sourceDeadline: Int64, answer: DecisionAnswer)
 
   private enum CodingKeys: String, CodingKey {
-    case kind, conversationID, text, context, workspaceID, prompt, action, target, decisionID, taskID, turnID, sourceDeadline, answer, expectedTaskVersion, workItemID, expectedRevision, source
+    case kind, conversationID, text, context, workspaceID, prompt, action, target, decisionID, taskID, turnID, sourceDeadline, answer, expectedTaskVersion, workItemID, expectedRevision, source, commits
   }
 
   private enum Kind: String, Codable { case assistantMessage, startTask, startWorkItem, continueTask, startReview, stop, steer, replyToDecision }
@@ -193,7 +194,7 @@ public enum RemoteOperation: Codable, Equatable, Sendable {
       self = try .continueTask(workspaceID: v.decode(String.self, forKey: .workspaceID), taskID: v.decode(String.self, forKey: .taskID),
                                expectedTaskVersion: v.decode(Int64.self, forKey: .expectedTaskVersion), text: v.decode(String.self, forKey: .text))
     case .startReview:
-      self = try .startReview(target: v.decode(PullRequestTarget.self, forKey: .target))
+      self = try .startReview(target: v.decode(PullRequestTarget.self, forKey: .target), commits: v.decode([String].self, forKey: .commits))
     case .stop:
       self = try .stop(target: v.decode(ExecutionTarget.self, forKey: .target))
     case .steer:
@@ -228,9 +229,10 @@ public enum RemoteOperation: Codable, Equatable, Sendable {
       try v.encode(taskID, forKey: .taskID)
       try v.encode(expectedTaskVersion, forKey: .expectedTaskVersion)
       try v.encode(text, forKey: .text)
-    case let .startReview(target):
+    case let .startReview(target, commits):
       try v.encode(Kind.startReview, forKey: .kind)
       try v.encode(target, forKey: .target)
+      try v.encode(commits, forKey: .commits)
     case let .stop(target):
       try v.encode(Kind.stop, forKey: .kind)
       try v.encode(target, forKey: .target)
@@ -274,8 +276,10 @@ public enum RemoteOperation: Codable, Equatable, Sendable {
       guard let id = UUID(uuidString: taskID), id.uuidString.caseInsensitiveCompare(taskID) == .orderedSame else { throw RequestError.invalidField("taskID") }
       guard expectedTaskVersion >= 0 else { throw RequestError.invalidField("expectedTaskVersion") }
       try validateText(text, field: "text")
-    case let .startReview(target):
+    case let .startReview(target, commits):
       try target.validate()
+      guard commits.count <= 250, Set(commits).count == commits.count,
+            commits.allSatisfy({ $0.range(of: "^(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{64})$", options: .regularExpression) != nil }) else { throw RequestError.invalidField("commits") }
     case let .stop(target):
       try target.validate()
     case let .steer(target, text):

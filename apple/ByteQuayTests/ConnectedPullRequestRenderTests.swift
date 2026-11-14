@@ -204,7 +204,7 @@ final class ConnectedPullRequestRenderTests: XCTestCase {
     store.rememberOpenedPullRequest(fixture.request())
     sync.outbox.activate(accountScope: fixture.scope)
     let target = PullRequestTarget(workspaceID: "workspace", hostingAccountID: "2", number: 12, expectedHead: fixture.head)
-    let id = try sync.outbox.enqueue(.startReview(target: target), grant: grant, phone: fixture.phone)
+    let id = try sync.outbox.enqueue(.startReview(target: target, commits: []), grant: grant, phone: fixture.phone)
     await sync.outbox.deliver(id, via: cloud, grant: grant)
     let entry = try XCTUnwrap(sync.outbox.visibleEntries.first)
     XCTAssertEqual(entry.delivery, .cloudSubmitted)

@@ -157,7 +157,7 @@ public class CompanionCommandExecutor
                 PullRequestRead route = route(review.target());
                 current(request, accepted, review.target(), route);
                 String id = reviews.startAtHead(review.target().workspaceId(), route.repository().fullPath(), review.target().number(), review.target().expectedHead(),
-                        () -> authorize(request, accepted)).review().id();
+                        review.commits(), () -> authorize(request, accepted)).review().id();
                 yield done("Review accepted by the Mac", "review", id, Optional.of(review.target().workspaceId()));
             }
             case StartWorkItem work -> startWorkItem(request, accepted, work, key);

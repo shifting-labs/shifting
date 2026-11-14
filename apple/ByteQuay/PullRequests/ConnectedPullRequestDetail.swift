@@ -113,7 +113,7 @@ struct ConnectedPullRequestDetail: View {
       }
       .confirmationDialog("Start a private review?", isPresented: $review, titleVisibility: .visible) {
         if let confirmation {
-          Button("Start on \(store.macName(request.macID))") { send(.startReview(target: confirmation.target), confirmation: confirmation) }
+          Button("Start on \(store.macName(request.macID))") { send(.startReview(target: confirmation.target, commits: []), confirmation: confirmation) }
         }
       } message: { Text("\(request.repository) #\(request.number)\nViewed version: \(confirmation?.target.expectedHead ?? "Unavailable")") }
   }

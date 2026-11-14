@@ -46,7 +46,7 @@ private struct ReceiptPresentationFixture {
   func entry(status: RequestReceipt.Status? = .completed, delivery: OutboxEntry.Delivery = .localUnsent) throws -> OutboxEntry {
     let target = PullRequestTarget(workspaceID: "workspace", hostingAccountID: "7", number: 42, expectedHead: String(repeating: "a", count: 40))
     let request = try RemoteRequest(requestID: UUID(), phoneID: phone.id, destinationMacID: mac.id, accountScope: scope,
-                                    createdAt: now, expiresAt: now.addingTimeInterval(300), operation: .startReview(target: target))
+                                    createdAt: now, expiresAt: now.addingTimeInterval(300), operation: .startReview(target: target, commits: []))
     let signed = try phone.sign(request: request, grantID: grantID)
     var signedReceipt: SignedPayload?
     if let status {

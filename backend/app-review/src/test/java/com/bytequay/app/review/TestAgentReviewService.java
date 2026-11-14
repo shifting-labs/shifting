@@ -274,6 +274,34 @@ class TestAgentReviewService
     }
 
     @Test
+    void remoteChosenCommitsReviewAgainAtTheReviewedHead()
+    {
+        threeCommits(fixture);
+        String reviewId = fixture.service.startAtHead(WORKSPACE, REPO, NUMBER, HEAD, ImmutableList.of(), () -> {}).review().id();
+        ReviewRun whole = fixture.store.listRuns(reviewId).getLast();
+        assertThat(whole.scope()).isEqualTo(ReviewRun.Scope.FULL);
+        completeCleanReview(fixture, beginValidation(fixture, whole));
+        fixture.service.reconcile(reviewId);
+
+        // The same head and no choice leaves the accepted review alone; a chosen range runs again for just those commits.
+        fixture.service.startAtHead(WORKSPACE, REPO, NUMBER, HEAD, ImmutableList.of(), () -> {});
+        assertThat(fixture.store.listRuns(reviewId)).hasSize(1);
+        fixture.service.startAtHead(WORKSPACE, REPO, NUMBER, HEAD, ImmutableList.of(SECOND_COMMIT, HEAD), () -> {});
+        ReviewRun chosen = fixture.store.listRuns(reviewId).getLast();
+        assertThat(chosen.id()).isNotEqualTo(whole.id());
+        assertThat(chosen.scope()).isEqualTo(ReviewRun.Scope.COMMITS);
+        assertThat(chosen.commits()).extracting(ReviewCommit::sha).containsExactly(SECOND_COMMIT, HEAD);
+    }
+
+    @Test
+    void remoteStartReviewsTheChosenCommitsFirst()
+    {
+        threeCommits(fixture);
+        String reviewId = fixture.service.startAtHead(WORKSPACE, REPO, NUMBER, HEAD, ImmutableList.of(FIRST_COMMIT), () -> {}).review().id();
+        assertThat(fixture.store.listRuns(reviewId).getLast().commits()).extracting(ReviewCommit::sha).containsExactly(FIRST_COMMIT);
+    }
+
+    @Test
     void chosenCommitsMustBeConsecutiveCommitsOfThePullRequest()
     {
         threeCommits(fixture);
@@ -760,15 +788,17 @@ class TestAgentReviewService
     @Test
     void remoteReviewChecksTheActualSnapshotAndLateAuthorityBeforeCreatingWork()
     {
-        assertThatThrownBy(() -> fixture.service.startAtHead(WORKSPACE, REPO, NUMBER, NEW_HEAD, () -> {})).hasMessageContaining("pull request changed");
+        assertThatThrownBy(() -> fixture.service.startAtHead(WORKSPACE, REPO, NUMBER, NEW_HEAD, ImmutableList.of(), () -> {})).hasMessageContaining("pull request changed");
         verify(fixture.tasks, never()).create(any());
-        assertThatThrownBy(() -> fixture.service.startAtHead(WORKSPACE, REPO, NUMBER, HEAD, () -> { throw new IllegalStateException("phone request expired"); }))
+        assertThatThrownBy(() -> fixture.service.startAtHead(WORKSPACE, REPO, NUMBER, HEAD, ImmutableList.of(), () -> {
+            throw new IllegalStateException("phone request expired");
+        }))
                 .hasMessage("phone request expired");
         verify(fixture.tasks, never()).create(any());
-        AgentReviewProjection started = fixture.service.startAtHead(WORKSPACE, REPO, NUMBER, HEAD, () -> {});
+        AgentReviewProjection started = fixture.service.startAtHead(WORKSPACE, REPO, NUMBER, HEAD, ImmutableList.of(), () -> {});
         assertThat(started.runs()).hasSize(1);
-        assertThatThrownBy(() -> fixture.service.startAtHead(WORKSPACE, REPO, NUMBER, NEW_HEAD, () -> {})).hasMessageContaining("another revision");
-        assertThat(fixture.service.startAtHead(WORKSPACE, REPO, NUMBER, HEAD, () -> {}).review().id()).isEqualTo(started.review().id());
+        assertThatThrownBy(() -> fixture.service.startAtHead(WORKSPACE, REPO, NUMBER, NEW_HEAD, ImmutableList.of(), () -> {})).hasMessageContaining("another revision");
+        assertThat(fixture.service.startAtHead(WORKSPACE, REPO, NUMBER, HEAD, ImmutableList.of(), () -> {}).review().id()).isEqualTo(started.review().id());
         verify(fixture.tasks, times(1)).create(any());
     }
 
@@ -778,9 +808,9 @@ class TestAgentReviewService
         when(fixture.tasks.prepare(any(CreateAgentTaskCommand.class))).thenReturn(idleTask());
         AgentReviewProjection prepared = fixture.service.prepare(WORKSPACE, REPO, NUMBER);
         assertThat(prepared.runs()).isEmpty();
-        assertThatThrownBy(() -> fixture.service.startAtHead(WORKSPACE, REPO, NUMBER, NEW_HEAD, () -> {})).hasMessageContaining("pull request changed");
+        assertThatThrownBy(() -> fixture.service.startAtHead(WORKSPACE, REPO, NUMBER, NEW_HEAD, ImmutableList.of(), () -> {})).hasMessageContaining("pull request changed");
         assertThat(fixture.store.findReview(prepared.review().id()).orElseThrow().followUpPaused()).isTrue();
-        AgentReviewProjection started = fixture.service.startAtHead(WORKSPACE, REPO, NUMBER, HEAD, () -> {});
+        AgentReviewProjection started = fixture.service.startAtHead(WORKSPACE, REPO, NUMBER, HEAD, ImmutableList.of(), () -> {});
         assertThat(started.review().id()).isEqualTo(prepared.review().id());
         assertThat(started.runs()).hasSize(1);
     }

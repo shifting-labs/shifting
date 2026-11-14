@@ -88,6 +88,19 @@ struct GitLabClientTests {
     #expect(page.files.first?.additions == 2 && page.files.first?.deletions == 1 && page.files.last?.patch == nil)
   }
 
+  @Test func commitsAreReturnedOldestFirst() async throws {
+    let token = HostingStub.route { _ in
+      StubResponse(json: """
+      [{"id": "\(String(repeating: "b", count: 40))", "title": "Fix the parser", "author_name": "Sam", "authored_date": "2033-05-18T03:33:20.000Z"},
+       {"id": "\(String(repeating: "a", count: 40))", "title": "Add the parser", "author_name": "Alex", "authored_date": "2033-05-17T03:33:20.000Z"}]
+      """)
+    }
+    defer { HostingStub.forget(token) }
+    let commits = try await client(token).commits(repository: "group/project", number: 7)
+    #expect(HostingStub.requests(token).map(\.url) == ["https://gitlab.example.com/api/v4/projects/group%2Fproject/merge_requests/7/commits?per_page=100&page=1"])
+    #expect(commits.map(\.title) == ["Add the parser", "Fix the parser"] && commits.first?.author == "Alex")
+  }
+
   @Test func rejectsUnsafeProjectPathsBeforeSending() async throws {
     for repository in ["project", "group/../project", "group//project", "group/pro ject"] {
       await #expect(throws: HostingClientError.invalidResponse) { try await client("unused").pullRequests(repository: repository, after: nil) }

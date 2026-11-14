@@ -169,12 +169,20 @@ public final class CompanionRequestContract
         }
     }
 
-    public record StartReview(PullRequestTarget target)
+    /**
+     * A private review the phone starts at the head it showed.
+     *
+     * @param commits consecutive pull request commits, oldest first, to review instead of the whole change; empty for all of it
+     */
+    public record StartReview(PullRequestTarget target, List<String> commits)
             implements Operation
     {
         public StartReview
         {
             requireNonNull(target, "target is null");
+            commits = ImmutableList.copyOf(commits);
+            checkArgument(commits.size() <= 250 && commits.stream().allMatch(sha -> sha.matches("(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{64})"))
+                    && commits.stream().distinct().count() == commits.size(), "Invalid review commits");
         }
     }
 

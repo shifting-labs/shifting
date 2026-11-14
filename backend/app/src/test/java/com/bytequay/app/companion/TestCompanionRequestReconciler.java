@@ -143,7 +143,7 @@ class TestCompanionRequestReconciler
     {
         CompanionRequestsFixture test = new CompanionRequestsFixture();
         test.service.accept(CompanionRequestsFixture.signed(new Request(1, ID, PHONE, MAC, ACCOUNT, NOW, NOW + 1000,
-                new StartReview(new PullRequestTarget("workspace", "1", 1, "a".repeat(40))))));
+                new StartReview(new PullRequestTarget("workspace", "1", 1, "a".repeat(40)), ImmutableList.of()))));
         test.ledger.settle(ID, CompanionRequest.State.UNCERTAIN, "Unknown", Optional.empty());
         assertThat(reconciler(test).check(ID).state()).isEqualTo(CompanionRequest.State.UNCERTAIN);
         verifyNoInteractions(assistant, tasks, turns, test.commands);

@@ -110,6 +110,10 @@ private actor PagedFiles: HostingClient {
     throw HostingClientError.invalidResponse
   }
 
+  func commits(repository _: String, number _: Int) throws -> [HostingCommit] {
+    throw HostingClientError.invalidResponse
+  }
+
   func write(_: HostingWriteAction, repository _: String, number _: Int, head _: String) throws -> HostingWriteResult {
     throw HostingWriteError.unknown
   }

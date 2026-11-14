@@ -50,6 +50,20 @@ struct GitLabClient: HostingClient {
     return HostingFilePage(files: diffs.map(\.file), next: Self.next(response))
   }
 
+  func commits(repository: String, number: Int) async throws -> [HostingCommit] {
+    var commits: [Commit] = []
+    var page: String? = "1"
+    while let current = page, commits.count < 250 {
+      let (data, response) = try await get(repository, "merge_requests/\(number)/commits", page: current, perPage: 100)
+      commits += try HostingHTTP.decode([Commit].self, from: data)
+      page = Self.next(response)
+    }
+    // GitLab lists the newest first.
+    return commits.prefix(250).reversed().map {
+      HostingCommit(sha: $0.id, title: $0.title, author: $0.authorName ?? "ghost", at: $0.authoredDate)
+    }
+  }
+
   func write(_ action: HostingWriteAction, repository: String, number: Int, head: String) async throws -> HostingWriteResult {
     guard let request = try? project(repository, "merge_requests/\(number)").url else {
       throw HostingWriteError.refused(HostingClientError.invalidResponse.localizedDescription)
@@ -207,6 +221,14 @@ struct GitLabClient: HostingClient {
       return HostingEvent(id: id, event: first.system ? "activity" : "commented", actor: first.author?.username, at: first.createdAt,
                           body: ([first.body] + replies).joined(separator: "\n\n"), thread: nil)
     }
+  }
+
+  private struct Commit: Decodable {
+    let id: String
+    let title: String
+    let authorName: String?
+    let authoredDate: Date?
+    private enum CodingKeys: String, CodingKey { case id, title, authorName = "author_name", authoredDate = "authored_date" }
   }
 
   private struct Diff: Decodable {

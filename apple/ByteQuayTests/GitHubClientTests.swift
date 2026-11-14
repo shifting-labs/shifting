@@ -107,6 +107,24 @@ struct GitHubClientTests {
     #expect(page.files.first?.patch?.contains("+new") == true && page.files.last?.patch == nil)
   }
 
+  @Test func commitsReadEveryPageOldestFirst() async throws {
+    let token = HostingStub.route { request in
+      request.url.hasSuffix("page=1")
+        ? StubResponse(json: """
+        [{"sha": "\(String(repeating: "a", count: 40))", "commit": {"message": "Add the parser\\n\\nDetails", "author": {"name": "Alex", "date": "2033-05-18T03:33:20Z"}}, "author": {"login": "alex"}}]
+        """, headers: ["Link": #"<https://api.github.com/repos/example/project/pulls/12/commits?page=2>; rel="next""#])
+        : StubResponse(json: """
+        [{"sha": "\(String(repeating: "b", count: 40))", "commit": {"message": "Fix the parser", "author": {"name": "Sam", "date": null}}, "author": null}]
+        """)
+    }
+    defer { HostingStub.forget(token) }
+    let commits = try await client(token).commits(repository: "example/project", number: 12)
+    #expect(HostingStub.requests(token).map(\.url) == ["https://api.github.com/repos/example/project/pulls/12/commits?per_page=100&page=1",
+                                                       "https://api.github.com/repos/example/project/pulls/12/commits?per_page=100&page=2"])
+    #expect(commits.map(\.title) == ["Add the parser", "Fix the parser"] && commits.map(\.author) == ["alex", "Sam"])
+    #expect(commits.first?.at != nil && commits.last?.at == nil)
+  }
+
   @Test func reportsSignInLimitsAndMissingPullRequestsDistinctly() async throws {
     let cases: [(StubResponse, HostingClientError)] = [
       (StubResponse(status: 401, json: "{}"), .unauthorized),

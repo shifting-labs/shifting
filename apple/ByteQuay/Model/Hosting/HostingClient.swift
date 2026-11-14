@@ -100,6 +100,15 @@ struct HostingFile: Equatable, Sendable {
   let patch: String?
 }
 
+/// One pull-request commit, as the private review's range picker lists it.
+struct HostingCommit: Equatable, Sendable {
+  let sha: String
+  /// The message's first line.
+  let title: String
+  let author: String
+  let at: Date?
+}
+
 struct HostingFilePage: Equatable, Sendable {
   let files: [HostingFile]
   let next: String?
@@ -141,6 +150,8 @@ protocol HostingClient: Sendable {
   func pullRequest(repository: String, number: Int) async throws -> HostingPullRequestDetail
   func timeline(repository: String, number: Int, after: String?) async throws -> HostingTimelinePage
   func files(repository: String, number: Int, after: String?) async throws -> HostingFilePage
+  /// Oldest first, at most 250, as the host lists them.
+  func commits(repository: String, number: Int) async throws -> [HostingCommit]
   /// Throws only `HostingWriteError`.
   func write(_ action: HostingWriteAction, repository: String, number: Int, head: String) async throws -> HostingWriteResult
 }

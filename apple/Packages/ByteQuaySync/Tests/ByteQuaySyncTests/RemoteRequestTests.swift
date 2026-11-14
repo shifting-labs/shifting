@@ -122,7 +122,7 @@ private func fixture(replacing old: String = "", with new: String = "") throws -
     .startReview(target: PullRequestTarget(
       workspaceID: "workspace", hostingAccountID: "hosting-account", number: 42,
       expectedHead: String(repeating: "c", count: 40)
-    )),
+    ), commits: []),
     .stop(target: .task(taskID: "task", turnID: "turn")),
     .steer(target: .assistantReply(conversationID: "conversation", replyID: "reply"), text: "Use the smaller change"),
   ]
@@ -173,7 +173,7 @@ private func fixture(replacing old: String = "", with new: String = "") throws -
     workspaceID: "workspace", hostingAccountID: "hosting-account", number: 42,
     expectedHead: String(repeating: "c", count: 40)
   )
-  let value = try request(.startReview(target: target))
+  let value = try request(.startReview(target: target, commits: []))
   #expect(value.operation.maximumLifetime == 300)
   #expect(try RemoteRequest.decode(value.encoded()) == value)
   let json = try String(decoding: value.encoded(), as: UTF8.self)
@@ -185,7 +185,13 @@ private func fixture(replacing old: String = "", with new: String = "") throws -
   }
   #expect(throws: RequestError.invalidField("number")) {
     try request(.startReview(target: PullRequestTarget(workspaceID: "workspace", hostingAccountID: "hosting-account",
-                                                       number: Int64(Int32.max) + 1, expectedHead: target.expectedHead)))
+                                                       number: Int64(Int32.max) + 1, expectedHead: target.expectedHead), commits: []))
+  }
+  let range = [String(repeating: "a", count: 40), String(repeating: "b", count: 40)]
+  let ranged = try request(.startReview(target: target, commits: range))
+  #expect(try RemoteRequest.decode(ranged.encoded()).operation == .startReview(target: target, commits: range))
+  for commits in [[range[0], range[0]], ["main"], Array(repeating: range[0], count: 251)] {
+    #expect(throws: RequestError.invalidField("commits")) { try request(.startReview(target: target, commits: commits)) }
   }
   #expect(throws: RequestError.invalidField("workspaceID")) {
     try request(.startTask(workspaceID: "", prompt: "Fix the test"))
@@ -273,7 +279,7 @@ private func fixture(replacing old: String = "", with new: String = "") throws -
     try value.checkPullRequestWriteContext(target: refreshed, now: createdAt)
   }
   #expect(throws: RequestError.invalidField("operation")) {
-    try request(.startReview(target: original)).checkPullRequestWriteContext(target: original, now: createdAt)
+    try request(.startReview(target: original, commits: [])).checkPullRequestWriteContext(target: original, now: createdAt)
   }
   #expect(throws: RequestError.invalidField("target")) {
     try request().checkPullRequestWriteContext(target: original, now: createdAt)
@@ -287,7 +293,7 @@ private func fixture(replacing old: String = "", with new: String = "") throws -
 @Test func remoteWireUsesExplicitKindsAndIntegralMilliseconds() throws {
   let target = PullRequestTarget(workspaceID: "workspace", hostingAccountID: "account", number: 42, expectedHead: String(repeating: "c", count: 40))
   let operations: [RemoteOperation] = [
-    .startReview(target: target), .stop(target: .task(taskID: "task", turnID: "turn")),
+    .startReview(target: target, commits: []), .stop(target: .task(taskID: "task", turnID: "turn")),
     .steer(target: .assistantReply(conversationID: "conversation", replyID: "reply"), text: "Continue"),
     .replyToDecision(decisionID: "decision", taskID: "task", turnID: "turn", sourceDeadline: Int64(createdAt.addingTimeInterval(300).timeIntervalSince1970 * 1000), answer: .question(answers: ["question": "Choice", "optional": ""])),
   ]
@@ -329,7 +335,7 @@ private func fixture(replacing old: String = "", with new: String = "") throws -
     }
   }
   #expect(throws: RequestError.invalidField("expectedHead")) {
-    try request(.startReview(target: PullRequestTarget(workspaceID: "workspace", hostingAccountID: "account", number: 42, expectedHead: "missing")))
+    try request(.startReview(target: PullRequestTarget(workspaceID: "workspace", hostingAccountID: "account", number: 42, expectedHead: "missing"), commits: []))
   }
 }
 

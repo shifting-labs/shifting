@@ -68,6 +68,7 @@ import com.bytequay.core.store.WorkspaceStore;
 import com.bytequay.persistence.sqlite.credential.CredentialCipher;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
 import org.junit.jupiter.api.BeforeAll;
@@ -277,7 +278,7 @@ class TestCompanionCommandIntegration
             throws Exception
     {
         driver.holdNextTurn();
-        SignedRequest command = signed(new StartReview(target(7)));
+        SignedRequest command = signed(new StartReview(target(7), ImmutableList.of()));
         CompanionRequest result = completed(accept(command).path("requestID").asText());
         var review = reviews.findReview(result.result().orElseThrow().id()).orElseThrow();
         assertThat(reviews.listRuns(review.id())).singleElement().satisfies(run -> assertThat(run.headSha()).isEqualTo(fixture.head));
