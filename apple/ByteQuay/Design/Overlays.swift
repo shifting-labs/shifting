@@ -81,10 +81,11 @@ struct OverlayHost<Content: View>: View {
           .accessibilityLabel("Close").accessibilityAddTraits(.isButton)
           .transition(.opacity)
         switch item.kind {
+        // Sheets sit 8 points from the screen's edge, over the home indicator, as in the design.
         case .sheet:
-          SheetFrame { item.content }.transition(.move(edge: .bottom))
+          SheetFrame { item.content }.ignoresSafeArea(.container, edges: .bottom).transition(.move(edge: .bottom))
         case .alert:
-          item.content.padding(8).frame(maxHeight: .infinity, alignment: .bottom).transition(.move(edge: .bottom))
+          item.content.padding(8).frame(maxHeight: .infinity, alignment: .bottom).ignoresSafeArea(.container, edges: .bottom).transition(.move(edge: .bottom))
         case let .popover(alignment, top):
           item.content
             .background(BQ.surface, in: RoundedRectangle(cornerRadius: 20))
