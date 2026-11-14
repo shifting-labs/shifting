@@ -20,6 +20,7 @@ struct HomeComposer: View {
   @Environment(CompanionSyncService.self) private var sync
   @Environment(Overlays.self) private var overlays
   @Environment(Shell.self) private var shell
+  @Environment(Talk.self) private var talk
   @Binding var destination: UUID?
   @FocusState private var focused: Bool
 
@@ -27,18 +28,33 @@ struct HomeComposer: View {
     let feed = Feed(store: store, sync: sync)
     let mac = destination.map { feed.mac($0) }
     VStack(alignment: .leading, spacing: 4) {
-      TextField("Ask the Assistant", text: draft.sendingOnReturn(send), axis: .vertical)
-        .lineLimit(2, reservesSpace: true)
-        .bqFont(19, 25, relativeTo: .title3).foregroundStyle(BQ.fg)
-        .padding(.trailing, 8).padding(.top, 2).padding(.bottom, 4)
-        .focused($focused).submitLabel(.send)
-        .accessibilityLabel("Message the Assistant")
+      if talk.target == "home" {
+        TalkPanel(verb: "Sending", now: "Send")
+      } else {
+        if talk.reviewing == "home", !draft.wrappedValue.isEmpty {
+          DictatedLabel()
+        }
+        TextField("Ask the Assistant", text: draft.sendingOnReturn(send), axis: .vertical)
+          .lineLimit(2, reservesSpace: true)
+          .bqFont(19, 25, relativeTo: .title3).foregroundStyle(BQ.fg)
+          .padding(.trailing, 8).padding(.top, 2).padding(.bottom, 4)
+          .focused($focused).submitLabel(.send)
+          .accessibilityLabel("Message the Assistant")
+      }
       HStack(spacing: 6) {
         if let mac {
           MacPill(mac: mac) { pickDestination(feed) }
         }
         Spacer(minLength: 0)
-        HoldToTalkButton()
+        if let macID = destination {
+          HoldToTalkButton(target: "home") { text in
+            store.setDraft(text, for: macID)
+            send()
+          } edit: { text in
+            store.setDraft(text, for: macID)
+            focused = true
+          }
+        }
       }
       .frame(minHeight: 44)
     }
@@ -74,6 +90,7 @@ struct HomeComposer: View {
     Task {
       if await CardSender(store: store, sync: sync, overlays: overlays).send(.assistantMessage(conversationID: conversation, text: text, context: AssistantContext()), to: macID) {
         store.setDraft("", for: macID)
+        talk.reviewing = nil
         shell.assistantPath.append(ChatRoute(macID: macID, conversationID: conversation))
       }
     }
@@ -157,17 +174,13 @@ struct SendToSheet: View {
   }
 }
 
-/// The round hold-to-talk button: a tap explains it, holding records.
-struct HoldToTalkButton: View {
-  @Environment(Overlays.self) private var overlays
-  var size: CGFloat = 40
-
+/// Above a composer's text after Edit on dictated words: a reminder to check them before sending.
+struct DictatedLabel: View {
   var body: some View {
-    Button { overlays.show(toast: String(localized: "Hold to talk")) } label: {
-      DesignIcon("audio-lines", size: 20).foregroundStyle(BQ.inverse)
-        .frame(width: size, height: size).background(BQ.fg, in: Circle())
+    HStack(spacing: 6) {
+      DesignIcon("mic", size: 13)
+      Text("Dictated · check before sending")
     }
-    .buttonStyle(.plain)
-    .accessibilityLabel("Hold to talk")
+    .bqFont(13, 18, relativeTo: .footnote).foregroundStyle(BQ.fg2)
   }
 }

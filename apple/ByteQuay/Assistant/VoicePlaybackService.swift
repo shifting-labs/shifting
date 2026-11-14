@@ -55,7 +55,7 @@ final class VoicePlaybackService {
     }
   }
 
-  /// Only the explicit Play control calls this; receiving a reply never starts speech.
+  /// Play calls this, and a new reply does only when Voice › Read replies aloud is on.
   func play(_ reply: Reply) {
     stop()
     self.reply = reply

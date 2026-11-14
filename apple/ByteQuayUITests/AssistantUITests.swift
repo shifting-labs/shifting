@@ -62,6 +62,15 @@ final class AssistantUITests: XCTestCase {
   }
 
   @MainActor
+  func testTappingTheTalkButtonExplainsHolding() {
+    let app = launch(["--ui-sample"])
+    let talk = app.buttons["Hold to talk"].firstMatch
+    XCTAssertTrue(talk.waitForExistence(timeout: 10))
+    talk.tap()
+    XCTAssertTrue(app.staticTexts["Hold to talk"].waitForExistence(timeout: 3))
+  }
+
+  @MainActor
   func testConnectedTodayAndConversationFromSignedRecords() {
     continueAfterFailure = false
     let app = launch(["--assistant-ui-fixture", "loaded"])

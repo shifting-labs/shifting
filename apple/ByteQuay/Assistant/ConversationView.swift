@@ -20,10 +20,13 @@ struct ConversationView: View {
   @Environment(CompanionSyncService.self) private var sync
   @Environment(Overlays.self) private var overlays
   @Environment(Shell.self) private var shell
+  @Environment(Talk.self) private var talk
   @Environment(\.dismiss) private var dismiss
   let route: ChatRoute
   @State private var draft = ""
   @State private var playback = VoicePlaybackService()
+  /// Set while a message from this screen waits for its reply, which Read replies aloud then speaks.
+  @State private var awaitingReply = false
   @FocusState private var focused: Bool
 
   var body: some View {
@@ -57,6 +60,18 @@ struct ConversationView: View {
     .hidesTabBar()
     .modifier(ReadPolling(addresses: [ReadAddress(macID: route.macID, query: .messages(conversationID: route.conversationID, limit: 50))]))
     .onAppear { shell.openChat = route }
+    .onChange(of: pending.isEmpty, initial: true) { _, empty in
+      if !empty {
+        awaitingReply = true
+      }
+    }
+    .onChange(of: latestReply(read)?.messageID) { old, _ in
+      guard let reply = latestReply(read), old != nil || awaitingReply else { return }
+      awaitingReply = false
+      if UserDefaults.standard.bool(forKey: Talk.readAloudKey) {
+        playback.play(reply)
+      }
+    }
     .onDisappear {
       playback.stop()
       if shell.openChat == route {
@@ -165,11 +180,18 @@ struct ConversationView: View {
   private func composer(_ mac: MacBadge, streaming reply: String?) -> some View {
     VStack(spacing: 0) {
       VStack(alignment: .leading, spacing: 0) {
-        TextField(reply == nil ? "Message the Assistant" : "Guide this reply", text: $draft.sendingOnReturn { send(streaming: reply) }, axis: .vertical)
-          .lineLimit(1 ... 3).bqFont(17, 22).foregroundStyle(BQ.fg)
-          .padding(.top, 8).padding(.trailing, 6).padding(.bottom, 4)
-          .focused($focused).submitLabel(.send)
-          .accessibilityLabel("Message")
+        if talk.target == route.id {
+          TalkPanel(verb: "Sending", now: "Send")
+        } else {
+          if talk.reviewing == route.id, !draft.isEmpty {
+            DictatedLabel().padding(.top, 8)
+          }
+          TextField(reply == nil ? "Message the Assistant" : "Guide this reply", text: $draft.sendingOnReturn { send(streaming: reply) }, axis: .vertical)
+            .lineLimit(1 ... 3).bqFont(17, 22).foregroundStyle(BQ.fg)
+            .padding(.top, 8).padding(.trailing, 6).padding(.bottom, 4)
+            .focused($focused).submitLabel(.send)
+            .accessibilityLabel("Message")
+        }
         HStack(spacing: 6) {
           MacPill(mac: mac, locked: true) {}
           Spacer(minLength: 0)
@@ -180,7 +202,13 @@ struct ConversationView: View {
             }
             .buttonStyle(.plain).accessibilityLabel("Stop reply")
           } else {
-            HoldToTalkButton()
+            HoldToTalkButton(target: route.id) { text in
+              draft = text
+              send(streaming: nil)
+            } edit: { text in
+              draft = text
+              focused = true
+            }
           }
         }
         .frame(minHeight: 44)
@@ -203,8 +231,16 @@ struct ConversationView: View {
     Task {
       if await CardSender(store: store, sync: sync, overlays: overlays).send(operation, to: route.macID) {
         draft = ""
+        talk.reviewing = nil
+        awaitingReply = true
       }
     }
+  }
+
+  /// The newest reply once it has finished streaming.
+  private func latestReply(_ read: ReadMessages?) -> VoicePlaybackService.Reply? {
+    guard let last = read?.messages.last, last.id != read?.conversation.runningReplyID else { return nil }
+    return VoicePlaybackService.Reply(message: last, macID: route.macID, conversationID: route.conversationID)
   }
 
   private func stop(_ reply: String) {

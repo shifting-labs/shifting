@@ -47,13 +47,11 @@ struct AssistantHome: View {
           .padding(.bottom, 120)
         }
         .scrollDismissesKeyboard(.interactively)
-        #if DEBUG
-          .task {
-            guard let section = UIScreenState.requested, section.hasPrefix("section-") else { return }
-            try? await Task.sleep(for: .milliseconds(300))
-            scroller.scrollTo(section, anchor: .top)
-          }
-        #endif
+        .onChange(of: shell.jump, initial: true) { _, jump in
+          guard let jump else { return }
+          withAnimation { scroller.scrollTo(jump, anchor: .top) }
+          shell.jump = nil
+        }
       }
     }
     .background(BQ.page)

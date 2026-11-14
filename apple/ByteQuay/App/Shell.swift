@@ -28,6 +28,8 @@ final class Shell {
   var assistantPath = NavigationPath()
   var workPath = NavigationPath()
   var settingsPath = NavigationPath()
+  /// A home section to scroll to, such as `section-decision`; the home clears it once there.
+  var jump: String?
   /// Detail screens with their own bottom bar, such as a pull request's actions.
   private(set) var barOwners = 0
   /// A result just dismissed, which stays as "Dismissed · Undo" for five seconds.
@@ -55,6 +57,14 @@ final class Shell {
     area = .work
     drawerOpen = false
     workPath = NavigationPath([TaskRoute(macID: task.macID, taskID: task.id)])
+  }
+
+  /// A tapped alert: the Assistant home, scrolled to Decision.
+  func openDecisions() {
+    area = .assistant
+    drawerOpen = false
+    assistantPath = NavigationPath()
+    jump = "section-decision"
   }
 
   var showsTabBar: Bool {

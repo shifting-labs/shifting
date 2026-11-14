@@ -21,6 +21,7 @@ struct RootView: View {
   @Environment(\.scenePhase) private var scenePhase
   @State private var shell = Shell()
   @State private var overlays = Overlays()
+  @State private var talk = Talk()
   var background: CompanionBackgroundRefresh?
   var asksForAlerts = false
 
@@ -65,22 +66,24 @@ struct RootView: View {
     }
     .environment(shell)
     .environment(overlays)
+    .environment(talk)
     .id("\(store.isPreview)-\(sync.navigationID)")
     // Sample data, an account change or a removed Mac starts over on the Assistant home; no route outlives its Mac.
     .onChange(of: "\(store.isPreview)-\(sync.navigationID)") {
       self.shell = Shell()
       overlays = Overlays()
+      talk.end()
     }
     .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in shell.keyboardVisible = true }
     .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in shell.keyboardVisible = false }
     .onChange(of: store.openInbox, initial: true) { _, open in
       if open {
-        shell.select(.assistant)
+        shell.openDecisions()
         store.openInbox = false
       }
     }
     #if DEBUG
-    .onAppear { UIScreenState.apply(to: shell) }
+    .onAppear { UIScreenState.apply(to: shell, talk: talk) }
     #endif
     .task(id: scenePhase == .active && !store.isPreview) {
       guard scenePhase == .active, !store.isPreview else { return }
@@ -117,12 +120,17 @@ extension UINavigationController: @retroactive UIGestureRecognizerDelegate {
       return arguments.firstIndex(of: "--ui-screen").flatMap { arguments.indices.contains($0 + 1) ? arguments[$0 + 1] : nil }
     }
 
-    @MainActor static func apply(to shell: Shell) {
+    @MainActor static func apply(to shell: Shell, talk: Talk) {
+      let arguments = ProcessInfo.processInfo.arguments
+      if let index = arguments.firstIndex(of: "--ui-talk"), arguments.indices.contains(index + 1) {
+        talk.preview(ChatRoute(macID: SampleData.studio, conversationID: SampleData.id(101)).id, arguments[index + 1])
+      }
       switch requested {
       case "drawer": shell.drawerOpen = true
       case "chat": shell.assistantPath.append(ChatRoute(macID: SampleData.studio, conversationID: SampleData.id(101)))
       case "work": shell.area = .work
       case "settings": shell.area = .settings
+      case let section? where section.hasPrefix("section-"): shell.jump = section
       default: break
       }
     }

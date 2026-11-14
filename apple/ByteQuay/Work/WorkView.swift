@@ -173,12 +173,6 @@ struct WorkView: View {
     .modifier(ReadPolling(addresses: workReads))
     .modifier(ReadRefresh(addresses: workReads))
     .onChange(of: store.selectedMacID) { _, _ in workspaceID = "" }
-    .onChange(of: store.openInbox, initial: true) { _, open in
-      if open {
-        showInbox = true
-        store.openInbox = false
-      }
-    }
   }
 
   private var workOptions: some View {

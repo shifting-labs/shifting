@@ -115,9 +115,11 @@ struct DecisionCard: View {
   @Environment(CompanionSyncService.self) private var sync
   @Environment(Overlays.self) private var overlays
   @Environment(Shell.self) private var shell
+  @Environment(Talk.self) private var talk
   let decision: Feed.Decision
   @State private var ownWords = false
   @State private var answer = ""
+  @FocusState private var answerFocused: Bool
 
   var body: some View {
     TimelineView(.periodic(from: .now, by: 1)) { context in
@@ -150,17 +152,21 @@ struct DecisionCard: View {
           Button(option.label) { reply(.question(answers: [question.id: option.label])) }.buttonStyle(ChoiceButtonStyle())
         }
       }
-      if ownWords {
+      if talk.target == talkTarget {
+        TalkPanel(verb: "Answering", now: "Answer")
+          .padding(EdgeInsets(top: 4, leading: 14, bottom: 4, trailing: 10))
+          .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(BQ.brand, lineWidth: 1.5) }
+      } else if ownWords {
         VStack(spacing: 8) {
           TextField("Your answer", text: $answer.sendingOnReturn(sendOwn), axis: .vertical).lineLimit(2 ... 5)
             .bqFont(16, 21, relativeTo: .callout).padding(.horizontal, 12).padding(.vertical, 10)
             .background(BQ.page, in: RoundedRectangle(cornerRadius: 14))
             .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(BQ.brand, lineWidth: 1.5) }
-            .submitLabel(.send)
+            .focused($answerFocused).submitLabel(.send)
           HStack {
             Button("Cancel") { ownWords = false }.buttonStyle(BQButtonStyle(fill: false))
             Spacer()
-            HoldToTalkButton()
+            holdToTalk
           }
         }
       } else {
@@ -171,7 +177,7 @@ struct DecisionCard: View {
           .bqFont(15, 20, weight: .semibold, relativeTo: .subheadline).foregroundStyle(BQ.brandText).frame(minHeight: 44).padding(.horizontal, 4)
           .buttonStyle(.plain)
           Spacer()
-          HoldToTalkButton()
+          holdToTalk
         }
       }
     } else {
@@ -217,6 +223,21 @@ struct DecisionCard: View {
     case .approval(.allowOnce): String(localized: "Allowed once")
     case .approval(.deny): String(localized: "Denied")
     case let .question(answers): String(localized: "Answered · \(answers.values.first ?? "")")
+    }
+  }
+
+  private var talkTarget: String {
+    "answer:\(decision.id)"
+  }
+
+  private var holdToTalk: some View {
+    HoldToTalkButton(target: talkTarget) { text in
+      answer = text
+      sendOwn()
+    } edit: { text in
+      answer = text
+      ownWords = true
+      answerFocused = true
     }
   }
 
@@ -454,6 +475,7 @@ struct InlineField: View {
   @Environment(AppStore.self) private var store
   @Environment(CompanionSyncService.self) private var sync
   @Environment(Overlays.self) private var overlays
+  @Environment(Talk.self) private var talk
   let kind: Kind
   let task: TaskSummary
   let detail: ReadTaskDetail?
@@ -468,13 +490,23 @@ struct InlineField: View {
         Text(kind == .guide ? "Guide" : "Continue")
       }
       .bqFont(13, 18, weight: .semibold, relativeTo: .footnote).foregroundStyle(BQ.brandText)
-      TextField(kind == .guide ? "Guide this task" : "Continue this work", text: $text.sendingOnReturn(send), axis: .vertical).lineLimit(2 ... 6)
-        .bqFont(16, 21, relativeTo: .callout).foregroundStyle(BQ.fg)
-        .focused($focused).submitLabel(.send)
+      if talk.target == task.scopedID {
+        TalkPanel(verb: "Sending", now: "Send")
+      } else {
+        TextField(kind == .guide ? "Guide this task" : "Continue this work", text: $text.sendingOnReturn(send), axis: .vertical).lineLimit(2 ... 6)
+          .bqFont(16, 21, relativeTo: .callout).foregroundStyle(BQ.fg)
+          .focused($focused).submitLabel(.send)
+      }
       HStack(spacing: 8) {
         Button("Cancel", action: close).buttonStyle(BQButtonStyle(kind: .outline, height: 40, fill: false))
         Spacer()
-        HoldToTalkButton()
+        HoldToTalkButton(target: task.scopedID) { value in
+          text = value
+          send()
+        } edit: { value in
+          text = value
+          focused = true
+        }
       }
     }
     .padding(EdgeInsets(top: 8, leading: 12, bottom: 8, trailing: 8))

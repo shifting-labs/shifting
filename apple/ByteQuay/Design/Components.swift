@@ -350,7 +350,7 @@ extension View {
   }
 }
 
-/// A pushed screen's header: a 52-point row with glass buttons 12 points from the edges and a centered title.
+/// A pushed screen's header: glass buttons 12 points from the edges, a centered title, and 8 points below.
 struct NavHeader<Leading: View, Trailing: View>: View {
   let title: String
   var subtitle: String?
@@ -372,8 +372,8 @@ struct NavHeader<Leading: View, Trailing: View>: View {
       trailing.frame(minWidth: 44, alignment: .trailing)
     }
     .padding(.horizontal, 12)
-    .frame(minHeight: 52)
-    .padding(.top, -BQ.headerLift)
+    .frame(minHeight: 44)
+    .padding(.top, -BQ.headerLift).padding(.bottom, 8)
   }
 }
 

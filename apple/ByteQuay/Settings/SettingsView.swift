@@ -112,7 +112,7 @@ struct SettingsView: View {
               SettingsRow(title: "GitHub and GitLab", icon: "git-pull-request",
                           detail: sync.hosting.accounts.isEmpty ? "Not signed in" : "\(sync.hosting.accounts.count) signed in")
             }.accessibilityIdentifier("settingsHosting")
-            NavigationLink { VoiceSettingsView() } label: {
+            NavigationLink { VoiceSettings() } label: {
               SettingsRow(title: "Voice", icon: "mic", detail: "On-device dictation and playback")
             }.accessibilityIdentifier("settingsVoice")
           }
@@ -707,49 +707,6 @@ private struct SyncedStorageView: View {
     }
     .fixedSize(horizontal: false, vertical: true)
     .frame(maxWidth: .infinity, minHeight: 22, alignment: .leading)
-    .padding(.vertical, 12).padding(.horizontal, 14).background(CompanionStyle.surface)
-  }
-}
-
-private struct VoiceSettingsView: View {
-  @Environment(\.dynamicTypeSize) private var textSize
-
-  private var dictationLanguage: String {
-    let language = Locale.current.identifier.components(separatedBy: "@")[0]
-    return Locale.current.localizedString(forIdentifier: language) ?? String(localized: "System language")
-  }
-
-  var body: some View {
-    SettingsPage(title: "Voice") {
-      SettingsGroup {
-        let layout = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(spacing: 12))
-        layout {
-          Text("Dictation language").designFont(17)
-          if !textSize.isAccessibilitySize {
-            Spacer(minLength: 0)
-          }
-          Text(dictationLanguage).designFont(15).foregroundStyle(CompanionStyle.secondaryText)
-        }
-        .fixedSize(horizontal: false, vertical: true)
-        .frame(maxWidth: .infinity, minHeight: 22, alignment: .leading)
-        .padding(.vertical, 12).padding(.horizontal, 14).background(CompanionStyle.surface)
-        instruction("Speak to your Assistant", detail: "Choose a connected Mac in Assistant, then tap the microphone to dictate into an unsent draft.")
-        instruction("Read replies aloud", detail: "Tap Listen on an Assistant reply. Uses this iPhone’s voice; replies do not play automatically.")
-      }
-      .padding(.top, 4)
-      SettingsHeading("Voice privacy")
-      SettingsNote("Supported languages are transcribed on your iPhone. Speech Recognition and Microphone permissions are requested only when you tap the microphone. If on-device recognition is unavailable, you can type instead.")
-      SettingsNote("Recordings and partial transcripts are not stored in iCloud.")
-    }
-  }
-
-  private func instruction(_ title: String, detail: String) -> some View {
-    VStack(alignment: .leading, spacing: 2) {
-      Text(title).designFont(17)
-      Text(detail).designFont(13, relativeTo: .footnote).foregroundStyle(CompanionStyle.secondaryText)
-    }
-    .fixedSize(horizontal: false, vertical: true)
-    .frame(maxWidth: .infinity, alignment: .leading)
     .padding(.vertical, 12).padding(.horizontal, 14).background(CompanionStyle.surface)
   }
 }
