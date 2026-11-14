@@ -17,6 +17,7 @@ import { LinkedWorkRequest } from '../LinkedWorkspaceWork';
 import { TurnView } from '../AgentConversation';
 import { AgentTaskList } from '../AgentTasksView';
 import type { LinkedWorkspaceWorkDto } from '../../types';
+import { ZOOM_REFERENCE, type ZoomedReference } from '../../githubReference';
 import { assert, settle } from '../../fixtures/harness';
 import '../../css/base.css';
 import '../../css/home.css';
@@ -28,7 +29,8 @@ const base: LinkedWorkspaceWorkDto = {
   kind: 'DEPENDENCY', purpose: 'INVESTIGATE', question: 'Check whether v1.6.0 changes manifest caching for the Repository connector.',
   revision: 'v1.6.0', commit: 'a'.repeat(40), state: 'FINISHED', turnId: 'first-turn',
   result: '**Finding:** The cache now expires after the configured interval.\n\n### Commands and limitations\n\nCommands: `./gradlew :iceberg-core:test`\n\nOutcome: fixture passed.\n\nLimitations: no live catalog tested.',
-  limitation: null, createdAt: '2026-01-01T00:00:00Z', archived: false, direction: 'DEPENDENCY', sourcePullRequest: null, pullRequest: null,
+  limitation: null, createdAt: '2026-01-01T00:00:00Z', archived: false, direction: 'DEPENDENCY', pullRequest: null,
+  sourcePullRequest: { number: 912, title: 'Backport: Fix dynamic filter pruning when the probe side is empty', state: 'open', draft: false, checks: null, body: null },
 };
 export function mount() {
   const stops: unknown[][] = [];
@@ -55,7 +57,7 @@ export function mount() {
     turn={{ turnId: 'first-turn', ordinal: 1, blocks: [], answer: null, startedAt: null, endedAt: null, outcome: null,
       users: [{ id: 'request', text: 'Raw generated instructions', attachments: [], delivery: 'TURN', at: '2026-01-01T12:00:00Z' }] }}
     first={true} open={false} now={0} models={[]} durableTurns={{}} activityChoice={{}} previews={{}} agentLabels={{}}
-    onToggle={() => {}} onToggleActivity={() => {}} turnRequest={<LinkedWorkRequest work={base} />} />)), close: () => { flushSync(() => root.unmount()); host.remove(); } };
+    onToggle={() => {}} onToggleActivity={() => {}} turnRequest={prompt => <LinkedWorkRequest work={base} prompt={prompt} />} />)), close: () => { flushSync(() => root.unmount()); host.remove(); } };
 }
 
 export async function run() {
@@ -77,9 +79,25 @@ export async function run() {
     stop.click(); await settle();
     assert(JSON.stringify(view.stops) === JSON.stringify([['destination', 'iceberg'], ['destination', 'iceberg', 'expected-generation']]), 'Reuse version-guarded destination Stop');
     view.showRequest(); await settle();
-    assert(view.host.textContent?.includes('ByteQuay · Request from owner/repository'), 'Destination attribution');
-    assert(!view.host.textContent?.includes('Raw generated instructions'), 'Shows focused request bubble');
-    assert(view.host.querySelector('a[href="#/workspaces/repository/tasks/agent/source"]') !== null, 'Return to original conversation');
+    const row = view.host.querySelector('.agt-instruction');
+    assert(row?.querySelector('.agt-instruction__action')?.textContent === 'Investigation request from', 'Request row names its purpose');
+    assert(row.querySelector('.agt-instruction__topic')?.textContent === 'owner/repository', 'Request row names the source repository');
+    assert(row.querySelector<HTMLElement>('.agt-instruction__content')?.hidden === true, 'The prompt starts folded');
+    const zooms: ZoomedReference[] = [];
+    const listen = (event: Event) => zooms.push((event as CustomEvent<ZoomedReference>).detail);
+    window.addEventListener(ZOOM_REFERENCE, listen);
+    const links = [...row.querySelectorAll<HTMLButtonElement>('.agt-instruction__link')];
+    assert(links.map(link => link.textContent).join('|') === 'Investigate Iceberg upgrade|#912', 'Links back to the starting task and its PR');
+    links.forEach(link => link.click());
+    window.removeEventListener(ZOOM_REFERENCE, listen);
+    assert(JSON.stringify(zooms) === JSON.stringify([{ kind: 'task', workspaceId: 'repository', taskId: 'source' },
+      { kind: 'pull', repo: 'owner/repository', number: 912, workspaceId: 'repository' }]), 'Links open over the task instead of leaving it');
+    assert(row.querySelector<HTMLElement>('.agt-instruction__content')?.hidden === true, 'A link does not unfold the prompt');
+    row.querySelector<HTMLButtonElement>('.agt-instruction__toggle')?.click(); await settle();
+    assert(row.querySelector<HTMLElement>('.agt-instruction__content')?.hidden === false, 'The rest of the row unfolds the prompt');
+    assert(row.querySelector('.agt-instruction__prompt pre')?.textContent === 'Raw generated instructions', 'Unfolds the exact prompt the agent received');
+    assert(row.querySelector('.agt-instruction__meta')?.textContent?.includes('Investigation at v1.6.0 · commit aaaaaaaaaaaa') === true, 'Meta names revision and commit');
+    assert(row.scrollWidth <= row.clientWidth, 'Row never scrolls sideways');
     return [{ name: 'linked-work groups, links, results and Stop' }];
   } finally { view.close(); }
 }

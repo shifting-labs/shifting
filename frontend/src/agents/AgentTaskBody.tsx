@@ -557,7 +557,7 @@ export function AgentTaskBody({
       {state.notice !== null && <div className="agt-notice" role="alert">{state.notice}</div>}
 
       <AgentConversation
-        turnRequest={turnId => linkedWork.incoming?.turnId === turnId ? <LinkedWorkRequest work={linkedWork.incoming} /> : null}
+        turnRequest={(turnId, prompt) => linkedWork.incoming?.turnId === turnId ? <LinkedWorkRequest work={linkedWork.incoming} prompt={prompt} /> : null}
         turnFooter={turnId => <>{linkedWork.links.filter(work => work.sourceTaskId === state.task?.id && work.sourceTurnId === turnId)
           .map(work => <LinkedWorkCard key={`${work.createdAt}:${work.targetWorkspaceId}`} work={work} />)}
           {backports.chains.filter(view => view.chain.requestingTaskId === state.task?.id && view.chain.acceptances[0]?.turnId === turnId)

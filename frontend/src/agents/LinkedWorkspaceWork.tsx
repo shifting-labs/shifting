@@ -13,11 +13,15 @@
  */
 import { useAsyncAction } from '../useAsyncAction';
 import { useEffect, useState } from 'react';
+import { CornerDownRight, GitPullRequest } from 'lucide-react';
+import { zoomReference } from '../githubReference';
 import type { LinkedWorkspaceWorkDto } from '../types';
 import { settingsRoute } from '../settings/routes';
 import { workspaceAgentTaskRoute } from '../workspaces/model';
 import RepoAvatar from '../RepoAvatar';
 import { renderMarkdown } from './markdown';
+import { stamp } from './AgentConversation';
+import { InstructionCard, type InstructionLink } from './InstructionCard';
 import '../css/linked-work.css';
 
 const labels: Record<string, string> = { STARTING: 'Starting', RUNNING: 'Running', STOPPING: 'Stopping', NEEDS_YOU: 'Needs you',
@@ -85,13 +89,18 @@ export function LinkedWorkCard({ work, source = false }: { work: LinkedWorkspace
   </div>;
 }
 
-export function LinkedWorkRequest({ work }: { work: LinkedWorkspaceWorkDto }) {
-  return <div className="agt-user__bubble linked-work-request">
-    <div className="agt-user__attribution">ByteQuay · Request from {work.sourceRepository} · {work.purpose === 'INVESTIGATE' ? 'investigation' : 'fix'} at {work.revision}
-      {work.commit && <code title={work.commit}> ({work.commit.slice(0, 12)})</code>}</div>
-    <p>{work.question}</p>
-    <a href={workspaceAgentTaskRoute(work.sourceWorkspaceId, work.sourceTaskId)}>From “{work.sourceTitle}” in {work.sourceRepository} ›</a>
-  </div>;
+/** The started task's first turn: one row naming where the request came from, unfolding to the exact prompt. */
+export function LinkedWorkRequest({ work, prompt }: { work: LinkedWorkspaceWorkDto; prompt: string }) {
+  const investigation = work.purpose === 'INVESTIGATE';
+  const source = work.sourcePullRequest;
+  const links: InstructionLink[] = [{ label: work.sourceTitle, title: `Open the starting task: ${work.sourceTitle}`,
+    onActivate: () => zoomReference({ kind: 'task', workspaceId: work.sourceWorkspaceId, taskId: work.sourceTaskId }) }];
+  if (source !== null) links.push({ label: `#${source.number}`, icon: GitPullRequest, title: `Open #${source.number} · ${source.title}`,
+    onActivate: () => zoomReference({ kind: 'pull', repo: work.sourceRepository, number: source.number, workspaceId: work.sourceWorkspaceId }) });
+  return <InstructionCard icon={CornerDownRight} action={investigation ? 'Investigation request from' : 'Fix request from'} topic={work.sourceRepository}
+    links={links} prompt={prompt}
+    meta={<>{investigation ? 'Investigation' : 'Fix'} at {work.revision === 'default branch' ? 'default branch' : <code>{work.revision}</code>}
+      {work.commit !== null && <> · commit <code title={work.commit}>{work.commit.slice(0, 12)}</code></>} · {stamp(work.createdAt, Date.now())}</>} />;
 }
 
 export function LinkedWorkList({ links, error }: { links: LinkedWorkspaceWorkDto[]; error: string | null }) {

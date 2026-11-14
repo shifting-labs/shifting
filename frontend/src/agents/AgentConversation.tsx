@@ -94,8 +94,12 @@ function permissionLabel(policy: string): string {
   return policy === 'AUTO' ? 'Approve for me' : policy;
 }
 
+function turnRequestFor(turnRequest: ((turnId: string, prompt: string) => React.ReactNode) | undefined, turnId: string | null) {
+  return turnRequest === undefined || turnId === null ? undefined : (prompt: string) => turnRequest(turnId, prompt);
+}
+
 /** "Today 4:31 PM", or the date when the message is older than today. */
-function stamp(iso: string, now: number): string {
+export function stamp(iso: string, now: number): string {
   const at = new Date(iso);
   const today = new Date(now);
   const sameDay = at.getFullYear() === today.getFullYear()
@@ -789,7 +793,8 @@ export function TurnView({ turn, repository, workspaceId, first, open, now, mode
   onSelectPassage?: (passage: SelectedPassage, question: string) => Promise<unknown>;
   /** Another discussion on the task is being answered. */
   discussionBusy?: boolean;
-  turnRequest?: React.ReactNode;
+  /** Draws the turn's opening request in place of the bubble; gets the exact prompt the agent received. */
+  turnRequest?: (prompt: string) => React.ReactNode;
   reviewRequests?: readonly ReviewRequest[];
   issueSource?: AgentIssueSourceDto | null;
   jiraSource?: JiraTaskSource | null;
@@ -854,13 +859,14 @@ export function TurnView({ turn, repository, workspaceId, first, open, now, mode
         const fixRequest = findingFixRequest(user.text, durable?.taskId) ?? commentFixRequest(user.text) ?? reviewFixRequest(user.text);
         const fixTarget = fixRequest?.target;
         const startsTurn = index === 0 && user.delivery === 'TURN';
+        const openingRequest = startsTurn ? turnRequest?.(user.text) ?? null : null;
         const instruction: Instruction | null = localThread !== undefined && localReview !== undefined ? {
           action: `${localMessage !== undefined && localThread.messages.find(message => message.author === 'USER')?.id === localMessage.id ? 'Ask about' : 'Reply to'} ${localThread.learningAnchor ? 'summary' : 'review'}`,
           topic: localThread.learningAnchor?.title ?? `${localThread.path}:${localThread.side === 'LEFT' ? 'L' : 'R'}${localThread.line}`,
           card: <LocalReviewThreadCard {...localReview} thread={localThread} />,
           // A code thread lives in Changes, not Summary, so its card opens in place with the whole thread and Reply.
           onOpen: onOpenReview === undefined || !localThread.learningAnchor ? undefined : () => onOpenReview({ kind: 'local', threadId: localThread.id }),
-        } : startsTurn && turnRequest ? null
+        } : openingRequest !== null ? null
           : startsTurn && jiraRequest && jiraSource != null ? { icon: JiraIcon, action: 'Start development', topic: jiraSource.key }
           : startsTurn && issueRequest && issueSource != null ? { icon: CircleDot, action: 'Start development', topic: `${issueSource.repo}#${issueSource.number}` }
           : reviewRequest !== undefined ? { ...reviewRequest, onOpen: onOpenReview !== undefined && reviewTarget !== undefined ? () => onOpenReview(reviewTarget) : undefined }
@@ -882,7 +888,7 @@ export function TurnView({ turn, repository, workspaceId, first, open, now, mode
               <InstructionCard {...instruction} prompt={user.text}>{files}</InstructionCard>
             </div>
           ) : <div className="agt-user" data-history-anchor={user.id}>
-            {startsTurn && turnRequest ? turnRequest : (
+            {openingRequest !== null ? openingRequest : (
               <WorkItemPrompt workspaceId={first && turn.ordinal === 1 && startsTurn && !generatedRequest ? workspaceId : undefined}
                 taskId={durable?.taskId} attachments={files}>
                 <div className="agt-user__bubble">
@@ -1214,7 +1220,7 @@ export function AgentConversation({
   children: React.ReactNode;
   transcriptFooter?: React.ReactNode;
   turnFooter?: (turnId: string) => React.ReactNode;
-  turnRequest?: (turnId: string) => React.ReactNode;
+  turnRequest?: (turnId: string, prompt: string) => React.ReactNode;
   localReview?: LocalReviewThreads;
   discussions?: TaskDiscussionDto[];
   onOpenDiscussion?: (discussionId: string) => void;
@@ -1291,7 +1297,7 @@ export function AgentConversation({
               onToggleActivity={onToggleActivity} onDecide={onDecide} onOpenAgent={onOpenAgent}
               localReview={localReview} discussions={discussions} onOpenDiscussion={onOpenDiscussion} onSelectPassage={onSelectPassage}
               discussionBusy={discussionBusy} focusedDiscussion={focusedDiscussion} onHoverDiscussion={onHoverDiscussion}
-              turnRequest={turn.turnId !== null ? turnRequest?.(turn.turnId) : undefined}
+              turnRequest={turnRequestFor(turnRequest, turn.turnId)}
               reviewRequests={reviewRequests} issueSource={issueSource} jiraSource={jiraSource} onOpenReview={onOpenReview} latest={reserve}
               generatedRequest={turn.turnId !== null && generatedTurnIds?.has(turn.turnId)} generatedBranch={generatedBranch}>
               {turn.turnId !== null && turnFooter?.(turn.turnId)}

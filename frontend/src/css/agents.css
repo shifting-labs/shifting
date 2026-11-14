@@ -4046,6 +4046,20 @@ button:is(.agt-type-chip, .agt-type-tile) {
 .agt-instruction__text { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .agt-instruction__topic { flex: 1; min-width: 0; color: var(--fg-dim); font: 11.5px var(--mono); }
 .agt-instruction__text { flex: 1; min-width: 0; font-size: 13px; }
+/* A request row names where it came from; the toggle takes the rest of the row, so a click there still unfolds the prompt. */
+.agt-instruction__row.has-links .agt-instruction__open { flex: 0 1 auto; }
+.agt-instruction__row.has-links .agt-instruction__topic { flex: 0 1 auto; min-width: 48px; font: inherit; font-size: 13px; }
+.agt-instruction__row.has-links .agt-instruction__toggle { display: flex; flex: 1; min-width: 32px; justify-content: flex-end; }
+.agt-instruction__links { display: flex; flex: 0 1 auto; min-width: 0; align-items: center; gap: 6px; padding-left: 6px; font-size: 13px; }
+.agt-instruction__links::before { content: '·'; flex: none; color: var(--fg-dim); }
+.agt-instruction__link { display: inline-flex; flex: none; min-width: 0; align-items: center; gap: 3px; padding: 0; border: 0; border-radius: 3px; background: none; color: var(--fg-link); font: inherit; cursor: pointer; }
+.agt-instruction__link:first-of-type { flex: 0 1 auto; min-width: 56px; }
+.agt-instruction__link > span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.agt-instruction__link > svg { flex: none; width: 13px; height: 13px; }
+.agt-instruction__link:hover > span { text-decoration: underline; }
+.agt-instruction__link:focus-visible { outline: 2px solid var(--fg-link); outline-offset: 1px; }
+.agt-instruction__meta { padding: 10px 12px 0; color: var(--fg-dim); font-size: 12px; overflow-wrap: anywhere; }
+.agt-instruction__meta code { font: 11.5px var(--mono); color: var(--fg-default); }
 
 .agt-instruction__content { border-top: 1px solid light-dark(#eceef0, var(--dark-border-muted)); background: light-dark(#f8f9fa, var(--dark-subtle)); }
 .agt-instruction__extra { padding: 10px 12px 0; font-size: 13px; overflow-wrap: anywhere; }
