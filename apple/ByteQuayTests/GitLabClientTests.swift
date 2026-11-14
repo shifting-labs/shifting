@@ -19,7 +19,8 @@ struct GitLabClientTests {
   private static let request = """
   {"iid": 7, "title": "Tidy the parser", "draft": false, "state": "opened", "updated_at": "2033-05-18T03:33:20.123Z", "closed_at": null, "merged_at": null,
    "sha": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee", "author": {"username": "author-user"}, "reviewers": [{"username": "Example-User"}],
-   "description": "Summary", "source_branch": "tidy", "target_branch": "main", "head_pipeline": {"id": 99, "status": "running"}, "user": {"can_merge": true}}
+   "description": "Summary", "source_branch": "tidy", "target_branch": "main", "head_pipeline": {"id": 99, "status": "running"}, "user": {"can_merge": true},
+   "user_notes_count": 3}
   """
 
   @Test func listsMergeRequestsOfANestedGroupProject() async throws {
@@ -35,6 +36,7 @@ struct GitLabClientTests {
     #expect(page.next == "2" && page.viewer == "example-user")
     let first = try #require(page.pullRequests.first)
     #expect(first.number == 7 && first.state == .open && first.viewerRequested && first.reviewRequester == nil && first.checks == .pending)
+    #expect(first.comments == 3 && first.checkCounts == nil && page.pullRequests.last?.comments == nil)
     #expect(page.pullRequests.last?.state == .merged && page.pullRequests.last?.author == "ghost")
   }
 

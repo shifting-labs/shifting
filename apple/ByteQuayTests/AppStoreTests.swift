@@ -85,9 +85,12 @@ struct AppStoreTests {
   }
 
   @Test func circlesKeepPeopleRepositoryAccountAndMacTogether() {
-    let fixture = PreviewContent(now: .now)
-    let product = fixture.circles[0]
-    let platform = fixture.circles[1]
+    func circle(_ id: String, _ members: [String], _ repositories: Set<String>) -> CircleSummary {
+      CircleSummary(id: id, macID: SampleData.studio, name: id, hostingAccountID: "github-alex", provider: "GITHUB", serverHost: "github.com",
+                    accountLabel: "GitHub · alex", members: members, repositoryNames: repositories)
+    }
+    let product = circle("product", ["sam", "jules"], ["sample/app"])
+    let platform = circle("platform", ["riley"], ["sample/engine"])
     let candidate = makePR(author: "SAM", workspaceID: "app")
     #expect(product.matches(candidate))
     #expect(!platform.matches(candidate))
@@ -193,20 +196,20 @@ struct AppStoreTests {
     let store = AppStore(defaults: defaults)
     store.enterPreview()
     #expect(Set(store.filteredPullRequests(section: .recent).map(\.state)) == [.open, .merged, .closed])
-    #expect(store.filteredPullRequests(section: .recent, circle: .all).count == 3)
-    let productID = store.circles[0].scopedID
-    #expect(store.filteredPullRequests(section: .recent, circle: .circle(productID), search: "pagination").isEmpty)
-    #expect(store.filteredPullRequests(section: .recent, circle: .circle(productID), search: "#142").count == 1)
+    #expect(store.filteredPullRequests(section: .recent, circle: .all).count == 1)
+    let paymentsID = store.circles[0].scopedID
+    #expect(store.filteredPullRequests(section: .recent, circle: .circle(paymentsID), search: "pagination").isEmpty)
+    #expect(store.filteredPullRequests(section: .recent, circle: .circle(paymentsID), search: "#142").count == 1)
     #expect(store.filteredPullRequests(section: .reviewRequested).count == 2)
-    #expect(store.filteredPullRequests(section: .yours).count == 2)
+    #expect(store.filteredPullRequests(section: .yours).count == 4)
 
     let studio = store.macs[0].id
     store.setRepositoryVisible(false, id: "app", macID: studio)
     #expect(!store.filteredPullRequests(section: .watched).contains { $0.workspaceID == "app" && $0.macID == studio })
-    #expect(store.filteredPullRequests(section: .recent).count == 5)
-    #expect(store.repositories.first { $0.id == "app" && $0.macID != studio }?.isVisible == true)
-    store.selectedMacID = studio
     #expect(store.filteredPullRequests(section: .recent).count == 4)
+    #expect(store.repositories.first { $0.id == "engine" && $0.macID != studio }?.isVisible == true)
+    store.selectedMacID = studio
+    #expect(store.filteredPullRequests(section: .recent).count == 3)
   }
 
   @Test func explicitRepositoryBrowseIncludesOnlyItsHiddenScopeWithoutChangingVisibility() throws {

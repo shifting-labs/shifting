@@ -59,6 +59,13 @@ final class Shell {
     workPath = NavigationPath([TaskRoute(macID: task.macID, taskID: task.id)])
   }
 
+  /// Opens a pull request in Work, from a card or row anywhere in the app.
+  func open(pullRequest: PullRequestSummary) {
+    area = .work
+    drawerOpen = false
+    workPath = NavigationPath([pullRequest])
+  }
+
   /// A tapped alert: the Assistant home, scrolled to Decision.
   func openDecisions() {
     area = .assistant
@@ -90,6 +97,20 @@ final class Shell {
   func releaseBar() {
     barOwners = max(0, barOwners - 1)
   }
+}
+
+/// One of the four pull request lists, narrowed to a repository when a Work row opened it.
+struct PullRequestListRoute: Hashable {
+  var list = PRSection.reviewRequested
+  /// A `WatchedRepository.scopedID`.
+  var repository: String?
+  /// A `CircleSummary.scopedID`.
+  var circle: String?
+}
+
+/// Issues or Tasks from the Work home.
+enum WorkListRoute: Hashable {
+  case issues, tasks
 }
 
 /// A task on one Mac.

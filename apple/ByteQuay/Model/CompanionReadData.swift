@@ -230,6 +230,8 @@ struct ReadPullRequest: Decodable, Equatable, Sendable {
   let ciStatus: String?
   let expectedHead: String?
   let truncated: Bool
+  var checks: CheckCounts?
+  var comments: Int?
 
   fileprivate func validate() throws {
     try ReadBounds.positive(id)

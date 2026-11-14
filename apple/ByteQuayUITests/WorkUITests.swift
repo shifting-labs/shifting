@@ -1,0 +1,78 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+import XCTest
+
+final class WorkUITests: XCTestCase {
+  @MainActor
+  func testWorkHomeListsFiltersAndMacFilterInLightAndDarkLargeText() {
+    continueAfterFailure = false
+    for dark in [false, true] {
+      let app = XCUIApplication()
+      app.launchArguments = ["--ui-sample", "--ui-design-capture"]
+      if dark {
+        app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL", "-AppleInterfaceStyle", "Dark", "--ui-dark"]
+      }
+      app.launch()
+      let suffix = dark ? "Dark · Large text" : "Light"
+      app.buttons["tab-work"].tap()
+      XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Pull requests")).firstMatch.waitForExistence(timeout: 5))
+      XCTAssertTrue(app.buttons["New task"].exists)
+      capture("Work · \(suffix)")
+
+      app.buttons["Show work from All Macs"].tap()
+      XCTAssertTrue(app.staticTexts["Show work from"].waitForExistence(timeout: 3))
+      capture("Mac filter · \(suffix)")
+      app.buttons["Travel Mac"].tap()
+      XCTAssertTrue(app.buttons["Show work from Travel Mac"].waitForExistence(timeout: 3))
+      app.buttons["Show work from Travel Mac"].tap()
+      app.buttons["All Macs"].tap()
+
+      app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Pull requests")).firstMatch.tap()
+      let cache = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Cache tax rates per region")).firstMatch
+      XCTAssertTrue(cache.waitForExistence(timeout: 5))
+      capture("Review requested · \(suffix)")
+      reach(app.buttons["Circle"], from: app.buttons["Repository"])
+      app.buttons["Circle"].tap()
+      XCTAssertTrue(app.buttons["Everyone"].waitForExistence(timeout: 3))
+      capture("Circle menu · \(suffix)")
+      app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Mobile")).firstMatch.tap()
+      XCTAssertTrue(app.staticTexts["No matches"].waitForExistence(timeout: 3))
+      reach(app.buttons["Clear"], from: app.buttons["Mobile"])
+      app.buttons["Clear"].tap()
+      XCTAssertTrue(cache.waitForExistence(timeout: 3))
+      reach(app.buttons["Recent"], from: app.buttons["Review requested"])
+      app.buttons["Recent"].tap()
+      XCTAssertTrue(app.buttons.matching(NSPredicate(format: "value CONTAINS %@", "Viewed")).firstMatch.waitForExistence(timeout: 3))
+      capture("Recent · \(suffix)")
+      app.terminate()
+    }
+  }
+
+  /// Scrolls a row of chips sideways until `element` can be tapped.
+  @MainActor
+  private func reach(_ element: XCUIElement, from chip: XCUIElement) {
+    let screen = XCUIApplication().frame
+    for _ in 0 ..< 3 where element.frame.maxX > screen.maxX {
+      chip.swipeLeft()
+    }
+  }
+
+  @MainActor
+  private func capture(_ name: String) {
+    let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+    attachment.name = name
+    attachment.lifetime = .keepAlways
+    add(attachment)
+  }
+}

@@ -462,7 +462,7 @@ struct TaskDetailView: View {
   }
 }
 
-private struct NewTaskView: View {
+struct NewTaskView: View {
   @Environment(AppStore.self) private var store
   @Environment(CompanionSyncService.self) private var sync
   @State private var sending = false

@@ -85,8 +85,7 @@ struct OverlayHost<Content: View>: View {
           item.content
             .background(BQ.surface, in: RoundedRectangle(cornerRadius: 20))
             .clipShape(RoundedRectangle(cornerRadius: 20))
-            .shadow(color: .black.opacity(0.18), radius: 15, y: 8)
-            .frame(maxWidth: 300)
+            .shadow(color: .black.opacity(0.24), radius: 25, y: 18)
             .padding(.horizontal, 16).padding(.top, top)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: alignment)
             .transition(.opacity.combined(with: .scale(scale: 0.95, anchor: alignment == .topLeading ? .topLeading : .topTrailing)))
@@ -179,5 +178,62 @@ private struct AlertBody: View {
       .buttonStyle(.plain)
     }
     .foregroundStyle(BQ.fg)
+  }
+}
+
+/// A popover's menu: a small title, rows with a check on the chosen one, and an optional footer.
+struct MenuList: View {
+  struct Option: Identifiable {
+    let id: String
+    var icon: String?
+    var color: Color = BQ.fg2
+    let label: String
+    var sub: String?
+    var subColor: Color = BQ.fg2
+    let checked: Bool
+    let pick: () -> Void
+  }
+
+  let title: String
+  let options: [Option]
+  var footer: String?
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 0) {
+      Text(title).bqFont(13, 18, relativeTo: .footnote).foregroundStyle(BQ.fg2)
+        .padding(.horizontal, 16).padding(.top, 12).padding(.bottom, 6)
+      ForEach(options) { option in
+        Button(action: option.pick) {
+          HStack(spacing: 11) {
+            DesignIcon("check", size: 18).foregroundStyle(BQ.brandText).opacity(option.checked ? 1 : 0)
+            if let icon = option.icon {
+              DesignIcon(icon, size: 19).foregroundStyle(option.color)
+            }
+            VStack(alignment: .leading, spacing: 0) {
+              Text(option.label).bqFont(16, 21, relativeTo: .callout).foregroundStyle(BQ.fg)
+              if let sub = option.sub {
+                Text(sub).bqFont(13, 18, relativeTo: .footnote).foregroundStyle(option.subColor)
+              }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+          }
+          .padding(.horizontal, 16).padding(.vertical, 8).frame(minHeight: 50)
+          .contentShape(Rectangle())
+          .rowSeparator(inset: 0)
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(option.checked ? .isSelected : [])
+      }
+      if let footer {
+        HStack(spacing: 6) {
+          DesignIcon("monitor", size: 13)
+          Text(footer)
+        }
+        .bqFont(13, 18, relativeTo: .footnote).foregroundStyle(BQ.fg2)
+        .padding(.horizontal, 16).padding(.top, 10).padding(.bottom, 12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .rowSeparator(inset: 0)
+      }
+    }
   }
 }

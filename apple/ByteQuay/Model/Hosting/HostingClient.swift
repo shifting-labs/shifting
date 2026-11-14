@@ -22,6 +22,16 @@ enum HostingCheckSummary: String, Equatable, Sendable {
   case passing, failing, pending
 }
 
+/// A head commit's checks by outcome, as a pull request row shows "11/12".
+struct CheckCounts: Codable, Hashable, Sendable {
+  let passed: Int
+  let failed: Int
+  let pending: Int
+  var total: Int {
+    passed + failed + pending
+  }
+}
+
 struct HostingPullRequest: Equatable, Sendable {
   let number: Int
   let title: String
@@ -37,6 +47,9 @@ struct HostingPullRequest: Equatable, Sendable {
   /// Who last asked this phone's login for a review, when the host records it; Circles match it as the desktop does.
   let reviewRequester: String?
   let checks: HostingCheckSummary?
+  /// Exact counts where the list reports them; GitLab's list doesn't.
+  var checkCounts: CheckCounts?
+  var comments: Int?
 }
 
 struct HostingPullRequestPage: Equatable, Sendable {

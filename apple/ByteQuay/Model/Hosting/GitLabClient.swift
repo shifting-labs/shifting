@@ -136,11 +136,12 @@ struct GitLabClient: HostingClient {
     let targetBranch: String
     let headPipeline: Pipeline?
     let user: Viewer?
+    let userNotesCount: Int?
 
     private enum CodingKeys: String, CodingKey {
       case iid, title, draft, state, sha, author, reviewers, description, user
       case updatedAt = "updated_at", closedAt = "closed_at", mergedAt = "merged_at"
-      case sourceBranch = "source_branch", targetBranch = "target_branch", headPipeline = "head_pipeline"
+      case sourceBranch = "source_branch", targetBranch = "target_branch", headPipeline = "head_pipeline", userNotesCount = "user_notes_count"
     }
 
     func pullRequest(viewer: String) -> HostingPullRequest? {
@@ -161,7 +162,8 @@ struct GitLabClient: HostingClient {
       // GitLab does not report who asked for a review, so Circles match these by author only.
       return HostingPullRequest(number: iid, title: title, author: author?.username ?? "ghost", state: state, draft: draft ?? false, updatedAt: updatedAt,
                                 endedAt: mergedAt ?? closedAt, headSHA: sha ?? "", requestedReviewers: reviewers,
-                                viewerRequested: reviewers.contains { $0.caseInsensitiveCompare(viewer) == .orderedSame }, reviewRequester: nil, checks: checks)
+                                viewerRequested: reviewers.contains { $0.caseInsensitiveCompare(viewer) == .orderedSame }, reviewRequester: nil, checks: checks,
+                                comments: userNotesCount)
     }
   }
 

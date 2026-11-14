@@ -68,7 +68,7 @@ struct AssistantHome: View {
       GlassButton(icon: "messages-square", label: "Chats") { shell.drawerOpen = true }
       VStack(spacing: 1) {
         Text("Assistant").bqFont(17, 22, weight: .semibold, relativeTo: .headline).foregroundStyle(BQ.fg).accessibilityAddTraits(.isHeader)
-        if let sync = syncLine {
+        if let sync = Feed(store: store, sync: sync).syncLine {
           HStack(spacing: 6) {
             DesignIcon(sync.icon, size: 13)
             Text(sync.text)
@@ -98,18 +98,6 @@ struct AssistantHome: View {
         }
       }
     }
-  }
-
-  /// The design's sync line: Offline, or how old the last update is once it is stale.
-  private var syncLine: (icon: String, text: String)? {
-    guard !store.isPreview, sync.isEnabled, !sync.paired.isEmpty else { return nil }
-    if sync.isOffline {
-      return ("wifi-off", String(localized: "Offline"))
-    }
-    if let synced = sync.lastSyncedAt, Date.now.timeIntervalSince(synced) > 120 {
-      return ("clock", String(localized: "Updated \(Feed.ago(synced))"))
-    }
-    return nil
   }
 
   private var isLoading: Bool {
@@ -186,7 +174,7 @@ struct Logo: View {
   }
 }
 
-private struct NoMacs: View {
+struct NoMacs: View {
   @Environment(Shell.self) private var shell
 
   var body: some View {
@@ -203,7 +191,7 @@ private struct NoMacs: View {
   }
 }
 
-private struct LoadingCards: View {
+struct LoadingCards: View {
   var body: some View {
     VStack(spacing: 12) {
       ForEach([0.28, 0.35, 0.42], id: \.self) { first in

@@ -112,7 +112,15 @@ private struct TodayRow: View {
   @ViewBuilder private var action: some View {
     switch item.kind {
     case .pullRequest:
-      actionButton("Open pull request", icon: "git-pull-request", primary: false) { shell.select(.work) }
+      actionButton("Open pull request", icon: "git-pull-request", primary: false) {
+        let reference = item.item.reference
+        if let pull = store.pullRequests.first(where: { $0.macID == item.mac.id && $0.workspaceID == reference?.workspaceID && $0.number == reference?.number }) {
+          shell.open(pullRequest: pull)
+        } else {
+          shell.select(.work)
+          shell.workPath = NavigationPath([PullRequestListRoute()])
+        }
+      }
     case .task:
       actionButton("Open task", icon: "square-terminal", primary: false) {
         if let id = item.item.reference?.taskID, let task = store.tasks.first(where: { $0.macID == item.mac.id && $0.id == id }) {
@@ -203,7 +211,7 @@ struct MyWorkSection: View {
     let pullRow = { (pull: PullRequestSummary) in
       Row(id: pull.scopedID, icon: pull.state == .merged ? "git-merge" : pull.state == .closed ? "git-pull-request-closed" : "git-pull-request",
           color: pull.state == .merged ? BQ.merged : pull.state == .closed ? BQ.bad : BQ.ok,
-          title: pull.title, subtitle: "\(pull.repository) #\(pull.number) · \(pull.checksSummary)") { shell.select(.work) }
+          title: pull.title, subtitle: ["\(pull.repository) #\(pull.number)", pull.checkLine].compactMap(\.self).joined(separator: " · ")) { shell.open(pullRequest: pull) }
     }
     let yours = store.pullRequests.filter { $0.isMine && $0.state == .open }.map(pullRow)
     let reviews = store.pullRequests.filter { $0.reviewRequested && $0.state == .open }.map(pullRow)

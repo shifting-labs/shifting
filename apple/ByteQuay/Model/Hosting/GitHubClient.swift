@@ -217,7 +217,10 @@ struct GitHubClient: HostingClient {
   author { login }
   reviewRequests(first: 20) { nodes { requestedReviewer { __typename ... on User { login } ... on Team { slug } } } }
   requests: timelineItems(itemTypes: [REVIEW_REQUESTED_EVENT], last: 20) { nodes { ... on ReviewRequestedEvent { actor { login } requestedReviewer { ... on User { login } } } } }
-  rollup: commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }
+  totalCommentsCount
+  rollup: commits(last: 1) { nodes { commit { statusCheckRollup { state contexts(first: 1) {
+    checkRunCountsByState { state count } statusContextCountsByState { state count }
+  } } } } }
   """
 
   private func graphQL<T: Decodable>(_ query: String, _ variables: [String: Any?]) async throws -> T {
@@ -263,7 +266,21 @@ struct GitHubClient: HostingClient {
   private struct Row: Decodable {
     struct Request: Decodable { let requestedReviewer: Reviewer? }
     struct Asked: Decodable { let actor: Login?; let requestedReviewer: Reviewer? }
-    struct Rollup: Decodable { struct Commit: Decodable { struct Status: Decodable { let state: String }; let statusCheckRollup: Status? }; let commit: Commit }
+    struct Rollup: Decodable {
+      struct Commit: Decodable {
+        struct Status: Decodable {
+          struct Count: Decodable { let state: String; let count: Int }
+          struct Contexts: Decodable { let checkRunCountsByState: [Count]?; let statusContextCountsByState: [Count]? }
+          let state: String
+          let contexts: Contexts?
+        }
+
+        let statusCheckRollup: Status?
+      }
+
+      let commit: Commit
+    }
+
     let number: Int
     let title: String
     let isDraft: Bool
@@ -276,6 +293,7 @@ struct GitHubClient: HostingClient {
     let reviewRequests: Connection<Request>
     let requests: Connection<Asked>
     let rollup: Connection<Rollup>
+    let totalCommentsCount: Int?
 
     func pullRequest(viewer: String) -> HostingPullRequest? {
       guard let state = HostingState(rawValue: state.lowercased()) else { return nil }
@@ -291,7 +309,18 @@ struct GitHubClient: HostingClient {
       // A deleted account shows as GitHub's placeholder user.
       return HostingPullRequest(number: number, title: title, author: author?.login ?? "ghost", state: state, draft: isDraft, updatedAt: updatedAt,
                                 endedAt: mergedAt ?? closedAt, headSHA: headRefOid, requestedReviewers: reviewers, viewerRequested: viewerRequested,
-                                reviewRequester: viewerRequested ? requester : nil, checks: checks)
+                                reviewRequester: viewerRequested ? requester : nil, checks: checks,
+                                checkCounts: rollup.nodes.first??.commit.statusCheckRollup?.contexts.map(Self.counts), comments: totalCommentsCount)
+    }
+
+    /// Check runs and commit statuses together; anything not yet passed or failed is still pending.
+    static func counts(_ contexts: Rollup.Commit.Status.Contexts) -> CheckCounts {
+      let passed: Set = ["SUCCESS", "NEUTRAL", "SKIPPED"]
+      let failed: Set = ["FAILURE", "ERROR", "TIMED_OUT", "CANCELLED", "ACTION_REQUIRED", "STARTUP_FAILURE", "STALE"]
+      let all = (contexts.checkRunCountsByState ?? []) + (contexts.statusContextCountsByState ?? [])
+      let sum = { (states: Set<String>) in all.filter { states.contains($0.state) }.reduce(0) { $0 + $1.count } }
+      let total = all.reduce(0) { $0 + $1.count }
+      return CheckCounts(passed: sum(passed), failed: sum(failed), pending: total - sum(passed) - sum(failed))
     }
   }
 

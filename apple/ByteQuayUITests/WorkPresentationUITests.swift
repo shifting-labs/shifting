@@ -21,6 +21,7 @@ final class WorkPresentationUITests: XCTestCase {
     app.launchArguments = ["--ui-sample", "--ui-design-capture"]
     app.launch()
     app.buttons["tab-work"].tap()
+    app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Issues")).firstMatch.tap()
     app.buttons["workItems"].tap()
     let item = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Make search results easier to scan")).firstMatch
     XCTAssertTrue(item.waitForExistence(timeout: 5))
@@ -61,6 +62,7 @@ final class WorkPresentationUITests: XCTestCase {
       }
       app.launch()
       app.buttons["tab-work"].tap()
+      app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Tasks")).firstMatch.tap()
       XCTAssertTrue(app.buttons["workTasks"].waitForExistence(timeout: 5))
       capture(largeText ? "Work · Dark · Accessibility XXXL" : "Work · Light")
       app.buttons["workOptions"].tap()

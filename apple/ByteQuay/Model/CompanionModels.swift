@@ -91,6 +91,10 @@ struct PullRequestSummary: Codable, Identifiable, Hashable, Sendable {
   let headSHA: String
   let updatedAt: Date
   var expiresAt: Date? = nil
+  var draft = false
+  /// The head commit's checks by outcome, when the host's list reports them.
+  var checks: CheckCounts?
+  var comments: Int?
   var scopedID: String {
     "\(macID.uuidString)/\(workspaceID)/\(id)"
   }
@@ -144,6 +148,8 @@ struct WatchedRepository: Identifiable, Hashable, Sendable {
   let id: String
   let macID: UUID
   let name: String
+  /// GITHUB or GITLAB.
+  let provider: String
   let accountLabel: String
   var isVisible: Bool
   var scopedID: String {
@@ -156,6 +162,20 @@ struct RecentVisit: Codable, Equatable, Sendable {
   let workspaceID: String
   let pullRequestID: String
   let viewedAt: Date
+  /// What this iPhone last did there; none means it was only viewed.
+  var action: RecentAction?
+}
+
+enum RecentAction: String, Codable, Sendable {
+  case approved, merged, closed
+
+  var label: String {
+    switch self {
+    case .approved: String(localized: "You approved")
+    case .merged: String(localized: "You merged")
+    case .closed: String(localized: "You closed")
+    }
+  }
 }
 
 struct RecentHistory: Codable, Equatable, Sendable {
@@ -175,9 +195,9 @@ struct RecentHistory: Codable, Equatable, Sendable {
     sources?[macID.uuidString] = source
   }
 
-  mutating func record(_ pullRequest: PullRequestSummary, now: Date, days: Int) {
+  mutating func record(_ pullRequest: PullRequestSummary, now: Date, days: Int, action: RecentAction? = nil) {
     visits.removeAll { $0.macID == pullRequest.macID && $0.workspaceID == pullRequest.workspaceID && $0.pullRequestID == pullRequest.id }
-    visits.insert(RecentVisit(macID: pullRequest.macID, workspaceID: pullRequest.workspaceID, pullRequestID: pullRequest.id, viewedAt: now), at: 0)
+    visits.insert(RecentVisit(macID: pullRequest.macID, workspaceID: pullRequest.workspaceID, pullRequestID: pullRequest.id, viewedAt: now, action: action), at: 0)
     prune(now: now, days: days)
   }
 
@@ -196,10 +216,14 @@ struct RecentHistory: Codable, Equatable, Sendable {
   }
 
   func lastVisit(to pullRequest: PullRequestSummary, now: Date, days: Int) -> Date? {
+    visit(to: pullRequest, now: now, days: days)?.viewedAt
+  }
+
+  func visit(to pullRequest: PullRequestSummary, now: Date, days: Int) -> RecentVisit? {
     let cutoff = now.addingTimeInterval(-Double(days) * 86400)
     return visits.first {
       $0.macID == pullRequest.macID && $0.workspaceID == pullRequest.workspaceID && $0.pullRequestID == pullRequest.id
         && $0.viewedAt > cutoff && $0.viewedAt <= now
-    }?.viewedAt
+    }
   }
 }

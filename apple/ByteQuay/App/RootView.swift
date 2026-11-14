@@ -37,11 +37,18 @@ struct RootView: View {
             }
           case .work:
             NavigationStack(path: $shell.workPath) {
-              WorkView().navigationDestination(for: TaskRoute.self) { route in
-                if let task = store.tasks.first(where: { $0.macID == route.macID && $0.id == route.taskID }) {
-                  TaskDetailView(task: task).hidesTabBar()
+              WorkHome()
+                .navigationDestination(for: TaskRoute.self) { route in
+                  if let task = store.tasks.first(where: { $0.macID == route.macID && $0.id == route.taskID }) {
+                    TaskDetailView(task: task).hidesTabBar()
+                  }
                 }
-              }
+                .navigationDestination(for: PullRequestListRoute.self) { PullRequestList(route: $0) }
+                // ponytail: the pre-v3 detail and Issues/Tasks screens until U6 and U7 replace them.
+                .navigationDestination(for: PullRequestSummary.self) { pull in
+                  PullRequestDetailView(request: pull).hidesTabBar().onAppear { store.rememberOpenedPullRequest(pull) }
+                }
+                .navigationDestination(for: WorkListRoute.self) { WorkView(showItems: $0 == .issues, showsBackButton: true) }
             }
           case .settings:
             NavigationStack(path: $shell.settingsPath) { SettingsView() }
@@ -129,6 +136,16 @@ extension UINavigationController: @retroactive UIGestureRecognizerDelegate {
       case "drawer": shell.drawerOpen = true
       case "chat": shell.assistantPath.append(ChatRoute(macID: SampleData.studio, conversationID: SampleData.id(101)))
       case "work": shell.area = .work
+      case "prs", "prs-yours", "prs-recent", "prs-circle":
+        shell.area = .work
+        let list: PRSection = switch requested {
+        case "prs-yours": .yours
+        case "prs-recent": .recent
+        case "prs-circle": .watched
+        default: .reviewRequested
+        }
+        let circle = requested == "prs-circle" ? SampleData.circles.first?.scopedID : nil
+        shell.workPath = NavigationPath([PullRequestListRoute(list: list, circle: circle)])
       case "settings": shell.area = .settings
       case let section? where section.hasPrefix("section-"): shell.jump = section
       default: break

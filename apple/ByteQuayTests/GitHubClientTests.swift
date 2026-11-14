@@ -23,7 +23,10 @@ struct GitHubClientTests {
    "requests": {"nodes": [{"actor": {"login": "first-asker"}, "requestedReviewer": {"login": "example-user"}},
                           {"actor": {"login": "other-asker"}, "requestedReviewer": {"login": "someone-else"}},
                           {"actor": {"login": "latest-asker"}, "requestedReviewer": {"login": "example-user"}}]},
-   "rollup": {"nodes": [{"commit": {"statusCheckRollup": {"state": "FAILURE"}}}]}}
+   "totalCommentsCount": 4,
+   "rollup": {"nodes": [{"commit": {"statusCheckRollup": {"state": "FAILURE", "contexts": {
+     "checkRunCountsByState": [{"state": "SUCCESS", "count": 9}, {"state": "SKIPPED", "count": 1}, {"state": "TIMED_OUT", "count": 1}, {"state": "IN_PROGRESS", "count": 2}],
+     "statusContextCountsByState": [{"state": "SUCCESS", "count": 1}, {"state": "ERROR", "count": 1}, {"state": "EXPECTED", "count": 1}]}}}}]}}
   """
 
   @Test func listsAWatchedRepositoryFlaggingThisPhonesReviewRequests() async throws {
@@ -44,10 +47,14 @@ struct GitHubClientTests {
     #expect(page.viewer == "example-user" && page.next == "cursor-2")
     let first = try #require(page.pullRequests.first)
     #expect(first.number == 12 && first.state == .open && first.checks == .failing && first.author == "author-user")
+    #expect(first.checkCounts == CheckCounts(passed: 11, failed: 2, pending: 3) && first.comments == 4)
     #expect(first.requestedReviewers == ["Example-User", "reviewers"])
     #expect(first.viewerRequested && first.reviewRequester == "latest-asker")
     let merged = try #require(page.pullRequests.last)
     #expect(merged.state == .merged && merged.draft && merged.author == "ghost" && merged.endedAt != nil && !merged.viewerRequested && merged.reviewRequester == nil)
+    #expect(merged.checkCounts == nil && merged.comments == nil)
+    let query = try #require(sent.json?["query"] as? String)
+    #expect(query.contains("checkRunCountsByState") && query.contains("totalCommentsCount"))
   }
 
   @Test func readsDetailChecksAndWritePermissionFromAnEnterpriseServer() async throws {

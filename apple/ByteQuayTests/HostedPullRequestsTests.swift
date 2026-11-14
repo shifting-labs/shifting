@@ -27,7 +27,8 @@ struct HostedPullRequestsTests {
   func pullRequest(_ number: Int, author: String = "author", state: HostingState = .open, endedAt: Date? = nil, requested: Bool = false) -> HostingPullRequest {
     HostingPullRequest(number: number, title: "Change \(number)", author: author, state: state, draft: false, updatedAt: now.addingTimeInterval(-60),
                        endedAt: endedAt, headSHA: String(repeating: "c", count: 40), requestedReviewers: requested ? ["example-user"] : [],
-                       viewerRequested: requested, reviewRequester: requested ? "author" : nil, checks: .failing)
+                       viewerRequested: requested, reviewRequester: requested ? "author" : nil, checks: .failing,
+                       checkCounts: number == 1 ? CheckCounts(passed: 11, failed: 0, pending: 1) : nil, comments: number == 1 ? 4 : nil)
   }
 
   @Test func listKeysByNumberMarksOriginAndDropsLongEndedRows() {
@@ -41,6 +42,9 @@ struct HostedPullRequestsTests {
     #expect(list.pullRequests.map(\.id) == [1, 2, 3, 4])
     #expect(list.pullRequests.map(\.origin) == ["REVIEW_REQUESTED", "AUTHORED", "OTHER", "OTHER"])
     #expect(list.pullRequests[0].ciStatus == "Checks failing")
+    let row = list.summaries(macID: UUID())[0]
+    #expect(row.checks == CheckCounts(passed: 11, failed: 0, pending: 1) && row.comments == 4 && row.checkLine == "● 11/12")
+    #expect(list.pullRequests[1].checks == nil && list.pullRequests[1].comments == nil)
     #expect(list.pullRequests[3].expiresAt != nil && list.pullRequests[0].expiresAt == nil)
     #expect(list.hasNext && list.workspaceID == "workspace" && list.hostingRepositoryID == 9)
   }

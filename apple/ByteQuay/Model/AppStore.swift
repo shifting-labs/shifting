@@ -167,6 +167,10 @@ final class AppStore {
     (isPreview ? previewRecent : recent).lastVisit(to: pullRequest, now: now, days: recentDays)
   }
 
+  func recentVisit(for pullRequest: PullRequestSummary, now: Date = .now) -> RecentVisit? {
+    (isPreview ? previewRecent : recent).visit(to: pullRequest, now: now, days: recentDays)
+  }
+
   func cleanupRecent(now: Date = .now) {
     if isPreview {
       previewRecent.prune(now: now, days: recentDays)
@@ -217,15 +221,17 @@ final class AppStore {
     adopt(SampleData.snapshots(now: now), now: now)
     macFacts = SampleData.facts
     workItems = preview.workItems
-    pullRequests = preview.pullRequests
-    circles = preview.circles
-    repositories = preview.repositories
+    pullRequests = SampleData.pullRequests(now: now)
+    circles = SampleData.circles
+    repositories = SampleData.repositories
     selectedMacID = nil
     isPreview = true
     previewRecent = RecentHistory()
-    previewRecentDays = 14
-    for (index, pullRequest) in pullRequests.enumerated().reversed() {
-      previewRecent.record(pullRequest, now: now.addingTimeInterval(-Double(index) * 12 * 3600), days: recentDays)
+    previewRecentDays = 30
+    for visit in SampleData.recent(now: now) {
+      if let pullRequest = pullRequests.first(where: { $0.number == visit.number }) {
+        previewRecent.record(pullRequest, now: visit.at, days: recentDays, action: visit.action)
+      }
     }
   }
 
@@ -345,7 +351,7 @@ final class AppStore {
     case let .catalog(value):
       macFacts[macID] = value.mac
       repositories.removeAll { $0.macID == macID }
-      repositories += value.workspaces.map { WatchedRepository(id: $0.id, macID: macID, name: $0.repository,
+      repositories += value.workspaces.map { WatchedRepository(id: $0.id, macID: macID, name: $0.repository, provider: $0.provider,
                                                                accountLabel: "\($0.serverHost) · \($0.hostingAccountID.map(String.init) ?? "Unlinked")", isVisible: !hiddenRepositories.contains("\(macID.uuidString)/\($0.id)")) }
       circles.removeAll { $0.macID == macID }
       circles += value.circles.map { CircleSummary(id: $0.id, macID: macID, name: $0.name, hostingAccountID: String($0.hostingAccountID),
@@ -489,7 +495,7 @@ extension ReadPullRequests {
                          requestedReviewers: row.requestedReviewers, reviewRequested: row.origin == "REVIEW_REQUESTED", isMine: row.origin == "AUTHORED", isWatched: true,
                          state: PullRequestState(rawValue: row.state.lowercased()) ?? .unknown, summary: "Open to load the current description and checks.",
                          checksSummary: row.ciStatus ?? "Checks not loaded", headSHA: row.expectedHead ?? "", updatedAt: Date(timeIntervalSince1970: Double(row.updatedAt) / 1000),
-                         expiresAt: row.expiresAt.map { Date(timeIntervalSince1970: Double($0) / 1000) })
+                         expiresAt: row.expiresAt.map { Date(timeIntervalSince1970: Double($0) / 1000) }, draft: row.draft, checks: row.checks, comments: row.comments)
     }
   }
 }

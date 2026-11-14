@@ -46,15 +46,13 @@ final class SettingsPresentationUITests: XCTestCase {
       let browse = app.buttons["browseRepositoryPullRequests"]
       reveal(browse, in: app)
       browse.tap()
-      XCTAssertTrue(app.staticTexts["screenTitle"].waitForExistence(timeout: 5))
-      XCTAssertEqual(app.staticTexts["screenTitle"].label, "Pull requests")
-      XCTAssertEqual(app.buttons["macScope"].label, "Mac: Studio Mac")
-      let matching = app.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@", "Keep filters while loading the next page", "#142")).firstMatch
-      reveal(matching, in: app)
-      XCTAssertTrue(matching.isHittable)
-      XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Cache repository metadata between refreshes")).firstMatch.exists)
+      XCTAssertTrue(app.staticTexts["Pull requests"].waitForExistence(timeout: 5))
+      XCTAssertTrue(app.staticTexts["Studio Mac"].exists)
+      let matching = app.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@", "Cache tax rates per region", "number 142")).firstMatch
+      XCTAssertTrue(matching.waitForExistence(timeout: 5))
+      XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Document the v3 webhooks")).firstMatch.exists)
       capture("Repository pull requests", largeText: largeText)
-      app.buttons["designBack"].tap()
+      app.buttons["Back"].firstMatch.tap()
       XCTAssertTrue(app.staticTexts["Hidden on this iPhone"].waitForExistence(timeout: 5))
       reveal(repository, in: app)
       repository.tap()
@@ -67,7 +65,7 @@ final class SettingsPresentationUITests: XCTestCase {
       app.buttons["settingsCircles"].tap()
       XCTAssertTrue(app.staticTexts["screenTitle"].waitForExistence(timeout: 5))
       capture("Circles", largeText: largeText)
-      let product = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Product")).firstMatch
+      let product = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Payments")).firstMatch
       reveal(product, in: app)
       product.tap()
       XCTAssertTrue(app.staticTexts["screenTitle"].waitForExistence(timeout: 5))
@@ -77,11 +75,10 @@ final class SettingsPresentationUITests: XCTestCase {
       let show = app.buttons["showCirclePullRequests"]
       reveal(show, in: app)
       show.tap()
-      XCTAssertTrue(app.staticTexts["screenTitle"].waitForExistence(timeout: 5))
-      XCTAssertEqual(app.staticTexts["screenTitle"].label, "Pull requests")
-      XCTAssertEqual(app.buttons["macScope"].label, "Mac: Studio Mac")
+      XCTAssertTrue(app.staticTexts["Pull requests"].waitForExistence(timeout: 5))
+      XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Payments")).firstMatch.exists)
       capture("Circle pull requests", largeText: largeText)
-      app.buttons["designBack"].tap()
+      app.buttons["Back"].firstMatch.tap()
       XCTAssertEqual(app.staticTexts["screenTitle"].label, "Circle")
       app.terminate()
     }

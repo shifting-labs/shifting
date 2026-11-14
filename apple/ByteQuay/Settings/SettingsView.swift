@@ -335,7 +335,7 @@ struct WatchedRepositoriesView: View {
       }
     }
     .navigationDestination(item: $browsedRepository) { repository in
-      PullRequestsView(workspaceID: repository.id, section: .watched, repository: repository.name, includingHiddenRepositoryScopedID: repository.scopedID, showsBackButton: true)
+      PullRequestList(route: PullRequestListRoute(list: .watched, repository: repository.scopedID))
     }
     .modifier(ReadPolling(addresses: store.macs.map { ReadAddress(macID: $0.id, query: .catalog) }))
     .modifier(ReadRefresh(addresses: store.macs.map { ReadAddress(macID: $0.id, query: .catalog) }))
@@ -487,7 +487,7 @@ private struct CircleDetailView: View {
       SettingsNote("Manage Circle membership on the Mac where it is saved.")
     }
     .navigationDestination(isPresented: $showPullRequests) {
-      PullRequestsView(section: .watched, circle: .circle(circle.scopedID), showsBackButton: true)
+      PullRequestList(route: PullRequestListRoute(list: .watched, circle: circle.scopedID))
     }
   }
 }

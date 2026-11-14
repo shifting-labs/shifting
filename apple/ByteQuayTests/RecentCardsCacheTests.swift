@@ -25,7 +25,7 @@ struct RecentCardsCacheTests {
     let defaults = try #require(UserDefaults(suiteName: suite))
     defer { try? FileManager.default.removeItem(at: directory); defaults.removePersistentDomain(forName: suite) }
     let scope = String(repeating: "a", count: 64)
-    let card = PreviewContent(now: .now).pullRequests[0]
+    let card = SampleData.pullRequests(now: .now)[0]
     var history = RecentHistory()
     try history.confirmSource(SourceRevision(epoch: card.macID, revision: 0), macID: card.macID)
     history.record(card, now: .now.addingTimeInterval(-1), days: 14)
@@ -57,7 +57,7 @@ struct RecentCardsCacheTests {
     let defaults = try #require(UserDefaults(suiteName: suite))
     defer { try? FileManager.default.removeItem(at: directory); defaults.removePersistentDomain(forName: suite) }
     let scope = String(repeating: "a", count: 64)
-    let card = PreviewContent(now: .now).pullRequests[0]
+    let card = SampleData.pullRequests(now: .now)[0]
     let cache = RecentCardsCache(file: file)
     try cache.save([card], scope: scope, sources: [card.macID: SourceRevision(epoch: card.macID, revision: 0)])
     let original = try Data(contentsOf: file)

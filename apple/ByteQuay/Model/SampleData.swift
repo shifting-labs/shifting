@@ -277,3 +277,59 @@ enum SampleData {
     ]
   }
 }
+
+// MARK: - Work: the design's pull requests, watched repositories, Circles and Recent visits.
+
+extension SampleData {
+  static let repositories: [WatchedRepository] = [
+    repository("app", studio), repository("docs", studio), repository("engine", studio), repository("engine", travel), repository("mobile", travel, gitLab: true),
+  ]
+
+  static let circles: [CircleSummary] = [
+    circle("payments", studio, "Payments", ["sam", "riley"], ["sample/app", "sample/engine"]),
+    circle("docs", studio, "Docs", ["jules"], []),
+    circle("mobile", travel, "Mobile", ["jules", "riley"], ["sample/mobile"], gitLab: true),
+  ]
+
+  static func pullRequests(now: Date) -> [PullRequestSummary] {
+    func pr(_ number: Int, _ mac: UUID, _ repo: String, _ title: String, by author: String, asked: Bool = false, state: PullRequestState = .open, draft: Bool = false,
+            checks: (Int, Int, Int), comments: Int, at: Date, head: String) -> PullRequestSummary
+    {
+      let gitLab = repo == "mobile"
+      return PullRequestSummary(id: String(number), macID: mac, workspaceID: repo, repository: "sample/\(repo)", hostingAccountID: "1",
+                                provider: gitLab ? "GITLAB" : "GITHUB", serverHost: gitLab ? "gitlab.com" : "github.com", number: number, title: title, author: author,
+                                reviewRequester: asked ? author : nil, requestedReviewers: asked ? ["alex"] : [], reviewRequested: asked, isMine: author == "alex", isWatched: true,
+                                state: state, summary: "", checksSummary: "", headSHA: head, updatedAt: at,
+                                expiresAt: state == .open ? nil : now.addingTimeInterval(30 * 86400), draft: draft,
+                                checks: CheckCounts(passed: checks.0, failed: checks.1, pending: checks.2), comments: comments)
+    }
+    let minutes = { (value: Double) in now.addingTimeInterval(-value * 60) }
+    return [
+      pr(142, studio, "app", "Cache tax rates per region so the cart stops calling the rates service on every update", by: "riley", asked: true,
+         checks: (11, 0, 1), comments: 4, at: minutes(25), head: "4e1c9a2"),
+      pr(88, travel, "engine", "Add idempotency keys to refunds", by: "sam", asked: true, checks: (9, 0, 0), comments: 1, at: minutes(40), head: "5c2a7e1"),
+      pr(145, studio, "app", "Show the order number on the receipt page", by: "alex", checks: (12, 0, 0), comments: 2, at: minutes(8), head: "9b77d03"),
+      pr(91, travel, "engine", "Bump date-kit to 4.2.0", by: "alex", draft: true, checks: (0, 0, 3), comments: 0, at: minutes(3), head: "e02d4b1"),
+      pr(57, travel, "mobile", "Retry uploads on flaky networks", by: "jules", checks: (6, 0, 1), comments: 3, at: minutes(120), head: "77e0d4a"),
+      pr(150, studio, "docs", "Document the v3 webhooks", by: "sam", checks: (4, 1, 0), comments: 0, at: minutes(180), head: "0f6b2c9"),
+      pr(139, studio, "app", "Fix rounding in refund totals", by: "alex", state: .merged, checks: (12, 0, 0), comments: 1, at: at(16, 0, daysAgo: 1, now: now), head: "d41e8b2"),
+      pr(133, studio, "app", "Try a CSS-only cart drawer", by: "alex", state: .closed, checks: (10, 2, 0), comments: 5, at: at(11, 0, daysAgo: 4, now: now), head: "3b9f0e7"),
+    ]
+  }
+
+  /// Recent visits, oldest first: what this iPhone opened and did.
+  static func recent(now: Date) -> [(number: Int, at: Date, action: RecentAction?)] {
+    let past = { (date: Date) in min(date, now.addingTimeInterval(-60)) }
+    return [(133, past(at(10, 0, daysAgo: 4, now: now)), .closed), (88, past(at(18, 20, daysAgo: 1, now: now)), nil),
+            (139, past(at(8, 12, now: now)), .merged), (142, past(at(9, 31, now: now)), nil)]
+  }
+
+  private static func repository(_ id: String, _ mac: UUID, gitLab: Bool = false) -> WatchedRepository {
+    WatchedRepository(id: id, macID: mac, name: "sample/\(id)", provider: gitLab ? "GITLAB" : "GITHUB", accountLabel: gitLab ? "gitlab.com · alex" : "github.com · alex", isVisible: true)
+  }
+
+  private static func circle(_ id: String, _ mac: UUID, _ name: String, _ people: [String], _ repositories: Set<String>, gitLab: Bool = false) -> CircleSummary {
+    CircleSummary(id: id, macID: mac, name: name, hostingAccountID: "1", provider: gitLab ? "GITLAB" : "GITHUB", serverHost: gitLab ? "gitlab.com" : "github.com",
+                  accountLabel: gitLab ? "gitlab.com" : "github.com", members: people, repositoryNames: repositories)
+  }
+}
