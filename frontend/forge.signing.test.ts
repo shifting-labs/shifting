@@ -44,6 +44,9 @@ describe('release signing', () => {
       expect(result.status).not.toBe(0);
       expect(result.stderr).toMatch(/Missing required release credential|Release (Team ID|signing identity) is required/);
     }
+    const iphone = spawnSync('/bin/bash', [join(__dirname, '..', 'scripts', 'prepare-iphone-signing.sh')], { env: { PATH: '/usr/bin:/bin' }, encoding: 'utf8' });
+    expect(iphone.status).not.toBe(0);
+    expect(iphone.stderr).toMatch(/Missing required iPhone release value/);
   });
 
   it('uses the same isolated keychain for signing and notarization', () => {

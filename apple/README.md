@@ -118,15 +118,21 @@ Production iCloud environment; Debug builds stay on Development.
 1. In App Store Connect, create the app with bundle ID `io.github.shifting-labs.bytequay.iphone`
    and fill it from [`AppStore/listing.md`](AppStore/listing.md): store text,
    review notes, App Privacy (**Data Not Collected**), and the screenshots.
-2. Create a team API key with the **App Manager** role and access to
-   certificates, identifiers and profiles. Store it as the secret
-   `APPLE_UPLOAD_KEY_P8` and its ID as the variable `APPLE_UPLOAD_KEY_ID`; the
-   release workflow's `APPLE_TEAM_ID` and `APPLE_API_ISSUER` are reused.
+2. Sign manually, like the Mac releases. In the Apple Developer account,
+   create an **Apple Distribution** certificate and an **App Store Connect**
+   profile for `io.github.shifting-labs.bytequay.iphone`. Store the
+   certificate as a password-protected `.p12` in the secrets
+   `APPLE_DISTRIBUTION_P12_BASE64` and `APPLE_DISTRIBUTION_P12_PASSWORD`, and
+   the profile in `IPHONE_APP_STORE_PROFILE_BASE64`. Create an App Store
+   Connect team API key with the **Developer** role, which can upload builds
+   and nothing more; store it as `APPLE_UPLOAD_KEY_P8` and its ID as the
+   variable `APPLE_UPLOAD_KEY_ID`. The release workflow's `APPLE_TEAM_ID` and
+   `APPLE_API_ISSUER` are reused. Renew the certificate and profile yearly.
 3. Deploy the Development CloudKit schema to Production before the first
    upload. Production can only gain fields, never lose them.
 4. Run **iPhone release → Run workflow** with a version such as `1.0.0`. It
-   archives the Release build and uploads it; the build number is the run
-   number. Test it in TestFlight, then submit it for review.
+   archives the Release build with that certificate and profile and uploads
+   it; the build number is the run number. Test it in TestFlight, then submit it for review.
 
 ## Mac connection helper
 
