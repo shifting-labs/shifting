@@ -3,7 +3,7 @@ set -euo pipefail
 
 # Prepares manual App Store signing for the iPhone release workflow: a temporary keychain with the Apple
 # Distribution certificate, the checked App Store profile, apple/Local.xcconfig, and the upload key file.
-for name in VERSION APPLE_TEAM_ID APPLE_UPLOAD_KEY_ID APPLE_API_ISSUER APPLE_UPLOAD_KEY_P8 APPLE_DISTRIBUTION_P12_BASE64 \
+for name in VERSION APPLE_TEAM_ID APPLE_API_KEY_ID APPLE_API_ISSUER APPLE_API_KEY_P8 APPLE_DISTRIBUTION_P12_BASE64 \
   APPLE_DISTRIBUTION_P12_PASSWORD IPHONE_APP_STORE_PROFILE_BASE64 IPHONE_SIGNING_KEYCHAIN UPLOAD_KEY RUNNER_TEMP; do
   if [ -z "${!name:-}" ]; then
     echo "Missing required iPhone release value: $name" >&2
@@ -19,7 +19,7 @@ details="$RUNNER_TEMP/bytequay-iphone-profile.plist"
 trap 'rm -f "$certificate" "$details"' EXIT
 printf '%s' "$APPLE_DISTRIBUTION_P12_BASE64" | base64 --decode > "$certificate"
 printf '%s' "$IPHONE_APP_STORE_PROFILE_BASE64" | base64 --decode > "$profile"
-printf '%s' "$APPLE_UPLOAD_KEY_P8" > "$UPLOAD_KEY"
+printf '%s' "$APPLE_API_KEY_P8" > "$UPLOAD_KEY"
 
 keychain_password=$(openssl rand -base64 32)
 echo "::add-mask::$keychain_password"

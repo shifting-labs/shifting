@@ -23,7 +23,7 @@ jobs:
     env:
       VERSION: ${{ inputs.version }}
       APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
-      APPLE_UPLOAD_KEY_ID: ${{ vars.APPLE_UPLOAD_KEY_ID }}
+      APPLE_API_KEY_ID: ${{ vars.APPLE_API_KEY_ID }}
       APPLE_API_ISSUER: ${{ vars.APPLE_API_ISSUER }}
       IPHONE_SIGNING_KEYCHAIN: ${{ runner.temp }}/bytequay-iphone.keychain-db
       UPLOAD_KEY: ${{ runner.temp }}/bytequay-upload-key.p8
@@ -33,7 +33,7 @@ jobs:
 
       - name: Import signing credentials
         env:
-          APPLE_UPLOAD_KEY_P8: ${{ secrets.APPLE_UPLOAD_KEY_P8 }}
+          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
           APPLE_DISTRIBUTION_P12_BASE64: ${{ secrets.APPLE_DISTRIBUTION_P12_BASE64 }}
           APPLE_DISTRIBUTION_P12_PASSWORD: ${{ secrets.APPLE_DISTRIBUTION_P12_PASSWORD }}
           IPHONE_APP_STORE_PROFILE_BASE64: ${{ secrets.IPHONE_APP_STORE_PROFILE_BASE64 }}
@@ -78,7 +78,7 @@ jobs:
           xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/ByteQuay.xcarchive" \
             -exportOptionsPlist "$RUNNER_TEMP/export.plist" -exportPath "$RUNNER_TEMP/export" \
             -authenticationKeyPath "$UPLOAD_KEY" \
-            -authenticationKeyID "$APPLE_UPLOAD_KEY_ID" -authenticationKeyIssuerID "$APPLE_API_ISSUER"
+            -authenticationKeyID "$APPLE_API_KEY_ID" -authenticationKeyIssuerID "$APPLE_API_ISSUER"
 
       - name: Remove signing credentials
         if: always()

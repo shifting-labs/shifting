@@ -123,11 +123,11 @@ Production iCloud environment; Debug builds stay on Development.
    profile for `io.github.shifting-labs.bytequay.iphone`. Store the
    certificate as a password-protected `.p12` in the secrets
    `APPLE_DISTRIBUTION_P12_BASE64` and `APPLE_DISTRIBUTION_P12_PASSWORD`, and
-   the profile in `IPHONE_APP_STORE_PROFILE_BASE64`. Create an App Store
-   Connect team API key with the **Developer** role, which can upload builds
-   and nothing more; store it as `APPLE_UPLOAD_KEY_P8` and its ID as the
-   variable `APPLE_UPLOAD_KEY_ID`. The release workflow's `APPLE_TEAM_ID` and
-   `APPLE_API_ISSUER` are reused. Renew the certificate and profile yearly.
+   the profile in `IPHONE_APP_STORE_PROFILE_BASE64`. The upload reuses the Mac
+   release workflow's **Developer**-role team key (`APPLE_API_KEY_P8`,
+   `APPLE_API_KEY_ID`, `APPLE_API_ISSUER`), which can upload builds and
+   nothing more, and its `APPLE_TEAM_ID`. Renew the certificate and profile
+   yearly.
 3. Deploy the Development CloudKit schema to Production before the first
    upload. Production can only gain fields, never lose them.
 4. Run **iPhone release → Run workflow** with a version such as `1.0.0`. It
