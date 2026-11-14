@@ -33,6 +33,8 @@ final class IssuesAndTasksUITests: XCTestCase {
       capture("Issue · \(suffix)")
       app.buttons["Start task"].tap()
       XCTAssertTrue(app.buttons["Start on Studio Mac"].waitForExistence(timeout: 5))
+      let prompt = app.textViews["Prompt"].exists ? app.textViews["Prompt"] : app.textFields["Prompt"]
+      XCTAssertTrue((prompt.value as? String)?.hasPrefix("Show an estimated delivery date") == true)
       capture("Start task · \(suffix)")
       app.buttons["Start on Studio Mac"].tap()
       XCTAssertTrue(app.staticTexts["Sample data · nothing was sent"].waitForExistence(timeout: 5))

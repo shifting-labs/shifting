@@ -157,8 +157,13 @@ public final class CompanionRequestContract
         }
     }
 
+    /**
+     * Starts the work item's task at the revision and source the phone showed.
+     *
+     * @param prompt the user's own first message; empty sends the item's usual one
+     */
     public record StartWorkItem(@JsonProperty("workspaceID") String workspaceId, @JsonProperty("workItemID") String workItemId,
-            @JsonProperty(value = "expectedRevision", required = true) long expectedRevision, CompanionWorkItemContract.Source source)
+            @JsonProperty(value = "expectedRevision", required = true) long expectedRevision, CompanionWorkItemContract.Source source, Optional<String> prompt)
             implements Operation
     {
         public StartWorkItem
@@ -167,6 +172,8 @@ public final class CompanionRequestContract
             identifier(workItemId);
             checkArgument(expectedRevision >= 0, "Invalid work item revision");
             requireNonNull(source, "source is null");
+            requireNonNull(prompt, "prompt is null");
+            prompt.ifPresent(value -> text(value, 32 * 1024));
         }
     }
 

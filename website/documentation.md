@@ -1061,9 +1061,10 @@ Mac it came from; the Mac filter in **Work** narrows what you see.
   merge or automatic merge is not merged yet. **Review** asks the Mac for a
   private review of all commits or a range you pick; **Copy link** copies the
   pull request's address.
-- **Issues and tasks:** an issue's **Start task** starts it on its Mac. A task
-  shows its decision or result; guide it while it runs, follow up after, or
-  stop it. Swipe a result left to dismiss it, then **Undo** if needed.
+- **Issues and tasks:** an issue's **Start task** starts it on its Mac; edit
+  or say its first message first. A task shows its decision or result; guide
+  it while it runs, follow up after, or stop it. Swipe a result left to
+  dismiss it, then **Undo** if needed.
 - **Voice:** hold the round button and speak; release, and the words send
   after 3 seconds unless you tap **✕**, **Edit**, or **Send now**. Slide away
   before releasing to cancel. **Settings → Voice** sets 3 or 5 seconds or

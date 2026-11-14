@@ -66,7 +66,7 @@ class TestCompanionRequestReconciler
             throws Exception
     {
         CompanionRequestsFixture test = new CompanionRequestsFixture();
-        var operation = new CompanionRequestContract.StartWorkItem("workspace", "work", 7, new CompanionWorkItemContract.Local());
+        var operation = new CompanionRequestContract.StartWorkItem("workspace", "work", 7, new CompanionWorkItemContract.Local(), Optional.empty());
         test.service.accept(CompanionRequestsFixture.signed(new Request(1, ID, PHONE, MAC, ACCOUNT, NOW, NOW + 1000, operation)));
         test.ledger.settle(ID, CompanionRequest.State.UNCERTAIN, "Lost response after task creation", Optional.empty());
         CompanionRequestReconciler reconciler = reconciler(test);

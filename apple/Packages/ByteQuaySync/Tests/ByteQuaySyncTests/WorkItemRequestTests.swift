@@ -50,7 +50,16 @@ struct WorkItemRequestTests {
       #expect(throws: (any Error).self) { try JSONDecoder().decode(WorkItemSource.self, from: Data(source.utf8)) }
     }
     #expect(throws: (any Error).self) { try RemoteRequest.decode(Data(wire.replacingOccurrences(of: "\"kind\":\"local\"", with: "\"kind\":\"local\",\"kind\":\"local\"").utf8)) }
-    #expect(throws: (any Error).self) { try RemoteRequest.decode(Data(wire.replacingOccurrences(of: "\"kind\":\"startWorkItem\"", with: "\"kind\":\"startWorkItem\",\"prompt\":\"Injected prompt\"").utf8)) }
+  }
+
+  @Test func anEditedPromptTravelsWithTheSameSourceAuthority() throws {
+    let edited = try request(.startWorkItem(workspaceID: "workspace", workItemID: "item", expectedRevision: 7, source: .local, prompt: "Only the cart page"))
+    #expect(try RemoteRequest.decode(edited.encoded()) == edited)
+    let wire = try #require(JSONSerialization.jsonObject(with: edited.encoded()) as? [String: Any])["operation"] as? [String: Any]
+    #expect(wire?["prompt"] as? String == "Only the cart page")
+    for prompt in [" \n", String(repeating: "a", count: RemoteRequest.maximumTextBytes + 1)] {
+      #expect(throws: (any Error).self) { try request(.startWorkItem(workspaceID: "workspace", workItemID: "item", expectedRevision: 7, source: .local, prompt: prompt)) }
+    }
   }
 
   @Test func workItemReadUsesExactWorkspaceItemAndPhoneCacheIdentity() throws {

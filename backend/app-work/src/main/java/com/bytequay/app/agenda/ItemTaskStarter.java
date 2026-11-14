@@ -109,6 +109,12 @@ public class ItemTaskStarter
             requireNonNull(workItemId, "workItemId is null");
         }
 
+        /** The same start, source and links with {@code text} as its first message. */
+        public Start saying(String text)
+        {
+            return new Start(workspaceId, text, issue, jira, workItemId);
+        }
+
         /** The same start with {@code text} after its first message. */
         public Start followedBy(String text)
         {
@@ -190,12 +196,16 @@ public class ItemTaskStarter
                 ticket.cloudId(), ticket.id(), ticket.key(), ticket.title(), ticket.body(), ticket.updatedAt(), Optional.empty())), Optional.empty());
     }
 
-    /** Guards the work's revision inside the existing atomic task/source write, after all slow preparation has finished. */
-    public Optional<Started> startWorkItem(Start start, String workItemId, long expectedRevision, TaskId taskId, String key,
+    /**
+     * Guards the work's revision inside the existing atomic task/source write, after all slow preparation has finished.
+     * A {@code prompt} replaces only the first message; the task keeps the item's source and links.
+     */
+    public Optional<Started> startWorkItem(Start canonical, Optional<String> prompt, String workItemId, long expectedRevision, TaskId taskId, String key,
             Consumer<Runnable> authorizeAdmission, Runnable beforeEffect)
     {
-        work.requireNewAttempt(start.workspaceId(), workItemId, expectedRevision);
-        checkArgument(workItem(start.workspaceId(), workItemId).equals(start), "Work source changed; refresh before starting");
+        work.requireNewAttempt(canonical.workspaceId(), workItemId, expectedRevision);
+        checkArgument(workItem(canonical.workspaceId(), workItemId).equals(canonical), "Work source changed; refresh before starting");
+        Start start = prompt.map(canonical::saying).orElse(canonical);
         Runnable checkEffect = () -> {
             work.requireNewAttempt(start.workspaceId(), workItemId, expectedRevision);
             beforeEffect.run();

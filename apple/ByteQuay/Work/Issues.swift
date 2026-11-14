@@ -187,7 +187,7 @@ struct IssueScreen: View {
     .hidesTabBar()
     .overlay(alignment: .bottom) {
       if let detail, detail.startAvailability == .available {
-        Button { start(detail, mac: mac, summary: summary) } label: {
+        Button { overlays.sheet { StartTaskSheet(route: route, title: detail.title, repository: summary?.repository ?? "", mac: mac) } } label: {
           Label { Text("Start task") } icon: { DesignIcon("play", size: 17) }
             .bqFont(17, 22, weight: .semibold, relativeTo: .headline).foregroundStyle(.white)
             .frame(maxWidth: .infinity, minHeight: 48).background(BQ.brand, in: Capsule())
@@ -275,30 +275,56 @@ struct IssueScreen: View {
     }
     .bqFont(13, 18, relativeTo: .footnote).foregroundStyle(BQ.fg2)
   }
+}
 
-  private func start(_ detail: ReadWorkItemDetail, mac: MacBadge, summary: WorkItemSummary?) {
-    overlays.sheet {
-      VStack(alignment: .leading, spacing: 12) {
-        Text("Start task").bqFont(20, 25, weight: .bold, relativeTo: .title3).foregroundStyle(BQ.fg)
-        Text("\(summary?.repository ?? "") · \(detail.title)").bqFont(15, 20, relativeTo: .subheadline).foregroundStyle(BQ.fg2)
-        HStack {
-          MacChip(mac: mac, selected: true) {}
-          Spacer()
-        }
-        Text("The Mac writes the task’s prompt from this issue.").bqFont(13.5, 18, relativeTo: .footnote).foregroundStyle(BQ.fg2)
-        Button { send(mac: mac) } label: {
-          Label { Text("Start on \(mac.name)") } icon: { DesignIcon("play", size: 17) }
-            .bqFont(17, 22, weight: .semibold, relativeTo: .headline).foregroundStyle(.white)
-            .frame(maxWidth: .infinity, minHeight: 52).background(BQ.brand, in: Capsule())
-        }
-        .buttonStyle(.plain)
+/// Start task: the issue, its Mac, and the first message, prefilled from the title and editable.
+private struct StartTaskSheet: View {
+  @Environment(AppStore.self) private var store
+  @Environment(CompanionSyncService.self) private var sync
+  @Environment(Overlays.self) private var overlays
+  let route: IssueRoute
+  let title: String
+  let repository: String
+  let mac: MacBadge
+  @State private var prompt: String
+
+  init(route: IssueRoute, title: String, repository: String, mac: MacBadge) {
+    self.route = route
+    self.title = title
+    self.repository = repository
+    self.mac = mac
+    _prompt = State(initialValue: "\(title).")
+  }
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 12) {
+      Text("Start task").bqFont(20, 25, weight: .bold, relativeTo: .title3).foregroundStyle(BQ.fg)
+      Text("\(repository) · \(title)").bqFont(15, 20, relativeTo: .subheadline).foregroundStyle(BQ.fg2)
+      HStack {
+        MacChip(mac: mac, selected: true) {}
+        Spacer()
       }
+      PromptField(text: $prompt, target: "start", send: send)
+      Button(action: send) {
+        Label { Text("Start on \(mac.name)") } icon: { DesignIcon("play", size: 17) }
+          .bqFont(17, 22, weight: .semibold, relativeTo: .headline).foregroundStyle(.white)
+          .frame(maxWidth: .infinity, minHeight: 52).background(BQ.brand, in: Capsule())
+      }
+      .buttonStyle(.plain)
+      .disabled(prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
     }
   }
 
-  private func send(mac: MacBadge) {
+  private func send() {
+    let text = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !text.isEmpty, text.utf8.count <= RemoteRequest.maximumTextBytes else { return }
+    // ponytail: the untouched prefill sends no prompt, so the Mac writes the item's usual, fuller first message.
+    let edited = text == "\(title)." ? nil : text
+    let query = ReadQuery.workItem(workspaceID: route.workspaceID, workItemID: route.id)
     let address = ReadAddress(macID: route.macID, query: query)
-    let start = sync.activeGrant(route.macID).flatMap { try? WorkItemStart(read: sync.reads.state(query, macID: route.macID), address: address, grant: $0) }
+    let start = sync.activeGrant(route.macID).flatMap {
+      try? WorkItemStart(read: sync.reads.state(query, macID: route.macID), address: address, grant: $0, prompt: edited)
+    }
     overlays.dismiss()
     guard let start else {
       if store.isPreview {

@@ -52,9 +52,14 @@ class TestCompanionRequestService
                 """;
         var decoded = test.ledger.decode(operation.getBytes(StandardCharsets.UTF_8), CompanionRequestContract.Operation.class);
         assertThat(decoded).isEqualTo(new CompanionRequestContract.StartWorkItem("workspace", "work", 0,
-                new CompanionWorkItemContract.Issue(70, 7, 2_000_000_000_001L)));
+                new CompanionWorkItemContract.Issue(70, 7, 2_000_000_000_001L), Optional.empty()));
+        String edited = operation.replace("\"expectedRevision\":0,", "\"expectedRevision\":0,\"prompt\":\"Only the cart page\",");
+        assertThat(test.ledger.decode(edited.getBytes(StandardCharsets.UTF_8), CompanionRequestContract.Operation.class))
+                .isEqualTo(new CompanionRequestContract.StartWorkItem("workspace", "work", 0, new CompanionWorkItemContract.Issue(70, 7, 2_000_000_000_001L),
+                        Optional.of("Only the cart page")));
         for (String invalid : ImmutableList.of(operation.replace("\"expectedRevision\":0,", ""), operation.replace(",\"updatedAt\":2000000000001", ""),
-                operation.replace("2000000000001", "1.5"), operation.replace("\"kind\":\"issue\"", "\"kind\":\"issue\",\"extra\":true"))) {
+                operation.replace("2000000000001", "1.5"), operation.replace("\"kind\":\"issue\"", "\"kind\":\"issue\",\"extra\":true"),
+                edited.replace("Only the cart page", "x".repeat(32 * 1024 + 1)))) {
             assertThatThrownBy(() -> test.ledger.decode(invalid.getBytes(StandardCharsets.UTF_8), CompanionRequestContract.Operation.class))
                     .isInstanceOf(IllegalArgumentException.class);
         }

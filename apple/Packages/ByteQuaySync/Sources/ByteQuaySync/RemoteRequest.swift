@@ -166,7 +166,8 @@ public enum DecisionAnswer: Codable, Equatable, Sendable {
 public enum RemoteOperation: Codable, Equatable, Sendable {
   case assistantMessage(conversationID: String, text: String, context: AssistantContext = AssistantContext())
   case startTask(workspaceID: String, prompt: String)
-  case startWorkItem(workspaceID: String, workItemID: String, expectedRevision: Int64, source: WorkItemSource)
+  /// `prompt` is the user's own first message; nil sends the item's usual one.
+  case startWorkItem(workspaceID: String, workItemID: String, expectedRevision: Int64, source: WorkItemSource, prompt: String? = nil)
   case continueTask(workspaceID: String, taskID: String, expectedTaskVersion: Int64, text: String)
   /// `commits` are consecutive pull-request commits, oldest first, to review instead of the whole change; empty reviews all of it.
   case startReview(target: PullRequestTarget, commits: [String])
@@ -191,7 +192,8 @@ public enum RemoteOperation: Codable, Equatable, Sendable {
       self = try .startTask(workspaceID: v.decode(String.self, forKey: .workspaceID), prompt: v.decode(String.self, forKey: .prompt))
     case .startWorkItem:
       self = try .startWorkItem(workspaceID: v.decode(String.self, forKey: .workspaceID), workItemID: v.decode(String.self, forKey: .workItemID),
-                                expectedRevision: v.decode(Int64.self, forKey: .expectedRevision), source: v.decode(WorkItemSource.self, forKey: .source))
+                                expectedRevision: v.decode(Int64.self, forKey: .expectedRevision), source: v.decode(WorkItemSource.self, forKey: .source),
+                                prompt: v.decodeIfPresent(String.self, forKey: .prompt))
     case .continueTask:
       self = try .continueTask(workspaceID: v.decode(String.self, forKey: .workspaceID), taskID: v.decode(String.self, forKey: .taskID),
                                expectedTaskVersion: v.decode(Int64.self, forKey: .expectedTaskVersion), text: v.decode(String.self, forKey: .text))
@@ -221,12 +223,13 @@ public enum RemoteOperation: Codable, Equatable, Sendable {
       try v.encode(Kind.startTask, forKey: .kind)
       try v.encode(workspaceID, forKey: .workspaceID)
       try v.encode(prompt, forKey: .prompt)
-    case let .startWorkItem(workspaceID, workItemID, expectedRevision, source):
+    case let .startWorkItem(workspaceID, workItemID, expectedRevision, source, prompt):
       try v.encode(Kind.startWorkItem, forKey: .kind)
       try v.encode(workspaceID, forKey: .workspaceID)
       try v.encode(workItemID, forKey: .workItemID)
       try v.encode(expectedRevision, forKey: .expectedRevision)
       try v.encode(source, forKey: .source)
+      try v.encodeIfPresent(prompt, forKey: .prompt)
     case let .continueTask(workspaceID, taskID, expectedTaskVersion, text):
       try v.encode(Kind.continueTask, forKey: .kind)
       try v.encode(workspaceID, forKey: .workspaceID)
@@ -275,8 +278,11 @@ public enum RemoteOperation: Codable, Equatable, Sendable {
     case let .startTask(workspaceID, prompt):
       try validateID(workspaceID, field: "workspaceID")
       try validateText(prompt, field: "prompt")
-    case let .startWorkItem(workspaceID, workItemID, expectedRevision, source):
+    case let .startWorkItem(workspaceID, workItemID, expectedRevision, source, prompt):
       try validateID(workspaceID, field: "workspaceID")
+      if let prompt {
+        try validateText(prompt, field: "prompt")
+      }
       try validateID(workItemID, field: "workItemID")
       guard expectedRevision >= 0 else { throw RequestError.invalidField("expectedRevision") }
       try source.validate()

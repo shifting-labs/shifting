@@ -375,12 +375,41 @@ struct TaskScreen: View {
   }
 }
 
+/// A sheet's prompt box: three lines with hold to talk in the corner; Return sends.
+struct PromptField: View {
+  @Environment(Talk.self) private var talk
+  @Binding var text: String
+  let target: String
+  let send: () -> Void
+
+  var body: some View {
+    ZStack(alignment: .bottomTrailing) {
+      if talk.target == target {
+        TalkPanel(verb: "Starting", now: "Start")
+          .padding(EdgeInsets(top: 4, leading: 14, bottom: 4, trailing: 52))
+          .frame(maxWidth: .infinity, minHeight: 94, alignment: .topLeading)
+          .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(BQ.brand, lineWidth: 1.5) }
+      } else {
+        TextField("What should the agent do?", text: $text.sendingOnReturn(send), axis: .vertical)
+          .lineLimit(3, reservesSpace: true).bqFont(16, 21, relativeTo: .callout).foregroundStyle(BQ.fg)
+          .padding(EdgeInsets(top: 12, leading: 14, bottom: 12, trailing: 56))
+          .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(BQ.line, lineWidth: 1) }
+          .submitLabel(.send).accessibilityLabel("Prompt")
+      }
+      HoldToTalkButton(target: target) { words in
+        text = words
+        send()
+      } edit: { text = $0 }
+        .padding(8)
+    }
+  }
+}
+
 /// New task: the Mac, one of its watched repositories, and what the agent should do.
 struct NewTaskSheet: View {
   @Environment(AppStore.self) private var store
   @Environment(CompanionSyncService.self) private var sync
   @Environment(Overlays.self) private var overlays
-  @Environment(Talk.self) private var talk
   let macs: [MacBadge]
   @State var mac: UUID
   @State private var repository: String?
@@ -416,25 +445,7 @@ struct NewTaskSheet: View {
           .accessibilityAddTraits(on ? .isSelected : [])
         }
       }
-      ZStack(alignment: .bottomTrailing) {
-        if talk.target == "newtask" {
-          TalkPanel(verb: "Starting", now: "Start")
-            .padding(EdgeInsets(top: 4, leading: 14, bottom: 4, trailing: 52))
-            .frame(maxWidth: .infinity, minHeight: 94, alignment: .topLeading)
-            .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(BQ.brand, lineWidth: 1.5) }
-        } else {
-          TextField("What should the agent do?", text: $prompt.sendingOnReturn { start(chosen, name: name) }, axis: .vertical)
-            .lineLimit(3, reservesSpace: true).bqFont(16, 21, relativeTo: .callout).foregroundStyle(BQ.fg)
-            .padding(EdgeInsets(top: 12, leading: 14, bottom: 12, trailing: 56))
-            .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(BQ.line, lineWidth: 1) }
-            .submitLabel(.send).accessibilityLabel("Prompt")
-        }
-        HoldToTalkButton(target: "newtask") { text in
-          prompt = text
-          start(chosen, name: name)
-        } edit: { prompt = $0 }
-          .padding(8)
-      }
+      PromptField(text: $prompt, target: "newtask") { start(chosen, name: name) }
       Button { start(chosen, name: name) } label: {
         Label { Text("Start on \(name)") } icon: { DesignIcon("play", size: 17) }
           .bqFont(17, 22, weight: .semibold, relativeTo: .headline).foregroundStyle(.white)

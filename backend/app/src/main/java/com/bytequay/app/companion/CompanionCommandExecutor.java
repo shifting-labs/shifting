@@ -211,7 +211,7 @@ public class CompanionCommandExecutor
         AtomicBoolean effectStarted = new AtomicBoolean();
         try {
             authorize(request, accepted);
-            ItemTaskStarter.Started started = starts.startWorkItem(start, input.workItemId(), input.expectedRevision(), id, key,
+            ItemTaskStarter.Started started = starts.startWorkItem(start, input.prompt(), input.workItemId(), input.expectedRevision(), id, key,
                     persist -> pairing.authorized(accepted.grantId(), grant -> {
                         // Keep pairing -> SQLite lock order. Preparation and provider calls never run under this monitor.
                         authorize(request, accepted);

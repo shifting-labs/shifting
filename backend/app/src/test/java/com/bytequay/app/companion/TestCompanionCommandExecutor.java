@@ -465,19 +465,20 @@ class TestCompanionCommandExecutor
             throws Exception
     {
         CompanionRequestsFixture test = new CompanionRequestsFixture();
-        var operation = new CompanionRequestContract.StartWorkItem("workspace", "work", 7, new CompanionWorkItemContract.Local());
+        var operation = new CompanionRequestContract.StartWorkItem("workspace", "work", 7, new CompanionWorkItemContract.Local(), Optional.of("Only the cart page"));
         Request request = request(operation);
         test.service.accept(CompanionRequestsFixture.signed(request));
         var start = new ItemTaskStarter.Start("workspace", "Canonical source prompt", Optional.empty(), Optional.empty(), Optional.of("work"));
         when(workItems.start("workspace", "work", 7, operation.source())).thenReturn(start);
         doAnswer(call -> {
             assertThat(call.<ItemTaskStarter.Start>getArgument(0)).isSameAs(start);
-            assertThat(call.<String>getArgument(4)).isEqualTo("companion:" + ID);
-            assertThat(call.<TaskId>getArgument(3)).isEqualTo(new TaskId(UUID.nameUUIDFromBytes(("companion:" + ID).getBytes(StandardCharsets.UTF_8))));
-            call.<Consumer<Runnable>>getArgument(5).accept(call.getArgument(6));
+            assertThat(call.<Optional<String>>getArgument(1)).contains("Only the cart page");
+            assertThat(call.<String>getArgument(5)).isEqualTo("companion:" + ID);
+            assertThat(call.<TaskId>getArgument(4)).isEqualTo(new TaskId(UUID.nameUUIDFromBytes(("companion:" + ID).getBytes(StandardCharsets.UTF_8))));
+            call.<Consumer<Runnable>>getArgument(6).accept(call.getArgument(7));
             return Optional.of(new ItemTaskStarter.Started(task(), true, "Development model", new com.bytequay.agent.core.DevelopmentAutomation(
                     false, com.bytequay.agent.core.AutomationLevel.COMMIT, Optional.empty())));
-        }).when(starts).startWorkItem(any(), anyString(), anyLong(), any(), anyString(), any(), any());
+        }).when(starts).startWorkItem(any(), any(), anyString(), anyLong(), any(), anyString(), any(), any());
         assertThat(executor(test).execute(request, test.rows.get(ID)).result().workspaceId()).contains("workspace");
         assertThat(test.service.accept(CompanionRequestsFixture.signed(request)).requestId()).isEqualTo(ID);
     }
@@ -487,7 +488,7 @@ class TestCompanionCommandExecutor
             throws Exception
     {
         CompanionRequestsFixture test = new CompanionRequestsFixture();
-        var operation = new CompanionRequestContract.StartWorkItem("workspace", "work", 7, new CompanionWorkItemContract.Local());
+        var operation = new CompanionRequestContract.StartWorkItem("workspace", "work", 7, new CompanionWorkItemContract.Local(), Optional.empty());
         Request request = request(operation);
         test.service.accept(CompanionRequestsFixture.signed(request));
         when(workItems.start("workspace", "work", 7, operation.source())).thenReturn(
@@ -496,23 +497,23 @@ class TestCompanionCommandExecutor
         when(clock.millis()).thenReturn(NOW);
         doAnswer(call -> {
             when(clock.millis()).thenReturn(NOW + 2000);
-            call.<Consumer<Runnable>>getArgument(5).accept(() -> { throw new AssertionError("Must not persist expired request"); });
+            call.<Consumer<Runnable>>getArgument(6).accept(() -> { throw new AssertionError("Must not persist expired request"); });
             throw new AssertionError("Expired request admitted");
-        }).when(starts).startWorkItem(any(), anyString(), anyLong(), any(), anyString(), any(), any());
+        }).when(starts).startWorkItem(any(), any(), anyString(), anyLong(), any(), anyString(), any(), any());
         assertThatThrownBy(() -> executor(test, clock).execute(request, test.rows.get(ID))).isInstanceOf(CompanionCommandExecutor.Refused.class);
         when(clock.millis()).thenReturn(NOW);
         doAnswer(call -> {
             doThrow(new IllegalStateException("revoked")).when(test.pairing).authorized(anyString(), any());
-            call.<Consumer<Runnable>>getArgument(5).accept(() -> { throw new AssertionError("Must not persist revoked request"); });
+            call.<Consumer<Runnable>>getArgument(6).accept(() -> { throw new AssertionError("Must not persist revoked request"); });
             throw new AssertionError("Revoked request admitted");
-        }).when(starts).startWorkItem(any(), anyString(), anyLong(), any(), anyString(), any(), any());
+        }).when(starts).startWorkItem(any(), any(), anyString(), anyLong(), any(), anyString(), any(), any());
         assertThatThrownBy(() -> executor(test, clock).execute(request, test.rows.get(ID))).isInstanceOf(CompanionCommandExecutor.Refused.class);
         CompanionRequestsFixture fresh = new CompanionRequestsFixture();
         fresh.service.accept(CompanionRequestsFixture.signed(request));
         doAnswer(call -> {
-            call.<Runnable>getArgument(6).run();
+            call.<Runnable>getArgument(7).run();
             throw new CompanionCommandExecutor.Refused("Authorization expired after Jira transition");
-        }).when(starts).startWorkItem(any(), anyString(), anyLong(), any(), anyString(), any(), any());
+        }).when(starts).startWorkItem(any(), any(), anyString(), anyLong(), any(), anyString(), any(), any());
         assertThatThrownBy(() -> executor(fresh).execute(request, fresh.rows.get(ID)))
                 .isInstanceOf(IllegalStateException.class).isNotInstanceOf(CompanionCommandExecutor.Refused.class);
     }

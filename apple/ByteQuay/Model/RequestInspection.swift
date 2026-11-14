@@ -94,7 +94,7 @@ extension OutboxEntry {
       } else {
         .taskResults(workspaceID: workspace)
       }
-    case let .startWorkItem(workspace, item, _, _): .workItem(workspaceID: workspace, workItemID: item)
+    case let .startWorkItem(workspace, item, _, _, _): .workItem(workspaceID: workspace, workItemID: item)
     case let .continueTask(workspace, task, _, _): .task(workspaceID: workspace, taskID: task)
     case let .startReview(target, _):
       if case .pullRequest = inspection?.origin {
