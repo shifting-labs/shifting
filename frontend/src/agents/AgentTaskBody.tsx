@@ -12,10 +12,9 @@
  * limitations under the License.
  */
 
-import { Archive, ArchiveRestore, CircleCheck, PanelRight } from 'lucide-react';
+import { PanelRight } from 'lucide-react';
 import React, { useCallback, useMemo } from 'react';
 import '../css/agents.css';
-import PinButton from '../home/PinButton';
 import type { IdeUnsavedChanges } from '../ide/contracts';
 import { JiraSourceAttachment } from '../jira/JiraSourceAttachment';
 import { useNoticeSource } from '../notices/useNoticeSource';
@@ -24,7 +23,6 @@ import { PullRequestChip } from '../pulls/PullRequestChip';
 import { PendingReviewComments } from '../pulls/ReviewDrafts';
 import type { TaskReviewOptions } from '../pulls/agent-review/TaskReviewSummary';
 import type { LocalReviewThreads } from '../pulls/local-review/types';
-import { useRenameDraft } from '../renameDraft';
 import { isDeepSeekKeyLane, providerAvailable } from '../settings/model';
 import type { AgentPendingApprovalDto, AgentProviderStatus, DevelopmentAutomationDto, InlineReviewCommentDto, ModelOptionDto, PullRequestDto } from '../types';
 import {
@@ -45,6 +43,8 @@ import type { ReviewCardFocus, ReviewRequestTarget } from './InstructionCard';
 import { IssueAttachment } from './IssueAttachment';
 import { LinkedWorkCard, LinkedWorkRequest, useLinkedWorkspaceWork } from './LinkedWorkspaceWork';
 import TaskHeader from './TaskHeader';
+import { StateChip, TaskTitleMenu, type StateKind } from './TaskTopBar';
+import RepoAvatar from '../RepoAvatar';
 import TaskPaneDivider, { useTaskPane } from './TaskPaneDivider';
 import { NO_PULL_REQUEST_CHANGES, NO_PULL_REQUEST_DETAIL, samePullRequest, taskPullRequest, type TaskPullRequestChanges, type TaskPullRequestDetail } from './TaskPullRequestPanel';
 import { ProviderRecoveryCard, RecoveryCard, TerminalSummary } from './TaskRecovery';
@@ -85,34 +85,6 @@ const CONNECTION_TEXT: Record<string, string> = {
  * to drop. While the background naming request runs, the title is a compact first-message
  * fallback and reads as provisional.
  */
-function TaskTitle({ title, provisional, onRename }: {
-  title: string;
-  provisional: boolean;
-  onRename?: (title: string) => void;
-}): React.JSX.Element {
-  const rename = useRenameDraft(title, onRename);
-  const className = `agt-title${provisional ? ' is-provisional' : ''}`;
-  // Text, not a dead control, while there is nothing to rename yet.
-  if (onRename === undefined) {
-    return <strong className={className}>{title}</strong>;
-  }
-  if (!rename.editing) {
-    return (
-      <button
-        type="button"
-        className={className}
-        title={provisional
-          ? 'Using your first message while a short name is generated. Click to rename.'
-          : 'Click to rename'}
-        onClick={rename.start}
-      >
-        {title}
-      </button>
-    );
-  }
-  return <input className="agt-title-edit" {...rename.inputProps} />;
-}
-
 /**
  * What the connection strip says.
  *
@@ -125,6 +97,13 @@ function connectionText(state: AgentTaskState): string {
   }
   const text = CONNECTION_TEXT[state.connection] ?? state.connection;
   return state.connectionDetail === null ? text : `${text} — ${state.connectionDetail}`;
+}
+
+/** The top bar's chip for where the task stands; an open question or approval outranks running. */
+function stateKind(status: AgentRuntimeStatus, question: boolean, approval: boolean): StateKind {
+  if (question) return 'waiting';
+  if (status === 'running') return approval ? 'approval' : 'running';
+  return status === 'loading' ? 'connecting' : status === 'recovery' ? 'blocked' : status;
 }
 
 const STATUS_LABELS: Record<AgentRuntimeStatus, string> = {
@@ -156,7 +135,7 @@ function completeTitle(status: AgentRuntimeStatus, state: AgentTaskState): strin
 
 /** The task view renders supplied task state; AgentTaskScreen owns its stream, actions, and clock. */
 export function AgentTaskBody({
-  state, models, onBack, backLabel, onSend: send, onCancel, onComplete, onDecide, onCompose, onSelectModel,
+  state, models, onBack, backLabel, navAction, onSend: send, onCancel, onComplete, onDecide, onCompose, onSelectModel,
   discussions, onSelectPassage, onOpenDiscussion, onJumpToPassage, onHoverDiscussion, discussionFocus,
   onStopServer, onMarkFailed, onRename, onArchive, composerRef,
   provider = '',
@@ -273,6 +252,8 @@ export function AgentTaskBody({
   onBack: () => void;
   /** Names what Back returns to when the task was opened over another one. */
   backLabel?: string;
+  /** Navigation that sits beside Back, such as Show all tasks. */
+  navAction?: React.ReactNode;
   onSend: () => void;
   onCancel: () => void;
   onComplete: () => void;
@@ -485,50 +466,26 @@ export function AgentTaskBody({
     <div className="agt-screen">
       <div className="agt-body" onClickCapture={selectPullRequestTab}>
       <section className="agt-task-column" aria-label="Agent conversation">
-      <TaskHeader onBack={onBack} backLabel={backLabel}
-        title={<TaskTitle
-          title={state.task?.title ?? 'Agent task'}
-          provisional={state.task?.titleSource === 'PROVISIONAL'}
-          onRename={state.task === null ? undefined : onRename}
-        />}
-        status={<>
-          <span className={`agt-state is-${status}${waiting && status === 'running' ? ' is-waiting' : ''}`}>
-            {status === 'running' && !waiting && <Spinner />}
-            {(status === 'loading' || (status === 'running' && waiting)) && <span className="agt-state__dot" aria-hidden="true" />}
-            {statusLabel}
-          </span>
+      <TaskHeader topbar onBack={onBack} backLabel={backLabel} nav={navAction}
+        title={<>
+          {repository !== null && <><span className="tb-repo" title={repository}>
+            <RepoAvatar owner={repository.split('/')[0]} repo={repository.split('/')[1] ?? ''} size={16} radius={4} />
+            <span>{repository.split('/')[1] ?? repository}</span>
+          </span><span className="tb-slash" aria-hidden="true">/</span></>}
+          <TaskTitleMenu
+            title={state.task?.title ?? 'Agent task'}
+            provisional={state.task?.titleSource === 'PROVISIONAL'}
+            onRename={state.task === null ? undefined : onRename}
+            pin={state.task === null ? undefined : { key: `task:${state.task.id}`, title: state.task.title, reference: 'Task',
+              target: { kind: 'task', workspaceId: state.task.workspaceId, taskId: state.task.id } }}
+            complete={terminal ? undefined : { onComplete, disabled: state.sending || !canComplete(state), reason: completeTitle(status, state) }}
+            archive={state.task === null || onArchive === undefined ? undefined : { archived, disabled: state.sending, onArchive }}
+          />
+          <StateChip kind={stateKind(status, question !== null, waiting)} label={statusLabel} />
           {attentionStatus && <span className="attention-visit-status" role="status">{attentionStatus}</span>}
         </>}
         actions={<>
-          {state.task !== null && <PinButton className="agt-headbtn" item={{
-            key: `task:${state.task.id}`, title: state.task.title, reference: 'Task',
-            target: { kind: 'task', workspaceId: state.task.workspaceId, taskId: state.task.id },
-          }} />}
-          {state.task !== null && onArchive !== undefined && (
-            <button
-              type="button"
-              className="agt-headbtn is-shelf"
-              title={archived ? 'Restore' : 'Archive'}
-              aria-label={archived ? 'Restore' : 'Archive'}
-              disabled={state.sending}
-              onClick={() => onArchive(!archived)}
-            >
-              {archived ? <ArchiveRestore aria-hidden="true" /> : <Archive aria-hidden="true" />}
-            </button>
-          )}
-          {!terminal && (
-            <button
-              type="button"
-              className="agt-headbtn"
-              aria-label="Mark it complete"
-              title={completeTitle(status, state)}
-              onClick={onComplete}
-              disabled={state.sending || !canComplete(state)}
-            >
-              <CircleCheck aria-hidden="true" />
-            </button>
-          )}
-          {state.task !== null && status !== 'loading' && (
+          {state.task !== null && status !== 'loading' && !panelOpen && (
             <button
               type="button"
               className="agt-headbtn"
@@ -742,6 +699,7 @@ export function AgentTaskBody({
             showAgents={supportsNestedAgents}
             utilityTabs={utilityTabs}
             onCloseUtility={onCloseUtility}
+            onHidePanel={onTogglePanel}
             logChoice={logChoice}
             onToggleLog={onToggleLog}
           />

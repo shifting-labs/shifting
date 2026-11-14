@@ -15,17 +15,22 @@ import { ArrowLeft } from 'lucide-react';
 import type { ReactNode } from 'react';
 import '../css/agents.css';
 
-export default function TaskHeader({ title, status, actions, onBack, backLabel, preview = false }: {
+export default function TaskHeader({ title, status, actions, onBack, backLabel, nav, topbar = false, preview = false }: {
   title?: ReactNode;
   status?: ReactNode;
   actions?: ReactNode;
   onBack?: () => void;
   /** The task under a zoom layer, which Back returns to instead of the task list. */
   backLabel?: string;
+  /** Navigation beside Back, such as Show all tasks. */
+  nav?: ReactNode;
+  /** The task screen's half of the one top bar over both panes. */
+  topbar?: boolean;
   preview?: boolean;
 }): React.JSX.Element {
-  return <header className="agt-screen-head">
+  return <header className={`agt-screen-head${topbar ? ' is-topbar' : ''}`}>
     {(onBack !== undefined || preview) && <TaskBackButton onBack={onBack} label={backLabel} />}
+    {nav}
     <div className="agt-screen-head__title">{title}</div>
     <div className="agt-screen-head__actions">{status}{actions}</div>
   </header>;

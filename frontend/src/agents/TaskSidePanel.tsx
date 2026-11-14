@@ -16,13 +16,16 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import type { IdeUnsavedChanges } from '../ide/contracts';
 import { privateThreadSource } from '../pulls/PrivateThread';
 import { pullReviewThreads, type CommitRange, type DiffAgentComment } from '../pulls/PullChanges';
-import { PullDetailHeader } from '../pulls/PullsScreen';
+import { SubmitReviewButton } from '../pulls/PullsScreen';
+import { GitPullRequest, Maximize2, RefreshCw } from 'lucide-react';
+import { zoomReference } from '../githubReference';
+import { TaskPanelBar, VIEW_ICONS, type PanelExtra, type PanelView, type Reviewer } from './TaskTopBar';
 import ReviewCommentIndex from '../pulls/ReviewCommentIndex';
 import AgentReviewTab, { type ReviewNavigationTarget } from '../pulls/agent-review/AgentReviewTab';
 import { FindingsHead, shownRound } from '../pulls/agent-review/SummaryTimeline';
 import type { TaskReviewOptions } from '../pulls/agent-review/TaskReviewSummary';
 import type { AgentReviewDto } from '../pulls/agent-review/contracts';
-import { mergeReviewFindings } from '../pulls/agent-review/model';
+import { mergeReviewFindings, openFindings, reviewStatus } from '../pulls/agent-review/model';
 import CodeTestsTab from '../pulls/code-tests/CodeTestsTab';
 import WorktreeChanges from '../pulls/code-tests/WorktreeChanges';
 import type { CodeHostRef } from '../pulls/code-tests/contracts';
@@ -33,7 +36,6 @@ import { canSubmitReview } from '../pulls/model';
 import type { AgentChildSummaryDto, AgentTaskDto, InlineReviewCommentDto, PullRequestDto } from '../types';
 import { workspaceReviewTaskRoute } from '../workspaces/model';
 import { useOutputWheel, type ApprovalDecider } from './AgentConversation';
-import ConversationUtilityTab from './ConversationUtilityTab';
 import type { ReviewCardFocus } from './InstructionCard';
 import SubagentsPanel from './SubagentsPanel';
 import { NoPullRequestView, TaskChangesView, TaskPullRequestView, type TaskPullRequestChanges, type TaskPullRequestDetail } from './TaskPullRequestPanel';
@@ -69,9 +71,11 @@ function LocalFindings({ local }: { local: LocalReviewThreads }): React.JSX.Elem
  * The diff brings its own toolbar and scroller, so it mounts flush and fills the frame instead
  * of sitting inside a second scroller with its own padding.
  */
-function PanelFrame({ label, tabs, width, flush = false, overview = false, kept = null, keptShown = false, children }: {
+function PanelFrame({ label, tabs, toolbar = null, width, flush = false, overview = false, kept = null, keptShown = false, children }: {
   label: string;
   tabs: React.JSX.Element;
+  /** The selected view's own row under the bar: the PR view's PR, or the Changes toolbar. */
+  toolbar?: React.ReactNode;
   width: number;
   flush?: boolean;
   overview?: boolean;
@@ -88,6 +92,7 @@ function PanelFrame({ label, tabs, width, flush = false, overview = false, kept 
   return (
     <aside className="agt-panel" aria-label={label} style={{ width }}>
       {tabs}
+      {toolbar}
       {kept !== null && <div className="agt-panel__flush" hidden={!keptShown}>{kept}</div>}
       {keptShown ? null : flush
         ? <div className="agt-panel__flush">{children}</div>
@@ -112,7 +117,7 @@ export default function TaskSidePanel({
   onPullRequestCommitRangeChange, onPullRequestPendingCommentsChange, workspaceId, branch, repository,
   activityChoice, onOpenAgent, onCloseAgent, onToggleActivity, onDecide, onSelectTab, onOpenPullRequest,
   onAskAgent, onAskAgentDisabled, onFixComment, localReview, learning, reviewFocus, onCodeUnsavedChange,
-  width, showAgents, utilityTabs, onCloseUtility, logChoice = null, onToggleLog = () => {}, historyUnloaded = false, onLoadEarlier = () => {}, historyLoading = false,
+  width, showAgents, utilityTabs, onCloseUtility, onHidePanel, logChoice = null, onToggleLog = () => {}, historyUnloaded = false, onLoadEarlier = () => {}, historyLoading = false,
 }: {
   agents: AgentNode[];
   historyUnloaded?: boolean;
@@ -171,6 +176,8 @@ export default function TaskSidePanel({
   /** The Subagents and Discussions tabs the conversation opened, in the order it opened them. */
   utilityTabs: UtilityTab[];
   onCloseUtility: (tab: UtilityTab) => void;
+  /** Hides the panel from the bar's far right; the task's half of the bar shows it again. */
+  onHidePanel?: () => void;
   /** The agent whose log the user opened, or "!thread" for one they folded; live agents open by default. */
   logChoice?: string | null;
   onToggleLog?: (choice: string) => void;
@@ -278,30 +285,40 @@ export default function TaskSidePanel({
     : { ...privateThreadSource(discussions, pullRequest, undefined, workspaceId), fix: onFixComment, fixDisabledReason: onAskAgentDisabled };
   const agentCount = agents.length + expiredChildren.length;
   const shownUtilities = utilityTabs.filter(utility => (utility === 'agents' ? showAgents : discussions !== undefined));
-  const agentTab = shownUtilities.map(utility => <ConversationUtilityTab key={utility} tab={utility}
-    count={utility === 'agents' ? agentCount : discussions?.discussions.length ?? 0} active={tab === utility}
-    onSelect={() => onSelectTab(utility)} onClose={() => onCloseUtility(utility)} />);
-  const tabs = <PullDetailHeader
-      pr={pullRequest}
-      detail={pullRequestDetail.detail}
-      tab={tab === 'pr' ? 'overview' : tab === 'agents' || tab === 'discussions' ? null : tab}
-      codeAvailable={codeAvailable}
-      onChangesToolbar={setChangesToolbar}
-      review={review}
-      onReviewChange={updateReview}
-      agentTab={agentTab}
-      onNavigate={route => { window.location.hash = route; }}
-      agent="developer"
-      developerTask={task === null || workspaceId === undefined ? null : { workspaceId, taskId: task.id }}
-      onTab={tab => onSelectTab(tab === 'overview' ? 'pr' : tab)}
-      onRefresh={pullRequestDetail.refresh}
-      refreshing={pullRequestDetail.loading}
-      onReviewSubmitted={pullRequestDetail.replace}
-      pendingComments={pullRequestPendingComments}
-      onZoom={onOpenPullRequest === undefined || pullRequest === null
-        ? undefined
-        : () => onOpenPullRequest(pullRequest.number)}
-    />;
+  const views: PanelView[] = [
+    { key: 'pr', label: pullRequest === null ? 'Pull request' : `Pull request #${pullRequest.number}`, icon: VIEW_ICONS.pr },
+    { key: pullRequest === null ? 'changes' : 'files', label: 'Changes', icon: VIEW_ICONS.changes },
+    { key: 'review', label: 'Summary', icon: VIEW_ICONS.summary },
+    { key: 'code', label: 'Tears of time', icon: VIEW_ICONS.code, disabled: codeAvailable ? undefined : 'The task’s worktree is unavailable' },
+  ];
+  const reviewView = review === null ? null : reviewStatus(review);
+  const reviewer: Reviewer | null = review === null || reviewView === null ? null : {
+    tip: `Reviewer · ${reviewView.chip ?? reviewView.label} · opens the review task`,
+    findings: reviewView.busy ? undefined : openFindings(review).filter(finding => finding.state === 'OPEN').length,
+    dot: reviewView.busy ? 'reviewing' : reviewView.tone === 'danger' ? 'failed' : undefined,
+    onOpen: () => zoomReference({ kind: 'review', workspaceId: review.workspaceId, reviewId: review.id }),
+  };
+  const extras: PanelExtra[] = shownUtilities.map(utility => ({ key: utility, label: utility === 'agents' ? 'Subagents' : 'Discussions',
+    count: utility === 'agents' ? agentCount : discussions?.discussions.length ?? 0, onClose: () => onCloseUtility(utility) }));
+  const tabs = <TaskPanelBar views={views} active={tab} onSelect={key => onSelectTab(key as PanelTab)} reviewer={reviewer} extras={extras} onHidePanel={onHidePanel} />;
+  const prState = pullRequest === null ? null : (pullRequestDetail.detail?.state ?? pullRequest.state)?.toLowerCase() === 'merged' ? 'merged'
+    : (pullRequestDetail.detail?.state ?? pullRequest.state)?.toLowerCase() === 'closed' ? 'closed' : (pullRequestDetail.detail?.draft ?? pullRequest.draft) ? 'draft' : 'open';
+  const prRow = pullRequest === null ? null : <div className="tb-subrow">
+    <span className={`tb-pr is-${prState}`} title={pullRequest.title}><GitPullRequest aria-hidden="true" />#{pullRequest.number}</span>
+    <span className="tb-gap" />
+    <button type="button" className="tb-icon" title={pullRequestDetail.loading ? 'Refreshing pull request…' : 'Refresh'} aria-label="Refresh pull request"
+      aria-busy={pullRequestDetail.loading} disabled={pullRequestDetail.loading} onClick={() => { void pullRequestDetail.refresh(); }}>
+      <span className={`bq-spinner${pullRequestDetail.loading ? ' is-spinning' : ''}`}><RefreshCw aria-hidden="true" /></span>
+    </button>
+    {onOpenPullRequest !== undefined && <button type="button" className="tb-icon" title="Open larger · Esc returns" aria-label="Open the pull request larger"
+      onClick={() => onOpenPullRequest(pullRequest.number)}><Maximize2 aria-hidden="true" /></button>}
+  </div>;
+  const reviewable = pullRequest !== null && pullRequestDetail.detail !== null && pullRequestDetail.detail.state?.toLowerCase() === 'open';
+  const changesRow = <div className="tb-subrow pull-detail__changes-tools">
+    <div className="pull-detail__changes-toolbar" ref={setChangesToolbar} />
+    {reviewable && pullRequestDetail.detail !== null && <SubmitReviewButton className="bq-btn is-primary" pr={pullRequest} detail={pullRequestDetail.detail}
+      review={review} onReviewChange={updateReview} pendingComments={pullRequestPendingComments} onReviewSubmitted={pullRequestDetail.replace} />}
+  </div>;
   const pullRequestNotice = pullRequestError !== null
     ? <div className="agt-note" role="status">
         Could not refresh this task&apos;s pull request. {pullRequestError}{' '}
@@ -372,10 +389,10 @@ export default function TaskSidePanel({
     </PanelFrame>;
   }
   if (tab === 'code' || tab === 'review' || tab === 'changes') return <PanelFrame
-    label={tab === 'code' ? 'Tears of time' : tab === 'review' ? 'Summary' : 'Changes'} tabs={tabs} width={width} flush {...code} />;
+    label={tab === 'code' ? 'Tears of time' : tab === 'review' ? 'Summary' : 'Changes'} tabs={tabs} toolbar={tab === 'changes' ? changesRow : null} width={width} flush {...code} />;
   if (tab === 'pr') {
     return (
-      <PanelFrame label={pullRequest === null ? 'Pull request' : `Pull request #${pullRequest.number}`} tabs={tabs} width={width} overview={pullRequest !== null} {...code}>
+      <PanelFrame label={pullRequest === null ? 'Pull request' : `Pull request #${pullRequest.number}`} tabs={tabs} toolbar={prRow} width={width} overview={pullRequest !== null} {...code}>
         {pullRequestNotice}
         {pullRequest === null
           ? pullRequestNotice === null && <NoPullRequestView branch={branch} repository={repository} onCheck={onRefreshPullRequests} checking={pullRequestLoading} />
@@ -397,7 +414,7 @@ export default function TaskSidePanel({
   }
   if (tab === 'files') {
     return (
-      <PanelFrame label="Changes" tabs={tabs} width={width} flush={pullRequest !== null} {...code}>
+      <PanelFrame label="Changes" tabs={tabs} toolbar={changesRow} width={width} flush={pullRequest !== null} {...code}>
         {pullRequestNotice}
         {(pullRequest !== null || pullRequestNotice === null) && <TaskChangesView
           pr={pullRequest}

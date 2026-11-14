@@ -19,10 +19,11 @@ import { PullRequestWorkspaceProvider } from '../pulls/PullRequestWorkspace';
 import { settingsRoute } from '../settings/routes';
 import type { WorkspaceDto } from '../types';
 import { LocalWorkItems } from '../workitems/WorkItemsScreen';
+import ReviewTaskScreen from '../agents/ReviewTaskScreen';
 import { useZoom, ZoomActions, ZoomScrim } from '../Zoom';
 import { errorMessage } from '../errorMessage';
 
-type Target = Extract<ZoomedReference, { kind: 'work' | 'task' }>;
+type Target = Extract<ZoomedReference, { kind: 'work' | 'task' | 'review' }>;
 
 /** Workspace-owned details share the reference stack, leaving the Epic and any work item underneath intact. */
 export default function WorkspaceItemLayer({ target, onClose }: { target: Target; onClose: () => void }) {
@@ -35,17 +36,19 @@ export default function WorkspaceItemLayer({ target, onClose }: { target: Target
       .catch(cause => { if (active) setError(errorMessage(cause)); });
     return () => { active = false; };
   }, [target.workspaceId]);
-  const actions = <ZoomActions {...zoom} label={target.kind === 'work' ? 'work item' : 'task'} className={target.kind === 'task' ? 'agt-headbtn' : 'pull-detail__icon-action'} />;
+  const actions = <ZoomActions {...zoom} label={target.kind === 'work' ? 'work item' : target.kind === 'review' ? 'review' : 'task'} className={target.kind === 'work' ? 'pull-detail__icon-action' : 'agt-headbtn'} />;
   return <PullRequestWorkspaceProvider workspaceId={target.workspaceId} server={workspace?.hostingServer}
     repository={workspace === null ? undefined : `${workspace.monitoredOwner}/${workspace.monitoredRepo}`}>
     {!zoom.full && <ZoomScrim onClose={zoom.close} />}
-    <section className={zoom.cardClass} role="dialog" aria-modal="true" data-navigation-layer aria-label={target.kind === 'work' ? 'Local work item' : 'Task'}>
+    <section className={zoom.cardClass} role="dialog" aria-modal="true" data-navigation-layer aria-label={target.kind === 'work' ? 'Local work item' : target.kind === 'review' ? 'Review' : 'Task'}>
       {workspace === null ? <>
-        {target.kind === 'task' ? <TaskHeader actions={actions} />
+        {target.kind !== 'work' ? <TaskHeader actions={actions} />
           : <header className="pull-detail__header"><div className="pull-detail__toolbar"><div className="pull-detail__header-actions">{actions}</div></div></header>}
         <div className="pull-detail__body" role={error === null ? 'status' : 'alert'}>{error ?? 'Loading…'}</div>
       </> : target.kind === 'work'
         ? <LocalWorkItems workspace={workspace} zoomedItemId={target.itemId} headerAction={actions} />
+        : target.kind === 'review'
+        ? <ReviewTaskScreen workspaceId={workspace.id} reviewId={target.reviewId} onBack={zoom.close} headerAction={actions} browserOpen={false} />
         : <AgentTaskScreen workspaceId={workspace.id} taskId={target.taskId} workspace={workspace} onBack={zoom.close} backLabel={target.from} headerAction={actions}
           onOpenPullRequest={number => zoomReference({ kind: 'pull', workspaceId: workspace.id, repo: `${workspace.monitoredOwner}/${workspace.monitoredRepo}`, number })}
           onOpenSettings={() => { window.location.hash = settingsRoute('ws-agents', workspace.id); }} />}

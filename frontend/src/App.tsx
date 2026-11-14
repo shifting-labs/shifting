@@ -79,6 +79,7 @@ type Status = 'checking' | 'needs-pat' | 'needs-setup' | 'ready';
 function layerKey(layer: ZoomedReference): string {
   if (layer.kind === 'work') return `work:${layer.workspaceId}:${layer.itemId}`;
   if (layer.kind === 'task') return `task:${layer.workspaceId}:${layer.taskId}`;
+  if (layer.kind === 'review') return `review:${layer.workspaceId}:${layer.reviewId}`;
   return layer.kind === 'jira'
     ? `jira:${layer.connectionId}/${layer.cloudId}/${layer.issueId}`
     : `${layer.kind}:${layer.workspaceId ?? (layer.kind === 'pull' && layer.accountId !== undefined ? `account:${layer.accountId}` : '')}:${layer.repo}#${layer.number}`;
@@ -866,7 +867,7 @@ function AppContent() {
                 />
                 </PullRequestWorkspaceProvider>
               )}
-              {(layer.kind === 'work' || layer.kind === 'task') && <WorkspaceItemLayer target={layer} onClose={() => closeLayer(key)} />}
+              {(layer.kind === 'work' || layer.kind === 'task' || layer.kind === 'review') && <WorkspaceItemLayer target={layer} onClose={() => closeLayer(key)} />}
               {layer.kind === 'jira' && <JiraTicketLayer location={layer} start={layer.start} draft={layer.draft} replaces={layer.replaces} send={layer.send} onClose={() => closeLayer(key)} />}
             </div>
           </LayerCovered.Provider>

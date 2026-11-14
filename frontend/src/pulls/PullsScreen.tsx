@@ -1414,13 +1414,6 @@ export function PullDetailHeader({
 }) {
   const workspaceId = usePullRequestWorkspace();
   useAttentionVisit(pr === null || detail === null ? null : pullRequestItem(pr, 'updated', workspaceId ?? null));
-  const [reviewOpen, setReviewOpen] = useState(false);
-  // Promoted findings are outgoing comments too, so the count the button shows covers both.
-  const savedIds = new Set(pendingComments.map(comment => comment.draftItemId));
-  const savedReviewDraft = review?.draft;
-  const pendingCommentCount = pendingComments.length + pendingDraftCount(savedReviewDraft == null ? null : {
-    ...savedReviewDraft, items: savedReviewDraft.items.filter(item => !savedIds.has(item.id)),
-  });
   const reviewChip = review === null ? null : reviewStatus(review);
   const developerTask = review?.sourceTaskId == null ? suppliedDeveloperTask
     : { workspaceId: review.workspaceId, taskId: review.sourceTaskId };
@@ -1445,8 +1438,6 @@ export function PullDetailHeader({
   const iconState = state === 'merged' || state === 'closed'
     ? state
     : (detail?.draft ?? pr?.draft) ? 'draft' : 'open';
-  useEffect(() => { setReviewOpen(false); }, [detail?.repo, detail?.number]);
-
   return (
     <header className="pull-detail__header pull-detail__header--tabs">
       <div className="pull-detail__toolbar">
@@ -1500,18 +1491,8 @@ export function PullDetailHeader({
             onClick={() => { void onRefresh(); }}>
             <span className={`bq-spinner${refreshing ? ' is-spinning' : ''}`}><RefreshIcon /></span>
           </button>}
-          {canReview && (
-            <button className="pull-detail__review-action" type="button"
-              aria-label={pendingCommentCount === 0
-                ? 'Submit review'
-                : `Submit review, ${pendingCommentCount} pending review comment${pendingCommentCount === 1 ? '' : 's'}`}
-              onClick={() => setReviewOpen(true)}>
-              Submit review
-              {pendingCommentCount > 0 && (
-                <span className="pull-detail__review-count" aria-hidden="true">{pendingCommentCount}</span>
-              )}
-            </button>
-          )}
+          {canReview && pr !== null && detail !== null && <SubmitReviewButton className="pull-detail__review-action" pr={pr} detail={detail}
+            review={review} onReviewChange={onReviewChange} pendingComments={pendingComments} onReviewSubmitted={onReviewSubmitted} />}
         </div>
       </div>
       {workbenchSelected && <div className="pull-detail__subtoolbar">
@@ -1526,12 +1507,35 @@ export function PullDetailHeader({
           <div className="pull-detail__changes-toolbar" ref={onChangesToolbar} />
         </div>}
       </div>}
-      {reviewOpen && detail && pr && (
-        <ReviewDialog pr={pr} detail={detail} review={review} onReviewChange={onReviewChange}
-          onClose={() => setReviewOpen(false)} onReviewSubmitted={onReviewSubmitted} />
-      )}
     </header>
   );
+}
+
+/** Submit review with the count of comments it would send, opening the review sheet over the page. */
+export function SubmitReviewButton({ pr, detail, review, onReviewChange, pendingComments, onReviewSubmitted, className }: {
+  pr: PullRequestDto;
+  detail: PullRequestDetailDto;
+  review?: AgentReviewDto | null;
+  onReviewChange?: (review: AgentReviewDto) => void;
+  pendingComments: InlineReviewCommentDto[];
+  onReviewSubmitted: (detail: PullRequestDetailDto, event: 'COMMENT' | 'APPROVE' | 'REQUEST_CHANGES') => void;
+  className: string;
+}) {
+  const [open, setOpen] = useState(false);
+  useEffect(() => { setOpen(false); }, [detail.repo, detail.number]);
+  // Promoted findings are outgoing comments too, so the count the button shows covers both.
+  const savedIds = new Set(pendingComments.map(comment => comment.draftItemId));
+  const saved = review?.draft;
+  const count = pendingComments.length + pendingDraftCount(saved == null ? null : { ...saved, items: saved.items.filter(item => !savedIds.has(item.id)) });
+  return <>
+    <button className={className} type="button" onClick={() => setOpen(true)}
+      aria-label={count === 0 ? 'Submit review' : `Submit review, ${count} pending review comment${count === 1 ? '' : 's'}`}>
+      Submit review
+      {count > 0 && <span className="pull-detail__review-count" aria-hidden="true">{count}</span>}
+    </button>
+    {open && <ReviewDialog pr={pr} detail={detail} review={review} onReviewChange={onReviewChange}
+      onClose={() => setOpen(false)} onReviewSubmitted={onReviewSubmitted} />}
+  </>;
 }
 
 export function isReviewRequestedForViewer(detail: PullRequestDetailDto | null, viewerLogin: string | null) {

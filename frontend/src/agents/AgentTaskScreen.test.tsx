@@ -531,9 +531,9 @@ describe('agent task side panel', () => {
       panelOpen: true, panelTab: 'review',
       pullRequests: pulls,
     });
-    expect(render({})).toMatch(/<button[^>]*aria-pressed="false"[^>]*>[^]*?Tears of time/);
+    expect(render({})).toMatch(/aria-selected="false" aria-label="Tears of time" aria-disabled="false"/);
     expect(render({}, [pullRequest(482, 'Fix preview output limit')])).toContain('Tears of time');
-    expect(render({ checkoutRemovedAt: '2026-08-21T10:00:00Z' })).toMatch(/<button[^>]*disabled=""[^>]*>[^]*?Tears of time/);
+    expect(render({ checkoutRemovedAt: '2026-08-21T10:00:00Z' })).toMatch(/aria-label="Tears of time" aria-disabled="true" title="The task’s worktree is unavailable"/);
     expect(render({ interactive: false })).toContain('Tears of time');
   });
 
@@ -570,16 +570,16 @@ describe('agent task side panel', () => {
     };
     // The panel header is replaced when a task has a pull request, so a tab registered in that
     // header's own list would vanish here. This asserts it lives in the shared top-level slot instead.
-    const destinations = (markup: string) => markup.match(/aria-label="Task destinations">([^]*?)<\/nav>/)?.[1] ?? '';
+    const destinations = (markup: string) => markup.match(/aria-label="Side panel">([^]*?)<\/div>/)?.[1] ?? '';
     const withPullRequest = renderBody(state, {
       panelOpen: true, panelTab: 'review', discussions, utilityTabs: ['discussions'],
       pullRequests: [pullRequest(482, 'Fix preview output limit')],
     });
-    expect(destinations(withPullRequest)).toMatch(/<button[^>]*aria-pressed="false"[^>]*>[^]*?Discussions/);
+    expect(destinations(withPullRequest)).toContain('aria-selected="false" aria-label="Discussions"');
     expect(destinations(withPullRequest)).toContain('aria-label="Close Discussions"');
 
     const withoutPullRequest = renderBody(state, { panelOpen: true, panelTab: 'review', discussions, utilityTabs: ['discussions'], pullRequests: [] });
-    expect(destinations(withoutPullRequest)).toMatch(/<button[^>]*aria-pressed="false"[^>]*>[^]*?Discussions/);
+    expect(destinations(withoutPullRequest)).toContain('aria-selected="false" aria-label="Discussions"');
 
     // Until the conversation opens it there is no tab, and no hook means none can be opened.
     expect(renderBody(state, { panelOpen: true, discussions, pullRequests: [] }))
@@ -588,25 +588,25 @@ describe('agent task side panel', () => {
       .not.toContain('Discussions');
   });
 
-  it('keeps PR overview separate from the WorkBench tools', () => {
+  it('switches the panel from the top bar and keeps the PR view its own row', () => {
     const markup = renderBody(state, {
       panelOpen: true,
       pullRequests: [{ ...pullRequest(482, 'Fix preview output limit'), additions: 12, deletions: 3 }],
       onOpenPullRequest: () => {},
     });
-    expect(markup).toContain('aria-label="Show or hide the side panel"');
-    expect(markup).toContain('aria-label="Pull request #482"');
-    // PR and WorkBench are the only top-level destinations.
-    expect(markup).toMatch(/<button[^>]*aria-pressed="true"[^>]*>[^]*?PR #482</);
-    expect(markup).toMatch(/<button[^>]*aria-pressed="false"[^>]*>[^]*?WorkBench/);
+    expect(markup).toContain('aria-label="Hide side panel"');
+    // Four views, labels in tooltips; WorkBench and Developer are gone from the task screen.
+    expect(markup).toContain('aria-selected="true" aria-label="Pull request #482"');
+    for (const view of ['Changes', 'Summary', 'Tears of time']) expect(markup).toContain(`aria-selected="false" aria-label="${view}"`);
+    expect(markup).not.toContain('WorkBench');
+    expect(markup).not.toContain('Developer');
     expect(markup).not.toContain('Files changed');
     expect(markup).not.toContain('Subagents');
-    // The panel uses the same PR toolbar, including refresh and the zoom action.
-    expect(markup).toContain('aria-label="Zoom pull request details"');
+    // The PR view's own row names the PR and keeps Refresh and Open larger.
+    expect(markup).toContain('<span class="tb-pr is-open" title="Fix preview output limit">');
+    expect(markup).toContain('aria-label="Open the pull request larger"');
     expect(markup).toContain('aria-label="Refresh pull request"');
-    expect(markup).not.toContain('aria-label="Hide the side panel"');
     expect(markup).not.toContain('Agent review');
-    expect(markup).not.toContain('Summary');
     expect(markup).toContain('title="Drag to resize the panel"');
     expect(markup).toContain('style="width:960px"');
     expect(markup).toContain('class="pull-detail__body"');
@@ -617,8 +617,10 @@ describe('agent task side panel', () => {
     // The diff fills the frame instead of nesting inside a second scroller with its own padding.
     expect(declarations('.agt-panel__flush')).toContain('min-height: 0');
     const column = markup.match(/<section class="agt-task-column"[^>]*>([^]*?)<\/section>/)?.[1];
-    expect(column).toContain('class="agt-screen-head"');
-    expect(column).toContain('aria-label="Show or hide the side panel"');
+    expect(column).toContain('class="agt-screen-head is-topbar"');
+    // The open panel's half of the bar holds the toggle; the task's half shows it only while the panel is hidden.
+    expect(column).not.toContain('aria-label="Show or hide the side panel"');
+    expect(renderBody(state, { panelOpen: false })).toContain('aria-label="Show or hide the side panel"');
     expect(column).not.toContain('class="agt-panel"');
     expect(declarations('.agt-task-column')).toContain('min-width: 0');
   });
@@ -648,14 +650,13 @@ describe('agent task side panel', () => {
   it('keeps the subagent list unchanged under its own tab', () => {
     const markup = renderBody(state, { panelOpen: true, panelTab: 'agents', utilityTabs: ['agents'], pullRequests: [] });
     expect(markup).toContain('aria-label="Subagents"');
-    expect(markup).toMatch(/<button[^>]*aria-pressed="true"[^>]*>[^]*?Subagents/);
-    expect(markup.match(/aria-label="Task destinations">([^]*?)<\/nav>/)?.[1]).toContain('aria-label="Close Subagents"');
-    // Subagents is a destination of its own, so WorkBench steps back and its views are not shown.
-    expect(markup.split('<button').find(part => part.includes('WorkBench'))).toContain('aria-pressed="false"');
-    expect(markup).not.toContain('Tears of time');
+    expect(markup).toContain('aria-selected="true" aria-label="Subagents"');
+    expect(markup).toContain('aria-label="Close Subagents"');
+    // Subagents is a view of its own, so the four panel views step back.
+    expect(markup).toContain('aria-selected="false" aria-label="Changes"');
     expect(markup).toContain('No active subagents');
-    // The top-level PR destination has no number until a pull request exists.
-    expect(markup).toContain(' PR<');
+    // The PR view has no number until a pull request exists.
+    expect(markup).toContain('aria-selected="false" aria-label="Pull request"');
     expect(markup).not.toContain('No pull requests from this task yet');
   });
 
@@ -676,7 +677,7 @@ describe('agent task side panel', () => {
       pullRequestError,
       onRefreshPullRequests: () => {},
     });
-    expect(markup).toContain('PR #482');
+    expect(markup).toContain('aria-label="Pull request #482"');
     expect(markup).toContain(pullRequestError);
     expect(markup).toContain('>Retry</button>');
     expect(markup).toContain('<div class="agt-notice" role="alert">The message could not be sent.</div>');
@@ -719,7 +720,7 @@ describe('agent task side panel', () => {
     expect(markup).toContain('aria-label="Pull request"');
     expect(markup).not.toContain('Subagents');
     expect(markup).not.toContain('No active subagents');
-    expect(markup).toMatch(/<button[^>]*aria-pressed="true"[^>]*>[^]*? PR</);
+    expect(markup).toContain('aria-selected="true" aria-label="Pull request"');
   });
 
   it('reads the task pull request in the panel instead of a list that navigates away', () => {
@@ -897,12 +898,14 @@ describe('agent task detail', () => {
   it('offers the header title as the rename control while a short name is generated', () => {
     const provisional = { ...task('t-1', 'OPEN', 'Investigate the flaky preview'), titleSource: 'PROVISIONAL' };
     const renamable = renderBody({ task: provisional }, { onRename: () => {} });
-    expect(renamable).toMatch(/<button[^>]*class="agt-title is-provisional"[^>]*>Investigate the flaky preview</);
+    expect(renamable).toMatch(/<button[^>]*class="tb-title is-provisional"[^>]*><span>Investigate the flaky preview</);
+    expect(renamable).toContain('title="Double-click the title to rename too">Rename</button>');
     expect(renamable).toContain('while a short name is generated');
 
-    // Without a rename handler the title is text, not a dead control; an agent-named task is not provisional.
+    // Without a rename handler the menu has no Rename; an agent-named task is not provisional.
     const named = body({ task: { ...task('t-1', 'OPEN', 'Trim the preview to the selection'), titleSource: 'AGENT' } });
-    expect(named).toMatch(/<strong class="agt-title">Trim the preview to the selection</);
+    expect(named).toMatch(/class="tb-title"[^>]*><span>Trim the preview to the selection</);
+    expect(named).not.toContain('>Rename</button>');
   });
 
   it('never leaks a raw escape sequence into rendered text', () => {
@@ -1045,8 +1048,7 @@ describe('agent task detail', () => {
     expect(idle).not.toMatch(/class="agt-send"[^>]*disabled/);
     expect(idle).not.toContain('agt-send is-stop');
     // Complete is live while idle, and the header names the state.
-    expect(idle).toMatch(/<button[^>]*class="agt-headbtn"[^>]*aria-label="Mark it complete"(?![^>]*disabled)/);
-    expect(idle).toContain('title="Mark it complete"');
+    expect(idle).toContain('role="menuitem" aria-disabled="false" title="Mark it complete">Mark complete</button>');
     expect(idle).toContain('>Idle<');
     // The bounded status line is what assistive technology hears; it names the state, not tokens.
     expect(idle).toContain('aria-live="polite"');
@@ -1244,7 +1246,7 @@ describe('agent task detail', () => {
     // Nothing may send, retry or complete until the process is verified gone: the card replaces the composer.
     expect(markup).not.toContain('agt-compose');
     expect(markup).not.toContain('Retry last message');
-    expect(markup).toMatch(/<button[^>]*class="agt-headbtn"[^>]*aria-label="Mark it complete"[^>]*disabled/);
+    expect(markup).toMatch(/role="menuitem" aria-disabled="true"[^>]*>Mark complete</);
     expect(markup).toContain('Available after agent shutdown is verified');
     expect(markup).toContain('>Shutdown blocked<');
     expect(markup).not.toContain('agt-spin');
@@ -1310,7 +1312,7 @@ describe('agent task detail', () => {
     expect(markup).toContain('the branch remains');
     expect(markup).not.toContain('Retry checkout cleanup');
     expect(markup).not.toContain('Message the agent');
-    expect(markup).not.toContain('aria-label="Mark it complete"');
+    expect(markup).not.toContain('>Mark complete</button>');
 
     const failed = body({
       task: { ...task('t-1', 'FAILED', 'Gave up'), terminalReason: 'Marked failed by the user during recovery' },
@@ -1700,7 +1702,7 @@ describe('agent task detail', () => {
     expect(loadingImage).not.toMatch(/<textarea[^>]*disabled/);
     expect(loadingImage).toMatch(/aria-label="Send message"[^>]*disabled/);
     expect(loadingImage).toMatch(/aria-label="Attach an image"[^>]*disabled/);
-    expect(loadingImage).toMatch(/class="agt-headbtn"[^>]*aria-label="Mark it complete"[^>]*disabled/);
+    expect(loadingImage).toMatch(/role="menuitem" aria-disabled="true"[^>]*>Mark complete</);
     expect(render(false)).toMatch(/<textarea[^>]*disabled/);
   });
 
@@ -2090,25 +2092,23 @@ describe('task list tabs, today cards, older rows and row actions', () => {
     expect(cherryPicks).toContain('>+ New cherry-pick</button>');
   });
 
-  it('offers Archive or Restore in the task header beside Complete', () => {
+  it('offers Archive or Restore in the title menu beside Mark complete', () => {
     const render = (open: AgentTaskDto) => renderBody({ capabilities: CAPABILITIES, task: open, connection: 'open' }, { onArchive: () => {} });
 
     const active = render(task('t-1', 'OPEN', 'x'));
-    expect(active).toMatch(/<button[^>]*class="agt-headbtn is-shelf"[^>]*title="Archive"[^>]*aria-label="Archive"[^>]*><svg[^]*?<\/svg><\/button>/);
-    expect(active).toContain('lucide-archive"');
+    expect(active).toContain('role="menuitem" aria-disabled="false">Archive</button>');
     const shelved = render({ ...task('t-1', 'COMPLETED', 'x'), terminalAt: '2026-08-20T10:05:00Z', archivedAt: '2026-08-21T10:05:00Z' });
-    expect(shelved).toMatch(/is-shelf"[^>]*title="Restore"[^>]*aria-label="Restore"[^>]*><svg[^]*?<\/svg><\/button>/);
-    expect(shelved).toContain('lucide-archive-restore');
-    // Without a handler the header offers nothing, as the static states are rendered.
-    expect(body({ task: task('t-1', 'OPEN', 'x'), connection: 'open' })).not.toContain('is-shelf');
+    expect(shelved).toContain('role="menuitem" aria-disabled="false">Restore</button>');
+    // Without a handler the menu offers neither, as the static states are rendered.
+    expect(body({ task: task('t-1', 'OPEN', 'x'), connection: 'open' })).not.toContain('>Archive</button>');
   });
 
   it('offers a global pin on open and completed task details and displays the current visit action', () => {
     for (const state of ['OPEN', 'COMPLETED']) {
       const markup = renderBody({ task: task('t-1', state, 'Fix upload timeout'), connection: 'open' }, { attentionStatus: 'Prompted' });
-      expect(markup).toContain('aria-label="Pin Fix upload timeout"');
+      expect(markup).toContain('role="menuitem">Pin</button>');
       expect(markup).toContain('class="attention-visit-status" role="status">Prompted</span>');
     }
-    expect(body({ connection: 'connecting' })).not.toContain('aria-label="Pin');
+    expect(body({ connection: 'connecting' })).not.toContain('>Pin</button>');
   });
 });

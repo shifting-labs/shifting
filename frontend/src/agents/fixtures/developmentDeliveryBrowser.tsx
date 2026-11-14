@@ -202,7 +202,7 @@ async function deliveryResult(outcome: 'ready' | 'draft' | 'sync failure', publi
       assert(!host.textContent?.includes('Delete task'), 'A stopped continuation must not require deleting the task');
     }
     assert(input.value === 'Keep my next development request', 'Settling the continuation must preserve the source draft');
-    assert(host.querySelector<HTMLButtonElement>('button[aria-label="Mark it complete"]')?.disabled === false, 'Delivery must leave task closure explicit');
+    assert([...host.querySelectorAll<HTMLButtonElement>('button[role="menuitem"]')].find(item => item.textContent === 'Mark complete')?.getAttribute('aria-disabled') === 'false', 'Delivery must leave task closure explicit');
     flushSync(() => root.unmount());
     root = createRoot(host);
     render();

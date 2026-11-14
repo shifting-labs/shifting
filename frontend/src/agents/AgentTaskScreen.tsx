@@ -90,6 +90,8 @@ interface AgentTaskScreenProps {
   onBack: () => void;
   /** Names what Back returns to when the task was opened over another one. */
   backLabel?: string;
+  /** Navigation beside Back, such as Show all tasks. */
+  navAction?: React.ReactNode;
   /** Opens the pull request found on the task's branch full width over the task. */
   onOpenPullRequest?: (number: number) => void;
   /** The workspace the task runs in; names the repository a draft pull request targets. */
@@ -146,6 +148,7 @@ export default function AgentTaskScreen({
   bridge: explicitBridge,
   onBack,
   backLabel,
+  navAction,
   onOpenPullRequest,
   workspace,
   onOpenSettings,
@@ -1353,6 +1356,7 @@ export default function AgentTaskScreen({
       composerRef={composerRef}
       onBack={() => withCodeDrafts(onBack)}
       backLabel={backLabel}
+      navAction={navAction}
       onSend={() => { void send(); }}
       onCancel={() => { void cancel(); }}
       onComplete={complete}
