@@ -158,7 +158,7 @@ struct AppStoreTests {
     #expect(store.draft(for: other.id).isEmpty)
     #expect(task.macID == origin.id)
     #expect(store.visibleTasks.allSatisfy { $0.macID == other.id })
-    #expect(store.visibleWorkItems.count == 1)
+    #expect(store.visibleWorkItems.count == 2)
     #expect(store.visibleWorkItems.allSatisfy { $0.macID == other.id })
     store.recentDays = 7
     store.clearRecent()

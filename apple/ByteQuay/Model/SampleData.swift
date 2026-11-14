@@ -184,7 +184,7 @@ enum SampleData {
       The test read the real clock, so runs crossing midnight UTC compared two different days.
       DatePicker now reads “today” from an injected clock. A new test covers the day boundary.
       Committed on codex/date-picker-clock. Not pushed.
-      """, checks: (3, 0, 3), lines: (42, 11), commits: 1)
+      """, checks: (3, 0, 3), lines: (42, 11), commits: 1, shortened: true)
     }
     if task.id == id(5) {
       detail["latestResult"] = result(turn: turn, at: at(7, 40, now: now), now: now, text: """
@@ -196,8 +196,10 @@ enum SampleData {
     return detail
   }
 
-  private static func result(turn: String, at: Date, now: Date, text: String, checks: (Int, Int, Int), lines: (Int, Int), commits: Int?) -> [String: Any] {
-    ["turnID": turn, "text": text, "readyForDelivery": true, "updatedAt": ms(at), "expiresAt": ms(now) + 7 * 86_400_000, "truncated": false,
+  private static func result(turn: String, at: Date, now: Date, text: String, checks: (Int, Int, Int), lines: (Int, Int), commits: Int?,
+                             shortened: Bool = false) -> [String: Any]
+  {
+    ["turnID": turn, "text": text, "readyForDelivery": true, "updatedAt": ms(at), "expiresAt": ms(now) + 7 * 86_400_000, "truncated": shortened,
      "checks": ["passed": checks.0, "failed": checks.1, "total": checks.2], "lines": ["added": lines.0, "removed": lines.1], "commits": commits ?? NSNull()]
   }
 
@@ -495,6 +497,73 @@ extension SampleData {
         reads.append((ReadAddress(macID: pull.macID, query: .pullRequestPatch(workspaceID: pull.workspaceID, number: pull.number, expectedHead: head, path: file.path)), .pullRequestPatch(patch)))
       }
       return reads
+    }
+  }
+}
+
+// MARK: - Issues: the design's work items and their details.
+
+extension SampleData {
+  private struct Issue {
+    let id: String
+    let mac: UUID
+    let workspace: String
+    let source: ReadWorkItem.Source
+    let ref: String
+    let title: String
+    let author: String
+    let hours: Double
+    let comments: Int
+    let labels: [String]
+    let body: String
+    var closed = false
+  }
+
+  private static let issues = [
+    Issue(id: "item-160", mac: studio, workspace: "app", source: .github, ref: "#160", title: "Show an estimated delivery date in the cart", author: "jules", hours: 48,
+          comments: 3, labels: ["feature"],
+          body: "Shoppers ask when an order arrives before they check out. Show “Arrives by …” under the cart total, based on the selected shipping method."),
+    Issue(id: "item-31", mac: travel, workspace: "mobile", source: .gitlab, ref: "#31",
+          title: "Crash when the order list is empty on first launch after a fresh install on older devices", author: "riley", hours: 5, comments: 6, labels: ["bug", "crash"],
+          body: "Opening Orders before the first sync crashes on iOS 17 devices. The stack trace points at OrderListView.sections."),
+    Issue(id: "item-219", mac: studio, workspace: "app", source: .jira, ref: "SHOP-219", title: "Localize the order confirmation email", author: "sam", hours: 96,
+          comments: 1, labels: ["i18n"], body: "The confirmation email is English-only. Use the shopper’s storefront locale for the subject, body and currency."),
+    Issue(id: "item-export", mac: travel, workspace: "engine", source: .local, ref: "Work item", title: "Remove the legacy admin export", author: "alex", hours: 168,
+          comments: 0, labels: [], body: "The CSV export in admin has been unused since 2.6. Remove it and its tests."),
+    Issue(id: "item-44", mac: studio, workspace: "docs", source: .github, ref: "#44", title: "Broken anchors in the API reference", author: "riley", hours: 100,
+          comments: 2, labels: ["docs"], body: "Fixed by #148.", closed: true),
+  ]
+
+  static func workItems(now: Date) -> [WorkItemSummary] {
+    issues.map { issue in
+      WorkItemSummary(id: issue.id, macID: issue.mac, title: issue.title, repository: "sample/\(issue.workspace)", summary: "", sourceLabel: issue.ref,
+                      statusLabel: issue.closed ? "DONE" : "PLANNED", source: issue.source, ref: issue.source == .local ? nil : issue.ref, author: issue.author,
+                      labels: issue.labels, comments: issue.comments, workspaceID: issue.workspace, updatedAt: now.addingTimeInterval(-issue.hours * 3600))
+    }
+  }
+
+  static func workItemReads(now: Date) -> [(ReadAddress, ReadData)] {
+    let generated = ms(now)
+    return issues.enumerated().map { index, issue in
+      let source: WorkItemSource = switch issue.source {
+      case .github, .gitlab: .issue(issueID: Int64(1000 + index), number: Int(issue.ref.dropFirst()) ?? 1, updatedAt: generated)
+      case .jira: .jira(connectionID: "sample", cloudID: "sample", issueID: issue.ref, updatedAt: generated)
+      case .local: .local
+      }
+      let label = switch issue.source {
+      case .github: "GitHub issue \(issue.ref)"
+      case .gitlab: "GitLab issue \(issue.ref)"
+      case .jira: "Jira \(issue.ref)"
+      case .local: "Work item"
+      }
+      let detail = ReadWorkItemDetail(
+        version: 1, generatedAt: generated, workspaceID: issue.workspace, workItemID: issue.id, title: issue.title, kind: "DEVELOP",
+        state: issue.closed ? "DONE" : "PLANNED", priority: "NORMAL", revision: 1, updatedAt: generated - Int64(issue.hours * 3_600_000), acceptanceCriteria: "",
+        completionRule: "ACCEPTED_RESULT", isEpic: false, source: source, sourceLabel: label, sourceTitle: issue.title, sourceBody: issue.body, sourceTruncated: false,
+        author: issue.author, labels: issue.labels, startAvailability: issue.closed ? .terminal : .available, taskLinks: [], pullRequestLinks: [], contextLinks: [],
+        epicID: nil, blockedBy: [], truncated: false
+      )
+      return (ReadAddress(macID: issue.mac, query: .workItem(workspaceID: issue.workspace, workItemID: issue.id)), .workItem(detail))
     }
   }
 }

@@ -38,26 +38,27 @@ struct RootView: View {
           case .work:
             NavigationStack(path: $shell.workPath) {
               WorkHome()
-                .navigationDestination(for: TaskRoute.self) { route in
-                  if let task = store.tasks.first(where: { $0.macID == route.macID && $0.id == route.taskID }) {
-                    TaskDetailView(task: task).hidesTabBar()
-                  }
-                }
+                .navigationDestination(for: TaskRoute.self) { TaskScreen(route: $0) }
                 .navigationDestination(for: PullRequestListRoute.self) { PullRequestList(route: $0) }
                 .navigationDestination(for: PullRequestSummary.self) { pull in
                   PullRequestScreen(request: pull).onAppear { store.rememberOpenedPullRequest(pull) }
                 }
                 .navigationDestination(for: PatchRoute.self) { PatchView(route: $0) }
-                // ponytail: the pre-v3 Issues/Tasks screens until U7 replaces them.
-                .navigationDestination(for: WorkListRoute.self) { WorkView(showItems: $0 == .issues, showsBackButton: true) }
+                .navigationDestination(for: WorkListRoute.self) { list in
+                  switch list {
+                  case .issues: IssueList()
+                  case .tasks: TaskList()
+                  }
+                }
+                .navigationDestination(for: IssueRoute.self) { IssueScreen(route: $0) }
             }
           case .settings:
             NavigationStack(path: $shell.settingsPath) { SettingsView() }
           }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        // ponytail: the pre-v3 Work and Settings screens scroll clear of the floating bar this way until U5 and U8 replace them.
-        .safeAreaPadding(.bottom, shell.area != .assistant && shell.showsTabBar ? 86 : 0)
+        // ponytail: the pre-v3 Settings screens scroll clear of the floating bar this way until U8 replaces them.
+        .safeAreaPadding(.bottom, shell.area == .settings && shell.showsTabBar ? 86 : 0)
         if shell.showsTabBar {
           FloatingTabBar(decisions: Feed(store: store, sync: sync).decisions.count)
             .padding(.bottom, 24)
@@ -147,6 +148,18 @@ extension UINavigationController: @retroactive UIGestureRecognizerDelegate {
         path.append(pull)
         if screen == "patch" {
           path.append(PatchRoute(pullRequest: pull, head: pull.headSHA, path: "src/tax/rates.ts", additions: 12, deletions: 7))
+        }
+        shell.workPath = path
+      case "issues", "issue", "tasks", "task", "task-needs", "task-result":
+        shell.area = .work
+        var path = NavigationPath()
+        path.append(requested?.hasPrefix("issue") == true ? WorkListRoute.issues : WorkListRoute.tasks)
+        switch requested {
+        case "issue": path.append(IssueRoute(macID: SampleData.studio, workspaceID: "app", id: "item-160"))
+        case "task": path.append(TaskRoute(macID: SampleData.studio, taskID: SampleData.id(1)))
+        case "task-needs": path.append(TaskRoute(macID: SampleData.travel, taskID: SampleData.id(2)))
+        case "task-result": path.append(TaskRoute(macID: SampleData.travel, taskID: SampleData.id(4)))
+        default: break
         }
         shell.workPath = path
       case "prs", "prs-yours", "prs-recent", "prs-circle":

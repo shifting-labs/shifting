@@ -60,8 +60,16 @@ struct WorkItemSummary: Identifiable, Hashable, Sendable {
   let labels: [String]
   let comments: Int?
   var workspaceID: String?
+  var updatedAt: Date?
+  /// Tasks the Mac started from this item.
+  var taskIDs: [String] = []
   var scopedID: String {
     "\(macID.uuidString)/\(id)"
+  }
+
+  /// Done or dropped on the Mac.
+  var isClosed: Bool {
+    ["DONE", "DROPPED"].contains(statusLabel)
   }
 }
 

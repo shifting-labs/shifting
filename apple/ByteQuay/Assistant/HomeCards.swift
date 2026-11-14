@@ -472,6 +472,20 @@ struct FlowRow: Layout {
 struct InlineField: View {
   enum Kind { case guide, `continue` }
 
+  /// Guidance for a running turn or a follow-up for a finished one, bound to the task version this iPhone read last.
+  static func operation(_ kind: Kind, task: TaskSummary, text: String, store: AppStore, sync: CompanionSyncService) -> RemoteOperation? {
+    guard let workspace = task.workspaceID else { return nil }
+    if store.isPreview {
+      return .steer(target: .task(taskID: task.id, turnID: task.id), text: text)
+    }
+    let address = ReadAddress(macID: task.macID, query: .task(workspaceID: workspace, taskID: task.id))
+    let read = sync.reads.state(address.query, macID: task.macID)
+    guard let grant = sync.activeGrant(task.macID) else { return nil }
+    return kind == .guide
+      ? try? TaskGuidance(read: read, address: address, grant: grant).operation(text: text, read: read, address: address, grant: grant)
+      : try? TaskFollowUp(read: read, address: address, grant: grant).operation(text: text, read: read, address: address, grant: grant)
+  }
+
   @Environment(AppStore.self) private var store
   @Environment(CompanionSyncService.self) private var sync
   @Environment(Overlays.self) private var overlays
@@ -516,20 +530,8 @@ struct InlineField: View {
 
   private func send() {
     let value = text.trimmingCharacters(in: .whitespacesAndNewlines)
-    guard !value.isEmpty, let workspace = task.workspaceID else { return }
-    let address = ReadAddress(macID: task.macID, query: .task(workspaceID: workspace, taskID: task.id))
-    let read = sync.reads.state(address.query, macID: task.macID)
-    let grant = sync.activeGrant(task.macID)
-    let operation: RemoteOperation? = if store.isPreview {
-      .steer(target: .task(taskID: task.id, turnID: task.id), text: value)
-    } else if let grant {
-      kind == .guide
-        ? (try? TaskGuidance(read: read, address: address, grant: grant).operation(text: value, read: read, address: address, grant: grant))
-        : (try? TaskFollowUp(read: read, address: address, grant: grant).operation(text: value, read: read, address: address, grant: grant))
-    } else {
-      nil
-    }
-    guard let operation else {
+    guard !value.isEmpty else { return }
+    guard let operation = Self.operation(kind, task: task, text: value, store: store, sync: sync) else {
       overlays.show(toast: String(localized: "Refresh the task, then try again"))
       return
     }

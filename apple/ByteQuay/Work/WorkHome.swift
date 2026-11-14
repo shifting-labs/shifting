@@ -18,7 +18,7 @@ struct WorkHome: View {
   @Environment(AppStore.self) private var store
   @Environment(CompanionSyncService.self) private var sync
   @Environment(Shell.self) private var shell
-  @State private var newTask = false
+  @Environment(Overlays.self) private var overlays
 
   var body: some View {
     let feed = Feed(store: store, sync: sync)
@@ -59,7 +59,7 @@ struct WorkHome: View {
     .toolbar(.hidden, for: .navigationBar)
     .overlay(alignment: .bottomTrailing) {
       if !feed.macs.isEmpty, !shell.keyboardVisible {
-        Button { newTask = true } label: {
+        Button { NewTaskSheet.present(overlays: overlays, feed: feed, store: store) } label: {
           HStack(spacing: 8) {
             DesignIcon("plus", size: 19)
             Text("New task")
@@ -75,8 +75,6 @@ struct WorkHome: View {
         .ignoresSafeArea(.container, edges: .bottom)
       }
     }
-    // ponytail: the pre-v3 New task sheet until U7 rebuilds it.
-    .sheet(isPresented: $newTask) { NewTaskView() }
     .modifier(ReadPolling(addresses: feed.macs.map { ReadAddress(macID: $0.id, query: .catalog) }))
   }
 

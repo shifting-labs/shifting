@@ -346,6 +346,18 @@ struct Feed {
     return clock(date, now: now)
   }
 
+  /// "5h", "2d", "1w": an issue's age, as compact as its row needs.
+  nonisolated static func shortAge(_ date: Date, now: Date = .now) -> String {
+    let minutes = max(0, Int(now.timeIntervalSince(date) / 60))
+    return switch minutes {
+    case ..<1: String(localized: "now")
+    case ..<60: String(localized: "\(minutes)m")
+    case ..<(24 * 60): String(localized: "\(minutes / 60)h")
+    case ..<(7 * 24 * 60): String(localized: "\(minutes / (24 * 60))d")
+    default: String(localized: "\(minutes / (7 * 24 * 60))w")
+    }
+  }
+
   /// "9:31", "6:20 PM", "Mon": when this iPhone last opened a pull request.
   nonisolated static func visited(_ date: Date, now: Date = .now) -> String {
     guard Calendar.current.isDateInYesterday(date) else { return clock(date, now: now) }

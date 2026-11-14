@@ -117,7 +117,7 @@ final class CompanionSyncService {
   /// "Explore with sample data": the sample Macs' snapshots in the store and their reads here, until `exitSample`.
   func enterSample(store: AppStore, now: Date = .now) {
     store.enterPreview(now: now)
-    for (address, data) in SampleData.reads(now: now) + SampleData.pullRequestReads(now: now) {
+    for (address, data) in SampleData.reads(now: now) + SampleData.pullRequestReads(now: now) + SampleData.workItemReads(now: now) {
       // Never stale and never expired: the sample doesn't refresh.
       reads.adopt(ReadViewState(data: data, generatedAt: .distantFuture), query: address.query, macID: address.macID)
     }

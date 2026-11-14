@@ -235,10 +235,9 @@ final class AppStore {
 
   func enterPreview(now: Date = .now) {
     guard !isPreview else { return }
-    let preview = PreviewContent(now: now)
     adopt(SampleData.snapshots(now: now), now: now)
     macFacts = SampleData.facts
-    workItems = preview.workItems
+    workItems = SampleData.workItems(now: now)
     pullRequests = SampleData.pullRequests(now: now)
     circles = SampleData.circles
     repositories = SampleData.repositories
@@ -398,7 +397,8 @@ final class AppStore {
       let name = repositories.first { $0.macID == macID && $0.id == value.workspaceID }?.name ?? value.workspaceID
       workItems += value.workItems.map { WorkItemSummary(id: $0.id, macID: macID, title: $0.title, repository: name,
                                                          summary: "\($0.taskIDs.count) linked tasks", sourceLabel: $0.kind, statusLabel: $0.state, source: $0.source,
-                                                         ref: $0.ref, author: $0.author, labels: $0.labels, comments: $0.comments, workspaceID: value.workspaceID) }
+                                                         ref: $0.ref, author: $0.author, labels: $0.labels, comments: $0.comments, workspaceID: value.workspaceID,
+                                                         updatedAt: Date(timeIntervalSince1970: Double($0.updatedAt) / 1000), taskIDs: $0.taskIDs) }
     default: break
     }
   }

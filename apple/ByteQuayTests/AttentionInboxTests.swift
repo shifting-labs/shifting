@@ -72,9 +72,7 @@ struct AttentionInboxTests {
     let first = try #require(rows.first { $0.macID == f.mac })
     inbox.markRead(first, now: f.now)
     #expect(inbox.visible(unreadOnly: true, now: f.now).map(\.macID) == [f.otherMac])
-    #expect(AttentionTaskRoute(first).macID == f.mac)
-    #expect(AttentionTaskRoute(first).workspaceID == "workspace")
-    #expect(AttentionTaskRoute(first).taskID == item.taskID)
+    #expect(first.macID == f.mac && first.workspaceID == "workspace" && first.taskID == item.taskID)
     try inbox.merge(f.snapshot([item]), now: f.now)
     #expect(inbox.visible(macID: f.mac, unreadOnly: true, now: f.now).isEmpty)
     let sameIDDecision = try f.decision(id: item.id)
@@ -109,7 +107,7 @@ struct AttentionInboxTests {
     #expect(restored.attention.visible(macID: f.mac, unreadOnly: true, now: later).map(\.sourceID) == [newer.id])
     restored.removeSavedData(macID: f.mac)
     #expect(restored.attention.visible(now: later).map(\.macID) == [f.otherMac])
-    #expect(restored.attention.visible(now: later).first.map(AttentionTaskRoute.init)?.macID == f.otherMac)
+    #expect(restored.attention.visible(now: later).first?.macID == f.otherMac)
   }
 
   @Test func missingAndTruncatedSnapshotsPreservePendingAndExpiredIsNotAnAnswer() throws {

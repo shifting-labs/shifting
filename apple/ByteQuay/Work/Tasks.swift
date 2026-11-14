@@ -1,0 +1,455 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+import ByteQuaySync
+import SwiftUI
+
+/// Tasks on every Mac: Needs you, Running, Results and Stopped, with + for a new one.
+struct TaskList: View {
+  @Environment(AppStore.self) private var store
+  @Environment(CompanionSyncService.self) private var sync
+  @Environment(Overlays.self) private var overlays
+  @Environment(Shell.self) private var shell
+
+  var body: some View {
+    let feed = Feed(store: store, sync: sync)
+    let tasks = store.tasks.filter { store.selectedMacID == nil || $0.macID == store.selectedMacID }
+    let decisions = feed.decisions
+    let results = feed.results(keeping: shell.undo?.key).filter { store.selectedMacID == nil || $0.run.task.macID == store.selectedMacID }
+    VStack(spacing: 0) {
+      NavHeader(title: "Tasks", subtitle: store.selectedMacID.map { feed.mac($0).name } ?? String(localized: "All Macs")) { BackButton() } trailing: {
+        GlassButton(icon: "plus", label: "New task") { NewTaskSheet.present(overlays: overlays, feed: feed, store: store) }
+      }
+      let deadline = { (task: TaskSummary) in decisions.first { $0.task?.id == task.id && $0.mac.id == task.macID }?.deadline }
+      // A grouped List, so a result swipes left to Dismiss the way iOS lists do.
+      List {
+        section("Needs you", tasks.filter { $0.status == .needsInput }.sorted { (deadline($0) ?? .distantFuture) < (deadline($1) ?? .distantFuture) }) { task in
+          TaskRow(task: task, mac: feed.mac(task.macID), line: feed.run(task).line, deadline: deadline(task))
+        }
+        section("Running", tasks.filter { $0.status == .running }) { task in
+          TaskRow(task: task, mac: feed.mac(task.macID), line: feed.run(task).line)
+        }
+        if !results.isEmpty {
+          Section {
+            ForEach(results) { result in
+              ResultRow(result: result)
+            }
+          } header: {
+            heading("Results", count: results.count)
+          }
+        }
+        section("Stopped", tasks.filter { $0.status == .stopped || $0.status == .failed }) { task in
+          TaskRow(task: task, mac: feed.mac(task.macID), line: task.status == .failed ? String(localized: "Failed") : String(localized: "Stopped"))
+        }
+        if tasks.isEmpty {
+          Text("No tasks").bqFont(17, 22).foregroundStyle(BQ.fg2).frame(maxWidth: .infinity).padding(.top, 80).listRowBackground(Color.clear)
+        }
+        Color.clear.frame(height: 90).listRowBackground(Color.clear)
+      }
+      .listStyle(.insetGrouped)
+      .listSectionSpacing(.compact)
+      .scrollContentBackground(.hidden)
+      .environment(\.defaultMinListRowHeight, 0)
+    }
+    .background(BQ.grouped)
+    .toolbar(.hidden, for: .navigationBar)
+  }
+
+  @ViewBuilder private func section(_ title: LocalizedStringKey, _ tasks: [TaskSummary], row: @escaping (TaskSummary) -> TaskRow) -> some View {
+    if !tasks.isEmpty {
+      Section {
+        ForEach(tasks, id: \.scopedID) { task in
+          Button { shell.workPath.append(TaskRoute(macID: task.macID, taskID: task.id)) } label: { row(task) }
+            .buttonStyle(.plain)
+            .listRowInsets(EdgeInsets())
+            .listRowBackground(BQ.surface)
+            .listRowSeparatorTint(BQ.sep)
+        }
+      } header: {
+        heading(title, count: tasks.count)
+      }
+    }
+  }
+
+  private func heading(_ title: LocalizedStringKey, count: Int) -> some View {
+    HStack(spacing: 6) {
+      Text(title).textCase(.uppercase)
+      Text(String(count))
+    }
+    .bqFont(13, 18, weight: .semibold, relativeTo: .footnote).foregroundStyle(BQ.fg2)
+    .textCase(nil).padding(.top, 6)
+    .accessibilityElement(children: .combine).accessibilityAddTraits(.isHeader)
+  }
+}
+
+/// A task: its state, title, what it is doing, the Mac and repository, and time left or taken.
+struct TaskRow: View {
+  let task: TaskSummary
+  let mac: MacBadge
+  var title: String?
+  let line: String
+  var deadline: Date?
+
+  var body: some View {
+    let look = Self.look(task.status)
+    HStack(alignment: .top, spacing: 12) {
+      Group {
+        if task.status == .running {
+          Spinner(size: 18)
+        } else {
+          DesignIcon(look.icon, size: 18)
+        }
+      }
+      .foregroundStyle(look.color).padding(.top, 2)
+      VStack(alignment: .leading, spacing: 2) {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+          Text(title ?? task.title).bqFont(17, 22, weight: .semibold).foregroundStyle(BQ.fg).frame(maxWidth: .infinity, alignment: .leading)
+          if let deadline {
+            TimelineView(.periodic(from: .now, by: 1)) { context in
+              let left = deadline.timeIntervalSince(context.date)
+              Text(Feed.countdown(left)).monospacedDigit().foregroundStyle(left < 60 ? BQ.warn : BQ.fg2)
+            }
+            .bqFont(14, 19, relativeTo: .subheadline)
+          } else {
+            Text(Feed.span(Double(task.elapsedSeconds))).bqFont(14, 19, relativeTo: .subheadline).foregroundStyle(BQ.fg2)
+          }
+        }
+        Text(line).bqFont(15, 20, relativeTo: .subheadline).foregroundStyle(BQ.fg2)
+        HStack(spacing: 5) {
+          DesignIcon(mac.icon, size: 14).foregroundStyle(mac.color)
+          Text(mac.name)
+          Text(task.repository).padding(.leading, 4)
+        }
+        .bqFont(13, 18, relativeTo: .footnote).foregroundStyle(BQ.fg2).padding(.top, 2)
+      }
+    }
+    .padding(.horizontal, 16).padding(.vertical, 12)
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .background(BQ.surface)
+    .contentShape(Rectangle())
+    .accessibilityElement(children: .combine)
+  }
+
+  static func look(_ status: TaskStatus) -> (icon: String, color: Color, label: String, tint: Color) {
+    switch status {
+    case .needsInput: ("circle-alert", BQ.warn, String(localized: "Needs you"), BQ.warnTint)
+    case .running: ("loader", BQ.info, String(localized: "Running"), BQ.infoTint)
+    case .completed: ("circle-check", BQ.ok, String(localized: "Result"), BQ.okTint)
+    case .failed: ("circle-x", BQ.bad, String(localized: "Failed"), BQ.badTint)
+    case .stopped: ("circle-stop", BQ.fg2, String(localized: "Stopped"), BQ.pill)
+    }
+  }
+}
+
+/// A result in Tasks; swiping left dismisses it, which leaves "Dismissed · Undo" for five seconds.
+private struct ResultRow: View {
+  @Environment(AppStore.self) private var store
+  @Environment(Shell.self) private var shell
+  let result: Feed.Result
+
+  var body: some View {
+    let key = Feed.resultKey(macID: result.run.mac.id, id: result.id)
+    Group {
+      if shell.undo?.key == key {
+        HStack(spacing: 10) {
+          DesignIcon("archive", size: 16).foregroundStyle(BQ.fg2)
+          Text("Dismissed · \(result.verdict)").bqFont(15, 20, relativeTo: .subheadline).foregroundStyle(BQ.fg2).lineLimit(1)
+            .frame(maxWidth: .infinity, alignment: .leading)
+          Button("Undo") {
+            store.undismissResult(key)
+            shell.undo = nil
+          }
+          .buttonStyle(.plain)
+          .bqFont(15, 20, weight: .semibold, relativeTo: .subheadline).foregroundStyle(BQ.brandText).frame(minHeight: 44)
+        }
+        .padding(.horizontal, 16).frame(minHeight: 56)
+      } else {
+        Button { shell.workPath.append(TaskRoute(macID: result.run.task.macID, taskID: result.run.task.id)) } label: {
+          TaskRow(task: result.run.task, mac: result.run.mac, title: result.verdict, line: result.run.task.title)
+        }
+        .buttonStyle(.plain)
+        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+          Button("Dismiss", role: .destructive) {
+            store.dismissResult(key)
+            shell.undo = Shell.Undo(title: result.verdict, key: key)
+          }
+        }
+      }
+    }
+    .listRowInsets(EdgeInsets())
+    .listRowBackground(BQ.surface)
+    .listRowSeparatorTint(BQ.sep)
+  }
+}
+
+/// A task: state, Mac and agent, what it is doing, its decision or result, your request, and a composer to guide or follow up.
+struct TaskScreen: View {
+  @Environment(AppStore.self) private var store
+  @Environment(CompanionSyncService.self) private var sync
+  @Environment(Overlays.self) private var overlays
+  @Environment(Shell.self) private var shell
+  @Environment(Talk.self) private var talk
+  let route: TaskRoute
+  @State private var draft = ""
+  @FocusState private var focused: Bool
+
+  var body: some View {
+    let feed = Feed(store: store, sync: sync)
+    let mac = feed.mac(route.macID)
+    if let task = store.tasks.first(where: { $0.macID == route.macID && $0.id == route.taskID }) {
+      let run = feed.run(task)
+      let look = TaskRow.look(task.status)
+      ScrollView {
+        VStack(alignment: .leading, spacing: 14) {
+          Text(task.title).bqFont(22, 28, weight: .bold, relativeTo: .title2).foregroundStyle(BQ.fg)
+          FlowRow(spacing: 10, lineSpacing: 6) {
+            HStack(spacing: 5) {
+              if task.status == .running {
+                Spinner(size: 14)
+              } else {
+                DesignIcon(look.icon, size: 14)
+              }
+              Text(task.status == .stopped || task.status == .failed ? look.label : "\(look.label) · \(Feed.span(Double(task.elapsedSeconds)))")
+            }
+            .bqFont(14, 19, weight: .semibold, relativeTo: .subheadline).foregroundStyle(look.color)
+            .padding(.horizontal, 10).frame(minHeight: 28).background(look.tint, in: Capsule())
+            HStack(spacing: 5) {
+              DesignIcon(mac.icon, size: 14).foregroundStyle(mac.color)
+              Text(mac.name)
+              Text(task.agent).padding(.leading, 4)
+            }
+            .bqFont(13, 18, relativeTo: .footnote).foregroundStyle(BQ.fg2).frame(minHeight: 28)
+          }
+          HStack(spacing: 8) {
+            DesignIcon("activity", size: 16).foregroundStyle(BQ.fg2)
+            Text(activity(task, run: run)).bqFont(16, 21, relativeTo: .callout).foregroundStyle(BQ.fg)
+          }
+          if let decision = feed.decisions.first(where: { $0.task?.id == task.id && $0.mac.id == task.macID }) {
+            DecisionCard(decision: decision)
+          }
+          if task.status == .completed, let result = run.detail?.latestResult {
+            resultCard(result)
+          }
+          if let request = run.detail?.originalRequest?.text ?? Optional(task.currentRequest), !request.isEmpty {
+            Text("Your request").textCase(.uppercase).bqFont(13, 18, weight: .semibold, relativeTo: .footnote).foregroundStyle(BQ.fg2).padding(.top, 4)
+            Text(verbatim: request).bqFont(16, 22, relativeTo: .callout).foregroundStyle(BQ.fg).textSelection(.enabled)
+              .padding(.horizontal, 14).padding(.vertical, 12).frame(maxWidth: .infinity, alignment: .leading)
+              .background(BQ.raised, in: RoundedRectangle(cornerRadius: 14))
+          }
+          HStack(spacing: 6) {
+            DesignIcon("history", size: 13)
+            Text("History on Mac")
+          }
+          .bqFont(13, 18, relativeTo: .footnote).foregroundStyle(BQ.fg2)
+        }
+        .padding(.horizontal, 16).padding(.top, 6).padding(.bottom, 20)
+      }
+      .scrollDismissesKeyboard(.interactively)
+      .safeAreaInset(edge: .top, spacing: 0) {
+        NavHeader(title: "Task", subtitle: "\(mac.name) · \(task.repository)") { BackButton() } trailing: { EmptyView() }.background(BQ.page)
+      }
+      .safeAreaInset(edge: .bottom, spacing: 0) { composer(task, mac: mac, run: run) }
+      .background(BQ.page)
+      .toolbar(.hidden, for: .navigationBar)
+      .hidesTabBar()
+      .modifier(ReadPolling(addresses: store.isPreview ? [] : task.workspaceID.map { [ReadAddress(macID: task.macID, query: .task(workspaceID: $0, taskID: task.id))] } ?? []))
+    } else {
+      VStack(spacing: 0) {
+        NavHeader(title: "Task") { BackButton() } trailing: { EmptyView() }
+        Text("This task is no longer on \(mac.name).").bqFont(17, 22).foregroundStyle(BQ.fg2).padding(.top, 80)
+        Spacer()
+      }
+      .background(BQ.page).toolbar(.hidden, for: .navigationBar).hidesTabBar()
+    }
+  }
+
+  private func activity(_ task: TaskSummary, run: Feed.Run) -> String {
+    switch task.status {
+    case .completed:
+      run.detail?.latestResult.map { String(localized: "Finished \(Feed.clock(Date(timeIntervalSince1970: Double($0.updatedAt) / 1000)))") } ?? String(localized: "Finished")
+    case .stopped: String(localized: "Stopped")
+    case .failed: String(localized: "Failed")
+    default: run.line
+    }
+  }
+
+  private func resultCard(_ result: ReadTaskLatestResult) -> some View {
+    let paragraphs = result.text.components(separatedBy: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+    return BQCard(strip: nil) {
+      CardKicker(icon: "circle-check", text: "Result", color: BQ.ok,
+                 side: StatusChip(text: String(localized: "Finished \(Feed.clock(Date(timeIntervalSince1970: Double(result.updatedAt) / 1000)))")))
+      Text(paragraphs.first ?? "").bqFont(17, 23, weight: .semibold, relativeTo: .headline).foregroundStyle(BQ.fg)
+      Evidence(result: result)
+      ForEach(paragraphs.dropFirst().indices, id: \.self) { index in
+        Text(verbatim: paragraphs[index]).bqFont(16, 22, relativeTo: .callout).foregroundStyle(BQ.fg)
+      }
+      if result.truncated {
+        HStack(spacing: 6) {
+          DesignIcon("scissors", size: 13)
+          Text("Shortened · full result on the Mac")
+        }
+        .bqFont(13, 18, relativeTo: .footnote).foregroundStyle(BQ.fg2)
+      }
+    }
+  }
+
+  private func composer(_ task: TaskSummary, mac: MacBadge, run: Feed.Run) -> some View {
+    let guiding = task.status == .running
+    let target = "task:\(task.scopedID)"
+    return VStack(alignment: .leading, spacing: 0) {
+      if talk.target == target {
+        TalkPanel(verb: "Sending", now: "Send")
+      } else {
+        TextField(guiding ? "Guide this task" : "Follow up", text: $draft.sendingOnReturn { send(task, guiding: guiding) }, axis: .vertical)
+          .lineLimit(1 ... 3).bqFont(17, 22).foregroundStyle(BQ.fg)
+          .padding(.top, 8).padding(.trailing, 6).padding(.bottom, 4)
+          .focused($focused).submitLabel(.send)
+      }
+      HStack(spacing: 6) {
+        MacPill(mac: mac, locked: true) {}
+        Spacer(minLength: 0)
+        if guiding, run.detail?.currentTurn != nil {
+          Button { stop(task, run: run, mac: mac) } label: {
+            HStack(spacing: 5) {
+              RoundedRectangle(cornerRadius: 2).strokeBorder(BQ.bad, lineWidth: 1.5).frame(width: 12, height: 12)
+              Text("Stop")
+            }
+            .bqFont(15, 20, weight: .semibold, relativeTo: .subheadline).foregroundStyle(BQ.bad)
+            .padding(.horizontal, 12).frame(minHeight: 36).overlay { Capsule().strokeBorder(BQ.line, lineWidth: 1) }
+          }
+          .buttonStyle(.plain)
+        }
+        HoldToTalkButton(target: target) { text in
+          draft = text
+          send(task, guiding: guiding)
+        } edit: { text in
+          draft = text
+          focused = true
+        }
+      }
+      .frame(minHeight: 44)
+    }
+    .padding(EdgeInsets(top: 6, leading: 14, bottom: 6, trailing: 6))
+    .background(BQ.surface, in: RoundedRectangle(cornerRadius: 26))
+    .overlay { RoundedRectangle(cornerRadius: 26).strokeBorder(BQ.line, lineWidth: 1) }
+    .shadow(color: .black.opacity(0.08), radius: 10, y: 4)
+    .padding(.horizontal, 10).padding(.top, 10)
+    .padding(.bottom, shell.keyboardVisible ? 8 : -8)
+    .background(LinearGradient(stops: [.init(color: BQ.page.opacity(0), location: 0), .init(color: BQ.page, location: 0.28)], startPoint: .top, endPoint: .bottom))
+  }
+
+  private func send(_ task: TaskSummary, guiding: Bool) {
+    let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !text.isEmpty else { return }
+    guard let operation = InlineField.operation(guiding ? .guide : .continue, task: task, text: text, store: store, sync: sync) else {
+      overlays.show(toast: String(localized: "Refresh the task, then try again"))
+      return
+    }
+    Task {
+      if await CardSender(store: store, sync: sync, overlays: overlays).send(operation, to: task.macID) {
+        draft = ""
+      }
+    }
+  }
+
+  private func stop(_ task: TaskSummary, run: Feed.Run, mac: MacBadge) {
+    guard let turn = run.detail?.currentTurn else { return }
+    overlays.alert(String(localized: "Stop this task?"), message: "\(task.title) · \(mac.name)", actions: [
+      .init(title: String(localized: "Stop"), destructive: true) {
+        Task { await CardSender(store: store, sync: sync, overlays: overlays).send(.stop(target: .task(taskID: task.id, turnID: turn.turnID)), to: task.macID) }
+      },
+    ])
+  }
+}
+
+/// New task: the Mac, one of its watched repositories, and what the agent should do.
+struct NewTaskSheet: View {
+  @Environment(AppStore.self) private var store
+  @Environment(CompanionSyncService.self) private var sync
+  @Environment(Overlays.self) private var overlays
+  @Environment(Talk.self) private var talk
+  let macs: [MacBadge]
+  @State var mac: UUID
+  @State private var repository: String?
+  @State private var prompt = ""
+
+  static func present(overlays: Overlays, feed: Feed, store: AppStore) {
+    guard let first = store.selectedMacID ?? feed.macs.first?.id else { return }
+    overlays.sheet { NewTaskSheet(macs: feed.macs, mac: first) }
+  }
+
+  var body: some View {
+    let repositories = store.repositories.filter { $0.macID == mac && $0.isVisible }
+    let chosen = repositories.first { $0.id == repository } ?? repositories.first
+    let name = macs.first { $0.id == mac }?.name ?? ""
+    VStack(alignment: .leading, spacing: 12) {
+      Text("New task").bqFont(20, 25, weight: .bold, relativeTo: .title3).foregroundStyle(BQ.fg)
+      FlowRow(spacing: 8, lineSpacing: 8) {
+        ForEach(macs) { badge in
+          MacChip(mac: badge, selected: badge.id == mac) {
+            mac = badge.id
+            repository = nil
+          }
+        }
+      }
+      FlowRow(spacing: 6, lineSpacing: 6) {
+        ForEach(repositories, id: \.scopedID) { repo in
+          let on = repo.id == chosen?.id
+          Button { repository = repo.id } label: {
+            Text(repo.name).bqFont(13.5, 18, mono: true, relativeTo: .footnote).foregroundStyle(on ? BQ.inverse : BQ.fg)
+              .padding(.horizontal, 12).frame(minHeight: 36).background(on ? BQ.fg : BQ.pill, in: Capsule())
+          }
+          .buttonStyle(.plain)
+          .accessibilityAddTraits(on ? .isSelected : [])
+        }
+      }
+      ZStack(alignment: .bottomTrailing) {
+        if talk.target == "newtask" {
+          TalkPanel(verb: "Starting", now: "Start")
+            .padding(EdgeInsets(top: 4, leading: 14, bottom: 4, trailing: 52))
+            .frame(maxWidth: .infinity, minHeight: 94, alignment: .topLeading)
+            .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(BQ.brand, lineWidth: 1.5) }
+        } else {
+          TextField("What should the agent do?", text: $prompt.sendingOnReturn { start(chosen, name: name) }, axis: .vertical)
+            .lineLimit(3, reservesSpace: true).bqFont(16, 21, relativeTo: .callout).foregroundStyle(BQ.fg)
+            .padding(EdgeInsets(top: 12, leading: 14, bottom: 12, trailing: 56))
+            .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(BQ.line, lineWidth: 1) }
+            .submitLabel(.send).accessibilityLabel("Prompt")
+        }
+        HoldToTalkButton(target: "newtask") { text in
+          prompt = text
+          start(chosen, name: name)
+        } edit: { prompt = $0 }
+          .padding(8)
+      }
+      Button { start(chosen, name: name) } label: {
+        Label { Text("Start on \(name)") } icon: { DesignIcon("play", size: 17) }
+          .bqFont(17, 22, weight: .semibold, relativeTo: .headline).foregroundStyle(.white)
+          .frame(maxWidth: .infinity, minHeight: 52).background(BQ.brand, in: Capsule())
+      }
+      .buttonStyle(.plain)
+      .disabled(chosen == nil || prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+    }
+  }
+
+  private func start(_ repository: WatchedRepository?, name: String) {
+    let text = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard let repository, !text.isEmpty, text.utf8.count <= RemoteRequest.maximumTextBytes else { return }
+    overlays.dismiss()
+    Task {
+      if await CardSender(store: store, sync: sync, overlays: overlays).send(.startTask(workspaceID: repository.id, prompt: text), to: repository.macID) {
+        overlays.show(toast: String(localized: "Sent to \(name)"))
+      }
+    }
+  }
+}
