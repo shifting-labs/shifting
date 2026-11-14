@@ -28,7 +28,7 @@ const base: LinkedWorkspaceWorkDto = {
   kind: 'DEPENDENCY', purpose: 'INVESTIGATE', question: 'Check whether v1.6.0 changes manifest caching for the Repository connector.',
   revision: 'v1.6.0', commit: 'a'.repeat(40), state: 'FINISHED', turnId: 'first-turn',
   result: '**Finding:** The cache now expires after the configured interval.\n\n### Commands and limitations\n\nCommands: `./gradlew :iceberg-core:test`\n\nOutcome: fixture passed.\n\nLimitations: no live catalog tested.',
-  limitation: null, createdAt: '2026-01-01T00:00:00Z', archived: false,
+  limitation: null, createdAt: '2026-01-01T00:00:00Z', archived: false, direction: 'DEPENDENCY', sourcePullRequest: null, pullRequest: null,
 };
 export function mount() {
   const stops: unknown[][] = [];

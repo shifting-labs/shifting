@@ -52,16 +52,20 @@ import com.bytequay.agent.spi.ProviderTurnRef;
 import com.bytequay.app.agent.runtime.LaneAgents;
 import com.bytequay.app.backport.BackportChainService;
 import com.bytequay.app.git.command.GitCommandRunner;
+import com.bytequay.app.service.pr.PullRequestService;
 import com.bytequay.app.service.settings.AgentModelSetting;
 import com.bytequay.app.service.settings.AgentModelType;
 import com.bytequay.app.service.settings.AppSettingsService;
 import com.bytequay.app.service.settings.ModelSettingsService;
+import com.bytequay.app.workspace.TaskPullRequestOwnership;
 import com.bytequay.app.workspace.WorkspaceCodeSyncResult;
 import com.bytequay.app.workspace.WorkspaceHostingService;
 import com.bytequay.app.workspace.WorkspaceProvisioningService;
 import com.bytequay.app.workspace.WorkspaceRelationships;
 import com.bytequay.app.workspace.WorkspaceRepositoryContext;
 import com.bytequay.app.workspace.WorkspaceRepositoryService;
+import com.bytequay.core.domain.PullRequest;
+import com.bytequay.core.domain.PullRequestDetail;
 import com.bytequay.core.domain.RepoRef;
 import com.bytequay.core.domain.Workspace;
 import com.bytequay.core.hosting.HostingServer;
@@ -70,6 +74,7 @@ import com.bytequay.core.store.AppSettingsStore;
 import com.bytequay.core.store.PullRequestStore;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -81,6 +86,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalLong;
@@ -120,6 +126,8 @@ class TestRelatedWorkspaceWork
     private final LaneAgents lanes = mock(LaneAgents.class);
     private final AppSettingsService appSettings = mock(AppSettingsService.class);
     private final GitCommandRunner git = new GitCommandRunner();
+    private final TaskPullRequestOwnership ownership = mock(TaskPullRequestOwnership.class);
+    private final PullRequestService pullRequests = mock(PullRequestService.class);
     private final Map<String, AgentTurn> dispatched = new ConcurrentHashMap<>();
     private final Map<TaskId, AgentTask> taskData = new ConcurrentHashMap<>();
     private AgentTask source;
@@ -307,6 +315,31 @@ class TestRelatedWorkspaceWork
     }
 
     @Test
+    void viewsNameTheDirectionAndEachSideStoredPullRequest()
+    {
+        var service = service();
+        var request = new RelatedWorkspaceWork.Request("fix", "iceberg", RelatedWorkspaceWork.Purpose.FIX, "Add the connector test", Optional.empty(), Optional.empty());
+        AgentTask target = taskData.get(TaskId.valueOf(service.start(source.id().toString(), sourceTurn.id(), request).targetTaskId()));
+        when(ownership.linkedPullRequest(source)).thenReturn(Optional.of(row("owner/repository", 912, false)));
+        when(ownership.linkedPullRequest(target)).thenReturn(Optional.of(row("apache/iceberg", 48210, true)));
+        when(pullRequests.findPullRequestDetail("apache/iceberg", 48210)).thenReturn(Optional.of(detail("Follow-up to #47755.",
+                ImmutableList.of("successful", "failing", "pending", "skipped", "cancelled", "neutral"))));
+        when(pullRequests.findPullRequestDetail("owner/repository", 912)).thenReturn(Optional.of(detail(" ", ImmutableList.of())));
+
+        var view = service.list("repository").getFirst();
+
+        assertThat(view.direction()).contains("DEPENDENCY");
+        assertThat(view.sourcePullRequest()).contains(new RelatedWorkspaceWork.LinkedPullRequest(912, "Pull request 912", "open", false,
+                Optional.of(new RelatedWorkspaceWork.Checks(0, 0, 0, 0)), Optional.empty()));
+        assertThat(view.pullRequest()).contains(new RelatedWorkspaceWork.LinkedPullRequest(48210, "Pull request 48210", "open", true,
+                Optional.of(new RelatedWorkspaceWork.Checks(1, 1, 1, 3)), Optional.of("Follow-up to #47755.")));
+        when(pullRequests.findPullRequestDetail("apache/iceberg", 48210)).thenReturn(Optional.empty());
+        assertThat(service.list("repository").getFirst().pullRequest().orElseThrow().checks()).isEmpty();
+        when(relationships.related("repository")).thenReturn(ImmutableList.of());
+        assertThat(service.list("repository").getFirst().direction()).isEmpty();
+    }
+
+    @Test
     void readsOnlyTheRequestedRootTurnAnswerWithoutWaitingForTaskCompletion()
     {
         var service = service();
@@ -430,7 +463,25 @@ class TestRelatedWorkspaceWork
     private RelatedWorkspaceWork service()
     {
         return new RelatedWorkspaceWork(settings, new ObjectMapper().findAndRegisterModules(), relationships, repositories, tasks, turns,
-                mock(AgentApprovalStore.class), logs, mock(AgentReviewStore.class), creator, turnService, taskService, models, appSettings, git, mock(InteractiveTaskNaming.class));
+                mock(AgentApprovalStore.class), logs, mock(AgentReviewStore.class), creator, turnService, taskService, models, appSettings, git, mock(InteractiveTaskNaming.class),
+                ownership, pullRequests);
+    }
+
+    private static PullRequest row(String repo, int number, boolean draft)
+    {
+        return new PullRequest(number, repo, number, "Pull request " + number, "contributor", "https://github.com/" + repo + "/pull/" + number, Instant.EPOCH, Instant.EPOCH,
+                PullRequest.Origin.AUTHORED, ImmutableList.of(), ImmutableMap.of(), draft, null, null, null, ImmutableList.of(), PullRequestDetail.CiStatus.PENDING, 1, 0, 0,
+                "open", null, null, true, "clean", null, "feature-branch", null, null, null, null);
+    }
+
+    private static PullRequestDetail detail(String body, List<String> categories)
+    {
+        return new PullRequestDetail(1, "owner/repo", 1, "Title", "https://github.com/owner/repo/pull/1", "open", false, true, "clean",
+                "contributor", "", Instant.EPOCH, Instant.EPOCH, null, "main", "feature-branch", "abc123", body, ImmutableList.of(), ImmutableList.of(), null,
+                ImmutableList.of(), 1, 0, 1, 0, PullRequestDetail.CiStatus.PENDING, ImmutableList.of(),
+                categories.stream().map(category -> new PullRequestDetail.CheckRun(1L, "ci / " + category, "completed", null, null, "actions", category, Instant.EPOCH, Instant.EPOCH))
+                        .collect(ImmutableList.toImmutableList()),
+                ImmutableList.of(), true);
     }
 
     private RelatedWorkspaceWork.Request request(String key, String commit)
