@@ -114,9 +114,18 @@ extension CompanionAppDelegate: UNUserNotificationCenterDelegate {
     PhoneAlerts.macID(fromNotification: notification.request.content.userInfo) == nil ? [] : [.banner, .list, .sound]
   }
 
-  nonisolated func userNotificationCenter(_: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
-    guard let macID = PhoneAlerts.macID(fromNotification: response.notification.request.content.userInfo) else { return }
-    await MainActor.run { openInbox(macID: macID) }
+  /// UIKit aborts when a tap's completion runs off the main thread, which the async form of this method does; so both steps run there.
+  nonisolated func userNotificationCenter(_: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
+                                          withCompletionHandler completionHandler: @escaping () -> Void)
+  {
+    let macID = PhoneAlerts.macID(fromNotification: response.notification.request.content.userInfo)
+    nonisolated(unsafe) let done = completionHandler
+    Task { @MainActor in
+      if let macID {
+        openInbox(macID: macID)
+      }
+      done()
+    }
   }
 }
 
