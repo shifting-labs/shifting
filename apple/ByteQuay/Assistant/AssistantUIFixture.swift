@@ -241,7 +241,7 @@
       switch query {
       case .catalog:
         return envelope(["workspaces": [["id": "fixture-workspace", "name": "Example project", "repository": "sample/app", "watched": true,
-                                         "hostingAccountID": 1, "hostingRepositoryID": 2, "provider": "GITHUB", "serverHost": "github.com"]], "circles": []])
+                                         "hostingAccountID": 1, "hostingRepositoryID": 2, "provider": "GITHUB", "serverHost": "github.com"]], "mac": ["model": "Mac Studio", "version": "0.6.0"], "circles": []])
       case .assistantToday:
         let empty = scenario == .empty
         var attention: [[String: Any]] = empty ? [] : [["id": "fixture-attention", "title": "Cache question", "message": "Review the task's exact question before answering.",

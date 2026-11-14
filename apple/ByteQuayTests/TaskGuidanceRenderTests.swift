@@ -251,7 +251,7 @@ private actor GuidanceCloud: CompanionCloud {
       }
       let catalog: [String: Any] = ["version": 1, "generatedAt": now, "workspaces": [["id": "workspace", "name": "Project", "repository": "example/project", "watched": true,
                                                                                       "hostingAccountID": 1, "hostingRepositoryID": 2, "provider": "github", "serverHost": "github.com"]],
-                                    "circles": [], "truncated": false]
+                                    "mac": ["model": "Mac Studio", "version": "0.6.0"], "circles": [], "truncated": false]
       let projection = try ReadProjection(source: source, interest: interest, generatedAt: now, status: catalogFails ? .failed : .ok,
                                           data: catalogFails ? nil : JSONSerialization.data(withJSONObject: catalog), message: catalogFails ? "Refresh unavailable" : nil)
       try save(projection, interest: interest)

@@ -22,10 +22,23 @@ import { readProjection, readRequests, readRoute } from './readTransport';
 // After these the saved pairing can't be used: access turns off, and the phone pairs again.
 const RESET_CODES = new Set(['accountChanged', 'identityChanged']);
 
+/** What Settings shows about this Mac: its model, such as MacBook Pro, when macOS reports one, and the running ByteQuay version. */
+export interface MacFacts { model: string | null; version: string }
+
+/** The model name in `system_profiler SPHardwareDataType -json` output, such as MacBook Pro; null when it isn't there. */
+export function hardwareModel(report: string): string | null {
+  try {
+    const name: unknown = (JSON.parse(report) as { SPHardwareDataType?: { machine_name?: unknown }[] }).SPHardwareDataType?.[0]?.machine_name;
+    return typeof name === 'string' && name.trim() && Buffer.byteLength(name) <= 64 ? name.trim() : null;
+  }
+  catch { return null; }
+}
+
 interface Host {
   helper: Pick<HelperClient, 'available' | 'request' | 'stop'>;
   backend(path: string, body?: object): Promise<unknown>;
   changed(view: CompanionView): void;
+  mac(): Promise<MacFacts>;
 }
 
 export function taskSnapshot(value: unknown): object {
@@ -367,8 +380,9 @@ export class CompanionHost {
       let result: { status: 'ok'; data: string } | { status: 'unavailable' | 'failed'; message: string };
       try {
         const data = await this.host.backend(readRoute(read.query));
+        const shown = read.query.kind === 'catalog' ? { ...object(data), mac: await this.host.mac() } : data;
         if (this.activeState(generation) === null) return handled;
-        result = { status: 'ok', data: readProjection(read.query, data) };
+        result = { status: 'ok', data: readProjection(read.query, shown) };
       }
       catch (failure) {
         result = failure instanceof BackendHttpError && [404, 409].includes(failure.status) && failure.code === 'COMPANION_READ_UNAVAILABLE'

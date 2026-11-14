@@ -505,7 +505,7 @@ private struct ReadServiceFixture {
     let interest = try ReadInterest.decode(SignedPayload.decode(submitted.payload).payload)
     let timestamp = Int64((now ?? self.now).timeIntervalSince1970 * 1000)
     let data = status == .ok ? try supplied ?? JSONSerialization.data(withJSONObject: ["version": 1, "generatedAt": timestamp, "truncated": false,
-                                                                                       "workspaces": [], "circles": []]) : nil
+                                                                                       "workspaces": [], "mac": ["model": "Mac Studio", "version": "0.6.0"], "circles": []]) : nil
     let projection = try ReadProjection(source: source ?? SourceRevision(epoch: UUID(uuidString: "00000000-0000-0000-0000-000000000001")!, revision: 0), interest: interest, generatedAt: timestamp, status: status, data: data)
     let document = try CloudDocument(key: CloudDocument.key(.readProjection, id: interest.cacheID), kind: .readProjection, macID: mac.id,
                                      expiresAt: Date(timeIntervalSince1970: Double(projection.expiresAt) / 1000),

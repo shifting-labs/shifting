@@ -352,7 +352,7 @@ private actor PRRenderCloud: CompanionCloud {
     scope = fixture.scope
     mac = fixture.mac
     source = try SourceRevision(epoch: UUID(uuidString: "00000000-0000-0000-0000-000000000001")!, revision: 0)
-    catalog = try JSONSerialization.data(withJSONObject: ["version": 1, "generatedAt": fixture.milliseconds, "truncated": false, "circles": [], "workspaces": [
+    catalog = try JSONSerialization.data(withJSONObject: ["version": 1, "generatedAt": fixture.milliseconds, "truncated": false, "mac": ["model": "Mac Studio", "version": "0.6.0"], "circles": [], "workspaces": [
       ["id": "workspace", "name": "Project", "repository": "example/project", "watched": true, "hostingAccountID": 2, "hostingRepositoryID": 9,
        "provider": "GITHUB", "serverHost": "github.com", "hostingLogin": "example-user"],
     ]])

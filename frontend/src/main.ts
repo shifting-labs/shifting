@@ -22,7 +22,7 @@ import type { TeamDirectory } from './teams/types';
 import { parseUnifiedWorkItem, parseWorkItemContextLink, type Publication, parseConcludedEpics, parseEpicDraftReply, parseEpicJoin, parseEpicRecord, type EpicDraftMessage, parseWorkItem, type CreateWorkItem, type WorkItemDecision, parseGoalItem, parseList, type GoalItemKind } from './workitems/contracts';
 import { app, BrowserWindow, clipboard, dialog, globalShortcut, ipcMain, Menu, nativeImage, nativeTheme, Notification, powerMonitor, screen, session, shell, systemPreferences } from 'electron';
 import fs from 'node:fs';
-import { execFileSync } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
 import os from 'node:os';
 import { spawn as spawnPty } from 'node-pty';
 import { IdeViews } from './ideViews';
@@ -102,7 +102,7 @@ import { parseRunningTasks } from './agents/runningTaskModel';
 import { CodeTerminals, parseTerminalLaunch, terminalEnvironment } from './terminals';
 import { Dictation } from './dictation/dictation';
 import { HelperClient } from './companion/HelperClient';
-import { CompanionHost } from './companion/CompanionHost';
+import { CompanionHost, hardwareModel, type MacFacts } from './companion/CompanionHost';
 import { PairingApprovalPrompt } from './companion/PairingApprovalPrompt';
 import { registerCompanionIpc } from './companion/ipc';
 import { clipboardImagePng, MAX_ATTACHMENT_BYTES } from './agents/clipboardImage';
@@ -671,6 +671,7 @@ function enabledCompanionHelper(): string | null {
   catch { return null; }
 }
 const companionHelper = new HelperClient(enabledCompanionHelper());
+let macFacts: Promise<MacFacts> | null = null;
 const companion = new CompanionHost({
   helper: companionHelper,
   backend: (suffix, body) => backendJson(`${backendBase()}/agent/companion${suffix}`, body === undefined ? undefined
@@ -679,6 +680,9 @@ const companion = new CompanionHost({
     if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.webContents.isDestroyed()) mainWindow.webContents.send('companion:changed', value);
     void pairingApproval.update(value).catch(() => console.warn('Could not show iPhone approval. Use Settings → iPhone access.'));
   },
+  // Read once per launch: the model doesn't change while ByteQuay runs.
+  mac: () => macFacts ??= new Promise(resolve => execFile('/usr/sbin/system_profiler', ['SPHardwareDataType', '-json'], { timeout: 10_000 },
+    (_failure, report) => resolve({ model: hardwareModel(String(report ?? '')), version: app.getVersion() }))),
 });
 const pairingApproval = new PairingApprovalPrompt(async () => {
   await ensureWindow();

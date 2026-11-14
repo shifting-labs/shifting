@@ -224,13 +224,14 @@ struct AppStoreTests {
                     provider: "GITHUB", serverHost: "github.com", lastMetadataSyncAt: milliseconds)
     }
     let circle = ReadCircle(id: "team", hostingAccountID: 1, provider: "GITHUB", serverHost: "github.com", name: "Team", repositories: ["sample/app"], memberLogins: ["sam"])
-    let catalog = ReadCatalog(version: 1, generatedAt: milliseconds, workspaces: workspaces, circles: [circle], truncated: false)
+    let catalog = ReadCatalog(version: 1, generatedAt: milliseconds, workspaces: workspaces, circles: [circle], truncated: false, mac: ReadMacFacts(model: "Mac Studio", version: "0.6.0"))
     for macID in macs {
       store.apply(ReadViewState(data: .catalog(catalog), generatedAt: now), query: .catalog, macID: macID)
       for workspace in workspaces {
         store.setRepositoryVisible(false, id: workspace.id, macID: macID)
       }
     }
+    #expect(store.macFacts[macs[0]] == ReadMacFacts(model: "Mac Studio", version: "0.6.0"))
     let repository = try #require(store.repositories.first { $0.macID == macs[0] && $0.id == "app" })
     let ownCircle = try #require(store.circles.first { $0.macID == macs[0] })
     let otherCircle = try #require(store.circles.first { $0.macID == macs[1] })

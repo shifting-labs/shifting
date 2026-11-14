@@ -77,7 +77,7 @@ struct AssistantPresentationTests {
     #expect(!selected.matches(workspace))
     let original = ReadWorkspace(id: "workspace", name: "Project", repository: "sample/project", watched: true, hostingAccountID: 1, hostingRepositoryID: 2,
                                  provider: "github", serverHost: "github.com", lastMetadataSyncAt: nil)
-    var catalog = ReadViewState(sourceGrant: grant, data: .catalog(ReadCatalog(version: 1, generatedAt: 2_000_000_000_000, workspaces: [original], circles: [], truncated: false)),
+    var catalog = ReadViewState(sourceGrant: grant, data: .catalog(ReadCatalog(version: 1, generatedAt: 2_000_000_000_000, workspaces: [original], circles: [], truncated: false, mac: ReadMacFacts(model: "Mac Studio", version: "0.6.0"))),
                                 generatedAt: .now)
     #expect(selected.matches(catalog: catalog, alreadyOpened: false))
     catalog.generatedAt = .now.addingTimeInterval(-61)
@@ -91,9 +91,9 @@ struct AssistantPresentationTests {
     catalog.isUnavailable = true
     #expect(!selected.matches(catalog: catalog, alreadyOpened: true))
     catalog.isUnavailable = false
-    catalog.data = .catalog(ReadCatalog(version: 1, generatedAt: 2_000_000_000_000, workspaces: [workspace], circles: [], truncated: false))
+    catalog.data = .catalog(ReadCatalog(version: 1, generatedAt: 2_000_000_000_000, workspaces: [workspace], circles: [], truncated: false, mac: ReadMacFacts(model: "Mac Studio", version: "0.6.0")))
     #expect(!selected.matches(catalog: catalog, alreadyOpened: true))
-    catalog.data = .catalog(ReadCatalog(version: 1, generatedAt: 2_000_000_000_000, workspaces: [], circles: [], truncated: true))
+    catalog.data = .catalog(ReadCatalog(version: 1, generatedAt: 2_000_000_000_000, workspaces: [], circles: [], truncated: true, mac: ReadMacFacts(model: "Mac Studio", version: "0.6.0")))
     #expect(!selected.matches(catalog: catalog, alreadyOpened: true))
   }
 

@@ -100,7 +100,14 @@ it('forwards each catalog entry hosting login for the phone to match its own sig
     provider: 'GITHUB', serverHost: 'github.com', lastMetadataSyncAt: null, hostingLogin: 'example-user' };
   const circle = { id: 'circle', hostingAccountID: 7, provider: 'GITHUB', serverHost: 'github.com', name: 'Reviewers', repositories: ['example/project'],
     memberLogins: ['example-user'], hostingLogin: null };
-  const data = { version: 1, generatedAt: 1, truncated: false, workspaces: [workspace], circles: [circle] };
+  const data = { version: 1, generatedAt: 1, truncated: false, workspaces: [workspace], circles: [circle], mac: { model: 'MacBook Pro', version: '0.6.0' } };
   expect(JSON.parse(Buffer.from(readProjection({ kind: 'catalog' }, data), 'base64').toString())).toEqual(data);
   expect(() => readProjection({ kind: 'catalog' }, { ...data, workspaces: [{ ...workspace, hostingLogin: 'two words' }] })).toThrow();
+});
+
+it('names this Mac in the catalog and keeps an unknown model empty', () => {
+  const data = { version: 1, generatedAt: 1, truncated: false, workspaces: [], circles: [], mac: { model: null, version: '0.6.0' } };
+  expect(JSON.parse(Buffer.from(readProjection({ kind: 'catalog' }, data), 'base64').toString())).toEqual(data);
+  expect(() => readProjection({ kind: 'catalog' }, { ...data, mac: { model: 'x'.repeat(65), version: '0.6.0' } })).toThrow();
+  expect(() => readProjection({ kind: 'catalog' }, { ...data, mac: undefined })).toThrow();
 });

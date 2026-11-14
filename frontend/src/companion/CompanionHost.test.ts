@@ -13,7 +13,7 @@
  */
 import { afterEach, expect, it, vi } from 'vitest';
 import { BackendHttpError } from '../backendHttpError';
-import { CompanionHost, taskSnapshot } from './CompanionHost';
+import { CompanionHost, hardwareModel, taskSnapshot } from './CompanionHost';
 import { HelperFailure, type HelperReply, type HelperOperation } from './HelperClient';
 import type { CompanionState, CompanionView } from './contracts';
 
@@ -38,10 +38,17 @@ function fixture() {
   const helper = { available: true, stop: vi.fn(), request: vi.fn(async (_operation: HelperOperation, _payload?: object): Promise<HelperReply> => ({ id, status: 'ok', contentBytes: 0 })) };
   const sourceRequest = vi.fn(async (_payload?: object): Promise<HelperReply> => ({ id, status: 'ok', publishedSources: [] }));
   const transport = { ...helper, request: (operation: HelperOperation, payload?: object) => operation === 'publishSources' ? sourceRequest(payload) : helper.request(operation, payload) };
-  const host = new CompanionHost({ helper: transport, backend, changed: value => { view = value; } }, () => Date.now());
+  const host = new CompanionHost({ helper: transport, backend, changed: value => { view = value; }, mac: async () => ({ model: 'Mac Studio', version: '0.6.0' }) },
+    () => Date.now());
   hosts.push(host);
   return { host, helper, sourceRequest, backend, calls, view: () => view };
 }
+
+it('reads the Mac model from the hardware report and leaves anything else unknown', () => {
+  expect(hardwareModel(JSON.stringify({ SPHardwareDataType: [{ machine_name: 'MacBook Pro', machine_model: 'Mac15,7' }] }))).toBe('MacBook Pro');
+  for (const report of ['', 'not json', '{}', JSON.stringify({ SPHardwareDataType: [{ machine_name: 7 }] }),
+    JSON.stringify({ SPHardwareDataType: [{ machine_name: 'x'.repeat(65) }] })]) expect(hardwareModel(report)).toBeNull();
+});
 
 it('does not read or publish task summaries before a phone is approved', async () => {
   const { host, calls, helper } = fixture();
@@ -559,7 +566,7 @@ it('publishes only the bounded selected read without consuming a durable action 
   expect(backend.mock.calls.some(([path]) => path === '/requests')).toBe(false);
   const publication = helper.request.mock.calls.find(([operation]) => operation === 'publishReadResult')?.[1];
   expect(publication).toEqual({ state: paired, source, request: signed, status: 'ok', data: Buffer.from(JSON.stringify({ version: 1, generatedAt: 1, truncated: false,
-    workspaces: [], circles: [] })).toString('base64') });
+    workspaces: [], circles: [], mac: { model: 'Mac Studio', version: '0.6.0' } })).toString('base64') });
 });
 
 it('invalidates a selected view only for the explicit local unavailable classification', async () => {

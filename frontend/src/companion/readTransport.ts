@@ -124,7 +124,7 @@ const schemas: Record<ReadQuery['kind'], Parse> = {
   workItem: parseWorkItemRead,
   pullRequestReview: fields({ ...envelope, workspaceID: id, hostingAccountID: positive, hostingRepositoryID: positive, number: positive, expectedHead: head,
     validatedAt: nullable(number), stale: boolean, page: positive, pageSize: positive, hasNext: boolean, review: nullable(reviewSummary), findings: list(finding, 50) }),
-  catalog: fields({ ...envelope, workspaces: list(workspace, 100), circles: list(circle, 100) }),
+  catalog: fields({ ...envelope, workspaces: list(workspace, 100), circles: list(circle, 100), mac: fields({ model: nullable(text(64)), version: text(32) }) }),
   conversations: fields({ ...envelope, conversations: list(conversation, 50) }),
   messages: fields({ ...envelope, conversation, messages: list(message, 50) }),
   workItems: fields({ ...envelope, workspaceID: id, workItems: list(workItem, 100) }),

@@ -24,27 +24,40 @@ struct CompanionReadDataTests {
                                  "repositories": ["example/project"], "memberLogins": ["alice"]]
     var other = circle
     other["hostingAccountID"] = 8
-    let data = try json(["version": 1, "generatedAt": 1, "truncated": false, "workspaces": [], "circles": [circle, other]])
+    let data = try json(["version": 1, "generatedAt": 1, "truncated": false, "workspaces": [], "mac": ["model": "Mac Studio", "version": "0.6.0"], "circles": [circle, other]])
     guard case let .catalog(value) = try ReadData.decode(data, query: .catalog) else { Issue.record("Expected catalog"); return }
     #expect(value.circles.map(\.hostingAccountID) == [7, 8])
     #expect(value.circles.first?.repositories == ["example/project"])
   }
 
+  @Test func catalogNamesTheMacModelAndVersion() throws {
+    var value: [String: Any] = ["version": 1, "generatedAt": 1, "truncated": false, "workspaces": [], "circles": [], "mac": ["model": "MacBook Pro", "version": "0.6.0"]]
+    guard case let .catalog(catalog) = try ReadData.decode(json(value), query: .catalog) else { Issue.record("Expected catalog"); return }
+    #expect(catalog.mac == ReadMacFacts(model: "MacBook Pro", version: "0.6.0"))
+    value["mac"] = ["model": NSNull(), "version": "0.6.0"]
+    guard case let .catalog(unknown) = try ReadData.decode(json(value), query: .catalog) else { Issue.record("Expected catalog"); return }
+    #expect(unknown.mac.model == nil)
+    value["mac"] = ["model": String(repeating: "x", count: 65), "version": "0.6.0"]
+    #expect(throws: (any Error).self) { try ReadData.decode(json(value), query: .catalog) }
+    value["mac"] = nil
+    #expect(throws: (any Error).self) { try ReadData.decode(json(value), query: .catalog) }
+  }
+
   @Test func catalogCarriesTheMacHostingLoginForMatchingAPhoneSignIn() throws {
     var workspace: [String: Any] = ["id": "workspace", "name": "Project", "repository": "example/project", "watched": true, "hostingAccountID": 7,
                                     "hostingRepositoryID": 70, "provider": "GITHUB", "serverHost": "github.com", "hostingLogin": "example-user"]
-    let data = try json(["version": 1, "generatedAt": 1, "truncated": false, "workspaces": [workspace], "circles": []])
+    let data = try json(["version": 1, "generatedAt": 1, "truncated": false, "workspaces": [workspace], "mac": ["model": "Mac Studio", "version": "0.6.0"], "circles": []])
     guard case let .catalog(value) = try ReadData.decode(data, query: .catalog) else { Issue.record("Expected catalog"); return }
     #expect(value.workspaces.first?.hostingLogin == "example-user")
     workspace["hostingLogin"] = String(repeating: "x", count: 300)
     #expect(throws: (any Error).self) {
-      try ReadData.decode(json(["version": 1, "generatedAt": 1, "truncated": false, "workspaces": [workspace], "circles": []]), query: .catalog)
+      try ReadData.decode(json(["version": 1, "generatedAt": 1, "truncated": false, "workspaces": [workspace], "mac": ["model": "Mac Studio", "version": "0.6.0"], "circles": []]), query: .catalog)
     }
   }
 
   @Test func limitsBytesBeforeDecodingAndRequiresVersionAndQueryScope() throws {
     #expect(throws: (any Error).self) { try ReadData.decode(Data(repeating: 32, count: 128 * 1024 + 1), query: .catalog) }
-    #expect(throws: (any Error).self) { try ReadData.decode(json(["version": 2, "generatedAt": 1, "truncated": false, "workspaces": [], "circles": []]), query: .catalog) }
+    #expect(throws: (any Error).self) { try ReadData.decode(json(["version": 2, "generatedAt": 1, "truncated": false, "workspaces": [], "mac": ["model": "Mac Studio", "version": "0.6.0"], "circles": []]), query: .catalog) }
     let work = try json(["version": 1, "generatedAt": 1, "truncated": false, "workspaceID": "other", "workItems": []])
     #expect(throws: (any Error).self) { try ReadData.decode(work, query: .workItems(workspaceID: "selected")) }
     let page = try json(["version": 1, "generatedAt": 1, "truncated": false, "workspaceID": "selected", "hostingAccountID": 7,

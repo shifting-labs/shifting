@@ -109,9 +109,14 @@ struct ReadCatalog: Decodable, Equatable, Sendable {
   let workspaces: [ReadWorkspace]
   let circles: [ReadCircle]
   let truncated: Bool
+  let mac: ReadMacFacts
 
   fileprivate func validate() throws {
     try ReadBounds.envelope(version, generatedAt)
+    if let model = mac.model {
+      try ReadBounds.text(model, 64)
+    }
+    try ReadBounds.text(mac.version, 32)
     try ReadBounds.count(workspaces, 100)
     try ReadBounds.count(circles, 100)
     try ReadBounds.unique(workspaces.map(\.id))
@@ -119,6 +124,12 @@ struct ReadCatalog: Decodable, Equatable, Sendable {
     try workspaces.forEach { try $0.validate() }
     try circles.forEach { try $0.validate() }
   }
+}
+
+/// What Settings shows about the Mac: its model when macOS reports one, and the ByteQuay version it runs.
+struct ReadMacFacts: Decodable, Equatable, Sendable {
+  let model: String?
+  let version: String
 }
 
 struct ReadWorkspace: Decodable, Equatable, Sendable {

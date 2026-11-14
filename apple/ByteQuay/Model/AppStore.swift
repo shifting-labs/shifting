@@ -28,6 +28,8 @@ final class AppStore {
   private(set) var workItems: [WorkItemSummary] = []
   private(set) var pullRequests: [PullRequestSummary] = []
   private(set) var circles: [CircleSummary] = []
+  /// Each Mac's model and ByteQuay version from its latest catalog.
+  private(set) var macFacts: [UUID: ReadMacFacts] = [:]
   private(set) var repositories: [WatchedRepository] = []
   private(set) var messages: [AssistantMessage] = []
   private(set) var drafts: [UUID: String] = [:]
@@ -284,6 +286,7 @@ final class AppStore {
     let macIDs = Set(macs.map(\.id))
     repositories.removeAll { !macIDs.contains($0.macID) }
     circles.removeAll { !macIDs.contains($0.macID) }
+    macFacts = macFacts.filter { macIDs.contains($0.key) }
     pullRequests.removeAll { !macIDs.contains($0.macID) }
     workItems.removeAll { !macIDs.contains($0.macID) }
     if let selectedMacID, !macs.contains(where: { $0.id == selectedMacID }) {
@@ -296,6 +299,7 @@ final class AppStore {
     if state.isUnavailable {
       switch query {
       case .catalog:
+        macFacts[macID] = nil
         repositories.removeAll { $0.macID == macID }
         circles.removeAll { $0.macID == macID }
         pullRequests.removeAll { $0.macID == macID }
@@ -314,6 +318,7 @@ final class AppStore {
     }
     switch state.data {
     case let .catalog(value):
+      macFacts[macID] = value.mac
       repositories.removeAll { $0.macID == macID }
       repositories += value.workspaces.map { WatchedRepository(id: $0.id, macID: macID, name: $0.repository,
                                                                accountLabel: "\($0.serverHost) · \($0.hostingAccountID.map(String.init) ?? "Unlinked")", isVisible: !hiddenRepositories.contains("\(macID.uuidString)/\($0.id)")) }

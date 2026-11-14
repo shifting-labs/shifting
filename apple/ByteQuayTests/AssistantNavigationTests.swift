@@ -80,7 +80,7 @@ private struct NavigationFixture {
                                      headRef: nil, baseRef: nil, linkedTask: nil, privateReview: nil, linksComplete: true, cardExpiresAt: nil)
   let workspace = ReadWorkspace(id: "workspace", name: "App", repository: "sample/app", watched: true, hostingAccountID: 2,
                                 hostingRepositoryID: 9, provider: "GITHUB", serverHost: "github.com", lastMetadataSyncAt: nil)
-  let catalog = ReadCatalog(version: 1, generatedAt: 2_000_000_000_000, workspaces: [workspace], circles: [], truncated: false)
+  let catalog = ReadCatalog(version: 1, generatedAt: 2_000_000_000_000, workspaces: [workspace], circles: [], truncated: false, mac: ReadMacFacts(model: "Mac Studio", version: "0.6.0"))
   func target(account: Int64?, number: Int = 12) -> ReadNavigationTarget {
     ReadNavigationTarget(kind: "pullRequest", page: nil, workspaceID: "workspace", section: nil, taskID: nil,
                          hostingAccountID: account, hostingRepositoryID: account.map { _ in 9 }, number: number)
@@ -92,6 +92,6 @@ private struct NavigationFixture {
   let moved = ReadCatalog(version: 1, generatedAt: 2_000_000_000_000, workspaces: [ReadWorkspace(id: "workspace", name: "App", repository: "sample/app", watched: true,
                                                                                                  hostingAccountID: 2, hostingRepositoryID: 10, provider: "GITHUB",
                                                                                                  serverHost: "github.com", lastMetadataSyncAt: nil)],
-                          circles: [], truncated: false)
+                          circles: [], truncated: false, mac: ReadMacFacts(model: "Mac Studio", version: "0.6.0"))
   #expect(NavigationPullRequestView.summary(target: target(account: nil), macID: mac, detail: detail, catalog: moved) == nil)
 }
