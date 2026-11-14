@@ -69,6 +69,12 @@ struct WorkItemStartTests {
     #expect(throws: (any Error).self) { try read(["source": ["kind": "issue", "issueID": 123, "number": 42]]) }
   }
 
+  @Test func detailCarriesTheSourceAuthorAndLabels() throws {
+    guard case let .workItem(detail) = try read(["author": "jules", "labels": ["bug", "crash"]]).data else { Issue.record("Expected work item"); return }
+    #expect(detail.author == "jules" && detail.labels == ["bug", "crash"])
+    #expect(throws: (any Error).self) { try read(["labels": Array(repeating: "bug", count: 17)]) }
+  }
+
   @Test func onlyAttemptableLocalItemsStartAgainWithoutReopeningPriorTasks() throws {
     let links: [[String: Any]] = [["taskID": taskID, "title": "Previous task", "state": "COMPLETED"]]
     let local = try read(["source": ["kind": "local"], "taskLinks": links])
@@ -120,7 +126,7 @@ struct WorkItemStartTests {
                                 "state": "PLANNED", "priority": "NORMAL", "revision": 7, "updatedAt": 2_000_000_000_000,
                                 "acceptanceCriteria": "Search accepts keyboard input", "completionRule": "MERGED_DELIVERY", "isEpic": false,
                                 "source": ["kind": "issue", "issueID": 123, "number": 42, "updatedAt": 2_000_000_000_001],
-                                "sourceLabel": "Issue #42", "sourceTitle": "Improve search", "sourceBody": "Make the change", "sourceTruncated": false,
+                                "sourceLabel": "Issue #42", "sourceTitle": "Improve search", "sourceBody": "Make the change", "sourceTruncated": false, "author": NSNull(), "labels": [],
                                 "startAvailability": "available", "taskLinks": [], "pullRequestLinks": [], "contextLinks": [], "epicID": NSNull(), "blockedBy": [], "truncated": false]
     value.merge(changes) { _, new in new }
     return try ReadViewState(data: ReadData.decode(JSONSerialization.data(withJSONObject: value), query: address().query), generatedAt: now)

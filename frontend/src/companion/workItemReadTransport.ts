@@ -63,7 +63,7 @@ const detail = fields({ version: integer(1, 1), generatedAt: time, workspaceID: 
   kind: oneOf('LEARN', 'INVESTIGATE', 'DEVELOP'), state: oneOf('PLANNED', 'WORKING', 'DONE', 'DROPPED'), priority: oneOf('HIGH', 'NORMAL', 'LOW'),
   revision: integer(), updatedAt: time, acceptanceCriteria: text(16384), completionRule: oneOf('MERGED_DELIVERY', 'ACCEPTED_RESULT'), isEpic: flag,
   source: nullable(source), sourceLabel: text(256), sourceTitle: text(2000), sourceBody: text(16384), sourceTruncated: flag,
-  startAvailability: oneOf('available', 'terminal', 'epic', 'existingTask', 'sourceAttemptEnded', 'sourceUnavailable', 'sourceAmbiguous'),
+  author: nullable(text(256)), labels: list(text(256), 16), startAvailability: oneOf('available', 'terminal', 'epic', 'existingTask', 'sourceAttemptEnded', 'sourceUnavailable', 'sourceAmbiguous'),
   taskLinks: list(fields({ taskID, title: text(2000), state: oneOf('OPEN', 'COMPLETED', 'FAILED') }), 32),
   pullRequestLinks: list(fields({ hostingAccountID: integer(1), hostingRepositoryID: integer(1), number: integer(1, 2147483647), title: text(2000) }), 32),
   contextLinks: list(fields({ workItemID: id, title: text(2000) }), 16), epicID: nullable(id), blockedBy: list(id, 16), truncated: flag });

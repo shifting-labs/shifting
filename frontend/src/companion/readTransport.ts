@@ -107,7 +107,12 @@ const message: Parse = value => {
   if (parsed.navigation !== null && parsed.kind !== 'RECEIPT') throw new Error('Only a receipt carries a navigation result.');
   return { ...parsed, ...parseAssistantDetails(value) };
 };
-const workItem = fields({ id, title: text(2000), kind: text(32), state: text(32), priority: text(32), revision: number, updatedAt: number, taskIDs: list(id, 100), truncated: boolean });
+const origin: Parse = value => {
+  if (typeof value !== 'string' || !['github', 'gitlab', 'jira', 'local'].includes(value)) throw new Error('Invalid work item source.');
+  return value;
+};
+const workItem = fields({ id, title: text(2000), kind: text(32), state: text(32), priority: text(32), revision: number, updatedAt: number, taskIDs: list(id, 100), truncated: boolean,
+  source: origin, ref: nullable(text(256)), author: nullable(text(256)), labels: list(text(256), 16), comments: nullable(number) });
 const taskResult = fields({ taskID: id, title: text(2000), state: text(32), turnID: nullable(id), text: nullable(text(16 * 1024)), updatedAt: number, expiresAt: number,
   cardExpiresAt: nullable(number), readyForDelivery: nullable(boolean), truncated: boolean });
 function path(value: unknown): string {

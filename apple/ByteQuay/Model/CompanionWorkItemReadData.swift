@@ -33,6 +33,9 @@ struct ReadWorkItemDetail: Decodable, Equatable, Sendable {
   let sourceTitle: String
   let sourceBody: String
   let sourceTruncated: Bool
+  /// Who opened the source issue, when the Mac has it stored.
+  let author: String?
+  let labels: [String]
   let startAvailability: WorkItemStartAvailability
   let taskLinks: [ReadWorkItemTask]
   let pullRequestLinks: [ReadWorkItemPullRequest]
@@ -55,6 +58,11 @@ struct ReadWorkItemDetail: Decodable, Equatable, Sendable {
     try ReadBounds.text(sourceLabel, 256)
     try ReadBounds.text(sourceTitle, 2000)
     try ReadBounds.text(sourceBody, 16 * 1024)
+    if let author {
+      try ReadBounds.text(author, 256)
+    }
+    try ReadBounds.count(labels, 16)
+    try labels.forEach { try ReadBounds.text($0, 256) }
     try ReadBounds.count(taskLinks, 32)
     try ReadBounds.count(pullRequestLinks, 32)
     try ReadBounds.count(contextLinks, 16)

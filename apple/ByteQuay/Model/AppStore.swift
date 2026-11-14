@@ -348,7 +348,8 @@ final class AppStore {
       workItems.removeAll { $0.macID == macID && $0.workspaceID == value.workspaceID }
       let name = repositories.first { $0.macID == macID && $0.id == value.workspaceID }?.name ?? value.workspaceID
       workItems += value.workItems.map { WorkItemSummary(id: $0.id, macID: macID, title: $0.title, repository: name,
-                                                         summary: "\($0.taskIDs.count) linked tasks", sourceLabel: $0.kind, statusLabel: $0.state, workspaceID: value.workspaceID) }
+                                                         summary: "\($0.taskIDs.count) linked tasks", sourceLabel: $0.kind, statusLabel: $0.state, source: $0.source,
+                                                         ref: $0.ref, author: $0.author, labels: $0.labels, comments: $0.comments, workspaceID: value.workspaceID) }
     default: break
     }
   }

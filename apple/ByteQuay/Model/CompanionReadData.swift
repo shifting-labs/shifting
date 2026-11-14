@@ -444,10 +444,24 @@ struct ReadWorkItem: Decodable, Equatable, Sendable {
   let updatedAt: Int64
   let taskIDs: [String]
   let truncated: Bool
+  let source: Source
+  /// The issue's #number or the ticket's key; nil for local work.
+  let ref: String?
+  let author: String?
+  let labels: [String]
+  let comments: Int?
+
+  enum Source: String, Decodable, Sendable { case github, gitlab, jira, local }
 
   fileprivate func validate() throws {
     try ReadBounds.id(id)
     try ReadBounds.text(title, 2000)
+    for value in [ref, author].compactMap(\.self) {
+      try ReadBounds.text(value, 256)
+    }
+    try ReadBounds.count(labels, 16)
+    try labels.forEach { try ReadBounds.text($0, 256) }
+    guard comments.map({ $0 >= 0 }) ?? true else { throw PairingError.invalidData }
     try ReadBounds.text(kind, 32)
     try ReadBounds.text(state, 32)
     try ReadBounds.text(priority, 32)

@@ -293,7 +293,7 @@
       case let .workItem(workspaceID, requestedItem):
         return envelope(["workspaceID": workspaceID, "workItemID": requestedItem, "title": "Improve search", "kind": "DEVELOP", "state": "PLANNED", "priority": "NORMAL",
                          "revision": 1, "updatedAt": now, "acceptanceCriteria": "Keyboard selection remains visible while navigating search results.", "completionRule": "ACCEPTED_RESULT", "isEpic": false,
-                         "sourceLabel": "Local work item", "sourceTitle": "", "sourceBody": "", "sourceTruncated": false, "startAvailability": "sourceUnavailable",
+                         "sourceLabel": "Local work item", "sourceTitle": "", "sourceBody": "", "sourceTruncated": false, "author": NSNull(), "labels": [], "startAvailability": "sourceUnavailable",
                          "taskLinks": [], "pullRequestLinks": [], "contextLinks": [], "blockedBy": []])
       default: return nil
       }

@@ -53,6 +53,12 @@ struct WorkItemSummary: Identifiable, Hashable, Sendable {
   let summary: String
   let sourceLabel: String
   let statusLabel: String
+  /// Where the item came from and what its stored issue or cached ticket says.
+  let source: ReadWorkItem.Source
+  let ref: String?
+  let author: String?
+  let labels: [String]
+  let comments: Int?
   var workspaceID: String?
   var scopedID: String {
     "\(macID.uuidString)/\(id)"

@@ -52,7 +52,8 @@ struct AppStoreTests {
     }, now: now)
     for macID in macs {
       for workspaceID in ["app", "library"] {
-        let item = ReadWorkItem(id: "item", title: "Work", kind: "DEVELOP", state: "PLANNED", priority: "NORMAL", revision: 1, updatedAt: milliseconds, taskIDs: [], truncated: false)
+        let item = ReadWorkItem(id: "item", title: "Work", kind: "DEVELOP", state: "PLANNED", priority: "NORMAL", revision: 1, updatedAt: milliseconds, taskIDs: [], truncated: false,
+                                source: .github, ref: "#160", author: "jules", labels: ["feature"], comments: 3)
         let value = ReadWorkItems(version: 1, generatedAt: milliseconds, workspaceID: workspaceID, workItems: [item], truncated: false)
         store.apply(ReadViewState(data: .workItems(value), generatedAt: now), query: .workItems(workspaceID: workspaceID), macID: macID)
       }
@@ -61,6 +62,7 @@ struct AppStoreTests {
     #expect(store.workItems(in: "app").count == 1)
     #expect(store.workItems(in: "app").first?.macID == macs[0])
     #expect(store.workItems(in: "app").first?.workspaceID == "app")
+    #expect(store.workItems(in: "app").first.map { [$0.ref, $0.author] } == ["#160", "jules"] && store.workItems(in: "app").first?.labels == ["feature"])
     #expect(store.workItems(in: "").isEmpty)
     store.selectedMacID = macs[1]
     #expect(store.workItems(in: "library").first?.macID == macs[1])

@@ -74,8 +74,9 @@ class TestCompanionWorkItemReader
     private final EpicSources epics = mock(EpicSources.class);
     private final RepositoryIssueStore issues = mock(RepositoryIssueStore.class);
     private final IssueDevelopmentStore issueTasks = mock(IssueDevelopmentStore.class);
-    private final CompanionWorkItemReader reader = new CompanionWorkItemReader(catalog, items, workspaces, tasks, starts, epics, issues, issueTasks,
-            mock(JiraIssueTaskStore.class), mock(JiraService.class), MAPPER, Clock.fixed(NOW, ZoneOffset.UTC));
+    private final JiraService jira = mock(JiraService.class);
+    private final CompanionWorkItemReader reader = new CompanionWorkItemReader(catalog, new CompanionIssueFacts(workspaces, issues, jira), items, workspaces, tasks, starts,
+            epics, issues, issueTasks, mock(JiraIssueTaskStore.class), jira, MAPPER, Clock.fixed(NOW, ZoneOffset.UTC));
 
     @BeforeEach
     void setUp()
@@ -161,6 +162,7 @@ class TestCompanionWorkItemReader
                 ImmutableList.of(), ImmutableList.of(), 0, NOW, NOW)));
         var source = new CompanionWorkItemContract.Issue(70, 7, NOW.toEpochMilli());
         assertThat(reader.detail("workspace", "work").source()).contains(source);
+        assertThat(reader.detail("workspace", "work").author()).contains("user");
         assertThatThrownBy(() -> reader.start("workspace", "work", 7, new CompanionWorkItemContract.Issue(70, 7, NOW.toEpochMilli() - 1)))
                 .hasMessageContaining("changed");
         IssueTask current = mock(IssueTask.class, withSettings().mockMaker(MockMakers.INLINE));

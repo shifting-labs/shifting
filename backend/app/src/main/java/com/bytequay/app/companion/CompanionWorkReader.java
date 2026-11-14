@@ -25,6 +25,7 @@ import com.bytequay.app.companion.CompanionReadContract.TaskResults;
 import com.bytequay.app.companion.CompanionReadContract.WorkItems;
 import com.bytequay.core.domain.GoalItemKind;
 import com.bytequay.core.domain.WorkItem;
+import com.bytequay.core.domain.Workspace;
 import com.bytequay.core.store.WorkItemStore;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.ImmutableMap;
@@ -51,15 +52,18 @@ import static java.util.Objects.requireNonNull;
 public class CompanionWorkReader
 {
     private final CompanionCatalogService catalog;
+    private final CompanionIssueFacts facts;
     private final WorkItemStore items;
     private final AgentTaskStore tasks;
     private final AgentTurnStore turns;
     private final ObjectMapper mapper;
     private final Clock clock;
 
-    public CompanionWorkReader(CompanionCatalogService catalog, WorkItemStore items, AgentTaskStore tasks, AgentTurnStore turns, ObjectMapper mapper, Clock clock)
+    public CompanionWorkReader(CompanionCatalogService catalog, CompanionIssueFacts facts, WorkItemStore items, AgentTaskStore tasks, AgentTurnStore turns,
+            ObjectMapper mapper, Clock clock)
     {
         this.catalog = requireNonNull(catalog, "catalog is null");
+        this.facts = requireNonNull(facts, "facts is null");
         this.items = requireNonNull(items, "items is null");
         this.tasks = requireNonNull(tasks, "tasks is null");
         this.turns = requireNonNull(turns, "turns is null");
@@ -70,7 +74,7 @@ public class CompanionWorkReader
     public WorkItems workItems(String workspaceId)
     {
         checkArgument(identity(workspaceId), "Invalid workspace ID");
-        catalog.watchedWorkspace(workspaceId);
+        Workspace workspace = catalog.watchedWorkspace(workspaceId);
         List<WorkItem> source = items.recent(workspaceId, 101);
         List<CompanionReadContract.WorkItem> selected = new ArrayList<>();
         boolean truncated = source.size() > 100;
@@ -86,8 +90,9 @@ public class CompanionWorkReader
             String title = text(item.title(), 2000);
             boolean shortened = !title.equals(item.title()) || taskIds.size() != boundedIds.size();
             truncated |= shortened;
+            CompanionIssueFacts.Facts origin = facts.of(workspace, item);
             selected.add(new CompanionReadContract.WorkItem(item.id(), title, item.kind().name(), item.state().name(), item.priority().name(), item.revision(),
-                    item.updatedAt().toEpochMilli(), boundedIds, shortened));
+                    item.updatedAt().toEpochMilli(), boundedIds, shortened, origin.source(), origin.ref(), origin.author(), origin.labels(), origin.comments()));
             if (!fits(mapper, new WorkItems(1, now, workspaceId, selected, false))) {
                 selected.removeLast();
                 truncated = true;

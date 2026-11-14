@@ -60,7 +60,8 @@ public final class CompanionWorkItemContract
 
     public record Detail(int version, long generatedAt, @JsonProperty("workspaceID") String workspaceId, @JsonProperty("workItemID") String workItemId,
             String title, String kind, String state, String priority, long revision, long updatedAt, String acceptanceCriteria, String completionRule,
-            boolean isEpic, Optional<Source> source, String sourceLabel, String sourceTitle, String sourceBody, boolean sourceTruncated, String startAvailability,
+            boolean isEpic, Optional<Source> source, String sourceLabel, String sourceTitle, String sourceBody, boolean sourceTruncated,
+            Optional<String> author, List<String> labels, String startAvailability,
             List<TaskLink> taskLinks, List<PullRequestLink> pullRequestLinks, List<ContextLink> contextLinks,
             @JsonProperty("epicID") Optional<String> epicId, List<String> blockedBy, boolean truncated)
     {
@@ -70,6 +71,7 @@ public final class CompanionWorkItemContract
             pullRequestLinks = ImmutableList.copyOf(pullRequestLinks);
             contextLinks = ImmutableList.copyOf(contextLinks);
             blockedBy = ImmutableList.copyOf(blockedBy);
+            labels = ImmutableList.copyOf(labels);
         }
     }
 

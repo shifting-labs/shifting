@@ -109,12 +109,19 @@ public final class CompanionReadContract
         }
     }
 
+    /**
+     * A work item row.
+     *
+     * @param source github, gitlab, jira or local; ref, author, labels and comments are what its stored issue or cached ticket says
+     */
     public record WorkItem(String id, String title, String kind, String state, String priority, long revision, long updatedAt,
-            @JsonProperty("taskIDs") List<String> taskIds, boolean truncated)
+            @JsonProperty("taskIDs") List<String> taskIds, boolean truncated, String source, Optional<String> ref, Optional<String> author, List<String> labels,
+            Optional<Integer> comments)
     {
         public WorkItem
         {
             taskIds = ImmutableList.copyOf(taskIds);
+            labels = ImmutableList.copyOf(labels);
         }
     }
 

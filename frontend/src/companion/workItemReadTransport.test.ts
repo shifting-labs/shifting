@@ -17,7 +17,7 @@ import { parseWorkItemRead } from './workItemReadTransport';
 
 const work = { version: 1, generatedAt: 3, workspaceID: 'workspace', workItemID: 'work', title: 'Work', kind: 'DEVELOP', state: 'PLANNED', priority: 'NORMAL',
   revision: 7, updatedAt: 2, acceptanceCriteria: 'Criteria', completionRule: 'MERGED_DELIVERY', isEpic: false, source: { kind: 'local' },
-  sourceLabel: 'Local work', sourceTitle: 'Work', sourceBody: '', sourceTruncated: false, startAvailability: 'available',
+  sourceLabel: 'Local work', sourceTitle: 'Work', sourceBody: '', sourceTruncated: false, author: null, labels: [], startAvailability: 'available',
   taskLinks: [], pullRequestLinks: [], contextLinks: [], epicID: null, blockedBy: [], truncated: false };
 
 it('exports only bounded source-aware work detail using a fixed scoped route', () => {
@@ -34,6 +34,12 @@ it('preserves independently changing source identities and timestamps', () => {
   for (const source of [{ ...issue, updatedAt: 1.5 }, { ...issue, issueID: 0 }, { kind: 'jira', connectionID: 'connection', cloudID: 'cloud', issueID: '', updatedAt: 1 }]) {
     expect(() => parseWorkItemRead({ ...work, source })).toThrow();
   }
+});
+
+it('keeps the source author and labels within their bounds', () => {
+  expect(parseWorkItemRead({ ...work, author: 'jules', labels: ['bug', 'crash'] })).toEqual({ ...work, author: 'jules', labels: ['bug', 'crash'] });
+  expect(() => parseWorkItemRead({ ...work, labels: Array(17).fill('bug') })).toThrow();
+  expect(() => parseWorkItemRead({ ...work, author: undefined })).toThrow();
 });
 
 it('rejects inconsistent start availability and oversized display sections', () => {

@@ -55,6 +55,7 @@ import static java.util.Objects.requireNonNull;
 public class CompanionWorkItemReader
 {
     private final CompanionCatalogService catalog;
+    private final CompanionIssueFacts facts;
     private final WorkItemStore items;
     private final WorkspaceStore workspaces;
     private final AgentTaskStore tasks;
@@ -67,11 +68,12 @@ public class CompanionWorkItemReader
     private final ObjectMapper mapper;
     private final Clock clock;
 
-    public CompanionWorkItemReader(CompanionCatalogService catalog, WorkItemStore items, WorkspaceStore workspaces, AgentTaskStore tasks,
+    public CompanionWorkItemReader(CompanionCatalogService catalog, CompanionIssueFacts facts, WorkItemStore items, WorkspaceStore workspaces, AgentTaskStore tasks,
             ItemTaskStarter starts, EpicSources epics, RepositoryIssueStore issues, IssueDevelopmentStore issueTasks, JiraIssueTaskStore jiraTasks,
             JiraService jira, ObjectMapper mapper, Clock clock)
     {
         this.catalog = requireNonNull(catalog, "catalog is null");
+        this.facts = requireNonNull(facts, "facts is null");
         this.items = requireNonNull(items, "items is null");
         this.workspaces = requireNonNull(workspaces, "workspaces is null");
         this.tasks = requireNonNull(tasks, "tasks is null");
@@ -92,6 +94,7 @@ public class CompanionWorkItemReader
         WorkItem item = items.find(id).filter(value -> value.workspaceId().equals(workspaceId))
                 .orElseThrow(() -> new CompanionReadUnavailable(HttpStatus.NOT_FOUND, "Work item unavailable"));
         SourceView source = source(workspace, item);
+        CompanionIssueFacts.Facts origin = facts.of(workspace, item);
         List<TaskLink> taskLinks = new ArrayList<>();
         List<PullRequestLink> pullLinks = new ArrayList<>();
         List<ContextLink> context = new ArrayList<>();
@@ -167,7 +170,7 @@ public class CompanionWorkItemReader
         while (true) {
             Detail result = new Detail(1, clock.millis(), workspaceId, id, title, item.kind().name(), item.state().name(), item.priority().name(), item.revision(),
                     item.updatedAt().toEpochMilli(), criteria, item.completionRule().name(), isEpic, source.source(), label, sourceTitle, body, sourceTruncated,
-                    availability, taskLinks, pullLinks, context, epic, blocked, truncated);
+                    origin.author(), origin.labels(), availability, taskLinks, pullLinks, context, epic, blocked, truncated);
             if (fits(mapper, result)) {
                 return result;
             }

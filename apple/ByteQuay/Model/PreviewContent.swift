@@ -53,12 +53,12 @@ struct PreviewContent {
       WorkItemSummary(
         id: "item-search", macID: studio, title: "Make search results easier to scan", repository: "sample/app",
         summary: "Group search results by repository and keep the selected row visible when navigating with the keyboard.",
-        sourceLabel: "GitHub issue #58", statusLabel: "Ready to start"
+        sourceLabel: "GitHub issue #58", statusLabel: "Ready to start", source: .github, ref: "#58", author: "jules", labels: ["feature"], comments: 2
       ),
       WorkItemSummary(
         id: "item-cache", macID: travel, title: "Document the cache refresh behavior", repository: "sample/app",
         summary: "Explain when data is refreshed and how people can request a fresh copy while working offline.",
-        sourceLabel: "Private work item", statusLabel: "Open"
+        sourceLabel: "Private work item", statusLabel: "Open", source: .local, ref: nil, author: nil, labels: [], comments: nil
       ),
     ]
     repositories = [

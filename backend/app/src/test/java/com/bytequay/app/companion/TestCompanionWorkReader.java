@@ -27,8 +27,11 @@ import com.bytequay.agent.core.store.AgentTurnStore;
 import com.bytequay.agent.spi.AgentLaneId;
 import com.bytequay.agent.spi.AgentPermissionPolicy;
 import com.bytequay.agent.spi.DevelopmentResultReport;
+import com.bytequay.app.jira.JiraService;
 import com.bytequay.core.domain.WorkItem;
+import com.bytequay.core.store.RepositoryIssueStore;
 import com.bytequay.core.store.WorkItemStore;
+import com.bytequay.core.store.WorkspaceStore;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
@@ -61,7 +64,8 @@ class TestCompanionWorkReader
     private final WorkItemStore items = mock(WorkItemStore.class);
     private final AgentTaskStore tasks = mock(AgentTaskStore.class);
     private final AgentTurnStore turns = mock(AgentTurnStore.class);
-    private final CompanionWorkReader reader = new CompanionWorkReader(catalog, items, tasks, turns, MAPPER, Clock.fixed(NOW, ZoneOffset.UTC));
+    private final CompanionIssueFacts facts = new CompanionIssueFacts(mock(WorkspaceStore.class), mock(RepositoryIssueStore.class), mock(JiraService.class));
+    private final CompanionWorkReader reader = new CompanionWorkReader(catalog, facts, items, tasks, turns, MAPPER, Clock.fixed(NOW, ZoneOffset.UTC));
 
     @ParameterizedTest
     @ValueSource(longs = {-1, 0, 1})
@@ -96,6 +100,7 @@ class TestCompanionWorkReader
                 .collect(toImmutableList()));
         var result = reader.workItems("workspace");
         assertThat(result.workItems()).hasSize(99).noneMatch(value -> value.id().equals("work-0"));
+        assertThat(result.workItems()).allMatch(value -> value.source().equals("local") && value.ref().isEmpty() && value.labels().isEmpty());
         assertThat(result.truncated()).isTrue();
         assertThat(MAPPER.writeValueAsString(result)).doesNotContain("private acceptance criteria", "history", "contextLinks");
         verify(items, never()).list("workspace");
@@ -154,7 +159,7 @@ class TestCompanionWorkReader
             assertThat(value.turnId()).contains(turn.id().toString());
             assertThat(value.readyForDelivery()).contains(true);
         });
-        var before = new CompanionWorkReader(catalog, items, tasks, turns, MAPPER, Clock.fixed(NOW.minusMillis(1), ZoneOffset.UTC));
+        var before = new CompanionWorkReader(catalog, facts, items, tasks, turns, MAPPER, Clock.fixed(NOW.minusMillis(1), ZoneOffset.UTC));
         assertThat(before.taskResults("workspace").results()).singleElement().satisfies(value -> {
             assertThat(value.text()).contains("Expired reported result");
             assertThat(value.expiresAt()).isEqualTo(NOW.toEpochMilli());
