@@ -180,6 +180,20 @@ async function incrementalContext(): Promise<void> {
   finally { dispose(); }
 }
 
+async function renamedTrailingContext(): Promise<void> {
+  const { host, root, dispose } = createFixtureRoot();
+  const content = 'line 1\nline 2\nline 3\nline 4\nline 5';
+  flushSync(() => root.render(<DiffViewer files={[{ ...file, status: 'renamed', patch: '@@ -1,1 +1,1 @@\n line 1' }]}
+    loadFileContent={async () => ({ oldContent: null, newContent: content })} />));
+  try {
+    textButton('↕ Show unchanged lines below', host).click();
+    await settle();
+    assert(host.querySelector(`[data-diff-row="${file.filename}:RIGHT:5"]`) !== null && host.querySelector('tr.is-gap') === null,
+      'A renamed file without a base copy at its new path must still reveal its trailing lines');
+  }
+  finally { dispose(); }
+}
+
 async function asynchronousSubmission(): Promise<void> {
   const { host, root, dispose } = createFixtureRoot();
   const requests: DiffAgentComment[] = [];
@@ -369,6 +383,7 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
     ...(['missing', 'own PR', 'reviewable PR'] as const).map(mode => [`Shared diff with ${mode} review`, () => privateComment(mode)] as [string, () => Promise<void>]),
     ['Unchanged context preserves full and selected revision pairs', unchangedContent],
     ['Unchanged context expands at most 30 lines per click', incrementalContext],
+    ['Unchanged context reveals a renamed file\'s trailing lines', renamedTrailingContext],
     ['Private submission preserves failed and in-flight feedback', asynchronousSubmission],
     ['Dragging and Shift-dragging line numbers select a range', dragSelection],
     ['Clicking below an open composer does not drag', pressBelowComposer],

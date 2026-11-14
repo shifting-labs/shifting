@@ -1137,9 +1137,12 @@ function DiffFileCard({
   const lastHunk = hunks[hunks.length - 1];
   const trailingOld = lastHunk ? lastHunk.oldStart + lastHunk.oldCount : 1;
   const trailingNew = lastHunk ? lastHunk.newStart + lastHunk.newCount : 1;
+  // A renamed file's base copy sits at its old path, which the content read never finds, so a missing side must not cap the count at 0.
+  const trailingOldCount = oldLines.length - trailingOld + 1;
+  const trailingNewCount = newLines.length - trailingNew + 1;
   const trailingCount = content === null ? null : Math.max(0, Math.min(
-    oldLines.length - trailingOld + 1,
-    newLines.length - trailingNew + 1,
+    content.oldContent == null ? trailingNewCount : trailingOldCount,
+    content.newContent == null ? trailingOldCount : trailingNewCount,
   ));
   const trailingShown = revealedGap(trailingCount ?? 0, expansions.get('trailing') ?? 0, 'trailing').top;
 
