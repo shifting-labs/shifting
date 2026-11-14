@@ -204,8 +204,8 @@ final class ConnectedPullRequestRenderTests: XCTestCase {
     let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
     let window = UIWindow(windowScene: scene)
     let controller = UIHostingController(rootView: NavigationStack {
-      RequestOutboxView(macID: fixture.mac.id)
-    }.environment(store).environment(sync).environment(\.dynamicTypeSize, largeText ? .accessibility3 : .large))
+      RequestsPage()
+    }.environment(store).environment(sync).environment(Overlays()).environment(Shell()).environment(\.dynamicTypeSize, largeText ? .accessibility3 : .large))
     window.overrideUserInterfaceStyle = largeText ? .dark : .light
     window.rootViewController = controller
     window.windowLevel = .alert + 1

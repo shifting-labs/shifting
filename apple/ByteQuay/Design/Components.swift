@@ -213,7 +213,7 @@ struct GroupedSection<Content: View>: View {
     VStack(alignment: .leading, spacing: 6) {
       if let header {
         Text(header.uppercased()).bqFont(13, 18, weight: .semibold, relativeTo: .footnote).foregroundStyle(BQ.fg2)
-          .padding(.horizontal, 16).accessibilityAddTraits(.isHeader)
+          .padding(.horizontal, 16).padding(.top, 6).accessibilityAddTraits(.isHeader)
       }
       // Each row draws its separator above itself; the first one sits outside the clip.
       VStack(spacing: 0) { content }

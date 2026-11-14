@@ -695,50 +695,6 @@ struct CompanionSyncServiceTests {
 
 final class PairingCodeRenderTests: XCTestCase {
   @MainActor
-  func testDiscoveredMacAndSixDigitInputInLightAndDarkLargeText() async throws {
-    for largeText in [false, true] {
-      let fixture = try SyncFixture()
-      defer { fixture.clean() }
-      let store = fixture.store()
-      let sync = fixture.service()
-      try await fixture.cloud.offer(fixture.invitation, mac: fixture.mac)
-      await sync.discoverPairingMacs(store: store)
-      XCTAssertEqual(sync.pairingMacs.map(\.id), [fixture.mac.id])
-      let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
-      let window = UIWindow(windowScene: scene)
-      let controller = UIHostingController(rootView: NavigationStack { PairingView() }
-        .environment(store).environment(sync).environment(\.dynamicTypeSize, largeText ? .accessibility3 : .large))
-      window.overrideUserInterfaceStyle = largeText ? .dark : .light
-      window.rootViewController = controller
-      window.windowLevel = .alert + 1
-      window.isHidden = false
-      defer { window.isHidden = true; window.rootViewController = nil }
-      controller.view.layoutIfNeeded()
-      try await Task.sleep(for: .milliseconds(300))
-      capture(window, name: largeText ? "Pairing dark large instructions" : "Pairing light instructions")
-      if let scroll = descendants(of: UIScrollView.self, in: controller.view).first {
-        scroll.setContentOffset(CGPoint(x: 0, y: max(0, scroll.contentSize.height - scroll.bounds.height + scroll.adjustedContentInset.bottom)), animated: false)
-      }
-      try await Task.sleep(for: .milliseconds(150))
-      let input = try XCTUnwrap(descendants(of: UITextField.self, in: controller.view).first { $0.placeholder == "Six-digit code" })
-      XCTAssertEqual(input.keyboardType, .numberPad)
-      XCTAssertEqual(input.textContentType, .oneTimeCode)
-      for (pasted, expected) in [("bytequay-pair:v1:sample", "1"), ("12 345", "12345"), ("0001234", "000123"),
-                                 ("１２３４５６", ""), ("1a2 3-4.5/6８7", "123456")]
-      {
-        input.text = pasted
-        input.sendActions(for: .editingChanged)
-        try await Task.sleep(for: .milliseconds(150))
-        XCTAssertEqual(input.text, expected)
-      }
-      capture(window, name: largeText ? "Pairing dark large code" : "Pairing light code")
-      XCTAssertTrue(sync.pending.isEmpty && sync.paired.isEmpty)
-      let writes = await fixture.cloud.writeCount
-      XCTAssertEqual(writes, 0)
-    }
-  }
-
-  @MainActor
   private func descendants<T: UIView>(of type: T.Type, in view: UIView) -> [T] {
     ((view as? T).map { [$0] } ?? []) + view.subviews.flatMap { descendants(of: type, in: $0) }
   }

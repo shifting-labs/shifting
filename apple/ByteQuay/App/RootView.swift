@@ -53,12 +53,12 @@ struct RootView: View {
                 .navigationDestination(for: IssueRoute.self) { IssueScreen(route: $0) }
             }
           case .settings:
-            NavigationStack(path: $shell.settingsPath) { SettingsView() }
+            NavigationStack(path: $shell.settingsPath) {
+              SettingsHome().navigationDestination(for: SettingsRoute.self) { SettingsHome.page($0) }
+            }
           }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        // ponytail: the pre-v3 Settings screens scroll clear of the floating bar this way until U8 replaces them.
-        .safeAreaPadding(.bottom, shell.area == .settings && shell.showsTabBar ? 86 : 0)
         if shell.showsTabBar {
           FloatingTabBar(decisions: Feed(store: store, sync: sync).decisions.count)
             .padding(.bottom, 24)
@@ -173,6 +173,11 @@ extension UINavigationController: @retroactive UIGestureRecognizerDelegate {
         let circle = requested == "prs-circle" ? SampleData.circles.first?.scopedID : nil
         shell.workPath = NavigationPath([PullRequestListRoute(list: list, circle: circle)])
       case "settings": shell.area = .settings
+      case "mac", "pair", "notifications", "recent", "icloud", "requests", "account", "voice":
+        shell.area = .settings
+        let routes: [String: SettingsRoute] = ["mac": .mac(SampleData.studio), "pair": .pair, "notifications": .notifications, "recent": .recent,
+                                               "icloud": .icloud, "requests": .requests, "account": .account(.gitlab), "voice": .voice]
+        shell.settingsPath = NavigationPath([routes[requested ?? ""] ?? .pair])
       case let section? where section.hasPrefix("section-"): shell.jump = section
       default: break
       }
