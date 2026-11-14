@@ -1,0 +1,228 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+import ByteQuaySync
+import SwiftUI
+
+/// The app's first screen: the logo, the composer, then Decision, Today, Running, Results and My work.
+struct AssistantHome: View {
+  @Environment(AppStore.self) private var store
+  @Environment(CompanionSyncService.self) private var sync
+  @Environment(Shell.self) private var shell
+  @Environment(Overlays.self) private var overlays
+  @State private var destination: UUID?
+  @State private var notificationsOff = false
+
+  var body: some View {
+    let feed = Feed(store: store, sync: sync)
+    VStack(spacing: 0) {
+      header
+      ScrollViewReader { scroller in
+        ScrollView {
+          LazyVStack(alignment: .leading, spacing: 14) {
+            notices
+            if feed.macs.isEmpty {
+              NoMacs()
+            } else {
+              Logo().frame(maxWidth: .infinity).padding(.top, 10).padding(.bottom, 4)
+              HomeComposer(destination: currentDestination(feed))
+              if isLoading {
+                LoadingCards()
+              } else {
+                HomeSections(feed: feed)
+              }
+            }
+          }
+          .padding(.horizontal, 16)
+          .padding(.bottom, 120)
+        }
+        .scrollDismissesKeyboard(.interactively)
+        #if DEBUG
+          .task {
+            guard let section = UIScreenState.requested, section.hasPrefix("section-") else { return }
+            try? await Task.sleep(for: .milliseconds(300))
+            scroller.scrollTo(section, anchor: .top)
+          }
+        #endif
+      }
+    }
+    .background(BQ.page)
+    .toolbar(.hidden, for: .navigationBar)
+    .modifier(ReadPolling(addresses: addresses(feed)))
+    .task {
+      let denied = await DecisionAlertPermission.isDenied()
+      notificationsOff = denied && sync.isEnabled && !store.isPreview && !sync.paired.isEmpty
+    }
+  }
+
+  private var header: some View {
+    HStack(spacing: 8) {
+      GlassButton(icon: "messages-square", label: "Chats") { shell.drawerOpen = true }
+      VStack(spacing: 1) {
+        Text("Assistant").bqFont(17, 22, weight: .semibold, relativeTo: .headline).foregroundStyle(BQ.fg).accessibilityAddTraits(.isHeader)
+        if let sync = syncLine {
+          HStack(spacing: 6) {
+            DesignIcon(sync.icon, size: 13)
+            Text(sync.text)
+          }
+          .bqFont(13, 18, relativeTo: .footnote).foregroundStyle(BQ.fg2)
+        }
+      }
+      .frame(maxWidth: .infinity)
+      Color.clear.frame(width: 44, height: 44)
+    }
+    .padding(.horizontal, 12)
+    .padding(.top, -BQ.headerLift)
+    .padding(.bottom, 2)
+  }
+
+  @ViewBuilder private var notices: some View {
+    if let message = sync.message, !store.isPreview {
+      NoticeRow(icon: "triangle-alert", text: String(localized: "Couldn’t refresh from iCloud"), action: String(localized: "Retry"), busy: sync.isRefreshing) {
+        Task { _ = await sync.refresh(store: store) }
+      }
+      .accessibilityHint(message)
+    }
+    if notificationsOff {
+      NoticeRow(icon: "bell-off", text: String(localized: "Notifications are off"), tone: .warn, action: String(localized: "Turn on")) {
+        if let url = URL(string: UIApplication.openNotificationSettingsURLString) {
+          UIApplication.shared.open(url)
+        }
+      }
+    }
+  }
+
+  /// The design's sync line: Offline, or how old the last update is once it is stale.
+  private var syncLine: (icon: String, text: String)? {
+    guard !store.isPreview, sync.isEnabled, !sync.paired.isEmpty else { return nil }
+    if sync.isOffline {
+      return ("wifi-off", String(localized: "Offline"))
+    }
+    if let synced = sync.lastSyncedAt, Date.now.timeIntervalSince(synced) > 120 {
+      return ("clock", String(localized: "Updated \(Feed.ago(synced))"))
+    }
+    return nil
+  }
+
+  private var isLoading: Bool {
+    !store.isPreview && !sync.paired.isEmpty && store.macs.isEmpty
+  }
+
+  private func currentDestination(_ feed: Feed) -> Binding<UUID?> {
+    Binding(get: { destination.flatMap { id in feed.macs.contains { $0.id == id } ? id : nil } ?? feed.macs.first?.id }, set: { destination = $0 })
+  }
+
+  /// The Macs' Today and conversations, and the task reads behind decisions, running work and results.
+  private func addresses(_ feed: Feed) -> [ReadAddress] {
+    var addresses = feed.macs.flatMap { [ReadAddress(macID: $0.id, query: .assistantToday), ReadAddress(macID: $0.id, query: .conversations)] }
+    let tasks = feed.decisions.compactMap(\.task) + feed.running.prefix(6).map(\.task) + feed.results.prefix(6).map(\.run.task)
+    for task in tasks {
+      if let workspace = task.workspaceID {
+        addresses.append(ReadAddress(macID: task.macID, query: .task(workspaceID: workspace, taskID: task.id)))
+      }
+    }
+    return Array(NSOrderedSet(array: addresses).array.compactMap { $0 as? ReadAddress })
+  }
+}
+
+/// The animated mark: a light sweeps across it every three seconds and its strokes glow in turn, both still with Reduce Motion.
+struct Logo: View {
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+  var body: some View {
+    TimelineView(.animation(paused: reduceMotion)) { context in
+      let time = reduceMotion ? 0 : context.date.timeIntervalSinceReferenceDate
+      ZStack {
+        RoundedRectangle(cornerRadius: 17)
+          .fill(LinearGradient(stops: [.init(color: Color(red: 0x7C / 255, green: 0x3A / 255, blue: 0xED / 255), location: 0),
+                                       .init(color: Color(red: 0x9A / 255, green: 0x2E / 255, blue: 0xBE / 255), location: 0.52),
+                                       .init(color: Color(red: 0xB9 / 255, green: 0x2C / 255, blue: 0x90 / 255), location: 1)],
+                               startPoint: UnitPoint(x: 0.158, y: -0.092), endPoint: UnitPoint(x: 0.842, y: 1.092)))
+        Circle().stroke(.white, lineWidth: 2.3).frame(width: 48.3, height: 48.3)
+        Canvas { context, size in
+          let scale = size.width / 100
+          for (index, stroke) in [(37.1, 43.2, Color.white), (47, 53, Color(red: 0xFA / 255, green: 0xCC / 255, blue: 0x15 / 255)), (56.8, 62.9, Color.white)].enumerated() {
+            var path = Path()
+            path.move(to: CGPoint(x: stroke.0 * scale, y: 37.9 * scale))
+            path.addLine(to: CGPoint(x: stroke.1 * scale, y: 62.1 * scale))
+            context.stroke(path, with: .color(stroke.2.opacity(reduceMotion ? 1 : Logo.glow(time - Double(index) * 0.3))),
+                           style: StrokeStyle(lineWidth: 3.8 * scale, lineCap: .round))
+          }
+        }
+        if !reduceMotion {
+          LinearGradient(stops: [.init(color: .white.opacity(0), location: 0.3), .init(color: .white.opacity(0.55), location: 0.48), .init(color: .white.opacity(0), location: 0.64)],
+                         startPoint: .leading, endPoint: .trailing)
+            .rotationEffect(.degrees(15))
+            .offset(x: Logo.sheen(time) * 76)
+        }
+      }
+      .frame(width: 76, height: 76)
+      .clipShape(RoundedRectangle(cornerRadius: 17))
+      .shadow(color: Color(red: 124 / 255, green: 58 / 255, blue: 237 / 255).opacity(0.35), radius: 15, y: 10)
+    }
+    .accessibilityElement().accessibilityLabel("ByteQuay").accessibilityAddTraits(.isImage)
+  }
+
+  /// Opacity 0.45 → 1 at 40% → 0.45 over 1.8 s.
+  static func glow(_ time: Double) -> Double {
+    let phase = (time.truncatingRemainder(dividingBy: 1.8) + 1.8).truncatingRemainder(dividingBy: 1.8) / 1.8
+    let rise = phase < 0.4 ? phase / 0.4 : (1 - phase) / 0.6
+    return 0.45 + 0.55 * (0.5 - 0.5 * cos(.pi * rise))
+  }
+
+  /// The sweep crosses from −130% to 130% in the first 55% of each 3 s, then rests.
+  static func sheen(_ time: Double) -> Double {
+    let phase = time.truncatingRemainder(dividingBy: 3) / 3
+    let progress = min(1, phase / 0.55)
+    return -1.3 + 2.6 * (0.5 - 0.5 * cos(.pi * progress))
+  }
+}
+
+private struct NoMacs: View {
+  @Environment(Shell.self) private var shell
+
+  var body: some View {
+    VStack(spacing: 14) {
+      DesignIcon("monitor-smartphone", size: 44).foregroundStyle(BQ.fg2)
+      Text("No Macs yet").bqFont(20, 25, weight: .semibold, relativeTo: .title3).foregroundStyle(BQ.fg)
+      Button { shell.select(.settings) } label: {
+        Label { Text("Pair a Mac") } icon: { DesignIcon("plus", size: 16) }
+      }
+      .buttonStyle(BQButtonStyle(kind: .primary, fill: false))
+    }
+    .frame(maxWidth: .infinity)
+    .padding(.top, 80).padding(.horizontal, 24)
+  }
+}
+
+private struct LoadingCards: View {
+  var body: some View {
+    VStack(spacing: 12) {
+      ForEach([0.28, 0.35, 0.42], id: \.self) { first in
+        VStack(alignment: .leading, spacing: 10) {
+          bar(first, 12)
+          bar(0.88 - first / 3, 16)
+          bar(0.52, 12)
+        }
+        .padding(16)
+        .background(BQ.surface, in: RoundedRectangle(cornerRadius: 16))
+        .overlay { RoundedRectangle(cornerRadius: 16).strokeBorder(BQ.line, lineWidth: 1) }
+      }
+    }
+    .accessibilityElement().accessibilityLabel("Loading")
+  }
+
+  private func bar(_ width: CGFloat, _ height: CGFloat) -> some View {
+    GeometryReader { proxy in Capsule().fill(BQ.pill).frame(width: proxy.size.width * width) }.frame(height: height)
+  }
+}

@@ -98,7 +98,7 @@ struct AppStoreTests {
     #expect(!product.matches(makePR(serverHost: "github.example.com")))
     #expect(!product.matches(makePR(author: "someone", reviewers: ["sam", "jules"])))
     #expect(product.matches(makePR(author: "someone", requester: "jules", reviewers: ["another-person", "alex"])))
-    #expect(!product.matches(makePR(macID: fixture.macs[1].id)))
+    #expect(!product.matches(makePR(macID: SampleData.travel)))
 
     let wrongCombination = makePR(author: "sam", workspaceID: "engine")
     #expect(![product, platform].contains { $0.matches(wrongCombination) })
@@ -165,7 +165,7 @@ struct AppStoreTests {
 
     store.exitPreview()
     #expect(!store.isPreview && store.macs.isEmpty && store.tasks.isEmpty && store.workItems.isEmpty)
-    #expect(store.drafts.isEmpty && store.pullRequests.isEmpty && store.messages.isEmpty)
+    #expect(store.drafts.isEmpty && store.pullRequests.isEmpty)
     #expect(store.selectedMacID == nil && store.recentDays == 30)
     #expect(AppStore(defaults: defaults).macs.isEmpty)
   }
@@ -256,7 +256,7 @@ struct AppStoreTests {
   }
 
   private func makePR(
-    id: String = "pr", macID: UUID = UUID(uuidString: "00000000-0000-0000-0000-000000000001")!,
+    id: String = "pr", macID: UUID = SampleData.studio,
     author: String = "sam", workspaceID: String = "app", requester: String? = nil,
     reviewRequested: Bool = true, account: String = "github-alex", provider: String = "GITHUB", serverHost: String = "github.com", reviewers: [String] = []
   ) -> PullRequestSummary {

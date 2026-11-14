@@ -28,10 +28,28 @@ final class AppStore {
   private(set) var workItems: [WorkItemSummary] = []
   private(set) var pullRequests: [PullRequestSummary] = []
   private(set) var circles: [CircleSummary] = []
+  /// Each Mac's current decisions and results, from its latest snapshot.
+  private(set) var attentionNow: [UUID: [SnapshotProjection.Attention]] = [:]
+  /// Results this phone dismissed; the Mac keeps them.
+  private(set) var dismissedResults: Set<String> = []
+
+  func dismissResult(_ key: String) {
+    dismissedResults.insert(key)
+    if !isPreview {
+      defaults.set(Array(dismissedResults), forKey: "dismissedResults")
+    }
+  }
+
+  func undismissResult(_ key: String) {
+    dismissedResults.remove(key)
+    if !isPreview {
+      defaults.set(Array(dismissedResults), forKey: "dismissedResults")
+    }
+  }
+
   /// Each Mac's model and ByteQuay version from its latest catalog.
   private(set) var macFacts: [UUID: ReadMacFacts] = [:]
   private(set) var repositories: [WatchedRepository] = []
-  private(set) var messages: [AssistantMessage] = []
   private(set) var drafts: [UUID: String] = [:]
   private var recent = RecentHistory()
   private var sourceFences: [UUID: SourceRevision] = [:]
@@ -50,6 +68,7 @@ final class AppStore {
     self.defaults = defaults
     recentCache = RecentCardsCache(file: recentFile)
     hiddenRepositories = Set((defaults.stringArray(forKey: "hiddenRepositories") ?? []).prefix(500).filter { $0.utf8.count <= 1024 })
+    dismissedResults = Set((defaults.stringArray(forKey: "dismissedResults") ?? []).suffix(500))
     let days = defaults.integer(forKey: "recentDays")
     savedRecentDays = [7, 14, 30, 90].contains(days) ? days : 14
     if let data = defaults.data(forKey: "recentVisits") {
@@ -195,13 +214,12 @@ final class AppStore {
   func enterPreview(now: Date = .now) {
     guard !isPreview else { return }
     let preview = PreviewContent(now: now)
-    macs = preview.macs
-    tasks = preview.tasks
+    adopt(SampleData.snapshots(now: now), now: now)
+    macFacts = SampleData.facts
     workItems = preview.workItems
     pullRequests = preview.pullRequests
     circles = preview.circles
     repositories = preview.repositories
-    messages = preview.messages
     selectedMacID = nil
     isPreview = true
     previewRecent = RecentHistory()
@@ -216,11 +234,12 @@ final class AppStore {
     selectedMacID = nil
     macs = []
     tasks = []
+    attentionNow = [:]
+    macFacts = [:]
     workItems = []
     pullRequests = []
     circles = []
     repositories = []
-    messages = []
     drafts = [:]
     previewRecent = RecentHistory()
   }
@@ -246,7 +265,6 @@ final class AppStore {
     pullRequests = []
     circles = []
     repositories = []
-    messages = []
     if clearHistory {
       drafts = [:]
     }
@@ -263,6 +281,13 @@ final class AppStore {
     for snapshot in current {
       attention.merge(snapshot, now: now)
     }
+    adopt(current, now: now)
+  }
+
+  /// Macs, tasks and attention from current snapshots, the Macs' or the sample's.
+  private func adopt(_ current: [MacSnapshot], now: Date) {
+    let millis = Int64(now.timeIntervalSince1970 * 1000)
+    attentionNow = Dictionary(uniqueKeysWithValues: current.map { ($0.macID, $0.snapshot.attention) })
     macs = current.map {
       CompanionMac(id: $0.macID, name: $0.macName, accountLabel: "iCloud",
                    lastContact: max(Date(timeIntervalSince1970: Double($0.publishedAt) / 1000), presence[$0.macID] ?? .distantPast))

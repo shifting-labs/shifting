@@ -46,6 +46,8 @@ enum BQ {
     traits.userInterfaceStyle == .dark ? UIColor(red: 41 / 255, green: 45 / 255, blue: 53 / 255, alpha: 0.86) : UIColor(white: 1, alpha: 0.84)
   })
   static let switchOn = color(0x34C759, 0x30D158)
+  /// The design puts headers 54 points from the top; the Dynamic Island's safe area is 62.
+  static let headerLift: CGFloat = 8
   static let scrim = Color.black.opacity(0.32)
 
   static func color(_ light: UInt32, _ dark: UInt32) -> Color {
@@ -126,7 +128,7 @@ struct Spinner: View {
   @State private var turning = false
 
   var body: some View {
-    DesignIcon("loader-circle", size: size)
+    DesignIcon("loader", size: size)
       .rotationEffect(.degrees(turning ? 360 : 0))
       .animation(reduceMotion ? nil : .linear(duration: 0.9).repeatForever(autoreverses: false), value: turning)
       .onAppear { turning = !reduceMotion }

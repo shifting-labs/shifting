@@ -1,0 +1,160 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+import SwiftUI
+
+enum Area: String, CaseIterable, Hashable {
+  case assistant, work, settings
+}
+
+/// Which area is showing, the drawer, and whether the floating tab bar has room.
+@MainActor @Observable
+final class Shell {
+  var area = Area.assistant
+  var drawerOpen = false
+  var keyboardVisible = false
+  /// The chat on screen, which the drawer highlights.
+  var openChat: ChatRoute?
+  var assistantPath = NavigationPath()
+  var workPath = NavigationPath()
+  var settingsPath = NavigationPath()
+  /// Detail screens with their own bottom bar, such as a pull request's actions.
+  private(set) var barOwners = 0
+  /// A result just dismissed, which stays as "Dismissed · Undo" for five seconds.
+  var undo: Undo? {
+    didSet {
+      undoTask?.cancel()
+      guard let undo else { return }
+      undoTask = Task { [weak self] in
+        try? await Task.sleep(for: .seconds(5))
+        guard !Task.isCancelled, self?.undo?.key == undo.key else { return }
+        self?.undo = nil
+      }
+    }
+  }
+
+  @ObservationIgnored private var undoTask: Task<Void, Never>?
+
+  struct Undo: Equatable {
+    let title: String
+    let key: String
+  }
+
+  /// Opens a task in Work, from a card anywhere in the app.
+  func open(task: TaskSummary) {
+    area = .work
+    drawerOpen = false
+    workPath = NavigationPath([TaskRoute(macID: task.macID, taskID: task.id)])
+  }
+
+  var showsTabBar: Bool {
+    !keyboardVisible && !drawerOpen && barOwners == 0
+  }
+
+  func select(_ next: Area) {
+    if next == area {
+      switch next {
+      case .assistant: assistantPath = NavigationPath()
+      case .work: workPath = NavigationPath()
+      case .settings: settingsPath = NavigationPath()
+      }
+    }
+    area = next
+    drawerOpen = false
+  }
+
+  func claimBar() {
+    barOwners += 1
+  }
+
+  func releaseBar() {
+    barOwners = max(0, barOwners - 1)
+  }
+}
+
+/// A task on one Mac.
+struct TaskRoute: Hashable {
+  let macID: UUID
+  let taskID: String
+}
+
+/// A conversation on one Mac: an existing one, or a new one its first message starts.
+struct ChatRoute: Hashable, Identifiable {
+  let macID: UUID
+  let conversationID: String
+  var id: String {
+    "\(macID.uuidString)/\(conversationID)"
+  }
+}
+
+extension View {
+  /// For a screen with its own bottom bar: the floating tab bar steps aside while it shows.
+  func hidesTabBar() -> some View {
+    modifier(HidesTabBar())
+  }
+}
+
+private struct HidesTabBar: ViewModifier {
+  @Environment(Shell.self) private var shell
+
+  func body(content: Content) -> some View {
+    content
+      .onAppear { shell.claimBar() }
+      .onDisappear { shell.releaseBar() }
+  }
+}
+
+/// The floating capsule: Assistant · Work · Settings, with the pending decisions on Assistant.
+struct FloatingTabBar: View {
+  @Environment(Shell.self) private var shell
+  let decisions: Int
+
+  var body: some View {
+    HStack(spacing: 0) {
+      tab(.assistant, "Assistant", "message-circle")
+      tab(.work, "Work", "layers")
+      tab(.settings, "Settings", "settings")
+    }
+    .padding(4)
+    .frame(height: 62)
+    .glass(in: Capsule())
+    .padding(.horizontal, 16)
+    .accessibilityElement(children: .contain)
+    .accessibilityIdentifier("tabBar")
+  }
+
+  private func tab(_ area: Area, _ title: String, _ icon: String) -> some View {
+    let selected = shell.area == area
+    return Button { shell.select(area) } label: {
+      VStack(spacing: 2) {
+        DesignIcon(icon, size: 22)
+        Text(title).font(.system(size: 11, weight: .semibold)).lineLimit(1)
+      }
+      .foregroundStyle(selected ? BQ.brandText : BQ.fg)
+      .frame(maxWidth: .infinity, maxHeight: .infinity)
+      .background(selected ? BQ.pill : .clear, in: RoundedRectangle(cornerRadius: 27))
+      .overlay(alignment: .top) {
+        if area == .assistant, decisions > 0 {
+          Text(String(decisions)).font(.system(size: 11, weight: .bold)).foregroundStyle(BQ.warn)
+            .padding(.horizontal, 5).frame(minWidth: 18, minHeight: 18).background(BQ.warnTint, in: Capsule())
+            .offset(x: 16, y: 5)
+        }
+      }
+      .contentShape(RoundedRectangle(cornerRadius: 27))
+    }
+    .buttonStyle(.plain)
+    .accessibilityLabel(area == .assistant && decisions > 0 ? String(localized: "\(title), \(decisions) decisions") : title)
+    .accessibilityAddTraits(selected ? .isSelected : [])
+    .accessibilityIdentifier("tab-\(area.rawValue)")
+  }
+}

@@ -14,216 +14,94 @@
 import XCTest
 
 final class AssistantUITests: XCTestCase {
+  private let darkLarge = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL", "-AppleInterfaceStyle", "Dark", "--ui-dark"]
+
   @MainActor
-  func testNewConversationsReceiveCanonicalMacReplies() {
+  func testSampleHomeDrawerAndChatInLightAndDarkLargeText() {
     continueAfterFailure = false
-    let app = launch("reply")
-    chooseDestination(in: app)
-    for attempt in 0 ..< 2 {
-      if attempt > 0 {
-        app.buttons["assistantConversationOptions"].tap()
-        app.buttons["New conversation"].firstMatch.tap()
-      }
-      let editor = editor(in: app)
-      XCTAssertTrue(editor.waitForExistence(timeout: 5))
-      editor.tap()
-      editor.typeText("Fixture reply check.")
-      app.buttons["Send message"].tap()
-      assertKeyboardDismissed(in: app)
-      let reply = app.staticTexts["This fixture reply belongs to your new conversation."]
-      XCTAssertTrue(reply.waitForExistence(timeout: 35))
-      reveal(reply, in: app)
-      assertPlaybackIsReachable(in: app)
-      capture("New conversation reply \(attempt + 1)")
-    }
-  }
+    for dark in [false, true] {
+      let app = launch(["--ui-sample", "--ui-design-capture"] + (dark ? darkLarge : []))
+      let suffix = dark ? "Dark · Large text" : "Light"
+      XCTAssertTrue(app.buttons["tab-assistant"].waitForExistence(timeout: 10))
+      XCTAssertTrue(app.buttons["tab-work"].exists && app.buttons["tab-settings"].exists)
+      XCTAssertTrue(app.staticTexts["Decision"].waitForExistence(timeout: 5))
+      capture("Assistant home · \(suffix)")
 
-  @MainActor
-  func testSendingFromAccessibilityComposerRevealsReply() {
-    continueAfterFailure = false
-    let app = launch("reply", appearance: ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL", "-AppleInterfaceStyle", "Dark"])
-    chooseDestination(in: app)
-    app.buttons["assistantWriteMessage"].tap()
-    let destination = app.staticTexts["assistantComposerDestination"]
-    XCTAssertTrue(destination.waitForExistence(timeout: 5))
-    XCTAssertEqual(destination.label, "Sends to Fixture Mac")
-    XCTAssertFalse(app.buttons["assistantDestination"].isHittable, "The sheet must keep its captured Mac; its label and Send action must share that destination.")
-    let editor = editor(in: app)
-    XCTAssertTrue(editor.waitForExistence(timeout: 5))
-    editor.tap()
-    editor.typeText("Fixture reply check.")
-    app.buttons["Send message"].tap()
-    assertKeyboardDismissed(in: app)
-    let dismissed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: app.navigationBars["Message"])
-    XCTAssertEqual(XCTWaiter.wait(for: [dismissed], timeout: 5), .completed)
-    XCTAssertTrue(app.buttons["assistantWriteMessage"].isHittable)
-    let reply = app.staticTexts["This fixture reply belongs to your new conversation."]
-    XCTAssertTrue(reply.waitForExistence(timeout: 35))
-    reveal(reply, in: app)
-    assertPlaybackIsReachable(in: app)
-    capture("Sent reply · Dark · Accessibility XXXL")
-  }
-
-  @MainActor
-  func testConnectedCardsKeepOriginWhileOpeningTaskAndWorkItem() {
-    let app = launch("loaded")
-    let task = app.buttons["Open Task: Improve repository cache"]
-    reveal(task, in: app)
-    capture("Assistant Today · Light")
-    task.tap()
-    XCTAssertTrue(app.staticTexts["Reduce repeated lookups while retaining fresh repository state."].waitForExistence(timeout: 10))
-    XCTAssertTrue(app.staticTexts["Fixture Mac"].firstMatch.exists)
-    capture("Assistant linked task")
-    goBack(in: app)
-    openToday(in: app)
-    let item = app.buttons["Open Work item: Improve search"]
-    reveal(item, in: app)
-    item.tap()
-    XCTAssertTrue(app.staticTexts["Keyboard selection remains visible while navigating search results."].waitForExistence(timeout: 10))
-    XCTAssertTrue(app.staticTexts["Fixture Mac"].firstMatch.exists)
-    capture("Assistant linked work item")
-  }
-
-  @MainActor
-  func testConnectedProposalsAndActionResults() {
-    let app = launch("loaded")
-    openChat(in: app)
-    reveal(app.staticTexts["Task proposal"], in: app)
-    XCTAssertTrue(app.staticTexts["Improve keyboard navigation in search results and verify selection remains visible."].exists)
-    capture("Assistant proposal")
-    reveal(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Mac reported done")).firstMatch, in: app)
-    XCTAssertTrue(app.staticTexts["Action result"].firstMatch.exists)
-    capture("Assistant action result")
-    reveal(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Refused")).firstMatch, in: app)
-    capture("Assistant refused result")
-    XCTAssertTrue(app.staticTexts["assistantUIFixture"].exists)
-  }
-
-  @MainActor
-  func testConnectedLoadingEmptyAndFailureStates() {
-    var app = launch("loading")
-    XCTAssertTrue(app.staticTexts["Waiting for Mac…"].waitForExistence(timeout: 10))
-    XCTAssertFalse(app.staticTexts["No attention cards in this Mac's latest update."].exists)
-    capture("Assistant waiting for Mac")
-    app.terminate()
-    app = launch("empty")
-    XCTAssertTrue(app.staticTexts["No attention cards in this Mac's latest update."].waitForExistence(timeout: 10))
-    openToday(in: app)
-    reveal(app.staticTexts["No planned items in this Mac's agenda."], in: app)
-    capture("Assistant empty Today")
-    app.terminate()
-    app = launch("failure")
-    XCTAssertTrue(app.staticTexts["Could not load Today"].waitForExistence(timeout: 10))
-    XCTAssertTrue(app.buttons["assistantRefresh"].firstMatch.exists)
-    XCTAssertFalse(app.staticTexts["No attention cards in this Mac's latest update."].exists)
-    capture("Assistant refresh failure")
-  }
-
-  @MainActor
-  func testConnectedStaleAndOfflineKeepReceivedCards() {
-    for scenario in ["stale", "offline"] {
-      let app = launch(scenario)
-      let cached = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Cached · Updated")).firstMatch
-      XCTAssertTrue(cached.waitForExistence(timeout: 10))
-      XCTAssertTrue(app.staticTexts["This view could not be refreshed. Showing the last received data, if available."].exists)
-      reveal(app.staticTexts["Cache question"], in: app)
-      capture("Assistant cached cards · \(scenario)")
+      app.buttons["Chats"].firstMatch.tap()
+      XCTAssertTrue(app.buttons["New chat"].waitForExistence(timeout: 5))
+      capture("Chats · \(suffix)")
+      app.buttons["Webhook retries, Studio Mac"].tap()
+      XCTAssertTrue(app.staticTexts["Webhook retries"].waitForExistence(timeout: 5))
+      XCTAssertFalse(app.buttons["tab-assistant"].exists, "A conversation hides the tab bar")
+      capture("Conversation · \(suffix)")
+      app.buttons["Assistant"].firstMatch.tap()
+      XCTAssertTrue(app.buttons["tab-assistant"].waitForExistence(timeout: 5))
       app.terminate()
     }
   }
 
   @MainActor
-  func testConnectedCardsInDarkModeWithLargeText() {
-    let app = launch("loaded", appearance: ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL", "-AppleInterfaceStyle", "Dark"])
-    reveal(app.staticTexts["Cache question"], in: app)
-    capture("Assistant attention · Dark · Accessibility XXXL")
-    let task = app.buttons["Open Task: Improve repository cache"]
-    reveal(task, in: app)
-    XCTAssertTrue(task.isHittable)
-    capture("Assistant reference · Dark · Accessibility XXXL")
-    openToday(in: app)
-    reveal(app.staticTexts["Prepare search improvements"], in: app)
-    capture("Assistant Today · Dark · Accessibility XXXL")
+  func testComposerKeepsEachMacsDraft() {
+    continueAfterFailure = false
+    let app = launch(["--ui-sample"])
+    let field = app.textViews["Message the Assistant"].exists ? app.textViews["Message the Assistant"] : app.textFields["Message the Assistant"]
+    XCTAssertTrue(field.waitForExistence(timeout: 10))
+    let pill = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Send to ")).firstMatch
+    let first = pill.label.replacingOccurrences(of: "Send to ", with: "")
+    let other = first == "Studio Mac" ? "Travel Mac" : "Studio Mac"
+    field.tap()
+    field.typeText("Keep this draft")
+    pill.tap()
+    app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", other)).firstMatch.tap()
+    XCTAssertTrue(app.buttons["Send to \(other)"].waitForExistence(timeout: 5))
+    XCTAssertNotEqual(field.value as? String, "Keep this draft")
+    app.buttons["Send to \(other)"].tap()
+    app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", first)).firstMatch.tap()
+    XCTAssertTrue(app.buttons["Send to \(first)"].waitForExistence(timeout: 5))
+    XCTAssertEqual(field.value as? String, "Keep this draft")
   }
 
   @MainActor
-  func testConnectedConversationInDarkModeWithLargeText() {
-    let app = launch("loaded", appearance: ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL", "-AppleInterfaceStyle", "Dark"])
-    openChat(in: app)
-    reveal(app.staticTexts["Task proposal"], in: app)
-    capture("Assistant proposal · Dark · Accessibility XXXL")
-    reveal(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Mac reported done")).firstMatch, in: app)
-    capture("Assistant result · Dark · Accessibility XXXL")
-    app.buttons["assistantWriteMessage"].tap()
-    XCTAssertTrue(editor(in: app).waitForExistence(timeout: 5))
-    capture("Assistant composer · Dark · Accessibility XXXL")
-    app.buttons["Done"].tap()
-    XCTAssertTrue(app.buttons["assistantWriteMessage"].waitForExistence(timeout: 5))
+  func testConnectedTodayAndConversationFromSignedRecords() {
+    continueAfterFailure = false
+    let app = launch(["--assistant-ui-fixture", "loaded"])
+    XCTAssertTrue(app.staticTexts["Prepare search improvements"].waitForExistence(timeout: 10))
+    XCTAssertTrue(app.staticTexts["Nothing needs you"].exists)
+    capture("Connected home")
+    app.buttons["Chats"].firstMatch.tap()
+    app.buttons["Example conversation, Fixture Mac"].tap()
+    XCTAssertTrue(app.staticTexts["What should I work on next?"].waitForExistence(timeout: 10))
+    XCTAssertTrue(app.staticTexts["Prepare a focused search task."].exists)
+    capture("Connected conversation")
   }
 
   @MainActor
-  private func editor(in app: XCUIApplication) -> XCUIElement {
-    app.descendants(matching: .any).matching(identifier: "assistantDraft").firstMatch
+  func testSendingFromHomeOpensTheNewConversationsReply() {
+    continueAfterFailure = false
+    let app = launch(["--assistant-ui-fixture", "reply"])
+    let field = app.textViews["Message the Assistant"].exists ? app.textViews["Message the Assistant"] : app.textFields["Message the Assistant"]
+    XCTAssertTrue(field.waitForExistence(timeout: 10))
+    field.tap()
+    field.typeText("Fixture reply check.\n")
+    XCTAssertTrue(app.staticTexts["This fixture reply belongs to your new conversation."].waitForExistence(timeout: 20))
+    capture("Reply in new conversation")
   }
 
   @MainActor
-  private func chooseDestination(in app: XCUIApplication) {
-    app.buttons["assistantDestination"].tap()
-    app.buttons["Fixture Mac"].firstMatch.tap()
+  func testConnectedEmptyHomeSaysNothingIsWaiting() {
+    let app = launch(["--assistant-ui-fixture", "empty"])
+    XCTAssertTrue(app.staticTexts["Nothing needs you"].waitForExistence(timeout: 10))
+    XCTAssertTrue(app.staticTexts["Nothing running"].exists)
+    XCTAssertTrue(app.staticTexts["No new results"].exists)
+    capture("Connected empty home")
   }
 
   @MainActor
-  private func openChat(in app: XCUIApplication) {
-    let chat = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "assistantChat-")).firstMatch
-    reveal(chat, in: app)
-    chat.tap()
-    XCTAssertTrue(app.buttons["assistantConversationOptions"].waitForExistence(timeout: 5))
-  }
-
-  @MainActor
-  private func openToday(in app: XCUIApplication) {
-    let options = app.buttons["Assistant options"]
-    reveal(options, in: app)
-    options.tap()
-    app.buttons["Today · Fixture Mac"].firstMatch.tap()
-  }
-
-  @MainActor
-  private func goBack(in app: XCUIApplication) {
-    if app.buttons["designBack"].exists {
-      app.buttons["designBack"].tap()
-    } else {
-      app.navigationBars.buttons.element(boundBy: 0).tap()
-    }
-  }
-
-  @MainActor
-  private func launch(_ scenario: String, appearance: [String] = []) -> XCUIApplication {
+  private func launch(_ arguments: [String]) -> XCUIApplication {
     let app = XCUIApplication()
-    app.launchArguments = ["--assistant-ui-fixture", scenario] + appearance + (appearance.contains("Dark") ? ["--assistant-ui-dark"] : [])
+    app.launchArguments = arguments
     app.launch()
-    XCTAssertTrue(app.staticTexts["assistantUIFixture"].waitForExistence(timeout: 10))
     return app
-  }
-
-  @MainActor
-  private func reveal(_ element: XCUIElement, in app: XCUIApplication) {
-    app.revealAssistantElement(element)
-  }
-
-  @MainActor
-  private func assertPlaybackIsReachable(in app: XCUIApplication) {
-    let playback = app.buttons["assistantPlayback-fixture-reply"]
-    XCTAssertTrue(playback.waitForExistence(timeout: 5))
-    reveal(playback, in: app)
-    XCTAssertTrue(playback.isHittable)
-    XCTAssertEqual(playback.label, "Play reply")
-  }
-
-  @MainActor
-  private func assertKeyboardDismissed(in app: XCUIApplication) {
-    let dismissed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: app.keyboards.firstMatch)
-    XCTAssertEqual(XCTWaiter.wait(for: [dismissed], timeout: 5), .completed)
   }
 
   @MainActor

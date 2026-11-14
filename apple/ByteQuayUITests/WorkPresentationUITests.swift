@@ -18,10 +18,8 @@ final class WorkPresentationUITests: XCTestCase {
   func testWorkItemsAndInboxRemainReachableFromWork() {
     continueAfterFailure = false
     let app = XCUIApplication()
-    app.launchArguments = ["--ui-design-capture"]
+    app.launchArguments = ["--ui-sample", "--ui-design-capture"]
     app.launch()
-    XCTAssertTrue(app.buttons["enterPreview"].waitForExistence(timeout: 10))
-    app.buttons["enterPreview"].tap()
     app.buttons["tab-work"].tap()
     app.buttons["workItems"].tap()
     let item = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Make search results easier to scan")).firstMatch
@@ -57,27 +55,21 @@ final class WorkPresentationUITests: XCTestCase {
     continueAfterFailure = false
     for largeText in [false, true] {
       let app = XCUIApplication()
-      app.launchArguments = ["--ui-design-capture"]
+      app.launchArguments = ["--ui-sample", "--ui-design-capture"]
       if largeText {
         app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL", "-AppleInterfaceStyle", "Dark", "--ui-dark"]
       }
       app.launch()
-      XCTAssertTrue(app.buttons["enterPreview"].waitForExistence(timeout: 10))
-      app.buttons["enterPreview"].tap()
       app.buttons["tab-work"].tap()
       XCTAssertTrue(app.buttons["workTasks"].waitForExistence(timeout: 5))
       capture(largeText ? "Work · Dark · Accessibility XXXL" : "Work · Light")
       app.buttons["workOptions"].tap()
       app.buttons["Completed"].tap()
-      let completed = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Add keyboard shortcuts to search")).firstMatch
+      let completed = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Fix the flaky date picker test")).firstMatch
       reveal(completed, in: app)
       XCTAssertTrue(completed.isHittable)
       capture(largeText ? "Work results · Dark · Accessibility XXXL" : "Work results · Light")
-      app.buttons["workOptions"].tap()
-      app.buttons["Active"].tap()
-      let task = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Fix pagination on the activity feed")).firstMatch
-      reveal(task, in: app)
-      task.tap()
+      completed.tap()
       XCTAssertTrue(app.staticTexts["screenTitle"].waitForExistence(timeout: 5))
       XCTAssertEqual(app.staticTexts["screenTitle"].label, "Task")
       capture(largeText ? "Task detail · Dark · Accessibility XXXL" : "Task detail · Light")
@@ -103,8 +95,10 @@ final class WorkPresentationUITests: XCTestCase {
 
   @MainActor
   private func reveal(_ element: XCUIElement, in app: XCUIApplication) {
+    // The floating tab bar covers the bottom rows, so a row counts once it is above it.
+    let bar = app.descendants(matching: .any)["tabBar"]
     for _ in 0 ..< 16 {
-      if element.exists, element.isHittable {
+      if element.exists, element.isHittable, !bar.exists || element.frame.maxY <= bar.frame.minY {
         return
       }
       app.swipeUp()

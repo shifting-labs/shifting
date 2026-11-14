@@ -99,11 +99,13 @@ struct WorkView: View {
                     Rectangle().fill(CompanionStyle.separator).frame(height: 1)
                   }
                   NavigationLink {
-                    if !store.isPreview, let workspaceID = item.workspaceID {
-                      ConnectedWorkItemDetail(macID: item.macID, workspaceID: workspaceID, workItemID: item.id)
-                    } else {
-                      WorkItemDetailView(item: item)
-                    }
+                    Group {
+                      if !store.isPreview, let workspaceID = item.workspaceID {
+                        ConnectedWorkItemDetail(macID: item.macID, workspaceID: workspaceID, workItemID: item.id)
+                      } else {
+                        WorkItemDetailView(item: item)
+                      }
+                    }.hidesTabBar()
                   } label: {
                     WorkItemRow(item: item)
                   }
@@ -129,7 +131,7 @@ struct WorkView: View {
                 ForEach(olderResults, id: \.taskID) { result in
                   let originWorkspaceID = results?.workspaceID ?? workspaceID
                   NavigationLink {
-                    ConnectedTaskDetail(taskID: result.taskID, macID: macID, workspaceID: originWorkspaceID)
+                    ConnectedTaskDetail(taskID: result.taskID, macID: macID, workspaceID: originWorkspaceID).hidesTabBar()
                   } label: {
                     WorkStatusCard(color: .green) {
                       Label(result.title, systemImage: "checkmark.circle").font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
@@ -208,7 +210,7 @@ struct WorkView: View {
       VStack(alignment: .leading, spacing: 8) {
         WorkSectionHeading(title: title, count: rows.count).padding(.top, 8)
         ForEach(rows, id: \.scopedID) { task in
-          NavigationLink { TaskDetailView(task: task) } label: { TaskRow(task: task) }
+          NavigationLink { TaskDetailView(task: task).hidesTabBar() } label: { TaskRow(task: task) }
             .buttonStyle(.plain)
         }
       }

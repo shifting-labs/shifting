@@ -118,7 +118,7 @@ struct StatusChip: View {
 
 /// The design's card and sheet buttons: brand fill, raised outline, or outlined red.
 struct BQButtonStyle: ButtonStyle {
-  enum Kind { case primary, secondary, destructive, tinted, quiet, onTint }
+  enum Kind { case primary, secondary, destructive, outline, tinted, quiet, onTint }
 
   var kind: Kind = .secondary
   var height: CGFloat = 44
@@ -148,7 +148,7 @@ struct BQButtonStyle: ButtonStyle {
     guard isEnabled else { return BQ.fg3 }
     return switch kind {
     case .primary: .white
-    case .secondary, .quiet, .onTint: BQ.fg
+    case .secondary, .quiet, .onTint, .outline: BQ.fg
     case .destructive: BQ.bad
     case .tinted: BQ.brandText
     }
@@ -159,7 +159,7 @@ struct BQButtonStyle: ButtonStyle {
     return switch kind {
     case .primary: BQ.brand
     case .secondary: BQ.raised
-    case .destructive: .clear
+    case .destructive, .outline: .clear
     case .tinted, .quiet: BQ.pill
     case .onTint: BQ.surface
     }
@@ -373,6 +373,7 @@ struct NavHeader<Leading: View, Trailing: View>: View {
     }
     .padding(.horizontal, 12)
     .frame(minHeight: 52)
+    .padding(.top, -BQ.headerLift)
   }
 }
 
@@ -408,5 +409,63 @@ struct NoticeRow: View {
     .frame(minHeight: 44)
     .background(tone.background, in: RoundedRectangle(cornerRadius: 14))
     .accessibilityElement(children: .contain)
+  }
+}
+
+/// Children side by side in proportion to `weights`, like the design's 1fr 1.4fr button rows.
+struct RatioRow: Layout {
+  let weights: [CGFloat]
+  var spacing: CGFloat = 8
+
+  func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache _: inout ()) -> CGSize {
+    let widths = widths(proposal.width ?? 300, count: subviews.count)
+    let height = zip(subviews, widths).map { $0.sizeThatFits(ProposedViewSize(width: $1, height: nil)).height }.max() ?? 0
+    return CGSize(width: proposal.width ?? widths.reduce(0, +), height: height)
+  }
+
+  func placeSubviews(in bounds: CGRect, proposal _: ProposedViewSize, subviews: Subviews, cache _: inout ()) {
+    var x = bounds.minX
+    for (view, width) in zip(subviews, widths(bounds.width, count: subviews.count)) {
+      view.place(at: CGPoint(x: x, y: bounds.minY), proposal: ProposedViewSize(width: width, height: bounds.height))
+      x += width + spacing
+    }
+  }
+
+  private func widths(_ total: CGFloat, count: Int) -> [CGFloat] {
+    let weights = (0 ..< count).map { $0 < self.weights.count ? self.weights[$0] : 1 }
+    let available = max(0, total - spacing * CGFloat(max(0, count - 1)))
+    let sum = weights.reduce(0, +)
+    return weights.map { available * $0 / max(sum, 1) }
+  }
+}
+
+/// Gives its one child at most `fraction` of the offered width, aligned to the trailing edge, like a chat bubble.
+struct TrailingFraction: Layout {
+  /// The design's 84% bubble measures 88% of the feed's width once its padding is counted.
+  var fraction: CGFloat = 0.88
+
+  func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache _: inout ()) -> CGSize {
+    let width = proposal.width ?? 400
+    let size = subviews.first?.sizeThatFits(ProposedViewSize(width: width * fraction, height: nil)) ?? .zero
+    return CGSize(width: width, height: size.height)
+  }
+
+  func placeSubviews(in bounds: CGRect, proposal _: ProposedViewSize, subviews: Subviews, cache _: inout ()) {
+    guard let view = subviews.first else { return }
+    let size = view.sizeThatFits(ProposedViewSize(width: bounds.width * fraction, height: nil))
+    view.place(at: CGPoint(x: bounds.maxX - size.width, y: bounds.minY), proposal: ProposedViewSize(size))
+  }
+}
+
+extension Binding<String> {
+  /// A multi-line field types a newline for its Send key; this sends instead, as the design's keyboard does.
+  func sendingOnReturn(_ send: @escaping () -> Void) -> Binding<String> {
+    Binding(get: { wrappedValue }, set: { value in
+      if value.count == wrappedValue.count + 1, value.hasSuffix("\n") {
+        send()
+      } else {
+        wrappedValue = value
+      }
+    })
   }
 }

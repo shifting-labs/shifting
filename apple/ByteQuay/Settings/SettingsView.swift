@@ -133,9 +133,9 @@ struct SettingsView: View {
           SettingsNote("Use the same iCloud account on your iPhone and Macs. Each Mac must separately allow remote access.")
           Button(store.isPreview ? "Exit preview" : "Explore with sample data") {
             if store.isPreview {
-              store.exitPreview()
+              sync.exitSample(store: store)
             } else {
-              store.enterPreview()
+              sync.enterSample(store: store)
             }
           }.padding(14)
         }

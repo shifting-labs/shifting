@@ -17,14 +17,11 @@ final class CompanionNavigationTests: XCTestCase {
   @MainActor
   func testRootDesignInDarkAppearance() {
     let app = XCUIApplication()
-    app.launchArguments = ["--ui-design-capture", "--ui-dark"]
+    app.launchArguments = ["--ui-sample", "--ui-design-capture", "--ui-dark"]
     app.launch()
-    XCTAssertTrue(app.buttons["enterPreview"].waitForExistence(timeout: 10))
-    app.buttons["enterPreview"].tap()
-    for (tab, title) in [("assistant", "Assistant"), ("work", "Work"), ("pullRequests", "Pull requests"), ("settings", "Settings")] {
+    for (tab, title) in [("assistant", "Assistant"), ("work", "Work"), ("settings", "Settings")] {
       app.buttons["tab-\(tab)"].tap()
-      XCTAssertTrue(app.staticTexts["screenTitle"].waitForExistence(timeout: 5))
-      XCTAssertEqual(app.staticTexts["screenTitle"].label, title)
+      XCTAssertTrue(app.staticTexts[title].firstMatch.waitForExistence(timeout: 5))
       capture("\(title) · Dark default")
     }
   }
@@ -33,69 +30,28 @@ final class CompanionNavigationTests: XCTestCase {
   func testPreviewNavigationAndExit() {
     let app = XCUIApplication()
     app.launch()
-    XCTAssertTrue(app.buttons["enterPreview"].waitForExistence(timeout: 10))
+    XCTAssertTrue(app.staticTexts["No Macs yet"].waitForExistence(timeout: 10))
     capture("Unpaired")
-    app.buttons["enterPreview"].tap()
-    XCTAssertTrue(app.buttons["exitPreview"].waitForExistence(timeout: 5))
-    capture("Assistant")
-
     app.buttons["tab-work"].tap()
-    XCTAssertTrue(app.buttons["workTasks"].exists)
+    XCTAssertTrue(app.buttons["enterPreview"].waitForExistence(timeout: 5))
+    app.buttons["enterPreview"].tap()
+    // Sample data starts a fresh shell on the Assistant home.
+    XCTAssertTrue(app.staticTexts["Decision"].waitForExistence(timeout: 5))
+    app.buttons["tab-work"].tap()
+    XCTAssertTrue(app.buttons["workTasks"].waitForExistence(timeout: 5))
     app.buttons["workItems"].tap()
     XCTAssertTrue(app.staticTexts["Work"].firstMatch.exists)
     capture("Work items")
-
-    app.buttons["tab-pullRequests"].tap()
-    XCTAssertTrue(app.buttons["Recent"].waitForExistence(timeout: 5))
-    capture("Recent pull requests")
 
     app.buttons["tab-settings"].tap()
     app.buttons["settingsCircles"].tap()
     XCTAssertTrue(app.staticTexts["screenTitle"].waitForExistence(timeout: 5))
     capture("Circles")
-    app.buttons["exitPreview"].tap()
-    XCTAssertTrue(app.staticTexts["screenTitle"].waitForExistence(timeout: 5))
+    app.buttons["designBack"].tap()
+    reveal(app.buttons["Exit preview"], in: app)
+    app.buttons["Exit preview"].tap()
+    XCTAssertTrue(app.staticTexts["No Macs yet"].waitForExistence(timeout: 5))
     XCTAssertFalse(app.staticTexts["Studio Mac"].exists)
-    app.buttons["tab-assistant"].tap()
-    XCTAssertTrue(app.buttons["enterPreview"].waitForExistence(timeout: 5))
-  }
-
-  @MainActor
-  func testComposerPreservesDraftWhenChangingMac() {
-    let app = XCUIApplication()
-    app.launch()
-    app.buttons["enterPreview"].tap()
-    app.buttons["assistantDestination"].tap()
-    app.buttons["Studio Mac"].firstMatch.tap()
-    let editor = app.descendants(matching: .any).matching(identifier: "assistantDraft").firstMatch
-    XCTAssertTrue(editor.waitForExistence(timeout: 5))
-    editor.tap()
-    editor.typeText("Keep this draft with Studio Mac")
-    app.buttons["designBack"].tap()
-    app.buttons["assistantDestination"].tap()
-    app.buttons["Travel Mac"].firstMatch.tap()
-    XCTAssertEqual(editor.value as? String ?? "", "")
-    app.buttons["designBack"].tap()
-    app.buttons["assistantDestination"].tap()
-    app.buttons["Studio Mac"].firstMatch.tap()
-    XCTAssertEqual(editor.value as? String, "Keep this draft with Studio Mac")
-  }
-
-  @MainActor
-  func testRecentFiltersAndHistoryClear() {
-    let app = XCUIApplication()
-    app.launch()
-    app.buttons["enterPreview"].tap()
-    app.buttons["tab-pullRequests"].tap()
-    XCTAssertTrue(app.buttons["Recent"].waitForExistence(timeout: 5))
-    app.buttons["Manage"].tap()
-    XCTAssertTrue(app.staticTexts["screenTitle"].waitForExistence(timeout: 5))
-    app.buttons["clearRecentHistory"].tap()
-    app.sheets.buttons["Clear history"].tap()
-    app.buttons["designBack"].tap()
-    XCTAssertTrue(app.staticTexts["No recent pull requests"].waitForExistence(timeout: 5))
-    app.buttons["Review requested"].tap()
-    XCTAssertFalse(app.staticTexts["No matching pull requests"].exists)
   }
 
   @MainActor
@@ -116,7 +72,7 @@ final class CompanionNavigationTests: XCTestCase {
     capture("iCloud connection unavailable in unsigned build")
 
     app.buttons["designBack"].tap()
-    app.buttons["tab-assistant"].tap()
+    app.buttons["tab-work"].tap()
     XCTAssertTrue(app.buttons["enterPreview"].waitForExistence(timeout: 5))
     app.buttons["enterPreview"].tap()
     app.buttons["tab-settings"].tap()
@@ -144,8 +100,10 @@ final class CompanionNavigationTests: XCTestCase {
 
   @MainActor
   private func reveal(_ element: XCUIElement, in app: XCUIApplication) {
+    // The floating tab bar covers the bottom rows, so a row counts once it is above it.
+    let bar = app.descendants(matching: .any)["tabBar"]
     for _ in 0 ..< 8 {
-      if element.exists, element.isHittable {
+      if element.exists, element.isHittable, !bar.exists || element.frame.maxY <= bar.frame.minY {
         return
       }
       app.swipeUp()

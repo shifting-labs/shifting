@@ -32,8 +32,6 @@ struct ConnectedPullRequestDetail: View {
   @State private var visible = false
   @State private var sending = false
   @State private var queued = false
-  @State private var assistantAttachment: AssistantPRAttachment?
-  @State private var showAssistant = false
   @State private var showRequests = false
   @State private var tab: PullRequestDetailTab
 
@@ -69,13 +67,6 @@ struct ConnectedPullRequestDetail: View {
     return [ReadAddress(macID: request.macID, query: query), ReadAddress(macID: request.macID, query: .catalog)]
   }
 
-  private var attachable: AssistantPRAttachment? {
-    let catalog = sync.reads.state(.catalog, macID: request.macID)
-    guard !state.isStale, !catalog.isStale, let detail, let grant = sync.activeGrant(request.macID),
-          case let .catalog(value) = catalog.data, let workspace = value.workspaces.first(where: { $0.id == request.workspaceID }) else { return nil }
-    return try? AssistantPRAttachment(macID: request.macID, accountScope: grant.accountScope, detail: detail, workspace: workspace)
-  }
-
   var body: some View {
     screen
       .navigationDestination(item: $destination) { selected in
@@ -84,11 +75,6 @@ struct ConnectedPullRequestDetail: View {
           ConnectedTaskDetail(taskID: taskID, macID: macID, workspaceID: workspaceID)
         case let .section(request, head, section, hostingRepositoryID, review):
           PullRequestSectionView(request: request, head: head, section: section, hostingRepositoryID: hostingRepositoryID, reviewLink: review)
-        }
-      }
-      .navigationDestination(isPresented: $showAssistant) {
-        if let assistantAttachment {
-          AssistantView(attachment: assistantAttachment)
         }
       }
       .navigationDestination(isPresented: $showRequests) {
@@ -322,13 +308,6 @@ struct ConnectedPullRequestDetail: View {
   private var moreActions: some View {
     Menu {
       if let detail {
-        Button("Ask Assistant about this PR", systemImage: "sparkles") {
-          if let attachable {
-            assistantAttachment = attachable
-            store.selectedMacID = request.macID
-            showAssistant = true
-          }
-        }.disabled(attachable == nil)
         if detail.state.uppercased() == "OPEN" {
           Button("Merge pull request", systemImage: "arrow.triangle.merge") { prepare(.merge) }
             .disabled(detail.draft || actionContext(requiresWrite: true) == nil || sending)

@@ -292,7 +292,7 @@ struct UnpairedView: View {
       if let message = sync.message {
         Text(message).font(.footnote).foregroundStyle(.secondary)
       }
-      Button("Explore preview") { store.enterPreview() }
+      Button("Explore preview") { sync.enterSample(store: store) }
         .buttonStyle(.borderedProminent)
         .controlSize(.large)
         .accessibilityIdentifier("enterPreview")

@@ -1,0 +1,363 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+import ByteQuaySync
+import Foundation
+import SwiftUI
+
+/// A paired Mac as cards, menus and Settings draw it.
+struct MacBadge: Identifiable, Hashable {
+  let id: UUID
+  let name: String
+  let icon: String
+  let colorIndex: Int
+  let online: Bool
+  let needsUpdate: Bool
+  let lastContact: Date
+
+  static let palette = [BQ.color(0x1B7C83, 0x76C9C2), BQ.color(0xBC4C00, 0xF3B17B), BQ.color(0x8250DF, 0xC3A1F7)]
+  /// The presence mark is refreshed every five minutes; a little longer without one means the Mac is asleep or off.
+  static let awakeWindow: TimeInterval = 6 * 60
+
+  var color: Color {
+    Self.palette[colorIndex % Self.palette.count]
+  }
+
+  var dot: Color {
+    needsUpdate ? BQ.warn : online ? BQ.ok : BQ.fg3
+  }
+
+  func label(now: Date = .now) -> String {
+    if needsUpdate {
+      return String(localized: "Update ByteQuay on this Mac")
+    }
+    if online {
+      return String(localized: "Online")
+    }
+    return String(localized: "Last seen \(Feed.ago(lastContact, now: now))")
+  }
+
+  /// MacBook models draw a laptop and iMacs a monitor with a dot; anything else a monitor.
+  static func icon(model: String?) -> String {
+    guard let model else { return "monitor" }
+    if model.hasPrefix("MacBook") {
+      return "laptop"
+    }
+    if model.hasPrefix("iMac") {
+      return "monitor-dot"
+    }
+    return "monitor"
+  }
+}
+
+/// One delivery or outcome chip, as `StatusChip` draws it.
+struct Delivery: Equatable {
+  let icon: String
+  let label: String
+  let tone: Tone
+  var spinning = false
+
+  var chip: StatusChip {
+    StatusChip(icon: icon, text: label, tone: tone, spinning: spinning)
+  }
+
+  static func of(_ entry: OutboxEntry, mac: MacBadge, done: String = String(localized: "Done"), now: Date = .now) -> Delivery {
+    switch entry.state(now: now) {
+    case .localUnsent: Delivery(icon: "smartphone", label: String(localized: "Not sent"), tone: .neutral)
+    case .deliveryUnconfirmed: Delivery(icon: "arrow-up", label: String(localized: "Sending"), tone: .neutral)
+    case .cloudSubmitted:
+      mac.online ? Delivery(icon: "arrow-up", label: String(localized: "Sending"), tone: .neutral)
+        : Delivery(icon: "hourglass", label: String(localized: "Waiting · \(mac.name)"), tone: .warn)
+    case .accepted: Delivery(icon: "check", label: String(localized: "Delivered"), tone: .info)
+    case .completed: Delivery(icon: "circle-check", label: done, tone: .ok)
+    case .rejected: Delivery(icon: "triangle-alert", label: String(localized: "Refused by \(mac.name)"), tone: .warn)
+    case .uncertain, .outcomeUnknown: Delivery(icon: "triangle-alert", label: String(localized: "Not confirmed"), tone: .warn)
+    case .expiredUnsent: Delivery(icon: "timer-off", label: String(localized: "Expired · not delivered"), tone: .neutral)
+    }
+  }
+}
+
+/// What the Assistant page and the Work lists show, built from the Macs' signed snapshots and reads.
+@MainActor
+struct Feed {
+  let store: AppStore
+  let sync: CompanionSyncService
+  var now: Date = .now
+
+  // MARK: Macs
+
+  var macs: [MacBadge] {
+    store.macs.enumerated().map { index, mac in
+      MacBadge(id: mac.id, name: mac.name, icon: MacBadge.icon(model: store.macFacts[mac.id]?.model), colorIndex: index,
+               online: store.isPreview || now.timeIntervalSince(mac.lastContact) < MacBadge.awakeWindow,
+               needsUpdate: sync.macNeedsUpdate(mac.id), lastContact: mac.lastContact)
+    }
+  }
+
+  func mac(_ id: UUID) -> MacBadge {
+    macs.first { $0.id == id } ?? MacBadge(id: id, name: String(localized: "Mac"), icon: "monitor", colorIndex: 0, online: false, needsUpdate: false, lastContact: .distantPast)
+  }
+
+  // MARK: Decisions
+
+  struct Decision: Identifiable {
+    let id: String
+    let mac: MacBadge
+    let task: TaskSummary?
+    let entry: SnapshotProjection.Attention
+    /// The task read's card, once loaded: its question, options, command and scope.
+    let card: ReadTaskDecision?
+    let reply: OutboxEntry?
+
+    var isQuestion: Bool {
+      card.map { $0.kind == "question" } ?? (entry.ask == .question)
+    }
+
+    var deadline: Date {
+      Date(timeIntervalSince1970: Double(entry.deadline ?? entry.occurredAt) / 1000)
+    }
+
+    var title: String {
+      if let question = card?.questions.first {
+        return question.text
+      }
+      if card?.command != nil, let agent = task?.agent {
+        return String(localized: "Allow \(agent) to run this command?")
+      }
+      return card?.title ?? entry.title
+    }
+  }
+
+  /// Pending decisions, soonest deadline first, with any answer this phone sent.
+  var decisions: [Decision] {
+    store.attentionNow.flatMap { macID, items in
+      items.filter { $0.kind == .decision && $0.status == .pending && ($0.deadline ?? 0) > Feed.milliseconds(now) }.map { item in
+        let task = store.tasks.first { $0.macID == macID && $0.id == item.taskID }
+        let card = taskDetail(macID: macID, workspaceID: item.workspaceID, taskID: item.taskID)?.decisions.first { $0.decisionID == item.id }
+        let reply = sync.outbox.visibleEntries.last { entry in
+          guard entry.request.destinationMacID == macID, case let .replyToDecision(decisionID, _, _, _, _) = entry.request.operation else { return false }
+          return decisionID == item.id
+        }
+        return Decision(id: item.id, mac: mac(macID), task: task, entry: item, card: card, reply: reply)
+      }
+    }.sorted { ($0.entry.deadline ?? 0) < ($1.entry.deadline ?? 0) }
+  }
+
+  // MARK: Tasks
+
+  struct Run: Identifiable {
+    let task: TaskSummary
+    let mac: MacBadge
+    let detail: ReadTaskDetail?
+    let latest: OutboxEntry?
+    var id: String {
+      task.scopedID
+    }
+
+    /// The step the agent is on, else what it was asked.
+    var line: String {
+      if let step = detail?.currentTurn?.plan?.first(where: { $0.state == .inProgress }) {
+        return step.text
+      }
+      return detail?.currentTurn?.request?.text ?? task.currentRequest
+    }
+  }
+
+  var running: [Run] {
+    store.tasks.filter { $0.status == .running || $0.status == .stopped || $0.status == .failed }.map(run)
+  }
+
+  func run(_ task: TaskSummary) -> Run {
+    let detail = task.workspaceID.flatMap { taskDetail(macID: task.macID, workspaceID: $0, taskID: task.id) }
+    let latest = sync.outbox.visibleEntries.last { entry in
+      guard entry.request.destinationMacID == task.macID else { return false }
+      return switch entry.request.operation {
+      case let .stop(.task(taskID, _)), let .steer(.task(taskID, _), _): taskID == task.id
+      case let .continueTask(_, taskID, _, _): taskID == task.id
+      default: false
+      }
+    }
+    return Run(task: task, mac: mac(task.macID), detail: detail, latest: latest)
+  }
+
+  struct Result: Identifiable {
+    let run: Run
+    let entry: SnapshotProjection.Attention
+    var id: String {
+      entry.id
+    }
+
+    var result: ReadTaskLatestResult? {
+      run.detail?.latestResult
+    }
+
+    /// The result's first line, which says what happened.
+    var verdict: String {
+      result.map { Feed.firstLine($0.text) } ?? run.task.title
+    }
+  }
+
+  /// Results not dismissed on this phone, newest first; `keeping` is one just dismissed that can still be undone.
+  var results: [Result] {
+    results(keeping: nil)
+  }
+
+  func results(keeping undo: String?) -> [Result] {
+    store.attentionNow.flatMap { macID, items in
+      items.filter { item in
+        let key = Feed.resultKey(macID: macID, id: item.id)
+        return item.kind == .result && (!store.dismissedResults.contains(key) || key == undo)
+      }.compactMap { item -> Result? in
+        guard let task = store.tasks.first(where: { $0.macID == macID && $0.id == item.taskID }) else { return nil }
+        return Result(run: run(task), entry: item)
+      }
+    }.sorted { $0.entry.occurredAt > $1.entry.occurredAt }
+  }
+
+  nonisolated static func resultKey(macID: UUID, id: String) -> String {
+    "\(macID.uuidString)/\(id)"
+  }
+
+  // MARK: Today
+
+  struct TodayItem: Identifiable {
+    let mac: MacBadge
+    let day: String
+    let item: ReadAssistantTodayItem
+    let tick: OutboxEntry?
+    var id: String {
+      "\(mac.id.uuidString)/\(item.id)"
+    }
+
+    /// Done on the Mac, or ticked here and not refused.
+    var done: Bool {
+      if let tick, case let .markToday(_, _, done) = tick.request.operation, ![.rejected, .expiredUnsent].contains(tick.state()) {
+        return done
+      }
+      return item.status == "done"
+    }
+
+    var kind: Kind {
+      switch item.reference?.kind {
+      case "pullRequest": .pullRequest
+      case "task": .task
+      case "workItem": .issue
+      default: .todo
+      }
+    }
+
+    enum Kind {
+      case pullRequest, task, issue, todo
+
+      var icon: String {
+        switch self {
+        case .pullRequest: "git-pull-request"
+        case .task: "square-terminal"
+        case .issue: "circle-dot"
+        case .todo: "list-todo"
+        }
+      }
+
+      var label: String {
+        switch self {
+        case .pullRequest: String(localized: "Pull request")
+        case .task: String(localized: "Task")
+        case .issue: String(localized: "Issue")
+        case .todo: String(localized: "To-do")
+        }
+      }
+    }
+  }
+
+  struct Today {
+    let day: String
+    let items: [TodayItem]
+    var done: Int {
+      items.filter(\.done).count
+    }
+  }
+
+  /// Every paired Mac's plan for today in one list.
+  var today: Today? {
+    var day: String?
+    var items: [TodayItem] = []
+    for badge in macs {
+      guard case let .assistantToday(value) = sync.reads.state(.assistantToday, macID: badge.id).data, value.state == "READY" else { continue }
+      day = day ?? value.day
+      for item in value.items {
+        let tick = sync.outbox.visibleEntries.last { entry in
+          guard entry.request.destinationMacID == badge.id, case let .markToday(day, id, _) = entry.request.operation else { return false }
+          return day == value.day && id == item.id
+        }
+        items.append(TodayItem(mac: badge, day: value.day, item: item, tick: tick))
+      }
+    }
+    guard let day, !items.isEmpty else { return nil }
+    return Today(day: day, items: items)
+  }
+
+  // MARK: Helpers
+
+  func taskDetail(macID: UUID, workspaceID: String, taskID: String) -> ReadTaskDetail? {
+    guard case let .task(detail) = sync.reads.state(.task(workspaceID: workspaceID, taskID: taskID), macID: macID).data else { return nil }
+    return detail
+  }
+
+  nonisolated static func milliseconds(_ date: Date) -> Int64 {
+    Int64(date.timeIntervalSince1970 * 1000)
+  }
+
+  nonisolated static func firstLine(_ text: String) -> String {
+    String(text.split(separator: "\n", omittingEmptySubsequences: true).first ?? Substring(text))
+  }
+
+  /// "12 min", "1 h", "3 d": how long ago or how long something has run.
+  nonisolated static func span(_ seconds: TimeInterval) -> String {
+    let minutes = max(0, Int(seconds / 60))
+    if minutes < 60 {
+      return minutes == 0 ? String(localized: "now") : String(localized: "\(minutes) min")
+    }
+    let hours = minutes / 60
+    if hours < 24 {
+      return String(localized: "\(hours) h")
+    }
+    return String(localized: "\(hours / 24) d")
+  }
+
+  nonisolated static func ago(_ date: Date, now: Date = .now) -> String {
+    let text = span(now.timeIntervalSince(date))
+    return text == String(localized: "now") ? String(localized: "just now") : String(localized: "\(text) ago")
+  }
+
+  /// "4:12": minutes and seconds left.
+  nonisolated static func countdown(_ seconds: TimeInterval) -> String {
+    let value = max(0, Int(seconds.rounded(.up)))
+    return String(format: "%d:%02d", value / 60, value % 60)
+  }
+
+  /// "8:53", "Yesterday", "Mon": when something happened, as lists show it.
+  nonisolated static func clock(_ date: Date, now: Date = .now) -> String {
+    let calendar = Calendar.current
+    // Like the design, a morning time drops its "AM"; an afternoon one keeps "PM".
+    if calendar.isDate(date, inSameDayAs: now) {
+      return date.formatted(date: .omitted, time: .shortened).replacingOccurrences(of: "\u{202F}AM", with: "").replacingOccurrences(of: " AM", with: "")
+    }
+    if calendar.isDateInYesterday(date) {
+      return String(localized: "Yesterday")
+    }
+    if now.timeIntervalSince(date) < 6 * 86400 {
+      return date.formatted(.dateTime.weekday(.abbreviated))
+    }
+    return date.formatted(.dateTime.month(.abbreviated).day())
+  }
+}

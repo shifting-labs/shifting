@@ -39,6 +39,12 @@ final class CompanionAppDelegate: NSObject, UIApplicationDelegate {
       connection = CloudConnectionService()
     #endif
     super.init()
+    #if DEBUG
+      // Screenshots and design comparisons start in "Explore with sample data".
+      if ProcessInfo.processInfo.arguments.contains("--ui-sample") {
+        sync.enterSample(store: store)
+      }
+    #endif
   }
 
   lazy var background = CompanionBackgroundRefresh { [weak self] in

@@ -19,13 +19,11 @@ final class SettingsPresentationUITests: XCTestCase {
     continueAfterFailure = false
     for largeText in [false, true] {
       let app = XCUIApplication()
-      app.launchArguments = ["--ui-design-capture"]
+      app.launchArguments = ["--ui-sample", "--ui-design-capture"]
       if largeText {
         app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL", "-AppleInterfaceStyle", "Dark", "--ui-dark"]
       }
       app.launch()
-      XCTAssertTrue(app.buttons["enterPreview"].waitForExistence(timeout: 10))
-      app.buttons["enterPreview"].tap()
       app.buttons["tab-settings"].tap()
       capture("Settings", largeText: largeText)
       reveal(app.buttons["settingsRepositories"], in: app)
@@ -94,13 +92,11 @@ final class SettingsPresentationUITests: XCTestCase {
     continueAfterFailure = false
     for largeText in [false, true] {
       let app = XCUIApplication()
-      app.launchArguments = ["--ui-design-capture"]
+      app.launchArguments = ["--ui-sample", "--ui-design-capture"]
       if largeText {
         app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL", "-AppleInterfaceStyle", "Dark", "--ui-dark"]
       }
       app.launch()
-      XCTAssertTrue(app.buttons["enterPreview"].waitForExistence(timeout: 10))
-      app.buttons["enterPreview"].tap()
       app.buttons["tab-settings"].tap()
       let storage = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Synced storage")).firstMatch
       reveal(storage, in: app)
@@ -147,8 +143,10 @@ final class SettingsPresentationUITests: XCTestCase {
 
   @MainActor
   private func reveal(_ element: XCUIElement, in app: XCUIApplication) {
+    // The floating tab bar covers the bottom rows, so a row counts once it is above it.
+    let bar = app.descendants(matching: .any)["tabBar"]
     for _ in 0 ..< 10 {
-      if element.exists, element.isHittable,
+      if element.exists, element.isHittable, !bar.exists || element.frame.maxY <= bar.frame.minY,
          element.elementType != .switch || element.frame.maxY < app.frame.maxY - 40
       {
         return

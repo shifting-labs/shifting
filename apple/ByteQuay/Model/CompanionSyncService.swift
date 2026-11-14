@@ -102,8 +102,38 @@ final class CompanionSyncService {
   @ObservationIgnored private var pairingDiscovery = PairingDiscovery()
   @ObservationIgnored private var pairingDiscoveryScope: String?
   private(set) var message: String?
+  /// When every Mac and receipt last refreshed completely.
+  private(set) var lastSyncedAt: Date?
+  /// This iPhone has no network path; sends wait as Not sent.
+  var isOffline: Bool {
+    network.isOffline
+  }
+
+  @ObservationIgnored private let network = NetworkPath()
   /// Set for a Mac whose protocol differs from this iPhone's; nothing else is exchanged with it until one side updates.
   private(set) var versionNotes: [UUID: String] = [:]
+  private var macProtocols: [UUID: Int] = [:]
+
+  /// "Explore with sample data": the sample Macs' snapshots in the store and their reads here, until `exitSample`.
+  func enterSample(store: AppStore, now: Date = .now) {
+    store.enterPreview(now: now)
+    for (address, data) in SampleData.reads(now: now) {
+      // Never stale and never expired: the sample doesn't refresh.
+      reads.adopt(ReadViewState(data: data, generatedAt: .distantFuture), query: address.query, macID: address.macID)
+    }
+  }
+
+  func exitSample(store: AppStore) {
+    store.exitPreview()
+    reads.clear(macID: SampleData.studio)
+    reads.clear(macID: SampleData.travel)
+  }
+
+  /// The Mac runs an older ByteQuay than this phone needs.
+  func macNeedsUpdate(_ macID: UUID) -> Bool {
+    (macProtocols[macID] ?? CompanionProtocol.version) < CompanionProtocol.version
+  }
+
   private(set) var contentBytes: Int64?
   /// This iPhone's own GitHub and GitLab sign-ins, used to read pull requests without a Mac.
   let hosting: HostingAccounts
@@ -315,6 +345,7 @@ final class CompanionSyncService {
           try checkGeneration(current)
           seen[entry.id] = mark.seenAt
           versionNotes[entry.id] = Self.versionNote(mark.protocolVersion, macName: entry.grant.macName)
+          macProtocols[entry.id] = mark.protocolVersion
         }
         if let note = versionNotes[entry.id] {
           message = note
@@ -357,6 +388,7 @@ final class CompanionSyncService {
       store.activateRecent(scope: scope)
       persist()
       guard complete, receiptsComplete else { return .failed }
+      lastSyncedAt = .now
       if oldSnapshots != snapshots || oldGrants != paired.map(\.grant) || oldReceipts != outbox.visibleEntries.compactMap(\.signedReceipt) {
         return .newData
       }

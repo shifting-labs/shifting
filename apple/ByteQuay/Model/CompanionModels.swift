@@ -151,20 +151,6 @@ struct WatchedRepository: Identifiable, Hashable, Sendable {
   }
 }
 
-enum MessageRole: Sendable {
-  case user, assistant
-}
-
-struct AssistantMessage: Identifiable, Hashable, Sendable {
-  let id: String
-  let macID: UUID
-  let role: MessageRole
-  let text: String
-  var scopedID: String {
-    "\(macID.uuidString)/\(id)"
-  }
-}
-
 struct RecentVisit: Codable, Equatable, Sendable {
   let macID: UUID
   let workspaceID: String

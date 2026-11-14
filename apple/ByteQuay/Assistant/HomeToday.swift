@@ -1,0 +1,216 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+import ByteQuaySync
+import SwiftUI
+
+/// Today's plan: each row ticks off with its checkbox and expands to say more and offer one action.
+struct TodayCard: View {
+  let today: Feed.Today
+  @State private var open: String?
+
+  var body: some View {
+    BQCard(strip: BQ.brand) {
+      CardKicker(icon: "calendar-days", text: "Today", color: BQ.brandText,
+                 side: StatusChip(icon: "check", text: "\(today.done)/\(today.items.count)"))
+      Text(Self.title(today.day)).bqFont(17, 23, weight: .semibold, relativeTo: .headline).foregroundStyle(BQ.fg)
+      VStack(spacing: 0) {
+        ForEach(today.items) { item in
+          TodayRow(item: item, open: open == item.id) { open = open == item.id ? nil : item.id }
+        }
+      }
+    }
+  }
+
+  /// "Friday, November 14" from the agenda's `yyyy-MM-dd`.
+  static func title(_ day: String) -> String {
+    let parser = DateFormatter()
+    parser.calendar = Calendar(identifier: .gregorian)
+    parser.locale = Locale(identifier: "en_US_POSIX")
+    parser.dateFormat = "yyyy-MM-dd"
+    guard let date = parser.date(from: day) else { return day }
+    return date.formatted(.dateTime.weekday(.wide).month(.wide).day())
+  }
+}
+
+private struct TodayRow: View {
+  @Environment(AppStore.self) private var store
+  @Environment(CompanionSyncService.self) private var sync
+  @Environment(Overlays.self) private var overlays
+  @Environment(Shell.self) private var shell
+  let item: Feed.TodayItem
+  let open: Bool
+  let toggle: () -> Void
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 0) {
+      HStack(alignment: .top, spacing: 2) {
+        Button(action: tick) {
+          RoundedRectangle(cornerRadius: 7)
+            .strokeBorder(item.done ? BQ.brand : BQ.fg3, lineWidth: 1.5)
+            .background(item.done ? BQ.brand : .clear, in: RoundedRectangle(cornerRadius: 7))
+            .overlay {
+              if item.done {
+                DesignIcon("check", size: 15).foregroundStyle(.white)
+              }
+            }
+            .frame(width: 22, height: 22)
+            .frame(width: 44, height: 48)
+        }
+        .buttonStyle(.plain).padding(.leading, -11)
+        .accessibilityLabel(item.item.title).accessibilityValue(item.done ? "Done" : "Not done")
+        .accessibilityAddTraits(.isToggle)
+        Button(action: toggle) {
+          HStack(alignment: .top, spacing: 8) {
+            VStack(alignment: .leading, spacing: 2) {
+              Text(item.item.title).bqFont(16, 21, relativeTo: .callout)
+                .foregroundStyle(item.done ? BQ.fg2 : BQ.fg).strikethrough(item.done, color: BQ.fg2)
+              HStack(spacing: 5) {
+                DesignIcon(item.kind.icon, size: 13)
+                Text("\(item.kind.label) · \(subtitle)")
+              }
+              .bqFont(13, 18, relativeTo: .footnote).foregroundStyle(BQ.fg2)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            DesignIcon("chevron-right", size: 17).foregroundStyle(BQ.fg3).rotationEffect(.degrees(open ? 90 : 0)).padding(.top, 2)
+              .animation(.easeOut(duration: 0.16), value: open)
+          }
+          .padding(.top, 12).padding(.bottom, 10)
+          .frame(minHeight: 48)
+          .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint(open ? "Collapses" : "Expands")
+      }
+      if open {
+        VStack(alignment: .leading, spacing: 10) {
+          if let detail = item.item.reference?.title, !detail.isEmpty {
+            Text(detail).bqFont(15, 21, relativeTo: .subheadline).foregroundStyle(BQ.fg)
+          }
+          action
+        }
+        .padding(.leading, 35).padding(.bottom, 14)
+      }
+    }
+    .overlay(alignment: .top) { Rectangle().fill(BQ.sep).frame(height: 0.5) }
+  }
+
+  private var subtitle: String {
+    item.item.reason
+  }
+
+  @ViewBuilder private var action: some View {
+    switch item.kind {
+    case .pullRequest:
+      actionButton("Open pull request", icon: "git-pull-request", primary: false) { shell.select(.work) }
+    case .task:
+      actionButton("Open task", icon: "square-terminal", primary: false) {
+        if let id = item.item.reference?.taskID, let task = store.tasks.first(where: { $0.macID == item.mac.id && $0.id == id }) {
+          shell.open(task: task)
+        }
+      }
+    case .issue:
+      actionButton("Open issue", icon: "circle-dot", primary: false) { shell.select(.work) }
+    case .todo:
+      actionButton("Start task", icon: "play", primary: true) { shell.select(.work) }
+    }
+  }
+
+  private func actionButton(_ title: String, icon: String, primary: Bool, perform: @escaping () -> Void) -> some View {
+    Button(action: perform) { Label { Text(title) } icon: { DesignIcon(icon, size: 16) } }
+      .buttonStyle(BQButtonStyle(kind: primary ? .primary : .secondary, height: 40, fill: false))
+  }
+
+  private func tick() {
+    let operation = RemoteOperation.markToday(day: item.day, item: item.item.id, done: !item.done)
+    Task { await CardSender(store: store, sync: sync, overlays: overlays).send(operation, to: item.mac.id) }
+  }
+}
+
+/// Your pull requests, reviews asked of you, and tasks still going, as compact rows.
+struct MyWorkSection: View {
+  @Environment(AppStore.self) private var store
+  @Environment(Shell.self) private var shell
+  let feed: Feed
+
+  var body: some View {
+    let groups = groups
+    let count = store.pullRequests.filter { ($0.isMine && $0.state == .open) || ($0.reviewRequested && $0.state == .open) }.count
+    VStack(alignment: .leading, spacing: 12) {
+      HStack(alignment: .firstTextBaseline, spacing: 8) {
+        Text("My work").bqFont(22, 28, weight: .bold, relativeTo: .title3).foregroundStyle(BQ.fg)
+        Text(String(count)).bqFont(15, 20, relativeTo: .subheadline).monospacedDigit().foregroundStyle(BQ.fg2)
+      }
+      .padding(.horizontal, 4).accessibilityElement(children: .combine).accessibilityAddTraits(.isHeader)
+      if groups.isEmpty {
+        Text("Nothing open").bqFont(16, 21, relativeTo: .callout).foregroundStyle(BQ.fg2).padding(.horizontal, 4).padding(.bottom, 4)
+      } else {
+        BQCard(strip: BQ.brand) {
+          CardKicker(icon: "user", text: "My work", color: BQ.brandText)
+          VStack(alignment: .leading, spacing: 12) {
+            ForEach(groups, id: \.title) { group in
+              VStack(alignment: .leading, spacing: 0) {
+                HStack(spacing: 6) {
+                  Text(group.title.uppercased())
+                  Text(String(group.rows.count)).fontWeight(.medium)
+                }
+                .bqFont(13, 18, weight: .semibold, relativeTo: .footnote).foregroundStyle(BQ.fg2).kerning(0.3)
+                ForEach(group.rows.prefix(4), id: \.id) { row in
+                  Button(action: row.open) {
+                    HStack(alignment: .top, spacing: 10) {
+                      DesignIcon(row.icon, size: 17).foregroundStyle(row.color).padding(.top, 2)
+                      VStack(alignment: .leading, spacing: 0) {
+                        Text(row.title).bqFont(15.5, 20, weight: .medium, relativeTo: .subheadline).foregroundStyle(BQ.fg)
+                        Text(row.subtitle).bqFont(13, 18, relativeTo: .footnote).foregroundStyle(BQ.fg2)
+                      }
+                      .frame(maxWidth: .infinity, alignment: .leading)
+                      DesignIcon("chevron-right", size: 17).foregroundStyle(BQ.fg3)
+                    }
+                    .padding(.vertical, 8).frame(minHeight: 48).contentShape(Rectangle())
+                  }
+                  .buttonStyle(.plain)
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+    .padding(.top, 8)
+    .id("section-my work")
+  }
+
+  private struct Row {
+    let id: String
+    let icon: String
+    let color: Color
+    let title: String
+    let subtitle: String
+    let open: () -> Void
+  }
+
+  private var groups: [(title: String, rows: [Row])] {
+    let pullRow = { (pull: PullRequestSummary) in
+      Row(id: pull.scopedID, icon: pull.state == .merged ? "git-merge" : pull.state == .closed ? "git-pull-request-closed" : "git-pull-request",
+          color: pull.state == .merged ? BQ.merged : pull.state == .closed ? BQ.bad : BQ.ok,
+          title: pull.title, subtitle: "\(pull.repository) #\(pull.number) · \(pull.checksSummary)") { shell.select(.work) }
+    }
+    let yours = store.pullRequests.filter { $0.isMine && $0.state == .open }.map(pullRow)
+    let reviews = store.pullRequests.filter { $0.reviewRequested && $0.state == .open }.map(pullRow)
+    let tasks = store.tasks.filter { $0.status == .running || $0.status == .needsInput }.map { task in
+      Row(id: task.scopedID, icon: task.status == .needsInput ? "circle-alert" : "loader", color: task.status == .needsInput ? BQ.warn : BQ.info,
+          title: task.title, subtitle: "\(feed.mac(task.macID).name) · \(feed.run(task).line)") { shell.open(task: task) }
+    }
+    return [("Your pull requests", yours), ("Reviews", reviews), ("Tasks", tasks)].filter { !$0.1.isEmpty }.map { (title: $0.0, rows: $0.1) }
+  }
+}

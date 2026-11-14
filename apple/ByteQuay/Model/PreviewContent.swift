@@ -14,41 +14,14 @@
 import Foundation
 
 struct PreviewContent {
-  let macs: [CompanionMac]
-  let tasks: [TaskSummary]
   let workItems: [WorkItemSummary]
   let pullRequests: [PullRequestSummary]
   let circles: [CircleSummary]
   let repositories: [WatchedRepository]
-  let messages: [AssistantMessage]
 
   init(now: Date) {
-    let studio = UUID(uuidString: "00000000-0000-0000-0000-000000000001")!
-    let travel = UUID(uuidString: "00000000-0000-0000-0000-000000000002")!
-    macs = [
-      CompanionMac(id: studio, name: "Studio Mac", accountLabel: "GitHub · alex", lastContact: now.addingTimeInterval(-35)),
-      CompanionMac(id: travel, name: "Travel Mac", accountLabel: "GitHub · alex", lastContact: now.addingTimeInterval(-7200)),
-    ]
-    tasks = [
-      TaskSummary(
-        id: "task-pagination", macID: studio, title: "Fix pagination on the activity feed", repository: "sample/app", agent: "Claude",
-        status: .running, currentRequest: "Keep the selected filter when loading the next page.",
-        latestResult: "The pagination change is ready. Checking the filter behavior before finishing.",
-        updatedAt: now.addingTimeInterval(-35), elapsedSeconds: 252
-      ),
-      TaskSummary(
-        id: "task-cache", macID: studio, title: "Improve the repository cache", repository: "sample/engine", agent: "Codex",
-        status: .needsInput, currentRequest: "Reduce repeated repository lookups without hiding fresh changes.",
-        latestResult: "A tradeoff needs your input: should cached repository details expire after five minutes?",
-        updatedAt: now.addingTimeInterval(-90), elapsedSeconds: 468
-      ),
-      TaskSummary(
-        id: "task-search", macID: travel, title: "Add keyboard shortcuts to search", repository: "sample/app", agent: "Codex",
-        status: .completed, currentRequest: "Make search usable without switching to the mouse.",
-        latestResult: "Added shortcuts for opening search and moving between results. The focused checks passed.",
-        updatedAt: now.addingTimeInterval(-7200), elapsedSeconds: 605
-      ),
-    ]
+    let studio = SampleData.studio
+    let travel = SampleData.travel
     workItems = [
       WorkItemSummary(
         id: "item-search", macID: studio, title: "Make search results easier to scan", repository: "sample/app",
@@ -94,13 +67,6 @@ struct PreviewContent {
       pr("pr-search", 139, "Add keyboard shortcuts to search", "alex", macID: travel, mine: true, age: 7200),
       pr("pr-empty", 135, "Clarify the empty search state", "jules", state: .merged, age: 86400),
       pr("pr-retry", 82, "Simplify retry handling", "alex", workspaceID: "engine", mine: true, state: .closed, age: 90000),
-    ]
-    messages = [
-      AssistantMessage(id: "message-user", macID: studio, role: .user, text: "What needs my attention?"),
-      AssistantMessage(
-        id: "message-answer", macID: studio, role: .assistant,
-        text: "The repository cache task has a question for you. The pagination task is checking its changes, and two pull requests are waiting for your review."
-      ),
     ]
   }
 }

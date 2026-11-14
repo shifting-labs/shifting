@@ -31,7 +31,7 @@ final class WorkToolbarRenderTests: XCTestCase {
                                    publishedAt: now, expiresAt: now + 86_400_000, snapshot: SnapshotProjection(tasks: [], truncated: false))
     store.replaceConnectedSnapshots([snapshot])
     store.selectedMacID = macID
-    for (width, largeText, assistant): (CGFloat, Bool, Bool) in [(430, false, false), (375, false, false), (375, true, false), (375, false, true)] {
+    for (width, largeText): (CGFloat, Bool) in [(430, false), (375, false), (375, true)] {
       let picker = UIHostingController(rootView: MacScopePicker().environment(store)
         .environment(\.dynamicTypeSize, largeText ? .accessibility3 : .large))
       let pickerSize = picker.sizeThatFits(in: CGSize(width: 1000, height: 1000))
@@ -40,13 +40,7 @@ final class WorkToolbarRenderTests: XCTestCase {
       let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
       let window = UIWindow(windowScene: scene)
       window.frame = CGRect(x: 0, y: 0, width: width, height: 812)
-      let controller = UIHostingController(rootView: NavigationStack {
-        if assistant {
-          AssistantView()
-        } else {
-          WorkView()
-        }
-      }.environment(store).environment(sync).environment(\.scenePhase, .active))
+      let controller = UIHostingController(rootView: NavigationStack { WorkView() }.environment(store).environment(sync).environment(\.scenePhase, .active))
       controller.traitOverrides.preferredContentSizeCategory = largeText ? .accessibilityExtraLarge : .large
       window.overrideUserInterfaceStyle = largeText ? .dark : .light
       window.rootViewController = controller
@@ -58,7 +52,7 @@ final class WorkToolbarRenderTests: XCTestCase {
       controller.view.layoutIfNeeded()
       let image = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in window.drawHierarchy(in: window.bounds, afterScreenUpdates: true) }
       let attachment = XCTAttachment(image: image)
-      attachment.name = "\(assistant ? "Assistant" : "Work") toolbar \(Int(width)) \(largeText ? "dark large" : "light")"
+      attachment.name = "Work toolbar \(Int(width)) \(largeText ? "dark large" : "light")"
       attachment.lifetime = .keepAlways
       add(attachment)
       XCTAssertEqual(store.selectedMacID, macID)

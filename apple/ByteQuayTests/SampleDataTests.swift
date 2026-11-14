@@ -1,0 +1,44 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+@testable import ByteQuay
+import Foundation
+import Testing
+
+@MainActor
+struct SampleDataTests {
+  private let now = Calendar.current.date(bySettingHour: 9, minute: 41, second: 0, of: .now)!
+
+  @Test func everySampleSnapshotAndReadIsValid() {
+    #expect(SampleData.snapshots(now: now).count == 2)
+    let reads = SampleData.reads(now: now)
+    // Six task reads, two Today reads, two conversation lists and six chats.
+    #expect(reads.count == 6 + 2 + 2 + 6)
+  }
+
+  @Test func sampleModeShowsTheDesignsAssistantPage() throws {
+    let store = try AppStore(defaults: #require(UserDefaults(suiteName: "sample-\(UUID())")), recentFile: nil, attentionFile: nil)
+    let sync = CompanionSyncService(isEnabled: false)
+    sync.enterSample(store: store, now: now)
+    let feed = Feed(store: store, sync: sync, now: now)
+    #expect(feed.macs.map(\.name) == ["Studio Mac", "Travel Mac"])
+    #expect(feed.macs.map(\.icon) == ["monitor", "laptop"])
+    #expect(feed.decisions.map(\.title) == ["Allow Codex to run this command?", "Which versions should the migration guide cover?"])
+    #expect(feed.running.map(\.line) == ["Running the webhook tests", "Writing tests for cache expiry"])
+    #expect(feed.results.map(\.verdict) == ["Fixed: the test now uses a frozen clock", "Rebuild is 38% faster with identical output"])
+    #expect(feed.today.map { "\($0.done)/\($0.items.count)" } == "2/6")
+    #expect(Evidence.items(feed.results.first?.result).map(\.text) == ["3/3 checks", "+42 −11", "1 commit"])
+    sync.exitSample(store: store)
+    #expect(store.macs.isEmpty && Feed(store: store, sync: sync, now: now).today == nil)
+  }
+}

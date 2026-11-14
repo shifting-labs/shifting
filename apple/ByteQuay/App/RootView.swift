@@ -1,0 +1,130 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+import SwiftUI
+import UIKit
+
+/// The app: Assistant, Work and Settings under a floating tab bar, with the drawer and every overlay above them.
+struct RootView: View {
+  @Environment(AppStore.self) private var store
+  @Environment(CompanionSyncService.self) private var sync
+  @Environment(\.scenePhase) private var scenePhase
+  @State private var shell = Shell()
+  @State private var overlays = Overlays()
+  var background: CompanionBackgroundRefresh?
+  var asksForAlerts = false
+
+  var body: some View {
+    @Bindable var shell = shell
+    OverlayHost {
+      ZStack(alignment: .bottom) {
+        Group {
+          switch shell.area {
+          case .assistant:
+            NavigationStack(path: $shell.assistantPath) {
+              AssistantHome().navigationDestination(for: ChatRoute.self) { ConversationView(route: $0) }
+            }
+          case .work:
+            NavigationStack(path: $shell.workPath) {
+              WorkView().navigationDestination(for: TaskRoute.self) { route in
+                if let task = store.tasks.first(where: { $0.macID == route.macID && $0.id == route.taskID }) {
+                  TaskDetailView(task: task).hidesTabBar()
+                }
+              }
+            }
+          case .settings:
+            NavigationStack(path: $shell.settingsPath) { SettingsView() }
+          }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        // ponytail: the pre-v3 Work and Settings screens scroll clear of the floating bar this way until U5 and U8 replace them.
+        .safeAreaPadding(.bottom, shell.area != .assistant && shell.showsTabBar ? 86 : 0)
+        if shell.showsTabBar {
+          FloatingTabBar(decisions: Feed(store: store, sync: sync).decisions.count)
+            .padding(.bottom, 24)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+            .ignoresSafeArea(.container, edges: .bottom)
+            .transition(.move(edge: .bottom).combined(with: .opacity))
+        }
+        if shell.drawerOpen {
+          ChatsDrawer().transition(.identity)
+        }
+      }
+      .animation(.easeOut(duration: 0.14), value: shell.showsTabBar)
+      .background(BQ.page)
+    }
+    .environment(shell)
+    .environment(overlays)
+    .id("\(store.isPreview)-\(sync.navigationID)")
+    // Sample data, an account change or a removed Mac starts over on the Assistant home; no route outlives its Mac.
+    .onChange(of: "\(store.isPreview)-\(sync.navigationID)") {
+      self.shell = Shell()
+      overlays = Overlays()
+    }
+    .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in shell.keyboardVisible = true }
+    .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in shell.keyboardVisible = false }
+    .onChange(of: store.openInbox, initial: true) { _, open in
+      if open {
+        shell.select(.assistant)
+        store.openInbox = false
+      }
+    }
+    #if DEBUG
+    .onAppear { UIScreenState.apply(to: shell) }
+    #endif
+    .task(id: scenePhase == .active && !store.isPreview) {
+      guard scenePhase == .active, !store.isPreview else { return }
+      while !Task.isCancelled {
+        let result = await sync.refresh(store: store)
+        background?.didRefresh(result)
+        if asksForAlerts, !sync.paired.isEmpty {
+          await DecisionAlertPermission.askIfNeeded()
+        }
+        // Pushes bring changes; this fallback covers a missed push.
+        do { try await Task.sleep(for: .seconds(60)) } catch { return }
+      }
+    }
+  }
+}
+
+/// The design hides the system bar on every screen; this keeps the edge swipe that goes back.
+extension UINavigationController: @retroactive UIGestureRecognizerDelegate {
+  override open func viewDidLoad() {
+    super.viewDidLoad()
+    interactivePopGestureRecognizer?.delegate = self
+  }
+
+  public func gestureRecognizerShouldBegin(_: UIGestureRecognizer) -> Bool {
+    viewControllers.count > 1
+  }
+}
+
+#if DEBUG
+  /// `--ui-screen <name>` opens one state for screenshots: drawer, chat, or a Work or Settings area.
+  enum UIScreenState {
+    static var requested: String? {
+      let arguments = ProcessInfo.processInfo.arguments
+      return arguments.firstIndex(of: "--ui-screen").flatMap { arguments.indices.contains($0 + 1) ? arguments[$0 + 1] : nil }
+    }
+
+    @MainActor static func apply(to shell: Shell) {
+      switch requested {
+      case "drawer": shell.drawerOpen = true
+      case "chat": shell.assistantPath.append(ChatRoute(macID: SampleData.studio, conversationID: SampleData.id(101)))
+      case "work": shell.area = .work
+      case "settings": shell.area = .settings
+      default: break
+      }
+    }
+  }
+#endif

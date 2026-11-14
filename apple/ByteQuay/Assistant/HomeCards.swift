@@ -1,0 +1,510 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+import ByteQuaySync
+import SwiftUI
+
+/// Decision, Today, Running, Results and My work, each with its count or a one-line empty state.
+struct HomeSections: View {
+  @Environment(Shell.self) private var shell
+  let feed: Feed
+
+  var body: some View {
+    let decisions = feed.decisions
+    let today = feed.today
+    let running = feed.running
+    let results = feed.results(keeping: shell.undo?.key)
+    section("Decision", count: String(decisions.count), empty: decisions.isEmpty ? "Nothing needs you" : nil) {
+      ForEach(decisions) { DecisionCard(decision: $0) }
+    }
+    section("Today", count: today.map { "\($0.done)/\($0.items.count)" } ?? "0/0", empty: today == nil ? "No plan for today" : nil) {
+      if let today {
+        TodayCard(today: today)
+      }
+    }
+    section("Running", count: String(running.filter { $0.task.status == .running }.count), empty: running.isEmpty ? "Nothing running" : nil) {
+      ForEach(running) { RunCard(run: $0) }
+    }
+    section("Results", count: String(results.count), empty: results.isEmpty ? "No new results" : nil) {
+      ForEach(results) { ResultCard(result: $0) }
+    }
+    MyWorkSection(feed: feed)
+  }
+
+  private func section(_ title: String, count: String, empty: String?, @ViewBuilder cards: () -> some View) -> some View {
+    VStack(alignment: .leading, spacing: 12) {
+      HStack(alignment: .firstTextBaseline, spacing: 8) {
+        Text(title).bqFont(22, 28, weight: .bold, relativeTo: .title3).foregroundStyle(BQ.fg)
+        Text(count).bqFont(15, 20, relativeTo: .subheadline).monospacedDigit().foregroundStyle(BQ.fg2)
+      }
+      .padding(.horizontal, 4)
+      .accessibilityElement(children: .combine).accessibilityAddTraits(.isHeader)
+      if let empty {
+        Text(empty).bqFont(16, 21, relativeTo: .callout).foregroundStyle(BQ.fg2).padding(.horizontal, 4).padding(.bottom, 4)
+      }
+      cards()
+    }
+    .padding(.top, 8)
+    .id("section-\(title.lowercased())")
+  }
+}
+
+/// A Mac's glyph and name, with a dot when it's asleep or needs an update, then what the card is about.
+struct CardMeta: View {
+  let mac: MacBadge
+  let text: String
+
+  var body: some View {
+    HStack(spacing: 8) {
+      HStack(spacing: 5) {
+        DesignIcon(mac.icon, size: 14).foregroundStyle(mac.color)
+        Text(mac.name).lineLimit(1)
+        if !mac.online || mac.needsUpdate {
+          Circle().fill(mac.dot).frame(width: 7, height: 7)
+        }
+      }
+      .fixedSize()
+      Text(text)
+    }
+    .bqFont(13, 18, relativeTo: .footnote)
+    .foregroundStyle(BQ.fg2)
+  }
+}
+
+/// Sends a request to a Mac from a card; sample data only shows what would happen.
+@MainActor
+struct CardSender {
+  let store: AppStore
+  let sync: CompanionSyncService
+  let overlays: Overlays
+
+  @discardableResult
+  func send(_ operation: RemoteOperation, to macID: UUID) async -> Bool {
+    if store.isPreview {
+      overlays.show(toast: String(localized: "Sample data · nothing was sent"))
+      return false
+    }
+    return await sync.send(operation, macID: macID, store: store) != nil
+  }
+}
+
+private struct UpdateLine: View {
+  let mac: MacBadge
+
+  var body: some View {
+    HStack(spacing: 8) {
+      DesignIcon("circle-arrow-up", size: 16)
+      Text("Update ByteQuay on \(mac.name)")
+    }
+    .bqFont(14, 19, relativeTo: .subheadline).foregroundStyle(BQ.warn)
+  }
+}
+
+struct DecisionCard: View {
+  @Environment(AppStore.self) private var store
+  @Environment(CompanionSyncService.self) private var sync
+  @Environment(Overlays.self) private var overlays
+  @Environment(Shell.self) private var shell
+  let decision: Feed.Decision
+  @State private var ownWords = false
+  @State private var answer = ""
+
+  var body: some View {
+    TimelineView(.periodic(from: .now, by: 1)) { context in
+      let left = decision.deadline.timeIntervalSince(context.date)
+      let urgent = decision.reply == nil && left < 60
+      BQCard(strip: BQ.gold, border: urgent ? BQ.gold : BQ.line) {
+        CardKicker(icon: decision.isQuestion ? "message-circle-question" : "shield-alert", text: decision.isQuestion ? "Question" : "Approval", color: BQ.warn,
+                   side: decision.reply == nil ? StatusChip(icon: "timer", text: Feed.countdown(left), tone: urgent ? .warn : .neutral) : nil,
+                   open: { openTask() })
+        Text(decision.title).bqFont(17, 23, weight: .semibold, relativeTo: .headline).foregroundStyle(BQ.fg)
+        CardMeta(mac: decision.mac, text: [decision.task?.repository, decision.task?.agent].compactMap(\.self).joined(separator: " · "))
+        if decision.mac.needsUpdate {
+          UpdateLine(mac: decision.mac)
+        } else if let reply = decision.reply {
+          HStack { Delivery.of(reply, mac: decision.mac, done: doneLabel(reply)).chip; Spacer() }
+        } else if decision.isQuestion {
+          question
+        } else {
+          approval
+        }
+      }
+      .accessibilityElement(children: .contain)
+    }
+  }
+
+  @ViewBuilder private var question: some View {
+    if let question = decision.card?.questions.first {
+      VStack(spacing: 8) {
+        ForEach(question.options, id: \.label) { option in
+          Button(option.label) { reply(.question(answers: [question.id: option.label])) }.buttonStyle(ChoiceButtonStyle())
+        }
+      }
+      if ownWords {
+        VStack(spacing: 8) {
+          TextField("Your answer", text: $answer.sendingOnReturn(sendOwn), axis: .vertical).lineLimit(2 ... 5)
+            .bqFont(16, 21, relativeTo: .callout).padding(.horizontal, 12).padding(.vertical, 10)
+            .background(BQ.page, in: RoundedRectangle(cornerRadius: 14))
+            .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(BQ.brand, lineWidth: 1.5) }
+            .submitLabel(.send)
+          HStack {
+            Button("Cancel") { ownWords = false }.buttonStyle(BQButtonStyle(fill: false))
+            Spacer()
+            HoldToTalkButton()
+          }
+        }
+      } else {
+        HStack(spacing: 8) {
+          Button { ownWords = true } label: {
+            Label { Text("Answer in your own words") } icon: { DesignIcon("pencil-line", size: 16) }
+          }
+          .bqFont(15, 20, weight: .semibold, relativeTo: .subheadline).foregroundStyle(BQ.brandText).frame(minHeight: 44).padding(.horizontal, 4)
+          .buttonStyle(.plain)
+          Spacer()
+          HoldToTalkButton()
+        }
+      }
+    } else {
+      LoadingLine()
+    }
+  }
+
+  @ViewBuilder private var approval: some View {
+    if let card = decision.card {
+      if let command = card.command {
+        Text(command).bqFont(14, 20, mono: true, relativeTo: .subheadline).foregroundStyle(BQ.fg)
+          .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 12).padding(.vertical, 10)
+          .background(BQ.raised, in: RoundedRectangle(cornerRadius: 12))
+          .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(BQ.line, lineWidth: 1) }
+      }
+      VStack(alignment: .leading, spacing: 6) {
+        if let repository = card.scope?.repository {
+          fact("Where", repository, mono: false)
+        }
+        if let hosts = card.scope?.hosts, !hosts.isEmpty {
+          fact("Network", hosts.joined(separator: ", "), mono: true)
+        }
+      }
+      RatioRow(weights: [1, 1.4]) {
+        Button("Deny") { reply(.approval(decision: .deny)) }.buttonStyle(BQButtonStyle())
+        Button("Allow once") { reply(.approval(decision: .allowOnce)) }.buttonStyle(BQButtonStyle(kind: .primary))
+      }
+    } else {
+      LoadingLine()
+    }
+  }
+
+  private func fact(_ label: String, _ value: String, mono: Bool) -> some View {
+    HStack(alignment: .firstTextBaseline, spacing: 8) {
+      Text(label).bqFont(14, 19, relativeTo: .subheadline).foregroundStyle(BQ.fg2).frame(width: 72, alignment: .leading)
+      Text(value).bqFont(mono ? 13 : 14, 19, mono: mono, relativeTo: .subheadline).foregroundStyle(BQ.fg)
+    }
+  }
+
+  private func doneLabel(_ entry: OutboxEntry) -> String {
+    guard case let .replyToDecision(_, _, _, _, answer) = entry.request.operation else { return String(localized: "Done") }
+    return switch answer {
+    case .approval(.allowOnce): String(localized: "Allowed once")
+    case .approval(.deny): String(localized: "Denied")
+    case let .question(answers): String(localized: "Answered · \(answers.values.first ?? "")")
+    }
+  }
+
+  private func sendOwn() {
+    let text = answer.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !text.isEmpty, let question = decision.card?.questions.first else { return }
+    reply(.question(answers: [question.id: text]))
+  }
+
+  private func reply(_ answer: DecisionAnswer) {
+    guard let card = decision.card else { return }
+    let operation = RemoteOperation.replyToDecision(decisionID: card.decisionID, taskID: card.taskID, turnID: card.turnID, sourceDeadline: card.sourceDeadline, answer: answer)
+    Task {
+      if await CardSender(store: store, sync: sync, overlays: overlays).send(operation, to: decision.mac.id) {
+        ownWords = false
+      }
+    }
+  }
+
+  private func openTask() {
+    guard let task = decision.task else { return }
+    shell.open(task: task)
+  }
+}
+
+struct LoadingLine: View {
+  var body: some View {
+    HStack(spacing: 8) {
+      Spinner(size: 16)
+      Text("Loading")
+    }
+    .bqFont(15, 20, relativeTo: .subheadline).foregroundStyle(BQ.fg2)
+  }
+}
+
+struct RunCard: View {
+  @Environment(AppStore.self) private var store
+  @Environment(CompanionSyncService.self) private var sync
+  @Environment(Overlays.self) private var overlays
+  @Environment(Shell.self) private var shell
+  let run: Feed.Run
+  @State private var guiding = false
+
+  var body: some View {
+    let stopped = run.task.status != .running
+    BQCard(strip: stopped ? BQ.strip0 : BQ.info) {
+      CardKicker(icon: stopped ? "circle-stop" : "loader", text: stopped ? "Stopped" : "Running", color: stopped ? BQ.fg2 : BQ.info, spinning: !stopped,
+                 side: StatusChip(icon: "clock", text: Feed.span(TimeInterval(run.task.elapsedSeconds))), open: { shell.open(task: run.task) })
+      Text(run.task.title).bqFont(17, 23, weight: .semibold, relativeTo: .headline).foregroundStyle(BQ.fg)
+      CardMeta(mac: run.mac, text: "\(run.task.repository) · \(run.task.agent)")
+      Text(stopped ? stoppedLine : run.line).bqFont(15, 20, relativeTo: .subheadline).foregroundStyle(BQ.fg2)
+      if run.mac.needsUpdate {
+        UpdateLine(mac: run.mac)
+      } else if !stopped {
+        if guiding {
+          InlineField(kind: .guide, task: run.task, detail: run.detail) { guiding = false }
+        } else {
+          RatioRow(weights: [1, 1]) {
+            Button { guiding = true } label: { Label { Text("Guide") } icon: { DesignIcon("navigation", size: 16) } }
+              .buttonStyle(BQButtonStyle())
+            Button { confirmStop() } label: { Label { Text("Stop") } icon: { DesignIcon("square", size: 16) } }
+              .buttonStyle(BQButtonStyle(kind: .destructive))
+          }
+        }
+      }
+      if let latest = run.latest {
+        HStack { Delivery.of(latest, mac: run.mac, done: done(latest)).chip; Spacer() }
+      }
+    }
+  }
+
+  private var stoppedLine: String {
+    run.task.status == .failed ? String(localized: "Failed") : String(localized: "Stopped")
+  }
+
+  private func done(_ entry: OutboxEntry) -> String {
+    switch entry.request.operation {
+    case .stop: String(localized: "Stopped")
+    case .steer: String(localized: "Guidance delivered")
+    default: String(localized: "Done")
+    }
+  }
+
+  private func confirmStop() {
+    guard let turn = run.detail?.currentTurn else { return }
+    let target = ExecutionTarget.task(taskID: run.task.id, turnID: turn.turnID)
+    overlays.alert(String(localized: "Stop this task?"), message: "\(run.task.title) · \(run.mac.name)", actions: [
+      .init(title: String(localized: "Stop"), destructive: true) {
+        Task { await CardSender(store: store, sync: sync, overlays: overlays).send(.stop(target: target), to: run.mac.id) }
+      },
+    ])
+  }
+}
+
+struct ResultCard: View {
+  @Environment(AppStore.self) private var store
+  @Environment(Shell.self) private var shell
+  let result: Feed.Result
+  @State private var continuing = false
+
+  var body: some View {
+    let key = Feed.resultKey(macID: result.run.mac.id, id: result.id)
+    if shell.undo?.key == key {
+      BQCard(strip: BQ.info) {
+        HStack(spacing: 10) {
+          DesignIcon("archive", size: 16).foregroundStyle(BQ.fg2)
+          Text("Dismissed · \(result.verdict)").bqFont(15, 20, relativeTo: .subheadline).foregroundStyle(BQ.fg2).lineLimit(1)
+            .frame(maxWidth: .infinity, alignment: .leading)
+          Button("Undo") {
+            store.undismissResult(key)
+            shell.undo = nil
+          }
+          .buttonStyle(BQButtonStyle(kind: .tinted, height: 36, fill: false))
+        }
+        .frame(minHeight: 28)
+      }
+    } else {
+      card
+    }
+  }
+
+  private var card: some View {
+    BQCard(strip: BQ.info) {
+      CardKicker(icon: "circle-check", text: "Result", color: BQ.ok,
+                 side: StatusChip(icon: "clock", text: Feed.clock(Date(timeIntervalSince1970: Double(result.entry.occurredAt) / 1000))))
+      Text(result.verdict).bqFont(17, 23, weight: .semibold, relativeTo: .headline).foregroundStyle(BQ.fg)
+      CardMeta(mac: result.run.mac, text: result.run.task.title)
+      Evidence(result: result.result)
+      if continuing {
+        InlineField(kind: .continue, task: result.run.task, detail: result.run.detail) { continuing = false }
+      } else {
+        HStack(spacing: 8) {
+          RatioRow(weights: [1, 1.6]) {
+            Button("Open") { shell.open(task: result.run.task) }.buttonStyle(BQButtonStyle())
+            Button { continuing = true } label: { Label { Text("Continue") } icon: { DesignIcon("corner-down-right", size: 16) } }
+              .buttonStyle(BQButtonStyle())
+              .accessibilityLabel("Continue this work")
+          }
+          Button { dismiss() } label: { DesignIcon("x", size: 18).foregroundStyle(BQ.fg2).frame(width: 44, height: 44) }
+            .buttonStyle(.plain).background(BQ.raised, in: Circle()).overlay { Circle().strokeBorder(BQ.line, lineWidth: 1) }
+            .accessibilityLabel("Dismiss")
+        }
+      }
+      if let latest = result.run.latest {
+        HStack { Delivery.of(latest, mac: result.run.mac, done: String(localized: "Follow-up delivered")).chip; Spacer() }
+      }
+    }
+  }
+
+  private func dismiss() {
+    let key = Feed.resultKey(macID: result.run.mac.id, id: result.id)
+    store.dismissResult(key)
+    shell.undo = Shell.Undo(title: result.verdict, key: key)
+  }
+}
+
+/// A result's proof: checks passed, lines changed and commits, each only when the Mac knows it.
+struct Evidence: View {
+  let result: ReadTaskLatestResult?
+
+  var body: some View {
+    let items = Self.items(result)
+    if !items.isEmpty {
+      FlowRow(spacing: 14, lineSpacing: 6) {
+        ForEach(items, id: \.text) { item in
+          HStack(spacing: 5) {
+            DesignIcon(item.icon, size: 15)
+            Text(item.text)
+          }
+          .bqFont(14, 19, weight: .semibold, relativeTo: .subheadline).foregroundStyle(item.tone.foreground)
+        }
+      }
+    }
+  }
+
+  static func items(_ result: ReadTaskLatestResult?) -> [(icon: String, text: String, tone: Tone)] {
+    guard let result else { return [] }
+    var items: [(icon: String, text: String, tone: Tone)] = []
+    if let checks = result.checks {
+      let tone: Tone = checks.failed > 0 ? .bad : checks.passed == checks.total ? .ok : .neutral
+      items.append((checks.failed > 0 ? "circle-x" : "circle-check", String(localized: "\(checks.passed)/\(checks.total) checks"), tone))
+    }
+    if let lines = result.lines {
+      items.append(("file-diff", "+\(lines.added) −\(lines.removed)", .neutral))
+    }
+    if let commits = result.commits, commits > 0 {
+      items.append(("git-commit-horizontal", commits == 1 ? String(localized: "1 commit") : String(localized: "\(commits) commits"), .neutral))
+    }
+    return items
+  }
+}
+
+/// Lays its children out left to right, wrapping onto new lines.
+struct FlowRow: Layout {
+  var spacing: CGFloat = 8
+  var lineSpacing: CGFloat = 8
+
+  func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache _: inout ()) -> CGSize {
+    let width = proposal.width ?? .infinity
+    var x: CGFloat = 0, y: CGFloat = 0, line: CGFloat = 0, widest: CGFloat = 0
+    for view in subviews {
+      let size = view.sizeThatFits(.unspecified)
+      if x > 0, x + size.width > width {
+        y += line + lineSpacing
+        x = 0
+        line = 0
+      }
+      x += size.width + spacing
+      line = max(line, size.height)
+      widest = max(widest, x - spacing)
+    }
+    return CGSize(width: min(widest, width), height: y + line)
+  }
+
+  func placeSubviews(in bounds: CGRect, proposal _: ProposedViewSize, subviews: Subviews, cache _: inout ()) {
+    var x = bounds.minX, y = bounds.minY, line: CGFloat = 0
+    for view in subviews {
+      let size = view.sizeThatFits(.unspecified)
+      if x > bounds.minX, x + size.width > bounds.maxX {
+        y += line + lineSpacing
+        x = bounds.minX
+        line = 0
+      }
+      view.place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(size))
+      x += size.width + spacing
+      line = max(line, size.height)
+    }
+  }
+}
+
+/// The field that opens inside a card to guide a running task or continue a finished one.
+struct InlineField: View {
+  enum Kind { case guide, `continue` }
+
+  @Environment(AppStore.self) private var store
+  @Environment(CompanionSyncService.self) private var sync
+  @Environment(Overlays.self) private var overlays
+  let kind: Kind
+  let task: TaskSummary
+  let detail: ReadTaskDetail?
+  let close: () -> Void
+  @State private var text = ""
+  @FocusState private var focused: Bool
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 6) {
+      HStack(spacing: 6) {
+        DesignIcon(kind == .guide ? "navigation" : "corner-down-right", size: 14)
+        Text(kind == .guide ? "Guide" : "Continue")
+      }
+      .bqFont(13, 18, weight: .semibold, relativeTo: .footnote).foregroundStyle(BQ.brandText)
+      TextField(kind == .guide ? "Guide this task" : "Continue this work", text: $text.sendingOnReturn(send), axis: .vertical).lineLimit(2 ... 6)
+        .bqFont(16, 21, relativeTo: .callout).foregroundStyle(BQ.fg)
+        .focused($focused).submitLabel(.send)
+      HStack(spacing: 8) {
+        Button("Cancel", action: close).buttonStyle(BQButtonStyle(kind: .outline, height: 40, fill: false))
+        Spacer()
+        HoldToTalkButton()
+      }
+    }
+    .padding(EdgeInsets(top: 8, leading: 12, bottom: 8, trailing: 8))
+    .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(BQ.brand, lineWidth: 1.5) }
+    .onAppear { focused = true }
+  }
+
+  private func send() {
+    let value = text.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !value.isEmpty, let workspace = task.workspaceID else { return }
+    let address = ReadAddress(macID: task.macID, query: .task(workspaceID: workspace, taskID: task.id))
+    let read = sync.reads.state(address.query, macID: task.macID)
+    let grant = sync.activeGrant(task.macID)
+    let operation: RemoteOperation? = if store.isPreview {
+      .steer(target: .task(taskID: task.id, turnID: task.id), text: value)
+    } else if let grant {
+      kind == .guide
+        ? (try? TaskGuidance(read: read, address: address, grant: grant).operation(text: value, read: read, address: address, grant: grant))
+        : (try? TaskFollowUp(read: read, address: address, grant: grant).operation(text: value, read: read, address: address, grant: grant))
+    } else {
+      nil
+    }
+    guard let operation else {
+      overlays.show(toast: String(localized: "Refresh the task, then try again"))
+      return
+    }
+    Task {
+      if await CardSender(store: store, sync: sync, overlays: overlays).send(operation, to: task.macID) {
+        close()
+      }
+    }
+  }
+}

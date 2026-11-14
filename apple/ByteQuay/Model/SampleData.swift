@@ -1,0 +1,279 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+import ByteQuaySync
+import Foundation
+
+/// "Explore with sample data": two Macs with the design's tasks, decisions, results, plan and chats. It goes through the same
+/// snapshot and read paths as real data, so every screen shows it as it would show a Mac's.
+enum SampleData {
+  static let studio = UUID(uuidString: "00000000-0000-4000-8000-0000000000a1")!
+  static let travel = UUID(uuidString: "00000000-0000-4000-8000-0000000000a2")!
+  static let scope = String(repeating: "a", count: 64)
+
+  static func id(_ number: Int) -> String {
+    String(format: "00000000-0000-4000-8000-%012d", number)
+  }
+
+  struct SampleTask {
+    let id: String
+    let mac: UUID
+    let workspace: String
+    let repo: String
+    let agent: String
+    let title: String
+    let status: SnapshotProjection.Task.Status
+    let minutes: Double
+    let line: String
+    let request: String
+  }
+
+  static let tasks: [SampleTask] = [
+    SampleTask(id: id(1), mac: studio, workspace: "app", repo: "sample/app", agent: "Claude",
+               title: "Retry failed webhook deliveries with exponential backoff and keep the existing idempotency key", status: .running, minutes: 12,
+               line: "Running the webhook tests", request: "Retry failed webhook deliveries up to five times with exponential backoff. Keep the existing idempotency key."),
+    SampleTask(id: id(2), mac: travel, workspace: "engine", repo: "sample/engine", agent: "Codex", title: "Upgrade the date library to 4.2", status: .waiting, minutes: 3,
+               line: "Waiting for your approval", request: "Upgrade date-kit in sample/engine to 4.2 and keep the old rounding."),
+    SampleTask(id: id(3), mac: studio, workspace: "docs", repo: "sample/docs", agent: "Claude", title: "Write the v3 migration guide", status: .waiting, minutes: 6,
+               line: "Asked you a question", request: "Draft a migration guide for the v3 API with before-and-after examples."),
+    SampleTask(id: id(4), mac: travel, workspace: "app", repo: "sample/app", agent: "Codex", title: "Fix the flaky date picker test", status: .completed, minutes: 48,
+               line: "Finished", request: "Find out why the date picker test fails on CI around midnight and fix it."),
+    SampleTask(id: id(5), mac: studio, workspace: "engine", repo: "sample/engine", agent: "Claude", title: "Speed up the search index rebuild", status: .completed, minutes: 60,
+               line: "Finished", request: "Profile the search index rebuild and make it faster without changing results."),
+    SampleTask(id: id(6), mac: travel, workspace: "mobile", repo: "sample/mobile", agent: "Codex", title: "Add offline caching to the order list", status: .running, minutes: 41,
+               line: "Writing tests for cache expiry", request: "Cache the order list for offline use and expire entries after 24 hours."),
+  ]
+
+  /// A time today, such as 8:53, or the same time `days` earlier.
+  static func at(_ hour: Int, _ minute: Int, daysAgo days: Int = 0, now: Date) -> Date {
+    let calendar = Calendar.current
+    let day = calendar.date(byAdding: .day, value: -days, to: now) ?? now
+    return calendar.date(bySettingHour: hour, minute: minute, second: 0, of: day) ?? now
+  }
+
+  static func ms(_ date: Date) -> Int64 {
+    Int64(date.timeIntervalSince1970 * 1000)
+  }
+
+  // MARK: Snapshots
+
+  static func snapshots(now: Date) -> [MacSnapshot] {
+    let millis = ms(now)
+    let finished = [id(4): at(8, 53, now: now), id(5): at(7, 40, now: now)]
+    return [(studio, "Studio Mac"), (travel, "Travel Mac")].compactMap { mac, name in
+      let rows = tasks.filter { $0.mac == mac }.compactMap { task in
+        let start = ms((finished[task.id] ?? now).addingTimeInterval(-task.minutes * 60))
+        return try? SnapshotProjection.Task(id: task.id, workspaceID: task.workspace, title: task.title, repository: task.repo, kind: .task, targetID: task.id,
+                                            status: task.status, startedAt: start, expiresAt: nil, agent: task.agent)
+      }
+      var attention: [SnapshotProjection.Attention] = []
+      if mac == travel, let decision = decision(id(21), task: id(2), workspace: "engine", left: 252, ask: .approval, now: millis) {
+        attention.append(decision)
+      }
+      if mac == studio, let decision = decision(id(22), task: id(3), workspace: "docs", left: 285, ask: .question, now: millis) {
+        attention.append(decision)
+      }
+      for task in tasks where task.mac == mac && task.status == .completed {
+        let turn = id(Int(task.id.suffix(2))! + 40)
+        if let item = try? SnapshotProjection.Attention(id: turn, kind: .result, workspaceID: task.workspace, taskID: task.id, turnID: turn, title: task.title,
+                                                        occurredAt: ms(finished[task.id] ?? now), revision: 0, status: .available, expiresAt: millis + 7 * 86_400_000)
+        {
+          attention.append(item)
+        }
+      }
+      guard let projection = try? SnapshotProjection(tasks: rows, truncated: false, attention: attention) else { return nil }
+      return try? MacSnapshot(source: SourceRevision(epoch: mac, revision: 0), macID: mac, accountScope: scope, macName: name, publishedAt: millis,
+                              expiresAt: millis + 8 * 86_400_000, snapshot: projection)
+    }
+  }
+
+  private static func decision(_ id: String, task: String, workspace: String, left: Int64, ask: SnapshotProjection.Attention.Ask, now: Int64) -> SnapshotProjection.Attention? {
+    let deadline = now + left * 1000
+    let occurred = deadline - 300_000
+    return try? SnapshotProjection.Attention(id: id, kind: .decision, workspaceID: workspace, taskID: task, turnID: SampleData.id(Int(task.suffix(2))! + 60),
+                                             decisionID: id, title: "Decision", occurredAt: occurred, revision: 0, status: .pending,
+                                             expiresAt: deadline + 7 * 86_400_000, deadline: deadline, ask: ask)
+  }
+
+  static let facts: [UUID: ReadMacFacts] = [studio: ReadMacFacts(model: "Mac Studio", version: "2.8.0"), travel: ReadMacFacts(model: "MacBook Pro", version: "2.8.0")]
+
+  // MARK: Reads
+
+  /// Every read the sample Macs answer, decoded and checked like a Mac's.
+  static func reads(now: Date) -> [(ReadAddress, ReadData)] {
+    var reads: [(ReadAddress, [String: Any])] = []
+    for task in tasks {
+      reads.append((ReadAddress(macID: task.mac, query: .task(workspaceID: task.workspace, taskID: task.id)), taskDetail(task, now: now)))
+    }
+    reads.append((ReadAddress(macID: studio, query: .assistantToday), today(now: now)))
+    reads.append((ReadAddress(macID: travel, query: .assistantToday), emptyToday(now: now)))
+    for (mac, chats) in Dictionary(grouping: chats(now: now), by: \.mac) {
+      reads.append((ReadAddress(macID: mac, query: .conversations), [
+        "version": 1, "generatedAt": ms(now), "truncated": false,
+        "conversations": chats.map { ["id": $0.id, "title": $0.title, "updatedAt": ms($0.at), "expiresAt": ms(now) + 30 * 86_400_000, "runningReplyID": NSNull()] },
+      ]))
+      for chat in chats {
+        reads.append((ReadAddress(macID: mac, query: .messages(conversationID: chat.id, limit: 50)), [
+          "version": 1, "generatedAt": ms(now), "truncated": false,
+          "conversation": ["id": chat.id, "title": chat.title, "updatedAt": ms(chat.at), "expiresAt": ms(now) + 30 * 86_400_000, "runningReplyID": NSNull()],
+          "messages": chat.messages.enumerated().map { index, message in
+            ["id": "\(chat.id)-\(index)", "kind": message.user ? "USER" : "REPLY", "text": message.text, "at": ms(chat.at) - Int64((chat.messages.count - index) * 1000),
+             "truncated": false, "navigation": NSNull(), "references": message.task.map { [reference(kind: "task", taskID: $0)] } ?? [],
+             "proposal": NSNull(), "result": NSNull(), "report": NSNull()] as [String: Any]
+          },
+        ]))
+      }
+    }
+    return reads.compactMap { address, value in
+      guard let data = try? JSONSerialization.data(withJSONObject: value), let decoded = try? ReadData.decode(data, query: address.query) else {
+        assertionFailure("Sample read \(address.query) does not decode")
+        return nil
+      }
+      return (address, decoded)
+    }
+  }
+
+  private static func reference(kind: String, taskID: String) -> [String: Any] {
+    let task = tasks.first { $0.id == taskID }
+    return ["kind": kind, "workspaceID": task?.workspace ?? "app", "hostingAccountID": NSNull(), "hostingRepositoryID": NSNull(), "taskID": taskID,
+            "workItemID": NSNull(), "number": NSNull(), "title": task?.title ?? "", "state": NSNull()]
+  }
+
+  private static func taskDetail(_ task: SampleTask, now: Date) -> [String: Any] {
+    let millis = ms(now)
+    let turn = id(Int(task.id.suffix(2))! + 60)
+    let open = task.status != .completed
+    var detail: [String: Any] = [
+      "version": 1, "generatedAt": millis, "workspaceID": task.workspace, "taskID": task.id, "title": task.title, "repository": task.repo, "agent": task.agent,
+      "state": open ? "OPEN" : "COMPLETED", "taskVersion": 1, "interactive": true, "followUpAvailability": open ? "running" : "terminal", "updatedAt": millis,
+      "originalRequest": ["turnID": id(Int(task.id.suffix(2))! + 80), "text": task.request, "truncated": false],
+      "currentTurn": NSNull(), "latestResult": NSNull(), "queuedInputs": [], "queueTruncated": false, "subagents": [], "subagentsTruncated": false,
+      "decisions": [], "decisionsUnavailable": false, "truncated": false,
+    ]
+    if open {
+      detail["currentTurn"] = ["turnID": turn, "state": "RUNNING", "createdAt": millis - Int64(task.minutes * 60000), "startedAt": millis - Int64(task.minutes * 60000),
+                               "elapsedMilliseconds": Int64(task.minutes * 60000), "cancellationRequested": false, "request": NSNull(),
+                               "plan": [["text": task.line, "state": "IN_PROGRESS"]], "planTruncated": false, "subagents": NSNull(), "subagentsTruncated": false]
+    }
+    if task.id == id(2) {
+      detail["decisions"] = [["decisionID": id(21), "taskID": task.id, "turnID": turn, "kind": "approval", "title": "Run a command", "detail": "",
+                              "requestedPermissions": ["command"], "scope": ["operation": "network-access", "hosts": ["registry.npmjs.org"], "repository": "sample/engine · codex/date-kit-4-2"],
+                              "sandboxed": true, "command": "npm install date-kit@4.2.0 --save-exact", "availableDecisions": ["allowOnce", "deny"],
+                              "sourceDeadline": millis + 252_000, "questions": []]]
+    }
+    if task.id == id(3) {
+      detail["decisions"] = [["decisionID": id(22), "taskID": task.id, "turnID": turn, "kind": "question", "title": "Question", "detail": "",
+                              "requestedPermissions": ["AskUserQuestion"], "scope": NSNull(), "sandboxed": true, "command": NSNull(), "availableDecisions": ["allowOnce", "deny"],
+                              "sourceDeadline": millis + 285_000,
+                              "questions": [["id": id(23), "text": "Which versions should the migration guide cover?", "header": "Versions", "multiSelect": false, "required": true,
+                                             "options": [["label": "Only v3", "description": ""], ["label": "v2 and v3", "description": ""]]]]]]
+    }
+    if task.id == id(4) {
+      detail["latestResult"] = result(turn: turn, at: at(8, 53, now: now), now: now, text: """
+      Fixed: the test now uses a frozen clock
+      The test read the real clock, so runs crossing midnight UTC compared two different days.
+      DatePicker now reads “today” from an injected clock. A new test covers the day boundary.
+      Committed on codex/date-picker-clock. Not pushed.
+      """, checks: (3, 0, 3), lines: (42, 11), commits: 1)
+    }
+    if task.id == id(5) {
+      detail["latestResult"] = result(turn: turn, at: at(7, 40, now: now), now: now, text: """
+      Rebuild is 38% faster with identical output
+      Batching the term writes removed most of the time spent in fsync.
+      Output matches the old index byte for byte on the benchmark corpus.
+      """, checks: (5, 0, 5), lines: (120, 64), commits: nil)
+    }
+    return detail
+  }
+
+  private static func result(turn: String, at: Date, now: Date, text: String, checks: (Int, Int, Int), lines: (Int, Int), commits: Int?) -> [String: Any] {
+    ["turnID": turn, "text": text, "readyForDelivery": true, "updatedAt": ms(at), "expiresAt": ms(now) + 7 * 86_400_000, "truncated": false,
+     "checks": ["passed": checks.0, "failed": checks.1, "total": checks.2], "lines": ["added": lines.0, "removed": lines.1], "commits": commits ?? NSNull()]
+  }
+
+  private static func today(now: Date) -> [String: Any] {
+    func item(_ number: Int, _ title: String, reason: String, done: Bool, reference: [String: Any]?) -> [String: Any] {
+      ["id": "today-\(number)", "title": title, "action": "", "reason": reason, "status": done ? "done" : "open", "doneText": NSNull(),
+       "reference": reference ?? NSNull(), "truncated": false]
+    }
+    func pull(_ number: Int, _ title: String) -> [String: Any] {
+      ["kind": "pullRequest", "workspaceID": "app", "hostingAccountID": 1, "hostingRepositoryID": 1, "taskID": NSNull(), "workItemID": NSNull(), "number": number,
+       "title": title, "state": "OPEN"]
+    }
+    return [
+      "version": 1, "generatedAt": ms(now), "day": day(now), "state": "READY", "enabled": true, "agendaGeneratedAt": ms(at(8, 0, now: now)),
+      "summary": NSNull(), "failure": NSNull(), "attention": [], "truncated": false,
+      "items": [
+        item(1, "Review sample/app #142", reason: "Requested by riley", done: false,
+             reference: pull(142, "Cache tax rates per region so the cart stops calling the rates service on every update")),
+        item(2, "Answer the migration guide question", reason: "Studio Mac", done: false, reference: reference(kind: "task", taskID: id(3))),
+        item(3, "Merge sample/app #145", reason: "Approved by jules", done: true, reference: pull(145, "Show the order number on the receipt page")),
+        item(4, "Finish the webhook retry task", reason: "Running · 12 min", done: false, reference: reference(kind: "task", taskID: id(1))),
+        item(5, "Triage sample/mobile #31", reason: "Crash on first launch", done: true,
+             reference: ["kind": "workItem", "workspaceID": "mobile", "hostingAccountID": NSNull(), "hostingRepositoryID": NSNull(), "taskID": NSNull(),
+                         "workItemID": "item-31", "number": NSNull(), "title": "Crash when the order list is empty on first launch", "state": NSNull()]),
+        item(6, "Write release notes for 2.9", reason: "sample/docs", done: false, reference: nil),
+      ],
+    ]
+  }
+
+  private static func emptyToday(now: Date) -> [String: Any] {
+    ["version": 1, "generatedAt": ms(now), "day": day(now), "state": "READY", "enabled": true, "agendaGeneratedAt": NSNull(), "summary": NSNull(),
+     "failure": NSNull(), "items": [], "attention": [], "truncated": false]
+  }
+
+  static func day(_ date: Date) -> String {
+    let format = DateFormatter()
+    format.calendar = Calendar(identifier: .gregorian)
+    format.locale = Locale(identifier: "en_US_POSIX")
+    format.dateFormat = "yyyy-MM-dd"
+    return format.string(from: date)
+  }
+
+  struct Chat {
+    let id: String
+    let mac: UUID
+    let title: String
+    let at: Date
+    let messages: [(user: Bool, text: String, task: String?)]
+  }
+
+  static func chats(now: Date) -> [Chat] {
+    [
+      Chat(id: id(101), mac: studio, title: "Webhook retries", at: at(9, 32, now: now), messages: [
+        (true, "What’s left on the webhook retry work?", nil),
+        (false, "Claude is running the webhook tests on Studio Mac. The backoff change is committed; the test run is the last step.", id(1)),
+      ]),
+      Chat(id: id(102), mac: travel, title: "Date library upgrade", at: at(9, 18, now: now), messages: [
+        (true, "Upgrade date-kit in sample/engine to 4.2 and keep the old rounding.", nil),
+        (false, "Started on Travel Mac. Codex will pin date-kit 4.2.0 and keep half-even rounding.", id(2)),
+      ]),
+      Chat(id: id(103), mac: studio, title: "v3 migration guide", at: at(9, 5, now: now), messages: [
+        (true, "Start the v3 migration guide for sample/docs.", nil),
+        (false, "Started. Claude will draft it with before-and-after examples.", id(3)),
+      ]),
+      Chat(id: id(104), mac: travel, title: "Flaky date picker", at: at(16, 10, daysAgo: 1, now: now), messages: [
+        (true, "Why does the date picker test fail at midnight?", nil),
+        (false, "It read the real clock. Codex fixed it with an injected clock.", id(4)),
+      ]),
+      Chat(id: id(105), mac: studio, title: "Search index speed", at: at(15, 0, daysAgo: 1, now: now), messages: [
+        (true, "Can the search index rebuild get faster?", nil),
+        (false, "", id(5)),
+      ]),
+      Chat(id: id(106), mac: studio, title: "Release notes for 2.8", at: at(11, 0, daysAgo: 4, now: now), messages: [
+        (true, "Draft release notes for 2.8 from the merged PRs.", nil),
+        (false, "Here’s a draft grouped by Features, Fixes and Docs. 14 PRs are included.", nil),
+      ]),
+    ]
+  }
+}
