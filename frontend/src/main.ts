@@ -1947,6 +1947,8 @@ function registerIpc(): void {
     backendJson(prUrl('/prs/close', repo, number, {}, route), { method: 'POST' }));
   ipcMain.handle('prs:ready-for-review', (_event, repo: string, number: number, route?: PullRequestRoute) =>
     backendJson(prUrl('/prs/ready-for-review', repo, number, {}, route), { method: 'POST' }));
+  ipcMain.handle('prs:draft', (_event, repo: string, number: number, route?: PullRequestRoute) =>
+    backendJson(prUrl('/prs/draft', repo, number, {}, route), { method: 'POST' }));
   ipcMain.handle('prs:merge-queue:remove', (_event, repo: string, number: number, autoMerge: boolean, route?: PullRequestRoute) =>
     backendJson(prUrl('/prs/merge-queue', repo, number, { autoMerge: String(autoMerge) }, route), { method: 'DELETE' }));
   ipcMain.handle('prs:review-comment:reply', (

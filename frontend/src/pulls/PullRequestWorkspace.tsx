@@ -135,6 +135,7 @@ export function routedPullRequestBridge(bridge: Bridge, route: PullRequestRoute)
     editPrComment: (repo, number, target, commentId, body) => bridge.editPrComment(repo, number, target, commentId, body, route),
     closePr: (repo, number) => bridge.closePr(repo, number, route),
     markPrReadyForReview: (repo, number) => bridge.markPrReadyForReview(repo, number, route),
+    convertPrToDraft: (repo, number) => bridge.convertPrToDraft(repo, number, route),
     replyToReviewComment: (repo, number, commentId, body) => bridge.replyToReviewComment(repo, number, commentId, body, route),
     setReviewThreadResolved: (repo, number, commentId, resolved) => bridge.setReviewThreadResolved(repo, number, commentId, resolved, route),
     getPrCheckLog: (repo, number, jobId) => bridge.getPrCheckLog(repo, number, jobId, route),

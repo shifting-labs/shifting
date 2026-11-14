@@ -372,6 +372,14 @@ public class PullRequestController
         pullRequests.markReadyForReview(pullRequests.prepareRead(PullRequestRoute.of(workspaceId, accountId), repo, number));
     }
 
+    @PostMapping("/prs/draft")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void convertToDraft(@RequestParam("repo") String repo, @RequestParam("number") int number,
+            @RequestParam(required = false) String workspaceId, @RequestParam(required = false) Long accountId)
+    {
+        pullRequests.markDraft(pullRequests.prepareRead(PullRequestRoute.of(workspaceId, accountId), repo, number));
+    }
+
     @GetMapping("/prs/checks/log")
     public PullRequestCheckLog readCheckLog(
             @RequestParam("repo") String repo,

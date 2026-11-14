@@ -361,6 +361,22 @@ class TestPullRequestRefreshControllers
     }
 
     @Test
+    void convertsToDraftOnlyThroughTheWriteEndpoint()
+            throws Exception
+    {
+        PullRequestService pullRequests = pullRequests();
+        var mvc = standaloneSetup(new PullRequestController(pullRequests, mock(PullRequestRefreshService.class))).build();
+
+        mvc.perform(get("/prs/draft").queryParam("repo", "owner/repo").queryParam("number", "7"))
+                .andExpect(status().isMethodNotAllowed());
+        verifyNoInteractions(pullRequests);
+        mvc.perform(post("/prs/draft").queryParam("repo", "owner/repo").queryParam("number", "7"))
+                .andExpect(status().isNoContent());
+
+        verify(pullRequests).markDraft(read("owner/repo", 7));
+    }
+
+    @Test
     void removesFromMergeQueueOnlyThroughTheWriteEndpoint()
             throws Exception
     {

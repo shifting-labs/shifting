@@ -134,6 +134,7 @@ const bridge: Bridge = {
   editPrComment: invoke('prs:comment:edit'),
   closePr: invoke('prs:close'),
   markPrReadyForReview: invoke('prs:ready-for-review'),
+  convertPrToDraft: invoke('prs:draft'),
   replyToReviewComment: invoke('prs:review-comment:reply'),
   setReviewThreadResolved: invoke('prs:review-thread:resolution'),
   getPrCheckLog: invoke('prs:checks:log'),

@@ -18,7 +18,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { InlineReviewCommentDto, PullRequestDetailDto, PullRequestDto, PullTimelineCommentDto, PullTimelinePayloadDto } from '../types';
 import MarkdownBody, { markdownBlocks } from './MarkdownBody';
 import { canSubmitReview, EMPTY_TIMELINE_PAYLOAD as emptyPayload } from './model';
-import PullOverview, { appendQuotedReply, canUpdateComment, commentedCodeLines, CommentEditor, groupTimelineActivities, isAutoMergeEnabled, isViewerComment, ReviewThread, reviewThreadSuggestion, submitPullRequestComment, updateReviewThreadResolution } from './PullOverview';
+import PullOverview, { appendQuotedReply, canUpdateComment, commentedCodeLines, CommentEditor, DraftToggle, groupTimelineActivities, isAutoMergeEnabled, isViewerComment, ReviewThread, reviewThreadSuggestion, submitPullRequestComment, updateReviewThreadResolution } from './PullOverview';
 import { applyViewerReaction, nextViewerReaction, submitPullReaction } from './PullReactions';
 import { displayedMetadataPickerOptions, MAX_UNSELECTED_PEOPLE_PICKER_OPTIONS, MetadataPicker, peoplePickerCandidates } from './PullMetadata';
 import { checkJobId } from './PullChecks';
@@ -58,6 +58,36 @@ describe('PullOverview', () => {
     const queued = { ...value, recentActivity: [removal, { ...removal, remoteId: 72, eventType: 'added_to_merge_queue' }] };
     expect(renderToStaticMarkup(<MergeDialog pr={pullRequest()} detail={queued} mergeQueue onClose={() => {}} onRefresh={async () => {}} />))
       .not.toContain('Last removed from the merge queue');
+  });
+
+  it('offers the draft toggle only on open pull requests the viewer can change', () => {
+    const header = (value: PullRequestDetailDto, origin: PullRequestDto['origin'] = 'AUTHORED') =>
+      renderToStaticMarkup(<PullOverview pr={{ ...pullRequest(), origin }} detail={value} onRefresh={async () => {}} />);
+    expect(header({ ...detail(), draft: true })).toContain('Ready for review</button>');
+    expect(header({ ...detail(), draft: false })).toContain('Convert to draft</button>');
+    expect(header({ ...detail(), draft: false, state: 'closed' })).not.toContain('Convert to draft');
+    expect(header({ ...detail(), draft: true, viewerCanWrite: false }, 'OTHER')).not.toContain('Ready for review</button>');
+  });
+
+  it.each([true, false])('switches the draft state and applies it before refreshing (draft: %s)', async draft => {
+    const markPrReadyForReview = vi.fn(async () => {});
+    const convertPrToDraft = vi.fn(async () => {});
+    const onDetailUpdate = vi.fn();
+    const onRefresh = vi.fn(async () => { expect(onDetailUpdate).toHaveBeenCalledOnce(); });
+    vi.stubGlobal('window', { bridge: { markPrReadyForReview, convertPrToDraft } });
+    const captured: { click?: () => void } = {};
+    function Capture() {
+      const view = DraftToggle({ detail: { ...detail(), draft }, onDetailUpdate, onRefresh });
+      captured.click = view.props.children[0].props.onClick;
+      return view;
+    }
+    renderToStaticMarkup(<Capture />);
+    captured.click?.();
+    await vi.waitFor(() => expect(onRefresh).toHaveBeenCalledOnce());
+    expect(draft ? markPrReadyForReview : convertPrToDraft).toHaveBeenCalledWith('owner/repo', 42);
+    expect(draft ? convertPrToDraft : markPrReadyForReview).not.toHaveBeenCalled();
+    const [, , update] = onDetailUpdate.mock.calls[0];
+    expect(update({ ...detail(), draft }).draft).toBe(!draft);
   });
 
   it.each([null, 'merge_conflict', 'new_reason'])('keeps queue-removal details useful without failed check links (%s)', reason => {
@@ -107,7 +137,7 @@ describe('PullOverview', () => {
     const popup = renderToStaticMarkup(<MergeDialog pr={pullRequest()} detail={value} mergeQueue
       onClose={() => {}} onRefresh={async () => {}} />);
 
-    expect(overview).not.toContain('Ready for review');
+    expect(overview).toContain('Ready for review</button>');
     expect(popup).toContain('Ready for review</button>');
     expect(popup).toContain('Merge when ready</button>');
     const actions = popup.match(/<button class="is-primary"[^>]*>/g) ?? [];

@@ -13,7 +13,8 @@
  */
 import { readPullRequestViewer, usePullRequestBridge, useHostingPresentation } from './PullRequestWorkspace';
 import { shortSha } from '@bytequay/ui/displayText';
-import { Check, Copy, Ellipsis, ExternalLink, Eye, GitCommitHorizontal, Link, LoaderCircle, Pencil, Quote, Tag } from 'lucide-react';
+import { Check, Copy, Ellipsis, ExternalLink, Eye, GitCommitHorizontal, GitPullRequestDraft, Link, LoaderCircle, Pencil, Quote, Tag } from 'lucide-react';
+import Toast from '../Toast';
 import { errorMessage } from '../errorMessage';
 import { useAsyncAction } from '../useAsyncAction';
 import { useContext, useEffect, useRef, useState, type ReactNode } from 'react';
@@ -151,6 +152,8 @@ export default function PullOverview({ pr, detail, contributorsWorkspaceId, work
           <span className={`pr-state is-${displayState.toLowerCase()}`}>
             <PullRequestIcon merged={displayState === 'Merged'} /> {displayState}
           </span>
+          {(displayState === 'Draft' || displayState === 'Open') && (detail.viewerCanWrite || authored)
+            && <DraftToggle detail={detail} onDetailUpdate={onDetailUpdate} onRefresh={onRefresh} />}
           <span className="pr-overview__base-branch">
             <RepoAvatar owner={repoOwner} repo={repoName} size={24} />
             <span>{detail.repo}</span>
@@ -223,6 +226,41 @@ export default function PullOverview({ pr, detail, contributorsWorkspaceId, work
       />
     </ReviewCommentIndex>
   );
+}
+
+/** Marks a draft ready for review, or converts an open pull request back to a draft. */
+export function DraftToggle({ detail, onDetailUpdate, onRefresh }: {
+  detail: PullRequestDetailDto;
+  onDetailUpdate: PullDetailUpdater;
+  onRefresh: () => Promise<void>;
+}) {
+  const bridge = usePullRequestBridge();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<{ id: number; text: string } | null>(null);
+  const draft = detail.draft;
+  const toggle = async () => {
+    setBusy(true);
+    try {
+      if (draft) await bridge.markPrReadyForReview(detail.repo, detail.number);
+      else await bridge.convertPrToDraft(detail.repo, detail.number);
+      onDetailUpdate(detail.repo, detail.number, current => ({ ...current, draft: !draft }));
+      recordAttentionAction(pullRequestAttentionKey(detail), 'update');
+      await onRefresh();
+    }
+    catch (failure) {
+      setError({ id: Date.now(), text: errorMessage(failure) });
+    }
+    finally {
+      setBusy(false);
+    }
+  };
+  return <>
+    <button type="button" className="pr-task-action" disabled={busy} onClick={() => { void toggle(); }}>
+      {draft ? <PullRequestIcon /> : <GitPullRequestDraft size={16} />}
+      {draft ? busy ? 'Marking ready…' : 'Ready for review' : busy ? 'Converting…' : 'Convert to draft'}
+    </button>
+    {error !== null && <Toast key={error.id} text={error.text} onDismiss={() => setError(null)} />}
+  </>;
 }
 
 function PullTitle({ pr, detail, onDetailUpdate }: {
