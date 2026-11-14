@@ -88,7 +88,7 @@ struct WorkHome: View {
       tile("Pull requests", icon: "git-pull-request", color: BQ.color(0x7C3AED, 0x7C3AED), count: pulls.count) {
         shell.workPath.append(PullRequestListRoute())
       }
-      tile("Issues", icon: "circle-dot", color: BQ.color(0x1F883D, 0x1F883D), count: store.workItems.filter { macs.contains($0.macID) }.count) {
+      tile("Issues", icon: "circle-dot", color: BQ.color(0x1F883D, 0x1F883D), count: store.workItems.filter { macs.contains($0.macID) && !$0.isClosed }.count) {
         shell.workPath.append(WorkListRoute.issues)
       }
       tile("Tasks", icon: "square-terminal", color: BQ.color(0x0969DA, 0x0969DA), count: tasks.count, badge: needs) {

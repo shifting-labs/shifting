@@ -34,6 +34,13 @@ struct SettingsHome: View {
       VStack(alignment: .leading, spacing: 16) {
         Text("Settings").bqFont(34, 41, weight: .bold, relativeTo: .largeTitle).foregroundStyle(BQ.fg)
           .padding(.horizontal, 4).padding(.top, -BQ.headerLift + 6).accessibilityAddTraits(.isHeader)
+        if !notificationsOn, sync.isEnabled, !store.isPreview, !sync.paired.isEmpty {
+          NoticeRow(icon: "bell-off", text: String(localized: "Notifications are off"), tone: .warn, action: String(localized: "Turn on")) {
+            if let url = URL(string: UIApplication.openNotificationSettingsURLString) {
+              UIApplication.shared.open(url)
+            }
+          }
+        }
         GroupedSection(header: String(localized: "Macs")) {
           ForEach(feed.macs) { mac in
             link(.mac(mac.id)) {
