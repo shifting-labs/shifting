@@ -119,6 +119,11 @@ struct Feed {
     let card: ReadTaskDecision?
     let reply: OutboxEntry?
 
+    /// The task read that carries the card.
+    var read: ReadAddress {
+      ReadAddress(macID: mac.id, query: .task(workspaceID: entry.workspaceID, taskID: entry.taskID))
+    }
+
     var isQuestion: Bool {
       card.map { $0.kind == "question" } ?? (entry.ask == .question)
     }

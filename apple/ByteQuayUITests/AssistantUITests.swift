@@ -49,14 +49,19 @@ final class AssistantUITests: XCTestCase {
     let pill = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Send to ")).firstMatch
     let first = pill.label.replacingOccurrences(of: "Send to ", with: "")
     let other = first == "Studio Mac" ? "Travel Mac" : "Studio Mac"
+    // The menu draws over the page, whose cards also start with Mac names: its option is the last match.
+    func pick(_ name: String) {
+      let options = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name))
+      options.element(boundBy: options.count - 1).tap()
+    }
     field.tap()
     field.typeText("Keep this draft")
     pill.tap()
-    app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", other)).firstMatch.tap()
+    pick(other)
     XCTAssertTrue(app.buttons["Send to \(other)"].waitForExistence(timeout: 5))
     XCTAssertNotEqual(field.value as? String, "Keep this draft")
     app.buttons["Send to \(other)"].tap()
-    app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", first)).firstMatch.tap()
+    pick(first)
     XCTAssertTrue(app.buttons["Send to \(first)"].waitForExistence(timeout: 5))
     XCTAssertEqual(field.value as? String, "Keep this draft")
   }

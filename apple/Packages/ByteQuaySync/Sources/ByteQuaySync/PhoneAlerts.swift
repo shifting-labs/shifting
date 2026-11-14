@@ -98,10 +98,23 @@ public enum PhoneAlerts {
     return UUID(uuidString: String(recordName.dropFirst("alert-".count).prefix(36)))
   }
 
+  /// The alert's own id from its record name: a decision's id, or `result-…` or `stopped-…`.
+  public static func alertID(recordName: String) -> String? {
+    let prefix = "alert-".count + 36 + 1
+    guard recordName.hasPrefix("alert-"), recordName.count > prefix else { return nil }
+    return String(recordName.dropFirst(prefix))
+  }
+
   public static func macID(fromNotification userInfo: [AnyHashable: Any]) -> UUID? {
+    alert(fromNotification: userInfo)?.macID
+  }
+
+  /// The Mac and the alert a notification names, or nil for any other notification.
+  public static func alert(fromNotification userInfo: [AnyHashable: Any]) -> (macID: UUID, alertID: String)? {
     guard let notification = CKNotification(fromRemoteNotificationDictionary: userInfo) as? CKQueryNotification,
-          notification.containerIdentifier == CloudKitConnection.containerIdentifier else { return nil }
-    return macID(subscriptionID: notification.subscriptionID, recordName: notification.recordID?.recordName)
+          notification.containerIdentifier == CloudKitConnection.containerIdentifier, let recordName = notification.recordID?.recordName,
+          let macID = macID(subscriptionID: notification.subscriptionID, recordName: recordName), let alertID = alertID(recordName: recordName) else { return nil }
+    return (macID, alertID)
   }
 }
 

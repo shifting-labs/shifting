@@ -28,7 +28,7 @@ final class Shell {
   var assistantPath = NavigationPath()
   var workPath = NavigationPath()
   var settingsPath = NavigationPath()
-  /// A home section to scroll to, such as `section-decision`; the home clears it once there.
+  /// A home section or card to scroll to, such as `section-decision` or `decision-‹id›`; the home clears it once there.
   var jump: String?
   /// Detail screens with their own bottom bar, such as a pull request's actions.
   private(set) var barOwners = 0
@@ -66,12 +66,12 @@ final class Shell {
     workPath = NavigationPath([pullRequest])
   }
 
-  /// A tapped alert: the Assistant home, scrolled to Decision.
-  func openDecisions() {
+  /// A tapped alert: the Assistant home at its question's card, or at Results or Running for a result or a stopped task.
+  func open(alert: String) {
     area = .assistant
     drawerOpen = false
     assistantPath = NavigationPath()
-    jump = "section-decision"
+    jump = alert.hasPrefix("result-") ? "section-results" : alert.hasPrefix("stopped-") ? "section-running" : "decision-\(alert.lowercased())"
   }
 
   var showsTabBar: Bool {

@@ -22,6 +22,8 @@ struct AssistantHome: View {
   @Environment(Overlays.self) private var overlays
   @State private var destination: UUID?
   @State private var notificationsOff = false
+  /// When a jump to a question's card started waiting for the Mac's snapshot to show it.
+  @State private var waitingSince: Date?
 
   var body: some View {
     let feed = Feed(store: store, sync: sync)
@@ -29,7 +31,8 @@ struct AssistantHome: View {
       header
       ScrollViewReader { scroller in
         ScrollView {
-          LazyVStack(alignment: .leading, spacing: 14) {
+          // Not lazy: a tapped alert scrolls to a card inside a section, which a lazy stack cannot find; every list here is capped.
+          VStack(alignment: .leading, spacing: 14) {
             notices
             if feed.macs.isEmpty {
               NoMacs()
@@ -47,11 +50,11 @@ struct AssistantHome: View {
           .padding(.bottom, 120)
         }
         .scrollDismissesKeyboard(.interactively)
-        .onChange(of: shell.jump, initial: true) { _, jump in
-          guard let jump else { return }
-          withAnimation { scroller.scrollTo(jump, anchor: .top) }
-          shell.jump = nil
+        .onChange(of: shell.jump, initial: true) {
+          waitingSince = nil
+          scroll(feed, with: scroller)
         }
+        .onChange(of: feed.decisions.map(\.id)) { scroll(feed, with: scroller) }
       }
     }
     .background(BQ.page)
@@ -108,10 +111,28 @@ struct AssistantHome: View {
     Binding(get: { destination.flatMap { id in feed.macs.contains { $0.id == id } ? id : nil } ?? feed.macs.first?.id }, set: { destination = $0 })
   }
 
+  /// Scrolls to a section, or to a question's card once the snapshot has it: until then at Decision, giving up after a minute.
+  private func scroll(_ feed: Feed, with scroller: ScrollViewProxy) {
+    guard let jump = shell.jump else { return }
+    let found = !jump.hasPrefix("decision-") || feed.decisions.contains { jump == "decision-\($0.id.lowercased())" }
+    if found {
+      withAnimation { scroller.scrollTo(jump, anchor: .top) }
+    } else if let since = waitingSince {
+      guard Date.now.timeIntervalSince(since) > 60 else { return }
+    } else {
+      waitingSince = .now
+      withAnimation { scroller.scrollTo("section-decision", anchor: .top) }
+      return
+    }
+    waitingSince = nil
+    shell.jump = nil
+  }
+
   /// The Macs' Today and conversations, and the task reads behind decisions, running work and results.
   private func addresses(_ feed: Feed) -> [ReadAddress] {
     var addresses = feed.macs.flatMap { [ReadAddress(macID: $0.id, query: .assistantToday), ReadAddress(macID: $0.id, query: .conversations)] }
-    let tasks = feed.decisions.compactMap(\.task) + feed.running.prefix(6).map(\.task) + feed.results.prefix(6).map(\.run.task)
+    addresses += feed.decisions.map(\.read)
+    let tasks = feed.running.prefix(6).map(\.task) + feed.results.prefix(6).map(\.run.task)
     for task in tasks {
       if let workspace = task.workspaceID {
         addresses.append(ReadAddress(macID: task.macID, query: .task(workspaceID: workspace, taskID: task.id)))

@@ -25,7 +25,7 @@ struct HomeSections: View {
     let running = feed.running
     let results = feed.results(keeping: shell.undo?.key)
     section("Decision", count: String(decisions.count), empty: decisions.isEmpty ? "Nothing needs you" : nil) {
-      ForEach(decisions) { DecisionCard(decision: $0) }
+      ForEach(decisions) { DecisionCard(decision: $0).id("decision-\($0.id.lowercased())") }
     }
     section("Today", count: today.map { "\($0.done)/\($0.items.count)" } ?? "0/0", empty: today == nil ? "No plan for today" : nil) {
       if let today {

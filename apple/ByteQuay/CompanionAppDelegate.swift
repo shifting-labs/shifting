@@ -102,10 +102,10 @@ final class CompanionAppDelegate: NSObject, UIApplicationDelegate {
     sync.isEnabled && !isAssistantFixture
   }
 
-  private func openInbox(macID: UUID) {
+  private func open(alert: String, macID: UUID) {
     guard !store.isPreview else { return }
     store.selectedMacID = macID
-    store.openInbox = true
+    store.openAlert = alert
   }
 }
 
@@ -118,11 +118,11 @@ extension CompanionAppDelegate: UNUserNotificationCenterDelegate {
   nonisolated func userNotificationCenter(_: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
                                           withCompletionHandler completionHandler: @escaping () -> Void)
   {
-    let macID = PhoneAlerts.macID(fromNotification: response.notification.request.content.userInfo)
+    let alert = PhoneAlerts.alert(fromNotification: response.notification.request.content.userInfo)
     nonisolated(unsafe) let done = completionHandler
     Task { @MainActor in
-      if let macID {
-        openInbox(macID: macID)
+      if let alert {
+        open(alert: alert.alertID, macID: alert.macID)
       }
       done()
     }

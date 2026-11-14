@@ -21,8 +21,8 @@ final class AppStore {
   let attention: AttentionInbox
   private(set) var isPreview = false
   var selectedMacID: UUID?
-  /// Set by a tapped decision notification; Work opens its Inbox and clears it.
-  var openInbox = false
+  /// The alert a tapped notification names; the shell opens it and clears it.
+  var openAlert: String?
   private(set) var macs: [CompanionMac] = []
   private(set) var tasks: [TaskSummary] = []
   private(set) var workItems: [WorkItemSummary] = []

@@ -85,10 +85,10 @@ struct RootView: View {
     }
     .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in shell.keyboardVisible = true }
     .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in shell.keyboardVisible = false }
-    .onChange(of: store.openInbox, initial: true) { _, open in
-      if open {
-        shell.openDecisions()
-        store.openInbox = false
+    .onChange(of: store.openAlert, initial: true) { _, alert in
+      if let alert {
+        shell.open(alert: alert)
+        store.openAlert = nil
       }
     }
     #if DEBUG
@@ -138,6 +138,9 @@ extension UINavigationController: @retroactive UIGestureRecognizerDelegate {
       case "drawer": shell.drawerOpen = true
       case "chat": shell.assistantPath.append(ChatRoute(macID: SampleData.studio, conversationID: SampleData.id(101)))
       case "work": shell.area = .work
+      case let screen? where screen.hasPrefix("alert-"):
+        // alert-‹id›: a tapped alert, as the notification would open it.
+        shell.open(alert: String(screen.dropFirst("alert-".count)))
       case let screen? where screen.hasPrefix("pr-") || screen == "patch":
         // pr-142, pr-checks, pr-files, patch: the design's pull request states on sample data.
         shell.area = .work
