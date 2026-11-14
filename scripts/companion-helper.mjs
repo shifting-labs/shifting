@@ -59,6 +59,17 @@ export function checkHelperProfile(profile, team, now = new Date()) {
   if (problem !== null) throw new Error(`The helper's provisioning profile ${problem}. Create it again under Developer ID in your Apple Developer account.`);
 }
 
+/** A profile holds dates and certificate data, which plutil can't write as JSON, so only what the check needs is read. */
+export function readProfile(file, run) {
+  const value = (key, format) => {
+    try { return run('/usr/bin/plutil', ['-extract', key, format, '-o', '-', file]).trim(); }
+    catch { return null; }
+  };
+  const json = key => { const text = value(key, 'json'); return text === null ? undefined : JSON.parse(text); };
+  return { TeamIdentifier: json('TeamIdentifier'), Entitlements: json('Entitlements'),
+    ProvisionsAllDevices: value('ProvisionsAllDevices', 'raw') === 'true', ExpirationDate: value('ExpirationDate', 'raw') };
+}
+
 /** The helper's checked-in entitlements, moved to Production, plus the identifiers its profile grants. */
 export function releaseEntitlements(base, team) {
   return { ...base, 'com.apple.developer.icloud-container-environment': 'Production', 'com.apple.developer.aps-environment': 'production',
@@ -164,7 +175,7 @@ function signRelease(app, root, staging, signing, run) {
   const entitlementsJSON = join(staging, 'entitlements.json');
   const entitlements = join(staging, 'helper.entitlements');
   run('/usr/bin/security', ['cms', '-D', '-i', signing.profile, '-o', profileXML]);
-  checkHelperProfile(JSON.parse(run('/usr/bin/plutil', ['-convert', 'json', '-o', '-', profileXML])), signing.team);
+  checkHelperProfile(readProfile(profileXML, run), signing.team);
   const base = JSON.parse(run('/usr/bin/plutil', ['-convert', 'json', '-o', '-', join(root, 'apple', 'Config', 'MacHelper.entitlements')]));
   run('/bin/cp', [signing.profile, join(app, 'Contents', 'embedded.provisionprofile')]);
   writeFileSync(entitlementsJSON, JSON.stringify(releaseEntitlements(base, signing.team)));

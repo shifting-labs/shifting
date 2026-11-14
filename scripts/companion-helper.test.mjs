@@ -16,7 +16,8 @@ import test from 'node:test';
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { buildArguments, checkHelperProfile, developmentTeam, prebuiltApp, prepareCompanion, releaseEntitlements, releaseSigning } from './companion-helper.mjs';
+import { execFileSync } from 'node:child_process';
+import { buildArguments, checkHelperProfile, developmentTeam, prebuiltApp, prepareCompanion, readProfile, releaseEntitlements, releaseSigning } from './companion-helper.mjs';
 
 test('builds unsigned with iCloud disabled and never provisions an account', () => {
   const args = buildArguments('/source with spaces', 'arm64', '/tmp/build');
@@ -75,6 +76,32 @@ test('accepts only this team\'s Developer ID helper profile with iCloud and push
     [{ Entitlements: { ...granted, 'com.apple.developer.aps-environment': 'development' } }, /push/],
     [{ ExpirationDate: '2026-11-12T00:00:00Z' }, /expired/],
   ]) assert.throws(() => checkHelperProfile({ ...profile, ...change }, 'ABCDE12345', now), reason);
+});
+
+test('reads a profile that holds dates and certificate data', { skip: process.platform !== 'darwin' }, async t => {
+  const folder = await mkdtemp(join(tmpdir(), 'bytequay-profile-test-'));
+  t.after(() => rm(folder, { recursive: true, force: true }));
+  const file = join(folder, 'profile.plist');
+  await writeFile(file, `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CreationDate</key><date>2026-11-14T02:17:26Z</date>
+<key>DeveloperCertificates</key><array><data>AAEC</data></array>
+<key>Entitlements</key><dict>
+<key>com.apple.application-identifier</key><string>ABCDE12345.io.github.shifting-labs.bytequay.companion-helper</string>
+<key>com.apple.developer.aps-environment</key><string>production</string>
+<key>com.apple.developer.icloud-container-identifiers</key><array><string>iCloud.io.github.shifting-labs.bytequay</string></array>
+</dict>
+<key>ExpirationDate</key><date>2044-11-09T02:17:26Z</date>
+<key>ProvisionsAllDevices</key><true/>
+<key>TeamIdentifier</key><array><string>ABCDE12345</string></array>
+</dict></plist>`);
+  const run = (command, args) => execFileSync(command, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+  const profile = readProfile(file, run);
+  assert.equal(profile.ExpirationDate, '2044-11-09T02:17:26Z');
+  checkHelperProfile(profile, 'ABCDE12345', new Date('2026-11-14T00:00:00Z'));
+  await writeFile(file, '<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>TeamIdentifier</key><array><string>ABCDE12345</string></array></dict></plist>');
+  assert.throws(() => checkHelperProfile(readProfile(file, run), 'ABCDE12345'), /companion-helper/);
 });
 
 test('signs the helper for Production iCloud and push under the team\'s identifiers', () => {
