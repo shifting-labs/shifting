@@ -92,9 +92,10 @@ public final class CompanionRequestContract
             @JsonSubTypes.Type(value = StartReview.class, name = "startReview"),
             @JsonSubTypes.Type(value = Stop.class, name = "stop"),
             @JsonSubTypes.Type(value = Steer.class, name = "steer"),
-            @JsonSubTypes.Type(value = ReplyToDecision.class, name = "replyToDecision")})
+            @JsonSubTypes.Type(value = ReplyToDecision.class, name = "replyToDecision"),
+            @JsonSubTypes.Type(value = MarkToday.class, name = "markToday")})
     public sealed interface Operation
-            permits AssistantMessage, StartTask, StartWorkItem, ContinueTask, StartReview, Stop, Steer, ReplyToDecision {}
+            permits AssistantMessage, StartTask, StartWorkItem, ContinueTask, StartReview, Stop, Steer, ReplyToDecision, MarkToday {}
 
     public record AssistantMessage(@JsonProperty("conversationID") String conversationId, String text, AssistantContext context)
             implements Operation
@@ -183,6 +184,21 @@ public final class CompanionRequestContract
             commits = ImmutableList.copyOf(commits);
             checkArgument(commits.size() <= 250 && commits.stream().allMatch(sha -> sha.matches("(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{64})"))
                     && commits.stream().distinct().count() == commits.size(), "Invalid review commits");
+        }
+    }
+
+    /**
+     * Ticks off one of today's agenda items, or clears the tick.
+     *
+     * @param day the agenda day the phone showed, so a tick never lands on another day's item
+     */
+    public record MarkToday(String day, String item, boolean done)
+            implements Operation
+    {
+        public MarkToday
+        {
+            checkArgument(day != null && day.matches("\\d{4}-\\d{2}-\\d{2}"), "Invalid agenda day");
+            identifier(item);
         }
     }
 

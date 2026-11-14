@@ -15,7 +15,7 @@ import { companionID, object, type CompanionState } from './contracts';
 
 export type SignedRequest = { payload: string; signature: string };
 export type ReceiptResult = {
-  kind: 'assistantMessage' | 'task' | 'review' | 'turn' | 'assistantReply' | 'decision'; id: string; workspaceID: string | null;
+  kind: 'assistantMessage' | 'task' | 'review' | 'turn' | 'assistantReply' | 'decision' | 'agendaItem'; id: string; workspaceID: string | null;
 };
 export type RequestReceipt = {
   version: 1; requestID: string; grantID: string; phoneID: string; macID: string; accountScope: string; wireHash: string;
@@ -66,7 +66,7 @@ export function signedRequests(value: unknown): SignedRequest[] {
 function result(value: unknown): ReceiptResult | null {
   if (value === null) return null;
   const row = object(value);
-  if (typeof row.kind !== 'string' || !['assistantMessage', 'task', 'review', 'turn', 'assistantReply', 'decision'].includes(row.kind)) {
+  if (typeof row.kind !== 'string' || !['assistantMessage', 'task', 'review', 'turn', 'assistantReply', 'decision', 'agendaItem'].includes(row.kind)) {
     throw new Error('Invalid companion receipt result.');
   }
   return { kind: row.kind as ReceiptResult['kind'], id: identifier(row.id), workspaceID: row.workspaceID === null ? null : identifier(row.workspaceID) };

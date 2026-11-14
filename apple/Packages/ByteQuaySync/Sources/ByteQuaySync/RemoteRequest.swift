@@ -173,12 +173,14 @@ public enum RemoteOperation: Codable, Equatable, Sendable {
   case stop(target: ExecutionTarget)
   case steer(target: ExecutionTarget, text: String)
   case replyToDecision(decisionID: String, taskID: String, turnID: String, sourceDeadline: Int64, answer: DecisionAnswer)
+  /// Ticks off one of the Mac's Today items, or clears the tick; `day` is the agenda day the phone showed, as `yyyy-MM-dd`.
+  case markToday(day: String, item: String, done: Bool)
 
   private enum CodingKeys: String, CodingKey {
-    case kind, conversationID, text, context, workspaceID, prompt, action, target, decisionID, taskID, turnID, sourceDeadline, answer, expectedTaskVersion, workItemID, expectedRevision, source, commits
+    case kind, conversationID, text, context, workspaceID, prompt, action, target, decisionID, taskID, turnID, sourceDeadline, answer, expectedTaskVersion, workItemID, expectedRevision, source, commits, day, item, done
   }
 
-  private enum Kind: String, Codable { case assistantMessage, startTask, startWorkItem, continueTask, startReview, stop, steer, replyToDecision }
+  private enum Kind: String, Codable { case assistantMessage, startTask, startWorkItem, continueTask, startReview, stop, steer, replyToDecision, markToday }
 
   public init(from decoder: any Decoder) throws {
     let v = try decoder.container(keyedBy: CodingKeys.self)
@@ -202,6 +204,8 @@ public enum RemoteOperation: Codable, Equatable, Sendable {
     case .replyToDecision:
       self = try .replyToDecision(decisionID: v.decode(String.self, forKey: .decisionID), taskID: v.decode(String.self, forKey: .taskID), turnID: v.decode(String.self, forKey: .turnID),
                                   sourceDeadline: v.decode(Int64.self, forKey: .sourceDeadline), answer: v.decode(DecisionAnswer.self, forKey: .answer))
+    case .markToday:
+      self = try .markToday(day: v.decode(String.self, forKey: .day), item: v.decode(String.self, forKey: .item), done: v.decode(Bool.self, forKey: .done))
     }
   }
 
@@ -247,13 +251,18 @@ public enum RemoteOperation: Codable, Equatable, Sendable {
       try v.encode(turnID, forKey: .turnID)
       try v.encode(sourceDeadline, forKey: .sourceDeadline)
       try v.encode(answer, forKey: .answer)
+    case let .markToday(day, item, done):
+      try v.encode(Kind.markToday, forKey: .kind)
+      try v.encode(day, forKey: .day)
+      try v.encode(item, forKey: .item)
+      try v.encode(done, forKey: .done)
     }
   }
 
   public var maximumLifetime: TimeInterval {
     switch self {
     case .assistantMessage, .startTask: 24 * 60 * 60
-    case .startWorkItem, .continueTask, .startReview, .stop, .steer, .replyToDecision: 5 * 60
+    case .startWorkItem, .continueTask, .startReview, .stop, .steer, .replyToDecision, .markToday: 5 * 60
     }
   }
 
@@ -295,6 +304,9 @@ public enum RemoteOperation: Codable, Equatable, Sendable {
       else {
         throw RequestError.invalidExpiry
       }
+    case let .markToday(day, item, _):
+      guard day.range(of: #"^\d{4}-\d{2}-\d{2}$"#, options: .regularExpression) != nil else { throw RequestError.invalidField("day") }
+      try validateID(item, field: "item")
     }
   }
 }

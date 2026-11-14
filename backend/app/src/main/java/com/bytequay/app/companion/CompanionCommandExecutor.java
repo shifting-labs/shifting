@@ -33,12 +33,14 @@ import com.bytequay.agent.core.store.AgentTurnStore;
 import com.bytequay.agent.core.store.QueuedInputStore;
 import com.bytequay.agent.spi.AgentUnavailableException;
 import com.bytequay.agent.spi.ProviderApprovalRequest;
+import com.bytequay.app.agenda.AgendaService;
 import com.bytequay.app.agenda.ItemTaskStarter;
 import com.bytequay.app.assistant.AssistantService;
 import com.bytequay.app.companion.CompanionRequestContract.ApprovalAnswer;
 import com.bytequay.app.companion.CompanionRequestContract.AssistantMessage;
 import com.bytequay.app.companion.CompanionRequestContract.ContinueTask;
 import com.bytequay.app.companion.CompanionRequestContract.ExecutionTarget;
+import com.bytequay.app.companion.CompanionRequestContract.MarkToday;
 import com.bytequay.app.companion.CompanionRequestContract.PullRequestTarget;
 import com.bytequay.app.companion.CompanionRequestContract.QuestionAnswer;
 import com.bytequay.app.companion.CompanionRequestContract.ReplyTarget;
@@ -56,6 +58,7 @@ import com.bytequay.app.service.pr.PullRequestService;
 import com.bytequay.app.service.settings.SetupSettingsService;
 import com.bytequay.app.workspace.WorkspaceHostingRead;
 import com.bytequay.app.workspace.WorkspaceHostingService;
+import com.bytequay.core.domain.AgendaDay;
 import com.bytequay.core.domain.CompanionRequest;
 import com.bytequay.core.domain.CompanionSourceDeletion;
 import com.bytequay.core.domain.PullRequestDetail;
@@ -85,6 +88,7 @@ import static java.util.Objects.requireNonNull;
 public class CompanionCommandExecutor
 {
     private final AssistantService assistant;
+    private final AgendaService agenda;
     private final SetupSettingsService setup;
     private final ItemTaskStarter starts;
     private final AgentReviewService reviews;
@@ -103,12 +107,13 @@ public class CompanionCommandExecutor
     private final Clock clock;
     private final CompanionSourceStore sources;
 
-    public CompanionCommandExecutor(AssistantService assistant, SetupSettingsService setup, ItemTaskStarter starts, AgentReviewService reviews, AgentTurnService turns,
-            AgentTaskStore tasks, AgentTurnStore turnStore, QueuedInputStore queues, CompanionCatalogService catalog, CompanionWorkItemReader workItems,
+    public CompanionCommandExecutor(AssistantService assistant, AgendaService agenda, SetupSettingsService setup, ItemTaskStarter starts, AgentReviewService reviews,
+            AgentTurnService turns, AgentTaskStore tasks, AgentTurnStore turnStore, QueuedInputStore queues, CompanionCatalogService catalog, CompanionWorkItemReader workItems,
             AgentApprovalStore approvals, AgentApprovalService decisions, WorkspaceHostingService hosting, PullRequestService pulls,
             CompanionPairingService pairing, ObjectMapper mapper, Clock clock, CompanionSourceStore sources)
     {
         this.assistant = requireNonNull(assistant, "assistant is null");
+        this.agenda = requireNonNull(agenda, "agenda is null");
         this.setup = requireNonNull(setup, "setup is null");
         this.starts = requireNonNull(starts, "starts is null");
         this.reviews = requireNonNull(reviews, "reviews is null");
@@ -165,6 +170,12 @@ public class CompanionCommandExecutor
             case Stop stop -> stop(request, accepted, stop.target());
             case Steer steer -> steer(request, accepted, steer.target(), steer.text(), key);
             case ReplyToDecision answer -> answer(request, accepted, answer);
+            case MarkToday mark -> {
+                require(agenda.today(Optional.empty()).day().equals(mark.day()), "That day's agenda has passed");
+                authorize(request, accepted);
+                checked(() -> agenda.mark(mark.item(), mark.done() ? Optional.of(AgendaDay.Mark.DONE) : Optional.empty()), "That item is no longer on today's agenda");
+                yield done(mark.done() ? "Marked done on the Mac" : "Marked not done on the Mac", "agendaItem", mark.item(), Optional.empty());
+            }
         };
     }
 
@@ -411,6 +422,8 @@ public class CompanionCommandExecutor
             case Stop value -> requireSource(value.target(), observedAt);
             case Steer value -> requireSource(value.target(), observedAt);
             case ReplyToDecision value -> requireSource(CompanionSourceDeletion.Kind.TASK, value.taskId(), observedAt);
+            // Today belongs to the Mac, not to a deletable source.
+            case MarkToday ignored -> {}
         }
     }
 

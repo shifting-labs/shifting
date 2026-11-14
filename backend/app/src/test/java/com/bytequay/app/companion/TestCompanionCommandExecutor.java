@@ -35,12 +35,15 @@ import com.bytequay.agent.spi.AgentLaneId;
 import com.bytequay.agent.spi.AgentPermissionPolicy;
 import com.bytequay.agent.spi.AgentUnavailableException;
 import com.bytequay.agent.spi.ProviderApprovalRequest;
+import com.bytequay.app.agenda.AgendaService;
+import com.bytequay.app.agenda.AgendaView;
 import com.bytequay.app.agenda.ItemTaskStarter;
 import com.bytequay.app.assistant.AssistantService;
 import com.bytequay.app.companion.CompanionRequestContract.ApprovalAnswer;
 import com.bytequay.app.companion.CompanionRequestContract.AssistantContext;
 import com.bytequay.app.companion.CompanionRequestContract.AssistantMessage;
 import com.bytequay.app.companion.CompanionRequestContract.ContinueTask;
+import com.bytequay.app.companion.CompanionRequestContract.MarkToday;
 import com.bytequay.app.companion.CompanionRequestContract.Operation;
 import com.bytequay.app.companion.CompanionRequestContract.QuestionAnswer;
 import com.bytequay.app.companion.CompanionRequestContract.ReplyTarget;
@@ -54,6 +57,7 @@ import com.bytequay.app.service.pr.PullRequestService;
 import com.bytequay.app.service.settings.SetupPreferences;
 import com.bytequay.app.service.settings.SetupSettingsService;
 import com.bytequay.app.workspace.WorkspaceHostingService;
+import com.bytequay.core.domain.AgendaDay;
 import com.bytequay.core.domain.CompanionSourceDeletion;
 import com.bytequay.core.store.CompanionSourceStore;
 import com.google.common.collect.ImmutableList;
@@ -98,6 +102,7 @@ class TestCompanionCommandExecutor
     private final ItemTaskStarter starts = mock(ItemTaskStarter.class);
     private final CompanionWorkItemReader workItems = mock(CompanionWorkItemReader.class);
     private final AssistantService assistant = mock(AssistantService.class);
+    private final AgendaService agenda = mock(AgendaService.class);
     private final SetupSettingsService setup = mock(SetupSettingsService.class);
     private final AgentTurnService turns = mock(AgentTurnService.class);
     private final AgentTaskStore tasks = mock(AgentTaskStore.class);
@@ -184,6 +189,24 @@ class TestCompanionCommandExecutor
         assertThatThrownBy(() -> executor(test).execute(request(new Stop(new TaskTarget(ID, MAC))), test.rows.get(ID)))
                 .isInstanceOf(CompanionCommandExecutor.Refused.class);
         verify(turns, never()).cancel(any());
+    }
+
+    @Test
+    void ticksOffOnlyTheShownDaysAgendaItem()
+            throws Exception
+    {
+        AgendaView today = mock(AgendaView.class, withSettings().mockMaker(MockMakers.INLINE));
+        when(today.day()).thenReturn("2027-01-15");
+        when(agenda.today(Optional.empty())).thenReturn(today);
+        CompanionRequestsFixture test = new CompanionRequestsFixture();
+        Request request = request(new MarkToday("2027-01-15", "pr:sample/app#142", true));
+        test.service.accept(CompanionRequestsFixture.signed(request));
+        assertThat(executor(test).execute(request, test.rows.get(ID)).result().kind()).isEqualTo("agendaItem");
+        verify(agenda).mark("pr:sample/app#142", Optional.of(AgendaDay.Mark.DONE));
+        executor(test).execute(request(new MarkToday("2027-01-15", "pr:sample/app#142", false)), test.rows.get(ID));
+        verify(agenda).mark("pr:sample/app#142", Optional.empty());
+        assertThatThrownBy(() -> executor(test).execute(request(new MarkToday("2027-01-14", "pr:sample/app#142", true)), test.rows.get(ID)))
+                .isInstanceOf(CompanionCommandExecutor.Refused.class).hasMessageContaining("passed");
     }
 
     @Test
@@ -507,7 +530,7 @@ class TestCompanionCommandExecutor
 
     private CompanionCommandExecutor executor(CompanionRequestsFixture test, Clock clock)
     {
-        return new CompanionCommandExecutor(assistant, setup, starts, mock(AgentReviewService.class), turns, tasks, turnStore, queues, catalog, workItems,
+        return new CompanionCommandExecutor(assistant, agenda, setup, starts, mock(AgentReviewService.class), turns, tasks, turnStore, queues, catalog, workItems,
                 approvals, decisions,
                 mock(WorkspaceHostingService.class), mock(PullRequestService.class), test.pairing,
                 CompanionRequestsFixture.MAPPER, clock, sources);

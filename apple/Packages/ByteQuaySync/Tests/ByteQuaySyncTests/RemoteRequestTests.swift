@@ -193,6 +193,11 @@ private func fixture(replacing old: String = "", with new: String = "") throws -
   for commits in [[range[0], range[0]], ["main"], Array(repeating: range[0], count: 251)] {
     #expect(throws: RequestError.invalidField("commits")) { try request(.startReview(target: target, commits: commits)) }
   }
+  let tick = try request(.markToday(day: "2027-01-15", item: "pr:sample/app#142", done: true))
+  #expect(try RemoteRequest.decode(tick.encoded()).operation == .markToday(day: "2027-01-15", item: "pr:sample/app#142", done: true))
+  #expect(tick.operation.maximumLifetime == 300)
+  #expect(throws: RequestError.invalidField("day")) { try request(.markToday(day: "today", item: "pr:sample/app#142", done: true)) }
+  #expect(throws: RequestError.invalidField("item")) { try request(.markToday(day: "2027-01-15", item: "two words", done: true)) }
   #expect(throws: RequestError.invalidField("workspaceID")) {
     try request(.startTask(workspaceID: "", prompt: "Fix the test"))
   }
