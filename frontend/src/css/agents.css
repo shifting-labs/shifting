@@ -253,6 +253,7 @@
   flex: 1;
   /* Without this a flex child refuses to shrink below its content and scrolls the page instead. */
   min-height: 0;
+  overflow-x: hidden;
   overflow-y: auto;
   padding: 16px 24px 22px;
 }
@@ -1731,6 +1732,10 @@
 }
 
 /* Rendered Markdown, as the design draws an answer: plain paragraphs, lists, and inline code. */
+.agt-md {
+  overflow-wrap: anywhere;
+}
+
 .agt-md p,
 .agt-md blockquote {
   margin: 0;

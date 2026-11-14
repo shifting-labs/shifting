@@ -526,6 +526,52 @@ async function trailingNoticeKeepsRequestAtTop(): Promise<void> {
   finally { dispose(); }
 }
 
+async function messagesFitConversationWidth(): Promise<void> {
+  const identifier = 'LongUnbrokenIdentifier'.repeat(24);
+  const prose = 'Messages should wrap to the available conversation width while keeping every word readable. '.repeat(8);
+  const events = [request(1, 'turn', `Please explain ${identifier}`),
+    message(2, 'turn', `${prose}\n\n${identifier}\n\nInline code: \`${identifier}\`.`),
+    message(3, 'turn', `${prose}\n\n\`\`\`text\n${identifier}\n\`\`\`\n\n`
+      + '| State | Count |\n| --- | --- |\n| Ready | 2 |\n\n'
+      + `| First | Second | Third | Fourth |\n| --- | --- | --- | --- |\n| ${identifier} | ${identifier} | ${identifier} | ${identifier} |`, 'ANSWER')];
+  const { host, root, dispose } = createFixtureRoot();
+  host.style.cssText = 'height:560px;width:760px;display:flex;flex-direction:column;font:14px -apple-system,sans-serif';
+  function Conversation() {
+    const scroll = useConversationHistory(events, '2026-09-08T00:10:00Z', {
+      before: null, after: null, loading: false, onLoad: () => {}, onFollow: () => {},
+    });
+    return <AgentConversation turns={projectTranscript(events)} durableTurns={{}} models={[]} now={Date.parse('2026-09-08T00:10:00Z')}
+      scroll={scroll} connection="open" running={false} activeTurn={null} waiting={false} activityChoice={{}} turnChoice={{ turn: true }}
+      onToggleTurn={() => {}} onToggleActivity={() => {}} onDecide={() => {}}><div /></AgentConversation>;
+  }
+  try {
+    flushSync(() => root.render(<Conversation />));
+    for (const width of [760, 360, 600]) {
+      host.style.width = `${width}px`;
+      await settle();
+      const transcript = element<HTMLElement>('.agt-transcript', host, 'The conversation must render its transcript');
+      assert(transcript.scrollWidth <= transcript.clientWidth + 1, `Messages must fit the ${width}px conversation without horizontal overflow`);
+      transcript.scrollLeft = 100;
+      assert(transcript.scrollLeft === 0, `The ${width}px conversation must not scroll horizontally`);
+      const content = ['.agt-user__bubble', '.agt-text .agt-md', '.agt-answer .agt-md', '.agt-code']
+        .map(selector => element<HTMLElement>(selector, transcript, `The fixture must render ${selector}`));
+      content.push(...transcript.querySelectorAll<HTMLElement>('.agt-md__table'));
+      for (const node of content) {
+        assert(node.scrollWidth <= node.clientWidth + 1, `${node.className} must wrap its complete content at ${width}px`);
+      }
+      const tables = [...transcript.querySelectorAll<HTMLTableElement>('.agt-md__table table')];
+      assert(tables.length === 2, 'The fixture must render short and wide tables');
+      const shortTableWrapper = tables[0].parentElement;
+      assert(shortTableWrapper !== null, 'The short table must render inside its wrapper');
+      assert(tables[0].getBoundingClientRect().width < shortTableWrapper.clientWidth, 'A short table must retain its natural width');
+      assert(transcript.scrollHeight > transcript.clientHeight, 'Wrapped messages must retain vertical scrolling');
+      transcript.scrollTop = 100;
+      assert(transcript.scrollTop > 0, 'The conversation must still scroll vertically');
+    }
+  }
+  finally { dispose(); }
+}
+
 export async function run(): Promise<{ name: string; error?: string }[]> {
   return runScenarios([
     ['keeps the current passage when scrolling continues during an older-page request', async () => {
@@ -633,5 +679,6 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
     ['shows Send immediately while an older history read is in flight', sendsWhileOlderHistoryLoads],
     ['streams output to someone reading earlier without moving them', streamsWhileReadingEarlier],
     ['keeps a folded turn folded while older history is not loaded', keepsFoldWithOlderHistoryUnloaded],
+    ['wraps messages to the conversation width without horizontal scrolling', messagesFitConversationWidth],
   ]);
 }
