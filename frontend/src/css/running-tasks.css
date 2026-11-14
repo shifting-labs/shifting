@@ -12,7 +12,6 @@
  * limitations under the License.
  */
 .app-sidebar__task-sections { min-height: 0; overflow-y: auto; }
-.app-sidebar__running-list { max-height: 30vh; overflow-y: auto; }
 .app-sidebar__running-item { flex-shrink: 0; }
 .app-sidebar__running-item > span:nth-child(2) { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .app-sidebar__running-status { display: inline-flex; flex: 0 0 auto; color: var(--text-3); }
