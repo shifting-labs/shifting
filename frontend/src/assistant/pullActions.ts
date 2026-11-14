@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 import { routedPullRequestBridge } from '../pulls/PullRequestWorkspace';
-import { mergeReady } from '../pulls/PullsScreen';
+import { mergeReady } from '../pulls/MergeBox';
 import type { PullRequestRoute } from '../types';
 
 /** What a pull request's card in the Assistant panel can do; each is the user's own click, never the assistant's. */

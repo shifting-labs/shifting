@@ -24,7 +24,8 @@ import PullOverview, { requestPullComment } from '../PullOverview';
 import PullRequestTaskActions from '../PullRequestTaskActions';
 import AgentReviewTab from '../agent-review/AgentReviewTab';
 import { PullRequestEpicCard, PullRequestEpicLink, usePullRequestEpic } from '../PullRequestEpic';
-import PullsScreen, { MergeDialog, remotePullRequest, ReviewDialog } from '../PullsScreen';
+import PullsScreen, { remotePullRequest, ReviewDialog } from '../PullsScreen';
+import MergeBox from '../MergeBox';
 import ReviewTaskScreen from '../../agents/ReviewTaskScreen';
 import { TaskPullRequestView } from '../../agents/TaskPullRequestPanel';
 import type { AgentEventEnvelope } from '../../agents/events';
@@ -570,63 +571,75 @@ export async function runOverlayChangesStream(): Promise<string> {
 }
 
 export async function runMergeWhenReady(): Promise<string> {
-  const detail = prDetail({
-    headSha: 'displayed-head', ciStatus: 'PENDING', mergeableState: 'blocked',
+  const running = prDetail({
+    headSha: 'displayed-head', ciStatus: 'PENDING', mergeableState: 'blocked', viewerCanWrite: true,
     checkRuns: [{ remoteId: 1, name: 'PR tests', status: 'in_progress', conclusion: null,
       detailsUrl: null, source: 'check_run', startedAt: null, completedAt: null, category: 'pending' }],
   });
-  const pr = remotePullRequest(detail, 'bob');
+  const passing: PullRequestDetailDto = { ...running, ciStatus: 'PASSING', mergeableState: 'clean', checkRuns: [{ ...running.checkRuns[0], status: 'completed', conclusion: 'success', category: 'successful' }] };
+  const pr = remotePullRequest(running, 'bob');
   const { host, root, dispose } = createFixtureRoot();
   const originalBridge = window.bridge;
   const merges: Parameters<Bridge['mergePr']>[] = [];
   const removals: Parameters<Bridge['removePrFromMergeQueue']>[] = [];
-  const merging = Promise.withResolvers<void>();
-  let closes = 0;
+  let merging = Promise.withResolvers<void>();
+  let queue = true;
   let refreshes = 0;
   const bridge = {
     mergePr: (...args) => { merges.push(args); return merging.promise; },
     removePrFromMergeQueue: async (...args) => { removals.push(args); },
-  } satisfies Pick<Bridge, 'mergePr' | 'removePrFromMergeQueue'>;
+    fetchMergeMode: async () => ({ mergeQueue: queue }),
+  } satisfies Pick<Bridge, 'mergePr' | 'removePrFromMergeQueue' | 'fetchMergeMode'>;
   Object.assign(window, { bridge: { ...originalBridge, ...bridge } });
-  const render = (mergeQueue: boolean, scheduled = false) => flushSync(() => root.render(
-    <MergeDialog key={scheduled ? 'scheduled' : 'unscheduled'} pr={pr}
-      detail={scheduled ? { ...detail, recentActivity: [timelineActivity({ eventType: 'auto_merge_enabled' })] } : detail}
-      mergeQueue={mergeQueue} onClose={() => { closes++; }} onRefresh={async () => { refreshes++; }} />,
+  const render = (detail: PullRequestDetailDto, key: string) => flushSync(() => root.render(
+    <MergeBox key={key} pr={pr} detail={detail} onRefresh={async () => { refreshes++; }} onDetailUpdate={() => {}} />,
   ));
-  const action = () => fixtureElement<HTMLButtonElement>('.pr-merge-sheet__footer button:last-child', host, 'Merge sheet must offer an action');
+  const button = (label: string) => [...host.querySelectorAll<HTMLButtonElement>('.merge-box__action button')].find(each => each.textContent?.trim() === label);
   try {
-    render(false);
+    render(running, 'queue');
+    await until(() => button('Merge when ready') !== undefined, 'A queue repository must offer Merge when ready while checks run');
+    assert(!button('Merge when ready')?.disabled && button('Merge when ready')?.classList.contains('is-primary'), 'Merge when ready is the one primary action');
+    button('Merge when ready')?.click();
+    button('Merge when ready')?.click();
     await settle();
-    assert(action().textContent?.trim() === 'Merge' && action().disabled,
-      'Direct merge must remain disabled while CI runs');
-    action().click();
-    assert(merges.length === 0, 'Disabled direct merge must not send a write');
-
-    render(true);
-    await settle();
-    assert(host.textContent?.includes('Checks are running') && action().textContent?.trim() === 'Merge when ready' && !action().disabled,
-      'Running CI must allow Merge when ready for a merge queue');
-    action().click();
-    action().click();
-    await settle();
-    assert(Number(merges.length) === 1 && JSON.stringify(merges[0]) === JSON.stringify([pr.id, detail.repo, detail.number, 'when-ready', detail.headSha]),
+    assert(merges.length === 1 && JSON.stringify(merges[0]) === JSON.stringify([pr.id, running.repo, running.number, 'when-ready', running.headSha]),
       'Merge when ready must send the displayed head once even on a double click');
-    assert(action().disabled && closes === 0, 'Scheduling must keep the sheet busy until the write completes');
+    assert(button('Merge when ready')?.disabled === true && refreshes === 0, 'The box stays busy until the write completes');
     merging.resolve();
-    await settle();
-    assert(Number(closes) === 1 && refreshes === 1, 'Successful scheduling must close and refresh the sheet');
+    await until(() => refreshes === 1, 'A successful write refreshes the pull request');
 
-    render(true, true);
+    queue = false;
+    render(running, 'auto');
+    await until(() => button('Merge when ready') !== undefined, 'Without a queue, running checks offer auto-merge');
+    button('Merge when ready')?.click();
     await settle();
-    assert(action().textContent?.trim() === 'Cancel scheduled merge' && !action().disabled,
-      'Refreshed auto-merge activity must offer cancellation while CI still runs');
-    action().click();
-    action().click();
+    assert(Number(merges.length) === 2 && merges[1][3] === 'when-ready', 'Auto-merge uses the when-ready strategy');
+
+    render({ ...running, recentActivity: [timelineActivity({ eventType: 'auto_merge_enabled' })] }, 'scheduled');
     await settle();
-    assert(removals.length === 1 && JSON.stringify(removals[0]) === JSON.stringify([detail.repo, detail.number, true]),
+    assert(host.textContent?.includes('Merges when checks pass') && button('Cancel') !== undefined, 'Scheduled auto-merge offers Cancel');
+    button('Cancel')?.click();
+    button('Cancel')?.click();
+    await settle();
+    assert(removals.length === 1 && JSON.stringify(removals[0]) === JSON.stringify([running.repo, running.number, true]),
       'Cancelling a waiting merge must disable auto-merge once rather than dequeue');
-    assert(Number(closes) === 2 && Number(refreshes) === 2, 'Successful cancellation must close and refresh the sheet');
-    return 'Merge when ready schedules and cancels during CI while direct merge stays blocked';
+
+    merging = Promise.withResolvers<void>();
+    render(passing, 'direct');
+    await until(() => button('Merge') !== undefined, 'Without a queue, passing checks offer Merge');
+    button('Merge')?.click();
+    await settle();
+    assert(Number(merges.length) === 2 && host.textContent?.includes(`Merge #${passing.number} into ${passing.baseRef}?`), 'Merge first asks in the box');
+    assert(document.activeElement === button('Cancel'), 'The confirm starts on Cancel');
+    button('Cancel')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    await settle();
+    assert(button('Cancel') === undefined && Number(merges.length) === 2, 'Escape cancels the confirm without merging');
+    button('Merge')?.click();
+    await settle();
+    button('Merge')?.click();
+    await settle();
+    assert(Number(merges.length) === 3 && merges[2][3] === 'default', 'The second Merge merges directly');
+    return 'Merge when ready schedules and cancels during CI, and direct merge asks first';
   }
   finally {
     merging.resolve();
@@ -634,8 +647,8 @@ export async function runMergeWhenReady(): Promise<string> {
     Object.assign(window, { bridge: originalBridge });
   }
 }
-
 export async function runMergeQueueRemoval(keepMounted = false): Promise<string> {
+  const longName = 'ci / test (plugin/connector-elasticsearch-with-a-very-long-matrix-name, jdk 21, ubuntu-latest)';
   const detail: PullRequestDetailDto = { ...reviewDetail(reviewFixture()), draft: false, viewerCanWrite: true,
     recentActivity: [timelineActivity({ actor: 'github-merge-queue', eventType: 'removed_from_merge_queue', timestamp: '2026-10-17T07:39:43Z', remoteId: 71 }, { ...payload, mergeQueueRemoval: {
         reason: 'failed_checks', commitUrl: 'https://github.com/owner/repo/commit/queue-sha',
@@ -644,19 +657,27 @@ export async function runMergeQueueRemoval(keepMounted = false): Promise<string>
           { name: 'run-e2e-test / e2e-tests', url: 'https://github.com/owner/repo/actions/runs/3/job/4' },
         ],
       } })],
-    checkRuns: [{ remoteId: 1, name: 'PR tests', status: 'completed', conclusion: 'success',
-      detailsUrl: null, source: 'check_run', startedAt: null, completedAt: null, category: 'successful' }],
+    checkRuns: [
+      { remoteId: 1, name: 'PR tests', status: 'completed', conclusion: 'success', detailsUrl: null, source: 'check_run', startedAt: null, completedAt: null, category: 'successful' as const },
+      { remoteId: 77, name: longName, status: 'completed', conclusion: 'failure', detailsUrl: 'https://github.com/owner/repo/actions/runs/7/job/77',
+        source: 'job', startedAt: '2026-10-17T07:00:00Z', completedAt: '2026-10-17T07:02:14Z', category: 'failing' as const },
+    ],
   };
   const { host, root, dispose } = createFixtureRoot();
   const originalBridge = window.bridge;
   const opened: string[] = [];
-  Object.assign(window, { bridge: { ...originalBridge, openInAppBrowser: async (url: string) => { opened.push(url); } } });
+  const logs: unknown[][] = [];
+  const reruns: unknown[][] = [];
+  Object.assign(window, { bridge: { ...originalBridge, openInAppBrowser: async (url: string) => { opened.push(url); },
+    fetchMergeMode: async () => ({ mergeQueue: true }),
+    rerunFailedPrChecks: async (...args: unknown[]) => { reruns.push(args); },
+    getPrCheckLog: async (...args: unknown[]) => { logs.push(args); return { text: '[ERROR] Tests run: 214, Failures: 1\njava.lang.AssertionError: expected NONE but was ALL', unavailableReason: null }; } } });
   try {
-    flushSync(() => root.render(<MergeDialog pr={remotePullRequest(detail, 'bob')} detail={detail} mergeQueue
-      onClose={() => {}} onRefresh={async () => {}} />));
+    host.style.width = '360px';
+    flushSync(() => root.render(<MergeBox pr={remotePullRequest(detail, 'bob')} detail={detail} onRefresh={async () => {}} onDetailUpdate={() => {}} />));
     await settle();
+    assert(host.textContent?.includes('Removed from queue') && host.textContent.includes('Checks failed on the queue branch'), 'The box names why GitHub removed the PR');
     assert(host.textContent?.includes('Checks failed on the merge-queue commit.') === false, 'Queue failures must not repeat the explanation above the failed checks');
-    assert(host.textContent?.includes('All pull-request checks have passed') === true, 'PR checks must be distinguished from queue checks');
     const toggle = host.querySelector<HTMLButtonElement>('.pr-queue-removal__toggle');
     assert(toggle !== null && toggle.textContent?.trim() === 'View failed checks (2)', 'Queue failures must offer a compact button with the failed count');
     const link = fixtureElement<HTMLAnchorElement>('.pr-queue-removal li a', host, 'Failed checks must offer direct job links');
@@ -664,37 +685,43 @@ export async function runMergeQueueRemoval(keepMounted = false): Promise<string>
     toggle.click();
     await settle();
     assert(link.checkVisibility() && toggle.getAttribute('aria-expanded') === 'true', 'View failed checks must expand the job links');
-    assert(toggle.textContent?.trim() === 'Hide failed checks (2)', 'Expanded failures must offer a collapse action');
     link.click();
     await settle();
     assert(opened[0] === detail.recentActivity[0].payload.mergeQueueRemoval?.failedChecks[0].url,
       'Failed check links must open the exact merge-queue job in the embedded browser');
-    toggle.click();
+
+    const checks = fixtureElement<HTMLButtonElement>('.merge-box__checks-head .merge-box__row', host);
+    assert(host.querySelector<HTMLElement>('.merge-box__checks')?.hidden === true, 'Checks start folded to counts');
+    checks.click();
     await settle();
-    assert(!link.checkVisibility() && toggle.getAttribute('aria-expanded') === 'false', 'Failed checks must collapse again');
-    const header = host.querySelector('.pr-merge-sheet__header')?.getBoundingClientRect();
-    const close = host.querySelector('[aria-label="Close merge dialog"]')?.getBoundingClientRect();
-    assert(header !== undefined && close !== undefined && header.height < 100 && close.width === 32 && close.height === 32, 'The close button must stay compact beside the title');
+    const names = [...host.querySelectorAll('.merge-check__name')].map(each => each.textContent);
+    assert(names[0] === longName, 'Failed checks come first');
+    fixtureElement<HTMLButtonElement>('.merge-check.is-failing [aria-label="Show log"]', host).click();
+    await until(() => host.querySelector('.merge-check__log mark') !== null, 'The log unfolds under its row with errors marked');
+    assert(JSON.stringify(logs[0]) === JSON.stringify([detail.repo, detail.number, 77]), 'The log reads the job by its ID');
+    [...host.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent?.includes('Rerun failed'))?.click();
+    await settle();
+    assert(reruns.length === 1, 'Rerun failed sits in the Checks row');
+    const wide = [...host.querySelectorAll<HTMLElement>('.merge-box, .merge-box *')].filter(each => each.scrollWidth > each.clientWidth + 1 && getComputedStyle(each).overflowX !== 'hidden' && getComputedStyle(each).overflowX !== 'auto');
+    assert(fixtureElement<HTMLElement>('.merge-box', host).scrollWidth <= 360 && wide.length === 0, `Nothing in the box scrolls sideways at 360px (${wide.map(each => each.className).join(', ')})`);
     return 'Merge queue removal shows reasons and opens exact failed jobs';
   }
   finally {
     if (!keepMounted) {
+      host.style.width = '';
       dispose();
       Object.assign(window, { bridge: originalBridge });
     }
   }
 }
-
 export async function runActionSheetDismissal(): Promise<string> {
   const detail = { ...reviewDetail(reviewFixture()), draft: false, viewerCanWrite: true };
   const pr = remotePullRequest(detail, 'bob');
   const { host, root, dispose } = createFixtureRoot();
   const originalBridge = window.bridge;
   let closes = 0;
-  let finishMerge = () => {};
-  const merging = new Promise<void>(resolve => { finishMerge = resolve; });
   const empty: ReviewDraftDto = reviewDraftFixture({ repo: detail.repo, number: detail.number, version: 0, updatedAt: '2026-09-06T16:20:00Z' });
-  Object.assign(window, { bridge: { ...originalBridge, mergePr: () => merging, getReviewDraft: async () => empty } });
+  Object.assign(window, { bridge: { ...originalBridge, getReviewDraft: async () => empty } });
   const close = () => { closes++; };
   const escape = (handled = false) => {
     const event = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
@@ -703,16 +730,13 @@ export async function runActionSheetDismissal(): Promise<string> {
     assert(event.defaultPrevented, 'A sheet must consume Escape before the underlying screen sees it');
   };
   try {
-    for (const kind of ['review', 'merge'] as const) {
+    {
       closes = 0;
-      flushSync(() => root.render(kind === 'review'
-        ? <ReviewDialog pr={pr} detail={detail} review={null} onClose={close} onReviewSubmitted={() => {}} />
-        : <MergeDialog pr={pr} detail={detail} mergeQueue={false} onClose={close} onRefresh={async () => {}} />));
+      flushSync(() => root.render(<ReviewDialog pr={pr} detail={detail} review={null} onClose={close} onReviewSubmitted={() => {}} />));
       await settle();
-      assert(document.activeElement === host.querySelector(kind === 'review' ? 'textarea' : '[aria-label="Close merge dialog"]'),
-        'Each sheet must retain its initial focus target');
-      const header = host.querySelector(`.pr-${kind}-sheet__header`)?.getBoundingClientRect();
-      const closeButton = host.querySelector(`[aria-label="Close ${kind} dialog"]`)?.getBoundingClientRect();
+      assert(document.activeElement === host.querySelector('textarea'), 'The sheet must retain its initial focus target');
+      const header = host.querySelector('.pr-review-sheet__header')?.getBoundingClientRect();
+      const closeButton = host.querySelector('[aria-label="Close review dialog"]')?.getBoundingClientRect();
       assert(header !== undefined && closeButton !== undefined && header.height < 100 && closeButton.width <= 40 && closeButton.height <= 40,
         'Sheet headers must keep the close button compact instead of stretching with the content');
       escape(true);
@@ -723,20 +747,9 @@ export async function runActionSheetDismissal(): Promise<string> {
       host.querySelector('.pr-sheet-overlay')?.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
       assert(Number(closes) === 2, 'A backdrop press must dismiss the sheet');
     }
-    host.querySelector<HTMLButtonElement>('.pr-merge-sheet__footer .is-primary:not(:disabled)')?.click();
-    await settle();
-    const before = closes;
-    escape();
-    host.querySelector('.pr-sheet-overlay')?.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
-    assert(closes === before && host.querySelector<HTMLButtonElement>('[aria-label="Close merge dialog"]')?.disabled,
-      'A pending merge must block keyboard, backdrop, and close-button dismissal');
-    finishMerge();
-    await settle();
-    assert(closes === before + 1, 'A completed merge must close the sheet');
-    return 'Shared review and merge sheets preserve dismissal and busy behavior';
+    return 'The review sheet preserves dismissal and busy behavior';
   }
   finally {
-    finishMerge();
     dispose();
     Object.assign(window, { bridge: originalBridge });
   }
@@ -1271,9 +1284,10 @@ export async function runSelectionStability(): Promise<string> {
 }
 
 export async function runCheckStatusSync(): Promise<string> {
+  const check = { remoteId: 1, name: 'PR tests', status: 'completed', conclusion: 'success', detailsUrl: null, source: 'check_run', startedAt: null, completedAt: null, category: 'successful' as const };
   let detail = prDetail({
     repo: 'owner/repo', htmlUrl: null, author: 'alice', viewerCanWrite: false,
-    reviewers: [{ login: 'bob', avatarUrl: null, state: 'PENDING' }], ciStatus: 'PASSING',
+    reviewers: [{ login: 'bob', avatarUrl: null, state: 'PENDING' }], ciStatus: 'PASSING', checkRuns: [check],
   });
   const row = { ...remotePullRequest(detail, 'bob'), ciStatus: 'FAILING' as const };
   let refreshes = 0;
@@ -1299,33 +1313,33 @@ export async function runCheckStatusSync(): Promise<string> {
   const checkTimer = controlTimers(30_000);
   const { host, root, dispose } = createFixtureRoot();
   const badge = () => host.querySelector('.pull-row__ci')?.textContent;
-  const summary = () => host.querySelector('.pr-checks header strong')?.textContent;
+  const summary = () => host.querySelector('.merge-box .pr-counts')?.getAttribute('title');
   try {
     flushSync(() => root.render(<PullsScreen />));
-    await until(() => refreshes === 1 && summary() === 'All checks have passed', 'The selected PR must load passing checks');
+    await until(() => refreshes === 1 && summary() === '1 passed', 'The selected PR must load passing checks');
     assert(badge()?.includes('Passed'), 'A full detail read must replace the stale failed list badge');
 
     synced.forEach(listener => listener());
     await until(() => listReads === 2, 'A background sync must reload the list');
     await settle();
-    assert(badge()?.includes('Passed') && summary() === 'All checks have passed',
+    assert(badge()?.includes('Passed') && summary() === '1 passed',
       'A stale list summary must not undo the selected detail check status');
 
     flushSync(() => window.dispatchEvent(new CustomEvent('bytequay:pr-attention-updated', { detail: [row] })));
     assert(badge()?.includes('Passed'), 'An attention update must preserve the selected detail check status while it refreshes');
     await until(() => listReads === 3 && refreshes === 2, 'Attention changes must refresh the selected PR and discover list updates');
     await settle();
-    assert(badge()?.includes('Passed') && summary() === 'All checks have passed',
+    assert(badge()?.includes('Passed') && summary() === '1 passed',
       'The list and selected detail must agree after an attention update');
 
-    detail = { ...detail, ciStatus: 'PENDING' };
+    detail = { ...detail, ciStatus: 'PENDING', checkRuns: [{ ...check, status: 'in_progress', conclusion: null, category: 'pending' as const }] };
     assert(detailTimer.tick() === 1, 'Settled checks must schedule a detail poll');
-    await until(() => summary() === 'Checks are in progress', 'A full detail poll must display the rerunning checks');
+    await until(() => summary() === '1 running', 'A full detail poll must display the rerunning checks');
     assert(badge()?.includes('Running'), 'The list badge must follow rerunning checks from a full detail poll');
 
-    detail = { ...detail, ciStatus: 'PASSING' };
+    detail = { ...detail, ciStatus: 'PASSING', checkRuns: [check] };
     assert(checkTimer.tick() === 1, 'Running checks must schedule a check poll');
-    await until(() => summary() === 'All checks have passed', 'A full refresh response must display completed checks');
+    await until(() => summary() === '1 passed', 'A full refresh response must display completed checks');
     assert(badge()?.includes('Passed'), 'The list badge must turn green with the detail checks without a list refresh');
 
     const readsBeforeHiding = listReads;
@@ -1375,7 +1389,7 @@ export async function runCheckLogs(): Promise<string> {
   const { host, root, dispose } = createFixtureRoot();
   const render = () => flushSync(() => root.render(<PullOverview pr={remotePullRequest(detail, 'bob')} detail={{ ...detail }} onRefresh={async () => {}} />));
   const button = (text: string) => {
-    const found = [...host.querySelectorAll<HTMLButtonElement>('.pr-check button')].find(entry => entry.getAttribute('aria-label') === text);
+    const found = [...host.querySelectorAll<HTMLButtonElement>('.merge-check button')].find(entry => entry.getAttribute('aria-label') === text);
     assert(found !== undefined, `Missing ${text} button`);
     return found;
   };
@@ -1394,49 +1408,49 @@ export async function runCheckLogs(): Promise<string> {
       + 'FATAL FAILURE panic traceback mismatch segmentation fault\r\n[INFO] errorCount=0 failedChecks=0\r\n';
     requests[0].resolve({ text: log, unavailableReason: null });
     await settle();
-    assert(host.querySelector('.pr-check__log pre')?.textContent === log
-      && host.querySelector('.pr-check__log script') === null, 'Highlighting must preserve every log character and keep HTML-looking content as text');
-    const highlighted = [...host.querySelectorAll('.pr-check__log mark')].map(mark => mark.textContent);
+    assert(host.querySelector('.merge-check__log pre')?.textContent === log
+      && host.querySelector('.merge-check__log script') === null, 'Highlighting must preserve every log character and keep HTML-looking content as text');
+    const highlighted = [...host.querySelectorAll('.merge-check__log mark')].map(mark => mark.textContent);
     assert(highlighted.join('|') === 'ERROR|Assertion|failed|Caused by:|IOException|Suppressed:|TimeoutException|timed out|error|cannot find symbol|FATAL|FAILURE|panic|traceback|mismatch|segmentation fault',
       'Diagnostic keywords and exception names must be highlighted case-insensitively without highlighting unrelated words or stack frames');
     click('Hide log');
-    assert(host.querySelector('.pr-check__log') === null, 'Hide must collapse the excerpt');
+    assert(host.querySelector('.merge-check__log') === null, 'Hide must collapse the excerpt');
     click('Show log');
-    assert(Number(requests.length) === 1 && host.querySelector('.pr-check__log pre') !== null, 'Reopening must reuse the loaded log');
+    assert(Number(requests.length) === 1 && host.querySelector('.merge-check__log pre') !== null, 'Reopening must reuse the loaded log');
     detail.number++;
     render();
-    assert(host.querySelector('.pr-check__log') === null, 'Switching PR must clear the previous excerpt');
+    assert(host.querySelector('.merge-check__log') === null, 'Switching PR must clear the previous excerpt');
     click('Show log');
     requests[1].resolve({ text: '', unavailableReason: 'Log expired' });
     await settle();
-    assert(host.querySelector('.pr-check__log [role="alert"]')?.textContent === 'Log expired'
-      && host.querySelector('.pr-check__log pre') === null, 'An unavailable log without annotations must show its reason without claiming the log is empty');
+    assert(host.querySelector('.merge-check__log [role="alert"]')?.textContent === 'Log expired'
+      && host.querySelector('.merge-check__log pre') === null, 'An unavailable log without annotations must show its reason without claiming the log is empty');
     click('Retry log');
     const annotation = 'GitHub annotation: The self-hosted runner lost communication with the server.\n';
     requests[2].resolve({ text: annotation, unavailableReason: 'Log expired' });
     await settle();
-    assert(host.querySelector('.pr-check__log pre')?.textContent === annotation
-      && host.querySelector('.pr-check__log [role="alert"]')?.textContent === 'Log expired',
+    assert(host.querySelector('.merge-check__log pre')?.textContent === annotation
+      && host.querySelector('.merge-check__log [role="alert"]')?.textContent === 'Log expired',
     'Missing logs must preserve failure annotations beside the unavailable reason');
     click('Retry log');
-    assert(Number(requests.length) === 4 && button('Loading…').disabled && host.querySelector('.pr-check__log pre')?.textContent === annotation,
+    assert(Number(requests.length) === 4 && button('Loading…').disabled && host.querySelector('.merge-check__log pre')?.textContent === annotation,
       'Annotations must remain visible while retrying the unavailable log');
     requests[3].reject(new Error('Network timeout'));
     await settle();
-    assert(host.querySelector('.pr-check__log pre')?.textContent === annotation
-      && host.querySelector('.pr-check__log [role="alert"]')?.textContent === 'Network timeout',
+    assert(host.querySelector('.merge-check__log pre')?.textContent === annotation
+      && host.querySelector('.merge-check__log [role="alert"]')?.textContent === 'Network timeout',
     'A failed retry must retain the previously fetched annotations');
     click('Retry log');
     requests[4].resolve({ text: '', unavailableReason: 'Log not ready' });
     await settle();
-    assert(host.querySelector('.pr-check__log pre')?.textContent === annotation
-      && host.querySelector('.pr-check__log [role="alert"]')?.textContent === 'Log not ready',
+    assert(host.querySelector('.merge-check__log pre')?.textContent === annotation
+      && host.querySelector('.merge-check__log [role="alert"]')?.textContent === 'Log not ready',
     'An unavailable retry without new annotations must preserve the previously fetched evidence');
     click('Retry log');
     requests[5].resolve({ text: '', unavailableReason: null });
     await settle();
-    assert(host.querySelector('.pr-check__log pre')?.textContent === 'This job returned an empty log.'
-      && host.querySelector('.pr-check__log [role="alert"]') === null, 'A successful retry must clear the error and handle an empty log');
+    assert(host.querySelector('.merge-check__log pre')?.textContent === 'This job returned an empty log.'
+      && host.querySelector('.merge-check__log [role="alert"]') === null, 'A successful retry must clear the error and handle an empty log');
     click('Hide log');
     click('Show log');
     assert(Number(requests.length) === 6, 'A successfully retried log must be reused when reopened');
@@ -1447,13 +1461,13 @@ export async function runCheckLogs(): Promise<string> {
     await settle();
     detail.number++;
     render();
-    assert(host.querySelector('.pr-check__log') === null, 'Switching PR must clear annotations and download errors');
+    assert(host.querySelector('.merge-check__log') === null, 'Switching PR must clear annotations and download errors');
     click('Show log');
     detail.checkRuns = [{ ...detail.checkRuns[0], remoteId: 302, detailsUrl: 'https://github.com/owner/repo/actions/runs/101/job/302' }];
     render();
     requests[7].resolve({ text: annotation, unavailableReason: 'Late response for the previous attempt' });
     await settle();
-    assert(host.querySelector('.pr-check__log') === null, 'A previous attempt must not populate the replacement row');
+    assert(host.querySelector('.merge-check__log') === null, 'A previous attempt must not populate the replacement row');
     return 'Open failed CI in the browser, load and retry inline logs, and discard stale attempts';
   }
   finally {

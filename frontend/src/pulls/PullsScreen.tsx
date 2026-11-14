@@ -69,12 +69,10 @@ import {
 } from './model';
 import { usePrivateThreads, type PrivateThreadSource } from './PrivateThread';
 import PullChanges, { pullReviewThreads, type CommitRange, type DiffAgentComment } from './PullChanges';
-import PullOverview, { commentedCodeLines, isAutoMergeEnabled, isQueued, useViewer } from './PullOverview';
+import PullOverview, { commentedCodeLines, useViewer } from './PullOverview';
 import { mergePullRequestWriteDetail, type PullDetailUpdater } from './pullDetail';
 import { errorMessage } from '../errorMessage';
 import ErrorDetails from '../ErrorDetails';
-import PullRequestConflictFiles from './PullRequestConflictFiles';
-import MergeQueueRemoval from './MergeQueueRemoval';
 import { PullRequestChip } from './PullRequestChip';
 import PullRequestTaskActions from './PullRequestTaskActions';
 import PullRowItem, { PullRequestIcon } from './PullRowItem';
@@ -1189,7 +1187,6 @@ function PullsContent({
               setDetailTab(next);
             }}
             onRefresh={refresh}
-            onDetailUpdate={updateSelectedDetail}
             onReviewSubmitted={applySubmittedReview}
             refreshing={detailLoading}
             pendingComments={pendingReviewComments}
@@ -1375,7 +1372,6 @@ export function PullDetailHeader({
   onChangesToolbar,
   onTab,
   onRefresh,
-  onDetailUpdate,
   onReviewSubmitted,
   refreshing,
   pendingComments,
@@ -1399,7 +1395,6 @@ export function PullDetailHeader({
   onChangesToolbar?: (target: HTMLDivElement | null) => void;
   onTab: (tab: HeaderTab) => void;
   onRefresh: () => Promise<void>;
-  onDetailUpdate?: PullDetailUpdater;
   onReviewSubmitted: (
     detail: PullRequestDetailDto,
     event: 'COMMENT' | 'APPROVE' | 'REQUEST_CHANGES',
@@ -1417,11 +1412,8 @@ export function PullDetailHeader({
   /** Conversation identity survives independently of a reviewer or a retained worktree. */
   developerTask?: PullRequestTaskLink | null;
 }) {
-  const bridge = usePullRequestBridge();
   const workspaceId = usePullRequestWorkspace();
   useAttentionVisit(pr === null || detail === null ? null : pullRequestItem(pr, 'updated', workspaceId ?? null));
-  const [mergeQueue, setMergeQueue] = useState<boolean | null | undefined>(undefined);
-  const [mergeOpen, setMergeOpen] = useState(false);
   const [reviewOpen, setReviewOpen] = useState(false);
   // Promoted findings are outgoing comments too, so the count the button shows covers both.
   const savedIds = new Set(pendingComments.map(comment => comment.draftItemId));
@@ -1448,43 +1440,12 @@ export function PullDetailHeader({
   const changesSelected = tab === 'files' || tab === 'changes';
   const lastWorkbenchTab = useRef<HeaderTab | null>(null);
   if (workbenchSelected) lastWorkbenchTab.current = tab;
-  const draft = detail?.draft === true;
-  const canOpenMerge = pr !== null && detail?.state?.toLowerCase() === 'open';
-  const queued = detail !== null && isQueued(detail.recentActivity);
-  const autoMerge = !queued && detail !== null && isAutoMergeEnabled(detail.recentActivity);
-  const canMerge = canOpenMerge && !draft && detail.viewerCanWrite && !queued && !autoMerge;
-  const conflicts = hasMergeConflicts(detail);
-  const merge = detail ? mergeStatus(detail) : null;
-  const mergeBlocked = merge?.state === 'failed' || merge?.state === 'blocked';
-  const mergeLoading = !queued && ((canMerge && mergeQueue === undefined) || merge?.state === 'pending');
+  const canReview = pr !== null && detail?.state?.toLowerCase() === 'open';
   const state = (detail?.state ?? pr?.state)?.toLowerCase();
   const iconState = state === 'merged' || state === 'closed'
     ? state
     : (detail?.draft ?? pr?.draft) ? 'draft' : 'open';
-  const mergeLabel = queued ? 'In merge queue' : autoMerge ? 'Merge scheduled' : conflicts
-    ? 'Conflicts'
-    : merge?.state === 'failed'
-        ? 'Checks failed'
-        : merge?.state === 'blocked'
-          ? 'Merge blocked'
-          : merge?.state === 'pending'
-            ? 'Checks running'
-            : draft || !canMerge
-              ? merge?.checksReported ? 'Checks passed' : 'No checks reported'
-              : mergeActionLabel(mergeQueue);
-
-  useEffect(() => {
-    setMergeOpen(false);
-    setReviewOpen(false);
-    setMergeQueue(null);
-    if (!canMerge || conflicts || !detail?.baseRef) return;
-    setMergeQueue(undefined);
-    let cancelled = false;
-    void bridge.fetchMergeMode(detail.repo, detail.baseRef)
-      .then(mode => { if (!cancelled) setMergeQueue(mode.mergeQueue); })
-      .catch(() => { if (!cancelled) setMergeQueue(null); });
-    return () => { cancelled = true; };
-  }, [canMerge, draft, conflicts, detail?.repo, detail?.number, detail?.baseRef, bridge]);
+  useEffect(() => { setReviewOpen(false); }, [detail?.repo, detail?.number]);
 
   return (
     <header className="pull-detail__header pull-detail__header--tabs">
@@ -1539,7 +1500,7 @@ export function PullDetailHeader({
             onClick={() => { void onRefresh(); }}>
             <span className={`bq-spinner${refreshing ? ' is-spinning' : ''}`}><RefreshIcon /></span>
           </button>}
-          {canOpenMerge && (
+          {canReview && (
             <button className="pull-detail__review-action" type="button"
               aria-label={pendingCommentCount === 0
                 ? 'Submit review'
@@ -1549,19 +1510,6 @@ export function PullDetailHeader({
               {pendingCommentCount > 0 && (
                 <span className="pull-detail__review-count" aria-hidden="true">{pendingCommentCount}</span>
               )}
-            </button>
-          )}
-          {canOpenMerge && (
-            <button
-              className={`pull-detail__merge-action${conflicts || mergeBlocked ? ' is-conflicts' : mergeLoading ? ' is-loading' : ''}`}
-              type="button"
-              disabled={refreshing}
-              onClick={() => setMergeOpen(true)}>
-              {conflicts || mergeBlocked
-                ? <ConflictIcon />
-                : mergeLoading
-                  ? <MergeReadyIcon />
-                  : <PullRequestIcon />} {mergeLabel}
             </button>
           )}
         </div>
@@ -1582,10 +1530,6 @@ export function PullDetailHeader({
         <ReviewDialog pr={pr} detail={detail} review={review} onReviewChange={onReviewChange}
           onClose={() => setReviewOpen(false)} onReviewSubmitted={onReviewSubmitted} />
       )}
-      {mergeOpen && detail && pr && (
-        <MergeDialog pr={pr} detail={detail} mergeQueue={mergeQueue}
-          onClose={() => setMergeOpen(false)} onRefresh={onRefresh} onDetailUpdate={onDetailUpdate} />
-      )}
     </header>
   );
 }
@@ -1596,52 +1540,7 @@ export function isReviewRequestedForViewer(detail: PullRequestDetailDto | null, 
       reviewer.login.toLowerCase() === viewerLogin.toLowerCase() && reviewer.state.toLowerCase() === 'pending'));
 }
 
-export function hasMergeConflicts(detail: PullRequestDetailDto | null) {
-  return ['dirty', 'conflicting', 'conflicts'].includes(detail?.mergeableState?.toLowerCase() ?? '');
-}
-
-/** Whether a user can request the selected merge action from the sheet or an Assistant card. */
-export function mergeReady(detail: PullRequestDetailDto, mergeQueue: boolean | null | undefined): boolean {
-  const { pending, failing, unresolved } = mergeStatus(detail);
-  return !detail.draft && detail.state?.toLowerCase() === 'open' && detail.viewerCanWrite && failing === 0 && unresolved === 0
-    && typeof mergeQueue === 'boolean' && (mergeQueue || pending === 0) && !!detail.headSha && !hasMergeConflicts(detail)
-    && !isQueued(detail.recentActivity) && !isAutoMergeEnabled(detail.recentActivity);
-}
-
-export function mergeActionLabel(mergeQueue: boolean | null | undefined, conflicts = false) {
-  if (conflicts) return 'Conflicts';
-  if (mergeQueue === undefined) return 'Loading merge status';
-  if (mergeQueue === null) return 'Merge status unavailable';
-  return mergeQueue ? 'Merge when ready' : 'Merge';
-}
-
-export function unresolvedReviewCount(detail: PullRequestDetailDto) {
-  return detail.recentActivity.filter(activity =>
-    activity.eventType === 'review_thread' && !activity.payload.resolved).length;
-}
-
-export function mergeStatus(detail: PullRequestDetailDto) {
-  const counts = detail.checkRuns.reduce((result, check) => {
-    result[check.category] = (result[check.category] ?? 0) + 1;
-    return result;
-  }, {} as Record<string, number>);
-  const pending = counts.pending ?? 0;
-  const failing = counts.failing ?? 0;
-  const successful = counts.successful ?? 0;
-  const unresolved = unresolvedReviewCount(detail);
-  const state: 'failed' | 'pending' | 'blocked' | 'ready' = failing > 0
-    ? 'failed'
-    : pending > 0
-      ? 'pending'
-      : unresolved > 0
-        ? 'blocked'
-        : 'ready';
-  return { pending, failing, successful, unresolved, checksReported: detail.checkRuns.length > 0, state };
-}
-
-
-function PullActionSheet({ kind, busy, onClose, children, footer }: {
-  kind: 'review' | 'merge';
+function PullActionSheet({ busy, onClose, children, footer }: {
   busy: boolean;
   onClose: () => void | Promise<void>;
   children: ReactNode;
@@ -1657,14 +1556,14 @@ function PullActionSheet({ kind, busy, onClose, children, footer }: {
     return () => document.removeEventListener('keydown', escape);
   }, [onClose]);
 
-  const className = `pr-${kind}-sheet`;
+  const className = 'pr-review-sheet';
   return <div className="pr-sheet-overlay" onMouseDown={event => {
     if (event.target === event.currentTarget) void onClose();
   }}>
-    <section className={className} role="dialog" aria-modal="true" aria-labelledby={`pr-${kind}-title`}>
+    <section className={className} role="dialog" aria-modal="true" aria-labelledby="pr-review-title">
       <div className={`${className}__header`}>
-        <h2 id={`pr-${kind}-title`}>{kind === 'review' ? 'Submit review' : 'Merge pull request'}</h2>
-        <button type="button" aria-label={`Close ${kind} dialog`} autoFocus={kind === 'merge'} disabled={busy} onClick={() => { void onClose(); }}>×</button>
+        <h2 id="pr-review-title">Submit review</h2>
+        <button type="button" aria-label="Close review dialog" disabled={busy} onClick={() => { void onClose(); }}>×</button>
       </div>
       <div className={`${className}__content`}>{children}</div>
       <footer className={`${className}__footer`}>{footer}</footer>
@@ -1934,7 +1833,7 @@ export function ReviewDialog({
   };
 
   return (
-    <PullActionSheet kind="review" busy={busy} onClose={close} footer={<>
+    <PullActionSheet busy={busy} onClose={close} footer={<>
         {unsavedClose && <button type="button" disabled={busy} onClick={() => { reloadReview(); onClose(); }}>Close without saving</button>}
         <button type="button" disabled={busy} onClick={() => { void close(); }}>Cancel</button>
         <button className="is-primary" type="button"
@@ -2054,163 +1953,6 @@ function ReviewChoice({ checked, title, description, disabled = false, onChange 
       <span><strong>{title}</strong><small>{description}</small></span>
     </label>
   );
-}
-
-export function MergeDialog({ pr, detail, mergeQueue, onClose, onRefresh, onDetailUpdate = () => {} }: {
-  pr: PullRequestDto;
-  detail: PullRequestDetailDto;
-  mergeQueue: boolean | null | undefined;
-  onClose: () => void;
-  onRefresh: () => Promise<void>;
-  onDetailUpdate?: PullDetailUpdater;
-}) {
-  const bridge = usePullRequestBridge();
-  const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const { pending, failing, successful, unresolved, checksReported, state } = mergeStatus(detail);
-  const conflicts = hasMergeConflicts(detail);
-  const blocked = conflicts || state === 'failed' || state === 'blocked';
-  const mounted = useRef(true);
-  const inFlight = useRef(false);
-  const submitted = useRef(false);
-  const canMarkReady = detail.draft && detail.state?.toLowerCase() === 'open'
-    && (detail.viewerCanWrite || pr.origin === 'AUTHORED');
-  const queued = isQueued(detail.recentActivity);
-  const autoMerge = !queued && isAutoMergeEnabled(detail.recentActivity);
-  const scheduled = queued || autoMerge;
-  const lastRemoval = detail.recentActivity.filter(activity => activity.eventType === 'removed_from_merge_queue').at(-1);
-  const canRemoveFromQueue = scheduled && detail.state?.toLowerCase() === 'open' && detail.viewerCanWrite;
-  const canMerge = mergeReady(detail, mergeQueue);
-
-  useEffect(() => {
-    mounted.current = true;
-    return () => { mounted.current = false; };
-  }, []);
-
-  const close = useCallback(() => { if (!submitting) onClose(); }, [onClose, submitting]);
-
-  const submit = async (action: 'ready' | 'merge' | 'remove') => {
-    const allowed = action === 'ready' ? canMarkReady : action === 'remove' ? canRemoveFromQueue : canMerge;
-    if (inFlight.current || submitted.current || !allowed) return;
-    inFlight.current = true;
-    setSubmitting(true);
-    setError(null);
-    try {
-      if (action === 'ready') {
-        await bridge.markPrReadyForReview(detail.repo, detail.number);
-        onDetailUpdate(detail.repo, detail.number, current => ({ ...current, draft: false }));
-      }
-      else if (action === 'remove') {
-        await bridge.removePrFromMergeQueue(detail.repo, detail.number, autoMerge);
-      }
-      else {
-        if (!detail.headSha) throw new Error('Refresh the pull request before merging.');
-        await bridge.mergePr(pr.id, detail.repo, detail.number, mergeQueue ? 'when-ready' : 'default', detail.headSha);
-      }
-      recordAttentionAction(pullRequestAttentionKey(detail), 'update');
-      submitted.current = true;
-      if (!mounted.current) return;
-      onClose();
-      await onRefresh();
-    }
-    catch (value) {
-      if (mounted.current) {
-        setError(errorMessage(value));
-        setSubmitting(false);
-      }
-    }
-    finally { inFlight.current = false; }
-  };
-
-  return (
-    <PullActionSheet kind="merge" busy={submitting} onClose={close} footer={<>
-        <button type="button" disabled={submitting} onClick={onClose}>Cancel</button>
-        {!scheduled && <button className="is-primary" type="button" disabled={submitting || !canMarkReady}
-          onClick={() => { void submit('ready'); }}>
-          <PullRequestIcon /> {submitting && detail.draft ? 'Marking ready…' : 'Ready for review'}
-        </button>}
-        <button className={scheduled ? undefined : 'is-primary'} type="button" disabled={submitting || !(scheduled ? canRemoveFromQueue : canMerge)}
-          onClick={() => { void submit(scheduled ? 'remove' : 'merge'); }}>
-          {scheduled ? <X size={14} aria-hidden="true" /> : <PullRequestIcon />}
-          {queued ? submitting ? 'Removing…' : 'Remove from merge queue'
-            : autoMerge ? submitting ? 'Cancelling…' : 'Cancel scheduled merge'
-            : submitting && !detail.draft ? 'Submitting…' : mergeQueue === false ? 'Merge' : 'Merge when ready'}
-        </button>
-    </>}>
-        <div className={`pr-merge-status-card${blocked && !queued ? ' is-danger' : ''}`}>
-          {queued
-            ? <span className="pr-merge-dot is-queue" aria-hidden="true" />
-            : blocked
-            ? <ConflictIcon />
-            : state === 'pending'
-              ? <MergeReadyIcon />
-              : <span className={`pr-merge-dot${mergeQueue ? ' is-queue' : ''}`} />}
-          <strong>{queued
-            ? 'In merge queue'
-            : autoMerge
-            ? 'Merge scheduled'
-            : conflicts
-            ? <>Conflicts with target branch{detail.baseRef && <> <code>{detail.baseRef}</code></>}</>
-            : blocked
-            ? 'Merge blocked'
-            : state === 'pending'
-              ? 'Waiting for checks'
-              : detail.draft ? 'Draft pull request'
-                : !detail.viewerCanWrite ? 'Checks complete'
-                  : typeof mergeQueue !== 'boolean' ? mergeActionLabel(mergeQueue)
-                    : mergeQueue ? 'Merge queue is enabled' : 'Ready to merge'}</strong>
-        </div>
-        {conflicts && !queued && <PullRequestConflictFiles key={`${detail.repo}#${detail.number}:${detail.baseRef}:${detail.updatedAt}`}
-          repo={detail.repo} number={detail.number} />}
-        {!scheduled && lastRemoval && <section className="pr-merge-queue-removal" aria-label="Last merge queue removal">
-          <strong>Last removed from the merge queue</strong>
-          <MergeQueueRemoval activity={lastRemoval} repo={detail.repo} number={detail.number} />
-        </section>}
-        <div className="pr-merge-status-card is-stacked">
-          <div>
-            {failing > 0
-                ? <ConflictIcon />
-              : pending > 0
-                ? <MergeReadyIcon />
-                : checksReported
-                  ? <MergeSuccessIcon />
-                  : <span className="pr-merge-dot" aria-hidden="true" />}
-            <strong>{failing > 0
-                ? 'Some checks were not successful'
-              : pending > 0
-                ? 'Checks are running'
-                : checksReported
-                  ? 'All pull-request checks have passed'
-                  : 'No checks reported'}</strong>
-          </div>
-          <div className="pr-merge-status-card__groups">
-            {pending > 0 && <span>In progress ({pending})</span>}
-            {failing > 0 && <span>Failing ({failing})</span>}
-            {successful > 0 && <span>Successful ({successful})</span>}
-            {detail.checkRuns.length === 0 && <span>No checks reported</span>}
-          </div>
-        </div>
-        {unresolved > 0 && (
-          <div className="pr-merge-status-card is-danger">
-            <span aria-hidden="true">×</span>
-            <strong>{unresolved} unresolved review comment{unresolved === 1 ? '' : 's'}</strong>
-          </div>
-        )}
-        {error && <div className="pr-merge-sheet__error" role="alert">{error}</div>}
-    </PullActionSheet>
-  );
-}
-
-function MergeReadyIcon() {
-  return <span className="pr-merge-ready-icon" aria-hidden="true"><i /></span>;
-}
-
-function MergeSuccessIcon() {
-  return <span className="pr-merge-success-icon" aria-hidden="true"><Check size={11} strokeWidth={2.4} /></span>;
-}
-
-function ConflictIcon() {
-  return <span className="pr-merge-conflict-icon" aria-hidden="true">×</span>;
 }
 
 function DetailBody({

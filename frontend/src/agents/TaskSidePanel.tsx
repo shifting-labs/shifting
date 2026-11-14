@@ -297,7 +297,6 @@ export default function TaskSidePanel({
       onRefresh={pullRequestDetail.refresh}
       refreshing={pullRequestDetail.loading}
       onReviewSubmitted={pullRequestDetail.replace}
-      onDetailUpdate={pullRequestDetail.update}
       pendingComments={pullRequestPendingComments}
       onZoom={onOpenPullRequest === undefined || pullRequest === null
         ? undefined

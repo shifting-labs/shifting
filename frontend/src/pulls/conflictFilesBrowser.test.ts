@@ -15,8 +15,8 @@
 import { expect, it } from 'vitest';
 import { runBrowserFixture, deadline } from '../fixtures/browserFixture';
 
-it('loads conflict paths on demand, retries errors and ignores an old PR response', async () => {
+it('lists conflict paths in the merge box as plain text and retries errors', async () => {
   const result = await runBrowserFixture<string>({ prefix: 'bytequay-conflict-files-',
     entry: 'src/pulls/fixtures/conflictFilesBrowser.tsx', global: 'ConflictFilesTests', styles: true, width: 480 });
-  expect(result).toBe('conflict files, unavailable, retry, empty, stale response');
+  expect(result).toBe('Conflict files stay plain, narrow and retryable');
 }, deadline(30_000));

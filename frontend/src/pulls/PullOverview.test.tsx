@@ -18,13 +18,13 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { InlineReviewCommentDto, PullRequestDetailDto, PullRequestDto, PullTimelineCommentDto, PullTimelinePayloadDto } from '../types';
 import MarkdownBody, { markdownBlocks } from './MarkdownBody';
 import { canSubmitReview, EMPTY_TIMELINE_PAYLOAD as emptyPayload } from './model';
-import PullOverview, { appendQuotedReply, canUpdateComment, commentedCodeLines, CommentEditor, DraftToggle, groupTimelineActivities, isAutoMergeEnabled, isViewerComment, ReviewThread, reviewThreadSuggestion, submitPullRequestComment, updateReviewThreadResolution } from './PullOverview';
+import PullOverview, { appendQuotedReply, canUpdateComment, commentedCodeLines, CommentEditor, DraftToggle, groupTimelineActivities, isViewerComment, ReviewThread, reviewThreadSuggestion, submitPullRequestComment, updateReviewThreadResolution } from './PullOverview';
 import { applyViewerReaction, nextViewerReaction, submitPullReaction } from './PullReactions';
 import { displayedMetadataPickerOptions, MAX_UNSELECTED_PEOPLE_PICKER_OPTIONS, MetadataPicker, peoplePickerCandidates } from './PullMetadata';
-import { checkJobId } from './PullChecks';
+import MergeBox, { checkJobId, hasMergeConflicts, isAutoMergeEnabled, mergeAction, unresolvedReviewCount } from './MergeBox';
 import { mergePullRequestWriteDetail, updatePullReactionDetail } from './pullDetail';
 import { relativeTime } from '@bytequay/ui/relativeTime';
-import PullsScreen, { hasMergeConflicts, isReviewRequestedForViewer, MergeDialog, mergeActionLabel, mergeStatus, PullDetailHeader, remotePullRequest, ReviewDialog, unresolvedReviewCount } from './PullsScreen';
+import PullsScreen, { isReviewRequestedForViewer, PullDetailHeader, remotePullRequest, ReviewDialog } from './PullsScreen';
 import type { AgentReviewDto } from './agent-review/contracts';
 import { reviewDraftFixture, reviewFixture, runningReviewFixture } from './agent-review/fixtures/review';
 import { timelineActivity, timelineComment, pr, prDetail } from './fixtures/pullRequest';
@@ -38,26 +38,21 @@ const COMMENTED_HUNK = '@@ -41,4 +41,18 @@ default long getMemoryUsage()\n {\n+ 
 afterEach(() => { vi.unstubAllGlobals(); });
 
 describe('PullOverview', () => {
-  it('shows queue-removal reasons with collapsed failed checks in the timeline and merge dialog', () => {
+  it('shows queue-removal reasons with collapsed failed checks in the timeline and merge box', () => {
     const removal: PullRequestDetailDto['recentActivity'][number] = timelineActivity({ actor: 'github-merge-queue', eventType: 'removed_from_merge_queue', timestamp: '2026-08-20T09:10:00Z', remoteId: 71 }, { mergeQueueRemoval: { reason: 'failed_checks', commitUrl: 'https://github.com/owner/repo/commit/queue-sha',
         failedChecks: [{ name: 'integration', url: 'https://github.com/owner/repo/actions/runs/1/job/2' }] } });
     const value = { ...detail(), recentActivity: [removal] };
-    for (const element of [
-      <PullOverview pr={pullRequest()} detail={value} onRefresh={async () => {}} />,
-      <MergeDialog pr={pullRequest()} detail={value} mergeQueue onClose={() => {}} onRefresh={async () => {}} />,
-    ]) {
-      const html = renderToStaticMarkup(element);
-      expect(html).not.toContain('Checks failed on the merge-queue commit.');
-      expect(html).toContain('aria-expanded="false"');
-      expect(html).toContain('View failed checks (1)');
-      expect(html).toMatch(/<div id="[^"]+" hidden=""><ul>/);
-      expect(html).toContain('href="https://github.com/owner/repo/actions/runs/1/job/2"');
-      expect(html).toContain('href="https://github.com/owner/repo/commit/queue-sha/checks"');
-      expect(html).toContain('#event-71');
-    }
+    const html = renderToStaticMarkup(<PullOverview pr={pullRequest()} detail={value} onRefresh={async () => {}} />);
+    expect(html).not.toContain('Checks failed on the merge-queue commit.');
+    expect(html).toContain('Removed from queue');
+    expect(html).toContain('Checks failed on the queue branch');
+    expect(html.match(/View failed checks \(1\)/g)).toHaveLength(2);
+    expect(html).toMatch(/<div id="[^"]+" hidden=""><ul>/);
+    expect(html).toContain('href="https://github.com/owner/repo/actions/runs/1/job/2"');
+    expect(html).toContain('href="https://github.com/owner/repo/commit/queue-sha/checks"');
+    expect(html).toContain('#event-71');
     const queued = { ...value, recentActivity: [removal, { ...removal, remoteId: 72, eventType: 'added_to_merge_queue' }] };
-    expect(renderToStaticMarkup(<MergeDialog pr={pullRequest()} detail={queued} mergeQueue onClose={() => {}} onRefresh={async () => {}} />))
-      .not.toContain('Last removed from the merge queue');
+    expect(mergeBoxMarkup(queued)).not.toContain('Removed from queue');
   });
 
   it('offers the draft toggle only on open pull requests the viewer can change', () => {
@@ -122,86 +117,56 @@ describe('PullOverview', () => {
     expect(value.recentActivity).toHaveLength(2);
   });
 
-  it.each(['PENDING', 'FAILING', 'PASSING'] as const)('offers draft promotion in the checks popup with %s checks', ciStatus => {
-    const value: PullRequestDetailDto = {
-      ...detail(),
-      draft: true,
-      ciStatus,
-      checkRuns: [{
-        ...detail().checkRuns[0],
-        status: ciStatus === 'PENDING' ? 'in_progress' : 'completed',
-        category: ciStatus === 'PENDING' ? 'pending' : ciStatus === 'FAILING' ? 'failing' : 'successful',
-      }],
-    };
-    const overview = renderToStaticMarkup(<PullOverview pr={pullRequest()} detail={value} onRefresh={async () => {}} />);
-    const popup = renderToStaticMarkup(<MergeDialog pr={pullRequest()} detail={value} mergeQueue
-      onClose={() => {}} onRefresh={async () => {}} />);
-
-    expect(overview).toContain('Ready for review</button>');
-    expect(popup).toContain('Ready for review</button>');
-    expect(popup).toContain('Merge when ready</button>');
-    const actions = popup.match(/<button class="is-primary"[^>]*>/g) ?? [];
-    expect(actions).toHaveLength(2);
-    expect(actions[0]).not.toContain('disabled');
-    expect(actions[1]).toContain('disabled=""');
+  it.each([
+    ['merged', { state: 'merged' }, true, { kind: 'merged' }],
+    ['closed', { state: 'closed' }, true, null],
+    ['queued', 'queued', undefined, { kind: 'queued', at: '2026-08-20T09:00:00Z' }],
+    ['auto-merge', 'scheduled', null, { kind: 'auto' }],
+    ['draft', { draft: true }, true, { kind: 'draft' }],
+    ['no write access', { viewerCanWrite: false, checkRuns: [] }, true, null],
+    ['conflicts', { mergeable: false, mergeableState: 'dirty', checkRuns: [] }, null, { kind: 'blocked', reason: 'Resolve conflicts first' }],
+    ['failing checks', {}, true, { kind: 'blocked', reason: '1 check failing' }],
+    ['unresolved comments', { checkRuns: [], recentActivity: [timelineActivity({ timestamp: null, remoteId: 20 })] }, true, { kind: 'comments', count: 1 }],
+    ['merge settings loading', { checkRuns: [] }, undefined, { kind: 'loading' }],
+    ['merge settings unavailable', { checkRuns: [] }, null, { kind: 'unavailable' }],
+    ['queue, checks running', 'running', true, { kind: 'when-ready', queue: true }],
+    ['no queue, checks running', 'running', false, { kind: 'when-ready', queue: false }],
+    ['no queue, checks passing', { checkRuns: [] }, false, { kind: 'merge' }],
+  ] as const)('offers one merge action for %s', (_name, shape, mergeQueue, expected) => {
+    const value: PullRequestDetailDto = shape === 'queued' ? queuedDetail() : shape === 'scheduled' ? scheduledDetail()
+      : shape === 'running' ? { ...detail(), viewerCanWrite: true, ciStatus: 'PENDING', checkRuns: [{ ...detail().checkRuns[0], status: 'in_progress', conclusion: null, category: 'pending' }] }
+        : { ...detail(), viewerCanWrite: true, ...(shape as Partial<PullRequestDetailDto>) };
+    expect(mergeAction(value, mergeQueue)).toEqual(expected);
   });
 
-  it.each([true, false, undefined])('keeps ready and merge actions adjacent on an open PR (queue: %s)', mergeQueue => {
-    const popup = renderToStaticMarkup(<MergeDialog pr={pullRequest()}
-      detail={{ ...detail(), viewerCanWrite: true, checkRuns: [], ciStatus: 'PASSING' }} mergeQueue={mergeQueue}
-      onClose={() => {}} onRefresh={async () => {}} />);
-    const actions = popup.match(/<button class="is-primary"[^>]*>/g) ?? [];
-
-    expect(actions).toHaveLength(2);
-    expect(popup).toContain('Ready for review</button>');
-    expect(popup).toContain(`${mergeQueue === false ? 'Merge' : 'Merge when ready'}</button>`);
-    expect(actions[0]).toContain('disabled=""');
-    expect(actions[1].includes('disabled=""')).toBe(mergeQueue === undefined);
+  it('draws checks, conflicts and the action in one box under the title, before the description', () => {
+    const html = renderToStaticMarkup(<PullOverview pr={pullRequest()} detail={{ ...detail(), viewerCanWrite: true }} onRefresh={async () => {}} />);
+    expect(html.indexOf('class="merge-box"')).toBeGreaterThan(html.indexOf('pr-overview__title'));
+    expect(html.indexOf('class="merge-box"')).toBeLessThan(html.indexOf('pr-description'));
+    expect(html).toContain('title="1 failed, 1 passed"');
+    expect(html).toContain('No conflicts');
+    expect(html).toContain('<button type="button" class="bq-btn" disabled="" title="1 check failing">Merge when ready</button>');
   });
 
-  it.each([true, false, undefined, null])('shows the queued state without waiting for merge mode (%s)', mergeQueue => {
-    const value: PullRequestDetailDto = { ...queuedDetail(), checkRuns: [], ciStatus: 'PASSING' };
-    const popup = renderToStaticMarkup(<MergeDialog pr={pullRequest()} detail={value} mergeQueue={mergeQueue}
-      onClose={() => {}} onRefresh={async () => {}} />);
-
-    expect(popup).toContain('In merge queue');
-    expect(popup).not.toContain('Loading merge status');
-    expect(popup).not.toContain('Merge status unavailable');
-    expect(popup).not.toContain('Ready for review');
-    expect(popup).not.toContain('Merge when ready');
-    expect(popup).toMatch(/<button type="button">.*Remove from merge queue<\/button>/);
+  it.each([true, false])('names the action by merge mode while it is blocked (queue: %s)', mergeQueue => {
+    const html = mergeBoxMarkup({ ...detail(), viewerCanWrite: true, mergeable: false, mergeableState: 'dirty' });
+    expect(html).toContain('Resolve conflicts first');
+    expect(html).toContain('Conflicts');
+    expect(html).toContain('Checking…');
+    expect(html).not.toContain('No conflicts');
+    expect(mergeAction({ ...detail(), viewerCanWrite: true, mergeable: false, mergeableState: 'dirty' }, mergeQueue)).toEqual({ kind: 'blocked', reason: 'Resolve conflicts first' });
   });
 
-  it.each([true, false, undefined, null])('allows running checks only for merge when ready (%s)', async mergeQueue => {
-    const value: PullRequestDetailDto = { ...detail(), viewerCanWrite: true, ciStatus: 'PENDING',
-      checkRuns: [{ ...detail().checkRuns[0], status: 'in_progress', conclusion: null, category: 'pending' }],
-    };
-    const props = { pr: pullRequest(), detail: value, mergeQueue, onClose: vi.fn(), onRefresh: vi.fn(async () => {}) };
-    const popup = renderToStaticMarkup(<MergeDialog {...props} />);
-    const actions = popup.match(/<button class="is-primary"[^>]*>/g) ?? [];
-    expect(popup).toContain('Waiting for checks');
-    expect(popup).toContain(`${mergeQueue === false ? 'Merge' : 'Merge when ready'}</button>`);
-    expect(actions[1].includes('disabled=""')).toBe(mergeQueue !== true);
-
-    const mergePr = vi.fn(async () => {});
-    vi.stubGlobal('window', { bridge: { mergePr } });
-    captureMergeSubmit(props)();
-    if (mergeQueue === true) {
-      expect(mergePr).toHaveBeenCalledWith(1, 'owner/repo', 42, 'when-ready', value.headSha);
-      await vi.waitFor(() => expect(props.onRefresh).toHaveBeenCalledOnce());
-    }
-    else expect(mergePr).not.toHaveBeenCalled();
+  it('shows the queued and scheduled rows with their way out only to writers', () => {
+    expect(mergeBoxMarkup(queuedDetail())).toMatch(/Queued · [^<]+<\/span><button type="button" class="bq-btn" title="Remove from the merge queue">Remove<\/button>/);
+    expect(mergeBoxMarkup({ ...queuedDetail(), viewerCanWrite: false })).not.toContain('Remove</button>');
+    expect(mergeBoxMarkup(scheduledDetail())).toContain('Merges when checks pass</span><button type="button" class="bq-btn" title="Turn off auto-merge">Cancel</button>');
   });
 
-  it.each([undefined, null, true, false])('shows a scheduled merge with cancellation while checks run (queue: %s)', mergeQueue => {
-    const value = scheduledDetail();
-    const popup = renderToStaticMarkup(<MergeDialog pr={pullRequest()} detail={value} mergeQueue={mergeQueue}
-      onClose={() => {}} onRefresh={async () => {}} />);
-    expect(popup).toContain('Merge scheduled');
-    expect(popup).toMatch(/<button type="button">.*Cancel scheduled merge<\/button>/);
-    expect(popup).not.toContain('Merge when ready</button>');
-    expect(popup).not.toContain('Ready for review');
-    expect(headerMarkup({ detail: value })).toContain('Merge scheduled</button>');
+  it('offers Ready for review on a draft to its author and writers only', () => {
+    expect(mergeBoxMarkup({ ...detail(), draft: true })).toContain('Ready for review</button>');
+    expect(mergeBoxMarkup({ ...detail(), draft: true, viewerCanWrite: false }, { ...pullRequest(), origin: 'OTHER' })).not.toContain('Ready for review</button>');
+    expect(mergeBoxMarkup({ ...detail(), draft: true })).toContain("Drafts can&#x27;t merge");
   });
 
   it.each(['auto_merge_enabled', 'auto_rebase_enabled', 'auto_squash_enabled'])('tracks %s through cancellation and queue entry', eventType => {
@@ -212,201 +177,6 @@ describe('PullOverview', () => {
       expect(isAutoMergeEnabled([enabled, ended])).toBe(false);
       expect(isAutoMergeEnabled([enabled, ended, enabled])).toBe(true);
     }
-  });
-
-  it('keeps unresolved reviews blocked while queue checks run', () => {
-    const value: PullRequestDetailDto = { ...detail(), viewerCanWrite: true, ciStatus: 'PENDING',
-      checkRuns: [{ ...detail().checkRuns[0], status: 'in_progress', conclusion: null, category: 'pending' }],
-      recentActivity: [timelineActivity({ timestamp: null, remoteId: 20 })],
-    };
-    const props = { pr: pullRequest(), detail: value, mergeQueue: true, onClose: () => {}, onRefresh: async () => {} };
-    const popup = renderToStaticMarkup(<MergeDialog {...props} />);
-    expect(popup).toContain('1 unresolved review comment');
-    expect(popup.match(/<button class="is-primary"[^>]*>/g)?.[1]).toContain('disabled=""');
-    const mergePr = vi.fn();
-    vi.stubGlobal('window', { bridge: { mergePr } });
-    captureMergeSubmit(props)();
-    expect(mergePr).not.toHaveBeenCalled();
-  });
-
-  it.each([true, false, undefined, null])('shows target branch conflicts regardless of merge mode (%s)', mergeQueue => {
-    const value: PullRequestDetailDto = {
-      ...detail(), viewerCanWrite: true, mergeable: false, mergeableState: 'dirty', ciStatus: 'PASSING',
-      checkRuns: detail().checkRuns.filter(check => check.category === 'successful'),
-    };
-    const props = { pr: pullRequest(), detail: value, mergeQueue, onClose: () => {}, onRefresh: async () => {} };
-    const popup = renderToStaticMarkup(<MergeDialog {...props} />);
-    const actions = popup.match(/<button class="is-primary"[^>]*>/g) ?? [];
-
-    expect(popup).toContain('class="pr-merge-status-card is-danger"');
-    expect(popup).toContain('Conflicts with target branch <code>main</code>');
-    expect(popup).toContain('aria-label="Conflicted files" aria-busy="true"');
-    expect(popup).toContain('Checking conflicted files…');
-    expect(popup).toContain('All pull-request checks have passed');
-    expect(popup).not.toContain('Merge status unavailable');
-    expect(popup).not.toContain('Loading merge status');
-    expect(actions).toHaveLength(2);
-    expect(actions[1]).toContain('disabled=""');
-    expect(headerMarkup({ detail: value })).toContain('Conflicts</button>');
-
-    const mergePr = vi.fn();
-    vi.stubGlobal('window', { bridge: { mergePr } });
-    captureMergeSubmit(props)();
-    expect(mergePr).not.toHaveBeenCalled();
-  });
-
-  it('shows conflicts without a target branch name or write permission, even when checks fail', () => {
-    const value: PullRequestDetailDto = { ...detail(), baseRef: null, mergeable: false, mergeableState: 'dirty' };
-    const popup = renderToStaticMarkup(<MergeDialog pr={pullRequest()} detail={value} mergeQueue={null}
-      onClose={() => {}} onRefresh={async () => {}} />);
-
-    expect(popup).toContain('<strong>Conflicts with target branch</strong>');
-    expect(popup).toContain('Some checks were not successful');
-    expect(popup).not.toContain('Merge blocked');
-  });
-
-  it.each([
-    { accepted: true, autoMerge: false }, { accepted: false, autoMerge: false },
-    { accepted: true, autoMerge: true }, { accepted: false, autoMerge: true },
-  ])('cancels a scheduled or queued PR once and closes only on success ($accepted, auto-merge: $autoMerge)', async ({ accepted, autoMerge }) => {
-    const write = Promise.withResolvers<void>();
-    const refresh = Promise.withResolvers<void>();
-    const removePrFromMergeQueue = vi.fn(() => write.promise);
-    const mergePr = vi.fn();
-    const onClose = vi.fn();
-    const onRefresh = vi.fn(() => {
-      expect(onClose).toHaveBeenCalledOnce();
-      return refresh.promise;
-    });
-    vi.stubGlobal('window', { bridge: { removePrFromMergeQueue, mergePr } });
-    const submit = captureMergeSubmit({
-      pr: pullRequest(), detail: autoMerge ? scheduledDetail() : queuedDetail(), mergeQueue: undefined, onClose, onRefresh,
-    });
-    try {
-      expect(removePrFromMergeQueue).not.toHaveBeenCalled();
-      submit();
-      submit();
-      expect(removePrFromMergeQueue).toHaveBeenCalledOnce();
-      expect(removePrFromMergeQueue).toHaveBeenCalledWith('owner/repo', 42, autoMerge);
-      expect(onClose).not.toHaveBeenCalled();
-      if (accepted) write.resolve();
-      else write.reject(new Error('Write access is required'));
-      await write.promise.catch(() => {});
-      if (accepted) await vi.waitFor(() => expect(onRefresh).toHaveBeenCalledOnce());
-      expect(onClose).toHaveBeenCalledTimes(accepted ? 1 : 0);
-      expect(onRefresh).toHaveBeenCalledTimes(accepted ? 1 : 0);
-      expect(mergePr).not.toHaveBeenCalled();
-    }
-    finally {
-      refresh.resolve();
-      vi.unstubAllGlobals();
-    }
-  });
-
-  it.each([false, true])('blocks queue removal without write access or after closure (closed: %s)', closed => {
-    const props: Parameters<typeof MergeDialog>[0] = {
-      pr: pullRequest(), detail: { ...queuedDetail(), viewerCanWrite: closed, state: closed ? 'closed' : 'open' },
-      mergeQueue: undefined, onClose: () => {}, onRefresh: async () => {},
-    };
-    expect(renderToStaticMarkup(<MergeDialog {...props} />)).toMatch(/<button type="button" disabled="">.*Remove from merge queue<\/button>/);
-    const removePrFromMergeQueue = vi.fn();
-    vi.stubGlobal('window', { bridge: { removePrFromMergeQueue } });
-    captureMergeSubmit(props)();
-    expect(removePrFromMergeQueue).not.toHaveBeenCalled();
-  });
-
-  it.each([true, false])('does not route a disabled popup action to another endpoint (draft: %s)', draft => {
-    const markPrReadyForReview = vi.fn();
-    const mergePr = vi.fn();
-    vi.stubGlobal('window', { bridge: { markPrReadyForReview, mergePr } });
-    const submit = captureMergeSubmit({
-      pr: pullRequest(), detail: { ...detail(), draft, viewerCanWrite: true, checkRuns: [], ciStatus: 'PASSING' },
-      mergeQueue: true, onClose: () => {}, onRefresh: async () => {},
-    }, draft ? 'merge' : 'ready');
-    submit();
-    expect(markPrReadyForReview).not.toHaveBeenCalled();
-    expect(mergePr).not.toHaveBeenCalled();
-  });
-
-  it.each([true, false])('keeps both popup actions disabled without write permission (draft: %s)', draft => {
-    const props: Parameters<typeof MergeDialog>[0] = {
-      pr: { ...pullRequest(), origin: 'OTHER' as const },
-      detail: { ...detail(), draft, viewerCanWrite: false, checkRuns: [], ciStatus: 'PASSING' as const },
-      mergeQueue: true, onClose: () => {}, onRefresh: async () => {},
-    };
-    const popup = renderToStaticMarkup(<MergeDialog {...props} />);
-    const actions: string[] = popup.match(/<button class="is-primary"[^>]*>/g) ?? [];
-    const markPrReadyForReview = vi.fn();
-    const mergePr = vi.fn();
-    const ready = captureMergeSubmit(props, 'ready');
-    const merge = captureMergeSubmit(props, 'merge');
-
-    expect(actions).toHaveLength(2);
-    expect(actions.every(action => action.includes('disabled=""'))).toBe(true);
-    vi.stubGlobal('window', { bridge: { markPrReadyForReview, mergePr } });
-    ready();
-    merge();
-    expect(markPrReadyForReview).not.toHaveBeenCalled();
-    expect(mergePr).not.toHaveBeenCalled();
-  });
-
-  it('promotes a draft once from the checks popup and applies the acknowledged state before refreshing', async () => {
-    const write = Promise.withResolvers<void>();
-    const refresh = Promise.withResolvers<void>();
-    const markPrReadyForReview = vi.fn(() => write.promise);
-    const mergePr = vi.fn();
-    const onDetailUpdate = vi.fn();
-    const onClose = vi.fn();
-    const onRefresh = vi.fn(() => {
-      expect(onDetailUpdate).toHaveBeenCalledOnce();
-      expect(onClose).toHaveBeenCalledOnce();
-      return refresh.promise;
-    });
-    vi.stubGlobal('window', { bridge: { markPrReadyForReview, mergePr } });
-    const submit = captureMergeSubmit({
-      pr: pullRequest(), detail: { ...detail(), draft: true }, mergeQueue: true, onClose, onRefresh, onDetailUpdate,
-    }, 'ready');
-    try {
-      expect(markPrReadyForReview).not.toHaveBeenCalled();
-      submit();
-      submit();
-      expect(markPrReadyForReview).toHaveBeenCalledOnce();
-      expect(markPrReadyForReview).toHaveBeenCalledWith('owner/repo', 42);
-      expect(onDetailUpdate).not.toHaveBeenCalled();
-      expect(onClose).not.toHaveBeenCalled();
-      write.resolve();
-      await vi.waitFor(() => expect(onRefresh).toHaveBeenCalledOnce());
-
-      const [repo, number, update] = onDetailUpdate.mock.calls[0];
-      expect([repo, number]).toEqual(['owner/repo', 42]);
-      expect(update({ ...detail(), draft: true }).draft).toBe(false);
-      expect(mergePr).not.toHaveBeenCalled();
-    }
-    finally {
-      refresh.resolve();
-      vi.unstubAllGlobals();
-    }
-  });
-
-  it('keeps the checks popup and draft unchanged when GitHub rejects ready for review', async () => {
-    const write = Promise.withResolvers<void>();
-    const markPrReadyForReview = vi.fn(() => write.promise);
-    const mergePr = vi.fn();
-    const onDetailUpdate = vi.fn();
-    const onClose = vi.fn();
-    const onRefresh = vi.fn(async () => {});
-    vi.stubGlobal('window', { bridge: { markPrReadyForReview, mergePr } });
-    const submit = captureMergeSubmit({
-      pr: pullRequest(), detail: { ...detail(), draft: true }, mergeQueue: false, onClose, onRefresh, onDetailUpdate,
-    }, 'ready');
-    submit();
-    write.reject(new Error('Write access is required'));
-    await write.promise.catch(() => {});
-    expect(markPrReadyForReview).toHaveBeenCalledOnce();
-    expect(onDetailUpdate).not.toHaveBeenCalled();
-    expect(onClose).not.toHaveBeenCalled();
-    expect(onRefresh).not.toHaveBeenCalled();
-    expect(mergePr).not.toHaveBeenCalled();
   });
 
   it('sends the known desired reaction state without requesting a refresh', async () => {
@@ -770,99 +540,6 @@ describe('PullOverview', () => {
     expect(html).toContain('<button class="is-primary" type="button" disabled="">Submit review</button>');
   });
 
-  it('stops showing the progress ring after every merge check passes', () => {
-    const value = detail();
-    value.checkRuns = value.checkRuns.map(check => ({
-      ...check,
-      conclusion: 'success',
-      category: 'successful',
-    }));
-    const html = renderToStaticMarkup(<MergeDialog
-      pr={pullRequest()}
-      detail={value}
-      mergeQueue
-      onClose={() => {}}
-      onRefresh={async () => {}} />);
-
-    expect(html).toContain('All pull-request checks have passed');
-    expect(html).toContain('class="pr-merge-success-icon"');
-    expect(html).not.toContain('class="pr-merge-ready-icon"');
-  });
-
-  it('does not merge until the displayed head commit is known', () => {
-    const mergePr = vi.fn();
-    const value: PullRequestDetailDto = { ...detail(), viewerCanWrite: true, checkRuns: [], ciStatus: 'PASSING', headSha: '' };
-    vi.stubGlobal('window', { bridge: { mergePr } });
-    captureMergeSubmit({ pr: pullRequest(), detail: value, mergeQueue: false, onClose: () => {}, onRefresh: async () => {} })();
-    expect(mergePr).not.toHaveBeenCalled();
-  });
-
-  it.each([true, false])('closes an accepted merge before the detail refresh finishes (queue: %s)', async mergeQueue => {
-    const merge = Promise.withResolvers<void>();
-    const refresh = Promise.withResolvers<void>();
-    const mergePr = vi.fn(() => merge.promise);
-    const onClose = vi.fn();
-    const onRefresh = vi.fn(() => {
-      expect(onClose).toHaveBeenCalledOnce();
-      return refresh.promise;
-    });
-    const value: PullRequestDetailDto = { ...detail(), viewerCanWrite: true, checkRuns: [], ciStatus: 'PASSING' };
-    vi.stubGlobal('window', { bridge: { mergePr } });
-    const submit = captureMergeSubmit({ pr: pullRequest(), detail: value, mergeQueue, onClose, onRefresh });
-    try {
-      submit();
-      expect(mergePr).toHaveBeenCalledWith(1, 'owner/repo', 42, mergeQueue ? 'when-ready' : 'default', value.headSha);
-      expect(onClose).not.toHaveBeenCalled();
-      expect(onRefresh).not.toHaveBeenCalled();
-
-      merge.resolve();
-      await merge.promise;
-
-      await vi.waitFor(() => {
-        expect(onClose).toHaveBeenCalledOnce();
-        expect(onRefresh).toHaveBeenCalledOnce();
-      });
-    }
-    finally {
-      refresh.resolve();
-      vi.unstubAllGlobals();
-    }
-  });
-
-  it('keeps a rejected merge open without starting a refresh', async () => {
-    const merge = Promise.withResolvers<void>();
-    const mergePr = vi.fn(() => merge.promise);
-    const onClose = vi.fn();
-    const onRefresh = vi.fn(async () => {});
-    vi.stubGlobal('window', { bridge: { mergePr } });
-    const submit = captureMergeSubmit({
-      pr: pullRequest(), detail: { ...detail(), viewerCanWrite: true, checkRuns: [], ciStatus: 'PASSING' }, mergeQueue: true, onClose, onRefresh,
-    });
-    submit();
-    merge.reject(new Error('Pull request cannot be queued'));
-    await merge.promise.catch(() => {});
-
-    expect(mergePr).toHaveBeenCalledOnce();
-    expect(onClose).not.toHaveBeenCalled();
-    expect(onRefresh).not.toHaveBeenCalled();
-  });
-
-  it.each([true, false])('blocks merging without a progress ring after checks fail (queue: %s)', mergeQueue => {
-    const value = { ...detail(), viewerCanWrite: true };
-    const html = renderToStaticMarkup(<MergeDialog
-      pr={pullRequest()}
-      detail={value}
-      mergeQueue={mergeQueue}
-      onClose={() => {}}
-      onRefresh={async () => {}} />);
-
-    expect(mergeStatus(value).state).toBe('failed');
-    expect(html).toContain('Merge blocked');
-    expect(html).toContain('Some checks were not successful');
-    expect(html).not.toContain('class="pr-merge-ready-icon"');
-    expect(html.match(/<button class="is-primary"[^>]*>/g)?.[1]).toContain('disabled=""');
-  });
-
   it('renders the open header, chronological variants, resolved thread and grouped checks', () => {
     const html = renderToStaticMarkup(<PullOverview pr={pullRequest()} detail={detail()} onRefresh={async () => {}} />);
 
@@ -878,8 +555,7 @@ describe('PullOverview', () => {
     expect(html.indexOf('added <span')).toBeLessThan(html.indexOf('changed the title from'));
     expect(html).toContain('src/Example.java:L12');
     expect(html).toContain('Resolved');
-    expect(html).toContain('Failing (1)');
-    expect(html).toContain('Successful (1)');
+    expect(html).toContain('title="1 failed, 1 passed"');
     expect(html).toContain('class="pr-reaction-picker"');
     expect(html).toContain('class="pr-reaction-picker is-compact"');
     expect(html).toContain('aria-expanded="false"');
@@ -1010,66 +686,37 @@ describe('PullOverview', () => {
     expect(html.match(/<strong>example\/connectors<\/strong>/g)).toHaveLength(1);
   });
 
-  it('distinguishes queued and running checks and shows check times', () => {
+  it('orders checks failed first and names running, queued and finished times', () => {
     const now = vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-08-20T10:00:00Z'));
     const value = detail();
     value.ciStatus = 'PENDING';
     value.checkRuns = [
-      { ...value.checkRuns[0], status: 'in_progress', conclusion: null, startedAt: '2026-08-20T09:55:00Z', completedAt: null, category: 'pending' },
+      { ...value.checkRuns[1], name: 'lint', startedAt: '2026-08-20T09:50:00Z', completedAt: '2026-08-20T09:52:14Z' },
+      { ...value.checkRuns[0], name: 'running', status: 'in_progress', conclusion: null, startedAt: '2026-08-20T09:55:00Z', completedAt: null, category: 'pending' },
       { ...value.checkRuns[0], remoteId: 12, name: 'queued', status: 'queued', conclusion: null, startedAt: '2026-08-20T09:57:00Z', completedAt: null, category: 'pending' },
-      { ...value.checkRuns[0], remoteId: 13, name: 'pending', status: null, conclusion: null, completedAt: null, category: 'pending' },
-      { ...value.checkRuns[1], startedAt: '2026-08-20T09:50:00Z', completedAt: '2026-08-20T09:58:00Z' },
+      { ...value.checkRuns[0], remoteId: 13, name: 'failed', category: 'failing' },
+      { ...value.checkRuns[0], remoteId: 14, name: 'skipped', conclusion: 'skipped', category: 'skipped' },
     ];
-
-    const html = renderToStaticMarkup(<PullOverview pr={pullRequest()} detail={value} onRefresh={async () => {}} />);
+    const html = mergeBoxMarkup(value);
     now.mockRestore();
-
-    expect(html.match(/lucide-loader-circle/g)).toHaveLength(2);
-    expect(html).toContain('lucide-clock-3 pr-check__icon is-pending');
-    expect(html).toContain('aria-label="Running"');
-    expect(html).toContain('aria-label="Queued"');
-    expect(html).toContain('aria-label="Pending"');
-    expect(html).not.toContain('<header><span class="is-failure">');
-    expect(html).toContain('<time dateTime="2026-08-20T09:58:00Z">Finished 2m ago</time>');
-    expect(html).toContain('<time dateTime="2026-08-20T09:55:00Z">Started 5m ago</time>');
-    expect(html).toContain('<time dateTime="2026-08-20T09:57:00Z">Queued 3m ago</time>');
-    expect(html).not.toContain('10m ago');
+    const names = [...html.matchAll(/class="merge-check__name">([^<]+)</g)].map(match => match[1]);
+    expect(names).toEqual(['failed', 'running', 'queued', 'lint', 'skipped']);
+    expect(html).toContain('<div class="merge-box__checks" hidden="">');
+    expect(html).toContain('class="merge-check__word">Running</span><span class="merge-check__time">started 5m ago</span>');
+    expect(html).toContain('class="merge-check__name">queued</span><span class="merge-check__word">Queued</span><span class="merge-check__actions">');
+    expect(html).toContain('class="merge-check__name">lint</span><span class="merge-check__time">2m 14s</span>');
+    expect(html).toContain('title="1 failed, 2 running, 1 passed, 1 skipped"');
   });
 
-  it('uses distinct Lucide icons for completed check states', () => {
-    const value = detail();
-    const check = value.checkRuns[0];
-    value.checkRuns = [
-      { ...check, remoteId: 20, name: 'success', conclusion: 'success', category: 'successful' },
-      { ...check, remoteId: 21, name: 'failure', conclusion: 'failure', category: 'failing' },
-      { ...check, remoteId: 22, name: 'neutral', conclusion: 'neutral', category: 'neutral' },
-      { ...check, remoteId: 23, name: 'skipped', conclusion: 'skipped', category: 'skipped' },
-      { ...check, remoteId: 24, name: 'cancelled', conclusion: 'cancelled', category: 'cancelled' },
-    ];
-
-    const html = renderToStaticMarkup(<PullOverview pr={pullRequest()} detail={value} onRefresh={async () => {}} />);
-
-    expect(html).toContain('lucide-circle-check pr-check__icon is-successful');
-    expect(html).toContain('lucide-circle-x pr-check__icon is-failing');
-    expect(html).toContain('lucide-circle-dot pr-check__icon is-neutral');
-    expect(html).toContain('lucide-circle-minus pr-check__icon is-skipped');
-    expect(html).toContain('lucide-circle-slash-2 pr-check__icon is-cancelled');
-    expect(html).toContain('aria-label="Successful"');
-    expect(html).toContain('aria-label="Failed"');
-    expect(html).toContain('aria-label="Neutral"');
-    expect(html).toContain('aria-label="Skipped"');
-    expect(html).toContain('aria-label="Cancelled"');
-  });
-
-  it('offers browser and inline log actions only on failed checks, using the normalized job ID', () => {
+  it('offers Show log for jobs and Open in browser on every check, using the normalized job ID', () => {
     const value = detail();
     const check = { ...value.checkRuns[0], remoteId: 301, source: 'job', detailsUrl: 'https://git.example/group/repo/-/jobs/301' };
     value.checkRuns = [check, { ...check, remoteId: 2, category: 'successful' }, { ...check, remoteId: 3, source: 'status', detailsUrl: 'https://ci.example/job/3' }];
-    const html = renderToStaticMarkup(<PullOverview pr={pullRequest()} detail={value} onRefresh={async () => {}} />);
-    expect(html.match(/aria-label="Open in browser"/g)).toHaveLength(3);
-    expect(html.match(/aria-label="Show log"/g)).toHaveLength(2);
+    const html = mergeBoxMarkup(value);
+    expect(html.match(/title="Open in browser"/g)).toHaveLength(3);
+    expect(html.match(/title="Show log"/g)).toHaveLength(2);
     expect(html).toContain('Inline logs are available for jobs');
-    expect(html).not.toContain('pr-check__log');
+    expect(html).not.toContain('merge-check__log');
     expect(checkJobId(check)).toBe(301);
     for (const remoteId of [null, 0, -1, Number.NaN, Number.MAX_SAFE_INTEGER + 1]) {
       expect(checkJobId({ ...check, remoteId })).toBeNull();
@@ -1077,15 +724,12 @@ describe('PullOverview', () => {
     expect(checkJobId({ ...check, source: 'status' })).toBeNull();
   });
 
-  it('offers failed GitHub Actions reruns to viewers with write access', () => {
+  it('offers Rerun failed to viewers with write access when a failed job can rerun', () => {
     const value = detail();
-    value.viewerCanWrite = true;
     value.checkRuns[0].source = 'job';
     value.checkRuns[0].remoteId = 301;
-
-    const html = renderToStaticMarkup(<PullOverview pr={pullRequest()} detail={value} onRefresh={async () => {}} />);
-
-    expect(html).toContain('Rerun failed tests');
+    expect(mergeBoxMarkup({ ...value, viewerCanWrite: true })).toContain('Rerun failed</button>');
+    expect(mergeBoxMarkup({ ...value, viewerCanWrite: false })).not.toContain('Rerun failed');
   });
 
   it('groups adjacent label events from the same actor into one GitHub timeline row', () => {
@@ -1599,18 +1243,13 @@ describe('PullOverview', () => {
     expect(appendQuotedReply('Already writing  \n', 'Quoted text')).toBe('Already writing\n\n> Quoted text\n\n');
   });
 
-  it('selects the merge action and counts unresolved review threads', () => {
+  it('counts unresolved review threads', () => {
     const value = detail();
     value.recentActivity.push(
       timelineActivity({ timestamp: null, remoteId: 20 }),
       timelineActivity({ actor: 'carol', timestamp: null, remoteId: 21 }, { resolved: true }),
     );
 
-    expect(mergeActionLabel(true)).toBe('Merge when ready');
-    expect(mergeActionLabel(false)).toBe('Merge');
-    expect(mergeActionLabel(undefined)).toBe('Loading merge status');
-    expect(mergeActionLabel(null)).toBe('Merge status unavailable');
-    expect(mergeActionLabel(true, true)).toBe('Conflicts');
     expect(unresolvedReviewCount(value)).toBe(1);
   });
 
@@ -1636,7 +1275,7 @@ describe('PullOverview', () => {
     expect(html).toContain('aria-label="Refresh pull request"');
   });
 
-  it('keeps Submit review and checks available for an authored pull request', () => {
+  it('keeps Submit review in the header and leaves merging to the merge box', () => {
     const value: PullRequestDetailDto = {
       ...detail(), draft: true, ciStatus: 'PENDING',
       checkRuns: [{ ...detail().checkRuns[0], category: 'pending', status: 'in_progress' }],
@@ -1644,8 +1283,7 @@ describe('PullOverview', () => {
     const html = headerMarkup({ detail: value });
 
     expect(html).toContain('class="pull-detail__review-action"');
-    expect(html).toContain('class="pull-detail__merge-action');
-    expect(html).toContain('Checks running</button>');
+    expect(html).not.toContain('Merge when ready');
     expect(html).not.toContain('Ready for review</button>');
   });
 
@@ -1685,14 +1323,11 @@ describe('PullOverview', () => {
     expect(html).not.toContain('aria-modal="true"');
   });
 
-  it('moves focus into review and merge dialogs when they open', () => {
+  it('moves focus into the review dialog when it opens', () => {
     const review = renderToStaticMarkup(<ReviewDialog
       pr={pullRequest()} detail={detail()} onClose={() => {}} onReviewSubmitted={() => {}} />);
-    const merge = renderToStaticMarkup(<MergeDialog
-      pr={pullRequest()} detail={detail()} mergeQueue={false} onClose={() => {}} onRefresh={async () => {}} />);
 
     expect(review).toContain('<textarea autofocus=""');
-    expect(merge).toContain('aria-label="Close merge dialog" autofocus=""');
   });
 
   it.each([
@@ -1735,17 +1370,8 @@ function captureReviewControls(props: Parameters<typeof ReviewDialog>[0]): { sub
   return captured.controls;
 }
 
-function captureMergeSubmit(props: Parameters<typeof MergeDialog>[0], action: 'ready' | 'merge' = 'merge'): () => void {
-  const captured: { submit?: () => void } = {};
-  function CaptureDialog() {
-    const view = MergeDialog(props);
-    const footer = view.props.footer;
-    captured.submit = footer.props.children[action === 'ready' ? 1 : 2].props.onClick;
-    return view;
-  }
-  renderToStaticMarkup(<CaptureDialog />);
-  if (captured.submit === undefined) throw new Error('Merge controls were not rendered');
-  return captured.submit;
+function mergeBoxMarkup(value: PullRequestDetailDto, pullRequestValue: PullRequestDto = pullRequest()): string {
+  return renderToStaticMarkup(<MergeBox pr={pullRequestValue} detail={value} onRefresh={async () => {}} onDetailUpdate={() => {}} />);
 }
 
 function queuedDetail(): PullRequestDetailDto {
@@ -1833,7 +1459,7 @@ describe('the pane tab row', () => {
     expect(html).toContain('PR #30304');
     expect(html).toContain('class="pull-detail__review-action"');
     expect(html).toContain('>Submit review</button>');
-    expect(html).toContain('class="pull-detail__merge-action is-conflicts"');
+    expect(html).not.toContain('pull-detail__merge-action');
     expect(html).toContain('class="pull-detail__pr-tab is-open is-active"');
     expect(html).toContain('aria-pressed="false"');
     expect(html).toContain('aria-label="Zoom pull request details"');
@@ -1895,7 +1521,7 @@ describe('the pane tab row', () => {
     expect(html).toContain('aria-label="Zoom pull request details"');
     expect(html).toContain('aria-label="Refresh pull request"');
     expect(html).toContain('Submit review');
-    expect(html).toContain('pull-detail__merge-action');
+    expect(html).not.toContain('pull-detail__merge-action');
   });
 
   it.each(['overview', 'files', 'changes', 'review', 'code', null] as const)('keeps the shared PR actions on %s', tab => {
@@ -1909,7 +1535,7 @@ describe('the pane tab row', () => {
     expect(html).not.toContain('Files changed');
     expect(html).toContain('aria-label="Refresh pull request"');
     expect(html).toContain('aria-label="Submit review"');
-    expect(html).toContain('class="pull-detail__merge-action');
+    expect(html).not.toContain('pull-detail__merge-action');
   });
 
   it('retains only pane controls before there is a PR', () => {
