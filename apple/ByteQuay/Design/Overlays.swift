@@ -1,0 +1,183 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+import SwiftUI
+
+/// The sheets, alerts, popovers and toasts the design draws over the whole app, tab bar included.
+@MainActor @Observable
+final class Overlays {
+  struct Item: Identifiable {
+    enum Kind { case sheet, alert, popover(Alignment, top: CGFloat) }
+
+    let id = UUID()
+    let kind: Kind
+    let content: AnyView
+  }
+
+  struct Action: Identifiable {
+    let id = UUID()
+    let title: String
+    var destructive = false
+    let perform: () -> Void
+  }
+
+  private(set) var current: Item?
+  private(set) var toast: String?
+  @ObservationIgnored private var toastTask: Task<Void, Never>?
+
+  func sheet(@ViewBuilder _ content: () -> some View) {
+    current = Item(kind: .sheet, content: AnyView(content()))
+  }
+
+  /// An action sheet: a title, an optional line, its actions, then Cancel.
+  func alert(_ title: String, message: String? = nil, actions: [Action]) {
+    current = Item(kind: .alert, content: AnyView(AlertBody(title: title, message: message, actions: actions, dismiss: { [weak self] in self?.dismiss() })))
+  }
+
+  /// A menu below its button, 16 points from the side `alignment` names.
+  func popover(_ alignment: Alignment = .topTrailing, top: CGFloat, @ViewBuilder _ content: () -> some View) {
+    current = Item(kind: .popover(alignment, top: top), content: AnyView(content()))
+  }
+
+  func dismiss() {
+    current = nil
+  }
+
+  func show(toast text: String) {
+    toast = text
+    toastTask?.cancel()
+    toastTask = Task { [weak self] in
+      try? await Task.sleep(for: .seconds(2))
+      guard !Task.isCancelled else { return }
+      self?.toast = nil
+    }
+  }
+}
+
+/// Hosts the current overlay above `content`.
+struct OverlayHost<Content: View>: View {
+  @Environment(Overlays.self) private var overlays
+  @ViewBuilder var content: Content
+
+  var body: some View {
+    ZStack {
+      content
+      if let item = overlays.current {
+        BQ.scrim.ignoresSafeArea().onTapGesture { overlays.dismiss() }
+          .accessibilityLabel("Close").accessibilityAddTraits(.isButton)
+          .transition(.opacity)
+        switch item.kind {
+        case .sheet:
+          SheetFrame { item.content }.transition(.move(edge: .bottom))
+        case .alert:
+          item.content.padding(8).frame(maxHeight: .infinity, alignment: .bottom).transition(.move(edge: .bottom))
+        case let .popover(alignment, top):
+          item.content
+            .background(BQ.surface, in: RoundedRectangle(cornerRadius: 20))
+            .clipShape(RoundedRectangle(cornerRadius: 20))
+            .shadow(color: .black.opacity(0.18), radius: 15, y: 8)
+            .frame(maxWidth: 300)
+            .padding(.horizontal, 16).padding(.top, top)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: alignment)
+            .transition(.opacity.combined(with: .scale(scale: 0.95, anchor: alignment == .topLeading ? .topLeading : .topTrailing)))
+        }
+      }
+      if let toast = overlays.toast {
+        Text(toast).bqFont(15, 20, weight: .semibold, relativeTo: .subheadline).foregroundStyle(BQ.inverse)
+          .padding(.horizontal, 16).frame(minHeight: 40).background(BQ.fg, in: Capsule())
+          .frame(maxHeight: .infinity, alignment: .bottom).padding(.bottom, 104)
+          .transition(.opacity).accessibilityAddTraits(.updatesFrequently)
+      }
+    }
+    .animation(.spring(duration: 0.3), value: overlays.current?.id)
+    .animation(.easeOut(duration: 0.14), value: overlays.toast)
+  }
+}
+
+/// The bottom sheet: 8 points from the edges, radius 32, a grabber, rows 12 apart.
+private struct SheetFrame<Content: View>: View {
+  @Environment(Overlays.self) private var overlays
+  @ViewBuilder var content: Content
+  @State private var drag: CGFloat = 0
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 12) {
+      Capsule().fill(BQ.strip0).frame(width: 36, height: 5).frame(maxWidth: .infinity).accessibilityHidden(true)
+      ScrollView { VStack(alignment: .leading, spacing: 12) { content } }.scrollBounceBehavior(.basedOnSize)
+    }
+    .padding(EdgeInsets(top: 10, leading: 18, bottom: 22, trailing: 18))
+    .background(BQ.surface, in: RoundedRectangle(cornerRadius: 32))
+    .shadow(color: .black.opacity(0.18), radius: 15, y: -4)
+    .fixedSize(horizontal: false, vertical: true)
+    .padding(.horizontal, 8)
+    .padding(.bottom, 8)
+    .padding(.top, 70)
+    .offset(y: max(0, drag))
+    .frame(maxHeight: .infinity, alignment: .bottom)
+    .gesture(DragGesture().onChanged { drag = $0.translation.height }.onEnded { value in
+      if value.translation.height > 120 {
+        overlays.dismiss()
+      }
+      drag = 0
+    })
+  }
+}
+
+/// The design's sheet title.
+struct SheetTitle: View {
+  let text: String
+
+  var body: some View {
+    Text(text).bqFont(20, 25, weight: .bold, relativeTo: .title3).foregroundStyle(BQ.fg).accessibilityAddTraits(.isHeader)
+  }
+}
+
+private struct AlertBody: View {
+  let title: String
+  let message: String?
+  let actions: [Overlays.Action]
+  let dismiss: () -> Void
+
+  var body: some View {
+    VStack(spacing: 8) {
+      VStack(spacing: 0) {
+        VStack(spacing: 4) {
+          Text(title).bqFont(15, 20, weight: .semibold, relativeTo: .subheadline)
+          if let message {
+            Text(message).bqFont(13.5, 18, relativeTo: .footnote).foregroundStyle(BQ.fg2)
+          }
+        }
+        .multilineTextAlignment(.center)
+        .padding(EdgeInsets(top: 16, leading: 20, bottom: 14, trailing: 20))
+        ForEach(actions) { action in
+          Button {
+            dismiss()
+            action.perform()
+          } label: {
+            Text(action.title).bqFont(19, 24, relativeTo: .title3).foregroundStyle(action.destructive ? BQ.bad : BQ.brandText)
+              .frame(maxWidth: .infinity, minHeight: 56).contentShape(Rectangle())
+          }
+          .buttonStyle(.plain)
+          .overlay(alignment: .top) { Rectangle().fill(BQ.sep).frame(height: 0.5) }
+        }
+      }
+      .background(BQ.surface, in: RoundedRectangle(cornerRadius: 22))
+      Button(action: dismiss) {
+        Text("Cancel").bqFont(19, 24, weight: .semibold, relativeTo: .title3).foregroundStyle(BQ.brandText)
+          .frame(maxWidth: .infinity, minHeight: 56).background(BQ.surface, in: RoundedRectangle(cornerRadius: 22))
+      }
+      .buttonStyle(.plain)
+    }
+    .foregroundStyle(BQ.fg)
+  }
+}

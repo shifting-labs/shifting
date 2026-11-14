@@ -1,0 +1,412 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+import SwiftUI
+
+/// The design's card: a 3-point state strip at the left, then its rows 10 apart.
+struct BQCard<Content: View>: View {
+  var strip: Color?
+  var border: Color = BQ.line
+  var background: Color = BQ.surface
+  @ViewBuilder var content: Content
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 10) { content }
+      .frame(maxWidth: .infinity, alignment: .leading)
+      .padding(EdgeInsets(top: 14, leading: 18, bottom: 14, trailing: 14))
+      .background(background, in: RoundedRectangle(cornerRadius: 18))
+      .overlay { RoundedRectangle(cornerRadius: 18).strokeBorder(border, lineWidth: 1) }
+      .overlay(alignment: .leading) {
+        if let strip {
+          RoundedRectangle(cornerRadius: 2).fill(strip).frame(width: 3).padding(.vertical, 16).padding(.leading, 7)
+        }
+      }
+  }
+}
+
+/// A card's first row: what it is, a side chip such as a countdown, and a chevron that opens its source.
+struct CardKicker: View {
+  let icon: String
+  let text: String
+  let color: Color
+  var spinning = false
+  var side: StatusChip?
+  var open: (() -> Void)?
+  var openLabel = "Open task"
+
+  var body: some View {
+    HStack(spacing: 6) {
+      Group {
+        if spinning {
+          Spinner(size: 16)
+        } else {
+          DesignIcon(icon, size: 16)
+        }
+      }.foregroundStyle(color)
+      Text(text).bqFont(13, 18, weight: .semibold, relativeTo: .footnote).foregroundStyle(color)
+      Spacer(minLength: 0)
+      side
+      if let open {
+        Button(action: open) { DesignIcon("chevron-right", size: 18).frame(width: 32, height: 32) }
+          .buttonStyle(.plain).foregroundStyle(BQ.fg3).padding(.vertical, -4).padding(.trailing, -6)
+          .accessibilityLabel(openLabel)
+      }
+    }
+    .frame(minHeight: 24)
+  }
+}
+
+enum Tone {
+  case neutral, info, ok, warn, bad, brand
+
+  var foreground: Color {
+    switch self {
+    case .neutral: BQ.fg2
+    case .info: BQ.info
+    case .ok: BQ.ok
+    case .warn: BQ.warn
+    case .bad: BQ.bad
+    case .brand: BQ.brandText
+    }
+  }
+
+  var background: Color {
+    switch self {
+    case .neutral: BQ.pill
+    case .info: BQ.infoTint
+    case .ok: BQ.okTint
+    case .warn: BQ.warnTint
+    case .bad: BQ.badTint
+    case .brand: BQ.brandTint
+    }
+  }
+}
+
+/// A delivery or state chip: Sending, Waiting · Mac, Delivered, a countdown.
+struct StatusChip: View {
+  var icon: String?
+  let text: String
+  var tone: Tone = .neutral
+  var spinning = false
+
+  var body: some View {
+    HStack(spacing: 4) {
+      if spinning {
+        Spinner(size: 13)
+      } else if let icon {
+        DesignIcon(icon, size: 13)
+      }
+      Text(text).bqFont(13, 18, weight: .semibold, relativeTo: .footnote).monospacedDigit().lineLimit(1)
+    }
+    .foregroundStyle(tone.foreground)
+    .padding(.horizontal, 9)
+    .padding(.vertical, 2)
+    .frame(minHeight: 24)
+    .background(tone.background, in: Capsule())
+  }
+}
+
+/// The design's card and sheet buttons: brand fill, raised outline, or outlined red.
+struct BQButtonStyle: ButtonStyle {
+  enum Kind { case primary, secondary, destructive, tinted, quiet, onTint }
+
+  var kind: Kind = .secondary
+  var height: CGFloat = 44
+  var size: CGFloat = 15
+  var fill = true
+  @Environment(\.isEnabled) private var isEnabled
+
+  func makeBody(configuration: Configuration) -> some View {
+    configuration.label
+      .bqFont(size, size + 5, weight: .semibold, relativeTo: .subheadline)
+      .multilineTextAlignment(.center)
+      .foregroundStyle(foreground)
+      .padding(.horizontal, 16)
+      .frame(maxWidth: fill ? .infinity : nil, minHeight: height)
+      .background(background, in: Capsule())
+      .overlay {
+        if kind == .secondary || kind == .destructive {
+          Capsule().strokeBorder(BQ.line, lineWidth: 1)
+        }
+      }
+      .opacity(configuration.isPressed ? 0.7 : 1)
+      .animation(.easeOut(duration: 0.08), value: configuration.isPressed)
+      .contentShape(Capsule())
+  }
+
+  private var foreground: Color {
+    guard isEnabled else { return BQ.fg3 }
+    return switch kind {
+    case .primary: .white
+    case .secondary, .quiet, .onTint: BQ.fg
+    case .destructive: BQ.bad
+    case .tinted: BQ.brandText
+    }
+  }
+
+  private var background: Color {
+    guard isEnabled else { return BQ.pill }
+    return switch kind {
+    case .primary: BQ.brand
+    case .secondary: BQ.raised
+    case .destructive: .clear
+    case .tinted, .quiet: BQ.pill
+    case .onTint: BQ.surface
+    }
+  }
+}
+
+/// A question's answer choice: left-aligned, 46 tall, radius 14.
+struct ChoiceButtonStyle: ButtonStyle {
+  var selected = false
+
+  func makeBody(configuration: Configuration) -> some View {
+    configuration.label
+      .bqFont(16, 21, weight: .medium, relativeTo: .callout)
+      .foregroundStyle(selected ? BQ.brandText : BQ.fg)
+      .frame(maxWidth: .infinity, minHeight: 46, alignment: .leading)
+      .padding(.horizontal, 14)
+      .background(selected ? BQ.brandTint : BQ.raised, in: RoundedRectangle(cornerRadius: 14))
+      .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(selected ? BQ.brand : BQ.line, lineWidth: 1) }
+      .opacity(configuration.isPressed ? 0.7 : 1)
+      .contentShape(RoundedRectangle(cornerRadius: 14))
+  }
+}
+
+/// A feed section's title and count.
+struct SectionHeader: View {
+  let title: String
+  var count: Int?
+
+  var body: some View {
+    HStack(alignment: .firstTextBaseline, spacing: 8) {
+      Text(title).bqFont(22, 28, weight: .bold, relativeTo: .title3).foregroundStyle(BQ.fg)
+      if let count {
+        Text(String(count)).bqFont(15, 20, relativeTo: .subheadline).foregroundStyle(BQ.fg2)
+      }
+      Spacer(minLength: 0)
+    }
+    .padding(.horizontal, 4)
+    .padding(.top, 8)
+    .accessibilityElement(children: .combine)
+    .accessibilityAddTraits(.isHeader)
+  }
+}
+
+/// A white rounded group of rows on the grouped background, with an uppercase header and a footer.
+struct GroupedSection<Content: View>: View {
+  var header: String?
+  var footer: String?
+  @ViewBuilder var content: Content
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 6) {
+      if let header {
+        Text(header.uppercased()).bqFont(13, 18, weight: .semibold, relativeTo: .footnote).foregroundStyle(BQ.fg2)
+          .padding(.horizontal, 16).accessibilityAddTraits(.isHeader)
+      }
+      // Each row draws its separator above itself; the first one sits outside the clip.
+      VStack(spacing: 0) { content }
+        .padding(.top, -0.5)
+        .background(BQ.surface)
+        .clipShape(RoundedRectangle(cornerRadius: 14))
+      if let footer {
+        Text(footer).bqFont(13, 18, relativeTo: .footnote).foregroundStyle(BQ.fg2).padding(.horizontal, 16)
+      }
+    }
+  }
+}
+
+/// A colored square behind a row's glyph.
+struct IconTile: View {
+  let icon: String
+  let color: Color
+
+  var body: some View {
+    DesignIcon(icon, size: 18).foregroundStyle(.white)
+      .frame(width: 30, height: 30).background(color, in: RoundedRectangle(cornerRadius: 8))
+  }
+}
+
+/// A grouped list row: optional leading view, title, trailing value, and a chevron when it opens something.
+struct GroupedRow<Leading: View, Trailing: View>: View {
+  let title: String
+  var subtitle: String?
+  var subtitleColor: Color = BQ.fg2
+  var value: String?
+  var chevron = false
+  @ViewBuilder var leading: Leading
+  @ViewBuilder var trailing: Trailing
+
+  var body: some View {
+    HStack(spacing: 12) {
+      leading
+      VStack(alignment: .leading, spacing: 1) {
+        Text(title).bqFont(17, 22).foregroundStyle(BQ.fg)
+        if let subtitle {
+          Text(subtitle).bqFont(13, 18, relativeTo: .footnote).foregroundStyle(subtitleColor)
+        }
+      }
+      .frame(maxWidth: .infinity, alignment: .leading)
+      if let value {
+        Text(value).bqFont(16, 21, relativeTo: .callout).foregroundStyle(BQ.fg2).multilineTextAlignment(.trailing)
+      }
+      trailing
+      if chevron {
+        DesignIcon("chevron-right", size: 17).foregroundStyle(BQ.fg3)
+      }
+    }
+    .padding(.horizontal, 16).padding(.vertical, 10)
+    .frame(minHeight: 52)
+    .contentShape(Rectangle())
+    .rowSeparator()
+  }
+}
+
+extension View {
+  /// The hairline between grouped rows, inset with the row's text.
+  func rowSeparator(inset: CGFloat = 16) -> some View {
+    overlay(alignment: .top) { Rectangle().fill(BQ.sep).frame(height: 0.5).padding(.leading, inset) }
+  }
+}
+
+extension GroupedRow where Leading == EmptyView, Trailing == EmptyView {
+  init(title: String, subtitle: String? = nil, value: String? = nil, chevron: Bool = false) {
+    self.init(title: title, subtitle: subtitle, value: value, chevron: chevron, leading: { EmptyView() }, trailing: { EmptyView() })
+  }
+}
+
+extension GroupedRow where Trailing == EmptyView {
+  init(title: String, subtitle: String? = nil, subtitleColor: Color = BQ.fg2, value: String? = nil, chevron: Bool = false, @ViewBuilder leading: () -> Leading) {
+    self.init(title: title, subtitle: subtitle, subtitleColor: subtitleColor, value: value, chevron: chevron, leading: leading, trailing: { EmptyView() })
+  }
+}
+
+/// A list filter: outlined when off, brand-tinted when it narrows the list.
+struct FilterChip: View {
+  let label: String
+  var icon: String?
+  var on = false
+  var chevron = true
+  let action: () -> Void
+
+  var body: some View {
+    Button(action: action) {
+      HStack(spacing: 5) {
+        if let icon {
+          DesignIcon(icon, size: 14)
+        }
+        Text(label).bqFont(14, 19, weight: .medium, relativeTo: .subheadline).lineLimit(1)
+        if chevron {
+          DesignIcon("chevron-down", size: 14)
+        }
+      }
+      .foregroundStyle(on ? BQ.brandText : BQ.fg)
+      .padding(.leading, 12).padding(.trailing, chevron ? 10 : 12)
+      .frame(minHeight: 34)
+      .background(on ? BQ.brandTint : .clear, in: Capsule())
+      .overlay { Capsule().strokeBorder(on ? BQ.brand : BQ.line, lineWidth: 1) }
+      .contentShape(Capsule())
+    }
+    .buttonStyle(.plain)
+    .frame(minHeight: 44)
+  }
+}
+
+/// A round 44-point glass button for a header.
+struct GlassButton: View {
+  let icon: String
+  var size: CGFloat = 20
+  let label: String
+  let action: () -> Void
+
+  var body: some View {
+    Button(action: action) {
+      DesignIcon(icon, size: size).foregroundStyle(BQ.fg)
+        .frame(width: 44, height: 44).glass(in: Circle())
+    }
+    .buttonStyle(.plain)
+    .accessibilityLabel(label)
+  }
+}
+
+extension View {
+  /// The design's glass: 84% surface over a blur, a hairline and a soft shadow.
+  func glass(in shape: some InsettableShape) -> some View {
+    background(BQ.glass, in: shape)
+      .background(.ultraThinMaterial, in: shape)
+      .overlay { shape.strokeBorder(BQ.line, lineWidth: 0.5) }
+      .shadow(color: .black.opacity(0.08), radius: 6, y: 2)
+  }
+}
+
+/// A pushed screen's header: a 52-point row with glass buttons 12 points from the edges and a centered title.
+struct NavHeader<Leading: View, Trailing: View>: View {
+  let title: String
+  var subtitle: String?
+  var titleSize: CGFloat = 16
+  @ViewBuilder var leading: Leading
+  @ViewBuilder var trailing: Trailing
+
+  var body: some View {
+    HStack(spacing: 8) {
+      leading.frame(minWidth: 44, alignment: .leading)
+      VStack(spacing: 1) {
+        Text(title).bqFont(titleSize, titleSize + 5, weight: .semibold, relativeTo: .headline).lineLimit(1).foregroundStyle(BQ.fg)
+          .accessibilityAddTraits(.isHeader)
+        if let subtitle {
+          Text(subtitle).bqFont(12.5, 16, relativeTo: .caption).lineLimit(1).foregroundStyle(BQ.fg2)
+        }
+      }
+      .frame(maxWidth: .infinity)
+      trailing.frame(minWidth: 44, alignment: .trailing)
+    }
+    .padding(.horizontal, 12)
+    .frame(minHeight: 52)
+  }
+}
+
+/// The back button pushed screens show at the left of their header.
+struct BackButton: View {
+  @Environment(\.dismiss) private var dismiss
+
+  var body: some View {
+    GlassButton(icon: "chevron-left", size: 22, label: "Back") { dismiss() }
+  }
+}
+
+/// A full-width notice at the top of a list: an error with Retry, or a warning with its one action.
+struct NoticeRow: View {
+  let icon: String
+  let text: String
+  var tone: Tone = .bad
+  var action: String?
+  var busy = false
+  var perform: () -> Void = {}
+
+  var body: some View {
+    HStack(spacing: 10) {
+      DesignIcon(icon, size: 17).foregroundStyle(tone.foreground)
+      Text(text).bqFont(15, 20, relativeTo: .subheadline).foregroundStyle(BQ.fg).frame(maxWidth: .infinity, alignment: .leading)
+      if busy {
+        Spinner(size: 16).foregroundStyle(BQ.fg2).padding(.horizontal, 10)
+      } else if let action {
+        Button(action, action: perform).buttonStyle(BQButtonStyle(kind: .onTint, height: 36, fill: false))
+      }
+    }
+    .padding(EdgeInsets(top: 8, leading: 14, bottom: 8, trailing: 8))
+    .frame(minHeight: 44)
+    .background(tone.background, in: RoundedRectangle(cornerRadius: 14))
+    .accessibilityElement(children: .contain)
+  }
+}

@@ -45,24 +45,6 @@ enum CompanionStyle {
   }
 }
 
-struct DesignIcon: View {
-  let name: String
-  var size: CGFloat
-
-  init(_ name: String, size: CGFloat = 18) {
-    self.name = name
-    self.size = size
-  }
-
-  var body: some View {
-    Image("Design-\(name)")
-      .resizable()
-      .renderingMode(.template)
-      .frame(width: size, height: size)
-      .accessibilityHidden(true)
-  }
-}
-
 private struct DesignFont: ViewModifier {
   @ScaledMetric private var size: CGFloat
   let weight: Font.Weight
