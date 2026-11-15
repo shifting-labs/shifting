@@ -1,0 +1,209 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+import SwiftUI
+
+/// A pull request description or comment as GitHub shows it: headings, paragraphs with links and inline styles, bullet,
+/// numbered and task lists, quotes, code blocks, tables and rules. Foundation parses it; HTML comments are dropped and
+/// other HTML tags keep only their text. Lines wrap rather than scroll sideways.
+struct MarkdownView: View {
+  let text: String
+  var size: CGFloat = 17
+
+  var body: some View {
+    let blocks = Self.blocks(text)
+    VStack(alignment: .leading, spacing: 0) {
+      ForEach(blocks.indices, id: \.self) { index in
+        block(blocks[index]).padding(.top, index == 0 ? 0 : blocks[index].gap(after: blocks[index - 1]))
+      }
+    }
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .tint(BQ.brandText)
+  }
+
+  struct Block: Equatable {
+    enum Kind: Equatable {
+      case paragraph, heading(Int), code, rule
+      /// `marker` is "•" or "3." on an item's first paragraph and empty on the rest; `task` is its box, if any.
+      case item(marker: String, depth: Int, task: Bool?)
+      case table(columns: Int)
+    }
+
+    var kind: Kind
+    var text = AttributedString()
+    var quoted = false
+    /// Table rows, the header first.
+    var rows: [[AttributedString]] = []
+
+    func gap(after previous: Self) -> CGFloat {
+      if case .item = kind, case .item = previous.kind {
+        return 6
+      }
+      return 12
+    }
+  }
+
+  @ViewBuilder private func block(_ block: Block) -> some View {
+    let content = Group {
+      switch block.kind {
+      case .paragraph:
+        Text(block.text).bqFont(size, size + 7)
+      case let .heading(level):
+        let heading: CGFloat = level == 1 ? size + 5 : level == 2 ? size + 3 : level == 3 ? size + 1 : size
+        Text(block.text).bqFont(heading, heading + 6, weight: .semibold, relativeTo: .headline).padding(.top, 4)
+      case .code:
+        Text(block.text).font(.system(size: size - 3, design: .monospaced)).lineSpacing(3)
+          .padding(12).frame(maxWidth: .infinity, alignment: .leading).background(BQ.raised, in: RoundedRectangle(cornerRadius: 10))
+      case .rule:
+        Rectangle().fill(BQ.line).frame(height: 1).padding(.vertical, 4)
+      case let .item(marker, depth, task):
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+          if let task {
+            DesignIcon(task ? "square-check" : "square", size: size - 1).foregroundStyle(task ? BQ.ok : BQ.fg2)
+              .alignmentGuide(.firstTextBaseline) { $0[.bottom] - 3 }
+          } else {
+            Text(marker).monospacedDigit().foregroundStyle(BQ.fg2).frame(minWidth: 14, alignment: .leading)
+          }
+          Text(block.text)
+        }
+        .bqFont(size, size + 7).padding(.leading, CGFloat(depth) * 18)
+      case let .table(columns):
+        Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 6) {
+          ForEach(block.rows.indices, id: \.self) { row in
+            GridRow {
+              ForEach(0 ..< columns, id: \.self) { column in
+                Text(column < block.rows[row].count ? block.rows[row][column] : "").fontWeight(row == 0 ? .semibold : .regular)
+              }
+            }
+            if row == 0 {
+              Rectangle().fill(BQ.line).frame(height: 1).gridCellUnsizedAxes(.horizontal)
+            }
+          }
+        }
+        .bqFont(size - 2, size + 3, relativeTo: .subheadline)
+      }
+    }
+    if block.quoted {
+      content.foregroundStyle(BQ.fg2).padding(.leading, 12).overlay(alignment: .leading) { Rectangle().fill(BQ.line).frame(width: 3) }
+    } else {
+      content
+    }
+  }
+
+  static func blocks(_ text: String) -> [Block] {
+    let source = text.replacingOccurrences(of: #"<!--[\s\S]*?(-->|$)"#, with: "", options: .regularExpression)
+    guard let parsed = try? AttributedString(markdown: source, options: .init(interpretedSyntax: .full, failurePolicy: .returnPartiallyParsedIfPossible))
+    else { return [Block(kind: .paragraph, text: AttributedString(source))] }
+    var blocks: [Block] = []
+    var keys: [Int] = []
+    var rowKeys: [Int] = []
+    var startedItems = Set<Int>()
+    for run in parsed.runs {
+      var piece = AttributedString(parsed[run.range])
+      let inline = run.inlinePresentationIntent ?? []
+      if inline.contains(.softBreak) || inline.contains(.lineBreak) {
+        piece = AttributedString("\n")
+      } else if inline.contains(.inlineHTML) || inline.contains(.blockHTML) {
+        let html = String(piece.characters)
+        let kept = html.replacingOccurrences(of: #"<br\s*/?>"#, with: "\n", options: [.regularExpression, .caseInsensitive])
+          .replacingOccurrences(of: "<[^>]+>", with: "", options: .regularExpression)
+        piece = AttributedString(inline.contains(.blockHTML) ? kept.trimmingCharacters(in: .whitespacesAndNewlines) : kept)
+        if piece.characters.isEmpty {
+          continue
+        }
+      }
+      let components = run.presentationIntent?.components ?? []
+      if let table = components.first(where: {
+        if case .table = $0.kind {
+          true
+        } else {
+          false
+        }
+      }), case let .table(columns) = table.kind {
+        let row = components.first {
+          if case .tableHeaderRow = $0.kind {
+            true
+          } else if case .tableRow = $0.kind {
+            true
+          } else {
+            false
+          }
+        }?.identity ?? 0
+        let cell = components.first.map {
+          if case let .tableCell(column) = $0.kind {
+            column
+          } else {
+            0
+          }
+        } ?? 0
+        if keys.last != table.identity {
+          blocks.append(Block(kind: .table(columns: columns.count)))
+          keys.append(table.identity)
+        }
+        if rowKeys.last != row {
+          blocks[blocks.count - 1].rows.append(Array(repeating: AttributedString(), count: columns.count))
+          rowKeys.append(row)
+        }
+        if cell < columns.count {
+          blocks[blocks.count - 1].rows[blocks[blocks.count - 1].rows.count - 1][cell].append(piece)
+        }
+        continue
+      }
+      // A run outside any block is HTML; each one stands alone.
+      let key = components.first?.identity ?? -(blocks.count + 1)
+      if keys.last == key {
+        blocks[blocks.count - 1].text.append(piece)
+        continue
+      }
+      var block = Block(kind: .paragraph, text: piece, quoted: components.contains { $0.kind == .blockQuote })
+      if let first = components.first {
+        switch first.kind {
+        case let .header(level): block.kind = .heading(level)
+        case .codeBlock: block.kind = .code
+        case .thematicBreak: block.kind = .rule
+        default: break
+        }
+      }
+      let items = components.filter {
+        if case .listItem = $0.kind {
+          true
+        } else {
+          false
+        }
+      }
+      if block.kind == .paragraph, let item = items.first, case let .listItem(ordinal) = item.kind {
+        let ordered = components.first { $0.kind == .orderedList || $0.kind == .unorderedList }?.kind == .orderedList
+        let first = startedItems.insert(item.identity).inserted
+        block.kind = .item(marker: first ? (ordered ? "\(ordinal)." : "•") : "", depth: items.count - 1, task: nil)
+      }
+      blocks.append(block)
+      keys.append(key)
+    }
+    return blocks.compactMap { block in
+      var block = block
+      if case .code = block.kind {
+        while block.text.characters.last == "\n" {
+          block.text.characters.removeLast()
+        }
+      }
+      if case let .item(marker, depth, _) = block.kind, !marker.isEmpty {
+        let line = String(block.text.characters)
+        for (prefix, done) in [("[ ] ", false), ("[x] ", true), ("[X] ", true)] where line.hasPrefix(prefix) {
+          block.text.removeSubrange(block.text.startIndex ..< block.text.index(block.text.startIndex, offsetByCharacters: prefix.count))
+          block.kind = .item(marker: marker, depth: depth, task: done)
+        }
+      }
+      return block.kind != .paragraph || !String(block.text.characters).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? block : nil
+    }
+  }
+}

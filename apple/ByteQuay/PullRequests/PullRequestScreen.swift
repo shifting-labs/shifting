@@ -52,7 +52,7 @@ struct PullRequestScreen: View {
     let mac = feed.mac(request.macID)
     let detail = detail
     VStack(spacing: 0) {
-      NavHeader(title: detail?.title ?? request.title, subtitle: "\(request.repository) #\(request.number)") { BackButton() } trailing: {
+      NavHeader(title: "\(request.repository) #\(request.number)") { BackButton() } trailing: {
         GlassButton(icon: "ellipsis", label: "More actions") { more(detail) }
       }
       ScrollView {
@@ -156,7 +156,7 @@ struct PullRequestScreen: View {
     let facts = detail.facts
     let state = pull.stateIcon
     return VStack(alignment: .leading, spacing: 14) {
-      Text(detail.title).bqFont(24, 30, weight: .bold, relativeTo: .title2).foregroundStyle(BQ.fg)
+      Text(detail.title).bqFont(20, 26, relativeTo: .title3).foregroundStyle(BQ.fg)
       FlowRow(spacing: 8, lineSpacing: 8) {
         HStack(spacing: 6) {
           DesignIcon(state.name, size: 15)
@@ -172,15 +172,7 @@ struct PullRequestScreen: View {
           BranchToken(name: head)
         }
       }
-      HStack(spacing: 10) {
-        Text(detail.author.prefix(1).uppercased()).font(.system(size: 17, weight: .bold)).foregroundStyle(BQ.brandText)
-          .frame(width: 36, height: 36).background(BQ.brandTint, in: Circle()).accessibilityHidden(true)
-        VStack(alignment: .leading, spacing: 0) {
-          (Text(detail.author).fontWeight(.bold) + Text(" · \(branchLine(facts?.commits, base: detail.baseRef))").foregroundColor(BQ.fg2))
-            .bqFont(16, 21, relativeTo: .callout).foregroundStyle(BQ.fg)
-          Text(viaLine(mac)).bqFont(13, 18, relativeTo: .footnote).foregroundStyle(BQ.fg2)
-        }
-      }
+      authorLine(detail, commits: facts?.commits, mac: mac)
       if let openedHead, let head = detail.expectedHead, head != openedHead {
         NoticeRow(icon: "git-commit-horizontal", text: String(localized: "New commits since you opened this"), tone: .warn, action: String(localized: "Refresh")) {
           self.openedHead = head
@@ -192,15 +184,28 @@ struct PullRequestScreen: View {
     }
   }
 
-  private func branchLine(_ commits: Int?, base: String?) -> String {
-    let base = base ?? String(localized: "base")
-    guard let commits else { return String(localized: "into \(base)") }
-    return commits == 1 ? String(localized: "1 commit into \(base)") : String(localized: "\(commits) commits into \(base)")
-  }
-
-  private func viaLine(_ mac: MacBadge) -> String {
+  /// Who opened it, then its commits, host and the Mac it came through as icons; the branches are on the chips above.
+  private func authorLine(_ detail: ReadPullRequestDetail, commits: Int?, mac: MacBadge) -> some View {
+    let person = HStack(spacing: 8) {
+      RepoAvatar(repository: request.repository, login: detail.author, size: 28)
+      Text(detail.author).bqFont(16, 21, relativeTo: .callout).foregroundStyle(BQ.fg).lineLimit(1)
+    }
+    let facts = HStack(spacing: 14) {
+      if let commits {
+        HStack(spacing: 4) { DesignIcon("git-commit-horizontal", size: 16); Text(verbatim: "\(commits)") }
+      }
+      HostMark(provider: request.provider, size: 15).foregroundStyle(BQ.fg)
+      HStack(spacing: 4) { DesignIcon(mac.icon, size: 15).foregroundStyle(mac.color); Text(mac.name).lineLimit(1) }
+    }
+    .bqFont(14, 19, relativeTo: .subheadline).foregroundStyle(BQ.fg2)
     let host = request.provider == "GITLAB" ? "GitLab" : "GitHub"
-    return [host, login, String(localized: "via \(mac.name)")].compactMap(\.self).joined(separator: " · ")
+    let count = commits.map { $0 == 1 ? String(localized: "1 commit") : String(localized: "\($0) commits") }
+    return ViewThatFits(in: .horizontal) {
+      HStack(spacing: 14) { person; facts }
+      VStack(alignment: .leading, spacing: 8) { person; facts.padding(.leading, 36) }
+    }
+    .accessibilityElement(children: .ignore)
+    .accessibilityLabel([detail.author, count, host, String(localized: "via \(mac.name)")].compactMap(\.self).joined(separator: ", "))
   }
 
   /// This iPhone's sign-in for the repository's host, as the Mac's catalog names it.
@@ -299,12 +304,10 @@ struct PullRequestScreen: View {
     Text("Description").bqFont(20, 25, weight: .bold, relativeTo: .title3).foregroundStyle(BQ.fg)
       .frame(maxWidth: .infinity, alignment: .leading).padding(.top, 4).padding(.bottom, 8)
       .overlay(alignment: .bottom) { Rectangle().fill(BQ.sep).frame(height: 0.5) }
-    let paragraphs = detail.body.components(separatedBy: "\n\n").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
-    if paragraphs.isEmpty {
+    if detail.body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
       Text("No description.").bqFont(17, 24).foregroundStyle(BQ.fg)
-    }
-    ForEach(paragraphs.indices, id: \.self) { index in
-      Text(verbatim: paragraphs[index]).bqFont(17, 24).foregroundStyle(BQ.fg).textSelection(.enabled)
+    } else {
+      MarkdownView(text: detail.body).foregroundStyle(BQ.fg).textSelection(.enabled)
     }
     if let labels = facts?.labels, !labels.isEmpty {
       FlowRow(spacing: 6, lineSpacing: 6) {
@@ -316,7 +319,7 @@ struct PullRequestScreen: View {
     }
     Text("Timeline").bqFont(20, 25, weight: .bold, relativeTo: .title3).foregroundStyle(BQ.fg).padding(.top, 8)
     if let head = detail.expectedHead, case let .pullRequestDiscussion(discussion) = section(discussionQuery(head)) {
-      PullRequestTimeline(events: discussion.events, base: detail.baseRef ?? "")
+      PullRequestTimeline(events: discussion.events, base: detail.baseRef ?? "", repository: request.repository)
     } else {
       LoadingLine()
     }
@@ -612,20 +615,20 @@ struct PullRequestChecks: View {
 struct PullRequestTimeline: View {
   let events: [ReadPREvent]
   let base: String
+  let repository: String
 
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
       ForEach(events, id: \.id) { event in
         HStack(alignment: .top, spacing: 12) {
           if let comment = Self.comment(event) {
-            Text((event.actor ?? "?").prefix(1).uppercased()).font(.system(size: 13, weight: .bold)).foregroundStyle(BQ.brandText)
-              .frame(width: 28, height: 28).background(BQ.brandTint, in: Circle())
+            RepoAvatar(repository: repository, login: event.actor ?? "?", size: 28)
             VStack(alignment: .leading, spacing: 4) {
               (Text(event.actor ?? "").fontWeight(.bold) + Text(" · \(time(event))").foregroundColor(BQ.fg2)).bqFont(14, 19, relativeTo: .subheadline)
               if let path = event.thread?.path {
                 Text(path).bqFont(12.5, 17, relativeTo: .caption).foregroundStyle(BQ.fg2)
               }
-              Text(verbatim: comment).bqFont(16, 22, relativeTo: .callout).textSelection(.enabled)
+              MarkdownView(text: comment, size: 16).textSelection(.enabled)
             }
             .foregroundStyle(BQ.fg)
             .padding(.horizontal, 12).padding(.vertical, 10).frame(maxWidth: .infinity, alignment: .leading)

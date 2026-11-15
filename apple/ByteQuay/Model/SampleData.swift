@@ -350,7 +350,27 @@ extension SampleData {
   private static let bodies = [
     142: "Tax rates are fetched on every cart update. This caches them per region for 10 minutes and drops a region’s entry when its rates are edited in admin.",
     145: "Shows the order number at the top of the receipt page and in the page title, so support can find orders from a screenshot.",
-    88: "Refund requests now carry an idempotency key, so a retried request never refunds twice.",
+    88: """
+    ### Purpose
+
+    Refund requests now carry an **idempotency key**, so a retried request never refunds twice. See [the refunds guide](https://example.com/refunds).
+
+    <!-- Describe how you tested it -->
+    ### Changes
+
+    - Store the key with each refund
+    - Return the first result for a repeated key
+      - Keys expire after 24 hours
+
+    ### Tests
+
+    - [x] Unit tests for repeated keys
+    - [ ] Load test on staging
+
+    ```kotlin
+    refunds.create(order, key = request.idempotencyKey)
+    ```
+    """,
   ]
 
   private static let pullFacts: [Int: (base: String, head: String, commits: Int, lines: (Int, Int), approvals: Int, labels: [String])] = [

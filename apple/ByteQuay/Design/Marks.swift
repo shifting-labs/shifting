@@ -13,11 +13,13 @@
  */
 import SwiftUI
 
-/// A repository's owner avatar as a rounded square, as on the desktop: a colored initial tile shows while the image loads and
-/// stays if it never arrives, so the line never reflows and an unreachable avatar still reads as that repository.
+/// A repository's owner avatar as a rounded square, as on the desktop, or with `login` a person's as a circle: a colored
+/// initial tile shows while the image loads and stays if it never arrives, so the line never reflows and an unreachable
+/// avatar still reads as that owner. `repository` says which host the owner or person is on.
 struct RepoAvatar: View {
   @Environment(AppStore.self) private var store
   let repository: String
+  var login: String?
   var size: CGFloat = 16
   @ScaledMetric private var scale: CGFloat = 1
 
@@ -25,10 +27,10 @@ struct RepoAvatar: View {
                                                 (BQ.mergedTint, BQ.merged), (BQ.badTint, BQ.bad), (BQ.pill, BQ.fg2)]
 
   var body: some View {
-    let owner = repository.split(separator: "/").first.map(String.init) ?? repository
+    let owner = login ?? repository.split(separator: "/").first.map(String.init) ?? repository
     let side = size * scale
     let tile = Self.tiles[Self.hash(owner) % Self.tiles.count]
-    let shape = RoundedRectangle(cornerRadius: side * 0.28)
+    let shape = RoundedRectangle(cornerRadius: login == nil ? side * 0.28 : side / 2)
     ZStack {
       shape.fill(tile.0)
       Text(owner.prefix(1).uppercased()).font(.system(size: side * 0.58, weight: .bold)).foregroundStyle(tile.1)
@@ -52,6 +54,18 @@ struct RepoAvatar: View {
     guard !store.isPreview, watched.map({ $0.provider == "GITHUB" && $0.accountLabel.hasPrefix("github.com") }) ?? true,
           let login = owner.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) else { return nil }
     return URL(string: "https://avatars.githubusercontent.com/\(login)?s=\(Int(side * 3))")
+  }
+}
+
+/// GitHub's or GitLab's mark, as the desktop shows a repository's host.
+struct HostMark: View {
+  let provider: String
+  var size: CGFloat = 14
+  @ScaledMetric private var scale: CGFloat = 1
+
+  var body: some View {
+    Image(provider == "GITLAB" ? "Host-gitlab" : "Host-github").resizable().scaledToFit().frame(width: size * scale, height: size * scale)
+      .accessibilityLabel(provider == "GITLAB" ? "GitLab" : "GitHub")
   }
 }
 
