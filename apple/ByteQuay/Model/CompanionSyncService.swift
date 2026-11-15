@@ -382,6 +382,7 @@ final class CompanionSyncService {
             message = Self.safeMessage(error)
           }
         }
+        // Per Mac, so a revoked Mac leaves before another Mac's read finishes; the store assigns only what changed.
         store.replaceConnectedSnapshots(Array(snapshots.values))
       }
       let receiptsComplete = await outbox.refresh(via: cloud)
@@ -842,8 +843,15 @@ final class CompanionSyncService {
     }
     reads.adoptSource(update.progress.source, macID: grant.macID)
     store.confirmSource(update.progress.source, macID: grant.macID)
-    paired[index].sources = update.progress
-    persist()
+    // Every read re-verifies the checkpoint. Saving each one would redraw every view that reads `paired`; the verification time
+    // only has to stay inside the retention window, so an otherwise unchanged checkpoint is saved at most hourly.
+    let saved = paired[index].sources
+    if saved?.source != update.progress.source || saved?.publishedAt != update.progress.publishedAt || saved?.digest != update.progress.digest
+      || update.progress.verifiedAt - (saved?.verifiedAt ?? 0) >= 3_600_000
+    {
+      paired[index].sources = update.progress
+      persist()
+    }
   }
 
   private func verifiedGrant(_ document: CloudDocument, mac: DevicePublicIdentity, phone: DevicePublicIdentity,

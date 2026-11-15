@@ -155,6 +155,7 @@ final class AttentionInbox {
   }
 
   func confirmSource(_ source: SourceRevision, macID: UUID) {
+    guard sources[macID.uuidString] != source else { return }
     sources[macID.uuidString] = source
     do { try save(entries) }
     catch { message = "The source cache could not be saved. It will be rebuilt on restart." }

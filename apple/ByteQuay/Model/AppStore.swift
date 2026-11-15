@@ -334,15 +334,16 @@ final class AppStore {
     adopt(current, now: now)
   }
 
-  /// Macs, tasks and attention from current snapshots, the Macs' or the sample's.
+  /// Macs, tasks and attention from current snapshots, the Macs' or the sample's. Each refresh calls this, so only what changed
+  /// is assigned: an equal assignment still redraws every view that reads it.
   private func adopt(_ current: [MacSnapshot], now: Date) {
     let millis = Int64(now.timeIntervalSince1970 * 1000)
-    attentionNow = Dictionary(uniqueKeysWithValues: current.map { ($0.macID, $0.snapshot.attention) })
-    macs = current.map {
+    assign(\.attentionNow, Dictionary(uniqueKeysWithValues: current.map { ($0.macID, $0.snapshot.attention) }))
+    assign(\.macs, current.map {
       CompanionMac(id: $0.macID, name: $0.macName, accountLabel: "iCloud",
                    lastContact: max(Date(timeIntervalSince1970: Double($0.publishedAt) / 1000), presence[$0.macID] ?? .distantPast))
-    }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
-    tasks = current.flatMap { snapshot in
+    }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending })
+    assign(\.tasks, current.flatMap { snapshot in
       snapshot.snapshot.tasks.filter { $0.expiresAt.map { $0 > millis } ?? true }.map { task in
         let status: TaskStatus = switch task.status {
         case .running: .running
@@ -357,15 +358,27 @@ final class AppStore {
                            elapsedSeconds: Int(max(0, ((status == .running || status == .needsInput ? millis : snapshot.publishedAt) - task.startedAt) / 1000)),
                            workspaceID: task.workspaceID, pullRequestNumber: task.pullRequestNumber)
       }
-    }
+    })
     let macIDs = Set(macs.map(\.id))
-    repositories.removeAll { !macIDs.contains($0.macID) }
-    circles.removeAll { !macIDs.contains($0.macID) }
-    macFacts = macFacts.filter { macIDs.contains($0.key) }
-    pullRequests.removeAll { !macIDs.contains($0.macID) }
-    workItems.removeAll { !macIDs.contains($0.macID) }
+    prune(\.repositories) { !macIDs.contains($0.macID) }
+    prune(\.circles) { !macIDs.contains($0.macID) }
+    assign(\.macFacts, macFacts.filter { macIDs.contains($0.key) })
+    prune(\.pullRequests) { !macIDs.contains($0.macID) }
+    prune(\.workItems) { !macIDs.contains($0.macID) }
     if let selectedMacID, !macs.contains(where: { $0.id == selectedMacID }) {
       self.selectedMacID = nil
+    }
+  }
+
+  private func assign<Value: Equatable>(_ keyPath: ReferenceWritableKeyPath<AppStore, Value>, _ value: Value) {
+    if self[keyPath: keyPath] != value {
+      self[keyPath: keyPath] = value
+    }
+  }
+
+  private func prune<Element>(_ keyPath: ReferenceWritableKeyPath<AppStore, [Element]>, where drop: (Element) -> Bool) {
+    if self[keyPath: keyPath].contains(where: drop) {
+      self[keyPath: keyPath].removeAll(where: drop)
     }
   }
 
@@ -467,10 +480,12 @@ final class AppStore {
     }
   }
 
+  /// Every read confirms the source; only a new one is saved.
   func confirmSource(_ source: SourceRevision, macID: UUID) {
+    attention.confirmSource(source, macID: macID)
+    guard sourceFences[macID] != source || !recent.hasConfirmed(source, macID: macID) else { return }
     sourceFences[macID] = source
     recent.confirmSource(source, macID: macID)
-    attention.confirmSource(source, macID: macID)
     persistRecent()
   }
 
@@ -513,10 +528,14 @@ final class AppStore {
   private func persistRecent(now: Date = .now) {
     recentExpiryTask?.cancel()
     recentExpiryTask = nil
-    if !isPreview {
+    // Removing nothing still tells every observer the array changed.
+    if !isPreview, pullRequests.contains(where: { !$0.isRetained(at: now) }) {
       pullRequests.removeAll { !$0.isRetained(at: now) }
     }
-    recentCards.removeAll { !$0.isRetained(at: now) || recent.lastVisit(to: $0, now: now, days: savedRecentDays) == nil }
+    let dropped: (PullRequestSummary) -> Bool = { !$0.isRetained(at: now) || self.recent.lastVisit(to: $0, now: now, days: self.savedRecentDays) == nil }
+    if recentCards.contains(where: dropped) {
+      recentCards.removeAll(where: dropped)
+    }
     if let recentScope {
       recentCache.save(recentCards, scope: recentScope, sources: sourceFences, now: now)
     }

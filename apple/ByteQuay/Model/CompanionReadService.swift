@@ -50,6 +50,8 @@ final class CompanionReadService {
   @ObservationIgnored private let clock: @Sendable () -> Date
   @ObservationIgnored private let cache: CompanionSnapshotCache
   @ObservationIgnored private var expiryTask: Task<Void, Never>?
+  /// When the scheduled sweep runs, in Unix milliseconds.
+  @ObservationIgnored private var nextExpiry: Int64?
 
   static var defaultDirectory: URL? {
     FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first?
@@ -72,6 +74,7 @@ final class CompanionReadService {
   func suspend() {
     expiryTask?.cancel()
     expiryTask = nil
+    nextExpiry = nil
     generation = UUID()
     scope = nil
     sources = [:]
@@ -126,7 +129,7 @@ final class CompanionReadService {
   func load(_ query: ReadQuery, grant: PairingGrant, phone: DeviceIdentity, via cloud: any CompanionCloud, now: Date = .now, forceRefresh: Bool = false) async {
     let address = ReadAddress(macID: grant.macID, query: query)
     guard let source = sources[grant.macID], scope == grant.accountScope, !busy.contains(address), active.contains(address) || (active.count < 32 && active.filter { $0.macID == grant.macID }.count < 8) else { return }
-    expireViews()
+    // The scheduled sweep clears expired views; a read never scans the whole cache.
     active.insert(address)
     busy.insert(address)
     let current = generation
@@ -169,8 +172,13 @@ final class CompanionReadService {
         pending[address] = try PendingRead(interest: interest, signed: phone.sign(interest: interest))
       }
       guard var record = pending[address] else { return }
-      states[address]?.isWaiting = true
-      states[address]?.message = nil
+      // Each write to `states` redraws every view that reads it; skip the ones that change nothing.
+      if states[address]?.isWaiting == false {
+        states[address]?.isWaiting = true
+      }
+      if states[address]?.message != nil {
+        states[address]?.message = nil
+      }
       if !record.submitted {
         let document = try CloudDocument(key: CloudDocument.key(.readInterest, id: id), kind: .readInterest, macID: mac.id,
                                          expiresAt: Date(timeIntervalSince1970: Double(record.interest.expiresAt) / 1000), payload: record.signed.encoded())
@@ -211,7 +219,7 @@ final class CompanionReadService {
       try cache.save(JSONEncoder().encode(stored), documentID: id, scope: grant.accountScope)
       states[address] = ReadViewState(sourceGrant: grant, data: value, generatedAt: Date(timeIntervalSince1970: Double(projection.generatedAt) / 1000),
                                       isUnavailable: projection.status == .unavailable)
-      expireViews()
+      scheduleExpiry(for: states[address])
       record.completedAt = now
       pending[address] = record
     } catch {
@@ -260,9 +268,28 @@ final class CompanionReadService {
     }
   }
 
+  /// A new answer only moves the next sweep earlier.
+  private func scheduleExpiry(for state: ReadViewState?) {
+    guard let generated = state?.generatedAt, state?.data != nil else { return }
+    let deadline = min(Int64(generated.timeIntervalSince1970 * 1000) + 86_400_000, state?.data?.nextDisplayExpiry ?? .max)
+    guard nextExpiry.map({ deadline < $0 }) ?? true else { return }
+    schedule(deadline, now: Int64(clock().timeIntervalSince1970 * 1000))
+  }
+
+  private func schedule(_ deadline: Int64, now: Int64) {
+    expiryTask?.cancel()
+    nextExpiry = deadline
+    let delay = max(0.001, Double(deadline - now) / 1000)
+    expiryTask = Task { [weak self] in
+      do { try await Task.sleep(for: .seconds(delay)) } catch { return }
+      self?.expireViews()
+    }
+  }
+
   private func expireViews() {
     expiryTask?.cancel()
     expiryTask = nil
+    nextExpiry = nil
     guard let scope else { return }
     let now = Int64(clock().timeIntervalSince1970 * 1000)
     var next: Int64?
@@ -296,11 +323,8 @@ final class CompanionReadService {
         next = min(next ?? deadline, deadline)
       }
     }
-    guard let next else { return }
-    let delay = max(0.001, Double(next - now) / 1000)
-    expiryTask = Task { [weak self] in
-      do { try await Task.sleep(for: .seconds(delay)) } catch { return }
-      self?.expireViews()
+    if let next {
+      schedule(next, now: now)
     }
   }
 

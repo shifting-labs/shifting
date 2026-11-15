@@ -203,6 +203,10 @@ struct RecentHistory: Codable, Equatable, Sendable {
     sources = Dictionary(uniqueKeysWithValues: expected.map { ($0.key.uuidString, $0.value) })
   }
 
+  func hasConfirmed(_ source: SourceRevision, macID: UUID) -> Bool {
+    sources?[macID.uuidString] == source
+  }
+
   mutating func confirmSource(_ source: SourceRevision, macID: UUID) {
     if sources == nil {
       sources = [:]
