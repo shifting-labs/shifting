@@ -176,7 +176,7 @@ private struct ResultRow: View {
         .padding(.horizontal, 16).frame(minHeight: 56)
       } else {
         Button { shell.workPath.append(TaskRoute(macID: result.run.task.macID, taskID: result.run.task.id)) } label: {
-          TaskRow(task: result.run.task, mac: result.run.mac, title: result.title, line: result.line.isEmpty ? result.meta : result.line,
+          TaskRow(task: result.run.task, mac: result.run.mac, title: result.title, line: result.line.isEmpty ? result.subject.repository : result.line,
                   finishedAt: result.result.map { Date(timeIntervalSince1970: Double($0.updatedAt) / 1000) })
         }
         .buttonStyle(.plain)

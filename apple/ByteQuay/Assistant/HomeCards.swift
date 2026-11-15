@@ -59,25 +59,69 @@ struct HomeSections: View {
   }
 }
 
-/// A Mac's glyph and name, with a dot when it's asleep or needs an update, then what the card is about.
+/// A Mac's glyph and name, with a dot when it's asleep or needs an update, then what the card is about: the repository with its
+/// owner's avatar and any pull request, the agent with its mark, and other text: one line when it fits, else two.
 struct CardMeta: View {
   let mac: MacBadge
-  let text: String
+  var repository: String?
+  var pullRequest: Int?
+  var agent: String?
+  var text = ""
 
   var body: some View {
-    HStack(spacing: 8) {
-      HStack(spacing: 5) {
-        DesignIcon(mac.icon, size: 14).foregroundStyle(mac.color)
-        Text(mac.name).lineLimit(1)
-        if !mac.online || mac.needsUpdate {
-          Circle().fill(mac.dot).frame(width: 7, height: 7)
-        }
+    ViewThatFits(in: .horizontal) {
+      HStack(spacing: 8) {
+        machine
+        source
+        rest
       }
-      .fixedSize()
-      Text(text)
+      VStack(alignment: .leading, spacing: 3) {
+        HStack(spacing: 8) {
+          machine
+          source
+        }
+        HStack(spacing: 8) { rest }
+      }
     }
     .bqFont(13, 18, relativeTo: .footnote)
     .foregroundStyle(BQ.fg2)
+  }
+
+  private var machine: some View {
+    HStack(spacing: 5) {
+      DesignIcon(mac.icon, size: 14).foregroundStyle(mac.color)
+      Text(mac.name).lineLimit(1)
+      if !mac.online || mac.needsUpdate {
+        Circle().fill(mac.dot).frame(width: 7, height: 7)
+      }
+    }
+    .fixedSize()
+  }
+
+  @ViewBuilder private var source: some View {
+    if let repository {
+      HStack(spacing: 5) {
+        RepoAvatar(repository: repository, size: 14)
+        Text(repository).lineLimit(1)
+        if let pullRequest {
+          DesignIcon("git-pull-request", size: 13)
+          Text("#\(pullRequest)").fixedSize()
+        }
+      }
+    }
+  }
+
+  @ViewBuilder private var rest: some View {
+    if let agent {
+      HStack(spacing: 4) {
+        AgentMark(agent: agent, size: 13)
+        Text(agent).lineLimit(1)
+      }
+      .fixedSize()
+    }
+    if !text.isEmpty {
+      Text(text)
+    }
   }
 }
 
@@ -130,7 +174,7 @@ struct DecisionCard: View {
                    side: decision.reply == nil ? StatusChip(icon: "timer", text: Feed.countdown(left), tone: urgent ? .warn : .neutral) : nil,
                    open: { openTask() })
         Text(decision.title).bqFont(17, 23, weight: .semibold, relativeTo: .headline).foregroundStyle(BQ.fg)
-        CardMeta(mac: decision.mac, text: [decision.task?.repository, decision.task?.agent].compactMap(\.self).joined(separator: " · "))
+        CardMeta(mac: decision.mac, repository: decision.task?.repository, agent: decision.task?.agent)
         if decision.mac.needsUpdate {
           UpdateLine(mac: decision.mac)
         } else if let reply = decision.reply {
@@ -286,7 +330,7 @@ struct RunCard: View {
       CardKicker(icon: stopped ? "circle-stop" : "loader", text: stopped ? "Stopped" : "Running", color: stopped ? BQ.fg2 : BQ.info, spinning: !stopped,
                  side: StatusChip(icon: "clock", text: Feed.span(TimeInterval(run.task.elapsedSeconds))), open: { shell.open(task: run.task) })
       Text(run.task.title).bqFont(17, 23, weight: .semibold, relativeTo: .headline).foregroundStyle(BQ.fg)
-      CardMeta(mac: run.mac, text: "\(run.task.repository) · \(run.task.agent)")
+      CardMeta(mac: run.mac, repository: run.task.repository, agent: run.task.agent)
       Text(stopped ? stoppedLine : run.line).bqFont(15, 20, relativeTo: .subheadline).foregroundStyle(BQ.fg2)
       if run.mac.needsUpdate {
         UpdateLine(mac: run.mac)
@@ -365,7 +409,7 @@ struct ResultCard: View {
       CardKicker(icon: "circle-check", text: "Result", color: BQ.ok,
                  side: StatusChip(icon: "clock", text: Feed.clock(Date(timeIntervalSince1970: Double(result.entry.occurredAt) / 1000))))
       Text(result.title).bqFont(17, 23, weight: .semibold, relativeTo: .headline).foregroundStyle(BQ.fg)
-      CardMeta(mac: result.run.mac, text: result.meta)
+      CardMeta(mac: result.run.mac, repository: result.subject.repository, pullRequest: result.subject.pullRequest, agent: result.run.task.agent)
       Facts(facts: result.facts)
       if continuing {
         InlineField(kind: .continue, task: result.run.task, detail: result.run.detail) { continuing = false }
@@ -373,9 +417,11 @@ struct ResultCard: View {
         HStack(spacing: 8) {
           RatioRow(weights: [1, 1.6]) {
             Button("Open") { shell.open(task: result.run.task) }.buttonStyle(BQButtonStyle())
-            Button { continuing = true } label: { Label { Text("Continue") } icon: { DesignIcon("corner-down-right", size: 16) } }
-              .buttonStyle(BQButtonStyle())
-              .accessibilityLabel("Continue this work")
+            Button { continuing = true } label: {
+              Label { Text("Continue").lineLimit(1).minimumScaleFactor(0.8) } icon: { DesignIcon("corner-down-right", size: 16) }
+            }
+            .buttonStyle(BQButtonStyle())
+            .accessibilityLabel("Continue this work")
           }
           Button { dismiss() } label: { DesignIcon("x", size: 18).foregroundStyle(BQ.fg2).frame(width: 44, height: 44) }
             .buttonStyle(.plain).background(BQ.raised, in: Circle()).overlay { Circle().strokeBorder(BQ.line, lineWidth: 1) }
@@ -423,7 +469,7 @@ struct FlowRow: Layout {
     let width = proposal.width ?? .infinity
     var x: CGFloat = 0, y: CGFloat = 0, line: CGFloat = 0, widest: CGFloat = 0
     for view in subviews {
-      let size = view.sizeThatFits(.unspecified)
+      let size = Self.size(of: view, within: width)
       if x > 0, x + size.width > width {
         y += line + lineSpacing
         x = 0
@@ -439,7 +485,7 @@ struct FlowRow: Layout {
   func placeSubviews(in bounds: CGRect, proposal _: ProposedViewSize, subviews: Subviews, cache _: inout ()) {
     var x = bounds.minX, y = bounds.minY, line: CGFloat = 0
     for view in subviews {
-      let size = view.sizeThatFits(.unspecified)
+      let size = Self.size(of: view, within: bounds.width)
       if x > bounds.minX, x + size.width > bounds.maxX {
         y += line + lineSpacing
         x = bounds.minX
@@ -449,6 +495,12 @@ struct FlowRow: Layout {
       x += size.width + spacing
       line = max(line, size.height)
     }
+  }
+
+  /// Its natural size, or wrapped to the row's width when wider, so a long item never runs off the edge.
+  private static func size(of view: LayoutSubview, within width: CGFloat) -> CGSize {
+    let natural = view.sizeThatFits(.unspecified)
+    return natural.width > width ? view.sizeThatFits(ProposedViewSize(width: width, height: nil)) : natural
   }
 }
 

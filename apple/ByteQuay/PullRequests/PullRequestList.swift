@@ -228,7 +228,11 @@ struct PullRequestRow: View {
       DesignIcon(state.name, size: 20).foregroundStyle(state.color).frame(width: 22).padding(.top, 1)
       VStack(alignment: .leading, spacing: 2) {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
-          Text(verbatim: "\(pullRequest.repository) #\(pullRequest.number)").lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+          HStack(spacing: 5) {
+            RepoAvatar(repository: pullRequest.repository, size: 14).alignmentGuide(.firstTextBaseline) { $0[.bottom] - 2 }
+            Text(verbatim: "\(pullRequest.repository) #\(pullRequest.number)").lineLimit(1)
+          }
+          .frame(maxWidth: .infinity, alignment: .leading)
           Text(visit.map { Feed.visited($0.viewedAt) } ?? Feed.age(pullRequest.updatedAt)).lineLimit(1)
         }
         .bqFont(14, 19, relativeTo: .subheadline).foregroundStyle(BQ.fg2)

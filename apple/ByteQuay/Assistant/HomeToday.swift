@@ -183,7 +183,13 @@ struct MyWorkSection: View {
                       DesignIcon(row.icon, size: 17).foregroundStyle(row.color).padding(.top, 2)
                       VStack(alignment: .leading, spacing: 0) {
                         Text(row.title).bqFont(15.5, 20, weight: .medium, relativeTo: .subheadline).foregroundStyle(BQ.fg)
-                        Text(row.subtitle).bqFont(13, 18, relativeTo: .footnote).foregroundStyle(BQ.fg2)
+                        HStack(spacing: 5) {
+                          if let repository = row.repository {
+                            RepoAvatar(repository: repository, size: 13)
+                          }
+                          Text(row.subtitle)
+                        }
+                        .bqFont(13, 18, relativeTo: .footnote).foregroundStyle(BQ.fg2)
                       }
                       .frame(maxWidth: .infinity, alignment: .leading)
                       DesignIcon("chevron-right", size: 17).foregroundStyle(BQ.fg3)
@@ -211,6 +217,7 @@ struct MyWorkSection: View {
     let color: Color
     let title: String
     let subtitle: String
+    var repository: String?
     let open: () -> Void
   }
 
@@ -218,7 +225,8 @@ struct MyWorkSection: View {
     let pullRow = { (pull: PullRequestSummary) in
       Row(id: pull.scopedID, icon: pull.state == .merged ? "git-merge" : pull.state == .closed ? "git-pull-request-closed" : "git-pull-request",
           color: pull.state == .merged ? BQ.merged : pull.state == .closed ? BQ.bad : BQ.ok,
-          title: pull.title, subtitle: ["\(pull.repository) #\(pull.number)", pull.checkLine].compactMap(\.self).joined(separator: " · ")) { shell.open(pullRequest: pull) }
+          title: pull.title, subtitle: ["\(pull.repository) #\(pull.number)", pull.checkLine].compactMap(\.self).joined(separator: " · "),
+          repository: pull.repository) { shell.open(pullRequest: pull) }
     }
     let yours = store.pullRequests.filter { $0.isMine && $0.state == .open }.map(pullRow)
     let reviews = store.pullRequests.filter { $0.reviewRequested && $0.state == .open }.map(pullRow)

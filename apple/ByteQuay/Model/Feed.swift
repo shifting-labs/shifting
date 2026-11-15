@@ -238,12 +238,12 @@ struct Feed {
       findings == nil ? run.task.title : result?.pullRequest?.title ?? run.task.title
     }
 
-    /// The design's meta line beside the Mac: a review's "owner/repo #142", else the task's repository.
-    var meta: String {
+    /// The design's meta line beside the Mac: a review's repository and pull request, else the task's repository.
+    var subject: (repository: String, pullRequest: Int?) {
       if findings != nil, let pull = result?.pullRequest {
-        return "\(pull.repository) #\(pull.number)"
+        return (pull.repository, pull.number)
       }
-      return run.task.repository
+      return (run.task.repository, nil)
     }
 
     /// The design's evidence chips: a review's findings; else the task's state, turns, run time and the pull request it opened.

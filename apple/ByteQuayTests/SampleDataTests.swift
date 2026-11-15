@@ -40,7 +40,7 @@ struct SampleDataTests {
     #expect(feed.decisions.map(\.title) == ["Allow Codex to run this command?", "Which versions should the migration guide cover?"])
     #expect(feed.running.map(\.line) == ["Running the webhook tests", "Writing tests for cache expiry"])
     #expect(feed.results.map(\.title) == ["Fix the flaky date picker test", "Speed up the search index rebuild"])
-    #expect(feed.results.map(\.meta) == ["sample/app", "sample/engine"])
+    #expect(feed.results.map(\.subject.repository) == ["sample/app", "sample/engine"])
     #expect(feed.results.map { $0.facts.map(\.text) } == [["Ready", "2 turns", "48 min", "#148 Freeze the clock in the date picker test"], ["Ready", "1 turn", "1 h"]])
     #expect(feed.results.first?.line == "Ready · 2 turns · #148 Freeze the clock in the date picker test")
     #expect(feed.today.map { "\($0.done)/\($0.items.count)" } == "2/6")
