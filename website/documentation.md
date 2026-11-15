@@ -35,7 +35,7 @@ release notes.
 2. Follow the setup guide to connect GitHub or GitLab and, if you like, an agent.
 3. For GitHub, choose **Home → Repos you watch → + Watch** and pick a repository.
    For GitLab, follow [Set up a GitLab workspace](#set-up-a-gitlab-workspace).
-4. In a GitHub workspace, open **Pull requests**, select a PR, and inspect **WorkBench → Changes**.
+4. In a GitHub workspace, open **Pull requests**, select a PR, and inspect **Changes**.
 
 ### Update ByteQuay
 
@@ -433,12 +433,15 @@ download that translation. Hover the finished words to see what you said.
 
 1. Open **Pull requests** and filter, or search by title, `#number`, or
    `@author`.
-2. Read checks and activity in **PR**. Inspect files in **WorkBench → Changes**.
-3. Select diff lines, choose **Add to review**, then **Submit review**.
-4. Merge from the header. For branches with a merge queue, **Merge when ready**
-   schedules the merge while CI runs; use **Cancel scheduled merge** to cancel
-   before it enters the queue. **Rebase and merge** waits for passing checks.
-   **Monitor PR** follows updates.
+2. Read activity in the **Pull request** view. Inspect files in **Changes**.
+3. Select diff lines, choose **Add to review**, then **Submit review** in the
+   Changes toolbar.
+4. Merge from the box under the PR title. It folds checks to counts (unfold
+   them for **Show log** and **Open in browser**), lists conflicting files, and
+   offers one action. With a merge queue, **Merge when ready** adds the PR to
+   the queue and **Remove** takes it out. Without one, **Merge when ready** turns
+   on auto-merge while checks run (**Cancel** turns it off), and **Merge** asks
+   once before merging. **Monitor PR** follows updates.
 
 **Post now** and **Reply** publish at once; **Add to review** keeps comments
 pending until you submit.
@@ -451,7 +454,7 @@ reviewer team), then choose **Save changes** to apply the selection together.
 
 ## Explore code and tests
 
-For a watched PR, open **WorkBench → Tears of time → Create worktree to
+For a watched PR, open **Tears of time** and choose **Create worktree to
 explore**. It opens a local editor and starts no agent.
 
 - **Shift twice** or **⌘⇧F** searches everywhere; **⌘F** searches the file.
@@ -500,7 +503,7 @@ a green background, and an assigned Review task has a blue background.
 
 Watch the repository and pick a ready Review model first.
 
-1. Choose **WorkBench → Summary → Start review**, or **Review changes** in a
+1. Choose **Summary → Start review**, or **Review changes** in a
    task. If the task's agent is working, the review starts when it finishes.
    Before starting a pull request's first review in Summary, choose its provider,
    model, effort, and fast mode where supported. These choices apply only to that
@@ -652,8 +655,8 @@ tasks: review and confirm the change yourself before it merges, so the
 contribution is your work, not only the agent's.
 
 **Steer** adds guidance, **Run next** queues a message, and **Stop this turn**
-interrupts. Check **WorkBench → Changes** and the tests before **Mark it
-complete**.
+interrupts. Check **Changes** and the tests before **Mark complete** in the
+title menu.
 
 The sidebar’s **Working** section keeps active tasks visible. Finished tasks
 stay there for eight hours after work ends, then disappear from the sidebar.
@@ -728,6 +731,13 @@ Link related repositories once under **Related workspaces** in repository
 settings. Fork links form a repo line that every workspace in it shows.
 Tasks can read the code and memory of every watched repository; a link adds
 guidance and lets a task start work there.
+
+When a task starts work in a related repository, its card leads with that
+task's pull request, checks and description; **Open task** opens the task over
+the current one, and Esc returns. The switcher in the **Pull request** view
+lists the pull requests around a task: its own, those of tasks it started or
+that started it, those its messages mention, and ones you add with **Link pull
+request**. Links stay in ByteQuay; nothing is written to GitHub.
 
 1. In **Commits → History**, pick upstream commits or a merged PR.
 2. Choose **Cherry-pick**, check the **Dry run**, then **Start cherry-pick**.
