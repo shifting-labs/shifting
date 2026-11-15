@@ -114,6 +114,16 @@ struct HostingEvent: Equatable, Sendable {
   let at: Date?
   let body: String
   let thread: HostingThread?
+  /// What a reaction attaches to, on hosts this app can react on; nil elsewhere.
+  var subject: String?
+  var reactions: [HostingReaction] = []
+}
+
+/// One emoji's reactions: `content` is GitHub's name, such as `THUMBS_UP`.
+struct HostingReaction: Decodable, Equatable, Sendable {
+  let content: String
+  let count: Int
+  let mine: Bool
 }
 
 struct HostingTimelinePage: Equatable, Sendable {
@@ -184,6 +194,8 @@ protocol HostingClient: Sendable {
   func commits(repository: String, number: Int) async throws -> [HostingCommit]
   /// Throws only `HostingWriteError`.
   func write(_ action: HostingWriteAction, repository: String, number: Int, head: String) async throws -> HostingWriteResult
+  /// Adds or removes this sign-in's reaction on a comment's `subject`. Throws only `HostingWriteError`.
+  func react(subject: String, content: String, add: Bool) async throws
 }
 
 enum HostingHTTP {

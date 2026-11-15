@@ -121,4 +121,8 @@ private actor PagedFiles: HostingClient {
   func write(_: HostingWriteAction, repository _: String, number _: Int, head _: String) throws -> HostingWriteResult {
     throw HostingWriteError.unknown
   }
+
+  func react(subject _: String, content _: String, add _: Bool) throws {
+    throw HostingWriteError.unknown
+  }
 }

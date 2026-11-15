@@ -158,6 +158,9 @@ struct ReadPREvent: Decodable, Equatable, Sendable {
   let body: String
   let thread: ReadPRThread?
   let truncated: Bool
+  /// Read from the host on this iPhone only: what a reaction attaches to, and the reactions so far.
+  var subject: String?
+  var reactions: [HostingReaction]?
 
   fileprivate func validate() throws {
     try ReadBounds.positive(id)
@@ -168,6 +171,10 @@ struct ReadPREvent: Decodable, Equatable, Sendable {
     try ReadBounds.optionalTime(at)
     try ReadBounds.text(body, 4096)
     try thread?.validate()
+    if let subject {
+      try ReadBounds.text(subject, 256)
+    }
+    guard (reactions?.count ?? 0) <= 8 else { throw PairingError.invalidData }
   }
 }
 

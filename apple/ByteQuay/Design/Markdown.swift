@@ -15,13 +15,16 @@ import SwiftUI
 
 /// A pull request description or comment as GitHub shows it: headings, paragraphs with links and inline styles, bullet,
 /// numbered and task lists, quotes, code blocks, tables and rules. Foundation parses it; HTML comments are dropped and
-/// other HTML tags keep only their text. Lines wrap rather than scroll sideways.
+/// other HTML tags keep only their text. Lines wrap rather than scroll sideways. Inline code sits on a tinted background,
+/// and a pasted GitHub link to a commit, pull request or issue reads as GitHub shows it, such as `f91e967` or `#12`.
 struct MarkdownView: View {
   let text: String
   var size: CGFloat = 17
+  /// The repository the text belongs to, so its own links drop the repository name.
+  var repository: String?
 
   var body: some View {
-    let blocks = Self.blocks(text)
+    let blocks = Self.blocks(text, repository: repository)
     VStack(alignment: .leading, spacing: 0) {
       ForEach(blocks.indices, id: \.self) { index in
         block(blocks[index]).padding(.top, index == 0 ? 0 : blocks[index].gap(after: blocks[index - 1]))
@@ -100,7 +103,32 @@ struct MarkdownView: View {
     }
   }
 
-  static func blocks(_ text: String) -> [Block] {
+  /// Inline code on a tinted background, padded by narrow spaces that keep it on one piece of the line.
+  private static func code(_ text: AttributedString) -> AttributedString {
+    var padded = AttributedString("\u{202F}") + text + AttributedString("\u{202F}")
+    padded.inlinePresentationIntent = .code
+    padded.backgroundColor = BQ.pill
+    return padded
+  }
+
+  /// GitHub's short form for a pasted link: a commit as its first 7 characters, a pull request or issue as `#12`, with
+  /// `owner/name` in front when it is another repository's.
+  static func short(_ url: URL, repository: String?) -> (text: String, code: Bool)? {
+    let parts = url.pathComponents.filter { $0 != "/" }
+    guard url.host() == "github.com", url.fragment == nil, parts.count >= 4 else { return nil }
+    let owner = "\(parts[0])/\(parts[1])"
+    let prefix = owner.caseInsensitiveCompare(repository ?? "") == .orderedSame ? "" : owner
+    let sha = parts.count == 4 && parts[2] == "commit" ? parts[3] : parts.count == 6 && parts[2] == "pull" && parts[4] == "commits" ? parts[5] : nil
+    if let sha, sha.range(of: "^[0-9a-f]{7,40}$", options: .regularExpression) != nil {
+      return (prefix.isEmpty ? String(sha.prefix(7)) : "\(prefix)@\(sha.prefix(7))", true)
+    }
+    if parts.count == 4, ["pull", "issues"].contains(parts[2]), Int(parts[3]) != nil {
+      return ("\(prefix)#\(parts[3])", false)
+    }
+    return nil
+  }
+
+  static func blocks(_ text: String, repository: String? = nil) -> [Block] {
     let source = text.replacingOccurrences(of: #"<!--[\s\S]*?(-->|$)"#, with: "", options: .regularExpression)
     guard let parsed = try? AttributedString(markdown: source, options: .init(interpretedSyntax: .full, failurePolicy: .returnPartiallyParsedIfPossible))
     else { return [Block(kind: .paragraph, text: AttributedString(source))] }
@@ -121,6 +149,11 @@ struct MarkdownView: View {
         if piece.characters.isEmpty {
           continue
         }
+      } else if inline.contains(.code) {
+        piece = Self.code(piece)
+      } else if let link = run.link, String(piece.characters) == link.absoluteString, let short = Self.short(link, repository: repository) {
+        piece = short.code ? Self.code(AttributedString(short.text)) : AttributedString(short.text)
+        piece.link = link
       }
       let components = run.presentationIntent?.components ?? []
       if let table = components.first(where: {

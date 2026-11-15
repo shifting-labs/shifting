@@ -576,6 +576,19 @@ final class CompanionSyncService {
     return try await client.commits(repository: repository.workspace.repository, number: number)
   }
 
+  /// Adds or removes this iPhone's reaction on a pull request comment with its own sign-in; returns why it didn't, if it didn't.
+  func react(_ subject: String, content: String, add: Bool, workspaceID: String, macID: UUID) async -> String? {
+    guard case let .ready(client, _) = hostedBinding(workspaceID, macID: macID) else { return String(localized: "Sign in to this repository's host on this iPhone to react.") }
+    do {
+      try await client.react(subject: subject, content: content, add: add)
+      return nil
+    } catch let HostingWriteError.refused(reason) {
+      return reason
+    } catch {
+      return String(localized: "The reaction may not have been saved; pull to refresh.")
+    }
+  }
+
   func write(_ action: HostingWriteAction, context: PullRequestActionContext, store: AppStore) async -> Result<HostingWriteResult, HostingWriteError> {
     let target = context.target
     let result: Result<HostingWriteResult, HostingWriteError>

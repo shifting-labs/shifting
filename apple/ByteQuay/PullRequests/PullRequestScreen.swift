@@ -307,7 +307,7 @@ struct PullRequestScreen: View {
     if detail.body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
       Text("No description.").bqFont(17, 24).foregroundStyle(BQ.fg)
     } else {
-      MarkdownView(text: detail.body).foregroundStyle(BQ.fg).textSelection(.enabled)
+      MarkdownView(text: detail.body, repository: request.repository).foregroundStyle(BQ.fg).textSelection(.enabled)
     }
     if let labels = facts?.labels, !labels.isEmpty {
       FlowRow(spacing: 6, lineSpacing: 6) {
@@ -319,7 +319,7 @@ struct PullRequestScreen: View {
     }
     Text("Timeline").bqFont(20, 25, weight: .bold, relativeTo: .title3).foregroundStyle(BQ.fg).padding(.top, 8)
     if let head = detail.expectedHead, case let .pullRequestDiscussion(discussion) = section(discussionQuery(head)) {
-      PullRequestTimeline(events: discussion.events, base: detail.baseRef ?? "", repository: request.repository)
+      PullRequestTimeline(events: discussion.events, base: detail.baseRef ?? "", request: request)
     } else {
       LoadingLine()
     }
@@ -615,24 +615,30 @@ struct PullRequestChecks: View {
 struct PullRequestTimeline: View {
   let events: [ReadPREvent]
   let base: String
-  let repository: String
+  let request: PullRequestSummary
 
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
       ForEach(events, id: \.id) { event in
         HStack(alignment: .top, spacing: 12) {
           if let comment = Self.comment(event) {
-            RepoAvatar(repository: repository, login: event.actor ?? "?", size: 28)
-            VStack(alignment: .leading, spacing: 4) {
-              (Text(event.actor ?? "").fontWeight(.bold) + Text(" · \(time(event))").foregroundColor(BQ.fg2)).bqFont(14, 19, relativeTo: .subheadline)
+            // The whole comment, its author included, is one card on the rail, as GitHub shows it.
+            VStack(alignment: .leading, spacing: 8) {
+              HStack(spacing: 8) {
+                RepoAvatar(repository: request.repository, login: event.actor ?? "?", size: 24)
+                (Text(event.actor ?? "").fontWeight(.semibold) + Text(" · \(time(event))").foregroundColor(BQ.fg2)).bqFont(14, 19, relativeTo: .subheadline)
+              }
               if let path = event.thread?.path {
                 Text(path).bqFont(12.5, 17, relativeTo: .caption).foregroundStyle(BQ.fg2)
               }
-              MarkdownView(text: comment, size: 16).textSelection(.enabled)
+              MarkdownView(text: comment, size: 16, repository: request.repository).textSelection(.enabled)
+              if let subject = event.subject {
+                ReactionRow(subject: subject, reactions: event.reactions ?? [], request: request)
+              }
             }
             .foregroundStyle(BQ.fg)
-            .padding(.horizontal, 12).padding(.vertical, 10).frame(maxWidth: .infinity, alignment: .leading)
-            .background(BQ.surface, in: RoundedRectangle(cornerRadius: 14))
+            .padding(12).frame(maxWidth: .infinity, alignment: .leading)
+            .background(BQ.page, in: RoundedRectangle(cornerRadius: 14))
             .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(BQ.line, lineWidth: 1) }
           } else {
             let look = look(event)
@@ -673,6 +679,81 @@ struct PullRequestTimeline: View {
     case "reopened": return ("git-pull-request", BQ.ok, String(localized: "reopened this"))
     case "commented": return ("message-square", BQ.fg2, String(localized: "reviewed"))
     default: return ("message-square", BQ.fg2, event.body.isEmpty ? String(localized: "updated this") : event.body)
+    }
+  }
+}
+
+/// GitHub's reactions under a comment: a chip per emoji with its count, yours tinted, and a button for a new one. A tap adds
+/// or takes back yours with this iPhone's sign-in; the chip changes at once and changes back if GitHub refuses.
+struct ReactionRow: View {
+  @Environment(AppStore.self) private var store
+  @Environment(CompanionSyncService.self) private var sync
+  @Environment(Overlays.self) private var overlays
+  let subject: String
+  let reactions: [HostingReaction]
+  let request: PullRequestSummary
+  @State private var shown: [HostingReaction]?
+  @State private var picking = false
+
+  static let emoji = ["THUMBS_UP": "👍", "THUMBS_DOWN": "👎", "LAUGH": "😄", "HOORAY": "🎉", "CONFUSED": "😕", "HEART": "❤️", "ROCKET": "🚀", "EYES": "👀"]
+
+  var body: some View {
+    FlowRow(spacing: 6, lineSpacing: 6) {
+      Button { picking = true } label: {
+        DesignIcon("smile-plus", size: 17).foregroundStyle(BQ.fg2).frame(width: 38, height: 30).background(BQ.pill, in: Capsule())
+      }
+      .buttonStyle(.plain)
+      .accessibilityLabel("Add a reaction")
+      .popover(isPresented: $picking) {
+        HStack(spacing: 2) {
+          ForEach(GitHubClient.reactionNames, id: \.self) { name in
+            Button { picking = false; toggle(name) } label: { Text(Self.emoji[name] ?? "").font(.system(size: 26)).frame(width: 40, height: 44) }
+              .buttonStyle(.plain)
+          }
+        }
+        .padding(.horizontal, 8)
+        .presentationCompactAdaptation(.popover)
+      }
+      ForEach(shown ?? reactions, id: \.content) { reaction in
+        Button { toggle(reaction.content) } label: {
+          HStack(spacing: 4) {
+            Text(Self.emoji[reaction.content] ?? "")
+            Text(verbatim: "\(reaction.count)").monospacedDigit().foregroundStyle(reaction.mine ? BQ.brandText : BQ.fg2)
+          }
+          .bqFont(14, 19, relativeTo: .subheadline).padding(.horizontal, 10).frame(minHeight: 30)
+          .background(reaction.mine ? BQ.brandTint : BQ.pill, in: Capsule())
+          .overlay { Capsule().strokeBorder(reaction.mine ? BQ.brandText : .clear, lineWidth: 1) }
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(Self.emoji[reaction.content] ?? "") \(reaction.count)\(reaction.mine ? ", yours" : "")")
+      }
+    }
+  }
+
+  private func toggle(_ content: String) {
+    if store.isPreview {
+      overlays.show(toast: String(localized: "Sample data · nothing was sent"))
+      return
+    }
+    let before = shown
+    var list = shown ?? reactions
+    let add = list.first { $0.content == content }?.mine != true
+    if let index = list.firstIndex(where: { $0.content == content }) {
+      let count = list[index].count + (add ? 1 : -1)
+      if count > 0 {
+        list[index] = HostingReaction(content: content, count: count, mine: add)
+      } else {
+        list.remove(at: index)
+      }
+    } else {
+      list.append(HostingReaction(content: content, count: 1, mine: true))
+    }
+    shown = list.sorted { (GitHubClient.reactionNames.firstIndex(of: $0.content) ?? 8) < (GitHubClient.reactionNames.firstIndex(of: $1.content) ?? 8) }
+    Task {
+      if let failure = await sync.react(subject, content: content, add: add, workspaceID: request.workspaceID, macID: request.macID) {
+        shown = before
+        overlays.show(toast: failure)
+      }
     }
   }
 }

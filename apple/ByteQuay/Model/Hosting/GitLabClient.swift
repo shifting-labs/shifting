@@ -84,6 +84,11 @@ struct GitLabClient: HostingClient {
     }
   }
 
+  // ponytail: GitLab events carry no subject, so nothing offers a reaction there; award emoji would need note ids.
+  func react(subject _: String, content _: String, add _: Bool) async throws {
+    throw HostingWriteError.refused("Reactions aren't available for GitLab yet.")
+  }
+
   private func send(_ url: URL, _ method: String, _ body: [String: Any]) async throws -> Data {
     var request = URLRequest(url: url)
     request.httpMethod = method

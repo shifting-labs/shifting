@@ -87,7 +87,8 @@ struct GitHubClientTests {
       {"data": {"repository": {"pullRequest": {
         "reviewThreads": {"nodes": [{"isResolved": true, "comments": {"nodes": [{"id": "comment-1"}]}}, {"isResolved": false, "comments": {"nodes": [{"id": "comment-2"}]}}]},
         "timelineItems": {"pageInfo": {"hasNextPage": false, "endCursor": null}, "nodes": [
-          {"__typename": "IssueComment", "id": "issue-1", "author": {"login": "author-user"}, "createdAt": "2033-05-18T03:00:00Z", "body": "Ready for review"},
+          {"__typename": "IssueComment", "id": "issue-1", "author": {"login": "author-user"}, "createdAt": "2033-05-18T03:00:00Z", "body": "Ready for review",
+           "reactionGroups": [{"content": "THUMBS_UP", "viewerHasReacted": true, "reactors": {"totalCount": 2}}, {"content": "EYES", "viewerHasReacted": false, "reactors": {"totalCount": 0}}]},
           {"__typename": "PullRequestReview", "id": "review-1", "author": {"login": "example-user"}, "submittedAt": "2033-05-18T03:05:00Z", "createdAt": "2033-05-18T03:04:00Z",
            "state": "CHANGES_REQUESTED", "body": "Two notes", "comments": {"nodes": [
              {"id": "comment-1", "path": "src/App.swift", "line": 10, "outdated": false, "body": "Rename this", "author": {"login": "example-user"}},
@@ -103,6 +104,8 @@ struct GitHubClientTests {
     #expect(page.events.map(\.event) == ["commented", "changes_requested", "review_comment", "review_comment", "review_comment", "merged"])
     #expect(page.events[2].thread?.resolved == true && page.events[3].thread?.resolved == false && page.events[3].thread?.outdated == true)
     #expect(page.events[4].thread?.comments.first?.actor == "ghost")
+    #expect(page.events[0].subject == "issue-1" && page.events[0].reactions == [HostingReaction(content: "THUMBS_UP", count: 2, mine: true)])
+    #expect(page.events[2].subject == "comment-1" && page.events[2].reactions.isEmpty)
   }
 
   @Test func filesUseRESTPagesAndKeepMissingPatchesMissing() async throws {

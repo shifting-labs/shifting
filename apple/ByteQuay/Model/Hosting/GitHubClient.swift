@@ -92,9 +92,9 @@ struct GitHubClient: HostingClient {
             pageInfo { hasNextPage endCursor }
             nodes {
               __typename
-              ... on IssueComment { id author { login } createdAt body }
-              ... on PullRequestReview { id author { login } submittedAt createdAt state body
-                comments(first: 30) { nodes { id path line outdated body author { login } } } }
+              ... on IssueComment { id author { login } createdAt body \(Self.reactions) }
+              ... on PullRequestReview { id author { login } submittedAt createdAt state body \(Self.reactions)
+                comments(first: 30) { nodes { id path line outdated body author { login } \(Self.reactions) } } }
               ... on ReviewRequestedEvent { id actor { login } createdAt requestedReviewer { ... on User { login } ... on Team { slug } } }
               ... on MergedEvent { id actor { login } createdAt }
               ... on ClosedEvent { id actor { login } createdAt }
@@ -201,6 +201,16 @@ struct GitHubClient: HostingClient {
       return .mergeQueued
     }
   }
+
+  func react(subject: String, content: String, add: Bool) async throws {
+    guard Self.reactionNames.contains(content) else { throw HostingWriteError.refused("Unknown reaction.") }
+    let field = add ? "addReaction" : "removeReaction"
+    _ = try await mutate("mutation($subject: ID!, $content: ReactionContent!) { \(field)(input: { subjectId: $subject, content: $content }) { clientMutationId } }",
+                         ["subject": subject, "content": content])
+  }
+
+  static let reactionNames = ["THUMBS_UP", "THUMBS_DOWN", "LAUGH", "HOORAY", "CONFUSED", "HEART", "ROCKET", "EYES"]
+  private static let reactions = "reactionGroups { content viewerHasReacted reactors { totalCount } }"
 
   private func send(_ url: URL, _ method: String, _ body: [String: Any]) async throws -> Data {
     var request = URLRequest(url: url)
@@ -431,7 +441,19 @@ struct GitHubClient: HostingClient {
 
   private struct TimelineData: Decodable {
     struct Thread: Decodable { struct Comment: Decodable { let id: String }; let isResolved: Bool; let comments: Connection<Comment> }
-    struct ReviewComment: Decodable { let id: String; let path: String; let line: Int?; let outdated: Bool; let body: String; let author: Login? }
+    struct ReviewComment: Decodable {
+      let id: String; let path: String; let line: Int?; let outdated: Bool; let body: String; let author: Login?; let reactionGroups: [Group]?
+    }
+
+    struct Group: Decodable {
+      struct Total: Decodable { let totalCount: Int }
+      let content: String; let viewerHasReacted: Bool; let reactors: Total
+
+      static func reactions(_ groups: [Self]?) -> [HostingReaction] {
+        (groups ?? []).filter { $0.reactors.totalCount > 0 }.map { HostingReaction(content: $0.content, count: $0.reactors.totalCount, mine: $0.viewerHasReacted) }
+      }
+    }
+
     struct Item: Decodable {
       let __typename: String
       let id: String?
@@ -443,19 +465,23 @@ struct GitHubClient: HostingClient {
       let state: String?
       let comments: Connection<ReviewComment>?
       let requestedReviewer: Reviewer?
+      let reactionGroups: [Group]?
 
       func events(resolved: Set<String>) -> [HostingEvent] {
         guard let id else { return [] }
         switch __typename {
         case "IssueComment":
-          return [HostingEvent(id: id, event: "commented", actor: author?.login, at: createdAt, body: body ?? "", thread: nil)]
+          return [HostingEvent(id: id, event: "commented", actor: author?.login, at: createdAt, body: body ?? "", thread: nil, subject: id,
+                               reactions: Group.reactions(reactionGroups))]
         case "PullRequestReview":
-          let review = HostingEvent(id: id, event: state?.lowercased() ?? "reviewed", actor: author?.login, at: submittedAt ?? createdAt, body: body ?? "", thread: nil)
+          let review = HostingEvent(id: id, event: state?.lowercased() ?? "reviewed", actor: author?.login, at: submittedAt ?? createdAt, body: body ?? "", thread: nil,
+                                    subject: id, reactions: Group.reactions(reactionGroups))
           // Each inline comment becomes its own thread entry, so the discussion reads like the host's conversation view.
           let threads = (comments?.nodes ?? []).compactMap(\.self).map { comment in
             HostingEvent(id: comment.id, event: "review_comment", actor: comment.author?.login, at: submittedAt ?? createdAt, body: "",
                          thread: HostingThread(path: comment.path, line: comment.line, resolved: resolved.contains(comment.id), outdated: comment.outdated,
-                                               comments: [HostingComment(actor: comment.author?.login ?? "ghost", body: comment.body)]))
+                                               comments: [HostingComment(actor: comment.author?.login ?? "ghost", body: comment.body)]),
+                         subject: comment.id, reactions: Group.reactions(comment.reactionGroups))
           }
           return (review.body.isEmpty && !threads.isEmpty && review.event == "commented" ? [] : [review]) + threads
         case "ReviewRequestedEvent":

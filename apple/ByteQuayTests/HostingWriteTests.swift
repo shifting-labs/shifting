@@ -30,6 +30,19 @@ struct HostingWriteTests {
     #expect(sent[1].json?["state"] as? String == "closed")
   }
 
+  @Test func gitHubReactionsAddAndRemoveOnlyKnownEmoji() async throws {
+    let token = HostingStub.route { _ in StubResponse(json: #"{"data": {"addReaction": {"clientMutationId": null}}}"#) }
+    defer { HostingStub.forget(token) }
+    try await github(token).react(subject: "comment-node", content: "HEART", add: true)
+    try await github(token).react(subject: "comment-node", content: "HEART", add: false)
+    await #expect(throws: HostingWriteError.self) { try await github(token).react(subject: "comment-node", content: "SKULL", add: true) }
+    let sent = HostingStub.requests(token)
+    #expect(sent.count == 2 && sent.allSatisfy { $0.url == "https://api.github.com/graphql" })
+    #expect((sent[0].json?["query"] as? String)?.contains("addReaction") == true && (sent[1].json?["query"] as? String)?.contains("removeReaction") == true)
+    let variables = try #require(sent[0].json?["variables"] as? [String: Any])
+    #expect(variables["subject"] as? String == "comment-node" && variables["content"] as? String == "HEART")
+  }
+
   @Test func gitHubMergeFollowsTheBranchMergeQueue() async throws {
     for (queue, entry, expected) in [("null", "null", HostingWriteResult.merged), (#"{"id": "queue"}"#, "null", .autoMergeEnabled),
                                      (#"{"id": "queue"}"#, #"{"state": "QUEUED"}"#, .mergeQueued)]

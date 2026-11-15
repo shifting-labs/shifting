@@ -485,13 +485,15 @@ extension SampleData {
         ReadPREvent(id: Int64(id), event: kind, actor: who, at: generated - Int64(minutes * 60000), body: path == nil ? body : "",
                     thread: path.map { ReadPRThread(path: $0, line: nil, side: nil, resolved: false, outdated: false,
                                                     comments: [ReadPRComment(id: nil, actor: who, at: nil, body: body, truncated: false)], truncated: false) },
-                    truncated: false)
+                    truncated: false, subject: ["commented", "review_comment"].contains(kind) ? "sample-\(pull.number)-\(id)" : nil,
+                    reactions: kind == "commented" ? [HostingReaction(content: "THUMBS_UP", count: 2, mine: false), HostingReaction(content: "ROCKET", count: 1, mine: true)] : [])
       }
       var events = [event(1, "committed", pull.author, 120, String(fact.commits), nil)]
       switch pull.number {
       case 142:
         events += [event(2, "review_comment", "sam", 40, "Do we need to drop the cache when someone edits a region’s rates in admin?", "src/tax/cache.ts"),
-                   event(3, "commented", "riley", 31, "Yes — saving a region now calls invalidateRegion().", nil), event(4, "review_requested", "riley", 25, "", nil)]
+                   event(3, "commented", "riley", 31, "Yes — saving a region now calls `invalidateRegion()`, added in https://github.com/sample/app/commit/4e1c9a2b7d3f5e6a8c9d0e1f2a3b4c5d6e7f8a9b.", nil),
+                   event(4, "review_requested", "riley", 25, "", nil)]
       case 145: events += [event(2, "approved", "jules", 20, "", nil), event(3, "commented", "jules", 20, "Looks good. Nice catch on the page title.", nil)]
       case 88: events += [event(2, "approved", "riley", 35, "", nil), event(3, "review_requested", "sam", 40, "", nil)]
       default: break

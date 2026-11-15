@@ -166,7 +166,7 @@ enum HostedPullRequests {
       }
       // Hosts name events with strings; a stable number per page position is enough for display.
       return ReadPREvent(id: Int64((index - 1) * 1000 + offset + 1), event: event.event, actor: event.actor, at: event.at.map(millis), body: body,
-                         thread: thread, truncated: shortened)
+                         thread: thread, truncated: shortened, subject: event.subject, reactions: Array(event.reactions.prefix(8)))
     }
     return ReadPRDiscussion(version: 1, generatedAt: millis(now), workspaceID: repository.workspace.id, hostingAccountID: repository.accountID,
                             hostingRepositoryID: repository.repositoryID, number: number, expectedHead: head, validatedAt: millis(now), stale: false,

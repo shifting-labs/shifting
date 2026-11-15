@@ -57,4 +57,15 @@ struct MarkdownViewTests {
     #expect(blocks[9].rows.map { $0.map { String($0.characters) } } == [["A", "B"], ["1", "2"]])
     #expect(String(blocks[10].text.characters) == "More")
   }
+
+  @Test func pastedGitHubLinksReadAsGitHubShowsThem() throws {
+    let sha = "f91e967da451917fbb1447d5dd4af2a4c857a663"
+    let text = "Fixed in https://github.com/example/project/commit/\(sha) and https://github.com/other/lib/pull/7, see `code` or [the commit](https://github.com/example/project/commit/\(sha))."
+    let line = String(MarkdownView.blocks(text, repository: "example/project")[0].text.characters)
+    #expect(line == "Fixed in \u{202F}f91e967\u{202F} and other/lib#7, see \u{202F}code\u{202F} or the commit.")
+    #expect(try MarkdownView.short(#require(URL(string: "https://github.com/example/project/pull/12/commits/\(sha)")), repository: "example/project")?.text == "f91e967")
+    #expect(try MarkdownView.short(#require(URL(string: "https://github.com/example/project/issues/3")), repository: "example/project")?.text == "#3")
+    #expect(try MarkdownView.short(#require(URL(string: "https://github.com/example/project/pull/12#discussion_r1")), repository: "example/project") == nil)
+    #expect(try MarkdownView.short(#require(URL(string: "https://example.com/example/project/commit/\(sha)")), repository: "example/project") == nil)
+  }
 }
