@@ -26,11 +26,14 @@ import com.bytequay.app.agent.RelatedPullRequests.Ref;
 import com.bytequay.app.agent.RelatedPullRequests.Relation;
 import com.bytequay.app.service.pr.PullRequestService;
 import com.bytequay.app.workspace.TaskPullRequestOwnership;
+import com.bytequay.core.domain.TaskPullRequestLink;
 import com.bytequay.core.store.PullRequestStore;
+import com.bytequay.core.store.TaskPullRequestLinkStore;
 import com.google.common.collect.ImmutableList;
 import org.junit.jupiter.api.Test;
 
 import java.nio.file.Path;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.Optional;
 
@@ -75,7 +78,8 @@ class TestRelatedPullRequests
                 incoming.turnId(), incoming.result(), incoming.limitation(), incoming.createdAt(), false, Optional.of("UPSTREAM"), Optional.of(sourcePr), Optional.empty())));
         when(logs.lastSequence(taskId)).thenReturn(0L);
 
-        var items = new RelatedPullRequests(tasks, work, ownership, mock(PullRequestStore.class), mock(PullRequestService.class), logs)
+        var items = new RelatedPullRequests(tasks, work, ownership, mock(PullRequestStore.class), mock(PullRequestService.class), logs,
+                mock(TaskPullRequestLinkStore.class), Clock.systemUTC())
                 .list("internal", taskId.toString());
 
         assertThat(items).extracting(Item::relation).containsExactly(Relation.STARTED_FROM_HERE, Relation.STARTED_FROM_HERE, Relation.STARTED_THIS);
@@ -85,6 +89,33 @@ class TestRelatedPullRequests
         // The task that started this one sits downstream of it when this one is upstream of that.
         assertThat(items.get(2).direction()).contains("DOWNSTREAM");
         assertThat(items.get(2).pullRequest()).contains(sourcePr);
+    }
+
+    @Test
+    void listsLinksLastSkippingOnesAlreadyListedAndKeepsUnstoredOnesByNumber()
+    {
+        AgentTaskService tasks = mock(AgentTaskService.class);
+        RelatedWorkspaceWork work = mock(RelatedWorkspaceWork.class);
+        TaskLogStore logs = mock(TaskLogStore.class);
+        TaskPullRequestLinkStore links = mock(TaskPullRequestLinkStore.class);
+        TaskId taskId = TaskId.random();
+        AgentTask task = created(taskId, Optional.of("internal"), true, "Backport", AgentLaneId.CODEX_CLI, new RepositoryIdentity("acme", "engine-internal"),
+                Path.of("/tmp/internal"), new AgentTaskDefaults(Optional.empty(), Optional.empty(), AgentPermissionPolicy.AUTO), Instant.EPOCH);
+        when(tasks.getInteractive("internal", taskId)).thenReturn(task);
+        when(work.list("internal")).thenReturn(ImmutableList.of(
+                view(taskId.toString(), "upstream/engine", "target-1", "UPSTREAM", Optional.of(
+                        new RelatedWorkspaceWork.LinkedPullRequest(48210, "Cover the empty probe side", "open", true, Optional.empty(), Optional.empty())))));
+        when(work.incoming("internal", taskId.toString())).thenReturn(Optional.empty());
+        when(links.list(taskId.toString())).thenReturn(ImmutableList.of(
+                new TaskPullRequestLink(taskId.toString(), "upstream/engine", 48210, Instant.EPOCH),
+                new TaskPullRequestLink(taskId.toString(), "acme/engine-internal", 905, Instant.EPOCH)));
+
+        var items = new RelatedPullRequests(tasks, work, mock(TaskPullRequestOwnership.class), mock(PullRequestStore.class), mock(PullRequestService.class), logs, links,
+                Clock.systemUTC()).list("internal", taskId.toString());
+
+        assertThat(items).extracting(Item::relation).containsExactly(Relation.STARTED_FROM_HERE, Relation.LINKED);
+        assertThat(items.get(1).pullRequest()).map(RelatedWorkspaceWork.LinkedPullRequest::title).contains("acme/engine-internal#905");
+        assertThat(items.get(1).pullRequest()).map(RelatedWorkspaceWork.LinkedPullRequest::state).contains("unknown");
     }
 
     private static RelatedWorkspaceWork.View view(String sourceTaskId, String repository, String targetTaskId, String direction,

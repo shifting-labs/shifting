@@ -322,8 +322,9 @@ export default function TaskSidePanel({
   const prRow = pullRequest === null ? null : <div className="tb-subrow">
     {shown !== undefined && <><button type="button" className="tb-back" title={`Back to #${pullRequest.number}, this task's pull request`}
       onClick={() => setShownKey(null)}><ChevronLeft aria-hidden="true" />#{pullRequest.number}</button><span className="tb-sep" aria-hidden="true" /></>}
-    {related.items.length > 1 && ownKey !== null
-      ? <RelatedPrSwitcher items={related.items} current={shown === undefined ? ownKey : shownKey ?? ownKey} ownRepo={pullRequest.repo} onPick={pickRelated} />
+    {task?.interactive === true && ownKey !== null
+      ? <RelatedPrSwitcher items={related.items} current={shown === undefined ? ownKey : shownKey ?? ownKey} ownRepo={pullRequest.repo} onPick={pickRelated}
+        onLink={related.link} onUnlink={related.unlink} />
       : <span className={`tb-pr is-${prState}`} title={pullRequest.title}><GitPullRequest aria-hidden="true" />#{pullRequest.number}</span>}
     <span className="tb-gap" />
     <button type="button" className="tb-icon" title={pullRequestDetail.loading ? 'Refreshing pull request…' : 'Refresh'} aria-label="Refresh pull request"
@@ -419,7 +420,8 @@ export default function TaskSidePanel({
         {pullRequest === null
           ? pullRequestNotice === null && <>
             <NoPullRequestView branch={branch} repository={repository} onCheck={onRefreshPullRequests} checking={pullRequestLoading} />
-            {related.items.length > 0 && <div className="rel-nopr"><RelatedPrList items={related.items} current={null} ownRepo={repository ?? ''} onPick={pickRelated} /></div>}
+            {task?.interactive === true && <div className="rel-nopr"><RelatedPrList items={related.items} current={null} ownRepo={repository ?? ''} onPick={pickRelated}
+              onLink={related.link} onUnlink={related.unlink} /></div>}
           </>
           : shown !== undefined ? <RelatedPrView key={`${shown.repo}#${shown.pullRequest?.number}`} shown={shown} />
           : (

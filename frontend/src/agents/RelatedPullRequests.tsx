@@ -11,8 +11,8 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { ChevronDown, GitPullRequest } from 'lucide-react';
-import { useCallback, useEffect, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { ChevronDown, GitPullRequest, Plus, X } from 'lucide-react';
+import { useCallback, useEffect, useState, type KeyboardEvent } from 'react';
 import { usePopoverDismiss } from '@bytequay/ui/usePopoverDismiss';
 import type { PullRequestDetailDto, RelatedPullRequestDto } from '../types';
 import { CheckCounts, PrStateChip } from '../pulls/PrChips';
@@ -41,7 +41,12 @@ export function sameRelated(item: RelatedPullRequestDto, key: RelatedKey | null)
 }
 
 /** The pull requests around a task, read again every few seconds while the panel shows them. */
-export function useRelatedPullRequests(workspaceId?: string, taskId?: string): { items: RelatedPullRequestDto[]; reload: () => void } {
+export function useRelatedPullRequests(workspaceId?: string, taskId?: string): {
+  items: RelatedPullRequestDto[];
+  reload: () => void;
+  link?: (repo: string, number: number) => Promise<void>;
+  unlink?: (item: RelatedPullRequestDto) => void;
+} {
   const [items, setItems] = useState<RelatedPullRequestDto[]>([]);
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
@@ -59,17 +64,28 @@ export function useRelatedPullRequests(workspaceId?: string, taskId?: string): {
     void read();
     return () => { active = false; clearTimeout(timer); };
   }, [workspaceId, taskId, attempt]);
-  return { items, reload: useCallback(() => setAttempt(value => value + 1), []) };
+  const reload = useCallback(() => setAttempt(value => value + 1), []);
+  if (workspaceId === undefined || taskId === undefined) return { items, reload };
+  return {
+    items, reload,
+    link: async (repo, number) => setItems(await window.bridge.linkTaskPullRequest(workspaceId, taskId, repo, number)),
+    unlink: item => {
+      if (item.pullRequest === null) return;
+      void window.bridge.unlinkTaskPullRequest(workspaceId, taskId, item.repo, item.pullRequest.number).then(setItems, () => {});
+    },
+  };
 }
 
 /** The grouped list: each row names its repository, number, state and checks; empty groups hide. */
-export function RelatedPrList({ items, current, ownRepo, onPick, footer }: {
+export function RelatedPrList({ items, current, ownRepo, onPick, onLink, onUnlink }: {
   items: RelatedPullRequestDto[];
   /** This task's repository, which a direction is seen from. */
   ownRepo: string;
   current: RelatedKey | null;
   onPick: (item: RelatedPullRequestDto) => void;
-  footer?: (relation: RelatedPullRequestDto['relation']) => ReactNode;
+  /** Links a pull request by URL or owner/repo#123; without it the list offers no linking. */
+  onLink?: (repo: string, number: number) => Promise<void>;
+  onUnlink?: (item: RelatedPullRequestDto) => void;
 }): React.JSX.Element {
   const [more, setMore] = useState(false);
   const move = (event: KeyboardEvent<HTMLElement>, item: RelatedPullRequestDto) => {
@@ -84,7 +100,7 @@ export function RelatedPrList({ items, current, ownRepo, onPick, footer }: {
   return <div className="rel-list" role="listbox" aria-label="Pull requests around this task">
     {GROUPS.map(group => {
       const rows = items.filter(item => item.relation === group.relation);
-      const extra = footer?.(group.relation);
+      const extra = group.relation === 'LINKED' && onLink !== undefined ? <LinkPrInput onLink={onLink} /> : undefined;
       if (rows.length === 0 && extra === undefined) return null;
       const folded = group.collapsible === true && !more && rows.length > 3;
       return <div key={group.relation} className="rel-group">
@@ -103,6 +119,8 @@ export function RelatedPrList({ items, current, ownRepo, onPick, footer }: {
               <span className="rel-row__gap" />
               {item.pullRequest !== null ? <PrStateChip state={item.pullRequest.state} draft={item.pullRequest.draft} />
                 : live && <span className="rel-row__live"><i aria-hidden="true" />{item.task?.state === 'NEEDS_YOU' ? 'Needs you' : 'Running'}</span>}
+              {item.relation === 'LINKED' && onUnlink !== undefined && <button type="button" className="rel-unlink" title="Unlink from this task (ByteQuay only)"
+                aria-label={`Unlink #${item.pullRequest?.number ?? ''}`} onClick={event => { event.stopPropagation(); onUnlink(item); }}><X aria-hidden="true" /></button>}
             </div>
             <div className="rel-row__line">
               <span className={`rel-row__title${item.pullRequest === null ? ' is-task' : ''}`} title={item.pullRequest?.title ?? item.task?.title}>
@@ -120,11 +138,13 @@ export function RelatedPrList({ items, current, ownRepo, onPick, footer }: {
 }
 
 /** The PR view row's switcher: which pull request shows, and the list of the rest. */
-export function RelatedPrSwitcher({ items, current, ownRepo, onPick }: {
+export function RelatedPrSwitcher({ items, current, ownRepo, onPick, onLink, onUnlink }: {
   items: RelatedPullRequestDto[];
   current: RelatedKey;
   ownRepo: string;
   onPick: (item: RelatedPullRequestDto) => void;
+  onLink?: (repo: string, number: number) => Promise<void>;
+  onUnlink?: (item: RelatedPullRequestDto) => void;
 }): React.JSX.Element {
   const [open, setOpen] = useState(false);
   const close = useCallback(() => setOpen(false), []);
@@ -143,7 +163,7 @@ export function RelatedPrSwitcher({ items, current, ownRepo, onPick }: {
       <ChevronDown aria-hidden="true" />
     </button>
     {open && <div ref={popover} className="rel-popover">
-      <RelatedPrList items={items} current={current} ownRepo={ownRepo} onPick={item => { setOpen(false); onPick(item); }} />
+      <RelatedPrList items={items} current={current} ownRepo={ownRepo} onPick={item => { setOpen(false); onPick(item); }} onLink={onLink} onUnlink={onUnlink} />
     </div>}
   </span>;
 }
@@ -170,5 +190,43 @@ export function RelatedPrView({ shown }: { shown: RelatedPullRequestDto }): Reac
     {error === null && detail === null && <div className="agt-panel__empty" role="status">Loading #{number}…</div>}
     {detail !== null && <PullOverview pr={remotePullRequest(detail)} detail={detail} onRefresh={async () => setAttempt(value => value + 1)}
       onDetailUpdate={(_repo, _number, update) => setDetail(current => current === null ? current : update(current))} />}
+  </div>;
+}
+
+/** A pull request URL or owner/repo#123; anything else is refused before it reaches the backend. */
+export function parsePullRequestRef(text: string): { repo: string; number: number } | null {
+  const value = text.trim();
+  const match = /^https?:\/\/github\.com\/([\w.-]+)\/([\w.-]+)\/pull\/(\d+)(?:[/?#].*)?$/i.exec(value) ?? /^([\w.-]+)\/([\w.-]+)#(\d+)$/.exec(value);
+  return match === null || Number(match[3]) <= 0 ? null : { repo: `${match[1]}/${match[2]}`, number: Number(match[3]) };
+}
+
+/** Links a pull request to the task by hand; kept in ByteQuay only. */
+function LinkPrInput({ onLink }: { onLink: (repo: string, number: number) => Promise<void> }): React.JSX.Element {
+  const [editing, setEditing] = useState(false);
+  const [text, setText] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const submit = async () => {
+    const ref = parsePullRequestRef(text);
+    if (ref === null) { setError('Use a pull request URL or owner/repo#123'); return; }
+    setBusy(true);
+    try { await onLink(ref.repo, ref.number); setEditing(false); setText(''); setError(null); }
+    catch (failure) { setError(errorMessage(failure)); }
+    finally { setBusy(false); }
+  };
+  if (!editing) return <button type="button" className="bq-quiet rel-link" onClick={() => setEditing(true)}><Plus aria-hidden="true" />Link pull request</button>;
+  return <div className="rel-link-form">
+    <div className="rel-link-form__row">
+      {/* Focus moves into the input the user just asked for. */}
+      <input autoFocus value={text} placeholder="Paste a URL or owner/repo#123" aria-label="Pull request to link" disabled={busy}
+        onChange={event => { setText(event.target.value); setError(null); }}
+        onKeyDown={event => {
+          if (event.key === 'Enter') { event.preventDefault(); void submit(); }
+          if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); setEditing(false); setText(''); setError(null); }
+        }} />
+      <button type="button" className="bq-btn" disabled={busy} onClick={() => { void submit(); }}>Link</button>
+    </div>
+    {error !== null && <div className="rel-link-form__error" role="alert">{error}</div>}
+    <div className="rel-link-form__note">Kept in ByteQuay. Nothing is written to GitHub.</div>
   </div>;
 }

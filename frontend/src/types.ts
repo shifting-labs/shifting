@@ -1954,6 +1954,9 @@ export type Bridge = LabBridge & WorkItemBridge & JiraBridge & GoogleBridge & Ar
   getLinkedWorkspaceWork: (workspaceId: string) => Promise<LinkedWorkspaceWorkDto[]>;
   getRelatedWorkspaceRequest: (workspaceId: string, taskId: string) => Promise<LinkedWorkspaceWorkDto | null>;
   getRelatedPullRequests: (workspaceId: string, taskId: string) => Promise<RelatedPullRequestDto[]>;
+  /** Links a pull request to a task in ByteQuay only; nothing is written to GitHub. */
+  linkTaskPullRequest: (workspaceId: string, taskId: string, repo: string, number: number) => Promise<RelatedPullRequestDto[]>;
+  unlinkTaskPullRequest: (workspaceId: string, taskId: string, repo: string, number: number) => Promise<RelatedPullRequestDto[]>;
   getWorkspaceRelationships: (workspaceId: string) => Promise<WorkspaceRelationshipsDto>;
   saveWorkspaceRelationship: (workspaceId: string, relationship: WorkspaceRelationshipDto) => Promise<WorkspaceRelationshipDto[]>;
   removeWorkspaceRelationship: (workspaceId: string, destinationId: string) => Promise<WorkspaceRelationshipDto[]>;

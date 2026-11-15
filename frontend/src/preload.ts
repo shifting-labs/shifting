@@ -349,6 +349,8 @@ const bridge: Bridge = {
   getLinkedWorkspaceWork: invoke('workspaces:linked-work'),
   getRelatedWorkspaceRequest: invoke('workspaces:related-request'),
   getRelatedPullRequests: invoke('workspaces:related-pull-requests'),
+  linkTaskPullRequest: invoke('workspaces:related-pull-requests:link'),
+  unlinkTaskPullRequest: invoke('workspaces:related-pull-requests:unlink'),
   getWorkspaceRelationships: invoke('workspaces:relationships'),
   saveWorkspaceRelationship: invoke('workspaces:relationships:save'),
   removeWorkspaceRelationship: invoke('workspaces:relationships:remove'),

@@ -22,12 +22,15 @@ import com.bytequay.agent.core.store.TaskLogStore;
 import com.bytequay.app.service.pr.PullRequestService;
 import com.bytequay.app.workspace.TaskPullRequestOwnership;
 import com.bytequay.core.domain.PullRequest;
+import com.bytequay.core.domain.TaskPullRequestLink;
 import com.bytequay.core.store.PullRequestStore;
+import com.bytequay.core.store.TaskPullRequestLinkStore;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableSet;
 import com.google.common.collect.Iterables;
 import org.springframework.stereotype.Service;
 
+import java.time.Clock;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -41,7 +44,8 @@ import static java.util.Objects.requireNonNull;
 
 /**
  * The pull requests around one task, in the order the related-PR list shows them: the task's own, those of the tasks it
- * started in related repositories, the one of the task that started it, and the stored pull requests its messages name.
+ * started in related repositories, the one of the task that started it, the stored pull requests its messages name, and
+ * those the user linked by hand. Links live only in ByteQuay.
  */
 @Service
 public class RelatedPullRequests
@@ -58,11 +62,13 @@ public class RelatedPullRequests
     private final PullRequestStore store;
     private final PullRequestService pullRequests;
     private final TaskLogStore logs;
+    private final TaskPullRequestLinkStore links;
+    private final Clock clock;
     // ponytail: in-memory per task, read forward from the last scanned event; a restart rescans each task once.
     private final Map<String, Mentions> mentions = new ConcurrentHashMap<>();
 
     public RelatedPullRequests(AgentTaskService tasks, RelatedWorkspaceWork work, TaskPullRequestOwnership ownership, PullRequestStore store,
-            PullRequestService pullRequests, TaskLogStore logs)
+            PullRequestService pullRequests, TaskLogStore logs, TaskPullRequestLinkStore links, Clock clock)
     {
         this.tasks = requireNonNull(tasks, "tasks is null");
         this.work = requireNonNull(work, "work is null");
@@ -70,9 +76,11 @@ public class RelatedPullRequests
         this.store = requireNonNull(store, "store is null");
         this.pullRequests = requireNonNull(pullRequests, "pullRequests is null");
         this.logs = requireNonNull(logs, "logs is null");
+        this.links = requireNonNull(links, "links is null");
+        this.clock = requireNonNull(clock, "clock is null");
     }
 
-    public enum Relation { THIS, STARTED_FROM_HERE, STARTED_THIS, MENTIONED }
+    public enum Relation { THIS, STARTED_FROM_HERE, STARTED_THIS, MENTIONED, LINKED }
 
     /** A linked task named in place of a pull request it has not opened yet. */
     public record TaskRef(String workspaceId, String taskId, String title, String state) {}
@@ -113,14 +121,42 @@ public class RelatedPullRequests
             items.add(new Item(Relation.STARTED_THIS, view.direction().map(RelatedPullRequests::inverse), view.sourceRepository(), view.sourcePullRequest(),
                     Optional.of(new TaskRef(view.sourceWorkspaceId(), view.sourceTaskId(), view.sourceTitle(), "OPEN"))));
         });
+        // A pull request the user linked is listed there, so it can be unlinked, rather than among the mentions.
+        List<Ref> linked = links.list(taskId).stream().map(link -> new Ref(link.repo(), link.number())).filter(ref -> listed.add(ref.key())).toList();
         for (Ref ref : mentioned(task, repository)) {
             if (!listed.add(ref.key())) {
                 continue;
             }
-            store.findIdByRepoAndNumber(ref.repo(), ref.number()).flatMap(store::findById)
-                    .ifPresent(pr -> items.add(new Item(Relation.MENTIONED, Optional.empty(), pr.repo(), Optional.of(summary(pr)), Optional.empty())));
+            stored(ref).ifPresent(pr -> items.add(new Item(Relation.MENTIONED, Optional.empty(), pr.repo(), Optional.of(summary(pr)), Optional.empty())));
+        }
+        for (Ref ref : linked) {
+            // ponytail: a pull request ByteQuay has not stored yet shows by its number; it fills in once a list or detail read stores it.
+            RelatedWorkspaceWork.LinkedPullRequest pullRequest = stored(ref).map(this::summary)
+                    .orElseGet(() -> new RelatedWorkspaceWork.LinkedPullRequest(ref.number(), ref.repo() + "#" + ref.number(), "unknown", false,
+                            Optional.empty(), Optional.empty()));
+            items.add(new Item(Relation.LINKED, Optional.empty(), stored(ref).map(PullRequest::repo).orElse(ref.repo()), Optional.of(pullRequest), Optional.empty()));
         }
         return items.build();
+    }
+
+    /** Links a pull request to the task in ByteQuay only; nothing is written to GitHub. */
+    public List<Item> link(String workspaceId, String taskId, String repo, int number)
+    {
+        tasks.getInteractive(workspaceId, TaskId.valueOf(taskId));
+        links.add(new TaskPullRequestLink(taskId, repo, number, clock.instant()));
+        return list(workspaceId, taskId);
+    }
+
+    public List<Item> unlink(String workspaceId, String taskId, String repo, int number)
+    {
+        tasks.getInteractive(workspaceId, TaskId.valueOf(taskId));
+        links.remove(taskId, repo, number);
+        return list(workspaceId, taskId);
+    }
+
+    private Optional<PullRequest> stored(Ref ref)
+    {
+        return store.findIdByRepoAndNumber(ref.repo(), ref.number()).flatMap(store::findById);
     }
 
     private RelatedWorkspaceWork.LinkedPullRequest summary(PullRequest pr)

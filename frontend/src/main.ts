@@ -1621,6 +1621,11 @@ function registerIpc(): void {
     backendJson(workspaceUrl(workspaceId, `/tasks/${encodeURIComponent(taskId)}/related-request`)));
   ipcMain.handle('workspaces:related-pull-requests', (_event, workspaceId: string, taskId: string) =>
     backendJson(workspaceUrl(workspaceId, `/tasks/${encodeURIComponent(taskId)}/related-pull-requests`)));
+  ipcMain.handle('workspaces:related-pull-requests:link', (_event, workspaceId: string, taskId: string, repo: string, number: number) =>
+    backendJson(workspaceUrl(workspaceId, `/tasks/${encodeURIComponent(taskId)}/linked-pull-requests`), jsonInit('POST', { repo, number })));
+  ipcMain.handle('workspaces:related-pull-requests:unlink', (_event, workspaceId: string, taskId: string, repo: string, number: number) =>
+    backendJson(workspaceUrl(workspaceId, `/tasks/${encodeURIComponent(taskId)}/linked-pull-requests?repo=${encodeURIComponent(repo)}&number=${number}`),
+      { method: 'DELETE' }));
   ipcMain.handle('workspaces:relationships', (_event, workspaceId: string) =>
     backendJson(workspaceUrl(workspaceId, `/relationships`)));
   ipcMain.handle('workspaces:relationships:save', (_event, workspaceId: string, relationship: import('./types').WorkspaceRelationshipDto) =>
