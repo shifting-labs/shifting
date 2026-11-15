@@ -152,8 +152,13 @@ struct PullRequestList: View {
     return store.repositories.filter { repo in
       (repo.isVisible || repo.scopedID == repository) && (store.selectedMacID == nil || repo.macID == store.selectedMacID) && (repository == nil || repo.scopedID == repository)
     }
-    // ponytail: the first 30 per repository; paging comes with a longer list.
-    .map { ReadAddress(macID: $0.macID, query: .pullRequests(workspaceID: $0.id, page: 1, pageSize: 30)) }
+    .map(Self.firstPage)
+  }
+
+  /// A repository's first 30 pull requests, read from GitHub or GitLab with this iPhone's sign-in.
+  // ponytail: the first 30 per repository; paging comes with a longer list.
+  static func firstPage(_ repository: WatchedRepository) -> ReadAddress {
+    ReadAddress(macID: repository.macID, query: .pullRequests(workspaceID: repository.id, page: 1, pageSize: 30))
   }
 
   private var loading: Bool {

@@ -148,6 +148,7 @@ private struct TodayRow: View {
 /// Your pull requests, reviews asked of you, and tasks still going, as compact rows.
 struct MyWorkSection: View {
   @Environment(AppStore.self) private var store
+  @Environment(CompanionSyncService.self) private var sync
   @Environment(Shell.self) private var shell
   let feed: Feed
 
@@ -160,8 +161,11 @@ struct MyWorkSection: View {
         Text(String(count)).bqFont(15, 20, relativeTo: .subheadline).monospacedDigit().foregroundStyle(BQ.fg2)
       }
       .padding(.horizontal, 4).accessibilityElement(children: .combine).accessibilityAddTraits(.isHeader)
+      // Why pull requests are missing, such as no GitHub sign-in on this iPhone.
+      let failure = store.repositories.filter(\.isVisible).map(PullRequestList.firstPage).lazy
+        .compactMap { sync.reads.state($0.query, macID: $0.macID).message }.first
       if groups.isEmpty {
-        Text("Nothing open").bqFont(16, 21, relativeTo: .callout).foregroundStyle(BQ.fg2).padding(.horizontal, 4).padding(.bottom, 4)
+        Text(failure ?? String(localized: "Nothing open")).bqFont(16, 21, relativeTo: .callout).foregroundStyle(BQ.fg2).padding(.horizontal, 4).padding(.bottom, 4)
       } else {
         BQCard(strip: BQ.brand) {
           CardKicker(icon: "user", text: "My work", color: BQ.brandText)
@@ -191,6 +195,9 @@ struct MyWorkSection: View {
               }
             }
           }
+        }
+        if let failure, count == 0 {
+          Text(failure).bqFont(13, 18, relativeTo: .footnote).foregroundStyle(BQ.fg2).padding(.horizontal, 4)
         }
       }
     }

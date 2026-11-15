@@ -20,10 +20,11 @@ struct ResultFactsTests {
   }
 
   @Test func aReviewSaysAllGoodOrItsCountWithTheWorstLevel() {
-    #expect(Feed.findingsLine(findings(0)).text == "All good" && Feed.findingsLine(findings(0)).tone == .ok)
-    #expect(Feed.findingsLine(findings(3, critical: 2, medium: 1)).text == "3 findings · 2 critical" && Feed.findingsLine(findings(3, critical: 2)).tone == .bad)
-    #expect(Feed.findingsLine(findings(1, high: 1)).text == "1 finding · 1 high")
-    #expect(Feed.findingsLine(findings(2, low: 1)).text == "2 findings · 1 low")
-    #expect(Feed.findingsLine(findings(2)).text == "2 findings")
+    #expect(Feed.fact(findings(0)) == .init(icon: "circle-check", text: "All good", tone: .ok))
+    #expect(Feed.fact(findings(3, critical: 2, medium: 1)) == .init(icon: "circle-alert", text: "3 findings · 2 critical", tone: .bad))
+    #expect(Feed.fact(findings(1, high: 1)).text == "1 finding · 1 high" && Feed.fact(findings(1, high: 1)).tone == .bad)
+    // Medium and low stay gray, as the design colors only good and bad.
+    #expect(Feed.fact(findings(2, low: 1)) == .init(icon: "circle-alert", text: "2 findings · 1 low", tone: .neutral))
+    #expect(Feed.fact(findings(2)).text == "2 findings")
   }
 }

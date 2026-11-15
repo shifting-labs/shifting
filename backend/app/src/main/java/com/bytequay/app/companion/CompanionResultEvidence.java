@@ -28,6 +28,7 @@ import com.bytequay.core.domain.PullRequestDetail;
 import com.bytequay.core.review.AgentReview;
 import com.bytequay.core.review.AgentReviewStore;
 import com.bytequay.core.review.ReviewFinding;
+import com.bytequay.core.store.PullRequestStore;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -36,6 +37,7 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -54,15 +56,17 @@ public class CompanionResultEvidence
     private final WorktreeService worktrees;
     private final GitCommandRunner git;
     private final AgentReviewStore reviews;
+    private final PullRequestStore stored;
 
     public CompanionResultEvidence(TaskPullRequestOwnership ownership, PullRequestService pullRequests, WorktreeService worktrees, GitCommandRunner git,
-            AgentReviewStore reviews)
+            AgentReviewStore reviews, PullRequestStore stored)
     {
         this.ownership = requireNonNull(ownership, "ownership is null");
         this.pullRequests = requireNonNull(pullRequests, "pullRequests is null");
         this.worktrees = requireNonNull(worktrees, "worktrees is null");
         this.git = requireNonNull(git, "git is null");
         this.reviews = requireNonNull(reviews, "reviews is null");
+        this.stored = requireNonNull(stored, "stored is null");
     }
 
     /**
@@ -80,10 +84,7 @@ public class CompanionResultEvidence
     {
         Optional<AgentReview> review = reviews.findReviewByTask(task.id().toString());
         Optional<PullRequest> pull = task.interactive() ? ownership.linkedPullRequest(task) : Optional.empty();
-        Optional<PullRequest> subject = review.isPresent()
-                ? review.filter(found -> found.number().isPresent())
-                        .flatMap(found -> pullRequests.findWorkspaceStored(found.workspaceId(), found.repo(), found.number().getAsInt()))
-                : pull;
+        Optional<PullRequest> subject = review.isPresent() ? review.flatMap(this::reviewed) : pull;
         Optional<PullRequestRef> reference = subject.map(found ->
                 new PullRequestRef(CompanionSnapshotService.bounded(found.repo(), 256), found.number(), CompanionSnapshotService.bounded(found.title(), 512)));
         Optional<Findings> findings = review.map(found -> findings(reviews.listFindings(found.id())));
@@ -93,6 +94,13 @@ public class CompanionResultEvidence
                 .or(() -> pull.map(found -> new Lines(found.additions(), found.deletions())));
         Optional<Integer> commits = checkout.flatMap(path -> commits(path, task.taskWorktree().orElseThrow()));
         return new Evidence(checks, lines, commits, reference, findings);
+    }
+
+    /** The pull request a review reviewed, from stored rows by repository: its own number, or the one a replay reviewed. */
+    private Optional<PullRequest> reviewed(AgentReview review)
+    {
+        OptionalInt number = review.number().isPresent() ? review.number() : review.replay().map(replay -> OptionalInt.of(replay.number())).orElse(OptionalInt.empty());
+        return number.isPresent() ? stored.findIdByRepoAndNumber(review.repo(), number.getAsInt()).flatMap(stored::findById) : Optional.empty();
     }
 
     /** Findings the review still stands by: not withdrawn and not left behind by a newer head. */

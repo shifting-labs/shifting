@@ -35,6 +35,7 @@ import com.bytequay.core.domain.PullRequestDetail;
 import com.bytequay.core.review.AgentReview;
 import com.bytequay.core.review.AgentReviewStore;
 import com.bytequay.core.review.ReviewFinding;
+import com.bytequay.core.store.PullRequestStore;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import org.junit.jupiter.api.Test;
@@ -61,7 +62,8 @@ class TestCompanionResultEvidence
     private final WorktreeService worktrees = mock(WorktreeService.class);
     private final GitCommandRunner git = new GitCommandRunner();
     private final AgentReviewStore reviews = mock(AgentReviewStore.class);
-    private final CompanionResultEvidence evidence = new CompanionResultEvidence(ownership, pullRequests, worktrees, git, reviews);
+    private final PullRequestStore stored = mock(PullRequestStore.class);
+    private final CompanionResultEvidence evidence = new CompanionResultEvidence(ownership, pullRequests, worktrees, git, reviews, stored);
     private static final PullRequestRef REFERENCE = new PullRequestRef("owner/repo", 62, "Fix the date picker");
 
     @Test
@@ -110,7 +112,8 @@ class TestCompanionResultEvidence
         AgentReview review = new AgentReview("review", "workspace", "owner/repo", OptionalInt.of(62), OptionalLong.empty(), task.id().toString(), Optional.empty(),
                 AgentReview.State.OPEN, false, Optional.empty(), Optional.empty(), Optional.empty(), 0, NOW, NOW, Optional.empty(), Optional.empty());
         when(reviews.findReviewByTask(task.id().toString())).thenReturn(Optional.of(review));
-        when(pullRequests.findWorkspaceStored("workspace", "owner/repo", 62)).thenReturn(Optional.of(pull()));
+        when(stored.findIdByRepoAndNumber("owner/repo", 62)).thenReturn(Optional.of(7L));
+        when(stored.findById(7L)).thenReturn(Optional.of(pull()));
         when(reviews.listFindings("review")).thenReturn(ImmutableList.of(finding("Critical", ReviewFinding.State.OPEN, false),
                 finding("critical", ReviewFinding.State.RESOLVED, false), finding("High", ReviewFinding.State.OPEN, false), finding("High", ReviewFinding.State.WITHDRAWN, false),
                 finding("Low", ReviewFinding.State.OPEN, true), finding(null, ReviewFinding.State.OPEN, false)));
@@ -118,6 +121,13 @@ class TestCompanionResultEvidence
         Evidence found = evidence.of(task);
         assertThat(found.pullRequest()).contains(REFERENCE);
         assertThat(found.findings()).contains(new Findings(4, 2, 1, 0, 0));
+
+        // A replay keeps the reviewed number apart from the review's own, which is empty.
+        AgentReview replay = new AgentReview("review", "workspace", "owner/repo", OptionalInt.empty(), OptionalLong.empty(), task.id().toString(), Optional.empty(),
+                AgentReview.State.OPEN, false, Optional.empty(), Optional.empty(), Optional.empty(), 0, NOW, NOW, Optional.empty(),
+                Optional.of(new AgentReview.Replay("replay", 62, false, NOW)));
+        when(reviews.findReviewByTask(task.id().toString())).thenReturn(Optional.of(replay));
+        assertThat(evidence.of(task).pullRequest()).contains(REFERENCE);
     }
 
     private static ReviewFinding finding(String severity, ReviewFinding.State state, boolean outdated)

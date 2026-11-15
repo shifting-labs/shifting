@@ -343,7 +343,7 @@ struct ResultCard: View {
       BQCard(strip: BQ.info) {
         HStack(spacing: 10) {
           DesignIcon("archive", size: 16).foregroundStyle(BQ.fg2)
-          Text("Dismissed · \(result.headline)").bqFont(15, 20, relativeTo: .subheadline).foregroundStyle(BQ.fg2).lineLimit(1)
+          Text("Dismissed · \(result.title)").bqFont(15, 20, relativeTo: .subheadline).foregroundStyle(BQ.fg2).lineLimit(1)
             .frame(maxWidth: .infinity, alignment: .leading)
           Button("Undo") {
             store.undismissResult(key)
@@ -358,19 +358,15 @@ struct ResultCard: View {
     }
   }
 
-  /// What finished, in facts rather than the agent's own words: the pull request and findings for a review; the state, turns
-  /// and time, and any pull request it opened, for a task.
+  /// The design's result card, carrying facts rather than the agent's own words: a review's pull request and findings, or a
+  /// task's state, turns, time and any pull request it opened.
   private var card: some View {
-    let outcome = result.outcome()
-    return BQCard(strip: BQ.info) {
-      CardKicker(icon: result.findings == nil ? "circle-check" : "git-pull-request", text: result.findings == nil ? "Result" : "Review", color: BQ.ok,
+    BQCard(strip: BQ.info) {
+      CardKicker(icon: "circle-check", text: "Result", color: BQ.ok,
                  side: StatusChip(icon: "clock", text: Feed.clock(Date(timeIntervalSince1970: Double(result.entry.occurredAt) / 1000))))
-      Text(result.headline).bqFont(17, 23, weight: .semibold, relativeTo: .headline).foregroundStyle(BQ.fg)
-      if let line = result.pullRequestLine {
-        PullRequestLine(text: line)
-      }
-      Text(outcome.text).bqFont(15, 20, weight: .semibold, relativeTo: .subheadline).foregroundStyle(outcome.tone.foreground)
-      CardMeta(mac: result.run.mac, text: result.pullRequestLine == nil ? result.run.task.repository : "")
+      Text(result.title).bqFont(17, 23, weight: .semibold, relativeTo: .headline).foregroundStyle(BQ.fg)
+      CardMeta(mac: result.run.mac, text: result.meta)
+      Facts(facts: result.facts)
       if continuing {
         InlineField(kind: .continue, task: result.run.task, detail: result.run.detail) { continuing = false }
       } else {
@@ -395,20 +391,26 @@ struct ResultCard: View {
   private func dismiss() {
     let key = Feed.resultKey(macID: result.run.mac.id, id: result.id)
     store.dismissResult(key)
-    shell.undo = Shell.Undo(title: result.headline, key: key)
+    shell.undo = Shell.Undo(title: result.title, key: key)
   }
 }
 
-/// A result's pull request: "owner/repo #142", with its title for a task's.
-struct PullRequestLine: View {
-  let text: String
+/// The design's evidence chips: an icon and short text each, wrapping onto new lines.
+struct Facts: View {
+  let facts: [Feed.Fact]
 
   var body: some View {
-    HStack(alignment: .firstTextBaseline, spacing: 6) {
-      DesignIcon("git-pull-request", size: 14).foregroundStyle(BQ.fg2)
-      Text(text).foregroundStyle(BQ.fg2)
+    if !facts.isEmpty {
+      FlowRow(spacing: 14, lineSpacing: 6) {
+        ForEach(facts, id: \.self) { fact in
+          HStack(spacing: 5) {
+            DesignIcon(fact.icon, size: 15)
+            Text(fact.text)
+          }
+          .bqFont(14, 19, weight: .semibold, relativeTo: .subheadline).foregroundStyle(fact.tone.foreground)
+        }
+      }
     }
-    .bqFont(15, 20, relativeTo: .subheadline)
   }
 }
 

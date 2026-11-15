@@ -19,6 +19,7 @@ struct ReadPolling: ViewModifier {
   @Environment(CompanionSyncService.self) private var sync
   @Environment(\.scenePhase) private var phase
   let addresses: [ReadAddress]
+  var interval: Duration = .seconds(20)
   private var current: [ReadAddress] {
     store.isPreview || phase != .active || !sync.accountVerified ? [] : addresses
   }
@@ -31,7 +32,7 @@ struct ReadPolling: ViewModifier {
         for address in requested where !Task.isCancelled {
           await sync.load(address.query, macID: address.macID, store: store)
         }
-        do { try await Task.sleep(for: .seconds(20)) } catch { break }
+        do { try await Task.sleep(for: interval) } catch { break }
       }
       for address in requested {
         await sync.release(address.query, macID: address.macID)

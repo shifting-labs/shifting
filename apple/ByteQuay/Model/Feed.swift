@@ -233,49 +233,72 @@ struct Feed {
       result?.findings
     }
 
-    /// The card's heading: the reviewed pull request's title, else the task's.
-    var headline: String {
+    /// The design's title line: the reviewed pull request's title, else the task's.
+    var title: String {
       findings == nil ? run.task.title : result?.pullRequest?.title ?? run.task.title
     }
 
-    /// The pull request as "owner/repo #142", with its title when the heading is the task's.
-    var pullRequestLine: String? {
-      result.flatMap { Feed.pullRequestLine($0, titled: findings == nil) }
+    /// The design's meta line beside the Mac: a review's "owner/repo #142", else the task's repository.
+    var meta: String {
+      if findings != nil, let pull = result?.pullRequest {
+        return "\(pull.repository) #\(pull.number)"
+      }
+      return run.task.repository
     }
 
-    /// What came of it: a review's findings, else the task's state, turns and, unless `timed` is off, how long it ran.
-    func outcome(timed: Bool = true) -> (text: String, tone: Tone) {
+    /// The design's evidence chips: a review's findings; else the task's state, turns, run time and the pull request it opened.
+    var facts: [Fact] {
+      guard let result else { return [] }
       if let findings {
-        return Feed.findingsLine(findings)
+        return [Feed.fact(findings)]
       }
-      let state: (String, Tone) = switch run.task.status {
-      case .failed: (String(localized: "Failed"), .bad)
-      case .stopped: (String(localized: "Stopped"), .neutral)
-      default: switch result?.readyForDelivery {
-        case false?: (String(localized: "Needs work"), .warn)
-        case true?: (String(localized: "Ready"), .ok)
-        case nil: (String(localized: "Done"), .ok)
+      let state = switch run.task.status {
+      case .failed: Fact(icon: "circle-x", text: String(localized: "Failed"), tone: .bad)
+      case .stopped: Fact(icon: "circle-stop", text: String(localized: "Stopped"), tone: .neutral)
+      default: switch result.readyForDelivery {
+        case false?: Fact(icon: "circle-alert", text: String(localized: "Needs work"), tone: .neutral)
+        case true?: Fact(icon: "circle-check", text: String(localized: "Ready"), tone: .ok)
+        case nil: Fact(icon: "circle-check", text: String(localized: "Done"), tone: .ok)
         }
       }
-      let turns = result.map { $0.turns == 1 ? String(localized: "1 turn") : String(localized: "\($0.turns) turns") }.flatMap { result?.turns == 0 ? nil : $0 }
-      let seconds = Double(run.task.runSeconds(finishedAt: result.map { Date(timeIntervalSince1970: Double($0.updatedAt) / 1000) }))
-      let time = timed ? seconds < 60 ? String(localized: "<1 min") : Feed.span(seconds) : nil
-      return ([state.0, turns, time].compactMap(\.self).joined(separator: " · "), state.1)
+      var facts = [state]
+      if result.turns > 0 {
+        facts.append(Fact(icon: "message-square", text: result.turns == 1 ? String(localized: "1 turn") : String(localized: "\(result.turns) turns"), tone: .neutral))
+      }
+      let seconds = Double(run.task.runSeconds(finishedAt: Date(timeIntervalSince1970: Double(result.updatedAt) / 1000)))
+      facts.append(Fact(icon: "clock", text: seconds < 60 ? String(localized: "<1 min") : Feed.span(seconds), tone: .neutral))
+      if let pull = result.pullRequest {
+        facts.append(Feed.fact(pull))
+      }
+      return facts
+    }
+
+    /// One line for a list row: the facts without the run time, which the row shows on its own.
+    var line: String {
+      facts.filter { $0.icon != "clock" }.map(\.text).joined(separator: " · ")
     }
   }
 
-  /// A result's pull request as "owner/repo #142", with " · its title" when `titled`.
-  nonisolated static func pullRequestLine(_ result: ReadTaskLatestResult, titled: Bool) -> String? {
-    result.pullRequest.map { titled ? "\($0.repository) #\($0.number) · \($0.title)" : "\($0.repository) #\($0.number)" }
+  /// An evidence chip: an icon and short text, green or red only when good or bad.
+  struct Fact: Hashable {
+    let icon: String
+    let text: String
+    let tone: Tone
   }
 
-  /// A review's findings: "All good", or the count with its most severe level, such as "3 findings · 2 critical".
-  nonisolated static func findingsLine(_ findings: ReadTaskLatestResult.Findings) -> (text: String, tone: Tone) {
-    guard findings.total > 0 else { return (String(localized: "All good"), .ok) }
+  /// A review's findings: "All good", or the count with its most severe level, such as "3 findings · 2 critical"; red for critical or high.
+  nonisolated static func fact(_ findings: ReadTaskLatestResult.Findings) -> Fact {
+    guard findings.total > 0 else { return Fact(icon: "circle-check", text: String(localized: "All good"), tone: .ok) }
     let total = findings.total == 1 ? String(localized: "1 finding") : String(localized: "\(findings.total) findings")
-    let levels: [(Int, String, Tone)] = [(findings.critical, String(localized: "critical"), .bad), (findings.high, String(localized: "high"), .warn),
-                                         (findings.medium, String(localized: "medium"), .warn), (findings.low, String(localized: "low"), .neutral)]
-    return levels.first { $0.0 > 0 }.map { ("\(total) · \($0.0) \($0.1)", $0.2) } ?? (total, .warn)
+    let levels = [(findings.critical, String(localized: "critical")), (findings.high, String(localized: "high")), (findings.medium, String(localized: "medium")),
+                  (findings.low, String(localized: "low"))]
+    let worst = levels.first { $0.0 > 0 }
+    return Fact(icon: "circle-alert", text: worst.map { "\(total) · \($0.0) \($0.1)" } ?? total, tone: findings.critical + findings.high > 0 ? .bad : .neutral)
+  }
+
+  /// The pull request a task opened: its number and title.
+  nonisolated static func fact(_ pull: ReadTaskLatestResult.PullRequest) -> Fact {
+    Fact(icon: "git-pull-request", text: "#\(pull.number) \(pull.title)", tone: .neutral)
   }
 
   /// Results not dismissed on this phone, newest first; `keeping` is one just dismissed that can still be undone.
