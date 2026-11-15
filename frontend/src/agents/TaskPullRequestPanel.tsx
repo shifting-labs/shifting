@@ -12,7 +12,6 @@
  * limitations under the License.
  */
 
-import { GitPullRequest } from 'lucide-react';
 import React from 'react';
 import type { LocalReviewThreads } from '../pulls/local-review/types';
 import PullChanges, { DiffViewer, pullReviewThreads, type AgentReviewProjection, type CommitRange, type DiffAgentComment } from '../pulls/PullChanges';
@@ -198,34 +197,25 @@ export function TaskChangesView({
  * Check again is the only button in the panel: it re-reads the branch from the provider, which is how a
  * pull request opened outside this task reaches the panel between turns.
  */
-export function NoPullRequestView({ branch, repository, onCheck, checking = false }: {
+export function NoPullRequestView({ branch, onCheck, checking = false }: {
   branch: string | null;
-  repository: string | null;
   /** Absent in a static render, and while the task is busy enough that a lookup would be stale. */
   onCheck?: () => void;
   checking?: boolean;
 }): React.JSX.Element {
   return (
     <div className="agt-nopr">
-      <span className="agt-nopr__mark" aria-hidden="true"><GitPullRequest /></span>
       <div className="agt-nopr__title">No pull request yet</div>
-      <div className="agt-nopr__body">
-        This task&apos;s branch {branch !== null && <><code>{branch}</code> </>}
-        has no open PR{repository !== null && <> on <strong>{repository}</strong></>}.
-      </div>
+      {branch !== null && <span className="agt-nopr__branch" title={branch}>{branch}</span>}
       <button
         type="button"
         className="agt-nopr__check"
         disabled={onCheck === undefined || checking}
-        title="Reads this branch's pull requests again"
+        title="Reads this branch's pull requests again. ByteQuay also reads them when the task opens and after every turn."
         onClick={onCheck}
       >
         {checking ? 'Checking…' : 'Check again'}
       </button>
-      <div className="agt-nopr__note">
-        ByteQuay reads this branch when the task opens and after every turn. A pull request opened
-        from the agent or on the remote appears at the next check.
-      </div>
     </div>
   );
 }

@@ -142,12 +142,12 @@ describe('the queue behind a running turn', () => {
   it('blocks Complete for live queue work but lets an uncertain row reach confirmation', () => {
     for (const state of ['QUEUED', 'PAUSED', 'STARTING']) {
       const waiting = body({ turn: turn('COMPLETED'), queue: [queued('q-1', state, 'Still waiting')] });
-      expect(waiting).toMatch(/class="agt-headbtn"[^>]*aria-label="Mark it complete"[^>]*disabled/);
+      expect(waiting).toMatch(/role="menuitem" aria-disabled="true"[^>]*>Mark complete</);
       expect(waiting).toContain('Run or remove every waiting queued message first');
     }
 
     const uncertain = body({ turn: turn('COMPLETED'), queue: [queued('q-1', 'UNCERTAIN', 'Maybe sent')] });
-    expect(uncertain).not.toMatch(/class="agt-headbtn"[^>]*aria-label="Mark it complete"[^>]*disabled/);
+    expect(uncertain).toMatch(/role="menuitem" aria-disabled="false"[^>]*>Mark complete</);
   });
 
   it('shows a starting row with a spinner and nothing to press', () => {
@@ -580,7 +580,7 @@ describe('CI automation presentation', () => {
       developmentCi: { ...CI_PROJECTION, status: 'ACTIVE', activity: 'WATCHING_CI', attemptsUsed: 0, canMessage: false } } };
     const html = renderTaskBody(state);
     expect(html).toContain('Waiting for CI</span>');
-    expect(html).toContain('class="agt-state is-idle">Idle</span>');
+    expect(html).toContain('<span class="tb-state is-idle" title="Idle"><i aria-hidden="true"></i><span>Idle</span></span>');
     expect(html).not.toContain('agt-spin');
     expect(html).not.toContain('agt-stop-square');
     expect(html).not.toContain('>Steer<');

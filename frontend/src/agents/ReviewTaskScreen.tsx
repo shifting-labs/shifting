@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import PullsScreen, { carriedPanelTab, PullDetailHeader, type HeaderTab } from '../pulls/PullsScreen';
+import PullsScreen, { PullDetailHeader, type HeaderTab } from '../pulls/PullsScreen';
 import AgentReviewTab, { type ReviewNavigationTarget } from '../pulls/agent-review/AgentReviewTab';
 import CodeTestsTab from '../pulls/code-tests/CodeTestsTab';
 import WorktreeChanges from '../pulls/code-tests/WorktreeChanges';
@@ -78,11 +78,8 @@ function LocalReviewWorkspace({ review, onReviewChange, onBack, headerAction }: 
   headerAction?: ReactNode;
 }): React.JSX.Element {
   const pane = useTaskPane();
-  // Changes, or the tab an agent switch carried here; a local review's Changes is its worktree's.
-  const [tab, setTab] = useState<HeaderTab | 'agents' | 'discussions'>(() => {
-    const carried = carriedPanelTab();
-    return carried === null || carried === 'files' ? 'changes' : carried;
-  });
+  // A local review's Changes is its worktree's.
+  const [tab, setTab] = useState<HeaderTab | 'agents' | 'discussions'>('changes');
   const coveredAgentTab = useRef<HeaderTab>('changes');
   if (tab !== 'agents' && tab !== 'discussions') coveredAgentTab.current = tab;
   const [agentTabTarget, setAgentTabTarget] = useState<HTMLSpanElement | null>(null);
@@ -122,7 +119,7 @@ function LocalReviewWorkspace({ review, onReviewChange, onBack, headerAction }: 
         onChangesToolbar={setChangesToolbar}
         onRefresh={async () => onReviewChange(await window.bridge.getAgentReview(review.id))} refreshing={false}
         onReviewSubmitted={() => {}} pendingComments={[]}
-        onNavigate={route => leave(() => { window.location.hash = route; })} agent="reviewer" />
+        agent="reviewer" />
       <div className="agt-panel__scroll" ref={setAgentBodyTarget} hidden={tab !== 'agents' && tab !== 'discussions'} />
       <div className="pull-detail__body pull-detail__review" hidden={tab !== 'review'}>
         <AgentReviewTab workspaceId={review.workspaceId} viewer={null} review={review} onReviewChange={onReviewChange}

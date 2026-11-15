@@ -79,6 +79,7 @@ type Status = 'checking' | 'needs-pat' | 'needs-setup' | 'ready';
 function layerKey(layer: ZoomedReference): string {
   if (layer.kind === 'work') return `work:${layer.workspaceId}:${layer.itemId}`;
   if (layer.kind === 'task') return `task:${layer.workspaceId}:${layer.taskId}`;
+  if (layer.kind === 'review') return `review:${layer.workspaceId}:${layer.reviewId}`;
   return layer.kind === 'jira'
     ? `jira:${layer.connectionId}/${layer.cloudId}/${layer.issueId}`
     : `${layer.kind}:${layer.workspaceId ?? (layer.kind === 'pull' && layer.accountId !== undefined ? `account:${layer.accountId}` : '')}:${layer.repo}#${layer.number}`;
@@ -371,6 +372,11 @@ function AppContent() {
       backToApp();
       setPaletteOpen(false);
       const target = (event as CustomEvent<ZoomedReference>).detail;
+      // A link back to the task under the layers returns to it instead of stacking a second copy on top.
+      if (target.kind === 'task' && window.location.hash === workspaceAgentTaskRoute(target.workspaceId, target.taskId)) {
+        setLayers([]);
+        return;
+      }
       // Keep the Assistant behind the detail it opened, including any further layers opened from that detail.
       if (assistantOpen) setAssistantDetails(current => new Set([...current, layerKey(target)]));
       // A reference that is already open comes back to the top, as it was, instead of opening twice; a start, such as an Epic's Run,
@@ -861,7 +867,7 @@ function AppContent() {
                 />
                 </PullRequestWorkspaceProvider>
               )}
-              {(layer.kind === 'work' || layer.kind === 'task') && <WorkspaceItemLayer target={layer} onClose={() => closeLayer(key)} />}
+              {(layer.kind === 'work' || layer.kind === 'task' || layer.kind === 'review') && <WorkspaceItemLayer target={layer} onClose={() => closeLayer(key)} />}
               {layer.kind === 'jira' && <JiraTicketLayer location={layer} start={layer.start} draft={layer.draft} replaces={layer.replaces} send={layer.send} onClose={() => closeLayer(key)} />}
             </div>
           </LayerCovered.Provider>

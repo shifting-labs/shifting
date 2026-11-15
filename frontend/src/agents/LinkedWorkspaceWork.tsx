@@ -12,12 +12,19 @@
  * limitations under the License.
  */
 import { useAsyncAction } from '../useAsyncAction';
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { Check, ChevronDown, CornerDownRight, GitMerge, GitPullRequest, Square, X } from 'lucide-react';
+import { relativeTime } from '@bytequay/ui/relativeTime';
+import { zoomReference } from '../githubReference';
 import type { LinkedWorkspaceWorkDto } from '../types';
 import { settingsRoute } from '../settings/routes';
 import { workspaceAgentTaskRoute } from '../workspaces/model';
 import RepoAvatar from '../RepoAvatar';
 import { renderMarkdown } from './markdown';
+import { stamp } from './AgentConversation';
+import { InstructionCard, InstructionPrompt, type InstructionLink } from './InstructionCard';
+import { Card } from '../cards/Card';
+import { CheckCounts, PrStateChip } from '../pulls/PrChips';
 import '../css/linked-work.css';
 
 const labels: Record<string, string> = { STARTING: 'Starting', RUNNING: 'Running', STOPPING: 'Stopping', NEEDS_YOU: 'Needs you',
@@ -47,51 +54,145 @@ export function useLinkedWorkspaceWork(workspaceId?: string, taskId?: string) {
   return { links, incoming, error };
 }
 
+const LIVE = new Set(['STARTING', 'RUNNING', 'STOPPING']);
+const ENDED = new Set(['FAILED', 'STOPPED', 'UNAVAILABLE']);
+const DIRECTIONS = { UPSTREAM: 'Upstream', DOWNSTREAM: 'Downstream', DEPENDENCY: 'Dependency', DEPENDENT: 'Dependent' } as const;
+export type Direction = keyof typeof DIRECTIONS;
+
+/** Where the other repository sits, seen from the one asking; the sentence sits in the tooltip. */
+export function DirectionChip({ direction, repository, from }: { direction: Direction; repository: string; from: string }): React.JSX.Element {
+  const title = direction === 'UPSTREAM' ? `${repository} is upstream of ${from}` : direction === 'DOWNSTREAM' ? `${repository} is a fork of ${from}`
+    : direction === 'DEPENDENCY' ? `${from} depends on ${repository}` : `${repository} depends on ${from}`;
+  return <span className="linked-dir" title={title}>{DIRECTIONS[direction]}</span>;
+}
+
+/** Long text folded to about three lines, with Show more when it does not fit. */
+export function FoldText({ children, className = '' }: { children: ReactNode; className?: string }): React.JSX.Element {
+  const [open, setOpen] = useState(false);
+  const [overflows, setOverflows] = useState(false);
+  const body = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const node = body.current;
+    if (node === null || open) return;
+    const measure = () => setOverflows(node.scrollHeight > node.clientHeight + 1);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [open, children]);
+  return <div className={`fold-text ${className}`.trim()}>
+    <div ref={body} className={`fold-text__body${open ? '' : ' is-folded'}`}>{children}</div>
+    {(overflows || open) && <button type="button" className="bq-quiet" aria-expanded={open} onClick={quiet(() => setOpen(value => !value))}>{open ? 'Show less' : 'Show more'}</button>}
+  </div>;
+}
+
+/** A click on a control inside a card never also opens the card. */
+function quiet(action: () => void) {
+  return (event: React.MouseEvent) => { event.stopPropagation(); action(); };
+}
+
+function requestMeta(work: LinkedWorkspaceWorkDto): ReactNode {
+  return <>{work.purpose === 'INVESTIGATE' ? 'Investigation' : 'Fix'} at {work.revision === 'default branch' ? 'default branch' : <code>{work.revision}</code>}
+    {work.commit !== null && <> · commit <code title={work.commit}>{work.commit.slice(0, 12)}</code></>} · {stamp(work.createdAt, Date.now())}</>;
+}
+
+/** The starting task's card for work it handed to a related repository: the pull request first, the request folded away. */
 export function LinkedWorkCard({ work, source = false }: { work: LinkedWorkspaceWorkDto; source?: boolean }) {
   const { busy, error, run } = useAsyncAction(String);
+  const [requestOpen, setRequestOpen] = useState(false);
+  const [commandsOpen, setCommandsOpen] = useState(false);
   const [owner, repo] = work.repository.split('/');
+  const taskId = work.targetTaskId;
+  const pr = work.pullRequest;
   const result = work.result?.split(/^#{1,6} Commands and limitations\s*$/m, 2);
-  const target = work.targetTaskId ? workspaceAgentTaskRoute(work.targetWorkspaceId, work.targetTaskId) : null;
+  const tone = LIVE.has(work.state) ? 'live' : work.state === 'NEEDS_YOU' ? 'warn' : work.state === 'FAILED' ? 'err' : work.state === 'FINISHED' ? 'done' : 'quiet';
+  const reason = ENDED.has(work.state) ? work.limitation ?? labels[work.state] : null;
+  // Text selected inside the card is being read, not a request to leave for the task.
+  const openTask = () => {
+    if (taskId !== null && window.getSelection()?.isCollapsed !== false) zoomReference({ kind: 'task', workspaceId: work.targetWorkspaceId, taskId, from: work.sourceTitle });
+  };
+  const openPr = (number: number) => zoomReference({ kind: 'pull', repo: work.repository, number, workspaceId: work.targetWorkspaceId });
   const stop = async () => {
-    const taskId = work.targetTaskId;
     if (!taskId) return;
     return run(async () => {
       const impact = await window.bridge.getAgentRuntimeStopImpact(taskId, work.targetWorkspaceId);
       await window.bridge.stopAgentRuntime(taskId, work.targetWorkspaceId, impact.generation);
     });
   };
-  return <div className="linked-work-entry">
-    {source && <div className="linked-work-source">Requested in <a href={workspaceAgentTaskRoute(work.sourceWorkspaceId, work.sourceTaskId)}>“{work.sourceTitle}”</a> in {work.sourceRepository}</div>}
-    <article className="linked-work-card">
-      <div className="linked-work-head"><span className="linked-work-purpose">{work.purpose === 'INVESTIGATE' ? 'Investigation' : 'Fix'}</span><span>in</span>
-        <RepoAvatar owner={owner} repo={repo} size={16} radius={3} /><strong>{target ? <a href={target}>{work.repository}</a> : work.repository}</strong>
-        <span className="linked-work-kind">{work.kind === 'FORK' ? 'Fork' : 'Dependency'}</span>
-        <span className={`linked-work-state is-${work.state.toLowerCase()}`}>{labels[work.state] ?? work.state}</span>
+  const head = <>
+    {work.direction === null ? <span className="linked-dir">{work.kind === 'FORK' ? 'Fork' : 'Dependency'}</span>
+      : <DirectionChip direction={work.direction} repository={work.repository} from={work.sourceRepository} />}
+    <RepoAvatar owner={owner} repo={repo} size={16} radius={4} />
+    <span className="linked-card__repo" title={work.repository}>{work.repository}</span>
+  </>;
+  const prLink = pr !== null && <button type="button" className="linked-card__pr" title={`Open #${pr.number} here · Esc returns`} onClick={quiet(() => openPr(pr.number))}>
+    #{pr.number} {pr.title}
+  </button>;
+  const sourceLine = source && <div className="linked-work-source">Requested in <a href={workspaceAgentTaskRoute(work.sourceWorkspaceId, work.sourceTaskId)}>“{work.sourceTitle}”</a> in {work.sourceRepository}</div>;
+  const label = `${work.purpose === 'INVESTIGATE' ? 'Investigation' : 'Fix'} in ${work.repository}: ${work.targetTitle}`;
+  if (pr !== null && pr.state.toLowerCase() === 'merged') return <div className="linked-work-entry">{sourceLine}
+    <Card compact className="linked-card is-merged" label={label} onOpen={openTask}>
+      {head}<GitMerge className="linked-card__pr-icon is-merged" aria-hidden="true" />{prLink}<PrStateChip state={pr.state} draft={pr.draft} />
+    </Card>
+  </div>;
+  const stateText = work.state === 'RUNNING' ? `Running · ${relativeTime(work.createdAt, { suffix: false })}` : labels[work.state] ?? work.state;
+  return <div className="linked-work-entry">{sourceLine}
+    <Card compact className={`linked-card is-${tone}`} label={label} onOpen={openTask}>
+      <div className="linked-card__head">
+        {head}
+        <span className={`linked-card__state is-${tone}`}>
+          {tone === 'err' ? <X aria-hidden="true" /> : tone === 'done' ? <Check aria-hidden="true" /> : tone !== 'quiet' && <i aria-hidden="true" />}
+          {stateText}
+        </span>
       </div>
-      <div className="linked-work-body"><p>{work.question}</p>
-        <div className="linked-work-meta"><code title={work.commit ?? undefined}>{work.revision} · {work.commit?.slice(0, 12) ?? 'unresolved'}</code>
-          {target && <a href={target} title={`${work.repository} · ${work.targetTitle}`}>Open conversation ›</a>}</div>
-        {work.limitation && <p className="linked-work-limitation">{work.limitation}</p>}
-        {result && <div className="agt-markdown linked-work-result">{renderMarkdown(result[0], work.repository)}
-          {result[1] && <details><summary>Commands and limitations</summary>{renderMarkdown(result[1], work.repository)}</details>}
-        </div>}
-        {work.state === 'UNAVAILABLE' && <a className="setw-btn" href={settingsRoute('ws-repository', work.sourceWorkspaceId)}>Open workspace settings</a>}
-        {work.state === 'NEEDS_YOU' && target && <a className="setw-btn" href={target}>Answer in conversation</a>}
-        {(work.state === 'RUNNING' || work.state === 'NEEDS_YOU') && <button type="button" className="setw-btn" disabled={busy} onClick={() => void stop()}>Stop</button>}
-        {error && <div role="alert" className="linked-work-limitation">{error}</div>}
-      </div>
-      {work.purpose === 'INVESTIGATE' && <div className="linked-work-foot">Investigation only — PR, CI fix and review-summary automation are off.</div>}
-    </article>
+      {pr !== null && <div className="linked-card__pr-line">
+        <GitPullRequest className={`linked-card__pr-icon is-${pr.state.toLowerCase() === 'closed' ? 'closed' : pr.draft ? 'draft' : 'open'}`} aria-hidden="true" />
+        {prLink}
+        <span className="linked-card__pr-facts"><PrStateChip state={pr.state} draft={pr.draft} /><CheckCounts checks={pr.checks} /></span>
+      </div>}
+      {pr === null && reason === null && <div className="linked-card__title">{work.targetTitle}</div>}
+      {pr?.body != null && <FoldText className="linked-card__body agt-markdown">{renderMarkdown(pr.body, work.repository)}</FoldText>}
+      {result && <div className="linked-card__result">
+        <FoldText className="agt-markdown">{renderMarkdown(result[0], work.repository)}</FoldText>
+        {result[1] && <>
+          <button type="button" className="bq-quiet" aria-expanded={commandsOpen} onClick={quiet(() => setCommandsOpen(value => !value))}>
+            Commands and limitations<ChevronDown aria-hidden="true" />
+          </button>
+          {commandsOpen && <div className="agt-markdown linked-card__commands">{renderMarkdown(result[1], work.repository)}</div>}
+        </>}
+      </div>}
+      {reason === null && work.limitation !== null && <p className="linked-card__note">{work.limitation}</p>}
+      {reason !== null ? <div className="linked-card__actions">
+        <span className="linked-card__reason" title={reason}>{reason}</span>
+        {work.state === 'UNAVAILABLE'
+          ? <a className="bq-btn" href={settingsRoute('ws-repository', work.sourceWorkspaceId)} onClick={event => event.stopPropagation()}>Open repository settings</a>
+          : taskId !== null && <button type="button" className="bq-btn" onClick={quiet(openTask)}>Open task</button>}
+      </div> : <div className="linked-card__actions">
+        <button type="button" className="bq-quiet" aria-expanded={requestOpen} title={requestOpen ? 'Hide the request' : 'Show the exact request'}
+          onClick={quiet(() => setRequestOpen(value => !value))}>Request<ChevronDown aria-hidden="true" /></button>
+        <span className="linked-card__gap" />
+        {(work.state === 'RUNNING' || work.state === 'NEEDS_YOU') && <button type="button" className="bq-btn" title="Stop the linked task" disabled={busy}
+          onClick={quiet(() => void stop())}><Square aria-hidden="true" />Stop</button>}
+        {work.state === 'NEEDS_YOU' && taskId !== null && <button type="button" className="bq-btn is-primary" onClick={quiet(openTask)}>Answer</button>}
+        {taskId !== null && <button type="button" className="bq-btn" title="Open the linked task here · Esc returns" onClick={quiet(openTask)}>Open task</button>}
+      </div>}
+      {error && <div role="alert" className="linked-card__note">{error}</div>}
+      {requestOpen && <div className="linked-card__request"><InstructionPrompt meta={requestMeta(work)} prompt={work.question} /></div>}
+    </Card>
   </div>;
 }
 
-export function LinkedWorkRequest({ work }: { work: LinkedWorkspaceWorkDto }) {
-  return <div className="agt-user__bubble linked-work-request">
-    <div className="agt-user__attribution">ByteQuay · Request from {work.sourceRepository} · {work.purpose === 'INVESTIGATE' ? 'investigation' : 'fix'} at {work.revision}
-      {work.commit && <code title={work.commit}> ({work.commit.slice(0, 12)})</code>}</div>
-    <p>{work.question}</p>
-    <a href={workspaceAgentTaskRoute(work.sourceWorkspaceId, work.sourceTaskId)}>From “{work.sourceTitle}” in {work.sourceRepository} ›</a>
-  </div>;
+/** The started task's first turn: one row naming where the request came from, unfolding to the exact prompt. */
+export function LinkedWorkRequest({ work, prompt }: { work: LinkedWorkspaceWorkDto; prompt: string }) {
+  const investigation = work.purpose === 'INVESTIGATE';
+  const source = work.sourcePullRequest;
+  const links: InstructionLink[] = [{ label: work.sourceTitle, title: `Open the starting task: ${work.sourceTitle}`,
+    onActivate: () => zoomReference({ kind: 'task', workspaceId: work.sourceWorkspaceId, taskId: work.sourceTaskId, from: work.targetTitle }) }];
+  if (source !== null) links.push({ label: `#${source.number}`, icon: GitPullRequest, title: `Open #${source.number} · ${source.title}`,
+    onActivate: () => zoomReference({ kind: 'pull', repo: work.sourceRepository, number: source.number, workspaceId: work.sourceWorkspaceId }) });
+  return <InstructionCard icon={CornerDownRight} action={investigation ? 'Investigation request from' : 'Fix request from'} topic={work.sourceRepository}
+    links={links} prompt={prompt}
+    meta={requestMeta(work)} />;
 }
 
 export function LinkedWorkList({ links, error }: { links: LinkedWorkspaceWorkDto[]; error: string | null }) {

@@ -35,12 +35,16 @@ import com.bytequay.agent.spi.AgentLaneId;
 import com.bytequay.agent.spi.AgentPermissionPolicy;
 import com.bytequay.app.agent.runtime.ReviewFixTurns;
 import com.bytequay.app.git.command.GitCommandRunner;
+import com.bytequay.app.service.pr.PullRequestService;
 import com.bytequay.app.service.settings.AgentModelType;
 import com.bytequay.app.service.settings.AppSettingsService;
 import com.bytequay.app.service.settings.ModelSettingsService;
+import com.bytequay.app.workspace.TaskPullRequestOwnership;
 import com.bytequay.app.workspace.WorkspaceOperationLocks;
 import com.bytequay.app.workspace.WorkspaceRelationships;
 import com.bytequay.app.workspace.WorkspaceRepositoryService;
+import com.bytequay.core.domain.PullRequest;
+import com.bytequay.core.domain.PullRequestDetail;
 import com.bytequay.core.domain.Workspace;
 import com.bytequay.core.review.AgentReviewStore;
 import com.bytequay.core.store.AppSettingsStore;
@@ -88,12 +92,15 @@ public class RelatedWorkspaceWork
     private final AppSettingsService appSettings;
     private final GitCommandRunner git;
     private final InteractiveTaskNaming naming;
+    private final TaskPullRequestOwnership ownership;
+    private final PullRequestService pullRequests;
     private final Striped<Lock> requests = Striped.lock(64);
 
     public RelatedWorkspaceWork(AppSettingsStore settings, ObjectMapper mapper, WorkspaceRelationships relationships,
             WorkspaceRepositoryService repositories, AgentTaskStore tasks, AgentTurnStore turns, AgentApprovalStore approvals,
             TaskLogStore logs, AgentReviewStore reviews, InteractiveAgentTaskCreator creator, AgentTurnService turnService,
-            AgentTaskService taskService, ModelSettingsService models, AppSettingsService appSettings, GitCommandRunner git, InteractiveTaskNaming naming)
+            AgentTaskService taskService, ModelSettingsService models, AppSettingsService appSettings, GitCommandRunner git, InteractiveTaskNaming naming,
+            TaskPullRequestOwnership ownership, PullRequestService pullRequests)
     {
         this.settings = requireNonNull(settings, "settings is null");
         this.mapper = requireNonNull(mapper, "mapper is null");
@@ -111,6 +118,8 @@ public class RelatedWorkspaceWork
         this.appSettings = requireNonNull(appSettings, "appSettings is null");
         this.git = requireNonNull(git, "git is null");
         this.naming = requireNonNull(naming, "naming is null");
+        this.ownership = requireNonNull(ownership, "ownership is null");
+        this.pullRequests = requireNonNull(pullRequests, "pullRequests is null");
     }
 
     public enum Purpose { INVESTIGATE, FIX }
@@ -144,7 +153,13 @@ public class RelatedWorkspaceWork
     public record View(String sourceWorkspaceId, String sourceRepository, String sourceTaskId, String sourceTitle, String sourceTurnId, String targetTaskId,
             String targetWorkspaceId, String targetTitle, String repository, String kind, String purpose, String question,
             String revision, Optional<String> commit, String state, Optional<String> turnId, Optional<String> result, Optional<String> limitation,
-            Instant createdAt, boolean archived) {}
+            Instant createdAt, boolean archived, Optional<String> direction, Optional<LinkedPullRequest> sourcePullRequest, Optional<LinkedPullRequest> pullRequest) {}
+
+    /** A task's pull request as stored; checks and description come from the stored detail, absent until it was read once. */
+    public record LinkedPullRequest(int number, String title, String state, boolean draft, Optional<Checks> checks, Optional<String> body) {}
+
+    /** Skipped also counts cancelled and neutral runs: neither passes nor blocks. */
+    public record Checks(int passed, int failed, int pending, int skipped) {}
 
     /**
      * The agent asks for this work, not the user, so it can reach no further than the scope the user accepted for the task
@@ -328,7 +343,38 @@ public class RelatedWorkspaceWork
                 target.map(task -> task.id().toString()).orElse(null), link.request().workspaceId(), target.map(AgentTask::title).orElse("Not started"),
                 link.repository(), link.kind().name(), link.request().purpose().name(), link.request().question(), link.request().revision().orElse("default branch"),
                 target.flatMap(AgentTask::taskWorktree).map(worktree -> worktree.startCommit()).or(() -> link.request().commit()), state,
-                turn.map(value -> value.id().toString()), result, limitation, link.createdAt(), source.flatMap(AgentTask::archivedAt).isPresent());
+                turn.map(value -> value.id().toString()), result, limitation, link.createdAt(), source.flatMap(AgentTask::archivedAt).isPresent(),
+                relationships.related(workspaceId).stream().filter(value -> value.workspaceId().equals(link.request().workspaceId())).findFirst()
+                        .map(value -> value.position().name()),
+                source.flatMap(this::pullRequest), target.flatMap(this::pullRequest));
+    }
+
+    private Optional<LinkedPullRequest> pullRequest(AgentTask task)
+    {
+        return ownership.linkedPullRequest(task).map(pr -> summary(pr, pullRequests.findPullRequestDetail(pr.repo(), pr.number())));
+    }
+
+    static LinkedPullRequest summary(PullRequest pr, Optional<PullRequestDetail> detail)
+    {
+        return new LinkedPullRequest(pr.number(), pr.title(), pr.state(), pr.draft(), detail.map(RelatedWorkspaceWork::checks),
+                detail.map(PullRequestDetail::body).filter(body -> !body.isBlank()));
+    }
+
+    private static Checks checks(PullRequestDetail detail)
+    {
+        int passed = 0;
+        int failed = 0;
+        int pending = 0;
+        int skipped = 0;
+        for (PullRequestDetail.CheckRun check : detail.checkRuns()) {
+            switch (String.valueOf(check.category())) {
+                case "successful" -> passed++;
+                case "failing" -> failed++;
+                case "pending" -> pending++;
+                default -> skipped++;
+            }
+        }
+        return new Checks(passed, failed, pending, skipped);
     }
 
     private static String message(Link link)

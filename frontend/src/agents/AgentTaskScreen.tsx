@@ -19,7 +19,6 @@ import UnsavedChanges from '../ide/UnsavedChanges';
 import type { AttentionItem } from '../home/attention';
 import { useAttentionVisit } from '../home/useAttentionVisit';
 import type { DiffAgentComment } from '../pulls/PullChanges';
-import { carriedPanelTab } from '../pulls/PullsScreen';
 import { useLocalReviewThreads } from '../pulls/local-review/useLocalReviewThreads';
 import { pullRequestDiffRevision, usePullRequestChanges } from '../pulls/usePullRequestChanges';
 import { gitHubRetryAt, usePullRequestDetail } from '../pulls/usePullRequestDetail';
@@ -88,6 +87,10 @@ interface AgentTaskScreenProps {
   /** Electron's bridge unless a test supplies its own. */
   bridge?: AgentBridgePort;
   onBack: () => void;
+  /** Names what Back returns to when the task was opened over another one. */
+  backLabel?: string;
+  /** Navigation beside Back, such as Show all tasks. */
+  navAction?: React.ReactNode;
   /** Opens the pull request found on the task's branch full width over the task. */
   onOpenPullRequest?: (number: number) => void;
   /** The workspace the task runs in; names the repository a draft pull request targets. */
@@ -143,6 +146,8 @@ export default function AgentTaskScreen({
   taskId,
   bridge: explicitBridge,
   onBack,
+  backLabel,
+  navAction,
   onOpenPullRequest,
   workspace,
   onOpenSettings,
@@ -171,8 +176,7 @@ export default function AgentTaskScreen({
   const [activityChoice, setActivityChoice] = useState<Record<string, boolean>>({});
   const [turnChoice, setTurnChoice] = useState<Record<string, boolean>>({});
   const [planOpen, setPlanOpen] = useState(true);
-  // A switch from the reviewer keeps its panel open on the same tab; only the conversation changes.
-  const [panelChoice, setPanelChoice] = useState<boolean | null>(() => carriedPanelTab() === null ? null : true);
+  const [panelChoice, setPanelChoice] = useState<boolean | null>(null);
   // Unsaved Tears of time drafts in the side panel are dropped when the panel closes or the task screen is left.
   const codeUnsaved = useRef<IdeUnsavedChanges>({ files: [], drafts: 0 });
   const trackCodeUnsaved = useCallback((changes: IdeUnsavedChanges) => { codeUnsaved.current = changes; }, []);
@@ -187,10 +191,7 @@ export default function AgentTaskScreen({
   };
   const [ciPollingError, setCiPollingError] = useState<string | null>(null);
   const [openAgent, setOpenAgent] = useState<string | null>(null);
-  const [panelTab, setPanelTab] = useState<PanelTab>(() => {
-    const carried = carriedPanelTab();
-    return carried === null ? 'changes' : carried === 'overview' ? 'pr' : carried;
-  });
+  const [panelTab, setPanelTab] = useState<PanelTab>('changes');
   const [utilityTabs, setUtilityTabs] = useState<UtilityTab[]>([]);
   // The view a Subagents or Discussions tab covers, shown again when that tab closes.
   const coveredTab = useRef<PanelTab>('changes');
@@ -1349,6 +1350,8 @@ export default function AgentTaskScreen({
       providerChecking={providerChecking}
       composerRef={composerRef}
       onBack={() => withCodeDrafts(onBack)}
+      backLabel={backLabel}
+      navAction={navAction}
       onSend={() => { void send(); }}
       onCancel={() => { void cancel(); }}
       onComplete={complete}

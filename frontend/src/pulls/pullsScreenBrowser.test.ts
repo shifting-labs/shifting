@@ -23,12 +23,12 @@ beforeAll(async () => {
 afterAll(() => fixture?.dispose());
 
 it.each([
-  ['preserves review and merge sheet focus, dismissal, and in-flight guards',
-    'runActionSheetDismissal()', 'preserve dismissal and busy behavior', {}],
-  ['shows merge queue removal details and opens failed jobs',
+  ['preserves review sheet focus, dismissal, and in-flight guards',
+    'runActionSheetDismissal()', 'preserves dismissal and busy behavior', {}],
+  ['shows merge queue removal details, check logs and reruns in the merge box at 360px',
     'runMergeQueueRemoval()', 'opens exact failed jobs', { width: 1280, height: 800 }],
-  ['schedules and cancels a queued merge while CI is running',
-    'runMergeWhenReady()', 'schedules and cancels during CI while direct merge stays blocked', {}],
+  ['schedules and cancels a merge while CI runs, and confirms a direct merge',
+    'runMergeWhenReady()', 'direct merge asks first', {}],
   ['opens distinct development and review tasks and finishes creation after leaving the PR',
     'runAssignedPrActions()', 'Open distinct development and review task conversations', {}],
   ['starts a review of only the chosen commits',

@@ -1265,6 +1265,26 @@ export type LinkedWorkspaceWorkDto = {
   kind: 'FORK' | 'DEPENDENCY'; purpose: 'INVESTIGATE' | 'FIX'; question: string;
   revision: string; commit: string | null; state: string; turnId: string | null;
   result: string | null; limitation: string | null; createdAt: string; archived: boolean;
+  /** Where the target sits from the source's side; null once the relationship is gone. */
+  direction: RelatedWorkspaceDto['position'] | null;
+  sourcePullRequest: LinkedPullRequestDto | null;
+  pullRequest: LinkedPullRequestDto | null;
+};
+
+/** One pull request around a task, or a linked task that has not opened one yet, and how it relates. */
+export type RelatedPullRequestDto = {
+  relation: 'THIS' | 'STARTED_FROM_HERE' | 'STARTED_THIS' | 'MENTIONED' | 'LINKED';
+  direction: RelatedWorkspaceDto['position'] | null;
+  repo: string;
+  pullRequest: LinkedPullRequestDto | null;
+  task: { workspaceId: string; taskId: string; title: string; state: string } | null;
+};
+
+/** A linked task's pull request as stored; checks and body stay null until its detail was read once. */
+export type LinkedPullRequestDto = {
+  number: number; title: string; state: string; draft: boolean;
+  checks: { passed: number; failed: number; pending: number; skipped: number } | null;
+  body: string | null;
 };
 
 export type WorkspaceRelationshipDto = {
@@ -1943,6 +1963,10 @@ export type Bridge = LabBridge & WorkItemBridge & JiraBridge & GoogleBridge & Ar
   resumeBackportChain: (workspaceId: string, id: string) => Promise<BackportChainViewDto>;
   getLinkedWorkspaceWork: (workspaceId: string) => Promise<LinkedWorkspaceWorkDto[]>;
   getRelatedWorkspaceRequest: (workspaceId: string, taskId: string) => Promise<LinkedWorkspaceWorkDto | null>;
+  getRelatedPullRequests: (workspaceId: string, taskId: string) => Promise<RelatedPullRequestDto[]>;
+  /** Links a pull request to a task in ByteQuay only; nothing is written to GitHub. */
+  linkTaskPullRequest: (workspaceId: string, taskId: string, repo: string, number: number) => Promise<RelatedPullRequestDto[]>;
+  unlinkTaskPullRequest: (workspaceId: string, taskId: string, repo: string, number: number) => Promise<RelatedPullRequestDto[]>;
   getWorkspaceRelationships: (workspaceId: string) => Promise<WorkspaceRelationshipsDto>;
   saveWorkspaceRelationship: (workspaceId: string, relationship: WorkspaceRelationshipDto) => Promise<WorkspaceRelationshipDto[]>;
   removeWorkspaceRelationship: (workspaceId: string, destinationId: string) => Promise<WorkspaceRelationshipDto[]>;

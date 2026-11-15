@@ -145,12 +145,13 @@ export async function run(local = false): Promise<string> {
     return button;
   };
   const click = (label: string) => {
-    const button = [...host.querySelectorAll<HTMLButtonElement>('button')].find(node => node.textContent?.trim().startsWith(label));
+    const button = host.querySelector<HTMLButtonElement>(`[role="tab"][aria-label^="${label}"]`)
+      ?? [...host.querySelectorAll<HTMLButtonElement>('button')].find(node => node.textContent?.trim().startsWith(label));
     assert(button !== undefined, `Missing button: ${label}`);
     button.click();
   };
   const panel = () => host.querySelector<HTMLElement>('.pull-detail > .agt-panel__scroll');
-  const tab = () => host.querySelector('[aria-label="Task destinations"] .pull-detail__utility');
+  const tab = () => host.querySelector('.pull-detail__bar .pull-detail__utility');
   try {
     flushSync(() => root.render(<ReviewTaskScreen workspaceId={review.workspaceId} reviewId={review.id} browserOpen={false} onBack={() => {}} />));
     for (let attempt = 0; attempt < 60 && host.querySelector('.agt-agent-chip') === null; attempt++) await settle();
@@ -185,20 +186,19 @@ export async function run(local = false): Promise<string> {
     panel()?.querySelector<HTMLButtonElement>('[aria-label="Back to all subagents"]')?.click(); await settle();
     assert(panel()?.querySelectorAll('.agt-panel__row').length === 3 && panel()?.textContent?.includes('Done · 1'),
       'Back must show the existing active and completed agent lists');
-    click('WorkBench'); await settle();
-    assert(panel()?.hidden === true && tab() !== null, 'Switching back to WorkBench must retain the Subagents tab');
+    click('Changes'); await settle();
+    assert(panel()?.hidden === true && tab() !== null, 'Switching back to a panel view must retain the Subagents tab');
     click('Tears of time'); await settle();
     const code = host.querySelector('.pull-detail__code');
     chip('Abort contract', conversation).click(); await settle();
     assert(code !== null && code === host.querySelector('.pull-detail__code') && code.hasAttribute('hidden'),
       'Opening an agent must keep the Tears of time surface mounted');
     host.querySelector<HTMLButtonElement>('[aria-label="Close Subagents"]')?.click(); await settle();
-    assert(tab() === null && !code.hasAttribute('hidden'), 'Closing Subagents must restore the covered WorkBench view');
+    assert(tab() === null && !code.hasAttribute('hidden'), 'Closing Subagents must restore the covered view');
     finished.click(); await settle();
     assert(tab() !== null && panel()?.textContent?.includes('The failure releases the writer.'), 'A finished chip must reopen a closed tab');
     assert(input.value === 'Keep this unsent question' && window.location.hash === route && subscriptions === 1 && stops === 0,
       'Inspecting agents must preserve the draft and route and reuse exactly one review subscription');
-    click('WorkBench'); await settle();
     click('Tears of time'); await settle();
     const answer = conversation.querySelector('.agt-answer .agt-md p');
     assert(answer?.firstChild !== null && answer?.firstChild !== undefined, 'Missing the root agent answer');

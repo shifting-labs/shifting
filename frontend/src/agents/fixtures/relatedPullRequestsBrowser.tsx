@@ -1,0 +1,84 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+import { createRoot } from 'react-dom/client';
+import { flushSync } from 'react-dom';
+import { parsePullRequestRef, RelatedPrSwitcher } from '../RelatedPullRequests';
+import type { RelatedPullRequestDto } from '../../types';
+import { assert, changeInput, settle } from '../../fixtures/harness';
+import '../../css/base.css';
+
+const pr = (number: number, title: string, state = 'open', draft = false): RelatedPullRequestDto['pullRequest'] =>
+  ({ number, title, state, draft, checks: { passed: 39, failed: 0, pending: 2, skipped: 3 }, body: null });
+const items: RelatedPullRequestDto[] = [
+  { relation: 'THIS', direction: null, repo: 'acme/query-engine-internal', pullRequest: pr(912, 'Backport: Fix dynamic filter pruning when the probe side is empty'), task: null },
+  { relation: 'STARTED_FROM_HERE', direction: 'UPSTREAM', repo: 'query-engine/query-engine',
+    pullRequest: pr(48210, 'Cover dynamic filter pruning when the probe side is empty in connector tests', 'open', true), task: null },
+  { relation: 'STARTED_FROM_HERE', direction: 'DOWNSTREAM', repo: 'acme/query-engine-analytics', pullRequest: null,
+    task: { workspaceId: 'analytics', taskId: 'running-task', title: 'Check dynamic filter pruning in the analytics fork after the backport', state: 'RUNNING' } },
+  { relation: 'MENTIONED', direction: null, repo: 'query-engine/query-engine', pullRequest: pr(47755, 'Fix dynamic filter pruning when the probe side is empty', 'merged'), task: null },
+  { relation: 'MENTIONED', direction: null, repo: 'query-engine/query-engine', pullRequest: pr(47612, 'Add dynamic filter metrics to EXPLAIN ANALYZE output', 'merged'), task: null },
+  { relation: 'MENTIONED', direction: null, repo: 'query-engine/query-engine', pullRequest: pr(47801, 'Remove deprecated dynamic filter session properties'), task: null },
+  { relation: 'MENTIONED', direction: null, repo: 'acme/query-engine-internal', pullRequest: pr(897, 'Backport: Skip dynamic filter collection for broadcast joins', 'closed'), task: null },
+  { relation: 'LINKED', direction: null, repo: 'acme/query-engine-internal', pullRequest: { number: 905, title: 'acme/query-engine-internal#905', state: 'unknown', draft: false, checks: null, body: null }, task: null },
+];
+
+export async function run() {
+  const host = document.createElement('main');
+  host.style.cssText = 'width:360px;margin:20px';
+  document.body.append(host);
+  const root = createRoot(host);
+  const picked: RelatedPullRequestDto[] = [];
+  const linked: string[] = [];
+  const unlinked: number[] = [];
+  try {
+    flushSync(() => root.render(<RelatedPrSwitcher items={items} current={{ repo: 'acme/query-engine-internal', number: 912 }}
+      ownRepo="acme/query-engine-internal" onPick={item => picked.push(item)}
+      onLink={async (repo, number) => { linked.push(`${repo}#${number}`); }} onUnlink={item => unlinked.push(item.pullRequest?.number ?? 0)} />));
+    await settle();
+    const switcher = host.querySelector<HTMLButtonElement>('.rel-switcher');
+    assert(switcher?.textContent === '#912+6', `The switcher names the PR on screen and counts the others (${switcher?.textContent})`);
+    switcher.click(); await settle();
+    const heads = [...host.querySelectorAll('.rel-group__head > span:first-child')].map(head => head.textContent);
+    assert(heads.join(',') === 'This task,Started from here,Mentioned,Linked by you', `Groups in order, empty ones hidden (${heads.join(',')})`);
+    assert(host.querySelectorAll('.rel-group:nth-child(3) .rel-row').length === 2 && host.textContent?.includes('Show 2 more') === true, 'Long Mentioned folds to two rows');
+    const linkedRow = [...host.querySelectorAll('.rel-row')].find(row => row.textContent?.includes('#905'));
+    assert(linkedRow !== undefined && linkedRow.querySelector('.pill') === null, 'A linked PR not read yet shows no state');
+    linkedRow.querySelector<HTMLButtonElement>('.rel-unlink')?.click(); await settle();
+    assert(unlinked.join() === '905' && picked.length === 0, 'Unlink removes the link without opening the PR');
+    [...host.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === 'Link pull request')?.click(); await settle();
+    const input = host.querySelector<HTMLInputElement>('[aria-label="Pull request to link"]');
+    assert(input !== null && document.activeElement === input, 'Link pull request opens a focused input');
+    changeInput(input, 'not a pull request'); await settle();
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); await settle();
+    assert(host.textContent?.includes('Use a pull request URL or owner/repo#123') === true && linked.length === 0, 'Anything else is refused before it is sent');
+    changeInput(input, 'https://github.com/query-engine/query-engine/pull/47801/files'); await settle();
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); await settle();
+    assert(linked.join() === 'query-engine/query-engine#47801' && host.querySelector('[aria-label="Pull request to link"]') === null, 'A URL links the pull request');
+    assert(JSON.stringify(parsePullRequestRef(' owner/repo#12 ')) === JSON.stringify({ repo: 'owner/repo', number: 12 }) && parsePullRequestRef('owner/repo#0') === null
+      && parsePullRequestRef('https://github.com/owner/repo/issues/3') === null, 'Only pull request references parse');
+    assert(host.querySelector('.rel-row.is-current')?.textContent?.includes('#912') === true, 'The PR on screen is marked');
+    const running = [...host.querySelectorAll('.rel-row')].find(row => row.textContent?.includes('analytics'));
+    assert(running?.textContent?.includes('Running') === true && running.querySelector('.rel-row__title.is-task') !== null, 'A linked task without a PR shows as running');
+    const rows = [...host.querySelectorAll<HTMLElement>('.rel-row')];
+    const wide = rows.filter(row => row.scrollWidth > row.clientWidth + 1);
+    assert(wide.length === 0, `Rows never scroll sideways in a 360px panel (${wide.length})`);
+    rows[0].focus();
+    rows[0].dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+    assert(document.activeElement === rows[1], 'Arrow keys move between rows');
+    rows[1].dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); await settle();
+    assert(picked.at(-1)?.pullRequest?.number === 48210 && host.querySelector('.rel-popover') === null, 'Enter picks the row and closes the list');
+    return [{ name: 'related pull requests switcher and list' }];
+  }
+  finally { flushSync(() => root.unmount()); host.remove(); }
+}

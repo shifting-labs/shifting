@@ -208,13 +208,13 @@ export async function sendProgress(renameWhileSending = false): Promise<string> 
     assert(input.value === '' && host.querySelector('.agt-turn.is-latest .agt-user__bubble')?.textContent === 'Check send progress',
       'The pending message must appear and the draft clear before the bridge responds');
     if (renameWhileSending) {
-      element<HTMLButtonElement>('button.agt-title', host).click();
+      element<HTMLButtonElement>('button.tb-title', host).dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
       await settle();
       const title = element<HTMLInputElement>('input[aria-label="Task name"]', host);
       changeInput(title, 'Renamed during send');
       await settle();
       title.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
-      await until(() => host.querySelector('button.agt-title')?.textContent === 'Renamed during send', 'Rename must finish while Send waits');
+      await until(() => host.querySelector('button.tb-title')?.textContent === 'Renamed during send', 'Rename must finish while Send waits');
       assert(input.disabled && !answered, 'Rename must not unlock or replace the pending send');
     }
 

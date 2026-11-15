@@ -266,8 +266,8 @@ async function developerFeedback(): Promise<{ name: string; error?: string }[]> 
   try {
     await settle();
     assert(host.querySelector('.agt-auto-chip.is-locked') !== null, 'Developer feedback must retain publication controls');
-    const completeButton = host.querySelector<HTMLButtonElement>('button[aria-label="Mark it complete"]');
-    assert(completeButton !== null && !completeButton.disabled, 'Development keeps the normal completion action');
+    const completeButton = [...host.querySelectorAll<HTMLButtonElement>('button[role="menuitem"]')].find(item => item.textContent === 'Mark complete');
+    assert(completeButton !== undefined && completeButton.getAttribute('aria-disabled') === 'false', 'Development keeps the normal completion action');
     const input = host.querySelector<HTMLTextAreaElement>('textarea');
     assert(input !== null && !input.disabled, 'Development keeps its composer available after feedback');
     const message = 'Push the reviewed changes and update the PR description';
@@ -345,7 +345,7 @@ async function stopPreservesTask(): Promise<{ name: string; error?: string }[]> 
       if (attempt === 0) {
         assert(host.textContent?.includes('Could not verify shutdown') === true, 'An unresolved shutdown must remain blocked');
         assert(host.textContent?.includes('Follow the process diagnostic') === true, 'The backend diagnostic must remain visible');
-        assert(host.querySelector('.agt-recovery .agt-spin') === null && host.querySelector('.agt-state__dot') === null, 'Blocked shutdown must not claim background progress');
+        assert(host.querySelector('.agt-recovery .agt-spin') === null && host.querySelector('.tb-state__spin') === null, 'Blocked shutdown must not claim background progress');
         assert(host.querySelector('textarea') === null, 'Unverified writers must block new work');
       }
     }
@@ -395,8 +395,8 @@ async function stopWaitingCi(): Promise<{ name: string; error?: string }[]> {
   flushSync(() => root.render(<AgentTaskScreen workspaceId="workspace-1" taskId={task.id} bridge={bridge} onBack={() => {}} />));
   try {
     await settle();
-    assert(host.querySelector('.agt-state')?.textContent === 'Idle', 'CI waiting must leave the agent idle');
-    assert(host.querySelector('.agt-state .agt-spin') === null && host.querySelector('.agt-stop-square') === null,
+    assert(host.querySelector('.tb-state')?.textContent === 'Idle', 'CI waiting must leave the agent idle');
+    assert(host.querySelector('.tb-state .tb-state__spin') === null && host.querySelector('.agt-stop-square') === null,
       'CI waiting must not show a running agent spinner or square Stop');
     assert(host.querySelector('.agt-auto-pill__label')?.textContent === 'Waiting for CI', 'Waiting CI needs its own automation pill');
     const input = element<HTMLTextAreaElement>('textarea[aria-label="Message the agent"]', host, 'Waiting CI must allow drafting');
@@ -465,7 +465,7 @@ async function continuationAdmission(): Promise<{ name: string; error?: string }
     input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
     await settle();
     assert(!bridge.commands.some(command => command.name === 'startAgentTurn'), 'Reload and Enter must not start competing work');
-    assert(host.querySelector<HTMLButtonElement>('button[aria-label="Mark it complete"]')?.disabled === true, 'Complete must wait for automation');
+    assert([...host.querySelectorAll<HTMLButtonElement>('button[role="menuitem"]')].find(item => item.textContent === 'Mark complete')?.getAttribute('aria-disabled') === 'true', 'Complete must wait for automation');
     const stop = element<HTMLButtonElement>('button[aria-label="Stop automation"]', host, 'Owned task must offer Stop automation through the existing stop flow');
     stop.click();
     await settle();
@@ -538,7 +538,7 @@ async function pullRequestLookupPolicy(initiallyRunning = false): Promise<{ name
     if (initiallyRunning) {
       for (let frame = 0; frame < 30 && host.querySelector('.agt-pr-chip') === null; frame++) await settle();
       assert(host.querySelector('.agt-pr-chip')?.textContent?.includes('#7') === true, 'The PR pill must appear before the active turn stops');
-      assert(host.querySelector('[aria-label="Show or hide the side panel"]')?.getAttribute('aria-pressed') === 'true',
+      assert(host.querySelector('[aria-label="Hide side panel"]') !== null && host.querySelector('[aria-label="Show or hide the side panel"]') === null,
         'Opening an active PR task must automatically show its linked PR panel');
       assert(!host.textContent?.includes('Create a pull request'), 'An existing PR must never be presented as new work');
       assert(lookups() === 0, 'An active turn must load the saved link without remote branch discovery');

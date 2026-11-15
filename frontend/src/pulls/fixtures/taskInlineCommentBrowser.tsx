@@ -24,7 +24,7 @@ import type { LocalReviewMessageDto, LocalReviewThreadDto } from '../local-revie
 import { runScenarios, element as fixtureElement, assert, changeInput, settle } from '../../fixtures/harness';
 
 function button(host: HTMLElement, text: string): HTMLButtonElement {
-  const result = [...host.querySelectorAll<HTMLButtonElement>('button')].find(candidate => candidate.textContent?.trim() === text);
+  const result = [...host.querySelectorAll<HTMLButtonElement>('button')].find(candidate => candidate.textContent?.trim() === text || candidate.getAttribute('aria-label') === text);
   assert(result !== undefined, `Missing ${text} button`);
   return result;
 }
@@ -325,7 +325,7 @@ async function scenario(mode: 'idle' | 'queued' | 'unsent' | 'published'): Promi
         'A private reply and agent answer must remain in the same persistent card');
       button(localCard, 'Resolve').click(); await settle();
       assert(saved.get(request.id)?.resolved === true, 'User resolution must be persisted');
-      const prTab = [...host.querySelectorAll<HTMLButtonElement>('button')].find(candidate => candidate.textContent?.trim() === 'PR #7');
+      const prTab = host.querySelector<HTMLButtonElement>('[role="tab"][aria-label="Pull request #7"]') ?? undefined;
       assert(prTab !== undefined, 'The same task must expose its PR timeline');
       prTab.click(); await settle();
       const timelineCard = host.querySelector<HTMLElement>('.pr-timeline [data-local-review-thread]');
@@ -343,7 +343,6 @@ async function scenario(mode: 'idle' | 'queued' | 'unsent' | 'published'): Promi
         && replyCard?.classList.contains('is-open') === true && inlineThread?.textContent?.includes('The implementation is simpler now.') === true,
       'Clicking a reply on code must open its discussion in place and leave the panel on the PR');
       assertViewerAvatar(inlineThread);
-      [...host.querySelectorAll<HTMLButtonElement>('.agt-panel button')].find(candidate => candidate.textContent?.trim().startsWith('WorkBench'))?.click(); await settle();
       button(host, 'Summary').click(); await settle();
       const learningCard = host.querySelector<HTMLDetailsElement>(`.agt-panel [data-local-review-thread="${request.id}"]`);
       assert(learningCard?.textContent?.includes('The implementation is simpler now.') === true && learningCard.textContent?.includes('Resolved') === true,
@@ -354,7 +353,7 @@ async function scenario(mode: 'idle' | 'queued' | 'unsent' | 'published'): Promi
       const earlierRequest = [...host.querySelectorAll<HTMLButtonElement>('.agt-instruction__open')]
         .find(candidate => candidate.textContent?.includes('Earlier limitations'));
       assert(earlierRequest !== undefined, 'Earlier learning discussions must retain their transcript navigation');
-      host.querySelector<HTMLButtonElement>('[aria-label="Show or hide the side panel"]')?.click(); await settle();
+      host.querySelector<HTMLButtonElement>('[aria-label="Hide side panel"]')?.click(); await settle();
       assert(host.querySelector('.agt-panel') === null, 'Fixture must exercise navigation from a hidden panel');
       earlierRequest.click(); await settle();
       const earlierCard = host.querySelector<HTMLDetailsElement>('.agt-panel .agr-learning-history [data-local-review-thread="earlier-learning-thread"]');

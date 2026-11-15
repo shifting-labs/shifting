@@ -130,11 +130,14 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
   const { host, root, dispose } = createFixtureRoot('main');
   host.style.cssText = 'height: 900px; width: 1600px';
   const button = (text: string) => {
-    const found = [...host.querySelectorAll<HTMLButtonElement>('button')].find(entry => entry.textContent?.includes(text));
+    // A view switch in the bar is an icon; its label is the tooltip.
+    const found = host.querySelector<HTMLButtonElement>(`[role="tab"][aria-label^="${text}"]`)
+      ?? [...host.querySelectorAll<HTMLButtonElement>('button')].find(entry => entry.textContent?.includes(text));
     assert(found !== undefined, `Missing ${text} button`);
     return found;
   };
-  const named = (text: string) => [...host.querySelectorAll<HTMLButtonElement>('button')].some(entry => entry.textContent?.includes(text));
+  const named = (text: string) => host.querySelector(`[role="tab"][aria-label^="${text}"]`) !== null
+    || [...host.querySelectorAll<HTMLButtonElement>('button')].some(entry => entry.textContent?.includes(text));
   /** The staged comment counted in the toolbar and drawn on the line it was written on. */
   const staged = async (): Promise<boolean> => {
     for (let attempt = 0; attempt < 30; attempt++) {
@@ -158,8 +161,7 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
     repositoryScope={{ workspaceId: review.workspaceId, repository: review.repo }} reviewWorkspace={{ onBack: () => {} }} />));
   try {
     render();
-    for (let attempt = 0; attempt < 60 && !named('WorkBench'); attempt++) await settle();
-    button('WorkBench').click(); await settle();
+    for (let attempt = 0; attempt < 60 && !named('Changes'); attempt++) await settle();
     button('Changes').click(); await settle();
     assert(host.querySelector('[aria-label="Changes source"]') === null,
       'A linked PR must expose a single Changes view without a source selector');
@@ -180,8 +182,7 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
       'Add to review must save locally before the editor closes without publishing');
     flushSync(() => root.render(<p>Another page</p>)); await settle();
     render();
-    for (let attempt = 0; attempt < 60 && !named('WorkBench'); attempt++) await settle();
-    button('WorkBench').click(); await settle();
+    for (let attempt = 0; attempt < 60 && !named('Changes'); attempt++) await settle();
     button('Changes').click(); await settle();
     assert(await staged(), 'Leaving the PR and reopening it must restore saved comments');
     fixtureElement<HTMLButtonElement>('[aria-label="Add a comment on new line 1"]', host).click(); await settle();
@@ -200,12 +201,10 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
     assert(reviewedReads === 0 && !host.textContent?.includes('Unpublished reviewer edit'),
       'A different reviewer working copy must not replace the published diff');
 
-    button('PR #').click();
+    button('Pull request').click();
     await settle();
-    button('WorkBench').click(); await settle();
     button('Tears of time').click();
     for (let attempt = 0; attempt < 30 && host.querySelector('.pull-detail__code') === null; attempt++) await settle();
-    button('WorkBench').click(); await settle();
     button('Changes').click(); await settle();
     assert(await staged(), 'A trip through the other panel tabs must keep the staged review');
 
@@ -221,14 +220,17 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
     textButton('Save', fixtureElement('.pull-commit-picker__actions', host)).click(); await settle();
     assert(await staged(), 'Narrowing the diff to selected commits must keep the staged review');
 
-    button('PR #').click(); await settle();
+    button('Pull request').click(); await settle();
     button('Reply').click(); await settle();
     const reply = fixtureElement<HTMLTextAreaElement>('[aria-label="Reply to review thread"]', host, 'Existing review threads must offer a reply editor');
     changeInput(reply, 'Include this reply in my review'); await settle();
     button('Add to review').click(); await settle();
     assert(submissions.length === 0 && host.textContent?.includes('Include this reply in my review'),
       'Adding a reply must keep it local and visible in its thread');
+    // Submit review sits in the Changes toolbar.
+    button('Changes').click(); await settle();
     assert(host.querySelector('[aria-label^="Submit review, 2 pending"]') !== null, 'Replies must count toward the pending review');
+    button('Pull request').click(); await settle();
     const thread = host.querySelector('.pr-inline-thread');
     assert(thread?.querySelector(':scope > summary .pull-diff-pending__badge')?.textContent === 'Pending',
       'Pending replies must mark the existing thread header');
@@ -244,8 +246,8 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
     remove.click(); await settle();
     assert(host.textContent?.includes('Include this reply in my review') && !host.textContent?.includes('Remove only this reply')
       && submissions.length === 0, 'Removing a pending reply must preserve the other reply without publishing');
-    button('WorkBench').click(); await settle();
     button('Summary').click(); await settle();
+    button('Changes').click(); await settle();
     button('Submit review').click(); await settle();
     const submit = host.querySelector<HTMLButtonElement>('.pr-review-sheet__footer .is-primary');
     assert(submit !== null && !submit.disabled, 'WorkBench Summary must open the shared review dialog with the staged comment');

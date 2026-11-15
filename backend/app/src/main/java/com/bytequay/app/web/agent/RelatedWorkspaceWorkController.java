@@ -13,10 +13,15 @@
  */
 package com.bytequay.app.web.agent;
 
+import com.bytequay.app.agent.RelatedPullRequests;
 import com.bytequay.app.agent.RelatedWorkspaceWork;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
@@ -30,9 +35,12 @@ public class RelatedWorkspaceWorkController
 {
     private final RelatedWorkspaceWork work;
 
-    public RelatedWorkspaceWorkController(RelatedWorkspaceWork work)
+    private final RelatedPullRequests related;
+
+    public RelatedWorkspaceWorkController(RelatedWorkspaceWork work, RelatedPullRequests related)
     {
         this.work = requireNonNull(work, "work is null");
+        this.related = requireNonNull(related, "related is null");
     }
 
     @GetMapping("/linked-work")
@@ -45,5 +53,25 @@ public class RelatedWorkspaceWorkController
     public Optional<RelatedWorkspaceWork.View> incoming(@PathVariable String workspaceId, @PathVariable String taskId)
     {
         return work.incoming(workspaceId, taskId);
+    }
+
+    @GetMapping("/tasks/{taskId}/related-pull-requests")
+    public List<RelatedPullRequests.Item> relatedPullRequests(@PathVariable String workspaceId, @PathVariable String taskId)
+    {
+        return related.list(workspaceId, taskId);
+    }
+
+    public record LinkPullRequestRequest(String repo, int number) {}
+
+    @PostMapping("/tasks/{taskId}/linked-pull-requests")
+    public List<RelatedPullRequests.Item> linkPullRequest(@PathVariable String workspaceId, @PathVariable String taskId, @RequestBody LinkPullRequestRequest request)
+    {
+        return related.link(workspaceId, taskId, request.repo(), request.number());
+    }
+
+    @DeleteMapping("/tasks/{taskId}/linked-pull-requests")
+    public List<RelatedPullRequests.Item> unlinkPullRequest(@PathVariable String workspaceId, @PathVariable String taskId, @RequestParam String repo, @RequestParam int number)
+    {
+        return related.unlink(workspaceId, taskId, repo, number);
     }
 }

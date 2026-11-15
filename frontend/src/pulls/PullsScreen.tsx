@@ -14,7 +14,7 @@
 import { PullRequestWorkspaceProvider, readPullRequestViewer, useHostingPresentation, usePullRequestBridge, usePullRequestWorkspace } from './PullRequestWorkspace';
 import { shortSha } from '@bytequay/ui/displayText';
 import type { LucideIcon } from 'lucide-react';
-import { Bell, Bot, Check, CircleSlash, Code, Diff, Ellipsis, Eye, GitPullRequest, Maximize, MessageCircle, PanelRight, RefreshCw, UserRound, X } from 'lucide-react';
+import { Bell, Bot, Check, CircleSlash, Ellipsis, Eye, GitPullRequest, Maximize2, MessageCircle, PanelRight, RefreshCw, SearchCheck, UserRound, X } from 'lucide-react';
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ComponentProps, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import { findConversationReview, followAgentReview } from '../agents/agentConversations';
 import { useTaskCardState } from '../agents/attention';
@@ -30,7 +30,8 @@ import '../css/review-tasks.css';
 import { isFindShortcut } from '../FindBar';
 import { getCached } from '../dataCache';
 import { ATTENTION_SEED, pullRequestAttentionKey, pullRequestItem } from '../home/attention';
-import PinButton from '../home/PinButton';
+import RepoAvatar from '../RepoAvatar';
+import { zoomReference } from '../githubReference';
 import { completeAttentionVisit, recordAttentionAction, useAttentionVisit } from '../home/useAttentionVisit';
 import type { NavigationMode } from '../navigationHistory';
 import { useRecentTouch } from '../recent/useRecentTouch';
@@ -39,11 +40,12 @@ import type { AgentTaskDto, Bridge, HostingCapabilitiesDto, HostingServerDto, Di
 import { usePopoverDismiss } from '@bytequay/ui/usePopoverDismiss';
 import UserAvatar from '../UserAvatar';
 import { useResizablePane } from '../useResizablePane';
-import { workspaceAgentTaskRoute, workspaceReviewTaskRoute } from '../workspaces/model';
+import { workspaceReviewTaskRoute } from '../workspaces/model';
 import { useZoom, ZoomActions, ZoomScrim, type ZoomControls } from '../Zoom';
 import AgentReviewTab, { type ReviewNavigationTarget } from './agent-review/AgentReviewTab';
 import type { AgentReviewDto, ReviewDraftDto, ReviewDraftItemDto, ReviewEvent } from './agent-review/contracts';
-import { draftCommentCommit, mergeReviewFindings, pendingDraftCount, reviewStatus } from './agent-review/model';
+import { draftCommentCommit, mergeReviewFindings, openFindings, pendingDraftCount, reviewStatus } from './agent-review/model';
+import { PanelViewButtons, TaskTitleMenu, VIEW_ICONS, type PanelView } from '../agents/TaskTopBar';
 import BetterWordsButton from './BetterWordsButton';
 import CodeExcerpt from './CodeExcerpt';
 import CodeTestsTab from './code-tests/CodeTestsTab';
@@ -69,15 +71,13 @@ import {
 } from './model';
 import { usePrivateThreads, type PrivateThreadSource } from './PrivateThread';
 import PullChanges, { pullReviewThreads, type CommitRange, type DiffAgentComment } from './PullChanges';
-import PullOverview, { commentedCodeLines, isAutoMergeEnabled, isQueued, useViewer } from './PullOverview';
+import PullOverview, { commentedCodeLines, useViewer } from './PullOverview';
 import { mergePullRequestWriteDetail, type PullDetailUpdater } from './pullDetail';
 import { errorMessage } from '../errorMessage';
 import ErrorDetails from '../ErrorDetails';
-import PullRequestConflictFiles from './PullRequestConflictFiles';
-import MergeQueueRemoval from './MergeQueueRemoval';
 import { PullRequestChip } from './PullRequestChip';
 import PullRequestTaskActions from './PullRequestTaskActions';
-import PullRowItem, { PullRequestIcon } from './PullRowItem';
+import PullRowItem from './PullRowItem';
 import { PendingReviewComments } from './ReviewDrafts';
 import { reviewDraftChanged, usePendingReviewComments } from './usePendingReviewComments';
 import { ReviewThreadCard, ReviewThreadMessage } from './ReviewThreadCard';
@@ -89,20 +89,6 @@ import { mergePullRequestDetailStatus, usePullRequestDetail } from './usePullReq
 /** The tabs PullDetailHeader draws itself; hosts add their own through its `agentTab` slot. */
 export type HeaderTab = 'overview' | 'files' | 'changes' | 'review' | 'code';
 
-/**
- * The panel tab an agent switch takes to the other agent's screen. Developer and Reviewer change the
- * conversation, so the screen they open starts on the tab the user was on, not on its own default.
- */
-let carriedTab: { route: string; tab: HeaderTab } | null = null;
-// Leaving the screen it was carried to drops it, so opening that screen another way gets the default again.
-if (typeof window !== 'undefined') {
-  window.addEventListener('hashchange', () => { if (carriedTab?.route !== window.location.hash) carriedTab = null; });
-}
-
-/** The tab a switch carried to the screen now opening; null when the user came another way. */
-export function carriedPanelTab(): HeaderTab | null {
-  return carriedTab !== null && carriedTab.route === window.location.hash ? carriedTab.tab : null;
-}
 type DetailTab = HeaderTab;
 
 type AgentReviewContext = {
@@ -396,12 +382,7 @@ function PullsContent({
   const [reviewCardFocus, setReviewCardFocus] = useState<ReviewCardFocus | null>(null);
   const [tab, setTab] = useState<PullTab>(PULL_TABS[0].key);
   const [selected, setSelected] = useState<number | null>(null);
-  // A review opens on the PR, or on the tab an agent switch carried here. Its Changes is the pull request's.
-  const [initialDetailTab] = useState<DetailTab>(() => {
-    if (initialReviewId === undefined) return 'overview';
-    const carried = carriedPanelTab();
-    return carried === 'changes' ? 'files' : carried ?? 'overview';
-  });
+  const [initialDetailTab] = useState<DetailTab>('overview');
   const [detailTab, setDetailTab] = useState<DetailTab | 'agents' | 'discussions'>(initialDetailTab);
   const coveredAgentTab = useRef<DetailTab>(initialDetailTab);
   if (detailTab !== 'agents' && detailTab !== 'discussions') coveredAgentTab.current = detailTab;
@@ -1189,13 +1170,11 @@ function PullsContent({
               setDetailTab(next);
             }}
             onRefresh={refresh}
-            onDetailUpdate={updateSelectedDetail}
             onReviewSubmitted={applySubmittedReview}
             refreshing={detailLoading}
             pendingComments={pendingReviewComments}
             zoom={zoomLayer ? zoom : undefined}
             onZoom={zoomLayer ? undefined : () => setDetailZoomed(true)}
-            onNavigate={navigate}
             agent={reviewWorkspace === undefined ? undefined : 'reviewer'}
           />
           {reviewWorkspace !== undefined && <div className="agt-panel__scroll" ref={setAgentBodyTarget} hidden={detailTab !== 'agents' && detailTab !== 'discussions'} />}
@@ -1375,14 +1354,12 @@ export function PullDetailHeader({
   onChangesToolbar,
   onTab,
   onRefresh,
-  onDetailUpdate,
   onReviewSubmitted,
   refreshing,
   pendingComments,
   onZoom,
   zoom,
   onClose,
-  onNavigate,
   agent,
   developerTask: suppliedDeveloperTask,
 }: {
@@ -1390,16 +1367,15 @@ export function PullDetailHeader({
   detail: PullRequestDetailDto | null;
   /** Null while one of the host's own `agentTab` destinations is showing. */
   tab: HeaderTab | null;
-  /** The open Agent review, when the pull request has one; its status rides on the tab. */
+  /** The open Agent review, when the pull request has one; its status rides on Reviewer. */
   review?: AgentReviewDto | null;
   onReviewChange?: (review: AgentReviewDto) => void;
-  /** Host destinations drawn after PR and WorkBench. */
+  /** Host destinations drawn after the views and agents. */
   agentTab?: ReactNode;
   codeAvailable?: boolean;
   onChangesToolbar?: (target: HTMLDivElement | null) => void;
   onTab: (tab: HeaderTab) => void;
   onRefresh: () => Promise<void>;
-  onDetailUpdate?: PullDetailUpdater;
   onReviewSubmitted: (
     detail: PullRequestDetailDto,
     event: 'COMMENT' | 'APPROVE' | 'REQUEST_CHANGES',
@@ -1410,184 +1386,111 @@ export function PullDetailHeader({
   onZoom?: () => void;
   zoom?: ZoomControls;
   onClose?: () => void;
-  /** Leaves for another route. With it, the header names the pull request's development and review agents and switches between them. */
-  onNavigate?: (route: string) => void;
-  /** The agent whose own screen this header is on; its button stays in place, marked as the current one. */
-  agent?: 'developer' | 'reviewer';
+  /** The agent whose own screen this bar is on; it is where you are, so it has no link. */
+  agent?: 'reviewer';
   /** Conversation identity survives independently of a reviewer or a retained worktree. */
   developerTask?: PullRequestTaskLink | null;
 }) {
-  const bridge = usePullRequestBridge();
   const workspaceId = usePullRequestWorkspace();
   useAttentionVisit(pr === null || detail === null ? null : pullRequestItem(pr, 'updated', workspaceId ?? null));
-  const [mergeQueue, setMergeQueue] = useState<boolean | null | undefined>(undefined);
-  const [mergeOpen, setMergeOpen] = useState(false);
-  const [reviewOpen, setReviewOpen] = useState(false);
-  // Promoted findings are outgoing comments too, so the count the button shows covers both.
-  const savedIds = new Set(pendingComments.map(comment => comment.draftItemId));
-  const savedReviewDraft = review?.draft;
-  const pendingCommentCount = pendingComments.length + pendingDraftCount(savedReviewDraft == null ? null : {
-    ...savedReviewDraft, items: savedReviewDraft.items.filter(item => !savedIds.has(item.id)),
-  });
   const reviewChip = review === null ? null : reviewStatus(review);
   const developerTask = review?.sourceTaskId == null ? suppliedDeveloperTask
     : { workspaceId: review.workspaceId, taskId: review.sourceTaskId };
-  const showDeveloper = onNavigate !== undefined && (agent === 'developer' || developerTask != null);
-  const showReviewer = onNavigate !== undefined && (agent === 'reviewer' || review !== null);
-  // The development task's own screen already shows its state, so only a link to it reads the task.
-  const developer = useTaskCardState(developerTask?.workspaceId ?? null, showDeveloper && agent !== 'developer' ? developerTask?.taskId ?? null : null);
-  const switchAgent = (route: string): void => {
-    // Utility tabs belong to one conversation; still keep the destination's panel open.
-    carriedTab = { route, tab: tab ?? 'changes' };
-    onNavigate?.(route);
-  };
-  // An idle or finished developer needs no chip.
+  const developer = useTaskCardState(developerTask?.workspaceId ?? null, developerTask?.taskId ?? null);
   const developerTone = developer?.label === 'Needs you' ? 'warn' : developer?.label === 'Running' ? 'running' : developer?.label === 'Failed' ? 'danger' : null;
-  const prSelected = tab === 'overview';
-  const workbenchSelected = tab !== null && !prSelected;
   const changesSelected = tab === 'files' || tab === 'changes';
-  const lastWorkbenchTab = useRef<HeaderTab | null>(null);
-  if (workbenchSelected) lastWorkbenchTab.current = tab;
-  const draft = detail?.draft === true;
-  const canOpenMerge = pr !== null && detail?.state?.toLowerCase() === 'open';
-  const queued = detail !== null && isQueued(detail.recentActivity);
-  const autoMerge = !queued && detail !== null && isAutoMergeEnabled(detail.recentActivity);
-  const canMerge = canOpenMerge && !draft && detail.viewerCanWrite && !queued && !autoMerge;
-  const conflicts = hasMergeConflicts(detail);
-  const merge = detail ? mergeStatus(detail) : null;
-  const mergeBlocked = merge?.state === 'failed' || merge?.state === 'blocked';
-  const mergeLoading = !queued && ((canMerge && mergeQueue === undefined) || merge?.state === 'pending');
+  const canReview = pr !== null && detail?.state?.toLowerCase() === 'open';
   const state = (detail?.state ?? pr?.state)?.toLowerCase();
-  const iconState = state === 'merged' || state === 'closed'
-    ? state
-    : (detail?.draft ?? pr?.draft) ? 'draft' : 'open';
-  const mergeLabel = queued ? 'In merge queue' : autoMerge ? 'Merge scheduled' : conflicts
-    ? 'Conflicts'
-    : merge?.state === 'failed'
-        ? 'Checks failed'
-        : merge?.state === 'blocked'
-          ? 'Merge blocked'
-          : merge?.state === 'pending'
-            ? 'Checks running'
-            : draft || !canMerge
-              ? merge?.checksReported ? 'Checks passed' : 'No checks reported'
-              : mergeActionLabel(mergeQueue);
-
-  useEffect(() => {
-    setMergeOpen(false);
-    setReviewOpen(false);
-    setMergeQueue(null);
-    if (!canMerge || conflicts || !detail?.baseRef) return;
-    setMergeQueue(undefined);
-    let cancelled = false;
-    void bridge.fetchMergeMode(detail.repo, detail.baseRef)
-      .then(mode => { if (!cancelled) setMergeQueue(mode.mergeQueue); })
-      .catch(() => { if (!cancelled) setMergeQueue(null); });
-    return () => { cancelled = true; };
-  }, [canMerge, draft, conflicts, detail?.repo, detail?.number, detail?.baseRef, bridge]);
-
+  const iconState = state === 'merged' || state === 'closed' ? state : (detail?.draft ?? pr?.draft) ? 'draft' : 'open';
+  const [owner, repo = ''] = pr?.repo.split('/') ?? [];
+  const views: PanelView[] = [
+    { key: 'overview', label: pr === null ? 'Pull request' : `Pull request #${pr.number}`, icon: VIEW_ICONS.pr },
+    { key: pr === null ? 'changes' : 'files', label: 'Changes', icon: VIEW_ICONS.changes },
+    { key: 'review', label: 'Summary', icon: VIEW_ICONS.summary },
+    { key: 'code', label: 'Tears of time', icon: VIEW_ICONS.code, disabled: codeAvailable ? undefined : 'Watch this repository to explore its code' },
+  ];
+  const findings = review === null || reviewChip?.busy ? 0 : openFindings(review).filter(finding => finding.state === 'OPEN').length;
   return (
-    <header className="pull-detail__header pull-detail__header--tabs">
-      <div className="pull-detail__toolbar">
-        <nav className="pull-detail__tabs" aria-label="Task destinations">
-          <button className={`pull-detail__pr-tab is-${iconState}${prSelected ? ' is-active' : ''}`}
-            type="button" aria-pressed={prSelected} onClick={() => onTab('overview')}>
-            <PullRequestIcon merged={iconState === 'merged'} /> PR{pr === null ? '' : ` #${pr.number}`}
-          </button>
-          <button className={workbenchSelected ? 'is-active' : ''} type="button" aria-pressed={workbenchSelected}
-            onClick={() => onTab(lastWorkbenchTab.current ?? (pr === null ? 'changes' : 'files'))}>
-            <Code size={14} strokeWidth={1.8} aria-hidden="true" /> WorkBench
-            {reviewChip?.chip != null && <span className={`pull-detail__review-chip is-${reviewChip.tone}`}>
-              {reviewChip.busy && <span className="agr-spinner" aria-hidden="true" />}{reviewChip.chip}
-            </span>}
-          </button>
-          {(showDeveloper || showReviewer) && <span className="pull-detail__agents" role="group" aria-label="Agents">
-            {showDeveloper && <button type="button" aria-current={agent === 'developer' ? 'true' : undefined}
-              title={agent === 'developer' ? 'This is the development task'
-                : `Open the development task${developer === null ? '' : ` · ${developer.reason ?? developer.label}`}`}
-              onClick={agent === 'developer' || developerTask == null ? undefined
-                : () => switchAgent(workspaceAgentTaskRoute(developerTask.workspaceId, developerTask.taskId))}>
-              <Bot size={14} strokeWidth={1.8} aria-hidden="true" /> Developer
-              {developer !== null && developerTone !== null && <span className={`pull-detail__review-chip is-${developerTone}`}>
-                {developer.spinning && <span className="agr-spinner" aria-hidden="true" />}{developer.label}
-              </span>}
-            </button>}
-            {showReviewer && <button type="button" aria-current={agent === 'reviewer' ? 'true' : undefined}
-              title={agent === 'reviewer' ? 'This is the review task' : 'Open the review task'}
-              onClick={agent === 'reviewer' || review === null ? undefined : () => switchAgent(workspaceReviewTaskRoute(review.workspaceId, review.id))}>
-              <Eye size={14} strokeWidth={1.8} aria-hidden="true" /> Reviewer
-            </button>}
+    <header className="pull-detail__header pull-detail__header--bar">
+      <div className="tb-panel pull-detail__bar" role="tablist" aria-label="Pull request views">
+        {pr !== null && <>
+          <span className="tb-repo" title={pr.repo}><RepoAvatar owner={owner} repo={repo} size={16} radius={4} /><span>{repo}</span></span>
+          <span className="tb-slash" aria-hidden="true">/</span>
+          <TaskTitleMenu title={detail?.title ?? pr.title} suffix={`#${pr.number}`}
+            pin={{ key: pullRequestAttentionKey(pr), title: detail?.title ?? pr.title, reference: `${pr.repo} #${pr.number}`,
+              target: { kind: 'pull', repo: pr.repo, number: pr.number, workspaceId } }}
+            extra={[{ label: 'Open on GitHub', onSelect: () => { void window.bridge.openInAppBrowser(detail?.htmlUrl ?? pr.htmlUrl); } }]} />
+          <span className="tb-sep" aria-hidden="true" />
+        </>}
+        <PanelViewButtons views={views} active={tab === 'changes' && pr !== null ? 'files' : tab ?? ''} onSelect={key => onTab(key as HeaderTab)} />
+        {((developerTask != null) || (review !== null && agent !== 'reviewer')) && <span className="tb-sep" aria-hidden="true" />}
+        {developerTask != null && <button type="button" className="tb-link"
+          title={`Developer task${developer === null ? '' : ` · ${developer.reason ?? developer.label}`} · opens over this page`}
+          onClick={() => zoomReference({ kind: 'task', workspaceId: developerTask.workspaceId, taskId: developerTask.taskId })}>
+          <Bot aria-hidden="true" />Developer
+          {developer !== null && developerTone !== null && <span className={`pull-detail__review-chip is-${developerTone}`}>
+            {developer.spinning && <span className="agr-spinner" aria-hidden="true" />}{developer.label}
           </span>}
-          {agentTab}
-        </nav>
-        <div className="pull-detail__header-actions">
-          {pr !== null && <PinButton className="pull-detail__icon-action" item={{ key: pullRequestAttentionKey(pr), title: detail?.title ?? pr.title,
-            reference: `${pr.repo} #${pr.number}`, target: { kind: 'pull', repo: pr.repo, number: pr.number, workspaceId } }} />}
-          {zoom
-            ? <ZoomActions {...zoom} label="pull request details" className="pull-detail__icon-action" />
-            : onClose ? <button className="pull-detail__icon-action" type="button"
-              title="Close (Esc)" aria-label="Close pull request details" onClick={onClose}>
-              <X size={16} aria-hidden="true" />
-            </button> : onZoom && <button className="pull-detail__icon-action" type="button"
-              title="Zoom" aria-label="Zoom pull request details" onClick={onZoom}>
-              <Maximize size={15} strokeWidth={1.8} aria-hidden="true" />
-            </button>}
-          {pr !== null && <button className={`pull-detail__icon-action${refreshing ? ' is-refreshing' : ''}`} type="button"
-            title={refreshing ? 'Refreshing pull request…' : 'Refresh'}
-            aria-label="Refresh pull request"
-            aria-busy={refreshing} disabled={refreshing}
-            onClick={() => { void onRefresh(); }}>
-            <span className={`bq-spinner${refreshing ? ' is-spinning' : ''}`}><RefreshIcon /></span>
+        </button>}
+        {review !== null && agent !== 'reviewer' && <button type="button" className="tb-link"
+          title={`Reviewer · ${reviewChip?.chip ?? reviewChip?.label ?? 'review'} · opens the review task`}
+          onClick={() => zoomReference({ kind: 'review', workspaceId: review.workspaceId, reviewId: review.id })}>
+          <SearchCheck aria-hidden="true" />Reviewer
+          {findings > 0 && <span className="tb-reviewer__count">{findings}</span>}
+          {reviewChip?.busy === true && <i className="tb-dot is-reviewing" aria-hidden="true" />}
+        </button>}
+        {agentTab}
+        <span className="tb-gap" />
+        {zoom
+          ? <ZoomActions {...zoom} label="pull request details" className="tb-icon" />
+          : onClose && <button className="tb-icon" type="button" title="Close (Esc)" aria-label="Close pull request details" onClick={onClose}>
+            <X aria-hidden="true" />
           </button>}
-          {canOpenMerge && (
-            <button className="pull-detail__review-action" type="button"
-              aria-label={pendingCommentCount === 0
-                ? 'Submit review'
-                : `Submit review, ${pendingCommentCount} pending review comment${pendingCommentCount === 1 ? '' : 's'}`}
-              onClick={() => setReviewOpen(true)}>
-              Submit review
-              {pendingCommentCount > 0 && (
-                <span className="pull-detail__review-count" aria-hidden="true">{pendingCommentCount}</span>
-              )}
-            </button>
-          )}
-          {canOpenMerge && (
-            <button
-              className={`pull-detail__merge-action${conflicts || mergeBlocked ? ' is-conflicts' : mergeLoading ? ' is-loading' : ''}`}
-              type="button"
-              disabled={refreshing}
-              onClick={() => setMergeOpen(true)}>
-              {conflicts || mergeBlocked
-                ? <ConflictIcon />
-                : mergeLoading
-                  ? <MergeReadyIcon />
-                  : <PullRequestIcon />} {mergeLabel}
-            </button>
-          )}
-        </div>
       </div>
-      {workbenchSelected && <div className="pull-detail__subtoolbar">
-        <nav className="pull-detail__tabs pull-detail__subtabs" aria-label="WorkBench views">
-          <button type="button" className={changesSelected ? 'is-active' : ''} aria-pressed={changesSelected}
-            onClick={() => onTab(pr !== null ? 'files' : 'changes')}><Diff size={14} aria-hidden="true" /> Changes</button>
-          <button type="button" className={tab === 'review' ? 'is-active' : ''} aria-pressed={tab === 'review'} onClick={() => onTab('review')}><CommentIcon /> Summary</button>
-          <button type="button" className={tab === 'code' ? 'is-active' : ''} aria-pressed={tab === 'code'} onClick={() => onTab('code')} disabled={!codeAvailable}
-            title={codeAvailable ? undefined : 'Watch this repository to explore its code'}><Code size={14} aria-hidden="true" /> Tears of time</button>
-        </nav>
-        {changesSelected && <div className="pull-detail__changes-tools">
-          <div className="pull-detail__changes-toolbar" ref={onChangesToolbar} />
-        </div>}
+      {tab === 'overview' && pr !== null && <div className="tb-subrow">
+        <span className={`tb-pr is-${iconState}`} title={detail?.title ?? pr.title}><GitPullRequest aria-hidden="true" />#{pr.number}</span>
+        <span className="tb-gap" />
+        <button className="tb-icon" type="button" title={refreshing ? 'Refreshing pull request…' : 'Refresh'} aria-label="Refresh pull request"
+          aria-busy={refreshing} disabled={refreshing} onClick={() => { void onRefresh(); }}>
+          <span className={`bq-spinner${refreshing ? ' is-spinning' : ''}`}><RefreshIcon /></span>
+        </button>
+        {onZoom !== undefined && zoom === undefined && <button className="tb-icon" type="button" title="Open larger · Esc returns"
+          aria-label="Zoom pull request details" onClick={onZoom}><Maximize2 aria-hidden="true" /></button>}
       </div>}
-      {reviewOpen && detail && pr && (
-        <ReviewDialog pr={pr} detail={detail} review={review} onReviewChange={onReviewChange}
-          onClose={() => setReviewOpen(false)} onReviewSubmitted={onReviewSubmitted} />
-      )}
-      {mergeOpen && detail && pr && (
-        <MergeDialog pr={pr} detail={detail} mergeQueue={mergeQueue}
-          onClose={() => setMergeOpen(false)} onRefresh={onRefresh} onDetailUpdate={onDetailUpdate} />
-      )}
+      {changesSelected && <div className="tb-subrow pull-detail__changes-tools">
+        <div className="pull-detail__changes-toolbar" ref={onChangesToolbar} />
+        {canReview && pr !== null && detail !== null && <SubmitReviewButton className="bq-btn is-primary" pr={pr} detail={detail}
+          review={review} onReviewChange={onReviewChange} pendingComments={pendingComments} onReviewSubmitted={onReviewSubmitted} />}
+      </div>}
     </header>
   );
+}
+
+/** Submit review with the count of comments it would send, opening the review sheet over the page. */
+export function SubmitReviewButton({ pr, detail, review, onReviewChange, pendingComments, onReviewSubmitted, className }: {
+  pr: PullRequestDto;
+  detail: PullRequestDetailDto;
+  review?: AgentReviewDto | null;
+  onReviewChange?: (review: AgentReviewDto) => void;
+  pendingComments: InlineReviewCommentDto[];
+  onReviewSubmitted: (detail: PullRequestDetailDto, event: 'COMMENT' | 'APPROVE' | 'REQUEST_CHANGES') => void;
+  className: string;
+}) {
+  const [open, setOpen] = useState(false);
+  useEffect(() => { setOpen(false); }, [detail.repo, detail.number]);
+  // Promoted findings are outgoing comments too, so the count the button shows covers both.
+  const savedIds = new Set(pendingComments.map(comment => comment.draftItemId));
+  const saved = review?.draft;
+  const count = pendingComments.length + pendingDraftCount(saved == null ? null : { ...saved, items: saved.items.filter(item => !savedIds.has(item.id)) });
+  return <>
+    <button className={className} type="button" onClick={() => setOpen(true)}
+      aria-label={count === 0 ? 'Submit review' : `Submit review, ${count} pending review comment${count === 1 ? '' : 's'}`}>
+      Submit review
+      {count > 0 && <span className="pull-detail__review-count" aria-hidden="true">{count}</span>}
+    </button>
+    {open && <ReviewDialog pr={pr} detail={detail} review={review} onReviewChange={onReviewChange}
+      onClose={() => setOpen(false)} onReviewSubmitted={onReviewSubmitted} />}
+  </>;
 }
 
 export function isReviewRequestedForViewer(detail: PullRequestDetailDto | null, viewerLogin: string | null) {
@@ -1596,52 +1499,7 @@ export function isReviewRequestedForViewer(detail: PullRequestDetailDto | null, 
       reviewer.login.toLowerCase() === viewerLogin.toLowerCase() && reviewer.state.toLowerCase() === 'pending'));
 }
 
-export function hasMergeConflicts(detail: PullRequestDetailDto | null) {
-  return ['dirty', 'conflicting', 'conflicts'].includes(detail?.mergeableState?.toLowerCase() ?? '');
-}
-
-/** Whether a user can request the selected merge action from the sheet or an Assistant card. */
-export function mergeReady(detail: PullRequestDetailDto, mergeQueue: boolean | null | undefined): boolean {
-  const { pending, failing, unresolved } = mergeStatus(detail);
-  return !detail.draft && detail.state?.toLowerCase() === 'open' && detail.viewerCanWrite && failing === 0 && unresolved === 0
-    && typeof mergeQueue === 'boolean' && (mergeQueue || pending === 0) && !!detail.headSha && !hasMergeConflicts(detail)
-    && !isQueued(detail.recentActivity) && !isAutoMergeEnabled(detail.recentActivity);
-}
-
-export function mergeActionLabel(mergeQueue: boolean | null | undefined, conflicts = false) {
-  if (conflicts) return 'Conflicts';
-  if (mergeQueue === undefined) return 'Loading merge status';
-  if (mergeQueue === null) return 'Merge status unavailable';
-  return mergeQueue ? 'Merge when ready' : 'Merge';
-}
-
-export function unresolvedReviewCount(detail: PullRequestDetailDto) {
-  return detail.recentActivity.filter(activity =>
-    activity.eventType === 'review_thread' && !activity.payload.resolved).length;
-}
-
-export function mergeStatus(detail: PullRequestDetailDto) {
-  const counts = detail.checkRuns.reduce((result, check) => {
-    result[check.category] = (result[check.category] ?? 0) + 1;
-    return result;
-  }, {} as Record<string, number>);
-  const pending = counts.pending ?? 0;
-  const failing = counts.failing ?? 0;
-  const successful = counts.successful ?? 0;
-  const unresolved = unresolvedReviewCount(detail);
-  const state: 'failed' | 'pending' | 'blocked' | 'ready' = failing > 0
-    ? 'failed'
-    : pending > 0
-      ? 'pending'
-      : unresolved > 0
-        ? 'blocked'
-        : 'ready';
-  return { pending, failing, successful, unresolved, checksReported: detail.checkRuns.length > 0, state };
-}
-
-
-function PullActionSheet({ kind, busy, onClose, children, footer }: {
-  kind: 'review' | 'merge';
+function PullActionSheet({ busy, onClose, children, footer }: {
   busy: boolean;
   onClose: () => void | Promise<void>;
   children: ReactNode;
@@ -1657,14 +1515,14 @@ function PullActionSheet({ kind, busy, onClose, children, footer }: {
     return () => document.removeEventListener('keydown', escape);
   }, [onClose]);
 
-  const className = `pr-${kind}-sheet`;
+  const className = 'pr-review-sheet';
   return <div className="pr-sheet-overlay" onMouseDown={event => {
     if (event.target === event.currentTarget) void onClose();
   }}>
-    <section className={className} role="dialog" aria-modal="true" aria-labelledby={`pr-${kind}-title`}>
+    <section className={className} role="dialog" aria-modal="true" aria-labelledby="pr-review-title">
       <div className={`${className}__header`}>
-        <h2 id={`pr-${kind}-title`}>{kind === 'review' ? 'Submit review' : 'Merge pull request'}</h2>
-        <button type="button" aria-label={`Close ${kind} dialog`} autoFocus={kind === 'merge'} disabled={busy} onClick={() => { void onClose(); }}>×</button>
+        <h2 id="pr-review-title">Submit review</h2>
+        <button type="button" aria-label="Close review dialog" disabled={busy} onClick={() => { void onClose(); }}>×</button>
       </div>
       <div className={`${className}__content`}>{children}</div>
       <footer className={`${className}__footer`}>{footer}</footer>
@@ -1934,7 +1792,7 @@ export function ReviewDialog({
   };
 
   return (
-    <PullActionSheet kind="review" busy={busy} onClose={close} footer={<>
+    <PullActionSheet busy={busy} onClose={close} footer={<>
         {unsavedClose && <button type="button" disabled={busy} onClick={() => { reloadReview(); onClose(); }}>Close without saving</button>}
         <button type="button" disabled={busy} onClick={() => { void close(); }}>Cancel</button>
         <button className="is-primary" type="button"
@@ -2054,163 +1912,6 @@ function ReviewChoice({ checked, title, description, disabled = false, onChange 
       <span><strong>{title}</strong><small>{description}</small></span>
     </label>
   );
-}
-
-export function MergeDialog({ pr, detail, mergeQueue, onClose, onRefresh, onDetailUpdate = () => {} }: {
-  pr: PullRequestDto;
-  detail: PullRequestDetailDto;
-  mergeQueue: boolean | null | undefined;
-  onClose: () => void;
-  onRefresh: () => Promise<void>;
-  onDetailUpdate?: PullDetailUpdater;
-}) {
-  const bridge = usePullRequestBridge();
-  const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const { pending, failing, successful, unresolved, checksReported, state } = mergeStatus(detail);
-  const conflicts = hasMergeConflicts(detail);
-  const blocked = conflicts || state === 'failed' || state === 'blocked';
-  const mounted = useRef(true);
-  const inFlight = useRef(false);
-  const submitted = useRef(false);
-  const canMarkReady = detail.draft && detail.state?.toLowerCase() === 'open'
-    && (detail.viewerCanWrite || pr.origin === 'AUTHORED');
-  const queued = isQueued(detail.recentActivity);
-  const autoMerge = !queued && isAutoMergeEnabled(detail.recentActivity);
-  const scheduled = queued || autoMerge;
-  const lastRemoval = detail.recentActivity.filter(activity => activity.eventType === 'removed_from_merge_queue').at(-1);
-  const canRemoveFromQueue = scheduled && detail.state?.toLowerCase() === 'open' && detail.viewerCanWrite;
-  const canMerge = mergeReady(detail, mergeQueue);
-
-  useEffect(() => {
-    mounted.current = true;
-    return () => { mounted.current = false; };
-  }, []);
-
-  const close = useCallback(() => { if (!submitting) onClose(); }, [onClose, submitting]);
-
-  const submit = async (action: 'ready' | 'merge' | 'remove') => {
-    const allowed = action === 'ready' ? canMarkReady : action === 'remove' ? canRemoveFromQueue : canMerge;
-    if (inFlight.current || submitted.current || !allowed) return;
-    inFlight.current = true;
-    setSubmitting(true);
-    setError(null);
-    try {
-      if (action === 'ready') {
-        await bridge.markPrReadyForReview(detail.repo, detail.number);
-        onDetailUpdate(detail.repo, detail.number, current => ({ ...current, draft: false }));
-      }
-      else if (action === 'remove') {
-        await bridge.removePrFromMergeQueue(detail.repo, detail.number, autoMerge);
-      }
-      else {
-        if (!detail.headSha) throw new Error('Refresh the pull request before merging.');
-        await bridge.mergePr(pr.id, detail.repo, detail.number, mergeQueue ? 'when-ready' : 'default', detail.headSha);
-      }
-      recordAttentionAction(pullRequestAttentionKey(detail), 'update');
-      submitted.current = true;
-      if (!mounted.current) return;
-      onClose();
-      await onRefresh();
-    }
-    catch (value) {
-      if (mounted.current) {
-        setError(errorMessage(value));
-        setSubmitting(false);
-      }
-    }
-    finally { inFlight.current = false; }
-  };
-
-  return (
-    <PullActionSheet kind="merge" busy={submitting} onClose={close} footer={<>
-        <button type="button" disabled={submitting} onClick={onClose}>Cancel</button>
-        {!scheduled && <button className="is-primary" type="button" disabled={submitting || !canMarkReady}
-          onClick={() => { void submit('ready'); }}>
-          <PullRequestIcon /> {submitting && detail.draft ? 'Marking ready…' : 'Ready for review'}
-        </button>}
-        <button className={scheduled ? undefined : 'is-primary'} type="button" disabled={submitting || !(scheduled ? canRemoveFromQueue : canMerge)}
-          onClick={() => { void submit(scheduled ? 'remove' : 'merge'); }}>
-          {scheduled ? <X size={14} aria-hidden="true" /> : <PullRequestIcon />}
-          {queued ? submitting ? 'Removing…' : 'Remove from merge queue'
-            : autoMerge ? submitting ? 'Cancelling…' : 'Cancel scheduled merge'
-            : submitting && !detail.draft ? 'Submitting…' : mergeQueue === false ? 'Merge' : 'Merge when ready'}
-        </button>
-    </>}>
-        <div className={`pr-merge-status-card${blocked && !queued ? ' is-danger' : ''}`}>
-          {queued
-            ? <span className="pr-merge-dot is-queue" aria-hidden="true" />
-            : blocked
-            ? <ConflictIcon />
-            : state === 'pending'
-              ? <MergeReadyIcon />
-              : <span className={`pr-merge-dot${mergeQueue ? ' is-queue' : ''}`} />}
-          <strong>{queued
-            ? 'In merge queue'
-            : autoMerge
-            ? 'Merge scheduled'
-            : conflicts
-            ? <>Conflicts with target branch{detail.baseRef && <> <code>{detail.baseRef}</code></>}</>
-            : blocked
-            ? 'Merge blocked'
-            : state === 'pending'
-              ? 'Waiting for checks'
-              : detail.draft ? 'Draft pull request'
-                : !detail.viewerCanWrite ? 'Checks complete'
-                  : typeof mergeQueue !== 'boolean' ? mergeActionLabel(mergeQueue)
-                    : mergeQueue ? 'Merge queue is enabled' : 'Ready to merge'}</strong>
-        </div>
-        {conflicts && !queued && <PullRequestConflictFiles key={`${detail.repo}#${detail.number}:${detail.baseRef}:${detail.updatedAt}`}
-          repo={detail.repo} number={detail.number} />}
-        {!scheduled && lastRemoval && <section className="pr-merge-queue-removal" aria-label="Last merge queue removal">
-          <strong>Last removed from the merge queue</strong>
-          <MergeQueueRemoval activity={lastRemoval} repo={detail.repo} number={detail.number} />
-        </section>}
-        <div className="pr-merge-status-card is-stacked">
-          <div>
-            {failing > 0
-                ? <ConflictIcon />
-              : pending > 0
-                ? <MergeReadyIcon />
-                : checksReported
-                  ? <MergeSuccessIcon />
-                  : <span className="pr-merge-dot" aria-hidden="true" />}
-            <strong>{failing > 0
-                ? 'Some checks were not successful'
-              : pending > 0
-                ? 'Checks are running'
-                : checksReported
-                  ? 'All pull-request checks have passed'
-                  : 'No checks reported'}</strong>
-          </div>
-          <div className="pr-merge-status-card__groups">
-            {pending > 0 && <span>In progress ({pending})</span>}
-            {failing > 0 && <span>Failing ({failing})</span>}
-            {successful > 0 && <span>Successful ({successful})</span>}
-            {detail.checkRuns.length === 0 && <span>No checks reported</span>}
-          </div>
-        </div>
-        {unresolved > 0 && (
-          <div className="pr-merge-status-card is-danger">
-            <span aria-hidden="true">×</span>
-            <strong>{unresolved} unresolved review comment{unresolved === 1 ? '' : 's'}</strong>
-          </div>
-        )}
-        {error && <div className="pr-merge-sheet__error" role="alert">{error}</div>}
-    </PullActionSheet>
-  );
-}
-
-function MergeReadyIcon() {
-  return <span className="pr-merge-ready-icon" aria-hidden="true"><i /></span>;
-}
-
-function MergeSuccessIcon() {
-  return <span className="pr-merge-success-icon" aria-hidden="true"><Check size={11} strokeWidth={2.4} /></span>;
-}
-
-function ConflictIcon() {
-  return <span className="pr-merge-conflict-icon" aria-hidden="true">×</span>;
 }
 
 function DetailBody({

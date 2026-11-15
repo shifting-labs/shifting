@@ -48,7 +48,7 @@ import MergeQueueRemoval from './MergeQueueRemoval';
 import MarkdownBody, { GitHubReferenceLink, linkIssueNumbers, toggleMarkdownTask, type SuggestionBase } from './MarkdownBody';
 import MarkdownEditor from './MarkdownEditor';
 import { displayActor } from './model';
-import PullChecks from './PullChecks';
+import MergeBox, { isQueued } from './MergeBox';
 import PullMetadata, { LabelBadge } from './PullMetadata';
 import { ReactionPicker, Reactions, useReactionAction, type ReactionAction } from './PullReactions';
 import { mergePullRequestWriteDetail, updatePullReactionDetail, type PullDetailUpdater } from './pullDetail';
@@ -178,6 +178,7 @@ export default function PullOverview({ pr, detail, contributorsWorkspaceId, work
         </div>
       </section>
 
+      <MergeBox pr={pr} detail={detail} onRefresh={onRefresh} onDetailUpdate={onDetailUpdate} />
       <div className="pr-overview__rule" />
       <PullMetadata detail={detail} contributorsWorkspaceId={contributorsWorkspaceId} onDetailUpdate={onDetailUpdate} />
       {detail.unavailableSections.length > 0 && (
@@ -203,7 +204,6 @@ export default function PullOverview({ pr, detail, contributorsWorkspaceId, work
               onQuote={body => setQuotedReply(current => ({ id: (current?.id ?? 0) + 1, body }))} />
           </div>
         ) : null)}
-        <PullChecks pr={pr} detail={detail} onRefresh={onRefresh} />
       </section>
       <DiscussionComposer
         betterWords
@@ -1368,22 +1368,6 @@ export async function submitPullRequestComment(
   const detail = await bridge.commentPr(repo, number, body);
   onDetailChange(detail);
   recordAttentionAction(pullRequestAttentionKey(detail), 'comment');
-}
-
-export function isQueued(activity: Activity[]) {
-  return activity.reduce((queued, item) => item.eventType === 'added_to_merge_queue'
-    ? true
-    : item.eventType === 'removed_from_merge_queue'
-      ? false
-      : queued, false);
-}
-
-export function isAutoMergeEnabled(activity: Activity[]) {
-  return activity.reduce((enabled, item) => {
-    if (['auto_merge_enabled', 'auto_rebase_enabled', 'auto_squash_enabled'].includes(item.eventType)) return true;
-    if (['auto_merge_disabled', 'added_to_merge_queue', 'removed_from_merge_queue', 'closed', 'merged', 'convert_to_draft'].includes(item.eventType)) return false;
-    return enabled;
-  }, false);
 }
 
 function reviewBadge({ state, authorCanPush }: PullTimelinePayloadDto) {
