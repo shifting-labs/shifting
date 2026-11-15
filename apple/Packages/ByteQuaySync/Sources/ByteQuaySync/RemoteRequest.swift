@@ -177,11 +177,11 @@ public enum RemoteOperation: Codable, Equatable, Sendable {
   case replyToDecision(decisionID: String, taskID: String, turnID: String, sourceDeadline: Int64, answer: DecisionAnswer)
   /// Ticks off one of the Mac's Today items, or clears the tick; `day` is the agenda day the phone showed, as `yyyy-MM-dd`.
   case markToday(day: String, item: String, done: Bool)
-  /// Asks the Mac for its GitHub and GitLab sign-ins, sealed to this one-time key (base64 X.509 DER); see ``SignIn``.
-  case shareSignIn(publicKey: String)
+  /// Asks the Mac for its sign-ins on one host, `GITHUB` or `GITLAB`, sealed to this one-time key (base64 X.509 DER); see ``SignIn``.
+  case shareSignIn(publicKey: String, provider: String)
 
   private enum CodingKeys: String, CodingKey {
-    case kind, conversationID, text, context, workspaceID, prompt, action, target, decisionID, taskID, turnID, sourceDeadline, answer, expectedTaskVersion, workItemID, expectedRevision, source, commits, day, item, done, publicKey
+    case kind, conversationID, text, context, workspaceID, prompt, action, target, decisionID, taskID, turnID, sourceDeadline, answer, expectedTaskVersion, workItemID, expectedRevision, source, commits, day, item, done, publicKey, provider
   }
 
   private enum Kind: String, Codable { case assistantMessage, startTask, startWorkItem, continueTask, startReview, stop, steer, replyToDecision, markToday, shareSignIn }
@@ -212,7 +212,7 @@ public enum RemoteOperation: Codable, Equatable, Sendable {
     case .markToday:
       self = try .markToday(day: v.decode(String.self, forKey: .day), item: v.decode(String.self, forKey: .item), done: v.decode(Bool.self, forKey: .done))
     case .shareSignIn:
-      self = try .shareSignIn(publicKey: v.decode(String.self, forKey: .publicKey))
+      self = try .shareSignIn(publicKey: v.decode(String.self, forKey: .publicKey), provider: v.decode(String.self, forKey: .provider))
     }
   }
 
@@ -264,9 +264,10 @@ public enum RemoteOperation: Codable, Equatable, Sendable {
       try v.encode(day, forKey: .day)
       try v.encode(item, forKey: .item)
       try v.encode(done, forKey: .done)
-    case let .shareSignIn(publicKey):
+    case let .shareSignIn(publicKey, provider):
       try v.encode(Kind.shareSignIn, forKey: .kind)
       try v.encode(publicKey, forKey: .publicKey)
+      try v.encode(provider, forKey: .provider)
     }
   }
 
@@ -321,9 +322,10 @@ public enum RemoteOperation: Codable, Equatable, Sendable {
     case let .markToday(day, item, _):
       guard day.range(of: #"^\d{4}-\d{2}-\d{2}$"#, options: .regularExpression) != nil else { throw RequestError.invalidField("day") }
       try validateID(item, field: "item")
-    case let .shareSignIn(publicKey):
+    case let .shareSignIn(publicKey, provider):
       guard publicKey.utf8.count <= 256, let der = Data(base64Encoded: publicKey),
             (try? P256.KeyAgreement.PublicKey(derRepresentation: der)) != nil else { throw RequestError.invalidField("publicKey") }
+      guard ["GITHUB", "GITLAB"].contains(provider) else { throw RequestError.invalidField("provider") }
     }
   }
 }

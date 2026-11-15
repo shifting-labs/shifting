@@ -60,6 +60,28 @@ struct HostingAccountsTests {
     #expect(f.accounts.accounts.isEmpty && f.tokens.values.isEmpty)
   }
 
+  @Test func oneRenewalPerMacAtATimeAndNoneSoonAfterAnUnansweredOne() async {
+    let renewals = SignInRenewals()
+    let mac = UUID()
+    let asked = TestBox(0)
+    let slow: @MainActor @Sendable () async -> Bool = {
+      asked.value += 1
+      try? await Task.sleep(for: .milliseconds(50))
+      return true
+    }
+    async let first = renewals.renew(mac, ask: slow)
+    async let second = renewals.renew(mac, ask: slow)
+    #expect(await [first, second] == [true, true] && asked.value == 1)
+    let now = Date.now
+    #expect(await renewals.renew(mac, now: now) { asked.value += 1; return false } == false)
+    #expect(await renewals.renew(mac, now: now.addingTimeInterval(300)) { asked.value += 1; return true } == false)
+    #expect(asked.value == 2)
+    #expect(await renewals.renew(mac, now: now.addingTimeInterval(601)) { asked.value += 1; return true })
+    _ = await renewals.renew(mac, now: now) { asked.value += 1; return false }
+    renewals.forgetFailures()
+    #expect(await renewals.renew(mac, now: now) { asked.value += 1; return true } && asked.value == 5)
+  }
+
   @Test func forgettingAMacDeletesOnlyTheSignInsItHandedOver() async throws {
     let f = try HostingFixture()
     defer { f.clean() }
@@ -107,5 +129,15 @@ final class MemoryHostingTokens: HostingTokenStore {
 
   func delete(_ id: String) {
     values.removeValue(forKey: id)
+  }
+}
+
+/// A value closures on the main actor can change.
+@MainActor
+final class TestBox<Value> {
+  var value: Value
+
+  init(_ value: Value) {
+    self.value = value
   }
 }

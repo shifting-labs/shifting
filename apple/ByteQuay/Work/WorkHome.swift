@@ -96,7 +96,7 @@ struct WorkHome: View {
       }
     }
     heading("Repositories")
-    let repositories = store.repositories.filter { macs.contains($0.macID) && $0.isVisible }
+    let repositories = store.repositories.filter { macs.contains($0.macID) && $0.isVisible && store.canRead($0) }
     if !repositories.isEmpty {
       GroupedSection {
         ForEach(repositories, id: \.scopedID) { repository in

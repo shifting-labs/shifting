@@ -59,7 +59,7 @@ struct AssistantHome: View {
     .toolbar(.hidden, for: .navigationBar)
     .modifier(ReadPolling(addresses: addresses(feed)))
     // My work's pull requests, from each watched repository's first page; a minute apart, as GitHub is asked each time.
-    .modifier(ReadPolling(addresses: store.repositories.filter(\.isVisible).map(PullRequestList.firstPage), interval: .seconds(60)))
+    .modifier(ReadPolling(addresses: store.repositories.filter { $0.isVisible && store.canRead($0) }.map(PullRequestList.firstPage), interval: .seconds(60)))
     .task {
       let denied = await DecisionAlertPermission.isDenied()
       notificationsOff = denied && sync.isEnabled && !store.isPreview && !sync.paired.isEmpty

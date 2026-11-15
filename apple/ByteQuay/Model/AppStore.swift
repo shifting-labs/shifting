@@ -50,6 +50,15 @@ final class AppStore {
   /// Each Mac's model and ByteQuay version from its latest catalog.
   private(set) var macFacts: [UUID: ReadMacFacts] = [:]
   private(set) var repositories: [WatchedRepository] = []
+  /// This iPhone's GitHub and GitLab sign-ins, by `HostingAccount.id`. Pull requests are read only for repositories one of them
+  /// covers; a host the user never signed in to here is simply not shown. Nil until the app sets it, as in tests.
+  var phoneAccounts: Set<String>?
+
+  /// Whether this iPhone reads the repository's pull requests: sample data always, otherwise with one of its own sign-ins.
+  func canRead(_ repository: WatchedRepository) -> Bool {
+    isPreview || phoneAccounts.map { accounts in repository.accountID.map(accounts.contains) ?? false } ?? true
+  }
+
   private(set) var drafts: [UUID: String] = [:]
   private var recent = RecentHistory()
   private var sourceFences: [UUID: SourceRevision] = [:]
@@ -129,8 +138,9 @@ final class AppStore {
       }
     }
     let query = search.trimmingCharacters(in: .whitespacesAndNewlines)
+    let unread = Set(repositories.filter { !canRead($0) }.map(\.scopedID))
     return (requests ?? pullRequests).filter { pr in
-      guard isPreview || pr.isRetained(at: now), selectedMacID == nil || pr.macID == selectedMacID, circle == .none || selectedCircles.contains(where: { $0.matches(pr) }),
+      guard isPreview || pr.isRetained(at: now), !unread.contains("\(pr.macID.uuidString)/\(pr.workspaceID)"), selectedMacID == nil || pr.macID == selectedMacID, circle == .none || selectedCircles.contains(where: { $0.matches(pr) }),
             query.isEmpty || "\(pr.title) \(pr.repository) \(pr.author) #\(pr.number)"
               .localizedCaseInsensitiveContains(query) else { return false }
       switch section {
@@ -369,7 +379,8 @@ final class AppStore {
       macFacts[macID] = value.mac
       repositories.removeAll { $0.macID == macID }
       repositories += value.workspaces.map { WatchedRepository(id: $0.id, macID: macID, name: $0.repository, provider: $0.provider,
-                                                               accountLabel: "\($0.serverHost) · \($0.hostingAccountID.map(String.init) ?? "Unlinked")", isVisible: !hiddenRepositories.contains("\(macID.uuidString)/\($0.id)")) }
+                                                               accountLabel: "\($0.serverHost) · \($0.hostingAccountID.map(String.init) ?? "Unlinked")", isVisible: !hiddenRepositories.contains("\(macID.uuidString)/\($0.id)"),
+                                                               serverHost: $0.serverHost, hostingLogin: $0.hostingLogin) }
       circles.removeAll { $0.macID == macID }
       circles += value.circles.map { CircleSummary(id: $0.id, macID: macID, name: $0.name, hostingAccountID: String($0.hostingAccountID),
                                                    provider: $0.provider, serverHost: $0.serverHost, accountLabel: $0.serverHost,

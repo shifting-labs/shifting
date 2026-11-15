@@ -232,23 +232,30 @@ never enter CloudKit.
 
 The phone keeps each hosting token in its own Keychain. It gets one in either
 of two ways: the user pastes a personal access token on the phone, or taps
-"Use this Mac's sign-in" in Settings. A Mac sends its tokens only for that tap,
-and only for the accounts its watched repositories and Circles use. The phone
-sends a signed request with a one-time P-256 key that never leaves its memory.
-The Mac seals the tokens to that key with ECDH, HKDF-SHA256 bound to the
-request, and AES-256-GCM, and returns them in its signed receipt. CloudKit, the
-relay, and the receipt history hold only ciphertext, and once the key is gone
-nothing can open it. The phone then has the same access as the Mac's token, and
-forgetting that Mac deletes the tokens it handed over.
+"Use this Mac's sign-in" on that host's page in Settings. A Mac sends tokens
+only for that request, only for the host it names (GitHub or GitLab), and only
+for the accounts its watched repositories and Circles use; it never reads
+another host's token for it. The phone sends a signed request with a one-time
+P-256 key that never leaves its memory. The Mac seals the tokens to that key
+with ECDH, HKDF-SHA256 bound to the request, and AES-256-GCM, and returns them
+in its signed receipt. CloudKit, the relay, and the receipt history hold only
+ciphertext, and once the key is gone nothing can open it. The phone then has
+the same access as the Mac's token, and forgetting that Mac deletes the tokens
+it handed over. Some CLI sign-ins expire within hours, so when the host refuses
+a token a Mac handed over, the phone asks that Mac for it again once, without a
+tap, and reads again. One request per Mac is in flight at a time, and after one
+goes unanswered the phone waits ten minutes or for the user's Retry before
+asking again.
 
 A Mac publishes references, not pull-request content: each watched repository
 with its provider, server, owner, name, and hosting-account login; Circle
 definitions; and, for each task or review, the pull request it owns or opened.
 The phone matches a reference to a signed-in account by provider, server, and
 login, then applies the same repository and Circle rules to the data it reads.
-A repository whose account has no sign-in on the phone shows that one is
-needed. A server the phone cannot reach, such as a company server behind a VPN,
-is unavailable on the phone; there is no fallback through the Mac. The phone
+A repository whose host has no sign-in on the phone is not shown wherever pull
+requests are read from the host. A server the phone cannot reach, such as a
+company server behind a VPN, is unavailable on the phone; there is no fallback
+through the Mac. The phone
 may keep a bounded local copy of what it read to show offline, marked with its
 age; signing out of an account clears that account's copy.
 

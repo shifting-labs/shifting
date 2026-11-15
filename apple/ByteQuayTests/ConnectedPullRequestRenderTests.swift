@@ -114,6 +114,55 @@ final class ConnectedPullRequestRenderTests: XCTestCase {
     sync.accountChanged(store: store)
   }
 
+  /// A Mac-handed sign-in the host refuses is asked for again, once, and the read retried; a typed one is not.
+  @MainActor
+  func testARefusedMacSignInIsRenewedOnceAndTheReadRetried() async throws {
+    for (handed, answers) in [(true, true), (true, false), (false, true)] {
+      let fixture = PRDetailFixture(now: .now)
+      let suite = "PR-renew-\(UUID().uuidString)"
+      let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+      defer { defaults.removePersistentDomain(forName: suite) }
+      let grant = try fixture.grant()
+      struct Saved: Encodable { let scope: String; let pending: [PendingPairing]; let paired: [PairedMac] }
+      try defaults.set(JSONEncoder().encode(Saved(scope: fixture.scope, pending: [], paired: [PairedMac(grant: grant)])), forKey: "companionPairings")
+      let cloud = try PRRenderCloud(fixture: fixture, grant: grant)
+      let store = AppStore(defaults: defaults, recentFile: nil, attentionFile: nil)
+      // The old token still names its user but every read is refused, as an expired GitLab OAuth token is.
+      let expired = HostingStub.route { request in
+        request.url.hasSuffix("/user") ? PRRenderCloud.github(request, fixture: fixture) : StubResponse(status: 401, json: #"{"message": "Bad credentials"}"#)
+      }
+      let fresh = HostingStub.route { PRRenderCloud.github($0, fixture: fixture) }
+      defer { HostingStub.forget(expired); HostingStub.forget(fresh) }
+      let hosting = HostingAccounts(defaults: defaults, tokens: MemoryHostingTokens(), session: HostingStub.session)
+      _ = try await hosting.add(provider: .github, serverHost: "github.com", token: expired, from: handed ? fixture.mac.id : nil)
+      let asked = TestBox<[UUID]>([])
+      let sync = CompanionSyncService(isEnabled: true, defaults: defaults, cacheDirectory: nil, outboxFile: nil,
+                                      makeCloud: { cloud }, identity: { fixture.phone }, publicIdentity: { try fixture.phone.publicIdentity }, hosting: hosting,
+                                      askForSignIn: { mac, provider in
+                                        XCTAssertEqual(provider, .github)
+                                        asked.value.append(mac)
+                                        guard answers else { return false }
+                                        _ = try? await hosting.add(provider: .github, serverHost: "github.com", token: fresh, from: mac)
+                                        return true
+                                      })
+      _ = await sync.refresh(store: store)
+      let query = ReadQuery.pullRequest(workspaceID: "workspace", number: 12)
+      await sync.load(query, macID: fixture.mac.id, store: store)
+      await sync.load(query, macID: fixture.mac.id, store: store, forceRefresh: true)
+      let state = sync.reads.state(query, macID: fixture.mac.id)
+      XCTAssertEqual(asked.value, handed ? [fixture.mac.id] : [])
+      if handed, answers {
+        XCTAssertNil(state.message)
+        XCTAssertNotNil(state.data)
+      } else {
+        XCTAssertNil(state.data)
+        XCTAssertEqual(state.message, handed ? "github.com refused this iPhone's sign-in from \(grant.macName). Open ByteQuay on \(grant.macName), then retry."
+          : "github.com refused this iPhone's sign-in for example-user. Add the account again in Settings.")
+      }
+      sync.accountChanged(store: store)
+    }
+  }
+
   @MainActor
   func testWritesGoToTheHostAndReadThePullRequestAgain() async throws {
     let fixture = PRDetailFixture(now: .now)

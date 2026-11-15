@@ -222,9 +222,9 @@ class TestCompanionCommandExecutor
         KeyPairGenerator generator = KeyPairGenerator.getInstance("EC");
         generator.initialize(new ECGenParameterSpec("secp256r1"));
         String key = Base64.getEncoder().encodeToString(generator.generateKeyPair().getPublic().getEncoded());
-        when(signIns.seal(key, ID)).thenReturn("c2VhbGVk");
+        when(signIns.seal(key, "GITLAB", ID)).thenReturn("c2VhbGVk");
         CompanionRequestsFixture test = new CompanionRequestsFixture();
-        Request request = request(new ShareSignIn(key));
+        Request request = request(new ShareSignIn(key, "GITLAB"));
         test.service.accept(CompanionRequestsFixture.signed(request));
         CompanionRequest.Result result = executor(test).execute(request, test.rows.get(ID)).result();
         assertThat(result.kind()).isEqualTo("signIn");

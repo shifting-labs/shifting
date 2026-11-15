@@ -18,6 +18,22 @@ import Testing
 
 @MainActor
 struct AppStoreTests {
+  @Test func onlyRepositoriesThisIPhoneSignedInToAreRead() throws {
+    let suite = "ByteQuayAccounts.\(UUID())"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let store = AppStore(defaults: defaults)
+    let mac = UUID()
+    let github = WatchedRepository(id: "app", macID: mac, name: "example/app", provider: "GITHUB", accountLabel: "", isVisible: true,
+                                   serverHost: "GitHub.com", hostingLogin: "Example-User")
+    let gitlab = WatchedRepository(id: "mobile", macID: mac, name: "example/mobile", provider: "GITLAB", accountLabel: "", isVisible: true,
+                                   serverHost: "gitlab.com", hostingLogin: "example-user")
+    let unlinked = WatchedRepository(id: "docs", macID: mac, name: "example/docs", provider: "GITHUB", accountLabel: "", isVisible: true)
+    #expect([github, gitlab, unlinked].allSatisfy(store.canRead))
+    store.phoneAccounts = [HostingAccount(provider: .github, serverHost: "github.com", login: "example-user").id]
+    #expect(store.canRead(github) && !store.canRead(gitlab) && !store.canRead(unlinked))
+  }
+
   @Test func quietMacShowsItsPresenceAndRunningTasksCountFromNow() throws {
     let suite = "ByteQuayPresence.\(UUID())"
     let defaults = try #require(UserDefaults(suiteName: suite))

@@ -89,8 +89,11 @@ struct PullRequestList: View {
       ScrollView {
         LazyVStack(spacing: 0) {
           if let message = failure {
-            NoticeRow(icon: "triangle-alert", text: message, action: String(localized: "Retry")) { Task { await reload() } }
-              .padding(.horizontal, 16).padding(.top, 8)
+            NoticeRow(icon: "triangle-alert", text: message, action: String(localized: "Retry")) {
+              sync.retrySignIns()
+              Task { await reload() }
+            }
+            .padding(.horizontal, 16).padding(.top, 8)
           }
           if rows.isEmpty, loading {
             LoadingCards().padding(.horizontal, 16).padding(.top, 8)
@@ -150,7 +153,8 @@ struct PullRequestList: View {
   private var addresses: [ReadAddress] {
     guard !store.isPreview, list != .recent else { return [] }
     return store.repositories.filter { repo in
-      (repo.isVisible || repo.scopedID == repository) && (store.selectedMacID == nil || repo.macID == store.selectedMacID) && (repository == nil || repo.scopedID == repository)
+      (repo.isVisible || repo.scopedID == repository) && store.canRead(repo) && (store.selectedMacID == nil || repo.macID == store.selectedMacID)
+        && (repository == nil || repo.scopedID == repository)
     }
     .map(Self.firstPage)
   }
@@ -186,7 +190,7 @@ struct PullRequestList: View {
   }
 
   private func repositoryMenu(_ feed: Feed) {
-    let repositories = store.repositories.filter { repo in feed.macs.contains { $0.id == repo.macID } }
+    let repositories = store.repositories.filter { repo in store.canRead(repo) && feed.macs.contains { $0.id == repo.macID } }
     overlays.popover(.top, top: 42) {
       MenuList(title: String(localized: "Repository"), options: [
         .init(id: "all", label: String(localized: "All repositories"), checked: repository == nil) { pick { repository = nil } },

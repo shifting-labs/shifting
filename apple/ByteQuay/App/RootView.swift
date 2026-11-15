@@ -85,6 +85,9 @@ struct RootView: View {
     }
     .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in shell.keyboardVisible = true }
     .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in shell.keyboardVisible = false }
+    .onChange(of: sync.hosting.accounts, initial: true) { _, accounts in
+      store.phoneAccounts = Set(accounts.map(\.id))
+    }
     .onChange(of: store.openAlert, initial: true) { _, alert in
       if let alert {
         shell.open(alert: alert)

@@ -182,7 +182,7 @@ public class CompanionCommandExecutor
             case ShareSignIn share -> {
                 authorize(request, accepted);
                 yield new Outcome("Sent this Mac's sign-in", new CompanionRequest.Result("signIn", "accounts", Optional.empty(),
-                        Optional.of(signIns.seal(share.publicKey(), request.requestId()))), false);
+                        Optional.of(signIns.seal(share.publicKey(), share.provider(), request.requestId()))), false);
             }
         };
     }

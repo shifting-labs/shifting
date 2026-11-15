@@ -44,7 +44,7 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 import static java.util.Objects.requireNonNull;
 
 /**
- * Hands this Mac's GitHub and GitLab sign-ins to one paired phone, for the accounts its watched repositories and Circles use.
+ * Hands this Mac's sign-ins on one host to one paired phone, for the accounts its watched repositories and Circles use.
  * The tokens are sealed to the phone's one-time P-256 key: ECDH with a one-time Mac key, HKDF-SHA256 salted with the Mac key and
  * bound to the request, then AES-256-GCM. The result is base64 of the Mac key (X.509 DER), the 12-byte nonce, and the ciphertext with its tag.
  */
@@ -69,12 +69,13 @@ public class CompanionSignIns
         this.mapper = requireNonNull(mapper, "mapper is null");
     }
 
-    String seal(String phoneKey, String requestId)
+    String seal(String phoneKey, String provider, String requestId)
     {
         Catalog current = catalog.catalog();
         Set<Long> ids = new LinkedHashSet<>();
-        current.workspaces().forEach(workspace -> workspace.hostingAccountId().ifPresent(ids::add));
-        current.circles().forEach(circle -> ids.add(circle.hostingAccountId()));
+        // Accounts on other hosts are skipped before any token is read.
+        current.workspaces().stream().filter(workspace -> workspace.provider().equals(provider)).forEach(workspace -> workspace.hostingAccountId().ifPresent(ids::add));
+        current.circles().stream().filter(circle -> circle.provider().equals(provider)).forEach(circle -> ids.add(circle.hostingAccountId()));
         List<SignIn> signIns = new ArrayList<>();
         for (long id : ids) {
             if (signIns.size() == MAX_ACCOUNTS) {
@@ -82,6 +83,9 @@ public class CompanionSignIns
             }
             try {
                 HostingReadSession session = connections.readSession(id);
+                if (!session.access().server().provider().name().equals(provider)) {
+                    continue;
+                }
                 signIns.add(new SignIn(session.access().server().provider().name(), session.access().server().host(), connections.account(session).login(),
                         session.access().token()));
             }
@@ -90,7 +94,7 @@ public class CompanionSignIns
             }
         }
         if (signIns.isEmpty()) {
-            throw new CompanionCommandExecutor.Refused("This Mac has no GitHub or GitLab sign-in for its watched repositories");
+            throw new CompanionCommandExecutor.Refused("This Mac has no " + ("GITLAB".equals(provider) ? "GitLab" : "GitHub") + " sign-in for its watched repositories");
         }
         String sealed;
         try {

@@ -114,6 +114,33 @@ struct KeychainHostingTokens: HostingTokenStore {
   }
 }
 
+/// Asks a Mac again for a sign-in it handed over once the host refuses it: one request per Mac at a time, shared by every
+/// read refused meanwhile, and none for ten minutes after one goes unanswered, so an asleep Mac never causes a loop.
+@MainActor
+final class SignInRenewals {
+  private var running: [UUID: Task<Bool, Never>] = [:]
+  private var failedAt: [UUID: Date] = [:]
+
+  func renew(_ macID: UUID, now: Date = .now, ask: @escaping @MainActor @Sendable () async -> Bool) async -> Bool {
+    if let task = running[macID] {
+      return await task.value
+    }
+    if let failed = failedAt[macID], now.timeIntervalSince(failed) < 600 {
+      return false
+    }
+    let task = Task { await ask() }
+    running[macID] = task
+    let renewed = await task.value
+    running[macID] = nil
+    failedAt[macID] = renewed ? nil : now
+    return renewed
+  }
+
+  func forgetFailures() {
+    failedAt = [:]
+  }
+}
+
 /// The account list holds no secret; tokens are in the token store.
 @MainActor
 @Observable

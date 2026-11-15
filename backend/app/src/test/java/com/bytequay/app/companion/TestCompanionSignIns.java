@@ -52,7 +52,9 @@ import java.util.Optional;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 class TestCompanionSignIns
@@ -109,13 +111,19 @@ class TestCompanionSignIns
         KeyPair phone = phoneKey();
         CompanionSignIns signIns = new CompanionSignIns(catalog, connections, CompanionRequestsFixture.MAPPER);
 
-        String sealed = signIns.seal(Base64.getEncoder().encodeToString(phone.getPublic().getEncoded()), REQUEST);
+        String key = Base64.getEncoder().encodeToString(phone.getPublic().getEncoded());
+        String sealed = signIns.seal(key, "GITHUB", REQUEST);
 
         assertThat(CompanionRequestsFixture.MAPPER.readValue(open(phone.getPrivate(), REQUEST, sealed), new TypeReference<List<SignIn>>() {}))
                 .containsExactly(new SignIn("GITHUB", "github.com", "sample-user", "gho_sample"));
+        // Another host's token is never read, let alone sent.
+        clearInvocations(connections);
+        assertThatThrownBy(() -> signIns.seal(key, "GITLAB", REQUEST))
+                .isInstanceOf(CompanionCommandExecutor.Refused.class).hasMessageContaining("no GitLab sign-in");
+        verifyNoInteractions(connections);
         when(connections.readSession(7)).thenThrow(new IllegalStateException("signed out"));
-        assertThatThrownBy(() -> signIns.seal(Base64.getEncoder().encodeToString(phone.getPublic().getEncoded()), REQUEST))
-                .isInstanceOf(CompanionCommandExecutor.Refused.class).hasMessageContaining("no GitHub or GitLab sign-in");
+        assertThatThrownBy(() -> signIns.seal(key, "GITHUB", REQUEST))
+                .isInstanceOf(CompanionCommandExecutor.Refused.class).hasMessageContaining("no GitHub sign-in");
     }
 
     private static Workspace workspace(Optional<Long> account)

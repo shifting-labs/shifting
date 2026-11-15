@@ -160,8 +160,15 @@ struct WatchedRepository: Identifiable, Hashable, Sendable {
   let provider: String
   let accountLabel: String
   var isVisible: Bool
+  var serverHost = ""
+  var hostingLogin: String?
   var scopedID: String {
     "\(macID.uuidString)/\(id)"
+  }
+
+  /// The phone sign-in that reads it, in `HostingAccount.id`'s form.
+  var accountID: String? {
+    hostingLogin.map { "\(provider)|\(serverHost.lowercased())|\($0.lowercased())" }
   }
 }
 

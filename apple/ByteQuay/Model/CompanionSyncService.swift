@@ -141,7 +141,12 @@ final class CompanionSyncService {
   private(set) var signInNote: String?
   /// One-time keys for sign-in hand-overs still on their way, by request. Never saved: after a restart the user asks again,
   /// and once a key is gone nothing the Mac sealed for it can be opened.
-  @ObservationIgnored private var signInKeys: [UUID: P256.KeyAgreement.PrivateKey] = [:]
+  @ObservationIgnored private var signInKeys: [UUID: (key: P256.KeyAgreement.PrivateKey, provider: HostingAccount.Provider)] = [:]
+  /// Whether each hand-over saved a sign-in, until its asker reads it.
+  @ObservationIgnored private var signInOutcomes: [UUID: Bool] = [:]
+  @ObservationIgnored private let renewals = SignInRenewals()
+  /// Tests answer for the Mac; the app asks it through iCloud.
+  @ObservationIgnored private let askForSignIn: (@MainActor @Sendable (UUID, HostingAccount.Provider) async -> Bool)?
   private(set) var snapshots: [UUID: MacSnapshot] = [:]
   private(set) var accountVerified = false
   private(set) var navigationID = UUID()
@@ -166,10 +171,11 @@ final class CompanionSyncService {
        makeCloud: @escaping @Sendable () -> any CompanionCloud = { CloudKitConnection() },
        identity: @escaping @Sendable () async throws -> DeviceIdentity = { try DeviceIdentityStore(role: .phone).loadOrCreate() },
        publicIdentity: @escaping @Sendable () async throws -> DevicePublicIdentity? = { try DeviceIdentityStore(role: .phone).loadPublicIdentity() },
-       hosting: HostingAccounts? = nil)
+       hosting: HostingAccounts? = nil, askForSignIn: (@MainActor @Sendable (UUID, HostingAccount.Provider) async -> Bool)? = nil)
   {
     self.isEnabled = isEnabled
     self.hosting = hosting ?? HostingAccounts(defaults: defaults)
+    self.askForSignIn = askForSignIn
     reads = CompanionReadService(cacheDirectory: cacheDirectory == nil ? nil : CompanionReadService.defaultDirectory)
     outbox = RemoteOutbox(isEnabled: isEnabled, file: outboxFile)
     self.defaults = defaults
@@ -470,7 +476,7 @@ final class CompanionSyncService {
       return
     }
     if HostedPullRequests.isHosted(query) {
-      await loadHosted(query, macID: macID, grant: grant, store: store, forceRefresh: forceRefresh)
+      await loadHosted(query, macID: macID, grant: grant, store: store, forceRefresh: forceRefresh, renewed: false)
       return
     }
     let current = generation
@@ -487,7 +493,9 @@ final class CompanionSyncService {
   }
 
   /// Pull requests come from GitHub or GitLab with this iPhone's own sign-in; the Mac's catalog supplies only the binding.
-  private func loadHosted(_ query: ReadQuery, macID: UUID, grant: PairingGrant, store: AppStore, forceRefresh: Bool) async {
+  /// A host's refusal of a sign-in a Mac handed over asks that Mac for it again, then reads once more; `renewed` marks that
+  /// second read, so a refusal of the new sign-in stands.
+  private func loadHosted(_ query: ReadQuery, macID: UUID, grant: PairingGrant, store: AppStore, forceRefresh: Bool, renewed: Bool) async {
     guard let workspaceID = HostedPullRequests.workspaceID(query) else { return }
     let previous = reads.state(query, macID: macID)
     // Several views on one screen ask for the same read; one answer serves them all for a few seconds.
@@ -501,9 +509,10 @@ final class CompanionSyncService {
     var state = ReadViewState(sourceGrant: grant, data: previous.isHosted ? previous.data : nil, generatedAt: previous.isHosted ? previous.generatedAt : nil, isHosted: true)
     let client: any HostingClient
     let repository: HostedPullRequests.Repository
+    let account: HostingAccount
     switch hostedBinding(workspaceID, macID: macID) {
-    case let .ready(boundClient, boundRepository):
-      (client, repository) = (boundClient, boundRepository)
+    case let .ready(boundClient, boundRepository, boundAccount):
+      (client, repository, account) = (boundClient, boundRepository, boundAccount)
     case let .missing(message, keepsData):
       if !keepsData {
         state.data = nil
@@ -537,17 +546,39 @@ final class CompanionSyncService {
       state.generatedAt = .now
     } catch {
       guard generation == current, !Task.isCancelled else { return }
+      let refused = error as? HostingClientError == .unauthorized
       state.isUnavailable = error as? HostingClientError == .notFound
       // The previous answer stays visible as stale, so it can't authorize an action until a read succeeds.
       state.isCached = state.data != nil
       state.message = (error as? HostingClientError ?? .unavailable).localizedDescription
+      if refused, let handedBy = account.macID {
+        let mac = paired.first { $0.id == handedBy }?.grant.macName ?? String(localized: "its Mac")
+        if !renewed {
+          var asking = state
+          asking.message = String(localized: "Getting a new \(account.serverHost) sign-in from \(mac)…")
+          reads.adopt(asking, query: query, macID: macID)
+          let ask: @MainActor @Sendable () async -> Bool = if let askForSignIn {
+            { await askForSignIn(handedBy, account.provider) }
+          } else {
+            { await self.requestSignIn(from: handedBy, provider: account.provider, store: store) }
+          }
+          if await renewals.renew(handedBy, ask: ask) {
+            await loadHosted(query, macID: macID, grant: grant, store: store, forceRefresh: true, renewed: true)
+            return
+          }
+          guard generation == current, !Task.isCancelled else { return }
+        }
+        state.message = String(localized: "\(account.serverHost) refused this iPhone's sign-in from \(mac). Open ByteQuay on \(mac), then retry.")
+      } else if refused {
+        state.message = String(localized: "\(account.serverHost) refused this iPhone's sign-in for \(account.login). Add the account again in Settings.")
+      }
     }
     reads.adopt(state, query: query, macID: macID)
     store.apply(reads.state(query, macID: macID), query: query, macID: macID)
   }
 
   private enum HostedBinding {
-    case ready(any HostingClient, HostedPullRequests.Repository)
+    case ready(any HostingClient, HostedPullRequests.Repository, HostingAccount)
     /// A missing catalog keeps the last answer; a missing account or sign-in does not.
     case missing(String, keepsData: Bool)
   }
@@ -565,20 +596,20 @@ final class CompanionSyncService {
       return .missing("Sign in to \(workspace.serverHost)\(workspace.hostingLogin.map { " as \($0)" } ?? "") in Settings → GitHub and GitLab to read pull requests on this iPhone.",
                       keepsData: false)
     }
-    return .ready(client, HostedPullRequests.Repository(workspace: workspace, accountID: accountID, repositoryID: repositoryID))
+    return .ready(client, HostedPullRequests.Repository(workspace: workspace, accountID: accountID, repositoryID: repositoryID), account)
   }
 
   /// Sends approve, merge, or close to GitHub or GitLab with this iPhone's own sign-in, then reads the pull request again,
   /// which is also how an unknown outcome is settled; a write is never retried.
   /// A pull request's commits, oldest first, read from GitHub or GitLab with this iPhone's sign-in, to choose what a private review covers.
   func commits(workspaceID: String, number: Int, macID: UUID) async throws -> [HostingCommit] {
-    guard case let .ready(client, repository) = hostedBinding(workspaceID, macID: macID) else { throw HostingClientError.unavailable }
+    guard case let .ready(client, repository, _) = hostedBinding(workspaceID, macID: macID) else { throw HostingClientError.unavailable }
     return try await client.commits(repository: repository.workspace.repository, number: number)
   }
 
   /// Adds or removes this iPhone's reaction on a pull request comment with its own sign-in; returns why it didn't, if it didn't.
   func react(_ subject: String, content: String, add: Bool, workspaceID: String, macID: UUID) async -> String? {
-    guard case let .ready(client, _) = hostedBinding(workspaceID, macID: macID) else { return String(localized: "Sign in to this repository's host on this iPhone to react.") }
+    guard case let .ready(client, _, _) = hostedBinding(workspaceID, macID: macID) else { return String(localized: "Sign in to this repository's host on this iPhone to react.") }
     do {
       try await client.react(subject: subject, content: content, add: add)
       return nil
@@ -593,7 +624,7 @@ final class CompanionSyncService {
     let target = context.target
     let result: Result<HostingWriteResult, HostingWriteError>
     switch hostedBinding(target.workspaceID, macID: context.macID) {
-    case let .ready(client, repository) where String(repository.accountID) == target.hostingAccountID:
+    case let .ready(client, repository, _) where String(repository.accountID) == target.hostingAccountID:
       do {
         result = try await .success(client.write(action, repository: repository.workspace.repository, number: Int(target.number), head: target.expectedHead))
       } catch {
@@ -644,35 +675,48 @@ final class CompanionSyncService {
 
   /// Asks the Mac for its GitHub and GitLab sign-ins, sealed to a one-time key only this phone holds, and waits up to two
   /// minutes for them; a push usually brings the answer sooner.
-  func useSignIn(from macID: UUID, store: AppStore) async {
+  func useSignIn(from macID: UUID, provider: HostingAccount.Provider, store: AppStore) async {
+    _ = await requestSignIn(from: macID, provider: provider, store: store)
+  }
+
+  /// A Retry after a refused sign-in may ask its Mac again at once.
+  func retrySignIns() {
+    renewals.forgetFailures()
+  }
+
+  /// Returns whether a sign-in arrived and was saved. Only `provider`'s sign-in leaves the Mac.
+  private func requestSignIn(from macID: UUID, provider: HostingAccount.Provider, store: AppStore) async -> Bool {
     let key = P256.KeyAgreement.PrivateKey()
-    guard let id = await send(.shareSignIn(publicKey: key.publicKey.derRepresentation.base64EncodedString()), macID: macID, store: store) else {
+    let operation = RemoteOperation.shareSignIn(publicKey: key.publicKey.derRepresentation.base64EncodedString(), provider: provider.rawValue)
+    guard let id = await send(operation, macID: macID, store: store) else {
       signInNote = String(localized: "The request couldn't be sent. Check that this iPhone is still paired with the Mac.")
-      return
+      return false
     }
-    signInKeys[id] = key
+    signInKeys[id] = (key, provider)
     signInNote = String(localized: "Asking your Mac…")
     for _ in 0 ..< 12 where signInKeys[id] != nil {
-      do { try await Task.sleep(for: .seconds(10)) } catch { return }
+      do { try await Task.sleep(for: .seconds(10)) } catch { break }
       _ = await refresh(store: store, receiveOnly: true)
     }
     if signInKeys.removeValue(forKey: id) != nil {
       signInNote = String(localized: "Your Mac didn't answer. Check that ByteQuay is open on it, then try again.")
     }
+    return signInOutcomes.removeValue(forKey: id) ?? false
   }
 
   private func adoptSignIns() async {
-    for (id, key) in signInKeys {
+    for (id, asked) in signInKeys {
       guard let entry = outbox.visibleEntries.first(where: { $0.id == id }), let receipt = entry.receipt, receipt.status.isTerminal else { continue }
       signInKeys[id] = nil
       guard receipt.status == .completed, let sealed = receipt.result?.sealed,
-            let signIns = try? SignIn.open(sealed, key: key, requestID: entry.request.requestID)
+            let signIns = try? SignIn.open(sealed, key: asked.key, requestID: entry.request.requestID)
       else {
         signInNote = receipt.message
         continue
       }
       var added: [String] = [], failed: [String] = []
-      for signIn in signIns {
+      // Only the host the user chose is kept, whatever else arrives.
+      for signIn in signIns where signIn.provider == asked.provider.rawValue {
         do {
           guard let provider = HostingAccount.Provider(rawValue: signIn.provider) else { throw HostingAccountError.invalidServer }
           let account = try await hosting.add(provider: provider, serverHost: signIn.serverHost, token: signIn.token, from: entry.request.destinationMacID)
@@ -681,6 +725,7 @@ final class CompanionSyncService {
           failed.append(signIn.serverHost)
         }
       }
+      signInOutcomes[id] = !added.isEmpty
       signInNote = [added.isEmpty ? nil : String(localized: "Signed in as \(added.formatted())."),
                     failed.isEmpty ? nil : String(localized: "This iPhone couldn't reach \(failed.formatted()).")]
         .compactMap(\.self).joined(separator: " ")

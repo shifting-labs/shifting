@@ -412,7 +412,7 @@ private struct AccountPage: View {
         }
       } else {
         if !macs.isEmpty {
-          GroupedSection(footer: String(localized: "The Mac sends the GitHub and GitLab sign-ins its repositories use, encrypted so only this iPhone can read them. Forgetting the Mac deletes them here.")) {
+          GroupedSection(footer: String(localized: "The Mac sends only its \(provider.title) sign-in, encrypted so only this iPhone can read it. Forgetting the Mac deletes it here.")) {
             ForEach(macs) { mac in
               Button { Task { await useSignIn(from: mac.id) } } label: {
                 HStack(spacing: 12) {
@@ -464,7 +464,7 @@ private struct AccountPage: View {
   private func useSignIn(from macID: UUID) async {
     asking = macID
     defer { asking = nil }
-    await sync.useSignIn(from: macID, store: store)
+    await sync.useSignIn(from: macID, provider: provider, store: store)
   }
 
   private func signIn() async {
