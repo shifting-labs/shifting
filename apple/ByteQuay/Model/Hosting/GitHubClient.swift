@@ -63,6 +63,43 @@ struct GitHubClient: HostingClient {
     return HostingPullRequestPage(viewer: viewer, pullRequests: rows, next: connection.pageInfo.hasNextPage ? connection.pageInfo.endCursor : nil)
   }
 
+  /// GitHub's search does the filtering: `is:pr is:open author:@me repo:… words sort:updated-desc`, 25 rows a page. Rows asking
+  /// for your review carry who asked.
+  func searchPullRequests(_ search: HostingPullRequestSearch, after: String?) async throws -> HostingSearchPage {
+    let query = """
+    query($terms: String!, $after: String) {
+      viewer { login }
+      search(query: $terms, type: ISSUE, first: 25, after: $after) {
+        pageInfo { hasNextPage endCursor }
+        nodes { ... on PullRequest { repository { nameWithOwner } \(search.involvement != .reviewRequested ? Self.lightRow : search.withRequester ? Self.row : Self.reviewRow) } }
+      }
+    }
+    """
+    let data: SearchPage = try await graphQL(query, ["terms": Self.terms(search), "after": after])
+    let viewer = data.viewer.login
+    let found = data.search.nodes.compactMap { node -> HostingFoundPullRequest? in
+      guard let node, let repository = node.repository?.nameWithOwner,
+            let pullRequest = node.pullRequest(viewer: viewer, asked: search.involvement == .reviewRequested) else { return nil }
+      return HostingFoundPullRequest(repository: repository, pullRequest: pullRequest)
+    }
+    return HostingSearchPage(viewer: viewer, pullRequests: found, next: data.search.pageInfo.hasNextPage ? data.search.pageInfo.endCursor : nil)
+  }
+
+  static func terms(_ search: HostingPullRequestSearch) -> String {
+    var terms = ["is:pr", search.closed ? "is:closed" : "is:open"]
+    switch search.involvement {
+    case .any: break
+    case .authored: terms.append("author:@me")
+    case .reviewRequested: terms.append("review-requested:@me")
+    }
+    terms += search.repositories.map { "repo:\($0)" }
+    let words = search.text.trimmingCharacters(in: .whitespacesAndNewlines)
+    if !words.isEmpty {
+      terms.append(words)
+    }
+    return (terms + ["sort:updated-desc"]).joined(separator: " ")
+  }
+
   private func search(_ terms: String, row: String) async -> SearchData? {
     let query = "query($terms: String!) { search(query: $terms, type: ISSUE, first: 20) { nodes { ... on PullRequest { \(row) } } } }"
     return try? await graphQL(query, ["terms": terms])
@@ -255,11 +292,16 @@ struct GitHubClient: HostingClient {
 
   // MARK: - GraphQL
 
-  /// A row with who is asked to review and who asked, for rows asking for your review.
-  private static let row = lightRow + """
+  /// A row with who is asked to review and who asked, for a pull request's own page and rows asking for your review.
+  private static let row = reviewRow + """
+
+  requests: timelineItems(itemTypes: [REVIEW_REQUESTED_EVENT], last: 20) { nodes { ... on ReviewRequestedEvent { actor { login } requestedReviewer { ... on User { login } } } } }
+  """
+
+  /// A row with who is asked to review; who asked costs a timeline read per row.
+  private static let reviewRow = lightRow + """
 
   reviewRequests(first: 20) { nodes { requestedReviewer { __typename ... on User { login } ... on Team { slug } } } }
-  requests: timelineItems(itemTypes: [REVIEW_REQUESTED_EVENT], last: 20) { nodes { ... on ReviewRequestedEvent { actor { login } requestedReviewer { ... on User { login } } } } }
   """
 
   /// A list row: state, author, comments and checks.
@@ -339,6 +381,10 @@ struct GitHubClient: HostingClient {
     let mergedAt: Date?
     let headRefOid: String
     let author: Login?
+    struct Repository: Decodable { let nameWithOwner: String }
+
+    /// A search row names its repository.
+    let repository: Repository?
     /// Only rows asking for the viewer's review carry these.
     let reviewRequests: Connection<Request>?
     let requests: Connection<Asked>?
@@ -384,6 +430,11 @@ struct GitHubClient: HostingClient {
   private struct SearchData: Decodable {
     struct Search: Decodable { let nodes: [Row?] }
     let search: Search
+  }
+
+  private struct SearchPage: Decodable {
+    let viewer: Login
+    let search: Paged<Row>
   }
 
   private struct DetailData: Decodable {

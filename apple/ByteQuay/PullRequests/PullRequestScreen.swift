@@ -282,7 +282,7 @@ struct PullRequestScreen: View {
     let checks = Self.counts(detail.checks)
     VStack(spacing: 0) {
       if request.reviewRequested, detail.state.lowercased() == "open", outcome != .approved {
-        summaryRow(icon: "eye", color: BQ.brandText, title: String(localized: "\(request.reviewRequester ?? String(localized: "Someone")) asked for your review"))
+        summaryRow(icon: "eye", color: BQ.brandText, title: String(localized: "\(detail.reviewRequester ?? request.reviewRequester ?? String(localized: "Someone")) asked for your review"))
       }
       summaryRow(icon: "user-check", color: BQ.fg2, title: String(localized: "Reviews"), value: reviewsText(facts?.approvals))
       Button { tab = .checks } label: {

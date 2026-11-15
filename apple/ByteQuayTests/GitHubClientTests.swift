@@ -87,6 +87,22 @@ struct GitHubClientTests {
     #expect(HostingStub.requests(token).count == 4)
   }
 
+  /// GitHub does the filtering, as its own app does; the phone asks for one page and names where the next starts.
+  @Test func searchAsksGitHubForOnePageOfTheFilteredList() async throws {
+    let token = HostingStub.route { _ in
+      StubResponse(json: #"{"data": {"viewer": {"login": "example-user"}, "search": {"pageInfo": {"hasNextPage": true, "endCursor": "page-2"}, "nodes": [\#(Self.row.dropLast()), "repository": {"nameWithOwner": "example/project"}}]}}}"#)
+    }
+    defer { HostingStub.forget(token) }
+    let search = HostingPullRequestSearch(repositories: ["example/project", "example/other"], involvement: .reviewRequested, closed: true, text: " flaky test ")
+    let page = try await client(token).searchPullRequests(search, after: "page-1")
+    let variables = try #require(HostingStub.requests(token).first?.json?["variables"] as? [String: Any])
+    #expect(variables["terms"] as? String == "is:pr is:closed review-requested:@me repo:example/project repo:example/other flaky test sort:updated-desc")
+    #expect(variables["after"] as? String == "page-1")
+    #expect(page.next == "page-2" && page.pullRequests.map(\.repository) == ["example/project"])
+    #expect(page.pullRequests.first?.pullRequest.viewerRequested == true)
+    #expect(GitHubClient.terms(HostingPullRequestSearch(repositories: ["a/b"])) == "is:pr is:open repo:a/b sort:updated-desc")
+  }
+
   @Test func readsDetailChecksAndWritePermissionFromAnEnterpriseServer() async throws {
     let row = Self.row.dropLast()
     let token = HostingStub.route { _ in

@@ -110,10 +110,11 @@ enum HostedPullRequests {
     }
   }
 
-  static func list(_ page: HostingPullRequestPage, repository: Repository, page number: Int, now: Date) -> ReadPullRequests {
+  /// `retaining` drops ended pull requests past their retention, as the Mac's lists do; a search shows every match.
+  static func list(_ page: HostingPullRequestPage, repository: Repository, page number: Int, now: Date, retaining: Bool = true) -> ReadPullRequests {
     let rows = page.pullRequests.compactMap { pullRequest -> ReadPullRequest? in
       let expires = ended(pullRequest)
-      guard expires.map({ $0 > now }) ?? true else { return nil }
+      guard !retaining || expires.map({ $0 > now }) ?? true else { return nil }
       let (title, shortened) = bounded(pullRequest.title, 2000)
       let origin = pullRequest.viewerRequested ? "REVIEW_REQUESTED" : pullRequest.author.caseInsensitiveCompare(page.viewer) == .orderedSame ? "AUTHORED" : "OTHER"
       return ReadPullRequest(id: Int64(pullRequest.number), number: pullRequest.number, repository: repository.workspace.repository, title: title,
@@ -126,6 +127,17 @@ enum HostedPullRequests {
                             hostingRepositoryID: repository.repositoryID, provider: repository.workspace.provider, serverHost: repository.workspace.serverHost,
                             lastMetadataSyncAt: repository.workspace.lastMetadataSyncAt, page: number, pageSize: max(pageSize, rows.count), pullRequests: rows,
                             hasNext: page.next != nil, truncated: rows.contains(where: \.truncated))
+  }
+
+  /// A search page's rows as the list shows them, each joined to its watched repository on this Mac; a row from a repository
+  /// this Mac doesn't watch is left out.
+  static func summaries(_ page: HostingSearchPage, repositories: [Repository], macID: UUID, now: Date) -> [PullRequestSummary] {
+    let byName = Dictionary(repositories.map { ($0.workspace.repository.lowercased(), $0) }) { first, _ in first }
+    return Dictionary(grouping: page.pullRequests) { $0.repository.lowercased() }.flatMap { name, found -> [PullRequestSummary] in
+      guard let repository = byName[name] else { return [] }
+      let rows = HostingPullRequestPage(viewer: page.viewer, pullRequests: found.map(\.pullRequest), next: nil)
+      return list(rows, repository: repository, page: 1, now: now, retaining: false).summaries(macID: macID)
+    }
   }
 
   static func detail(_ detail: HostingPullRequestDetail, repository: Repository, tasks: [TaskSummary], macID: UUID, now: Date) -> ReadPullRequestDetail {
@@ -151,7 +163,8 @@ enum HostedPullRequests {
                                  viewerCanWrite: pullRequest.headSHA.isEmpty ? nil : detail.viewerCanWrite, validatedAt: fetched, permissionsValidatedAt: fetched,
                                  checksValidatedAt: fetched, checks: Array(checks), checksComplete: detail.checks.count <= 100, stale: false,
                                  truncated: shortTitle || shortBody, headRef: bounded(detail.headRef, 1000).0, baseRef: bounded(detail.baseRef, 1000).0,
-                                 linkedTask: link, privateReview: nil, linksComplete: true, cardExpiresAt: ended(pullRequest).map(millis), facts: detail.facts)
+                                 linkedTask: link, privateReview: nil, linksComplete: true, cardExpiresAt: ended(pullRequest).map(millis), facts: detail.facts,
+                                 reviewRequester: pullRequest.reviewRequester)
   }
 
   static func discussion(_ page: HostingTimelinePage, repository: Repository, number: Int, head: String, page index: Int, now: Date) -> ReadPRDiscussion {
@@ -212,5 +225,32 @@ enum HostedPullRequests {
 
   private static func millis(_ date: Date) -> Int64 {
     Int64((date.timeIntervalSince1970 * 1000).rounded())
+  }
+}
+
+/// One host request of a pull request list: a sign-in's client and the watched repositories on one Mac it searches.
+struct PullRequestSource {
+  let client: any HostingClient
+  let macID: UUID
+  var repositories: [HostedPullRequests.Repository]
+
+  /// GitLab searches one project at a time; GitHub's query holds about 250 characters, so its repositories go in batches that
+  /// leave room for the filters and the words typed.
+  func split() -> [Self] {
+    guard repositories.first?.workspace.provider == "GITHUB" else {
+      return repositories.map { Self(client: client, macID: macID, repositories: [$0]) }
+    }
+    var batches: [[HostedPullRequests.Repository]] = [[]]
+    var length = 0
+    for repository in repositories {
+      let added = repository.workspace.repository.count + 6
+      if length + added > 150, !batches[batches.count - 1].isEmpty {
+        batches.append([])
+        length = 0
+      }
+      batches[batches.count - 1].append(repository)
+      length += added
+    }
+    return batches.map { Self(client: client, macID: macID, repositories: $0) }
   }
 }

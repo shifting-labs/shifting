@@ -125,4 +125,8 @@ private actor PagedFiles: HostingClient {
   func react(subject _: String, content _: String, add _: Bool) throws {
     throw HostingWriteError.unknown
   }
+
+  func searchPullRequests(_: HostingPullRequestSearch, after _: String?) throws -> HostingSearchPage {
+    throw HostingClientError.invalidResponse
+  }
 }

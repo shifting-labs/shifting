@@ -19,6 +19,7 @@ struct PullRequestList: View {
   @Environment(CompanionSyncService.self) private var sync
   @Environment(Overlays.self) private var overlays
   @Environment(Shell.self) private var shell
+  @Environment(\.isShownTab) private var shown
   @State private var list: PRSection
   @State private var closed = false
   /// A `WatchedRepository.scopedID`.
@@ -26,6 +27,7 @@ struct PullRequestList: View {
   /// A `CircleSummary.scopedID`.
   @State private var circle: String?
   @State private var query = ""
+  @State private var search = PullRequestSearch()
 
   init(route: PullRequestListRoute) {
     _list = State(initialValue: route.list)
@@ -88,14 +90,14 @@ struct PullRequestList: View {
       .overlay(alignment: .bottom) { Rectangle().fill(BQ.sep).frame(height: 0.5) }
       ScrollView {
         LazyVStack(spacing: 0) {
-          if let message = failure {
+          if hosted, let message = search.failure {
             NoticeRow(icon: "triangle-alert", text: message, action: String(localized: "Retry")) {
               sync.retrySignIns()
-              Task { await reload() }
+              Task { await load(force: true) }
             }
             .padding(.horizontal, 16).padding(.top, 8)
           }
-          if rows.isEmpty, loading {
+          if rows.isEmpty, hosted, search.loading {
             LoadingCards().padding(.horizontal, 16).padding(.top, 8)
           } else if rows.isEmpty {
             Text(emptyText).bqFont(17, 22).foregroundStyle(BQ.fg2).frame(maxWidth: .infinity).padding(.top, 80)
@@ -106,23 +108,65 @@ struct PullRequestList: View {
             }
             .buttonStyle(.plain)
           }
+          // The next page loads as the list reaches its end, and again whenever rows arrive while this is still on screen.
+          if hosted, search.hasMore || search.loadingMore {
+            Spinner(size: 18).foregroundStyle(BQ.fg2).frame(maxWidth: .infinity, minHeight: 64)
+              .task(id: search.rows.count) { await search.loadMore() }
+          }
         }
         .padding(.top, 8).padding(.bottom, 120)
       }
       .scrollDismissesKeyboard(.interactively)
+      .refreshable { await load(force: true) }
     }
     .background(BQ.page)
     .toolbar(.hidden, for: .navigationBar)
-    .modifier(ReadPolling(addresses: addresses))
+    // Asks again when a filter changes, a moment after typing stops, and when the tab shows again after a minute.
+    .task(id: hosted && shown ? filter : nil) {
+      guard hosted, shown else { return }
+      if !query.isEmpty {
+        do { try await Task.sleep(for: .milliseconds(350)) } catch { return }
+      }
+      await load()
+    }
+  }
+
+  /// Review requested, Yours and Watched come from the host's search; Recent and sample data from this iPhone.
+  private var hosted: Bool {
+    !store.isPreview && list != .recent
   }
 
   private var rows: [PullRequestSummary] {
+    if hosted {
+      return search.rows.filter { pull in chosenCircle.map { $0.matches(pull) } ?? true }
+    }
     // A repository chosen here lists its pull requests even when it is hidden on this iPhone.
     let pulls = store.filteredPullRequests(section: list, circle: circle.map { .circle($0) } ?? .none, search: query, includingHiddenRepositoryScopedID: repository)
     return pulls.filter { pull in
       (repository == nil || repository == "\(pull.macID.uuidString)/\(pull.workspaceID)")
         && (list == .recent || (closed ? pull.state == .closed || pull.state == .merged : pull.state == .open))
     }
+  }
+
+  /// The repositories a search covers: the one chosen, else every visible one this iPhone can read, on the chosen Mac and in the
+  /// chosen Circle.
+  private var searched: [WatchedRepository] {
+    store.repositories.filter { repo in
+      (repo.isVisible || repo.scopedID == repository) && store.canRead(repo) && (store.selectedMacID == nil || repo.macID == store.selectedMacID)
+        && (repository == nil || repo.scopedID == repository)
+        && (chosenCircle.map { $0.repositoryNames.isEmpty || $0.repositoryNames.contains { $0.caseInsensitiveCompare(repo.name) == .orderedSame } } ?? true)
+    }
+  }
+
+  private var filter: PullRequestSearch.Filter {
+    PullRequestSearch.Filter(involvement: list == .yours ? .authored : list == .reviewRequested ? .reviewRequested : .any, closed: closed,
+                             text: query.trimmingCharacters(in: .whitespacesAndNewlines), repositories: searched.map(\.scopedID),
+                             // A Circle also matches the review requests its members asked for.
+                             withRequester: circle != nil)
+  }
+
+  private func load(force: Bool = false) async {
+    await search.load(filter, sources: sync.pullRequestSources(for: searched), force: force)
   }
 
   private var filtered: Bool {
@@ -149,35 +193,9 @@ struct PullRequestList: View {
     store.circles.first { $0.scopedID == circle }
   }
 
-  /// Each watched repository's first page, read from GitHub or GitLab with this iPhone's sign-in.
-  private var addresses: [ReadAddress] {
-    guard !store.isPreview, list != .recent else { return [] }
-    return store.repositories.filter { repo in
-      (repo.isVisible || repo.scopedID == repository) && store.canRead(repo) && (store.selectedMacID == nil || repo.macID == store.selectedMacID)
-        && (repository == nil || repo.scopedID == repository)
-    }
-    .map(Self.firstPage)
-  }
-
-  /// A repository's first 30 pull requests, read from GitHub or GitLab with this iPhone's sign-in.
-  // ponytail: the first 30 per repository; paging comes with a longer list.
+  /// A repository's newest pull requests with yours and those asking for your review, which the Assistant's My work polls.
   static func firstPage(_ repository: WatchedRepository) -> ReadAddress {
     ReadAddress(macID: repository.macID, query: .pullRequests(workspaceID: repository.id, page: 1, pageSize: 30))
-  }
-
-  private var loading: Bool {
-    addresses.contains { sync.reads.state($0.query, macID: $0.macID).isWaiting }
-  }
-
-  private var failure: String? {
-    addresses.lazy.compactMap { sync.reads.state($0.query, macID: $0.macID).message }.first
-  }
-
-  private func reload() async {
-    for address in addresses {
-      await sync.release(address.query, macID: address.macID)
-      await sync.load(address.query, macID: address.macID, store: store)
-    }
   }
 
   private func stateMenu() {

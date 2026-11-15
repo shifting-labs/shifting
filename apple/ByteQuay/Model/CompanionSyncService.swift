@@ -616,6 +616,23 @@ final class CompanionSyncService {
     return try await client.commits(repository: repository.workspace.repository, number: number)
   }
 
+  /// The host requests a pull request list makes for these repositories, each with this iPhone's sign-in. GitHub searches several
+  /// repositories in one request, up to its query length; GitLab one project a request. Repositories without a sign-in here are
+  /// left out.
+  func pullRequestSources(for watched: [WatchedRepository]) -> [PullRequestSource] {
+    var groups: [(key: String, source: PullRequestSource)] = []
+    for repository in watched {
+      guard case let .ready(client, bound, account) = hostedBinding(repository.id, macID: repository.macID) else { continue }
+      let key = "\(repository.macID.uuidString)|\(account.id)"
+      if let index = groups.firstIndex(where: { $0.key == key }) {
+        groups[index].source.repositories.append(bound)
+      } else {
+        groups.append((key, PullRequestSource(client: client, macID: repository.macID, repositories: [bound])))
+      }
+    }
+    return groups.flatMap { $0.source.split() }
+  }
+
   /// Adds or removes this iPhone's reaction on a pull request comment with its own sign-in; returns why it didn't, if it didn't.
   func react(_ subject: String, content: String, add: Bool, workspaceID: String, macID: UUID) async -> String? {
     guard case let .ready(client, _, _) = hostedBinding(workspaceID, macID: macID) else { return String(localized: "Sign in to this repository's host on this iPhone to react.") }

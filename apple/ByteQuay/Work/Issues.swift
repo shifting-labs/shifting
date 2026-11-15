@@ -27,16 +27,27 @@ struct IssueList: View {
   @Environment(CompanionSyncService.self) private var sync
   @Environment(Shell.self) private var shell
   @State private var closed = false
+  @State private var query = ""
 
   var body: some View {
     let feed = Feed(store: store, sync: sync)
+    let words = query.trimmingCharacters(in: .whitespacesAndNewlines)
     let items = store.workItems
       .filter { item in
         feed.macs.contains { $0.id == item.macID } && (store.selectedMacID == nil || item.macID == store.selectedMacID) && item.isClosed == closed
+          && (words.isEmpty || "\(item.title) \(item.repository) \(item.ref ?? "") \(item.author ?? "")".localizedCaseInsensitiveContains(words))
       }
       .sorted { ($0.updatedAt ?? .distantPast) > ($1.updatedAt ?? .distantPast) }
     VStack(spacing: 0) {
       NavHeader(title: "Issues", subtitle: store.selectedMacID.map { feed.mac($0).name } ?? String(localized: "All Macs")) { BackButton() } trailing: { EmptyView() }
+      HStack(spacing: 8) {
+        DesignIcon("search", size: 17)
+        TextField("Search", text: $query).bqFont(17, 22).foregroundStyle(BQ.fg).submitLabel(.search)
+          .accessibilityLabel("Search issues")
+      }
+      .foregroundStyle(BQ.fg2).padding(.horizontal, 12).frame(minHeight: 40)
+      .background(BQ.pill, in: RoundedRectangle(cornerRadius: 12))
+      .padding(.horizontal, 16).padding(.top, 2).padding(.bottom, 10)
       HStack(spacing: 8) {
         chip("Open", on: !closed) { closed = false }
         chip("Closed", on: closed) { closed = true }
@@ -47,7 +58,7 @@ struct IssueList: View {
       ScrollView {
         LazyVStack(spacing: 0) {
           if items.isEmpty {
-            Text(closed ? "No closed issues" : "No open issues").bqFont(17, 22).foregroundStyle(BQ.fg2).padding(.top, 80)
+            Text(!words.isEmpty ? "No matches" : closed ? "No closed issues" : "No open issues").bqFont(17, 22).foregroundStyle(BQ.fg2).padding(.top, 80)
           }
           ForEach(items, id: \.scopedID) { item in
             Button {
@@ -62,12 +73,21 @@ struct IssueList: View {
         }
         .padding(.top, 8).padding(.bottom, 120)
       }
+      .scrollDismissesKeyboard(.interactively)
+      .refreshable {
+        for address in addresses {
+          await sync.load(address.query, macID: address.macID, store: store, forceRefresh: true)
+        }
+      }
     }
     .background(BQ.page)
     .toolbar(.hidden, for: .navigationBar)
-    .modifier(ReadPolling(addresses: store.isPreview ? [] : store.repositories.filter(\.isVisible).map {
-      ReadAddress(macID: $0.macID, query: .workItems(workspaceID: $0.id))
-    }))
+    .modifier(ReadPolling(addresses: addresses))
+  }
+
+  /// Each visible repository's issues and work items, which its Mac reads.
+  private var addresses: [ReadAddress] {
+    store.isPreview ? [] : store.repositories.filter(\.isVisible).map { ReadAddress(macID: $0.macID, query: .workItems(workspaceID: $0.id)) }
   }
 
   private func chip(_ title: LocalizedStringKey, on: Bool, action: @escaping () -> Void) -> some View {

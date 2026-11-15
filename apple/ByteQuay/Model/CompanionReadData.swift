@@ -289,6 +289,8 @@ struct ReadPullRequestDetail: Decodable, Equatable, Sendable {
   let linksComplete: Bool
   let cardExpiresAt: Int64?
   var facts: HostingPullRequestFacts?
+  /// Who asked for this phone's review, read with the detail; lists leave it out to stay fast.
+  var reviewRequester: String?
 
   fileprivate func validate() throws {
     try ReadBounds.envelope(version, generatedAt)

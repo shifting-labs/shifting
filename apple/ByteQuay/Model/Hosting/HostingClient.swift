@@ -58,6 +58,33 @@ struct HostingPullRequestPage: Equatable, Sendable {
   let next: String?
 }
 
+/// What a pull request list asks the host for, as GitHub's own app does: the host filters, searches and pages; the phone only
+/// shows the rows.
+struct HostingPullRequestSearch: Hashable, Sendable {
+  enum Involvement: Hashable, Sendable { case any, authored, reviewRequested }
+
+  /// `owner/name` paths, all on this client's host.
+  var repositories: [String]
+  var involvement = Involvement.any
+  /// Closed and merged, or open.
+  var closed = false
+  /// Words to match, as typed.
+  var text = ""
+  /// Also read who asked for each review, which is slow; only a Circle filter needs it in a list.
+  var withRequester = false
+}
+
+struct HostingFoundPullRequest: Equatable, Sendable {
+  let repository: String
+  let pullRequest: HostingPullRequest
+}
+
+struct HostingSearchPage: Equatable, Sendable {
+  let viewer: String
+  let pullRequests: [HostingFoundPullRequest]
+  let next: String?
+}
+
 struct HostingCheck: Equatable, Sendable {
   let name: String
   let status: String
@@ -196,6 +223,8 @@ protocol HostingClient: Sendable {
   func write(_ action: HostingWriteAction, repository: String, number: Int, head: String) async throws -> HostingWriteResult
   /// Adds or removes this sign-in's reaction on a comment's `subject`. Throws only `HostingWriteError`.
   func react(subject: String, content: String, add: Bool) async throws
+  /// One page of a pull request list, newest update first; `after` is the previous page's `next`.
+  func searchPullRequests(_ search: HostingPullRequestSearch, after: String?) async throws -> HostingSearchPage
 }
 
 enum HostingHTTP {

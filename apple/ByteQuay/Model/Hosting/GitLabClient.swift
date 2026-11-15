@@ -25,6 +25,26 @@ struct GitLabClient: HostingClient {
     return HostingPullRequestPage(viewer: account.login, pullRequests: rows.compactMap { $0.pullRequest(viewer: account.login) }, next: Self.next(response))
   }
 
+  /// One project's merge requests, filtered by GitLab: state, author or reviewer, and words; 25 a page. GitLab searches one
+  /// project at a time, so a list asks once per project.
+  func searchPullRequests(_ search: HostingPullRequestSearch, after: String?) async throws -> HostingSearchPage {
+    guard search.repositories.count == 1, let repository = search.repositories.first else { throw HostingClientError.invalidResponse }
+    var query = ["state": search.closed ? "all" : "opened", "order_by": "updated_at", "sort": "desc"]
+    switch search.involvement {
+    case .any: break
+    case .authored: query["author_username"] = account.login
+    case .reviewRequested: query["reviewer_username"] = account.login
+    }
+    let words = search.text.trimmingCharacters(in: .whitespacesAndNewlines)
+    if !words.isEmpty {
+      query["search"] = words
+    }
+    let (data, response) = try await get(repository, "merge_requests", page: after, query, perPage: 25)
+    // GitLab's closed state leaves out merged ones, so closed asks for all and drops the open.
+    let rows = try HostingHTTP.decode([Request].self, from: data).compactMap { $0.pullRequest(viewer: account.login) }.filter { !search.closed || $0.state != .open }
+    return HostingSearchPage(viewer: account.login, pullRequests: rows.map { HostingFoundPullRequest(repository: repository, pullRequest: $0) }, next: Self.next(response))
+  }
+
   func pullRequest(repository: String, number: Int) async throws -> HostingPullRequestDetail {
     let (data, _) = try await get(repository, "merge_requests/\(number)")
     let request = try HostingHTTP.decode(Request.self, from: data)
