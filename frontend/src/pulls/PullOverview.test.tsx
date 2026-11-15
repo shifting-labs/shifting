@@ -1331,16 +1331,14 @@ describe('PullOverview', () => {
     expect(review).toContain('<textarea autofocus=""');
   });
 
-  it.each([
-    ['open', false, 'open'],
-    ['open', true, 'draft'],
-    ['closed', false, 'closed'],
-    ['merged', false, 'merged'],
-  ] as const)('uses the %s pull request icon state', (state, draft, iconState) => {
-    const value = { ...detail(), state, draft };
-    const html = headerMarkup({ detail: value });
-
-    expect(html).toContain(`<span class="tb-pr is-${iconState}"`);
+  it('offers the related pull request switcher only when a developer task can hold the links', () => {
+    // The title already names the pull request, so without a task there is nothing to switch to or link.
+    const alone = headerMarkup();
+    expect(alone).not.toContain('rel-switcher');
+    expect(alone).not.toContain('class="tb-pr');
+    expect(alone).toContain('aria-label="Refresh pull request"');
+    const linked = headerMarkup({ developerTask: { workspaceId: 'workspace', taskId: 'task' } });
+    expect(linked).toMatch(/<button type="button" class="rel-switcher" aria-haspopup="listbox"[^>]*>.*#\d+/);
   });
 
   it('identifies when the signed-in user is requested for review', () => {
@@ -1466,8 +1464,10 @@ describe('the pull request bar', () => {
     // Pin moved into the title menu, beside Open on GitHub.
     expect(html).toContain('role="menuitem">Pin</button>');
     expect(html).toContain('role="menuitem">Open on GitHub</button>');
-    expect(html).toContain('aria-label="Refresh pull request"');
-    expect(html).toContain('aria-label="Zoom pull request details"');
+    // The overview's PR, Refresh and Open larger sit in the bar before the views, with no row of their own under it.
+    expect(html.indexOf('aria-label="Refresh pull request"')).toBeGreaterThan(html.indexOf('tb-title__suffix'));
+    expect(html.indexOf('aria-label="Zoom pull request details"')).toBeLessThan(html.indexOf('aria-label="Pull request #30304"'));
+    expect(html).not.toContain('tb-subrow');
     expect(html).not.toContain('Submit review');
     expect(html).not.toContain('pull-detail__merge-action');
     expect(header('code', null, { codeAvailable: false })).toContain('aria-label="Tears of time" aria-disabled="true" title="Watch this repository to explore its code"');

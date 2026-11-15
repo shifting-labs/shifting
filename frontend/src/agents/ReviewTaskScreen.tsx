@@ -18,6 +18,7 @@ import CodeTestsTab from '../pulls/code-tests/CodeTestsTab';
 import WorktreeChanges from '../pulls/code-tests/WorktreeChanges';
 import TaskPaneDivider, { useTaskPane } from './TaskPaneDivider';
 import TaskHeader from './TaskHeader';
+import { RelatedPrView, useRelatedPullRequests } from './RelatedPullRequests';
 import { ConfirmDialog } from '../ConfirmDialog';
 import type { IdeUnsavedChanges } from '../ide/contracts';
 import UnsavedChanges from '../ide/UnsavedChanges';
@@ -78,8 +79,12 @@ function LocalReviewWorkspace({ review, onReviewChange, onBack, headerAction }: 
   headerAction?: ReactNode;
 }): React.JSX.Element {
   const pane = useTaskPane();
-  // A local review's Changes is its worktree's.
-  const [tab, setTab] = useState<HeaderTab | 'agents' | 'discussions'>('changes');
+  // A local review's Changes is its worktree's. A review of a development task's working copy shows that task's pull request
+  // once it has one, and opens on it until the person picks another view.
+  const related = useRelatedPullRequests(review.sourceTaskId == null ? undefined : review.workspaceId, review.sourceTaskId ?? undefined);
+  const taskPr = related.items.find(item => item.relation === 'THIS' && item.pullRequest !== null);
+  const [chosenTab, setTab] = useState<HeaderTab | 'agents' | 'discussions' | null>(null);
+  const tab = chosenTab ?? (taskPr !== undefined ? 'overview' : 'changes');
   const coveredAgentTab = useRef<HeaderTab>('changes');
   if (tab !== 'agents' && tab !== 'discussions') coveredAgentTab.current = tab;
   const [agentTabTarget, setAgentTabTarget] = useState<HTMLSpanElement | null>(null);
@@ -103,7 +108,7 @@ function LocalReviewWorkspace({ review, onReviewChange, onBack, headerAction }: 
   const navigateToChanges = (target: ReviewNavigationTarget): void => { setCommitSelection(null); setNavigation(target); setTab('changes'); };
   return <div className="pulls-page pulls-page--review-workspace">
     <section className="agr-workspace-conversation" aria-label="Review agent conversation">
-      <TaskHeader onBack={() => leave(onBack)} actions={headerAction}
+      <TaskHeader topbar onBack={() => leave(onBack)} actions={headerAction}
         title={`${review.repo} · ${review.replay === undefined ? 'Local review'
           : `Replay of #${review.replay.number} · ${review.replay.memory ? 'with' : 'without'} memory`}`} />
       <AgentReviewTab workspaceId={review.workspaceId} viewer={null} review={review} onReviewChange={onReviewChange}
@@ -134,7 +139,8 @@ function LocalReviewWorkspace({ review, onReviewChange, onBack, headerAction }: 
         <CodeTestsTab workspaceId={review.workspaceId} review={review} onReviewChange={onReviewChange}
           active={tab === 'code'} ownReviewStream={false} onUnsavedChange={changes => { unsaved.current = changes; }} />
       </div>}
-      {(tab === 'overview' || tab === 'files') && <div className="agt-panel__empty">No pull request is linked to this local review.</div>}
+      {tab === 'overview' && taskPr !== undefined ? <div className="pull-detail__body"><RelatedPrView key={`${taskPr.repo}#${taskPr.pullRequest?.number}`} shown={taskPr} /></div>
+        : (tab === 'overview' || tab === 'files') && <div className="agt-panel__empty">No pull request is linked to this local review.</div>}
     </section>
     {discard !== null && <ConfirmDialog title="Discard unsaved changes?" confirmLabel="Discard"
       onConfirm={() => { setDiscard(null); discard.act(); }} onCancel={() => setDiscard(null)}>

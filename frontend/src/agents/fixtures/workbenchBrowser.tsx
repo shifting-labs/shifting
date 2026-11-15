@@ -133,7 +133,8 @@ export async function run(keepMounted = false, showChanges = false, zoomChanges 
     click('Pull request'); await settle();
     assert(host.textContent?.includes('No pull request yet') === true, 'The PR destination must show its actual empty state');
     await until(() => host.querySelector('.rel-nopr .rel-row') !== null, 'The empty PR view lists the pull requests around the task');
-    assert(host.querySelector('.agt-panel .tb-subrow')?.textContent === 'No pull request yet', 'The PR row says the task has no pull request of its own');
+    assert(host.querySelector('[aria-label="Side panel"] .tb-pr.is-none')?.textContent === 'No pull request yet' && host.querySelector('.agt-panel .tb-subrow') === null,
+      'The bar says the task has no pull request of its own, with no row under it');
     host.querySelector<HTMLElement>('.rel-nopr .rel-row')?.click(); await settle();
     const back = host.querySelector<HTMLButtonElement>('.agt-panel .tb-back');
     assert(back?.textContent === 'This task' && host.querySelector('.rel-switcher')?.textContent?.includes('#48210') === true,
@@ -304,11 +305,17 @@ export async function agentSwitch(published = false, utility = false): Promise<s
     assert(link('Reviewer') === undefined && link('Developer') !== undefined, 'The review task links Developer and not itself');
     link('Developer')?.click(); await settle();
     assert(JSON.stringify(zooms) === JSON.stringify([{ kind: 'task', workspaceId: 'workspace-1', taskId }]), 'Developer opens the development task over the review');
-    flushSync(() => root.render(<AgentTaskScreen key="developer" workspaceId="workspace-1" taskId={taskId} bridge={bridge} onBack={() => {}} />));
+    flushSync(() => root.render(<AgentTaskScreen key="developer" workspaceId="workspace-1" taskId={taskId} bridge={bridge} onBack={() => {}} onOpenPullRequest={() => {}} />));
     for (let frame = 0; frame < 60 && host.querySelector('[aria-label="Show or hide the side panel"], [aria-label="Hide side panel"]') === null; frame++) await settle();
     host.querySelector<HTMLButtonElement>('[aria-label="Show or hide the side panel"]')?.click(); await settle();
     assert(host.querySelector('[aria-label="Side panel"]') !== null && host.textContent?.includes('Developer') === false,
       'The development task has no Developer switch: it is the screen you are on');
+    const opened = host.querySelector('[aria-label="Side panel"] [role="tab"][aria-selected="true"]')?.getAttribute('aria-label') ?? '';
+    assert(published ? opened.startsWith('Pull request') : opened === 'Changes', `The development task opens on its pull request, or on Changes without one (${opened})`);
+    if (published) {
+      const switcher = host.querySelector('[aria-label="Side panel"] .rel-switcher-host');
+      assert(switcher?.nextElementSibling?.getAttribute('aria-label') === 'Open the pull request larger', 'Open larger sits beside the PR switcher');
+    }
     const reviewer = () => host.querySelector<HTMLButtonElement>('.tb-reviewer');
     for (let frame = 0; frame < 30 && reviewer() === null; frame++) await settle();
     assert(reviewer() !== null, 'Reviewer must stay reachable from the top bar, including PR-only reviews');

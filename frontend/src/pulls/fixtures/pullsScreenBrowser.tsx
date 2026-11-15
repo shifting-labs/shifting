@@ -277,7 +277,8 @@ export async function runMainScreen(keepMounted = false, explore = false, missin
   }
 }
 
-export async function runReviewWorkspace(local = false): Promise<string> {
+/** A local review whose development task has since opened a pull request (taskPr) opens on that pull request. */
+export async function runReviewWorkspace(local = false, taskPr = false): Promise<string> {
   const agent = createPreviewBridge('workspace-1', { replayThrough: Number.MAX_SAFE_INTEGER });
   const review = reviewFixture({ id: 'retained-review', state: 'CLOSED', closedAt: '2026-09-07T00:00:00Z', sourceTaskId: 'development-task',
     ...(local ? { number: null, sourceTaskId: 'development-task' } : {}) });
@@ -317,9 +318,14 @@ export async function runReviewWorkspace(local = false): Promise<string> {
     fetchAttentionPrs: async () => [],
     fetchPrs: async () => { listReads++; throw new Error('A review workspace must not load the PR list'); },
     fetchPullRequestDetailByRef: async (repo, number) => {
+      if (local && taskPr && repo === review.repo && number === 77) return prDetail({ repo: review.repo, number: 77, title: 'Publish the reviewed fix' });
       assert(!local && repo === review.repo && number === review.number, 'A local review must never fetch a fake pull request');
       return detail;
     },
+    getRelatedPullRequests: async (_workspaceId, taskId) => local && taskPr && taskId === 'development-task'
+      ? [{ relation: 'THIS', direction: null, repo: review.repo, task: null,
+        pullRequest: { number: 77, title: 'Publish the reviewed fix', state: 'open', draft: true, checks: null, body: null } }]
+      : [],
     refreshPullRequestDetailByRef: async () => ({ full: true as const, detail, status: null }),
     fetchPrDiffFiles: async () => [file('reviewed.txt')],
     fetchPrDiffCommits: async () => commits,
@@ -329,7 +335,7 @@ export async function runReviewWorkspace(local = false): Promise<string> {
     listLocalReviewComments: async () => [],
     recordRecentTouch: async () => {},
   } satisfies Pick<Bridge, 'getUserProfile' | 'getWorkspaceHostingViewer' | 'fetchWorkspaceHostingAttention' | 'getModelSettings' | 'getAgentTurn' | 'getAgentReview' | 'findAgentReview' | 'findPullRequestTask' | 'getAgentTask' | 'listCodeFiles' | 'listCodeRuns'
-    | 'readAgentReviewHistory' | 'fetchAttentionPrs' | 'fetchPrs' | 'fetchPullRequestDetailByRef'
+    | 'readAgentReviewHistory' | 'fetchAttentionPrs' | 'fetchPrs' | 'fetchPullRequestDetailByRef' | 'getRelatedPullRequests'
     | 'refreshPullRequestDetailByRef' | 'fetchPrDiffFiles' | 'fetchPrDiffCommits' | 'readWorktreeChanges' | 'listLocalReviewComments' | 'recordRecentTouch'>;
   const originalBridge = window.bridge;
   Object.assign(window, { bridge });
@@ -350,9 +356,12 @@ export async function runReviewWorkspace(local = false): Promise<string> {
     assert(conversation?.textContent?.includes('I found one authentication regression.') === true,
       'The left workspace conversation must replay the review agent response');
     assert(pane !== null, 'The review workspace must show its side pane');
-    if (!local) {
+    if (taskPr) {
+      await until(() => pane.textContent?.includes('Publish the reviewed fix') === true, 'A local review shows its development task\'s pull request');
+    }
+    if (!local || taskPr) {
       assert(pane.querySelector('[role="tab"][aria-label^="Pull request"]')?.getAttribute('aria-selected') === 'true',
-      'A linked review must open its PR page beside the response by default');
+      'A linked review, or a local one whose development task has a PR, must open its PR page beside the response by default');
       [...pane.querySelectorAll<HTMLButtonElement>('button')].find(button => button.getAttribute('aria-label') === 'Changes')?.click(); await settle();
     }
     const firstView = pane?.querySelector('[role="tab"][aria-label="Changes"]');
@@ -421,9 +430,10 @@ export async function runReviewWorkspace(local = false): Promise<string> {
     assert(loadedBack !== null && loadedBack.title === 'Back to tasks' && loadedBack.textContent === '' && loadedBack.querySelector('svg.lucide-arrow-left') !== null,
       'Local and linked review task headers must retain the accessible back arrow');
     const header = loadedBack.closest<HTMLElement>('.agt-screen-head');
-    assert(header !== null && getComputedStyle(header).gap === '4px' && getComputedStyle(header).paddingRight === '8px'
-      && getComputedStyle(header).minHeight === '40px' && loadedBack.getBoundingClientRect().width === 28 && loadedBack.getBoundingClientRect().height === 26,
-    'Local and linked review task headers must share the compact layout');
+    // The conversation's header is the task bar's height, so its rule meets the panel bar's.
+    assert(header !== null && getComputedStyle(header).gap === '4px' && getComputedStyle(header).paddingRight === '10px'
+      && getComputedStyle(header).minHeight === '44px' && loadedBack.getBoundingClientRect().width === 28 && loadedBack.getBoundingClientRect().height === 26,
+    `Local and linked review task headers must share the task bar layout (${getComputedStyle(header ?? document.body).paddingRight} ${getComputedStyle(header ?? document.body).minHeight} ${loadedBack.getBoundingClientRect().width}x${loadedBack.getBoundingClientRect().height})`);
     loadedBack.click();
     assert(Number(back) === 2, 'The review workspace back action must return to its task list');
     return local ? 'Local review workspace keeps its reviewer conversation without fetching PR details'

@@ -59,12 +59,12 @@ it.each([
   expect(result).toContain(expected);
 }, deadline(30_000));
 
-it('defaults linked reviews to PR and local reviews to Changes while keeping Summary independent', async () => {
+it('defaults linked reviews and reviews of a published task to PR, other local reviews to Changes, keeping Summary independent', async () => {
   const results = await fixture.run<string[]>({
     width: 1450, height: 950,
-    body: `const results = await window.webContents.executeJavaScript('(async () => [await PullScreenTests.runReviewWorkspace(), await PullScreenTests.runReviewWorkspace(true), await PullScreenTests.runOpenReviewWorkspaceStream()])()');`,
+    body: `const results = await window.webContents.executeJavaScript('(async () => [await PullScreenTests.runReviewWorkspace(), await PullScreenTests.runReviewWorkspace(true), await PullScreenTests.runReviewWorkspace(true, true), await PullScreenTests.runOpenReviewWorkspaceStream()])()');`,
   });
-  expect(results).toHaveLength(3);
+  expect(results).toHaveLength(4);
 }, deadline(30_000));
 
 it.each(['full', 'status'])('recovers a missing diff after a %s detail refresh with an unchanged revision', async kind => {

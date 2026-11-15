@@ -191,11 +191,11 @@ export default function AgentTaskScreen({
   };
   const [ciPollingError, setCiPollingError] = useState<string | null>(null);
   const [openAgent, setOpenAgent] = useState<string | null>(null);
-  const [panelTab, setPanelTab] = useState<PanelTab>('changes');
+  // Null until the person picks a view; until then the panel opens on the task's pull request, or on Changes without one.
+  const [chosenPanelTab, setPanelTab] = useState<PanelTab | null>(null);
   const [utilityTabs, setUtilityTabs] = useState<UtilityTab[]>([]);
   // The view a Subagents or Discussions tab covers, shown again when that tab closes.
   const coveredTab = useRef<PanelTab>('changes');
-  if (panelTab !== 'agents' && panelTab !== 'discussions') coveredTab.current = panelTab;
   const openUtility = (tab: UtilityTab): void => {
     setUtilityTabs(open => (open.includes(tab) ? open : [...open, tab]));
     setPanelChoice(true);
@@ -473,6 +473,8 @@ export default function AgentTaskScreen({
   const pullRequestTurnEndedAt = state.turn?.endedAt ?? null;
   const pullRequestTurnKnown = latestTurnId === null || latestTurnId === pullRequestTurnId;
   const taskPr = taskPullRequest(pullRequests, state.task?.pullRequest?.number);
+  const panelTab: PanelTab = chosenPanelTab ?? (taskPr !== null ? 'pr' : 'changes');
+  if (panelTab !== 'agents' && panelTab !== 'discussions') coveredTab.current = panelTab;
   // A task whose branch already has a pull request opens on it; from the first deliberate
   // open or close the panel is the user's, until they leave the task.
   const panelOpen = panelChoice ?? taskPr !== null;

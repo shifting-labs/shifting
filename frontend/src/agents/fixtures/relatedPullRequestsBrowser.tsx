@@ -16,6 +16,7 @@ import { flushSync } from 'react-dom';
 import { parsePullRequestRef, RelatedPrSwitcher } from '../RelatedPullRequests';
 import type { RelatedPullRequestDto } from '../../types';
 import { assert, changeInput, settle } from '../../fixtures/harness';
+import { pr as storedPr } from '../../pulls/fixtures/pullRequest';
 import '../../css/base.css';
 
 const pr = (number: number, title: string, state = 'open', draft = false): RelatedPullRequestDto['pullRequest'] =>
@@ -38,6 +39,11 @@ export async function run() {
   host.style.cssText = 'width:360px;margin:20px';
   document.body.append(host);
   const root = createRoot(host);
+  const originalBridge = window.bridge;
+  // The pull request list's stored rows: one new match, and one that is already related and must stay out of the results.
+  const stored = [storedPr({ id: 1, repo: 'query-engine/query-engine', number: 48900, title: 'Push dynamic filter pruning into the table scan' }),
+    storedPr({ id: 2, repo: 'query-engine/query-engine', number: 48210, title: 'Cover dynamic filter pruning when the probe side is empty in connector tests' })];
+  Object.assign(window, { bridge: { ...originalBridge, fetchPrs: async () => ({ pullRequests: stored, page: 0, pageSize: 100, totalPullRequests: stored.length }) } });
   const picked: RelatedPullRequestDto[] = [];
   const linked: string[] = [];
   const unlinked: number[] = [];
@@ -59,12 +65,23 @@ export async function run() {
     [...host.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === 'Link pull request')?.click(); await settle();
     const input = host.querySelector<HTMLInputElement>('[aria-label="Pull request to link"]');
     assert(input !== null && document.activeElement === input, 'Link pull request opens a focused input');
+    assert(host.querySelector('.rel-link-form .pulls-search input[type="search"]') === input && !host.textContent?.includes('Nothing is written to GitHub'),
+      'Link reuses the pull request search box, with no note under it');
     changeInput(input, 'not a pull request'); await settle();
     input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); await settle();
-    assert(host.textContent?.includes('Use a pull request URL or owner/repo#123') === true && linked.length === 0, 'Anything else is refused before it is sent');
-    changeInput(input, 'https://github.com/query-engine/query-engine/pull/47801/files'); await settle();
-    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); await settle();
-    assert(linked.join() === 'query-engine/query-engine#47801' && host.querySelector('[aria-label="Pull request to link"]') === null, 'A URL links the pull request');
+    assert(host.textContent?.includes('No pull request matches. Paste a URL or owner/repo#123.') === true && linked.length === 0, 'Anything else is refused before it is sent');
+    // Words search the pull request list's stored rows, leaving out the ones already related.
+    changeInput(input, 'dynamic filter'); await settle();
+    const found = [...host.querySelectorAll<HTMLButtonElement>('.rel-link-results [role="option"]')];
+    assert(found.length === 1 && found[0].textContent?.includes('#48900') === true, `Search lists matching pull requests that are not related yet (${found.length})`);
+    found[0].click(); await settle();
+    assert(linked.join() === 'query-engine/query-engine#48900', 'Picking a match links it');
+    [...host.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === 'Link pull request')?.click(); await settle();
+    const again = host.querySelector<HTMLInputElement>('[aria-label="Pull request to link"]');
+    assert(again !== null, 'Link pull request opens the search box again');
+    changeInput(again, 'https://github.com/query-engine/query-engine/pull/47801/files'); await settle();
+    again.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); await settle();
+    assert(linked.at(-1) === 'query-engine/query-engine#47801' && host.querySelector('[aria-label="Pull request to link"]') === null, 'A URL links the pull request');
     assert(JSON.stringify(parsePullRequestRef(' owner/repo#12 ')) === JSON.stringify({ repo: 'owner/repo', number: 12 }) && parsePullRequestRef('owner/repo#0') === null
       && parsePullRequestRef('https://github.com/owner/repo/issues/3') === null, 'Only pull request references parse');
     assert(host.querySelector('.rel-row.is-current')?.textContent?.includes('#912') === true, 'The PR on screen is marked');
@@ -80,5 +97,5 @@ export async function run() {
     assert(picked.at(-1)?.pullRequest?.number === 48210 && host.querySelector('.rel-popover') === null, 'Enter picks the row and closes the list');
     return [{ name: 'related pull requests switcher and list' }];
   }
-  finally { flushSync(() => root.unmount()); host.remove(); }
+  finally { flushSync(() => root.unmount()); host.remove(); Object.assign(window, { bridge: originalBridge }); }
 }

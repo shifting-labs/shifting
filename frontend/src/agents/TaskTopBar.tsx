@@ -93,14 +93,17 @@ export type PanelView = { key: string; label: string; icon: ReactNode; count?: n
 export type PanelExtra = { key: string; label: string; count: number; running?: boolean; onClose: () => void };
 export type Reviewer = { tip: string; findings?: number; dot?: 'reviewing' | 'failed'; onOpen: () => void };
 
-/** The panel's half of the bar: its views, Reviewer, the views the conversation opened, then the panel toggle. */
-export function TaskPanelBar({ views, active, onSelect, reviewer, extras, onHidePanel, trailing }: {
+/** The panel's half of the bar: its views, Reviewer, the views the conversation opened, the active view's own controls, then the panel toggle. */
+export function TaskPanelBar({ views, active, onSelect, reviewer, extras, onHidePanel, lead, trailing }: {
   views: PanelView[];
   active: string;
   onSelect: (key: string) => void;
   reviewer?: Reviewer | null;
   extras: PanelExtra[];
   onHidePanel?: () => void;
+  /** The active view's own controls after the views, such as which pull request is on screen. */
+  lead?: ReactNode;
+  /** The active view's actions before the panel toggle. */
   trailing?: ReactNode;
 }): React.JSX.Element {
   return <div className="tb-panel" role="tablist" aria-label="Side panel">
@@ -121,6 +124,7 @@ export function TaskPanelBar({ views, active, onSelect, reviewer, extras, onHide
       </button>
       <button type="button" className="tb-extra__close" aria-label={`Close ${extra.label}`} title={`Close ${extra.label}`} onClick={extra.onClose}><X aria-hidden="true" /></button>
     </span>)}
+    {lead !== null && lead !== undefined && lead !== false && <><span className="tb-sep" aria-hidden="true" />{lead}</>}
     <span className="tb-gap" />
     {trailing}
     {onHidePanel !== undefined && <button type="button" className="tb-view" aria-label="Hide side panel" title="Hide side panel" aria-pressed="true" onClick={onHidePanel}>

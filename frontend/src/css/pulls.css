@@ -1253,7 +1253,7 @@
 .pr-review-sheet__remove:disabled { opacity: 0.6; }
 
 @media (max-width: 1080px) {
-  .pull-detail__header:not(.pull-detail__header--tabs) { padding-right: 24px; padding-left: 24px; }
+  .pull-detail__header:not(.pull-detail__header--tabs, .pull-detail__header--bar) { padding-right: 24px; padding-left: 24px; }
   .pr-overview { padding-right: 14px; padding-left: 14px; }
 }
 

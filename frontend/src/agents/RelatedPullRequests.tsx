@@ -14,10 +14,12 @@
 import { ChevronDown, GitPullRequest, Plus, X } from 'lucide-react';
 import { useCallback, useEffect, useState, type KeyboardEvent } from 'react';
 import { usePopoverDismiss } from '@bytequay/ui/usePopoverDismiss';
-import type { PullRequestDetailDto, RelatedPullRequestDto } from '../types';
+import type { PullRequestDetailDto, PullRequestDto, RelatedPullRequestDto } from '../types';
 import { CheckCounts, PrStateChip } from '../pulls/PrChips';
 import PullOverview from '../pulls/PullOverview';
 import { remotePullRequest } from '../pulls/PullsScreen';
+import PullSearchBar from '../pulls/PullSearchBar';
+import { parsePullSearch, pullRequestMatchesSearch } from '../pulls/model';
 import { errorMessage } from '../errorMessage';
 import { DirectionChip } from './LinkedWorkspaceWork';
 import '../css/related-prs.css';
@@ -100,7 +102,7 @@ export function RelatedPrList({ items, current, ownRepo, onPick, onLink, onUnlin
   return <div className="rel-list" role="listbox" aria-label="Pull requests around this task">
     {GROUPS.map(group => {
       const rows = items.filter(item => item.relation === group.relation);
-      const extra = group.relation === 'LINKED' && onLink !== undefined ? <LinkPrInput onLink={onLink} /> : undefined;
+      const extra = group.relation === 'LINKED' && onLink !== undefined ? <LinkPrInput items={items} onLink={onLink} /> : undefined;
       if (rows.length === 0 && extra === undefined) return null;
       const folded = group.collapsible === true && !more && rows.length > 3;
       return <div key={group.relation} className="rel-group">
@@ -201,32 +203,57 @@ export function parsePullRequestRef(text: string): { repo: string; number: numbe
 }
 
 /** Links a pull request to the task by hand; kept in ByteQuay only. */
-function LinkPrInput({ onLink }: { onLink: (repo: string, number: number) => Promise<void> }): React.JSX.Element {
+function LinkPrInput({ items, onLink }: { items: RelatedPullRequestDto[]; onLink: (repo: string, number: number) => Promise<void> }): React.JSX.Element {
   const [editing, setEditing] = useState(false);
   const [text, setText] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const submit = async () => {
-    const ref = parsePullRequestRef(text);
-    if (ref === null) { setError('Use a pull request URL or owner/repo#123'); return; }
+  const [candidates, setCandidates] = useState<PullRequestDto[]>([]);
+  useEffect(() => {
+    if (!editing) return;
+    let active = true;
+    // The pull request list's own stored rows: searching them reads nothing from GitHub, and a link or reference still links any PR.
+    void Promise.resolve().then(() => window.bridge.fetchPrs(undefined, 0, 100))
+      .then(page => { if (active) setCandidates(page.pullRequests); }, () => {});
+    return () => { active = false; };
+  }, [editing]);
+  const ref = parsePullRequestRef(text);
+  const search = ref === null ? parsePullSearch(text) : null;
+  const matches = search === null ? [] : candidates
+    .filter(pr => pullRequestMatchesSearch(pr, search) && !items.some(item => sameRelated(item, { repo: pr.repo, number: pr.number })))
+    .slice(0, 6);
+  const close = () => { setEditing(false); setText(''); setError(null); };
+  const link = async (repo: string, number: number) => {
     setBusy(true);
-    try { await onLink(ref.repo, ref.number); setEditing(false); setText(''); setError(null); }
+    try { await onLink(repo, number); close(); }
     catch (failure) { setError(errorMessage(failure)); }
     finally { setBusy(false); }
+  };
+  const submit = () => {
+    const only = matches.length === 1 ? matches[0] : undefined;
+    if (ref !== null) void link(ref.repo, ref.number);
+    else if (only !== undefined) void link(only.repo, only.number);
+    else setError(matches.length === 0 ? 'No pull request matches. Paste a URL or owner/repo#123.' : 'Pick one of the pull requests below.');
   };
   if (!editing) return <button type="button" className="bq-quiet rel-link" onClick={() => setEditing(true)}><Plus aria-hidden="true" />Link pull request</button>;
   return <div className="rel-link-form">
     <div className="rel-link-form__row">
-      {/* Focus moves into the input the user just asked for. */}
-      <input autoFocus value={text} placeholder="Paste a URL or owner/repo#123" aria-label="Pull request to link" disabled={busy}
-        onChange={event => { setText(event.target.value); setError(null); }}
+      {/* Focus moves into the box the user just asked for. */}
+      <PullSearchBar className="rel-link-search" autoFocus value={text} label="Pull request to link" placeholder="⌕  Search, or paste a link" disabled={busy}
+        onChange={value => { setText(value); setError(null); }}
         onKeyDown={event => {
-          if (event.key === 'Enter') { event.preventDefault(); void submit(); }
-          if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); setEditing(false); setText(''); setError(null); }
+          if (event.key === 'Enter') { event.preventDefault(); submit(); }
+          if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close(); }
         }} />
-      <button type="button" className="bq-btn" disabled={busy} onClick={() => { void submit(); }}>Link</button>
+      <button type="button" className="bq-btn" disabled={busy} onClick={submit}>Link</button>
     </div>
     {error !== null && <div className="rel-link-form__error" role="alert">{error}</div>}
-    <div className="rel-link-form__note">Kept in ByteQuay. Nothing is written to GitHub.</div>
+    {matches.length > 0 && <div className="rel-link-results" role="listbox" aria-label="Matching pull requests">
+      {matches.map(pr => <button key={`${pr.repo}#${pr.number}`} type="button" role="option" aria-selected={false} className="rel-row" disabled={busy}
+        onClick={() => { void link(pr.repo, pr.number); }}>
+        <span className="rel-row__line"><span className="rel-row__repo">{pr.repo}</span><span className="rel-row__num">#{pr.number}</span></span>
+        <span className="rel-row__title">{pr.title}</span>
+      </button>)}
+    </div>}
   </div>;
 }
