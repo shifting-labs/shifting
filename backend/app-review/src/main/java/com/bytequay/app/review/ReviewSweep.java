@@ -178,6 +178,13 @@ public class ReviewSweep
         return flight != null && flight.runId.equals(runId) && !flight.leads.isDone();
     }
 
+    /** The run's leads once its read has ended, left in place for the seal to take; none while it reads, or when the run had no reader. */
+    public List<ReviewLead> leads(String reviewId, String runId)
+    {
+        Flight flight = flights.get(reviewId);
+        return flight != null && flight.runId.equals(runId) && flight.leads.isDone() ? flight.leads.join() : ImmutableList.of();
+    }
+
     /** Hands over the run's leads once. Empty when it had no reader, the read failed, or the leads were already taken. */
     public List<ReviewLead> take(String reviewId, String runId)
     {

@@ -58,6 +58,23 @@ import static org.mockito.Mockito.when;
 class TestReviewTaskObserver
 {
     @Test
+    void savedDiscoveryFromEitherProviderNudgesTheChecker()
+    {
+        assertThat(ReviewTaskObserver.recordsDiscovery(tool("mcp__bytequay__review_record_discovery", ActivityState.COMPLETED))).isTrue();
+        assertThat(ReviewTaskObserver.recordsDiscovery(tool("review_record_discovery", ActivityState.COMPLETED))).isTrue();
+        assertThat(ReviewTaskObserver.recordsDiscovery(tool("review_record_discovery", ActivityState.STARTED))).isFalse();
+        // The hook runs before the call has saved anything.
+        assertThat(ReviewTaskObserver.recordsDiscovery(tool("hook/PreToolUse:mcp__bytequay__review_record_discovery", ActivityState.COMPLETED))).isFalse();
+        assertThat(ReviewTaskObserver.recordsDiscovery(tool("review_save_investigation", ActivityState.COMPLETED))).isFalse();
+    }
+
+    private static AgentEventEnvelope tool(String name, ActivityState state)
+    {
+        return new AgentEventEnvelope(AgentEventEnvelope.CURRENT_SCHEMA_VERSION, EventId.random(), 1, TaskId.random(), Optional.empty(), AgentEventSource.root(),
+                Instant.EPOCH, new AgentEventPayload.ToolActivity(name, state, "", Optional.empty(), Optional.empty()));
+    }
+
+    @Test
     void removingTheFinalQueuedQuestionReconcilesAnIdleReview()
     {
         AgentEventService events = mock(AgentEventService.class);

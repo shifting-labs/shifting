@@ -53,6 +53,9 @@ flowchart TD
     C -->|Coverage ready or remaining gaps recorded| D[Seal investigation]
     A --> S[Second reader lists leads]
     S -->|Appended as unverified candidates| D
+    C --> K[Checker settles candidates from frozen source]
+    S --> K
+    K -->|Verdicts validation may reuse| E
     D --> E[Validate every candidate]
     E -->|Specific missing evidence, at most two follow-ups| F[Collect evidence and seal updated report]
     F --> E
@@ -151,6 +154,46 @@ and validation starts without leads. Stopping or ending the review cancels it.
 Its provider usage is not added to the review task's totals. Every run starts a
 fresh reader with no conversation history, so a later round gets a new read of
 the whole change even though the review conversation carries earlier rounds.
+
+## Checker
+
+Validation could not start before the investigation sealed, yet the
+investigation saves its first candidates early and the second reader's leads
+arrive long before the seal. [ReviewChecker](ReviewChecker.java) settles them
+in the meantime. It runs one disposable read-only session at a time per review,
+on the review task's provider and model with the provider's default effort,
+over at most four unchecked candidates: the investigation's own in the order it
+saved them, then the leads once the second reader has ended. Its assignment,
+`agent-skills/bytequay-review-check.md`, asks for validation's judgement from
+frozen source alone. A batch starts when the investigation records discovery,
+when the second reader ends, and when the previous batch ends; each candidate
+is offered to one batch, so one left without a verdict goes to validation. A
+candidate that reassesses a carried finding is never offered.
+
+[ReviewTools](ReviewTools.java) gives the session three tools bound to its run
+rather than to a turn, refused once the batch is cancelled or the investigation
+has sealed: `review_get_context` for its assignment and the kinds `scope`,
+`diff`, `source`, `findings` and `evidence`; `review_save_finding` with every
+rule a validation save has, revising only findings of this run; and
+`review_check_candidate`, which records one `core.review.ReviewCandidateCheck`
+per candidate: `SUPPORTED` with the finding and every ref it cites,
+`REJECTED` with the refs that disprove it, or `LEFT` with what only a run could
+settle. A one-shot session's commands never reach the task's event log, so the
+checker cannot cite command output and works from source only. A later verdict
+on the same candidate replaces the earlier one. Verdicts live in `ReviewRun.checks`;
+a lead's verdict names it `L<n>` until the seal numbers the lead, and a lead
+left out for capacity takes its verdict with it.
+
+Validation never waits for the checker: when it starts, the running batch is
+cancelled and the verdicts recorded so far stay. Its investigation pages list
+each candidate's verdict as `checks`. The rules ask validation to read the
+decisive lines of a `SUPPORTED` or `REJECTED` verdict and reuse it in
+`review_finish` when they hold, and to check a `LEFT` or unchecked candidate as
+before; `review_finish` holds a reused verdict to the same current refs and
+finding revision as any other. Supported findings show as provisional cards
+while the investigation still runs. The checker is not durable: after a restart
+none is running, and Stop and End cancel it. Like the second reader's, its
+provider usage is not added to the review task's totals.
 
 ## Carrying a review to a head with the same change
 
@@ -734,6 +777,7 @@ The implementation is concentrated in the current review service:
 | Investigation, validation and bounded evidence collection | [AgentReviewService](AgentReviewService.java), `ReviewStep` |
 | Supported pool, final selection and discussion origin | `ReviewValidation`, `ReviewFinding`, [ReviewSelection](ReviewSelection.java), publication checks |
 | Second reader, its facts and its leads | [ReviewSweep](ReviewSweep.java), [ReviewFacts](ReviewFacts.java), [ReviewLead](ReviewLead.java), `agent-skills/bytequay-review-sweep.md` |
+| Checker batches, their tools and verdicts | [ReviewChecker](ReviewChecker.java), `checkerTools` in [ReviewTools](ReviewTools.java), `core.review.ReviewCandidateCheck`, `agent-skills/bytequay-review-check.md` |
 | Carrying an accepted review to a head with the same change | [ReviewHeadCheck](ReviewHeadCheck.java), `followHead` in [AgentReviewService](AgentReviewService.java), `ReviewFinding.carried` |
 | Test check gate, its outcomes and the comparison with recorded runs | `core.review.ReviewTestCheck`, [ReviewTools](ReviewTools.java), [ReviewFacts](ReviewFacts.java), `LocalRun` records |
 | Private Maven repository per reviewed head | [ReviewMavenRepository](ReviewMavenRepository.java), `assignment` context, `end` in [AgentReviewService](AgentReviewService.java) |

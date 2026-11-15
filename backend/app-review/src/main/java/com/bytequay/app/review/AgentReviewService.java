@@ -66,6 +66,7 @@ import com.bytequay.core.review.AgentReview;
 import com.bytequay.core.review.AgentReviewStore;
 import com.bytequay.core.review.ReviewAnchor;
 import com.bytequay.core.review.ReviewCandidate;
+import com.bytequay.core.review.ReviewCandidateCheck;
 import com.bytequay.core.review.ReviewCandidateValidation;
 import com.bytequay.core.review.ReviewCommit;
 import com.bytequay.core.review.ReviewConflictException;
@@ -159,6 +160,7 @@ public class AgentReviewService
     private final WorkspaceHostingService hosting;
     private final ReviewTaskObserver observer;
     private final ReviewSweep sweeps;
+    private final ReviewChecker checker;
     private final TaskDiscussionService discussions;
     private final Clock clock;
     private final Striped<Lock> startLocks = Striped.lock(32);
@@ -190,6 +192,7 @@ public class AgentReviewService
             WorkspaceHostingService hosting,
             ReviewTaskObserver observer,
             ReviewSweep sweeps,
+            ReviewChecker checker,
             TaskDiscussionService discussions,
             ReviewLocks locks,
             Clock clock)
@@ -217,6 +220,7 @@ public class AgentReviewService
         this.hosting = requireNonNull(hosting, "hosting is null");
         this.observer = requireNonNull(observer, "observer is null");
         this.sweeps = requireNonNull(sweeps, "sweeps is null");
+        this.checker = requireNonNull(checker, "checker is null");
         this.discussions = requireNonNull(discussions, "discussions is null");
         this.clock = requireNonNull(clock, "clock is null");
         this.locks = requireNonNull(locks, "locks is null");
@@ -487,6 +491,7 @@ public class AgentReviewService
             Optional<AgentTurn> active = activeTurn(tasks.get(TaskId.valueOf(review.taskId())));
             active.ifPresent(turn -> turns.cancel(turn.id()));
             sweeps.cancel(reviewId);
+            checker.cancel(reviewId);
             if (active.isEmpty()) {
                 // A cancelled turn still holds the working copy; its settling reconciles this review, which starts the developer then.
                 startDeveloperQueue(reviewId);
@@ -763,6 +768,7 @@ public class AgentReviewService
                     .forEach(input -> turns.removeQueued(taskId, input.id()));
             observer.unwatch(reviewId);
             sweeps.cancel(reviewId);
+            checker.cancel(reviewId);
             if (task.state() == TaskState.OPEN) {
                 try {
                     completions.complete(new CompleteAgentTaskCommand(taskId, Optional.of(reason)));
@@ -1039,6 +1045,13 @@ public class AgentReviewService
     }
 
     /** Idempotent progression of the current run from durable task facts: acceptance, completion repair, and pause. */
+    /** Lets the checker take up candidates that the running investigation recorded or its second reader listed. */
+    public void checkCandidates(String reviewId)
+    {
+        store.findReview(reviewId).filter(review -> review.state() == AgentReview.State.OPEN).ifPresent(review -> latestRun(reviewId)
+                .ifPresent(run -> checker.nudge(review, run, tasks.get(TaskId.valueOf(review.taskId())))));
+    }
+
     public void reconcile(String reviewId)
     {
         withLock(locks.lock(reviewId), () -> {
@@ -1202,6 +1215,8 @@ public class AgentReviewService
                     yield review;
                 }
                 ReviewStep.Kind kind = action == VALIDATE ? ReviewStep.Kind.VALIDATE : ReviewStep.Kind.COLLECT_EVIDENCE;
+                // Validation never waits for the checker: its running batch stops here, and the verdicts it recorded stay.
+                checker.cancel(review.id());
                 ReviewRun settled = action == VALIDATE ? withLeads(run, step, sweeps.take(review.id(), run.id()), now) : run;
                 ReviewRun next = store.updateRun(settled.withStep(step.next(kind), now));
                 startFollowup(next, task);
@@ -1232,14 +1247,19 @@ public class AgentReviewService
 
     /**
      * Appends the second reader's leads to the sealed report as unverified candidates, numbered after the investigation's
-     * own, so the validation that starts next must settle each one. Leads beyond the run's candidate capacity are left out.
+     * own, so the validation that starts next must settle each one. Leads beyond the run's candidate capacity are left out,
+     * and the checker's verdicts on leads move to the numbers their leads now have.
      */
     private ReviewRun withLeads(ReviewRun run, ReviewStep step, List<ReviewLead> leads, Instant now)
     {
         ReviewInvestigation report = step.investigation().orElseThrow();
-        int room = Math.min(leads.size(), ReviewTools.candidateLimit(store, run) - report.candidates().size());
-        if (room <= 0) {
-            return run;
+        int room = Math.max(0, Math.min(leads.size(), ReviewTools.candidateLimit(store, run) - report.candidates().size()));
+        List<ReviewCandidateCheck> checks = run.checks().stream()
+                .filter(check -> !check.onLead() || Integer.parseInt(check.candidate().substring(1)) <= room)
+                .map(check -> check.onLead() ? check.numbered(report.candidates().size() + Integer.parseInt(check.candidate().substring(1))) : check)
+                .collect(toImmutableList());
+        if (room == 0) {
+            return run.withChecks(checks, now);
         }
         ImmutableList.Builder<ReviewCandidate> candidates = ImmutableList.<ReviewCandidate>builder().addAll(report.candidates());
         for (int index = 0; index < room; index++) {
@@ -1247,7 +1267,8 @@ public class AgentReviewService
         }
         ReviewInvestigation merged = new ReviewInvestigation(report.changeMap(), report.reviewedFiles(), report.contextEvidenceRefs(), candidates.build(),
                 report.validations(), report.answers(), report.verification(), report.perspectives(), report.testCheck());
-        return run.withInvestigation(merged, now).replaceCurrentStep(new ReviewStep(step.number(), step.kind(), step.repair(), Optional.of(merged), Optional.empty()), now);
+        return run.withInvestigation(merged, now).withChecks(checks, now)
+                .replaceCurrentStep(new ReviewStep(step.number(), step.kind(), step.repair(), Optional.of(merged), Optional.empty()), now);
     }
 
     private CompletionAction completionAction(ReviewRun run)
@@ -1526,7 +1547,7 @@ public class AgentReviewService
                 UUID.randomUUID().toString(), review.id(), ordinal, ReviewRun.Scope.FULL, snapshot.baseRef(), snapshot.baseSha(), snapshot.mergeBaseSha(),
                 snapshot.headSha(), snapshot.worktreeTreeSha(),
                 Optional.of(reviewed.headSha()), snapshot.commits(), snapshot.diff(), ImmutableList.of(), ReviewRun.State.RUNNING, Optional.empty(), reviewed.coverage(),
-                reviewed.investigation(), reviewed.steps(), false, ImmutableMap.of(), reviewed.evidence(), Optional.empty(), 0, now, now, Optional.empty());
+                reviewed.investigation(), reviewed.steps(), false, ImmutableMap.of(), reviewed.evidence(), ImmutableList.of(), Optional.empty(), 0, now, now, Optional.empty());
         // One transaction: a run left RUNNING with the copied, already sealed steps would start a turn for nothing.
         store.carryRun(review.withLatestCompletedRun(run.id(), now), run.ended(ReviewRun.State.ACCEPTED, Optional.of("The change and its commit messages are identical to "
                 + "the reviewed head `" + ReviewPrompts.shortSha(reviewed.headSha()) + "`, so that review was carried to this head without another pass."), now), findings);
@@ -1575,7 +1596,10 @@ public class AgentReviewService
         // If this write fails after turn acceptance, reconciliation reattaches that same request.
         attachTurn(store.findRun(run.id()).orElseThrow(), turn);
         // The second reader reads beside the investigation. Validation waits for it, and its end reconciles this review.
-        sweeps.start(review, run, tasks.get(TaskId.valueOf(review.taskId())), () -> reconcile(review.id()));
+        sweeps.start(review, run, tasks.get(TaskId.valueOf(review.taskId())), () -> {
+            reconcile(review.id());
+            checkCandidates(review.id());
+        });
     }
 
     private ReviewRun insertRun(AgentReview review, Snapshot snapshot, int ordinal, ReviewRun.Scope scope, Optional<String> priorHead, ReviewStep step)
@@ -1587,7 +1611,7 @@ public class AgentReviewService
                 UUID.randomUUID().toString(), review.id(), ordinal, scope, snapshot.baseRef(), snapshot.baseSha(), snapshot.mergeBaseSha(),
                 snapshot.headSha(), snapshot.worktreeTreeSha(), priorHead,
                 snapshot.commits(), snapshot.diff(), ImmutableList.of(), ReviewRun.State.RUNNING, Optional.empty(), Optional.empty(), Optional.empty(),
-                ImmutableList.of(step), false, ImmutableMap.of(), ImmutableMap.of(), Optional.empty(), 0, now, now, Optional.empty()));
+                ImmutableList.of(step), false, ImmutableMap.of(), ImmutableMap.of(), ImmutableList.of(), Optional.empty(), 0, now, now, Optional.empty()));
     }
 
     private AgentTask sourceTask(AgentReview review)

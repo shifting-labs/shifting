@@ -130,7 +130,7 @@ class TestReviewPrompts
         AgentReview review = pullRequestReview("review", "workspace", "acme/widgets", 42, "task", Instant.EPOCH);
         ReviewRun run = new ReviewRun("run", "review", 1, ReviewRun.Scope.FULL, "main", "base", "fork", "head", Optional.empty(), Optional.empty(),
                 ImmutableList.of(), ImmutableList.of(new DiffFile("src/App.java", "modified", 1, 0, null)), ImmutableList.of(), ReviewRun.State.RUNNING,
-                Optional.empty(), Optional.empty(), Optional.empty(), ImmutableList.of(), false, ImmutableMap.of(), ImmutableMap.of(), Optional.empty(),
+                Optional.empty(), Optional.empty(), Optional.empty(), ImmutableList.of(), false, ImmutableMap.of(), ImmutableMap.of(), ImmutableList.of(), Optional.empty(),
                 0, Instant.EPOCH, Instant.EPOCH, Optional.empty());
 
         String request = ReviewPrompts.sweepRequest(review, run);
@@ -202,7 +202,7 @@ class TestReviewPrompts
     {
         return new ReviewRun("run", "review", 1, ReviewRun.Scope.FULL, "main", "base", "base", "head", Optional.empty(), Optional.empty(),
                 ImmutableList.of(), ImmutableList.of(), ImmutableList.of(), ReviewRun.State.RUNNING, Optional.empty(), Optional.empty(), Optional.empty(),
-                ImmutableList.of(new ReviewStep(1, kind, false, Optional.empty(), Optional.empty())), false, ImmutableMap.of(), ImmutableMap.of(), Optional.empty(),
-                0, Instant.EPOCH, Instant.EPOCH, Optional.empty());
+                ImmutableList.of(new ReviewStep(1, kind, false, Optional.empty(), Optional.empty())), false, ImmutableMap.of(), ImmutableMap.of(), ImmutableList.of(),
+                Optional.empty(), 0, Instant.EPOCH, Instant.EPOCH, Optional.empty());
     }
 }

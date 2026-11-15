@@ -61,6 +61,7 @@ import com.bytequay.core.review.LocalRun;
 import com.bytequay.core.review.LocalRunStore;
 import com.bytequay.core.review.ReviewAnchor;
 import com.bytequay.core.review.ReviewCandidate;
+import com.bytequay.core.review.ReviewCandidateCheck;
 import com.bytequay.core.review.ReviewCandidateValidation;
 import com.bytequay.core.review.ReviewCommit;
 import com.bytequay.core.review.ReviewConflictException;
@@ -84,6 +85,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.google.common.base.Stopwatch;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
+import com.google.common.collect.ImmutableSet;
 import com.google.common.hash.Hashing;
 import io.github.shiftinglabs.codej.Tool;
 import org.junit.jupiter.api.BeforeEach;
@@ -116,6 +118,7 @@ import java.util.OptionalLong;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.stream.IntStream;
 
@@ -127,12 +130,14 @@ import static com.bytequay.core.hosting.HostingProvider.GITLAB;
 import static com.bytequay.core.review.ReviewStep.Kind.COLLECT_EVIDENCE;
 import static com.bytequay.core.review.ReviewStep.Kind.VALIDATE;
 import static com.google.common.collect.ImmutableList.toImmutableList;
+import static com.google.common.collect.ImmutableMap.toImmutableMap;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static java.util.concurrent.TimeUnit.MICROSECONDS;
 import static java.util.concurrent.TimeUnit.MILLISECONDS;
 import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
@@ -1101,6 +1106,78 @@ class TestReviewTools
         assertThat(stored.evidence()).extracting(ReviewEvidence::ref).containsExactly("E1");
         assertThat(stored.walkthrough()).contains(WALKTHROUGH.strip());
         assertThat(store.findRun(RUN_ID).orElseThrow().version()).isPositive();
+    }
+
+    @Test
+    void theCheckerSavesFindingsAndVerdictsWhileTheInvestigationRuns()
+    {
+        ReviewRun investigating = run(RUN_ID, 1, PATCH, false);
+        store.updateRun(investigating.withInvestigation(new ReviewInvestigation("Account for changed input behavior", ImmutableList.of(), ImmutableList.of(),
+                ImmutableList.of(discoveryCandidate(1, CANDIDATE)), ImmutableList.of(), ImmutableList.of(), Optional.empty(), ImmutableList.of(), Optional.empty()), NOW));
+        AtomicBoolean active = new AtomicBoolean(true);
+        Map<String, Tool> checker = tools.checkerTools(REVIEW_ID, RUN_ID, objectMapper.createObjectNode().put("rules", "Check these."), ImmutableSet.of("1", "L1"), active::get)
+                .stream().collect(toImmutableMap(Tool::name, tool -> tool));
+
+        assertThat(checker.keySet()).containsExactly("review_get_context", "review_save_finding", "review_check_candidate");
+        assertThat(checkerCall(checker, "review_get_context", ImmutableMap.of("kind", "assignment")).path("rules").asText()).isEqualTo("Check these.");
+        assertThat(checkerCall(checker, "review_get_context", ImmutableMap.of("kind", "investigation")).at("/error/field").asText()).isEqualTo("kind");
+        assertThat(checkerCall(checker, "review_get_context", ImmutableMap.of("kind", "source", "path", DIFF_PATH, "startLine", 1, "endLine", 3)).path("evidenceRef").asText())
+                .isEqualTo("E1");
+        // The investigation's own turn still cannot save a finding before its report is sealed.
+        assertThat(call("review_save_finding", finding("turn", "Missing null check", "A2", ImmutableList.of(evidence("E1")))).at("/error/field").asText()).isEqualTo("validation");
+
+        JsonNode saved = checkerCall(checker, "review_save_finding", finding("first", "Missing null check", "A2", ImmutableList.of(evidence("E1"))));
+        String findingId = saved.path("findingId").asText();
+        assertThat(store.findFinding(findingId).orElseThrow().origin()).isEqualTo(ReviewFinding.Origin.AUTOMATIC);
+
+        assertThat(checkerCall(checker, "review_check_candidate", check("outside", "2", "REJECTED", ImmutableList.of("E1"))).at("/error/field").asText()).isEqualTo("candidate");
+        assertThat(checkerCall(checker, "review_check_candidate", check("unread", "1", "REJECTED", ImmutableList.of())).at("/error/field").asText()).isEqualTo("evidenceRefs");
+        assertThat(checkerCall(checker, "review_check_candidate", check("unnamed", "L1", "SUPPORTED", ImmutableList.of("E1"))).at("/error/field").asText()).isEqualTo("findingId");
+        assertThat(checkerCall(checker, "review_check_candidate", with(with(check("lead", "L1", "SUPPORTED", ImmutableList.of("E1")), "lead", "findingId", findingId),
+                "lead", "findingRevision", 1)).path("status").asText()).isEqualTo("accepted");
+        assertThat(checkerCall(checker, "review_check_candidate", check("left", "1", "LEFT", ImmutableList.of())).path("status").asText()).isEqualTo("accepted");
+        // A later verdict on the same candidate replaces the earlier one.
+        assertThat(checkerCall(checker, "review_check_candidate", check("rejected", "1", "REJECTED", ImmutableList.of("E1"))).path("status").asText()).isEqualTo("accepted");
+        assertThat(store.findRun(RUN_ID).orElseThrow().checks()).extracting(ReviewCandidateCheck::candidate, ReviewCandidateCheck::outcome)
+                .containsExactly(tuple("L1", ReviewCandidateCheck.Outcome.SUPPORTED), tuple("1", ReviewCandidateCheck.Outcome.REJECTED));
+
+        active.set(false);
+        assertThat(checkerCall(checker, "review_get_context", ImmutableMap.of("kind", "assignment")).at("/error/field").asText()).isEqualTo("checker");
+    }
+
+    @Test
+    void theCheckerStopsAtTheSealAndValidationReadsItsVerdicts()
+    {
+        store.updateRun(store.findRun(RUN_ID).orElseThrow().withCheck(
+                new ReviewCandidateCheck("1", ReviewCandidateCheck.Outcome.REJECTED, "The caller guards it", ImmutableList.of("E1"), Optional.empty(), Optional.empty()), NOW));
+        Map<String, Tool> checker = tools.checkerTools(REVIEW_ID, RUN_ID, objectMapper.createObjectNode(), ImmutableSet.of("1"), () -> true).stream()
+                .collect(toImmutableMap(Tool::name, tool -> tool));
+
+        JsonNode sealed = checkerCall(checker, "review_get_context", ImmutableMap.of("kind", "source", "path", DIFF_PATH, "startLine", 1, "endLine", 3));
+        assertThat(sealed.at("/error/field").asText()).isEqualTo("checker");
+        JsonNode page = call("review_get_context", ImmutableMap.of("kind", "investigation"));
+        assertThat(page.path("checks")).hasSize(1);
+        assertThat(page.at("/checks/0/candidate").asText()).isEqualTo("1");
+        assertThat(page.at("/checks/0/outcome").asText()).isEqualTo("REJECTED");
+    }
+
+    private JsonNode checkerCall(Map<String, Tool> checker, String tool, Map<String, Object> arguments)
+    {
+        try {
+            return objectMapper.readTree(checker.get(tool).call(write(arguments)));
+        }
+        catch (RuntimeException e) {
+            throw e;
+        }
+        catch (Exception e) {
+            throw new AssertionError(e);
+        }
+    }
+
+    private static Map<String, Object> check(String operationKey, String candidate, String outcome, List<String> evidenceRefs)
+    {
+        return ImmutableMap.of("operationKey", operationKey, "candidate", candidate, "outcome", outcome, "conclusion", "The frozen source settles it.",
+                "evidenceRefs", evidenceRefs);
     }
 
     @Test
@@ -3058,7 +3135,7 @@ class TestReviewTools
         ReviewRun next = new ReviewRun("incremental", REVIEW_ID, 2, ReviewRun.Scope.INCREMENTAL, "main", BASE_SHA, BASE_SHA, nextHead, Optional.empty(),
                 Optional.of(HEAD_SHA), previous.commits(), ImmutableList.of(new DiffFile("image.png", "modified", 0, 0, null)), ImmutableList.of(),
                 ReviewRun.State.RUNNING, previous.summary(), Optional.empty(), Optional.empty(), ImmutableList.of(ReviewStep.initial()), false,
-                ImmutableMap.of(), ImmutableMap.of(), Optional.empty(), 0, NOW, NOW, Optional.empty());
+                ImmutableMap.of(), ImmutableMap.of(), ImmutableList.of(), Optional.empty(), 0, NOW, NOW, Optional.empty());
         store.insertRun(next);
         when(git.run(repository, "show", nextHead + ":" + DIFF_PATH)).thenReturn(new GitCommandRunner.Result(0, "alpha\nbeta\ngamma\n", false));
         when(git.run(repository, "diff", "--name-only", "--no-renames", "-z", HEAD_SHA, nextHead, "--"))
@@ -3322,7 +3399,7 @@ class TestReviewTools
                 validating ? ImmutableList.of(initial.withInvestigation(investigation), initial.next(VALIDATE)) : ImmutableList.of(initial),
                 false,
                 ImmutableMap.of(),
-                ImmutableMap.of(),
+                ImmutableMap.of(), ImmutableList.of(),
                 Optional.empty(),
                 0,
                 NOW,

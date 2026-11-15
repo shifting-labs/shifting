@@ -69,6 +69,7 @@ public class ReviewTaskObserver
             AgentEventPayload.LifecyclePhase.DEVELOPMENT_AUTOMATION_UPDATED,
             AgentEventPayload.LifecyclePhase.QUEUED_INPUT_PAUSED,
             AgentEventPayload.LifecyclePhase.QUEUE_CHANGED);
+    private static final String DISCOVERY_TOOL = "review_record_discovery";
     private static final Set<ActivityState> MIRRORED_STATES = EnumSet.of(ActivityState.STARTED, ActivityState.COMPLETED, ActivityState.FAILED);
 
     private final TaskEventWatcher watcher;
@@ -168,6 +169,9 @@ public class ReviewTaskObserver
             if (mirrorsAgentCommand(item)) {
                 runsLater(review.id(), runs -> runs.recordAgentCommand(review.id(), item));
             }
+            if (recordsDiscovery(item)) {
+                checkLater(review.id());
+            }
             if (item.payload() instanceof AgentEventPayload.Lifecycle lifecycle && SETTLING.contains(lifecycle.phase())) {
                 // Queued after every command event of the turn, so a completion that did arrive always wins.
                 runsLater(review.id(), runs -> runs.settleAgentRuns(review.id()));
@@ -203,6 +207,26 @@ public class ReviewTaskObserver
                 log.warn("Review {} reconcile failed: {}", reviewId, failure.toString());
             }
         });
+    }
+
+    private void checkLater(String reviewId)
+    {
+        executor.execute(() -> {
+            try {
+                reviews.getObject().checkCandidates(reviewId);
+            }
+            catch (RuntimeException failure) {
+                log.warn("Review {} could not check its candidates: {}", reviewId, failure.toString());
+            }
+        });
+    }
+
+    /** Whether the investigation has just saved discovery, which may hold new candidates for the checker. Never throws. */
+    static boolean recordsDiscovery(AgentEventEnvelope item)
+    {
+        // Claude names the tool mcp__bytequay__review_record_discovery and Codex review_record_discovery; a hook before the call carries the name too.
+        return item.payload() instanceof AgentEventPayload.ToolActivity tool && tool.state() == ActivityState.COMPLETED && !tool.name().startsWith("hook/")
+                && (tool.name().equals(DISCOVERY_TOOL) || tool.name().endsWith("__" + DISCOVERY_TOOL));
     }
 
     /** Only filters, and never throws: an exception from {@code onNext} would cancel the subscription without {@code onError}. */

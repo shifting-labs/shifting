@@ -82,6 +82,7 @@ import com.bytequay.core.review.AgentReview;
 import com.bytequay.core.review.AgentReviewStore;
 import com.bytequay.core.review.ReviewAnchor;
 import com.bytequay.core.review.ReviewCandidate;
+import com.bytequay.core.review.ReviewCandidateCheck;
 import com.bytequay.core.review.ReviewCandidateValidation;
 import com.bytequay.core.review.ReviewCommit;
 import com.bytequay.core.review.ReviewConflictException;
@@ -149,6 +150,7 @@ import static com.bytequay.core.hosting.HostingProvider.GITLAB;
 import static com.google.common.collect.ImmutableList.toImmutableList;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyList;
@@ -1230,7 +1232,7 @@ class TestAgentReviewService
         fixture.store.insertRun(new ReviewRun("newer-run", reviewId, 2, original.scope(), original.baseRef(), original.baseSha(),
                 original.mergeBaseSha(), NEW_HEAD, Optional.empty(),
                 Optional.of(HEAD), original.commits(), original.diff(), ImmutableList.of(), original.state(), Optional.empty(), Optional.empty(), Optional.empty(),
-                original.steps(), false, original.operations(), original.evidence(), Optional.empty(), 0, NOW, NOW, Optional.empty()));
+                original.steps(), false, original.operations(), original.evidence(), ImmutableList.of(), Optional.empty(), 0, NOW, NOW, Optional.empty()));
         String cardId = original.id() + ":purpose";
         AgentTurnStore turnStore = mock(AgentTurnStore.class);
         ReviewToolAssignment assignments = new ReviewToolAssignment(turnStore, fixture.queueStore, fixture.store);
@@ -1965,10 +1967,20 @@ class TestAgentReviewService
                 new ReviewLead("src/App.java", OptionalInt.of(12), ReviewLead.Lens.WORDS, ReviewLead.Kind.NIT, "The comment says the parser is shared.",
                         "Say it is created per file."),
                 new ReviewLead("", OptionalInt.empty(), ReviewLead.Lens.SIBLINGS, ReviewLead.Kind.QUESTION, "The description asks for a release note.", "Propose one.")));
+        // The checker settled the second lead and left the investigation's own candidate while the investigation ran.
+        fixture.store.updateRun(fixture.store.findRun(run.id()).orElseThrow()
+                .withCheck(new ReviewCandidateCheck("L2", ReviewCandidateCheck.Outcome.REJECTED, "The description already has a release note", ImmutableList.of("E1"),
+                        Optional.empty(), Optional.empty()), NOW)
+                .withCheck(new ReviewCandidateCheck("1", ReviewCandidateCheck.Outcome.LEFT, "Only a run shows the leak", ImmutableList.of(), Optional.empty(),
+                        Optional.empty()), NOW));
 
         fixture.service.reconcile(reviewId);
 
         ReviewRun validating = fixture.store.findRun(run.id()).orElseThrow();
+        // Validation never waits for the checker, and each verdict on a lead moves to the number its lead now has.
+        verify(fixture.checker).cancel(reviewId);
+        assertThat(validating.checks()).extracting(ReviewCandidateCheck::candidate, ReviewCandidateCheck::outcome)
+                .containsExactly(tuple("3", ReviewCandidateCheck.Outcome.REJECTED), tuple("1", ReviewCandidateCheck.Outcome.LEFT));
         assertThat(validating.currentStep().map(ReviewStep::kind)).contains(ReviewStep.Kind.VALIDATE);
         ReviewStep sealed = validating.latestSealedInvestigation().orElseThrow();
         assertThat(sealed.number()).isEqualTo(1);
@@ -2002,12 +2014,18 @@ class TestAgentReviewService
         settleCurrentTurn(fixture, run);
         ReviewLead lead = new ReviewLead("src/App.java", OptionalInt.of(12), ReviewLead.Lens.TESTS, ReviewLead.Kind.SUGGESTION, "Two fixtures are the same.", "Merge them.");
         when(fixture.sweeps.take(reviewId, run.id())).thenReturn(ImmutableList.of(lead, lead, lead));
+        for (String candidate : ImmutableList.of("L1", "L2")) {
+            fixture.store.updateRun(fixture.store.findRun(run.id()).orElseThrow().withCheck(new ReviewCandidateCheck(candidate, ReviewCandidateCheck.Outcome.LEFT,
+                    "Only a run shows it", ImmutableList.of(), Optional.empty(), Optional.empty()), NOW));
+        }
 
         fixture.service.reconcile(reviewId);
 
         ReviewRun validating = fixture.store.findRun(run.id()).orElseThrow();
         assertThat(validating.currentStep().map(ReviewStep::kind)).contains(ReviewStep.Kind.VALIDATE);
         assertThat(validating.latestSealedInvestigation().orElseThrow().investigation().orElseThrow().candidates()).hasSize(capacity);
+        // The lead that did not fit takes its verdict with it.
+        assertThat(validating.checks()).extracting(ReviewCandidateCheck::candidate).containsExactly(Integer.toString(capacity));
     }
 
     @Test
@@ -2926,6 +2944,7 @@ class TestAgentReviewService
 
         verify(fixture.turns, times(1)).cancel(TURN_ONE);
         verify(fixture.sweeps).cancel(reviewId);
+        verify(fixture.checker).cancel(reviewId);
         assertThat(projection.review().followUpPaused()).isTrue();
         assertThat(projection.activeTurn().orElseThrow().id()).isEqualTo(TURN_ONE.toString());
         assertThat(projection.task().mutationClaim()).contains(WorktreeMutationClaim.Kind.TURN.name());
@@ -4080,6 +4099,7 @@ class TestAgentReviewService
         private final PullRequestRead route;
         private final ReviewTaskObserver observer = mock(ReviewTaskObserver.class);
         private final ReviewSweep sweeps = mock(ReviewSweep.class);
+        private final ReviewChecker checker = mock(ReviewChecker.class);
         private final TaskDiscussionService discussions = mock(TaskDiscussionService.class);
         private final Map<String, AgentTurn> acceptedTurns = new LinkedHashMap<>();
         private final AgentReviewService service;
@@ -4122,6 +4142,7 @@ class TestAgentReviewService
                     hosting,
                     observer,
                     sweeps,
+                    checker,
                     discussions,
                     new ReviewLocks(),
                     CLOCK);

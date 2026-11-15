@@ -165,7 +165,7 @@ class TestReviewRuntimeRecovery
                 Optional.of(new ReviewSummary(2, "Purpose", ImmutableList.of(new ReviewSummary.CommitExplanation("head", "Change")), "Result", Optional.empty(),
                         ImmutableList.of("finding-1"))),
                 Optional.of(new ReviewCoverage(true, ImmutableList.of(), ImmutableList.of("Limited tests"), NOW)), Optional.empty(), ImmutableList.of(), false,
-                ImmutableMap.of(), ImmutableMap.of("e1", evidence), Optional.empty(), 0, NOW, NOW, Optional.empty());
+                ImmutableMap.of(), ImmutableMap.of("e1", evidence), ImmutableList.of(), Optional.empty(), 0, NOW, NOW, Optional.empty());
         ReviewFinding finding = new ReviewFinding("finding-1", REVIEW_ID, "run-1", 1, "Title", "Body", Optional.empty(), Optional.empty(), Optional.empty(),
                 ImmutableList.of(evidence), 1, ReviewFinding.State.OPEN, Optional.empty(), "head", false, 0, NOW, NOW, ImmutableList.of(), ReviewFinding.Origin.AUTOMATIC,
                 Optional.empty());

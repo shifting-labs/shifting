@@ -31,6 +31,9 @@ final class ReviewPrompts
 {
     static final String INSTRUCTION = load("bytequay-review.md");
     static final String SWEEP = load("bytequay-review-sweep.md");
+    static final String CHECK = load("bytequay-review-check.md");
+    static final String CHECK_REQUEST = "Check the candidates of your assignment against the frozen change. Read review_get_context kind assignment first, "
+            + "settle each candidate with review_check_candidate, and end your turn.";
     private static final String DELEGATION_REQUEST = "Default to two concurrent read-only subagents when native delegation is useful; use zero or one for a small change. "
             + "Expand to three or four only when the saved map identifies independent unanswered responsibility questions, provider capacity permits, "
             + "and time remains to inspect their reports and seal the assignment. Keep at most four children running, including any mapping helper. "

@@ -193,7 +193,7 @@ class TestReviewReplayService
         ReviewRun result = store.listRuns("review-with").getFirst().ended(ReviewRun.State.INCOMPLETE, Optional.of("Missing caller evidence"), MemoryFixtures.NOW);
         ReviewRun refresh = new ReviewRun("refresh", "review-with", 2, ReviewRun.Scope.FULL, "master", fork, fork, firstHead, Optional.empty(),
                 Optional.empty(), ImmutableList.of(), ImmutableList.of(), ImmutableList.of(), ReviewRun.State.RUNNING, Optional.empty(), Optional.empty(), Optional.empty(),
-                ImmutableList.of(ReviewStep.explanation()), false, ImmutableMap.of(), ImmutableMap.of(), Optional.empty(), 0,
+                ImmutableList.of(ReviewStep.explanation()), false, ImmutableMap.of(), ImmutableMap.of(), ImmutableList.of(), Optional.empty(), 0,
                 MemoryFixtures.NOW, MemoryFixtures.NOW, Optional.empty());
         when(store.listRuns("review-with")).thenReturn(ImmutableList.of(result, refresh));
 
@@ -266,7 +266,7 @@ class TestReviewReplayService
                 fork, firstHead, Optional.empty(),
                 Optional.empty(), ImmutableList.of(), ImmutableList.of(), ImmutableList.of(), state, Optional.empty(), Optional.empty(), Optional.empty(),
                 ImmutableList.of(ReviewStep.initial(), ReviewStep.initial().next(ReviewStep.Kind.VALIDATE).withValidation(validation)), false,
-                ImmutableMap.of(), ImmutableMap.of(), Optional.empty(), 0, MemoryFixtures.NOW, MemoryFixtures.NOW,
+                ImmutableMap.of(), ImmutableMap.of(), ImmutableList.of(), Optional.empty(), 0, MemoryFixtures.NOW, MemoryFixtures.NOW,
                 state.terminal() ? Optional.of(MemoryFixtures.NOW) : Optional.empty())));
         if (findings.length > 0) {
             when(store.listFindings(reviewId)).thenReturn(scopedFindings);

@@ -34,6 +34,7 @@ import com.bytequay.core.review.LocalRun;
 import com.bytequay.core.review.LocalRunStore;
 import com.bytequay.core.review.ReviewAnchor;
 import com.bytequay.core.review.ReviewCandidate;
+import com.bytequay.core.review.ReviewCandidateCheck;
 import com.bytequay.core.review.ReviewCandidateValidation;
 import com.bytequay.core.review.ReviewConflictException;
 import com.bytequay.core.review.ReviewCoverage;
@@ -61,7 +62,9 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.cfg.JsonNodeFeature;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableSet;
 import com.google.common.hash.Hashing;
+import io.github.shiftinglabs.codej.Tool;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -74,11 +77,14 @@ import java.util.Arrays;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.locks.Lock;
+import java.util.function.BiFunction;
+import java.util.function.BooleanSupplier;
 import java.util.function.Function;
 
 import static com.bytequay.app.review.ReviewContextReader.COMMAND_EVIDENCE_REF;
@@ -124,6 +130,7 @@ public class ReviewTools
 {
     private static final int MAX_LOCAL_RUNS = 200;
     private static final List<String> SEVERITIES = ImmutableList.of("Critical", "High", "Medium", "Low");
+    private static final List<String> CHECKER_CONTEXT = ImmutableList.of("scope", "diff", "source", "findings", "evidence");
 
     private final AgentReviewStore store;
     private final ObjectMapper objectMapper;
@@ -189,7 +196,42 @@ public class ReviewTools
                 ReviewToolDefinitions.finish(arguments -> call("review_finish", reviewId, turnId, arguments, this::finish))), ReviewPrompts.INSTRUCTION);
     }
 
+    /**
+     * The checker's tools for one batch beside a running investigation: read its assignment and the run's frozen context, save a finding, and
+     * record a verdict on one of the {@code batch} candidates. Every call is refused once {@code active} is false, which the checker makes it
+     * when the batch is cancelled, and once the investigation has sealed.
+     */
+    List<Tool> checkerTools(String reviewId, String runId, JsonNode assignment, Set<String> batch, BooleanSupplier active)
+    {
+        Set<String> candidates = ImmutableSet.copyOf(batch);
+        BiFunction<AgentReview, ObjectNode, ReviewToolCall> bind = (review, arguments) -> {
+            if (!active.getAsBoolean()) {
+                throw new ReviewConflictException("checker: this check was stopped; end now");
+            }
+            ReviewRun run = store.findRun(runId).filter(value -> value.reviewId().equals(reviewId)).filter(ReviewChecker::investigating)
+                    .orElseThrow(() -> new ReviewConflictException("checker: the investigation has sealed and validation checks the rest; end now"));
+            return new ReviewToolCall("", review, run, run.currentStep(), Optional.empty(), Optional.empty(), arguments, true);
+        };
+        return ImmutableList.of(
+                ReviewToolDefinitions.getContext(arguments -> call("review_get_context", reviewId, arguments, bind, call -> checkerContext(call, assignment))),
+                ReviewToolDefinitions.saveFinding(arguments -> call("review_save_finding", reviewId, arguments, bind, this::saveFinding)),
+                ReviewToolDefinitions.checkCandidate(arguments -> call("review_check_candidate", reviewId, arguments, bind, call -> checkCandidate(call, candidates))));
+    }
+
     private String call(String tool, String reviewId, Optional<TurnId> turnId, String arguments, Function<ReviewToolCall, JsonNode> handler)
+    {
+        return call(tool, reviewId, arguments, (review, parsed) -> {
+            ReviewToolAssignment.Binding bound = assignments.resolve(reviewId, turnId);
+            if (bound.run().explanationOnly() && !tool.equals("review_get_context") && !tool.equals("review_save_summary")
+                    && !(bound.step().isEmpty() && tool.equals("review_reply"))) {
+                throw new ReviewInvalidRequestException("assignment: this explanation refresh can only read context and save its explanation; "
+                        + "findings require a review assignment");
+            }
+            return new ReviewToolCall(tool, review, bound.run(), bound.step(), bound.discussion(), turnId, parsed, false);
+        }, handler);
+    }
+
+    private String call(String tool, String reviewId, String arguments, BiFunction<AgentReview, ObjectNode, ReviewToolCall> bind, Function<ReviewToolCall, JsonNode> handler)
     {
         JsonNode parsed;
         try {
@@ -208,12 +250,9 @@ public class ReviewTools
                 if (review.state() != AgentReview.State.OPEN) {
                     return error("review", "this review has ended; nothing can be recorded");
                 }
-                ReviewToolAssignment.Binding bound = assignments.resolve(reviewId, turnId);
-                if (bound.run().explanationOnly() && !tool.equals("review_get_context") && !tool.equals("review_save_summary")
-                        && !(bound.step().isEmpty() && tool.equals("review_reply"))) {
-                    return error("assignment", "this explanation refresh can only read context and save its explanation; findings require a review assignment");
-                }
-                JsonNode result = handler.apply(new ReviewToolCall(tool, review, bound.run(), bound.step(), bound.discussion(), turnId, (ObjectNode) parsed));
+                ReviewToolCall bound = bind.apply(review, (ObjectNode) parsed);
+                JsonNode result = handler.apply(new ReviewToolCall(tool, review, bound.run(), bound.step(), bound.discussion(), bound.turnId(), bound.arguments(),
+                        bound.checker()));
                 if (!(result instanceof ObjectNode object) || object.has("error")) {
                     return result.toString();
                 }
@@ -526,7 +565,7 @@ public class ReviewTools
         }
         writable(call);
         ObjectNode arguments = call.arguments();
-        if (call.run().active()) {
+        if (call.run().active() && !call.checker()) {
             assigned(call, VALIDATE);
         }
         String validation = text(arguments, "validation", 2000, true);
@@ -572,6 +611,9 @@ public class ReviewTools
             }
             if (existing.state() == ReviewFinding.State.WITHDRAWN) {
                 throw new ReviewConflictException("findingId: the finding was withdrawn");
+            }
+            if (call.checker() && !existing.runId().equals(call.run().id())) {
+                throw new ReviewInvalidRequestException("findingId: the checker revises only findings of this run; validation reassesses carried findings");
             }
             if (wholePullRequest.filter(whole -> whole != existing.anchor().isEmpty()).isPresent()) {
                 throw new ReviewInvalidRequestException("scope: a revision keeps the finding's scope; withdraw it and save a new finding to change it");
@@ -663,7 +705,9 @@ public class ReviewTools
         }
         if (insert) {
             long existing = findings.stream().filter(finding -> finding.runId().equals(call.run().id())).count();
-            int limit = call.run().active() ? call.run().latestSealedInvestigation().orElseThrow().investigation().orElseThrow().candidates().size() : candidateLimit(call.run());
+            // The checker saves before the seal, so its bound is the run's capacity rather than the sealed pool.
+            int limit = call.run().active() && !call.checker()
+                    ? call.run().latestSealedInvestigation().orElseThrow().investigation().orElseThrow().candidates().size() : candidateLimit(call.run());
             if (existing >= limit) {
                 throw new ReviewInvalidRequestException("finding: saved findings cannot exceed the candidate capacity; deduplicate shared root causes");
             }
@@ -702,6 +746,55 @@ public class ReviewTools
             }
         }
         return ImmutableList.copyOf(cited);
+    }
+
+    /** The checker's own assignment, or one of the few context kinds that read the frozen change and the review's findings. */
+    private JsonNode checkerContext(ReviewToolCall call, JsonNode assignment)
+    {
+        String kind = text(call.arguments(), "kind", 30, true).toLowerCase(Locale.ROOT);
+        if (kind.equals("assignment")) {
+            return assignment.deepCopy();
+        }
+        if (!CHECKER_CONTEXT.contains(kind)) {
+            throw new ReviewInvalidRequestException("kind: the checker reads only assignment, " + String.join(", ", CHECKER_CONTEXT));
+        }
+        return context.getContext(call);
+    }
+
+    private JsonNode checkCandidate(ReviewToolCall call, Set<String> batch)
+    {
+        Replay replay = replay(call);
+        if (replay.result().isPresent()) {
+            return replay.result().orElseThrow();
+        }
+        ObjectNode arguments = call.arguments();
+        String candidate = text(arguments, "candidate", 10, true);
+        if (!batch.contains(candidate)) {
+            throw new ReviewInvalidRequestException("candidate: check only the candidates of your assignment, " + String.join(", ", batch));
+        }
+        ReviewCandidateCheck.Outcome outcome = choice(arguments, "outcome", ReviewCandidateCheck.Outcome.class, "SUPPORTED, REJECTED, or LEFT");
+        List<String> refs = evidenceRefs(call, arguments, "evidenceRefs", MAX_EVIDENCE);
+        if (outcome != ReviewCandidateCheck.Outcome.LEFT && refs.isEmpty()) {
+            throw new ReviewInvalidRequestException("evidenceRefs: cite the frozen source you read for this verdict");
+        }
+        Optional<String> findingId = Optional.of(text(arguments, "findingId", 100, false)).filter(value -> !value.isEmpty());
+        Optional<Integer> findingRevision = integer(arguments, "findingRevision");
+        boolean supported = outcome == ReviewCandidateCheck.Outcome.SUPPORTED;
+        if (supported != findingId.isPresent() || supported != findingRevision.isPresent()) {
+            throw new ReviewInvalidRequestException("findingId: only SUPPORTED names the finding you saved, with its findingRevision");
+        }
+        findingId.ifPresent(id -> ReviewValidationPolicy.findingProblem(call.run(), store.findFinding(id), findingRevision, refs).ifPresent(problem -> {
+            throw switch (problem) {
+                case MISSING_OR_FOREIGN -> new ReviewInvalidRequestException("findingId: must belong to this review");
+                case NOT_CURRENT -> new ReviewInvalidRequestException("findingId: the finding must be current and not withdrawn");
+                case CHANGED_REVISION -> new ReviewConflictException("findingRevision: the finding is at revision " + store.findFinding(id).orElseThrow().revision());
+                case MISSING_EVIDENCE -> new ReviewInvalidRequestException("evidenceRefs: cite every evidence ref the finding cites");
+            };
+        }));
+        ReviewCandidateCheck check = new ReviewCandidateCheck(candidate, outcome, text(arguments, "conclusion", 2000, true), refs, findingId, findingRevision);
+        ObjectNode result = objectMapper.createObjectNode().put("candidate", candidate).put("status", "accepted");
+        store.updateRun(replay.recordedOn(call.run().withCheck(check, now()), result, now()));
+        return result;
     }
 
     private JsonNode reply(ReviewToolCall call)
@@ -1080,7 +1173,8 @@ public class ReviewTools
     private Replay replay(ReviewToolCall call)
     {
         String operationKey = text(call.arguments(), "operationKey", MAX_KEY, true);
-        String key = call.step().map(step -> "review-step:" + call.run().id() + ":" + step.number() + ":").orElse("") + call.tool() + ":" + operationKey;
+        String scope = call.checker() ? "review-check:" + call.run().id() + ":" : call.step().map(step -> "review-step:" + call.run().id() + ":" + step.number() + ":").orElse("");
+        String key = scope + call.tool() + ":" + operationKey;
         String digest = Hashing.sha256().hashString(canonical(call.arguments()), StandardCharsets.UTF_8).toString();
         ReviewOperation stored = call.run().operations().get(key);
         if (stored == null) {

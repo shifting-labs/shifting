@@ -141,6 +141,6 @@ class TestReviewScopeFiles
     {
         return new ReviewRun("run-" + head, "review", 1, scope, "main", base, base, head, Optional.empty(), Optional.empty(), commits, diff,
                 ImmutableList.of(), ReviewRun.State.RUNNING, Optional.empty(), Optional.empty(), Optional.empty(), ImmutableList.of(), false,
-                ImmutableMap.of(), ImmutableMap.of(), Optional.empty(), 0, Instant.EPOCH, Instant.EPOCH, Optional.empty());
+                ImmutableMap.of(), ImmutableMap.of(), ImmutableList.of(), Optional.empty(), 0, Instant.EPOCH, Instant.EPOCH, Optional.empty());
     }
 }

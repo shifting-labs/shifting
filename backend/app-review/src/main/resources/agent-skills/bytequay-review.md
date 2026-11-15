@@ -136,6 +136,16 @@ retain the saved explanation.
    confirm or refute with path and line, then read the decisive lines yourself
    before each verdict. The investigation context lists candidates a page at a
    time; follow nextPage until you have read every one.
+   Each page also lists `checks`: verdicts a read-only checker gave while the
+   investigation ran, from frozen source only. For a SUPPORTED or REJECTED
+   check, read the decisive lines its evidence refs cite; when they hold, reuse
+   its outcome, conclusion, evidence refs and finding in review_finish rather
+   than proving it again. Check it yourself when current source contradicts it
+   or you doubt it, and merge a checker's finding with another candidate's when
+   they share a root cause. A LEFT check names what only a run can settle:
+   check it, and every unchecked candidate, as usual. A finding the checker
+   saved without a check was cut off when validation began: point the
+   assessment of the candidate it answers at it, or withdraw it.
    Read investigation.testCheck. For DOES_NOT_PROTECT, confirm from its two
    captured runs that the undone run compiled, ran the same tests and removed
    the behavior those tests name, then support its candidate as a defect in

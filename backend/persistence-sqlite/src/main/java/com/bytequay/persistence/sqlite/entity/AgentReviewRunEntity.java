@@ -14,6 +14,7 @@
 package com.bytequay.persistence.sqlite.entity;
 
 import com.bytequay.core.domain.DiffFile;
+import com.bytequay.core.review.ReviewCandidateCheck;
 import com.bytequay.core.review.ReviewCommit;
 import com.bytequay.core.review.ReviewCoverage;
 import com.bytequay.core.review.ReviewEvidence;
@@ -52,6 +53,7 @@ public class AgentReviewRunEntity
     private static final TypeReference<List<String>> STRINGS = new TypeReference<>() {};
     private static final TypeReference<Map<String, ReviewOperation>> OPERATIONS = new TypeReference<>() {};
     private static final TypeReference<Map<String, ReviewEvidence>> EVIDENCE = new TypeReference<>() {};
+    private static final TypeReference<List<ReviewCandidateCheck>> CHECKS = new TypeReference<>() {};
 
     @Id
     @Getter(onMethod_ = @Override)
@@ -119,6 +121,9 @@ public class AgentReviewRunEntity
     @Column(name = "evidence_json", nullable = false, columnDefinition = "TEXT")
     private String evidenceJson;
 
+    @Column(name = "checks_json", columnDefinition = "TEXT")
+    private String checksJson;
+
     @Column(columnDefinition = "TEXT")
     private String outcome;
 
@@ -167,6 +172,7 @@ public class AgentReviewRunEntity
         completionRepairUsed = run.completionRepairUsed();
         operationsJson = REVIEW.write(run.operations(), "review operations");
         evidenceJson = REVIEW.write(run.evidence(), "review evidence");
+        checksJson = REVIEW.write(run.checks(), "review checks");
         outcome = run.outcome().orElse(null);
         createdAt = run.createdAt();
         updatedAt = run.updatedAt();
@@ -196,6 +202,7 @@ public class AgentReviewRunEntity
                 completionRepairUsed,
                 REVIEW.read(operationsJson, OPERATIONS, "review operations"),
                 REVIEW.read(evidenceJson, EVIDENCE, "review evidence"),
+                Optional.ofNullable(checksJson).map(json -> REVIEW.read(json, CHECKS, "review checks")).orElseGet(ImmutableList::of),
                 Optional.ofNullable(outcome),
                 version,
                 createdAt,

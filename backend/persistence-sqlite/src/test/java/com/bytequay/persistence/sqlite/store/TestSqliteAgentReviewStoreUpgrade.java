@@ -57,7 +57,7 @@ class TestSqliteAgentReviewStoreUpgrade
         ReviewRun run = new ReviewRun("run-commits", "review-1", 1, ReviewRun.Scope.COMMITS, "main", "0".repeat(40), "1".repeat(40), HEAD_SHA, Optional.empty(),
                 Optional.empty(), ImmutableList.of(new ReviewCommit(HEAD_SHA, "Add the chosen commit", "octocat")), ImmutableList.of(), ImmutableList.of("turn-1"),
                 ReviewRun.State.RUNNING, Optional.empty(), Optional.empty(), Optional.empty(), ImmutableList.of(ReviewStep.initial()), false, ImmutableMap.of(),
-                ImmutableMap.of(), Optional.empty(), 0, NOW, NOW, Optional.empty());
+                ImmutableMap.of(), ImmutableList.of(), Optional.empty(), 0, NOW, NOW, Optional.empty());
 
         store.insertRun(run);
         entities.flush();

@@ -26,6 +26,7 @@ import com.bytequay.core.hosting.RemoteHostingRepository;
 import com.bytequay.core.review.AgentReview;
 import com.bytequay.core.review.ReviewAnchor;
 import com.bytequay.core.review.ReviewCandidate;
+import com.bytequay.core.review.ReviewCandidateCheck;
 import com.bytequay.core.review.ReviewCandidateValidation;
 import com.bytequay.core.review.ReviewCommit;
 import com.bytequay.core.review.ReviewConflictException;
@@ -227,6 +228,10 @@ class TestSqliteReviewStores
                 .withStep(new ReviewStep(2, ReviewStep.Kind.VALIDATE, false, Optional.empty(), Optional.empty()), NOW.plusSeconds(3))
                 .withOperation("review_finding:finding-1", new ReviewOperation("sha256:9f1c", "created"), NOW.plusSeconds(4))
                 .withEvidence("ev-2", COMMAND_EVIDENCE, NOW.plusSeconds(5))
+                .withCheck(new ReviewCandidateCheck("L2", ReviewCandidateCheck.Outcome.SUPPORTED, "The caller drops the count", ImmutableList.of("ev-1"),
+                        Optional.of("finding-1"), Optional.of(1)), NOW.plusSeconds(5))
+                .withCheck(new ReviewCandidateCheck("1", ReviewCandidateCheck.Outcome.LEFT, "Only a run shows the order", ImmutableList.of(), Optional.empty(), Optional.empty()),
+                        NOW.plusSeconds(5))
                 .withCompletionRepairUsed(NOW.plusSeconds(6))
                 .ended(ReviewRun.State.ACCEPTED, Optional.of("accepted"), NOW.plusSeconds(7));
         ReviewFinding finding = newFinding("finding-1", "review-1", "run-1");
@@ -857,7 +862,7 @@ class TestSqliteReviewStores
                 ImmutableList.of(ReviewStep.initial()),
                 false,
                 ImmutableMap.of("review_context:ev-1", new ReviewOperation("sha256:11ab", "read")),
-                ImmutableMap.of("ev-1", CONTEXT_EVIDENCE),
+                ImmutableMap.of("ev-1", CONTEXT_EVIDENCE), ImmutableList.of(),
                 Optional.empty(),
                 0,
                 NOW,

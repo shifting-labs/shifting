@@ -209,6 +209,10 @@ final class ReviewContextReader
         ObjectNode node = page == 1 ? (ObjectNode) report : objectMapper.createObjectNode();
         node.set("candidates", numbered(report.path("candidates"), "number", first));
         node.set("validations", numbered(report.path("validations"), "candidate", first));
+        if (call.step().filter(step -> step.kind() == VALIDATE).isPresent()) {
+            // The checker's verdicts from beside the investigation; validation reads their decisive lines before reusing one.
+            node.set("checks", numbered(objectMapper.valueToTree(call.run().checks()), "candidate", first));
+        }
         return node.put("candidateCount", count).put("page", page).put("pages", pages).put("nextPage", page < pages ? page + 1 : null);
     }
 

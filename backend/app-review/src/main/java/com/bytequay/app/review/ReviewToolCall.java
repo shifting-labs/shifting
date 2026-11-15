@@ -22,7 +22,11 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 
 import java.util.Optional;
 
-/** The admitted assignment and arguments of one review-tool call, used under its review lock. */
+/**
+ * The admitted assignment and arguments of one review-tool call, used under its review lock.
+ *
+ * @param checker whether the call comes from the checker beside the investigation rather than from the review task's own turn
+ */
 record ReviewToolCall(
         String tool,
         AgentReview review,
@@ -30,4 +34,5 @@ record ReviewToolCall(
         Optional<ReviewStep> step,
         Optional<ReviewMessage> discussion,
         Optional<TurnId> turnId,
-        ObjectNode arguments) {}
+        ObjectNode arguments,
+        boolean checker) {}

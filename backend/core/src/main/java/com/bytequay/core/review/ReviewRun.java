@@ -35,6 +35,7 @@ import static java.util.Objects.requireNonNull;
  *        labels their input as ByteQuay's, not the user's
  * @param operations replay results by assignment, tool and operation key, committed with the write they name
  * @param evidence retained source excerpts by reference
+ * @param checks the checker's verdicts on candidates, one per candidate, given while the investigation runs
  */
 @Builder(builderClassName = "Draft", builderMethodName = "", toBuilder = true, access = AccessLevel.PRIVATE)
 public record ReviewRun(
@@ -59,6 +60,7 @@ public record ReviewRun(
         boolean completionRepairUsed,
         Map<String, ReviewOperation> operations,
         Map<String, ReviewEvidence> evidence,
+        List<ReviewCandidateCheck> checks,
         Optional<String> outcome,
         long version,
         Instant createdAt,
@@ -90,6 +92,8 @@ public record ReviewRun(
         }
         operations = ImmutableMap.copyOf(operations);
         evidence = ImmutableMap.copyOf(evidence);
+        checks = ImmutableList.copyOf(checks);
+        checkArgument(checks.stream().map(ReviewCandidateCheck::candidate).distinct().count() == checks.size(), "a candidate has more than one check");
         requireNonNull(outcome, "outcome is null");
         checkArgument(version >= 0, "version is negative");
         requireNonNull(createdAt, "createdAt is null");
@@ -182,6 +186,19 @@ public record ReviewRun(
     {
         Map<String, ReviewEvidence> nextEvidence = ImmutableMap.<String, ReviewEvidence>builder().putAll(evidence).put(ref, item).buildOrThrow();
         return toBuilder().evidence(nextEvidence).updatedAt(now).build();
+    }
+
+    /** The run with this verdict in place of any earlier one on the same candidate. */
+    public ReviewRun withCheck(ReviewCandidateCheck check, Instant now)
+    {
+        List<ReviewCandidateCheck> next = ImmutableList.<ReviewCandidateCheck>builder()
+                .addAll(checks.stream().filter(value -> !value.candidate().equals(check.candidate())).iterator()).add(check).build();
+        return withChecks(next, now);
+    }
+
+    public ReviewRun withChecks(List<ReviewCandidateCheck> updatedChecks, Instant now)
+    {
+        return toBuilder().checks(updatedChecks).updatedAt(now).build();
     }
 
     public ReviewRun withCompletionRepairUsed(Instant now)

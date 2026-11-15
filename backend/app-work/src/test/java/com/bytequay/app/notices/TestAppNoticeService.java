@@ -503,7 +503,7 @@ class TestAppNoticeService
 
         ReviewRun explanation = new ReviewRun("explanation", review.id(), 2, ReviewRun.Scope.FULL, "main", "base", "base", "new-head", Optional.empty(), Optional.empty(),
                 ImmutableList.of(), ImmutableList.of(), ImmutableList.of(), ReviewRun.State.ACCEPTED, Optional.empty(), Optional.empty(), Optional.empty(),
-                ImmutableList.of(ReviewStep.explanation()), false, ImmutableMap.of(), ImmutableMap.of(), Optional.empty(), 0, NOW, NOW.plusSeconds(40),
+                ImmutableList.of(ReviewStep.explanation()), false, ImmutableMap.of(), ImmutableMap.of(), ImmutableList.of(), Optional.empty(), 0, NOW, NOW.plusSeconds(40),
                 Optional.of(NOW.plusSeconds(40)));
         showRuns(review, reviewRun(review, ReviewRun.State.ACCEPTED), explanation);
         when(reviews.listOpenReviews()).thenReturn(ImmutableList.of(review.withObservedHead("new-head", NOW.plusSeconds(40))));
@@ -911,14 +911,14 @@ class TestAppNoticeService
                 ImmutableList.of(new ReviewCommit("a", "First", "author"), new ReviewCommit("b", "Second", "author")),
                 ImmutableList.of(new DiffFile("a.java", "modified", 30, 8, null), new DiffFile("b.java", "modified", 12, 4, null)),
                 ImmutableList.of(done.id().toString()), ReviewRun.State.ACCEPTED, Optional.empty(), Optional.empty(), Optional.empty(), ImmutableList.of(), false,
-                ImmutableMap.of(), ImmutableMap.of(), Optional.empty(), 0, NOW, NOW, Optional.of(NOW));
+                ImmutableMap.of(), ImmutableMap.of(), ImmutableList.of(), Optional.empty(), 0, NOW, NOW, Optional.of(NOW));
         showRuns(review, full);
         assertThat(service.current()).singleElement().extracting(AppNotice::changes).isEqualTo(Optional.of(new AppNotice.Changes(false, 2, 2, 42, 12)));
 
         ReviewRun update = new ReviewRun("update", review.id(), 2, ReviewRun.Scope.INCREMENTAL, "main", "base", "base", "head", Optional.empty(), Optional.of("prior"),
                 ImmutableList.of(new ReviewCommit("c", "Rename image", "author")), ImmutableList.of(new DiffFile("image.png", "renamed", 0, 0, null)),
                 ImmutableList.of(done.id().toString()), ReviewRun.State.ACCEPTED, Optional.empty(), Optional.empty(), Optional.empty(), ImmutableList.of(), false,
-                ImmutableMap.of(), ImmutableMap.of(), Optional.empty(), 0, NOW, NOW, Optional.of(NOW));
+                ImmutableMap.of(), ImmutableMap.of(), ImmutableList.of(), Optional.empty(), 0, NOW, NOW, Optional.of(NOW));
         showRuns(review, update, full);
         assertThat(service.current()).singleElement().extracting(AppNotice::changes).isEqualTo(Optional.of(new AppNotice.Changes(true, 1, 1, 0, 0)));
     }
@@ -932,7 +932,7 @@ class TestAppNoticeService
         ReviewRun run = new ReviewRun("run", review.id(), 1, ReviewRun.Scope.FULL, "main", "base", "base", "head", Optional.empty(), Optional.empty(),
                 ImmutableList.of(), ImmutableList.of(), ImmutableList.of(investigation.id().toString()), ReviewRun.State.RUNNING,
                 Optional.empty(), Optional.empty(), Optional.empty(), ImmutableList.of(ReviewStep.initial()), false,
-                ImmutableMap.of(), ImmutableMap.of(), Optional.empty(), 0, NOW, NOW, Optional.empty());
+                ImmutableMap.of(), ImmutableMap.of(), ImmutableList.of(), Optional.empty(), 0, NOW, NOW, Optional.empty());
         showRuns(review, run);
         show(task, investigation);
         assertThat(service.current()).isEmpty();
@@ -1027,7 +1027,8 @@ class TestAppNoticeService
     {
         return new ReviewRun("run", review.id(), 1, ReviewRun.Scope.FULL, "main", "base", "base", "head", Optional.empty(), Optional.empty(),
                 ImmutableList.of(), ImmutableList.of(), ImmutableList.of(), state, Optional.empty(), Optional.empty(), Optional.empty(), ImmutableList.of(), false,
-                ImmutableMap.of(), ImmutableMap.of(), Optional.empty(), 0, NOW, NOW.plusSeconds(10), state.terminal() ? Optional.of(NOW.plusSeconds(10)) : Optional.empty());
+                ImmutableMap.of(), ImmutableMap.of(), ImmutableList.of(), Optional.empty(), 0, NOW, NOW.plusSeconds(10),
+                state.terminal() ? Optional.of(NOW.plusSeconds(10)) : Optional.empty());
     }
 
     private static TaskWorktree worktree(TaskId owner)

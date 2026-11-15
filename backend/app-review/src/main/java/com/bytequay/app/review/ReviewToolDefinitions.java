@@ -219,6 +219,26 @@ final class ReviewToolDefinitions
                 handler);
     }
 
+    static Tool checkCandidate(Function<String, String> handler)
+    {
+        return ReviewTool.of("review_check_candidate",
+                "Record your verdict on one candidate of your assignment, by its candidate id such as 7 or L3. "
+                        + "SUPPORTED names the finding you saved or revised for it with review_save_finding, at its current revision, "
+                        + "and cites every evidence ref that finding cites. REJECTED says where the frozen source disproves it, or why it has no concrete cost. "
+                        + "LEFT says what only a run or more than the frozen source could settle; validation checks it. "
+                        + "SUPPORTED and REJECTED cite the evidence refs you read in this run. A later verdict on the same candidate replaces the earlier one.",
+                schema(ImmutableMap.<String, Object>builder()
+                        .put("operationKey", ImmutableMap.of("type", "string", "minLength", 1, "maxLength", MAX_KEY))
+                        .put("candidate", ImmutableMap.of("type", "string", "pattern", "^L?[1-9][0-9]*$"))
+                        .put("outcome", ImmutableMap.of("type", "string", "enum", ImmutableList.of("SUPPORTED", "REJECTED", "LEFT")))
+                        .put("conclusion", ImmutableMap.of("type", "string", "minLength", 1, "maxLength", 2000))
+                        .put("evidenceRefs", stringArray(MAX_EVIDENCE, MAX_EVIDENCE_REF))
+                        .put("findingId", ImmutableMap.of("type", "string"))
+                        .put("findingRevision", ImmutableMap.of("type", "integer", "minimum", 1))
+                        .buildOrThrow(), ImmutableList.of("operationKey", "candidate", "outcome", "conclusion")),
+                handler);
+    }
+
     static Tool withdraw(Function<String, String> handler)
     {
         return ReviewTool.of("review_withdraw_finding",
