@@ -44,10 +44,10 @@ struct WorkHome: View {
               Task { _ = await sync.refresh(store: store) }
             }
           }
-          if feed.macs.isEmpty {
-            NoMacs()
-          } else if !store.isPreview, store.macs.isEmpty {
+          if feed.isWaitingForMacs {
             LoadingCards().padding(.top, 8)
+          } else if feed.macs.isEmpty {
+            NoMacs()
           } else {
             content(feed)
           }

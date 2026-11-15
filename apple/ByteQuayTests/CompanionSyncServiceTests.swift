@@ -126,6 +126,27 @@ struct CompanionSyncServiceTests {
     #expect(restoredStore.tasks.map(\.macID) == [second.mac.id])
   }
 
+  @Test func aRelaunchShowsTheLastVerifiedMacsBeforeAskingICloud() async throws {
+    let f = try SyncFixture()
+    defer { f.clean() }
+    let service = f.service()
+    let store = f.store()
+    let claim = try await f.pair(service, store: store)
+    try await f.publish(claim: claim)
+    await service.refresh(store: store)
+    #expect(!store.macs.isEmpty && !store.tasks.isEmpty)
+    await f.cloud.failReads(true)
+    let relaunched = f.service()
+    let shown = f.store()
+    try relaunched.showSaved(store: shown, phone: f.phone.publicIdentity)
+    #expect(shown.macs.map(\.id) == store.macs.map(\.id) && shown.tasks.map(\.id) == store.tasks.map(\.id))
+    #expect(!Feed(store: shown, sync: relaunched).isWaitingForMacs)
+    // Another phone's key cannot open this phone's cache.
+    let other = f.store()
+    try f.service().showSaved(store: other, phone: DeviceIdentity().publicIdentity)
+    #expect(other.macs.isEmpty && Feed(store: other, sync: relaunched).isWaitingForMacs)
+  }
+
   @Test func thirtyDaySourceRebuildPreservesEveryPendingRequest() async throws {
     let f = try SyncFixture()
     defer { f.clean() }

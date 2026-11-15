@@ -34,16 +34,14 @@ struct AssistantHome: View {
           // Not lazy: a tapped alert scrolls to a card inside a section, which a lazy stack cannot find; every list here is capped.
           VStack(alignment: .leading, spacing: 14) {
             notices
-            if feed.macs.isEmpty {
+            if feed.isWaitingForMacs {
+              LoadingCards().padding(.top, 8)
+            } else if feed.macs.isEmpty {
               NoMacs()
             } else {
               Logo().frame(maxWidth: .infinity).padding(.top, 10).padding(.bottom, 4)
               HomeComposer(destination: currentDestination(feed))
-              if isLoading {
-                LoadingCards()
-              } else {
-                HomeSections(feed: feed)
-              }
+              HomeSections(feed: feed)
             }
           }
           .padding(.horizontal, 16)
@@ -101,10 +99,6 @@ struct AssistantHome: View {
         }
       }
     }
-  }
-
-  private var isLoading: Bool {
-    !store.isPreview && !sync.paired.isEmpty && store.macs.isEmpty
   }
 
   private func currentDestination(_ feed: Feed) -> Binding<UUID?> {

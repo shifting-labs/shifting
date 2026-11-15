@@ -56,6 +56,7 @@ final class CompanionAppDelegate: NSObject, UIApplicationDelegate {
 
   func application(_ application: UIApplication, didFinishLaunchingWithOptions _: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
     if sync.isEnabled, !isAssistantFixture {
+      sync.showSaved(store: store, phone: try? DeviceIdentityStore(role: .phone).loadPublicIdentity())
       application.registerForRemoteNotifications()
       UNUserNotificationCenter.current().delegate = self
     }

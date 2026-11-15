@@ -798,6 +798,14 @@ final class CompanionSyncService {
     }
   }
 
+  /// At launch, the Macs this phone last verified under the saved account, so the first screen shows them while iCloud is
+  /// asked again; the first refresh checks the account and clears them if it changed.
+  func showSaved(store: AppStore, phone: DevicePublicIdentity?) {
+    guard isEnabled, !store.isPreview, let savedScope, let phone else { return }
+    restoreCache(scope: savedScope, phone: phone)
+    store.replaceConnectedSnapshots(Array(snapshots.values))
+  }
+
   private func restoreCache(scope: String, phone: DevicePublicIdentity) {
     guard !cacheRestored else { return }
     cacheRestored = true

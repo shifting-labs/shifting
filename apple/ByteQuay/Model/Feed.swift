@@ -104,6 +104,11 @@ struct Feed {
     }
   }
 
+  /// A Mac is paired but none of its data is here yet: a loading state, never "No Macs yet".
+  var isWaitingForMacs: Bool {
+    !store.isPreview && store.macs.isEmpty && sync.paired.contains { $0.grant.status == .active }
+  }
+
   func mac(_ id: UUID) -> MacBadge {
     macs.first { $0.id == id } ?? MacBadge(id: id, name: String(localized: "Mac"), icon: "monitor", colorIndex: 0, online: false, needsUpdate: false, lastContact: .distantPast)
   }
