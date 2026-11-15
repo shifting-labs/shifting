@@ -18,6 +18,7 @@ import com.bytequay.app.service.hosting.HostingConnectionService;
 import com.bytequay.app.workspace.WorkspaceHostingService;
 import com.bytequay.app.workspace.WorkspaceRepositoryService;
 import com.bytequay.app.workspace.WorkspaceSummary;
+import com.bytequay.core.hosting.HostingContributions;
 import com.bytequay.core.hosting.HostingPermissions;
 import com.bytequay.core.hosting.HostingProvider;
 import com.bytequay.core.hosting.HostingRepository;
@@ -64,6 +65,12 @@ public class HostingController
     public HostingConnection connect(@RequestBody ConnectRequest request)
     {
         return connections.connect(request.provider(), request.webBaseUrl(), request.apiBaseUrl(), request.token());
+    }
+
+    @GetMapping("/accounts/{accountId}/contributions")
+    public HostingContributions contributions(@PathVariable long accountId)
+    {
+        return connections.contributions(accountId);
     }
 
     @PostMapping("/accounts/{accountId}/permissions")

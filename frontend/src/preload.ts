@@ -144,6 +144,7 @@ const bridge: Bridge = {
   removePrFromMergeQueue: invoke('prs:merge-queue:remove'),
 
   listHostingAccounts: invoke('hosting:accounts'),
+  getHostingContributions: invoke('hosting:contributions'),
   connectHostingAccount: invoke('hosting:connect'),
   connectHostingCliAccount: invoke('hosting:cli-login'),
   checkHostingPermissions: invoke('hosting:permissions'),
@@ -299,6 +300,7 @@ const bridge: Bridge = {
 
   getUsageAccounts: invoke('usage:accounts'),
   getProviderUsage: invoke('usage:read'),
+  getTokenActivity: invoke('usage:tokens'),
   getModelSettings: invoke('settings:models'),
   addClaudeAccount: invoke('settings:claude-accounts:add'),
   addClaudeGateway: invoke('settings:claude-accounts:add-gateway'),

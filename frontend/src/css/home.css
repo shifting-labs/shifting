@@ -1120,6 +1120,89 @@
   container-type: inline-size;
 }
 
+/* The other heatmap cards peek out above the front one as tab-like edges. */
+.home-deck__edges {
+  display: flex;
+  flex-direction: column;
+  transition: transform 140ms ease;
+}
+
+/* Rise with the card it sits on, so no gap opens under the edges. */
+.home-deck:has(.home-contrib:hover) .home-deck__edges {
+  transform: translateY(-1px);
+}
+
+.home-deck__edge {
+  appearance: none;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: 22px;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--border);
+  border-bottom: 0;
+  border-radius: 10px 10px 0 0;
+  background: color-mix(in srgb, var(--bg-card) 94%, var(--text-3));
+  color: var(--text-2);
+  font: inherit;
+  font-size: var(--font-size-sm);
+  text-align: left;
+  cursor: pointer;
+}
+
+.home-deck__edge:hover {
+  background: var(--bg-card);
+  color: var(--text-1);
+}
+
+.home-deck__dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  flex-shrink: 0;
+}
+
+.home-deck__total {
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.home-deck .home-contrib {
+  display: grid;
+}
+
+.home-deck__face {
+  grid-area: 1 / 1;
+  min-width: 0;
+  display: flex;
+}
+
+.home-deck__face > .home-contrib__top {
+  flex: 1;
+  min-width: 0;
+}
+
+.home-deck__face[inert] {
+  visibility: hidden;
+}
+
+.home-deck__face:not([inert]) {
+  animation: home-deck-in 160ms ease-out;
+}
+
+@keyframes home-deck-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .home-deck__face:not([inert]) {
+    animation: none;
+  }
+}
+
 .home-contrib__top {
   display: flex;
   align-items: stretch;

@@ -15,6 +15,7 @@ package com.bytequay.integration.gitlab.impl;
 
 import com.bytequay.core.hosting.HostingAccess;
 import com.bytequay.core.hosting.HostingAccounts;
+import com.bytequay.core.hosting.HostingContributions;
 import com.bytequay.core.hosting.HostingFailure;
 import com.bytequay.core.hosting.HostingPermissions;
 import com.bytequay.core.hosting.HostingRepositories;
@@ -24,14 +25,22 @@ import com.bytequay.core.hosting.RemoteHostingAccount;
 import com.bytequay.core.hosting.RemoteHostingRepository;
 import com.bytequay.core.hosting.RepositoryVisibility;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableSet;
 
 import java.net.URI;
 import java.net.http.HttpClient;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.TreeMap;
 
 import static com.bytequay.core.domain.Checks.checkText;
 import static com.bytequay.core.hosting.HostingFailure.Kind.INVALID_RESPONSE;
@@ -43,6 +52,8 @@ import static java.util.Objects.requireNonNull;
 public final class GitLabConnectionClient
         implements HostingAccounts, HostingRepositories
 {
+    private static final Set<String> MEMBERSHIP_ACTIONS = ImmutableSet.of("joined", "left", "expired");
+
     private final GitLabHttpClient http;
     private final GitLabRelease release;
 
@@ -81,6 +92,23 @@ public final class GitLabConnectionClient
     public Optional<HostingVersion> serverVersion(HostingAccess access)
     {
         return HostingVersion.parse(http.get(access, "version", Optional.empty(), Version.class).body().orElseThrow().version());
+    }
+
+    /** The events of the token's own user, the source of GitLab's profile calendar, less joining or leaving a project or group. */
+    @Override
+    public Optional<HostingContributions> contributions(HostingAccess access, LocalDate since, ZoneId zone)
+    {
+        Profile user = http.get(access, "user", Optional.empty(), Profile.class).body().orElseThrow();
+        Map<LocalDate, Integer> days = new TreeMap<>();
+        // GitLab's after excludes its own day.
+        for (Event event : http.pages(access, "events?after=" + since.minusDays(1), Event[].class)) {
+            LocalDate day = Instant.parse(event.createdAt()).atZone(zone).toLocalDate();
+            if (!MEMBERSHIP_ACTIONS.contains(event.actionName()) && !day.isBefore(since)) {
+                days.merge(day, 1, Integer::sum);
+            }
+        }
+        return Optional.of(new HostingContributions(Optional.ofNullable(user.name()).filter(name -> !name.isBlank()).orElse(user.username()),
+                Optional.ofNullable(user.avatarUrl()).orElse(""), Optional.ofNullable(user.webUrl()).orElse(""), days));
     }
 
     @Override
@@ -148,4 +176,10 @@ public final class GitLabConnectionClient
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     private record Version(String version) {}
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    private record Profile(String username, String name, @JsonProperty("avatar_url") String avatarUrl, @JsonProperty("web_url") String webUrl) {}
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    private record Event(@JsonProperty("action_name") String actionName, @JsonProperty("created_at") String createdAt) {}
 }

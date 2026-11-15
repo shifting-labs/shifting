@@ -46,9 +46,13 @@ function contributions(count: number): string {
 
 /**
  * GitHub's contribution calendar as a heatmap. Clicking a day unfolds the commits that produced it; onSelectDay hears every
- * clicked day, so Home's Done can open it even when no commit was made.
+ * clicked day, so Home's Done can open it even when no commit was made. onTotal hears the year's total for the deck's edge.
  */
-export default function YearInCodeHeatmap({ login, onSelectDay }: { login: string; onSelectDay?: (date: string) => void }) {
+export default function YearInCodeHeatmap({ login, onSelectDay, onTotal }: {
+  login: string;
+  onSelectDay?: (date: string) => void;
+  onTotal?: (total: number) => void;
+}) {
   const [data, setData] = useState<ContributionCalendarDto | null>(
     () => getCached<ContributionCalendarDto>(cacheKey(login)) ?? readStored<ContributionCalendarDto>(cacheKey(login))?.value ?? null,
   );
@@ -104,6 +108,11 @@ export default function YearInCodeHeatmap({ login, onSelectDay }: { login: strin
     return () => { cancelled = true; };
   }, [login, refreshCount]);
 
+  const total = data?.totalContributions;
+  useEffect(() => {
+    if (total !== undefined) onTotal?.(total);
+  }, [total, onTotal]);
+
   const retry = () => setRefreshCount(count => count + 1);
 
   if (!data) {
@@ -125,6 +134,7 @@ export default function YearInCodeHeatmap({ login, onSelectDay }: { login: strin
     <>
       <HeatmapGrid
         weeks={weeks}
+        tone="github"
         totalLabel={totalLabel}
         tip={day => <><strong className="home-heatmap__tip-count">{day.count}</strong> {contributions(day.count)}</>}
         cellTitle={day => `${day.count} ${contributions(day.count)} on ${day.date}`}

@@ -22,8 +22,12 @@ const ROW_PAD = 18;
 const COL_PAD = 28;
 const MONTH_LABELS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
-/** Warm-tinted five-step ramp ending in the app's system green — the graph and the Less→More legend both draw from it. */
-const LEVEL_COLORS = ['var(--heatmap-0)', 'var(--heatmap-1)', 'var(--heatmap-2)', 'var(--heatmap-3)', 'var(--heatmap-4)'];
+/** Each source keeps its own hue so a glance tells which card is in front; level 0 is shared. */
+export type HeatmapTone = 'github' | 'gitlab' | 'tokens';
+
+export function levelColor(tone: HeatmapTone, level: number): string {
+  return level === 0 ? 'var(--heatmap-0)' : tone === 'github' ? `var(--heatmap-${level})` : `var(--heatmap-${tone}-${level})`;
+}
 
 /** Pretty-prints an ISO yyyy-MM-dd as "Mon, Jan 1, 2026". */
 export function formatHeatmapDate(iso: string): string {
@@ -32,6 +36,7 @@ export function formatHeatmapDate(iso: string): string {
 
 type Props = {
   weeks: HeatmapDay[][];
+  tone: HeatmapTone;
   totalLabel: string;
   /** The tooltip's lead line and any detail under it; the date is added. */
   tip: (day: HeatmapDay) => ReactNode;
@@ -46,7 +51,7 @@ type Props = {
  * A year of days as an inline SVG grid with month and weekday labels, an instant hover tooltip, and a Less→More legend. The viewBox
  * and percentage width keep it crisp at any zoom.
  */
-export default function HeatmapGrid({ weeks, totalLabel, tip, cellTitle, suppressTip = false, status, onCellClick }: Props) {
+export default function HeatmapGrid({ weeks, tone, totalLabel, tip, cellTitle, suppressTip = false, status, onCellClick }: Props) {
   // clientX/Y pair with position:fixed so the tip needs no mapping from SVG coordinates.
   const [hover, setHover] = useState<{ day: HeatmapDay; clientX: number; clientY: number } | null>(null);
   const gridWidth = weeks.length * STRIDE - GAP;
@@ -93,7 +98,7 @@ export default function HeatmapGrid({ weeks, totalLabel, tip, cellTitle, suppres
             height={CELL}
             rx={2}
             ry={2}
-            fill={LEVEL_COLORS[day.level]}
+            fill={levelColor(tone, day.level)}
             className={day.count > 0 ? 'home-heatmap__cell home-heatmap__cell--has-commits' : 'home-heatmap__cell'}
             onMouseEnter={e => setHover({ day, clientX: e.clientX, clientY: e.clientY })}
             onMouseMove={e => setHover({ day, clientX: e.clientX, clientY: e.clientY })}
@@ -122,8 +127,8 @@ export default function HeatmapGrid({ weeks, totalLabel, tip, cellTitle, suppres
         <span className="home-heatmap__total">{totalLabel}</span>
         <span className="home-heatmap__legend" aria-hidden="true">
           <span className="home-heatmap__legend-label">Less</span>
-          {LEVEL_COLORS.map(color => (
-            <span key={color} className="home-heatmap__legend-swatch" style={{ background: color }} />
+          {[0, 1, 2, 3, 4].map(level => (
+            <span key={level} className="home-heatmap__legend-swatch" style={{ background: levelColor(tone, level) }} />
           ))}
           <span className="home-heatmap__legend-label">More</span>
         </span>

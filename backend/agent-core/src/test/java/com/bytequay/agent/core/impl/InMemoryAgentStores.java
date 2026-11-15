@@ -22,6 +22,7 @@ import com.bytequay.agent.core.AgentTask;
 import com.bytequay.agent.core.AgentTaskNotFoundException;
 import com.bytequay.agent.core.AgentTurn;
 import com.bytequay.agent.core.AgentTurnNotFoundException;
+import com.bytequay.agent.core.AgentTurnSettings;
 import com.bytequay.agent.core.ApprovalDecision;
 import com.bytequay.agent.core.ApprovalId;
 import com.bytequay.agent.core.CleanupState;
@@ -34,6 +35,7 @@ import com.bytequay.agent.core.TaskId;
 import com.bytequay.agent.core.TaskState;
 import com.bytequay.agent.core.TurnId;
 import com.bytequay.agent.core.TurnState;
+import com.bytequay.agent.core.TurnTokenUsage;
 import com.bytequay.agent.core.store.AgentApprovalStore;
 import com.bytequay.agent.core.store.AgentEventOutboxStore;
 import com.bytequay.agent.core.store.AgentTaskStore;
@@ -349,6 +351,16 @@ final class InMemoryAgentStores
                 .filter(turn -> turn.developmentOrigin().filter(origin -> origin.kind() == DevelopmentTurnOrigin.Kind.REFINE_SUMMARY).isEmpty())
                 .sorted(Comparator.comparing(AgentTurn::createdAt).thenComparing(turn -> turn.id().toString()))
                 .collect(toImmutableMap(AgentTurn::taskId, turn -> turn, (previous, latest) -> latest));
+    }
+
+    @Override
+    public synchronized List<TurnTokenUsage> listTokenUsage(Instant since)
+    {
+        return turns.values().stream()
+                .filter(turn -> !turn.createdAt().isBefore(since) && (turn.metrics().inputTokens() > 0 || turn.metrics().outputTokens() > 0))
+                .map(turn -> new TurnTokenUsage(turn.createdAt(), turn.settings().flatMap(AgentTurnSettings::laneId).orElseGet(() -> tasks.get(turn.taskId()).laneId()).value(),
+                        turn.metrics().inputTokens(), turn.metrics().cachedInputTokens(), turn.metrics().outputTokens()))
+                .collect(toImmutableList());
     }
 
     @Override

@@ -1470,6 +1470,7 @@ function registerIpc(): void {
 
   ipcMain.handle('usage:accounts', () =>
     backendJson(`${backendBase()}/agent/usage`).then(parseUsageAccounts));
+  ipcMain.handle('usage:tokens', () => backendJson(`${backendBase()}/agent/usage/tokens`));
   ipcMain.handle('usage:read', (_event, accountId: string) => {
     if (typeof accountId !== 'string' || !/^(codex|claude|(?:claude-account|api-key)-[a-z0-9-]+)$/.test(accountId)) throw new Error('Invalid usage account');
     return backendJson(`${backendBase()}/agent/usage/${encodeURIComponent(accountId)}`).then(parseProviderUsage);
@@ -1988,6 +1989,8 @@ function registerIpc(): void {
   ) => backendJson(prUrl('/prs/merge', repo, number, { id: String(prId), strategy, headSha }, route), { method: 'POST' }));
 
   ipcMain.handle('hosting:accounts', () => backendJson(`${backendBase()}/api/hosting/accounts`));
+  ipcMain.handle('hosting:contributions', (_event, accountId: number) =>
+    backendJson(`${backendBase()}/api/hosting/accounts/${accountId}/contributions`));
   ipcMain.handle('hosting:connect', (_event, request: HostingServerDto & { token: string }) =>
     backendJson(`${backendBase()}/api/hosting/accounts`, jsonInit('POST', request)));
   ipcMain.handle('hosting:cli-login', (_event, request: HostingServerDto) =>

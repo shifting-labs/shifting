@@ -17,13 +17,16 @@ import com.bytequay.agent.core.AgentTurn;
 import com.bytequay.agent.core.AgentTurnNotFoundException;
 import com.bytequay.agent.core.TaskId;
 import com.bytequay.agent.core.TurnId;
+import com.bytequay.agent.core.TurnTokenUsage;
 import com.bytequay.agent.core.store.AgentTurnStore;
 import com.bytequay.persistence.sqlite.entity.AgentTurnEntity;
 import com.bytequay.persistence.sqlite.repository.AgentTurnJpaRepository;
+import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -109,6 +112,13 @@ public class SqliteAgentTurnStore
         }
         return repository.findLatest(taskIds.stream().map(TaskId::toString).collect(toImmutableSet())).stream()
                 .map(AgentTurnEntity::toDomain).collect(toImmutableMap(AgentTurn::taskId, identity()));
+    }
+
+    @Override
+    public List<TurnTokenUsage> listTokenUsage(Instant since)
+    {
+        requireNonNull(since, "since is null");
+        return ImmutableList.copyOf(repository.findTokenUsage(since));
     }
 
     @Override

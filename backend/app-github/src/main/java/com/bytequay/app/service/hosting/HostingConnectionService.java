@@ -16,6 +16,7 @@ package com.bytequay.app.service.hosting;
 import com.bytequay.core.hosting.HostingAccess;
 import com.bytequay.core.hosting.HostingAccount;
 import com.bytequay.core.hosting.HostingAccounts;
+import com.bytequay.core.hosting.HostingContributions;
 import com.bytequay.core.hosting.HostingCredential;
 import com.bytequay.core.hosting.HostingCredential.Source;
 import com.bytequay.core.hosting.HostingFailure;
@@ -38,6 +39,8 @@ import com.google.common.collect.ImmutableList;
 import org.springframework.stereotype.Service;
 
 import java.net.URI;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -131,6 +134,15 @@ public class HostingConnectionService
         identities.updateVersion(access.instanceId().orElseThrow(), version);
         return integrations.of(access.server().provider(), version).accounts().checkPermissions(access)
                 .orElseThrow(() -> new HostingFailure(UNAVAILABLE, "Permission checks are unavailable for this hosting provider"));
+    }
+
+    /** The account's own contributions per day on this Mac's calendar over the last year. */
+    public HostingContributions contributions(long accountId)
+    {
+        HostingAccess access = access(accountId);
+        ZoneId zone = ZoneId.systemDefault();
+        return integrations.of(access.server()).accounts().contributions(access, LocalDate.now(zone).minusYears(1), zone)
+                .orElseThrow(() -> new HostingFailure(UNAVAILABLE, "Contributions are unavailable for this hosting provider"));
     }
 
     public void disconnect(long accountId)

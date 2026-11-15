@@ -13,6 +13,8 @@
  */
 package com.bytequay.core.hosting;
 
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.Optional;
 
 public interface HostingAccounts
@@ -27,6 +29,12 @@ public interface HostingAccounts
 
     /** The server's release, which picks the implementations ByteQuay uses for it; empty when the provider has one for every release. */
     default Optional<HostingVersion> serverVersion(HostingAccess access)
+    {
+        return Optional.empty();
+    }
+
+    /** The account's own contributions per day in {@code zone} from {@code since} on; empty where the provider has no such read. */
+    default Optional<HostingContributions> contributions(HostingAccess access, LocalDate since, ZoneId zone)
     {
         return Optional.empty();
     }

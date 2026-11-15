@@ -401,6 +401,8 @@ export type HostingConnectionDto = {
   permissions: HostingPermissionsDto | null;
   capabilities?: HostingCapabilitiesDto;
 };
+/** Contributions per yyyy-MM-dd day, only days with any. */
+export type HostingContributionsDto = { name: string; avatarUrl: string; profileUrl: string; days: Record<string, number> };
 export type HostingRepositoryDto = {
   id: number; instanceId: number; remoteId: string; fullPath: string; webUrl: string;
   httpCloneUrl: string; sshCloneUrl: string | null; defaultBranch: string | null;
@@ -1334,6 +1336,13 @@ export type ModelApiKeyDto = {
 };
 
 export type UsageAccountDto = { id: string; label: string };
+/** Days with any use, oldest first; cached input tokens are part of the input tokens. */
+export type TokenActivityDto = {
+  days: Array<{ date: string; inputTokens: number; cachedInputTokens: number; outputTokens: number }>;
+  codexTokens: number;
+  claudeTokens: number;
+  otherTokens: number;
+};
 
 export type ProviderUsageWindowDto = {
   id: string;
@@ -1909,6 +1918,7 @@ export type Bridge = LabBridge & WorkItemBridge & JiraBridge & GoogleBridge & Ar
   removePrFromMergeQueue: (repo: string, number: number, autoMerge: boolean, route?: PullRequestRoute) => Promise<void>;
 
   listHostingAccounts: () => Promise<HostingConnectionDto[]>;
+  getHostingContributions: (accountId: number) => Promise<HostingContributionsDto>;
   connectHostingAccount: (request: HostingServerDto & { token: string }) => Promise<HostingConnectionDto>;
   connectHostingCliAccount: (request: HostingServerDto) => Promise<HostingConnectionDto>;
   checkHostingPermissions: (accountId: number) => Promise<HostingPermissionsDto>;
@@ -2106,6 +2116,7 @@ export type Bridge = LabBridge & WorkItemBridge & JiraBridge & GoogleBridge & Ar
 
   getUsageAccounts: () => Promise<UsageAccountDto[]>;
   getProviderUsage: (accountId: string) => Promise<ProviderUsageDto>;
+  getTokenActivity: () => Promise<TokenActivityDto>;
   getModelSettings: (workspaceId?: string) => Promise<ModelSettingsDto>;
   refreshModelSettings: (force?: boolean, workspaceId?: string) => Promise<ModelSettingsDto>;
   setAgentModel: (

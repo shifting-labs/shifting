@@ -200,7 +200,7 @@ function HomePage({
         </div>
       )}
       {/* ── Contribution card: graph + bio ── */}
-      <ContributionCard profile={profile} onSelectDay={setDoneDay} />
+      <ContributionCard profile={profile} profileLoading={loading} onSelectDay={setDoneDay} />
       {!wide && todayList}
       {!wide && doneList}
 
