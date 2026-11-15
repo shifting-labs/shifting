@@ -30,6 +30,7 @@ struct ReadPolling: ViewModifier {
     content.task(id: current) {
       let requested = current
       guard !requested.isEmpty else { return }
+      var quick = 0
       while !Task.isCancelled {
         // Up to four reads at once, so the last section doesn't wait for every one before it.
         await withTaskGroup(of: Void.self) { group in
@@ -40,7 +41,10 @@ struct ReadPolling: ViewModifier {
             group.addTask { await sync.load(address.query, macID: address.macID, store: store) }
           }
         }
-        do { try await Task.sleep(for: interval) } catch { break }
+        // A Mac answers a new read in seconds; while one is still on its way, look again soon rather than a whole interval later.
+        let waiting = requested.contains { sync.reads.state($0.query, macID: $0.macID).isWaiting }
+        quick = waiting ? quick + 1 : 0
+        do { try await Task.sleep(for: waiting && quick <= 10 ? .seconds(3) : interval) } catch { break }
       }
       for address in requested {
         await sync.release(address.query, macID: address.macID)

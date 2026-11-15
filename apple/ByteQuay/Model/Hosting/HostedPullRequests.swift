@@ -124,7 +124,7 @@ enum HostedPullRequests {
     }
     return ReadPullRequests(version: 1, generatedAt: millis(now), workspaceID: repository.workspace.id, hostingAccountID: repository.accountID,
                             hostingRepositoryID: repository.repositoryID, provider: repository.workspace.provider, serverHost: repository.workspace.serverHost,
-                            lastMetadataSyncAt: repository.workspace.lastMetadataSyncAt, page: number, pageSize: pageSize, pullRequests: rows,
+                            lastMetadataSyncAt: repository.workspace.lastMetadataSyncAt, page: number, pageSize: max(pageSize, rows.count), pullRequests: rows,
                             hasNext: page.next != nil, truncated: rows.contains(where: \.truncated))
   }
 

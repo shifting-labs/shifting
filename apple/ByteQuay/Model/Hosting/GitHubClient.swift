@@ -24,6 +24,9 @@ struct GitHubClient: HostingClient {
     URL(string: account.serverHost == "github.com" ? "https://api.github.com/graphql" : "https://\(account.serverHost)/api/graphql")!
   }
 
+  /// The newest 30 can miss your own pull requests and the ones asking for your review in a busy repository, so the first page
+  /// also asks GitHub's search for those. The three requests run at once. Who asked for a review is costly to read, so only the
+  /// rows asking for yours carry it.
   func pullRequests(repository: String, after: String?) async throws -> HostingPullRequestPage {
     let (owner, name) = try Self.split(repository)
     let query = """
@@ -32,16 +35,37 @@ struct GitHubClient: HostingClient {
       repository(owner: $owner, name: $name) {
         pullRequests(first: 30, after: $after, states: [OPEN, CLOSED, MERGED], orderBy: {field: UPDATED_AT, direction: DESC}) {
           pageInfo { hasNextPage endCursor }
-          nodes { \(Self.row) }
+          nodes { \(Self.lightRow) }
         }
       }
     }
     """
-    let data: ListData = try await graphQL(query, ["owner": owner, "name": name, "after": after])
+    async let newest: ListData = graphQL(query, ["owner": owner, "name": name, "after": after])
+    async let mine: SearchData? = after == nil ? search("repo:\(owner)/\(name) is:pr author:@me sort:updated-desc", row: Self.lightRow) : nil
+    async let asked: SearchData? = after == nil ? search("repo:\(owner)/\(name) is:pr is:open review-requested:@me sort:updated-desc", row: Self.row) : nil
+    let data = try await newest
     guard let connection = data.repository?.pullRequests else { throw HostingClientError.notFound }
     let viewer = data.viewer.login
-    return HostingPullRequestPage(viewer: viewer, pullRequests: connection.nodes.compactMap { $0?.pullRequest(viewer: viewer) },
-                                  next: connection.pageInfo.hasNextPage ? connection.pageInfo.endCursor : nil)
+    var rows = connection.nodes.compactMap { $0?.pullRequest(viewer: viewer) }
+    // A failed search only leaves its rows out. A row asking for your review replaces the same one from the newest page, which
+    // lacks who asked.
+    for (found, asking) in await [(mine, false), (asked, true)] {
+      for row in found?.search.nodes.compactMap({ $0?.pullRequest(viewer: viewer, asked: asking) }) ?? [] {
+        if let index = rows.firstIndex(where: { $0.number == row.number }) {
+          if asking {
+            rows[index] = row
+          }
+        } else {
+          rows.append(row)
+        }
+      }
+    }
+    return HostingPullRequestPage(viewer: viewer, pullRequests: rows, next: connection.pageInfo.hasNextPage ? connection.pageInfo.endCursor : nil)
+  }
+
+  private func search(_ terms: String, row: String) async -> SearchData? {
+    let query = "query($terms: String!) { search(query: $terms, type: ISSUE, first: 20) { nodes { ... on PullRequest { \(row) } } } }"
+    return try? await graphQL(query, ["terms": terms])
   }
 
   func pullRequest(repository: String, number: Int) async throws -> HostingPullRequestDetail {
@@ -231,11 +255,17 @@ struct GitHubClient: HostingClient {
 
   // MARK: - GraphQL
 
-  private static let row = """
-  number title isDraft state updatedAt closedAt mergedAt headRefOid
-  author { login }
+  /// A row with who is asked to review and who asked, for rows asking for your review.
+  private static let row = lightRow + """
+
   reviewRequests(first: 20) { nodes { requestedReviewer { __typename ... on User { login } ... on Team { slug } } } }
   requests: timelineItems(itemTypes: [REVIEW_REQUESTED_EVENT], last: 20) { nodes { ... on ReviewRequestedEvent { actor { login } requestedReviewer { ... on User { login } } } } }
+  """
+
+  /// A list row: state, author, comments and checks.
+  private static let lightRow = """
+  number title isDraft state updatedAt closedAt mergedAt headRefOid
+  author { login }
   totalCommentsCount
   rollup: commits(last: 1) { nodes { commit { statusCheckRollup { state contexts(first: 1) {
     checkRunCountsByState { state count } statusContextCountsByState { state count }
@@ -309,16 +339,18 @@ struct GitHubClient: HostingClient {
     let mergedAt: Date?
     let headRefOid: String
     let author: Login?
-    let reviewRequests: Connection<Request>
-    let requests: Connection<Asked>
+    /// Only rows asking for the viewer's review carry these.
+    let reviewRequests: Connection<Request>?
+    let requests: Connection<Asked>?
     let rollup: Connection<Rollup>
     let totalCommentsCount: Int?
 
-    func pullRequest(viewer: String) -> HostingPullRequest? {
+    /// `asked` marks a row GitHub's search found asking for the viewer's review, directly or through a team.
+    func pullRequest(viewer: String, asked: Bool = false) -> HostingPullRequest? {
       guard let state = HostingState(rawValue: state.lowercased()) else { return nil }
-      let reviewers = reviewRequests.nodes.compactMap { $0?.requestedReviewer?.login ?? $0?.requestedReviewer?.slug }
-      let viewerRequested = reviewRequests.nodes.contains { $0?.requestedReviewer?.login?.caseInsensitiveCompare(viewer) == .orderedSame }
-      let requester = requests.nodes.compactMap(\.self).last { $0.requestedReviewer?.login?.caseInsensitiveCompare(viewer) == .orderedSame }?.actor?.login
+      let reviewers = (reviewRequests?.nodes ?? []).compactMap { $0?.requestedReviewer?.login ?? $0?.requestedReviewer?.slug }
+      let viewerRequested = asked || (reviewRequests?.nodes ?? []).contains { $0?.requestedReviewer?.login?.caseInsensitiveCompare(viewer) == .orderedSame }
+      let requester = (requests?.nodes ?? []).compactMap(\.self).last { $0.requestedReviewer?.login?.caseInsensitiveCompare(viewer) == .orderedSame }?.actor?.login
       let checks: HostingCheckSummary? = switch rollup.nodes.first??.commit.statusCheckRollup?.state {
       case "SUCCESS": .passing
       case "FAILURE", "ERROR": .failing
@@ -347,6 +379,11 @@ struct GitHubClient: HostingClient {
     struct Repository: Decodable { let pullRequests: Paged<Row> }
     let viewer: Login
     let repository: Repository?
+  }
+
+  private struct SearchData: Decodable {
+    struct Search: Decodable { let nodes: [Row?] }
+    let search: Search
   }
 
   private struct DetailData: Decodable {

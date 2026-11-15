@@ -40,7 +40,7 @@ struct GitHubClientTests {
     }
     defer { HostingStub.forget(token) }
     let page = try await client(token).pullRequests(repository: "example/project", after: nil)
-    let sent = try #require(HostingStub.requests(token).first)
+    let sent = try #require(HostingStub.requests(token).first { ($0.json?["variables"] as? [String: Any])?["owner"] != nil })
     #expect(sent.url == "https://api.github.com/graphql" && sent.method == "POST")
     let variables = try #require(sent.json?["variables"] as? [String: Any])
     #expect(variables["owner"] as? String == "example" && variables["name"] as? String == "project" && variables["after"] is NSNull)
@@ -55,6 +55,36 @@ struct GitHubClientTests {
     #expect(merged.checkCounts == nil && merged.comments == nil)
     let query = try #require(sent.json?["query"] as? String)
     #expect(query.contains("checkRunCountsByState") && query.contains("totalCommentsCount"))
+  }
+
+  /// A busy repository's newest 30 can miss your own pull requests and the ones asking for your review; the first page asks
+  /// GitHub's search for both, and a later page doesn't.
+  @Test func theFirstPageAddsYourPullRequestsAndThoseAskingForYourReview() async throws {
+    let light: @Sendable (Int, String) -> String = { number, author in
+      """
+      {"number": \(number), "title": "Change \(number)", "isDraft": false, "state": "OPEN", "updatedAt": "2033-05-17T03:33:20Z", "closedAt": null, "mergedAt": null,
+       "headRefOid": "dddddddddddddddddddddddddddddddddddddddd", "author": {"login": "\(author)"}, "totalCommentsCount": 1, "rollup": {"nodes": []}}
+      """
+    }
+    let token = HostingStub.route { request in
+      let terms = (request.json?["variables"] as? [String: Any])?["terms"] as? String ?? ""
+      if terms.contains("author:@me") {
+        return StubResponse(json: #"{"data": {"search": {"nodes": [\#(light(5, "example-user")), \#(light(12, "example-user"))]}}}"#)
+      }
+      if terms.contains("review-requested:@me") {
+        return StubResponse(json: #"{"data": {"search": {"nodes": [\#(light(7, "author-user").dropLast()), "reviewRequests": {"nodes": [{"requestedReviewer": {"__typename": "Team", "slug": "reviewers"}}]}, "requests": {"nodes": []}}]}}}"#)
+      }
+      return StubResponse(json: #"{"data": {"viewer": {"login": "example-user"}, "repository": {"pullRequests": {"pageInfo": {"hasNextPage": true, "endCursor": "cursor-2"}, "nodes": [\#(light(12, "example-user")), \#(light(30, "author-user"))]}}}}"#)
+    }
+    defer { HostingStub.forget(token) }
+    let page = try await client(token).pullRequests(repository: "example/project", after: nil)
+    #expect(page.pullRequests.map(\.number) == [12, 30, 5, 7] && page.next == "cursor-2")
+    // A team request counts: the search found it asking for this account's review.
+    #expect(page.pullRequests.filter(\.viewerRequested).map(\.number) == [7])
+    let terms = HostingStub.requests(token).compactMap { ($0.json?["variables"] as? [String: Any])?["terms"] as? String }.sorted()
+    #expect(terms == ["repo:example/project is:pr author:@me sort:updated-desc", "repo:example/project is:pr is:open review-requested:@me sort:updated-desc"])
+    _ = try await client(token).pullRequests(repository: "example/project", after: "cursor-2")
+    #expect(HostingStub.requests(token).count == 4)
   }
 
   @Test func readsDetailChecksAndWritePermissionFromAnEnterpriseServer() async throws {
