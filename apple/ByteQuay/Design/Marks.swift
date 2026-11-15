@@ -55,33 +55,41 @@ struct RepoAvatar: View {
     owner.lowercased().unicodeScalars.reduce(0) { ($0 * 31 + Int($1.value)) % 997 }
   }
 
-  /// GitHub.com owners only: other hosts keep the tile, and sample data never goes to the network.
+  /// GitHub.com owners only: other hosts keep the tile, and sample data never goes to the network. `github.com/‹name›.png`
+  /// redirects to the owner's own avatar; `avatars.githubusercontent.com/‹name›` answers an organization with the default octocat.
   private func imageURL(_ owner: String, side: CGFloat) -> URL? {
     let watched = store.repositories.first { $0.name.caseInsensitiveCompare(repository) == .orderedSame }
     guard !store.isPreview, watched.map({ $0.provider == "GITHUB" && $0.accountLabel.hasPrefix("github.com") }) ?? true,
           let login = owner.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) else { return nil }
-    return URL(string: "https://avatars.githubusercontent.com/\(login)?s=\(Int(side * 3))")
+    return URL(string: "https://github.com/\(login).png?size=\(Int(side * 3))")
   }
 }
 
-/// Avatars loaded this run, kept in memory so rows that scroll back show them at once.
+/// Avatars loaded this run, kept in memory so rows that scroll back show them at once. Each one downloads once at a time, and a
+/// row that leaves the screen doesn't cancel the download others are waiting for.
 @MainActor
 enum AvatarImages {
   private static let memory = NSCache<NSURL, UIImage>()
+  private static var loading: [URL: Task<UIImage?, Never>] = [:]
 
   static func cached(_ url: URL) -> UIImage? {
     memory.object(forKey: url as NSURL)
   }
 
-  /// Nil when it can't be read; the tile stays.
+  /// Nil when it can't be read; the tile stays, and the next appearance tries again.
   static func load(_ url: URL) async -> UIImage? {
     if let image = cached(url) {
       return image
     }
-    guard let (data, response) = try? await URLSession.shared.data(from: url), (response as? HTTPURLResponse)?.statusCode == 200,
-          let image = UIImage(data: data) else { return nil }
-    memory.setObject(image, forKey: url as NSURL)
-    return image
+    let download = loading[url] ?? Task {
+      defer { loading[url] = nil }
+      guard let (data, response) = try? await URLSession.shared.data(from: url), (response as? HTTPURLResponse)?.statusCode == 200,
+            let image = UIImage(data: data) else { return nil }
+      memory.setObject(image, forKey: url as NSURL)
+      return image
+    }
+    loading[url] = download
+    return await download.value
   }
 }
 
