@@ -616,18 +616,24 @@ final class CompanionSyncService {
     return try await client.commits(repository: repository.workspace.repository, number: number)
   }
 
+  /// An issue's description and latest comments, read from GitHub or GitLab with this iPhone's sign-in.
+  func issue(_ number: Int, workspaceID: String, macID: UUID) async throws -> HostingIssueDetail {
+    guard case let .ready(client, repository, _) = hostedBinding(workspaceID, macID: macID) else { throw HostingClientError.unavailable }
+    return try await client.issue(repository: repository.workspace.repository, number: number)
+  }
+
   /// The host requests a pull request list makes for these repositories, each with this iPhone's sign-in. GitHub searches several
   /// repositories in one request, up to its query length; GitLab one project a request. Repositories without a sign-in here are
   /// left out.
-  func pullRequestSources(for watched: [WatchedRepository]) -> [PullRequestSource] {
-    var groups: [(key: String, source: PullRequestSource)] = []
+  func hostSources(for watched: [WatchedRepository]) -> [HostSource] {
+    var groups: [(key: String, source: HostSource)] = []
     for repository in watched {
       guard case let .ready(client, bound, account) = hostedBinding(repository.id, macID: repository.macID) else { continue }
       let key = "\(repository.macID.uuidString)|\(account.id)"
       if let index = groups.firstIndex(where: { $0.key == key }) {
         groups[index].source.repositories.append(bound)
       } else {
-        groups.append((key, PullRequestSource(client: client, macID: repository.macID, repositories: [bound])))
+        groups.append((key, HostSource(client: client, macID: repository.macID, repositories: [bound])))
       }
     }
     return groups.flatMap { $0.source.split() }

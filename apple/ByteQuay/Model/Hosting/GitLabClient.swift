@@ -45,6 +45,67 @@ struct GitLabClient: HostingClient {
     return HostingSearchPage(viewer: account.login, pullRequests: rows.map { HostingFoundPullRequest(repository: repository, pullRequest: $0) }, next: Self.next(response))
   }
 
+  /// One project's issues, filtered by GitLab; GitLab can't filter by mention, so that list is empty here.
+  func searchIssues(_ search: HostingIssueSearch, after: String?) async throws -> HostingIssuePage {
+    guard search.repositories.count == 1, let repository = search.repositories.first else { throw HostingClientError.invalidResponse }
+    var query = ["state": search.closed ? "closed" : "opened", "order_by": "updated_at", "sort": "desc"]
+    switch search.involvement {
+    case .assigned: query["assignee_username"] = account.login
+    case .created: query["author_username"] = account.login
+    case .mentioned: return HostingIssuePage(issues: [], next: nil)
+    }
+    let words = search.text.trimmingCharacters(in: .whitespacesAndNewlines)
+    if !words.isEmpty {
+      query["search"] = words
+    }
+    let (data, response) = try await get(repository, "issues", page: after, query, perPage: 25)
+    return try HostingIssuePage(issues: HostingHTTP.decode([Issue].self, from: data).map { $0.issue(repository) }, next: Self.next(response))
+  }
+
+  func issue(repository: String, number: Int) async throws -> HostingIssueDetail {
+    async let found = get(repository, "issues/\(number)")
+    // The newest 30 notes, shown oldest first; system notes (labels, assignments) aren't comments.
+    async let notes = get(repository, "issues/\(number)/notes", ["sort": "desc", "order_by": "created_at"])
+    let issue = try await HostingHTTP.decode(Issue.self, from: found.0)
+    let comments = try await HostingHTTP.decode([Note].self, from: notes.0).filter { !$0.system }.reversed()
+    return HostingIssueDetail(issue: issue.issue(repository), body: issue.description ?? "", url: issue.webURL,
+                              comments: comments.map { HostingIssueComment(author: $0.author?.username ?? "ghost", at: $0.createdAt, body: $0.body) })
+  }
+
+  private struct Issue: Decodable {
+    let iid: Int
+    let title: String
+    let state: String
+    let updatedAt: Date
+    let author: User?
+    let labels: [String]?
+    let userNotesCount: Int?
+    let description: String?
+    let webURL: String?
+
+    private enum CodingKeys: String, CodingKey {
+      case iid, title, state, author, labels, description
+      case updatedAt = "updated_at", userNotesCount = "user_notes_count", webURL = "web_url"
+    }
+
+    func issue(_ repository: String) -> HostingIssue {
+      HostingIssue(repository: repository, number: iid, title: title, author: author?.username ?? "ghost", closed: state != "opened", updatedAt: updatedAt,
+                   labels: labels ?? [], comments: userNotesCount)
+    }
+  }
+
+  private struct Note: Decodable {
+    let body: String
+    let author: User?
+    let createdAt: Date?
+    let system: Bool
+
+    private enum CodingKeys: String, CodingKey {
+      case body, author, system
+      case createdAt = "created_at"
+    }
+  }
+
   func pullRequest(repository: String, number: Int) async throws -> HostingPullRequestDetail {
     let (data, _) = try await get(repository, "merge_requests/\(number)")
     let request = try HostingHTTP.decode(Request.self, from: data)

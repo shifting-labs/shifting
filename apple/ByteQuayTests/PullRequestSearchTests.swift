@@ -27,9 +27,9 @@ struct PullRequestSearchTests {
     let first = Pages(repository: "example/app", pages: [[(1, 5), (2, 30)], [(3, 60)]])
     let second = Pages(repository: "example/web", pages: [[(4, 20)]])
     let mac = UUID()
-    let sources = [PullRequestSource(client: first, macID: mac, repositories: [Self.repository("example/app")]),
-                   PullRequestSource(client: second, macID: mac, repositories: [Self.repository("example/web")])]
-    let filter = PullRequestSearch.Filter(involvement: .authored, closed: false, text: "", repositories: ["a", "b"])
+    let sources = [HostSource(client: first, macID: mac, repositories: [Self.repository("example/app")]),
+                   HostSource(client: second, macID: mac, repositories: [Self.repository("example/web")])]
+    let filter = PullRequestFilter(involvement: .authored, closed: false, text: "", repositories: ["a", "b"])
     let search = PullRequestSearch()
     await search.load(filter, sources: sources)
     #expect(search.rows.map(\.number) == [1, 4, 2] && search.hasMore)
@@ -45,6 +45,21 @@ struct PullRequestSearchTests {
     #expect(await first.asked.count == 2)
     await again.load(filter, sources: sources, force: true)
     #expect(await first.asked == [nil, "2", nil])
+  }
+
+  /// Host issues list as rows of the watched repository they belong to, kept apart from the Mac's own work items.
+  @Test func hostIssuesListAsRowsOfTheirWatchedRepository() async throws {
+    let mac = UUID()
+    let host = Pages(repository: "Example/App", pages: [[(8, 5)], [(9, 10)]])
+    let search = IssueSearch()
+    await search.load(IssueFilter(involvement: .assigned, closed: false, text: "", repositories: ["a"]),
+                      sources: [HostSource(client: host, macID: mac, repositories: [Self.repository("example/app")])])
+    let row = try #require(search.rows.first)
+    #expect(search.rows.map(\.number) == [8] && search.hasMore)
+    #expect(row.workspaceID == "example/app" && row.macID == mac && row.ref == "#8" && row.source == .github && !row.isClosed)
+    let ticket = WorkItemSummary(id: "item", macID: mac, title: "", repository: "", summary: "", sourceLabel: "", statusLabel: "OPEN", source: .jira, ref: "#8",
+                                 author: nil, labels: [], comments: nil)
+    #expect(ticket.number == nil)
   }
 }
 
@@ -97,5 +112,19 @@ private actor Pages: HostingClient {
 
   func react(subject _: String, content _: String, add _: Bool) throws {
     throw HostingWriteError.unknown
+  }
+
+  func searchIssues(_: HostingIssueSearch, after: String?) -> HostingIssuePage {
+    asked.append(after)
+    let index = after.flatMap(Int.init).map { $0 - 1 } ?? 0
+    let issues = pages[index].map { number, minutes in
+      HostingIssue(repository: repository, number: number, title: "Issue \(number)", author: "example-user", closed: false,
+                   updatedAt: Date(timeIntervalSince1970: 2_000_000_000 - minutes * 60))
+    }
+    return HostingIssuePage(issues: issues, next: index + 1 < pages.count ? String(index + 2) : nil)
+  }
+
+  func issue(repository _: String, number _: Int) throws -> HostingIssueDetail {
+    throw HostingClientError.invalidResponse
   }
 }

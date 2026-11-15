@@ -14,22 +14,20 @@
 import Foundation
 import Observation
 
-/// A pull request list as GitHub's own app shows one: the host filters and searches, a page at a time, and the next page loads
-/// as the list reaches its end. Each filter's rows stay in memory, so going back to one shows it at once; it asks again after a
-/// minute, or on pull to refresh.
+/// A list as GitHub's own app shows one: the host filters and searches, a page at a time, and the next page loads as the list
+/// reaches its end. Several host requests (accounts, batches of repositories, GitLab projects) merge newest update first. Each
+/// filter's rows stay in memory, so going back to one shows it at once; it asks again after a minute, or on pull to refresh.
 @MainActor
 @Observable
-final class PullRequestSearch {
-  struct Filter: Hashable {
-    var involvement: HostingPullRequestSearch.Involvement
-    var closed: Bool
-    var text: String
-    /// The watched repositories searched, by scoped ID.
-    var repositories: [String]
-    var withRequester = false
+final class PagedSearch<Page: Sendable, Row> {
+  /// One host request: `fetch` reads a page off the main actor, then `next` and `rows` read it on the main actor.
+  struct Request {
+    let fetch: @Sendable (_ after: String?) async throws -> Page
+    let next: (Page) -> String?
+    let rows: (Page) -> [Row]
   }
 
-  private(set) var rows: [PullRequestSummary] = []
+  private(set) var rows: [Row] = []
   private(set) var loading = false
   private(set) var loadingMore = false
   /// Why nothing could be shown, when every request failed.
@@ -38,34 +36,33 @@ final class PullRequestSearch {
     !cursors.isEmpty
   }
 
-  /// The next page of each request that has one, by its index in `sources`.
+  /// The next page of each request that has one, by its index in `requests`.
   private var cursors: [Int: String] = [:]
-  @ObservationIgnored private var filter: Filter?
-  @ObservationIgnored private var sources: [PullRequestSource] = []
+  @ObservationIgnored private let key: (Row) -> String
+  @ObservationIgnored private let date: (Row) -> Date
+  @ObservationIgnored private var filter: AnyHashable?
+  @ObservationIgnored private var requests: [Request] = []
   @ObservationIgnored private var fetchedAt = Date.distantPast
   @ObservationIgnored private var generation = UUID()
 
-  private struct Saved {
-    let rows: [PullRequestSummary]
-    let cursors: [Int: String]
-    let fetchedAt: Date
+  /// `key` names a row once across requests; `date` orders rows, newest first.
+  init(key: @escaping (Row) -> String, date: @escaping (Row) -> Date) {
+    self.key = key
+    self.date = date
   }
 
-  /// Every list's latest rows this run, by filter.
-  private static var saved: [Filter: Saved] = [:]
-
-  func load(_ filter: Filter, sources: [PullRequestSource], force: Bool = false) async {
+  func load(_ filter: AnyHashable, requests: [Request], force: Bool = false) async {
     if filter != self.filter {
       self.filter = filter
       generation = UUID()
-      let cached = Self.saved[filter]
+      let cached = pagedMemory[filter] as? Saved
       rows = cached?.rows ?? []
       cursors = cached?.cursors ?? [:]
       fetchedAt = cached?.fetchedAt ?? .distantPast
       failure = nil
       loadingMore = false
     }
-    self.sources = sources
+    self.requests = requests
     guard force || Date.now.timeIntervalSince(fetchedAt) > 60 else { return }
     let current = generation
     loading = true
@@ -74,18 +71,18 @@ final class PullRequestSearch {
         loading = false
       }
     }
-    let pages = await fetch(sources.indices.map { ($0, nil) }, filter: filter)
+    let answers = await fetch(requests.indices.map { ($0, nil) })
     guard generation == current, !Task.isCancelled else { return }
-    rows = Self.merge([], pages)
-    cursors = Self.next(pages)
+    rows = merge([], answers)
+    cursors = Self.next(answers)
     fetchedAt = .now
-    failure = rows.isEmpty ? pages.lazy.compactMap(\.failure).first : nil
+    failure = rows.isEmpty ? answers.lazy.compactMap(\.failure).first : nil
     save()
   }
 
-  /// The next page of every request that has one; the rows are kept newest update first.
+  /// The next page of every request that has one.
   func loadMore() async {
-    guard let filter, !loading, !loadingMore, !cursors.isEmpty else { return }
+    guard filter != nil, !loading, !loadingMore, !cursors.isEmpty else { return }
     let current = generation
     loadingMore = true
     defer {
@@ -93,68 +90,102 @@ final class PullRequestSearch {
         loadingMore = false
       }
     }
-    let pages = await fetch(cursors.map { ($0.key, $0.value) }, filter: filter)
+    let answers = await fetch(cursors.map { ($0.key, $0.value) })
     guard generation == current, !Task.isCancelled else { return }
-    rows = Self.merge(rows, pages)
-    cursors = Self.next(pages)
+    rows = merge(rows, answers)
+    cursors = Self.next(answers)
     save()
   }
 
-  private struct Page {
-    let source: Int
-    let rows: [PullRequestSummary]
+  private struct Answer {
+    let request: Int
+    let rows: [Row]
     let next: String?
     let failure: String?
   }
 
-  private func fetch(_ requests: [(Int, String?)], filter: Filter) async -> [Page] {
-    let sources = sources
-    let answers = await withTaskGroup(of: (Int, Result<HostingSearchPage, HostingClientError>).self) { group in
-      for (index, cursor) in requests where sources.indices.contains(index) {
-        let client = sources[index].client
-        let search = HostingPullRequestSearch(repositories: sources[index].repositories.map(\.workspace.repository), involvement: filter.involvement,
-                                              closed: filter.closed, text: filter.text, withRequester: filter.withRequester)
+  private struct Saved {
+    let rows: [Row]
+    let cursors: [Int: String]
+    let fetchedAt: Date
+  }
+
+  private func fetch(_ wanted: [(Int, String?)]) async -> [Answer] {
+    let requests = requests
+    let pages = await withTaskGroup(of: (Int, Result<Page, HostingClientError>).self) { group in
+      for (index, cursor) in wanted where requests.indices.contains(index) {
+        let fetch = requests[index].fetch
         group.addTask {
           do {
-            return try await (index, .success(client.searchPullRequests(search, after: cursor)))
+            return try await (index, .success(fetch(cursor)))
           } catch {
             return (index, .failure(error as? HostingClientError ?? .unavailable))
           }
         }
       }
-      var answers: [(Int, Result<HostingSearchPage, HostingClientError>)] = []
-      for await answer in group {
-        answers.append(answer)
+      var pages: [(Int, Result<Page, HostingClientError>)] = []
+      for await page in group {
+        pages.append(page)
       }
-      return answers
+      return pages
     }
-    return answers.map { index, answer in
-      switch answer {
-      case let .success(page):
-        Page(source: index, rows: HostedPullRequests.summaries(page, repositories: sources[index].repositories, macID: sources[index].macID, now: .now),
-             next: page.next, failure: nil)
-      case let .failure(error):
-        Page(source: index, rows: [], next: nil, failure: error.localizedDescription)
+    return pages.map { index, result in
+      switch result {
+      case let .success(page): Answer(request: index, rows: requests[index].rows(page), next: requests[index].next(page), failure: nil)
+      case let .failure(error): Answer(request: index, rows: [], next: nil, failure: error.localizedDescription)
       }
     }
   }
 
-  private static func merge(_ rows: [PullRequestSummary], _ pages: [Page]) -> [PullRequestSummary] {
-    var seen = Set(rows.map(\.scopedID))
-    let added = pages.flatMap(\.rows).filter { seen.insert($0.scopedID).inserted }
-    return (rows + added).sorted { $0.updatedAt > $1.updatedAt }
+  private func merge(_ rows: [Row], _ answers: [Answer]) -> [Row] {
+    var seen = Set(rows.map(key))
+    let added = answers.flatMap(\.rows).filter { seen.insert(key($0)).inserted }
+    return (rows + added).sorted { date($0) > date($1) }
   }
 
-  private static func next(_ pages: [Page]) -> [Int: String] {
-    Dictionary(pages.compactMap { page in page.next.map { (page.source, $0) } }) { first, _ in first }
+  private static func next(_ answers: [Answer]) -> [Int: String] {
+    Dictionary(answers.compactMap { answer in answer.next.map { (answer.request, $0) } }) { first, _ in first }
   }
 
   private func save() {
     guard let filter else { return }
     // ponytail: a handful of lists per run; drop all once there are many.
-    if Self.saved.count > 40 {
-      Self.saved = [:]
+    if pagedMemory.count > 40 {
+      pagedMemory = [:]
     }
-    Self.saved[filter] = Saved(rows: rows, cursors: cursors, fetchedAt: fetchedAt)
+    pagedMemory[filter] = Saved(rows: rows, cursors: cursors, fetchedAt: fetchedAt)
+  }
+}
+
+/// Every paged list's latest rows this run, by filter; a generic type can't hold it itself.
+@MainActor private var pagedMemory: [AnyHashable: Any] = [:]
+
+/// A pull request list's filter, which also names its rows in memory.
+struct PullRequestFilter: Hashable {
+  var involvement: HostingPullRequestSearch.Involvement
+  var closed: Bool
+  var text: String
+  /// The watched repositories searched, by scoped ID.
+  var repositories: [String]
+  var withRequester = false
+}
+
+typealias PullRequestSearch = PagedSearch<HostingSearchPage, PullRequestSummary>
+
+extension PagedSearch where Page == HostingSearchPage, Row == PullRequestSummary {
+  convenience init() {
+    self.init(key: \.scopedID, date: \.updatedAt)
+  }
+
+  func load(_ filter: PullRequestFilter, sources: [HostSource], force: Bool = false) async {
+    let requests = sources.map { source in
+      let client = source.client
+      let search = HostingPullRequestSearch(repositories: source.repositories.map(\.workspace.repository), involvement: filter.involvement,
+                                            closed: filter.closed, text: filter.text, withRequester: filter.withRequester)
+      return Request(fetch: { try await client.searchPullRequests(search, after: $0) }, next: \.next) { page in
+        HostedPullRequests.summaries(page, repositories: source.repositories, macID: source.macID, now: .now)
+      }
+    }
+    await load(AnyHashable(filter), requests: requests, force: force)
   }
 }

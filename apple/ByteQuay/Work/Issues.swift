@@ -21,23 +21,32 @@ struct IssueRoute: Hashable {
   let id: String
 }
 
-/// Issues from GitHub, GitLab and Jira, and the Macs' own work items: Open or Closed.
+/// A GitHub or GitLab issue in one of a Mac's repositories, read on this iPhone.
+struct HostIssueRoute: Hashable {
+  let macID: UUID
+  let workspaceID: String
+  let repository: String
+  let number: Int
+}
+
+/// Issues as GitHub's app lists them: assigned to you, created by you or mentioning you, searched on GitHub and GitLab a page
+/// at a time; and Tracked, the Macs' own work items from GitHub, GitLab, Jira and the Mac itself. Open or Closed.
 struct IssueList: View {
+  enum Section: Hashable { case assigned, created, mentioned, tracked }
+
   @Environment(AppStore.self) private var store
   @Environment(CompanionSyncService.self) private var sync
   @Environment(Shell.self) private var shell
+  @Environment(\.isShownTab) private var shown
+  @State private var list = Section.assigned
   @State private var closed = false
   @State private var query = ""
+  @State private var search = IssueSearch()
 
   var body: some View {
     let feed = Feed(store: store, sync: sync)
     let words = query.trimmingCharacters(in: .whitespacesAndNewlines)
-    let items = store.workItems
-      .filter { item in
-        feed.macs.contains { $0.id == item.macID } && (store.selectedMacID == nil || item.macID == store.selectedMacID) && item.isClosed == closed
-          && (words.isEmpty || "\(item.title) \(item.repository) \(item.ref ?? "") \(item.author ?? "")".localizedCaseInsensitiveContains(words))
-      }
-      .sorted { ($0.updatedAt ?? .distantPast) > ($1.updatedAt ?? .distantPast) }
+    let items = rows(feed: feed, words: words)
     VStack(spacing: 0) {
       NavHeader(title: "Issues", subtitle: store.selectedMacID.map { feed.mac($0).name } ?? String(localized: "All Macs")) { BackButton() } trailing: { EmptyView() }
       HStack(spacing: 8) {
@@ -47,34 +56,55 @@ struct IssueList: View {
       }
       .foregroundStyle(BQ.fg2).padding(.horizontal, 12).frame(minHeight: 40)
       .background(BQ.pill, in: RoundedRectangle(cornerRadius: 12))
-      .padding(.horizontal, 16).padding(.top, 2).padding(.bottom, 10)
+      .padding(.horizontal, 16).padding(.top, 2)
+      ScrollView(.horizontal, showsIndicators: false) {
+        HStack(spacing: 8) {
+          ForEach([(Section.assigned, "Assigned"), (.created, "Created"), (.mentioned, "Mentioned"), (.tracked, "Tracked")], id: \.0) { value, label in
+            chip(LocalizedStringKey(label), on: list == value) { list = value }
+          }
+        }
+        .padding(.horizontal, 16)
+      }
+      .padding(.top, 10)
       HStack(spacing: 8) {
         chip("Open", on: !closed) { closed = false }
         chip("Closed", on: closed) { closed = true }
         Spacer()
       }
-      .padding(.horizontal, 16).padding(.top, 2).padding(.bottom, 10)
+      .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 10)
       .overlay(alignment: .bottom) { Rectangle().fill(BQ.sep).frame(height: 0.5) }
       ScrollView {
         LazyVStack(spacing: 0) {
-          if items.isEmpty {
-            Text(!words.isEmpty ? "No matches" : closed ? "No closed issues" : "No open issues").bqFont(17, 22).foregroundStyle(BQ.fg2).padding(.top, 80)
+          if hosted, let message = search.failure {
+            NoticeRow(icon: "triangle-alert", text: message, action: String(localized: "Retry")) {
+              sync.retrySignIns()
+              Task { await load(force: true) }
+            }
+            .padding(.horizontal, 16).padding(.top, 8)
+          }
+          if items.isEmpty, hosted, search.loading {
+            LoadingCards().padding(.horizontal, 16).padding(.top, 8)
+          } else if items.isEmpty {
+            Text(emptyText(words)).bqFont(17, 22).foregroundStyle(BQ.fg2).padding(.top, 80)
           }
           ForEach(items, id: \.scopedID) { item in
-            Button {
-              if let workspace = item.workspaceID {
-                shell.workPath.append(IssueRoute(macID: item.macID, workspaceID: workspace, id: item.id))
-              }
-            } label: {
+            Button { open(item) } label: {
               IssueRow(item: item, mac: feed.mac(item.macID)).rowSeparator(inset: 0)
             }
             .buttonStyle(.plain)
+          }
+          if hosted, search.hasMore || search.loadingMore {
+            Spinner(size: 18).foregroundStyle(BQ.fg2).frame(maxWidth: .infinity, minHeight: 64)
+              .task(id: search.rows.count) { await search.loadMore() }
           }
         }
         .padding(.top, 8).padding(.bottom, 120)
       }
       .scrollDismissesKeyboard(.interactively)
       .refreshable {
+        if hosted {
+          await load(force: true)
+        }
         for address in addresses {
           await sync.load(address.query, macID: address.macID, store: store, forceRefresh: true)
         }
@@ -82,7 +112,74 @@ struct IssueList: View {
     }
     .background(BQ.page)
     .toolbar(.hidden, for: .navigationBar)
+    // The Macs' work items are Tracked, and they link a host issue to the tasks started from it.
     .modifier(ReadPolling(addresses: addresses))
+    .task(id: hosted && shown ? filter : nil) {
+      guard hosted, shown else { return }
+      if !query.isEmpty {
+        do { try await Task.sleep(for: .milliseconds(350)) } catch { return }
+      }
+      await load()
+    }
+  }
+
+  /// Assigned, Created and Mentioned come from the host's search; Tracked and sample data from the Macs' work items.
+  private var hosted: Bool {
+    !store.isPreview && list != .tracked
+  }
+
+  private func rows(feed: Feed, words: String) -> [WorkItemSummary] {
+    if hosted {
+      return search.rows.map { row in
+        var row = row
+        row.taskIDs = store.trackedItem(row)?.taskIDs ?? []
+        return row
+      }
+    }
+    return store.workItems
+      .filter { item in
+        feed.macs.contains { $0.id == item.macID } && (store.selectedMacID == nil || item.macID == store.selectedMacID) && item.isClosed == closed
+          && (words.isEmpty || "\(item.title) \(item.repository) \(item.ref ?? "") \(item.author ?? "")".localizedCaseInsensitiveContains(words))
+      }
+      .sorted { ($0.updatedAt ?? .distantPast) > ($1.updatedAt ?? .distantPast) }
+  }
+
+  private func open(_ item: WorkItemSummary) {
+    guard let workspace = item.workspaceID else { return }
+    if hosted, let number = item.number {
+      shell.workPath.append(HostIssueRoute(macID: item.macID, workspaceID: workspace, repository: item.repository, number: number))
+    } else {
+      shell.workPath.append(IssueRoute(macID: item.macID, workspaceID: workspace, id: item.id))
+    }
+  }
+
+  /// Every visible repository this iPhone can read, on the chosen Mac.
+  private var searched: [WatchedRepository] {
+    store.repositories.filter { $0.isVisible && store.canRead($0) && (store.selectedMacID == nil || $0.macID == store.selectedMacID) }
+  }
+
+  private var filter: IssueFilter {
+    IssueFilter(involvement: list == .created ? .created : list == .mentioned ? .mentioned : .assigned, closed: closed,
+                text: query.trimmingCharacters(in: .whitespacesAndNewlines), repositories: searched.map(\.scopedID))
+  }
+
+  private func load(force: Bool = false) async {
+    await search.load(filter, sources: sync.hostSources(for: searched), force: force)
+  }
+
+  private func emptyText(_ words: String) -> LocalizedStringKey {
+    if !words.isEmpty {
+      return "No matches"
+    }
+    if closed {
+      return "No closed issues"
+    }
+    return switch hosted ? list : .tracked {
+    case .assigned: "No open issues assigned to you"
+    case .created: "No open issues you created"
+    case .mentioned: "No open issues mention you"
+    case .tracked: "No open issues"
+    }
   }
 
   /// Each visible repository's issues and work items, which its Mac reads.
@@ -97,6 +194,63 @@ struct IssueList: View {
     }
     .buttonStyle(.plain)
     .accessibilityAddTraits(on ? .isSelected : [])
+  }
+}
+
+/// An issue list's filter, which also names its rows in memory.
+struct IssueFilter: Hashable {
+  var involvement: HostingIssueSearch.Involvement
+  var closed: Bool
+  var text: String
+  /// The watched repositories searched, by scoped ID.
+  var repositories: [String]
+}
+
+typealias IssueSearch = PagedSearch<HostingIssuePage, WorkItemSummary>
+
+extension PagedSearch where Page == HostingIssuePage, Row == WorkItemSummary {
+  convenience init() {
+    self.init(key: \.scopedID) { $0.updatedAt ?? .distantPast }
+  }
+
+  func load(_ filter: IssueFilter, sources: [HostSource], force: Bool = false) async {
+    let requests = sources.map { source in
+      let client = source.client
+      let search = HostingIssueSearch(repositories: source.repositories.map(\.workspace.repository), involvement: filter.involvement,
+                                      closed: filter.closed, text: filter.text)
+      return Request(fetch: { try await client.searchIssues(search, after: $0) }, next: \.next) { page in
+        page.issues.compactMap { WorkItemSummary(issue: $0, repositories: source.repositories, macID: source.macID) }
+      }
+    }
+    await load(AnyHashable(filter), requests: requests, force: force)
+  }
+}
+
+extension WorkItemSummary {
+  /// A host issue as a row, in the watched repository it belongs to; its ID keeps it apart from the Mac's own work items.
+  init?(issue: HostingIssue, repositories: [HostedPullRequests.Repository], macID: UUID) {
+    guard let repository = repositories.first(where: { $0.workspace.repository.caseInsensitiveCompare(issue.repository) == .orderedSame }) else { return nil }
+    self.init(id: "issue:\(issue.repository)#\(issue.number)", macID: macID, title: issue.title, repository: issue.repository, summary: "", sourceLabel: "ISSUE",
+              statusLabel: issue.closed ? "DONE" : "OPEN", source: repository.workspace.provider == "GITLAB" ? .gitlab : .github, ref: "#\(issue.number)",
+              author: issue.author, labels: issue.labels, comments: issue.comments, workspaceID: repository.workspace.id, updatedAt: issue.updatedAt)
+  }
+
+  /// A GitHub or GitLab issue's number.
+  var number: Int? {
+    guard source == .github || source == .gitlab, let ref, ref.hasPrefix("#") else { return nil }
+    return Int(ref.dropFirst())
+  }
+}
+
+extension AppStore {
+  /// The Mac's own work item for a host issue, when the Mac tracks it.
+  func trackedItem(_ issue: WorkItemSummary) -> WorkItemSummary? {
+    guard let number = issue.number else { return nil }
+    return trackedItem(macID: issue.macID, workspaceID: issue.workspaceID, number: number)
+  }
+
+  func trackedItem(macID: UUID, workspaceID: String?, number: Int) -> WorkItemSummary? {
+    workItems.first { $0.macID == macID && $0.workspaceID == workspaceID && $0.number == number }
   }
 }
 
@@ -207,7 +361,7 @@ struct IssueScreen: View {
     .hidesTabBar()
     .overlay(alignment: .bottom) {
       if let detail, detail.startAvailability == .available {
-        Button { overlays.sheet { StartTaskSheet(route: route, title: detail.title, repository: summary?.repository ?? "", mac: mac) } } label: {
+        Button { overlays.sheet { StartTaskSheet(start: .workItem(route), title: detail.title, repository: summary?.repository ?? "", mac: mac) } } label: {
           Label { Text("Start task") } icon: { DesignIcon("play", size: 17) }
             .bqFont(17, 22, weight: .semibold, relativeTo: .headline).foregroundStyle(.white)
             .frame(maxWidth: .infinity, minHeight: 48).background(BQ.brand, in: Capsule())
@@ -292,23 +446,185 @@ struct IssueScreen: View {
   }
 }
 
-/// Start task: the issue, its Mac, and the first message, prefilled from the title and editable.
-private struct StartTaskSheet: View {
+/// A GitHub or GitLab issue, read with this iPhone's sign-in: title, state, author, description, labels and latest comments,
+/// and Start task. An issue its Mac tracks starts that work item, so the task links back to it; any other starts a task with
+/// the issue's link.
+struct HostIssueScreen: View {
   @Environment(AppStore.self) private var store
   @Environment(CompanionSyncService.self) private var sync
   @Environment(Overlays.self) private var overlays
-  let route: IssueRoute
+  @Environment(Shell.self) private var shell
+  @Environment(\.openURL) private var openURL
+  let route: HostIssueRoute
+  @State private var detail: HostingIssueDetail?
+  @State private var failure: String?
+
+  var body: some View {
+    let mac = Feed(store: store, sync: sync).mac(route.macID)
+    let tracked = store.trackedItem(macID: route.macID, workspaceID: route.workspaceID, number: route.number)
+    VStack(spacing: 0) {
+      NavHeader(title: "\(route.repository) #\(route.number)") { BackButton() } trailing: {
+        if let url = detail?.url.flatMap(URL.init(string:)) {
+          GlassButton(icon: "external-link", label: "Open in browser") { openURL(url) }
+        }
+      }
+      ScrollView {
+        VStack(alignment: .leading, spacing: 14) {
+          if let detail {
+            content(detail, mac: mac, tracked: tracked)
+          } else if let failure {
+            VStack(spacing: 12) {
+              DesignIcon("cloud-off", size: 36).foregroundStyle(BQ.bad)
+              Text(failure).bqFont(17, 22, weight: .semibold).multilineTextAlignment(.center)
+              Button("Retry") { Task { await load() } }.buttonStyle(BQButtonStyle(fill: false))
+            }
+            .frame(maxWidth: .infinity).padding(.top, 80).padding(.horizontal, 20)
+          } else {
+            LoadingCards()
+          }
+        }
+        .padding(.horizontal, 16).padding(.top, 6).padding(.bottom, 130)
+      }
+      .refreshable { await load() }
+    }
+    .background(BQ.page)
+    .toolbar(.hidden, for: .navigationBar)
+    .hidesTabBar()
+    .overlay(alignment: .bottom) {
+      if let detail, startable(tracked) {
+        Button { start(detail, tracked: tracked, mac: mac) } label: {
+          Label { Text("Start task") } icon: { DesignIcon("play", size: 17) }
+            .bqFont(17, 22, weight: .semibold, relativeTo: .headline).foregroundStyle(.white)
+            .frame(maxWidth: .infinity, minHeight: 48).background(BQ.brand, in: Capsule())
+        }
+        .buttonStyle(.plain)
+        .padding(.horizontal, 16).padding(.bottom, 28)
+        .frame(maxHeight: .infinity, alignment: .bottom)
+        .ignoresSafeArea(.container, edges: .bottom)
+      }
+    }
+    .task { await load() }
+    // A tracked issue starts from its work item, which the Mac reads fresh.
+    .modifier(ReadPolling(addresses: tracked.map { [ReadAddress(macID: route.macID, query: workItemQuery($0))] } ?? []))
+  }
+
+  private func load() async {
+    do {
+      detail = try await sync.issue(route.number, workspaceID: route.workspaceID, macID: route.macID)
+      failure = nil
+    } catch {
+      guard !Task.isCancelled else { return }
+      failure = (error as? HostingClientError ?? .unavailable).localizedDescription
+    }
+  }
+
+  private func workItemQuery(_ item: WorkItemSummary) -> ReadQuery {
+    .workItem(workspaceID: route.workspaceID, workItemID: item.id)
+  }
+
+  /// A tracked issue starts once its Mac says it can; any other starts a new task.
+  private func startable(_ tracked: WorkItemSummary?) -> Bool {
+    guard let tracked else { return true }
+    if case let .workItem(item) = sync.reads.state(workItemQuery(tracked), macID: route.macID).data {
+      return item.startAvailability == .available
+    }
+    return false
+  }
+
+  private func start(_ detail: HostingIssueDetail, tracked: WorkItemSummary?, mac: MacBadge) {
+    let title = detail.issue.title
+    if let tracked {
+      let item = IssueRoute(macID: route.macID, workspaceID: route.workspaceID, id: tracked.id)
+      overlays.sheet { StartTaskSheet(start: .workItem(item), title: title, repository: route.repository, mac: mac) }
+    } else {
+      let prefill = "\(title).\n\n\(detail.url ?? "\(route.repository)#\(route.number)")"
+      overlays.sheet { StartTaskSheet(start: .task(workspaceID: route.workspaceID), title: title, repository: route.repository, mac: mac, prefill: prefill) }
+    }
+  }
+
+  @ViewBuilder private func content(_ detail: HostingIssueDetail, mac: MacBadge, tracked: WorkItemSummary?) -> some View {
+    let issue = detail.issue
+    Text(issue.title).bqFont(20, 26, relativeTo: .title3).foregroundStyle(BQ.fg)
+    HStack(spacing: 6) {
+      DesignIcon("circle-dot", size: 15)
+      Text(issue.closed ? "Closed" : "Open")
+    }
+    .bqFont(14, 19, weight: .semibold, relativeTo: .subheadline).foregroundStyle(issue.closed ? BQ.merged : BQ.ok)
+    .padding(.horizontal, 12).frame(minHeight: 30).background(issue.closed ? BQ.mergedTint : BQ.okTint, in: Capsule())
+    HStack(spacing: 8) {
+      Avatar(repository: route.repository, login: issue.author, size: 28)
+      Text(issue.author).bqFont(16, 21, relativeTo: .callout).foregroundStyle(BQ.fg).lineLimit(1)
+      Text(verbatim: "· \(Feed.shortAge(issue.updatedAt))").bqFont(14, 19, relativeTo: .subheadline).foregroundStyle(BQ.fg2)
+      Spacer(minLength: 8)
+      MacLabel(mac: mac, size: 15).bqFont(14, 19, relativeTo: .subheadline).foregroundStyle(BQ.fg2)
+    }
+    if let tracked {
+      ForEach(store.tasks.filter { $0.macID == route.macID && tracked.taskIDs.contains($0.id) }, id: \.id) { task in
+        Button { shell.open(task: task) } label: {
+          HStack(spacing: 12) {
+            DesignIcon("square-terminal", size: 18).foregroundStyle(BQ.info)
+            Text(task.title).bqFont(16, 21, weight: .semibold, relativeTo: .callout).foregroundStyle(BQ.fg).lineLimit(2)
+              .frame(maxWidth: .infinity, alignment: .leading)
+            DesignIcon("chevron-right", size: 17).foregroundStyle(BQ.fg3)
+          }
+          .padding(.horizontal, 16).padding(.vertical, 10).frame(minHeight: 52)
+          .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(BQ.line, lineWidth: 1) }
+          .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+      }
+    }
+    Text("Description").bqFont(20, 25, weight: .bold, relativeTo: .title3).foregroundStyle(BQ.fg)
+      .frame(maxWidth: .infinity, alignment: .leading).padding(.top, 4).padding(.bottom, 8)
+      .overlay(alignment: .bottom) { Rectangle().fill(BQ.sep).frame(height: 0.5) }
+    if detail.body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+      Text("No description.").bqFont(17, 24).foregroundStyle(BQ.fg)
+    } else {
+      MarkdownView(text: detail.body, repository: route.repository).foregroundStyle(BQ.fg).textSelection(.enabled)
+    }
+    if !issue.labels.isEmpty {
+      FlowRow(spacing: 6, lineSpacing: 6) {
+        ForEach(issue.labels, id: \.self) { label in
+          Text(label).bqFont(13, 18, weight: .semibold, relativeTo: .footnote).foregroundStyle(BQ.fg)
+            .padding(.horizontal, 10).padding(.vertical, 3).overlay { Capsule().strokeBorder(BQ.line, lineWidth: 1) }
+        }
+      }
+    }
+    if !detail.comments.isEmpty {
+      Text("Comments").bqFont(20, 25, weight: .bold, relativeTo: .title3).foregroundStyle(BQ.fg).padding(.top, 8)
+      ForEach(detail.comments.indices, id: \.self) { index in
+        let comment = detail.comments[index]
+        CommentCard(repository: route.repository, author: comment.author, time: comment.at.map { Feed.age($0) } ?? "", text: comment.body) { EmptyView() }
+      }
+    }
+  }
+}
+
+/// Start task: the issue, its Mac, and the first message, prefilled and editable. A Mac's work item writes its usual, fuller
+/// first message when the prefill is left as it is.
+private struct StartTaskSheet: View {
+  enum Start {
+    case workItem(IssueRoute)
+    case task(workspaceID: String)
+  }
+
+  @Environment(AppStore.self) private var store
+  @Environment(CompanionSyncService.self) private var sync
+  @Environment(Overlays.self) private var overlays
+  let start: Start
   let title: String
   let repository: String
   let mac: MacBadge
+  private let prefill: String
   @State private var prompt: String
 
-  init(route: IssueRoute, title: String, repository: String, mac: MacBadge) {
-    self.route = route
+  init(start: Start, title: String, repository: String, mac: MacBadge, prefill: String? = nil) {
+    self.start = start
     self.title = title
     self.repository = repository
     self.mac = mac
-    _prompt = State(initialValue: "\(title).")
+    self.prefill = prefill ?? "\(title)."
+    _prompt = State(initialValue: self.prefill)
   }
 
   var body: some View {
@@ -333,15 +649,21 @@ private struct StartTaskSheet: View {
   private func send() {
     let text = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !text.isEmpty, text.utf8.count <= RemoteRequest.maximumTextBytes else { return }
-    // ponytail: the untouched prefill sends no prompt, so the Mac writes the item's usual, fuller first message.
-    let edited = text == "\(title)." ? nil : text
-    let query = ReadQuery.workItem(workspaceID: route.workspaceID, workItemID: route.id)
-    let address = ReadAddress(macID: route.macID, query: query)
-    let start = sync.activeGrant(route.macID).flatMap {
-      try? WorkItemStart(read: sync.reads.state(query, macID: route.macID), address: address, grant: $0, prompt: edited)
+    let operation: RemoteOperation?
+    switch start {
+    case let .workItem(route):
+      // ponytail: the untouched prefill sends no prompt, so the Mac writes the item's usual, fuller first message.
+      let edited = text == prefill ? nil : text
+      let query = ReadQuery.workItem(workspaceID: route.workspaceID, workItemID: route.id)
+      let address = ReadAddress(macID: route.macID, query: query)
+      operation = sync.activeGrant(route.macID).flatMap {
+        try? WorkItemStart(read: sync.reads.state(query, macID: route.macID), address: address, grant: $0, prompt: edited).operation
+      }
+    case let .task(workspaceID):
+      operation = .startTask(workspaceID: workspaceID, prompt: text)
     }
     overlays.dismiss()
-    guard let start else {
+    guard let operation else {
       if store.isPreview {
         overlays.show(toast: String(localized: "Sample data · nothing was sent"))
       } else {
@@ -350,7 +672,7 @@ private struct StartTaskSheet: View {
       return
     }
     Task {
-      if await CardSender(store: store, sync: sync, overlays: overlays).send(start.operation, to: start.macID) {
+      if await CardSender(store: store, sync: sync, overlays: overlays).send(operation, to: mac.id) {
         overlays.show(toast: String(localized: "Sent to \(mac.name)"))
       }
     }

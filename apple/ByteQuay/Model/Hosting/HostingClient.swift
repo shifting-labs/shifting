@@ -74,6 +74,46 @@ struct HostingPullRequestSearch: Hashable, Sendable {
   var withRequester = false
 }
 
+/// What an issue list asks the host for: assigned to you, opened by you, or mentioning you, open or closed, with any words.
+struct HostingIssueSearch: Hashable, Sendable {
+  enum Involvement: Hashable, Sendable { case assigned, created, mentioned }
+
+  var repositories: [String]
+  var involvement = Involvement.assigned
+  var closed = false
+  var text = ""
+}
+
+struct HostingIssue: Equatable, Sendable {
+  let repository: String
+  let number: Int
+  let title: String
+  let author: String
+  let closed: Bool
+  let updatedAt: Date
+  var labels: [String] = []
+  var comments: Int?
+}
+
+struct HostingIssuePage: Equatable, Sendable {
+  let issues: [HostingIssue]
+  let next: String?
+}
+
+struct HostingIssueComment: Equatable, Sendable {
+  let author: String
+  let at: Date?
+  let body: String
+}
+
+/// An issue's own page: its description and its latest comments, oldest first.
+struct HostingIssueDetail: Equatable, Sendable {
+  let issue: HostingIssue
+  let body: String
+  let url: String?
+  let comments: [HostingIssueComment]
+}
+
 struct HostingFoundPullRequest: Equatable, Sendable {
   let repository: String
   let pullRequest: HostingPullRequest
@@ -225,6 +265,9 @@ protocol HostingClient: Sendable {
   func react(subject: String, content: String, add: Bool) async throws
   /// One page of a pull request list, newest update first; `after` is the previous page's `next`.
   func searchPullRequests(_ search: HostingPullRequestSearch, after: String?) async throws -> HostingSearchPage
+  /// One page of an issue list, newest update first.
+  func searchIssues(_ search: HostingIssueSearch, after: String?) async throws -> HostingIssuePage
+  func issue(repository: String, number: Int) async throws -> HostingIssueDetail
 }
 
 enum HostingHTTP {

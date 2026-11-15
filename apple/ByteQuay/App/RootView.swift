@@ -54,6 +54,7 @@ struct RootView: View {
                   }
                 }
                 .navigationDestination(for: IssueRoute.self) { IssueScreen(route: $0).inTab() }
+                .navigationDestination(for: HostIssueRoute.self) { HostIssueScreen(route: $0).inTab() }
             }
           }
           tab(.settings) {

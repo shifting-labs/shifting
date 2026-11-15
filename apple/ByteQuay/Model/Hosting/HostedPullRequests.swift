@@ -228,8 +228,8 @@ enum HostedPullRequests {
   }
 }
 
-/// One host request of a pull request list: a sign-in's client and the watched repositories on one Mac it searches.
-struct PullRequestSource {
+/// One host request of a pull request or issue list: a sign-in's client and the watched repositories on one Mac it searches.
+struct HostSource {
   let client: any HostingClient
   let macID: UUID
   var repositories: [HostedPullRequests.Repository]

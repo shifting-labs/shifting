@@ -158,15 +158,15 @@ struct PullRequestList: View {
     }
   }
 
-  private var filter: PullRequestSearch.Filter {
-    PullRequestSearch.Filter(involvement: list == .yours ? .authored : list == .reviewRequested ? .reviewRequested : .any, closed: closed,
-                             text: query.trimmingCharacters(in: .whitespacesAndNewlines), repositories: searched.map(\.scopedID),
-                             // A Circle also matches the review requests its members asked for.
-                             withRequester: circle != nil)
+  private var filter: PullRequestFilter {
+    PullRequestFilter(involvement: list == .yours ? .authored : list == .reviewRequested ? .reviewRequested : .any, closed: closed,
+                      text: query.trimmingCharacters(in: .whitespacesAndNewlines), repositories: searched.map(\.scopedID),
+                      // A Circle also matches the review requests its members asked for.
+                      withRequester: circle != nil)
   }
 
   private func load(force: Bool = false) async {
-    await search.load(filter, sources: sync.pullRequestSources(for: searched), force: force)
+    await search.load(filter, sources: sync.hostSources(for: searched), force: force)
   }
 
   private var filtered: Bool {

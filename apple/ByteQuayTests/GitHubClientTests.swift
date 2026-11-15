@@ -103,6 +103,33 @@ struct GitHubClientTests {
     #expect(GitHubClient.terms(HostingPullRequestSearch(repositories: ["a/b"])) == "is:pr is:open repo:a/b sort:updated-desc")
   }
 
+  /// Issues come from GitHub's search like pull requests, a page of the chosen list at a time; one issue reads with its latest
+  /// comments.
+  @Test func searchesIssuesAndReadsOneWithItsLatestComments() async throws {
+    let issue = """
+    {"number": 8, "title": "Show an estimated date", "state": "CLOSED", "updatedAt": "2033-05-18T03:33:20Z", "author": {"login": "author-user"},
+     "repository": {"nameWithOwner": "example/project"}, "labels": {"nodes": [{"name": "bug"}]}, "comments": {"totalCount": 2}
+    """
+    let token = HostingStub.route { request in
+      if (request.json?["variables"] as? [String: Any])?["terms"] != nil {
+        return StubResponse(json: #"{"data": {"search": {"pageInfo": {"hasNextPage": true, "endCursor": "page-2"}, "nodes": [\#(issue)}]}}}"#)
+      }
+      return StubResponse(json: #"{"data": {"repository": {"issue": \#(issue), "body": "Steps", "url": "https://github.com/example/project/issues/8", "thread": {"nodes": [{"author": null, "createdAt": "2033-05-18T03:00:00Z", "body": "Seen too"}]}}}}}"#)
+    }
+    defer { HostingStub.forget(token) }
+    let search = HostingIssueSearch(repositories: ["example/project"], involvement: .mentioned, closed: true, text: " date ")
+    let page = try await client(token).searchIssues(search, after: nil)
+    let variables = try #require(HostingStub.requests(token).first?.json?["variables"] as? [String: Any])
+    #expect(variables["terms"] as? String == "is:issue is:closed mentions:@me repo:example/project date sort:updated-desc")
+    let found = try #require(page.issues.first)
+    #expect(page.next == "page-2" && found.repository == "example/project" && found.number == 8 && found.closed && found.author == "author-user")
+    #expect(found.labels == ["bug"] && found.comments == 2)
+    #expect(GitHubClient.terms(HostingIssueSearch(repositories: ["a/b"])) == "is:issue is:open assignee:@me repo:a/b sort:updated-desc")
+    let detail = try await client(token).issue(repository: "example/project", number: 8)
+    #expect(detail.issue == found && detail.body == "Steps" && detail.url == "https://github.com/example/project/issues/8")
+    #expect(detail.comments.map(\.author) == ["ghost"] && detail.comments.first?.body == "Seen too")
+  }
+
   @Test func readsDetailChecksAndWritePermissionFromAnEnterpriseServer() async throws {
     let row = Self.row.dropLast()
     let token = HostingStub.route { _ in

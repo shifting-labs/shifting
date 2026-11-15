@@ -85,6 +85,49 @@ struct GitHubClient: HostingClient {
     return HostingSearchPage(viewer: viewer, pullRequests: found, next: data.search.pageInfo.hasNextPage ? data.search.pageInfo.endCursor : nil)
   }
 
+  func searchIssues(_ search: HostingIssueSearch, after: String?) async throws -> HostingIssuePage {
+    let query = """
+    query($terms: String!, $after: String) {
+      search(query: $terms, type: ISSUE, first: 25, after: $after) {
+        pageInfo { hasNextPage endCursor }
+        nodes { ... on Issue { \(Self.issueRow) } }
+      }
+    }
+    """
+    let data: IssueData.Search = try await graphQL(query, ["terms": Self.terms(search), "after": after])
+    return HostingIssuePage(issues: data.search.nodes.compactMap { $0?.issue },
+                            next: data.search.pageInfo.hasNextPage ? data.search.pageInfo.endCursor : nil)
+  }
+
+  func issue(repository: String, number: Int) async throws -> HostingIssueDetail {
+    let (owner, name) = try Self.split(repository)
+    let query = """
+    query($owner: String!, $name: String!, $number: Int!) {
+      repository(owner: $owner, name: $name) {
+        issue(number: $number) { \(Self.issueRow) body url thread: comments(last: 30) { nodes { author { login } createdAt body } } }
+      }
+    }
+    """
+    let data: IssueData.Detail = try await graphQL(query, ["owner": owner, "name": name, "number": number])
+    guard let node = data.repository?.issue, let issue = node.issue else { throw HostingClientError.notFound }
+    // A deleted account shows as GitHub's placeholder user.
+    return HostingIssueDetail(issue: issue, body: node.body ?? "", url: node.url,
+                              comments: (node.thread?.nodes ?? []).compactMap { $0.map { HostingIssueComment(author: $0.author?.login ?? "ghost", at: $0.createdAt, body: $0.body) } })
+  }
+
+  static func terms(_ search: HostingIssueSearch) -> String {
+    let who = switch search.involvement {
+    case .assigned: "assignee:@me"
+    case .created: "author:@me"
+    case .mentioned: "mentions:@me"
+    }
+    let words = search.text.trimmingCharacters(in: .whitespacesAndNewlines)
+    return (["is:issue", search.closed ? "is:closed" : "is:open", who] + search.repositories.map { "repo:\($0)" } + (words.isEmpty ? [] : [words])
+      + ["sort:updated-desc"]).joined(separator: " ")
+  }
+
+  private static let issueRow = "number title state updatedAt author { login } repository { nameWithOwner } labels(first: 5) { nodes { name } } comments { totalCount }"
+
   static func terms(_ search: HostingPullRequestSearch) -> String {
     var terms = ["is:pr", search.closed ? "is:closed" : "is:open"]
     switch search.involvement {
@@ -430,6 +473,38 @@ struct GitHubClient: HostingClient {
   private struct SearchData: Decodable {
     struct Search: Decodable { let nodes: [Row?] }
     let search: Search
+  }
+
+  private enum IssueData {
+    struct Row: Decodable {
+      struct Total: Decodable { let totalCount: Int }
+      struct Name: Decodable { let name: String }
+      struct Comment: Decodable { let author: Login?; let createdAt: Date?; let body: String }
+      struct Repository: Decodable { let nameWithOwner: String }
+      let number: Int
+      let title: String
+      let state: String
+      let updatedAt: Date
+      let author: Login?
+      let repository: Repository?
+      let labels: Connection<Name>?
+      let comments: Total?
+      let body: String?
+      let url: String?
+      let thread: Connection<Comment>?
+
+      var issue: HostingIssue? {
+        guard let repository else { return nil }
+        return HostingIssue(repository: repository.nameWithOwner, number: number, title: title, author: author?.login ?? "ghost", closed: state != "OPEN",
+                            updatedAt: updatedAt, labels: (labels?.nodes ?? []).compactMap { $0?.name }, comments: comments?.totalCount)
+      }
+    }
+
+    struct Search: Decodable { let search: Paged<Row> }
+    struct Detail: Decodable {
+      struct Repository: Decodable { let issue: Row? }
+      let repository: Repository?
+    }
   }
 
   private struct SearchPage: Decodable {

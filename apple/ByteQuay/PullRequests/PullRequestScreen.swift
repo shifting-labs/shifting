@@ -611,6 +611,34 @@ struct PullRequestChecks: View {
   }
 }
 
+/// A comment as GitHub shows one: its author, age and file, the Markdown text and what goes under it, all in one card.
+struct CommentCard<Footer: View>: View {
+  let repository: String
+  let author: String
+  let time: String
+  var path: String?
+  let text: String
+  @ViewBuilder let footer: Footer
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 8) {
+      HStack(spacing: 8) {
+        Avatar(repository: repository, login: author, size: 24)
+        (Text(author).fontWeight(.semibold) + Text(" · \(time)").foregroundColor(BQ.fg2)).bqFont(14, 19, relativeTo: .subheadline)
+      }
+      if let path {
+        Text(path).bqFont(12.5, 17, relativeTo: .caption).foregroundStyle(BQ.fg2)
+      }
+      MarkdownView(text: text, size: 16, repository: repository).textSelection(.enabled)
+      footer
+    }
+    .foregroundStyle(BQ.fg)
+    .padding(12).frame(maxWidth: .infinity, alignment: .leading)
+    .background(BQ.page, in: RoundedRectangle(cornerRadius: 14))
+    .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(BQ.line, lineWidth: 1) }
+  }
+}
+
 /// The host's timeline: events as a line of icons, comments as small cards.
 struct PullRequestTimeline: View {
   let events: [ReadPREvent]
@@ -622,24 +650,11 @@ struct PullRequestTimeline: View {
       ForEach(events, id: \.id) { event in
         HStack(alignment: .top, spacing: 12) {
           if let comment = Self.comment(event) {
-            // The whole comment, its author included, is one card on the rail, as GitHub shows it.
-            VStack(alignment: .leading, spacing: 8) {
-              HStack(spacing: 8) {
-                Avatar(repository: request.repository, login: event.actor ?? "?", size: 24)
-                (Text(event.actor ?? "").fontWeight(.semibold) + Text(" · \(time(event))").foregroundColor(BQ.fg2)).bqFont(14, 19, relativeTo: .subheadline)
-              }
-              if let path = event.thread?.path {
-                Text(path).bqFont(12.5, 17, relativeTo: .caption).foregroundStyle(BQ.fg2)
-              }
-              MarkdownView(text: comment, size: 16, repository: request.repository).textSelection(.enabled)
+            CommentCard(repository: request.repository, author: event.actor ?? "?", time: time(event), path: event.thread?.path, text: comment) {
               if let subject = event.subject {
                 ReactionRow(subject: subject, reactions: event.reactions ?? [], request: request)
               }
             }
-            .foregroundStyle(BQ.fg)
-            .padding(12).frame(maxWidth: .infinity, alignment: .leading)
-            .background(BQ.page, in: RoundedRectangle(cornerRadius: 14))
-            .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(BQ.line, lineWidth: 1) }
           } else {
             let look = look(event)
             DesignIcon(look.icon, size: 16).foregroundStyle(look.color).frame(width: 28, height: 28).background(BQ.page, in: Circle())
