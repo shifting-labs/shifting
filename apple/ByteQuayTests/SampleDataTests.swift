@@ -19,8 +19,12 @@ import Testing
 struct SampleDataTests {
   private let now = Calendar.current.date(bySettingHour: 9, minute: 41, second: 0, of: .now)!
 
-  @Test func everySampleSnapshotAndReadIsValid() {
+  @Test func everySampleSnapshotAndReadIsValid() throws {
     #expect(SampleData.snapshots(now: now).count == 2)
+    // Before the sample's 8:53 finish, its times are a minute ago rather than in the future.
+    for hour in [0, 8] {
+      #expect(try SampleData.snapshots(now: #require(Calendar.current.date(bySettingHour: hour, minute: 28, second: 0, of: now))).count == 2)
+    }
     let reads = SampleData.reads(now: now)
     // Six task reads, two Today reads, two conversation lists and six chats.
     #expect(reads.count == 6 + 2 + 2 + 6)

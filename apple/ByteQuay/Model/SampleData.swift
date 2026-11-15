@@ -54,11 +54,12 @@ enum SampleData {
                line: "Writing tests for cache expiry", request: "Cache the order list for offline use and expire entries after 24 hours."),
   ]
 
-  /// A time today, such as 8:53, or the same time `days` earlier.
+  /// A time today, such as 8:53, or the same time `days` earlier; before that time of day, a minute ago, so it is never in the
+  /// future and earlier times keep their order.
   static func at(_ hour: Int, _ minute: Int, daysAgo days: Int = 0, now: Date) -> Date {
     let calendar = Calendar.current
     let day = calendar.date(byAdding: .day, value: -days, to: now) ?? now
-    return calendar.date(bySettingHour: hour, minute: minute, second: 0, of: day) ?? now
+    return min(calendar.date(bySettingHour: hour, minute: minute, second: 0, of: day) ?? now, now.addingTimeInterval(-60))
   }
 
   static func ms(_ date: Date) -> Int64 {
@@ -321,9 +322,8 @@ extension SampleData {
 
   /// Recent visits, oldest first: what this iPhone opened and did.
   static func recent(now: Date) -> [(number: Int, at: Date, action: RecentAction?)] {
-    let past = { (date: Date) in min(date, now.addingTimeInterval(-60)) }
-    return [(133, past(at(10, 0, daysAgo: 4, now: now)), .closed), (88, past(at(18, 20, daysAgo: 1, now: now)), nil),
-            (139, past(at(8, 12, now: now)), .merged), (142, past(at(9, 31, now: now)), nil)]
+    [(133, at(10, 0, daysAgo: 4, now: now), .closed), (88, at(18, 20, daysAgo: 1, now: now), nil),
+     (139, at(8, 12, now: now), .merged), (142, at(9, 31, now: now), nil)]
   }
 
   private static func repository(_ id: String, _ mac: UUID, gitLab: Bool = false) -> WatchedRepository {
