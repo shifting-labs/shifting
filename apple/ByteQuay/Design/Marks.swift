@@ -22,6 +22,7 @@ struct RepoAvatar: View {
   var login: String?
   var size: CGFloat = 16
   @ScaledMetric private var scale: CGFloat = 1
+  @State private var image: UIImage?
 
   private static let tiles: [(Color, Color)] = [(BQ.brandTint, BQ.brandText), (BQ.infoTint, BQ.info), (BQ.okTint, BQ.ok), (BQ.warnTint, BQ.warn),
                                                 (BQ.mergedTint, BQ.merged), (BQ.badTint, BQ.bad), (BQ.pill, BQ.fg2)]
@@ -31,16 +32,22 @@ struct RepoAvatar: View {
     let side = size * scale
     let tile = Self.tiles[Self.hash(owner) % Self.tiles.count]
     let shape = RoundedRectangle(cornerRadius: login == nil ? side * 0.28 : side / 2)
+    let url = imageURL(owner, side: side)
     ZStack {
       shape.fill(tile.0)
       Text(owner.prefix(1).uppercased()).font(.system(size: side * 0.58, weight: .bold)).foregroundStyle(tile.1)
-      if let url = imageURL(owner, side: side) {
-        AsyncImage(url: url) { $0.resizable().scaledToFill() } placeholder: { Color.clear }
-          .clipShape(shape)
+      if let shown = image ?? url.flatMap(AvatarImages.cached) {
+        Image(uiImage: shown).resizable().scaledToFill().clipShape(shape)
       }
     }
     .frame(width: side, height: side)
     .accessibilityHidden(true)
+    // AsyncImage keeps the tile for good once a scrolling list cancels its load; this loads again whenever the row returns.
+    .task(id: url) {
+      if let url {
+        image = await AvatarImages.load(url)
+      }
+    }
   }
 
   /// The desktop's stable hash, so a repository keeps its tile color across launches.
@@ -54,6 +61,27 @@ struct RepoAvatar: View {
     guard !store.isPreview, watched.map({ $0.provider == "GITHUB" && $0.accountLabel.hasPrefix("github.com") }) ?? true,
           let login = owner.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) else { return nil }
     return URL(string: "https://avatars.githubusercontent.com/\(login)?s=\(Int(side * 3))")
+  }
+}
+
+/// Avatars loaded this run, kept in memory so rows that scroll back show them at once.
+@MainActor
+enum AvatarImages {
+  private static let memory = NSCache<NSURL, UIImage>()
+
+  static func cached(_ url: URL) -> UIImage? {
+    memory.object(forKey: url as NSURL)
+  }
+
+  /// Nil when it can't be read; the tile stays.
+  static func load(_ url: URL) async -> UIImage? {
+    if let image = cached(url) {
+      return image
+    }
+    guard let (data, response) = try? await URLSession.shared.data(from: url), (response as? HTTPURLResponse)?.statusCode == 200,
+          let image = UIImage(data: data) else { return nil }
+    memory.setObject(image, forKey: url as NSURL)
+    return image
   }
 }
 

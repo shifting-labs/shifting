@@ -95,15 +95,28 @@ struct WorkHome: View {
         shell.workPath.append(WorkListRoute.tasks)
       }
     }
-    heading("Repositories")
+    let recent = Array(store.filteredPullRequests(section: .recent).filter { macs.contains($0.macID) }.prefix(4))
+    if !recent.isEmpty {
+      heading("Recent")
+      VStack(spacing: 0) {
+        ForEach(recent, id: \.scopedID) { pull in
+          Button { shell.workPath.append(pull) } label: {
+            PullRequestRow(pullRequest: pull, visit: store.recentVisit(for: pull)).rowSeparator(inset: 0)
+          }
+          .buttonStyle(.plain)
+        }
+      }
+      .clipShape(RoundedRectangle(cornerRadius: 14))
+    }
     let repositories = store.repositories.filter { macs.contains($0.macID) && $0.isVisible && store.canRead($0) }
     if !repositories.isEmpty {
+      heading("Repositories")
       GroupedSection {
         ForEach(repositories, id: \.scopedID) { repository in
           let mac = feed.mac(repository.macID)
           Button { shell.workPath.append(PullRequestListRoute(list: .watched, repository: repository.scopedID)) } label: {
             HStack(spacing: 12) {
-              DesignIcon("folder-git-2", size: 18).foregroundStyle(BQ.fg2).frame(width: 30, height: 30).background(BQ.raised, in: RoundedRectangle(cornerRadius: 8))
+              RepoAvatar(repository: repository.name, size: 30)
               VStack(alignment: .leading, spacing: 1) {
                 Text(repository.name).bqFont(17, 22).foregroundStyle(BQ.fg)
                 HStack(spacing: 6) {
@@ -123,19 +136,6 @@ struct WorkHome: View {
           .accessibilityElement(children: .combine)
         }
       }
-    }
-    let recent = Array(store.filteredPullRequests(section: .recent).filter { macs.contains($0.macID) }.prefix(4))
-    if !recent.isEmpty {
-      heading("Recent")
-      VStack(spacing: 0) {
-        ForEach(recent, id: \.scopedID) { pull in
-          Button { shell.workPath.append(pull) } label: {
-            PullRequestRow(pullRequest: pull, visit: store.recentVisit(for: pull)).rowSeparator(inset: 0)
-          }
-          .buttonStyle(.plain)
-        }
-      }
-      .clipShape(RoundedRectangle(cornerRadius: 14))
     }
   }
 

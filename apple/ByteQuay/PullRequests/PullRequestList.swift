@@ -243,8 +243,7 @@ struct PullRequestRow: View {
         Text(pullRequest.title).bqFont(17, 22, weight: .semibold).foregroundStyle(BQ.fg)
         FlowRow(spacing: 12, lineSpacing: 4) {
           HStack(spacing: 6) {
-            Text(pullRequest.author.prefix(1).uppercased()).font(.system(size: 10, weight: .bold)).foregroundStyle(BQ.brandText)
-              .frame(width: 18, height: 18).background(BQ.brandTint, in: Circle())
+            RepoAvatar(repository: pullRequest.repository, login: pullRequest.author, size: 18)
             Text(pullRequest.author)
           }
           if let checks = pullRequest.checkBadge {
