@@ -24,7 +24,8 @@ struct TaskResultRetentionTests {
     let detail = ReadTaskDetail(version: 1, generatedAt: 10, workspaceID: "workspace", taskID: id, title: "Task", repository: "example/project", agent: "Codex",
                                 state: "OPEN", taskVersion: 7, interactive: true, followUpAvailability: .running, updatedAt: 10, originalRequest: nil,
                                 currentTurn: current, latestResult: ReadTaskLatestResult(turnID: nil, text: "Old result", readyForDelivery: nil,
-                                                                                         updatedAt: 1, expiresAt: 100, truncated: false, checks: nil, lines: nil, commits: nil),
+                                                                                         updatedAt: 1, expiresAt: 100, truncated: false, checks: nil, lines: nil, commits: nil,
+                                                                                         pullRequest: nil, turns: 1, findings: nil),
                                 queuedInputs: [queued], queueTruncated: false, subagents: [], subagentsTruncated: false, decisions: [], decisionsUnavailable: false, truncated: false)
     let value = ReadData.task(detail)
     #expect(value.retainingDisplay(at: 99) == value)

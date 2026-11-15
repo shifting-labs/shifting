@@ -185,23 +185,24 @@ enum SampleData {
       The test read the real clock, so runs crossing midnight UTC compared two different days.
       DatePicker now reads “today” from an injected clock. A new test covers the day boundary.
       Committed on codex/date-picker-clock. Not pushed.
-      """, checks: (3, 0, 3), lines: (42, 11), commits: 1, shortened: true)
+      """, checks: (3, 0, 3), lines: (42, 11), commits: 1, turns: 2, pullRequest: ("sample/app", 148, "Freeze the clock in the date picker test"), shortened: true)
     }
     if task.id == id(5) {
       detail["latestResult"] = result(turn: turn, at: at(7, 40, now: now), now: now, text: """
       Rebuild is 38% faster with identical output
       Batching the term writes removed most of the time spent in fsync.
       Output matches the old index byte for byte on the benchmark corpus.
-      """, checks: (5, 0, 5), lines: (120, 64), commits: nil)
+      """, checks: (5, 0, 5), lines: (120, 64), commits: nil, turns: 1)
     }
     return detail
   }
 
-  private static func result(turn: String, at: Date, now: Date, text: String, checks: (Int, Int, Int), lines: (Int, Int), commits: Int?,
-                             shortened: Bool = false) -> [String: Any]
+  private static func result(turn: String, at: Date, now: Date, text: String, checks: (Int, Int, Int), lines: (Int, Int), commits: Int?, turns: Int,
+                             pullRequest: (String, Int, String)? = nil, shortened: Bool = false) -> [String: Any]
   {
     ["turnID": turn, "text": text, "readyForDelivery": true, "updatedAt": ms(at), "expiresAt": ms(now) + 7 * 86_400_000, "truncated": shortened,
-     "checks": ["passed": checks.0, "failed": checks.1, "total": checks.2], "lines": ["added": lines.0, "removed": lines.1], "commits": commits ?? NSNull()]
+     "checks": ["passed": checks.0, "failed": checks.1, "total": checks.2], "lines": ["added": lines.0, "removed": lines.1], "commits": commits ?? NSNull(),
+     "pullRequest": pullRequest.map { ["repository": $0.0, "number": $0.1, "title": $0.2] } ?? NSNull(), "turns": turns, "findings": NSNull()]
   }
 
   private static func today(now: Date) -> [String: Any] {

@@ -62,7 +62,7 @@ final class IssuesAndTasksUITests: XCTestCase {
       capture("Task · \(suffix)")
       app.buttons["Back"].firstMatch.tap()
 
-      let result = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Fixed: the test now uses a frozen clock")).firstMatch
+      let result = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Ready · 2 turns")).firstMatch
       for _ in 0 ..< 8 where !result.exists || !result.isHittable {
         app.swipeUp()
       }

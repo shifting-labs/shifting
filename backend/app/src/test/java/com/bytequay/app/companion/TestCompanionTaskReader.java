@@ -145,13 +145,18 @@ class TestCompanionTaskReader
                 NOW, NOW.plus(Duration.ofDays(7)));
         when(tasks.find(id)).thenReturn(Optional.of(completed));
         when(evidence.of(completed)).thenReturn(new CompanionResultEvidence.Evidence(Optional.of(new CompanionTaskContract.Checks(3, 0, 3)),
-                Optional.of(new CompanionTaskContract.Lines(42, 11)), Optional.of(1)));
+                Optional.of(new CompanionTaskContract.Lines(42, 11)), Optional.of(1), Optional.of(new CompanionTaskContract.PullRequestRef("owner/repo", 62, "Fix the test")),
+                Optional.empty()));
+        when(turns.countRequested(id)).thenReturn(1);
         var result = reader.detail("workspace", id.toString());
         assertThat(result.agent()).isEqualTo("Codex");
         assertThat(result.latestResult()).get().satisfies(summary -> {
             assertThat(summary.checks()).contains(new CompanionTaskContract.Checks(3, 0, 3));
             assertThat(summary.lines()).contains(new CompanionTaskContract.Lines(42, 11));
             assertThat(summary.commits()).contains(1);
+            assertThat(summary.pullRequest()).contains(new CompanionTaskContract.PullRequestRef("owner/repo", 62, "Fix the test"));
+            assertThat(summary.turns()).isEqualTo(1);
+            assertThat(summary.findings()).isEmpty();
         });
     }
 

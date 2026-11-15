@@ -212,6 +212,26 @@ struct ReadTaskLatestResult: Decodable, Equatable, Sendable {
   /// The task's own changes since it started.
   let lines: Lines?
   let commits: Int?
+  /// The pull request the task opened, or the one a review task reviewed.
+  let pullRequest: PullRequest?
+  /// The turns someone asked for, not the Mac's own follow-up passes.
+  let turns: Int
+  /// A review task's findings that stand; nil for other tasks.
+  let findings: Findings?
+
+  struct PullRequest: Decodable, Equatable, Sendable {
+    let repository: String
+    let number: Int
+    let title: String
+  }
+
+  struct Findings: Decodable, Equatable, Sendable {
+    let total: Int
+    let critical: Int
+    let high: Int
+    let medium: Int
+    let low: Int
+  }
 
   struct Checks: Decodable, Equatable, Sendable {
     let passed: Int
@@ -234,7 +254,16 @@ struct ReadTaskLatestResult: Decodable, Equatable, Sendable {
     if let checks {
       guard checks.passed >= 0, checks.failed >= 0, checks.passed + checks.failed <= checks.total else { throw PairingError.invalidData }
     }
-    guard (lines.map { $0.added >= 0 && $0.removed >= 0 } ?? true), (commits.map { $0 >= 0 } ?? true) else { throw PairingError.invalidData }
+    guard (lines.map { $0.added >= 0 && $0.removed >= 0 } ?? true), (commits.map { $0 >= 0 } ?? true), turns >= 0 else { throw PairingError.invalidData }
+    if let pullRequest {
+      try ReadBounds.text(pullRequest.repository, 256)
+      try ReadBounds.text(pullRequest.title, 512)
+      guard !pullRequest.repository.isEmpty, pullRequest.number > 0 else { throw PairingError.invalidData }
+    }
+    if let findings {
+      let rated = [findings.critical, findings.high, findings.medium, findings.low]
+      guard rated.allSatisfy({ $0 >= 0 }), rated.reduce(0, +) <= findings.total else { throw PairingError.invalidData }
+    }
   }
 }
 

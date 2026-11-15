@@ -34,6 +34,12 @@ public interface AgentTurnJpaRepository
 
     List<AgentTurnEntity> findByTaskIdOrderByCreatedAtAsc(String taskId);
 
+    @Query("""
+            SELECT COUNT(turn) FROM AgentTurnEntity turn WHERE turn.taskId = :taskId AND turn.developmentOriginKind IS NULL
+                AND turn.refinementParentUserTurnId IS NULL AND turn.privacyRepairParentUserTurnId IS NULL
+            """)
+    long countRequested(@Param("taskId") String taskId);
+
     @Query(value = """
             SELECT turn.* FROM agent_task task JOIN agent_turn turn ON turn.id = (
                 SELECT latest.id FROM agent_turn latest WHERE latest.task_id = task.id

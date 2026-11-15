@@ -19,7 +19,8 @@ const task = { version: 1, generatedAt: 2, workspaceID: 'workspace', taskID: 'ta
   originalRequest: null, currentTurn: { turnID: 'current', state: 'RUNNING', createdAt: 1, startedAt: 1, elapsedMilliseconds: 1, cancellationRequested: false, request: null,
     plan: null, planTruncated: false, subagents: null, subagentsTruncated: false },
   latestResult: { turnID: 'previous', text: 'Earlier result', readyForDelivery: true, updatedAt: 1, expiresAt: 86400000, truncated: false,
-    checks: { passed: 3, failed: 0, total: 3 }, lines: { added: 42, removed: 11 }, commits: 1 }, queuedInputs: [], queueTruncated: false,
+    checks: { passed: 3, failed: 0, total: 3 }, lines: { added: 42, removed: 11 }, commits: 1, pullRequest: { repository: 'owner/repo', number: 62, title: 'Fix the test' },
+    turns: 2, findings: null }, queuedInputs: [], queueTruncated: false,
   subagents: [], subagentsTruncated: false, decisions: [], decisionsUnavailable: false, truncated: false };
 const decision = { decisionID: 'decision', taskID: 'task', turnID: 'current', kind: 'approval', title: 'Run command', detail: 'Exact authorization',
   requestedPermissions: ['command'], scope: null, sandboxed: true, command: 'true', availableDecisions: ['allowOnce', 'deny'], sourceDeadline: 3000, questions: [] };
@@ -33,6 +34,10 @@ it('keeps result evidence the Mac could read and rejects impossible check counts
   expect(parseTaskRead({ ...task, latestResult: none })).toEqual({ ...task, latestResult: none });
   expect(() => parseTaskRead({ ...task, latestResult: { ...task.latestResult, checks: { passed: 3, failed: 1, total: 3 } } })).toThrow();
   expect(() => parseTaskRead({ ...task, latestResult: { ...task.latestResult, commits: -1 } })).toThrow();
+  const review = { ...task.latestResult, findings: { total: 3, critical: 2, high: 0, medium: 0, low: 0 } };
+  expect(parseTaskRead({ ...task, latestResult: review })).toEqual({ ...task, latestResult: review });
+  expect(() => parseTaskRead({ ...task, latestResult: { ...review, findings: { total: 1, critical: 2, high: 0, medium: 0, low: 0 } } })).toThrow();
+  expect(() => parseTaskRead({ ...task, latestResult: { ...task.latestResult, turns: undefined } })).toThrow();
   expect(() => parseTaskRead({ ...task, agent: undefined })).toThrow();
 });
 

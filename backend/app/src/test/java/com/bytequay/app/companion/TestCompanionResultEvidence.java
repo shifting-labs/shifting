@@ -24,12 +24,17 @@ import com.bytequay.agent.spi.AgentLaneId;
 import com.bytequay.agent.spi.AgentPermissionPolicy;
 import com.bytequay.app.companion.CompanionResultEvidence.Evidence;
 import com.bytequay.app.companion.CompanionTaskContract.Checks;
+import com.bytequay.app.companion.CompanionTaskContract.Findings;
 import com.bytequay.app.companion.CompanionTaskContract.Lines;
+import com.bytequay.app.companion.CompanionTaskContract.PullRequestRef;
 import com.bytequay.app.git.command.GitCommandRunner;
 import com.bytequay.app.service.pr.PullRequestService;
 import com.bytequay.app.workspace.TaskPullRequestOwnership;
 import com.bytequay.core.domain.PullRequest;
 import com.bytequay.core.domain.PullRequestDetail;
+import com.bytequay.core.review.AgentReview;
+import com.bytequay.core.review.AgentReviewStore;
+import com.bytequay.core.review.ReviewFinding;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import org.junit.jupiter.api.Test;
@@ -39,6 +44,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.Optional;
+import java.util.OptionalInt;
+import java.util.OptionalLong;
 
 import static com.bytequay.agent.core.AgentTaskFixtures.created;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -53,7 +60,9 @@ class TestCompanionResultEvidence
     private final PullRequestService pullRequests = mock(PullRequestService.class);
     private final WorktreeService worktrees = mock(WorktreeService.class);
     private final GitCommandRunner git = new GitCommandRunner();
-    private final CompanionResultEvidence evidence = new CompanionResultEvidence(ownership, pullRequests, worktrees, git);
+    private final AgentReviewStore reviews = mock(AgentReviewStore.class);
+    private final CompanionResultEvidence evidence = new CompanionResultEvidence(ownership, pullRequests, worktrees, git, reviews);
+    private static final PullRequestRef REFERENCE = new PullRequestRef("owner/repo", 62, "Fix the date picker");
 
     @Test
     void countsTheTasksOwnLinesAndCommitsWithTheLinkedPullRequestsChecks(@TempDir Path checkout)
@@ -75,7 +84,8 @@ class TestCompanionResultEvidence
         when(ownership.linkedPullRequest(task)).thenReturn(Optional.of(pull));
         when(pullRequests.findPullRequestDetail("owner/repo", 62)).thenReturn(Optional.of(detail()));
 
-        assertThat(evidence.of(task)).isEqualTo(new Evidence(Optional.of(new Checks(2, 1, 4)), Optional.of(new Lines(4, 1)), Optional.of(1)));
+        assertThat(evidence.of(task)).isEqualTo(new Evidence(Optional.of(new Checks(2, 1, 4)), Optional.of(new Lines(4, 1)), Optional.of(1), Optional.of(REFERENCE),
+                Optional.empty()));
     }
 
     @Test
@@ -86,10 +96,35 @@ class TestCompanionResultEvidence
         when(ownership.linkedPullRequest(task)).thenReturn(Optional.of(pull()));
         when(pullRequests.findPullRequestDetail("owner/repo", 62)).thenReturn(Optional.empty());
 
-        assertThat(evidence.of(task)).isEqualTo(new Evidence(Optional.empty(), Optional.of(new Lines(412, 198)), Optional.empty()));
+        assertThat(evidence.of(task)).isEqualTo(new Evidence(Optional.empty(), Optional.of(new Lines(412, 198)), Optional.empty(), Optional.of(REFERENCE), Optional.empty()));
 
         when(ownership.linkedPullRequest(task)).thenReturn(Optional.empty());
         assertThat(evidence.of(task)).isEqualTo(Evidence.NONE);
+    }
+
+    @Test
+    void aReviewTaskNamesTheReviewedPullRequestAndCountsTheFindingsThatStand()
+    {
+        AgentTask task = task("0".repeat(40));
+        when(worktrees.ownedCheckout(task.taskWorktree().orElseThrow())).thenThrow(new IllegalStateException("removed"));
+        AgentReview review = new AgentReview("review", "workspace", "owner/repo", OptionalInt.of(62), OptionalLong.empty(), task.id().toString(), Optional.empty(),
+                AgentReview.State.OPEN, false, Optional.empty(), Optional.empty(), Optional.empty(), 0, NOW, NOW, Optional.empty(), Optional.empty());
+        when(reviews.findReviewByTask(task.id().toString())).thenReturn(Optional.of(review));
+        when(pullRequests.findWorkspaceStored("workspace", "owner/repo", 62)).thenReturn(Optional.of(pull()));
+        when(reviews.listFindings("review")).thenReturn(ImmutableList.of(finding("Critical", ReviewFinding.State.OPEN, false),
+                finding("critical", ReviewFinding.State.RESOLVED, false), finding("High", ReviewFinding.State.OPEN, false), finding("High", ReviewFinding.State.WITHDRAWN, false),
+                finding("Low", ReviewFinding.State.OPEN, true), finding(null, ReviewFinding.State.OPEN, false)));
+
+        Evidence found = evidence.of(task);
+        assertThat(found.pullRequest()).contains(REFERENCE);
+        assertThat(found.findings()).contains(new Findings(4, 2, 1, 0, 0));
+    }
+
+    private static ReviewFinding finding(String severity, ReviewFinding.State state, boolean outdated)
+    {
+        return new ReviewFinding("finding-" + severity + state + outdated, "review", "run-1", 1, "Finding", "Body", Optional.empty(), Optional.ofNullable(severity),
+                Optional.empty(), ImmutableList.of(), 1, state, Optional.empty(), "a".repeat(40), outdated, 0, NOW, NOW, ImmutableList.of(), ReviewFinding.Origin.AUTOMATIC,
+                Optional.empty());
     }
 
     private void git(Path directory, String... arguments)

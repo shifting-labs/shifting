@@ -66,8 +66,11 @@ const count: Parse = value => {
 };
 const checks = fields({ passed: count, failed: count, total: count });
 const lines = fields({ added: count, removed: count });
+// What the phone's result card shows instead of the agent's text: the pull request, the turns, and a review's findings by severity.
+const pullRequest = fields({ repository: text(256), number: count, title: text(512) });
+const findings = fields({ total: count, critical: count, high: count, medium: count, low: count });
 const result = fields({ turnID: nullable(id), text: text(16384), readyForDelivery: nullable(flag), updatedAt: time, expiresAt: time, truncated: flag,
-  checks: nullable(checks), lines: nullable(lines), commits: nullable(count) });
+  checks: nullable(checks), lines: nullable(lines), commits: nullable(count), pullRequest: nullable(pullRequest), turns: count, findings: nullable(findings) });
 const queued = fields({ id, state: oneOf('QUEUED', 'STARTING', 'PAUSED', 'UNCERTAIN'), createdAt: time, updatedAt: time });
 const subagent = fields({ id, label: text(2000), state: oneOf('COMPLETED', 'FAILED', 'UNKNOWN'), startedAt: nullable(time), endedAt: nullable(time) });
 const scope = fields({ operation: oneOf('network-access', 'github-read'), hosts: list(text(253), 32), repository: nullable(text(65536)) });
@@ -111,6 +114,11 @@ export function parseTaskRead(value: unknown): unknown {
   }
   const evidence = parsed.latestResult === null ? null : object(parsed.latestResult).checks;
   if (evidence != null && object(evidence).passed as number + (object(evidence).failed as number) > (object(evidence).total as number)) throw new Error('Invalid task result checks.');
+  const found = parsed.latestResult === null ? null : object(parsed.latestResult).findings;
+  if (found != null) {
+    const counts = object(found);
+    if ((counts.critical as number) + (counts.high as number) + (counts.medium as number) + (counts.low as number) > (counts.total as number)) throw new Error('Invalid review findings.');
+  }
   if (Buffer.byteLength(JSON.stringify(parsed)) > 128 * 1024) throw new Error('Task display exceeds its limit.');
   return parsed;
 }

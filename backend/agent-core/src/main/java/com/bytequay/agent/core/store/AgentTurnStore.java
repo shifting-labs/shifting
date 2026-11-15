@@ -89,6 +89,9 @@ public interface AgentTurnStore
      */
     List<AgentTurn> list(TaskId taskId);
 
+    /** Counts the task's turns someone asked for, without loading them: not the Mac's own follow-up passes. */
+    int countRequested(TaskId taskId);
+
     /** Returns the latest turn of each requested task without loading its history. */
     Map<TaskId, AgentTurn> findLatest(Set<TaskId> taskIds);
 

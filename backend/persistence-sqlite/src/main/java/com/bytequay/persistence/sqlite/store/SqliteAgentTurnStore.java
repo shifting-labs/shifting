@@ -37,6 +37,7 @@ import static com.bytequay.persistence.sqlite.store.StoreWrites.AGENT;
 import static com.google.common.collect.ImmutableList.toImmutableList;
 import static com.google.common.collect.ImmutableMap.toImmutableMap;
 import static com.google.common.collect.ImmutableSet.toImmutableSet;
+import static java.lang.Math.toIntExact;
 import static java.util.Objects.requireNonNull;
 import static java.util.function.Function.identity;
 
@@ -101,6 +102,13 @@ public class SqliteAgentTurnStore
         return repository.findByTaskIdOrderByCreatedAtAsc(taskId.toString()).stream()
                 .map(AgentTurnEntity::toDomain)
                 .collect(toImmutableList());
+    }
+
+    @Override
+    public int countRequested(TaskId taskId)
+    {
+        requireNonNull(taskId, "taskId is null");
+        return toIntExact(repository.countRequested(taskId.toString()));
     }
 
     @Override

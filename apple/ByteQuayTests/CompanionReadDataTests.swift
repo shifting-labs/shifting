@@ -133,18 +133,31 @@ struct CompanionReadDataTests {
     let query = ReadQuery.task(workspaceID: "selected", taskID: taskID)
     guard case let .task(task) = try ReadData.decode(json(value), query: query) else { Issue.record("Expected task"); return }
     #expect(task.decisions.first?.availableDecisions == ["allowOnce", "deny"])
-    value["latestResult"] = ["turnID": NSNull(), "text": "Task completion summary", "readyForDelivery": NSNull(), "updatedAt": 1, "expiresAt": 86_400_000, "truncated": false]
+    value["latestResult"] = ["turnID": NSNull(), "text": "Task completion summary", "readyForDelivery": NSNull(), "updatedAt": 1, "expiresAt": 86_400_000, "truncated": false,
+                             "turns": 1]
     guard case let .task(summary) = try ReadData.decode(json(value), query: query) else { Issue.record("Expected task summary"); return }
     #expect(summary.latestResult?.turnID == nil)
     #expect(summary.latestResult?.readyForDelivery == nil)
     #expect(summary.agent == "Codex" && summary.latestResult?.checks == nil && summary.latestResult?.commits == nil)
     value["latestResult"] = ["turnID": NSNull(), "text": "Fixed", "readyForDelivery": NSNull(), "updatedAt": 1, "expiresAt": 86_400_000, "truncated": false,
-                             "checks": ["passed": 3, "failed": 0, "total": 3], "lines": ["added": 42, "removed": 11], "commits": 1]
+                             "checks": ["passed": 3, "failed": 0, "total": 3], "lines": ["added": 42, "removed": 11], "commits": 1, "turns": 2,
+                             "pullRequest": ["repository": "owner/repo", "number": 62, "title": "Fix the test"],
+                             "findings": ["total": 3, "critical": 2, "high": 0, "medium": 1, "low": 0]]
     guard case let .task(proved) = try ReadData.decode(json(value), query: query) else { Issue.record("Expected task evidence"); return }
     #expect(proved.latestResult?.checks == .init(passed: 3, failed: 0, total: 3) && proved.latestResult?.lines == .init(added: 42, removed: 11)
-      && proved.latestResult?.commits == 1)
+      && proved.latestResult?.commits == 1 && proved.latestResult?.turns == 2 && proved.latestResult?.pullRequest?.number == 62
+      && proved.latestResult?.findings?.critical == 2)
+    for broken: [String: Any] in [["turns": -1], ["findings": ["total": 1, "critical": 2, "high": 0, "medium": 0, "low": 0]],
+                                  ["pullRequest": ["repository": "", "number": 62, "title": "Fix"]], ["pullRequest": ["repository": "owner/repo", "number": 0, "title": "Fix"]]]
+    {
+      var result = try #require(value["latestResult"] as? [String: Any])
+      result.merge(broken) { _, new in new }
+      var changed = value
+      changed["latestResult"] = result
+      #expect(throws: (any Error).self) { try ReadData.decode(json(changed), query: query) }
+    }
     value["latestResult"] = ["turnID": NSNull(), "text": "Fixed", "readyForDelivery": NSNull(), "updatedAt": 1, "expiresAt": 86_400_000, "truncated": false,
-                             "checks": ["passed": 3, "failed": 1, "total": 3]]
+                             "checks": ["passed": 3, "failed": 1, "total": 3], "turns": 1]
     #expect(throws: (any Error).self) { try ReadData.decode(json(value), query: query) }
     value["latestResult"] = NSNull()
 

@@ -125,8 +125,8 @@ public class CompanionTaskReader
                 .filter(turn -> turn.taskId().equals(id)).flatMap(turn -> result(turn, resultExpiresAt)).or(() -> task.summary().map(summary -> {
                     String displayed = text(summary.finalResponse(), 16 * 1024);
                     return new Result(Optional.empty(), displayed, Optional.empty(), task.updatedAt().toEpochMilli(), resultExpiresAt, !displayed.equals(summary.finalResponse()),
-                            Optional.empty(), Optional.empty(), Optional.empty());
-                })).map(found -> withEvidence(found, evidence.of(task)));
+                            Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), 0, Optional.empty());
+                })).map(found -> withEvidence(found, evidence.of(task), turns.countRequested(id)));
         List<QueuedAgentInput> queued = queues.pending(id, 33);
         List<QueuedInput> inputs = new ArrayList<>(queued.stream().limit(32).filter(input -> input.taskId().equals(id) && !input.state().historical())
                 .map(input -> new QueuedInput(input.id().toString(), input.state().name(), input.createdAt().toEpochMilli(), input.updatedAt().toEpochMilli())).toList());
@@ -301,14 +301,15 @@ public class CompanionTaskReader
             String source = report.message().orElse(report.readyForDelivery() ? "The latest turn is ready for delivery." : "The latest turn needs more work.");
             String displayed = text(source, 16 * 1024);
             return new Result(Optional.of(turn.id().toString()), displayed, Optional.of(report.readyForDelivery()),
-                    turn.endedAt().orElse(turn.createdAt()).toEpochMilli(), expiresAt, !displayed.equals(source), Optional.empty(), Optional.empty(), Optional.empty());
+                    turn.endedAt().orElse(turn.createdAt()).toEpochMilli(), expiresAt, !displayed.equals(source), Optional.empty(), Optional.empty(), Optional.empty(),
+                    Optional.empty(), 0, Optional.empty());
         });
     }
 
-    private static Result withEvidence(Result result, CompanionResultEvidence.Evidence evidence)
+    private static Result withEvidence(Result result, CompanionResultEvidence.Evidence evidence, int turns)
     {
         return new Result(result.turnId(), result.text(), result.readyForDelivery(), result.updatedAt(), result.expiresAt(), result.truncated(),
-                evidence.checks(), evidence.lines(), evidence.commits());
+                evidence.checks(), evidence.lines(), evidence.commits(), evidence.pullRequest(), turns, evidence.findings());
     }
 
     private Optional<Decision> decision(AgentApproval approval)

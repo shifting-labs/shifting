@@ -164,7 +164,7 @@ private struct ResultRow: View {
       if shell.undo?.key == key {
         HStack(spacing: 10) {
           DesignIcon("archive", size: 16).foregroundStyle(BQ.fg2)
-          Text("Dismissed · \(result.verdict)").bqFont(15, 20, relativeTo: .subheadline).foregroundStyle(BQ.fg2).lineLimit(1)
+          Text("Dismissed · \(result.headline)").bqFont(15, 20, relativeTo: .subheadline).foregroundStyle(BQ.fg2).lineLimit(1)
             .frame(maxWidth: .infinity, alignment: .leading)
           Button("Undo") {
             store.undismissResult(key)
@@ -176,14 +176,14 @@ private struct ResultRow: View {
         .padding(.horizontal, 16).frame(minHeight: 56)
       } else {
         Button { shell.workPath.append(TaskRoute(macID: result.run.task.macID, taskID: result.run.task.id)) } label: {
-          TaskRow(task: result.run.task, mac: result.run.mac, title: result.verdict, line: result.run.task.title,
+          TaskRow(task: result.run.task, mac: result.run.mac, title: result.headline, line: result.outcome(timed: false).text,
                   finishedAt: result.result.map { Date(timeIntervalSince1970: Double($0.updatedAt) / 1000) })
         }
         .buttonStyle(.plain)
         .swipeActions(edge: .trailing, allowsFullSwipe: true) {
           Button("Dismiss", role: .destructive) {
             store.dismissResult(key)
-            shell.undo = Shell.Undo(title: result.verdict, key: key)
+            shell.undo = Shell.Undo(title: result.headline, key: key)
           }
         }
       }
@@ -292,7 +292,13 @@ struct TaskScreen: View {
       CardKicker(icon: "circle-check", text: "Result", color: BQ.ok,
                  side: StatusChip(text: String(localized: "Finished \(Feed.clock(Date(timeIntervalSince1970: Double(result.updatedAt) / 1000)))")))
       Text(paragraphs.first ?? "").bqFont(17, 23, weight: .semibold, relativeTo: .headline).foregroundStyle(BQ.fg)
-      Evidence(result: result)
+      if let findings = result.findings {
+        let line = Feed.findingsLine(findings)
+        Text(line.text).bqFont(15, 20, weight: .semibold, relativeTo: .subheadline).foregroundStyle(line.tone.foreground)
+      }
+      if let line = Feed.pullRequestLine(result, titled: result.findings == nil) {
+        PullRequestLine(text: line)
+      }
       ForEach(paragraphs.dropFirst().indices, id: \.self) { index in
         Text(verbatim: paragraphs[index]).bqFont(16, 22, relativeTo: .callout).foregroundStyle(BQ.fg)
       }

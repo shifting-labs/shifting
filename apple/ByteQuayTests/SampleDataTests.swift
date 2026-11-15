@@ -39,9 +39,10 @@ struct SampleDataTests {
     #expect(feed.macs.map(\.icon) == ["monitor", "laptop"])
     #expect(feed.decisions.map(\.title) == ["Allow Codex to run this command?", "Which versions should the migration guide cover?"])
     #expect(feed.running.map(\.line) == ["Running the webhook tests", "Writing tests for cache expiry"])
-    #expect(feed.results.map(\.verdict) == ["Fixed: the test now uses a frozen clock", "Rebuild is 38% faster with identical output"])
+    #expect(feed.results.map(\.headline) == ["Fix the flaky date picker test", "Speed up the search index rebuild"])
+    #expect(feed.results.map { $0.outcome().text } == ["Ready · 2 turns · 48 min", "Ready · 1 turn · 1 h"])
+    #expect(feed.results.map(\.pullRequestLine) == ["sample/app #148 · Freeze the clock in the date picker test", nil])
     #expect(feed.today.map { "\($0.done)/\($0.items.count)" } == "2/6")
-    #expect(Evidence.items(feed.results.first?.result).map(\.text) == ["3/3 checks", "+42 −11", "1 commit"])
     sync.exitSample(store: store)
     #expect(store.macs.isEmpty && Feed(store: store, sync: sync, now: now).today == nil)
   }

@@ -219,6 +219,29 @@ class TestSqliteAgentStores
     }
 
     @Test
+    void countsOnlyTheTurnsSomeoneAskedFor()
+    {
+        Instant now = Instant.parse("2026-08-16T00:00:00Z");
+        AgentTask task = newTask(now);
+        taskStore.insert(task);
+        AgentTurn asked = finished(AgentTurn.accepted(TurnId.random(), task.id(), "first", turnSettings(), now), now);
+        turnStore.insert(asked);
+        turnStore.insert(finished(AgentTurn.accepted(TurnId.random(), task.id(), "second", turnSettings(), now.plusSeconds(1)), now.plusSeconds(1)));
+        for (DevelopmentTurnOrigin.Kind kind : ImmutableList.of(DevelopmentTurnOrigin.Kind.AUTO_COMMIT, DevelopmentTurnOrigin.Kind.REFINE_SUMMARY,
+                DevelopmentTurnOrigin.Kind.PRIVACY_REPAIR)) {
+            turnStore.insert(finished(AgentTurn.accepted(TurnId.random(), task.id(), kind.name(), turnSettings(), now.plusSeconds(2))
+                    .withDevelopmentOrigin(new DevelopmentTurnOrigin(kind, asked.id())), now.plusSeconds(2)));
+        }
+        assertThat(turnStore.countRequested(task.id())).isEqualTo(2);
+        assertThat(turnStore.countRequested(TaskId.random())).isZero();
+    }
+
+    private static AgentTurn finished(AgentTurn turn, Instant at)
+    {
+        return turn.markDeliveryStarted(at).running(new ProviderTurnRef(at.toString()), Optional.empty()).finish(TurnState.COMPLETED, AgentMetrics.empty(), Optional.empty(), at);
+    }
+
+    @Test
     void backsOffFailedWorktreeCleanupSoAnotherTaskCanProgress()
     {
         Instant now = Instant.parse("2026-08-16T00:00:00Z");

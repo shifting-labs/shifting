@@ -17,18 +17,24 @@ import com.bytequay.agent.core.AgentTask;
 import com.bytequay.agent.core.TaskWorktree;
 import com.bytequay.agent.core.WorktreeService;
 import com.bytequay.app.companion.CompanionTaskContract.Checks;
+import com.bytequay.app.companion.CompanionTaskContract.Findings;
 import com.bytequay.app.companion.CompanionTaskContract.Lines;
+import com.bytequay.app.companion.CompanionTaskContract.PullRequestRef;
 import com.bytequay.app.git.command.GitCommandRunner;
 import com.bytequay.app.service.pr.PullRequestService;
 import com.bytequay.app.workspace.TaskPullRequestOwnership;
 import com.bytequay.core.domain.PullRequest;
 import com.bytequay.core.domain.PullRequestDetail;
+import com.bytequay.core.review.AgentReview;
+import com.bytequay.core.review.AgentReviewStore;
+import com.bytequay.core.review.ReviewFinding;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -47,30 +53,55 @@ public class CompanionResultEvidence
     private final PullRequestService pullRequests;
     private final WorktreeService worktrees;
     private final GitCommandRunner git;
+    private final AgentReviewStore reviews;
 
-    public CompanionResultEvidence(TaskPullRequestOwnership ownership, PullRequestService pullRequests, WorktreeService worktrees, GitCommandRunner git)
+    public CompanionResultEvidence(TaskPullRequestOwnership ownership, PullRequestService pullRequests, WorktreeService worktrees, GitCommandRunner git,
+            AgentReviewStore reviews)
     {
         this.ownership = requireNonNull(ownership, "ownership is null");
         this.pullRequests = requireNonNull(pullRequests, "pullRequests is null");
         this.worktrees = requireNonNull(worktrees, "worktrees is null");
         this.git = requireNonNull(git, "git is null");
+        this.reviews = requireNonNull(reviews, "reviews is null");
     }
 
-    /** Each fact is left out when it can't be read, so a card never shows a guess. */
-    public record Evidence(Optional<Checks> checks, Optional<Lines> lines, Optional<Integer> commits)
+    /**
+     * Each fact is left out when it can't be read, so a card never shows a guess.
+     *
+     * @param pullRequest the pull request the task opened, or the one a review task reviewed, from stored data
+     * @param findings a review task's standing findings
+     */
+    public record Evidence(Optional<Checks> checks, Optional<Lines> lines, Optional<Integer> commits, Optional<PullRequestRef> pullRequest, Optional<Findings> findings)
     {
-        public static final Evidence NONE = new Evidence(Optional.empty(), Optional.empty(), Optional.empty());
+        public static final Evidence NONE = new Evidence(Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty());
     }
 
     public Evidence of(AgentTask task)
     {
+        Optional<AgentReview> review = reviews.findReviewByTask(task.id().toString());
         Optional<PullRequest> pull = task.interactive() ? ownership.linkedPullRequest(task) : Optional.empty();
+        Optional<PullRequest> subject = review.isPresent()
+                ? review.filter(found -> found.number().isPresent())
+                        .flatMap(found -> pullRequests.findWorkspaceStored(found.workspaceId(), found.repo(), found.number().getAsInt()))
+                : pull;
+        Optional<PullRequestRef> reference = subject.map(found ->
+                new PullRequestRef(CompanionSnapshotService.bounded(found.repo(), 256), found.number(), CompanionSnapshotService.bounded(found.title(), 512)));
+        Optional<Findings> findings = review.map(found -> findings(reviews.listFindings(found.id())));
         Optional<Checks> checks = pull.flatMap(found -> pullRequests.findPullRequestDetail(found.repo(), found.number())).flatMap(CompanionResultEvidence::checks);
         Optional<Path> checkout = task.worktreeRemovedAt().isPresent() ? Optional.empty() : task.taskWorktree().flatMap(this::checkout);
         Optional<Lines> lines = checkout.flatMap(path -> lines(path, task.taskWorktree().orElseThrow()))
                 .or(() -> pull.map(found -> new Lines(found.additions(), found.deletions())));
         Optional<Integer> commits = checkout.flatMap(path -> commits(path, task.taskWorktree().orElseThrow()));
-        return new Evidence(checks, lines, commits);
+        return new Evidence(checks, lines, commits, reference, findings);
+    }
+
+    /** Findings the review still stands by: not withdrawn and not left behind by a newer head. */
+    static Findings findings(List<ReviewFinding> all)
+    {
+        List<String> severities = all.stream().filter(finding -> finding.state() != ReviewFinding.State.WITHDRAWN && !finding.outdated())
+                .map(finding -> finding.severity().map(value -> value.toLowerCase(Locale.ROOT)).orElse("")).toList();
+        return new Findings(severities.size(), (int) severities.stream().filter("critical"::equals).count(), (int) severities.stream().filter("high"::equals).count(),
+                (int) severities.stream().filter("medium"::equals).count(), (int) severities.stream().filter("low"::equals).count());
     }
 
     private static Optional<Checks> checks(PullRequestDetail detail)

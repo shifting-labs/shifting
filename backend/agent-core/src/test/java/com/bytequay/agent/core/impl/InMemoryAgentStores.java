@@ -334,6 +334,12 @@ final class InMemoryAgentStores
     }
 
     @Override
+    public synchronized int countRequested(TaskId taskId)
+    {
+        return (int) turns.values().stream().filter(turn -> turn.taskId().equals(taskId) && turn.developmentOrigin().isEmpty()).count();
+    }
+
+    @Override
     public synchronized Map<TaskId, AgentTurn> findLatest(Set<TaskId> taskIds)
     {
         return turns.values().stream()

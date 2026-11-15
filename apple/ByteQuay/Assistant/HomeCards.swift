@@ -343,7 +343,7 @@ struct ResultCard: View {
       BQCard(strip: BQ.info) {
         HStack(spacing: 10) {
           DesignIcon("archive", size: 16).foregroundStyle(BQ.fg2)
-          Text("Dismissed · \(result.verdict)").bqFont(15, 20, relativeTo: .subheadline).foregroundStyle(BQ.fg2).lineLimit(1)
+          Text("Dismissed · \(result.headline)").bqFont(15, 20, relativeTo: .subheadline).foregroundStyle(BQ.fg2).lineLimit(1)
             .frame(maxWidth: .infinity, alignment: .leading)
           Button("Undo") {
             store.undismissResult(key)
@@ -358,13 +358,19 @@ struct ResultCard: View {
     }
   }
 
+  /// What finished, in facts rather than the agent's own words: the pull request and findings for a review; the state, turns
+  /// and time, and any pull request it opened, for a task.
   private var card: some View {
-    BQCard(strip: BQ.info) {
-      CardKicker(icon: "circle-check", text: "Result", color: BQ.ok,
+    let outcome = result.outcome()
+    return BQCard(strip: BQ.info) {
+      CardKicker(icon: result.findings == nil ? "circle-check" : "git-pull-request", text: result.findings == nil ? "Result" : "Review", color: BQ.ok,
                  side: StatusChip(icon: "clock", text: Feed.clock(Date(timeIntervalSince1970: Double(result.entry.occurredAt) / 1000))))
-      Text(result.verdict).bqFont(17, 23, weight: .semibold, relativeTo: .headline).foregroundStyle(BQ.fg)
-      CardMeta(mac: result.run.mac, text: result.run.task.title)
-      Evidence(result: result.result)
+      Text(result.headline).bqFont(17, 23, weight: .semibold, relativeTo: .headline).foregroundStyle(BQ.fg)
+      if let line = result.pullRequestLine {
+        PullRequestLine(text: line)
+      }
+      Text(outcome.text).bqFont(15, 20, weight: .semibold, relativeTo: .subheadline).foregroundStyle(outcome.tone.foreground)
+      CardMeta(mac: result.run.mac, text: result.pullRequestLine == nil ? result.run.task.repository : "")
       if continuing {
         InlineField(kind: .continue, task: result.run.task, detail: result.run.detail) { continuing = false }
       } else {
@@ -389,43 +395,20 @@ struct ResultCard: View {
   private func dismiss() {
     let key = Feed.resultKey(macID: result.run.mac.id, id: result.id)
     store.dismissResult(key)
-    shell.undo = Shell.Undo(title: result.verdict, key: key)
+    shell.undo = Shell.Undo(title: result.headline, key: key)
   }
 }
 
-/// A result's proof: checks passed, lines changed and commits, each only when the Mac knows it.
-struct Evidence: View {
-  let result: ReadTaskLatestResult?
+/// A result's pull request: "owner/repo #142", with its title for a task's.
+struct PullRequestLine: View {
+  let text: String
 
   var body: some View {
-    let items = Self.items(result)
-    if !items.isEmpty {
-      FlowRow(spacing: 14, lineSpacing: 6) {
-        ForEach(items, id: \.text) { item in
-          HStack(spacing: 5) {
-            DesignIcon(item.icon, size: 15)
-            Text(item.text)
-          }
-          .bqFont(14, 19, weight: .semibold, relativeTo: .subheadline).foregroundStyle(item.tone.foreground)
-        }
-      }
+    HStack(alignment: .firstTextBaseline, spacing: 6) {
+      DesignIcon("git-pull-request", size: 14).foregroundStyle(BQ.fg2)
+      Text(text).foregroundStyle(BQ.fg2)
     }
-  }
-
-  static func items(_ result: ReadTaskLatestResult?) -> [(icon: String, text: String, tone: Tone)] {
-    guard let result else { return [] }
-    var items: [(icon: String, text: String, tone: Tone)] = []
-    if let checks = result.checks {
-      let tone: Tone = checks.failed > 0 ? .bad : checks.passed == checks.total ? .ok : .neutral
-      items.append((checks.failed > 0 ? "circle-x" : "circle-check", String(localized: "\(checks.passed)/\(checks.total) checks"), tone))
-    }
-    if let lines = result.lines {
-      items.append(("file-diff", "+\(lines.added) −\(lines.removed)", .neutral))
-    }
-    if let commits = result.commits, commits > 0 {
-      items.append(("git-commit-horizontal", commits == 1 ? String(localized: "1 commit") : String(localized: "\(commits) commits"), .neutral))
-    }
-    return items
+    .bqFont(15, 20, relativeTo: .subheadline)
   }
 }
 

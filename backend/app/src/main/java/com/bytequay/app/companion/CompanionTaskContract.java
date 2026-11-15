@@ -62,8 +62,20 @@ public final class CompanionTaskContract
      *
      * @param checks the linked pull request's checks; lines and commits are the task's own changes since it started
      */
+    /**
+     * A task's latest result, with the facts the phone's result card shows instead of its text.
+     *
+     * @param pullRequest the pull request the task opened, or the one a review task reviewed
+     * @param turns the turns someone asked for, not the Mac's own follow-up passes
+     * @param findings a review task's standing findings
+     */
     public record Result(@JsonProperty("turnID") Optional<String> turnId, String text, Optional<Boolean> readyForDelivery, long updatedAt, long expiresAt, boolean truncated,
-            Optional<Checks> checks, Optional<Lines> lines, Optional<Integer> commits) {}
+            Optional<Checks> checks, Optional<Lines> lines, Optional<Integer> commits, Optional<PullRequestRef> pullRequest, int turns, Optional<Findings> findings) {}
+
+    public record PullRequestRef(String repository, int number, String title) {}
+
+    /** Findings that stand, by severity; unrated ones count only in the total. */
+    public record Findings(int total, int critical, int high, int medium, int low) {}
 
     /**
      * The linked pull request's checks of its current head.
