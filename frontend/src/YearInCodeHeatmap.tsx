@@ -16,19 +16,10 @@ import { createPortal } from 'react-dom';
 import { getCached, getCachedFresh, setCached } from './dataCache';
 import type { ContributionCalendarDto, ContributionDayDto, UserCommitDto } from './types';
 import { usePopoverDismiss } from '@bytequay/ui/usePopoverDismiss';
+import { countLevel, readStored, writeStored, type HeatmapDay } from './home/calendar';
+import HeatmapGrid, { formatHeatmapDate } from './home/HeatmapGrid';
 
-const CELL = 12;
-const GAP = 2;
-const STRIDE = CELL + GAP;
-const ROW_PAD = 18;
-const COL_PAD = 28;
 const CONTRIBUTION_CACHE_TTL_MS = 8 * 60 * 60 * 1000;
-
-const MONTH_LABELS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-
-/** Warm-tinted five-step ramp ending in the app's system green — the
- *  graph and the Less→More legend both draw from it. */
-const LEVEL_COLORS = ['var(--heatmap-0)', 'var(--heatmap-1)', 'var(--heatmap-2)', 'var(--heatmap-3)', 'var(--heatmap-4)'];
 
 /** GitHub's GraphQL palette hex → intensity level. GitHub buckets each
  *  day for us; we keep its bucketing but repaint with the warm ramp. */
@@ -41,87 +32,31 @@ const GITHUB_LEVEL: Record<string, number> = {
 };
 
 function levelFor(day: ContributionDayDto): number {
-  const mapped = GITHUB_LEVEL[day.color.toLowerCase()];
-  if (mapped !== undefined) return mapped;
   // Unknown palette (theme change on GitHub's side): bucket by count.
-  const c = day.contributionCount;
-  return c === 0 ? 0 : c < 3 ? 1 : c < 6 ? 2 : c < 10 ? 3 : 4;
+  return GITHUB_LEVEL[day.color.toLowerCase()] ?? countLevel(day.contributionCount);
 }
 
 function cacheKey(login: string) {
   return `home:contribution-graph:${login}`;
 }
 
-type StoredContributionCalendar = {
-  value: ContributionCalendarDto;
-  storedAt: number;
-};
-
-function getStoredCalendar(key: string): StoredContributionCalendar | undefined {
-  try {
-    const raw = window.localStorage.getItem(key);
-    if (!raw) return undefined;
-    const parsed = JSON.parse(raw) as Partial<StoredContributionCalendar>;
-    if (!parsed.value || typeof parsed.storedAt !== 'number') return undefined;
-    return parsed as StoredContributionCalendar;
-  }
-  catch {
-    return undefined;
-  }
-}
-
-function setStoredCalendar(key: string, value: ContributionCalendarDto): void {
-  try {
-    window.localStorage.setItem(key, JSON.stringify({ value, storedAt: Date.now() }));
-  }
-  catch {
-    // In-memory cache still covers the current app session.
-  }
-}
-
-/** Pretty-prints an ISO yyyy-MM-dd as "Mon, Jan 1, 2026" for the
- *  hover tooltip — shorter than spelling out the weekday in full but
- *  still unambiguous when you're glancing at a specific cell. */
-function formatTipDate(iso: string): string {
-  const d = new Date(iso + 'T00:00:00');
-  return d.toLocaleDateString(undefined, {
-    weekday: 'short',
-    month: 'short',
-    day: 'numeric',
-    year: 'numeric',
-  });
+function contributions(count: number): string {
+  return `contribution${count === 1 ? '' : 's'}`;
 }
 
 /**
- * Native, GitHub-GraphQL-backed contribution heatmap rendered as an inline
- * SVG. The viewBox + percentage width keep it crisp at any zoom — no
- * raster proxy, no fixed-bitmap intermediate. Hovering a cell shows a
- * native browser tooltip with the date and contribution count.
- *
- * <p>Each cell's intensity level comes from GitHub's GraphQL response
- * (its palette hex encodes the bucket), repainted with the app's warm
- * ramp so the graph matches the rest of the visual system.
- *
- * <p>onSelectDay hears every clicked day, so Home's Done can open it even
- * when no commit was made.
+ * GitHub's contribution calendar as a heatmap. Clicking a day unfolds the commits that produced it; onSelectDay hears every
+ * clicked day, so Home's Done can open it even when no commit was made.
  */
 export default function YearInCodeHeatmap({ login, onSelectDay }: { login: string; onSelectDay?: (date: string) => void }) {
   const [data, setData] = useState<ContributionCalendarDto | null>(
-    () => getCached<ContributionCalendarDto>(cacheKey(login)) ?? getStoredCalendar(cacheKey(login))?.value ?? null,
+    () => getCached<ContributionCalendarDto>(cacheKey(login)) ?? readStored<ContributionCalendarDto>(cacheKey(login))?.value ?? null,
   );
   const [loadError, setLoadError] = useState(false);
   const [refreshCount, setRefreshCount] = useState(0);
-  // Hovered cell + cursor position for the custom tooltip. clientX/Y
-  // pair with position:fixed CSS so we don't have to map SVG coords
-  // back into DOM space when the heatmap is laid out fluidly.
-  const [hover, setHover] = useState<{ day: ContributionDayDto; clientX: number; clientY: number } | null>(null);
 
-  // Click → unfold a day into the commits that produced it. The
-  // popover is anchored to the cell with viewport coords (its own
-  // position:fixed), and the commit list is cached per-date for the
-  // session so re-opening the same day doesn't re-hit GitHub's
-  // search-commits rate limit (30/min authenticated).
-  const [selected, setSelected] = useState<{ day: ContributionDayDto; clientX: number; clientY: number } | null>(null);
+  // The commit list is cached per date for the session so re-opening a day doesn't re-hit GitHub's search-commits rate limit.
+  const [selected, setSelected] = useState<{ day: HeatmapDay; clientX: number; clientY: number } | null>(null);
   const [commitsByDate, setCommitsByDate] = useState<Record<string, UserCommitDto[] | 'loading' | 'error'>>({});
 
   const closePopover = useCallback(() => setSelected(null), []);
@@ -142,16 +77,13 @@ export default function YearInCodeHeatmap({ login, onSelectDay }: { login: strin
       });
   }, [selected, login, commitsByDate]);
 
-  // Dismiss on outside click + Escape. The popover stops propagation
-  // on its own click so a click *inside* (e.g. on a commit row) doesn't
-  // immediately close it before the in-app browser opens.
   const popoverRef = usePopoverDismiss(closePopover, false, selected !== null);
 
   useEffect(() => {
     let cancelled = false;
     setLoadError(false);
     const key = cacheKey(login);
-    const stored = getStoredCalendar(key);
+    const stored = readStored<ContributionCalendarDto>(key);
     const storedFresh = stored && Date.now() - stored.storedAt <= CONTRIBUTION_CACHE_TTL_MS;
     if (refreshCount === 0 && (getCachedFresh<ContributionCalendarDto>(key, CONTRIBUTION_CACHE_TTL_MS) || storedFresh)) return;
     void window.bridge.getContributionCalendar(login)
@@ -164,7 +96,7 @@ export default function YearInCodeHeatmap({ login, onSelectDay }: { login: strin
         }
         setData(c);
         setCached(key, c);
-        setStoredCalendar(key, c);
+        writeStored(key, c);
       })
       .catch(() => {
         if (!cancelled) setLoadError(true);
@@ -186,144 +118,30 @@ export default function YearInCodeHeatmap({ login, onSelectDay }: { login: strin
     return <div className="home-heatmap home-heatmap--loading" aria-hidden="true" />;
   }
 
-  const weeks = data.weeks;
-  const weekCount = weeks.length;
-  const gridWidth = weekCount * STRIDE - GAP;
-  const gridHeight = 7 * STRIDE - GAP;
-  const totalWidth = COL_PAD + gridWidth;
-  const totalHeight = ROW_PAD + gridHeight;
-
-  // Month labels: place each label above the first column whose first
-  // (top-most non-null) day is in a new month. Skips the very first column
-  // when its month would crowd the second.
-  const monthMarkers: { weekIndex: number; label: string }[] = [];
-  let lastMonth = -1;
-  weeks.forEach((week, weekIndex) => {
-    const firstDay = week.days[0];
-    if (!firstDay) return;
-    const month = new Date(firstDay.date + 'T00:00:00').getMonth();
-    if (month !== lastMonth) {
-      // Push when there's enough horizontal room from the previous label.
-      const prev = monthMarkers[monthMarkers.length - 1];
-      if (!prev || weekIndex - prev.weekIndex >= 3) {
-        monthMarkers.push({ weekIndex, label: MONTH_LABELS[month] });
-        lastMonth = month;
-      }
-    }
-  });
-
-  const totalLabel = `${data.totalContributions.toLocaleString()} contribution${data.totalContributions === 1 ? '' : 's'} in the last year`;
+  const weeks = data.weeks.map(week => week.days.map(day => ({ date: day.date, count: day.contributionCount, level: levelFor(day) })));
+  const totalLabel = `${data.totalContributions.toLocaleString()} ${contributions(data.totalContributions)} in the last year`;
 
   return (
-    <div className="home-heatmap">
-      {loadError && (
-        <div className="home-heatmap__status">
-          <span>Contribution refresh failed. Showing the last successful graph.</span>
-          <button type="button" className="home-heatmap__retry" onClick={retry}>Retry</button>
-        </div>
-      )}
-      <svg
-        className="home-heatmap__svg"
-        role="img"
-        aria-label={totalLabel}
-        viewBox={`0 0 ${totalWidth} ${totalHeight}`}
-        preserveAspectRatio="xMinYMin meet"
-      >
-        {monthMarkers.map((m) => (
-          <text
-            key={`month-${m.weekIndex}`}
-            x={COL_PAD + m.weekIndex * STRIDE}
-            y={ROW_PAD - 6}
-            className="home-heatmap__month"
-          >
-            {m.label}
-          </text>
-        ))}
-
-        {(['Mon', 'Wed', 'Fri'] as const).map((label, i) => {
-          // 0=Sun..6=Sat — Mon=1, Wed=3, Fri=5
-          const dayRow = i * 2 + 1;
-          return (
-            <text
-              key={`dow-${label}`}
-              x={COL_PAD - 6}
-              y={ROW_PAD + dayRow * STRIDE + CELL - 3}
-              textAnchor="end"
-              className="home-heatmap__dow"
-            >
-              {label}
-            </text>
-          );
-        })}
-
-        {weeks.map((week, weekIndex) =>
-          week.days.map((day) => {
-            const dow = new Date(day.date + 'T00:00:00').getDay();
-            return (
-              <rect
-                key={`${weekIndex}-${day.date}`}
-                x={COL_PAD + weekIndex * STRIDE}
-                y={ROW_PAD + dow * STRIDE}
-                width={CELL}
-                height={CELL}
-                rx={2}
-                ry={2}
-                fill={LEVEL_COLORS[levelFor(day)]}
-                className={day.contributionCount > 0
-                  ? 'home-heatmap__cell home-heatmap__cell--has-commits'
-                  : 'home-heatmap__cell'}
-                onMouseEnter={(e) => setHover({ day, clientX: e.clientX, clientY: e.clientY })}
-                onMouseMove={(e) => setHover({ day, clientX: e.clientX, clientY: e.clientY })}
-                onMouseLeave={() => setHover(null)}
-                onClick={(e) => {
-                  onSelectDay?.(day.date);
-                  // Zero-commit cubes have nothing to unfold — skip
-                  // the network roundtrip and the empty popover.
-                  if (day.contributionCount === 0) return;
-                  // The hover tooltip would float on top of the
-                  // popover; close it so we don't double-render.
-                  setHover(null);
-                  setSelected({ day, clientX: e.clientX, clientY: e.clientY });
-                }}
-              >
-                {/* Kept for screen-readers + a graceful fallback if
-                    the React state-driven tooltip misses an event
-                    (rapid scroll-out, etc.). The custom div below
-                    is the primary affordance for sighted users. */}
-                <title>{`${day.contributionCount} contribution${day.contributionCount === 1 ? '' : 's'} on ${day.date}`}</title>
-              </rect>
-            );
-          }),
+    <>
+      <HeatmapGrid
+        weeks={weeks}
+        totalLabel={totalLabel}
+        tip={day => <><strong className="home-heatmap__tip-count">{day.count}</strong> {contributions(day.count)}</>}
+        cellTitle={day => `${day.count} ${contributions(day.count)} on ${day.date}`}
+        suppressTip={selected !== null}
+        status={loadError && (
+          <div className="home-heatmap__status">
+            <span>Contribution refresh failed. Showing the last successful graph.</span>
+            <button type="button" className="home-heatmap__retry" onClick={retry}>Retry</button>
+          </div>
         )}
-      </svg>
-
-      {/* Portal both the hover tooltip and the click popover to
-          {@code document.body} so they escape the home-card's
-          stacking context. {@code .home-card:hover} promotes the
-          card with {@code transform: translateY(-1px)}, which makes
-          the card the containing block for every fixed-position
-          descendant — without the portal the tip + popover would be
-          trapped behind the next card ("Your recent activity"). */}
-      {hover && selected === null && createPortal(
-        <div
-          className="home-heatmap__tip"
-          // Offset above and slightly right of the cursor so the cell
-          // is still visible while the tip floats. position:fixed
-          // matches clientX/Y so the tip tracks the viewport on scroll.
-          style={{ left: hover.clientX + 10, top: hover.clientY - 40 }}
-          role="tooltip"
-        >
-          <strong className="home-heatmap__tip-count">
-            {hover.day.contributionCount}
-          </strong>{' '}
-          contribution{hover.day.contributionCount === 1 ? '' : 's'}
-          <span className="home-heatmap__tip-date">
-            {formatTipDate(hover.day.date)}
-          </span>
-        </div>,
-        document.body,
-      )}
-
+        onCellClick={(day, e) => {
+          onSelectDay?.(day.date);
+          // Empty days have nothing to unfold.
+          if (day.count === 0) return;
+          setSelected({ day, clientX: e.clientX, clientY: e.clientY });
+        }}
+      />
       {selected && createPortal(
         <CommitPopover
           ref={popoverRef}
@@ -335,22 +153,7 @@ export default function YearInCodeHeatmap({ login, onSelectDay }: { login: strin
         />,
         document.body,
       )}
-
-      <div className="home-heatmap__footer">
-        <span className="home-heatmap__total">{totalLabel}</span>
-        <span className="home-heatmap__legend" aria-hidden="true">
-          <span className="home-heatmap__legend-label">Less</span>
-          {LEVEL_COLORS.map((c) => (
-            <span
-              key={c}
-              className="home-heatmap__legend-swatch"
-              style={{ background: c }}
-            />
-          ))}
-          <span className="home-heatmap__legend-label">More</span>
-        </span>
-      </div>
-    </div>
+    </>
   );
 }
 
@@ -361,7 +164,7 @@ type PopoverState = UserCommitDto[] | 'loading' | 'error';
  *  window. Each row opens the commit on github.com in ByteQuay's
  *  browser overlay. */
 const CommitPopover = forwardRef<HTMLDivElement, {
-  day: ContributionDayDto;
+  day: HeatmapDay;
   clientX: number;
   clientY: number;
   state: PopoverState;
@@ -379,13 +182,13 @@ const CommitPopover = forwardRef<HTMLDivElement, {
       className="home-heatmap__popover"
       style={{ left, top, width: WIDTH }}
       role="dialog"
-      aria-label={`Commits on ${formatTipDate(day.date)}`}
+      aria-label={`Commits on ${formatHeatmapDate(day.date)}`}
     >
       <div className="home-heatmap__popover-head">
         <span className="home-heatmap__popover-title">
-          {day.contributionCount} contribution{day.contributionCount === 1 ? '' : 's'}
+          {day.count} {contributions(day.count)}
         </span>
-        <span className="home-heatmap__popover-date">{formatTipDate(day.date)}</span>
+        <span className="home-heatmap__popover-date">{formatHeatmapDate(day.date)}</span>
         <button
           type="button"
           className="home-heatmap__popover-close"
