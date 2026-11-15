@@ -12,6 +12,7 @@
  * limitations under the License.
  */
 import ByteQuaySync
+import CryptoKit
 import Foundation
 import Testing
 
@@ -198,6 +199,11 @@ private func fixture(replacing old: String = "", with new: String = "") throws -
   #expect(tick.operation.maximumLifetime == 300)
   #expect(throws: RequestError.invalidField("day")) { try request(.markToday(day: "today", item: "pr:sample/app#142", done: true)) }
   #expect(throws: RequestError.invalidField("item")) { try request(.markToday(day: "2027-01-15", item: "two words", done: true)) }
+  let key = P256.KeyAgreement.PrivateKey().publicKey.derRepresentation.base64EncodedString()
+  let share = try request(.shareSignIn(publicKey: key))
+  #expect(try RemoteRequest.decode(share.encoded()).operation == .shareSignIn(publicKey: key))
+  #expect(share.operation.maximumLifetime == 300)
+  #expect(throws: RequestError.invalidField("publicKey")) { try request(.shareSignIn(publicKey: "bm90IGEga2V5")) }
   #expect(throws: RequestError.invalidField("workspaceID")) {
     try request(.startTask(workspaceID: "", prompt: "Fix the test"))
   }

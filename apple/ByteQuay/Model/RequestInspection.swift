@@ -109,6 +109,7 @@ extension OutboxEntry {
       }
     case let .replyToDecision(_, task, _, _, _): taskInspection(task)
     case .markToday: .assistantToday
+    case .shareSignIn: nil
     }
     guard let query, (try? query.validate()) != nil else { return nil }
     // The Mac emits canonical lowercase UUIDs; the signed command may use either spelling.

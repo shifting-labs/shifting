@@ -15,8 +15,8 @@ import Foundation
 import Observation
 import Security
 
-/// A GitHub or GitLab sign-in made on this iPhone. A Mac never sends its own credentials; the phone matches a Mac's
-/// repository to the account with the same provider, server, and login.
+/// A GitHub or GitLab sign-in on this iPhone: typed here, or handed over by a paired Mac when the user asks for it. The
+/// phone matches a Mac's repository to the account with the same provider, server, and login.
 struct HostingAccount: Codable, Hashable, Identifiable, Sendable {
   enum Provider: String, Codable, CaseIterable, Sendable {
     case github = "GITHUB", gitlab = "GITLAB"
@@ -33,6 +33,8 @@ struct HostingAccount: Codable, Hashable, Identifiable, Sendable {
   let provider: Provider
   let serverHost: String
   let login: String
+  /// The Mac that handed this sign-in over; forgetting that Mac deletes it.
+  var macID: UUID?
 
   var id: String {
     "\(provider.rawValue)|\(serverHost)|\(login.lowercased())"
@@ -148,9 +150,10 @@ final class HostingAccounts {
     }
   }
 
-  /// Checks the token against the server's current-user endpoint before saving anything.
+  /// Checks the token against the server's current-user endpoint before saving anything. `macID` names the Mac that
+  /// handed the token over.
   @discardableResult
-  func add(provider: HostingAccount.Provider, serverHost: String, token: String) async throws -> HostingAccount {
+  func add(provider: HostingAccount.Provider, serverHost: String, token: String, from macID: UUID? = nil) async throws -> HostingAccount {
     guard let host = HostingAccount.host(serverHost) else { throw HostingAccountError.invalidServer }
     let secret = token.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !secret.isEmpty else { throw HostingAccountError.emptyToken }
@@ -166,7 +169,7 @@ final class HostingAccounts {
     struct User: Decodable { let login: String?; let username: String? }
     guard let user = try? JSONDecoder().decode(User.self, from: data), let login = provider == .github ? user.login : user.username,
           !login.isEmpty, login.utf8.count <= 256 else { throw HostingAccountError.rejected }
-    let account = HostingAccount(provider: provider, serverHost: host, login: login)
+    let account = HostingAccount(provider: provider, serverHost: host, login: login, macID: macID)
     guard tokens.save(secret, for: account.id) else { throw HostingAccountError.storageUnavailable }
     accounts.removeAll { $0.id == account.id }
     accounts.append(account)
@@ -178,6 +181,11 @@ final class HostingAccounts {
     tokens.delete(account.id)
     accounts.removeAll { $0.id == account.id }
     save()
+  }
+
+  /// Deletes every sign-in that Mac handed over.
+  func remove(from macID: UUID) {
+    accounts.filter { $0.macID == macID }.forEach(remove)
   }
 
   private func save() {

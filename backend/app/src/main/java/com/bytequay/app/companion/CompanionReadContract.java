@@ -37,7 +37,7 @@ public final class CompanionReadContract
         }
     }
 
-    /** The hosting login lets the phone match its own sign-in for that account without receiving the Mac's credentials. */
+    /** The hosting login lets the phone match a sign-in for that account: one made on the phone, or one this Mac handed over on request. */
     public record Workspace(String id, String name, String repository, boolean watched, @JsonProperty("hostingAccountID") Optional<Long> hostingAccountId,
             @JsonProperty("hostingRepositoryID") Optional<Long> hostingRepositoryId, String provider, String serverHost, Optional<Long> lastMetadataSyncAt,
             Optional<String> hostingLogin) {}

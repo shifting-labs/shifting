@@ -43,7 +43,8 @@ assets, dependencies, or project configuration.
 - Keep the iPhone app and native Mac transport as separate targets. Share only
   their real common contracts and sync behavior in local Swift packages.
 - The Mac backend owns task execution, credentials, repositories, admission,
-  and durable receipts. The phone cannot call arbitrary backend URLs or run
+  and durable receipts. It hands hosting tokens to a phone only when the user
+  asks, sealed to that request's one-time key. The phone cannot call arbitrary backend URLs or run
   shell commands. Swift transport does not duplicate the agent engine.
 - Carry the originating Mac identity on references and commands. Changing a
   filter or selected Mac cannot redirect existing work. A last-contact time

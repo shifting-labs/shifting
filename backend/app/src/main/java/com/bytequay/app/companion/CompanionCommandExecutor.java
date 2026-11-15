@@ -46,6 +46,7 @@ import com.bytequay.app.companion.CompanionRequestContract.QuestionAnswer;
 import com.bytequay.app.companion.CompanionRequestContract.ReplyTarget;
 import com.bytequay.app.companion.CompanionRequestContract.ReplyToDecision;
 import com.bytequay.app.companion.CompanionRequestContract.Request;
+import com.bytequay.app.companion.CompanionRequestContract.ShareSignIn;
 import com.bytequay.app.companion.CompanionRequestContract.StartReview;
 import com.bytequay.app.companion.CompanionRequestContract.StartTask;
 import com.bytequay.app.companion.CompanionRequestContract.StartWorkItem;
@@ -106,11 +107,12 @@ public class CompanionCommandExecutor
     private final ObjectMapper mapper;
     private final Clock clock;
     private final CompanionSourceStore sources;
+    private final CompanionSignIns signIns;
 
     public CompanionCommandExecutor(AssistantService assistant, AgendaService agenda, SetupSettingsService setup, ItemTaskStarter starts, AgentReviewService reviews,
             AgentTurnService turns, AgentTaskStore tasks, AgentTurnStore turnStore, QueuedInputStore queues, CompanionCatalogService catalog, CompanionWorkItemReader workItems,
             AgentApprovalStore approvals, AgentApprovalService decisions, WorkspaceHostingService hosting, PullRequestService pulls,
-            CompanionPairingService pairing, ObjectMapper mapper, Clock clock, CompanionSourceStore sources)
+            CompanionPairingService pairing, ObjectMapper mapper, Clock clock, CompanionSourceStore sources, CompanionSignIns signIns)
     {
         this.assistant = requireNonNull(assistant, "assistant is null");
         this.agenda = requireNonNull(agenda, "agenda is null");
@@ -131,6 +133,7 @@ public class CompanionCommandExecutor
         this.mapper = requireNonNull(mapper, "mapper is null");
         this.clock = requireNonNull(clock, "clock is null");
         this.sources = requireNonNull(sources, "sources is null");
+        this.signIns = requireNonNull(signIns, "signIns is null");
     }
 
     public record Outcome(String message, CompanionRequest.Result result, boolean uncertain) {}
@@ -175,6 +178,11 @@ public class CompanionCommandExecutor
                 authorize(request, accepted);
                 checked(() -> agenda.mark(mark.item(), mark.done() ? Optional.of(AgendaDay.Mark.DONE) : Optional.empty()), "That item is no longer on today's agenda");
                 yield done(mark.done() ? "Marked done on the Mac" : "Marked not done on the Mac", "agendaItem", mark.item(), Optional.empty());
+            }
+            case ShareSignIn share -> {
+                authorize(request, accepted);
+                yield new Outcome("Sent this Mac's sign-in", new CompanionRequest.Result("signIn", "accounts", Optional.empty(),
+                        Optional.of(signIns.seal(share.publicKey(), request.requestId()))), false);
             }
         };
     }
@@ -424,6 +432,7 @@ public class CompanionCommandExecutor
             case ReplyToDecision value -> requireSource(CompanionSourceDeletion.Kind.TASK, value.taskId(), observedAt);
             // Today belongs to the Mac, not to a deletable source.
             case MarkToday ignored -> {}
+            case ShareSignIn ignored -> {}
         }
     }
 

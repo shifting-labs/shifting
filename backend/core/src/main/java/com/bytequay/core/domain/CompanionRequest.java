@@ -32,13 +32,24 @@ public record CompanionRequest(String id, String grantId, String phoneId, String
         ACCEPTED, EXECUTING, COMPLETED, REJECTED, UNCERTAIN
     }
 
-    public record Result(String kind, String id, Optional<String> workspaceId)
+    /**
+     * What a request produced.
+     *
+     * @param sealed a sign-in hand-over's tokens, sealed to the phone's one-time key
+     */
+    public record Result(String kind, String id, Optional<String> workspaceId, Optional<String> sealed)
     {
         public Result
         {
             checkText(kind, "kind", 64);
             checkText(id, "id", 256);
             requireNonNull(workspaceId, "workspaceId is null");
+            sealed.ifPresent(value -> checkText(value, "sealed", 8192));
+        }
+
+        public Result(String kind, String id, Optional<String> workspaceId)
+        {
+            this(kind, id, workspaceId, Optional.empty());
         }
     }
 

@@ -15,7 +15,9 @@ import { companionID, object, type CompanionState } from './contracts';
 
 export type SignedRequest = { payload: string; signature: string };
 export type ReceiptResult = {
-  kind: 'assistantMessage' | 'task' | 'review' | 'turn' | 'assistantReply' | 'decision' | 'agendaItem'; id: string; workspaceID: string | null;
+  kind: 'assistantMessage' | 'task' | 'review' | 'turn' | 'assistantReply' | 'decision' | 'agendaItem' | 'signIn'; id: string; workspaceID: string | null;
+  /** A sign-in hand-over's tokens, sealed by the backend to the phone's one-time key; this relay never sees them in the clear. */
+  sealed?: string;
 };
 export type RequestReceipt = {
   version: 1; requestID: string; grantID: string; phoneID: string; macID: string; accountScope: string; wireHash: string;
@@ -66,10 +68,12 @@ export function signedRequests(value: unknown): SignedRequest[] {
 function result(value: unknown): ReceiptResult | null {
   if (value === null) return null;
   const row = object(value);
-  if (typeof row.kind !== 'string' || !['assistantMessage', 'task', 'review', 'turn', 'assistantReply', 'decision', 'agendaItem'].includes(row.kind)) {
+  if (typeof row.kind !== 'string' || !['assistantMessage', 'task', 'review', 'turn', 'assistantReply', 'decision', 'agendaItem', 'signIn'].includes(row.kind)
+    || (row.sealed !== undefined) !== (row.kind === 'signIn')) {
     throw new Error('Invalid companion receipt result.');
   }
-  return { kind: row.kind as ReceiptResult['kind'], id: identifier(row.id), workspaceID: row.workspaceID === null ? null : identifier(row.workspaceID) };
+  const selected: ReceiptResult = { kind: row.kind as ReceiptResult['kind'], id: identifier(row.id), workspaceID: row.workspaceID === null ? null : identifier(row.workspaceID) };
+  return row.sealed === undefined ? selected : { ...selected, sealed: base64(row.sealed, 6144) };
 }
 
 function receipt(value: unknown, state: CompanionState): RequestReceipt {

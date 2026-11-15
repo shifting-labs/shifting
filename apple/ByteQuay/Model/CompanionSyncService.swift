@@ -135,8 +135,13 @@ final class CompanionSyncService {
   }
 
   private(set) var contentBytes: Int64?
-  /// This iPhone's own GitHub and GitLab sign-ins, used to read pull requests without a Mac.
+  /// This iPhone's GitHub and GitLab sign-ins, used to read pull requests without a Mac.
   let hosting: HostingAccounts
+  /// How the last "Use my Mac's sign-in" went, for Settings.
+  private(set) var signInNote: String?
+  /// One-time keys for sign-in hand-overs still on their way, by request. Never saved: after a restart the user asks again,
+  /// and once a key is gone nothing the Mac sealed for it can be opened.
+  @ObservationIgnored private var signInKeys: [UUID: P256.KeyAgreement.PrivateKey] = [:]
   private(set) var snapshots: [UUID: MacSnapshot] = [:]
   private(set) var accountVerified = false
   private(set) var navigationID = UUID()
@@ -371,6 +376,7 @@ final class CompanionSyncService {
       }
       let receiptsComplete = await outbox.refresh(via: cloud)
       try checkGeneration(current)
+      await adoptSignIns()
       // Every device sweeps, so expired copies leave even when no Mac comes back. One page per refresh keeps it short.
       if !receiveOnly, sweepContinues || Date.now.timeIntervalSince(lastSweepAt) >= 86400 {
         sweepContinues = await (try? cloud.cleanExpiredDocuments(accountScope: scope)) ?? true
@@ -440,6 +446,7 @@ final class CompanionSyncService {
 
   func forget(_ macID: UUID, store: AppStore) {
     generation = UUID()
+    hosting.remove(from: macID)
     paired.removeAll { $0.id == macID }
     store.removeSavedData(macID: macID)
     removeSnapshot(macID)
@@ -619,6 +626,51 @@ final class CompanionSyncService {
         message = (error as? OutboxError)?.localizedDescription ?? Self.safeMessage(error)
       }
       return nil
+    }
+  }
+
+  /// Asks the Mac for its GitHub and GitLab sign-ins, sealed to a one-time key only this phone holds, and waits up to two
+  /// minutes for them; a push usually brings the answer sooner.
+  func useSignIn(from macID: UUID, store: AppStore) async {
+    let key = P256.KeyAgreement.PrivateKey()
+    guard let id = await send(.shareSignIn(publicKey: key.publicKey.derRepresentation.base64EncodedString()), macID: macID, store: store) else {
+      signInNote = String(localized: "The request couldn't be sent. Check that this iPhone is still paired with the Mac.")
+      return
+    }
+    signInKeys[id] = key
+    signInNote = String(localized: "Asking your Mac…")
+    for _ in 0 ..< 12 where signInKeys[id] != nil {
+      do { try await Task.sleep(for: .seconds(10)) } catch { return }
+      _ = await refresh(store: store, receiveOnly: true)
+    }
+    if signInKeys.removeValue(forKey: id) != nil {
+      signInNote = String(localized: "Your Mac didn't answer. Check that ByteQuay is open on it, then try again.")
+    }
+  }
+
+  private func adoptSignIns() async {
+    for (id, key) in signInKeys {
+      guard let entry = outbox.visibleEntries.first(where: { $0.id == id }), let receipt = entry.receipt, receipt.status.isTerminal else { continue }
+      signInKeys[id] = nil
+      guard receipt.status == .completed, let sealed = receipt.result?.sealed,
+            let signIns = try? SignIn.open(sealed, key: key, requestID: entry.request.requestID)
+      else {
+        signInNote = receipt.message
+        continue
+      }
+      var added: [String] = [], failed: [String] = []
+      for signIn in signIns {
+        do {
+          guard let provider = HostingAccount.Provider(rawValue: signIn.provider) else { throw HostingAccountError.invalidServer }
+          let account = try await hosting.add(provider: provider, serverHost: signIn.serverHost, token: signIn.token, from: entry.request.destinationMacID)
+          added.append("\(account.login) on \(account.serverHost)")
+        } catch {
+          failed.append(signIn.serverHost)
+        }
+      }
+      signInNote = [added.isEmpty ? nil : String(localized: "Signed in as \(added.formatted())."),
+                    failed.isEmpty ? nil : String(localized: "This iPhone couldn't reach \(failed.formatted()).")]
+        .compactMap(\.self).joined(separator: " ")
     }
   }
 

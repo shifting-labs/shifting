@@ -230,11 +230,16 @@ the Mac sleeps, and use the user's iCloud storage. Pull-request lists,
 overviews, checks, reviewers, discussion, changed files, and patches therefore
 never enter CloudKit.
 
-The phone signs in to each hosting account itself, through the provider's
-OAuth flow or a personal access token entered on the phone, and keeps the token
-in its own Keychain. A Mac never sends hosting credentials through CloudKit or
-pairing, so revoking the phone's token leaves every Mac's sign-in intact. The
-phone requests only the scopes its reads and writes need.
+The phone keeps each hosting token in its own Keychain. It gets one in either
+of two ways: the user pastes a personal access token on the phone, or taps
+"Use this Mac's sign-in" in Settings. A Mac sends its tokens only for that tap,
+and only for the accounts its watched repositories and Circles use. The phone
+sends a signed request with a one-time P-256 key that never leaves its memory.
+The Mac seals the tokens to that key with ECDH, HKDF-SHA256 bound to the
+request, and AES-256-GCM, and returns them in its signed receipt. CloudKit, the
+relay, and the receipt history hold only ciphertext, and once the key is gone
+nothing can open it. The phone then has the same access as the Mac's token, and
+forgetting that Mac deletes the tokens it handed over.
 
 A Mac publishes references, not pull-request content: each watched repository
 with its provider, server, owner, name, and hosting-account login; Circle

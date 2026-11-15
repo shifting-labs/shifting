@@ -382,20 +382,26 @@ private struct PairPage: View {
 
 /// GitHub or GitLab on this iPhone: a personal access token for reading pull requests and acting on them.
 private struct AccountPage: View {
+  @Environment(AppStore.self) private var store
   @Environment(CompanionSyncService.self) private var sync
   let provider: HostingAccount.Provider
   @State private var token = ""
   @State private var server = ""
   @State private var checking = false
   @State private var failed: String?
+  @State private var asking: UUID?
 
   var body: some View {
     let account = sync.hosting.accounts.first { $0.provider == provider }
+    let macs = Feed(store: store, sync: sync).macs.filter { sync.activeGrant($0.id) != nil }
     SettingsPage(title: provider.title) {
       if let account {
         GroupedSection {
           GroupedRow(title: String(localized: "Signed in as"), value: account.login)
           GroupedRow(title: String(localized: "Server"), value: account.serverHost)
+          if let mac = account.macID.flatMap({ id in sync.paired.first { $0.id == id } }) {
+            GroupedRow(title: String(localized: "From"), value: mac.grant.macName)
+          }
         }
         GroupedSection {
           Button { sync.hosting.remove(account) } label: {
@@ -405,6 +411,27 @@ private struct AccountPage: View {
           .buttonStyle(.plain)
         }
       } else {
+        if !macs.isEmpty {
+          GroupedSection(footer: String(localized: "The Mac sends the GitHub and GitLab sign-ins its repositories use, encrypted so only this iPhone can read them. Forgetting the Mac deletes them here.")) {
+            ForEach(macs) { mac in
+              Button { Task { await useSignIn(from: mac.id) } } label: {
+                HStack(spacing: 12) {
+                  DesignIcon(mac.icon, size: 18).foregroundStyle(mac.color).frame(width: 30, height: 30).background(BQ.raised, in: RoundedRectangle(cornerRadius: 8))
+                  Text("Use \(mac.name)'s sign-in").bqFont(17, 22).foregroundStyle(BQ.brandText).frame(maxWidth: .infinity, alignment: .leading)
+                  if asking == mac.id {
+                    Spinner(size: 16)
+                  }
+                }
+                .padding(.horizontal, 16).padding(.vertical, 10).frame(minHeight: 52).contentShape(Rectangle()).rowSeparator()
+              }
+              .buttonStyle(.plain)
+              .disabled(asking != nil)
+            }
+          }
+          if let note = sync.signInNote {
+            Text(note).bqFont(15, 20, relativeTo: .subheadline).foregroundStyle(BQ.fg2).padding(.horizontal, 12)
+          }
+        }
         GroupedSection(header: String(localized: "Personal access token"), footer: String(localized: "Scopes: \(provider == .github ? "repo, read:org" : "api, read_user")")) {
           SecureField("Token", text: $token).bqFont(17, 22).padding(.horizontal, 16).frame(minHeight: 52).rowSeparator()
             .textInputAutocapitalization(.never).autocorrectionDisabled()
@@ -432,6 +459,12 @@ private struct AccountPage: View {
         .disabled(token.isEmpty || checking)
       }
     }
+  }
+
+  private func useSignIn(from macID: UUID) async {
+    asking = macID
+    defer { asking = nil }
+    await sync.useSignIn(from: macID, store: store)
   }
 
   private func signIn() async {

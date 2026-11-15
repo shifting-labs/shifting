@@ -49,6 +49,7 @@ import com.bytequay.app.companion.CompanionRequestContract.QuestionAnswer;
 import com.bytequay.app.companion.CompanionRequestContract.ReplyTarget;
 import com.bytequay.app.companion.CompanionRequestContract.ReplyToDecision;
 import com.bytequay.app.companion.CompanionRequestContract.Request;
+import com.bytequay.app.companion.CompanionRequestContract.ShareSignIn;
 import com.bytequay.app.companion.CompanionRequestContract.Steer;
 import com.bytequay.app.companion.CompanionRequestContract.Stop;
 import com.bytequay.app.companion.CompanionRequestContract.TaskTarget;
@@ -58,6 +59,7 @@ import com.bytequay.app.service.settings.SetupPreferences;
 import com.bytequay.app.service.settings.SetupSettingsService;
 import com.bytequay.app.workspace.WorkspaceHostingService;
 import com.bytequay.core.domain.AgendaDay;
+import com.bytequay.core.domain.CompanionRequest;
 import com.bytequay.core.domain.CompanionSourceDeletion;
 import com.bytequay.core.store.CompanionSourceStore;
 import com.google.common.collect.ImmutableList;
@@ -68,8 +70,11 @@ import org.mockito.MockMakers;
 
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.security.KeyPairGenerator;
+import java.security.spec.ECGenParameterSpec;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.Base64;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
@@ -103,6 +108,7 @@ class TestCompanionCommandExecutor
     private final CompanionWorkItemReader workItems = mock(CompanionWorkItemReader.class);
     private final AssistantService assistant = mock(AssistantService.class);
     private final AgendaService agenda = mock(AgendaService.class);
+    private final CompanionSignIns signIns = mock(CompanionSignIns.class);
     private final SetupSettingsService setup = mock(SetupSettingsService.class);
     private final AgentTurnService turns = mock(AgentTurnService.class);
     private final AgentTaskStore tasks = mock(AgentTaskStore.class);
@@ -207,6 +213,22 @@ class TestCompanionCommandExecutor
         verify(agenda).mark("pr:sample/app#142", Optional.empty());
         assertThatThrownBy(() -> executor(test).execute(request(new MarkToday("2027-01-14", "pr:sample/app#142", true)), test.rows.get(ID)))
                 .isInstanceOf(CompanionCommandExecutor.Refused.class).hasMessageContaining("passed");
+    }
+
+    @Test
+    void handsOverTheMacsSignInSealedForTheAskingPhone()
+            throws Exception
+    {
+        KeyPairGenerator generator = KeyPairGenerator.getInstance("EC");
+        generator.initialize(new ECGenParameterSpec("secp256r1"));
+        String key = Base64.getEncoder().encodeToString(generator.generateKeyPair().getPublic().getEncoded());
+        when(signIns.seal(key, ID)).thenReturn("c2VhbGVk");
+        CompanionRequestsFixture test = new CompanionRequestsFixture();
+        Request request = request(new ShareSignIn(key));
+        test.service.accept(CompanionRequestsFixture.signed(request));
+        CompanionRequest.Result result = executor(test).execute(request, test.rows.get(ID)).result();
+        assertThat(result.kind()).isEqualTo("signIn");
+        assertThat(result.sealed()).contains("c2VhbGVk");
     }
 
     @Test
@@ -534,7 +556,7 @@ class TestCompanionCommandExecutor
         return new CompanionCommandExecutor(assistant, agenda, setup, starts, mock(AgentReviewService.class), turns, tasks, turnStore, queues, catalog, workItems,
                 approvals, decisions,
                 mock(WorkspaceHostingService.class), mock(PullRequestService.class), test.pairing,
-                CompanionRequestsFixture.MAPPER, clock, sources);
+                CompanionRequestsFixture.MAPPER, clock, sources, signIns);
     }
 
     private static Request request(Operation operation)

@@ -83,6 +83,7 @@ extension OutboxEntry {
     case .steer: "Steer turn"
     case .replyToDecision: "Decision response"
     case let .markToday(_, _, done): done ? "Mark done" : "Mark not done"
+    case .shareSignIn: "Use Mac's sign-in"
     }
   }
 }

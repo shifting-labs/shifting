@@ -14,6 +14,7 @@
 package com.bytequay.app.companion;
 
 import com.bytequay.core.domain.CompanionRequest;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonSubTypes;
 import com.fasterxml.jackson.annotation.JsonTypeInfo;
@@ -93,9 +94,10 @@ public final class CompanionRequestContract
             @JsonSubTypes.Type(value = Stop.class, name = "stop"),
             @JsonSubTypes.Type(value = Steer.class, name = "steer"),
             @JsonSubTypes.Type(value = ReplyToDecision.class, name = "replyToDecision"),
-            @JsonSubTypes.Type(value = MarkToday.class, name = "markToday")})
+            @JsonSubTypes.Type(value = MarkToday.class, name = "markToday"),
+            @JsonSubTypes.Type(value = ShareSignIn.class, name = "shareSignIn")})
     public sealed interface Operation
-            permits AssistantMessage, StartTask, StartWorkItem, ContinueTask, StartReview, Stop, Steer, ReplyToDecision, MarkToday {}
+            permits AssistantMessage, StartTask, StartWorkItem, ContinueTask, StartReview, Stop, Steer, ReplyToDecision, MarkToday, ShareSignIn {}
 
     public record AssistantMessage(@JsonProperty("conversationID") String conversationId, String text, AssistantContext context)
             implements Operation
@@ -209,6 +211,20 @@ public final class CompanionRequestContract
         }
     }
 
+    /**
+     * Asks for this Mac's GitHub and GitLab sign-ins, sealed so only the asking phone can open them.
+     *
+     * @param publicKey the phone's one-time P-256 key-agreement key, as base64 X.509 DER
+     */
+    public record ShareSignIn(String publicKey)
+            implements Operation
+    {
+        public ShareSignIn
+        {
+            CompanionPairingService.publicKey(publicKey);
+        }
+    }
+
     @JsonTypeInfo(use = JsonTypeInfo.Id.NAME, property = "kind")
     @JsonSubTypes({@JsonSubTypes.Type(value = TaskTarget.class, name = "task"), @JsonSubTypes.Type(value = ReplyTarget.class, name = "assistantReply")})
     public sealed interface ExecutionTarget
@@ -293,11 +309,17 @@ public final class CompanionRequestContract
         }
     }
 
-    public record Result(String kind, String id, @JsonProperty("workspaceID") Optional<String> workspaceId)
+    /**
+     * What a request produced, as the phone sees it.
+     *
+     * @param sealed this Mac's sign-ins, sealed to the phone's one-time key; only a sign-in hand-over has it
+     */
+    public record Result(String kind, String id, @JsonProperty("workspaceID") Optional<String> workspaceId,
+            @JsonInclude(JsonInclude.Include.NON_ABSENT) Optional<String> sealed)
     {
         static Result of(CompanionRequest.Result result)
         {
-            return new Result(result.kind(), result.id(), result.workspaceId());
+            return new Result(result.kind(), result.id(), result.workspaceId(), result.sealed());
         }
     }
 

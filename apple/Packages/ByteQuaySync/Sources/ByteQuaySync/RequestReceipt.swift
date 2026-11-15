@@ -23,25 +23,32 @@ public struct RequestReceipt: Codable, Equatable, Sendable {
   }
 
   public struct Result: Codable, Equatable, Sendable {
-    public enum Kind: String, Codable, Sendable { case assistantMessage, task, review, turn, assistantReply, decision, agendaItem }
+    public enum Kind: String, Codable, Sendable { case assistantMessage, task, review, turn, assistantReply, decision, agendaItem, signIn }
     public let kind: Kind
     public let id: String
     public let workspaceID: String?
+    /// The Mac's sign-ins sealed to the phone's one-time key; only a sign-in hand-over has it.
+    public let sealed: String?
 
-    public init(kind: Kind, id: String, workspaceID: String? = nil) throws {
+    public init(kind: Kind, id: String, workspaceID: String? = nil, sealed: String? = nil) throws {
       try receiptID(id)
       if let workspaceID {
         try receiptID(workspaceID)
       }
+      if let sealed {
+        guard sealed.utf8.count <= 8192, Data(base64Encoded: sealed) != nil else { throw PairingError.invalidData }
+      }
       self.kind = kind
       self.id = id
       self.workspaceID = workspaceID
+      self.sealed = sealed
     }
 
-    private enum CodingKeys: String, CodingKey { case kind, id, workspaceID }
+    private enum CodingKeys: String, CodingKey { case kind, id, workspaceID, sealed }
     public init(from decoder: any Decoder) throws {
       let v = try decoder.container(keyedBy: CodingKeys.self)
-      try self.init(kind: v.decode(Kind.self, forKey: .kind), id: v.decode(String.self, forKey: .id), workspaceID: v.decodeIfPresent(String.self, forKey: .workspaceID))
+      try self.init(kind: v.decode(Kind.self, forKey: .kind), id: v.decode(String.self, forKey: .id), workspaceID: v.decodeIfPresent(String.self, forKey: .workspaceID),
+                    sealed: v.decodeIfPresent(String.self, forKey: .sealed))
     }
   }
 
