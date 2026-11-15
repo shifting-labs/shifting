@@ -834,9 +834,7 @@ describe('agent task side panel', () => {
       repository: 'owner/repository',
     });
     expect(markup).toContain('No pull request yet');
-    expect(markup).toContain('<code>reuse-resolved-field-index</code>');
-    expect(markup).toContain('<strong>owner/repository</strong>');
-    expect(markup).toContain('A pull request opened from the agent or on the remote appears at the next check.');
+    expect(markup).toContain('<span class="agt-nopr__branch" title="reuse-resolved-field-index">reuse-resolved-field-index</span>');
   });
 
   it('offers a re-check only while the branch has no pull request of its own', () => {

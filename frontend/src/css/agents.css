@@ -2677,76 +2677,53 @@
   background: var(--bg-purple);
 }
 
-/* The PR tab before the branch has one: the design's centred empty state. */
+/* The PR tab before the branch has one: a short block, then the related pull requests under a rule. */
 .agt-nopr {
   display: flex;
   flex-direction: column;
-  align-items: center;
-  padding: 44px 18px 0;
-  text-align: center;
-}
-
-.agt-nopr__mark {
-  display: inline-flex;
-  width: 38px;
-  height: 38px;
-  align-items: center;
-  justify-content: center;
-  border-radius: 50%;
-  background: light-dark(#f1f3f5, var(--dark-subtle));
-  color: var(--fg-dim);
-}
-
-.agt-nopr__mark > svg {
-  width: 17px;
-  height: 17px;
-  stroke-width: 1.75;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+  padding: 18px 16px 16px;
 }
 
 .agt-nopr__title {
-  margin-top: 12px;
-  font-size: 14px;
-  font-weight: 700;
+  font-size: 15px;
 }
 
-.agt-nopr__body {
-  max-width: 330px;
-  margin-top: 6px;
-  font-size: 12.5px;
-  color: var(--fg-muted);
-  line-height: 1.55;
-}
-
-.agt-nopr__body code {
+.agt-nopr__branch {
+  max-width: 100%;
+  box-sizing: border-box;
+  overflow: hidden;
+  padding: 2px 6px;
+  border-radius: 5px;
+  background: light-dark(#ddf4ff, rgb(56 139 253 / 15%));
+  color: var(--accent);
   font-family: ui-monospace, Menlo, 'Roboto Mono', monospace;
   font-size: 11.5px;
-  color: var(--accent);
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 .agt-nopr__check {
-  height: 30px;
-  margin-top: 16px;
-  border: 1px solid light-dark(rgba(31, 35, 40, 0.14), rgb(210 220 235 / 14%));
-  border-radius: 8px;
-  background: light-dark(#1f883d, #287a43);
-  color: var(--on-solid);
-  padding: 0 14px;
-  font-size: 12.5px;
-  font-weight: 600;
+  height: 28px;
+  padding: 0 12px;
+  border: 1px solid light-dark(#d8dee4, var(--dark-border));
+  border-radius: 6px;
+  background: var(--surface-canvas);
+  color: var(--fg-default);
+  font-size: 13px;
+  white-space: nowrap;
   cursor: pointer;
 }
 
-.agt-nopr__check:disabled {
-  background: light-dark(#94d3a2, var(--dark-green-soft));
-  cursor: not-allowed;
+.agt-nopr__check:hover:not(:disabled) {
+  background: light-dark(#f6f8fa, var(--dark-subtle));
 }
 
-.agt-nopr__note {
-  max-width: 320px;
-  margin-top: 10px;
-  font-size: 11.5px;
+.agt-nopr__check:disabled {
   color: var(--fg-dim);
-  line-height: 1.5;
+  cursor: default;
 }
 
 .agt-panel__head {

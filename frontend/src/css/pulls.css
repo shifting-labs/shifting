@@ -526,8 +526,6 @@
 .pull-detail__agents { display: inline-flex; gap: 6px; border-left: 1px solid var(--line-default); margin-left: 2px; padding-left: 8px; }
 .pull-detail__tabs .pull-detail__agents button[aria-current="true"] { background: var(--bg-info); color: var(--accent); cursor: default; }
 .pull-detail__subtoolbar { display: flex; min-width: 0; align-items: center; flex-wrap: wrap; gap: 6px 10px; margin-top: 5px; }
-.pull-detail__subtabs { flex: 0 0 auto; }
-.pull-detail__subtabs button { min-height: 28px; border-radius: 8px; padding: 4px 9px; font-size: var(--font-size-md); }
 /* One pill: the label and its × share the fill, so the buttons inside stay transparent. */
 .pull-detail__utility { display: inline-flex; align-items: center; border-radius: 12px; }
 .pull-detail__utility:hover { background: light-dark(#f6f8fa, var(--dark-subtle)); }
@@ -536,7 +534,6 @@
 .pull-detail__tabs .pull-detail__utility-close { min-height: 0; margin: 0 7px 0 -7px; border-radius: 6px; color: var(--fg-dim); padding: 3px; }
 .pull-detail__tabs .pull-detail__utility-close:hover { background: light-dark(#e3e6ea, var(--dark-subtle)); color: var(--fg-strong); }
 .pull-detail__utility-close svg { width: 14px; height: 14px; }
-.pull-detail__changes-tools { position: relative; display: flex; min-width: 0; flex: 1 1 100%; align-items: center; flex-wrap: wrap; gap: 6px; }
 .pull-detail__changes-toolbar { display: contents; }
 .pull-detail__changes-toolbar:empty { display: none; }
 .pull-detail__changes-toolbar .pull-changes__toolbar { display: contents; }

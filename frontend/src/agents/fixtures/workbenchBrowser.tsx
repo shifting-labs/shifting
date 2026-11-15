@@ -36,7 +36,7 @@ import WorktreeChanges from '../../pulls/code-tests/WorktreeChanges';
 import { initialAgentTaskState } from '../model';
 import { createPreviewBridge, previewTask, TASK_BODY_NOOPS } from './previewBridge';
 import type { TaskDiscussionDto } from '../discussions/contracts';
-import type { AgentTaskDto, Bridge } from '../../types';
+import type { AgentTaskDto, Bridge, RelatedPullRequestDto } from '../../types';
 import type { CodeHostRef, WorktreeChangesDto, WorktreeChangesRequest } from '../../pulls/code-tests/contracts';
 import { assert, button, changeInput, settle, element, until } from '../../fixtures/harness';
 import '../../css/base.css';
@@ -71,8 +71,12 @@ export async function run(keepMounted = false, showChanges = false, zoomChanges 
     readCodeFile: async () => ({ path: 'notes.txt', content: 'local\n', contentHash: 'hash', editable: true,
       readOnlyReason: null, unavailableReason: null, prPatch: null, lineChanges: [] }),
     listCodeRuns: async () => [],
+    getRelatedPullRequests: async (): Promise<RelatedPullRequestDto[]> => [{ relation: 'LINKED', direction: null, repo: 'acme/query-engine',
+      pullRequest: { number: 48210, title: 'Cover dynamic filter pruning when the probe side is empty in connector tests', state: 'open', draft: false, checks: null, body: null },
+      task: null }],
+    fetchPullRequestDetailByRef: async () => { throw new Error('Details unavailable'); },
   } satisfies Pick<Bridge, 'findTaskAgentReview' | 'listLocalReviewComments' | 'getAgentTask' | 'readWorktreeChanges'
-    | 'listCodeFiles' | 'readCodeFile' | 'listCodeRuns'>;
+    | 'listCodeFiles' | 'readCodeFile' | 'listCodeRuns' | 'getRelatedPullRequests' | 'fetchPullRequestDetailByRef'>;
   const originalBridge = window.bridge;
   Object.assign(window, { bridge });
   const { host, root, dispose } = createFixtureRoot();
@@ -115,6 +119,7 @@ export async function run(keepMounted = false, showChanges = false, zoomChanges 
     assert(host.querySelector('[aria-label="Changes source"]') === null && picker.closest('.tb-subrow') !== null,
       'Local Changes must keep its scope control in the Changes toolbar without a source selector');
     assert(host.querySelectorAll('.pull-changes__toolbar').length === 1, 'Changes must have exactly one toolbar');
+    assert((picker.closest('.tb-subrow')?.getBoundingClientRect().height ?? 0) < 60, 'The Changes toolbar stays one row and leaves the panel to the diff');
     assert(host.querySelector('.pull-file-tree') === null, 'A task side panel must start with the changed-file sidebar closed');
     picker.value = 'UNCOMMITTED'; picker.dispatchEvent(new Event('change', { bubbles: true })); await settle();
     assert(requests.at(-1)?.request.scope === 'UNCOMMITTED', 'Uncommitted selection must read the task working copy');
@@ -127,6 +132,14 @@ export async function run(keepMounted = false, showChanges = false, zoomChanges 
     desktop.report({ files: ['notes.txt'], drafts: 0 }); await settle();
     click('Pull request'); await settle();
     assert(host.textContent?.includes('No pull request yet') === true, 'The PR destination must show its actual empty state');
+    await until(() => host.querySelector('.rel-nopr .rel-row') !== null, 'The empty PR view lists the pull requests around the task');
+    assert(host.querySelector('.agt-panel .tb-subrow')?.textContent === 'No pull request yet', 'The PR row says the task has no pull request of its own');
+    host.querySelector<HTMLElement>('.rel-nopr .rel-row')?.click(); await settle();
+    const back = host.querySelector<HTMLButtonElement>('.agt-panel .tb-back');
+    assert(back?.textContent === 'This task' && host.querySelector('.rel-switcher')?.textContent?.includes('#48210') === true,
+      'A related pull request picked without one of the task\'s own shows in the panel with the way back');
+    back.click(); await settle();
+    assert(host.querySelector('.rel-nopr') !== null && host.querySelector('.agt-panel .tb-back') === null, 'Back returns to the task\'s empty PR view');
     assert(getComputedStyle(editor).display !== 'none' && editor.closest('[hidden]') !== null, 'The code editor must be hidden through its kept ancestor');
     click('Tears of time'); await settle();
     assert(host.querySelector('.ct-ide-surface') === editor && desktop.opens === 1, 'Switching destinations must retain the editor and unsaved draft');

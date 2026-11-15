@@ -302,7 +302,7 @@ export default function TaskSidePanel({
     onSelectTab('pr');
   };
   const views: PanelView[] = [
-    { key: 'pr', label: pullRequest === null ? 'Pull request' : `Pull request #${pullRequest.number}`, icon: VIEW_ICONS.pr, count: relatedCount > 1 ? relatedCount : undefined },
+    { key: 'pr', label: pullRequest === null ? 'Pull request' : `Pull request #${pullRequest.number}`, icon: VIEW_ICONS.pr, count: relatedCount > 0 ? relatedCount : undefined },
     { key: pullRequest === null ? 'changes' : 'files', label: 'Changes', icon: VIEW_ICONS.changes },
     { key: 'review', label: 'Summary', icon: VIEW_ICONS.summary },
     { key: 'code', label: 'Tears of time', icon: VIEW_ICONS.code, disabled: codeAvailable ? undefined : 'The task’s worktree is unavailable' },
@@ -319,29 +319,6 @@ export default function TaskSidePanel({
   const tabs = <TaskPanelBar views={views} active={tab} onSelect={key => onSelectTab(key as PanelTab)} reviewer={reviewer} extras={extras} onHidePanel={onHidePanel} />;
   const prState = pullRequest === null ? null : (pullRequestDetail.detail?.state ?? pullRequest.state)?.toLowerCase() === 'merged' ? 'merged'
     : (pullRequestDetail.detail?.state ?? pullRequest.state)?.toLowerCase() === 'closed' ? 'closed' : (pullRequestDetail.detail?.draft ?? pullRequest.draft) ? 'draft' : 'open';
-  const prRow = pullRequest === null ? null : <div className="tb-subrow">
-    {shown !== undefined && <><button type="button" className="tb-back" title={`Back to #${pullRequest.number}, this task's pull request`}
-      onClick={() => setShownKey(null)}><ChevronLeft aria-hidden="true" />#{pullRequest.number}</button><span className="tb-sep" aria-hidden="true" /></>}
-    {task?.interactive === true && ownKey !== null
-      ? <RelatedPrSwitcher items={related.items} current={shown === undefined ? ownKey : shownKey ?? ownKey} ownRepo={pullRequest.repo} onPick={pickRelated}
-        onLink={related.link} onUnlink={related.unlink} />
-      : <span className={`tb-pr is-${prState}`} title={pullRequest.title}><GitPullRequest aria-hidden="true" />#{pullRequest.number}</span>}
-    <span className="tb-gap" />
-    <button type="button" className="tb-icon" title={pullRequestDetail.loading ? 'Refreshing pull request…' : 'Refresh'} aria-label="Refresh pull request"
-      aria-busy={pullRequestDetail.loading} disabled={pullRequestDetail.loading} onClick={() => { void pullRequestDetail.refresh(); }}>
-      <span className={`bq-spinner${pullRequestDetail.loading ? ' is-spinning' : ''}`}><RefreshCw aria-hidden="true" /></span>
-    </button>
-    {onOpenPullRequest !== undefined && <button type="button" className="tb-icon" title="Open larger · Esc returns" aria-label="Open the pull request larger"
-      onClick={() => shown?.pullRequest != null
-        ? zoomReference({ kind: 'pull', repo: shown.repo, number: shown.pullRequest.number })
-        : onOpenPullRequest(pullRequest.number)}><Maximize2 aria-hidden="true" /></button>}
-  </div>;
-  const reviewable = pullRequest !== null && pullRequestDetail.detail !== null && pullRequestDetail.detail.state?.toLowerCase() === 'open';
-  const changesRow = <div className="tb-subrow pull-detail__changes-tools">
-    <div className="pull-detail__changes-toolbar" ref={setChangesToolbar} />
-    {reviewable && pullRequestDetail.detail !== null && <SubmitReviewButton className="bq-btn is-primary" pr={pullRequest} detail={pullRequestDetail.detail}
-      review={review} onReviewChange={updateReview} pendingComments={pullRequestPendingComments} onReviewSubmitted={pullRequestDetail.replace} />}
-  </div>;
   const pullRequestNotice = pullRequestError !== null
     ? <div className="agt-note" role="status">
         Could not refresh this task&apos;s pull request. {pullRequestError}{' '}
@@ -352,6 +329,35 @@ export default function TaskSidePanel({
     : pullRequest === null && pullRequestLoading && !pullRequestChecked
       ? <div className="agt-muted agt-panel__empty" role="status">Checking for a pull request…</div>
       : null;
+  // Without a PR of its own the row says so, and a related PR picked from the list shows here with the way back.
+  const currentKey = shown === undefined ? ownKey : shownKey;
+  const prRow = currentKey === null ? pullRequestNotice === null && <div className="tb-subrow">
+    <span className="tb-pr is-none"><GitPullRequest aria-hidden="true" />No pull request yet</span>
+  </div> : <div className="tb-subrow">
+    {shown !== undefined && <><button type="button" className="tb-back"
+      title={pullRequest === null ? 'Back to this task' : `Back to #${pullRequest.number}, this task's pull request`}
+      onClick={() => setShownKey(null)}><ChevronLeft aria-hidden="true" />{pullRequest === null ? 'This task' : `#${pullRequest.number}`}</button>
+      <span className="tb-sep" aria-hidden="true" /></>}
+    {task?.interactive === true
+      ? <RelatedPrSwitcher items={related.items} current={currentKey} ownRepo={pullRequest?.repo ?? repository ?? ''} onPick={pickRelated}
+        onLink={related.link} onUnlink={related.unlink} />
+      : pullRequest !== null && <span className={`tb-pr is-${prState}`} title={pullRequest.title}><GitPullRequest aria-hidden="true" />#{pullRequest.number}</span>}
+    <span className="tb-gap" />
+    {pullRequest !== null && <button type="button" className="tb-icon" title={pullRequestDetail.loading ? 'Refreshing pull request…' : 'Refresh'} aria-label="Refresh pull request"
+      aria-busy={pullRequestDetail.loading} disabled={pullRequestDetail.loading} onClick={() => { void pullRequestDetail.refresh(); }}>
+      <span className={`bq-spinner${pullRequestDetail.loading ? ' is-spinning' : ''}`}><RefreshCw aria-hidden="true" /></span>
+    </button>}
+    {onOpenPullRequest !== undefined && <button type="button" className="tb-icon" title="Open larger · Esc returns" aria-label="Open the pull request larger"
+      onClick={() => shown?.pullRequest != null
+        ? zoomReference({ kind: 'pull', repo: shown.repo, number: shown.pullRequest.number })
+        : pullRequest !== null && onOpenPullRequest(pullRequest.number)}><Maximize2 aria-hidden="true" /></button>}
+  </div>;
+  const reviewable = pullRequest !== null && pullRequestDetail.detail !== null && pullRequestDetail.detail.state?.toLowerCase() === 'open';
+  const changesRow = <div className="tb-subrow pull-detail__changes-tools">
+    <div className="pull-detail__changes-toolbar" ref={setChangesToolbar} />
+    {reviewable && pullRequestDetail.detail !== null && <SubmitReviewButton className="bq-btn is-primary" pr={pullRequest} detail={pullRequestDetail.detail}
+      review={review} onReviewChange={updateReview} pendingComments={pullRequestPendingComments} onReviewSubmitted={pullRequestDetail.replace} />}
+  </div>;
   const detail = pullRequestDetail.detail;
   const codeBody = !codeAvailable && tab === 'code' ? <div className="agt-panel__empty">The task&apos;s worktree is unavailable.</div>
     : codeAvailable && (codeVisited || tab === 'code') ? (
@@ -418,11 +424,11 @@ export default function TaskSidePanel({
       <PanelFrame label={pullRequest === null ? 'Pull request' : `Pull request #${pullRequest.number}`} tabs={tabs} toolbar={prRow} width={width} overview={pullRequest !== null} {...code}>
         {pullRequestNotice}
         {pullRequest === null
-          ? pullRequestNotice === null && <>
-            <NoPullRequestView branch={branch} repository={repository} onCheck={onRefreshPullRequests} checking={pullRequestLoading} />
+          ? pullRequestNotice === null && (shown !== undefined ? <RelatedPrView key={`${shown.repo}#${shown.pullRequest?.number}`} shown={shown} /> : <>
+            <NoPullRequestView branch={branch} onCheck={onRefreshPullRequests} checking={pullRequestLoading} />
             {task?.interactive === true && <div className="rel-nopr"><RelatedPrList items={related.items} current={null} ownRepo={repository ?? ''} onPick={pickRelated}
               onLink={related.link} onUnlink={related.unlink} /></div>}
-          </>
+          </>)
           : shown !== undefined ? <RelatedPrView key={`${shown.repo}#${shown.pullRequest?.number}`} shown={shown} />
           : (
             <TaskPullRequestView localReview={localThreads} privateThreads={privateThreads}

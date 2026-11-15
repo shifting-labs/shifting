@@ -17,10 +17,12 @@
 .agt-screen-head.is-topbar { padding: 0 10px 0 8px; gap: 4px; }
 .agt-screen-head.is-topbar .agt-screen-head__title { display: flex; flex: 1 1 auto; min-width: 0; align-items: center; gap: 6px; }
 
-.tb-repo { display: inline-flex; flex: 0 4 auto; min-width: 24px; max-width: 160px; align-items: center; gap: 6px; margin-left: 4px; color: var(--fg-dim); font-size: 13px; }
+.tb-repo { display: inline-flex; flex: 0 4 auto; min-width: 46px; max-width: 160px; align-items: center; gap: 6px; margin-left: 4px; color: var(--fg-dim); font-size: 13px; }
 .tb-repo > span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .tb-slash { flex: none; color: var(--fg-dim); }
-.tb-title-host { position: relative; display: inline-flex; flex: 0 1 auto; min-width: 40px; }
+.tb-title-host { position: relative; display: inline-flex; flex: 0 1 auto; min-width: 40px; margin-left: -4px; }
+/* The host carries the pull-in: a negative margin on the button itself came off its width and cut the title's last letters. */
+.tb-title-host > .tb-title { margin-left: 0; }
 .tb-title { display: inline-flex; min-width: 40px; max-width: 100%; height: 28px; align-items: center; gap: 4px; margin-left: -4px; padding: 0 4px 0 6px; overflow: hidden; border: 0; border-radius: 6px; background: none; color: var(--fg-default); font: inherit; font-size: 14px; cursor: pointer; }
 .tb-title > span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .tb-title > svg { flex: none; width: 14px; height: 14px; color: var(--fg-dim); }
@@ -77,6 +79,10 @@ button.tb-title:focus-visible { outline: none; box-shadow: 0 0 0 2px light-dark(
 .tb-pr.is-draft > svg { color: var(--fg-dim); }
 .tb-pr.is-merged > svg { color: var(--fg-purple); }
 .tb-pr.is-closed > svg { color: var(--fg-danger); }
+.tb-pr.is-none { padding-left: 0; color: var(--fg-muted); white-space: nowrap; }
+.tb-pr.is-none > svg { color: var(--fg-dim); }
+/* The Changes row grows to a second line in a narrow panel instead of pushing its controls off the edge. */
+.tb-subrow.pull-detail__changes-tools { position: relative; height: auto; min-height: 40px; flex-wrap: wrap; padding-block: 5px; }
 .tb-icon { display: grid; flex: none; width: 28px; height: 28px; place-items: center; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--fg-muted); cursor: pointer; }
 .tb-icon:hover:not(:disabled) { color: var(--fg-default); background: light-dark(rgb(31 35 40 / 6%), rgb(240 246 252 / 7%)); }
 .tb-icon:disabled { cursor: wait; }
@@ -87,7 +93,9 @@ button.tb-title:focus-visible { outline: none; box-shadow: 0 0 0 2px light-dark(
 
 /* The PR page and the review task wear the same bar: the PR's title opens its menu, then the views, then Developer and Reviewer as labeled links. */
 .pull-detail__header--bar { display: flex; flex: none; flex-direction: column; min-width: 0; }
-.pull-detail__bar .tb-title-host { flex: 0 1 auto; }
+/* The title takes the free width, so the views and agent links sit at the bar's end. */
+.pull-detail__bar .tb-title-host { flex: 1 1 auto; }
+.pull-detail__bar .tb-title-host ~ .tb-gap { flex: none; }
 .tb-title__suffix { flex: none; color: var(--fg-dim); font-variant-numeric: tabular-nums; }
 .tb-link { position: relative; display: inline-flex; flex: none; height: 28px; align-items: center; gap: 5px; padding: 0 8px; border: 0; border-radius: 7px; background: none; color: var(--fg-muted); font: inherit; font-size: 12.5px; white-space: nowrap; cursor: pointer; }
 .tb-link > svg { width: 15px; height: 15px; }
