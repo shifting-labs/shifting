@@ -139,10 +139,10 @@ describe('PullOverview', () => {
     expect(mergeAction(value, mergeQueue)).toEqual(expected);
   });
 
-  it('draws checks, conflicts and the action in one box under the title, before the description', () => {
+  it('draws checks, conflicts and the action in one box at the end of the activity, before the composer', () => {
     const html = renderToStaticMarkup(<PullOverview pr={pullRequest()} detail={{ ...detail(), viewerCanWrite: true }} onRefresh={async () => {}} />);
-    expect(html.indexOf('class="merge-box"')).toBeGreaterThan(html.indexOf('pr-overview__title'));
-    expect(html.indexOf('class="merge-box"')).toBeLessThan(html.indexOf('pr-description'));
+    expect(html.indexOf('class="merge-box"')).toBeGreaterThan(html.indexOf('pr-description'));
+    expect(html.indexOf('class="merge-box"')).toBeLessThan(html.indexOf('class="pr-composer'));
     expect(html).toContain('title="1 failed, 1 passed"');
     expect(html).toContain('No conflicts');
     expect(html).toContain('<button type="button" class="bq-btn" disabled="" title="1 check failing">Merge when ready</button>');

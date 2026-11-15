@@ -178,7 +178,6 @@ export default function PullOverview({ pr, detail, contributorsWorkspaceId, work
         </div>
       </section>
 
-      <MergeBox pr={pr} detail={detail} onRefresh={onRefresh} onDetailUpdate={onDetailUpdate} />
       <div className="pr-overview__rule" />
       <PullMetadata detail={detail} contributorsWorkspaceId={contributorsWorkspaceId} onDetailUpdate={onDetailUpdate} />
       {detail.unavailableSections.length > 0 && (
@@ -204,6 +203,7 @@ export default function PullOverview({ pr, detail, contributorsWorkspaceId, work
               onQuote={body => setQuotedReply(current => ({ id: (current?.id ?? 0) + 1, body }))} />
           </div>
         ) : null)}
+        <MergeBox pr={pr} detail={detail} onRefresh={onRefresh} onDetailUpdate={onDetailUpdate} />
       </section>
       <DiscussionComposer
         betterWords

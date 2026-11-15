@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 /* Checks, conflicts and the merge action in one box under the PR title. Nothing here is bold. */
-.merge-box { display: flex; flex-direction: column; min-width: 0; margin-top: 16px; overflow: hidden; border: 1px solid light-dark(#d8dee4, var(--dark-border)); border-radius: 8px; background: var(--surface-canvas); color: var(--fg-default); font-size: 13px; }
+.merge-box { display: flex; flex-direction: column; min-width: 0; margin-top: 4px; overflow: hidden; border: 1px solid light-dark(#d8dee4, var(--dark-border)); border-radius: 8px; background: var(--surface-canvas); color: var(--fg-default); font-size: 13px; }
 .merge-box > * + * { border-top: 1px solid light-dark(#d8dee4, var(--dark-border)); }
 .merge-box > [hidden] { display: none; }
 .merge-box__checks-head { display: flex; min-width: 0; align-items: center; }

@@ -436,12 +436,13 @@ download that translation. Hover the finished words to see what you said.
 2. Read activity in the **Pull request** view. Inspect files in **Changes**.
 3. Select diff lines, choose **Add to review**, then **Submit review** in the
    Changes toolbar.
-4. Merge from the box under the PR title. It folds checks to counts (unfold
-   them for **Show log** and **Open in browser**), lists conflicting files, and
-   offers one action. With a merge queue, **Merge when ready** adds the PR to
-   the queue and **Remove** takes it out. Without one, **Merge when ready** turns
-   on auto-merge while checks run (**Cancel** turns it off), and **Merge** asks
-   once before merging. **Monitor PR** follows updates.
+4. Merge from the box at the end of the PR's activity. It folds checks to
+   counts (unfold them for **Show log** and **Open in browser**), lists
+   conflicting files, and offers one action. With a merge queue, **Merge when
+   ready** adds the PR to the queue and **Remove** takes it out. Without one,
+   **Merge when ready** turns on auto-merge while checks run (**Cancel** turns
+   it off), and **Merge** asks once before merging. **Monitor PR** follows
+   updates.
 
 **Post now** and **Reply** publish at once; **Add to review** keeps comments
 pending until you submit.
