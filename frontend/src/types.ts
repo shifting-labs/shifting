@@ -1269,6 +1269,15 @@ export type LinkedWorkspaceWorkDto = {
   pullRequest: LinkedPullRequestDto | null;
 };
 
+/** One pull request around a task, or a linked task that has not opened one yet, and how it relates. */
+export type RelatedPullRequestDto = {
+  relation: 'THIS' | 'STARTED_FROM_HERE' | 'STARTED_THIS' | 'MENTIONED' | 'LINKED';
+  direction: RelatedWorkspaceDto['position'] | null;
+  repo: string;
+  pullRequest: LinkedPullRequestDto | null;
+  task: { workspaceId: string; taskId: string; title: string; state: string } | null;
+};
+
 /** A linked task's pull request as stored; checks and body stay null until its detail was read once. */
 export type LinkedPullRequestDto = {
   number: number; title: string; state: string; draft: boolean;
@@ -1944,6 +1953,7 @@ export type Bridge = LabBridge & WorkItemBridge & JiraBridge & GoogleBridge & Ar
   resumeBackportChain: (workspaceId: string, id: string) => Promise<BackportChainViewDto>;
   getLinkedWorkspaceWork: (workspaceId: string) => Promise<LinkedWorkspaceWorkDto[]>;
   getRelatedWorkspaceRequest: (workspaceId: string, taskId: string) => Promise<LinkedWorkspaceWorkDto | null>;
+  getRelatedPullRequests: (workspaceId: string, taskId: string) => Promise<RelatedPullRequestDto[]>;
   getWorkspaceRelationships: (workspaceId: string) => Promise<WorkspaceRelationshipsDto>;
   saveWorkspaceRelationship: (workspaceId: string, relationship: WorkspaceRelationshipDto) => Promise<WorkspaceRelationshipDto[]>;
   removeWorkspaceRelationship: (workspaceId: string, destinationId: string) => Promise<WorkspaceRelationshipDto[]>;

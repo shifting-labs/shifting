@@ -13,6 +13,7 @@
  */
 package com.bytequay.app.web.agent;
 
+import com.bytequay.app.agent.RelatedPullRequests;
 import com.bytequay.app.agent.RelatedWorkspaceWork;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -30,9 +31,12 @@ public class RelatedWorkspaceWorkController
 {
     private final RelatedWorkspaceWork work;
 
-    public RelatedWorkspaceWorkController(RelatedWorkspaceWork work)
+    private final RelatedPullRequests related;
+
+    public RelatedWorkspaceWorkController(RelatedWorkspaceWork work, RelatedPullRequests related)
     {
         this.work = requireNonNull(work, "work is null");
+        this.related = requireNonNull(related, "related is null");
     }
 
     @GetMapping("/linked-work")
@@ -45,5 +49,11 @@ public class RelatedWorkspaceWorkController
     public Optional<RelatedWorkspaceWork.View> incoming(@PathVariable String workspaceId, @PathVariable String taskId)
     {
         return work.incoming(workspaceId, taskId);
+    }
+
+    @GetMapping("/tasks/{taskId}/related-pull-requests")
+    public List<RelatedPullRequests.Item> relatedPullRequests(@PathVariable String workspaceId, @PathVariable String taskId)
+    {
+        return related.list(workspaceId, taskId);
     }
 }

@@ -1,0 +1,195 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package com.bytequay.app.agent;
+
+import com.bytequay.agent.core.AgentEventEnvelope;
+import com.bytequay.agent.core.AgentEventPayload;
+import com.bytequay.agent.core.AgentTask;
+import com.bytequay.agent.core.AgentTaskService;
+import com.bytequay.agent.core.TaskId;
+import com.bytequay.agent.core.store.TaskLogStore;
+import com.bytequay.app.service.pr.PullRequestService;
+import com.bytequay.app.workspace.TaskPullRequestOwnership;
+import com.bytequay.core.domain.PullRequest;
+import com.bytequay.core.store.PullRequestStore;
+import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableSet;
+import com.google.common.collect.Iterables;
+import org.springframework.stereotype.Service;
+
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+import static java.util.Objects.requireNonNull;
+
+/**
+ * The pull requests around one task, in the order the related-PR list shows them: the task's own, those of the tasks it
+ * started in related repositories, the one of the task that started it, and the stored pull requests its messages name.
+ */
+@Service
+public class RelatedPullRequests
+{
+    private static final Pattern URL = Pattern.compile("https?://github\\.com/([\\w.-]+)/([\\w.-]+)/pull/(\\d+)");
+    private static final Pattern QUALIFIED = Pattern.compile("(?<![\\w./-])([\\w.-]+)/([\\w.-]+)#(\\d+)\\b");
+    private static final Pattern BARE = Pattern.compile("(?<![\\w/#])#(\\d+)\\b");
+    private static final int MENTION_LIMIT = 30;
+    private static final int PAGE = 500;
+
+    private final AgentTaskService tasks;
+    private final RelatedWorkspaceWork work;
+    private final TaskPullRequestOwnership ownership;
+    private final PullRequestStore store;
+    private final PullRequestService pullRequests;
+    private final TaskLogStore logs;
+    // ponytail: in-memory per task, read forward from the last scanned event; a restart rescans each task once.
+    private final Map<String, Mentions> mentions = new ConcurrentHashMap<>();
+
+    public RelatedPullRequests(AgentTaskService tasks, RelatedWorkspaceWork work, TaskPullRequestOwnership ownership, PullRequestStore store,
+            PullRequestService pullRequests, TaskLogStore logs)
+    {
+        this.tasks = requireNonNull(tasks, "tasks is null");
+        this.work = requireNonNull(work, "work is null");
+        this.ownership = requireNonNull(ownership, "ownership is null");
+        this.store = requireNonNull(store, "store is null");
+        this.pullRequests = requireNonNull(pullRequests, "pullRequests is null");
+        this.logs = requireNonNull(logs, "logs is null");
+    }
+
+    public enum Relation { THIS, STARTED_FROM_HERE, STARTED_THIS, MENTIONED }
+
+    /** A linked task named in place of a pull request it has not opened yet. */
+    public record TaskRef(String workspaceId, String taskId, String title, String state) {}
+
+    public record Item(Relation relation, Optional<String> direction, String repo, Optional<RelatedWorkspaceWork.LinkedPullRequest> pullRequest, Optional<TaskRef> task) {}
+
+    record Ref(String repo, int number)
+    {
+        String key()
+        {
+            return repo.toLowerCase() + "#" + number;
+        }
+    }
+
+    private record Mentions(long sequence, Set<Ref> refs) {}
+
+    public List<Item> list(String workspaceId, String taskId)
+    {
+        AgentTask task = tasks.getInteractive(workspaceId, TaskId.valueOf(taskId));
+        String repository = task.repository().toString();
+        ImmutableList.Builder<Item> items = ImmutableList.builder();
+        Set<String> listed = new LinkedHashSet<>();
+        ownership.linkedPullRequest(task).ifPresent(pr -> {
+            listed.add(new Ref(pr.repo(), pr.number()).key());
+            items.add(new Item(Relation.THIS, Optional.empty(), pr.repo(), Optional.of(summary(pr)), Optional.empty()));
+        });
+        for (RelatedWorkspaceWork.View view : work.list(workspaceId)) {
+            if (!view.sourceTaskId().equals(taskId)) {
+                continue;
+            }
+            view.pullRequest().ifPresent(pr -> listed.add(new Ref(view.repository(), pr.number()).key()));
+            Optional<TaskRef> target = Optional.ofNullable(view.targetTaskId())
+                    .map(id -> new TaskRef(view.targetWorkspaceId(), id, view.targetTitle(), view.state()));
+            items.add(new Item(Relation.STARTED_FROM_HERE, view.direction(), view.repository(), view.pullRequest(), target));
+        }
+        work.incoming(workspaceId, taskId).ifPresent(view -> {
+            view.sourcePullRequest().ifPresent(pr -> listed.add(new Ref(view.sourceRepository(), pr.number()).key()));
+            items.add(new Item(Relation.STARTED_THIS, view.direction().map(RelatedPullRequests::inverse), view.sourceRepository(), view.sourcePullRequest(),
+                    Optional.of(new TaskRef(view.sourceWorkspaceId(), view.sourceTaskId(), view.sourceTitle(), "OPEN"))));
+        });
+        for (Ref ref : mentioned(task, repository)) {
+            if (!listed.add(ref.key())) {
+                continue;
+            }
+            store.findIdByRepoAndNumber(ref.repo(), ref.number()).flatMap(store::findById)
+                    .ifPresent(pr -> items.add(new Item(Relation.MENTIONED, Optional.empty(), pr.repo(), Optional.of(summary(pr)), Optional.empty())));
+        }
+        return items.build();
+    }
+
+    private RelatedWorkspaceWork.LinkedPullRequest summary(PullRequest pr)
+    {
+        return RelatedWorkspaceWork.summary(pr, pullRequests.findPullRequestDetail(pr.repo(), pr.number()));
+    }
+
+    private Set<Ref> mentioned(AgentTask task, String repository)
+    {
+        String key = task.id().toString();
+        Mentions known = mentions.getOrDefault(key, new Mentions(0, ImmutableSet.of()));
+        long last = logs.lastSequence(task.id());
+        if (last <= known.sequence()) {
+            return known.refs();
+        }
+        Set<Ref> refs = new LinkedHashSet<>(known.refs());
+        long sequence = known.sequence();
+        while (sequence < last && refs.size() < MENTION_LIMIT) {
+            List<AgentEventEnvelope> page = logs.readAfter(task.id(), sequence, PAGE);
+            if (page.isEmpty()) {
+                break;
+            }
+            for (AgentEventEnvelope event : page) {
+                text(event).ifPresent(text -> refs.addAll(references(text, repository)));
+                sequence = event.sequence();
+            }
+        }
+        Mentions next = new Mentions(last, ImmutableSet.copyOf(Iterables.limit(refs, MENTION_LIMIT)));
+        mentions.put(key, next);
+        return next.refs();
+    }
+
+    private static Optional<String> text(AgentEventEnvelope event)
+    {
+        if (event.payload() instanceof AgentEventPayload.UserMessage message) {
+            return Optional.of(message.text());
+        }
+        return event.payload() instanceof AgentEventPayload.AssistantMessage message && message.phase() == AgentEventPayload.MessagePhase.FINAL
+                ? Optional.of(message.text())
+                : Optional.empty();
+    }
+
+    /** Pull request references in one message: GitHub URLs, owner/repo#n, and #n in the task's own repository. */
+    static Set<Ref> references(String text, String repository)
+    {
+        Set<Ref> refs = new LinkedHashSet<>();
+        Matcher url = URL.matcher(text);
+        while (url.find()) {
+            refs.add(new Ref(url.group(1) + "/" + url.group(2), Integer.parseInt(url.group(3))));
+        }
+        Matcher qualified = QUALIFIED.matcher(text);
+        while (qualified.find()) {
+            refs.add(new Ref(qualified.group(1) + "/" + qualified.group(2), Integer.parseInt(qualified.group(3))));
+        }
+        Matcher bare = BARE.matcher(text);
+        while (bare.find()) {
+            refs.add(new Ref(repository, Integer.parseInt(bare.group(1))));
+        }
+        return refs;
+    }
+
+    private static String inverse(String direction)
+    {
+        return switch (direction) {
+            case "UPSTREAM" -> "DOWNSTREAM";
+            case "DOWNSTREAM" -> "UPSTREAM";
+            case "DEPENDENCY" -> "DEPENDENT";
+            case "DEPENDENT" -> "DEPENDENCY";
+            default -> direction;
+        };
+    }
+}

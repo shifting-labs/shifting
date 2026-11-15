@@ -58,6 +58,13 @@ testBrowserScenarios([
     },
   },
   {
+    name: 'switches between the pull requests around a task in a narrow panel',
+    expected: 1, timeout: 30_000,
+    fixture: { prefix: 'bytequay-related-prs-',
+      entry: 'src/agents/fixtures/relatedPullRequestsBrowser.tsx', global: 'RelatedPullRequestsTests', styles: true, charset: true,
+      width: 800, height: 900 },
+  },
+  {
     name: 'shows linked work by state with source, destination, revision and guarded Stop',
     expected: 1, timeout: 30_000,
     fixture: { prefix: 'bytequay-linked-',

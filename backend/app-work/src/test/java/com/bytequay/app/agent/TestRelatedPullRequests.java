@@ -1,0 +1,97 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package com.bytequay.app.agent;
+
+import com.bytequay.agent.core.AgentTask;
+import com.bytequay.agent.core.AgentTaskDefaults;
+import com.bytequay.agent.core.AgentTaskService;
+import com.bytequay.agent.core.RepositoryIdentity;
+import com.bytequay.agent.core.TaskId;
+import com.bytequay.agent.core.store.TaskLogStore;
+import com.bytequay.agent.spi.AgentLaneId;
+import com.bytequay.agent.spi.AgentPermissionPolicy;
+import com.bytequay.app.agent.RelatedPullRequests.Item;
+import com.bytequay.app.agent.RelatedPullRequests.Ref;
+import com.bytequay.app.agent.RelatedPullRequests.Relation;
+import com.bytequay.app.service.pr.PullRequestService;
+import com.bytequay.app.workspace.TaskPullRequestOwnership;
+import com.bytequay.core.store.PullRequestStore;
+import com.google.common.collect.ImmutableList;
+import org.junit.jupiter.api.Test;
+
+import java.nio.file.Path;
+import java.time.Instant;
+import java.util.Optional;
+
+import static com.bytequay.agent.core.AgentTaskFixtures.created;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+class TestRelatedPullRequests
+{
+    @Test
+    void readsUrlsQualifiedAndBareReferencesButNotPathsOrHeadings()
+    {
+        assertThat(RelatedPullRequests.references(
+                "See https://github.com/upstream/engine/pull/47755, owner/repo#12 and #912; not a/b/c#3, ##4 or issue#5", "acme/engine-internal"))
+                .containsExactly(new Ref("upstream/engine", 47755), new Ref("owner/repo", 12), new Ref("acme/engine-internal", 912));
+    }
+
+    @Test
+    void listsThisTaskThenTheTasksItStartedThenTheTaskThatStartedIt()
+    {
+        AgentTaskService tasks = mock(AgentTaskService.class);
+        RelatedWorkspaceWork work = mock(RelatedWorkspaceWork.class);
+        TaskPullRequestOwnership ownership = mock(TaskPullRequestOwnership.class);
+        TaskLogStore logs = mock(TaskLogStore.class);
+        TaskId taskId = TaskId.random();
+        AgentTask task = created(taskId, Optional.of("internal"), true, "Backport", AgentLaneId.CODEX_CLI, new RepositoryIdentity("acme", "engine-internal"),
+                Path.of("/tmp/internal"), new AgentTaskDefaults(Optional.empty(), Optional.empty(), AgentPermissionPolicy.AUTO), Instant.EPOCH);
+        when(tasks.getInteractive("internal", taskId)).thenReturn(task);
+        when(ownership.linkedPullRequest(any())).thenReturn(Optional.empty());
+        var upstreamPr = new RelatedWorkspaceWork.LinkedPullRequest(48210, "Cover the empty probe side", "open", true, Optional.empty(), Optional.empty());
+        when(work.list("internal")).thenReturn(ImmutableList.of(
+                view(taskId.toString(), "upstream/engine", "target-1", "UPSTREAM", Optional.of(upstreamPr)),
+                view(taskId.toString(), "acme/engine-analytics", "target-2", "DOWNSTREAM", Optional.empty()),
+                view("someone-else", "acme/other", "target-3", "DEPENDENCY", Optional.empty())));
+        var sourcePr = new RelatedWorkspaceWork.LinkedPullRequest(912, "Backport the fix", "open", false, Optional.empty(), Optional.empty());
+        RelatedWorkspaceWork.View incoming = view("source-task", "acme/engine-internal", taskId.toString(), "UPSTREAM", Optional.empty());
+        when(work.incoming("internal", taskId.toString())).thenReturn(Optional.of(new RelatedWorkspaceWork.View(incoming.sourceWorkspaceId(), "acme/engine-source",
+                incoming.sourceTaskId(), "Backport the fix", incoming.sourceTurnId(), incoming.targetTaskId(), incoming.targetWorkspaceId(), incoming.targetTitle(),
+                incoming.repository(), incoming.kind(), incoming.purpose(), incoming.question(), incoming.revision(), incoming.commit(), incoming.state(),
+                incoming.turnId(), incoming.result(), incoming.limitation(), incoming.createdAt(), false, Optional.of("UPSTREAM"), Optional.of(sourcePr), Optional.empty())));
+        when(logs.lastSequence(taskId)).thenReturn(0L);
+
+        var items = new RelatedPullRequests(tasks, work, ownership, mock(PullRequestStore.class), mock(PullRequestService.class), logs)
+                .list("internal", taskId.toString());
+
+        assertThat(items).extracting(Item::relation).containsExactly(Relation.STARTED_FROM_HERE, Relation.STARTED_FROM_HERE, Relation.STARTED_THIS);
+        assertThat(items.get(0).pullRequest()).contains(upstreamPr);
+        assertThat(items.get(1).pullRequest()).isEmpty();
+        assertThat(items.get(1).task()).map(RelatedPullRequests.TaskRef::state).contains("RUNNING");
+        // The task that started this one sits downstream of it when this one is upstream of that.
+        assertThat(items.get(2).direction()).contains("DOWNSTREAM");
+        assertThat(items.get(2).pullRequest()).contains(sourcePr);
+    }
+
+    private static RelatedWorkspaceWork.View view(String sourceTaskId, String repository, String targetTaskId, String direction,
+            Optional<RelatedWorkspaceWork.LinkedPullRequest> pullRequest)
+    {
+        return new RelatedWorkspaceWork.View("internal", "acme/engine-internal", sourceTaskId, "Source", "turn", targetTaskId, "target-workspace",
+                "Target", repository, "FORK", "FIX", "Question", "default branch", Optional.empty(), "RUNNING", Optional.empty(), Optional.empty(),
+                Optional.empty(), Instant.EPOCH, false, Optional.of(direction), Optional.empty(), pullRequest);
+    }
+}

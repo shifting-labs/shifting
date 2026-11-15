@@ -43,6 +43,7 @@ import com.bytequay.app.workspace.TaskPullRequestOwnership;
 import com.bytequay.app.workspace.WorkspaceOperationLocks;
 import com.bytequay.app.workspace.WorkspaceRelationships;
 import com.bytequay.app.workspace.WorkspaceRepositoryService;
+import com.bytequay.core.domain.PullRequest;
 import com.bytequay.core.domain.PullRequestDetail;
 import com.bytequay.core.domain.Workspace;
 import com.bytequay.core.review.AgentReviewStore;
@@ -350,11 +351,13 @@ public class RelatedWorkspaceWork
 
     private Optional<LinkedPullRequest> pullRequest(AgentTask task)
     {
-        return ownership.linkedPullRequest(task).map(pr -> {
-            Optional<PullRequestDetail> detail = pullRequests.findPullRequestDetail(pr.repo(), pr.number());
-            return new LinkedPullRequest(pr.number(), pr.title(), pr.state(), pr.draft(), detail.map(RelatedWorkspaceWork::checks),
-                    detail.map(PullRequestDetail::body).filter(body -> !body.isBlank()));
-        });
+        return ownership.linkedPullRequest(task).map(pr -> summary(pr, pullRequests.findPullRequestDetail(pr.repo(), pr.number())));
+    }
+
+    static LinkedPullRequest summary(PullRequest pr, Optional<PullRequestDetail> detail)
+    {
+        return new LinkedPullRequest(pr.number(), pr.title(), pr.state(), pr.draft(), detail.map(RelatedWorkspaceWork::checks),
+                detail.map(PullRequestDetail::body).filter(body -> !body.isBlank()));
     }
 
     private static Checks checks(PullRequestDetail detail)

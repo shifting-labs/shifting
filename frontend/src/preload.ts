@@ -348,6 +348,7 @@ const bridge: Bridge = {
   resumeBackportChain: invoke('backport-chains:resume'),
   getLinkedWorkspaceWork: invoke('workspaces:linked-work'),
   getRelatedWorkspaceRequest: invoke('workspaces:related-request'),
+  getRelatedPullRequests: invoke('workspaces:related-pull-requests'),
   getWorkspaceRelationships: invoke('workspaces:relationships'),
   saveWorkspaceRelationship: invoke('workspaces:relationships:save'),
   removeWorkspaceRelationship: invoke('workspaces:relationships:remove'),

@@ -17,9 +17,10 @@ import type { IdeUnsavedChanges } from '../ide/contracts';
 import { privateThreadSource } from '../pulls/PrivateThread';
 import { pullReviewThreads, type CommitRange, type DiffAgentComment } from '../pulls/PullChanges';
 import { SubmitReviewButton } from '../pulls/PullsScreen';
-import { GitPullRequest, Maximize2, RefreshCw } from 'lucide-react';
+import { ChevronLeft, GitPullRequest, Maximize2, RefreshCw } from 'lucide-react';
 import { zoomReference } from '../githubReference';
 import { TaskPanelBar, VIEW_ICONS, type PanelExtra, type PanelView, type Reviewer } from './TaskTopBar';
+import { RelatedPrList, RelatedPrSwitcher, RelatedPrView, sameRelated, useRelatedPullRequests, type RelatedKey } from './RelatedPullRequests';
 import ReviewCommentIndex from '../pulls/ReviewCommentIndex';
 import AgentReviewTab, { type ReviewNavigationTarget } from '../pulls/agent-review/AgentReviewTab';
 import { FindingsHead, shownRound } from '../pulls/agent-review/SummaryTimeline';
@@ -33,7 +34,7 @@ import LocalReviewThreadCard from '../pulls/local-review/LocalReviewThreadCard';
 import type { LocalReviewThreadDto, LocalReviewThreads } from '../pulls/local-review/types';
 import { useLocalReviewThreads } from '../pulls/local-review/useLocalReviewThreads';
 import { canSubmitReview } from '../pulls/model';
-import type { AgentChildSummaryDto, AgentTaskDto, InlineReviewCommentDto, PullRequestDto } from '../types';
+import type { AgentChildSummaryDto, AgentTaskDto, InlineReviewCommentDto, PullRequestDto, RelatedPullRequestDto } from '../types';
 import { workspaceReviewTaskRoute } from '../workspaces/model';
 import { useOutputWheel, type ApprovalDecider } from './AgentConversation';
 import type { ReviewCardFocus } from './InstructionCard';
@@ -285,8 +286,23 @@ export default function TaskSidePanel({
     : { ...privateThreadSource(discussions, pullRequest, undefined, workspaceId), fix: onFixComment, fixDisabledReason: onAskAgentDisabled };
   const agentCount = agents.length + expiredChildren.length;
   const shownUtilities = utilityTabs.filter(utility => (utility === 'agents' ? showAgents : discussions !== undefined));
+  const related = useRelatedPullRequests(task?.interactive === true ? workspaceId : undefined, task?.interactive === true ? task.id : undefined);
+  const [shownKey, setShownKey] = useState<RelatedKey | null>(null);
+  useEffect(() => { setShownKey(null); }, [task?.id]);
+  const shown = shownKey === null ? undefined : related.items.find(item => sameRelated(item, shownKey));
+  const ownKey: RelatedKey | null = pullRequest === null ? null : { repo: pullRequest.repo, number: pullRequest.number };
+  const relatedCount = related.items.filter(item => item.pullRequest !== null).length;
+  // A related PR shows in the PR view only; a linked task without one opens over the task.
+  const pickRelated = (item: RelatedPullRequestDto): void => {
+    if (item.pullRequest === null) {
+      if (item.task !== null) zoomReference({ kind: 'task', workspaceId: item.task.workspaceId, taskId: item.task.taskId });
+      return;
+    }
+    setShownKey(ownKey !== null && sameRelated(item, ownKey) ? null : { repo: item.repo, number: item.pullRequest.number });
+    onSelectTab('pr');
+  };
   const views: PanelView[] = [
-    { key: 'pr', label: pullRequest === null ? 'Pull request' : `Pull request #${pullRequest.number}`, icon: VIEW_ICONS.pr },
+    { key: 'pr', label: pullRequest === null ? 'Pull request' : `Pull request #${pullRequest.number}`, icon: VIEW_ICONS.pr, count: relatedCount > 1 ? relatedCount : undefined },
     { key: pullRequest === null ? 'changes' : 'files', label: 'Changes', icon: VIEW_ICONS.changes },
     { key: 'review', label: 'Summary', icon: VIEW_ICONS.summary },
     { key: 'code', label: 'Tears of time', icon: VIEW_ICONS.code, disabled: codeAvailable ? undefined : 'The task’s worktree is unavailable' },
@@ -304,14 +320,20 @@ export default function TaskSidePanel({
   const prState = pullRequest === null ? null : (pullRequestDetail.detail?.state ?? pullRequest.state)?.toLowerCase() === 'merged' ? 'merged'
     : (pullRequestDetail.detail?.state ?? pullRequest.state)?.toLowerCase() === 'closed' ? 'closed' : (pullRequestDetail.detail?.draft ?? pullRequest.draft) ? 'draft' : 'open';
   const prRow = pullRequest === null ? null : <div className="tb-subrow">
-    <span className={`tb-pr is-${prState}`} title={pullRequest.title}><GitPullRequest aria-hidden="true" />#{pullRequest.number}</span>
+    {shown !== undefined && <><button type="button" className="tb-back" title={`Back to #${pullRequest.number}, this task's pull request`}
+      onClick={() => setShownKey(null)}><ChevronLeft aria-hidden="true" />#{pullRequest.number}</button><span className="tb-sep" aria-hidden="true" /></>}
+    {related.items.length > 1 && ownKey !== null
+      ? <RelatedPrSwitcher items={related.items} current={shown === undefined ? ownKey : shownKey ?? ownKey} ownRepo={pullRequest.repo} onPick={pickRelated} />
+      : <span className={`tb-pr is-${prState}`} title={pullRequest.title}><GitPullRequest aria-hidden="true" />#{pullRequest.number}</span>}
     <span className="tb-gap" />
     <button type="button" className="tb-icon" title={pullRequestDetail.loading ? 'Refreshing pull request…' : 'Refresh'} aria-label="Refresh pull request"
       aria-busy={pullRequestDetail.loading} disabled={pullRequestDetail.loading} onClick={() => { void pullRequestDetail.refresh(); }}>
       <span className={`bq-spinner${pullRequestDetail.loading ? ' is-spinning' : ''}`}><RefreshCw aria-hidden="true" /></span>
     </button>
     {onOpenPullRequest !== undefined && <button type="button" className="tb-icon" title="Open larger · Esc returns" aria-label="Open the pull request larger"
-      onClick={() => onOpenPullRequest(pullRequest.number)}><Maximize2 aria-hidden="true" /></button>}
+      onClick={() => shown?.pullRequest != null
+        ? zoomReference({ kind: 'pull', repo: shown.repo, number: shown.pullRequest.number })
+        : onOpenPullRequest(pullRequest.number)}><Maximize2 aria-hidden="true" /></button>}
   </div>;
   const reviewable = pullRequest !== null && pullRequestDetail.detail !== null && pullRequestDetail.detail.state?.toLowerCase() === 'open';
   const changesRow = <div className="tb-subrow pull-detail__changes-tools">
@@ -395,7 +417,11 @@ export default function TaskSidePanel({
       <PanelFrame label={pullRequest === null ? 'Pull request' : `Pull request #${pullRequest.number}`} tabs={tabs} toolbar={prRow} width={width} overview={pullRequest !== null} {...code}>
         {pullRequestNotice}
         {pullRequest === null
-          ? pullRequestNotice === null && <NoPullRequestView branch={branch} repository={repository} onCheck={onRefreshPullRequests} checking={pullRequestLoading} />
+          ? pullRequestNotice === null && <>
+            <NoPullRequestView branch={branch} repository={repository} onCheck={onRefreshPullRequests} checking={pullRequestLoading} />
+            {related.items.length > 0 && <div className="rel-nopr"><RelatedPrList items={related.items} current={null} ownRepo={repository ?? ''} onPick={pickRelated} /></div>}
+          </>
+          : shown !== undefined ? <RelatedPrView key={`${shown.repo}#${shown.pullRequest?.number}`} shown={shown} />
           : (
             <TaskPullRequestView localReview={localThreads} privateThreads={privateThreads}
               key={`${pullRequest.repo.toLowerCase()}#${pullRequest.number}`}

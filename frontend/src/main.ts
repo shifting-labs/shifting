@@ -1619,6 +1619,8 @@ function registerIpc(): void {
     backendJson(workspaceUrl(workspaceId, `/linked-work`)));
   ipcMain.handle('workspaces:related-request', (_event, workspaceId: string, taskId: string) =>
     backendJson(workspaceUrl(workspaceId, `/tasks/${encodeURIComponent(taskId)}/related-request`)));
+  ipcMain.handle('workspaces:related-pull-requests', (_event, workspaceId: string, taskId: string) =>
+    backendJson(workspaceUrl(workspaceId, `/tasks/${encodeURIComponent(taskId)}/related-pull-requests`)));
   ipcMain.handle('workspaces:relationships', (_event, workspaceId: string) =>
     backendJson(workspaceUrl(workspaceId, `/relationships`)));
   ipcMain.handle('workspaces:relationships:save', (_event, workspaceId: string, relationship: import('./types').WorkspaceRelationshipDto) =>
