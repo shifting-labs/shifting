@@ -26,6 +26,7 @@
 .bq-btn:disabled { color: var(--fg-dim); cursor: not-allowed; }
 .bq-btn.is-primary { border-color: transparent; background: light-dark(#1f883d, #287a43); color: var(--on-solid); }
 .bq-btn.is-primary:hover:not(:disabled) { background: light-dark(#1a7f37, #32894f); }
+.bq-btn.is-primary:disabled { background: light-dark(#94d3a2, var(--dark-green-soft)); }
 .bq-btn > svg { width: 12px; height: 12px; }
 .bq-quiet { display: inline-flex; flex: none; align-items: center; gap: 3px; height: 22px; margin-left: -4px; padding: 0 4px; border: 0; border-radius: 4px; background: none; color: var(--fg-dim); font: inherit; font-size: 12px; cursor: pointer; }
 .bq-quiet:hover { color: var(--fg-default); }

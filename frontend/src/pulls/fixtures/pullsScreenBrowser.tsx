@@ -620,9 +620,11 @@ export async function runMergeWhenReady(): Promise<string> {
     await settle();
     assert(merges.length === 1 && JSON.stringify(merges[0]) === JSON.stringify([pr.id, running.repo, running.number, 'when-ready', running.headSha]),
       'Merge when ready must send the displayed head once even on a double click');
-    assert(button('Merge when ready')?.disabled === true && refreshes === 0, 'The box stays busy until the write completes');
+    assert(button('Enqueuing…')?.disabled === true && refreshes === 0, 'The box shows Enqueuing while the write runs');
     merging.resolve();
     await until(() => refreshes === 1, 'A successful write refreshes the pull request');
+    assert(button('Queued')?.disabled === true && button('Merge when ready') === undefined,
+      'Until GitHub reports the queue, the button stays disabled as Queued rather than offering the merge again');
 
     queue = false;
     render(running, 'auto');
@@ -630,6 +632,7 @@ export async function runMergeWhenReady(): Promise<string> {
     button('Merge when ready')?.click();
     await settle();
     assert(Number(merges.length) === 2 && merges[1][3] === 'when-ready', 'Auto-merge uses the when-ready strategy');
+    await until(() => button('Auto-merge on')?.disabled === true, 'Without a queue, the sent request reads Auto-merge on');
 
     render({ ...running, recentActivity: [timelineActivity({ eventType: 'auto_merge_enabled' })] }, 'scheduled');
     await settle();

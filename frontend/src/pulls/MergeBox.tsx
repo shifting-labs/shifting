@@ -133,6 +133,8 @@ export default function MergeBox({ pr, detail, onRefresh, onDetailUpdate, confli
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [rerunRequested, setRerunRequested] = useState(false);
+  // GitHub's timeline can lag the write, so the button keeps its sent state until the refresh shows the PR queued.
+  const [scheduling, setScheduling] = useState<'sending' | 'sent' | null>(null);
   const inFlight = useRef(false);
   const state = detail.state?.toLowerCase();
   const live = state === 'open';
@@ -156,7 +158,8 @@ export default function MergeBox({ pr, detail, onRefresh, onDetailUpdate, confli
       .catch(() => { if (!cancelled) setMergeQueue(null); });
     return () => { cancelled = true; };
   }, [bridge, needsMode, detail.repo, detail.number, detail.baseRef, modeAttempt]);
-  useEffect(() => { setConfirming(false); setError(null); }, [detail.number, detail.headSha]);
+  useEffect(() => { setConfirming(false); setError(null); setScheduling(null); }, [detail.number, detail.headSha]);
+  useEffect(() => { if (queued || autoMerge) setScheduling(null); }, [queued, autoMerge]);
   useEffect(() => { if (detail.ciStatus !== 'FAILING') setRerunRequested(false); }, [detail.ciStatus]);
 
   const act = useCallback(async (work: () => Promise<void>) => {
@@ -175,7 +178,10 @@ export default function MergeBox({ pr, detail, onRefresh, onDetailUpdate, confli
   }, [detail, onRefresh]);
   const merge = (strategy: 'when-ready' | 'default') => act(async () => {
     if (!detail.headSha) throw new Error('Refresh the pull request before merging.');
-    await bridge.mergePr(pr.id, detail.repo, detail.number, strategy, detail.headSha);
+    if (strategy === 'when-ready') setScheduling('sending');
+    try { await bridge.mergePr(pr.id, detail.repo, detail.number, strategy, detail.headSha); }
+    catch (failure) { setScheduling(null); throw failure; }
+    if (strategy === 'when-ready') setScheduling('sent');
   });
   const remove = () => act(() => bridge.removePrFromMergeQueue(detail.repo, detail.number, autoMerge));
   const markReady = () => act(async () => {
@@ -258,9 +264,13 @@ export default function MergeBox({ pr, detail, onRefresh, onDetailUpdate, confli
         <span className="merge-box__grow merge-box__quiet" title="GitHub didn't return this repository's merge settings">Merge settings unavailable</span>
         <button type="button" className="merge-box__icon" title="Try again" aria-label="Try again" onClick={() => setModeAttempt(value => value + 1)}><RotateCw aria-hidden="true" /></button>
       </>}
-      {action.kind === 'when-ready' && <button type="button" className="bq-btn is-primary" disabled={busy}
+      {action.kind === 'when-ready' && <button type="button" className="bq-btn is-primary" disabled={busy || scheduling !== null}
         title={action.queue ? `Add #${detail.number} to the merge queue. The queue waits for checks.` : 'Turn on auto-merge. GitHub merges when the required checks pass.'}
-        onClick={() => { void merge('when-ready'); }}>Merge when ready</button>}
+        onClick={() => { void merge('when-ready'); }}>
+        {scheduling === 'sending' ? <><LoaderCircle className="agt-spin" aria-hidden="true" />{action.queue ? 'Enqueuing…' : 'Turning on auto-merge…'}</>
+          : scheduling === 'sent' ? <><Check aria-hidden="true" />{action.queue ? 'Queued' : 'Auto-merge on'}</>
+            : 'Merge when ready'}
+      </button>}
       {action.kind === 'merge' && (confirming ? <>
         <div className="merge-box__confirm">Merge #{detail.number} into {base}?</div>
         <button type="button" className="bq-btn is-primary" disabled={busy} onClick={() => { void merge('default'); }}>Merge</button>
