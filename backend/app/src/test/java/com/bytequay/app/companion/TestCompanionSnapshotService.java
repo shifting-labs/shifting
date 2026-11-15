@@ -99,7 +99,7 @@ class TestCompanionSnapshotService
             String id = UUID.randomUUID().toString();
             return new CompanionAttentionContract.Entry(id, "decision", "workspace", UUID.randomUUID().toString(), Optional.of(UUID.randomUUID().toString()),
                     Optional.of(id), "Needs a decision", STARTED.toEpochMilli(), 0, "pending", STARTED.plusSeconds(604800 + 300).toEpochMilli(),
-                    Optional.of(STARTED.plusSeconds(300).toEpochMilli()), Optional.of("approval"));
+                    Optional.of(STARTED.plusSeconds(300).toEpochMilli()), Optional.of("approval"), Optional.empty());
         }).collect(toImmutableList());
         RunningTaskReader reader = mock(RunningTaskReader.class);
         when(reader.current()).thenReturn(IntStream.range(0, 200)

@@ -319,7 +319,7 @@ public class CompanionTaskReader
                     || card.scope().filter(scope -> scope.hosts().size() > 32).isPresent()) {
                 return Optional.empty();
             }
-            List<Question> questions = card.requestedPermissions().contains(ProviderApprovalRequest.QUESTION_TOOL) ? questions(card.detail()) : ImmutableList.of();
+            List<Question> questions = card.requestedPermissions().contains(ProviderApprovalRequest.QUESTION_TOOL) ? questions(mapper, card.detail()) : ImmutableList.of();
             List<String> choices = card.availableDecisions().stream().filter(value -> value != ProviderApprovalRequest.Decision.ALLOW_FOR_TASK)
                     .map(value -> value == ProviderApprovalRequest.Decision.ALLOW_ONCE ? "allowOnce" : "deny").collect(toImmutableList());
             Optional<Scope> scope = card.scope().map(value -> new Scope(value.operation().key(), value.hosts(), value.repository()));
@@ -332,7 +332,8 @@ public class CompanionTaskReader
         }
     }
 
-    private List<Question> questions(String detail)
+    /** The card's questions as the phone shows and answers them; each id is the one the executor checks an answer against. */
+    static List<Question> questions(ObjectMapper mapper, String detail)
             throws IOException
     {
         JsonNode source = mapper.readTree(detail).path("questions");

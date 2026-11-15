@@ -85,11 +85,22 @@ export function taskSnapshot(value: unknown): object {
     if (row.kind === 'decision' && row.status === 'pending' ? !['approval', 'question'].includes(String(row.ask)) : row.ask !== null) {
       throw new Error('Invalid mobile decision kind.');
     }
+    // A lone pending question's text and option labels let the phone answer before its task read arrives.
+    let question: { id: string; text: string; options: string[] } | undefined;
+    if (row.question !== undefined && row.question !== null) {
+      const value = object(row.question);
+      const options = value.options;
+      if (row.kind !== 'decision' || row.status !== 'pending' || row.ask !== 'question'
+        || typeof value.text !== 'string' || !value.text.trim() || Buffer.byteLength(value.text) > 2048
+        || !Array.isArray(options) || options.length > 16 || new Set(options).size !== options.length
+        || options.some(option => typeof option !== 'string' || !option.trim() || Buffer.byteLength(option) > 256)) throw new Error('Invalid mobile decision question.');
+      question = { id: companionID(value.id).toLowerCase(), text: value.text, options: options as string[] };
+    }
     const key = `${row.kind}:${id}`;
     if (seen.has(key)) throw new Error('Duplicate mobile attention reference.');
     seen.add(key);
     return { id, kind: row.kind, workspaceID: row.workspaceID, taskID, turnID, decisionID, title: row.title,
-      occurredAt, revision, status: row.status, expiresAt, deadline: row.deadline, ask: row.ask };
+      occurredAt, revision, status: row.status, expiresAt, deadline: row.deadline, ask: row.ask, ...(question ? { question } : {}) };
   });
   if (Buffer.byteLength(JSON.stringify(attention)) > 64 * 1024) throw new Error('The mobile attention index is too large.');
   const snapshot = { version: 1, tasks, truncated: data.truncated, attention, attentionTruncated: data.attentionTruncated };

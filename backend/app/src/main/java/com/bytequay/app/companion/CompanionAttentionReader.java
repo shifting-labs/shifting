@@ -20,23 +20,29 @@ import com.bytequay.agent.spi.AgentApprovalHandler;
 import com.bytequay.agent.spi.ProviderApprovalRequest;
 import com.bytequay.app.companion.CompanionAttentionContract.Entry;
 import com.bytequay.app.companion.CompanionAttentionContract.Index;
+import com.bytequay.app.companion.CompanionAttentionContract.Question;
 import com.bytequay.core.domain.Workspace;
 import com.bytequay.core.store.WorkspaceStore;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.google.common.collect.ImmutableSet;
+import com.google.common.collect.ImmutableMap;
 import org.springframework.stereotype.Service;
 
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Stream;
 
+import static com.google.common.collect.ImmutableMap.toImmutableMap;
 import static com.google.common.collect.ImmutableSet.toImmutableSet;
 import static java.util.Comparator.comparing;
 import static java.util.Comparator.comparingInt;
@@ -72,9 +78,9 @@ public class CompanionAttentionReader
         Set<String> scope = workspaces.findAll().stream().map(Workspace::id).collect(toImmutableSet());
         List<AgentAttention> decisions = source.decisions(scope, now.minus(AgentApprovalHandler.WAIT), now.minus(RETENTION).minus(AgentApprovalHandler.WAIT), MAX_ENTRIES + 1);
         List<AgentAttention> results = source.results(scope, now.minus(RETENTION), MAX_ENTRIES + 1);
-        Set<String> questions = decisions.isEmpty() ? ImmutableSet.of() : approvals.listPending().stream()
+        Map<String, Optional<Question>> questions = decisions.isEmpty() ? ImmutableMap.of() : approvals.listPending().stream()
                 .filter(approval -> approval.request().providerRequest().requestedPermissions().contains(ProviderApprovalRequest.QUESTION_TOOL))
-                .map(approval -> approval.request().id().toString()).collect(toImmutableSet());
+                .collect(toImmutableMap(approval -> approval.request().id().toString(), approval -> question(approval.request().providerRequest().detail())));
         List<Entry> ordered = Stream.concat(decisions.stream(), results.stream())
                 .filter(row -> scope.contains(row.workspaceId()) && CompanionSnapshotService.identity(row.workspaceId()))
                 .map(row -> entry(row, now, questions)).filter(row -> row.expiresAt() > now.toEpochMilli())
@@ -101,7 +107,26 @@ public class CompanionAttentionReader
         return new Index(selected, truncated);
     }
 
-    private static Entry entry(AgentAttention row, Instant now, Set<String> questions)
+    /** A lone question the phone can show whole; other cards wait for the task read, which the phone answers only one question from anyway. */
+    private Optional<Question> question(String detail)
+    {
+        try {
+            List<CompanionTaskContract.Question> questions = CompanionTaskReader.questions(mapper, detail);
+            if (questions.size() != 1) {
+                return Optional.empty();
+            }
+            CompanionTaskContract.Question only = questions.getFirst();
+            List<String> labels = only.options().stream().map(CompanionTaskContract.Option::label).toList();
+            boolean fits = only.text().getBytes(StandardCharsets.UTF_8).length <= 2048 && labels.size() <= 16 && new HashSet<>(labels).size() == labels.size()
+                    && labels.stream().allMatch(label -> label.getBytes(StandardCharsets.UTF_8).length <= 256);
+            return fits ? Optional.of(new Question(only.id(), only.text(), labels)) : Optional.empty();
+        }
+        catch (IOException | IllegalArgumentException invalid) {
+            return Optional.empty();
+        }
+    }
+
+    private static Entry entry(AgentAttention row, Instant now, Map<String, Optional<Question>> questions)
     {
         String title = CompanionSnapshotService.bounded(row.title(), 256);
         if (row.kind() == AgentAttention.Kind.RESULT) {
@@ -109,7 +134,7 @@ public class CompanionAttentionReader
             Instant expires = row.terminalAt().map(value -> value.plus(RETENTION)).orElseGet(() -> now.truncatedTo(ChronoUnit.DAYS).plus(30, ChronoUnit.DAYS));
             long revision = row.turnId().isPresent() ? 0 : row.terminalAt().orElseThrow().toEpochMilli();
             return new Entry(row.id(), "result", row.workspaceId(), row.taskId().toString(), row.turnId().map(Object::toString), Optional.empty(),
-                    title, row.occurredAt().toEpochMilli(), revision, "available", expires.toEpochMilli(), Optional.empty(), Optional.empty());
+                    title, row.occurredAt().toEpochMilli(), revision, "available", expires.toEpochMilli(), Optional.empty(), Optional.empty(), Optional.empty());
         }
         Instant deadline = row.occurredAt().plus(AgentApprovalHandler.WAIT);
         String status = row.outcome().map(value -> switch (value) {
@@ -120,8 +145,10 @@ public class CompanionAttentionReader
         }).orElseGet(() -> deadline.isAfter(now) ? "pending" : "expired");
         long revision = row.resolvedAt().map(Instant::toEpochMilli).orElseGet(() -> status.equals("pending") ? 0 : deadline.toEpochMilli());
         long expires = row.resolvedAt().orElse(deadline).plus(RETENTION).toEpochMilli();
+        boolean pending = status.equals("pending");
         return new Entry(row.id(), "decision", row.workspaceId(), row.taskId().toString(), row.turnId().map(Object::toString), Optional.of(row.id()),
                 title, row.occurredAt().toEpochMilli(), revision, status, expires, Optional.of(deadline.toEpochMilli()),
-                Optional.of(questions.contains(row.id()) ? "question" : "approval").filter(ignored -> status.equals("pending")));
+                Optional.of(questions.containsKey(row.id()) ? "question" : "approval").filter(ignored -> pending),
+                questions.getOrDefault(row.id(), Optional.empty()).filter(ignored -> pending));
     }
 }

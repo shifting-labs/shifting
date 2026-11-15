@@ -13,6 +13,7 @@
  */
 package com.bytequay.app.companion;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.google.common.collect.ImmutableList;
 
@@ -26,11 +27,27 @@ public final class CompanionAttentionContract
     /**
      * One decision or result the phone lists.
      *
-     * @param ask approval or question for a pending decision, which its alert names; the question itself stays on the Mac
+     * @param ask approval or question for a pending decision, which its alert names; never the question itself
+     * @param question a pending question card's lone question, so the phone can answer before its task read arrives; left out when absent
      */
     public record Entry(String id, String kind, @JsonProperty("workspaceID") String workspaceId, @JsonProperty("taskID") String taskId,
             @JsonProperty("turnID") Optional<String> turnId, @JsonProperty("decisionID") Optional<String> decisionId, String title,
-            long occurredAt, long revision, String status, long expiresAt, Optional<Long> deadline, Optional<String> ask) {}
+            long occurredAt, long revision, String status, long expiresAt, Optional<Long> deadline, Optional<String> ask,
+            @JsonInclude(JsonInclude.Include.NON_ABSENT) Optional<Question> question) {}
+
+    /**
+     * A question as the phone's decision card shows it.
+     *
+     * @param id the id an answer names, as in the task read
+     * @param options the offered answers' labels
+     */
+    public record Question(String id, String text, List<String> options)
+    {
+        public Question
+        {
+            options = ImmutableList.copyOf(options);
+        }
+    }
 
     public record Index(List<Entry> entries, boolean truncated)
     {

@@ -636,6 +636,22 @@ it('attention snapshot strips bodies and distinguishes result and decision sourc
   expect(() => taskSnapshot({ ...snapshot, attention: [{ ...result, ask: 'approval' }] })).toThrow();
 });
 
+it('attention snapshot carries a lone pending question only on a question decision', () => {
+  const id = '11111111-1111-4111-8111-111111111111';
+  const taskID = '22222222-2222-4222-8222-222222222222';
+  const question = { id: '33333333-3333-4333-8333-333333333333', text: 'Which color?', options: ['Red', 'Blue'] };
+  const decision = { id, kind: 'decision', workspaceID: 'workspace', taskID, turnID: id, decisionID: id, title: 'Question', occurredAt: 1000, revision: 0,
+    status: 'pending', expiresAt: 301000 + 7 * 86400000, deadline: 301000, ask: 'question', question };
+  const snapshot = { version: 1, tasks: [], truncated: false, attention: [decision], attentionTruncated: false };
+  expect((taskSnapshot(snapshot) as { attention: unknown[] }).attention[0]).toMatchObject({ question });
+  expect((taskSnapshot({ ...snapshot, attention: [{ ...decision, question: null }] }) as { attention: object[] }).attention[0]).not.toHaveProperty('question');
+  for (const invalid of [{ ...decision, ask: 'approval' }, { ...decision, question: { ...question, options: ['Red', 'Red'] } },
+    { ...decision, question: { ...question, options: Array.from({ length: 17 }, (_, index) => `Option ${index}`) } },
+    { ...decision, question: { ...question, text: ' ' } }, { ...decision, question: { ...question, id: 'not an id' } }]) {
+    expect(() => taskSnapshot({ ...snapshot, attention: [invalid] })).toThrow();
+  }
+});
+
 const deletion = { version: 1, macID: id, accountScope: state.accountScope, deletionID: requestID, source: { ...source, revision: 1 },
   kind: 'task', sourceID: phoneID, workspaceID: 'workspace', deletedAt: 1, issuedAt: 10, expiresAt: 10 + 30 * 86_400_000 };
 const sourcePublication = { deletionID: requestID, revision: 1, issuedAt: deletion.issuedAt, expiresAt: deletion.expiresAt };

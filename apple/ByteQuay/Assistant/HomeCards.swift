@@ -146,10 +146,10 @@ struct DecisionCard: View {
   }
 
   @ViewBuilder private var question: some View {
-    if let question = decision.card?.questions.first {
+    if let question = decision.question {
       VStack(spacing: 8) {
-        ForEach(question.options, id: \.label) { option in
-          Button(option.label) { reply(.question(answers: [question.id: option.label])) }.buttonStyle(ChoiceButtonStyle())
+        ForEach(question.options, id: \.self) { option in
+          Button(option) { reply(.question(answers: [question.id: option])) }.buttonStyle(ChoiceButtonStyle())
         }
       }
       if talk.target == talkTarget {
@@ -243,13 +243,12 @@ struct DecisionCard: View {
 
   private func sendOwn() {
     let text = answer.trimmingCharacters(in: .whitespacesAndNewlines)
-    guard !text.isEmpty, let question = decision.card?.questions.first else { return }
+    guard !text.isEmpty, let question = decision.question else { return }
     reply(.question(answers: [question.id: text]))
   }
 
   private func reply(_ answer: DecisionAnswer) {
-    guard let card = decision.card else { return }
-    let operation = RemoteOperation.replyToDecision(decisionID: card.decisionID, taskID: card.taskID, turnID: card.turnID, sourceDeadline: card.sourceDeadline, answer: answer)
+    guard let operation = decision.request(answering: answer) else { return }
     Task {
       if await CardSender(store: store, sync: sync, overlays: overlays).send(operation, to: decision.mac.id) {
         ownWords = false

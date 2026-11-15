@@ -164,10 +164,13 @@ holds only its kind and a title naming the Mac and the kind, such as
 "Travel Mac · Approval"; never the question, the task, or the result. The
 phone's subscription on that type shows that title as a visible notification
 even while the phone is locked, only for the kinds switched on in its
-notification settings; tapping it opens the app, which reads the signed
-snapshot. A repeated save only updates the record, so each event notifies once,
-and results and stops alert only when they are new since the helper's previous
-snapshot, so a restart never repeats them.
+notification settings; tapping it opens the app at that question, or at its
+results or running tasks, from the signed snapshot. For a pending question card
+with a single question, the snapshot carries that question's text and option
+labels, so the phone can show and answer it without waiting for the task's
+detail; other cards still load it. A repeated save only updates the record, so
+each event notifies once, and results and stops alert only when they are new
+since the helper's previous snapshot, so a restart never repeats them.
 The phone validates account, Mac identity, signature, expiry, and its last accepted
 publication timestamp before displaying a snapshot. Expensive task logs and
 conversation replay are not part of that snapshot. This initial connection

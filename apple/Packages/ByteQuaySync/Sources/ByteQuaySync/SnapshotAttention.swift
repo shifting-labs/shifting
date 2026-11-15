@@ -14,12 +14,34 @@
 import Foundation
 
 public extension SnapshotProjection {
-  /// Small source references only. Task detail remains the authority for content and actions.
+  /// Small source references, plus a lone pending question so the phone can answer before its task read arrives.
   struct Attention: Codable, Equatable, Sendable {
     public enum Kind: String, Codable, Sendable { case result, decision }
     public enum Status: String, Codable, Sendable { case available, pending, resolved, denied, cancelled, expired }
     /// What a pending decision asks for; its alert names this, never the question.
     public enum Ask: String, Codable, Sendable { case approval, question }
+
+    /// A pending question card's only question: the id an answer names, its text and the offered answers.
+    public struct Question: Codable, Equatable, Sendable {
+      public let id: String
+      public let text: String
+      public let options: [String]
+
+      public init(id: String, text: String, options: [String]) throws {
+        guard let uuid = UUID(uuidString: id), !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, text.utf8.count <= 2048,
+              options.count <= 16, Set(options).count == options.count,
+              options.allSatisfy({ !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && $0.utf8.count <= 256 })
+        else { throw PairingError.invalidData }
+        self.id = uuid.uuidString.lowercased()
+        self.text = text
+        self.options = options
+      }
+
+      public init(from decoder: any Decoder) throws {
+        let v = try decoder.container(keyedBy: CodingKeys.self)
+        try self.init(id: v.decode(String.self, forKey: .id), text: v.decode(String.self, forKey: .text), options: v.decode([String].self, forKey: .options))
+      }
+    }
 
     public let id: String
     public let kind: Kind
@@ -34,9 +56,11 @@ public extension SnapshotProjection {
     public let expiresAt: Int64
     public let deadline: Int64?
     public let ask: Ask?
+    public let question: Question?
 
     public init(id: String, kind: Kind, workspaceID: String, taskID: String, turnID: String? = nil, decisionID: String? = nil,
-                title: String, occurredAt: Int64, revision: Int64, status: Status, expiresAt: Int64, deadline: Int64? = nil, ask: Ask? = nil) throws
+                title: String, occurredAt: Int64, revision: Int64, status: Status, expiresAt: Int64, deadline: Int64? = nil, ask: Ask? = nil,
+                question: Question? = nil) throws
     {
       guard !workspaceID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, workspaceID.utf8.count <= 256,
             !workspaceID.unicodeScalars.contains(where: CharacterSet.controlCharacters.contains), title.utf8.count <= 256,
@@ -55,7 +79,8 @@ public extension SnapshotProjection {
       self.expiresAt = expiresAt
       self.deadline = deadline
       self.ask = ask
-      guard (kind == .decision && status == .pending) == (ask != nil) else { throw PairingError.invalidData }
+      self.question = question
+      guard (kind == .decision && status == .pending) == (ask != nil), question == nil || ask == .question else { throw PairingError.invalidData }
       switch kind {
       case .result:
         guard status == .available, deadline == nil, decisionID == nil,
@@ -75,7 +100,7 @@ public extension SnapshotProjection {
     }
 
     private enum CodingKeys: String, CodingKey {
-      case id, kind, workspaceID, taskID, turnID, decisionID, title, occurredAt, revision, status, expiresAt, deadline, ask
+      case id, kind, workspaceID, taskID, turnID, decisionID, title, occurredAt, revision, status, expiresAt, deadline, ask, question
     }
 
     public init(from decoder: any Decoder) throws {
@@ -86,7 +111,7 @@ public extension SnapshotProjection {
                     title: v.decode(String.self, forKey: .title), occurredAt: v.decode(Int64.self, forKey: .occurredAt),
                     revision: v.decode(Int64.self, forKey: .revision), status: v.decode(Status.self, forKey: .status),
                     expiresAt: v.decode(Int64.self, forKey: .expiresAt), deadline: v.decodeIfPresent(Int64.self, forKey: .deadline),
-                    ask: v.decodeIfPresent(Ask.self, forKey: .ask))
+                    ask: v.decodeIfPresent(Ask.self, forKey: .ask), question: v.decodeIfPresent(Question.self, forKey: .question))
     }
   }
 }

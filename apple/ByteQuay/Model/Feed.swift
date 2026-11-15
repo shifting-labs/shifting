@@ -128,12 +128,29 @@ struct Feed {
       card.map { $0.kind == "question" } ?? (entry.ask == .question)
     }
 
+    /// The question to answer: the task read's once loaded, else the one the Mac's status carries.
+    var question: SnapshotProjection.Attention.Question? {
+      if let question = card?.questions.first {
+        return try? SnapshotProjection.Attention.Question(id: question.id, text: question.text, options: question.options.map(\.label))
+      }
+      return entry.question
+    }
+
+    /// The answer as a request: from the task read once loaded, else from the status, whose deadline is the card's.
+    func request(answering answer: DecisionAnswer) -> RemoteOperation? {
+      if let card {
+        return .replyToDecision(decisionID: card.decisionID, taskID: card.taskID, turnID: card.turnID, sourceDeadline: card.sourceDeadline, answer: answer)
+      }
+      guard let turnID = entry.turnID, let deadline = entry.deadline else { return nil }
+      return .replyToDecision(decisionID: entry.decisionID ?? entry.id, taskID: entry.taskID, turnID: turnID, sourceDeadline: deadline, answer: answer)
+    }
+
     var deadline: Date {
       Date(timeIntervalSince1970: Double(entry.deadline ?? entry.occurredAt) / 1000)
     }
 
     var title: String {
-      if let question = card?.questions.first {
+      if let question {
         return question.text
       }
       if card?.command != nil, let agent = task?.agent {

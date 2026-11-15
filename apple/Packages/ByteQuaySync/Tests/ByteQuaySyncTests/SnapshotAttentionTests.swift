@@ -70,3 +70,20 @@ private func attention(kind: SnapshotProjection.Attention.Kind = .result, id: St
                                  publishedAt: Int64.max - 1, expiresAt: Int64.max, snapshot: projection)
   #expect(snapshot.publishedAt == Int64.max - 1)
 }
+
+@Test func onlyAPendingQuestionCarriesItsQuestionAndItRoundTrips() throws {
+  let question = try SnapshotProjection.Attention.Question(id: "33333333-3333-4333-8333-333333333333", text: "Which color?", options: ["Red", "Blue"])
+  func decision(_ ask: SnapshotProjection.Attention.Ask) throws -> SnapshotProjection.Attention {
+    try .init(id: sourceID, kind: .decision, workspaceID: "workspace", taskID: taskID, turnID: sourceID, decisionID: sourceID, title: "Question",
+              occurredAt: now, revision: 0, status: .pending, expiresAt: now + 300_000 + 7 * 86_400_000, deadline: now + 300_000, ask: ask, question: question)
+  }
+  let asked = try decision(.question)
+  #expect(try JSONDecoder().decode(SnapshotProjection.Attention.self, from: JSONEncoder().encode(asked)) == asked)
+  #expect(throws: PairingError.invalidData) { try decision(.approval) }
+  #expect(try JSONDecoder().decode(SnapshotProjection.Attention.self, from: JSONEncoder().encode(attention())).question == nil)
+  for options in [["Red", "Red"], Array(repeating: "x", count: 17).enumerated().map { "\($1)\($0)" }, [" "], [String(repeating: "a", count: 257)]] {
+    #expect(throws: PairingError.invalidData) { try SnapshotProjection.Attention.Question(id: question.id, text: "Which?", options: options) }
+  }
+  #expect(throws: PairingError.invalidData) { try SnapshotProjection.Attention.Question(id: "not an id", text: "Which?", options: []) }
+  #expect(throws: PairingError.invalidData) { try SnapshotProjection.Attention.Question(id: question.id, text: String(repeating: "a", count: 2049), options: []) }
+}

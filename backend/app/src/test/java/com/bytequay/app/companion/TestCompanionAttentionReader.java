@@ -33,6 +33,7 @@ import com.google.common.collect.ImmutableSet;
 import org.junit.jupiter.api.Test;
 import org.mockito.MockMakers;
 
+import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -90,7 +91,23 @@ class TestCompanionAttentionReader
     }
 
     @Test
-    void namesAPendingQuestionWithoutItsText()
+    void carriesALonePendingQuestionSoThePhoneCanAnswerItAtOnce()
+    {
+        String lone = "{\"questions\":[{\"question\":\"Which color?\",\"options\":[{\"label\":\"Red\"},{\"label\":\"Blue\"}]}]}";
+        Entry entry = pendingQuestion(lone);
+        assertThat(entry.ask()).contains("question");
+        assertThat(entry.question()).contains(new CompanionAttentionContract.Question(
+                UUID.nameUUIDFromBytes("Which color?".getBytes(StandardCharsets.UTF_8)).toString(), "Which color?", ImmutableList.of("Red", "Blue")));
+        // Two questions need the task read, as do cards that do not parse; both still name a question.
+        String two = "{\"questions\":[{\"question\":\"A?\",\"options\":[]},{\"question\":\"B?\",\"options\":[]}]}";
+        for (String detail : ImmutableList.of(two, "not json", "{\"questions\":[{\"question\":\"Which?\",\"options\":[{\"label\":\"Red\"},{\"label\":\"Red\"}]}]}")) {
+            Entry other = pendingQuestion(detail);
+            assertThat(other.ask()).contains("question");
+            assertThat(other.question()).isEmpty();
+        }
+    }
+
+    private Entry pendingQuestion(String detail)
     {
         AgentAttention pending = decision(Optional.empty(), Optional.empty(), NOW.minusSeconds(30));
         AgentApproval question = mock(AgentApproval.class, withSettings().mockMaker(MockMakers.INLINE));
@@ -100,10 +117,11 @@ class TestCompanionAttentionReader
         when(request.id()).thenReturn(ApprovalId.valueOf(pending.id()));
         when(request.providerRequest()).thenReturn(card);
         when(card.requestedPermissions()).thenReturn(ImmutableList.of(ProviderApprovalRequest.QUESTION_TOOL));
+        when(card.detail()).thenReturn(detail);
         when(approvals.listPending()).thenReturn(ImmutableList.of(question));
         when(source.decisions(any(), any(), any(), eq(201))).thenReturn(ImmutableList.of(pending));
         when(source.results(any(), any(), eq(201))).thenReturn(ImmutableList.of());
-        assertThat(reader().current().entries().getFirst().ask()).contains("question");
+        return reader().current().entries().getFirst();
     }
 
     @Test
