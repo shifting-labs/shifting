@@ -24,24 +24,29 @@ struct HomeSections: View {
     let today = feed.today
     let running = feed.running
     let results = feed.results(keeping: shell.undo?.key)
-    section("Decision", count: String(decisions.count), empty: decisions.isEmpty ? "Nothing needs you" : nil) {
-      ForEach(decisions) { DecisionCard(decision: $0).id("decision-\($0.id.lowercased())") }
-    }
-    section("Today", count: today.map { "\($0.done)/\($0.items.count)" } ?? "0/0", empty: today == nil ? "No plan for today" : nil) {
-      if let today {
-        TodayCard(today: today)
+    // A section shows only while it has a card.
+    if !decisions.isEmpty {
+      section("Decision", count: String(decisions.count)) {
+        ForEach(decisions) { DecisionCard(decision: $0).id("decision-\($0.id.lowercased())") }
       }
     }
-    section("Running", count: String(running.filter { $0.task.status == .running }.count), empty: running.isEmpty ? "Nothing running" : nil) {
-      ForEach(running) { RunCard(run: $0) }
+    if let today {
+      section("Today", count: "\(today.done)/\(today.items.count)") { TodayCard(today: today) }
     }
-    section("Results", count: String(results.count), empty: results.isEmpty ? "No new results" : nil) {
-      ForEach(results) { ResultCard(result: $0) }
+    if !running.isEmpty {
+      section("Running", count: String(running.filter { $0.task.status == .running }.count)) {
+        ForEach(running) { RunCard(run: $0) }
+      }
+    }
+    if !results.isEmpty {
+      section("Results", count: String(results.count)) {
+        ForEach(results) { ResultCard(result: $0) }
+      }
     }
     MyWorkSection(feed: feed)
   }
 
-  private func section(_ title: String, count: String, empty: String?, @ViewBuilder cards: () -> some View) -> some View {
+  private func section(_ title: String, count: String, @ViewBuilder cards: () -> some View) -> some View {
     VStack(alignment: .leading, spacing: 12) {
       HStack(alignment: .firstTextBaseline, spacing: 8) {
         Text(title).bqFont(22, 28, weight: .bold, relativeTo: .title3).foregroundStyle(BQ.fg)
@@ -49,9 +54,6 @@ struct HomeSections: View {
       }
       .padding(.horizontal, 4)
       .accessibilityElement(children: .combine).accessibilityAddTraits(.isHeader)
-      if let empty {
-        Text(empty).bqFont(16, 21, relativeTo: .callout).foregroundStyle(BQ.fg2).padding(.horizontal, 4).padding(.bottom, 4)
-      }
       cards()
     }
     .padding(.top, 8)

@@ -155,18 +155,14 @@ struct MyWorkSection: View {
   var body: some View {
     let groups = groups
     let count = store.pullRequests.filter { ($0.isMine && $0.state == .open) || ($0.reviewRequested && $0.state == .open) }.count
-    VStack(alignment: .leading, spacing: 12) {
-      HStack(alignment: .firstTextBaseline, spacing: 8) {
-        Text("My work").bqFont(22, 28, weight: .bold, relativeTo: .title3).foregroundStyle(BQ.fg)
-        Text(String(count)).bqFont(15, 20, relativeTo: .subheadline).monospacedDigit().foregroundStyle(BQ.fg2)
-      }
-      .padding(.horizontal, 4).accessibilityElement(children: .combine).accessibilityAddTraits(.isHeader)
-      // Why pull requests are missing, such as no GitHub sign-in on this iPhone.
-      let failure = store.repositories.filter(\.isVisible).map(PullRequestList.firstPage).lazy
-        .compactMap { sync.reads.state($0.query, macID: $0.macID).message }.first
-      if groups.isEmpty {
-        Text(failure ?? String(localized: "Nothing open")).bqFont(16, 21, relativeTo: .callout).foregroundStyle(BQ.fg2).padding(.horizontal, 4).padding(.bottom, 4)
-      } else {
+    // Like the other sections, it shows only while it has a row; Work › Pull requests says why one is missing.
+    if !groups.isEmpty {
+      VStack(alignment: .leading, spacing: 12) {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+          Text("My work").bqFont(22, 28, weight: .bold, relativeTo: .title3).foregroundStyle(BQ.fg)
+          Text(String(count)).bqFont(15, 20, relativeTo: .subheadline).monospacedDigit().foregroundStyle(BQ.fg2)
+        }
+        .padding(.horizontal, 4).accessibilityElement(children: .combine).accessibilityAddTraits(.isHeader)
         BQCard(strip: BQ.brand) {
           CardKicker(icon: "user", text: "My work", color: BQ.brandText)
           VStack(alignment: .leading, spacing: 12) {
@@ -202,13 +198,10 @@ struct MyWorkSection: View {
             }
           }
         }
-        if let failure, count == 0 {
-          Text(failure).bqFont(13, 18, relativeTo: .footnote).foregroundStyle(BQ.fg2).padding(.horizontal, 4)
-        }
       }
+      .padding(.top, 8)
+      .id("section-my work")
     }
-    .padding(.top, 8)
-    .id("section-my work")
   }
 
   private struct Row {

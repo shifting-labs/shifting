@@ -80,7 +80,7 @@ final class AssistantUITests: XCTestCase {
     continueAfterFailure = false
     let app = launch(["--assistant-ui-fixture", "loaded"])
     XCTAssertTrue(app.staticTexts["Prepare search improvements"].waitForExistence(timeout: 10))
-    XCTAssertTrue(app.staticTexts["Nothing needs you"].exists)
+    XCTAssertFalse(app.staticTexts["Decision"].exists)
     capture("Connected home")
     app.buttons["Chats"].firstMatch.tap()
     app.buttons["Example conversation, Fixture Mac"].tap()
@@ -102,11 +102,13 @@ final class AssistantUITests: XCTestCase {
   }
 
   @MainActor
-  func testConnectedEmptyHomeSaysNothingIsWaiting() {
+  func testConnectedEmptyHomeShowsNoEmptySections() {
     let app = launch(["--assistant-ui-fixture", "empty"])
-    XCTAssertTrue(app.staticTexts["Nothing needs you"].waitForExistence(timeout: 10))
-    XCTAssertTrue(app.staticTexts["Nothing running"].exists)
-    XCTAssertTrue(app.staticTexts["No new results"].exists)
+    XCTAssertTrue(app.buttons["Chats"].firstMatch.waitForExistence(timeout: 10))
+    _ = XCTWaiter.wait(for: [XCTestExpectation(description: "The fixture's empty Mac data arrives")], timeout: 3)
+    for title in ["Decision", "Today", "Running", "Results", "My work"] {
+      XCTAssertFalse(app.staticTexts[title].exists, title)
+    }
     capture("Connected empty home")
   }
 
