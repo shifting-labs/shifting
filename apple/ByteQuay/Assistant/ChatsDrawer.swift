@@ -123,7 +123,7 @@ struct ChatsDrawer: View {
     feed.macs.flatMap { mac -> [Chat] in
       guard case let .conversations(value) = sync.reads.state(.conversations, macID: mac.id).data else { return [] }
       return value.conversations.map {
-        Chat(route: ChatRoute(macID: mac.id, conversationID: $0.id), title: $0.title, mac: mac, updatedAt: Date(timeIntervalSince1970: Double($0.updatedAt) / 1000))
+        Chat(route: ChatRoute(macID: mac.id, conversationID: $0.id), title: $0.title, mac: mac, updatedAt: Date(milliseconds: $0.updatedAt))
       }
     }.sorted { $0.updatedAt > $1.updatedAt }
   }

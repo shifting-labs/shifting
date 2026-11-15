@@ -156,23 +156,25 @@ final class AppStore {
     }
     let query = search.trimmingCharacters(in: .whitespacesAndNewlines)
     let unread = Set(repositories.filter { !canRead($0) }.map(\.scopedID))
-    return (requests ?? pullRequests).filter { pr in
+    let candidates = requests ?? pullRequests
+    // Looked up once per pull request, not in every sort comparison.
+    let visited: [String: Date] = section == .recent
+      ? Dictionary(candidates.compactMap { pr in history.lastVisit(to: pr, now: now, days: recentDays).map { (pr.scopedID, $0) } }) { first, _ in first }
+      : [:]
+    let watched = Set(repositories.filter { $0.isVisible || $0.scopedID == includingHiddenRepositoryScopedID }.map(\.scopedID))
+    return candidates.filter { pr in
       guard isPreview || pr.isRetained(at: now), !unread.contains("\(pr.macID.uuidString)/\(pr.workspaceID)"), selectedMacID == nil || pr.macID == selectedMacID, circle == .none || selectedCircles.contains(where: { $0.matches(pr) }),
             query.isEmpty || "\(pr.title) \(pr.repository) \(pr.author) #\(pr.number)"
               .localizedCaseInsensitiveContains(query) else { return false }
       switch section {
-      case .recent: return history.lastVisit(to: pr, now: now, days: recentDays) != nil
+      case .recent: return visited[pr.scopedID] != nil
       case .reviewRequested: return pr.reviewRequested && pr.state == .open
       case .yours: return pr.isMine
-      case .watched:
-        return pr.isWatched && repositories.contains {
-          $0.id == pr.workspaceID && $0.macID == pr.macID && ($0.isVisible || $0.scopedID == includingHiddenRepositoryScopedID)
-        }
+      case .watched: return pr.isWatched && watched.contains("\(pr.macID.uuidString)/\(pr.workspaceID)")
       }
     }.sorted {
       if section == .recent {
-        return (history.lastVisit(to: $0, now: now, days: recentDays) ?? .distantPast)
-          > (history.lastVisit(to: $1, now: now, days: recentDays) ?? .distantPast)
+        return visited[$0.scopedID, default: .distantPast] > visited[$1.scopedID, default: .distantPast]
       }
       return $0.updatedAt > $1.updatedAt
     }
@@ -341,7 +343,7 @@ final class AppStore {
     assign(\.attentionNow, Dictionary(uniqueKeysWithValues: current.map { ($0.macID, $0.snapshot.attention) }))
     assign(\.macs, current.map {
       CompanionMac(id: $0.macID, name: $0.macName, accountLabel: "iCloud",
-                   lastContact: max(Date(timeIntervalSince1970: Double($0.publishedAt) / 1000), presence[$0.macID] ?? .distantPast))
+                   lastContact: max(Date(milliseconds: $0.publishedAt), presence[$0.macID] ?? .distantPast))
     }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending })
     assign(\.tasks, current.flatMap { snapshot in
       snapshot.snapshot.tasks.filter { $0.expiresAt.map { $0 > millis } ?? true }.map { task in
@@ -354,7 +356,7 @@ final class AppStore {
         }
         return TaskSummary(id: task.id, macID: snapshot.macID, title: task.title, repository: task.repository, agent: task.agent,
                            status: status, currentRequest: "\(task.kind.rawValue.replacingOccurrences(of: "_", with: " ").capitalized) · \(task.status.rawValue.capitalized)",
-                           latestResult: nil, updatedAt: Date(timeIntervalSince1970: Double(snapshot.publishedAt) / 1000),
+                           latestResult: nil, updatedAt: Date(milliseconds: snapshot.publishedAt),
                            elapsedSeconds: Int(max(0, ((status == .running || status == .needsInput ? millis : snapshot.publishedAt) - task.startedAt) / 1000)),
                            workspaceID: task.workspaceID, pullRequestNumber: task.pullRequestNumber)
       }
@@ -439,7 +441,7 @@ final class AppStore {
       workItems += value.workItems.map { WorkItemSummary(id: $0.id, macID: macID, title: $0.title, repository: name,
                                                          summary: "\($0.taskIDs.count) linked tasks", sourceLabel: $0.kind, statusLabel: $0.state, source: $0.source,
                                                          ref: $0.ref, author: $0.author, labels: $0.labels, comments: $0.comments, workspaceID: value.workspaceID,
-                                                         updatedAt: Date(timeIntervalSince1970: Double($0.updatedAt) / 1000), taskIDs: $0.taskIDs) }
+                                                         updatedAt: Date(milliseconds: $0.updatedAt), taskIDs: $0.taskIDs) }
     default: break
     }
   }
@@ -559,8 +561,8 @@ extension ReadPullRequests {
                          number: row.number, title: row.title, author: row.author, reviewRequester: row.reviewRequester,
                          requestedReviewers: row.requestedReviewers, reviewRequested: row.origin == "REVIEW_REQUESTED", isMine: row.origin == "AUTHORED", isWatched: true,
                          state: PullRequestState(rawValue: row.state.lowercased()) ?? .unknown, summary: "Open to load the current description and checks.",
-                         checksSummary: row.ciStatus ?? "Checks not loaded", headSHA: row.expectedHead ?? "", updatedAt: Date(timeIntervalSince1970: Double(row.updatedAt) / 1000),
-                         expiresAt: row.expiresAt.map { Date(timeIntervalSince1970: Double($0) / 1000) }, draft: row.draft, checks: row.checks, comments: row.comments)
+                         checksSummary: row.ciStatus ?? "Checks not loaded", headSHA: row.expectedHead ?? "", updatedAt: Date(milliseconds: row.updatedAt),
+                         expiresAt: row.expiresAt.map { Date(milliseconds: $0) }, draft: row.draft, checks: row.checks, comments: row.comments)
     }
   }
 }

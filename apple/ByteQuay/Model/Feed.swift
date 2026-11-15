@@ -87,22 +87,32 @@ struct Delivery: Equatable {
   }
 }
 
-/// What the Assistant page and the Work lists show, built from the Macs' signed snapshots and reads.
+/// What the Assistant page and the Work lists show, built from the Macs' signed snapshots and reads. A view builds one per render,
+/// and each list here is worked out at most once per Feed, however many rows ask for it.
 @MainActor
-struct Feed {
+final class Feed {
   let store: AppStore
   let sync: CompanionSyncService
-  var now: Date = .now
+  let now: Date
+
+  init(store: AppStore, sync: CompanionSyncService, now: Date = .now) {
+    self.store = store
+    self.sync = sync
+    self.now = now
+  }
+
+  /// The phone's requests, newest first; filtered and sorted once.
+  private lazy var entries = sync.outbox.visibleEntries
 
   // MARK: Macs
 
-  var macs: [MacBadge] {
-    store.macs.enumerated().map { index, mac in
-      MacBadge(id: mac.id, name: mac.name, icon: MacBadge.icon(model: store.macFacts[mac.id]?.model), colorIndex: index,
-               online: store.isPreview || now.timeIntervalSince(mac.lastContact) < MacBadge.awakeWindow,
-               needsUpdate: sync.macNeedsUpdate(mac.id), lastContact: mac.lastContact)
-    }
+  lazy var macs: [MacBadge] = store.macs.enumerated().map { index, mac in
+    MacBadge(id: mac.id, name: mac.name, icon: MacBadge.icon(model: store.macFacts[mac.id]?.model), colorIndex: index,
+             online: store.isPreview || now.timeIntervalSince(mac.lastContact) < MacBadge.awakeWindow,
+             needsUpdate: sync.macNeedsUpdate(mac.id), lastContact: mac.lastContact)
   }
+
+  private lazy var macsByID = Dictionary(macs.map { ($0.id, $0) }) { first, _ in first }
 
   /// A Mac is paired but none of its data is here yet: a loading state, never "No Macs yet".
   var isWaitingForMacs: Bool {
@@ -110,7 +120,7 @@ struct Feed {
   }
 
   func mac(_ id: UUID) -> MacBadge {
-    macs.first { $0.id == id } ?? MacBadge(id: id, name: String(localized: "Mac"), icon: "monitor", colorIndex: 0, online: false, needsUpdate: false, lastContact: .distantPast)
+    macsByID[id] ?? MacBadge(id: id, name: String(localized: "Mac"), icon: "monitor", colorIndex: 0, online: false, needsUpdate: false, lastContact: .distantPast)
   }
 
   // MARK: Decisions
@@ -151,7 +161,7 @@ struct Feed {
     }
 
     var deadline: Date {
-      Date(timeIntervalSince1970: Double(entry.deadline ?? entry.occurredAt) / 1000)
+      Date(milliseconds: entry.deadline ?? entry.occurredAt)
     }
 
     var title: String {
@@ -165,20 +175,23 @@ struct Feed {
     }
   }
 
-  /// Pending decisions, soonest deadline first, with any answer this phone sent.
-  var decisions: [Decision] {
-    store.attentionNow.flatMap { macID, items in
-      items.filter { $0.kind == .decision && $0.status == .pending && ($0.deadline ?? 0) > Feed.milliseconds(now) }.map { item in
-        let task = store.tasks.first { $0.macID == macID && $0.id == item.taskID }
-        let card = taskDetail(macID: macID, workspaceID: item.workspaceID, taskID: item.taskID)?.decisions.first { $0.decisionID == item.id }
-        let reply = sync.outbox.visibleEntries.last { entry in
-          guard entry.request.destinationMacID == macID, case let .replyToDecision(decisionID, _, _, _, _) = entry.request.operation else { return false }
-          return decisionID == item.id
-        }
-        return Decision(id: item.id, mac: mac(macID), task: task, entry: item, card: card, reply: reply)
-      }
-    }.sorted { ($0.entry.deadline ?? 0) < ($1.entry.deadline ?? 0) }
+  /// Whether an attention item is a decision still waiting for an answer; the tab bar counts these without building cards.
+  static func isPending(_ item: SnapshotProjection.Attention, now: Date) -> Bool {
+    item.kind == .decision && item.status == .pending && (item.deadline ?? 0) > milliseconds(now)
   }
+
+  /// Pending decisions, soonest deadline first, with any answer this phone sent.
+  lazy var decisions: [Decision] = store.attentionNow.flatMap { macID, items in
+    items.filter { Feed.isPending($0, now: now) }.map { item in
+      let task = store.tasks.first { $0.macID == macID && $0.id == item.taskID }
+      let card = taskDetail(macID: macID, workspaceID: item.workspaceID, taskID: item.taskID)?.decisions.first { $0.decisionID == item.id }
+      let reply = entries.last { entry in
+        guard entry.request.destinationMacID == macID, case let .replyToDecision(decisionID, _, _, _, _) = entry.request.operation else { return false }
+        return decisionID == item.id
+      }
+      return Decision(id: item.id, mac: mac(macID), task: task, entry: item, card: card, reply: reply)
+    }
+  }.sorted { ($0.entry.deadline ?? 0) < ($1.entry.deadline ?? 0) }
 
   // MARK: Tasks
 
@@ -200,13 +213,11 @@ struct Feed {
     }
   }
 
-  var running: [Run] {
-    store.tasks.filter { $0.status == .running || $0.status == .stopped || $0.status == .failed }.map(run)
-  }
+  lazy var running: [Run] = store.tasks.filter { $0.status == .running || $0.status == .stopped || $0.status == .failed }.map { run($0) }
 
   func run(_ task: TaskSummary) -> Run {
     let detail = task.workspaceID.flatMap { taskDetail(macID: task.macID, workspaceID: $0, taskID: task.id) }
-    let latest = sync.outbox.visibleEntries.last { entry in
+    let latest = entries.last { entry in
       guard entry.request.destinationMacID == task.macID else { return false }
       return switch entry.request.operation {
       case let .stop(.task(taskID, _)), let .steer(.task(taskID, _), _): taskID == task.id
@@ -265,7 +276,7 @@ struct Feed {
       if result.turns > 0 {
         facts.append(Fact(icon: "message-square", text: result.turns == 1 ? String(localized: "1 turn") : String(localized: "\(result.turns) turns"), tone: .neutral))
       }
-      let seconds = Double(run.task.runSeconds(finishedAt: Date(timeIntervalSince1970: Double(result.updatedAt) / 1000)))
+      let seconds = Double(run.task.runSeconds(finishedAt: Date(milliseconds: result.updatedAt)))
       facts.append(Fact(icon: "clock", text: seconds < 60 ? String(localized: "<1 min") : Feed.span(seconds), tone: .neutral))
       if let pull = result.pullRequest {
         facts.append(Feed.fact(pull))
@@ -389,7 +400,7 @@ struct Feed {
       guard case let .assistantToday(value) = sync.reads.state(.assistantToday, macID: badge.id).data, value.state == "READY" else { continue }
       day = day ?? value.day
       for item in value.items {
-        let tick = sync.outbox.visibleEntries.last { entry in
+        let tick = entries.last { entry in
           guard entry.request.destinationMacID == badge.id, case let .markToday(day, id, _) = entry.request.operation else { return false }
           return day == value.day && id == item.id
         }

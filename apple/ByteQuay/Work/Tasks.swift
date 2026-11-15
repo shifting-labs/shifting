@@ -118,17 +118,15 @@ struct TaskRow: View {
           if let deadline {
             TimelineView(.periodic(from: .now, by: 1)) { context in
               let left = deadline.timeIntervalSince(context.date)
-              Text(Feed.countdown(left)).monospacedDigit().foregroundStyle(left < 60 ? BQ.warn : BQ.fg2)
+              Text(Feed.countdown(left)).monospacedDigit().foregroundStyle(left < 60 ? BQ.warn : BQ.fg2).bqFont(14, 19, relativeTo: .subheadline)
             }
-            .bqFont(14, 19, relativeTo: .subheadline)
           } else {
             Text(Feed.span(Double(task.runSeconds(finishedAt: finishedAt)))).bqFont(14, 19, relativeTo: .subheadline).foregroundStyle(BQ.fg2)
           }
         }
         Text(line).bqFont(15, 20, relativeTo: .subheadline).foregroundStyle(BQ.fg2)
         HStack(spacing: 5) {
-          DesignIcon(mac.icon, size: 14).foregroundStyle(mac.color)
-          Text(mac.name)
+          MacLabel(mac: mac)
           Text(task.repository).padding(.leading, 4)
         }
         .bqFont(13, 18, relativeTo: .footnote).foregroundStyle(BQ.fg2).padding(.top, 2)
@@ -177,7 +175,7 @@ private struct ResultRow: View {
       } else {
         Button { shell.workPath.append(TaskRoute(macID: result.run.task.macID, taskID: result.run.task.id)) } label: {
           TaskRow(task: result.run.task, mac: result.run.mac, title: result.title, line: result.line.isEmpty ? result.subject.repository : result.line,
-                  finishedAt: result.result.map { Date(timeIntervalSince1970: Double($0.updatedAt) / 1000) })
+                  finishedAt: result.result.map { Date(milliseconds: $0.updatedAt) })
         }
         .buttonStyle(.plain)
         .swipeActions(edge: .trailing, allowsFullSwipe: true) {
@@ -202,8 +200,6 @@ struct TaskScreen: View {
   @Environment(Shell.self) private var shell
   @Environment(Talk.self) private var talk
   let route: TaskRoute
-  @State private var draft = ""
-  @FocusState private var focused: Bool
 
   var body: some View {
     let feed = Feed(store: store, sync: sync)
@@ -221,14 +217,13 @@ struct TaskScreen: View {
               } else {
                 DesignIcon(look.icon, size: 14)
               }
-              let finished = run.detail?.latestResult.map { Date(timeIntervalSince1970: Double($0.updatedAt) / 1000) }
+              let finished = run.detail?.latestResult.map { Date(milliseconds: $0.updatedAt) }
               Text(task.status == .stopped || task.status == .failed ? look.label : "\(look.label) · \(Feed.span(Double(task.runSeconds(finishedAt: finished))))")
             }
             .bqFont(14, 19, weight: .semibold, relativeTo: .subheadline).foregroundStyle(look.color)
             .padding(.horizontal, 10).frame(minHeight: 28).background(look.tint, in: Capsule())
             HStack(spacing: 5) {
-              DesignIcon(mac.icon, size: 14).foregroundStyle(mac.color)
-              Text(mac.name)
+              MacLabel(mac: mac)
               Text(task.agent).padding(.leading, 4)
             }
             .bqFont(13, 18, relativeTo: .footnote).foregroundStyle(BQ.fg2).frame(minHeight: 28)
@@ -263,7 +258,7 @@ struct TaskScreen: View {
       .safeAreaInset(edge: .top, spacing: 0) {
         NavHeader(title: "Task", subtitle: "\(mac.name) · \(task.repository)") { BackButton() } trailing: { EmptyView() }.background(BQ.page)
       }
-      .safeAreaInset(edge: .bottom, spacing: 0) { composer(task, mac: mac, run: run) }
+      .safeAreaInset(edge: .bottom, spacing: 0) { TaskComposer(task: task, mac: mac, run: run) }
       .background(BQ.page)
       .toolbar(.hidden, for: .navigationBar)
       .hidesTabBar()
@@ -281,7 +276,7 @@ struct TaskScreen: View {
   private func activity(_ task: TaskSummary, run: Feed.Run) -> String {
     switch task.status {
     case .completed:
-      run.detail?.latestResult.map { String(localized: "Finished \(Feed.clock(Date(timeIntervalSince1970: Double($0.updatedAt) / 1000)))") } ?? String(localized: "Finished")
+      run.detail?.latestResult.map { String(localized: "Finished \(Feed.clock(Date(milliseconds: $0.updatedAt)))") } ?? String(localized: "Finished")
     case .stopped: String(localized: "Stopped")
     case .failed: String(localized: "Failed")
     default: run.line
@@ -292,7 +287,7 @@ struct TaskScreen: View {
   private func resultCard(_ result: ReadTaskLatestResult) -> some View {
     BQCard(strip: nil) {
       CardKicker(icon: "circle-check", text: "Result", color: BQ.ok,
-                 side: StatusChip(text: String(localized: "Finished \(Feed.clock(Date(timeIntervalSince1970: Double(result.updatedAt) / 1000)))")))
+                 side: StatusChip(text: String(localized: "Finished \(Feed.clock(Date(milliseconds: result.updatedAt)))")))
       Facts(facts: (result.findings.map { [Feed.fact($0)] } ?? []) + (result.pullRequest.map { [Feed.fact($0)] } ?? []))
       MarkdownView(text: result.text, size: 16).foregroundStyle(BQ.fg).textSelection(.enabled)
       if result.truncated {
@@ -304,8 +299,52 @@ struct TaskScreen: View {
       }
     }
   }
+}
 
-  private func composer(_ task: TaskSummary, mac: MacBadge, run: Feed.Run) -> some View {
+/// A sheet's prompt box: three lines with hold to talk in the corner; Return sends.
+struct PromptField: View {
+  @Environment(Talk.self) private var talk
+  @Binding var text: String
+  let target: String
+  let send: () -> Void
+
+  var body: some View {
+    ZStack(alignment: .bottomTrailing) {
+      if talk.target == target {
+        TalkPanel(verb: "Starting", now: "Start")
+          .padding(EdgeInsets(top: 4, leading: 14, bottom: 4, trailing: 52))
+          .frame(maxWidth: .infinity, minHeight: 94, alignment: .topLeading)
+          .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(BQ.brand, lineWidth: 1.5) }
+      } else {
+        TextField("What should the agent do?", text: $text.sendingOnReturn(send), axis: .vertical)
+          .lineLimit(3, reservesSpace: true).bqFont(16, 21, relativeTo: .callout).foregroundStyle(BQ.fg)
+          .padding(EdgeInsets(top: 12, leading: 14, bottom: 12, trailing: 56))
+          .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(BQ.line, lineWidth: 1) }
+          .submitLabel(.send).accessibilityLabel("Prompt")
+      }
+      HoldToTalkButton(target: target) { words in
+        text = words
+        send()
+      } edit: { text = $0 }
+        .padding(8)
+    }
+  }
+}
+
+/// The task's composer. It owns the draft, so typing redraws only this bar, not the result and request above it.
+private struct TaskComposer: View {
+  @Environment(AppStore.self) private var store
+  @Environment(CompanionSyncService.self) private var sync
+  @Environment(Overlays.self) private var overlays
+  @Environment(Shell.self) private var shell
+  @Environment(Talk.self) private var talk
+  let task: TaskSummary
+  let mac: MacBadge
+  let run: Feed.Run
+  @State private var draft = ""
+  @FocusState private var focused: Bool
+
+  var body: some View {
     let guiding = task.status == .running
     let target = "task:\(task.scopedID)"
     return VStack(alignment: .leading, spacing: 0) {
@@ -371,36 +410,6 @@ struct TaskScreen: View {
         Task { await CardSender(store: store, sync: sync, overlays: overlays).send(.stop(target: .task(taskID: task.id, turnID: turn.turnID)), to: task.macID) }
       },
     ])
-  }
-}
-
-/// A sheet's prompt box: three lines with hold to talk in the corner; Return sends.
-struct PromptField: View {
-  @Environment(Talk.self) private var talk
-  @Binding var text: String
-  let target: String
-  let send: () -> Void
-
-  var body: some View {
-    ZStack(alignment: .bottomTrailing) {
-      if talk.target == target {
-        TalkPanel(verb: "Starting", now: "Start")
-          .padding(EdgeInsets(top: 4, leading: 14, bottom: 4, trailing: 52))
-          .frame(maxWidth: .infinity, minHeight: 94, alignment: .topLeading)
-          .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(BQ.brand, lineWidth: 1.5) }
-      } else {
-        TextField("What should the agent do?", text: $text.sendingOnReturn(send), axis: .vertical)
-          .lineLimit(3, reservesSpace: true).bqFont(16, 21, relativeTo: .callout).foregroundStyle(BQ.fg)
-          .padding(EdgeInsets(top: 12, leading: 14, bottom: 12, trailing: 56))
-          .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(BQ.line, lineWidth: 1) }
-          .submitLabel(.send).accessibilityLabel("Prompt")
-      }
-      HoldToTalkButton(target: target) { words in
-        text = words
-        send()
-      } edit: { text = $0 }
-        .padding(8)
-    }
   }
 }
 

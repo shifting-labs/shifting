@@ -90,14 +90,7 @@ struct CardMeta: View {
   }
 
   private var machine: some View {
-    HStack(spacing: 5) {
-      DesignIcon(mac.icon, size: 14).foregroundStyle(mac.color)
-      Text(mac.name).lineLimit(1)
-      if !mac.online || mac.needsUpdate {
-        Circle().fill(mac.dot).frame(width: 7, height: 7)
-      }
-    }
-    .fixedSize()
+    MacLabel(mac: mac).fixedSize()
   }
 
   @ViewBuilder private var source: some View {
@@ -167,27 +160,34 @@ struct DecisionCard: View {
   @State private var answer = ""
   @FocusState private var answerFocused: Bool
 
+  /// Flips once, in the last minute, so the card redraws then and not every second; the chip ticks on its own.
+  @State private var lastMinute = false
+
   var body: some View {
-    TimelineView(.periodic(from: .now, by: 1)) { context in
-      let left = decision.deadline.timeIntervalSince(context.date)
-      let urgent = decision.reply == nil && left < 60
-      BQCard(strip: BQ.gold, border: urgent ? BQ.gold : BQ.line) {
-        CardKicker(icon: decision.isQuestion ? "message-circle-question" : "shield-alert", text: decision.isQuestion ? "Question" : "Approval", color: BQ.warn,
-                   side: decision.reply == nil ? StatusChip(icon: "timer", text: Feed.countdown(left), tone: urgent ? .warn : .neutral) : nil,
-                   open: { openTask() })
-        Text(decision.title).bqFont(17, 23, weight: .semibold, relativeTo: .headline).foregroundStyle(BQ.fg)
-        CardMeta(mac: decision.mac, repository: decision.task?.repository, agent: decision.task?.agent)
-        if decision.mac.needsUpdate {
-          UpdateLine(mac: decision.mac)
-        } else if let reply = decision.reply {
-          HStack { Delivery.of(reply, mac: decision.mac, done: doneLabel(reply)).chip; Spacer() }
-        } else if decision.isQuestion {
-          question
-        } else {
-          approval
-        }
+    let urgent = decision.reply == nil && (lastMinute || decision.deadline.timeIntervalSinceNow < 60)
+    BQCard(strip: BQ.gold, border: urgent ? BQ.gold : BQ.line) {
+      CardKicker(icon: decision.isQuestion ? "message-circle-question" : "shield-alert", text: decision.isQuestion ? "Question" : "Approval", color: BQ.warn,
+                 side: decision.reply == nil ? StatusChip(icon: "timer", until: decision.deadline) : nil,
+                 open: { openTask() })
+      Text(decision.title).bqFont(17, 23, weight: .semibold, relativeTo: .headline).foregroundStyle(BQ.fg)
+      CardMeta(mac: decision.mac, repository: decision.task?.repository, agent: decision.task?.agent)
+      if decision.mac.needsUpdate {
+        UpdateLine(mac: decision.mac)
+      } else if let reply = decision.reply {
+        HStack { Delivery.of(reply, mac: decision.mac, done: doneLabel(reply)).chip; Spacer() }
+      } else if decision.isQuestion {
+        question
+      } else {
+        approval
       }
-      .accessibilityElement(children: .contain)
+    }
+    .accessibilityElement(children: .contain)
+    .task(id: decision.deadline) {
+      let wait = decision.deadline.timeIntervalSinceNow - 60
+      if wait > 0 {
+        do { try await Task.sleep(for: .seconds(wait)) } catch { return }
+      }
+      lastMinute = true
     }
   }
 
@@ -409,7 +409,7 @@ struct ResultCard: View {
   private var card: some View {
     BQCard(strip: BQ.info) {
       CardKicker(icon: "circle-check", text: "Result", color: BQ.ok,
-                 side: StatusChip(icon: "clock", text: Feed.clock(Date(timeIntervalSince1970: Double(result.entry.occurredAt) / 1000))))
+                 side: StatusChip(icon: "clock", text: Feed.clock(Date(milliseconds: result.entry.occurredAt))))
       Text(result.title).bqFont(17, 23, weight: .semibold, relativeTo: .headline).foregroundStyle(BQ.fg)
       CardMeta(mac: result.run.mac, repository: result.subject.repository, pullRequest: result.subject.pullRequest, agent: result.run.task.agent)
       Facts(facts: result.facts)

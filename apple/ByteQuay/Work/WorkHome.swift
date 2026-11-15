@@ -39,11 +39,7 @@ struct WorkHome: View {
             }
             .bqFont(13, 18, relativeTo: .footnote).foregroundStyle(BQ.fg2).padding(.horizontal, 4)
           }
-          if sync.message != nil, !store.isPreview {
-            NoticeRow(icon: "triangle-alert", text: String(localized: "Couldn’t refresh from iCloud"), action: String(localized: "Retry"), busy: sync.isRefreshing) {
-              Task { _ = await sync.refresh(store: store, asked: true) }
-            }
-          }
+          ICloudNotice()
           if feed.isWaitingForMacs {
             LoadingCards().padding(.top, 8)
           } else if feed.macs.isEmpty {

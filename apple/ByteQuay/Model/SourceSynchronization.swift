@@ -72,7 +72,7 @@ struct SourceUpdate {
   }
 
   private static func date(_ milliseconds: Int64) -> Date {
-    Date(timeIntervalSince1970: Double(milliseconds) / 1000)
+    Date(milliseconds: milliseconds)
   }
 }
 

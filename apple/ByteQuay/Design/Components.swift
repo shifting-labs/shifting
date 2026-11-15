@@ -98,8 +98,34 @@ struct StatusChip: View {
   let text: String
   var tone: Tone = .neutral
   var spinning = false
+  /// A live countdown to this time instead of `text`, warning in its last minute. Only the chip ticks, not its card.
+  var deadline: Date?
+
+  init(icon: String? = nil, text: String, tone: Tone = .neutral, spinning: Bool = false) {
+    self.icon = icon
+    self.text = text
+    self.tone = tone
+    self.spinning = spinning
+  }
+
+  init(icon: String? = nil, until deadline: Date) {
+    self.icon = icon
+    text = ""
+    self.deadline = deadline
+  }
 
   var body: some View {
+    if let deadline {
+      TimelineView(.periodic(from: .now, by: 1)) { context in
+        let left = deadline.timeIntervalSince(context.date)
+        StatusChip(icon: icon, text: Feed.countdown(left), tone: left < 60 ? .warn : .neutral)
+      }
+    } else {
+      chip
+    }
+  }
+
+  private var chip: some View {
     HStack(spacing: 4) {
       if spinning {
         Spinner(size: 13)

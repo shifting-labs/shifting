@@ -148,7 +148,13 @@ private struct HidesTabBar: ViewModifier {
 /// The floating capsule: Assistant · Work · Settings, with the pending decisions on Assistant.
 struct FloatingTabBar: View {
   @Environment(Shell.self) private var shell
-  let decisions: Int
+  @Environment(AppStore.self) private var store
+
+  /// Counted here, so a new decision redraws only the bar.
+  private var decisions: Int {
+    let now = Date.now
+    return store.attentionNow.values.reduce(0) { $0 + $1.count { Feed.isPending($0, now: now) } }
+  }
 
   var body: some View {
     HStack(spacing: 0) {

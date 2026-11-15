@@ -23,22 +23,23 @@ struct ConversationView: View {
   @Environment(Talk.self) private var talk
   @Environment(\.dismiss) private var dismiss
   let route: ChatRoute
-  @State private var draft = ""
   @State private var playback = VoicePlaybackService()
   /// Set while a message from this screen waits for its reply, which Read replies aloud then speaks.
   @State private var awaitingReply = false
-  @FocusState private var focused: Bool
 
   var body: some View {
     let feed = Feed(store: store, sync: sync)
     let mac = feed.mac(route.macID)
     let read = messages
+    // Worked out once per render, not once per message.
+    let pending = pending(read)
+    let labels = replyLabels
     ScrollViewReader { scroller in
       ScrollView {
         LazyVStack(alignment: .leading, spacing: 14) {
           let lastUser = read?.messages.last { $0.kind == "USER" }?.id
           ForEach(read?.messages ?? [], id: \.id) { message in
-            row(message, mac: mac, feed: feed, running: read?.conversation.runningReplyID == message.id, delivered: message.id == lastUser && pending.isEmpty)
+            row(message, feed: feed, label: labels[message.id], running: read?.conversation.runningReplyID == message.id, delivered: message.id == lastUser && pending.isEmpty)
           }
           ForEach(pending, id: \.id) { entry in
             if case let .assistantMessage(_, text, _) = entry.request.operation {
@@ -54,7 +55,9 @@ struct ConversationView: View {
       .onAppear { scroller.scrollTo("end", anchor: .bottom) }
     }
     .safeAreaInset(edge: .top, spacing: 0) { header(mac) }
-    .safeAreaInset(edge: .bottom, spacing: 0) { composer(mac, streaming: runningReply(read)) }
+    .safeAreaInset(edge: .bottom, spacing: 0) {
+      ConversationComposer(route: route, mac: mac, reply: runningReply(read)) { awaitingReply = true }
+    }
     .background(BQ.page)
     .toolbar(.hidden, for: .navigationBar)
     .hidesTabBar()
@@ -85,14 +88,7 @@ struct ConversationView: View {
       GlassButton(icon: "chevron-left", label: "Assistant") { dismiss() }
       VStack(spacing: 1) {
         Text(title).bqFont(16, 21, weight: .semibold, relativeTo: .headline).lineLimit(1).foregroundStyle(BQ.fg)
-        HStack(spacing: 5) {
-          DesignIcon(mac.icon, size: 14).foregroundStyle(mac.color)
-          Text(mac.name)
-          if !mac.online || mac.needsUpdate {
-            Circle().fill(mac.dot).frame(width: 7, height: 7)
-          }
-        }
-        .bqFont(13, 18, relativeTo: .footnote).foregroundStyle(BQ.fg2)
+        MacLabel(mac: mac).bqFont(13, 18, relativeTo: .footnote).foregroundStyle(BQ.fg2)
       }
       .frame(maxWidth: .infinity)
       GlassButton(icon: "messages-square", label: "Chats") { shell.drawerOpen = true }
@@ -102,7 +98,7 @@ struct ConversationView: View {
   }
 
   /// A message in the Mac's read reached it; the latest of yours says so.
-  @ViewBuilder private func row(_ message: ReadMessage, mac _: MacBadge, feed: Feed, running: Bool, delivered: Bool) -> some View {
+  @ViewBuilder private func row(_ message: ReadMessage, feed: Feed, label: (icon: String, text: String)?, running: Bool, delivered: Bool) -> some View {
     if message.kind == "USER" {
       UserBubble(text: message.text, delivery: delivered ? Delivery(icon: "check", label: String(localized: "Delivered"), tone: .info) : nil)
     } else {
@@ -111,7 +107,7 @@ struct ConversationView: View {
           (Text(message.text) + Text(running ? " ▍" : "").foregroundColor(BQ.fg2))
             .bqFont(17, 24).foregroundStyle(BQ.fg).textSelection(.enabled)
         }
-        if let label = replyLabel(message.id) {
+        if let label {
           HStack(spacing: 5) { DesignIcon(label.icon, size: 13); Text(label.text) }.bqFont(13, 18, relativeTo: .footnote).foregroundStyle(BQ.fg2)
         }
         if !running, let reply = VoicePlaybackService.Reply(message: message, macID: route.macID, conversationID: route.conversationID) {
@@ -141,7 +137,7 @@ struct ConversationView: View {
     if let read = messages {
       return read.conversation.title
     }
-    if case let .assistantMessage(_, text, _) = pending.first?.request.operation {
+    if case let .assistantMessage(_, text, _) = pending(messages).first?.request.operation {
       return Feed.firstLine(text)
     }
     return String(localized: "New chat")
@@ -153,8 +149,8 @@ struct ConversationView: View {
   }
 
   /// Messages this phone sent that the Mac's read doesn't show yet.
-  private var pending: [OutboxEntry] {
-    let shown = Set(messages?.messages.map(\.id) ?? [])
+  private func pending(_ read: ReadMessages?) -> [OutboxEntry] {
+    let shown = Set(read?.messages.map(\.id) ?? [])
     return sync.outbox.visibleEntries.filter { entry in
       guard entry.request.destinationMacID == route.macID, case let .assistantMessage(id, _, _) = entry.request.operation, id == route.conversationID else { return false }
       return entry.receipt?.result.map { !shown.contains($0.id) } ?? true
@@ -165,19 +161,41 @@ struct ConversationView: View {
     read?.conversation.runningReplyID
   }
 
-  /// "Stopped" or "Guided" under a reply this phone stopped or guided.
-  private func replyLabel(_ id: String) -> (icon: String, text: String)? {
+  /// "Stopped" or "Guided" under each reply this phone stopped or guided, by reply; the newest request wins.
+  private var replyLabels: [String: (icon: String, text: String)] {
+    var labels: [String: (icon: String, text: String)] = [:]
     for entry in sync.outbox.visibleEntries.reversed() where entry.request.destinationMacID == route.macID {
       switch entry.request.operation {
-      case let .stop(.assistantReply(_, replyID)) where replyID == id: return ("circle-stop", String(localized: "Stopped"))
-      case let .steer(.assistantReply(_, replyID), _) where replyID == id: return ("navigation", String(localized: "Guided"))
+      case let .stop(.assistantReply(_, replyID)): labels[replyID] = ("circle-stop", String(localized: "Stopped"))
+      case let .steer(.assistantReply(_, replyID), _): labels[replyID] = ("navigation", String(localized: "Guided"))
       default: continue
       }
     }
-    return nil
+    return labels
   }
 
-  private func composer(_ mac: MacBadge, streaming reply: String?) -> some View {
+  /// The newest reply once it has finished streaming.
+  private func latestReply(_ read: ReadMessages?) -> VoicePlaybackService.Reply? {
+    guard let last = read?.messages.last, last.id != read?.conversation.runningReplyID else { return nil }
+    return VoicePlaybackService.Reply(message: last, macID: route.macID, conversationID: route.conversationID)
+  }
+}
+
+/// The chat's composer. It owns the draft, so typing redraws only this bar, not the conversation above it.
+private struct ConversationComposer: View {
+  @Environment(AppStore.self) private var store
+  @Environment(CompanionSyncService.self) private var sync
+  @Environment(Overlays.self) private var overlays
+  @Environment(Shell.self) private var shell
+  @Environment(Talk.self) private var talk
+  let route: ChatRoute
+  let mac: MacBadge
+  let reply: String?
+  let sent: () -> Void
+  @State private var draft = ""
+  @FocusState private var focused: Bool
+
+  var body: some View {
     VStack(spacing: 0) {
       VStack(alignment: .leading, spacing: 0) {
         if talk.target == route.id {
@@ -232,15 +250,9 @@ struct ConversationView: View {
       if await CardSender(store: store, sync: sync, overlays: overlays).send(operation, to: route.macID) {
         draft = ""
         talk.reviewing = nil
-        awaitingReply = true
+        sent()
       }
     }
-  }
-
-  /// The newest reply once it has finished streaming.
-  private func latestReply(_ read: ReadMessages?) -> VoicePlaybackService.Reply? {
-    guard let last = read?.messages.last, last.id != read?.conversation.runningReplyID else { return nil }
-    return VoicePlaybackService.Reply(message: last, macID: route.macID, conversationID: route.conversationID)
   }
 
   private func stop(_ reply: String) {

@@ -29,14 +29,35 @@ struct ReadPolling: ViewModifier {
       let requested = current
       guard !requested.isEmpty else { return }
       while !Task.isCancelled {
-        for address in requested where !Task.isCancelled {
-          await sync.load(address.query, macID: address.macID, store: store)
+        // Up to four reads at once, so the last section doesn't wait for every one before it.
+        await withTaskGroup(of: Void.self) { group in
+          for (index, address) in requested.enumerated() where !Task.isCancelled {
+            if index >= 4 {
+              await group.next()
+            }
+            group.addTask { await sync.load(address.query, macID: address.macID, store: store) }
+          }
         }
         do { try await Task.sleep(for: interval) } catch { break }
       }
       for address in requested {
         await sync.release(address.query, macID: address.macID)
       }
+    }
+  }
+}
+
+/// The iCloud refresh failure with Retry, the same on the Assistant and Work pages; the hint carries the reason.
+struct ICloudNotice: View {
+  @Environment(AppStore.self) private var store
+  @Environment(CompanionSyncService.self) private var sync
+
+  var body: some View {
+    if let message = sync.message, !store.isPreview {
+      NoticeRow(icon: "triangle-alert", text: String(localized: "Couldn’t refresh from iCloud"), action: String(localized: "Retry"), busy: sync.isRefreshing) {
+        Task { _ = await sync.refresh(store: store, asked: true) }
+      }
+      .accessibilityHint(message)
     }
   }
 }

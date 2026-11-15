@@ -128,15 +128,15 @@
                                      publishedAt: now, expiresAt: now + 86_400_000,
                                      snapshot: SnapshotProjection(tasks: [], truncated: false))
       let grantDocument = try CloudDocument(key: CloudDocument.key(.pairingGrant, id: grant.grantID), kind: .pairingGrant, macID: mac.id,
-                                            expiresAt: Date(timeIntervalSince1970: Double(grant.expiresAt) / 1000),
+                                            expiresAt: Date(milliseconds: grant.expiresAt),
                                             payload: mac.sign(payload: grant.encoded(), purpose: .pairingGrant).encoded())
       let statusDocument = try CloudDocument(key: CloudDocument.key(.macSnapshot, id: mac.id), kind: .macSnapshot, macID: mac.id,
-                                             expiresAt: Date(timeIntervalSince1970: Double(snapshot.expiresAt) / 1000), retainWhileActive: true,
+                                             expiresAt: Date(milliseconds: snapshot.expiresAt), retainWhileActive: true,
                                              payload: mac.sign(payload: snapshot.encoded(), purpose: .macSnapshot).encoded())
       let checkpoint = try SourceCheckpoint(macID: mac.id, accountScope: grant.accountScope, source: snapshot.source, recent: [],
                                             publishedAt: now, expiresAt: now + SourceDeletion.retention)
       let checkpointDocument = try CloudDocument(key: CloudDocument.key(.sourceCheckpoint, id: mac.id), kind: .sourceCheckpoint, macID: mac.id,
-                                                 expiresAt: Date(timeIntervalSince1970: Double(checkpoint.expiresAt) / 1000),
+                                                 expiresAt: Date(milliseconds: checkpoint.expiresAt),
                                                  payload: mac.sign(payload: checkpoint.encoded(), purpose: .sourceCheckpoint).encoded())
       documents = [grantDocument.key: grantDocument, statusDocument.key: statusDocument, checkpointDocument.key: checkpointDocument]
     }
@@ -213,7 +213,7 @@
       let data = try response(interest.query, at: now).map { try JSONSerialization.data(withJSONObject: $0, options: [.sortedKeys]) }
       let projection = try ReadProjection(source: SourceRevision(epoch: UUID(uuidString: "00000000-0000-0000-0000-000000000001")!, revision: 0), interest: interest, generatedAt: now, status: data == nil ? .unavailable : .ok, data: data)
       let value = try CloudDocument(key: CloudDocument.key(.readProjection, id: interest.cacheID), kind: .readProjection, macID: mac.id,
-                                    expiresAt: Date(timeIntervalSince1970: Double(projection.expiresAt) / 1000),
+                                    expiresAt: Date(milliseconds: projection.expiresAt),
                                     payload: mac.sign(payload: projection.encoded(), purpose: .readProjection).encoded())
       documents[value.key] = value
     }

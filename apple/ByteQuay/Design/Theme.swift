@@ -58,6 +58,13 @@ enum BQ {
   }
 }
 
+extension Date {
+  /// A Mac's and host's Unix milliseconds.
+  init(milliseconds: some BinaryInteger) {
+    self.init(timeIntervalSince1970: Double(milliseconds) / 1000)
+  }
+}
+
 /// A size and line height from the design's type ramp, scaled with Dynamic Type.
 private struct BQFont: ViewModifier {
   @ScaledMetric private var size: CGFloat
@@ -72,8 +79,16 @@ private struct BQFont: ViewModifier {
     self.mono = mono
   }
 
+  /// Every piece of text asks for its font's natural line height; the font lookup runs once per size and weight.
+  @MainActor private static var lineHeights: [String: CGFloat] = [:]
+
   func body(content: Content) -> some View {
-    let natural = UIFont.systemFont(ofSize: size, weight: weight.uiWeight).lineHeight
+    let key = "\(size)|\(weight.uiWeight.rawValue)"
+    let natural = Self.lineHeights[key] ?? {
+      let height = UIFont.systemFont(ofSize: size, weight: weight.uiWeight).lineHeight
+      Self.lineHeights[key] = height
+      return height
+    }()
     let extra = max(0, line - natural)
     content
       .font(.system(size: size, weight: weight, design: mono ? .monospaced : .default))

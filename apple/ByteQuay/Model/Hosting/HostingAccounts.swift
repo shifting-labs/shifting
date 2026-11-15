@@ -149,6 +149,8 @@ final class HostingAccounts {
   @ObservationIgnored private let defaults: UserDefaults
   @ObservationIgnored private let tokens: any HostingTokenStore
   @ObservationIgnored private let session: URLSession
+  /// Tokens already read this run; every pull request read asks, and the Keychain is slow to.
+  @ObservationIgnored private var remembered: [String: String] = [:]
 
   init(defaults: UserDefaults = .standard, tokens: any HostingTokenStore = KeychainHostingTokens(), session: URLSession = .shared) {
     self.defaults = defaults
@@ -166,7 +168,12 @@ final class HostingAccounts {
   }
 
   func token(for account: HostingAccount) -> String? {
-    tokens.token(for: account.id)
+    if let token = remembered[account.id] {
+      return token
+    }
+    let token = tokens.token(for: account.id)
+    remembered[account.id] = token
+    return token
   }
 
   func client(for account: HostingAccount) -> (any HostingClient)? {
@@ -198,6 +205,7 @@ final class HostingAccounts {
           !login.isEmpty, login.utf8.count <= 256 else { throw HostingAccountError.rejected }
     let account = HostingAccount(provider: provider, serverHost: host, login: login, macID: macID)
     guard tokens.save(secret, for: account.id) else { throw HostingAccountError.storageUnavailable }
+    remembered[account.id] = secret
     accounts.removeAll { $0.id == account.id }
     accounts.append(account)
     save()
@@ -206,6 +214,7 @@ final class HostingAccounts {
 
   func remove(_ account: HostingAccount) {
     tokens.delete(account.id)
+    remembered[account.id] = nil
     accounts.removeAll { $0.id == account.id }
     save()
   }

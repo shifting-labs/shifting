@@ -32,12 +32,16 @@ struct TodayCard: View {
     }
   }
 
-  /// "Friday, November 14" from the agenda's `yyyy-MM-dd`.
-  static func title(_ day: String) -> String {
+  private static let parser: DateFormatter = {
     let parser = DateFormatter()
     parser.calendar = Calendar(identifier: .gregorian)
     parser.locale = Locale(identifier: "en_US_POSIX")
     parser.dateFormat = "yyyy-MM-dd"
+    return parser
+  }()
+
+  /// "Friday, November 14" from the agenda's `yyyy-MM-dd`.
+  static func title(_ day: String) -> String {
     guard let date = parser.date(from: day) else { return day }
     return date.formatted(.dateTime.weekday(.wide).month(.wide).day())
   }

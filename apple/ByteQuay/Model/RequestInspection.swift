@@ -75,7 +75,7 @@ extension OutboxEntry {
   func reviewedAt(now: Date = .now) -> Date? {
     guard canReview(now: now), let review, review.wireHash == RequestReceipt.hash(of: signedRequest),
           review.receiptRevision == receipt?.revision else { return nil }
-    return Date(timeIntervalSince1970: Double(review.reviewedAt) / 1000)
+    return Date(milliseconds: review.reviewedAt)
   }
 
   func permitsInspection(using grant: PairingGrant?, now: Date = .now) -> Bool {

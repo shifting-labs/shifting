@@ -91,6 +91,22 @@ enum AvatarImages {
   }
 }
 
+/// A Mac as rows name it: its glyph in its color, its name, and a dot while it's asleep or needs an update.
+struct MacLabel: View {
+  let mac: MacBadge
+  var size: CGFloat = 14
+
+  var body: some View {
+    HStack(spacing: 5) {
+      DesignIcon(mac.icon, size: size).foregroundStyle(mac.color)
+      Text(mac.name).lineLimit(1)
+      if !mac.online || mac.needsUpdate {
+        Circle().fill(mac.dot).frame(width: 7, height: 7)
+      }
+    }
+  }
+}
+
 /// GitHub's or GitLab's mark, as the desktop shows a repository's host.
 struct HostMark: View {
   let provider: String

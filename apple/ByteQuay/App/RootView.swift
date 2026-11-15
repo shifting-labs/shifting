@@ -60,7 +60,7 @@ struct RootView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         if shell.showsTabBar {
-          FloatingTabBar(decisions: Feed(store: store, sync: sync).decisions.count)
+          FloatingTabBar()
             .padding(.bottom, 24)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
             .ignoresSafeArea(.container, edges: .bottom)

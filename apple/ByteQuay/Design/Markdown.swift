@@ -128,7 +128,28 @@ struct MarkdownView: View {
     return nil
   }
 
+  private final class Parsed {
+    let blocks: [Block]
+
+    init(_ blocks: [Block]) {
+      self.blocks = blocks
+    }
+  }
+
+  /// Parsing is the costly part and a screen redraws its comments often, so each text is parsed once and kept.
+  private static let parsed = NSCache<NSString, Parsed>()
+
   static func blocks(_ text: String, repository: String? = nil) -> [Block] {
+    let key = "\(repository ?? "")\n\(text)" as NSString
+    if let cached = parsed.object(forKey: key) {
+      return cached.blocks
+    }
+    let blocks = parse(text, repository: repository)
+    parsed.setObject(Parsed(blocks), forKey: key)
+    return blocks
+  }
+
+  private static func parse(_ text: String, repository: String?) -> [Block] {
     let source = text.replacingOccurrences(of: #"<!--[\s\S]*?(-->|$)"#, with: "", options: .regularExpression)
     guard let parsed = try? AttributedString(markdown: source, options: .init(interpretedSyntax: .full, failurePolicy: .returnPartiallyParsedIfPossible))
     else { return [Block(kind: .paragraph, text: AttributedString(source))] }

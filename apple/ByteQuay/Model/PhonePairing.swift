@@ -26,7 +26,7 @@ struct PairingMac: Identifiable, Sendable {
   }
 
   var expiresAt: Date {
-    Date(timeIntervalSince1970: Double(offer.expiresAt) / 1000)
+    Date(milliseconds: offer.expiresAt)
   }
 }
 
@@ -76,7 +76,7 @@ enum PhonePairing {
     guard document.key == key, document.kind == .pairingOffer, document.macID == id else { throw PairingError.invalidData }
     let signed = try SignedPayload.decode(document.payload)
     let offer = try signed.verifiedPairingCodeOffer(accountScope: accountScope, now: now)
-    guard offer.macID == id, document.expiresAt == Date(timeIntervalSince1970: Double(offer.expiresAt) / 1000) else { throw PairingError.invalidData }
+    guard offer.macID == id, document.expiresAt == Date(milliseconds: offer.expiresAt) else { throw PairingError.invalidData }
     return PairingMac(signed: signed, offer: offer)
   }
 

@@ -181,7 +181,7 @@ final class CompanionReadService {
       }
       if !record.submitted {
         let document = try CloudDocument(key: CloudDocument.key(.readInterest, id: id), kind: .readInterest, macID: mac.id,
-                                         expiresAt: Date(timeIntervalSince1970: Double(record.interest.expiresAt) / 1000), payload: record.signed.encoded())
+                                         expiresAt: Date(milliseconds: record.interest.expiresAt), payload: record.signed.encoded())
         try await cloud.putDocument(document, accountScope: grant.accountScope)
         guard generation == current, sources[grant.macID] == source, active.contains(address), pending[address]?.interest.requestID == record.interest.requestID else {
           try? await cloud.removeDocument(document.key, accountScope: grant.accountScope, matchingPayload: document.payload)
@@ -198,7 +198,7 @@ final class CompanionReadService {
       guard decoded.requestID == record.interest.requestID else { return }
       let projection = try signed.verifiedReadProjection(interest: record.interest, mac: mac, accountScope: grant.accountScope, now: max(milliseconds, Int64(clock().timeIntervalSince1970 * 1000)))
       guard projection.source == source, document.kind == .readProjection, document.macID == mac.id,
-            document.expiresAt == Date(timeIntervalSince1970: Double(projection.expiresAt) / 1000) else { throw PairingError.invalidData }
+            document.expiresAt == Date(milliseconds: projection.expiresAt) else { throw PairingError.invalidData }
       if projection.status == .failed {
         // A failed refresh neither replaces the last signed success nor renews its action authority.
         states[address, default: ReadViewState()].message = "This view could not be refreshed. Showing the last received data, if available."
@@ -217,7 +217,7 @@ final class CompanionReadService {
         cache.remove(documentID: id, scope: grant.accountScope)
       }
       try cache.save(JSONEncoder().encode(stored), documentID: id, scope: grant.accountScope)
-      states[address] = ReadViewState(sourceGrant: grant, data: value, generatedAt: Date(timeIntervalSince1970: Double(projection.generatedAt) / 1000),
+      states[address] = ReadViewState(sourceGrant: grant, data: value, generatedAt: Date(milliseconds: projection.generatedAt),
                                       isUnavailable: projection.status == .unavailable)
       scheduleExpiry(for: states[address])
       record.completedAt = now
@@ -260,7 +260,7 @@ final class CompanionReadService {
         cache.remove(documentID: id, scope: grant.accountScope)
       }
       return ReadViewState(sourceGrant: grant, data: value?.retainingDisplay(at: now),
-                           generatedAt: Date(timeIntervalSince1970: Double(projection.generatedAt) / 1000),
+                           generatedAt: Date(milliseconds: projection.generatedAt),
                            isUnavailable: projection.status == .unavailable, isCached: true)
     } catch {
       cache.remove(documentID: id, scope: grant.accountScope)

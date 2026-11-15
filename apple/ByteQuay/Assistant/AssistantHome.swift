@@ -88,12 +88,7 @@ struct AssistantHome: View {
   }
 
   @ViewBuilder private var notices: some View {
-    if let message = sync.message, !store.isPreview {
-      NoticeRow(icon: "triangle-alert", text: String(localized: "Couldn’t refresh from iCloud"), action: String(localized: "Retry"), busy: sync.isRefreshing) {
-        Task { _ = await sync.refresh(store: store, asked: true) }
-      }
-      .accessibilityHint(message)
-    }
+    ICloudNotice()
     if notificationsOff {
       NoticeRow(icon: "bell-off", text: String(localized: "Notifications are off"), tone: .warn, action: String(localized: "Turn on")) {
         if let url = URL(string: UIApplication.openNotificationSettingsURLString) {
@@ -141,9 +136,11 @@ struct AssistantHome: View {
 /// The animated mark: a light sweeps across it every three seconds and its strokes glow in turn, both still with Reduce Motion.
 struct Logo: View {
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  @State private var visible = true
 
   var body: some View {
-    TimelineView(.animation(paused: reduceMotion)) { context in
+    // 30 frames a second is plenty for a slow glow, and it stops while scrolled away.
+    TimelineView(.animation(minimumInterval: 1.0 / 30, paused: reduceMotion || !visible)) { context in
       let time = reduceMotion ? 0 : context.date.timeIntervalSinceReferenceDate
       ZStack {
         RoundedRectangle(cornerRadius: 17)
@@ -171,7 +168,13 @@ struct Logo: View {
       }
       .frame(width: 76, height: 76)
       .clipShape(RoundedRectangle(cornerRadius: 17))
+      .drawingGroup()
       .shadow(color: Color(red: 124 / 255, green: 58 / 255, blue: 237 / 255).opacity(0.35), radius: 15, y: 10)
+    }
+    .background {
+      if #available(iOS 18, *) {
+        Color.clear.onScrollVisibilityChange { visible = $0 }
+      }
     }
     .accessibilityElement().accessibilityLabel("ByteQuay").accessibilityAddTraits(.isImage)
   }

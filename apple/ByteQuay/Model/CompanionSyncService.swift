@@ -57,7 +57,7 @@ struct PendingPairing: Codable, Identifiable {
   }
 
   var expiresAt: Date {
-    Date(timeIntervalSince1970: Double((try? PairingClaimPayload.decode(claim.payload).expiresAt) ?? 0) / 1000)
+    Date(milliseconds: (try? PairingClaimPayload.decode(claim.payload).expiresAt) ?? 0)
   }
 
   var fingerprint: String {
@@ -800,7 +800,7 @@ final class CompanionSyncService {
     guard snapshotDocument.kind == .macSnapshot, snapshotDocument.macID == mac.id, snapshotDocument.expiresAt > .now else { throw PairingError.invalidData }
     let signed = try SignedPayload.decode(snapshotDocument.payload)
     let snapshot = try signed.verifiedSnapshot(mac: mac, accountScope: scope, now: Self.now)
-    guard snapshot.source == paired.first(where: { $0.id == entry.id })?.sources?.source, snapshotDocument.expiresAt == Date(timeIntervalSince1970: Double(snapshot.expiresAt) / 1000) else { throw PairingError.invalidData }
+    guard snapshot.source == paired.first(where: { $0.id == entry.id })?.sources?.source, snapshotDocument.expiresAt == Date(milliseconds: snapshot.expiresAt) else { throw PairingError.invalidData }
     let digest = Data(SHA256.hash(data: signed.payload))
     if let previous = entry.lastPublishedAt {
       guard snapshot.publishedAt > previous || snapshot.publishedAt == previous && entry.lastDigest == digest else { throw PairingError.invalidData }
@@ -859,7 +859,7 @@ final class CompanionSyncService {
   {
     guard document.kind == .pairingGrant, document.macID == mac.id, document.expiresAt > .now else { throw PairingError.expired }
     let value = try SignedPayload.decode(document.payload).verifiedGrant(mac: mac, phone: phone, accountScope: scope, now: Self.now)
-    guard document.expiresAt == Date(timeIntervalSince1970: Double(value.expiresAt) / 1000) else { throw PairingError.invalidData }
+    guard document.expiresAt == Date(milliseconds: value.expiresAt) else { throw PairingError.invalidData }
     guard value.grantID == grantID else { throw PairingError.wrongDevice }
     return value
   }

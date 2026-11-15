@@ -25,7 +25,8 @@ struct PatchView: View {
     VStack(spacing: 0) {
       NavHeader(title: (route.path as NSString).lastPathComponent, subtitle: "+\(route.additions) −\(route.deletions)") { BackButton() } trailing: { EmptyView() }
       ScrollView {
-        VStack(alignment: .leading, spacing: 0) {
+        // Lazy: a long diff builds only the lines on screen.
+        LazyVStack(alignment: .leading, spacing: 0) {
           Text(route.path).bqFont(13, 18, mono: true, relativeTo: .footnote).foregroundStyle(BQ.fg2).padding(.horizontal, 16).padding(.top, 6).padding(.bottom, 10)
           if case let .pullRequestPatch(value) = state.data, let patch = value.patch {
             ForEach(Array(Self.lines(patch).enumerated()), id: \.offset) { _, line in

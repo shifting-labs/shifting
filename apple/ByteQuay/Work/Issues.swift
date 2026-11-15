@@ -222,13 +222,9 @@ struct IssueScreen: View {
       let author = detail.author ?? String(localized: "Unknown")
       Avatar(repository: summary?.repository ?? "", login: author, size: 36)
       VStack(alignment: .leading, spacing: 0) {
-        (Text(author).fontWeight(.bold) + Text(" · \(Feed.shortAge(Date(timeIntervalSince1970: Double(detail.updatedAt) / 1000)))").foregroundColor(BQ.fg2))
+        (Text(author).fontWeight(.bold) + Text(" · \(Feed.shortAge(Date(milliseconds: detail.updatedAt)))").foregroundColor(BQ.fg2))
           .bqFont(16, 21, relativeTo: .callout).foregroundStyle(BQ.fg)
-        HStack(spacing: 5) {
-          DesignIcon(mac.icon, size: 14).foregroundStyle(mac.color)
-          Text(mac.name)
-        }
-        .bqFont(13, 18, relativeTo: .footnote).foregroundStyle(BQ.fg2)
+        MacLabel(mac: mac).bqFont(13, 18, relativeTo: .footnote).foregroundStyle(BQ.fg2)
       }
     }
     Text("Description").bqFont(20, 25, weight: .bold, relativeTo: .title3).foregroundStyle(BQ.fg).padding(.top, 4)

@@ -195,7 +195,7 @@ struct PullRequestScreen: View {
         HStack(spacing: 4) { DesignIcon("git-commit-horizontal", size: 16); Text(verbatim: "\(commits)") }
       }
       HostMark(provider: request.provider, size: 15).foregroundStyle(BQ.fg)
-      HStack(spacing: 4) { DesignIcon(mac.icon, size: 15).foregroundStyle(mac.color); Text(mac.name).lineLimit(1) }
+      MacLabel(mac: mac, size: 15)
     }
     .bqFont(14, 19, relativeTo: .subheadline).foregroundStyle(BQ.fg2)
     let host = request.provider == "GITLAB" ? "GitLab" : "GitHub"
@@ -601,8 +601,8 @@ struct PullRequestChecks: View {
 
   /// "1m 10s", "Running · 3 min", "Failed after 2m 10s".
   static func time(_ check: ReadCheck, now: Date = .now) -> String {
-    guard let started = check.startedAt.map({ Date(timeIntervalSince1970: Double($0) / 1000) }) else { return "" }
-    guard let completed = check.completedAt.map({ Date(timeIntervalSince1970: Double($0) / 1000) }) else {
+    guard let started = check.startedAt.map({ Date(milliseconds: $0) }) else { return "" }
+    guard let completed = check.completedAt.map({ Date(milliseconds: $0) }) else {
       return String(localized: "Running · \(Feed.span(now.timeIntervalSince(started)))")
     }
     let seconds = max(0, Int(completed.timeIntervalSince(started)))
@@ -663,7 +663,7 @@ struct PullRequestTimeline: View {
   }
 
   private func time(_ event: ReadPREvent) -> String {
-    event.at.map { Feed.age(Date(timeIntervalSince1970: Double($0) / 1000)) } ?? ""
+    event.at.map { Feed.age(Date(milliseconds: $0)) } ?? ""
   }
 
   private func look(_ event: ReadPREvent) -> (icon: String, color: Color, text: String) {

@@ -193,7 +193,7 @@ final class RemoteOutbox {
     let mac = try DevicePublicIdentity(id: grant.macID, publicKey: grant.macPublicKey)
     try grant.checkReceipt(mac: mac, phone: publicPhone, accountScope: grant.accountScope, now: Self.milliseconds(now))
     let expiry: Date = if case let .replyToDecision(_, _, _, deadline, _) = operation {
-      min(now.addingTimeInterval(operation.maximumLifetime), Date(timeIntervalSince1970: Double(deadline) / 1000))
+      min(now.addingTimeInterval(operation.maximumLifetime), Date(milliseconds: deadline))
     } else {
       now.addingTimeInterval(operation.maximumLifetime)
     }
