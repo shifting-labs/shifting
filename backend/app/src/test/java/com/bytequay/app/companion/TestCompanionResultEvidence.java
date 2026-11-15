@@ -27,6 +27,7 @@ import com.bytequay.app.companion.CompanionTaskContract.Checks;
 import com.bytequay.app.companion.CompanionTaskContract.Findings;
 import com.bytequay.app.companion.CompanionTaskContract.Lines;
 import com.bytequay.app.companion.CompanionTaskContract.PullRequestRef;
+import com.bytequay.app.companion.CompanionTaskContract.RequestLabel;
 import com.bytequay.app.git.command.GitCommandRunner;
 import com.bytequay.app.service.pr.PullRequestService;
 import com.bytequay.app.workspace.TaskPullRequestOwnership;
@@ -35,11 +36,13 @@ import com.bytequay.core.domain.PullRequestDetail;
 import com.bytequay.core.review.AgentReview;
 import com.bytequay.core.review.AgentReviewStore;
 import com.bytequay.core.review.ReviewFinding;
+import com.bytequay.core.review.ReviewRun;
 import com.bytequay.core.store.PullRequestStore;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.mockito.MockMakers;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -52,6 +55,7 @@ import static com.bytequay.agent.core.AgentTaskFixtures.created;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.withSettings;
 
 class TestCompanionResultEvidence
 {
@@ -128,6 +132,27 @@ class TestCompanionResultEvidence
                 Optional.of(new AgentReview.Replay("replay", 62, false, NOW)));
         when(reviews.findReviewByTask(task.id().toString())).thenReturn(Optional.of(replay));
         assertThat(evidence.of(task).pullRequest()).contains(REFERENCE);
+    }
+
+    @Test
+    void generatedRequestsAreNamedAsTheMacsRequestCardsNameThem()
+    {
+        TaskId id = task("0".repeat(40)).id();
+        AgentReview replay = new AgentReview("review", "workspace", "owner/repo", OptionalInt.empty(), OptionalLong.empty(), id.toString(), Optional.empty(),
+                AgentReview.State.OPEN, false, Optional.empty(), Optional.empty(), Optional.empty(), 0, NOW, NOW, Optional.empty(),
+                Optional.of(new AgentReview.Replay("replay", 62, false, NOW)));
+        ReviewRun run = mock(ReviewRun.class, withSettings().mockMaker(MockMakers.INLINE));
+        when(run.turnIds()).thenReturn(ImmutableList.of("first", "second"));
+        when(run.scope()).thenReturn(ReviewRun.Scope.FULL);
+        when(reviews.findReviewByTask(id.toString())).thenReturn(Optional.of(replay));
+        when(reviews.listRuns("review")).thenReturn(ImmutableList.of(run));
+        assertThat(evidence.label(id, "first", "Review a past change")).contains(new RequestLabel("Review changes", "owner/repo · Past change"));
+        assertThat(evidence.label(id, "second", "Validate")).contains(new RequestLabel("Follow-up review", "owner/repo · Past change"));
+
+        when(reviews.findReviewByTask(id.toString())).thenReturn(Optional.empty());
+        String fix = "# Merge conflict fix request\n\nPull request: owner/repo#12\nBase branch: main\nConflicting files:\n- a.java\n- b.java\n\nRebase this task's branch";
+        assertThat(evidence.label(id, "first", fix)).contains(new RequestLabel("Fix conflicts", "owner/repo#12 · onto main · 2 files"));
+        assertThat(evidence.label(id, "first", "Fix the flaky date picker test")).isEmpty();
     }
 
     private static ReviewFinding finding(String severity, ReviewFinding.State state, boolean outdated)

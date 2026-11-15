@@ -95,7 +95,7 @@ it('keeps a bounded plan inside its active turn and discloses omissions', () => 
 });
 
 it('keeps original input separate from confirmed guidance and validates disclosed UTF-8 bounds', () => {
-  const originalRequest = { turnID: 'first', text: 'Original request', truncated: false };
+  const originalRequest = { turnID: 'first', text: 'Original request', truncated: false, label: { action: 'Fix conflicts', topic: 'sample/app#12 · onto main' } };
   const request = { kind: 'steer', text: 'Latest confirmed guidance', truncated: false };
   const withInput = { ...task, originalRequest, currentTurn: { ...task.currentTurn, request } };
   expect(parseTaskRead(withInput)).toEqual(withInput);

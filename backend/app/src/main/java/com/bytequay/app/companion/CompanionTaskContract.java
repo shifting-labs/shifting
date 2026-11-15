@@ -53,7 +53,15 @@ public final class CompanionTaskContract
 
     public record PlanStep(String text, String state) {}
 
-    public record OriginalRequest(@JsonProperty("turnID") String turnId, String text, boolean truncated) {}
+    /**
+     * The task's first request.
+     *
+     * @param label how the Mac names a request it generated, such as a review or a conflict fix; absent for the user's own words
+     */
+    public record OriginalRequest(@JsonProperty("turnID") String turnId, String text, boolean truncated, Optional<RequestLabel> label) {}
+
+    /** A generated request as the Mac's request cards name it: {@code Fix conflicts} on {@code owner/name#12 · onto main}. */
+    public record RequestLabel(String action, String topic) {}
 
     public record CurrentRequest(String kind, String text, boolean truncated) {}
 

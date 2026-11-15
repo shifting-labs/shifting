@@ -55,6 +55,10 @@ struct ReadTaskDetail: Decodable, Equatable, Sendable {
       try taskUUID(originalRequest.turnID)
       try ReadBounds.text(originalRequest.text, 16 * 1024)
       guard !originalRequest.truncated || truncated else { throw PairingError.invalidData }
+      if let label = originalRequest.label {
+        try ReadBounds.text(label.action, 100)
+        try ReadBounds.text(label.topic, 512)
+      }
     }
     try currentTurn?.validate()
     if let currentTurn {
@@ -162,6 +166,13 @@ struct ReadTaskOriginalRequest: Decodable, Equatable, Sendable {
   let turnID: String
   let text: String
   let truncated: Bool
+  /// How the Mac names a request it generated, such as a review or a conflict fix; nil for the user's own words.
+  let label: Label?
+
+  struct Label: Decodable, Equatable, Sendable {
+    let action: String
+    let topic: String
+  }
 }
 
 struct ReadTaskCurrentRequest: Decodable, Equatable, Sendable {

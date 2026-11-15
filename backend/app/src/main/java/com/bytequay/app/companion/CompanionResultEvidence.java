@@ -14,12 +14,14 @@
 package com.bytequay.app.companion;
 
 import com.bytequay.agent.core.AgentTask;
+import com.bytequay.agent.core.TaskId;
 import com.bytequay.agent.core.TaskWorktree;
 import com.bytequay.agent.core.WorktreeService;
 import com.bytequay.app.companion.CompanionTaskContract.Checks;
 import com.bytequay.app.companion.CompanionTaskContract.Findings;
 import com.bytequay.app.companion.CompanionTaskContract.Lines;
 import com.bytequay.app.companion.CompanionTaskContract.PullRequestRef;
+import com.bytequay.app.companion.CompanionTaskContract.RequestLabel;
 import com.bytequay.app.git.command.GitCommandRunner;
 import com.bytequay.app.service.pr.PullRequestService;
 import com.bytequay.app.workspace.TaskPullRequestOwnership;
@@ -28,6 +30,7 @@ import com.bytequay.core.domain.PullRequestDetail;
 import com.bytequay.core.review.AgentReview;
 import com.bytequay.core.review.AgentReviewStore;
 import com.bytequay.core.review.ReviewFinding;
+import com.bytequay.core.review.ReviewRun;
 import com.bytequay.core.store.PullRequestStore;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -78,6 +81,49 @@ public class CompanionResultEvidence
     public record Evidence(Optional<Checks> checks, Optional<Lines> lines, Optional<Integer> commits, Optional<PullRequestRef> pullRequest, Optional<Findings> findings)
     {
         public static final Evidence NONE = new Evidence(Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty());
+    }
+
+    private static final Pattern CONFLICT_FIX = Pattern.compile(
+            "^# Merge conflict fix request\n\nPull request: (\\S+#\\d+)\nBase branch: ([^\n]+)\nConflicting files:\n((?:- [^\n]*\n)+)\n");
+
+    /**
+     * How the Mac's request cards name a request it generated, from the review run that owns the turn or a conflict fix's header;
+     * the user's own words have no label.
+     */
+    public Optional<RequestLabel> label(TaskId taskId, String turnId, String text)
+    {
+        Optional<RequestLabel> review = reviews.findReviewByTask(taskId.toString()).flatMap(found -> reviews.listRuns(found.id()).stream()
+                .filter(run -> run.turnIds().contains(turnId)).findFirst().map(run -> new RequestLabel(action(found, run, turnId), topic(found))));
+        return review.or(() -> conflictFix(text));
+    }
+
+    private static String action(AgentReview review, ReviewRun run, String turnId)
+    {
+        if (run.turnIds().indexOf(turnId) > 0) {
+            return "Follow-up review";
+        }
+        return switch (run.scope()) {
+            case INCREMENTAL -> "Review new commits";
+            case COMMITS -> "Review chosen commits";
+            case FULL -> review.number().isPresent() ? "Review pull request" : "Review changes";
+        };
+    }
+
+    private static String topic(AgentReview review)
+    {
+        String repo = CompanionSnapshotService.bounded(review.repo(), 256);
+        return review.number().isPresent() ? repo + "#" + review.number().getAsInt() : repo + (review.replay().isPresent() ? " · Past change" : " · Local changes");
+    }
+
+    static Optional<RequestLabel> conflictFix(String text)
+    {
+        Matcher header = CONFLICT_FIX.matcher(text);
+        if (!header.find()) {
+            return Optional.empty();
+        }
+        long files = header.group(3).equals("- Not listed\n") ? 0 : header.group(3).lines().count();
+        String count = files == 0 ? "" : files == 1 ? " · 1 file" : " · " + files + " files";
+        return Optional.of(new RequestLabel("Fix conflicts", CompanionSnapshotService.bounded(header.group(1) + " · onto " + header.group(2) + count, 512)));
     }
 
     public Evidence of(AgentTask task)

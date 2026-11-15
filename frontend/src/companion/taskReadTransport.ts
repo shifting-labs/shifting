@@ -55,7 +55,9 @@ const version: Parse = value => {
   return value;
 };
 const planStep = fields({ text: text(2000), state: oneOf('PENDING', 'IN_PROGRESS', 'COMPLETED') });
-const originalRequest = fields({ turnID: id, text: text(16384), truncated: flag });
+// How the Mac names a request it generated, such as a review or a conflict fix; null for the user's own words.
+const requestLabel = fields({ action: text(100), topic: text(512) });
+const originalRequest = fields({ turnID: id, text: text(16384), truncated: flag, label: nullable(requestLabel) });
 const currentRequest = fields({ kind: oneOf('turn', 'steer'), text: text(16384), truncated: flag });
 const currentSubagent = fields({ id, parentID: nullable(id), label: text(2000), state: oneOf('RUNNING', 'COMPLETED', 'FAILED', 'UNKNOWN'), observedAt: time });
 const currentTurn = fields({ turnID: id, state: oneOf('ACCEPTED', 'RUNNING'), createdAt: time, startedAt: nullable(time),

@@ -224,7 +224,10 @@ public class CompanionTaskReader
     private Optional<OriginalRequest> originalRequest(TaskId taskId)
     {
         return outbox.firstUserMessage(taskId).filter(entry -> entry.taskId().equals(taskId) && entry.turnId().isPresent())
-                .flatMap(entry -> input(entry, false).map(value -> new OriginalRequest(entry.turnId().orElseThrow().toString(), value.text(), value.truncated())));
+                .flatMap(entry -> input(entry, false).map(value -> {
+                    String turnId = entry.turnId().orElseThrow().toString();
+                    return new OriginalRequest(turnId, value.text(), value.truncated(), evidence.label(taskId, turnId, value.text()));
+                }));
     }
 
     private Optional<CurrentRequest> currentRequest(AgentTurn turn)

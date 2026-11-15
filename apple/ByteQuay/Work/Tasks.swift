@@ -243,7 +243,9 @@ struct TaskScreen: View {
           if task.status == .completed, let result = run.detail?.latestResult {
             resultCard(result)
           }
-          if let request = run.detail?.originalRequest?.text ?? Optional(task.currentRequest), !request.isEmpty {
+          if let original = run.detail?.originalRequest, let label = original.label {
+            RequestCard(label: label, text: original.text)
+          } else if let request = run.detail?.originalRequest?.text ?? Optional(task.currentRequest), !request.isEmpty {
             Text("Your request").textCase(.uppercase).bqFont(13, 18, weight: .semibold, relativeTo: .footnote).foregroundStyle(BQ.fg2).padding(.top, 4)
             Text(verbatim: request).bqFont(16, 22, relativeTo: .callout).foregroundStyle(BQ.fg).textSelection(.enabled)
               .padding(.horizontal, 14).padding(.vertical, 12).frame(maxWidth: .infinity, alignment: .leading)
@@ -286,16 +288,13 @@ struct TaskScreen: View {
     }
   }
 
+  /// The agent's final message as the Mac shows it, in Markdown at reading weight, with the facts the Mac read.
   private func resultCard(_ result: ReadTaskLatestResult) -> some View {
-    let paragraphs = result.text.components(separatedBy: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
-    return BQCard(strip: nil) {
+    BQCard(strip: nil) {
       CardKicker(icon: "circle-check", text: "Result", color: BQ.ok,
                  side: StatusChip(text: String(localized: "Finished \(Feed.clock(Date(timeIntervalSince1970: Double(result.updatedAt) / 1000)))")))
-      Text(paragraphs.first ?? "").bqFont(17, 23, weight: .semibold, relativeTo: .headline).foregroundStyle(BQ.fg)
       Facts(facts: (result.findings.map { [Feed.fact($0)] } ?? []) + (result.pullRequest.map { [Feed.fact($0)] } ?? []))
-      ForEach(paragraphs.dropFirst().indices, id: \.self) { index in
-        Text(verbatim: paragraphs[index]).bqFont(16, 22, relativeTo: .callout).foregroundStyle(BQ.fg)
-      }
+      MarkdownView(text: result.text, size: 16).foregroundStyle(BQ.fg).textSelection(.enabled)
       if result.truncated {
         HStack(spacing: 6) {
           DesignIcon("scissors", size: 13)
@@ -465,5 +464,37 @@ struct NewTaskSheet: View {
         overlays.show(toast: String(localized: "Sent to \(name)"))
       }
     }
+  }
+}
+
+/// A request the Mac generated, as the Mac's own request card shows it: what it asks for and on what, with the full prompt a
+/// tap away.
+struct RequestCard: View {
+  let label: ReadTaskOriginalRequest.Label
+  let text: String
+  @State private var open = false
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 10) {
+      Button { withAnimation(.snappy(duration: 0.2)) { open.toggle() } } label: {
+        HStack(spacing: 8) {
+          DesignIcon(label.action == "Fix conflicts" ? "git-merge" : "list-checks", size: 16).foregroundStyle(BQ.fg2)
+          Text(label.action).bqFont(15, 20, weight: .semibold, relativeTo: .subheadline).foregroundStyle(BQ.fg).fixedSize()
+          Text(label.topic).font(.system(size: 13, design: .monospaced)).foregroundStyle(BQ.fg2).lineLimit(1).truncationMode(.tail)
+            .frame(maxWidth: .infinity, alignment: .leading)
+          DesignIcon("chevron-down", size: 15).foregroundStyle(BQ.fg2).rotationEffect(.degrees(open ? 180 : 0))
+        }
+        .frame(minHeight: 28).contentShape(Rectangle())
+      }
+      .buttonStyle(.plain)
+      .accessibilityLabel("\(label.action), \(label.topic)")
+      .accessibilityHint(open ? "Hides the full request" : "Shows the full request")
+      if open {
+        Text(verbatim: text).bqFont(14, 20, relativeTo: .footnote).foregroundStyle(BQ.fg).textSelection(.enabled)
+      }
+    }
+    .padding(.horizontal, 14).padding(.vertical, 10).frame(maxWidth: .infinity, alignment: .leading)
+    .background(BQ.raised, in: RoundedRectangle(cornerRadius: 14))
+    .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(BQ.line, lineWidth: 1) }
   }
 }

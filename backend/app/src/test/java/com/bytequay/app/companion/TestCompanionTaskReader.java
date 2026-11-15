@@ -92,7 +92,8 @@ class TestCompanionTaskReader
     private final AgentEventOutboxStore outbox = mock(AgentEventOutboxStore.class);
     private final SteerDeliveryStore deliveries = mock(SteerDeliveryStore.class);
     private final TaskLogStore logs = mock(TaskLogStore.class);
-    private final CompanionResultEvidence evidence = mock(CompanionResultEvidence.class, ignored -> CompanionResultEvidence.Evidence.NONE);
+    private final CompanionResultEvidence evidence = mock(CompanionResultEvidence.class,
+            call -> call.getMethod().getReturnType() == Optional.class ? Optional.empty() : CompanionResultEvidence.Evidence.NONE);
     private final CompanionTaskReader reader = new CompanionTaskReader(
             catalog, evidence, tasks, turns, approvals, queues, outbox, deliveries, logs, MAPPER, Clock.fixed(NOW, ZoneOffset.UTC));
     private final TaskId id = TaskId.random();
@@ -372,7 +373,8 @@ class TestCompanionTaskReader
         when(outbox.firstUserMessage(id)).thenReturn(Optional.of(original));
         when(outbox.firstUserMessage(id, active.id())).thenReturn(Optional.of(current));
         var detail = reader.detail("workspace", id.toString());
-        assertThat(detail.originalRequest()).contains(new CompanionTaskContract.OriginalRequest(original.turnId().orElseThrow().toString(), "Original user request", false));
+        assertThat(detail.originalRequest())
+                .contains(new CompanionTaskContract.OriginalRequest(original.turnId().orElseThrow().toString(), "Original user request", false, Optional.empty()));
         assertThat(detail.currentTurn().orElseThrow().request()).contains(new CompanionTaskContract.CurrentRequest("turn", "Current turn initial input", false));
         when(turns.findActive(id)).thenReturn(Optional.empty());
         assertThat(reader.detail("workspace", id.toString()).currentTurn()).isEmpty();
