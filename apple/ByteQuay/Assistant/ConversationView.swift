@@ -22,6 +22,7 @@ struct ConversationView: View {
   @Environment(Shell.self) private var shell
   @Environment(Talk.self) private var talk
   @Environment(\.dismiss) private var dismiss
+  @Environment(\.isShownTab) private var shown
   let route: ChatRoute
   @State private var playback = VoicePlaybackService()
   /// Set while a message from this screen waits for its reply, which Read replies aloud then speaks.
@@ -61,8 +62,19 @@ struct ConversationView: View {
     .background(BQ.page)
     .toolbar(.hidden, for: .navigationBar)
     .hidesTabBar()
-    .modifier(ReadPolling(addresses: [ReadAddress(macID: route.macID, query: .messages(conversationID: route.conversationID, limit: 50))]))
-    .onAppear { shell.openChat = route }
+    .modifier(ReadPolling(addresses: [ReadAddress(macID: route.macID, query: .messages(conversationID: route.conversationID, limit: 50))], interval: .seconds(20)))
+    .onAppear {
+      if shown {
+        shell.openChat = route
+      }
+    }
+    .onChange(of: shown) { _, now in
+      if now {
+        shell.openChat = route
+      } else if shell.openChat == route {
+        shell.openChat = nil
+      }
+    }
     .onChange(of: pending.isEmpty, initial: true) { _, empty in
       if !empty {
         awaitingReply = true

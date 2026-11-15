@@ -145,6 +145,8 @@ final class CompanionSyncService {
   /// Whether each hand-over saved a sign-in, until its asker reads it.
   @ObservationIgnored private var signInOutcomes: [UUID: Bool] = [:]
   @ObservationIgnored private let renewals = SignInRenewals()
+  /// When each grant's deletion checkpoint was last fetched; reads within a minute of it reuse it.
+  @ObservationIgnored private var sourcesCheckedAt: [UUID: Date] = [:]
   /// Tests answer for the Mac; the app asks it through iCloud.
   @ObservationIgnored private let askForSignIn: (@MainActor @Sendable (UUID, HostingAccount.Provider) async -> Bool)?
   private(set) var snapshots: [UUID: MacSnapshot] = [:]
@@ -491,7 +493,7 @@ final class CompanionSyncService {
       let phone = try await identity()
       try checkGeneration(current)
       try Task.checkCancellation()
-      try await synchronizeSources(grant: grant, store: store, generation: current)
+      try await synchronizeSources(grant: grant, store: store, generation: current, reusingRecent: true)
       await reads.load(query, grant: grant, phone: phone, via: connection(), forceRefresh: forceRefresh)
       try Task.checkCancellation()
       try checkGeneration(current)
@@ -813,8 +815,13 @@ final class CompanionSyncService {
     cache.save(snapshotDocument.payload, documentID: entry.id, scope: scope)
   }
 
-  private func synchronizeSources(grant: PairingGrant, store: AppStore, generation current: UUID) async throws {
+  /// `reusingRecent` lets a read rely on a checkpoint fetched in the last minute: each refresh and every request still fetches it,
+  /// so a deletion shows on the phone within about a minute while reads skip a round trip each.
+  private func synchronizeSources(grant: PairingGrant, store: AppStore, generation current: UUID, reusingRecent: Bool = false) async throws {
     guard let entry = paired.first(where: { $0.id == grant.macID }), entry.grant.grantID == grant.grantID else { throw PairingError.revoked }
+    if reusingRecent, let checked = sourcesCheckedAt[grant.grantID], Date.now.timeIntervalSince(checked) < 60, entry.sources?.needsRebuild(at: Self.now) == false {
+      return
+    }
     if entry.sources?.needsRebuild(at: Self.now) != false {
       reads.clear(macID: grant.macID)
       snapshots.removeValue(forKey: grant.macID)
@@ -852,6 +859,7 @@ final class CompanionSyncService {
       paired[index].sources = update.progress
       persist()
     }
+    sourcesCheckedAt[grant.grantID] = .now
   }
 
   private func verifiedGrant(_ document: CloudDocument, mac: DevicePublicIdentity, phone: DevicePublicIdentity,

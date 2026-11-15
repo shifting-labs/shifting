@@ -57,9 +57,11 @@ struct AssistantHome: View {
     }
     .background(BQ.page)
     .toolbar(.hidden, for: .navigationBar)
+    // What can change any moment every 20 seconds, the rest every minute, and My work's pull requests every two, since GitHub is
+    // asked each time.
+    .modifier(ReadPolling(addresses: liveAddresses(feed), interval: .seconds(20)))
     .modifier(ReadPolling(addresses: addresses(feed)))
-    // My work's pull requests, from each watched repository's first page; a minute apart, as GitHub is asked each time.
-    .modifier(ReadPolling(addresses: store.repositories.filter { $0.isVisible && store.canRead($0) }.map(PullRequestList.firstPage), interval: .seconds(60)))
+    .modifier(ReadPolling(addresses: store.repositories.filter { $0.isVisible && store.canRead($0) }.map(PullRequestList.firstPage), interval: .seconds(120)))
     .task {
       let denied = await DecisionAlertPermission.isDenied()
       notificationsOff = denied && sync.isEnabled && !store.isPreview && !sync.paired.isEmpty
@@ -119,29 +121,40 @@ struct AssistantHome: View {
     shell.jump = nil
   }
 
-  /// The Macs' Today and conversations, and the task reads behind decisions, running work and results.
+  /// The task reads behind open decisions and running work.
+  private func liveAddresses(_ feed: Feed) -> [ReadAddress] {
+    unique(feed.decisions.map(\.read) + taskAddresses(feed.running.prefix(6).map(\.task)))
+  }
+
+  /// The Macs' Today and conversations, and the task reads behind results, less any already polled as live.
   private func addresses(_ feed: Feed) -> [ReadAddress] {
-    var addresses = feed.macs.flatMap { [ReadAddress(macID: $0.id, query: .assistantToday), ReadAddress(macID: $0.id, query: .conversations)] }
-    addresses += feed.decisions.map(\.read)
-    let tasks = feed.running.prefix(6).map(\.task) + feed.results.prefix(6).map(\.run.task)
-    for task in tasks {
-      if let workspace = task.workspaceID {
-        addresses.append(ReadAddress(macID: task.macID, query: .task(workspaceID: workspace, taskID: task.id)))
-      }
-    }
-    return Array(NSOrderedSet(array: addresses).array.compactMap { $0 as? ReadAddress })
+    let live = Set(liveAddresses(feed))
+    let today = feed.macs.flatMap { [ReadAddress(macID: $0.id, query: .assistantToday), ReadAddress(macID: $0.id, query: .conversations)] }
+    return unique(today + taskAddresses(feed.results.prefix(6).map(\.run.task))).filter { !live.contains($0) }
+  }
+
+  private func taskAddresses(_ tasks: [TaskSummary]) -> [ReadAddress] {
+    tasks.compactMap { task in task.workspaceID.map { ReadAddress(macID: task.macID, query: .task(workspaceID: $0, taskID: task.id)) } }
+  }
+
+  private func unique(_ addresses: [ReadAddress]) -> [ReadAddress] {
+    Array(NSOrderedSet(array: addresses).array.compactMap { $0 as? ReadAddress })
   }
 }
 
-/// The animated mark: a light sweeps across it every three seconds and its strokes glow in turn, both still with Reduce Motion.
+/// The animated mark: a light sweeps across it and its strokes glow in turn three times when it first shows, then it rests; still
+/// with Reduce Motion.
 struct Logo: View {
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  @Environment(\.isShownTab) private var shown
   @State private var visible = true
+  @State private var resting = false
 
   var body: some View {
-    // 30 frames a second is plenty for a slow glow, and it stops while scrolled away.
-    TimelineView(.animation(minimumInterval: 1.0 / 30, paused: reduceMotion || !visible)) { context in
-      let time = reduceMotion ? 0 : context.date.timeIntervalSinceReferenceDate
+    let still = reduceMotion || resting
+    // 30 frames a second is plenty for a slow glow, and it stops while scrolled away or behind another tab.
+    TimelineView(.animation(minimumInterval: 1.0 / 30, paused: still || !visible || !shown)) { context in
+      let time = still ? 0 : context.date.timeIntervalSinceReferenceDate
       ZStack {
         RoundedRectangle(cornerRadius: 17)
           .fill(LinearGradient(stops: [.init(color: Color(red: 0x7C / 255, green: 0x3A / 255, blue: 0xED / 255), location: 0),
@@ -155,11 +168,11 @@ struct Logo: View {
             var path = Path()
             path.move(to: CGPoint(x: stroke.0 * scale, y: 37.9 * scale))
             path.addLine(to: CGPoint(x: stroke.1 * scale, y: 62.1 * scale))
-            context.stroke(path, with: .color(stroke.2.opacity(reduceMotion ? 1 : Logo.glow(time - Double(index) * 0.3))),
+            context.stroke(path, with: .color(stroke.2.opacity(still ? 1 : Logo.glow(time - Double(index) * 0.3))),
                            style: StrokeStyle(lineWidth: 3.8 * scale, lineCap: .round))
           }
         }
-        if !reduceMotion {
+        if !still {
           LinearGradient(stops: [.init(color: .white.opacity(0), location: 0.3), .init(color: .white.opacity(0.55), location: 0.48), .init(color: .white.opacity(0), location: 0.64)],
                          startPoint: .leading, endPoint: .trailing)
             .rotationEffect(.degrees(15))
@@ -175,6 +188,11 @@ struct Logo: View {
       if #available(iOS 18, *) {
         Color.clear.onScrollVisibilityChange { visible = $0 }
       }
+    }
+    // Three sweeps of three seconds.
+    .task {
+      do { try await Task.sleep(for: .seconds(9)) } catch { return }
+      resting = true
     }
     .accessibilityElement().accessibilityLabel("ByteQuay").accessibilityAddTraits(.isImage)
   }

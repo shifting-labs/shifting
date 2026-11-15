@@ -22,6 +22,8 @@ struct RootView: View {
   @State private var shell = Shell()
   @State private var overlays = Overlays()
   @State private var talk = Talk()
+  /// Tabs opened so far; one is built on its first visit and kept from then on.
+  @State private var visited: Set<Area> = []
   var background: CompanionBackgroundRefresh?
   var asksForAlerts = false
 
@@ -29,32 +31,34 @@ struct RootView: View {
     @Bindable var shell = shell
     OverlayHost {
       ZStack(alignment: .bottom) {
-        Group {
-          switch shell.area {
-          case .assistant:
+        // Each tab stays alive once visited, so coming back is instant; a hidden one pauses its polling (see `isShownTab`).
+        ZStack {
+          tab(.assistant) {
             NavigationStack(path: $shell.assistantPath) {
-              AssistantHome().navigationDestination(for: ChatRoute.self) { ConversationView(route: $0) }
+              AssistantHome().inTab().navigationDestination(for: ChatRoute.self) { ConversationView(route: $0).inTab() }
             }
-          case .work:
+          }
+          tab(.work) {
             NavigationStack(path: $shell.workPath) {
-              WorkHome()
-                .navigationDestination(for: TaskRoute.self) { TaskScreen(route: $0) }
-                .navigationDestination(for: PullRequestListRoute.self) { PullRequestList(route: $0) }
+              WorkHome().inTab()
+                .navigationDestination(for: TaskRoute.self) { TaskScreen(route: $0).inTab() }
+                .navigationDestination(for: PullRequestListRoute.self) { PullRequestList(route: $0).inTab() }
                 .navigationDestination(for: PullRequestSummary.self) { pull in
-                  PullRequestScreen(request: pull).onAppear { store.rememberOpenedPullRequest(pull) }
+                  PullRequestScreen(request: pull).onAppear { store.rememberOpenedPullRequest(pull) }.inTab()
                 }
-                .navigationDestination(for: PatchRoute.self) { PatchView(route: $0) }
+                .navigationDestination(for: PatchRoute.self) { PatchView(route: $0).inTab() }
                 .navigationDestination(for: WorkListRoute.self) { list in
                   switch list {
-                  case .issues: IssueList()
-                  case .tasks: TaskList()
+                  case .issues: IssueList().inTab()
+                  case .tasks: TaskList().inTab()
                   }
                 }
-                .navigationDestination(for: IssueRoute.self) { IssueScreen(route: $0) }
+                .navigationDestination(for: IssueRoute.self) { IssueScreen(route: $0).inTab() }
             }
-          case .settings:
+          }
+          tab(.settings) {
             NavigationStack(path: $shell.settingsPath) {
-              SettingsHome().navigationDestination(for: SettingsRoute.self) { SettingsHome.page($0) }
+              SettingsHome().inTab().navigationDestination(for: SettingsRoute.self) { SettingsHome.page($0).inTab() }
             }
           }
         }
@@ -108,6 +112,19 @@ struct RootView: View {
         // Pushes bring changes; this fallback covers a missed push.
         do { try await Task.sleep(for: .seconds(60)) } catch { return }
       }
+    }
+  }
+
+  /// A tab, built on its first visit and kept, hidden and paused while another one shows.
+  @ViewBuilder private func tab(_ area: Area, @ViewBuilder content: () -> some View) -> some View {
+    let shown = shell.area == area
+    if shown || visited.contains(area) {
+      content()
+        .opacity(shown ? 1 : 0)
+        .allowsHitTesting(shown)
+        .accessibilityHidden(!shown)
+        .environment(\.isShownTab, shown)
+        .onAppear { visited.insert(area) }
     }
   }
 }

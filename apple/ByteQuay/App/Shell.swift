@@ -17,6 +17,27 @@ enum Area: String, CaseIterable, Hashable {
   case assistant, work, settings
 }
 
+extension EnvironmentValues {
+  /// False inside a tab kept alive behind the one showing: it polls nothing and claims nothing until shown again.
+  @Entry var isShownTab = true
+}
+
+extension View {
+  /// Each screen of a tab: hidden from VoiceOver while another tab shows. Set on the tab's container, this never reaches the screens
+  /// inside its navigation stack, so every screen sets it itself.
+  func inTab() -> some View {
+    modifier(InTab())
+  }
+}
+
+private struct InTab: ViewModifier {
+  @Environment(\.isShownTab) private var shown
+
+  func body(content: Content) -> some View {
+    content.accessibilityHidden(!shown)
+  }
+}
+
 /// Which area is showing, the drawer, and whether the floating tab bar has room.
 @MainActor @Observable
 final class Shell {
@@ -137,11 +158,25 @@ extension View {
 
 private struct HidesTabBar: ViewModifier {
   @Environment(Shell.self) private var shell
+  @Environment(\.isShownTab) private var shown
+  @State private var claimed = false
 
+  /// A screen in a hidden tab gives the bar back, so the tab showing can have it.
   func body(content: Content) -> some View {
     content
-      .onAppear { shell.claimBar() }
-      .onDisappear { shell.releaseBar() }
+      .onAppear { claim(shown) }
+      .onDisappear { claim(false) }
+      .onChange(of: shown) { _, now in claim(now) }
+  }
+
+  private func claim(_ wanted: Bool) {
+    guard wanted != claimed else { return }
+    claimed = wanted
+    if wanted {
+      shell.claimBar()
+    } else {
+      shell.releaseBar()
+    }
   }
 }
 

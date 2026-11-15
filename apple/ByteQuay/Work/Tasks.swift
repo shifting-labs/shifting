@@ -262,7 +262,8 @@ struct TaskScreen: View {
       .background(BQ.page)
       .toolbar(.hidden, for: .navigationBar)
       .hidesTabBar()
-      .modifier(ReadPolling(addresses: store.isPreview ? [] : task.workspaceID.map { [ReadAddress(macID: task.macID, query: .task(workspaceID: $0, taskID: task.id))] } ?? []))
+      .modifier(ReadPolling(addresses: store.isPreview ? [] : task.workspaceID.map { [ReadAddress(macID: task.macID, query: .task(workspaceID: $0, taskID: task.id))] } ?? [],
+                            interval: .seconds(task.status == .running || task.status == .needsInput ? 20 : 60)))
     } else {
       VStack(spacing: 0) {
         NavHeader(title: "Task") { BackButton() } trailing: { EmptyView() }

@@ -18,10 +18,12 @@ struct ReadPolling: ViewModifier {
   @Environment(AppStore.self) private var store
   @Environment(CompanionSyncService.self) private var sync
   @Environment(\.scenePhase) private var phase
+  @Environment(\.isShownTab) private var shown
   let addresses: [ReadAddress]
-  var interval: Duration = .seconds(20)
+  /// A minute by default; running tasks, open decisions and chats ask for 20 seconds.
+  var interval: Duration = .seconds(60)
   private var current: [ReadAddress] {
-    store.isPreview || phase != .active || !sync.accountVerified ? [] : addresses
+    store.isPreview || phase != .active || !shown || !sync.accountVerified ? [] : addresses
   }
 
   func body(content: Content) -> some View {
