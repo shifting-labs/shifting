@@ -793,9 +793,12 @@ function registerIpc(): void {
     const value = await backendJson(`${backendBase()}/agent/pull-request-task?${query}`);
     return value === null ? null : parsePullRequestTaskLink(value);
   });
-  ipcMain.handle('agent:pr-task:assign', async (_event, workspaceId: string, repo: string, number: number, confirmedOtherAuthor: boolean) =>
+  ipcMain.handle('agent:pr-task:assign', async (_event, workspaceId: string, repo: string, number: number, confirmedOtherAuthor: boolean,
+    launch?: { laneId: string; model: string; effort: string | null }) =>
     parsePullRequestTaskLink(await backendJson(`${backendBase()}/agent/pull-request-task`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ workspaceId, repo, number, confirmedOtherAuthor: confirmedOtherAuthor === true }), signal: AbortSignal.timeout(15 * 60_000),
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(15 * 60_000),
+      body: JSON.stringify({ workspaceId, repo, number, confirmedOtherAuthor: confirmedOtherAuthor === true,
+        ...(launch === undefined ? {} : { laneId: launch.laneId, model: launch.model, effort: launch.effort }) }),
     })));
 
   ipcMain.handle('agent:tasks:running', () => backendJson(`${backendBase()}/agent/tasks/running`).then(parseRunningTasks));

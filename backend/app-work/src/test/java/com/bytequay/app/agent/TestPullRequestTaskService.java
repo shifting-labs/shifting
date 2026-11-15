@@ -326,6 +326,20 @@ class TestPullRequestTaskService
     }
 
     @Test
+    void assignsOnTheChosenProviderModelAndEffort()
+    {
+        when(lanes.status(DEEPSEEK_LANE, Optional.of("deepseek-pro"))).thenReturn(new AgentProviderStatus(DEEPSEEK_LANE, AgentProviderStatus.Readiness.READY,
+                Optional.of("test"), "ready", AgentCapabilities.none()));
+
+        AgentTask task = service.assign("workspace", "upstream/repo", 7, false,
+                Optional.of(new PullRequestTaskService.Launch(DEEPSEEK_LANE.value(), "deepseek-pro", Optional.of("high"))));
+        assertThat(task.laneId()).isEqualTo(DEEPSEEK_LANE);
+        assertThat(task.defaults().model()).contains("deepseek-pro");
+        assertThat(task.defaults().effort()).contains("high");
+        verify(models).validateSelection(DEEPSEEK_LANE.value(), "deepseek-pro", Optional.of("high"), Optional.empty());
+    }
+
+    @Test
     void reusesTheOriginalKeyForAnExistingPullRequestTask()
     {
         TaskId id = TaskId.random();

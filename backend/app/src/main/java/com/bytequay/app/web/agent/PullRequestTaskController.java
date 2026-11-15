@@ -23,6 +23,9 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.util.Optional;
+
+import static com.google.common.base.Preconditions.checkArgument;
 import static java.util.Objects.requireNonNull;
 
 @RestController
@@ -45,7 +48,10 @@ public class PullRequestTaskController
     @PostMapping
     public TaskLink assign(@RequestBody AssignmentRequest request)
     {
-        return link(tasks.assign(request.workspaceId(), request.repo(), request.number(), request.confirmedOtherAuthor()));
+        checkArgument(request.laneId().isPresent() == request.model().isPresent(), "A provider and a model are chosen together");
+        Optional<PullRequestTaskService.Launch> launch = request.laneId()
+                .map(lane -> new PullRequestTaskService.Launch(lane, request.model().orElseThrow(), request.effort()));
+        return link(tasks.assign(request.workspaceId(), request.repo(), request.number(), request.confirmedOtherAuthor(), launch));
     }
 
     private static TaskLink link(AgentTask task)
@@ -53,7 +59,8 @@ public class PullRequestTaskController
         return new TaskLink(task.workspaceId().orElseThrow(), task.id().toString());
     }
 
-    record AssignmentRequest(String workspaceId, String repo, int number, boolean confirmedOtherAuthor) {}
+    /** A provider, model and effort start a new task on that choice; without them it starts on the development defaults. */
+    record AssignmentRequest(String workspaceId, String repo, int number, boolean confirmedOtherAuthor, Optional<String> laneId, Optional<String> model, Optional<String> effort) {}
 
     record TaskLink(String workspaceId, String taskId) {}
 }

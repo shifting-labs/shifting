@@ -118,8 +118,26 @@ public class PullRequestTaskService
                         .findFirst());
     }
 
+    /** The provider, model and effort a new PR task starts on, in place of the development defaults. */
+    public record Launch(String laneId, String model, Optional<String> effort)
+    {
+        public Launch
+        {
+            requireNonNull(laneId, "laneId is null");
+            requireNonNull(model, "model is null");
+            requireNonNull(effort, "effort is null");
+        }
+    }
+
     public AgentTask assign(String workspaceId, String repo, int number, boolean confirmedOtherAuthor)
     {
+        return assign(workspaceId, repo, number, confirmedOtherAuthor, Optional.empty());
+    }
+
+    /** An existing open task is returned as it is; {@code launch} only chooses how a new one starts. */
+    public AgentTask assign(String workspaceId, String repo, int number, boolean confirmedOtherAuthor, Optional<Launch> launch)
+    {
+        requireNonNull(launch, "launch is null");
         String repository = repo.toLowerCase(Locale.ROOT);
         return WorkspaceOperationLocks.withLock(workspaceId, () -> {
             requireWorkspace(workspaceId, repository, number);
@@ -133,11 +151,13 @@ public class PullRequestTaskService
                 lanes.checkWorkspaceAccess(task.laneId(), Optional.of(workspaceId));
                 return tasks.get(task.id());
             }
-            AgentModelSetting model = models.agentModel(AgentModelType.DEVELOPMENT, Optional.of(workspaceId));
-            AgentLaneId lane = new AgentLaneId(model.configId());
+            AgentModelSetting defaults = models.agentModel(AgentModelType.DEVELOPMENT, Optional.of(workspaceId));
+            AgentLaneId lane = new AgentLaneId(launch.map(Launch::laneId).orElse(defaults.configId()));
+            String model = launch.map(Launch::model).orElse(defaults.model());
+            Optional<String> effort = launch.isPresent() ? launch.orElseThrow().effort() : defaults.effort();
             lanes.checkWorkspaceAccess(lane, Optional.of(workspaceId));
-            WorkflowAgentTasks.requireReady(lanes, lane, Optional.of(model.model()));
-            models.validateSelection(lane.value(), model.model(), model.effort(), Optional.empty());
+            WorkflowAgentTasks.requireReady(lanes, lane, Optional.of(model));
+            models.validateSelection(lane.value(), model, effort, Optional.empty());
             WorkspaceRepositoryContext workspace = repositories.requireReadyRepository(workspaceId);
             refresh.refreshAllDetail(selected);
             detail = pullRequests.getPullRequestDetail(selected);
@@ -160,13 +180,13 @@ public class PullRequestTaskService
             String continuation = existing.map(task -> ":after:" + task.id()).orElse("");
             TaskId id = TaskId.valueOf(UUID.nameUUIDFromBytes(("assigned-pr:" + workspaceId + ":" + repository + "#" + number + continuation).getBytes(UTF_8)).toString());
             DevelopmentAutomation automation = settings.developmentAutomation();
-            AgentTaskDefaults defaults = new AgentTaskDefaults(Optional.of(model.model()), model.effort(), AgentPermissionPolicy.AUTO)
+            AgentTaskDefaults taskDefaults = new AgentTaskDefaults(Optional.of(model), effort, AgentPermissionPolicy.AUTO)
                     // Someone else's PR stays local until the user raises the task's own level; saved settings never push it.
                     .withDevelopmentAutomation(authored ? automation : new DevelopmentAutomation(automation.autoCommit(), AutomationLevel.COMMIT, automation.ciLaneId()));
             String title = detail.title();
             AgentTask task = taskStore.find(id).orElseGet(() -> tasks.createInteractive(new CreateInteractiveAgentTaskCommand(
                     id, workspaceId, lane, WorkflowAgentTasks.repositoryIdentity(workspace.selectedRepository()), head,
-                    TaskBranches.generate(id, login, "PR " + number), title, defaults, "assigned-pr:" + repository + "#" + number, Optional.empty(), false)));
+                    TaskBranches.generate(id, login, "PR " + number), title, taskDefaults, "assigned-pr:" + repository + "#" + number, Optional.empty(), false)));
             if (!task.workspaceId().equals(Optional.of(workspaceId)) || !task.interactive()
                     || task.taskWorktree().filter(worktree -> worktree.startCommit().equals(head)).isEmpty()) {
                 throw new AgentConflictException("The previously created PR task has a different checkout; open it from Tasks");
