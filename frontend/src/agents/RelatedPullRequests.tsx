@@ -22,6 +22,7 @@ import PullSearchBar from '../pulls/PullSearchBar';
 import { parsePullSearch, pullRequestMatchesSearch } from '../pulls/model';
 import { errorMessage } from '../errorMessage';
 import { DirectionChip } from './LinkedWorkspaceWork';
+import RepoAvatar from '../RepoAvatar';
 import '../css/related-prs.css';
 
 export type RelatedKey = { repo: string; number: number };
@@ -108,13 +109,14 @@ export function RelatedPrList({ items, current, ownRepo, onPick, onLink, onUnlin
       return <div key={group.relation} className="rel-group">
         <div className="rel-group__head"><span>{group.label}</span>{rows.length > 0 && <span>{rows.length}</span>}</div>
         {(folded ? rows.slice(0, 2) : rows).map(item => {
-          const name = item.repo.split('/')[1] ?? item.repo;
+          const [owner, repo] = item.repo.split('/');
+          const name = repo ?? item.repo;
           const selected = sameRelated(item, current);
           const live = item.pullRequest === null && item.task !== null && LIVE.has(item.task.state);
           return <div key={`${item.relation}:${item.repo}:${item.pullRequest?.number ?? item.task?.taskId}`} role="option" aria-selected={selected} tabIndex={0}
             className={`rel-row${selected ? ' is-current' : ''}`} onClick={() => onPick(item)} onKeyDown={event => move(event, item)}>
             <div className="rel-row__line">
-              <span className="rel-avatar" aria-hidden="true">{name.charAt(0).toUpperCase()}</span>
+              <RepoAvatar owner={owner} repo={name} size={14} radius={3} />
               <span className="rel-row__repo" title={item.repo}>{name}</span>
               {item.pullRequest !== null && <span className="rel-row__num">#{item.pullRequest.number}</span>}
               {item.direction !== null && <DirectionChip direction={item.direction} repository={item.repo} from={ownRepo} />}
