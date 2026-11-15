@@ -435,6 +435,7 @@ export default function TaskSidePanel({
               key={`${pullRequest.repo.toLowerCase()}#${pullRequest.number}`}
               pr={pullRequest}
               workspaceId={workspaceId}
+              conflictFix={task?.interactive === true && workspaceId !== undefined ? { workspaceId, developerTask: { workspaceId, taskId: task.id } } : undefined}
               detail={pullRequestDetail.detail}
               loading={pullRequestDetail.loading}
               error={pullRequestDetail.error}

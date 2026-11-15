@@ -442,7 +442,9 @@ download that translation. Hover the finished words to see what you said.
    ready** adds the PR to the queue and **Remove** takes it out. Without one,
    **Merge when ready** turns on auto-merge while checks run (**Cancel** turns
    it off), and **Merge** asks once before merging. **Monitor PR** follows
-   updates.
+   updates. When the branch conflicts with its base, **Fix conflicts** asks the
+   developer agent to rebase it and resolve them. Without a developer task, pick
+   the provider, model and effort that start one on your own pull request.
 
 **Post now** and **Reply** publish at once; **Add to review** keeps comments
 pending until you submit.

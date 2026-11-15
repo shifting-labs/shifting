@@ -48,6 +48,7 @@ import MergeQueueRemoval from './MergeQueueRemoval';
 import MarkdownBody, { GitHubReferenceLink, linkIssueNumbers, toggleMarkdownTask, type SuggestionBase } from './MarkdownBody';
 import MarkdownEditor from './MarkdownEditor';
 import { displayActor } from './model';
+import type { ConflictFixTarget } from './ConflictFix';
 import MergeBox, { isQueued } from './MergeBox';
 import PullMetadata, { LabelBadge } from './PullMetadata';
 import { ReactionPicker, Reactions, useReactionAction, type ReactionAction } from './PullReactions';
@@ -94,7 +95,7 @@ export function isViewerComment(actor: string | null | undefined, viewerLogin: s
   return Boolean(actor && viewerLogin && actor.toLowerCase() === viewerLogin.toLowerCase());
 }
 
-export default function PullOverview({ pr, detail, contributorsWorkspaceId, workspaceId, localReview, privateThreads, taskActions, onRefresh, onDetailUpdate = () => {},
+export default function PullOverview({ pr, detail, contributorsWorkspaceId, workspaceId, localReview, privateThreads, taskActions, conflictFix, onRefresh, onDetailUpdate = () => {},
   onDetailChange = () => { void onRefresh(); } }: {
   pr: PullRequestDto;
   detail: PullRequestDetailDto;
@@ -102,6 +103,8 @@ export default function PullOverview({ pr, detail, contributorsWorkspaceId, work
   /** The workspace watching the pull request's repository, whose work may name it. */
   workspaceId?: string;
   taskActions?: ReactNode;
+  /** Where the merge box sends a request to fix conflicts; whether the PR is the viewer's own is read here. */
+  conflictFix?: Omit<ConflictFixTarget, 'authored'>;
   localReview?: LocalReviewThreads;
   /** The host task's private threads on this pull request's comments, when available. */
   privateThreads?: PrivateThreads;
@@ -203,7 +206,7 @@ export default function PullOverview({ pr, detail, contributorsWorkspaceId, work
               onQuote={body => setQuotedReply(current => ({ id: (current?.id ?? 0) + 1, body }))} />
           </div>
         ) : null)}
-        <MergeBox pr={pr} detail={detail} onRefresh={onRefresh} onDetailUpdate={onDetailUpdate} />
+        <MergeBox pr={pr} detail={detail} onRefresh={onRefresh} onDetailUpdate={onDetailUpdate} conflictFix={conflictFix === undefined ? undefined : { ...conflictFix, authored }} />
       </section>
       <DiscussionComposer
         betterWords

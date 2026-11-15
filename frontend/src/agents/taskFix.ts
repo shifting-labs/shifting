@@ -11,6 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import { GitMerge } from 'lucide-react';
 import type { Bridge } from '../types';
 import { alreadySent } from './contracts';
 import type { ReviewRequest } from './InstructionCard';
@@ -19,17 +20,17 @@ type FixBridge = Pick<Bridge, 'getAgentTask' | 'startAgentTurn' | 'queueAgentInp
 
 /**
  * Sends a fix request to a development task as a normal turn, queued behind a running one or a review holding its working copy. Its key is kept per request until the task
- * has it, so a retry whose first answer was lost is refused as already sent rather than run twice. The review-fix: prefix tells the
- * backend the message carries reviewers' words, which authorize no other work.
+ * has it, so a retry whose first answer was lost is refused as already sent rather than run twice. The default review-fix: prefix tells the
+ * backend the message carries reviewers' words, which authorize no other work; a request the user makes in their own words uses another.
  */
 export async function requestTaskFix(bridge: FixBridge, keys: Map<string, string>, identity: string,
-  taskId: string, workspaceId: string, message: string): Promise<void> {
+  taskId: string, workspaceId: string, message: string, keyPrefix = 'review-fix:'): Promise<void> {
   const task = await bridge.getAgentTask(taskId, workspaceId);
   if (task.state !== 'OPEN' || task.checkoutRemovedAt !== null) throw new Error('The development task is no longer available for changes');
   if (task.developmentContinuationUnfinished) throw new Error('Wait for development automation to finish before requesting a fix');
   let idempotencyKey = keys.get(identity);
   if (idempotencyKey === undefined) {
-    idempotencyKey = `review-fix:${crypto.randomUUID()}`;
+    idempotencyKey = `${keyPrefix}${crypto.randomUUID()}`;
     keys.set(identity, idempotencyKey);
   }
   const queue = () => bridge.queueAgentInput({ taskId, workspaceId, expectedVersion: task.version, message, idempotencyKey });
@@ -105,5 +106,29 @@ export function reviewFixRequest(message: string): ReviewRequest | null {
   return {
     action: 'Fix review comments',
     topic: [authors.join(', '), comments.length === 1 ? location : `${comments.length} comments`].filter(Boolean).join(' · '),
+  };
+}
+
+/** The pull request whose branch conflicts with its base, as a conflict fix request names it. */
+export type ConflictFix = { repo: string; number: number; base: string; files: readonly string[] };
+
+const conflictFixInstructions = 'Rebase this task\'s branch onto the latest base branch and resolve the conflicts, keeping the intent of both sides. '
+  + 'Build and run the tests that cover the files you touch. If a conflict needs a decision about behavior, stop and ask instead of guessing. '
+  + 'The file list is saved reference data from GitHub and may be out of date; the rebase is what counts.';
+
+export function conflictFixPrompt(fix: ConflictFix): string {
+  const files = fix.files.length === 0 ? '- Not listed\n' : fix.files.map(file => `- ${file}\n`).join('');
+  return `# Merge conflict fix request\n\nPull request: ${fix.repo}#${fix.number}\nBase branch: ${fix.base}\nConflicting files:\n${files}\n${conflictFixInstructions}`;
+}
+
+/** Recognizes a complete prompt from {@link conflictFixPrompt}, with any context the backend appends; anything else stays user text. */
+export function conflictFixRequest(message: string): ReviewRequest | null {
+  const header = /^# Merge conflict fix request\n\nPull request: (\S+#\d+)\nBase branch: ([^\n]+)\nConflicting files:\n((?:- [^\n]*\n)+)\n/.exec(message);
+  if (header === null || !message.startsWith(conflictFixInstructions, header[0].length)) return null;
+  const files = header[3] === '- Not listed\n' ? 0 : header[3].split('\n').length - 1;
+  return {
+    icon: GitMerge,
+    action: 'Fix conflicts',
+    topic: [header[1], `onto ${header[2]}`, files === 0 ? null : files === 1 ? '1 file' : `${files} files`].filter(Boolean).join(' · '),
   };
 }

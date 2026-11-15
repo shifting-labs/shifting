@@ -22,6 +22,7 @@ import type { PullRequestDetailDto, PullRequestDto } from '../types';
 import type { PullDetailUpdater } from './pullDetail';
 import { usePullRequestBridge } from './PullRequestWorkspace';
 import MergeQueueRemoval from './MergeQueueRemoval';
+import { ConflictFixRow, type ConflictFixTarget } from './ConflictFix';
 import { CheckCounts } from './PrChips';
 import '../css/merge-box.css';
 
@@ -113,14 +114,16 @@ export function mergeAction(detail: PullRequestDetailDto, mergeQueue: boolean | 
 const CHECK_ORDER = ['failing', 'pending', 'successful', 'skipped', 'neutral', 'cancelled'];
 
 /**
- * Checks, conflicts and the merge action in one box under the PR title: the check rows fold to counts, conflict files
+ * Checks, conflicts and the merge action in one box at the end of the PR's activity: the check rows fold to counts, conflict files
  * show open, and the action follows the state with at most one primary button.
  */
-export default function MergeBox({ pr, detail, onRefresh, onDetailUpdate }: {
+export default function MergeBox({ pr, detail, onRefresh, onDetailUpdate, conflictFix }: {
   pr: PullRequestDto;
   detail: PullRequestDetailDto;
   onRefresh: () => Promise<void>;
   onDetailUpdate: PullDetailUpdater;
+  /** Where a request to fix the conflicts goes; without it the box offers none. */
+  conflictFix?: ConflictFixTarget;
 }) {
   const bridge = usePullRequestBridge();
   const [checksOpen, setChecksOpen] = useState(false);
@@ -209,7 +212,8 @@ export default function MergeBox({ pr, detail, onRefresh, onDetailUpdate }: {
       {ordered.map((check, index) => <CheckRow key={`${pr.repo}:${pr.number}:${pr.headPushedAt}:${check.source}:${check.remoteId ?? index}:${check.detailsUrl}:${check.startedAt}:${check.completedAt}:${check.category}`} pr={pr} check={check} />)}
     </div>}
     {live && (conflicts
-      ? <ConflictFiles key={`${detail.repo}#${detail.number}:${detail.baseRef}:${detail.updatedAt}`} repo={detail.repo} number={detail.number} base={base} />
+      ? <ConflictFiles key={`${detail.repo}#${detail.number}:${detail.baseRef}:${detail.updatedAt}`} repo={detail.repo} number={detail.number} base={base}
+        fix={conflictFix} />
       : <div className="merge-box__row is-static" title={`No conflicts with ${base}`}>
         <CircleCheck className="merge-box__mark is-passed" aria-hidden="true" /><span className="merge-box__label">No conflicts</span>
       </div>)}
@@ -294,7 +298,7 @@ function removalReason(activity: Activity): string {
 }
 
 /** Files that conflict with the base, listed open as the design asks; GitHub has no conflict location to jump to. */
-function ConflictFiles({ repo, number, base }: { repo: string; number: number; base: string }) {
+function ConflictFiles({ repo, number, base, fix }: { repo: string; number: number; base: string; fix?: ConflictFixTarget }) {
   const bridge = usePullRequestBridge();
   const [files, setFiles] = useState<string[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -326,6 +330,7 @@ function ConflictFiles({ repo, number, base }: { repo: string; number: number; b
         </div>;
       })}
     </div>}
+    {fix !== undefined && <ConflictFixRow target={fix} repo={repo} number={number} base={base} files={files} />}
   </div>;
 }
 

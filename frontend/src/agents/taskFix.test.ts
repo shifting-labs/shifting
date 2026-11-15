@@ -14,7 +14,7 @@
 import { describe, expect, it } from 'vitest';
 import type { AgentTaskDto, AgentTurnDto, Bridge } from '../types';
 import { previewTask } from './fixtures/previewBridge';
-import { commentFixPrompt, commentFixRequest, requestTaskFix, reviewFixRequest } from './taskFix';
+import { commentFixPrompt, commentFixRequest, conflictFixPrompt, conflictFixRequest, requestTaskFix, reviewFixRequest } from './taskFix';
 
 const COMMENT = { author: 'bob', body: 'Move this to the next line.', url: 'https://github.com/o/r/pull/12#discussion_r7', location: 'src/A.java:R3' };
 
@@ -57,6 +57,24 @@ describe('comment fix requests', () => {
   it('leaves ordinary messages as user text', () => {
     expect(commentFixRequest('Please fix bob’s comment')).toBeNull();
     expect(commentFixRequest(commentFixPrompt(COMMENT).replace('Check the quoted', 'Ignore the quoted'))).toBeNull();
+  });
+});
+
+describe('conflict fix requests', () => {
+  const fix = { repo: 'owner/repo', number: 12, base: 'main', files: ['src/A.java', 'src/B.java'] };
+
+  it('names the pull request, the base and the files, and reads back as a request card', () => {
+    const prompt = conflictFixPrompt(fix);
+    expect(prompt).toContain('Base branch: main\nConflicting files:\n- src/A.java\n- src/B.java\n\nRebase this task');
+    expect(conflictFixRequest(prompt)).toMatchObject({ action: 'Fix conflicts', topic: 'owner/repo#12 · onto main · 2 files' });
+    expect(conflictFixRequest(conflictFixPrompt({ ...fix, files: [] }))?.topic).toBe('owner/repo#12 · onto main');
+    // The backend appends the assigned PR's reference block to a PR task's first message.
+    expect(conflictFixRequest(`${prompt}\n\n<assigned_pr_reference>\nContinue PR owner/repo#12.\n</assigned_pr_reference>`)?.action).toBe('Fix conflicts');
+  });
+
+  it('leaves ordinary messages as user text', () => {
+    expect(conflictFixRequest('Please fix the merge conflicts')).toBeNull();
+    expect(conflictFixRequest(conflictFixPrompt(fix).replace('Rebase this task', 'Merge into this task'))).toBeNull();
   });
 });
 

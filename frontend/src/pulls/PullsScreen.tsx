@@ -1262,6 +1262,8 @@ function PullsContent({
                 existingTask={currentReviewContext?.developerTask != null}
                 onRetryContext={() => setReviewReload(value => value + 1)}
                 onNavigate={navigate} /> : undefined}
+              conflictFix={reviewWorkspace === undefined && workspaceId !== undefined
+                ? { workspaceId, developerTask: currentReviewContext?.developerTask ?? null } : undefined}
               pr={selectedPr}
               detail={detail}
               viewer={viewer}
@@ -1915,7 +1917,7 @@ function ReviewChoice({ checked, title, description, disabled = false, onChange 
 }
 
 function DetailBody({
-  tab, localReview, privateThreads, taskActions, toolbarTarget, defaultTreeOpen,
+  tab, localReview, privateThreads, taskActions, conflictFix, toolbarTarget, defaultTreeOpen,
   pr,
   detail,
   viewer,
@@ -1945,6 +1947,7 @@ function DetailBody({
   /** The private threads of the conversation's host; absent when the pull request has none. */
   privateThreads?: PrivateThreadSource;
   taskActions?: ReactNode;
+  conflictFix?: ComponentProps<typeof PullOverview>['conflictFix'];
   pr: PullRequestDto;
   detail: PullRequestDetailDto;
   viewer: PullRequestViewer | null;
@@ -1998,6 +2001,7 @@ function DetailBody({
   return <div className="pull-detail__body pull-detail__body--overview"><PullConversation
     source={privateThreads}
     taskActions={taskActions}
+    conflictFix={conflictFix}
     localReview={localReview}
     key={pr.id}
     pr={pr}

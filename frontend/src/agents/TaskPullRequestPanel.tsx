@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 
-import React from 'react';
+import React, { type ComponentProps } from 'react';
 import type { LocalReviewThreads } from '../pulls/local-review/types';
 import PullChanges, { DiffViewer, pullReviewThreads, type AgentReviewProjection, type CommitRange, type DiffAgentComment } from '../pulls/PullChanges';
 import PullOverview from '../pulls/PullOverview';
@@ -89,9 +89,11 @@ export const NO_PULL_REQUEST_CHANGES: TaskPullRequestChanges = {
  * reads and leaves navigation alone, so opening a task's pull request never leaves the task.
  */
 export function TaskPullRequestView({
-  pr, workspaceId, detail, loading, error, onRefresh, onDetailUpdate, onDetailChange, localReview, privateThreads: source,
+  pr, workspaceId, detail, loading, error, onRefresh, onDetailUpdate, onDetailChange, localReview, privateThreads: source, conflictFix,
 }: {
   pr: PullRequestDto;
+  /** The development task this panel belongs to, which a request to fix conflicts goes to. */
+  conflictFix?: ComponentProps<typeof PullOverview>['conflictFix'];
   localReview?: LocalReviewThreads;
   /** The task's private threads on this pull request's comments. */
   privateThreads?: PrivateThreadSource;
@@ -120,6 +122,7 @@ export function TaskPullRequestView({
         pr={pr}
         detail={detail}
         contributorsWorkspaceId={workspaceId}
+        conflictFix={conflictFix}
         onRefresh={onRefresh}
         onDetailUpdate={onDetailUpdate}
         onDetailChange={onDetailChange}

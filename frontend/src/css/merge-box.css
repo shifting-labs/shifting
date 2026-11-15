@@ -11,7 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-/* Checks, conflicts and the merge action in one box under the PR title. Nothing here is bold. */
+/* Checks, conflicts and the merge action in one box at the end of the PR's activity. Nothing here is bold. */
 .merge-box { display: flex; flex-direction: column; min-width: 0; margin-top: 4px; overflow: hidden; border: 1px solid light-dark(#d8dee4, var(--dark-border)); border-radius: 8px; background: var(--surface-canvas); color: var(--fg-default); font-size: 13px; }
 .merge-box > * + * { border-top: 1px solid light-dark(#d8dee4, var(--dark-border)); }
 .merge-box > [hidden] { display: none; }
@@ -67,6 +67,19 @@
 /* The folder shrinks from its start, so the part nearest the file stays visible. */
 .merge-box__file-dir { flex: 1 1 0; min-width: 0; overflow: hidden; color: var(--fg-dim); white-space: nowrap; text-overflow: ellipsis; direction: rtl; text-align: left; }
 .merge-box__file-error { display: flex; align-items: center; gap: 8px; padding: 4px 12px 0 36px; color: var(--fg-muted); font-size: 12px; }
+/* Asking the developer agent to fix the conflicts: one line and a button, unfolding to the agent choice when no task exists yet. */
+.merge-box__fix { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border-top: 1px solid light-dark(#d8dee4, var(--dark-border)); }
+.merge-box__fix-row { display: flex; min-width: 0; align-items: center; gap: 8px; }
+.merge-box__fix-row > .merge-box__mark { align-self: flex-start; margin-top: 1px; }
+.merge-box__fix-text { display: flex; flex: 1 1 auto; flex-direction: column; gap: 1px; min-width: 0; overflow-wrap: anywhere; }
+.merge-box__fix-row > .bq-btn { flex: none; height: 28px; padding: 0 12px; font-size: 13px; }
+.merge-box__link { padding: 0; font-size: inherit; color: var(--fg-link); }
+.merge-box__launch { display: flex; flex-wrap: wrap; min-width: 0; align-items: flex-end; gap: 8px; padding-left: 24px; }
+.merge-box__choice { display: flex; flex: 1 1 140px; flex-direction: column; gap: 3px; min-width: 0; color: var(--fg-muted); font-size: 12px; }
+.merge-box__choice > select { width: 100%; min-width: 0; height: 28px; padding: 0 6px; border: 1px solid light-dark(#d8dee4, var(--dark-border)); border-radius: 6px; background: var(--surface-canvas); color: var(--fg-default); font: inherit; font-size: 13px; }
+.merge-box__launch > p { flex: 1 1 100%; margin: 0; color: var(--fg-muted); font-size: 12px; }
+.merge-box__launch-actions { display: flex; flex: 1 1 100%; justify-content: flex-end; gap: 8px; }
+.merge-box__launch-actions > .bq-btn { height: 28px; padding: 0 12px; font-size: 13px; }
 
 .merge-box__removed { display: flex; align-items: flex-start; gap: 8px; padding: 10px 12px; }
 .merge-box__removed > div { display: flex; flex: 1 1 auto; flex-direction: column; gap: 1px; min-width: 0; overflow-wrap: anywhere; }

@@ -25,7 +25,7 @@ import { displayModelName } from '../settings/model';
 import LocalReviewThreadCard from '../pulls/local-review/LocalReviewThreadCard';
 import type { LocalReviewMessageDto, LocalReviewThreads } from '../pulls/local-review/types';
 import { findingFixRequest } from '../pulls/local-review/conversation';
-import { commentFixRequest, reviewFixRequest } from './taskFix';
+import { commentFixRequest, conflictFixRequest, reviewFixRequest } from './taskFix';
 import { linkIssueNumbers } from '../pulls/MarkdownBody';
 import { errorMessage } from '../errorMessage';
 import { useTimeLeft } from '../useNow';
@@ -856,7 +856,8 @@ export function TurnView({ turn, repository, workspaceId, first, open, now, mode
         const reviewRequest = reviewRequests?.find(message => message.messageEventId === user.id
           || (index === 0 && user.delivery !== 'STEER' && turn.turnId !== null && message.turnId === turn.turnId));
         const reviewTarget = reviewRequest?.target;
-        const fixRequest = findingFixRequest(user.text, durable?.taskId) ?? commentFixRequest(user.text) ?? reviewFixRequest(user.text);
+        const fixRequest = findingFixRequest(user.text, durable?.taskId) ?? commentFixRequest(user.text) ?? reviewFixRequest(user.text)
+          ?? conflictFixRequest(user.text);
         const fixTarget = fixRequest?.target;
         const startsTurn = index === 0 && user.delivery === 'TURN';
         const openingRequest = startsTurn ? turnRequest?.(user.text) ?? null : null;
