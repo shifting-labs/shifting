@@ -60,6 +60,22 @@ struct CompanionSyncServiceTests {
     #expect(restored.visible(unreadOnly: true).map(\.sourceID) == [pending.id])
   }
 
+  @Test func aBackgroundRefreshFailureStaysSilentWhileMacDataShows() async throws {
+    let fixture = try SyncFixture()
+    defer { fixture.clean() }
+    let service = fixture.service()
+    let store = fixture.store()
+    let claim = try await fixture.pair(service, store: store)
+    try await fixture.publish(claim: claim)
+    await service.refresh(store: store)
+    #expect(store.tasks.map(\.title) == ["Sample task"] && service.message == nil)
+    await fixture.cloud.failAccountScope()
+    #expect(await service.refresh(store: store) == .failed)
+    #expect(service.message == nil && store.tasks.map(\.title) == ["Sample task"])
+    #expect(await service.refresh(store: store, asked: true) == .failed)
+    #expect(service.message != nil)
+  }
+
   @Test func aMacOnAnotherProtocolAsksForAnUpdateAndHoldsRequests() async throws {
     let fixture = try SyncFixture()
     defer { fixture.clean() }

@@ -220,7 +220,7 @@ struct IssueScreen: View {
     }
     HStack(spacing: 10) {
       let author = detail.author ?? String(localized: "Unknown")
-      RepoAvatar(repository: summary?.repository ?? "", login: author, size: 36)
+      Avatar(repository: summary?.repository ?? "", login: author, size: 36)
       VStack(alignment: .leading, spacing: 0) {
         (Text(author).fontWeight(.bold) + Text(" · \(Feed.shortAge(Date(timeIntervalSince1970: Double(detail.updatedAt) / 1000)))").foregroundColor(BQ.fg2))
           .bqFont(16, 21, relativeTo: .callout).foregroundStyle(BQ.fg)

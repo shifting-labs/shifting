@@ -233,7 +233,7 @@ struct PullRequestRow: View {
       VStack(alignment: .leading, spacing: 2) {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
           HStack(spacing: 5) {
-            RepoAvatar(repository: pullRequest.repository, size: 14).alignmentGuide(.firstTextBaseline) { $0[.bottom] - 2 }
+            Avatar(repository: pullRequest.repository, size: 14).alignmentGuide(.firstTextBaseline) { $0[.bottom] - 2 }
             Text(verbatim: "\(pullRequest.repository) #\(pullRequest.number)").lineLimit(1)
           }
           .frame(maxWidth: .infinity, alignment: .leading)
@@ -243,7 +243,7 @@ struct PullRequestRow: View {
         Text(pullRequest.title).bqFont(17, 22, weight: .semibold).foregroundStyle(BQ.fg)
         FlowRow(spacing: 12, lineSpacing: 4) {
           HStack(spacing: 6) {
-            RepoAvatar(repository: pullRequest.repository, login: pullRequest.author, size: 18)
+            Avatar(repository: pullRequest.repository, login: pullRequest.author, size: 18)
             Text(pullRequest.author)
           }
           if let checks = pullRequest.checkBadge {

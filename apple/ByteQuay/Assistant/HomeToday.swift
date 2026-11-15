@@ -181,7 +181,7 @@ struct MyWorkSection: View {
                         Text(row.title).bqFont(15.5, 20, weight: .medium, relativeTo: .subheadline).foregroundStyle(BQ.fg)
                         HStack(spacing: 5) {
                           if let repository = row.repository {
-                            RepoAvatar(repository: repository, size: 13)
+                            Avatar(repository: repository, size: 13)
                           }
                           Text(row.subtitle)
                         }

@@ -90,7 +90,7 @@ struct AssistantHome: View {
   @ViewBuilder private var notices: some View {
     if let message = sync.message, !store.isPreview {
       NoticeRow(icon: "triangle-alert", text: String(localized: "Couldn’t refresh from iCloud"), action: String(localized: "Retry"), busy: sync.isRefreshing) {
-        Task { _ = await sync.refresh(store: store) }
+        Task { _ = await sync.refresh(store: store, asked: true) }
       }
       .accessibilityHint(message)
     }

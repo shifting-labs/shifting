@@ -49,7 +49,24 @@ final class AppStore {
 
   /// Each Mac's model and ByteQuay version from its latest catalog.
   private(set) var macFacts: [UUID: ReadMacFacts] = [:]
-  private(set) var repositories: [WatchedRepository] = []
+  private(set) var repositories: [WatchedRepository] = [] {
+    didSet {
+      let names = Set(repositories.filter { $0.provider != "GITHUB" || !$0.serverHost.isEmpty && $0.serverHost.lowercased() != "github.com" }.map { $0.name.lowercased() })
+      // Every avatar reads this; an unchanged set must not redraw them.
+      if names != offGitHub {
+        offGitHub = names
+      }
+    }
+  }
+
+  /// Watched repositories hosted anywhere but GitHub.com, by lowercased name; kept with `repositories` so rows don't scan them.
+  private var offGitHub: Set<String> = []
+
+  /// Whether a repository's owner and people have GitHub.com avatars; one this iPhone doesn't watch is taken to be on GitHub.com.
+  func isOnGitHubCom(_ repository: String) -> Bool {
+    !offGitHub.contains(repository.lowercased())
+  }
+
   /// This iPhone's GitHub and GitLab sign-ins, by `HostingAccount.id`. Pull requests are read only for repositories one of them
   /// covers; a host the user never signed in to here is simply not shown. Nil until the app sets it, as in tests.
   var phoneAccounts: Set<String>?

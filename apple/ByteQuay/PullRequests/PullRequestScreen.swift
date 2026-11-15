@@ -187,7 +187,7 @@ struct PullRequestScreen: View {
   /// Who opened it, then its commits, host and the Mac it came through as icons; the branches are on the chips above.
   private func authorLine(_ detail: ReadPullRequestDetail, commits: Int?, mac: MacBadge) -> some View {
     let person = HStack(spacing: 8) {
-      RepoAvatar(repository: request.repository, login: detail.author, size: 28)
+      Avatar(repository: request.repository, login: detail.author, size: 28)
       Text(detail.author).bqFont(16, 21, relativeTo: .callout).foregroundStyle(BQ.fg).lineLimit(1)
     }
     let facts = HStack(spacing: 14) {
@@ -625,7 +625,7 @@ struct PullRequestTimeline: View {
             // The whole comment, its author included, is one card on the rail, as GitHub shows it.
             VStack(alignment: .leading, spacing: 8) {
               HStack(spacing: 8) {
-                RepoAvatar(repository: request.repository, login: event.actor ?? "?", size: 24)
+                Avatar(repository: request.repository, login: event.actor ?? "?", size: 24)
                 (Text(event.actor ?? "").fontWeight(.semibold) + Text(" · \(time(event))").foregroundColor(BQ.fg2)).bqFont(14, 19, relativeTo: .subheadline)
               }
               if let path = event.thread?.path {

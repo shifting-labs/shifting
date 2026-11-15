@@ -13,10 +13,10 @@
  */
 import SwiftUI
 
-/// A repository's owner avatar as a rounded square, as on the desktop, or with `login` a person's as a circle: a colored
-/// initial tile shows while the image loads and stays if it never arrives, so the line never reflows and an unreachable
-/// avatar still reads as that owner. `repository` says which host the owner or person is on.
-struct RepoAvatar: View {
+/// The one avatar view: a repository owner's as a rounded square, or a person's (`login`) as a circle, as on the desktop. A
+/// colored initial tile shows while the image loads and stays if it never arrives, so the line never reflows. `repository` says
+/// which host the name belongs to; only GitHub.com names load an image.
+struct Avatar: View {
   @Environment(AppStore.self) private var store
   let repository: String
   var login: String?
@@ -28,21 +28,21 @@ struct RepoAvatar: View {
                                                 (BQ.mergedTint, BQ.merged), (BQ.badTint, BQ.bad), (BQ.pill, BQ.fg2)]
 
   var body: some View {
-    let owner = login ?? repository.split(separator: "/").first.map(String.init) ?? repository
+    let name = login ?? repository.split(separator: "/").first.map(String.init) ?? repository
     let side = size * scale
-    let tile = Self.tiles[Self.hash(owner) % Self.tiles.count]
+    let tile = Self.tiles[Self.hash(name) % Self.tiles.count]
     let shape = RoundedRectangle(cornerRadius: login == nil ? side * 0.28 : side / 2)
-    let url = imageURL(owner, side: side)
+    // Sample data never goes to the network.
+    let url = store.isPreview || !store.isOnGitHubCom(repository) ? nil : AvatarImages.url(name)
     ZStack {
       shape.fill(tile.0)
-      Text(owner.prefix(1).uppercased()).font(.system(size: side * 0.58, weight: .bold)).foregroundStyle(tile.1)
+      Text(name.prefix(1).uppercased()).font(.system(size: side * 0.58, weight: .bold)).foregroundStyle(tile.1)
       if let shown = image ?? url.flatMap(AvatarImages.cached) {
         Image(uiImage: shown).resizable().scaledToFill().clipShape(shape)
       }
     }
     .frame(width: side, height: side)
     .accessibilityHidden(true)
-    // AsyncImage keeps the tile for good once a scrolling list cancels its load; this loads again whenever the row returns.
     .task(id: url) {
       if let url {
         image = await AvatarImages.load(url)
@@ -50,27 +50,24 @@ struct RepoAvatar: View {
     }
   }
 
-  /// The desktop's stable hash, so a repository keeps its tile color across launches.
-  static func hash(_ owner: String) -> Int {
-    owner.lowercased().unicodeScalars.reduce(0) { ($0 * 31 + Int($1.value)) % 997 }
-  }
-
-  /// GitHub.com owners only: other hosts keep the tile, and sample data never goes to the network. `github.com/‹name›.png`
-  /// redirects to the owner's own avatar; `avatars.githubusercontent.com/‹name›` answers an organization with the default octocat.
-  private func imageURL(_ owner: String, side: CGFloat) -> URL? {
-    let watched = store.repositories.first { $0.name.caseInsensitiveCompare(repository) == .orderedSame }
-    guard !store.isPreview, watched.map({ $0.provider == "GITHUB" && $0.accountLabel.hasPrefix("github.com") }) ?? true,
-          let login = owner.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) else { return nil }
-    return URL(string: "https://github.com/\(login).png?size=\(Int(side * 3))")
+  /// The desktop's stable hash, so a name keeps its tile color across launches.
+  static func hash(_ name: String) -> Int {
+    name.lowercased().unicodeScalars.reduce(0) { ($0 * 31 + Int($1.value)) % 997 }
   }
 }
 
-/// Avatars loaded this run, kept in memory so rows that scroll back show them at once. Each one downloads once at a time, and a
-/// row that leaves the screen doesn't cancel the download others are waiting for.
+/// Every avatar image this run: one address per name whatever size it shows at, one download at a time per address, decoded and
+/// shrunk off the main thread, then kept in memory. A row that leaves the screen doesn't cancel a download others wait for.
 @MainActor
 enum AvatarImages {
   private static let memory = NSCache<NSURL, UIImage>()
   private static var loading: [URL: Task<UIImage?, Never>] = [:]
+
+  /// `github.com/‹name›.png` redirects to the name's own avatar; `avatars.githubusercontent.com/‹name›` answers an organization
+  /// with the default octocat. 120 px covers the largest avatar at 3x.
+  static func url(_ name: String) -> URL? {
+    name.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed).flatMap { URL(string: "https://github.com/\($0).png?size=120") }
+  }
 
   static func cached(_ url: URL) -> UIImage? {
     memory.object(forKey: url as NSURL)
@@ -84,7 +81,8 @@ enum AvatarImages {
     let download = loading[url] ?? Task {
       defer { loading[url] = nil }
       guard let (data, response) = try? await URLSession.shared.data(from: url), (response as? HTTPURLResponse)?.statusCode == 200,
-            let image = UIImage(data: data) else { return nil }
+            let image = await Task.detached(operation: { UIImage(data: data)?.preparingThumbnail(of: CGSize(width: 120, height: 120)) }).value
+      else { return nil }
       memory.setObject(image, forKey: url as NSURL)
       return image
     }

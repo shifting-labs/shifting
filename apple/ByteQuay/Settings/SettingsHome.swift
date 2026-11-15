@@ -371,7 +371,7 @@ private struct PairPage: View {
     let entered = code
     Task {
       if await sync.pair(code: entered, macID: mac, phoneName: UIDevice.current.name, store: store) {
-        await sync.refresh(store: store)
+        await sync.refresh(store: store, asked: true)
       } else {
         failed = sync.message ?? String(localized: "That code didn’t work. Check it on your Mac.")
         code = ""

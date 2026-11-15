@@ -103,7 +103,7 @@ struct CardMeta: View {
   @ViewBuilder private var source: some View {
     if let repository {
       HStack(spacing: 5) {
-        RepoAvatar(repository: repository, size: 14)
+        Avatar(repository: repository, size: 14)
         Text(repository).lineLimit(1)
         if let pullRequest {
           DesignIcon("git-pull-request", size: 13)

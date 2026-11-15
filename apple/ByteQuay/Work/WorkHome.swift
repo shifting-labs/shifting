@@ -41,7 +41,7 @@ struct WorkHome: View {
           }
           if sync.message != nil, !store.isPreview {
             NoticeRow(icon: "triangle-alert", text: String(localized: "Couldn’t refresh from iCloud"), action: String(localized: "Retry"), busy: sync.isRefreshing) {
-              Task { _ = await sync.refresh(store: store) }
+              Task { _ = await sync.refresh(store: store, asked: true) }
             }
           }
           if feed.isWaitingForMacs {
@@ -116,7 +116,7 @@ struct WorkHome: View {
           let mac = feed.mac(repository.macID)
           Button { shell.workPath.append(PullRequestListRoute(list: .watched, repository: repository.scopedID)) } label: {
             HStack(spacing: 12) {
-              RepoAvatar(repository: repository.name, size: 30)
+              Avatar(repository: repository.name, size: 30)
               VStack(alignment: .leading, spacing: 1) {
                 Text(repository.name).bqFont(17, 22).foregroundStyle(BQ.fg)
                 HStack(spacing: 6) {

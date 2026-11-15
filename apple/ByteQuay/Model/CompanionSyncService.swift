@@ -284,8 +284,10 @@ final class CompanionSyncService {
     }
   }
 
+  /// `asked` marks a refresh the user asked for. A background one that fails stays silent while Mac data is on screen and the next
+  /// one tries again; one the user asked for, or a failure with nothing to show, reports it.
   @discardableResult
-  func refresh(store: AppStore, receiveOnly: Bool = false) async -> CompanionRefreshResult {
+  func refresh(store: AppStore, receiveOnly: Bool = false, asked: Bool = false) async -> CompanionRefreshResult {
     if !store.isPreview {
       store.attention.prune()
     }
@@ -374,9 +376,11 @@ final class CompanionSyncService {
           } else {
             complete = false
           }
-          message = paired.first(where: { $0.id == entry.id })?.unconfirmedSince != nil
-            ? "\(entry.grant.macName) isn't confirming this iPhone. If its iPhone access settings don't list this iPhone, forget that Mac here and pair again."
-            : Self.safeMessage(error)
+          if paired.first(where: { $0.id == entry.id })?.unconfirmedSince != nil {
+            message = "\(entry.grant.macName) isn't confirming this iPhone. If its iPhone access settings don't list this iPhone, forget that Mac here and pair again."
+          } else if asked || snapshots[entry.id] == nil {
+            message = Self.safeMessage(error)
+          }
         }
         store.replaceConnectedSnapshots(Array(snapshots.values))
       }
@@ -424,7 +428,9 @@ final class CompanionSyncService {
         if let savedScope, accountVerified {
           store.activateRecent(scope: savedScope)
         }
-        message = Self.safeMessage(error)
+        if asked || snapshots.isEmpty {
+          message = Self.safeMessage(error)
+        }
       }
       return .failed
     }
@@ -651,10 +657,13 @@ final class CompanionSyncService {
   }
 
   /// Success means the exact request was saved locally; its receipt supplies execution status.
-  func send(_ operation: RemoteOperation, macID: UUID, store: AppStore, inspectionOrigin: RequestInspectionOrigin? = nil) async -> UUID? {
+  /// `quiet` keeps a failure out of the shared message, for requests the app sends on its own.
+  func send(_ operation: RemoteOperation, macID: UUID, store: AppStore, inspectionOrigin: RequestInspectionOrigin? = nil, quiet: Bool = false) async -> UUID? {
     guard isEnabled, !store.isPreview, let grant = activeGrant(macID) else { return nil }
     if let note = versionNotes[macID] {
-      message = note
+      if !quiet {
+        message = note
+      }
       return nil
     }
     let current = generation
@@ -666,7 +675,7 @@ final class CompanionSyncService {
       Task { await outbox.deliver(id, via: connection(), grant: grant) }
       return id
     } catch {
-      if generation == current {
+      if generation == current, !quiet {
         message = (error as? OutboxError)?.localizedDescription ?? Self.safeMessage(error)
       }
       return nil
@@ -688,7 +697,7 @@ final class CompanionSyncService {
   private func requestSignIn(from macID: UUID, provider: HostingAccount.Provider, store: AppStore) async -> Bool {
     let key = P256.KeyAgreement.PrivateKey()
     let operation = RemoteOperation.shareSignIn(publicKey: key.publicKey.derRepresentation.base64EncodedString(), provider: provider.rawValue)
-    guard let id = await send(operation, macID: macID, store: store) else {
+    guard let id = await send(operation, macID: macID, store: store, quiet: true) else {
       signInNote = String(localized: "The request couldn't be sent. Check that this iPhone is still paired with the Mac.")
       return false
     }
