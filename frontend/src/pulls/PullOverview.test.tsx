@@ -1270,19 +1270,20 @@ describe('PullOverview', () => {
   it('shows when the backend refresh is running', () => {
     const html = headerMarkup({ refreshing: true });
 
-    expect(html).toMatch(/<button class="pull-detail__icon-action is-refreshing"[^>]*aria-busy="true"[^>]*disabled=""/);
+    expect(html).toMatch(/<button class="tb-icon"[^>]*aria-label="Refresh pull request" aria-busy="true" disabled=""/);
     expect(html).toContain('title="Refreshing pull request…"');
     expect(html).toContain('aria-label="Refresh pull request"');
   });
 
-  it('keeps Submit review in the header and leaves merging to the merge box', () => {
+  it('keeps Submit review in the Changes row and leaves merging to the merge box', () => {
     const value: PullRequestDetailDto = {
       ...detail(), draft: true, ciStatus: 'PENDING',
       checkRuns: [{ ...detail().checkRuns[0], category: 'pending', status: 'in_progress' }],
     };
     const html = headerMarkup({ detail: value });
 
-    expect(html).toContain('class="pull-detail__review-action"');
+    expect(html).not.toContain('Submit review');
+    expect(headerMarkup({ detail: value, tab: 'files' })).toContain('aria-label="Submit review"');
     expect(html).not.toContain('Merge when ready');
     expect(html).not.toContain('Ready for review</button>');
   });
@@ -1339,7 +1340,7 @@ describe('PullOverview', () => {
     const value = { ...detail(), state, draft };
     const html = headerMarkup({ detail: value });
 
-    expect(html).toContain(`pull-detail__pr-tab is-${iconState} is-active`);
+    expect(html).toContain(`<span class="tb-pr is-${iconState}"`);
   });
 
   it('identifies when the signed-in user is requested for review', () => {
@@ -1444,135 +1445,77 @@ function headerMarkup(props: Partial<ComponentProps<typeof PullDetailHeader>> = 
     onZoom={() => {}} {...props} />);
 }
 
-describe('the pane tab row', () => {
+describe('the pull request bar', () => {
   const pr: PullRequestDto = { ...pullRequest(), repo: 'owner/repository', number: 30304, origin: 'REVIEW_REQUESTED' };
   const headerDetail = { ...detail(), repo: pr.repo, number: pr.number, viewerCanWrite: true };
   function header(
     tab: 'overview' | 'files' | 'changes' | 'review' | 'code' | null,
     review: AgentReviewDto | null,
-    options: Partial<Pick<ComponentProps<typeof PullDetailHeader>, 'agentTab' | 'onZoom' | 'zoom' | 'pr' | 'detail' | 'onNavigate' | 'agent' | 'developerTask' | 'pendingComments'>> = {},
+    options: Partial<Pick<ComponentProps<typeof PullDetailHeader>, 'agentTab' | 'onZoom' | 'zoom' | 'pr' | 'detail' | 'agent' | 'developerTask' | 'pendingComments' | 'codeAvailable'>> = {},
   ): string {
     return headerMarkup({ pr, detail: headerDetail, tab, review, ...options });
   }
-  it('separates GitHub views from WorkBench views', () => {
+  const links = (html: string) => [...html.matchAll(/class="tb-link"[^>]*>(?:<svg[^]*?<\/svg>)(Developer|Reviewer)/g)].map(match => match[1]);
+
+  it('names the PR and switches its four views with icons', () => {
     const html = header('overview', null);
-    expect(html).toContain('PR #30304');
-    expect(html).toContain('class="pull-detail__review-action"');
-    expect(html).toContain('>Submit review</button>');
-    expect(html).not.toContain('pull-detail__merge-action');
-    expect(html).toContain('class="pull-detail__pr-tab is-open is-active"');
-    expect(html).toContain('aria-pressed="false"');
-    expect(html).toContain('aria-label="Zoom pull request details"');
-    expect(html).not.toContain('Change source');
-    expect(html).not.toContain('requested your review');
-    expect(html).not.toContain('Open in browser');
-    expect(html).toContain('WorkBench');
-    expect(html).not.toContain('Files changed');
-    expect(html).not.toContain('Summary');
-    const workbench = header('review', null);
-    expect(workbench).toContain('Summary');
-    expect(workbench).toContain('Changes');
-    expect(workbench).toContain('Tears of time');
-    expect(workbench).not.toContain('Files changed');
-  });
-
-  it('marks the top-level destination and its selected view', () => {
-    const active = (html: string) => html.split('<button').filter(part => part.includes('aria-pressed="true"'));
-    expect(active(header('review', null))).toHaveLength(2);
-    expect(active(header('review', null))[0]).toContain('WorkBench');
-    expect(active(header('review', null))[1]).toContain('Summary');
-    expect(active(header('changes', null))[1]).toContain('Changes');
-    expect(active(header('overview', null))[0]).toContain('PR #30304');
-    expect(active(header('overview', null))).toHaveLength(1);
-    expect(active(header('files', null))[0]).toContain('WorkBench');
-    expect(active(header('files', null))[1]).toContain('Changes');
-    expect(header('files', null)).not.toContain('Changes source');
-  });
-
-  it('keeps both agents of a pull request in the tab row and marks the one whose screen it is', () => {
-    const fromTask = reviewFixture({ sourceTaskId: 'task-1' });
-    // Each agent the row names, with a star on the current one.
-    const agents = (review: AgentReviewDto | null, options: Parameters<typeof header>[2] = { onNavigate: () => {} }) =>
-      header('review', review, options).split('<button').flatMap((button) => {
-        const name = button.slice(button.indexOf('>') + 1, button.indexOf('</button>')).replace(/<[^>]*>/g, '').trim();
-        return name === 'Developer' || name === 'Reviewer' ? [`${name}${button.slice(0, button.indexOf('>')).includes('aria-current="true"') ? '*' : ''}`] : [];
-      });
-    expect(agents(fromTask)).toEqual(['Developer', 'Reviewer']);
-    expect(agents(fromTask, { onNavigate: () => {}, agent: 'developer' })).toEqual(['Developer*', 'Reviewer']);
-    expect(agents(fromTask, { onNavigate: () => {}, agent: 'reviewer' })).toEqual(['Developer', 'Reviewer*']);
-    expect(agents(reviewFixture(), { onNavigate: () => {}, agent: 'reviewer' })).toEqual(['Reviewer*']);
-    expect(agents(reviewFixture({ number: null }), { onNavigate: () => {}, agent: 'reviewer', pr: null, detail: null })).toEqual(['Reviewer*']);
-    expect(agents(null, { onNavigate: () => {}, agent: 'developer' })).toEqual(['Developer*']);
-    const developerTask = { workspaceId: 'workspace-1', taskId: 'task-1' };
-    expect(agents(null, { onNavigate: () => {}, developerTask })).toEqual(['Developer']);
-    expect(agents(reviewFixture(), { onNavigate: () => {}, developerTask, agent: 'reviewer' })).toEqual(['Developer', 'Reviewer*']);
-    expect(agents(reviewFixture())).toEqual(['Reviewer']);
-    expect(agents(fromTask, {})).toEqual([]);
-  });
-
-  it('keeps task utilities at the top level beside the linked PR actions', () => {
-    const html = header(null, null, {
-      agentTab: <button type="button" aria-pressed="true">Subagents 2</button>,
-    });
-    expect(html.match(/aria-label="Task destinations">([^]*?)<\/nav>/)?.[1]).toContain('Subagents 2');
-    // A utility is a destination of its own: PR and WorkBench step back and WorkBench's views go.
-    expect(html.match(/aria-pressed="true"/g)).toHaveLength(1);
-    expect(html).not.toContain('Summary');
-    expect(html).toContain('aria-label="Zoom pull request details"');
+    expect(html).toContain(`<span>${headerDetail.title}</span><span class="tb-title__suffix">#30304</span>`);
+    expect(html).toContain('aria-selected="true" aria-label="Pull request #30304"');
+    for (const view of ['Changes', 'Summary', 'Tears of time']) expect(html).toContain(`aria-selected="false" aria-label="${view}"`);
+    expect(html).not.toContain('WorkBench');
+    // Pin moved into the title menu, beside Open on GitHub.
+    expect(html).toContain('role="menuitem">Pin</button>');
+    expect(html).toContain('role="menuitem">Open on GitHub</button>');
     expect(html).toContain('aria-label="Refresh pull request"');
-    expect(html).toContain('Submit review');
+    expect(html).toContain('aria-label="Zoom pull request details"');
+    expect(html).not.toContain('Submit review');
     expect(html).not.toContain('pull-detail__merge-action');
+    expect(header('code', null, { codeAvailable: false })).toContain('aria-label="Tears of time" aria-disabled="true" title="Watch this repository to explore its code"');
   });
 
-  it.each(['overview', 'files', 'changes', 'review', 'code', null] as const)('keeps the shared PR actions on %s', tab => {
-    const html = header(tab, null, {
-      zoom: { full: false, toggle: () => {}, close: () => {} },
-    });
-    expect(html).toContain('aria-label="Enter full screen" aria-pressed="false"');
-    expect(html).toContain('aria-label="Close pull request details"');
-    expect(html).not.toContain('aria-label="Zoom pull request details"');
-    expect(html).toContain('WorkBench');
-    expect(html).not.toContain('Files changed');
-    expect(html).toContain('aria-label="Refresh pull request"');
+  it('puts Submit review beside the diff toolbar in the Changes row', () => {
+    const html = header('files', null);
+    expect(html).toContain('<div class="tb-subrow pull-detail__changes-tools"><div class="pull-detail__changes-toolbar"></div><button class="bq-btn is-primary"');
     expect(html).toContain('aria-label="Submit review"');
-    expect(html).not.toContain('pull-detail__merge-action');
-  });
-
-  it('retains only pane controls before there is a PR', () => {
-    const html = header('changes', null, {
-      pr: null, detail: null, zoom: { full: true, toggle: () => {}, close: () => {} },
-    });
-    expect(html).toContain('aria-label="Exit full screen"');
-    expect(html).toContain('aria-label="Close pull request details"');
     expect(html).not.toContain('aria-label="Refresh pull request"');
-    expect(html).not.toContain('Submit review');
-    expect(html).not.toContain('pull-detail__merge-action');
+    for (const state of ['closed', 'merged']) expect(header('files', null, { detail: { ...headerDetail, state } })).not.toContain('Submit review');
   });
 
-  it.each(['closed', 'merged'])('keeps the existing %s PR action guards inside WorkBench', state => {
-    const html = header('review', null, { pr: { ...pr, state }, detail: { ...headerDetail, state } });
-    expect(html).toContain('aria-label="Refresh pull request"');
-    expect(html).not.toContain('Submit review');
-    expect(html).not.toContain('pull-detail__merge-action');
+  it('links Developer and Reviewer, except the one whose screen it is', () => {
+    const fromTask = reviewFixture({ sourceTaskId: 'task-1' });
+    const developerTask = { workspaceId: 'workspace-1', taskId: 'task-1' };
+    expect(links(header('review', fromTask))).toEqual(['Developer', 'Reviewer']);
+    expect(links(header('review', fromTask, { agent: 'reviewer' }))).toEqual(['Developer']);
+    expect(links(header('review', reviewFixture(), { agent: 'reviewer' }))).toEqual([]);
+    expect(links(header('review', reviewFixture({ number: null }), { agent: 'reviewer', pr: null, detail: null }))).toEqual([]);
+    expect(links(header('review', null, { developerTask }))).toEqual(['Developer']);
+    expect(links(header('review', reviewFixture(), { developerTask, agent: 'reviewer' }))).toEqual(['Developer']);
+    expect(links(header('review', reviewFixture()))).toEqual(['Reviewer']);
   });
 
-  it('keeps WorkBench available when there are no task utilities', () => {
-    const html = header('overview', null, { agentTab: null, onZoom: undefined });
-    expect(html).toContain('PR #30304');
-    expect(html).not.toContain('Files changed');
-    expect(html).toContain('WorkBench');
-    expect(html).not.toContain('Zoom pull request details');
-    expect(html).toContain('aria-label="Refresh pull request"');
-  });
-
-  it('appends the review status to the tab, with a spinner only while it runs', () => {
-    expect(header('overview', reviewFixture())).toContain('pull-detail__review-chip is-ready');
-    expect(header('overview', reviewFixture())).toContain('3 findings');
+  it('shows the review status on Reviewer, with a dot only while it runs', () => {
+    expect(header('overview', reviewFixture())).toContain('class="tb-reviewer__count">3</span>');
     const running = header('overview', runningReviewFixture());
-    expect(running).toContain('pull-detail__review-chip is-running');
-    expect(running).toContain('agr-spinner');
-    // No review, no chip.
-    expect(header('overview', null)).not.toContain('pull-detail__review-chip');
+    expect(running).toContain('tb-dot is-reviewing');
+    expect(running).not.toContain('tb-reviewer__count');
+    expect(header('overview', null)).not.toContain('Reviewer');
+  });
+
+  it('keeps task utilities in the bar', () => {
+    const html = header(null, null, { agentTab: <button type="button" aria-pressed="true">Subagents 2</button> });
+    expect(html).toContain('>Subagents 2</button>');
+    expect(html.match(/aria-selected="true"/g)).toBeNull();
+  });
+
+  it('keeps zoom controls at the bar end and only pane controls before there is a PR', () => {
+    const zoomed = header('overview', null, { zoom: { full: false, toggle: () => {}, close: () => {} } });
+    expect(zoomed).toContain('aria-label="Enter full screen" aria-pressed="false"');
+    expect(zoomed).toContain('aria-label="Close pull request details"');
+    expect(zoomed).not.toContain('aria-label="Zoom pull request details"');
+    const empty = header('changes', null, { pr: null, detail: null, zoom: { full: true, toggle: () => {}, close: () => {} } });
+    expect(empty).toContain('aria-label="Exit full screen"');
+    expect(empty).not.toContain('aria-label="Refresh pull request"');
+    expect(empty).not.toContain('Submit review');
   });
 
   it('counts promoted findings in Submit review alongside manual comments', () => {
@@ -1587,10 +1530,10 @@ describe('the pane tab row', () => {
     });
     const pendingComment: InlineReviewCommentDto = { path: 'a.java', body: 'Please simplify this', line: 18,
       side: 'RIGHT', startLine: null, startSide: null, commitId: 'head-sha' };
-    for (const html of [header('overview', promoted), header('files', null, { pendingComments: [pendingComment] })]) {
+    for (const html of [header('files', promoted), header('files', null, { pendingComments: [pendingComment] })]) {
       expect(html).toContain('aria-label="Submit review, 1 pending review comment"');
       expect(html).toContain('class="pull-detail__review-count" aria-hidden="true">1</span>');
     }
-    expect(header('overview', reviewFixture())).not.toContain('pending review comment');
+    expect(header('files', reviewFixture())).not.toContain('pending review comment');
   });
 });

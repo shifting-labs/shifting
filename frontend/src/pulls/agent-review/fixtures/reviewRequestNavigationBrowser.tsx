@@ -128,7 +128,9 @@ export async function run(): Promise<string[]> {
   host.style.cssText = 'height: 850px; width: 1500px; max-width: 100vw';
   const results: string[] = [];
   const button = (scope: Element, text: string) => {
-    const found = [...scope.querySelectorAll<HTMLButtonElement>('button')].find(item => item.textContent?.includes(text));
+    // A view switch in the bar is an icon; its label is the tooltip.
+    const found = scope.querySelector<HTMLButtonElement>(`[role="tab"][aria-label^="${text}"]`)
+      ?? [...scope.querySelectorAll<HTMLButtonElement>('button')].find(item => item.textContent?.includes(text));
     assert(found !== undefined, `Missing ${text} button`);
     return found;
   };
@@ -140,11 +142,8 @@ export async function run(): Promise<string[]> {
     const pane = host.querySelector<HTMLElement>('.pull-detail');
     assert(conversation !== null && pane !== null && conversation.parentElement === pane.parentElement,
       'Review requests and destinations must render in the actual sibling conversation and PR panes');
-    const reviewer = button(pane, 'Reviewer');
-    assert(reviewer.getAttribute('aria-current') === 'true', 'A standalone review must keep Reviewer visible as the current conversation');
-    reviewer.click(); await settle();
-    assert(host.querySelector('.agr-workspace-conversation') === conversation,
-      'Clicking the current Reviewer must keep its conversation open');
+    assert(![...pane.querySelectorAll('.tb-link')].some(link => link.textContent?.includes('Reviewer')),
+      'A standalone review is the screen you are on, so its bar does not link Reviewer');
     assert(conversation.querySelectorAll('.agt-instruction').length === 8, 'Replay must compact the generated request, six discussions and local question');
     assert(!conversation.innerText.includes('review_get_context') && !conversation.innerText.includes('review_reply')
       && !conversation.innerText.includes('Selected card:'), 'Sent prompts must start folded');
@@ -168,7 +167,6 @@ export async function run(): Promise<string[]> {
     assert(request('turn-reply').textContent?.includes('Reply to review') === true, 'Repeated discussion input must retain its reply label');
     results.push('Actual review workspace replays one-row instruction cards and preserves ordinary input');
 
-    button(pane, 'WorkBench').click(); await settle();
     button(pane, 'Summary').click(); await settle();
     assert(pane.querySelector(`[data-review-card="${original.id}:purpose"]`) !== null,
       'The default explanation must belong to the first complete report');
@@ -217,7 +215,7 @@ export async function run(): Promise<string[]> {
       const previous = commitCards[index - 1];
       if (previous) assert(previous.getBoundingClientRect().height === 0, 'Picking the next commit must replace the previous one');
     }
-    const tabs = pane.querySelector('[role="tablist"]');
+    const tabs = [...pane.querySelectorAll('[role="tablist"]')].find(list => list.textContent?.includes('Findings')) ?? null;
     const lastCommit = commitCards.at(-1);
     assert(tabs !== null && tabs.textContent?.includes('Findings') === true && lastCommit != null
       && Boolean(lastCommit.compareDocumentPosition(tabs) & Node.DOCUMENT_POSITION_FOLLOWING), 'Findings must follow What changed');
@@ -262,7 +260,7 @@ export async function run(): Promise<string[]> {
     button(pane, 'Changes').click(); await settle();
     assert(pane.querySelector('[aria-label="Changes source"]') === null, 'Changes must stay on the published PR without a source selector');
     await open('turn-review', `[data-review-card="${current.id}:purpose"]`);
-    button(pane, `PR #${review.number}`).click(); await settle();
+    button(pane, `Pull request #${review.number}`).click(); await settle();
     await open('turn-commit', `[data-review-card="${commit.cardId}"]`);
     const commitDestination = target(`[data-review-card="${commit.cardId}"]`);
     const changed = commitDestination.closest('details');
@@ -279,7 +277,7 @@ export async function run(): Promise<string[]> {
     const inPlace = localCard.querySelector<HTMLButtonElement>('.agt-instruction__open');
     assert(inPlace !== null && !/in Summary$/.test(inPlace.getAttribute('aria-label') ?? ''), 'A code discussion card must not lead to Summary');
     inPlace.click(); await settle();
-    assert(button(pane, 'Changes').getAttribute('aria-pressed') === 'true' && localCard.classList.contains('is-open')
+    assert(button(pane, 'Changes').getAttribute('aria-selected') === 'true' && localCard.classList.contains('is-open')
       && localCard.querySelector('[data-local-review-thread="local-navigation"]') !== null,
     'A code discussion card must open its thread in place and leave the pane on Changes');
     results.push('Clicking cards changes PR tabs, opens, focuses and scrolls summary, commit and finding cards; code discussions open in place');
@@ -305,9 +303,9 @@ export async function run(): Promise<string[]> {
     results.push('Repeated clicks, older-run identity and sent-prompt disclosure work');
     const chip = conversation.querySelector<HTMLButtonElement>('.agt-pr-chip');
     assert(chip !== null && chip.textContent?.includes(`#${review.number}`) === true && chip.getAttribute('aria-pressed') === 'false',
-      'The reviewer conversation must name its pull request above the composer, unpressed while WorkBench shows');
+      'The reviewer conversation must name its pull request above the composer, unpressed while another view shows');
     chip.click(); await settle();
-    assert(chip.getAttribute('aria-pressed') === 'true' && pane.querySelector('.pull-detail__pr-tab')?.getAttribute('aria-pressed') === 'true',
+    assert(chip.getAttribute('aria-pressed') === 'true' && pane.querySelector('[role="tab"][aria-label^="Pull request"]')?.getAttribute('aria-selected') === 'true',
       'The pull request chip must show the pull request in the panel');
     results.push('The pull request chip above the composer opens the pull request');
     return results;

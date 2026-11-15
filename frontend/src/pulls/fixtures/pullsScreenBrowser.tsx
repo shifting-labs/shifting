@@ -54,6 +54,12 @@ const reviewDetail = (review: AgentReviewDto): PullRequestDetailDto => {
   });
 };
 
+
+/** A view switch in the pull request bar, found by its tooltip label. */
+function view(label: string, scope: ParentNode = document): HTMLButtonElement {
+  return fixtureElement<HTMLButtonElement>(`[role="tab"][aria-label^="${label}"]`, scope, `Missing ${label} view`);
+}
+
 export async function runMainScreen(keepMounted = false, explore = false, missingDiff: 'full' | 'status' | null = null): Promise<string> {
   const history = [...commits, ...Array.from({ length: 12 }, (_, index): DiffCommitDto => ({
     sha: `extra-${index}`, parentSha: index === 0 ? 'two' : `extra-${index - 1}`,
@@ -137,7 +143,7 @@ export async function runMainScreen(keepMounted = false, explore = false, missin
     assert(host.textContent?.includes('Original description') === true && host.querySelector('.attention-visit-status') === null
       && loadHandled()['pr:7'] === undefined,
     'A loaded PR must omit the visit label while its attention notification remains visible');
-    button('WorkBench').click(); await settle();
+    view('Changes').click(); await settle();
     if (missingDiff !== null) {
       await until(() => host.textContent?.includes('Pull request diff has not been refreshed') === true, 'A missing snapshot must report the failed read');
       assert(defaultReads === 1, 'A failed read must wait for refresh instead of retrying in a loop');
@@ -153,25 +159,23 @@ export async function runMainScreen(keepMounted = false, explore = false, missin
       return 'Missing diffs recover after detail refresh without losing successful snapshots';
     }
     if (explore) {
-      assert(!button('Tears of time').disabled, 'Watched repositories must offer exploration before any task or review exists');
-      button('Tears of time').click(); await settle();
+      assert(view('Tears of time').getAttribute('aria-disabled') === 'false', 'Watched repositories must offer exploration before any task or review exists');
+      view('Tears of time').click(); await settle();
       assert(button('Create worktree to explore') !== undefined && host.textContent?.includes('additional memory'),
         'The Tears of time tab must offer explicit worktree creation and disclose memory use');
       return 'Watched PRs offer exploration before a review exists';
     }
-    assert(button('Tears of time').disabled, 'Unwatched repositories must not offer local code exploration');
-    const firstView = host.querySelector('[aria-label="WorkBench views"] button');
-    assert(firstView?.textContent?.trim() === 'Changes' && firstView.getAttribute('aria-pressed') === 'true',
-      'Opening WorkBench must select its leftmost Changes tab');
+    assert(view('Tears of time').getAttribute('aria-disabled') === 'true', 'Unwatched repositories must not offer local code exploration');
+    assert(view('Changes').getAttribute('aria-selected') === 'true', 'Changes is a direct view switch');
     const choice = fixtureElement<HTMLInputElement>('[aria-label="Select one: one"]', host, 'Main PR page must load its commit picker');
     assert(host.querySelector('[aria-label="Changes source"]') === null,
       'Published Changes must not offer a working-copy source selector');
-    const tabs = host.querySelector('[aria-label="WorkBench views"]')?.getBoundingClientRect();
+    const tabs = host.querySelector('.pull-detail__bar')?.getBoundingClientRect();
     const filesToggle = host.querySelector('.pull-changes__files-toggle')?.getBoundingClientRect();
     const collapse = host.querySelector('.pull-changes__bulk-toggle')?.getBoundingClientRect();
     assert(tabs !== undefined && filesToggle !== undefined && collapse !== undefined
       && filesToggle.top >= tabs.bottom && collapse.top >= tabs.bottom && filesToggle.left < collapse.left,
-      'Changed files and Collapse all must start the separate row beneath WorkBench tabs');
+      'Changed files and Collapse all must start the Changes row beneath the bar');
     assert(host.querySelectorAll('.pull-changes__toolbar').length === 1
       && host.querySelector('.pull-changes__toolbar')?.closest('.pull-detail__header') !== null,
       'The published diff must use one shared header toolbar');
@@ -203,10 +207,10 @@ export async function runMainScreen(keepMounted = false, explore = false, missin
     assert(host.querySelector('[aria-label="Submit review, 1 pending review comment"]') !== null, 'Inline review must stage one pending comment');
     fixtureElement<HTMLButtonElement>('.pull-row[aria-pressed="true"]', host, 'The current PR must remain selected').click();
     await settle();
+    view('Changes').click(); await settle();
     assert(host.querySelector('[aria-label="Submit review, 1 pending review comment"]') !== null,
       'Clicking the selected PR must retain its staged review comment');
-    button('WorkBench').click(); await settle();
-    button('Changes').click(); await settle();
+    view('Changes').click(); await settle();
 
     detail = { ...detail, updatedAt: '2026-01-02T00:00:00Z', labels: [{ name: 'reviewed-label', color: 'aabbcc' }], recentActivity: [timelineActivity({ actor: 'alice', eventType: 'commented', timestamp: '2026-01-02T00:00:00Z', body: 'New timeline discussion', remoteId: 99 }, { ...payload, reactions: [{ content: '+1', count: 1, viewerHasReacted: false }] })] };
     await tick();
@@ -216,11 +220,10 @@ export async function runMainScreen(keepMounted = false, explore = false, missin
       'Unrelated timeline updates must retain the pending review');
     assert(host.querySelector('.pulls-list')?.textContent?.includes('reviewed-label') === true,
       'The shared detail update must reconcile the visible list row');
-    button('PR #').click();
+    view('Pull request').click();
     await settle();
     assert(host.textContent?.includes('New timeline discussion') === true, 'The overview must render the shared refreshed timeline');
-    button('WorkBench').click(); await settle();
-    button('Changes').click();
+    view('Changes').click();
     await settle();
     assert(host.querySelector<HTMLInputElement>('[aria-label="Deselect one: one"]')?.checked === true,
       'Returning to Changes must preserve the selected commit');
@@ -230,12 +233,15 @@ export async function runMainScreen(keepMounted = false, explore = false, missin
       && host.querySelector('[aria-label="Submit review, 1 pending review comment"]') !== null,
     'Changed code must reset its obsolete range while keeping the staged review');
 
+    view('Pull request').click(); await settle();
     const zoom = fixtureElement<HTMLButtonElement>('[aria-label="Zoom pull request details"]', host, 'The list pane must offer the zoom action');
     zoom.click();
     await settle();
     assert(host.querySelector('.pull-detail.zoom-card') !== null && host.querySelector('.pull-detail.is-full') === null
       && host.querySelector('.zoom-scrim') !== null, 'Zoom must open a card over the list, not cover the window');
     assert(host.querySelector('.pull-detail.zoom-card .attention-visit-status') === null, 'The zoom header must omit the visit label');
+    // Open larger lives in the PR view's row; Changes inside the larger view opens its file sidebar.
+    view('Changes', fixtureElement('.pull-detail.zoom-card', host)).click(); await settle();
     assert(host.querySelector('.pull-file-tree') !== null, 'Zoom must default the changed-file sidebar open');
     // The browser rail is fixed chrome painted above every layer, so a layer that reached under
     // it would be covered by the web page list instead of the page it was opened from.
@@ -345,16 +351,15 @@ export async function runReviewWorkspace(local = false): Promise<string> {
       'The left workspace conversation must replay the review agent response');
     assert(pane !== null, 'The review workspace must show its side pane');
     if (!local) {
-      assert(pane.querySelector('.pull-detail__pr-tab')?.getAttribute('aria-pressed') === 'true'
-        && pane.querySelector('[aria-label="WorkBench views"]') === null,
+      assert(pane.querySelector('[role="tab"][aria-label^="Pull request"]')?.getAttribute('aria-selected') === 'true',
       'A linked review must open its PR page beside the response by default');
-      [...pane.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent?.includes('WorkBench'))?.click(); await settle();
+      [...pane.querySelectorAll<HTMLButtonElement>('button')].find(button => button.getAttribute('aria-label') === 'Changes')?.click(); await settle();
     }
-    const firstView = pane?.querySelector('[aria-label="WorkBench views"] button');
-    assert(firstView?.textContent?.trim() === 'Changes' && firstView.getAttribute('aria-pressed') === 'true'
+    const firstView = pane?.querySelector('[role="tab"][aria-label="Changes"]');
+    assert(firstView?.getAttribute('aria-selected') === 'true'
       && pane?.querySelector('.pull-diff-file') !== null && pane?.querySelector('.pull-file-tree') === null,
     'Local reviews and an explicitly opened WorkBench must start on Changes with the file tree closed');
-    [...pane.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent?.trim() === 'Summary')?.click(); await settle();
+    [...pane.querySelectorAll<HTMLButtonElement>('button')].find(button => button.getAttribute('aria-label') === 'Summary')?.click(); await settle();
     assert(pane?.textContent?.includes('Change intention') === true && pane.querySelector('[data-finding-id="finding-1"]') !== null,
       'The right PR pane must show independent learning and finding cards');
     assert(conversation.parentElement === pane.parentElement
@@ -388,8 +393,8 @@ export async function runReviewWorkspace(local = false): Promise<string> {
     assert(Math.abs(initialWidth - resizedWidth - 80) < 1
       && Math.abs(conversation.getBoundingClientRect().width - initialConversationWidth - 80) < 1,
     `Dragging must resize the visible panes immediately, including when CSS constrained the starting width: PR ${initialWidth} -> ${resizedWidth}, conversation ${initialConversationWidth} -> ${conversation.getBoundingClientRect().width}`);
-    pane.querySelector<HTMLButtonElement>('.pull-detail__pr-tab')?.click(); await settle();
-    const learningTab = [...pane.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent?.includes('WorkBench'));
+    pane.querySelector<HTMLButtonElement>('[role="tab"][aria-label^="Pull request"]')?.click(); await settle();
+    const learningTab = [...pane.querySelectorAll<HTMLButtonElement>('button')].find(button => button.getAttribute('aria-label') === 'Changes');
     assert(learningTab !== undefined, 'The resized PR must retain its learning tab');
     learningTab.click(); await settle();
     assert(Math.abs(pane.getBoundingClientRect().width - resizedWidth) < 1,
@@ -400,7 +405,7 @@ export async function runReviewWorkspace(local = false): Promise<string> {
     assert(pane.style.getPropertyValue('width') === '1600px' && conversation.getBoundingClientRect().width > 0
       && pane.getBoundingClientRect().right <= host.getBoundingClientRect().right + 1,
     'The shared maximum and CSS bounds must retain the conversation without overflowing the workspace');
-    const codeTab = [...pane.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent?.includes('Tears of time'));
+    const codeTab = [...pane.querySelectorAll<HTMLButtonElement>('button')].find(button => button.getAttribute('aria-label') === 'Tears of time');
     assert(codeTab !== undefined, 'A retained reviewer must offer Tears of time');
     codeTab.click(); await settle();
     assert(codeSources.length > 0 && codeSources.every(source => source.kind === 'review' && source.reviewId === review.id),
@@ -481,13 +486,13 @@ export async function runOpenReviewWorkspaceStream(): Promise<string> {
     for (let attempt = 0; attempt < 20 && !(conversation().includes('I found one authentication regression.') && streams.length > 0); attempt++) await settle();
     await settle();
     const pane = host.querySelector<HTMLElement>('.pull-detail');
-    [...pane?.querySelectorAll<HTMLButtonElement>('button') ?? []].find(button => button.textContent?.includes('WorkBench'))?.click(); await settle();
-    [...pane?.querySelectorAll<HTMLButtonElement>('button') ?? []].find(button => button.textContent?.trim() === 'Summary')?.click(); await settle();
+    [...pane?.querySelectorAll<HTMLButtonElement>('button') ?? []].find(button => button.getAttribute('aria-label') === 'Changes')?.click(); await settle();
+    [...pane?.querySelectorAll<HTMLButtonElement>('button') ?? []].find(button => button.getAttribute('aria-label') === 'Summary')?.click(); await settle();
     assert(pane?.textContent?.includes('Change intention') === true, 'The open review must show its learning cards beside the conversation');
     // Leaving and returning to Summary remounts its cards while the conversation stays mounted.
-    pane.querySelector<HTMLButtonElement>('.pull-detail__pr-tab')?.click();
+    pane.querySelector<HTMLButtonElement>('[role="tab"][aria-label^="Pull request"]')?.click();
     await settle();
-    [...pane.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent?.includes('WorkBench'))?.click();
+    [...pane.querySelectorAll<HTMLButtonElement>('button')].find(button => button.getAttribute('aria-label') === 'Summary')?.click();
     await settle();
     assert(pane.textContent?.includes('Change intention') === true, 'Returning to Summary must show the cards again');
     delivered = true;
@@ -543,23 +548,24 @@ export async function runOverlayChangesStream(): Promise<string> {
   const { host, root, dispose } = createFixtureRoot();
   host.style.width = '1200px';
   host.style.height = '800px';
-  const busy = () => host.querySelector('.pull-detail__review-chip .agr-spinner') !== null;
+  // A running review shows as the dot on Reviewer in the bar.
+  const busy = () => host.querySelector('.tb-link .tb-dot.is-reviewing') !== null;
   const live = () => streams.filter(stream => stream.live);
   try {
     flushSync(() => root.render(<PullsScreen initialPr={{ repo: review.repo, number: review.number ?? 0 }} initialReviewId={review.id}
       repositoryScope={{ workspaceId: review.workspaceId, repository: review.repo }} onClose={() => {}} />));
     for (let attempt = 0; attempt < 30 && !busy(); attempt++) await settle();
-    assert(host.querySelector('.pull-detail__pr-tab')?.getAttribute('aria-pressed') === 'true',
+    assert(host.querySelector('[role="tab"][aria-label^="Pull request"]')?.getAttribute('aria-selected') === 'true',
       'A review opened from the task list must start on its PR page');
-    [...host.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent?.includes('WorkBench'))?.click();
+    [...host.querySelectorAll<HTMLButtonElement>('button')].find(button => button.getAttribute('aria-label') === 'Changes')?.click();
     for (let attempt = 0; attempt < 30 && !(busy() && host.querySelector('.pull-diff-file') !== null && live().length === 1); attempt++) await settle();
-    assert(busy() && host.querySelector('.pull-diff-file') !== null, 'Opening WorkBench must show Changes and its running reviewer');
+    assert(busy() && host.querySelector('.pull-diff-file') !== null, 'Opening Changes must show the diff while Reviewer still shows the running review');
     assert(live().length === 1, `Changes must follow the review it draws findings from, found ${live().length} live streams`);
     review = { ...asked, version: asked.version + 1 };
     for (const stream of live()) stream.listener({ subscriptionId: 'review-stream', taskId: review.task.id, kind: 'changed', sequence: 1, turnId: 'turn-ask' });
     for (let attempt = 0; attempt < 40 && busy(); attempt++) await new Promise(resolve => setTimeout(resolve, 25));
     assert(!busy(), 'An answer that arrives while Changes is shown must reach it without a tab switch');
-    [...host.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent?.trim() === 'Summary')?.click();
+    [...host.querySelectorAll<HTMLButtonElement>('button')].find(button => button.getAttribute('aria-label') === 'Summary')?.click();
     for (let attempt = 0; attempt < 30 && streams.length < 2; attempt++) await settle();
     assert(streams.length === 2 && live().length === 1, `Summary must take the one review stream over from Changes, opened ${streams.length}, live ${live().length}`);
     return 'Review overlay follows its review on Changes';

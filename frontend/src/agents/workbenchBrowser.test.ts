@@ -48,11 +48,11 @@ it('opens Discussions from the conversation as a tab that closes in Chromium', a
 }, deadline(30_000));
 
 it.each([
-  ["keeps the panel tab when switching between a pull request's developer and reviewer", ''],
-  ['keeps a PR-only reviewer visible after opening its developer conversation', 'true'],
-  ['keeps the destination panel and agent tabs open when switching from a utility', 'false, true'],
+  ["opens a pull request's developer and reviewer over each other", ''],
+  ['keeps a PR-only reviewer reachable from its developer conversation', 'true'],
+  ['opens the developer over the review from a utility view', 'false, true'],
 ])('%s in Chromium', async (_name, args) => {
   const result = await fixture.run<string>({
     body: `const results = await window.webContents.executeJavaScript('WorkbenchTests.agentSwitch(${args})');` });
-  expect(result).toContain('keeps the panel tab');
+  expect(result).toContain('open over each other');
 }, deadline(30_000));

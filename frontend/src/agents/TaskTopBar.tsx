@@ -37,13 +37,17 @@ export function StateChip({ kind, label }: { kind: StateKind; label: string }): 
 }
 
 /** The task's title, opening its menu: Rename, Pin, Mark complete and Archive. Double-clicking the title still renames. */
-export function TaskTitleMenu({ title, provisional, onRename, pin, complete, archive }: {
+export function TaskTitleMenu({ title, suffix, provisional = false, onRename, pin, complete, archive, extra = [] }: {
   title: string;
-  provisional: boolean;
+  /** Sits after the title, such as a pull request's number. */
+  suffix?: string;
+  provisional?: boolean;
   onRename?: (title: string) => void;
   pin?: PinnedItem;
   complete?: { onComplete: () => void; disabled: boolean; reason: string };
   archive?: { archived: boolean; disabled: boolean; onArchive: (archived: boolean) => void };
+  /** Further items, such as Open on GitHub. */
+  extra?: { label: string; onSelect: () => void }[];
 }): React.JSX.Element {
   const rename = useRenameDraft(title, onRename);
   const [open, setOpen] = useState(false);
@@ -52,18 +56,19 @@ export function TaskTitleMenu({ title, provisional, onRename, pin, complete, arc
   const pinned = usePinnedItems().some(candidate => pin !== undefined && candidate.key === pin.key);
   const className = `tb-title${provisional ? ' is-provisional' : ''}`;
   if (rename.editing) return <input className="agt-title-edit" {...rename.inputProps} />;
-  const hasMenu = onRename !== undefined || pin !== undefined || complete !== undefined || archive !== undefined;
+  const hasMenu = onRename !== undefined || pin !== undefined || complete !== undefined || archive !== undefined || extra.length > 0;
   if (!hasMenu) return <span className={className} title={title}><span>{title}</span></span>;
   const run = (action: () => void) => () => { setOpen(false); action(); };
   return <span className="tb-title-host">
     <button type="button" className={className} aria-haspopup="menu" aria-expanded={open}
       title={provisional ? `${title} · using your first message while a short name is generated` : title}
       onClick={() => setOpen(value => !value)} onDoubleClick={() => { setOpen(false); rename.start(); }}>
-      <span>{title}</span><ChevronDown aria-hidden="true" />
+      <span>{title}</span>{suffix !== undefined && <span className="tb-title__suffix">{suffix}</span>}<ChevronDown aria-hidden="true" />
     </button>
     <div ref={menu} className="tb-menu" role="menu" aria-label="Task" hidden={!open}>
       {onRename !== undefined && <button type="button" role="menuitem" title="Double-click the title to rename too" onClick={run(rename.start)}>Rename</button>}
       {pin !== undefined && <button type="button" role="menuitem" onClick={run(() => setPinned(pin, !pinned))}>{pinned ? 'Unpin' : 'Pin'}</button>}
+      {extra.map(item => <button key={item.label} type="button" role="menuitem" onClick={run(item.onSelect)}>{item.label}</button>)}
       {complete !== undefined && <button type="button" role="menuitem" aria-disabled={complete.disabled} title={complete.reason}
         onClick={complete.disabled ? undefined : run(complete.onComplete)}>Mark complete</button>}
       {archive !== undefined && <>
@@ -99,11 +104,7 @@ export function TaskPanelBar({ views, active, onSelect, reviewer, extras, onHide
   trailing?: ReactNode;
 }): React.JSX.Element {
   return <div className="tb-panel" role="tablist" aria-label="Side panel">
-    {views.map(view => <button key={view.key} type="button" role="tab" className="tb-view" aria-selected={active === view.key} aria-label={view.label}
-      aria-disabled={view.disabled !== undefined} title={view.disabled ?? (view.count === undefined ? view.label : `${view.label} · ${view.count}`)}
-      onClick={view.disabled === undefined ? () => onSelect(view.key) : undefined}>
-      {view.icon}{view.count !== undefined && view.count > 0 && <span>{view.count}</span>}
-    </button>)}
+    <PanelViewButtons views={views} active={active} onSelect={onSelect} />
     {(reviewer || extras.length > 0) && <span className="tb-sep" aria-hidden="true" />}
     {reviewer && <button type="button" className="tb-view tb-reviewer" title={reviewer.tip} aria-label={reviewer.tip} onClick={reviewer.onOpen}>
       <SearchCheck aria-hidden="true" />
@@ -126,4 +127,13 @@ export function TaskPanelBar({ views, active, onSelect, reviewer, extras, onHide
       <PanelRight aria-hidden="true" />
     </button>}
   </div>;
+}
+
+/** The panel's views as icon buttons, the label in the tooltip; the PR page's bar draws the same ones. */
+export function PanelViewButtons({ views, active, onSelect }: { views: PanelView[]; active: string; onSelect: (key: string) => void }): React.JSX.Element {
+  return <>{views.map(view => <button key={view.key} type="button" role="tab" className="tb-view" aria-selected={active === view.key} aria-label={view.label}
+    aria-disabled={view.disabled !== undefined} title={view.disabled ?? (view.count === undefined ? view.label : `${view.label} · ${view.count}`)}
+    onClick={view.disabled === undefined ? () => onSelect(view.key) : undefined}>
+    {view.icon}{view.count !== undefined && view.count > 0 && <span>{view.count}</span>}
+  </button>)}</>;
 }

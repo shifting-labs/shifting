@@ -84,3 +84,13 @@ button.tb-title:focus-visible { outline: none; box-shadow: 0 0 0 2px light-dark(
 .tb-icon > svg, .tb-icon .bq-spinner svg { width: 15px; height: 15px; }
 /* Renaming shares the row with the state chip instead of pushing it out of the bar. */
 .agt-screen-head.is-topbar .agt-title-edit { flex: 1 1 auto; width: auto; min-width: 80px; height: 28px; box-sizing: border-box; font-size: 14px; }
+
+/* The PR page and the review task wear the same bar: the PR's title opens its menu, then the views, then Developer and Reviewer as labeled links. */
+.pull-detail__header--bar { display: flex; flex: none; flex-direction: column; min-width: 0; }
+.pull-detail__bar .tb-title-host { flex: 0 1 auto; }
+.tb-title__suffix { flex: none; color: var(--fg-dim); font-variant-numeric: tabular-nums; }
+.tb-link { position: relative; display: inline-flex; flex: none; height: 28px; align-items: center; gap: 5px; padding: 0 8px; border: 0; border-radius: 7px; background: none; color: var(--fg-muted); font: inherit; font-size: 12.5px; white-space: nowrap; cursor: pointer; }
+.tb-link > svg { width: 15px; height: 15px; }
+.tb-link:hover { color: var(--fg-default); background: light-dark(rgb(31 35 40 / 6%), rgb(240 246 252 / 7%)); }
+.tb-link:focus-visible { outline: none; box-shadow: 0 0 0 2px light-dark(rgb(9 105 218 / 30%), rgb(68 147 248 / 45%)); }
+.tb-link > .tb-dot { top: 3px; right: 2px; }

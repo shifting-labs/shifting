@@ -31,7 +31,6 @@ import { useLocalReviewThreads } from '../../pulls/local-review/useLocalReviewTh
 import { PullDetailHeader } from '../../pulls/PullsScreen';
 import { reviewDraftFixture, reviewFixture } from '../../pulls/agent-review/fixtures/review';
 import { pr } from '../../pulls/fixtures/pullRequest';
-import { workspaceAgentTaskRoute } from '../../workspaces/model';
 import { loadHandled } from '../../home/attention';
 import WorktreeChanges from '../../pulls/code-tests/WorktreeChanges';
 import { initialAgentTaskState } from '../model';
@@ -280,29 +279,23 @@ export async function agentSwitch(published = false, utility = false): Promise<s
   } });
   const { host, root, dispose } = createFixtureRoot();
   host.style.cssText = 'width:1400px;height:850px';
-  const go = async (route: string): Promise<void> => {
-    const changed = new Promise(resolve => window.addEventListener('hashchange', resolve, { once: true }));
-    window.location.hash = route;
-    await changed;
-  };
-  const agent = (name: string) => [...host.querySelectorAll<HTMLButtonElement>('[aria-label="Agents"] button')].find(button => button.textContent?.trim().startsWith(name));
-  const panel = async (label: string): Promise<boolean> => {
-    for (let frame = 0; frame < 60 && host.querySelector('.agt-panel')?.getAttribute('aria-label') !== label; frame++) await settle();
-    return host.querySelector('.agt-panel')?.getAttribute('aria-label') === label;
-  };
-  const developerRoute = workspaceAgentTaskRoute('workspace-1', taskId);
+  const link = (name: string) => [...host.querySelectorAll<HTMLButtonElement>('.tb-link')].find(button => button.textContent?.trim().startsWith(name));
+  const zooms: unknown[] = [];
+  const listen = (event: Event) => zooms.push((event as CustomEvent).detail);
+  window.addEventListener(ZOOM_REFERENCE, listen);
   try {
-    // The reviewer's header, on the pull request tab.
+    // The reviewer's bar: Reviewer is the screen you are on, so only Developer is a link, and it opens over the review.
     flushSync(() => root.render(<PullDetailHeader pr={null} detail={null} tab={utility ? null : 'overview'} review={review} developerTask={{ workspaceId: review.workspaceId, taskId }} agent="reviewer" onTab={() => {}}
-      onRefresh={async () => {}} onReviewSubmitted={() => {}} refreshing={false} pendingComments={[]}
-      onNavigate={(route) => { void go(route); }} />));
+      onRefresh={async () => {}} onReviewSubmitted={() => {}} refreshing={false} pendingComments={[]} />));
     await settle();
-    assert(agent('Reviewer')?.getAttribute('aria-current') === 'true' && agent('Developer')?.getAttribute('aria-current') === null, 'The reviewer screen must mark Reviewer as the current agent');
-    agent('Developer')?.click(); await settle();
-    assert(window.location.hash === developerRoute, 'Developer must open the development task');
+    assert(link('Reviewer') === undefined && link('Developer') !== undefined, 'The review task links Developer and not itself');
+    link('Developer')?.click(); await settle();
+    assert(JSON.stringify(zooms) === JSON.stringify([{ kind: 'task', workspaceId: 'workspace-1', taskId }]), 'Developer opens the development task over the review');
     flushSync(() => root.render(<AgentTaskScreen key="developer" workspaceId="workspace-1" taskId={taskId} bridge={bridge} onBack={() => {}} />));
-    assert(await panel(utility ? 'Changes' : published ? `Pull request #${publishedPr.number}` : 'Pull request'), 'The development task must open its panel on the tab the reviewer was on, not on its default Changes');
-    assert(agent('Developer') === undefined, 'The development task has no Developer switch: it is the screen you are on');
+    for (let frame = 0; frame < 60 && host.querySelector('[aria-label="Show or hide the side panel"], [aria-label="Hide side panel"]') === null; frame++) await settle();
+    host.querySelector<HTMLButtonElement>('[aria-label="Show or hide the side panel"]')?.click(); await settle();
+    assert(host.querySelector('[aria-label="Side panel"]') !== null && host.textContent?.includes('Developer') === false,
+      'The development task has no Developer switch: it is the screen you are on');
     const reviewer = () => host.querySelector<HTMLButtonElement>('.tb-reviewer');
     for (let frame = 0; frame < 30 && reviewer() === null; frame++) await settle();
     assert(reviewer() !== null, 'Reviewer must stay reachable from the top bar, including PR-only reviews');
@@ -310,18 +303,14 @@ export async function agentSwitch(published = false, utility = false): Promise<s
     const scroll = host.querySelector<HTMLElement>('.agt-panel__scroll, .pull-detail__body');
     scroll?.scrollTo(0, scroll.scrollHeight); await settle();
     assert(reviewer()?.getBoundingClientRect().top === top, 'The top bar must stay fixed above scrolling content');
-    const zooms: unknown[] = [];
-    const listen = (event: Event) => zooms.push((event as CustomEvent).detail);
-    window.addEventListener(ZOOM_REFERENCE, listen);
     reviewer()?.click(); await settle();
-    window.removeEventListener(ZOOM_REFERENCE, listen);
-    assert(JSON.stringify(zooms) === JSON.stringify([{ kind: 'review', workspaceId: 'workspace-1', reviewId: review.id }]) && window.location.hash === developerRoute,
+    assert(JSON.stringify(zooms.at(-1)) === JSON.stringify({ kind: 'review', workspaceId: 'workspace-1', reviewId: review.id }),
       'Reviewer opens the review task over the development task instead of leaving it');
-    return 'An agent switch keeps the panel tab';
+    return 'Developer and Reviewer open over each other';
   }
   finally {
+    window.removeEventListener(ZOOM_REFERENCE, listen);
     dispose(); Object.defineProperty(window, 'bridge', { configurable: true, value: originalBridge });
-    window.location.hash = '';
   }
 }
 

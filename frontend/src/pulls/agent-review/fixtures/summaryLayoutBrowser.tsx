@@ -139,8 +139,8 @@ export async function run() {
       host.style.width = `${width}px`; await settle();
       assert(host.scrollWidth <= host.clientWidth + 1 && commits.every(card => card.scrollWidth <= card.clientWidth + 1), 'Narrow panes must wrap without horizontal overflow');
     }
-    button('.pull-detail__subtabs button', 'Changes').click(); await settle();
-    button('.pull-detail__subtabs button', 'Summary').click(); await settle();
+    fixtureElement<HTMLButtonElement>('[role="tab"][aria-label="Changes"]', host).click(); await settle();
+    fixtureElement<HTMLButtonElement>('[role="tab"][aria-label="Summary"]', host).click(); await settle();
     button('.agr-review__head button', 'Stop').click(); await settle();
     assert(fixture.calls.at(-1) === 'stop', 'Stop must remain wired after returning to Summary');
     return [{ name: 'Compact Summary retains controls, discussions and narrow layouts' }];
