@@ -212,7 +212,7 @@ private struct ConversationComposer: View {
     VStack(spacing: 8) {
       // A command starts a task, so it isn't offered while guiding a reply.
       if reply == nil, talk.target != route.id {
-        TaskCommandSuggestions(draft: $draft, repositories: store.repositoryNames(macID: route.macID)) { focused = true }
+        TaskCommandSuggestions(draft: $draft, macID: route.macID) { focused = true }
       }
       VStack(alignment: .leading, spacing: 0) {
         if talk.target == route.id {

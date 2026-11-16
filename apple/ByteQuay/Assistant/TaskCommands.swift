@@ -14,12 +14,14 @@
 import SwiftUI
 
 /// The Mac's "@" task commands above an Assistant composer: the shortcuts while the field is empty, then the commands matching
-/// what follows "@", the Mac's repositories after a command, and @contribute's focus after its repository. A choice fills the
-/// field; the Mac starts @contribute, @fix and @review in the named repository itself, and its Assistant reads @backport.
+/// what follows "@", the Mac's repositories after a command, @contribute's focus after its repository, and for @fix, @review and
+/// @backport the issues or pull requests its words find. A choice fills the field; the Mac starts @contribute, @fix and @review
+/// in the named repository itself, and its Assistant reads @backport.
 struct TaskCommandSuggestions: View {
+  @Environment(AppStore.self) private var store
   @Binding var draft: String
-  /// The Mac's repositories, as owner/name.
-  let repositories: [String]
+  /// The Mac the message goes to, whose repositories it offers.
+  let macID: UUID
   /// Puts the caret back in the field after a choice.
   let chose: () -> Void
 
@@ -47,6 +49,17 @@ struct TaskCommandSuggestions: View {
     (name: "docs", detail: "Docs or messages that disagree with the code", icon: "book-open"),
   ]
 
+  /// After @fix, @review or @backport and a repository: the words that search its issues or pull requests, until one is chosen.
+  static func itemSearch(_ draft: String, repositories: [String]) -> (command: String, repository: String, query: String)? {
+    guard let match = draft.wholeMatch(of: /(?i)\s*@(fix|review|backport)[ \t]+(\S+)[ \t]+(.*)/),
+          let repository = repositories.first(where: { $0.caseInsensitiveCompare(match.2) == .orderedSame })
+    else { return nil }
+    let query = match.3.trimmingCharacters(in: .whitespaces)
+    // A chosen item's link ends the search; the words after it are the user's own.
+    guard !query.contains("://"), query.count <= 100 else { return nil }
+    return (match.1.lowercased(), repository, query)
+  }
+
   /// What to offer for the text so far: nil offers the shortcuts, and an empty list nothing.
   static func options(_ draft: String, repositories: [String]) -> [Option]? {
     if draft.isEmpty {
@@ -70,7 +83,15 @@ struct TaskCommandSuggestions: View {
   }
 
   var body: some View {
-    if let options = Self.options(draft, repositories: repositories) {
+    let watched = store.repositories.filter { $0.macID == macID }
+    let repositories = store.repositoryNames(macID: macID)
+    if let search = Self.itemSearch(draft, repositories: repositories),
+       let repository = watched.first(where: { $0.name == search.repository })
+    {
+      ItemSuggestions(command: search.command, repository: repository, query: search.query) { link in
+        pick("@\(search.command) \(repository.name) \(link) ")
+      }
+    } else if let options = Self.options(draft, repositories: repositories) {
       if !options.isEmpty {
         let shown = Array(options.prefix(6))
         VStack(spacing: 0) {
@@ -131,5 +152,124 @@ struct TaskCommandSuggestions: View {
     .padding(.horizontal, 14).padding(.vertical, 8)
     .frame(minHeight: 44)
     .contentShape(Rectangle())
+  }
+}
+
+/// The issues or pull requests a command's words find in one repository, read from GitHub or GitLab with this iPhone's sign-in,
+/// as the Mac offers them: open issues for @fix, others' open pull requests for @review, merged ones for @backport; an exact
+/// number leads. A choice puts the item's link in the message.
+private struct ItemSuggestions: View {
+  @Environment(AppStore.self) private var store
+  @Environment(CompanionSyncService.self) private var sync
+  let command: String
+  let repository: WatchedRepository
+  let query: String
+  let pick: (String) -> Void
+  @State private var found: (key: String, items: [Item])?
+  @State private var failed: (key: String, text: String)?
+
+  struct Item: Equatable {
+    let number: Int
+    let title: String
+    let author: String
+  }
+
+  var body: some View {
+    let key = "\(command)|\(repository.scopedID)|\(query)"
+    VStack(alignment: .leading, spacing: 0) {
+      HStack(spacing: 8) {
+        Text(command == "fix" ? "Open issues" : command == "review" ? "Open pull requests from others" : "Merged pull requests")
+          .fontWeight(.semibold).foregroundStyle(BQ.fg).layoutPriority(1)
+        Spacer(minLength: 0)
+        Text("Search by title or number").foregroundStyle(BQ.fg2)
+      }
+      .bqFont(13, 18, relativeTo: .footnote).lineLimit(1)
+      .padding(.horizontal, 14).padding(.vertical, 10)
+      if let found, found.key == key {
+        if found.items.isEmpty {
+          note(String(localized: "Nothing matches"))
+        }
+        ForEach(found.items.prefix(6), id: \.number) { item in
+          Button { pick(link(item.number)) } label: {
+            VStack(alignment: .leading, spacing: 1) {
+              Text(item.title).bqFont(15, 20, weight: .semibold, relativeTo: .subheadline).foregroundStyle(BQ.fg).lineLimit(1)
+              Text(verbatim: "#\(item.number) · \(item.author)").bqFont(13, 18, relativeTo: .footnote).foregroundStyle(BQ.fg2).lineLimit(1)
+            }
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            .padding(.horizontal, 14).padding(.vertical, 6)
+            .contentShape(Rectangle())
+            .overlay(alignment: .top) { Rectangle().fill(BQ.sep).frame(height: 0.5).padding(.leading, 14) }
+          }
+          .buttonStyle(.plain)
+        }
+      } else if let failed, failed.key == key {
+        note(failed.text)
+      } else {
+        HStack(spacing: 8) {
+          Spinner(size: 14)
+          Text("Searching…")
+        }
+        .bqFont(14, 19, relativeTo: .subheadline).foregroundStyle(BQ.fg2)
+        .padding(.horizontal, 14).padding(.bottom, 10)
+      }
+    }
+    .background(BQ.surface, in: RoundedRectangle(cornerRadius: 18))
+    .overlay { RoundedRectangle(cornerRadius: 18).strokeBorder(BQ.line, lineWidth: 1) }
+    .shadow(color: .black.opacity(0.08), radius: 10, y: 4)
+    .task(id: key) { await load(key) }
+  }
+
+  private func note(_ text: String) -> some View {
+    Text(text).bqFont(14, 19, relativeTo: .subheadline).foregroundStyle(BQ.fg2)
+      .padding(.horizontal, 14).padding(.bottom, 10)
+  }
+
+  /// Waits for typing to pause, then asks the host once.
+  private func load(_ key: String) async {
+    do { try await Task.sleep(for: .milliseconds(300)) } catch { return }
+    do {
+      let items = try await search()
+      guard !Task.isCancelled else { return }
+      // A number leads when it is one; items that only mention it follow.
+      let number = query.hasPrefix("#") ? String(query.dropFirst()) : query
+      found = (key, items.filter { String($0.number) == number } + items.filter { String($0.number) != number })
+    } catch {
+      guard !Task.isCancelled else { return }
+      failed = (key, (error as? SearchError)?.text ?? String(localized: "Couldn’t search \(repository.name). Type the number instead."))
+    }
+  }
+
+  private struct SearchError: Error {
+    let text: String
+  }
+
+  private func search() async throws -> [Item] {
+    if store.isPreview {
+      // Sample data reads nothing; its pull requests stand in.
+      return store.pullRequests.filter { $0.macID == repository.macID && $0.workspaceID == repository.id && (command == "backport") == ($0.state == .merged) }
+        .filter { query.isEmpty || $0.title.localizedCaseInsensitiveContains(query) || String($0.number) == query }
+        .map { Item(number: $0.number, title: $0.title, author: $0.author) }
+    }
+    guard let client = sync.hostSources(for: [repository]).first?.client else {
+      throw SearchError(text: String(localized: "Sign in to \(host) in Settings to search \(repository.name) here."))
+    }
+    if command == "fix" {
+      let page = try await client.searchIssues(HostingIssueSearch(repositories: [repository.name], involvement: .any, text: query), after: nil)
+      return page.issues.map { Item(number: $0.number, title: $0.title, author: $0.author) }
+    }
+    let page = try await client.searchPullRequests(HostingPullRequestSearch(repositories: [repository.name], closed: command == "backport", text: query), after: nil)
+    return page.pullRequests.map(\.pullRequest)
+      .filter { command == "backport" ? $0.state == .merged : $0.author.caseInsensitiveCompare(page.viewer) != .orderedSame }
+      .map { Item(number: $0.number, title: $0.title, author: $0.author) }
+  }
+
+  private var host: String {
+    repository.serverHost.isEmpty ? (repository.provider == "GITLAB" ? "gitlab.com" : "github.com") : repository.serverHost
+  }
+
+  /// The item's web address, which the Mac's composer puts in the message too.
+  private func link(_ number: Int) -> String {
+    let kind = command == "fix" ? "issues" : repository.provider == "GITLAB" ? "merge_requests" : "pull"
+    return repository.provider == "GITLAB" ? "https://\(host)/\(repository.name)/-/\(kind)/\(number)" : "https://\(host)/\(repository.name)/\(kind)/\(number)"
   }
 }

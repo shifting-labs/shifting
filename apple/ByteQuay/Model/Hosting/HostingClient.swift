@@ -74,9 +74,10 @@ struct HostingPullRequestSearch: Hashable, Sendable {
   var withRequester = false
 }
 
-/// What an issue list asks the host for: assigned to you, opened by you, or mentioning you, open or closed, with any words.
+/// What an issue list asks the host for: assigned to you, opened by you, mentioning you, or anyone's (the composer's @fix),
+/// open or closed, with any words.
 struct HostingIssueSearch: Hashable, Sendable {
-  enum Involvement: Hashable, Sendable { case assigned, created, mentioned }
+  enum Involvement: Hashable, Sendable { case assigned, created, mentioned, any }
 
   var repositories: [String]
   var involvement = Involvement.assigned

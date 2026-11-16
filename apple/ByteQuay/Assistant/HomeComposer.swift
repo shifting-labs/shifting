@@ -32,7 +32,7 @@ struct HomeComposer: View {
     let mac = destination.map { feed.mac($0) }
     VStack(alignment: .leading, spacing: 8) {
       if talk.target != "home", let macID = destination {
-        TaskCommandSuggestions(draft: draft, repositories: store.repositoryNames(macID: macID)) { focused = true }
+        TaskCommandSuggestions(draft: draft, macID: macID) { focused = true }
       }
       card(feed: feed, mac: mac)
     }

@@ -53,6 +53,7 @@ struct GitLabClient: HostingClient {
     case .assigned: query["assignee_username"] = account.login
     case .created: query["author_username"] = account.login
     case .mentioned: return HostingIssuePage(issues: [], next: nil)
+    case .any: break
     }
     let words = search.text.trimmingCharacters(in: .whitespacesAndNewlines)
     if !words.isEmpty {

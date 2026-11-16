@@ -93,6 +93,13 @@ struct AssistantPresentationTests {
     #expect(offered("@Fix EXAMPLE/d") == ["@fix example/docs "])
     #expect(offered("@contribute example/project ")?.count == 5)
     #expect(offered("@contribute example/project per") == ["@contribute example/project performance "])
+    // After @fix, @review or @backport and a known repository, the words search its items until a link is chosen.
+    #expect(TaskCommandSuggestions.itemSearch("@fix example/project ", repositories: repositories)?.query == "")
+    #expect(TaskCommandSuggestions.itemSearch("@Review EXAMPLE/DOCS flaky retry", repositories: repositories).map { "\($0.command) \($0.repository) \($0.query)" }
+      == "review example/docs flaky retry")
+    for draft in ["@contribute example/project bug", "@fix nowhere/else 12", "@backport example/project https://github.com/example/project/pull/3 too"] {
+      #expect(TaskCommandSuggestions.itemSearch(draft, repositories: repositories) == nil, "\(draft)")
+    }
     // Plain words, a full command and anything that matches nothing offer nothing.
     for draft in ["Fix the flaky test", "@fix example/project the date picker", "@nothing", "@fix nowhere"] {
       #expect(offered(draft) == [], "\(draft)")
