@@ -24,6 +24,8 @@ struct HomeComposer: View {
   @Environment(Talk.self) private var talk
   @Binding var destination: UUID?
   @FocusState private var focused: Bool
+  /// Its `Shell.editingField` while typing in it.
+  static let fieldID = "home-composer"
 
   var body: some View {
     let feed = Feed(store: store, sync: sync)
@@ -47,7 +49,7 @@ struct HomeComposer: View {
           MacPill(mac: mac) { pickDestination(feed) }
         }
         if let macID = destination {
-          HoldToTalkButton(target: "home", wide: true) { text in
+          HoldToTalkButton(target: "home") { text in
             store.setDraft(text, for: macID)
             send()
           } edit: { text in
@@ -62,6 +64,11 @@ struct HomeComposer: View {
     .background(BQ.surface, in: RoundedRectangle(cornerRadius: 26))
     .overlay { RoundedRectangle(cornerRadius: 26).strokeBorder(BQ.line, lineWidth: 1) }
     .shadow(color: .black.opacity(0.08), radius: 10, y: 4)
+    .onChange(of: focused) { _, now in
+      if now {
+        shell.editingField = Self.fieldID
+      }
+    }
   }
 
   private var draft: Binding<String> {

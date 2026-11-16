@@ -206,7 +206,6 @@ struct DecisionCard: View {
             .focused($answerFocused).submitLabel(.send)
           HStack {
             Button("Cancel") { ownWords = false }.buttonStyle(BQButtonStyle(fill: false))
-            Spacer()
             holdToTalk
           }
         }
@@ -226,7 +225,6 @@ struct DecisionCard: View {
           }
           .bqFont(15, 20, weight: .semibold, relativeTo: .subheadline).foregroundStyle(BQ.brandText).frame(minHeight: 44).padding(.horizontal, 4)
           .buttonStyle(.plain)
-          Spacer()
           holdToTalk
         }
       }
@@ -594,7 +592,6 @@ struct InlineField: View {
       }
       HStack(spacing: 8) {
         Button("Cancel", action: close).buttonStyle(BQButtonStyle(kind: .outline, height: 40, fill: false))
-        Spacer()
         HoldToTalkButton(target: task.scopedID) { value in
           text = value
           send()

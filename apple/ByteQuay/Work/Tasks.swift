@@ -321,16 +321,16 @@ struct PromptField: View {
   let send: () -> Void
 
   var body: some View {
-    ZStack(alignment: .bottomTrailing) {
+    VStack(spacing: 8) {
       if talk.target == target {
         TalkPanel(verb: "Starting", now: "Start")
-          .padding(EdgeInsets(top: 4, leading: 14, bottom: 4, trailing: 52))
+          .padding(EdgeInsets(top: 4, leading: 14, bottom: 4, trailing: 14))
           .frame(maxWidth: .infinity, minHeight: 94, alignment: .topLeading)
           .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(BQ.brand, lineWidth: 1.5) }
       } else {
         TextField("What should the agent do?", text: $text.sendingOnReturn(send), axis: .vertical)
           .lineLimit(3, reservesSpace: true).bqFont(16, 21, relativeTo: .callout).foregroundStyle(BQ.fg)
-          .padding(EdgeInsets(top: 12, leading: 14, bottom: 12, trailing: 56))
+          .padding(.horizontal, 14).padding(.vertical, 12)
           .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(BQ.line, lineWidth: 1) }
           .submitLabel(.send).accessibilityLabel("Prompt")
       }
@@ -338,7 +338,6 @@ struct PromptField: View {
         text = words
         send()
       } edit: { text = $0 }
-        .padding(8)
     }
   }
 }
@@ -418,7 +417,6 @@ private struct TaskComposer: View {
       }
       HStack(spacing: 6) {
         MacPill(mac: mac, locked: true) {}
-        Spacer(minLength: 0)
         if guiding, run.detail?.currentTurn != nil {
           Button { stop(task, run: run, mac: mac) } label: {
             HStack(spacing: 5) {

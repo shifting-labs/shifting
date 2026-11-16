@@ -49,9 +49,10 @@ struct AssistantHome: View {
           .padding(.bottom, 16)
         }
         .scrollDismissesKeyboard(.interactively)
-        // Floats above the tab bar, which sits 86 points above the screen's bottom edge, and above the keyboard while typing.
+        // Floats above the tab bar, which sits 86 points above the screen's bottom edge, and above the keyboard while typing in
+        // it; typing in a card's field, it steps aside.
         .safeAreaInset(edge: .bottom, spacing: 0) {
-          if !feed.isWaitingForMacs, !feed.macs.isEmpty {
+          if !feed.isWaitingForMacs, !feed.macs.isEmpty, !shell.keyboardVisible || shell.editingField == HomeComposer.fieldID {
             HomeComposer(destination: currentDestination(feed))
               .padding(.horizontal, 10).padding(.top, 10).padding(.bottom, shell.showsTabBar ? max(8, 94 - bottomInset) : 8)
               .background(LinearGradient(stops: [.init(color: BQ.page, location: 0.28), .init(color: BQ.page.opacity(0), location: 1)],

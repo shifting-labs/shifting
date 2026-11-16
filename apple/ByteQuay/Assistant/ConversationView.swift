@@ -225,8 +225,8 @@ private struct ConversationComposer: View {
         }
         HStack(spacing: 6) {
           MacPill(mac: mac, locked: true) {}
-          Spacer(minLength: 0)
           if let reply {
+            Spacer(minLength: 0)
             Button { stop(reply) } label: {
               RoundedRectangle(cornerRadius: 3).fill(BQ.inverse).frame(width: 12, height: 12)
                 .frame(width: 40, height: 40).background(BQ.fg, in: Circle())
