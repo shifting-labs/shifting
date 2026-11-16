@@ -305,7 +305,7 @@ private struct PairPage: View {
               Text(sync.isPairing ? "Pairing…" : "Finding your Macs…")
             }
             .bqFont(15, 20, relativeTo: .subheadline).foregroundStyle(BQ.fg2)
-          } else if let failed {
+          } else if let failed = failed ?? sync.pairingDiscoveryFailure {
             Label { Text(failed) } icon: { DesignIcon("circle-x", size: 15) }
               .bqFont(15, 20, relativeTo: .subheadline).foregroundStyle(BQ.bad).multilineTextAlignment(.center)
           }
@@ -363,13 +363,21 @@ private struct PairPage: View {
     guard code.count < 6 else { return }
     code += key
     guard code.count == 6 else { return }
-    let macs = sync.pairingMacs
-    guard let mac = chosen ?? (macs.count == 1 ? macs.first?.id : nil) else {
-      failed = macs.isEmpty ? String(localized: "No Mac has a code waiting. Create one on your Mac, then try again.") : String(localized: "Choose the Mac that shows this code.")
-      return
-    }
     let entered = code
     Task {
+      // A code made after this screen opened, or an iCloud sign-in since, needs another look for Macs first.
+      while sync.isDiscoveringMacs, !Task.isCancelled {
+        try? await Task.sleep(for: .milliseconds(100))
+      }
+      if sync.pairingMacs.isEmpty {
+        await sync.discoverPairingMacs(store: store)
+      }
+      let macs = sync.pairingMacs
+      guard let mac = chosen ?? (macs.count == 1 ? macs.first?.id : nil) else {
+        failed = sync.pairingDiscoveryFailure
+          ?? (macs.isEmpty ? String(localized: "No Mac has a code waiting. Create one on your Mac, then try again.") : String(localized: "Choose the Mac that shows this code."))
+        return
+      }
       if await sync.pair(code: entered, macID: mac, phoneName: UIDevice.current.name, store: store) {
         await sync.refresh(store: store, asked: true)
       } else {

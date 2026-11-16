@@ -109,6 +109,8 @@ final class CompanionSyncService {
   private(set) var isDiscoveringMacs = false
   private(set) var pairingMacs: [PairingMac] = []
   private(set) var pairingDiscoveryIncomplete = false
+  /// Why the last look for Macs failed, such as no iCloud account, for the pair screen to show instead of "no code".
+  private(set) var pairingDiscoveryFailure: String?
   @ObservationIgnored private var pairingDiscovery = PairingDiscovery()
   @ObservationIgnored private var pairingDiscoveryScope: String?
   private(set) var message: String?
@@ -227,12 +229,14 @@ final class CompanionSyncService {
       pairingDiscoveryScope = scope
       pairingMacs = discovery.macs.values.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
       pairingDiscoveryIncomplete = discovery.incomplete
+      pairingDiscoveryFailure = nil
       message = nil
     } catch is CancellationError {
       return
     } catch {
       if generation == current {
         message = Self.safeMessage(error)
+        pairingDiscoveryFailure = message
       }
     }
   }

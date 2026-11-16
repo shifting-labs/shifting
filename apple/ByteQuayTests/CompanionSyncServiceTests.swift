@@ -244,6 +244,20 @@ struct CompanionSyncServiceTests {
     #expect(service.pairingMacs.map(\.id) == [second.mac.id])
   }
 
+  /// The pair screen shows why no Mac was found, such as no iCloud account, rather than saying no code is waiting.
+  @Test func discoveryKeepsItsFailureForThePairScreen() async throws {
+    let fixture = try SyncFixture()
+    defer { fixture.clean() }
+    let service = fixture.service()
+    let store = fixture.store()
+    try await fixture.cloud.offer(fixture.invitation, mac: fixture.mac)
+    await service.discoverPairingMacs(store: store)
+    #expect(service.pairingDiscoveryFailure == nil && service.pairingMacs.count == 1)
+    await fixture.cloud.failAccountScope()
+    await service.discoverPairingMacs(store: store)
+    #expect(service.pairingDiscoveryFailure == CloudKitConnectionError.connectionFailed.localizedDescription)
+  }
+
   @Test(arguments: ["", "12345", "1234567", "１２３４５６", "12a456", "bytequay-pair:v1:sample"])
   func malformedCodeDoesNotPublishAnExchangeOrClaim(code: String) async throws {
     let fixture = try SyncFixture()
