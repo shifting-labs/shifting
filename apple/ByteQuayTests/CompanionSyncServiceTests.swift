@@ -244,6 +244,17 @@ struct CompanionSyncServiceTests {
     #expect(service.pairingMacs.map(\.id) == [second.mac.id])
   }
 
+  /// A host list that has nothing to search says why, such as a Mac's repository list still on its way, instead of showing
+  /// an empty list; with no Mac there is nothing to explain.
+  @Test func aHostListWithNothingToSearchSaysWhy() throws {
+    let fixture = try SyncFixture()
+    defer { fixture.clean() }
+    let service = fixture.service()
+    let store = fixture.store()
+    #expect(service.hostListGap(searched: [], macs: [], store: store) == nil)
+    #expect(service.hostListGap(searched: [], macs: [fixture.mac.id], store: store) == .loading)
+  }
+
   /// The pair screen shows why no Mac was found, such as no iCloud account, rather than saying no code is waiting.
   @Test func discoveryKeepsItsFailureForThePairScreen() async throws {
     let fixture = try SyncFixture()

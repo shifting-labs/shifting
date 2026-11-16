@@ -38,6 +38,8 @@ struct PullRequestList: View {
   var body: some View {
     let feed = Feed(store: store, sync: sync)
     let rows = rows
+    let macs = feed.macs.map(\.id).filter { store.selectedMacID == nil || $0 == store.selectedMacID }
+    let gap = hosted ? sync.hostListGap(searched: searched, macs: macs, store: store) : nil
     VStack(spacing: 0) {
       NavHeader(title: "Pull requests", subtitle: store.selectedMacID.map { feed.mac($0).name } ?? String(localized: "All Macs")) { BackButton() } trailing: {
         MacFilterButton()
@@ -90,16 +92,16 @@ struct PullRequestList: View {
       .overlay(alignment: .bottom) { Rectangle().fill(BQ.sep).frame(height: 0.5) }
       ScrollView {
         LazyVStack(spacing: 0) {
-          if hosted, let message = search.failure {
+          if hosted, let message = search.failure ?? gap?.message {
             NoticeRow(icon: "triangle-alert", text: message, action: String(localized: "Retry")) {
               sync.retrySignIns()
               Task { await load(force: true) }
             }
             .padding(.horizontal, 16).padding(.top, 8)
           }
-          if rows.isEmpty, hosted, search.loading {
+          if rows.isEmpty, hosted, search.loading || gap == .loading {
             LoadingCards().padding(.horizontal, 16).padding(.top, 8)
-          } else if rows.isEmpty {
+          } else if rows.isEmpty, gap == nil {
             Text(emptyText).bqFont(17, 22).foregroundStyle(BQ.fg2).frame(maxWidth: .infinity).padding(.top, 80)
           }
           ForEach(rows, id: \.scopedID) { pull in
@@ -121,6 +123,8 @@ struct PullRequestList: View {
     }
     .background(BQ.page)
     .toolbar(.hidden, for: .navigationBar)
+    // The Macs' repository lists say which repositories to search; this list may open before any other screen read them.
+    .modifier(ReadPolling(addresses: feed.macs.map { ReadAddress(macID: $0.id, query: .catalog) }))
     // Asks again when a filter changes, a moment after typing stops, and when the tab shows again after a minute.
     .task(id: hosted && shown ? filter : nil) {
       guard hosted, shown else { return }

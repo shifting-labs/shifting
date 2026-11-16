@@ -676,6 +676,28 @@ final class CompanionSyncService {
     return groups.flatMap { $0.source.split() }
   }
 
+  /// Why a host list made no request, which it shows instead of saying there is nothing: the Macs' repository lists still
+  /// loading or failed, no repository with a sign-in on this iPhone, or no sign-in that reads the ones searched. Nil when it
+  /// searched, or when only its filters left nothing to search.
+  func hostListGap(searched: [WatchedRepository], macs: [UUID], store: AppStore) -> HostListGap? {
+    if !searched.isEmpty {
+      guard hostSources(for: searched).isEmpty else { return nil }
+      for repository in searched {
+        if case let .missing(reason, _) = hostedBinding(repository.id, macID: repository.macID) {
+          return .message(reason)
+        }
+      }
+      return nil
+    }
+    guard !macs.isEmpty else { return nil }
+    let catalogs = macs.map { reads.state(.catalog, macID: $0) }
+    if catalogs.contains(where: { $0.data == nil }) {
+      return catalogs.lazy.compactMap { $0.data == nil && !$0.isWaiting ? $0.message : nil }.first.map(HostListGap.message) ?? .loading
+    }
+    guard !store.repositories.contains(where: { macs.contains($0.macID) && store.canRead($0) }) else { return nil }
+    return .message(String(localized: "Sign in to GitHub or GitLab in Settings to read pull requests and issues on this iPhone."))
+  }
+
   /// Adds or removes this iPhone's reaction on a pull request comment with its own sign-in; returns why it didn't, if it didn't.
   func react(_ subject: String, content: String, add: Bool, workspaceID: String, macID: UUID) async -> String? {
     guard case let .ready(client, _, _) = hostedBinding(workspaceID, macID: macID) else { return String(localized: "Sign in to this repository's host on this iPhone to react.") }

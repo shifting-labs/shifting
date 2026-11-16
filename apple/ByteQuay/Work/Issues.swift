@@ -47,6 +47,8 @@ struct IssueList: View {
     let feed = Feed(store: store, sync: sync)
     let words = query.trimmingCharacters(in: .whitespacesAndNewlines)
     let items = rows(feed: feed, words: words)
+    let macs = feed.macs.map(\.id).filter { store.selectedMacID == nil || $0 == store.selectedMacID }
+    let gap = hosted ? sync.hostListGap(searched: searched, macs: macs, store: store) : nil
     VStack(spacing: 0) {
       NavHeader(title: "Issues", subtitle: store.selectedMacID.map { feed.mac($0).name } ?? String(localized: "All Macs")) { BackButton() } trailing: { EmptyView() }
       HStack(spacing: 8) {
@@ -75,16 +77,16 @@ struct IssueList: View {
       .overlay(alignment: .bottom) { Rectangle().fill(BQ.sep).frame(height: 0.5) }
       ScrollView {
         LazyVStack(spacing: 0) {
-          if hosted, let message = search.failure {
+          if hosted, let message = search.failure ?? gap?.message {
             NoticeRow(icon: "triangle-alert", text: message, action: String(localized: "Retry")) {
               sync.retrySignIns()
               Task { await load(force: true) }
             }
             .padding(.horizontal, 16).padding(.top, 8)
           }
-          if items.isEmpty, hosted, search.loading {
+          if items.isEmpty, hosted, search.loading || gap == .loading {
             LoadingCards().padding(.horizontal, 16).padding(.top, 8)
-          } else if items.isEmpty {
+          } else if items.isEmpty, gap == nil {
             Text(emptyText(words)).bqFont(17, 22).foregroundStyle(BQ.fg2).padding(.top, 80)
           }
           ForEach(items, id: \.scopedID) { item in
@@ -112,8 +114,9 @@ struct IssueList: View {
     }
     .background(BQ.page)
     .toolbar(.hidden, for: .navigationBar)
-    // The Macs' work items are Tracked, and they link a host issue to the tasks started from it.
-    .modifier(ReadPolling(addresses: addresses))
+    // The Macs' work items are Tracked, and they link a host issue to the tasks started from it; their repository lists say
+    // which repositories to search.
+    .modifier(ReadPolling(addresses: addresses + feed.macs.map { ReadAddress(macID: $0.id, query: .catalog) }))
     .task(id: hosted && shown ? filter : nil) {
       guard hosted, shown else { return }
       if !query.isEmpty {

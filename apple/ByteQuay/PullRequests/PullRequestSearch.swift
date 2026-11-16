@@ -157,6 +157,20 @@ final class PagedSearch<Page: Sendable, Row> {
   }
 }
 
+/// Why a host list shows no rows without having asked the host: still loading, or a reason to show.
+enum HostListGap: Equatable {
+  case loading
+  case message(String)
+
+  var message: String? {
+    if case let .message(text) = self {
+      text
+    } else {
+      nil
+    }
+  }
+}
+
 /// Every paged list's latest rows this run, by filter; a generic type can't hold it itself.
 @MainActor private var pagedMemory: [AnyHashable: Any] = [:]
 

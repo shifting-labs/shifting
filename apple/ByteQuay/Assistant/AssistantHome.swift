@@ -129,7 +129,10 @@ struct AssistantHome: View {
   /// The Macs' Today and conversations, and the task reads behind results, less any already polled as live.
   private func addresses(_ feed: Feed) -> [ReadAddress] {
     let live = Set(liveAddresses(feed))
-    let today = feed.macs.flatMap { [ReadAddress(macID: $0.id, query: .assistantToday), ReadAddress(macID: $0.id, query: .conversations)] }
+    // The repository lists say which pull requests My work reads.
+    let today = feed.macs.flatMap {
+      [ReadAddress(macID: $0.id, query: .assistantToday), ReadAddress(macID: $0.id, query: .conversations), ReadAddress(macID: $0.id, query: .catalog)]
+    }
     return unique(today + taskAddresses(feed.results.prefix(6).map(\.run.task))).filter { !live.contains($0) }
   }
 
