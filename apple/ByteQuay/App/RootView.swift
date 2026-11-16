@@ -118,8 +118,7 @@ struct RootView: View {
     }
   }
 
-  /// The pull request a link points to, when one of the Macs' repositories is on that host: the row already listed, else one
-  /// the page fills in as it reads the host.
+  /// The pull request a link points to, when one of the Macs' repositories is on that host.
   private func pullRequest(at url: URL) -> PullRequestSummary? {
     guard let link = Self.pullRequestLink(url) else { return nil }
     let matches = store.repositories.filter {
@@ -127,17 +126,7 @@ struct RootView: View {
       return host.caseInsensitiveCompare(link.host) == .orderedSame && $0.name.caseInsensitiveCompare(link.repository) == .orderedSame
     }
     guard let repository = matches.first(where: store.canRead) ?? matches.first else { return nil }
-    if let listed = store.pullRequests.first(where: { $0.macID == repository.macID && $0.workspaceID == repository.id && $0.number == link.number }) {
-      return listed
-    }
-    var account: Int64?
-    if case let .catalog(catalog) = sync.reads.state(.catalog, macID: repository.macID).data {
-      account = catalog.workspaces.first { $0.id == repository.id }?.hostingAccountID
-    }
-    return PullRequestSummary(id: String(link.number), macID: repository.macID, workspaceID: repository.id, repository: repository.name,
-                              hostingAccountID: account.map(String.init) ?? "", provider: repository.provider, serverHost: repository.serverHost,
-                              number: link.number, title: "", author: "", reviewRequester: nil, requestedReviewers: [], reviewRequested: false, isMine: false,
-                              isWatched: true, state: .unknown, summary: "", checksSummary: "", headSHA: "", updatedAt: .now)
+    return sync.pullRequest(macID: repository.macID, workspaceID: repository.id, number: link.number, store: store)
   }
 
   /// A GitHub pull request (`/owner/name/pull/12`, with any tab after it) or a GitLab merge request

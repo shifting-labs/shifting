@@ -47,6 +47,19 @@ struct SampleDataTests {
     sync.exitSample(store: store)
     #expect(store.macs.isEmpty && Feed(store: store, sync: sync, now: now).today == nil)
   }
+
+  /// A Today row or a link opens its pull request even when no list on this iPhone has it; only an unknown repository has nowhere
+  /// to go.
+  @Test func aPullRequestOpensFromItsRepositoryAndNumber() throws {
+    let store = try AppStore(defaults: #require(UserDefaults(suiteName: "sample-\(UUID())")), recentFile: nil, attentionFile: nil)
+    let sync = CompanionSyncService(isEnabled: false)
+    sync.enterSample(store: store, now: now)
+    let listed = try #require(store.pullRequests.first { $0.macID == SampleData.studio && $0.workspaceID == "app" })
+    #expect(sync.pullRequest(macID: SampleData.studio, workspaceID: "app", number: listed.number, store: store) == listed)
+    let unlisted = try #require(sync.pullRequest(macID: SampleData.studio, workspaceID: "app", number: 9999, title: "Unlisted change", account: 7, store: store))
+    #expect(unlisted.repository == "sample/app" && unlisted.number == 9999 && unlisted.title == "Unlisted change" && unlisted.hostingAccountID == "7")
+    #expect(sync.pullRequest(macID: SampleData.studio, workspaceID: "nowhere", number: 1, store: store) == nil)
+  }
 }
 
 @MainActor

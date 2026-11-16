@@ -151,8 +151,11 @@ private struct TodayRow: View {
     switch item.kind {
     case .pullRequest:
       actionButton("Open pull request", icon: "git-pull-request", primary: false) {
-        let reference = item.item.reference
-        if let pull = store.pullRequests.first(where: { $0.macID == item.mac.id && $0.workspaceID == reference?.workspaceID && $0.number == reference?.number }) {
+        // That pull request, even when no list on this iPhone has it yet; the whole list only when its repository is unknown.
+        if let reference = item.item.reference, let number = reference.number,
+           let pull = sync.pullRequest(macID: item.mac.id, workspaceID: reference.workspaceID, number: number, title: reference.title,
+                                       account: reference.hostingAccountID, store: store)
+        {
           shell.open(pullRequest: pull)
         } else {
           shell.select(.work)
@@ -172,9 +175,11 @@ private struct TodayRow: View {
     }
   }
 
+  /// A done item's action is grayed out and does nothing; unticking it brings the action back.
   private func actionButton(_ title: String, icon: String, primary: Bool, perform: @escaping () -> Void) -> some View {
     Button(action: perform) { Label { Text(title) } icon: { DesignIcon(icon, size: 16) } }
       .buttonStyle(BQButtonStyle(kind: primary ? .primary : .secondary, height: 40, fill: false))
+      .disabled(item.done)
   }
 
   private func tick() {

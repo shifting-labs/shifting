@@ -665,6 +665,23 @@ final class CompanionSyncService {
   /// The host requests a pull request list makes for these repositories, each with this iPhone's sign-in. GitHub searches several
   /// repositories in one request, up to its query length; GitLab one project a request. Repositories without a sign-in here are
   /// left out.
+  /// A pull request page in one Mac's repository: the row already listed, else one the page fills in as it reads the host.
+  /// Nil when that Mac lists no such repository.
+  func pullRequest(macID: UUID, workspaceID: String, number: Int, title: String = "", account: Int64? = nil, store: AppStore) -> PullRequestSummary? {
+    if let listed = store.pullRequests.first(where: { $0.macID == macID && $0.workspaceID == workspaceID && $0.number == number }) {
+      return listed
+    }
+    guard let repository = store.repositories.first(where: { $0.macID == macID && $0.id == workspaceID }) else { return nil }
+    var account = account
+    if account == nil, case let .catalog(catalog) = reads.state(.catalog, macID: macID).data {
+      account = catalog.workspaces.first { $0.id == workspaceID }?.hostingAccountID
+    }
+    return PullRequestSummary(id: String(number), macID: macID, workspaceID: workspaceID, repository: repository.name, hostingAccountID: account.map(String.init) ?? "",
+                              provider: repository.provider, serverHost: repository.serverHost, number: number, title: title, author: "", reviewRequester: nil,
+                              requestedReviewers: [], reviewRequested: false, isMine: false, isWatched: true, state: .unknown, summary: "", checksSummary: "",
+                              headSHA: "", updatedAt: .now)
+  }
+
   func hostSources(for watched: [WatchedRepository]) -> [HostSource] {
     var groups: [(key: String, source: HostSource)] = []
     for repository in watched {
