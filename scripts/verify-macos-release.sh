@@ -46,6 +46,21 @@ verify_companion() {
   [ "$(/usr/libexec/PlistBuddy -c 'Print :ByteQuayCloudKitEnvironment' "$helper/Contents/Info.plist")" = Production ]
 }
 
+# Touch ID passkeys need the app's keychain group; macOS refuses to start the app unless its embedded
+# Developer ID profile grants that group and the app's identifier.
+verify_passkeys() {
+  app_id="$APPLE_TEAM_ID.io.github.shifting-labs.bytequay"
+  entitlements="$RUNNER_TEMP/bytequay-app-entitlements.plist"
+  profile="$RUNNER_TEMP/bytequay-app-profile.plist"
+  codesign --display --entitlements - --xml "$1" > "$entitlements"
+  security cms -D -i "$1/Contents/embedded.provisionprofile" > "$profile"
+  [ "$(entry "$entitlements" :com.apple.application-identifier)" = "$app_id" ]
+  [ "$(entry "$entitlements" :keychain-access-groups:0)" = "$app_id.webauthn" ]
+  [ "$(entry "$profile" :Entitlements:com.apple.application-identifier)" = "$app_id" ]
+  entry "$profile" :Entitlements:keychain-access-groups | grep -F "$APPLE_TEAM_ID.*"
+  [ "$(entry "$profile" :ProvisionsAllDevices)" = true ]
+}
+
 verify_app() {
   codesign --verify --deep --strict --verbose=2 "$1"
   details=$(codesign --display --verbose=4 "$1" 2>&1)
@@ -57,6 +72,7 @@ verify_app() {
   spctl --assess --type execute --verbose=2 "$1"
   verify_codex "$1"
   verify_companion "$1"
+  verify_passkeys "$1"
 }
 
 shopt -s nullglob

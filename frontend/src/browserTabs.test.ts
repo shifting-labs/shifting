@@ -36,7 +36,7 @@ vi.mock('electron', async () => {
     WebContentsView: class {
       webContents = Object.assign(new EventEmitter(), {
         url: '', title: '', destroyed: false, preventUnload: false, formValue: '', scrollY: 0,
-        session: { setPermissionCheckHandler: vi.fn(), setPermissionRequestHandler: vi.fn() },
+        session: Object.assign(new EventEmitter(), { setPermissionCheckHandler: vi.fn(), setPermissionRequestHandler: vi.fn() }),
         isDestroyed: () => this.webContents.destroyed,
         getURL: () => this.webContents.url,
         getTitle: () => this.webContents.title,
@@ -72,7 +72,7 @@ type MockView = {
     findInPage: ReturnType<typeof vi.fn>; stopFindInPage: ReturnType<typeof vi.fn>;
     navigationHistory: { goBack: ReturnType<typeof vi.fn> };
     setWindowOpenHandler: ReturnType<typeof vi.fn>;
-    session: { setPermissionCheckHandler: ReturnType<typeof vi.fn>; setPermissionRequestHandler: ReturnType<typeof vi.fn> };
+    session: EventEmitter & { setPermissionCheckHandler: ReturnType<typeof vi.fn>; setPermissionRequestHandler: ReturnType<typeof vi.fn> };
   };
   setVisible: ReturnType<typeof vi.fn>; setBounds: ReturnType<typeof vi.fn>;
 };
@@ -231,6 +231,27 @@ it('asks before a page opens a link in another app', async () => {
   electron.showMessageBox.mockReset();
   expect(await opens('nothing-handles-this://x')).toBe(false);
   expect(electron.showMessageBox).not.toHaveBeenCalled();
+});
+
+it('asks which passkey signs in when a site has several', async () => {
+  open('https://github.com/login');
+  const { session } = view(0).webContents;
+  expect(session.listenerCount('select-webauthn-account')).toBe(1);
+  const accounts = [{ credentialId: 'first', name: 'octocat' }, { credentialId: 'second', displayName: 'Mona' }];
+  const choose = async (response: number | Error) => {
+    if (response instanceof Error) electron.showMessageBox.mockReset().mockRejectedValueOnce(response);
+    else electron.showMessageBox.mockReset().mockResolvedValueOnce({ response });
+    const callback = vi.fn();
+    session.emit('select-webauthn-account', {}, { relyingPartyId: 'github.com', accounts, frame: null }, callback);
+    await vi.waitFor(() => expect(callback).toHaveBeenCalledOnce());
+    return callback.mock.calls[0][0];
+  };
+  expect(await choose(1)).toBe('second');
+  expect(electron.showMessageBox).toHaveBeenCalledWith(expect.objectContaining({
+    message: 'Choose a passkey', detail: 'Sign in to github.com as:', buttons: ['octocat', 'Mona', 'Cancel'], cancelId: 2,
+  }));
+  expect(await choose(2)).toBeUndefined();
+  expect(await choose(new Error('No window'))).toBeUndefined();
 });
 
 it('preserves each live page/history across switch, hide and renderer reload; ignores stale layout', () => {

@@ -12,8 +12,28 @@
  * limitations under the License.
  */
 import type { ForgeConfig } from '@electron-forge/shared-types';
-import { closeSync, lstatSync, openSync, readSync } from 'node:fs';
+import { closeSync, lstatSync, mkdtempSync, openSync, readFileSync, readSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+
+// The project's own ID, beside its iPhone app and helper. The sidebar updater can't cross a change of it.
+export const APP_BUNDLE_ID = 'io.github.shifting-labs.bytequay';
+
+/** The browser's Touch ID passkeys live in this keychain group; only a signed release is entitled to it. */
+export function passkeyKeychainGroup(env: NodeJS.ProcessEnv = process.env): string {
+  return env.BYTEQUAY_SIGN_RELEASE === '1' ? `${env.APPLE_TEAM_ID?.trim()}.${APP_BUNDLE_ID}.webauthn` : '';
+}
+
+/** osx-sign's own app entitlements plus the identity and keychain group the app's provisioning profile grants. */
+function appEntitlements(team: string, group: string): string {
+  const defaults = readFileSync(require.resolve('@electron/osx-sign/entitlements/default.darwin.plist'), 'utf8');
+  const granted = `<key>com.apple.application-identifier</key><string>${team}.${APP_BUNDLE_ID}</string>`
+    + `<key>com.apple.developer.team-identifier</key><string>${team}</string>`
+    + `<key>keychain-access-groups</key><array><string>${group}</string></array>`;
+  const file = join(mkdtempSync(join(tmpdir(), 'bytequay-entitlements-')), 'app.plist');
+  writeFileSync(file, defaults.replace('</dict>', `${granted}</dict>`));
+  return file;
+}
 
 // osx-sign otherwise signs arbitrary binary resources (including JARs and ASARs)
 // using extended attributes, which do not survive every distribution format.
@@ -50,13 +70,17 @@ export function macSigningConfig(env: NodeJS.ProcessEnv = process.env): ForgeCon
   const identity = required('APPLE_SIGNING_IDENTITY');
   if (!identity.startsWith('Developer ID Application: ')) throw new Error('A Developer ID Application identity is required');
   const keychain = required('BYTEQUAY_SIGNING_KEYCHAIN');
+  const team = required('APPLE_TEAM_ID');
+  if (!/^[A-Z0-9]{10}$/.test(team)) throw new Error('APPLE_TEAM_ID must be the 10-character team identifier');
+  const entitlements = appEntitlements(team, passkeyKeychainGroup(env));
   return {
     osxSign: {
       identity,
       keychain,
       type: 'distribution',
       preAutoEntitlements: false,
-      preEmbedProvisioningProfile: false,
+      // macOS starts an app claiming a keychain group only when its embedded profile grants it.
+      provisioningProfile: required('BYTEQUAY_APP_PROFILE'),
       ignore: ignoreSigningResource,
       optionsForFile: path => {
         if (path.includes('/Contents/Resources/jre/')) {
@@ -65,6 +89,8 @@ export function macSigningConfig(env: NodeJS.ProcessEnv = process.env): ForgeCon
         if (path.includes('/Contents/Resources/lab/')) {
           return { entitlements: join(__dirname, '..', 'build', 'entitlements-python.plist') };
         }
+        // Only the app itself is covered by the profile; its helpers keep osx-sign's defaults.
+        if (!path.includes('.app/')) return { entitlements };
         return {};
       },
     },

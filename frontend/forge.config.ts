@@ -20,7 +20,7 @@ import { FuseV1Options, FuseVersion } from '@electron/fuses';
 import { execFileSync, execSync } from 'node:child_process';
 import { chmodSync, cpSync } from 'node:fs';
 import { join } from 'node:path';
-import { macSigningConfig } from './forge.signing';
+import { APP_BUNDLE_ID, macSigningConfig } from './forge.signing';
 
 // Path to the Spring Boot uber-jar produced by `mvn package`. Bundled
 // into the packaged app via packagerConfig.extraResource and spawned
@@ -43,8 +43,7 @@ const config: ForgeConfig = {
     // Product name shown in Finder, the menu bar, About box, and the
     // dock — without this Electron defaults to its own name.
     name: 'ByteQuay',
-    // The project's own ID, beside its iPhone app and helper. The sidebar updater can't cross a change of it.
-    appBundleId: 'io.github.shifting-labs.bytequay',
+    appBundleId: APP_BUNDLE_ID,
     // App icon embedded in the .app bundle. Extension is omitted on
     // purpose — electron-packager appends .icns on macOS.
     icon: '../build/icon',

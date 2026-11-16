@@ -29,7 +29,9 @@ arbitrary filesystem locations or receiving backend secrets.
 The Spring Boot sidecar binds to localhost. One backend process owns the SQLite
 database, enforced by an operating-system lock. Desktop browser surfaces use
 Electron `WebContentsView`; external web sessions stay separate from the
-application's privileged bridge and backend credentials.
+application's privileged bridge and backend credentials. Release builds keep
+the browser's passkeys in the app's own Touch ID keychain group, which the
+release's provisioning profile grants; Electron keeps them per browser session.
 
 Packaged apps own their Java runtime alongside the backend JAR. The release
 build creates it from JDK 25 for the target Mac architecture, and Electron

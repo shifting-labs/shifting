@@ -142,6 +142,8 @@ import {
   waitForBackendReady,
 } from './backendProcess';
 
+declare const __BYTEQUAY_PASSKEY_KEYCHAIN_GROUP__: string;
+
 // The app can outlive the terminal that launched it; a closed logging pipe
 // must not crash the main process when Electron reports an IPC rejection.
 const ignoreOutputError = (): void => undefined;
@@ -412,6 +414,11 @@ function iconPath(): string | null {
 }
 
 function configureApplication(): void {
+  // Touch ID passkeys need a keychain group that only a release's provisioning profile grants; development builds have none.
+  if (process.platform === 'darwin' && typeof __BYTEQUAY_PASSKEY_KEYCHAIN_GROUP__ === 'string' && __BYTEQUAY_PASSKEY_KEYCHAIN_GROUP__) {
+    try { app.configureWebAuthn({ touchID: { keychainAccessGroup: __BYTEQUAY_PASSKEY_KEYCHAIN_GROUP__ } }); }
+    catch (error) { console.warn('Unable to turn on passkeys', error); }
+  }
   const icon = iconPath();
   if (process.platform === 'darwin' && app.dock && icon) {
     const image = nativeImage.createFromPath(icon);

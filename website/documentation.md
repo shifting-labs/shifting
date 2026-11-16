@@ -559,6 +559,14 @@ Choose **New page** in the Web pages column and enter an address, or type
 words to search Google. **Pin** keeps a page after restart, and **⌘F** finds
 text on it. **Back to app** keeps the page open.
 
+Sites that support passkeys, such as GitHub, can sign you in with Touch ID.
+The browser keeps its own passkeys on this Mac, so a passkey saved in iCloud
+Keychain, a password manager, or on your phone isn't offered here. Sign in
+another way once, then add a passkey from the site's security settings inside
+ByteQuay; on GitHub that's **Settings → Password and authentication → Add a
+passkey**. When a site has more than one of these passkeys, ByteQuay asks which
+account to use.
+
 <a id="models"></a>
 
 ## Choose your model

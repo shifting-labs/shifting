@@ -13,16 +13,18 @@
  */
 import { afterEach, describe, expect, it } from 'vitest';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ignoreSigningResource, macSigningConfig } from './forge.signing';
+import { ignoreSigningResource, macSigningConfig, passkeyKeychainGroup } from './forge.signing';
 
 const env = {
   BYTEQUAY_SIGN_RELEASE: '1',
   APPLE_SIGNING_IDENTITY: 'Developer ID Application: Example (EXAMPLE123)',
   BYTEQUAY_SIGNING_KEYCHAIN: '/tmp/signing.keychain-db',
   BYTEQUAY_NOTARY_PROFILE: 'release',
+  APPLE_TEAM_ID: 'EXAMPLE123',
+  BYTEQUAY_APP_PROFILE: '/tmp/app.provisionprofile',
 };
 
 describe('release signing', () => {
@@ -30,7 +32,7 @@ describe('release signing', () => {
     expect(macSigningConfig({})).toEqual({});
   });
 
-  it.each(['APPLE_SIGNING_IDENTITY', 'BYTEQUAY_SIGNING_KEYCHAIN', 'BYTEQUAY_NOTARY_PROFILE'])('fails closed without %s', name => {
+  it.each(['APPLE_SIGNING_IDENTITY', 'BYTEQUAY_SIGNING_KEYCHAIN', 'BYTEQUAY_NOTARY_PROFILE', 'APPLE_TEAM_ID', 'BYTEQUAY_APP_PROFILE'])('fails closed without %s', name => {
     expect(() => macSigningConfig({ ...env, [name]: '' })).toThrow(name);
   });
 
@@ -58,6 +60,23 @@ describe('release signing', () => {
     expect(sign.optionsForFile?.('/ByteQuay.app/Contents/Resources/jre/bin/java').entitlements).toMatch(/entitlements-java.plist$/);
     expect(sign.optionsForFile?.('/ByteQuay.app/Contents/Resources/lab/python/bin/python3').entitlements).toMatch(/entitlements-python.plist$/);
     expect(sign.optionsForFile?.('/ByteQuay.app/Contents/Frameworks/ByteQuay Helper.app')).toEqual({});
+  });
+
+  it('entitles only a signed app to the passkey keychain group its embedded profile grants', () => {
+    expect(passkeyKeychainGroup({})).toBe('');
+    expect(passkeyKeychainGroup(env)).toBe('EXAMPLE123.io.github.shifting-labs.bytequay.webauthn');
+    expect(() => macSigningConfig({ ...env, APPLE_TEAM_ID: 'example' })).toThrow('10-character team identifier');
+    const sign = macSigningConfig(env)?.osxSign;
+    if (!sign || typeof sign !== 'object') throw new Error('Signing must be enabled');
+    expect(sign.provisioningProfile).toBe(env.BYTEQUAY_APP_PROFILE);
+    expect(sign.preEmbedProvisioningProfile).not.toBe(false);
+    const entitlements = readFileSync(sign.optionsForFile?.('/out/ByteQuay.app').entitlements as string, 'utf8');
+    const keys = (plist: string) => [...plist.matchAll(/<key>([^<]+)<\/key>/g)].map(match => match[1]);
+    const defaults = readFileSync(require.resolve('@electron/osx-sign/entitlements/default.darwin.plist'), 'utf8');
+    expect(keys(entitlements)).toEqual([...keys(defaults), 'com.apple.application-identifier', 'com.apple.developer.team-identifier', 'keychain-access-groups']);
+    expect(entitlements).toContain('<string>EXAMPLE123.io.github.shifting-labs.bytequay</string>');
+    expect(entitlements).toContain('<array><string>EXAMPLE123.io.github.shifting-labs.bytequay.webauthn</string></array>');
+    expect(spawnSync('/usr/bin/plutil', ['-lint', sign.optionsForFile?.('/out/ByteQuay.app').entitlements as string]).status).toBe(0);
   });
 });
 

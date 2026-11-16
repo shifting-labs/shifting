@@ -72,6 +72,14 @@ export function limitBrowserPermissions(session: Session): void {
     const externalUrl = 'externalURL' in details ? details.externalURL : undefined;
     void confirmExternal(contents, externalUrl, details.requestingUrl).then(callback, () => callback(false));
   });
+  // Every tab shares the session, so it gets one listener. Without one, a site with several passkeys, such as two
+  // GitHub accounts, fails the sign-in.
+  if (session.listenerCount('select-webauthn-account') > 0) return;
+  session.on('select-webauthn-account', (_event, { relyingPartyId, accounts }, callback) => {
+    const buttons = [...accounts.map(account => account.name || account.displayName || 'Passkey'), 'Cancel'];
+    void ask(null, { type: 'question', message: 'Choose a passkey', detail: `Sign in to ${relyingPartyId} as:`, buttons, defaultId: 0, cancelId: accounts.length })
+      .then(response => callback(accounts[response]?.credentialId), () => callback());
+  });
 }
 
 function faviconUrl(value: unknown): string | null {
