@@ -56,6 +56,7 @@ class TestAgentCommandPolicy
     void publicationToolsFollowTheSessionScopeAndKeepReplacementInByteQuay()
     {
         assertThat(DevelopmentResultBridge.INSTRUCTION).contains(
+                "use your tool for asking the user a\nquestion with options",
                 "readyForDelivery=false before asking for an unresolved decision",
                 "not authorized local commits of finished work",
                 "can review uncommitted changes; a review request does not require a commit",

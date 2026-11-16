@@ -53,8 +53,11 @@ public record DevelopmentResultBridge(String turnId, String instruction, boolean
             Development result reporting is managed by ByteQuay for this turn. Before your final response,
             the root agent must call report_development_result with readyForDelivery=true only when the
             requested development work and appropriate verification are finished and no user decision is open.
+            When the user asks you to ask them with a question card or choices, use your tool for asking the user a
+            question with options: its card shows in the task, and you go on with the answer in this turn.
             Report readyForDelivery=false before asking for an unresolved decision; do not perform the action
-            awaiting that decision. Put that decision in question: the user reads it alone on a card, so ask it
+            awaiting that decision. Put a decision left open when the turn ends in question: the user reads it alone in
+            ByteQuay's Assistant, not in the task, so ask it
             directly in plain words that need no conversation, with no commit hash, file path, or tool name, and give
             short options to click when the answer is a choice; without question, the report asks the user nothing. A request to review before pushing or updating a PR holds publication,
             not authorized local commits of finished work. The reviewer shares this task's working copy and
