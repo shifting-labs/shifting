@@ -446,6 +446,13 @@ final class AppStore {
     }
   }
 
+  /// A Mac workspace's repository from what this iPhone already holds: the Mac's catalog, else a task or pull request in it.
+  func repositoryName(macID: UUID, workspaceID: String) -> String? {
+    repositories.first { $0.macID == macID && $0.id == workspaceID }?.name
+      ?? tasks.first { $0.macID == macID && $0.workspaceID == workspaceID }?.repository
+      ?? pullRequests.first { $0.macID == macID && $0.workspaceID == workspaceID }?.repository
+  }
+
   func rememberOpenedPullRequest(_ request: PullRequestSummary) {
     guard !isPreview, macs.contains(where: { $0.id == request.macID }) else { return }
     pullRequests.removeAll { $0.scopedID == request.scopedID }

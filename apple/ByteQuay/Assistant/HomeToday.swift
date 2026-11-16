@@ -82,7 +82,7 @@ private struct TodayRow: View {
               // The icon sits on the subtitle's first line, however many lines it wraps to.
               HStack(alignment: .firstTextBaseline, spacing: 5) {
                 DesignIcon(item.kind.icon, size: 13).alignmentGuide(.firstTextBaseline) { $0[.bottom] - 2 }
-                Text("\(item.kind.label) · \(subtitle)")
+                Text(verbatim: "\(item.kind.label) · \(meta)").lineLimit(1).truncationMode(.middle)
               }
               .bqFont(13, 18, relativeTo: .footnote).foregroundStyle(BQ.fg2)
             }
@@ -102,6 +102,9 @@ private struct TodayRow: View {
           if let detail = item.item.reference?.title, !detail.isEmpty {
             Text(detail).bqFont(15, 21, relativeTo: .subheadline).foregroundStyle(BQ.fg)
           }
+          if !item.item.reason.isEmpty {
+            Text(item.item.reason).bqFont(15, 21, relativeTo: .subheadline).foregroundStyle(BQ.fg2)
+          }
           action
         }
         .padding(.leading, 35).padding(.bottom, 14)
@@ -110,8 +113,16 @@ private struct TodayRow: View {
     .overlay(alignment: .top) { Rectangle().fill(BQ.sep).frame(height: 0.5) }
   }
 
-  private var subtitle: String {
-    item.item.reason
+  /// One short line under the title, as the design has it: where the item lives. The Mac's reason shows when the row opens.
+  private var meta: String {
+    let reference = item.item.reference
+    let repository = reference.flatMap { store.repositoryName(macID: item.mac.id, workspaceID: $0.workspaceID) }
+    let place = switch item.kind {
+    case .pullRequest: [repository, reference?.number.map { "#\($0)" }].compactMap(\.self).joined(separator: " ")
+    case .task: item.mac.name
+    case .issue, .todo: repository ?? ""
+    }
+    return place.isEmpty ? item.mac.name : place
   }
 
   @ViewBuilder private var action: some View {
