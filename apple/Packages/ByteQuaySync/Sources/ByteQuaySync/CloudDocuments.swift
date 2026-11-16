@@ -29,6 +29,21 @@ public extension CloudKitConnection {
     } catch { throw safeError(error) }
   }
 
+  /// Several documents in one request, by key; a missing one is absent.
+  func documents(for keys: [String], accountScope: String) async throws -> [String: CloudDocument] {
+    do {
+      let account = try await boundAccount(accountScope)
+      try await ensureZone(account: account)
+      let ids = try keys.map { try DocumentRecords.id($0) }
+      let records = try await fetchRecords(ids, account: account)
+      var documents: [String: CloudDocument] = [:]
+      for (key, id) in zip(keys, ids) {
+        documents[key] = try records[id].map(DocumentRecords.decode)
+      }
+      return documents
+    } catch { throw safeError(error) }
+  }
+
   /// What the last finished cleanup sweep found in this account, or nil before one has finished.
   func contentBytes(accountScope: String) -> Int64? {
     sweep.scope == accountScope ? sweep.measuredBytes : nil

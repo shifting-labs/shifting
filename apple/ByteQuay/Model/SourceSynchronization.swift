@@ -36,10 +36,18 @@ struct SourceUpdate {
   let deletions: [SourceDeletion]
   let rebuild: Bool
 
-  static func fetch(grant: PairingGrant, previous: SourceProgress?, via cloud: any CompanionCloud, now: Int64) async throws -> Self {
+  /// `prefetched` holds the checkpoint when a refresh read it with the Mac's other documents.
+  static func fetch(grant: PairingGrant, previous: SourceProgress?, via cloud: any CompanionCloud, now: Int64,
+                    prefetched: [String: CloudDocument]? = nil) async throws -> Self
+  {
     let mac = try DevicePublicIdentity(id: grant.macID, publicKey: grant.macPublicKey)
-    guard let document = try await cloud.document(for: CloudDocument.key(.sourceCheckpoint, id: mac.id), accountScope: grant.accountScope),
-          document.kind == .sourceCheckpoint, document.macID == mac.id else { throw PairingError.invalidData }
+    let key = CloudDocument.key(.sourceCheckpoint, id: mac.id)
+    let fetched = if let prefetched {
+      prefetched[key]
+    } else {
+      try await cloud.document(for: key, accountScope: grant.accountScope)
+    }
+    guard let document = fetched, document.kind == .sourceCheckpoint, document.macID == mac.id else { throw PairingError.invalidData }
     let signed = try SignedPayload.decode(document.payload)
     let checkpoint = try signed.verifiedSourceCheckpoint(mac: mac, accountScope: grant.accountScope, now: now)
     guard document.expiresAt == date(checkpoint.expiresAt) else { throw PairingError.invalidData }

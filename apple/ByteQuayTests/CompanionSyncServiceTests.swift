@@ -95,6 +95,10 @@ struct CompanionSyncServiceTests {
     await fixture.cloud.setPresence(MacPresence(seenAt: .now, protocolVersion: CompanionProtocol.version))
     await service.refresh(store: store)
     #expect(service.versionNotes.isEmpty && store.tasks.count == 1)
+    // Once readable, a Mac's documents are read as they arrive; a newer protocol in the mark that follows holds later reads.
+    await fixture.cloud.setPresence(MacPresence(seenAt: .now, protocolVersion: CompanionProtocol.version + 1))
+    await service.refresh(store: store)
+    #expect(service.versionNotes[fixture.mac.id] == "Update ByteQuay on this iPhone to keep using Test Mac.")
   }
 
   @Test func workspaceDeletionClearsOnlyItsMacBeforeSnapshotRestore() async throws {
@@ -728,6 +732,31 @@ struct CompanionSyncServiceTests {
     #expect(await refresh.value == .deferred)
     #expect(store.tasks.allSatisfy { $0.macID == second.mac.id })
   }
+
+  /// A tapped or arriving alert's Mac is read before the others, each Mac's grant, checkpoint and snapshot in one request.
+  @Test func anAlertsMacIsReadFirstWithItsDocumentsInOneRequest() async throws {
+    let first = try SyncFixture()
+    let second = try SyncFixture()
+    defer { first.clean(); second.clean() }
+    let service = first.service()
+    let store = first.store()
+    let firstClaim = try await first.pair(service, store: store)
+    try await first.publish(claim: firstClaim)
+    await service.refresh(store: store)
+    let secondClaim = try await second.pair(service, store: store, via: first.cloud)
+    try await second.publish(claim: secondClaim)
+    let keys = { (mac: UUID, grant: UUID) in
+      [CloudDocument.key(.pairingGrant, id: grant), CloudDocument.key(.sourceCheckpoint, id: mac), CloudDocument.key(.macSnapshot, id: mac)]
+    }
+    for key in keys(second.mac.id, secondClaim.invitationID) {
+      let document = try #require(try await second.cloud.document(for: key, accountScope: second.scope))
+      await first.cloud.set(document)
+    }
+    service.urgentMacID = second.mac.id
+    await service.refresh(store: store, receiveOnly: true)
+    #expect(store.tasks.count == 2 && service.urgentMacID == nil)
+    #expect(await first.cloud.batches.suffix(2) == [keys(second.mac.id, secondClaim.invitationID), keys(first.mac.id, firstClaim.invitationID)])
+  }
 }
 
 final class PairingCodeRenderTests: XCTestCase {
@@ -910,6 +939,17 @@ private actor TestCompanionCloud: CompanionCloud {
   func takePausedRead() -> CheckedContinuation<Void, Never>? {
     defer { blocked = nil }
     return blocked
+  }
+
+  private(set) var batches: [[String]] = []
+
+  func documents(for keys: [String], accountScope: String) async throws -> [String: CloudDocument] {
+    batches.append(keys)
+    var found: [String: CloudDocument] = [:]
+    for key in keys {
+      found[key] = try await document(for: key, accountScope: accountScope)
+    }
+    return found
   }
 
   func document(for key: String, accountScope _: String) async throws -> CloudDocument? {

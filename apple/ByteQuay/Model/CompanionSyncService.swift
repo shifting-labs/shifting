@@ -20,6 +20,8 @@ protocol CompanionCloud: Sendable {
   func accountScope() async throws -> String
   func ensureChangeSubscription(accountScope: String) async throws
   func document(for key: String, accountScope: String) async throws -> CloudDocument?
+  /// Several documents in one request, by key; a missing one is absent.
+  func documents(for keys: [String], accountScope: String) async throws -> [String: CloudDocument]
   func putDocument(_ document: CloudDocument, accountScope: String) async throws
   func removeDocument(_ key: String, accountScope: String, matchingPayload: Data?) async throws
   func contentBytes(accountScope: String) async -> Int64?
@@ -32,6 +34,14 @@ extension CompanionCloud {
   /// Test transports have no presence marks; status then shows its own publication time.
   func presence(macID _: UUID, accountScope _: String) async throws -> MacPresence? {
     nil
+  }
+
+  func documents(for keys: [String], accountScope: String) async throws -> [String: CloudDocument] {
+    var documents: [String: CloudDocument] = [:]
+    for key in keys {
+      documents[key] = try await document(for: key, accountScope: accountScope)
+    }
+    return documents
   }
 }
 
@@ -155,6 +165,8 @@ final class CompanionSyncService {
   private var savedScope: String?
   private var generation = UUID()
   private var refreshingGeneration: UUID?
+  /// The Mac a tapped or arriving alert names; the next refresh reads it before the others.
+  var urgentMacID: UUID?
   @ObservationIgnored private let defaults: UserDefaults
   @ObservationIgnored private let makeCloud: @Sendable () -> any CompanionCloud
   @ObservationIgnored private let identity: @Sendable () async throws -> DeviceIdentity
@@ -288,7 +300,15 @@ final class CompanionSyncService {
 
   /// `asked` marks a refresh the user asked for. A background one that fails stays silent while Mac data is on screen and the next
   /// one tries again; one the user asked for, or a failure with nothing to show, reports it.
+  /// A push's refresh: now, or once the one running ends, since that one may have read the Mac before the change.
   @discardableResult
+  func refreshAfterCurrent(store: AppStore) async -> CompanionRefreshResult {
+    while isRefreshing {
+      do { try await Task.sleep(for: .milliseconds(100)) } catch { return .deferred }
+    }
+    return await refresh(store: store, receiveOnly: true)
+  }
+
   func refresh(store: AppStore, receiveOnly: Bool = false, asked: Bool = false) async -> CompanionRefreshResult {
     if !store.isPreview {
       store.attention.prune()
@@ -322,11 +342,6 @@ final class CompanionSyncService {
       dropPairings(notBoundTo: phone)
       restoreCache(scope: scope, phone: phone)
       message = nil
-      if !receiveOnly {
-        // Polling still works if notification registration is unavailable.
-        try? await cloud.ensureChangeSubscription(accountScope: scope)
-        try checkGeneration(current)
-      }
       for entry in pending {
         do {
           let claim = try PairingClaimPayload.decode(entry.claim.payload)
@@ -354,20 +369,29 @@ final class CompanionSyncService {
         }
       }
       var seen: [UUID: Date] = [:]
-      for entry in paired where entry.grant.status == .active {
-        // Read before anything else from the Mac: an older iPhone can't decode a newer Mac's documents.
-        if !receiveOnly, let mark = try? await cloud.presence(macID: entry.id, accountScope: scope) {
+      // The Mac a tapped or arriving alert names goes first.
+      let urgent = urgentMacID
+      urgentMacID = nil
+      for entry in paired.sorted(by: { $0.id == urgent && $1.id != urgent }) where entry.grant.status == .active {
+        // The Mac's documents come in one request beside its presence mark. Until a mark this run says this iPhone can read the
+        // Mac, the mark comes first, since an older iPhone can't decode a newer Mac's documents; after that the documents are
+        // read as they arrive and the mark follows.
+        let keys = Self.documentKeys(entry)
+        async let presence: MacPresence? = receiveOnly ? nil : try? await cloud.presence(macID: entry.id, accountScope: scope)
+        async let documents: Result<[String: CloudDocument], any Error> = {
+          do { return try await .success(cloud.documents(for: keys, accountScope: scope)) } catch { return .failure(error) }
+        }()
+        let known = macProtocols[entry.id] != nil && versionNotes[entry.id] == nil
+        if !known, let mark = await presence {
           try checkGeneration(current)
-          seen[entry.id] = mark.seenAt
-          versionNotes[entry.id] = Self.versionNote(mark.protocolVersion, macName: entry.grant.macName)
-          macProtocols[entry.id] = mark.protocolVersion
+          seen[entry.id] = adopt(mark, from: entry)
         }
         if let note = versionNotes[entry.id] {
           message = note
           continue
         }
         do {
-          try await refresh(entry, phone: phone, scope: scope, generation: current, cloud: cloud, store: store)
+          try await refresh(entry, documents: documents.get(), phone: phone, scope: scope, generation: current, store: store)
         } catch {
           try checkGeneration(current)
           if error as? PairingError == .revoked {
@@ -386,6 +410,15 @@ final class CompanionSyncService {
         }
         // Per Mac, so a revoked Mac leaves before another Mac's read finishes; the store assigns only what changed.
         store.replaceConnectedSnapshots(Array(snapshots.values))
+        if known, let mark = await presence {
+          try checkGeneration(current)
+          seen[entry.id] = adopt(mark, from: entry)
+        }
+      }
+      if !receiveOnly {
+        // After the Macs, so what changed shows first; polling still works if notification registration is unavailable.
+        try? await cloud.ensureChangeSubscription(accountScope: scope)
+        try checkGeneration(current)
       }
       let receiptsComplete = await outbox.refresh(via: cloud)
       try checkGeneration(current)
@@ -793,11 +826,25 @@ final class CompanionSyncService {
     }
   }
 
-  private func refresh(_ entry: PairedMac, phone: DevicePublicIdentity, scope: String, generation current: UUID, cloud: any CompanionCloud, store: AppStore) async throws {
-    let mac = try DevicePublicIdentity(id: entry.id, publicKey: entry.grant.macPublicKey)
-    let document = try await cloud.document(for: CloudDocument.key(.pairingGrant, id: entry.grant.grantID), accountScope: scope)
+  /// Notes a Mac's presence mark, its protocol and whether this iPhone can read it; returns when the Mac was last seen.
+  private func adopt(_ mark: MacPresence, from entry: PairedMac) -> Date {
+    versionNotes[entry.id] = Self.versionNote(mark.protocolVersion, macName: entry.grant.macName)
+    macProtocols[entry.id] = mark.protocolVersion
+    return mark.seenAt
+  }
+
+  /// What a refresh reads from a Mac: its grant to this iPhone, its source checkpoint and its snapshot.
+  private static func documentKeys(_ entry: PairedMac) -> [String] {
+    [CloudDocument.key(.pairingGrant, id: entry.grant.grantID), CloudDocument.key(.sourceCheckpoint, id: entry.id), CloudDocument.key(.macSnapshot, id: entry.id)]
+  }
+
+  /// Verifies a Mac's `documents`, as `documentKeys` names them, in order: the grant, the source checkpoint, then the snapshot.
+  private func refresh(_ entry: PairedMac, documents: [String: CloudDocument], phone: DevicePublicIdentity, scope: String, generation current: UUID,
+                       store: AppStore) async throws
+  {
     try checkGeneration(current)
-    guard let document else {
+    let mac = try DevicePublicIdentity(id: entry.id, publicKey: entry.grant.macPublicKey)
+    guard let document = documents[CloudDocument.key(.pairingGrant, id: entry.grant.grantID)] else {
       if let index = paired.firstIndex(where: { $0.id == entry.id }), paired[index].unconfirmedSince == nil {
         paired[index].unconfirmedSince = .now
       }
@@ -815,10 +862,8 @@ final class CompanionSyncService {
       removeSnapshot(entry.id)
       throw PairingError.revoked
     }
-    try await synchronizeSources(grant: grant, store: store, generation: current)
-    let snapshotDocument = try await cloud.document(for: CloudDocument.key(.macSnapshot, id: entry.id), accountScope: scope)
-    try checkGeneration(current)
-    guard let snapshotDocument else {
+    try await synchronizeSources(grant: grant, store: store, generation: current, prefetched: documents)
+    guard let snapshotDocument = documents[CloudDocument.key(.macSnapshot, id: entry.id)] else {
       removeSnapshot(entry.id)
       return
     }
@@ -840,7 +885,9 @@ final class CompanionSyncService {
 
   /// `reusingRecent` lets a read rely on a checkpoint fetched in the last minute: each refresh and every request still fetches it,
   /// so a deletion shows on the phone within about a minute while reads skip a round trip each.
-  private func synchronizeSources(grant: PairingGrant, store: AppStore, generation current: UUID, reusingRecent: Bool = false) async throws {
+  private func synchronizeSources(grant: PairingGrant, store: AppStore, generation current: UUID, reusingRecent: Bool = false,
+                                  prefetched: [String: CloudDocument]? = nil) async throws
+  {
     guard let entry = paired.first(where: { $0.id == grant.macID }), entry.grant.grantID == grant.grantID else { throw PairingError.revoked }
     if reusingRecent, let checked = sourcesCheckedAt[grant.grantID], Date.now.timeIntervalSince(checked) < 60, entry.sources?.needsRebuild(at: Self.now) == false {
       return
@@ -851,7 +898,7 @@ final class CompanionSyncService {
       cache.remove(documentID: grant.macID, scope: grant.accountScope)
       store.rebuildDisplayCache(macID: grant.macID)
     }
-    let update = try await SourceUpdate.fetch(grant: grant, previous: entry.sources, via: connection(), now: Self.now)
+    let update = try await SourceUpdate.fetch(grant: grant, previous: entry.sources, via: connection(), now: Self.now, prefetched: prefetched)
     try checkGeneration(current)
     guard let index = paired.firstIndex(where: { $0.id == grant.macID }), paired[index].grant == grant else { throw PairingError.revoked }
     // A concurrently completed newer checkpoint wins; this read may never roll the source back.

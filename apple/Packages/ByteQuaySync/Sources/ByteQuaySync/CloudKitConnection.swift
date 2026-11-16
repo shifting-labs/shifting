@@ -145,6 +145,30 @@ public actor CloudKitConnection {
     }
   }
 
+  /// Several records in one request; a missing one is absent.
+  func fetchRecords(_ ids: [CKRecord.ID], account: Account) async throws -> [CKRecord.ID: CKRecord] {
+    try await verifyAccount(account)
+    do {
+      let results = try await database.records(for: ids)
+      try await verifyAccount(account)
+      var records: [CKRecord.ID: CKRecord] = [:]
+      for id in ids {
+        switch results[id] {
+        case let .success(record)?:
+          guard record.recordID == id else { throw CloudKitConnectionError.invalidCloudData }
+          records[id] = record
+        case let .failure(error as CKError)? where error.code == .unknownItem: continue
+        case let .failure(error)?: throw error
+        case nil: throw CloudKitConnectionError.invalidCloudData
+        }
+      }
+      return records
+    } catch {
+      noteRetry(error)
+      throw error
+    }
+  }
+
   func modify(saving: [CKRecord], deleting: [CKRecord.ID], savePolicy: CKModifyRecordsOperation.RecordSavePolicy = .ifServerRecordUnchanged,
               atomically: Bool = true) async throws
   {

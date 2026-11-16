@@ -49,7 +49,7 @@ final class CompanionAppDelegate: NSObject, UIApplicationDelegate {
 
   lazy var background = CompanionBackgroundRefresh { [weak self] in
     guard let self else { return .noData }
-    return await sync.refresh(store: store, receiveOnly: true)
+    return await sync.refreshAfterCurrent(store: store)
   }
 
   private var accountChanges: AnyCancellable?
@@ -86,10 +86,13 @@ final class CompanionAppDelegate: NSObject, UIApplicationDelegate {
   func application(_: UIApplication, didReceiveRemoteNotification userInfo: [AnyHashable: Any],
                    fetchCompletionHandler completionHandler: @escaping (UIBackgroundFetchResult) -> Void)
   {
-    guard sync.isEnabled, !store.isPreview, CloudKitConnection.acceptsChangeNotification(userInfo, client: .phone) else {
+    // An alert's arrival also wakes the app, which fetches the Mac it names first, so a tap shows its snapshot at once.
+    let alert = PhoneAlerts.alert(fromNotification: userInfo)
+    guard sync.isEnabled, !store.isPreview, alert != nil || CloudKitConnection.acceptsChangeNotification(userInfo, client: .phone) else {
       completionHandler(.noData)
       return
     }
+    sync.urgentMacID = alert?.macID ?? sync.urgentMacID
     background.receive(completion: completionHandler)
   }
 
@@ -107,6 +110,11 @@ final class CompanionAppDelegate: NSObject, UIApplicationDelegate {
     guard !store.isPreview else { return }
     store.selectedMacID = macID
     store.openAlert = alert
+    // Not here yet, as when the app was open or its wake was skipped: that Mac is read first, now or after the running refresh.
+    if store.attentionNow[macID]?.contains(where: { $0.id.lowercased() == alert }) != true {
+      sync.urgentMacID = macID
+      background.receive { _ in }
+    }
   }
 }
 

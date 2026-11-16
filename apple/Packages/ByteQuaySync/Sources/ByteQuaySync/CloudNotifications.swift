@@ -37,6 +37,8 @@ public enum CloudChangeClient: String, CaseIterable, Sendable {
       notification.alertLocalizationKey = "%@"
       notification.alertLocalizationArgs = ["title"]
       notification.soundName = "default"
+      // Arrival also wakes the app to fetch the Mac's snapshot, so a tap opens what the alert names at once.
+      notification.shouldSendContentAvailable = true
       value.notificationInfo = notification
       return value
     }
@@ -54,7 +56,7 @@ public enum CloudChangeClient: String, CaseIterable, Sendable {
       return query.subscriptionID == subscriptionID && query.zoneID == ProbeRecords.zoneID && query.recordType == PhoneAlerts.recordType
         && query.predicate.predicateFormat == PhoneAlerts.predicate(alerts).predicateFormat && query.querySubscriptionOptions == [.firesOnRecordCreation]
         && info.alertBody == nil && info.alertLocalizationKey == "%@" && info.alertLocalizationArgs == ["title"] && info.soundName == "default"
-        && !info.shouldSendContentAvailable && (info.desiredKeys?.isEmpty ?? true) && !info.shouldBadge && !info.shouldSendMutableContent
+        && info.shouldSendContentAvailable && (info.desiredKeys?.isEmpty ?? true) && !info.shouldBadge && !info.shouldSendMutableContent
     }
     guard let zone = value as? CKRecordZoneSubscription, let info = zone.notificationInfo else { return false }
     let alerts = [info.alertBody, info.alertLocalizationKey, info.alertActionLocalizationKey, info.alertLaunchImage,

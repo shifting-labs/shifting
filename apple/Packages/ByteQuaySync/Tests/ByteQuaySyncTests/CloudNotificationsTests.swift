@@ -40,8 +40,13 @@ import Testing
   #expect(subscription.predicate.predicateFormat == NSPredicate(format: "kind IN %@", ["decision", "result"]).predicateFormat)
   let info = try #require(subscription.notificationInfo)
   #expect(info.alertBody == nil && info.alertLocalizationKey == "%@" && info.alertLocalizationArgs == ["title"] && info.soundName == "default")
-  #expect(!info.shouldSendContentAvailable && (info.desiredKeys?.isEmpty ?? true))
+  // Arrival wakes the app to fetch the snapshot; an alert-only subscription saved before is replaced.
+  #expect(info.shouldSendContentAvailable && (info.desiredKeys?.isEmpty ?? true))
   #expect(Set(CloudChangeClient.allCases.map(\.subscriptionID)).count == CloudChangeClient.allCases.count)
+  info.shouldSendContentAvailable = false
+  subscription.notificationInfo = info
+  #expect(!CloudChangeClient.phoneAlerts.matches(subscription, alerts: kinds))
+  info.shouldSendContentAvailable = true
   info.desiredKeys = ["expiresAt"]
   subscription.notificationInfo = info
   #expect(!CloudChangeClient.phoneAlerts.matches(subscription, alerts: kinds))
