@@ -44,18 +44,23 @@ function allowed(permission: string, url: unknown): boolean {
 // ponytail: one question at a time; a page that keeps asking after Cancel still gets one sheet per try.
 let askingExternal = false;
 
+async function ask(contents: WebContents | null, options: Electron.MessageBoxOptions): Promise<number> {
+  const window = (contents && BrowserWindow.fromWebContents(contents)) ?? BrowserWindow.getFocusedWindow();
+  return (await (window ? dialog.showMessageBox(window, options) : dialog.showMessageBox(options))).response;
+}
+
 /** Links such as zoommtg: or slack: hand off to another app, so the user decides each one. */
 async function confirmExternal(contents: WebContents | null, externalUrl: unknown, requestingUrl: unknown): Promise<boolean> {
   if (askingExternal || typeof externalUrl !== 'string') return false;
   const name = app.getApplicationNameForProtocol(externalUrl);
   if (!name) return false;
   const site = URL.parse(String(requestingUrl))?.host || 'This page';
-  const options = {
-    type: 'question' as const, message: `Open ${name}?`, detail: `${site} wants to open this link in ${name}.`, buttons: ['Open', 'Cancel'], defaultId: 0, cancelId: 1,
-  };
-  const window = (contents && BrowserWindow.fromWebContents(contents)) ?? BrowserWindow.getFocusedWindow();
   askingExternal = true;
-  try { return (await (window ? dialog.showMessageBox(window, options) : dialog.showMessageBox(options))).response === 0; }
+  try {
+    return await ask(contents, {
+      type: 'question', message: `Open ${name}?`, detail: `${site} wants to open this link in ${name}.`, buttons: ['Open', 'Cancel'], defaultId: 0, cancelId: 1,
+    }) === 0;
+  }
   finally { askingExternal = false; }
 }
 
