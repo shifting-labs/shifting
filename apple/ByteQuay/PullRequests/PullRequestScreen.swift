@@ -648,7 +648,7 @@ struct PullRequestTimeline: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
-      ForEach(events, id: \.id) { event in
+      ForEach(Self.grouped(events), id: \.event.id) { event, reviewers in
         HStack(alignment: .top, spacing: 12) {
           if let comment = Self.comment(event) {
             CommentCard(repository: request.repository, author: event.actor ?? "?", time: time(event), path: event.thread?.path, text: comment) {
@@ -657,7 +657,7 @@ struct PullRequestTimeline: View {
               }
             }
           } else {
-            let look = look(event)
+            let look = look(event, reviewers: reviewers)
             DesignIcon(look.icon, size: 16).foregroundStyle(look.color).frame(width: 28, height: 28).background(BQ.page, in: Circle())
             (Text(event.actor ?? "").fontWeight(.bold).foregroundColor(BQ.fg) + Text(" \(look.text) · \(time(event))"))
               .bqFont(15, 21, relativeTo: .subheadline).foregroundStyle(BQ.fg2).padding(.top, 3)
@@ -678,18 +678,45 @@ struct PullRequestTimeline: View {
     return ["commented"].contains(event.event) && !event.body.isEmpty ? event.body : nil
   }
 
+  /// Back-to-back review requests by one person within five minutes read as one line naming everyone asked, as on the host.
+  static func grouped(_ events: [ReadPREvent]) -> [(event: ReadPREvent, reviewers: [String])] {
+    var rows: [(event: ReadPREvent, reviewers: [String])] = []
+    var previous: ReadPREvent?
+    for event in events {
+      defer { previous = event }
+      let asked = event.event == "review_requested" && !event.body.isEmpty ? [event.body] : []
+      if event.event == "review_requested", let previous, previous.event == event.event, previous.actor == event.actor,
+         let then = previous.at, let now = event.at, (0 ... 300_000).contains(now - then), !rows.isEmpty
+      {
+        rows[rows.count - 1].reviewers += asked
+      } else {
+        rows.append((event, asked))
+      }
+    }
+    return rows
+  }
+
+  /// "requested a review from alex, kim and 2 other reviewers".
+  static func requested(_ reviewers: [String]) -> String {
+    let names = Array(Set(reviewers)).sorted { $0.localizedCompare($1) == .orderedAscending }
+    guard !names.isEmpty else { return String(localized: "requested a review") }
+    let others = names.count - 3
+    let shown = others > 0 ? Array(names.prefix(3)) + [others == 1 ? String(localized: "1 other reviewer") : String(localized: "\(others) other reviewers")] : names
+    return String(localized: "requested a review from \(ListFormatter.localizedString(byJoining: shown))")
+  }
+
   private func time(_ event: ReadPREvent) -> String {
     event.at.map { Feed.age(Date(milliseconds: $0)) } ?? ""
   }
 
-  private func look(_ event: ReadPREvent) -> (icon: String, color: Color, text: String) {
+  private func look(_ event: ReadPREvent, reviewers: [String]) -> (icon: String, color: Color, text: String) {
     switch event.event {
     case "committed":
       let count = Int(event.body) ?? 1
       return ("git-commit-horizontal", BQ.fg2, count == 1 ? String(localized: "added 1 commit") : String(localized: "added \(count) commits"))
     case "approved": return ("circle-check", BQ.ok, String(localized: "approved"))
     case "changes_requested": return ("file-diff", BQ.bad, String(localized: "requested changes"))
-    case "review_requested": return ("eye", BQ.fg2, String(localized: "requested a review"))
+    case "review_requested": return ("eye", BQ.fg2, Self.requested(reviewers))
     case "merged": return ("git-merge", BQ.merged, String(localized: "merged into \(base)"))
     case "closed": return ("git-pull-request-closed", BQ.bad, String(localized: "closed this"))
     case "reopened": return ("git-pull-request", BQ.ok, String(localized: "reopened this"))

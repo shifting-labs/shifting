@@ -168,17 +168,32 @@ struct GitHubClientTests {
              {"id": "comment-2", "path": "src/App.swift", "line": null, "outdated": true, "body": "Old line", "author": {"login": "example-user"}}]}},
           {"__typename": "PullRequestReview", "id": "review-2", "author": {"login": "example-user"}, "submittedAt": null, "createdAt": "2033-05-18T03:06:00Z",
            "state": "COMMENTED", "body": "", "comments": {"nodes": [{"id": "comment-3", "path": "README.md", "line": 2, "outdated": false, "body": "Typo", "author": null}]}},
+          {"__typename": "ReviewRequestedEvent", "id": "request-1", "actor": {"login": "author-user"}, "createdAt": "2033-05-18T03:30:00Z", "requestedReviewer": {"slug": "reviewers"}},
           {"__typename": "MergedEvent", "id": "merged-1", "actor": {"login": "author-user"}, "createdAt": "2033-05-18T04:00:00Z"}]}}}}}
       """)
     }
     defer { HostingStub.forget(token) }
     let page = try await client(token).timeline(repository: "example/project", number: 12, after: nil)
     #expect(page.next == nil)
-    #expect(page.events.map(\.event) == ["commented", "changes_requested", "review_comment", "review_comment", "review_comment", "merged"])
+    #expect(page.events.map(\.event) == ["commented", "changes_requested", "review_comment", "review_comment", "review_comment", "review_requested", "merged"])
+    #expect(page.events[5].body == "reviewers")
     #expect(page.events[2].thread?.resolved == true && page.events[3].thread?.resolved == false && page.events[3].thread?.outdated == true)
     #expect(page.events[4].thread?.comments.first?.actor == "ghost")
     #expect(page.events[0].subject == "issue-1" && page.events[0].reactions == [HostingReaction(content: "THUMBS_UP", count: 2, mine: true)])
     #expect(page.events[2].subject == "comment-1" && page.events[2].reactions.isEmpty)
+  }
+
+  /// One person asking several reviewers at once reads as one line naming them, as on GitHub; a later request stays its own.
+  @Test @MainActor func backToBackReviewRequestsReadAsOneLine() {
+    func asked(_ id: Int64, _ actor: String, _ minute: Int64, _ who: String) -> ReadPREvent {
+      ReadPREvent(id: id, event: "review_requested", actor: actor, at: minute * 60000, body: who, thread: nil, truncated: false)
+    }
+    let rows = PullRequestTimeline.grouped([asked(1, "alex", 0, "sam"), asked(2, "alex", 1, "kim"), asked(3, "alex", 2, "sam"), asked(4, "riley", 3, "jo"),
+                                            asked(5, "riley", 30, "lee"), asked(6, "riley", 31, "")])
+    #expect(rows.map(\.event.id) == [1, 4, 5] && rows.map(\.reviewers) == [["sam", "kim", "sam"], ["jo"], ["lee"]])
+    #expect(PullRequestTimeline.requested(rows[0].reviewers) == "requested a review from kim and sam")
+    #expect(PullRequestTimeline.requested([]) == "requested a review")
+    #expect(PullRequestTimeline.requested(["d", "c", "b", "a", "e"]) == "requested a review from a, b, c, and 2 other reviewers")
   }
 
   @Test func filesUseRESTPagesAndKeepMissingPatchesMissing() async throws {

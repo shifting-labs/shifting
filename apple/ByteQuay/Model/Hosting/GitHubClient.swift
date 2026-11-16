@@ -648,8 +648,9 @@ struct GitHubClient: HostingClient {
           }
           return (review.body.isEmpty && !threads.isEmpty && review.event == "commented" ? [] : [review]) + threads
         case "ReviewRequestedEvent":
+          // The body is who was asked: a person's login or a team's slug.
           let who = requestedReviewer?.login ?? requestedReviewer?.slug
-          return [HostingEvent(id: id, event: "review_requested", actor: actor?.login, at: createdAt, body: who.map { "Requested \($0)" } ?? "", thread: nil)]
+          return [HostingEvent(id: id, event: "review_requested", actor: actor?.login, at: createdAt, body: who ?? "", thread: nil)]
         case "MergedEvent": return [HostingEvent(id: id, event: "merged", actor: actor?.login, at: createdAt, body: "", thread: nil)]
         case "ClosedEvent": return [HostingEvent(id: id, event: "closed", actor: actor?.login, at: createdAt, body: "", thread: nil)]
         case "ReopenedEvent": return [HostingEvent(id: id, event: "reopened", actor: actor?.login, at: createdAt, body: "", thread: nil)]
