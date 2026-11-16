@@ -244,11 +244,12 @@ public class GitHubPullRequestWriter
             String nodeId = node(target, number);
             return authorization.map(value -> writes.enqueuePullRequest(token, nodeId, headSha, value)).orElseGet(() -> writes.enqueuePullRequest(token, nodeId, headSha));
         }
-        // The default GitHub merge is a rebase.
+        // The default GitHub merge is a rebase, unless the repository allows only other methods.
         String method = switch (strategy) {
             case SQUASH -> "squash";
             case MERGE -> "merge";
-            default -> "rebase";
+            case REBASE -> "rebase";
+            default -> writes.mergeMethod(token, ref);
         };
         try {
             MergePullRequestCommand command = new MergePullRequestCommand(method, Optional.empty(), Optional.empty(), Optional.of(headSha));

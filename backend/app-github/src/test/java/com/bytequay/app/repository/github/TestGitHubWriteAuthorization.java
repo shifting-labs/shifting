@@ -70,6 +70,10 @@ class TestGitHubWriteAuthorization
     void revocationDuringFallbackLookupDoesNotCallTheQueueOrClaimNoWriteWasAttempted()
     {
         AtomicBoolean current = new AtomicBoolean(true);
+        // A default merge first reads which methods the repository allows.
+        graphServer.expect(requestTo("https://api.github.test/graphql"))
+                .andRespond(withSuccess("{\"data\":{\"repository\":{\"rebaseMergeAllowed\":true,\"squashMergeAllowed\":true,\"mergeCommitAllowed\":true}}}",
+                        MediaType.APPLICATION_JSON));
         server.expect(requestTo("https://api.github.test/repos/sample/project/pulls/7/merge"))
                 .andRespond(withStatus(HttpStatus.METHOD_NOT_ALLOWED).contentType(MediaType.APPLICATION_JSON).body("{\"message\":\"Use merge queue\"}"));
         graphServer.expect(requestTo("https://api.github.test/graphql")).andRespond(request -> {

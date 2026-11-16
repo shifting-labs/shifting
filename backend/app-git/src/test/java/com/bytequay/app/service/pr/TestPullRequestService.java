@@ -3425,11 +3425,15 @@ class TestPullRequestService
     }
 
     @ParameterizedTest
-    @CsvSource({"squash,squash", "default,rebase", "rebase,rebase"})
+    @CsvSource({"squash,squash", "default,rebase", "default,squash", "rebase,rebase"})
     void mergesDirectlyWhenNoQueueIsConfigured(String strategy, String method)
     {
         PullRequestRef ref = PullRequestRef.of("owner", "repo", 7);
         when(store.findByHostingRepository(20, 7)).thenReturn(Optional.of(storedPullRequest()));
+        // A default merge lands by the method the repository allows, rebase first.
+        if (strategy.equals("default")) {
+            when(writes.mergeMethod("pat", ref)).thenReturn(method);
+        }
         when(writes.mergePullRequest(eq("pat"), eq(ref), any(MergePullRequestCommand.class)))
                 .thenReturn(new MergeResult("sha", true, "merged"));
 

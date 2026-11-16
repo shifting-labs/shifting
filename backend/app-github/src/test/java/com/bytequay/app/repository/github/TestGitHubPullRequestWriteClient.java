@@ -23,6 +23,7 @@ import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
@@ -60,6 +61,21 @@ class TestGitHubPullRequestWriteClient
                 new MergePullRequestCommand("rebase", Optional.empty(), Optional.empty(), Optional.of("displayed-head"))))
                 .isInstanceOf(ResponseStatusException.class)
                 .hasMessageContaining("409");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"true,true,true,rebase", "false,true,true,squash", "false,false,true,merge"})
+    void mergesByRebaseUnlessTheRepositoryTurnsItOff(boolean rebase, boolean squash, boolean mergeCommit, String expected)
+    {
+        graphServer.expect(requestTo("https://api.github.test/graphql"))
+                .andExpect(header("Authorization", "Bearer pat"))
+                .andExpect(jsonPath("$.query").value(containsString("rebaseMergeAllowed squashMergeAllowed mergeCommitAllowed")))
+                .andExpect(jsonPath("$.variables.owner").value("owner"))
+                .andExpect(jsonPath("$.variables.name").value("repo"))
+                .andRespond(withSuccess("{\"data\":{\"repository\":{\"rebaseMergeAllowed\":%s,\"squashMergeAllowed\":%s,\"mergeCommitAllowed\":%s}}}"
+                        .formatted(rebase, squash, mergeCommit), MediaType.APPLICATION_JSON));
+
+        assertThat(client.mergeMethod("pat", PullRequestRef.of("owner", "repo", 7))).isEqualTo(expected);
     }
 
     @Test

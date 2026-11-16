@@ -1078,10 +1078,10 @@ Mac it came from; the Mac filter in **Work** narrows what you see.
   **Watched**, and **Recent**, and filter by state, repository, or Circle. A
   pull request shows its conversation, checks, and files. **Approve**, and
   **Merge** or **Close** under **…**, go straight to GitHub or GitLab after
-  you confirm, and only for the version you see; GitHub merges rebase. A queued
-  merge or automatic merge is not merged yet. **Review** asks the Mac for a
-  private review of all commits or a range you pick; **Copy link** copies the
-  pull request's address.
+  you confirm, and only for the version you see; GitHub merges by rebase where
+  the repository allows it. A queued merge or automatic merge is not merged
+  yet. **Review** asks the Mac for a private review of all commits or a range
+  you pick; **Copy link** copies the pull request's address.
 - **Issues and tasks:** an issue's **Start task** starts it on its Mac; edit
   or say its first message first. A task shows its decision or result; guide
   it while it runs, follow up after, or stop it. Swipe a result left to

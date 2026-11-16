@@ -631,7 +631,9 @@ later write fails, the adapter reports which earlier writes succeeded. Each
 provider declares `HostingCapabilities`; the app hides request-changes reviews,
 multi-line selection and fork/backport workflows where a provider lacks them, and
 publishes a saved range on its last line. Merge-train operations fail explicitly.
-The GitLab project's merge method remains authoritative.
+The GitLab project's merge method remains authoritative. A GitHub merge rebases
+unless the repository turns rebasing off; it then squashes, or makes a merge
+commit, as the repository allows.
 
 Account discovery runs through each integration's `PullRequestDiscovery`, for the
 desktop GitHub sign-in and every other connected account. GitHub searches, reads

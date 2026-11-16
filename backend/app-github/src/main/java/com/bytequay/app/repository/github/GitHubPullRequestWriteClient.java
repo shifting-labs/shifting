@@ -514,6 +514,18 @@ public class GitHubPullRequestWriteClient
         return Optional.ofNullable(pullRequest.path("id").textValue());
     }
 
+    /** How a merge lands: by rebase, ByteQuay's default, unless the repository turns rebasing off; then by squash, then by a merge commit. */
+    public String mergeMethod(String pat, PullRequestRef pr)
+    {
+        String query = "query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { rebaseMergeAllowed squashMergeAllowed mergeCommitAllowed } }";
+        JsonNode repository = graphqlData(pat, query, ImmutableMap.of("owner", pr.owner(), "name", pr.repo()),
+                HttpStatus.BAD_GATEWAY, "GitHub merge settings failed").path("repository");
+        if (!repository.path("rebaseMergeAllowed").isBoolean() || !repository.path("squashMergeAllowed").isBoolean() || !repository.path("mergeCommitAllowed").isBoolean()) {
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "GitHub merge settings returned incomplete GraphQL data");
+        }
+        return repository.path("rebaseMergeAllowed").booleanValue() ? "rebase" : repository.path("squashMergeAllowed").booleanValue() ? "squash" : "merge";
+    }
+
     public MergeResult enqueuePullRequest(String pat, String pullRequestNodeId, String headSha)
     {
         return enqueuePullRequest(pat, pullRequestNodeId, headSha, Optional.empty());
