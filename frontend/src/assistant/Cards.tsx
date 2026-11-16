@@ -567,10 +567,7 @@ function TaskNoticeCard({ notice, focused, digest, onOpen, onClear }: NoticeCard
     return (
       <CardRow strip="decide" id={notice.id} focused={focused} urgent={left?.urgent === true} icon={MessageCircleQuestion} tone="warn" verdict={verdict} source={taskSource(notice)}
         side={<StatePill text="Waiting" expiresAt={notice.expiresAt} />} actions={<ActionBar secondary={[{ ...open, label: 'Open task' }, dismiss]} />}>
-        {options.length > 0 && <div className="assistant-options" role="group" aria-label={verdict}>
-          {options.map((option, index) => <button key={option} type="button" className="assistant-option" disabled={answering.busy}
-            onClick={() => void answering.run(() => answer(option, `${answerKey}:${index}`))}>{option}</button>)}
-        </div>}
+        <Options options={options} label={verdict} busy={answering.busy} onPick={(option, index) => void answering.run(() => answer(option, `${answerKey}:${index}`))} />
         {answering.error !== null && <p className="assistant-card__fail" role="alert">{answering.error}</p>}
         {details.trim() !== verdict && <>
           {full && <div className="assistant-full">{details}</div>}
@@ -595,6 +592,15 @@ function TaskNoticeCard({ notice, focused, digest, onOpen, onClear }: NoticeCard
       {line !== '' && <EvidenceLine icon={Activity}>{line}</EvidenceLine>}
     </CardRow>
   );
+}
+
+/** The answers or next steps a card offers, one click each; the first is the recommendation and looks like it. */
+export function Options({ options, label, busy, onPick }: { options: string[]; label: string; busy: boolean; onPick: (option: string, index: number) => void }) {
+  if (options.length === 0) return null;
+  return <div className="assistant-options" role="group" aria-label={label}>
+    {options.map((option, index) => <button key={option} type="button" className={`assistant-option${index === 0 ? ' is-recommended' : ''}`}
+      title={index === 0 ? 'Recommended' : undefined} disabled={busy} onClick={() => onPick(option, index)}>{option}</button>)}
+  </div>;
 }
 
 /** An offer that applies to the task, kept apart from the answer: one click sends the task the words for its own tool. */

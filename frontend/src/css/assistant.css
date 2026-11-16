@@ -969,6 +969,15 @@
 }
 
 .assistant-option:hover:not(:disabled) { background: var(--assistant-selected); }
+
+/* The recommendation comes first and reads like the card's primary action. */
+.assistant-option.is-recommended {
+  border-color: light-dark(rgba(31, 35, 40, 0.15), rgb(210 220 235 / 15%));
+  background: light-dark(#1f883d, #287a43);
+  color: var(--on-solid);
+}
+
+.assistant-option.is-recommended:hover:not(:disabled) { background: light-dark(#1a7f37, #32894f); }
 .assistant-ask .assistant-option { min-height: 24px; padding: 3px 10px; border-color: transparent; border-radius: 12px; background: var(--assistant-pill); }
 
 /* A question that one click cannot answer keeps the task's own form inside the row. */

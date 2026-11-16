@@ -1634,6 +1634,8 @@ async function asksTheTurnsQuestionWithItsAnswers(): Promise<void> {
     await settle();
     assert(card.querySelector('.assistant-full')?.textContent === report, `Details hold the whole report: ${card.querySelector('.assistant-full')?.textContent}`);
     assert(buttonIn(card, 'Open task') !== undefined && buttonIn(card, 'Dismiss') !== undefined, 'It opens its task, and a Dismiss button puts it away');
+    assert(buttonIn(card, 'Keep it')?.classList.contains('is-recommended') === true && buttonIn(card, 'Remove it')?.classList.contains('is-recommended') === false,
+      'The first answer is the recommendation and looks like it');
     buttonIn(card, 'Keep it')?.click();
     await settle();
     assert(JSON.stringify(words.map(call => call.slice(0, 2))) === JSON.stringify([['task-q', 'Keep it']]), `One click answers the task: ${JSON.stringify(words)}`);

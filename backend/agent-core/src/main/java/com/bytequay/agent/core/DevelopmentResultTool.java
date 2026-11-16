@@ -85,7 +85,7 @@ public final class DevelopmentResultTool
                         "description", "Only with readyForDelivery=false: the one decision left open when the turn ends, as the user reads it alone "
                                 + "in ByteQuay's Assistant, not in the task; it is not the question card. "
                                 + "text is a direct question in plain words, such as Keep the old setting name working for one more release?, "
-                                + "with no commit hash, file path, or tool name. options are short answers to click, such as Keep it and Remove it; "
+                                + "with no commit hash, file path, or tool name. options are short answers to click, your recommendation first, such as Keep it and Remove it; "
                                 + "omit them when the answer needs the user's own words."));
         if (bridge.learningSummaryAllowed()) {
             properties.put("learningSummary", ImmutableMap.of(
