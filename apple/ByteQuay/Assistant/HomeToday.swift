@@ -14,36 +14,58 @@
 import ByteQuaySync
 import SwiftUI
 
-/// Today's plan: each row ticks off with its checkbox and expands to say more and offer one action.
+/// Today's plan as one row: the count and the next item to do. It opens to the items, each ticking off with its checkbox and
+/// expanding to say more and offer one action. Without a plan yet it holds the row's place, so the cards below don't move.
 struct TodayCard: View {
-  let today: Feed.Today
+  let today: Feed.Today?
+  @State private var expanded = false
   @State private var open: String?
 
   var body: some View {
-    BQCard(strip: BQ.brand) {
-      CardKicker(icon: "calendar-days", text: "Today", color: BQ.brandText,
-                 side: StatusChip(icon: "check", text: "\(today.done)/\(today.items.count)"))
-      Text(Self.title(today.day)).bqFont(17, 23, weight: .semibold, relativeTo: .headline).foregroundStyle(BQ.fg)
-      VStack(spacing: 0) {
-        ForEach(today.items) { item in
-          TodayRow(item: item, open: open == item.id) { open = open == item.id ? nil : item.id }
+    VStack(alignment: .leading, spacing: 0) {
+      if let today {
+        Button { expanded.toggle() } label: { head(today) }
+          .buttonStyle(.plain)
+          .accessibilityLabel("Today, \(today.done)/\(today.items.count) done")
+          .accessibilityValue(expanded ? "Expanded" : "Collapsed")
+        if expanded {
+          VStack(spacing: 0) {
+            ForEach(today.items) { item in
+              TodayRow(item: item, open: open == item.id) { open = open == item.id ? nil : item.id }
+            }
+          }
+          .padding(.horizontal, 14).padding(.bottom, 4)
         }
+      } else {
+        HStack(spacing: 10) {
+          DesignIcon("calendar-days", size: 18).foregroundStyle(BQ.fg3)
+          Capsule().fill(BQ.pill).frame(width: 120, height: 12)
+        }
+        .padding(.horizontal, 14).frame(minHeight: 52, alignment: .leading)
+        .accessibilityElement().accessibilityLabel("Loading Today")
       }
     }
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .background(BQ.surface, in: RoundedRectangle(cornerRadius: 18))
+    .overlay { RoundedRectangle(cornerRadius: 18).strokeBorder(BQ.line, lineWidth: 1) }
+    .clipShape(RoundedRectangle(cornerRadius: 18))
   }
 
-  private static let parser: DateFormatter = {
-    let parser = DateFormatter()
-    parser.calendar = Calendar(identifier: .gregorian)
-    parser.locale = Locale(identifier: "en_US_POSIX")
-    parser.dateFormat = "yyyy-MM-dd"
-    return parser
-  }()
-
-  /// "Friday, November 14" from the agenda's `yyyy-MM-dd`.
-  static func title(_ day: String) -> String {
-    guard let date = parser.date(from: day) else { return day }
-    return date.formatted(.dateTime.weekday(.wide).month(.wide).day())
+  private func head(_ today: Feed.Today) -> some View {
+    HStack(spacing: 10) {
+      DesignIcon("calendar-days", size: 18).foregroundStyle(BQ.brandText)
+      Text("Today").bqFont(16, 21, weight: .semibold, relativeTo: .callout).foregroundStyle(BQ.fg)
+      Text(verbatim: "\(today.done)/\(today.items.count)").bqFont(14, 19, relativeTo: .subheadline).monospacedDigit().foregroundStyle(BQ.fg2)
+      // The next item to do, while closed.
+      Text(expanded ? "" : today.items.first { !$0.done }?.item.title ?? "")
+        .bqFont(14, 19, relativeTo: .subheadline).foregroundStyle(BQ.fg2).lineLimit(1)
+        .frame(maxWidth: .infinity, alignment: .leading)
+      DesignIcon("chevron-right", size: 17).foregroundStyle(BQ.fg3).rotationEffect(.degrees(expanded ? 90 : 0))
+        .animation(.easeOut(duration: 0.16), value: expanded)
+    }
+    .padding(.horizontal, 14).padding(.vertical, 8)
+    .frame(minHeight: 52)
+    .contentShape(Rectangle())
   }
 }
 
@@ -175,8 +197,8 @@ struct MyWorkSection: View {
     if !groups.isEmpty {
       VStack(alignment: .leading, spacing: 12) {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
-          Text("My work").bqFont(22, 28, weight: .bold, relativeTo: .title3).foregroundStyle(BQ.fg)
-          Text(String(count)).bqFont(15, 20, relativeTo: .subheadline).monospacedDigit().foregroundStyle(BQ.fg2)
+          Text("My work").bqFont(17, 22, weight: .semibold, relativeTo: .headline).foregroundStyle(BQ.fg)
+          Text(String(count)).bqFont(14, 19, relativeTo: .subheadline).monospacedDigit().foregroundStyle(BQ.fg2)
         }
         .padding(.horizontal, 4).accessibilityElement(children: .combine).accessibilityAddTraits(.isHeader)
         BQCard(strip: BQ.brand) {

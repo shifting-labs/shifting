@@ -150,6 +150,16 @@ enum SampleData {
             "workItemID": NSNull(), "number": NSNull(), "title": task?.title ?? "", "state": NSNull()]
   }
 
+  /// The design's sample step logs, oldest first; the newest runs while its task does.
+  private static let activity: [Int: [(kind: String, target: String, minutes: Int)]] = [
+    1: [("read", "src/webhooks/deliver.ts", 13), ("read", "src/webhooks/retry.ts", 12), ("search", "idempotencyKey in src/", 11), ("edit", "src/webhooks/retry.ts", 9),
+        ("edit", "test/webhooks/retry.test.ts", 6), ("run", "npm test -- webhooks", 0)],
+    2: [("read", "package.json", 4), ("search", "date-kit imports", 3), ("run", "npm install date-kit@4.2.0", 0)],
+    3: [("read", "docs/v2/webhooks.md", 8), ("read", "docs/v3/webhooks.md", 7)],
+    6: [("read", "ios/Orders/OrderListView.swift", 38), ("read", "ios/Orders/OrderStore.swift", 35), ("edit", "ios/Orders/OrderListCache.swift", 24),
+        ("run", "xcodebuild test -scheme Orders", 12), ("edit", "ios/OrdersTests/OrderListCacheTests.swift", 0)],
+  ]
+
   private static func taskDetail(_ task: SampleTask, now: Date) -> [String: Any] {
     let millis = ms(now)
     let turn = id(Int(task.id.suffix(2))! + 60)
@@ -162,9 +172,13 @@ enum SampleData {
       "decisions": [], "decisionsUnavailable": false, "truncated": false,
     ]
     if open {
+      let steps = (activity[Int(task.id.suffix(2))!] ?? []).reversed().enumerated().map { index, step in
+        ["kind": step.kind, "target": step.target, "state": index == 0 ? "running" : "done", "at": millis - Int64(step.minutes * 60000)] as [String: Any]
+      }
       detail["currentTurn"] = ["turnID": turn, "state": "RUNNING", "createdAt": millis - Int64(task.minutes * 60000), "startedAt": millis - Int64(task.minutes * 60000),
                                "elapsedMilliseconds": Int64(task.minutes * 60000), "cancellationRequested": false, "request": NSNull(),
-                               "plan": [["text": task.line, "state": "IN_PROGRESS"]], "planTruncated": false, "subagents": NSNull(), "subagentsTruncated": false]
+                               "plan": [["text": task.line, "state": "IN_PROGRESS"]], "planTruncated": false, "subagents": NSNull(), "subagentsTruncated": false,
+                               "activity": steps, "activityCount": steps.count + (task.id == id(1) ? 9 : 0)]
     }
     if task.id == id(2) {
       detail["decisions"] = [["decisionID": id(21), "taskID": task.id, "turnID": turn, "kind": "approval", "title": "Run a command", "detail": "",

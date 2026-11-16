@@ -79,7 +79,10 @@ final class AssistantUITests: XCTestCase {
   func testConnectedTodayAndConversationFromSignedRecords() {
     continueAfterFailure = false
     let app = launch(["--assistant-ui-fixture", "loaded"])
-    XCTAssertTrue(app.staticTexts["Prepare search improvements"].waitForExistence(timeout: 10))
+    let today = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Today, ")).firstMatch
+    XCTAssertTrue(today.waitForExistence(timeout: 10))
+    today.tap()
+    XCTAssertTrue(app.staticTexts["Prepare search improvements"].waitForExistence(timeout: 5))
     XCTAssertFalse(app.staticTexts["Decision"].exists)
     capture("Connected home")
     app.buttons["Chats"].firstMatch.tap()

@@ -190,6 +190,8 @@ struct HoldToTalkButton: View {
   @Environment(Overlays.self) private var overlays
   let target: String
   var size: CGFloat = 40
+  /// The composer's full-width "Hold to talk" bar instead of the round button.
+  var wide = false
   let send: (String) -> Void
   let edit: (String) -> Void
   @State private var hold: Task<Void, Never>?
@@ -199,19 +201,16 @@ struct HoldToTalkButton: View {
   var body: some View {
     let mine = talk.target == target && talk.isRecording
     let cancelling = mine && talk.phase == .recording(cancel: true)
-    DesignIcon("audio-lines", size: 20).foregroundStyle(mine ? .white : BQ.inverse)
-      .frame(width: size, height: size)
-      .background(mine ? (cancelling ? BQ.fg3 : BQ.bad) : BQ.fg, in: Circle())
-      .scaleEffect(mine ? 1.18 : 1)
+    face(mine: mine, cancelling: cancelling)
       .animation(.easeOut(duration: 0.12), value: mine)
-      .contentShape(Circle())
       .highPriorityGesture(
         DragGesture(minimumDistance: 0)
           .updating($pressed) { _, pressed, _ in pressed = true }
           .onChanged { value in
             if talk.target == target {
               let point = value.location
-              talk.arm(point.x < -50 || point.x > size + 50 || point.y < -70 || point.y > size + 50)
+              // The bar cancels on a slide up; the round button on a slide away in any direction.
+              talk.arm(wide ? point.y < -70 : point.x < -50 || point.x > size + 50 || point.y < -70 || point.y > size + 50)
             }
           }
       )
@@ -231,6 +230,7 @@ struct HoldToTalkButton: View {
       }
       .accessibilityElement()
       .accessibilityLabel(mine ? "Stop recording" : "Hold to talk")
+      .accessibilityIdentifier(wide ? "holdToTalkBar" : "holdToTalk")
       .accessibilityHint(mine ? "" : "Double-tap to record, then double-tap again to stop.")
       .accessibilityAddTraits(.isButton)
       .accessibilityAction {
@@ -240,6 +240,27 @@ struct HoldToTalkButton: View {
           talk.begin(target, overlays: overlays, send: send, edit: edit)
         }
       }
+  }
+}
+
+private extension HoldToTalkButton {
+  @ViewBuilder func face(mine: Bool, cancelling: Bool) -> some View {
+    if wide {
+      HStack(spacing: 8) {
+        DesignIcon("audio-lines", size: 18)
+        Text(mine ? (cancelling ? "Release to cancel" : "Release to send") : "Hold to talk").lineLimit(1)
+      }
+      .bqFont(15, 20, weight: .semibold, relativeTo: .subheadline).foregroundStyle(mine ? .white : BQ.fg)
+      .frame(maxWidth: .infinity, minHeight: 44)
+      .background(mine ? (cancelling ? BQ.fg3 : BQ.bad) : BQ.pill, in: Capsule())
+      .contentShape(Capsule())
+    } else {
+      DesignIcon("audio-lines", size: 20).foregroundStyle(mine ? .white : BQ.inverse)
+        .frame(width: size, height: size)
+        .background(mine ? (cancelling ? BQ.fg3 : BQ.bad) : BQ.fg, in: Circle())
+        .scaleEffect(mine ? 1.18 : 1)
+        .contentShape(Circle())
+    }
   }
 }
 

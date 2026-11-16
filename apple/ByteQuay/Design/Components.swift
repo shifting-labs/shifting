@@ -13,24 +13,112 @@
  */
 import SwiftUI
 
-/// The design's card: a 3-point state strip at the left, then its rows 10 apart.
+/// A card's tone in the design: a soft glow from the top right over a tinted base, its border, and its icon tile.
+enum CardTone {
+  case decision, running, result, neutral
+
+  var base: Color {
+    switch self {
+    case .decision: BQ.color(0xFFFDF6, 0x2A2820)
+    case .running: BQ.color(0xF8FBFF, 0x262C36)
+    case .result: BQ.color(0xF7FCF8, 0x25302A)
+    case .neutral: BQ.color(0xF6F8FA, 0x24272E)
+    }
+  }
+
+  var glow: Color {
+    switch self {
+    case .decision: BQ.color(0xD4A72C, 0.18, 0xEAC479, 0.13)
+    case .running: BQ.color(0x0969DA, 0.11, 0x80B6FF, 0.11)
+    case .result: BQ.color(0x1A7F37, 0.11, 0x7DCE96, 0.10)
+    case .neutral: .clear
+    }
+  }
+
+  var border: Color {
+    switch self {
+    case .decision: BQ.color(0xEFE2B8, 0x4A4230)
+    case .running: BQ.color(0xD6E4F5, 0x3A4A63)
+    case .result: BQ.color(0xD3EAD9, 0x38503F)
+    case .neutral: BQ.line
+    }
+  }
+
+  var tile: Color {
+    switch self {
+    case .decision: BQ.color(0xFBEFC9, 0x463C22)
+    case .running: BQ.color(0xDCEBFD, 0x2B3D58)
+    case .result: BQ.color(0xD9F2DF, 0x2C4434)
+    case .neutral: BQ.pill
+    }
+  }
+}
+
+/// The design's card, its rows 10 apart: tinted by its tone, or plain with a 3-point state strip at the left.
 struct BQCard<Content: View>: View {
   var strip: Color?
-  var border: Color = BQ.line
+  var tone: CardTone?
+  var border: Color?
   var background: Color = BQ.surface
   @ViewBuilder var content: Content
 
   var body: some View {
+    let shape = RoundedRectangle(cornerRadius: tone == nil ? 18 : 20)
     VStack(alignment: .leading, spacing: 10) { content }
       .frame(maxWidth: .infinity, alignment: .leading)
-      .padding(EdgeInsets(top: 14, leading: 18, bottom: 14, trailing: 14))
-      .background(background, in: RoundedRectangle(cornerRadius: 18))
-      .overlay { RoundedRectangle(cornerRadius: 18).strokeBorder(border, lineWidth: 1) }
+      .padding(EdgeInsets(top: 14, leading: tone == nil ? 18 : 14, bottom: 14, trailing: 14))
+      .background {
+        if let tone {
+          shape.fill(tone.base).overlay {
+            EllipticalGradient(colors: [tone.glow, tone.glow.opacity(0)], center: .topTrailing, startRadiusFraction: 0, endRadiusFraction: 0.58).clipShape(shape)
+          }
+        } else {
+          shape.fill(background)
+        }
+      }
+      .overlay { shape.strokeBorder(border ?? tone?.border ?? BQ.line, lineWidth: 1) }
       .overlay(alignment: .leading) {
-        if let strip {
+        if let strip, tone == nil {
           RoundedRectangle(cornerRadius: 2).fill(strip).frame(width: 3).padding(.vertical, 16).padding(.leading, 7)
         }
       }
+  }
+}
+
+/// A tinted card's first row: what it is as an icon tile, its title beside it, and a chevron that opens its source. A running
+/// card's icon pulses a few times, then rests.
+struct CardHead: View {
+  let icon: String
+  let color: Color
+  let tone: CardTone
+  /// What the tile stands for, for VoiceOver: Approval, Question, Running, Result.
+  let kind: String
+  let title: AttributedString
+  var pulsing = false
+  var open: (() -> Void)?
+  var openLabel = "Open task"
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  @State private var dim = false
+
+  var body: some View {
+    HStack(alignment: .top, spacing: 10) {
+      DesignIcon(icon, size: 16).foregroundStyle(color).opacity(dim ? 0.25 : 1)
+        .frame(width: 28, height: 28).background(tone.tile, in: RoundedRectangle(cornerRadius: 9))
+        .accessibilityLabel(kind)
+        .task(id: pulsing) {
+          guard pulsing, !reduceMotion else { return }
+          withAnimation(.easeInOut(duration: 1.3).repeatCount(6, autoreverses: true)) { dim = true }
+          do { try await Task.sleep(for: .seconds(7.8)) } catch { return }
+          dim = false
+        }
+      Text(title).bqTitle().foregroundStyle(BQ.fg).lineLimit(2).padding(.top, 4)
+        .frame(maxWidth: .infinity, alignment: .leading)
+      if let open {
+        Button(action: open) { DesignIcon("chevron-right", size: 18).frame(width: 32, height: 32) }
+          .buttonStyle(.plain).foregroundStyle(BQ.fg3).padding(.trailing, -6)
+          .accessibilityLabel(openLabel)
+      }
+    }
   }
 }
 

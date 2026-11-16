@@ -50,6 +50,14 @@ enum BQ {
   static let headerLift: CGFloat = 8
   static let scrim = Color.black.opacity(0.32)
 
+  /// A color with its own opacity in each appearance, such as a card's glow.
+  static func color(_ light: UInt32, _ lightAlpha: CGFloat, _ dark: UInt32, _ darkAlpha: CGFloat) -> Color {
+    Color(uiColor: UIColor { traits in
+      let (hex, alpha) = traits.userInterfaceStyle == .dark ? (dark, darkAlpha) : (light, lightAlpha)
+      return UIColor(red: CGFloat((hex >> 16) & 255) / 255, green: CGFloat((hex >> 8) & 255) / 255, blue: CGFloat(hex & 255) / 255, alpha: alpha)
+    })
+  }
+
   static func color(_ light: UInt32, _ dark: UInt32) -> Color {
     Color(uiColor: UIColor { traits in
       let hex = traits.userInterfaceStyle == .dark ? dark : light

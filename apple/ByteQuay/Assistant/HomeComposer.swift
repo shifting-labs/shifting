@@ -14,7 +14,8 @@
 import ByteQuaySync
 import SwiftUI
 
-/// The home composer: two rows of 19-point text, the destination Mac, and the hold-to-talk button. The keyboard's send key starts a chat.
+/// The home composer, floating above the tab bar: the message, the destination Mac, and the full-width hold-to-talk bar. The
+/// keyboard's send key starts a chat.
 struct HomeComposer: View {
   @Environment(AppStore.self) private var store
   @Environment(CompanionSyncService.self) private var sync
@@ -27,17 +28,17 @@ struct HomeComposer: View {
   var body: some View {
     let feed = Feed(store: store, sync: sync)
     let mac = destination.map { feed.mac($0) }
-    VStack(alignment: .leading, spacing: 4) {
+    VStack(alignment: .leading, spacing: 0) {
       if talk.target == "home" {
-        TalkPanel(verb: "Sending", now: "Send")
+        TalkPanel(verb: "Sending", now: "Send").padding(.vertical, 6).padding(.trailing, 6)
       } else {
         if talk.reviewing == "home", !draft.wrappedValue.isEmpty {
-          DictatedLabel()
+          DictatedLabel().padding(.top, 6)
         }
-        TextField("Ask the Assistant", text: draft.sendingOnReturn(send), axis: .vertical)
-          .lineLimit(2, reservesSpace: true)
-          .bqFont(19, 25, relativeTo: .title3).foregroundStyle(BQ.fg)
-          .padding(.trailing, 8).padding(.top, 2).padding(.bottom, 4)
+        TextField("Message the Assistant", text: draft.sendingOnReturn(send), axis: .vertical)
+          .lineLimit(1 ... 5)
+          .bqFont(17, 22).foregroundStyle(BQ.fg)
+          .padding(.trailing, 6).padding(.top, 8).padding(.bottom, 4)
           .focused($focused).submitLabel(.send)
           .accessibilityLabel("Message the Assistant")
       }
@@ -45,9 +46,8 @@ struct HomeComposer: View {
         if let mac {
           MacPill(mac: mac) { pickDestination(feed) }
         }
-        Spacer(minLength: 0)
         if let macID = destination {
-          HoldToTalkButton(target: "home") { text in
+          HoldToTalkButton(target: "home", wide: true) { text in
             store.setDraft(text, for: macID)
             send()
           } edit: { text in
@@ -58,10 +58,10 @@ struct HomeComposer: View {
       }
       .frame(minHeight: 44)
     }
-    .padding(EdgeInsets(top: 12, leading: 16, bottom: 8, trailing: 8))
-    .background(BQ.surface, in: RoundedRectangle(cornerRadius: 24))
-    .overlay { RoundedRectangle(cornerRadius: 24).strokeBorder(BQ.line, lineWidth: 1) }
-    .shadow(color: .black.opacity(0.08), radius: 12, y: 6)
+    .padding(EdgeInsets(top: 6, leading: 14, bottom: 6, trailing: 6))
+    .background(BQ.surface, in: RoundedRectangle(cornerRadius: 26))
+    .overlay { RoundedRectangle(cornerRadius: 26).strokeBorder(BQ.line, lineWidth: 1) }
+    .shadow(color: .black.opacity(0.08), radius: 10, y: 4)
   }
 
   private var draft: Binding<String> {

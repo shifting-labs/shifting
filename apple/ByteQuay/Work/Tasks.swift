@@ -238,6 +238,9 @@ struct TaskScreen: View {
               DesignIcon("activity", size: 16).foregroundStyle(BQ.fg2)
               Text(activity(task, run: run)).bqFont(16, 21, relativeTo: .callout).foregroundStyle(BQ.fg)
             }
+            if let turn = run.detail?.currentTurn, let steps = turn.activity, !steps.isEmpty {
+              ActivityList(steps: steps, count: max(turn.activityCount ?? 0, steps.count), mac: mac)
+            }
             if let decision = feed.decisions.first(where: { $0.task?.id == task.id && $0.mac.id == task.macID }) {
               DecisionCard(decision: decision)
             }
@@ -337,6 +340,54 @@ struct PromptField: View {
       } edit: { text = $0 }
         .padding(8)
     }
+  }
+}
+
+/// The running turn's newest steps, as the Mac names them: what the agent is reading, editing or running now, then what it did.
+private struct ActivityList: View {
+  let steps: [ReadTaskActivityStep]
+  let count: Int
+  let mac: MacBadge
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 8) {
+      HStack(spacing: 6) {
+        Text("Activity").textCase(.uppercase)
+        Text(String(count)).fontWeight(.medium)
+      }
+      .bqFont(13, 18, weight: .semibold, relativeTo: .footnote).foregroundStyle(BQ.fg2).kerning(0.3)
+      VStack(spacing: 0) {
+        ForEach(steps.indices, id: \.self) { index in
+          let step = steps[index]
+          let now = step.state == .running
+          HStack(alignment: .center, spacing: 12) {
+            DesignIcon(now ? "activity" : step.icon, size: 16).foregroundStyle(now ? BQ.info : step.state == .failed ? BQ.bad : BQ.fg2)
+              .frame(width: 30, height: 30).background(now ? BQ.infoTint : BQ.pill, in: RoundedRectangle(cornerRadius: 8))
+            VStack(alignment: .leading, spacing: 1) {
+              Text(step.verb).bqFont(13, 17, weight: .semibold, relativeTo: .footnote).foregroundStyle(now ? BQ.info : BQ.fg2)
+              Text(verbatim: step.target).bqFont(14, 19, mono: true, relativeTo: .subheadline).foregroundStyle(BQ.fg).lineLimit(2)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            Text(now ? String(localized: "now") : Feed.shortAge(Date(milliseconds: step.at))).bqFont(13, 18, relativeTo: .footnote).foregroundStyle(BQ.fg2)
+          }
+          .padding(.horizontal, 14).padding(.vertical, 10)
+          .overlay(alignment: .top) {
+            if index > 0 {
+              Rectangle().fill(BQ.sep).frame(height: 0.5).padding(.leading, 56)
+            }
+          }
+          .accessibilityElement(children: .combine)
+        }
+        if count > steps.count {
+          Text("\(count - steps.count) earlier steps on \(mac.name)").bqFont(13, 18, relativeTo: .footnote).foregroundStyle(BQ.fg2)
+            .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 14).padding(.vertical, 10)
+            .overlay(alignment: .top) { Rectangle().fill(BQ.sep).frame(height: 0.5) }
+        }
+      }
+      .background(BQ.surface, in: RoundedRectangle(cornerRadius: 14))
+      .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(BQ.line, lineWidth: 1) }
+    }
+    .padding(.top, 4)
   }
 }
 

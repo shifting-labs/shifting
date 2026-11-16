@@ -14,7 +14,7 @@
 import ByteQuaySync
 import SwiftUI
 
-/// The app's first screen: the logo, the composer, then Decision, Today, Running, Results and My work.
+/// The app's first screen: the logo, Today, then Decision, Running, Results and My work, with the composer floating at the bottom.
 struct AssistantHome: View {
   @Environment(AppStore.self) private var store
   @Environment(CompanionSyncService.self) private var sync
@@ -24,6 +24,8 @@ struct AssistantHome: View {
   @State private var notificationsOff = false
   /// When a jump to a question's card started waiting for the Mac's snapshot to show it.
   @State private var waitingSince: Date?
+  /// The screen's bottom inset: the home indicator, or the keyboard while typing.
+  @State private var bottomInset: CGFloat = 0
 
   var body: some View {
     let feed = Feed(store: store, sync: sync)
@@ -40,14 +42,22 @@ struct AssistantHome: View {
               NoMacs()
             } else {
               Logo().frame(maxWidth: .infinity).padding(.top, 10).padding(.bottom, 4)
-              HomeComposer(destination: currentDestination(feed))
               HomeSections(feed: feed)
             }
           }
           .padding(.horizontal, 16)
-          .padding(.bottom, 120)
+          .padding(.bottom, 16)
         }
         .scrollDismissesKeyboard(.interactively)
+        // Floats above the tab bar, which sits 86 points above the screen's bottom edge, and above the keyboard while typing.
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+          if !feed.isWaitingForMacs, !feed.macs.isEmpty {
+            HomeComposer(destination: currentDestination(feed))
+              .padding(.horizontal, 10).padding(.top, 10).padding(.bottom, shell.showsTabBar ? max(8, 94 - bottomInset) : 8)
+              .background(LinearGradient(stops: [.init(color: BQ.page, location: 0.28), .init(color: BQ.page.opacity(0), location: 1)],
+                                         startPoint: .bottom, endPoint: .top))
+          }
+        }
         .onChange(of: shell.jump, initial: true) {
           waitingSince = nil
           scroll(feed, with: scroller)
@@ -57,6 +67,7 @@ struct AssistantHome: View {
       }
     }
     .background(BQ.page)
+    .onGeometryChange(for: CGFloat.self, of: \.safeAreaInsets.bottom) { bottomInset = $0 }
     .toolbar(.hidden, for: .navigationBar)
     // What can change any moment every 20 seconds, the rest every minute, and My work's pull requests every two, since GitHub is
     // asked each time.
@@ -234,11 +245,9 @@ struct NoMacs: View {
 }
 
 struct LoadingCards: View {
-  var count = 3
-
   var body: some View {
     VStack(spacing: 12) {
-      ForEach([0.28, 0.35, 0.42].prefix(count), id: \.self) { first in
+      ForEach([0.28, 0.35, 0.42], id: \.self) { first in
         VStack(alignment: .leading, spacing: 10) {
           bar(first, 12)
           bar(0.88 - first / 3, 16)

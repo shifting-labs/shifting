@@ -204,9 +204,10 @@ final class Feed {
       task.scopedID
     }
 
-    /// The step the agent is on, when the Mac reports one.
+    /// What the agent is doing now, for a card or row: its newest step from the Mac's log ("Reading IndexWriter.java",
+    /// "Running mvn test"), else the plan step it is on.
     var step: String? {
-      detail?.currentTurn?.plan?.first { $0.state == .inProgress }?.text
+      detail?.currentTurn?.activity?.first?.title ?? detail?.currentTurn?.plan?.first { $0.state == .inProgress }?.text
     }
 
     /// The step the agent is on, else what it was asked.

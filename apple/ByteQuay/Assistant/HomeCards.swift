@@ -24,17 +24,14 @@ struct HomeSections: View {
     let today = feed.today
     let running = feed.running
     let results = feed.results(keeping: shell.undo?.key)
+    if today != nil || feed.todayExpected {
+      TodayCard(today: today).id("section-today")
+    }
     // A section shows only while it has a card.
     if !decisions.isEmpty {
       section("Decision", count: String(decisions.count)) {
         ForEach(decisions) { DecisionCard(decision: $0).id("decision-\($0.id.lowercased())") }
       }
-    }
-    if let today {
-      section("Today", count: "\(today.done)/\(today.items.count)") { TodayCard(today: today) }
-    } else if feed.todayExpected {
-      // Its place, so the plan arriving doesn't push the cards below down.
-      section("Today", count: "") { LoadingCards(count: 1) }
     }
     if !running.isEmpty {
       section("Running", count: String(running.filter { $0.task.status == .running }.count)) {
@@ -52,8 +49,8 @@ struct HomeSections: View {
   private func section(_ title: String, count: String, @ViewBuilder cards: () -> some View) -> some View {
     VStack(alignment: .leading, spacing: 12) {
       HStack(alignment: .firstTextBaseline, spacing: 8) {
-        Text(title).bqFont(22, 28, weight: .bold, relativeTo: .title3).foregroundStyle(BQ.fg)
-        Text(count).bqFont(15, 20, relativeTo: .subheadline).monospacedDigit().foregroundStyle(BQ.fg2)
+        Text(title).bqFont(17, 22, weight: .semibold, relativeTo: .headline).foregroundStyle(BQ.fg)
+        Text(count).bqFont(14, 19, relativeTo: .subheadline).monospacedDigit().foregroundStyle(BQ.fg2)
       }
       .padding(.horizontal, 4)
       .accessibilityElement(children: .combine).accessibilityAddTraits(.isHeader)
@@ -72,21 +69,17 @@ struct CardMeta: View {
   var pullRequest: Int?
   var agent: String?
   var text = ""
+  /// A chip in front, such as a decision's countdown or how long a task has run.
+  var side: StatusChip?
 
   var body: some View {
-    ViewThatFits(in: .horizontal) {
-      HStack(spacing: 8) {
-        machine
-        source
-        rest
+    FlowRow(spacing: 10, lineSpacing: 4) {
+      if let side {
+        side
       }
-      VStack(alignment: .leading, spacing: 3) {
-        HStack(spacing: 8) {
-          machine
-          source
-        }
-        HStack(spacing: 8) { rest }
-      }
+      machine
+      source
+      rest
     }
     .bqFont(13, 18, relativeTo: .footnote)
     .foregroundStyle(BQ.fg2)
@@ -168,12 +161,11 @@ struct DecisionCard: View {
 
   var body: some View {
     let urgent = decision.reply == nil && (lastMinute || decision.deadline.timeIntervalSinceNow < 60)
-    BQCard(strip: BQ.gold, border: urgent ? BQ.gold : BQ.line) {
-      CardKicker(icon: decision.isQuestion ? "message-circle-question" : "shield-alert", text: decision.isQuestion ? "Question" : "Approval", color: BQ.warn,
-                 side: decision.reply == nil ? StatusChip(icon: "timer", until: decision.deadline) : nil,
-                 open: { openTask() })
-      Text(MarkdownView.title(decision.title)).bqTitle().foregroundStyle(BQ.fg)
-      CardMeta(mac: decision.mac, repository: decision.task?.repository, agent: decision.task?.agent)
+    BQCard(tone: .decision, border: urgent ? BQ.gold : nil) {
+      CardHead(icon: decision.isQuestion ? "circle-help" : "shield-question", color: BQ.warn, tone: .decision,
+               kind: decision.isQuestion ? String(localized: "Question") : String(localized: "Approval"), title: MarkdownView.title(decision.title)) { openTask() }
+      CardMeta(mac: decision.mac, repository: decision.task?.repository, agent: decision.task?.agent,
+               side: decision.reply == nil ? StatusChip(icon: "timer", until: decision.deadline) : nil)
       if decision.mac.needsUpdate {
         UpdateLine(mac: decision.mac)
       } else if let reply = decision.reply {
@@ -352,12 +344,16 @@ struct RunCard: View {
 
   var body: some View {
     let stopped = run.task.status != .running
-    BQCard(strip: stopped ? BQ.strip0 : BQ.info) {
-      CardKicker(icon: stopped ? "circle-stop" : "loader", text: stopped ? "Stopped" : "Running", color: stopped ? BQ.fg2 : BQ.info, spinning: !stopped,
-                 side: StatusChip(icon: "clock", text: Feed.span(TimeInterval(run.task.elapsedSeconds))), open: { shell.open(task: run.task) })
-      Text(MarkdownView.title(run.task.title)).bqTitle().foregroundStyle(BQ.fg)
-      CardMeta(mac: run.mac, repository: run.task.repository, agent: run.task.agent)
-      Text(stopped ? stoppedLine : run.line).bqFont(15, 20, relativeTo: .subheadline).foregroundStyle(BQ.fg2)
+    BQCard(tone: stopped ? .neutral : .running) {
+      CardHead(icon: stopped ? "circle-pause" : "activity", color: stopped ? BQ.fg2 : BQ.info, tone: stopped ? .neutral : .running,
+               kind: stopped ? String(localized: "Stopped") : String(localized: "Running"), title: MarkdownView.title(run.task.title), pulsing: !stopped)
+      {
+        shell.open(task: run.task)
+      }
+      CardMeta(mac: run.mac, repository: run.task.repository, agent: run.task.agent,
+               side: StatusChip(icon: "clock", text: Feed.span(TimeInterval(run.task.elapsedSeconds))))
+      // What it is doing now: the newest step the Mac logged, such as "Reading IndexWriter.java" or "Running mvn test".
+      Text(stopped ? stoppedLine : run.step ?? run.line).bqFont(15, 20, relativeTo: .subheadline).foregroundStyle(BQ.fg2).lineLimit(2)
       if run.mac.needsUpdate {
         UpdateLine(mac: run.mac)
       } else if !stopped {
@@ -410,7 +406,7 @@ struct ResultCard: View {
   var body: some View {
     let key = Feed.resultKey(macID: result.run.mac.id, id: result.id)
     if shell.undo?.key == key {
-      BQCard(strip: BQ.info) {
+      BQCard(tone: .neutral) {
         HStack(spacing: 10) {
           DesignIcon("archive", size: 16).foregroundStyle(BQ.fg2)
           Text("Dismissed · \(result.title)").bqFont(15, 20, relativeTo: .subheadline).foregroundStyle(BQ.fg2).lineLimit(1)
@@ -431,14 +427,13 @@ struct ResultCard: View {
   /// The design's result card, carrying facts rather than the agent's own words: a review's pull request and findings, or a
   /// task's state, turns, time and any pull request it opened.
   private var card: some View {
-    BQCard(strip: BQ.info) {
+    BQCard(tone: .result) {
       // The card itself opens the task; Continue and dismiss are its only buttons.
       Button { shell.open(task: result.run.task) } label: {
         VStack(alignment: .leading, spacing: 10) {
-          CardKicker(icon: "circle-check", text: "Result", color: BQ.ok,
-                     side: StatusChip(icon: "clock", text: Feed.clock(Date(milliseconds: result.entry.occurredAt))))
-          Text(MarkdownView.title(result.title)).bqTitle().foregroundStyle(BQ.fg)
-          CardMeta(mac: result.run.mac, repository: result.subject.repository, pullRequest: result.subject.pullRequest, agent: result.run.task.agent)
+          CardHead(icon: "badge-check", color: BQ.ok, tone: .result, kind: String(localized: "Result"), title: MarkdownView.title(result.title))
+          CardMeta(mac: result.run.mac, repository: result.subject.repository, pullRequest: result.subject.pullRequest, agent: result.run.task.agent,
+                   side: StatusChip(icon: "clock", text: Feed.clock(Date(milliseconds: result.entry.occurredAt))))
           Facts(facts: result.facts)
         }
         .frame(maxWidth: .infinity, alignment: .leading)

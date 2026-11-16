@@ -108,9 +108,21 @@ struct ReadTaskCurrentTurn: Decodable, Equatable, Sendable {
   let planTruncated: Bool
   let subagents: [ReadTaskCurrentSubagent]?
   let subagentsTruncated: Bool
+  /// Its newest steps, newest first, as titles only; a Mac from before steps sends none.
+  var activity: [ReadTaskActivityStep]?
+  /// How many steps the turn has taken, of which `activity` is the newest.
+  var activityCount: Int?
 
   fileprivate func validate() throws {
     try taskUUID(turnID)
+    if let activity {
+      try ReadBounds.count(activity, 8)
+      guard (activityCount ?? 0) >= activity.count else { throw PairingError.invalidData }
+      for step in activity {
+        try ReadBounds.text(step.target, 300)
+        try ReadBounds.time(step.at)
+      }
+    }
     guard ["ACCEPTED", "RUNNING"].contains(state), !planTruncated || plan != nil, !subagentsTruncated || subagents != nil else { throw PairingError.invalidData }
     try ReadBounds.time(createdAt)
     try ReadBounds.optionalTime(startedAt)
@@ -189,6 +201,58 @@ struct ReadTaskCurrentRequest: Decodable, Equatable, Sendable {
       case .steer: "Latest delivered guidance"
       }
     }
+  }
+}
+
+/// One step of a running turn as the Mac names it: what the agent read, searched, edited or ran, never its output.
+struct ReadTaskActivityStep: Decodable, Equatable, Sendable {
+  enum Kind: String, Decodable, Sendable {
+    case read, list, search, edit, add, delete, rename, run, tool
+  }
+
+  enum State: String, Decodable, Sendable {
+    case running, done, failed
+  }
+
+  let kind: Kind
+  let target: String
+  let state: State
+  let at: Int64
+
+  /// "Reading" while it runs, "Read" once done, as the design's activity rows say it.
+  var verb: String {
+    let (now, done) = switch kind {
+    case .read: (String(localized: "Reading"), String(localized: "Read"))
+    case .list: (String(localized: "Listing"), String(localized: "Listed"))
+    case .search: (String(localized: "Searching"), String(localized: "Searched"))
+    case .edit: (String(localized: "Editing"), String(localized: "Edited"))
+    case .add: (String(localized: "Adding"), String(localized: "Added"))
+    case .delete: (String(localized: "Deleting"), String(localized: "Deleted"))
+    case .rename: (String(localized: "Renaming"), String(localized: "Renamed"))
+    case .run: (String(localized: "Running"), String(localized: "Ran"))
+    case .tool: (String(localized: "Using"), String(localized: "Used"))
+    }
+    return state == .running ? now : done
+  }
+
+  var icon: String {
+    switch kind {
+    case .read: "file-text"
+    case .list: "folder-open"
+    case .search: "search"
+    case .edit, .add, .delete, .rename: "file-pen-line"
+    case .run: "square-terminal"
+    case .tool: "wrench"
+    }
+  }
+
+  /// One line for a card: "Reading IndexWriter.java", "Running mvn test"; a file shows by its name.
+  var title: String {
+    let name = switch kind {
+    case .read, .edit, .add, .delete, .rename: (target as NSString).lastPathComponent
+    default: target
+    }
+    return "\(verb) \(name.isEmpty ? target : name)"
   }
 }
 
