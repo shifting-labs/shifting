@@ -288,6 +288,8 @@ async function runCommitMessages(): Promise<string> {
     assert(getComputedStyle(message).backgroundColor === getComputedStyle(element('.pull-diff-file__header')).backgroundColor
       && getComputedStyle(element('.pull-commit-message pre')).whiteSpace === 'pre',
     'The message card must use the shaded diff-header background and preserve authored line breaks');
+    assert(getComputedStyle(element('.pull-diff-file__code-scroll')).overflowY === 'visible',
+      'A diff card must scroll with the pane, not inside itself');
     const footer = element<HTMLElement>('.pull-commit-message footer');
     assert(footer.querySelector('strong')?.textContent === 'alice' && footer.querySelector('time')?.dateTime === history[0].authoredAt
       && footer.getBoundingClientRect().top >= element('.pull-commit-message__body').getBoundingClientRect().bottom
