@@ -72,6 +72,8 @@ struct WorkHome: View {
       }
     }
     .modifier(ReadPolling(addresses: feed.macs.map { ReadAddress(macID: $0.id, query: .catalog) }))
+    // Pull requests counts yours and those asking for your review from each repository's first page, as Home does.
+    .modifier(ReadPolling(addresses: store.repositories.filter { $0.isVisible && store.canRead($0) }.map(PullRequestList.firstPage), interval: .seconds(120)))
   }
 
   @ViewBuilder private func content(_ feed: Feed) -> some View {
