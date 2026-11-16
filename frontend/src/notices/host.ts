@@ -13,7 +13,8 @@
  */
 import { app, ipcMain, Notification, shell, WebContentsView, type BrowserWindow, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron';
 import path from 'node:path';
-import { APPROVAL_NOTICE, NOTICE_WIDTH, REPLIES_NOTICE, RULE_NOTICE, RULE_RESULT_NOTICE, interrupts, isDecision, noticeLabel, parseNotices, type AppNotice, type NoticeSnapshot } from './contracts';
+import { APPROVAL_NOTICE, NOTICE_WIDTH, REPLIES_NOTICE, RULE_NOTICE, RULE_RESULT_NOTICE, announces, interrupts, isDecision, noticeLabel, parseNotices, type AppNotice,
+  type NoticeSnapshot } from './contracts';
 import { NoticeStore } from './store';
 
 /** One trusted app surface above native browser/editor views; its bridge cannot execute task actions. */
@@ -172,13 +173,13 @@ export class NoticeHost {
     const window = this.window();
     const away = !window || window.isDestroyed() || !window.isFocused();
     for (const notice of notices) {
-      if (interrupts(notice) && popupIds.includes(notice.id) && !this.announced.has(notice.id)) this.announced.set(notice.id, away ? this.notify(notice) : null);
+      if (announces(notice) && popupIds.includes(notice.id) && !this.announced.has(notice.id)) this.announced.set(notice.id, away ? this.notify(notice) : null);
     }
   }
 
   private notify(notice: AppNotice): Notification | null {
     // Platform support does not imply permission: unsigned macOS builds also pass isSupported() and then fail.
-    if (!interrupts(notice) || this.nativeDisabled || !Notification.isSupported()) return null;
+    if (!announces(notice) || this.nativeDisabled || !Notification.isSupported()) return null;
     // A notification stays in Notification Center, so it names when the wait ends rather than a count that goes stale.
     const until = notice.expiresAt === undefined ? null : new Date(notice.expiresAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
     try {

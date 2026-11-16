@@ -81,10 +81,10 @@ export async function run() {
       && host.querySelectorAll('button').length === 2, 'No launcher, list, pages, fold tab or stacked preview: only the alert’s action and ×');
     assert(front.querySelector('h2')?.textContent === 'Review the settings screen' && !front.querySelector('.app-notice__changes'),
       'Tasks without PR context keep their title and omit change counts');
-    assert(front.querySelector('.app-notice__head')?.textContent?.startsWith('Turn finished') && front.querySelector('.app-notice__time')?.textContent === 'just now'
+    assert(front.querySelector('.app-notice__head')?.textContent?.startsWith('Work delivered') && front.querySelector('.app-notice__time')?.textContent === 'just now'
       && !front.querySelector('.app-notice__message'), 'Completed tasks state the outcome and its age without a generic message');
-    assert(action()?.textContent === 'View response' && front.querySelector('.app-notice__actions span')?.textContent === 'bytequay/bytequay',
-      'A completion opens its response, and the action row names the task repository');
+    assert(action()?.textContent === 'View result' && front.querySelector('.app-notice__actions span')?.textContent === 'bytequay/bytequay',
+      'A completion opens its result, and the action row names the task repository');
     state = { ...state, notices: state.notices.map(notice => notice.id !== 'done' ? notice : { ...notice, pullRequest: 'bytequay/bytequay#58',
       message: 'Draft PR #58 · checks running' }) }; listener(state); await wait();
     front = alert(); assert(front, 'Delivered alert missing');

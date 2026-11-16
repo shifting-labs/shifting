@@ -15,10 +15,13 @@ import type { AgentRuleRunDto, AssistantReportDto } from '../types';
 import { parseAgentRuleRuns } from '../agents/contracts';
 
 export const NOTICE_KINDS = ['TURN_FINISHED', 'QUESTION', 'APPROVAL', 'FAILURE', 'RECOVERY', 'STUCK', 'QUEUE_PAUSED', 'CI_ATTENTION', 'NEXT_WORK'] as const;
+const DELIVERIES = ['PASSIVE', 'ANNOUNCE', 'INTERRUPT'] as const;
+type Delivery = typeof DELIVERIES[number];
 export const NOTICE_WIDTH = 340;
 export type NoticeKind = typeof NOTICE_KINDS[number];
 export type AppNotice = {
-  delivery: 'PASSIVE' | 'INTERRUPT';
+  /** ANNOUNCE tells the user once, for work that was delivered; INTERRUPT waits on them until they act. */
+  delivery: Delivery;
   deliveryReason: string;
   report: AssistantReportDto | null;
   ruleRun?: AgentRuleRunDto | null;
@@ -59,6 +62,8 @@ export const QUESTION_NOTICE = 'question:';
  */
 export const REPLIES_NOTICE = 'replies:';
 export const interrupts = (notice: AppNotice): boolean => notice.delivery === 'INTERRUPT';
+/** Whether a notice alerts: delivered work once, and anything that waits on the user. */
+export const announces = (notice: AppNotice): boolean => notice.delivery !== 'PASSIVE';
 export const needsAction = (notice: AppNotice): boolean => notice.kind !== 'TURN_FINISHED' && notice.kind !== 'NEXT_WORK';
 /**
  * A focused decision belongs in Decision and My work's marks. Serious failures remain under Results with their interruption policy.
@@ -66,13 +71,13 @@ export const needsAction = (notice: AppNotice): boolean => notice.kind !== 'TURN
 export const isDecision = (notice: AppNotice): boolean => interrupts(notice) && needsAction(notice) && notice.kind !== 'FAILURE';
 /** A decision's label says what waits on the user, as its card's own state does, rather than naming the task's internal state. */
 export const NOTICE_LABELS: Record<NoticeKind, string> = {
-  TURN_FINISHED: 'Turn finished', QUESTION: 'Answer question', APPROVAL: 'Approval needed',
+  TURN_FINISHED: 'Work delivered', QUESTION: 'Answer question', APPROVAL: 'Approval needed',
   FAILURE: 'Turn failed', RECOVERY: 'Check the task', STUCK: 'Looks stuck', QUEUE_PAUSED: 'Resume the queue', CI_ATTENTION: 'Check CI',
   NEXT_WORK: 'Next in Epic',
 };
 /** What opening a notice shows, as its button says, on its alert and in the Assistant panel alike. */
 export const NOTICE_ACTIONS: Record<NoticeKind, string> = {
-  TURN_FINISHED: 'View response', QUESTION: 'Reply', APPROVAL: 'Review request', FAILURE: 'View log', RECOVERY: 'Inspect task', STUCK: 'View task',
+  TURN_FINISHED: 'View result', QUESTION: 'Reply', APPROVAL: 'Review request', FAILURE: 'View log', RECOVERY: 'Inspect task', STUCK: 'View task',
   QUEUE_PAUSED: 'View queue', CI_ATTENTION: 'View task', NEXT_WORK: 'Open work',
 };
 export const noticeLabel = (notice: AppNotice): string => notice.id.startsWith(RULE_NOTICE) ? 'Move up?'
@@ -110,7 +115,7 @@ export function parseNotices(value: unknown): AppNotice[] {
     for (const key of ['id', 'kind', 'title', 'message', 'occurredAt', 'taskId', 'workspaceId', 'repository', 'laneId', 'deliveryReason']) {
       if (typeof item[key] !== 'string' || !(item[key] as string).trim() || (item[key] as string).length > 1000) throw new Error('Invalid notice field');
     }
-    if ((item.delivery !== 'PASSIVE' && item.delivery !== 'INTERRUPT') || !NOTICE_KINDS.includes(item.kind as NoticeKind) || !Number.isFinite(Date.parse(item.occurredAt as string))
+    if (!DELIVERIES.includes(item.delivery as Delivery) || !NOTICE_KINDS.includes(item.kind as NoticeKind) || !Number.isFinite(Date.parse(item.occurredAt as string))
       || ids.has(item.id as string)) throw new Error('Invalid notice identity');
     ids.add(item.id as string);
     for (const key of ['turnId', 'reviewId']) {
@@ -148,7 +153,7 @@ function parseReport(value: unknown): AssistantReportDto | null {
   if (value === undefined || typeof value !== 'object') throw new Error('Invalid notice report');
   const row = value as Record<string, unknown>;
   const states = ['APPROVAL_REQUIRED', 'ANSWER_REQUIRED', 'PROPOSAL', 'RESULT_READY', 'COMPLETED', 'ATTENTION', 'PROGRESS'];
-  if (!states.includes(String(row.state)) || row.delivery !== 'PASSIVE' && row.delivery !== 'INTERRUPT'
+  if (!states.includes(String(row.state)) || !DELIVERIES.includes(row.delivery as Delivery)
     || typeof row.deliveryReason !== 'string' || !row.deliveryReason.trim()
     || typeof row.noticeId !== 'string' || !row.noticeId.trim()) throw new Error('Invalid notice report');
   for (const field of ['sourceTurnId', 'assessment', 'outcome']) {

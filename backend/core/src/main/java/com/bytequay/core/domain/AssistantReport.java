@@ -30,7 +30,8 @@ import static java.util.Objects.requireNonNull;
 public record AssistantReport(State state, String noticeId, AgendaTarget target, Optional<String> sourceTurnId, Optional<String> assessment,
         List<String> evidence, List<AssistantRuleAction> ruleActions, Optional<String> outcome, Delivery delivery, String deliveryReason, Optional<Offer> offer)
 {
-    public enum Delivery { PASSIVE, INTERRUPT }
+    /** {@code ANNOUNCE} tells the user once, for work that was delivered; {@code INTERRUPT} waits on them until they act. */
+    public enum Delivery { PASSIVE, ANNOUNCE, INTERRUPT }
 
     /** Pushing the task's branch, or closing its pull request, through the task's own ByteQuay tools. */
     public enum Offer { PUSH, CLOSE }

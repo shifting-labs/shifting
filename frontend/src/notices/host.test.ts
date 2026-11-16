@@ -543,6 +543,19 @@ it('opens the task that has waited longest, then the next on each press, and bee
 });
 
 
+it('announces delivered work on macOS while the user is away, once and without a Dock badge', async () => {
+  const { host, read, window } = setup();
+  await host.refresh();
+  vi.spyOn(window, 'isFocused').mockReturnValue(false);
+  const delivered: AppNotice = { ...notice, id: 'finished:published', kind: 'TURN_FINISHED', delivery: 'ANNOUNCE',
+    deliveryReason: 'The turn delivered its work.', occurredAt: new Date().toISOString() };
+  read.mockResolvedValue([delivered]); await host.refresh(); await host.refresh();
+  expect(desktop.notifications).toHaveLength(1);
+  expect((desktop.notifications[0] as Shown).options).toEqual({ title: 'Work delivered · owner/repo', body: 'Build' });
+  expect(desktop.badge).toHaveBeenLastCalledWith(0);
+  host.stop();
+});
+
 it('keeps passive results readable without native notifications, overlays or a Dock badge', async () => {
   const { host, read, window } = setup();
   vi.spyOn(window, 'isFocused').mockReturnValue(false);

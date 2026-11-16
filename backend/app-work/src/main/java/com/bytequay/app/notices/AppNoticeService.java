@@ -17,6 +17,7 @@ import com.bytequay.agent.core.AgentApproval;
 import com.bytequay.agent.core.AgentTask;
 import com.bytequay.agent.core.AgentTurn;
 import com.bytequay.agent.core.ApprovalRequest;
+import com.bytequay.agent.core.DevelopmentTurnOrigin;
 import com.bytequay.agent.core.QueuedAgentInput;
 import com.bytequay.agent.core.TaskId;
 import com.bytequay.agent.core.TaskState;
@@ -74,6 +75,8 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
+import static com.bytequay.agent.core.DevelopmentTurnOrigin.Kind.CREATE_DRAFT_PR;
+import static com.bytequay.agent.core.DevelopmentTurnOrigin.Kind.REFINE_SUMMARY;
 import static com.bytequay.agent.spi.ProviderApprovalRequest.QUESTION_TOOL;
 import static com.google.common.collect.ImmutableMap.toImmutableMap;
 import static com.google.common.collect.ImmutableSet.toImmutableSet;
@@ -196,13 +199,16 @@ public class AppNoticeService
             return Optional.of(notice);
         }
         String sourceLine = notice.summaryLine();
+        boolean delivered = notice.delivery() == AssistantReport.Delivery.ANNOUNCE;
         Optional<AssistantAssessment> result = follows.result(notice.taskId(), notice.id(), sourceLine);
         if (result.filter(job -> job.state() == AssistantAssessment.State.PUBLISHED || job.state() == AssistantAssessment.State.QUIET).isPresent()) {
             AssistantReport report = result.orElseThrow().report();
-            return Optional.of(notice.withMessage(ContextText.excerpt(report.assessment().orElse(notice.message()), 1000)).withReport(report));
+            AppNotice assessed = notice.withMessage(ContextText.excerpt(report.assessment().orElse(notice.message()), 1000)).withReport(report);
+            // Delivered work tells the user once, whatever the Assistant made of it.
+            return Optional.of(delivered ? assessed.delivered(AssistantReport.Delivery.ANNOUNCE, notice.deliveryReason()) : assessed);
         }
         boolean automaticReview = notice.reviewId().isPresent() && notice.ruleRun().flatMap(RuleRun::authorization).isPresent();
-        if (follows.followsTask(notice.taskId()) || automaticReview) {
+        if (!delivered && (follows.followsTask(notice.taskId()) || automaticReview)) {
             AssistantReport source = report(notice);
             AssistantReport pending = new AssistantReport(AssistantReport.State.PROGRESS, source.noticeId(), source.target(), source.sourceTurnId(), Optional.empty(),
                     source.evidence(), source.ruleActions(), Optional.empty())
@@ -461,8 +467,18 @@ public class AppNoticeService
         if (review.isPresent() && ruleFollow.isPresent()) {
             return ruleReviewResult(task, latest, review.orElseThrow(), overview, ruleFollow.orElseThrow().ruleRun().orElseThrow());
         }
+        // ByteQuay's publication turn reports ready only once it verified the pushed branch and its pull request; a summary refinement can follow it.
+        Optional<AgentTurn> published = report.filter(turn -> turn.state() == TurnState.COMPLETED && !task.developmentDeliveryPending() && origin(turn, CREATE_DRAFT_PR)
+                && turn.developmentResult().filter(DevelopmentResultReport::readyForDelivery).isPresent()
+                && latest.filter(last -> last.id().equals(turn.id()) || origin(last, REFINE_SUMMARY)).isPresent());
         // A held report's result keeps the agent's own words, even when a summary refinement ran after it.
-        return latest.filter(turn -> turn.state() == TurnState.COMPLETED).map(turn -> finished(task, review, overview, held.orElse(turn)));
+        return latest.filter(turn -> turn.state() == TurnState.COMPLETED)
+                .map(turn -> finished(task, review, overview, published.or(() -> held).orElse(turn), published.isPresent()));
+    }
+
+    private static boolean origin(AgentTurn turn, DevelopmentTurnOrigin.Kind kind)
+    {
+        return turn.developmentOrigin().filter(origin -> origin.kind() == kind).isPresent();
     }
 
     /**
@@ -506,14 +522,20 @@ public class AppNoticeService
 
     /**
      * A finished turn says what the user decides from: a review what it found, and a development turn where its pull request stands, since
-     * a draft or failing checks are not done, and what the agent reported. The Finished card then opens the pull request.
+     * a draft or failing checks are not done, and what the agent reported. The Finished card then opens the pull request. A turn that
+     * published its work or reached the review's verdict tells the user once; any other turn's result stays quiet unless the Assistant's
+     * read finds it needs them.
      */
-    private AppNotice finished(AgentTask task, Optional<AgentReview> review, Optional<ReviewRunOverview> overview, AgentTurn turn)
+    private AppNotice finished(AgentTask task, Optional<AgentReview> review, Optional<ReviewRunOverview> overview, AgentTurn turn, boolean published)
     {
         Optional<PullRequest> delivered = review.isPresent() ? Optional.empty() : ownership.linkedPullRequest(task);
-        String message = review.flatMap(this::reviewed).or(() -> reported(delivered.map(AppNoticeService::standing), turn)).orElse("The latest response is ready to read.");
-        return notice(task, review, overview, Optional.of(turn), "finished:" + turn.id(), AppNotice.Kind.TURN_FINISHED, message, turn.endedAt().orElseThrow(),
+        Optional<ReviewRun> verdict = review.flatMap(this::verdict);
+        String message = verdict.map(run -> found(review.orElseThrow(), run)).or(() -> reported(delivered.map(AppNoticeService::standing), turn))
+                .orElse("The latest response is ready to read.");
+        AppNotice notice = notice(task, review, overview, Optional.of(turn), "finished:" + turn.id(), AppNotice.Kind.TURN_FINISHED, message, turn.endedAt().orElseThrow(),
                 Optional.empty(), delivered);
+        return published || verdict.filter(run -> run.turnIds().contains(turn.id().toString())).isPresent()
+                ? notice.delivered(AssistantReport.Delivery.ANNOUNCE, "The turn delivered its work: a pushed branch, a pull request or a review's verdict.") : notice;
     }
 
     /** The pull request's standing, then the agent's own account of the outcome from its readiness report. */
@@ -526,11 +548,11 @@ public class AppNoticeService
         return standing.or(() -> said);
     }
 
-    /** What the review's latest accepted report found, when it has one. */
-    private Optional<String> reviewed(AgentReview review)
+    /** The review's latest accepted report, when it has one. */
+    private Optional<ReviewRun> verdict(AgentReview review)
     {
         return reviews.listRuns(review.id()).stream().filter(run -> !run.explanationOnly()).reduce((first, last) -> last)
-                .filter(run -> run.state() == ReviewRun.State.ACCEPTED).map(run -> found(review, run));
+                .filter(run -> run.state() == ReviewRun.State.ACCEPTED);
     }
 
     /** The open findings at the reviewed revision, by severity, and the most severe one with where it is; or that none are open. */

@@ -295,6 +295,18 @@ it('promotes a passive source to an interruption once and retracts its popup whe
   expect(store.snapshot(false)).toMatchObject({ notices: [passive], popupIds: [], viewedIds: [passive.id] });
 });
 
+it('announces delivered work once, unread until seen, and lets it expire like any result', () => {
+  const store = new NoticeStore(() => file);
+  store.update([], now);
+  const delivered: AppNotice = { ...notice('finished:published'), delivery: 'ANNOUNCE', deliveryReason: 'The turn delivered its work.' };
+  store.update([delivered], now);
+  expect(store.snapshot(false)).toMatchObject({ notices: [delivered], popupIds: [delivered.id], viewedIds: [] });
+  store.dismiss(delivered.id); store.update([delivered], now + 1);
+  expect(store.snapshot(false).popupIds).toEqual([]);
+  store.update([delivered], now + 86_400_001);
+  expect(store.snapshot(false).notices).toEqual([]);
+});
+
 it('preserves independent live decisions on the same task', () => {
   const store = new NoticeStore(() => file);
   store.update([], now);

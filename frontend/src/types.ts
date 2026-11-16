@@ -1682,7 +1682,7 @@ export type AssistantItemDto = {
 export type AssistantReportState = 'APPROVAL_REQUIRED' | 'ANSWER_REQUIRED' | 'PROPOSAL' | 'RESULT_READY' | 'COMPLETED' | 'ATTENTION' | 'PROGRESS';
 export type AssistantRuleActionDto = { ruleId: string; ruleName: string; ruleVersion: number; outcome: string; detail: string };
 export type AssistantReportDto = {
-  delivery: 'PASSIVE' | 'INTERRUPT';
+  delivery: 'PASSIVE' | 'ANNOUNCE' | 'INTERRUPT';
   deliveryReason: string;
   state: AssistantReportState;
   noticeId: string;

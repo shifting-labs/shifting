@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 import fs from 'node:fs';
-import { APPROVAL_NUDGE_MS, REPLIES_NOTICE, interrupts, needsAction, type AppNotice, type NoticeSnapshot } from './contracts';
+import { APPROVAL_NUDGE_MS, REPLIES_NOTICE, announces, interrupts, needsAction, type AppNotice, type NoticeSnapshot } from './contracts';
 
 const RECENT_COMPLETION_MS = 24 * 60 * 60 * 1000;
 
@@ -45,7 +45,7 @@ export class NoticeStore {
     for (const notice of incoming) {
       if (this.removed.has(notice.id) || !interrupts(notice) && this.removed.has(`passive:${notice.id}`)) continue;
       const known = this.seen.has(notice.id);
-      const promoted = this.seen.get(notice.id) === 'PASSIVE' && interrupts(notice);
+      const promoted = this.seen.get(notice.id) === 'PASSIVE' && announces(notice);
       if (!needsAction(notice) && !interrupts(notice) && now - Date.parse(notice.occurredAt) > RECENT_COMPLETION_MS) { this.remember(notice); continue; }
       // Let ordinary turn finalization release its worktree before calling it blocked.
       if (notice.kind === 'RECOVERY' && !known) {
@@ -57,11 +57,12 @@ export class NoticeStore {
         if (id !== notice.id && prior.taskId === notice.taskId && !(needsAction(prior) && current.has(id) && needsAction(notice))) { this.notices.delete(id); this.popups.delete(id); }
       }
       this.notices.set(notice.id, notice);
-      if (interrupts(notice) && (!known || promoted) && this.initialized && (this.settling.get(notice.id)?.popup ?? true)) this.popups.add(notice.id);
+      if (announces(notice) && (!known || promoted) && this.initialized && (this.settling.get(notice.id)?.popup ?? true)) this.popups.add(notice.id);
       if (promoted) this.viewed.delete(notice.id);
-      // Passive results and notices already waiting at startup do not demand attention.
-      if (!interrupts(notice)) this.popups.delete(notice.id);
-      if (!interrupts(notice) || !known && !this.initialized) this.viewed.add(notice.id);
+      // Passive results and notices already waiting at startup do not demand attention. Delivered work alerts once, then waits to be
+      // read like any result; it never counts as waiting on the user.
+      if (!announces(notice)) this.popups.delete(notice.id);
+      if (!announces(notice) || !known && !this.initialized) this.viewed.add(notice.id);
       const left = notice.expiresAt === undefined ? Number.NaN : Date.parse(notice.expiresAt) - now;
       // Once, even after the alert was closed: in real use, one approval in five expired unanswered. A deadline already past
       // still counts while the approval is listed: the backend's wait does not count time the Mac sleeps.

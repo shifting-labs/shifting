@@ -98,6 +98,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Optional;
 
 import static com.bytequay.agent.core.AgentTaskFixtures.created;
@@ -590,6 +591,83 @@ class TestAppNoticeService
     }
 
     @Test
+    void onlyATurnThatDeliveredItsWorkAnnouncesIt()
+    {
+        AgentTurn work = turn().withDevelopmentResult(new DevelopmentResultReport(true, Optional.of("Committed the parser.")))
+                .finish(TurnState.COMPLETED, AgentMetrics.empty(), Optional.empty(), NOW.plusSeconds(10));
+        show(task, work);
+        assertThat(service.current()).singleElement().extracting(AppNotice::delivery).isEqualTo(AssistantReport.Delivery.PASSIVE);
+
+        AgentTurn publication = followup(work, DevelopmentTurnOrigin.Kind.CREATE_DRAFT_PR, "Opened draft PR #58.", NOW.plusSeconds(20));
+        show(task, work, publication);
+        assertThat(service.current()).singleElement().satisfies(notice -> {
+            assertThat(notice.delivery()).isEqualTo(AssistantReport.Delivery.ANNOUNCE);
+            assertThat(notice.turnId()).contains(publication.id().toString());
+            assertThat(notice.message()).isEqualTo("Opened draft PR #58.");
+        });
+        // A summary refinement after the publication keeps the announcement, in the publication's words.
+        show(task, work, publication, followup(work, DevelopmentTurnOrigin.Kind.REFINE_SUMMARY, "Recorded the summary.", NOW.plusSeconds(30)));
+        assertThat(service.current()).singleElement().satisfies(notice -> {
+            assertThat(notice.delivery()).isEqualTo(AssistantReport.Delivery.ANNOUNCE);
+            assertThat(notice.message()).isEqualTo("Opened draft PR #58.");
+        });
+
+        // A later turn delivered nothing new, and neither did a publication whose check failed.
+        show(task, work, publication, turnAt(NOW.plusSeconds(40)).finish(TurnState.COMPLETED, AgentMetrics.empty(), Optional.empty(), NOW.plusSeconds(50)));
+        assertThat(service.current()).singleElement().extracting(AppNotice::delivery).isEqualTo(AssistantReport.Delivery.PASSIVE);
+        show(task.withSettledDevelopmentContinuation(true, NOW.plusSeconds(25)), work, publication);
+        assertThat(service.current()).singleElement().extracting(AppNotice::delivery).isEqualTo(AssistantReport.Delivery.PASSIVE);
+    }
+
+    @Test
+    void deliveredWorkKeepsItsAnnouncementThroughTheAssistantsRead()
+    {
+        AgentTurn work = turn().withDevelopmentResult(new DevelopmentResultReport(true, Optional.of("Committed the parser.")))
+                .finish(TurnState.COMPLETED, AgentMetrics.empty(), Optional.empty(), NOW.plusSeconds(10));
+        show(task, work, followup(work, DevelopmentTurnOrigin.Kind.CREATE_DRAFT_PR, "Opened draft PR #58.", NOW.plusSeconds(20)));
+        when(follows.followsTask(task.id().toString())).thenReturn(true);
+        // While the Assistant reads it, the announcement says what was delivered.
+        assertThat(service.alerts()).singleElement().satisfies(alert -> {
+            assertThat(alert.delivery()).isEqualTo(AssistantReport.Delivery.ANNOUNCE);
+            assertThat(alert.message()).isEqualTo("Opened draft PR #58.");
+        });
+        AppNotice notice = service.current().getFirst();
+        AssistantReport report = new AssistantReport(AssistantReport.State.RESULT_READY, notice.id(),
+                AgendaTarget.of(AgendaTarget.Kind.TASK, "workspace", task.id().toString())).assessed("It opened draft PR #58 for the parser.");
+        AssistantAssessment read = new AssistantAssessment("read", Optional.empty(), task.id().toString(), "fingerprint", NOW, notice.summaryLine(), report, "", true, false,
+                AssistantAssessment.State.QUIET);
+        when(follows.result(task.id().toString(), notice.id(), notice.summaryLine())).thenReturn(Optional.of(read));
+        assertThat(service.alerts()).singleElement().satisfies(alert -> {
+            assertThat(alert.delivery()).isEqualTo(AssistantReport.Delivery.ANNOUNCE);
+            assertThat(alert.message()).isEqualTo("It opened draft PR #58 for the parser.");
+        });
+    }
+
+    @Test
+    void aReviewTurnAnnouncesTheVerdictItReachedButNotALaterAnswer()
+    {
+        AgentTask reviewer = created(TaskId.random(), task.workspaceId(), false, "Review owner/repo#42", task.laneId(),
+                new RepositoryIdentity("fork-owner", "repo"), task.worktree(), task.defaults(), NOW);
+        AgentReview review = pullRequestReview("review", "workspace", "owner/repo", 42, reviewer.id().toString(), NOW);
+        when(reviews.listOpenReviews()).thenReturn(ImmutableList.of(review));
+        when(reviews.listFindings(review.id())).thenReturn(ImmutableList.of());
+        AgentTurn reviewed = AgentTurn.accepted(TurnId.random(), reviewer.id(), "review-input", SETTINGS, NOW)
+                .markDeliveryStarted(NOW).running(new ProviderTurnRef("review-turn"), Optional.empty())
+                .finish(TurnState.COMPLETED, AgentMetrics.empty(), Optional.empty(), NOW.plusSeconds(10));
+        showRuns(review, reviewRun(review, ReviewRun.State.ACCEPTED, ImmutableList.of(reviewed.id().toString())));
+        show(reviewer, reviewed);
+        assertThat(service.current()).singleElement().satisfies(notice -> {
+            assertThat(notice.message()).isEqualTo("No open findings.");
+            assertThat(notice.delivery()).isEqualTo(AssistantReport.Delivery.ANNOUNCE);
+        });
+        AgentTurn answered = AgentTurn.accepted(TurnId.random(), reviewer.id(), "question", SETTINGS, NOW.plusSeconds(20))
+                .markDeliveryStarted(NOW.plusSeconds(20)).running(new ProviderTurnRef("answer"), Optional.empty())
+                .finish(TurnState.COMPLETED, AgentMetrics.empty(), Optional.empty(), NOW.plusSeconds(30));
+        show(reviewer, reviewed, answered);
+        assertThat(service.current()).singleElement().extracting(AppNotice::delivery).isEqualTo(AssistantReport.Delivery.PASSIVE);
+    }
+
+    @Test
     void aReviewResultSaysWhatItFound()
     {
         AgentReview review = automaticReview();
@@ -1054,8 +1132,13 @@ class TestAppNoticeService
 
     private static ReviewRun reviewRun(AgentReview review, ReviewRun.State state)
     {
+        return reviewRun(review, state, ImmutableList.of());
+    }
+
+    private static ReviewRun reviewRun(AgentReview review, ReviewRun.State state, List<String> turnIds)
+    {
         return new ReviewRun("run", review.id(), 1, ReviewRun.Scope.FULL, "main", "base", "base", "head", Optional.empty(), Optional.empty(),
-                ImmutableList.of(), ImmutableList.of(), ImmutableList.of(), state, Optional.empty(), Optional.empty(), Optional.empty(), ImmutableList.of(), false,
+                ImmutableList.of(), ImmutableList.of(), turnIds, state, Optional.empty(), Optional.empty(), Optional.empty(), ImmutableList.of(), false,
                 ImmutableMap.of(), ImmutableMap.of(), ImmutableList.of(), Optional.empty(), 0, NOW, NOW.plusSeconds(10),
                 state.terminal() ? Optional.of(NOW.plusSeconds(10)) : Optional.empty());
     }
@@ -1074,6 +1157,15 @@ class TestAppNoticeService
     {
         return AgentTurn.accepted(TurnId.random(), task.id(), "input-" + at, SETTINGS, at)
                 .markDeliveryStarted(at).running(new ProviderTurnRef("provider-" + at), Optional.empty());
+    }
+
+    /** A turn ByteQuay ran after the user's {@code source} turn, ready and in its own words. */
+    private AgentTurn followup(AgentTurn source, DevelopmentTurnOrigin.Kind kind, String said, Instant at)
+    {
+        return AgentTurn.accepted(TurnId.random(), task.id(), kind + "-" + at, SETTINGS, at).withDevelopmentOrigin(new DevelopmentTurnOrigin(kind, source.id()))
+                .markDeliveryStarted(at).running(new ProviderTurnRef(kind + "-" + at), Optional.empty())
+                .withDevelopmentResult(new DevelopmentResultReport(true, Optional.of(said)))
+                .finish(TurnState.COMPLETED, AgentMetrics.empty(), Optional.empty(), at.plusSeconds(5));
     }
 
     private void approval(AgentTurn turn, ImmutableList<String> scope, String detail)
