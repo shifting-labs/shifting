@@ -308,6 +308,9 @@ private struct PairPage: View {
           } else if let failed = failed ?? sync.pairingDiscoveryFailure {
             Label { Text(failed) } icon: { DesignIcon("circle-x", size: 15) }
               .bqFont(15, 20, relativeTo: .subheadline).foregroundStyle(BQ.bad).multilineTextAlignment(.center)
+            if CloudKitConnectionError.isFixedInSettings(failed) {
+              OpenSettingsButton()
+            }
           }
         }
         .padding(.top, 24).padding(.horizontal, 24)
@@ -592,6 +595,7 @@ private struct CloudPage: View {
 
   var body: some View {
     SettingsPage(title: String(localized: "iCloud")) {
+      ICloudNotice()
       GroupedSection(footer: store.isPreview ? String(localized: "Exit sample data to check your iCloud connection. Sample data is never uploaded.") : nil) {
         GroupedRow(title: String(localized: "Status"), value: CloudStatus.label(sync: sync, connection: connection, preview: store.isPreview))
         if let bytes = store.isPreview ? nil : sync.contentBytes {

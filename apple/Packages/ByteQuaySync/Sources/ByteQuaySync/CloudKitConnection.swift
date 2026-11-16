@@ -94,7 +94,8 @@ public actor CloudKitConnection {
       case .available: break
       case .noAccount: throw CloudKitConnectionError.notSignedIn
       case .restricted: throw CloudKitConnectionError.restricted
-      case .couldNotDetermine, .temporarilyUnavailable: throw CloudKitConnectionError.temporarilyUnavailable
+      case .temporarilyUnavailable: throw CloudKitConnectionError.signInNeeded
+      case .couldNotDetermine: throw CloudKitConnectionError.temporarilyUnavailable
       @unknown default: throw CloudKitConnectionError.temporarilyUnavailable
       }
       let recordName = try await container.userRecordID().recordName
@@ -301,7 +302,9 @@ public actor CloudKitConnection {
     case .notAuthenticated: return CloudKitConnectionError.notSignedIn
     case .permissionFailure, .missingEntitlement, .badContainer, .badDatabase: return CloudKitConnectionError.notConfigured
     case .quotaExceeded: return CloudKitConnectionError.storageFull
-    case .serviceUnavailable, .requestRateLimited, .accountTemporarilyUnavailable, .zoneBusy: return CloudKitConnectionError.temporarilyUnavailable
+    // An expired sign-in renews only with the account's password, in Settings.
+    case .accountTemporarilyUnavailable: return CloudKitConnectionError.signInNeeded
+    case .serviceUnavailable, .requestRateLimited, .zoneBusy: return CloudKitConnectionError.temporarilyUnavailable
     // A field whose stored type differs from the schema's comes back as a refused request.
     case .invalidArguments, .serverRejectedRequest: return CloudKitConnectionError.recordRejected
     default: return CloudKitConnectionError.connectionFailed

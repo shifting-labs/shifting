@@ -60,17 +60,50 @@ struct ReadPolling: ViewModifier {
   }
 }
 
-/// The iCloud refresh failure with Retry, the same on the Assistant and Work pages; the hint carries the reason.
+/// The iCloud refresh failure with Retry, the same on the Assistant, Work and iCloud pages; the hint carries the reason. When
+/// only signing in to iCloud again fixes it, it says so and opens Settings instead.
 struct ICloudNotice: View {
   @Environment(AppStore.self) private var store
   @Environment(CompanionSyncService.self) private var sync
 
   var body: some View {
     if let message = sync.message, !store.isPreview {
-      NoticeRow(icon: "triangle-alert", text: String(localized: "Couldn’t refresh from iCloud"), action: String(localized: "Retry"), busy: sync.isRefreshing) {
-        Task { _ = await sync.refresh(store: store, asked: true) }
+      if CloudKitConnectionError.isFixedInSettings(message) {
+        NoticeRow(icon: "triangle-alert", text: String(localized: "Sign in to iCloud again"), action: String(localized: "Open Settings")) {
+          OpenSettingsButton.open()
+        }
+        .accessibilityHint(message)
+      } else {
+        NoticeRow(icon: "triangle-alert", text: String(localized: "Couldn’t refresh from iCloud"), action: String(localized: "Retry"), busy: sync.isRefreshing) {
+          Task { _ = await sync.refresh(store: store, asked: true) }
+        }
+        .accessibilityHint(message)
       }
-      .accessibilityHint(message)
     }
+  }
+}
+
+/// Opens Settings, for an iCloud sign-in only the user can renew there. iOS opens ByteQuay's own page; its Back leads to the
+/// account at the top.
+struct OpenSettingsButton: View {
+  var body: some View {
+    Button { Self.open() } label: {
+      Label { Text("Open Settings") } icon: { DesignIcon("settings", size: 15) }
+    }
+    .bqFont(15, 20, weight: .semibold, relativeTo: .subheadline).foregroundStyle(BQ.brandText)
+    .buttonStyle(.plain).frame(minHeight: 44)
+  }
+
+  static func open() {
+    if let url = URL(string: UIApplication.openSettingsURLString) {
+      UIApplication.shared.open(url)
+    }
+  }
+}
+
+extension CloudKitConnectionError {
+  /// Whether a shown iCloud message is one only Settings fixes: no account, or a sign-in that expired.
+  static func isFixedInSettings(_ message: String?) -> Bool {
+    [notSignedIn, .signInNeeded].contains { $0.localizedDescription == message }
   }
 }

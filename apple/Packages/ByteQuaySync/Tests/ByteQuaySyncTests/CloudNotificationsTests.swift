@@ -120,3 +120,12 @@ import Testing
   #expect(CloudKitConnection.sanitizedError(CKError(.networkFailure)) as? CloudKitConnectionError == .connectionFailed)
   #expect(CloudKitConnectionError.recordRejected.errorDescription?.contains("CloudKit Console") == true)
 }
+
+/// An expired sign-in renews only in Settings, so it isn't reported as a wait like a busy or rate-limited iCloud.
+@Test func anExpiredSignInSaysToSignInAgainInsteadOfToWait() {
+  #expect(CloudKitConnection.sanitizedError(CKError(.accountTemporarilyUnavailable)) as? CloudKitConnectionError == .signInNeeded)
+  for code in [CKError.Code.serviceUnavailable, .requestRateLimited, .zoneBusy] {
+    #expect(CloudKitConnection.sanitizedError(CKError(code)) as? CloudKitConnectionError == .temporarilyUnavailable)
+  }
+  #expect(CloudKitConnectionError.signInNeeded.errorDescription?.contains("Settings") == true)
+}

@@ -26,6 +26,8 @@ public struct ConnectionCheck: Sendable {
 
 public enum CloudKitConnectionError: Error, LocalizedError, Equatable, Sendable {
   case notSignedIn, restricted, temporarilyUnavailable, accountChanged
+  /// The account's sign-in expired and only its password renews it, which waiting won't do.
+  case signInNeeded
   case invalidCloudData, unsupportedVersion, storageFull, connectionFailed
   case notConfigured, busy, cleanupPending, uncertainOutcome, recordRejected
 
@@ -34,6 +36,7 @@ public enum CloudKitConnectionError: Error, LocalizedError, Equatable, Sendable 
     case .notSignedIn: String(localized: "Sign in to iCloud on this device, then try again.")
     case .restricted: String(localized: "iCloud access is restricted on this device.")
     case .temporarilyUnavailable: String(localized: "iCloud is temporarily unavailable. Try again later.")
+    case .signInNeeded: String(localized: "Your iCloud sign-in has expired. Open Settings, tap your name, and sign in again.")
     case .accountChanged: String(localized: "Your iCloud account changed during the check. Start a new check.")
     case .invalidCloudData: String(localized: "The shared storage records could not be validated. Nothing else was uploaded.")
     case .unsupportedVersion: String(localized: "The shared storage format needs a newer version of ByteQuay.")
