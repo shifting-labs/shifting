@@ -212,54 +212,57 @@ struct TaskScreen: View {
     if let task = store.tasks.first(where: { $0.macID == route.macID && $0.id == route.taskID }) {
       let run = feed.run(task)
       let look = TaskRow.look(task.status)
-      ScrollView {
-        VStack(alignment: .leading, spacing: 14) {
-          Text(task.title).bqFont(22, 28, weight: .bold, relativeTo: .title2).foregroundStyle(BQ.fg)
-          FlowRow(spacing: 10, lineSpacing: 6) {
-            HStack(spacing: 5) {
-              if task.status == .running {
-                Spinner(size: 14)
-              } else {
-                DesignIcon(look.icon, size: 14)
+      ScrollViewReader { scroller in
+        ScrollView {
+          VStack(alignment: .leading, spacing: 14) {
+            Text(task.title).bqFont(22, 28, weight: .bold, relativeTo: .title2).foregroundStyle(BQ.fg)
+            FlowRow(spacing: 10, lineSpacing: 6) {
+              HStack(spacing: 5) {
+                if task.status == .running {
+                  Spinner(size: 14)
+                } else {
+                  DesignIcon(look.icon, size: 14)
+                }
+                let finished = run.detail?.latestResult.map { Date(milliseconds: $0.updatedAt) }
+                Text(task.status == .stopped || task.status == .failed ? look.label : "\(look.label) · \(Feed.span(Double(task.runSeconds(finishedAt: finished))))")
               }
-              let finished = run.detail?.latestResult.map { Date(milliseconds: $0.updatedAt) }
-              Text(task.status == .stopped || task.status == .failed ? look.label : "\(look.label) · \(Feed.span(Double(task.runSeconds(finishedAt: finished))))")
+              .bqFont(14, 19, weight: .semibold, relativeTo: .subheadline).foregroundStyle(look.color)
+              .padding(.horizontal, 10).frame(minHeight: 28).background(look.tint, in: Capsule())
+              HStack(spacing: 5) {
+                MacLabel(mac: mac)
+                Text(task.agent).padding(.leading, 4)
+              }
+              .bqFont(13, 18, relativeTo: .footnote).foregroundStyle(BQ.fg2).frame(minHeight: 28)
             }
-            .bqFont(14, 19, weight: .semibold, relativeTo: .subheadline).foregroundStyle(look.color)
-            .padding(.horizontal, 10).frame(minHeight: 28).background(look.tint, in: Capsule())
-            HStack(spacing: 5) {
-              MacLabel(mac: mac)
-              Text(task.agent).padding(.leading, 4)
+            HStack(spacing: 8) {
+              DesignIcon("activity", size: 16).foregroundStyle(BQ.fg2)
+              Text(activity(task, run: run)).bqFont(16, 21, relativeTo: .callout).foregroundStyle(BQ.fg)
             }
-            .bqFont(13, 18, relativeTo: .footnote).foregroundStyle(BQ.fg2).frame(minHeight: 28)
+            if let decision = feed.decisions.first(where: { $0.task?.id == task.id && $0.mac.id == task.macID }) {
+              DecisionCard(decision: decision)
+            }
+            if task.status == .completed, let result = run.detail?.latestResult {
+              resultCard(result)
+            }
+            if let original = run.detail?.originalRequest, let label = original.label {
+              RequestCard(label: label, text: original.text)
+            } else if let request = run.detail?.originalRequest?.text ?? Optional(task.currentRequest), !request.isEmpty {
+              Text("Your request").textCase(.uppercase).bqFont(13, 18, weight: .semibold, relativeTo: .footnote).foregroundStyle(BQ.fg2).padding(.top, 4)
+              Text(verbatim: request).bqFont(16, 22, relativeTo: .callout).foregroundStyle(BQ.fg).textSelection(.enabled)
+                .padding(.horizontal, 14).padding(.vertical, 12).frame(maxWidth: .infinity, alignment: .leading)
+                .background(BQ.raised, in: RoundedRectangle(cornerRadius: 14))
+            }
+            HStack(spacing: 6) {
+              DesignIcon("history", size: 13)
+              Text("History on Mac")
+            }
+            .bqFont(13, 18, relativeTo: .footnote).foregroundStyle(BQ.fg2)
           }
-          HStack(spacing: 8) {
-            DesignIcon("activity", size: 16).foregroundStyle(BQ.fg2)
-            Text(activity(task, run: run)).bqFont(16, 21, relativeTo: .callout).foregroundStyle(BQ.fg)
-          }
-          if let decision = feed.decisions.first(where: { $0.task?.id == task.id && $0.mac.id == task.macID }) {
-            DecisionCard(decision: decision)
-          }
-          if task.status == .completed, let result = run.detail?.latestResult {
-            resultCard(result)
-          }
-          if let original = run.detail?.originalRequest, let label = original.label {
-            RequestCard(label: label, text: original.text)
-          } else if let request = run.detail?.originalRequest?.text ?? Optional(task.currentRequest), !request.isEmpty {
-            Text("Your request").textCase(.uppercase).bqFont(13, 18, weight: .semibold, relativeTo: .footnote).foregroundStyle(BQ.fg2).padding(.top, 4)
-            Text(verbatim: request).bqFont(16, 22, relativeTo: .callout).foregroundStyle(BQ.fg).textSelection(.enabled)
-              .padding(.horizontal, 14).padding(.vertical, 12).frame(maxWidth: .infinity, alignment: .leading)
-              .background(BQ.raised, in: RoundedRectangle(cornerRadius: 14))
-          }
-          HStack(spacing: 6) {
-            DesignIcon("history", size: 13)
-            Text("History on Mac")
-          }
-          .bqFont(13, 18, relativeTo: .footnote).foregroundStyle(BQ.fg2)
+          .padding(.horizontal, 16).padding(.top, 6).padding(.bottom, 20)
         }
-        .padding(.horizontal, 16).padding(.top, 6).padding(.bottom, 20)
+        .scrollDismissesKeyboard(.interactively)
+        .modifier(KeepsEditingFieldVisible(scroller: scroller))
       }
-      .scrollDismissesKeyboard(.interactively)
       .safeAreaInset(edge: .top, spacing: 0) {
         NavHeader(title: "Task", subtitle: "\(mac.name) · \(task.repository)") { BackButton() } trailing: { EmptyView() }.background(BQ.page)
       }

@@ -53,6 +53,7 @@ struct AssistantHome: View {
           scroll(feed, with: scroller)
         }
         .onChange(of: feed.decisions.map(\.id)) { scroll(feed, with: scroller) }
+        .modifier(KeepsEditingFieldVisible(scroller: scroller))
       }
     }
     .background(BQ.page)

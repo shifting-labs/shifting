@@ -53,6 +53,7 @@ struct ConversationView: View {
       }
       .scrollDismissesKeyboard(.interactively)
       .onChange(of: (read?.messages.count ?? 0) + pending.count) { _, _ in withAnimation { scroller.scrollTo("end", anchor: .bottom) } }
+      .modifier(KeepsEditingFieldVisible(scroller: scroller))
       .onAppear { scroller.scrollTo("end", anchor: .bottom) }
     }
     .safeAreaInset(edge: .top, spacing: 0) { header(mac) }

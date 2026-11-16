@@ -44,6 +44,8 @@ final class Shell {
   var area = Area.assistant
   var drawerOpen = false
   var keyboardVisible = false
+  /// The id of the inline field being typed in, which its screen scrolls fully above the keyboard.
+  var editingField: String?
   /// The chat on screen, which the drawer highlights.
   var openChat: ChatRoute?
   var assistantPath = NavigationPath()

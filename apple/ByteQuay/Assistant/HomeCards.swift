@@ -215,6 +215,15 @@ struct DecisionCard: View {
             holdToTalk
           }
         }
+        .id(answerFieldID)
+        // Left empty, it closes back to its button; with words in it, it stays open without the keyboard.
+        .onChange(of: answerFocused) { _, now in
+          if now {
+            shell.editingField = answerFieldID
+          } else if answer.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, talk.target != talkTarget {
+            ownWords = false
+          }
+        }
       } else {
         HStack(spacing: 8) {
           Button { ownWords = true } label: {
@@ -274,6 +283,10 @@ struct DecisionCard: View {
 
   private var talkTarget: String {
     "answer:\(decision.id)"
+  }
+
+  private var answerFieldID: String {
+    "field-answer-\(decision.id)"
   }
 
   private var holdToTalk: some View {
@@ -515,6 +528,20 @@ struct FlowRow: Layout {
   }
 }
 
+/// Once the keyboard is up, scrolls the inline field being typed in so it sits whole above it, Cancel and Send included.
+struct KeepsEditingFieldVisible: ViewModifier {
+  @Environment(Shell.self) private var shell
+  let scroller: ScrollViewProxy
+
+  func body(content: Content) -> some View {
+    content.onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidShowNotification)) { _ in
+      if let field = shell.editingField {
+        withAnimation(.easeOut(duration: 0.2)) { scroller.scrollTo(field, anchor: .bottom) }
+      }
+    }
+  }
+}
+
 /// The field that opens inside a card to guide a running task or continue a finished one.
 struct InlineField: View {
   enum Kind { case guide, `continue` }
@@ -537,6 +564,7 @@ struct InlineField: View {
   @Environment(CompanionSyncService.self) private var sync
   @Environment(Overlays.self) private var overlays
   @Environment(Talk.self) private var talk
+  @Environment(Shell.self) private var shell
   let kind: Kind
   let task: TaskSummary
   let detail: ReadTaskDetail?
@@ -572,7 +600,20 @@ struct InlineField: View {
     }
     .padding(EdgeInsets(top: 8, leading: 12, bottom: 8, trailing: 8))
     .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(BQ.brand, lineWidth: 1.5) }
+    .id(fieldID)
     .onAppear { focused = true }
+    // Left empty, it closes back to its button; with words in it, it stays open without the keyboard.
+    .onChange(of: focused) { _, now in
+      if now {
+        shell.editingField = fieldID
+      } else if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, talk.target != task.scopedID {
+        close()
+      }
+    }
+  }
+
+  private var fieldID: String {
+    "field-\(kind == .guide ? "guide" : "continue")-\(task.scopedID)"
   }
 
   private func send() {

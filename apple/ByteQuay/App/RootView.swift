@@ -88,6 +88,7 @@ struct RootView: View {
       overlays = Overlays()
       talk.end()
     }
+    .background(TapOutsideEndsEditing())
     .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in shell.keyboardVisible = true }
     .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in shell.keyboardVisible = false }
     .onChange(of: sync.hosting.accounts, initial: true) { _, accounts in
@@ -208,3 +209,44 @@ extension UINavigationController: @retroactive UIGestureRecognizerDelegate {
     }
   }
 #endif
+
+/// A tap anywhere outside a text field hides the keyboard, without taking the tap from the button or card it lands on.
+private struct TapOutsideEndsEditing: UIViewRepresentable {
+  func makeUIView(context _: Context) -> UIView {
+    Installer()
+  }
+
+  func updateUIView(_: UIView, context _: Context) {}
+
+  private final class Installer: UIView, UIGestureRecognizerDelegate {
+    private let tap = UITapGestureRecognizer()
+
+    override func didMoveToWindow() {
+      super.didMoveToWindow()
+      guard let window, tap.view !== window else { return }
+      tap.addTarget(self, action: #selector(tapped(_:)))
+      tap.cancelsTouchesInView = false
+      tap.delegate = self
+      window.addGestureRecognizer(tap)
+    }
+
+    @objc private func tapped(_ tap: UITapGestureRecognizer) {
+      tap.view?.endEditing(true)
+    }
+
+    func gestureRecognizer(_: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+      var view = touch.view
+      while let current = view {
+        if current is UITextView || current is UITextField {
+          return false
+        }
+        view = current.superview
+      }
+      return true
+    }
+
+    func gestureRecognizer(_: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith _: UIGestureRecognizer) -> Bool {
+      true
+    }
+  }
+}
