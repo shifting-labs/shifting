@@ -475,34 +475,37 @@ struct FlowRow: Layout {
 
   func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache _: inout ()) -> CGSize {
     let width = proposal.width ?? .infinity
+    return Self.arrange(subviews.map { Self.size(of: $0, within: width) }, width: width, spacing: spacing, lineSpacing: lineSpacing).size
+  }
+
+  /// Breaks lines at the width it was measured at, never the placed bounds, which can come out a hair narrower; otherwise an
+  /// item that measured on the line could wrap below the row's measured height and be cut off.
+  func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache _: inout ()) {
+    let width = proposal.width ?? bounds.width
+    let sizes = subviews.map { Self.size(of: $0, within: width) }
+    let origins = Self.arrange(sizes, width: width, spacing: spacing, lineSpacing: lineSpacing).origins
+    for (index, view) in subviews.enumerated() {
+      view.place(at: CGPoint(x: bounds.minX + origins[index].x, y: bounds.minY + origins[index].y), proposal: ProposedViewSize(sizes[index]))
+    }
+  }
+
+  /// Where each item goes from the row's top left, lines broken at `width`, and the size they take. The size's width is the
+  /// same sum the break test compares, so arranging again at that width keeps every line.
+  static func arrange(_ sizes: [CGSize], width: CGFloat, spacing: CGFloat, lineSpacing: CGFloat) -> (origins: [CGPoint], size: CGSize) {
+    var origins: [CGPoint] = []
     var x: CGFloat = 0, y: CGFloat = 0, line: CGFloat = 0, widest: CGFloat = 0
-    for view in subviews {
-      let size = Self.size(of: view, within: width)
+    for size in sizes {
       if x > 0, x + size.width > width {
         y += line + lineSpacing
         x = 0
         line = 0
       }
-      x += size.width + spacing
-      line = max(line, size.height)
-      widest = max(widest, x - spacing)
-    }
-    return CGSize(width: min(widest, width), height: y + line)
-  }
-
-  func placeSubviews(in bounds: CGRect, proposal _: ProposedViewSize, subviews: Subviews, cache _: inout ()) {
-    var x = bounds.minX, y = bounds.minY, line: CGFloat = 0
-    for view in subviews {
-      let size = Self.size(of: view, within: bounds.width)
-      if x > bounds.minX, x + size.width > bounds.maxX {
-        y += line + lineSpacing
-        x = bounds.minX
-        line = 0
-      }
-      view.place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(size))
+      origins.append(CGPoint(x: x, y: y))
+      widest = max(widest, x + size.width)
       x += size.width + spacing
       line = max(line, size.height)
     }
+    return (origins, CGSize(width: min(widest, width), height: y + line))
   }
 
   /// Its natural size, or wrapped to the row's width when wider, so a long item never runs off the edge.

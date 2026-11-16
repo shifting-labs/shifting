@@ -17,6 +17,23 @@ import Foundation
 import Testing
 
 struct AssistantPresentationTests {
+  /// A chip row placed at the width it reported breaks its lines exactly as it measured them, so its last chip never drops
+  /// below the measured height and gets cut off by the next row.
+  @Test func chipRowsKeepTheirLinesAtTheWidthTheyReport() {
+    var seed: UInt64 = 42
+    func next() -> CGFloat {
+      seed = seed &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
+      return CGFloat(seed >> 11) / CGFloat(1 << 53)
+    }
+    for _ in 0 ..< 2000 {
+      let sizes = (0 ..< 2 + Int(next() * 7)).map { _ in CGSize(width: 1 + next() * 120, height: 18) }
+      let width = 60 + next() * 300
+      let measured = FlowRow.arrange(sizes, width: width, spacing: 10, lineSpacing: 4)
+      let placed = FlowRow.arrange(sizes, width: measured.size.width, spacing: 10, lineSpacing: 4)
+      #expect(placed.origins == measured.origins && placed.size == measured.size)
+    }
+  }
+
   @Test func todayReadsAuthoritativeStatesAndBoundedReferences() throws {
     let data = Data(today.utf8)
     guard case let .assistantToday(value) = try ReadData.decode(data, query: .assistantToday) else { Issue.record("Expected Today"); return }
