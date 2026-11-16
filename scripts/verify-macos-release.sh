@@ -22,6 +22,11 @@ verify_codex() {
   done
 }
 
+# PlistBuddy, unlike plutil, reads keys that contain dots, such as com.apple.application-identifier.
+entry() {
+  /usr/libexec/PlistBuddy -c "Print $2" "$1"
+}
+
 # The iPhone helper keeps its own signature: Developer ID, Production iCloud and push, and its embedded profile.
 verify_companion() {
   helper="$1/Contents/Resources/companion/ByteQuayMacHelper.app"
@@ -34,9 +39,9 @@ verify_companion() {
   test -f "$helper/Contents/embedded.provisionprofile"
   entitlements="$RUNNER_TEMP/bytequay-helper-entitlements.plist"
   codesign --display --entitlements - --xml "$helper" > "$entitlements"
-  [ "$(plutil -extract com.apple.developer.icloud-container-environment raw -o - "$entitlements")" = Production ]
-  [ "$(plutil -extract com.apple.developer.aps-environment raw -o - "$entitlements")" = production ]
-  [ "$(plutil -extract com.apple.application-identifier raw -o - "$entitlements")" = "$APPLE_TEAM_ID.io.github.shifting-labs.bytequay.companion-helper" ]
+  [ "$(entry "$entitlements" :com.apple.developer.icloud-container-environment)" = Production ]
+  [ "$(entry "$entitlements" :com.apple.developer.aps-environment)" = production ]
+  [ "$(entry "$entitlements" :com.apple.application-identifier)" = "$APPLE_TEAM_ID.io.github.shifting-labs.bytequay.companion-helper" ]
   [ "$(/usr/libexec/PlistBuddy -c 'Print :ByteQuayCloudKitEnabled' "$helper/Contents/Info.plist")" = YES ]
   [ "$(/usr/libexec/PlistBuddy -c 'Print :ByteQuayCloudKitEnvironment' "$helper/Contents/Info.plist")" = Production ]
 }
