@@ -12,6 +12,7 @@
  * limitations under the License.
  */
 @testable import ByteQuay
+import Foundation
 import Testing
 
 @MainActor
@@ -26,5 +27,20 @@ struct ShellAlertTests {
     #expect(shell.jump == "section-results")
     shell.open(alert: "stopped-task-1-1700000000000")
     #expect(shell.jump == "section-running")
+  }
+
+  /// Pull request links open on the phone; issues, commits and other pages stay links.
+  @Test func pullRequestLinksNameTheirRepositoryAndNumber() throws {
+    func link(_ text: String) throws -> String? {
+      try RootView.pullRequestLink(#require(URL(string: text))).map { "\($0.host) \($0.repository) \($0.number)" }
+    }
+    #expect(try link("https://github.com/example/project/pull/12") == "github.com example/project 12")
+    #expect(try link("https://www.github.com/example/project/pull/12/files") == "github.com example/project 12")
+    #expect(try link("https://gitlab.example.com/group/sub/project/-/merge_requests/7") == "gitlab.example.com group/sub/project 7")
+    for other in ["https://github.com/example/project/issues/12", "https://github.com/example/project/commit/abc1234", "https://github.com/example/project/pull/0",
+                  "mailto:someone@example.com"]
+    {
+      #expect(try link(other) == nil, "\(other)")
+    }
   }
 }

@@ -81,6 +81,16 @@ struct RootView: View {
     .environment(shell)
     .environment(overlays)
     .environment(talk)
+    // A tapped link to a pull request in a repository a Mac knows opens on this iPhone; any other link opens in the browser.
+    .environment(\.openURL, OpenURLAction { url in
+      guard let pull = pullRequest(at: url) else { return .systemAction }
+      if shell.area == .work {
+        shell.workPath.append(pull)
+      } else {
+        shell.open(pullRequest: pull)
+      }
+      return .handled
+    })
     .id("\(store.isPreview)-\(sync.navigationID)")
     // Sample data, an account change or a removed Mac starts over on the Assistant home; no route outlives its Mac.
     .onChange(of: "\(store.isPreview)-\(sync.navigationID)") {
@@ -115,6 +125,42 @@ struct RootView: View {
         do { try await Task.sleep(for: .seconds(60)) } catch { return }
       }
     }
+  }
+
+  /// The pull request a link points to, when one of the Macs' repositories is on that host: the row already listed, else one
+  /// the page fills in as it reads the host.
+  private func pullRequest(at url: URL) -> PullRequestSummary? {
+    guard let link = Self.pullRequestLink(url) else { return nil }
+    let matches = store.repositories.filter {
+      let host = $0.serverHost.isEmpty ? ($0.provider == "GITLAB" ? "gitlab.com" : "github.com") : $0.serverHost
+      return host.caseInsensitiveCompare(link.host) == .orderedSame && $0.name.caseInsensitiveCompare(link.repository) == .orderedSame
+    }
+    guard let repository = matches.first(where: store.canRead) ?? matches.first else { return nil }
+    if let listed = store.pullRequests.first(where: { $0.macID == repository.macID && $0.workspaceID == repository.id && $0.number == link.number }) {
+      return listed
+    }
+    var account: Int64?
+    if case let .catalog(catalog) = sync.reads.state(.catalog, macID: repository.macID).data {
+      account = catalog.workspaces.first { $0.id == repository.id }?.hostingAccountID
+    }
+    return PullRequestSummary(id: String(link.number), macID: repository.macID, workspaceID: repository.id, repository: repository.name,
+                              hostingAccountID: account.map(String.init) ?? "", provider: repository.provider, serverHost: repository.serverHost,
+                              number: link.number, title: "", author: "", reviewRequester: nil, requestedReviewers: [], reviewRequested: false, isMine: false,
+                              isWatched: true, state: .unknown, summary: "", checksSummary: "", headSHA: "", updatedAt: .now)
+  }
+
+  /// A GitHub pull request (`/owner/name/pull/12`, with any tab after it) or a GitLab merge request
+  /// (`/group/name/-/merge_requests/12`).
+  static func pullRequestLink(_ url: URL) -> (host: String, repository: String, number: Int)? {
+    guard ["http", "https"].contains(url.scheme?.lowercased()), let host = url.host()?.lowercased() else { return nil }
+    let parts = url.pathComponents.filter { $0 != "/" }
+    if parts.count >= 4, parts[2] == "pull", let number = Int(parts[3]), number > 0 {
+      return (host.hasPrefix("www.") ? String(host.dropFirst(4)) : host, "\(parts[0])/\(parts[1])", number)
+    }
+    if let dash = parts.firstIndex(of: "-"), dash >= 2, parts.count > dash + 2, parts[dash + 1] == "merge_requests", let number = Int(parts[dash + 2]), number > 0 {
+      return (host, parts[..<dash].joined(separator: "/"), number)
+    }
+    return nil
   }
 
   /// A tab, built on its first visit and kept, hidden and paused while another one shows.
