@@ -307,7 +307,7 @@ struct PullRequestScreen: View {
     if detail.body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
       Text("No description.").bqFont(17, 24).foregroundStyle(BQ.fg)
     } else {
-      MarkdownView(text: detail.body, repository: request.repository).foregroundStyle(BQ.fg).textSelection(.enabled)
+      MarkdownView(text: detail.body, size: 16, repository: request.repository).foregroundStyle(BQ.fg).textSelection(.enabled)
     }
     if let labels = facts?.labels, !labels.isEmpty {
       FlowRow(spacing: 6, lineSpacing: 6) {
@@ -390,7 +390,8 @@ struct PullRequestScreen: View {
               VStack(alignment: .leading, spacing: 0) {
                 Text(name).bqFont(16, 21, weight: .semibold, relativeTo: .callout).foregroundStyle(BQ.fg)
                 if !folder.isEmpty {
-                  Text(folder + "/").bqFont(12.5, 17, mono: true, relativeTo: .caption).foregroundStyle(BQ.fg2)
+                  // One line, as the design shows it; a deep path keeps its nearest folders.
+                  Text(folder + "/").bqFont(12.5, 17, mono: true, relativeTo: .caption).foregroundStyle(BQ.fg2).lineLimit(1).truncationMode(.head)
                 }
               }
               .frame(maxWidth: .infinity, alignment: .leading)

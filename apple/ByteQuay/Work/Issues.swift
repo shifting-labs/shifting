@@ -583,7 +583,7 @@ struct HostIssueScreen: View {
     if detail.body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
       Text("No description.").bqFont(17, 24).foregroundStyle(BQ.fg)
     } else {
-      MarkdownView(text: detail.body, repository: route.repository).foregroundStyle(BQ.fg).textSelection(.enabled)
+      MarkdownView(text: detail.body, size: 16, repository: route.repository).foregroundStyle(BQ.fg).textSelection(.enabled)
     }
     if !issue.labels.isEmpty {
       FlowRow(spacing: 6, lineSpacing: 6) {

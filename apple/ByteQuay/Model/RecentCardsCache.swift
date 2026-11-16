@@ -71,6 +71,7 @@ extension PullRequestSummary {
     Self(id: id, macID: macID, workspaceID: workspaceID, repository: repository, hostingAccountID: hostingAccountID, provider: provider,
          serverHost: serverHost, number: number, title: title, author: author, reviewRequester: reviewRequester, requestedReviewers: [],
          reviewRequested: reviewRequested, isMine: isMine, isWatched: isWatched, state: state, summary: "", checksSummary: "Open to refresh", headSHA: "", updatedAt: updatedAt,
-         expiresAt: expiresAt)
+         // The row's check and comment counts as last seen, as the design's Recent rows show them.
+         expiresAt: expiresAt, draft: draft, checks: checks, comments: comments)
   }
 }
