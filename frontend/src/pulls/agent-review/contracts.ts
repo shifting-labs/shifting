@@ -483,6 +483,7 @@ export function parseReviewDraft(value: unknown): ReviewDraftDto {
       const draftItem = object(item, 'pending comment');
       return {
         id: text(draftItem.id, 'comment id'),
+        replyToCommentId: optionalCount(draftItem.replyToCommentId),
         source: oneOf(draftItem.source, ['MANUAL', 'AGENT_FINDING'] as const, 'comment source'),
         findingId: optionalText(draftItem.findingId),
         findingRevision: optionalCount(draftItem.findingRevision),

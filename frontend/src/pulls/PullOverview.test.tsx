@@ -1284,6 +1284,9 @@ describe('PullOverview', () => {
 
     expect(html).not.toContain('Submit review');
     expect(headerMarkup({ detail: value, tab: 'files' })).toContain('aria-label="Submit review"');
+    // A reply staged from a thread on the overview can be sent from there.
+    const staged = { path: 'src/a.ts', side: 'RIGHT' as const, line: 3, startLine: null, startSide: null, body: 'Reply', commitId: null, replyToCommentId: 42 };
+    expect(headerMarkup({ detail: value, pendingComments: [staged] })).toContain('aria-label="Submit review, 1 pending review comment"');
     expect(html).not.toContain('Merge when ready');
     expect(html).not.toContain('Ready for review</button>');
   });

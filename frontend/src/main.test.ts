@@ -193,6 +193,16 @@ it('cancels provider sign-in during readiness and stops an active shell before r
   await cancel({ sender }, 'claude');
 });
 
+it('keeps the thread a staged reply answers when it reads the saved review', async () => {
+  await startMain();
+  const draft: ReviewDraftDto = { repo: 'owner/repo', number: 7, body: '', event: 'COMMENT', reviewPublication: null, postedSummaryFindingIds: [], version: 5,
+    updatedAt: '2026-09-07T00:00:00Z', items: [{ id: 'item-1', replyToCommentId: 42, source: 'MANUAL', findingId: null, findingRevision: null, commitId: null,
+      path: 'src/a.ts', side: 'RIGHT', line: 3, startLine: null, body: 'Reply', included: true, published: false, publication: null }] };
+  vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify(draft))));
+
+  expect(await desktop.handlers.get('review:draft:get')?.({}, 'owner/repo', 7)).toEqual(draft);
+});
+
 it.each(['confirm-not-posted', 'confirm-posted'])('settles an unconfirmed comment through the versioned local %s endpoint', async outcome => {
   await startMain();
   const draft: ReviewDraftDto = { repo: 'owner/repo', number: 7, body: 'Saved review', event: 'COMMENT', items: [], reviewPublication: null, postedSummaryFindingIds: [], version: 5, updatedAt: '2026-09-07T00:00:00Z' };

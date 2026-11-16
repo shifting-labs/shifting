@@ -1451,6 +1451,9 @@ export function PullDetailHeader({
         </button>}
         {agentTab}
         <span className="tb-gap" />
+        {/* A reply staged from a thread here must be sendable here too, not only from the Changes row. */}
+        {tab === 'overview' && canReview && detail !== null && pendingComments.length > 0 && <SubmitReviewButton className="bq-btn is-primary" pr={pr}
+          detail={detail} review={review} onReviewChange={onReviewChange} pendingComments={pendingComments} onReviewSubmitted={onReviewSubmitted} />}
         {zoom
           ? <ZoomActions {...zoom} label="pull request details" className="tb-icon" />
           : onClose && <button className="tb-icon" type="button" title="Close (Esc)" aria-label="Close pull request details" onClick={onClose}>
