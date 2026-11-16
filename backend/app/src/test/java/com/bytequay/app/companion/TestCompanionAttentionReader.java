@@ -26,9 +26,13 @@ import com.bytequay.agent.spi.AgentApprovalHandler;
 import com.bytequay.agent.spi.ProviderApprovalRequest;
 import com.bytequay.app.companion.CompanionAttentionContract.Entry;
 import com.bytequay.app.companion.CompanionAttentionContract.Index;
+import com.bytequay.app.notices.AppNotice;
+import com.bytequay.app.notices.AppNoticeService;
+import com.bytequay.core.domain.AssistantReport;
 import com.bytequay.core.store.WorkspaceStore;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
 import org.junit.jupiter.api.Test;
 import org.mockito.MockMakers;
@@ -38,6 +42,8 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.Collection;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.IntStream;
@@ -47,6 +53,7 @@ import static com.google.common.collect.ImmutableList.toImmutableList;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -59,6 +66,7 @@ class TestCompanionAttentionReader
     private final AgentAttentionStore source = mock(AgentAttentionStore.class);
     private final WorkspaceStore workspaces = mock(WorkspaceStore.class);
     private final AgentApprovalStore approvals = mock(AgentApprovalStore.class);
+    private final AppNoticeService notices = mock(AppNoticeService.class);
 
     @Test
     void usesOnlyWatchedSourceScopeAndAuthoritativeDecisionTimes()
@@ -148,6 +156,17 @@ class TestCompanionAttentionReader
     }
 
     @Test
+    void sendsOnlyResultsThatReachTheUserOnTheMac()
+    {
+        AgentAttention delivered = result("Opened a pull request", Optional.empty());
+        AgentAttention quiet = result("Ran a check", Optional.empty());
+        when(source.decisions(any(), any(), any(), eq(201))).thenReturn(ImmutableList.of());
+        when(source.results(any(), any(), eq(201))).thenReturn(ImmutableList.of(delivered, quiet));
+        CompanionAttentionReader reader = reader(ImmutableMap.of(quiet.taskId(), AssistantReport.Delivery.PASSIVE));
+        assertThat(reader.current().entries()).extracting(Entry::id).containsExactly(delivered.id());
+    }
+
+    @Test
     void disclosesSaturatedSourcePagesEvenWhenTheExpiryBoundaryIsFiltered()
     {
         when(source.decisions(any(), any(), any(), eq(201))).thenReturn(ImmutableList.of());
@@ -161,8 +180,20 @@ class TestCompanionAttentionReader
 
     private CompanionAttentionReader reader()
     {
+        return reader(ImmutableMap.of());
+    }
+
+    /** A reader whose tasks' results were delivered, except those given another delivery. */
+    @SuppressWarnings("unchecked")
+    private CompanionAttentionReader reader(Map<TaskId, AssistantReport.Delivery> deliveries)
+    {
         when(workspaces.findAll()).thenReturn(ImmutableList.of(workspace("watched", "Project")));
-        return new CompanionAttentionReader(source, approvals, workspaces, MAPPER, Clock.fixed(NOW, ZoneOffset.UTC));
+        doAnswer(call -> ((Collection<TaskId>) call.getArgument(0)).stream().map(task -> new AppNotice("finished:" + task,
+                AppNotice.Kind.TURN_FINISHED, task.toString(), "watched", Optional.empty(), Optional.empty(), "Task", Optional.empty(), Optional.empty(), Optional.empty(),
+                Optional.empty(), "Done", "owner/repo", "claude", Optional.empty(), NOW, Optional.empty())
+                .delivered(deliveries.getOrDefault(task, AssistantReport.Delivery.ANNOUNCE), "The turn delivered its work.")).collect(toImmutableList()))
+                .when(notices).taskAlerts(any());
+        return new CompanionAttentionReader(source, approvals, workspaces, notices, MAPPER, Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
     private static AgentAttention decision(Optional<Instant> resolvedAt, Optional<ApprovalOutcome> outcome, Instant requestedAt)

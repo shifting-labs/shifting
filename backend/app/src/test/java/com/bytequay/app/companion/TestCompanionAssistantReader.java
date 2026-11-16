@@ -18,6 +18,7 @@ import com.bytequay.app.agenda.AgendaView;
 import com.bytequay.app.notices.AppNotice;
 import com.bytequay.app.notices.AppNoticeService;
 import com.bytequay.core.domain.AgendaTarget;
+import com.bytequay.core.domain.AssistantReport;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.ImmutableList;
 import org.junit.jupiter.api.Test;
@@ -54,8 +55,11 @@ class TestCompanionAssistantReader
     void readsAuthoritativeAgendaAndCurrentNoticeStatesWithoutTakingActions()
     {
         when(agenda.today(Optional.empty())).thenReturn(day("READY", Optional.of("Stored agenda"), Optional.empty(), ImmutableList.of(item(1, "Actual reason"))));
-        when(notices.current()).thenReturn(ImmutableList.of(notice("result", AppNotice.Kind.TURN_FINISHED, Optional.empty()),
-                notice("expired", AppNotice.Kind.APPROVAL, Optional.of(NOW)), notice("approval", AppNotice.Kind.APPROVAL, Optional.of(NOW.plusSeconds(30)))));
+        // A delivered result reaches the phone; a quiet one, which asked nothing and needs nothing, does not.
+        when(notices.taskAlerts()).thenReturn(ImmutableList.of(
+                notice("result", AppNotice.Kind.TURN_FINISHED, Optional.empty()).delivered(AssistantReport.Delivery.ANNOUNCE, "The turn delivered its work."),
+                notice("quiet", AppNotice.Kind.TURN_FINISHED, Optional.empty()), notice("expired", AppNotice.Kind.APPROVAL, Optional.of(NOW)),
+                notice("approval", AppNotice.Kind.APPROVAL, Optional.of(NOW.plusSeconds(30)))));
         var result = reader.today();
         assertThat(result.state()).isEqualTo("READY");
         assertThat(result.summary()).contains("Stored agenda");
@@ -68,7 +72,7 @@ class TestCompanionAssistantReader
         assertThat(result.attention().getFirst().expiresAt()).contains(NOW.plusSeconds(30).toEpochMilli());
         verify(references, times(2)).resolve(AgendaTarget.of(AgendaTarget.Kind.TASK, "workspace", "11111111-1111-4111-8111-111111111111"));
         verify(agenda).today(Optional.empty());
-        verify(notices).current();
+        verify(notices).taskAlerts();
         verifyNoMoreInteractions(agenda, notices);
     }
 
@@ -103,7 +107,7 @@ class TestCompanionAssistantReader
     {
         when(agenda.today(Optional.empty())).thenReturn(day("READY", Optional.of("\u0001".repeat(20000)), Optional.empty(),
                 IntStream.range(0, 25).mapToObj(index -> item(index, "\u0001".repeat(10000))).collect(toImmutableList())));
-        when(notices.current()).thenReturn(IntStream.range(0, 25)
+        when(notices.taskAlerts()).thenReturn(IntStream.range(0, 25)
                 .mapToObj(index -> notice("notice-" + index, AppNotice.Kind.QUESTION, Optional.empty())).collect(toImmutableList()));
         var result = reader.today();
         assertThat(result.items().size()).isLessThanOrEqualTo(20);

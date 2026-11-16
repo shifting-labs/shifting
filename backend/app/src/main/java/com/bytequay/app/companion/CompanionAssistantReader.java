@@ -78,7 +78,9 @@ public class CompanionAssistantReader
             truncated |= shortened;
             items.add(new TodayItem(item.ref(), title, action, reason, item.status(), doneText, reference.map(CompanionAssistantReferences.Resolved::reference), shortened));
         }
-        List<AppNotice> current = notices.current().stream().filter(notice -> notice.expiresAt().filter(expiry -> expiry.toEpochMilli() <= now).isEmpty())
+        // Results as the Mac shows them, with the Assistant's read; a finish that asks nothing and needs nothing stays off the phone too.
+        List<AppNotice> current = notices.taskAlerts().stream().filter(notice -> notice.kind() != AppNotice.Kind.TURN_FINISHED || AppNoticeService.reaches(notice))
+                .filter(notice -> notice.expiresAt().filter(expiry -> expiry.toEpochMilli() <= now).isEmpty())
                 .sorted(Comparator.comparing((AppNotice notice) -> notice.delivery() != AssistantReport.Delivery.INTERRUPT)
                         .thenComparing(AppNotice::occurredAt, Comparator.reverseOrder()))
                 .toList();

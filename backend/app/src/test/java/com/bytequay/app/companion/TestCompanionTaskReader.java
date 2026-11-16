@@ -53,9 +53,14 @@ import com.bytequay.agent.core.store.SteerDeliveryStore;
 import com.bytequay.agent.core.store.TaskLogStore;
 import com.bytequay.agent.spi.AgentLaneId;
 import com.bytequay.agent.spi.AgentPermissionPolicy;
+import com.bytequay.agent.spi.DevelopmentQuestion;
 import com.bytequay.agent.spi.DevelopmentResultReport;
 import com.bytequay.agent.spi.ProviderAgentEventSource;
 import com.bytequay.agent.spi.ProviderApprovalRequest;
+import com.bytequay.app.notices.AppNotice;
+import com.bytequay.app.notices.AppNoticeService;
+import com.bytequay.core.domain.AgendaTarget;
+import com.bytequay.core.domain.AssistantReport;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
@@ -98,10 +103,11 @@ class TestCompanionTaskReader
     private final AgentEventOutboxStore outbox = mock(AgentEventOutboxStore.class);
     private final SteerDeliveryStore deliveries = mock(SteerDeliveryStore.class);
     private final TaskLogStore logs = mock(TaskLogStore.class);
+    private final AppNoticeService notices = mock(AppNoticeService.class);
     private final CompanionResultEvidence evidence = mock(CompanionResultEvidence.class,
             call -> call.getMethod().getReturnType() == Optional.class ? Optional.empty() : CompanionResultEvidence.Evidence.NONE);
     private final CompanionTaskReader reader = new CompanionTaskReader(
-            catalog, evidence, tasks, turns, approvals, queues, outbox, deliveries, logs, MAPPER, Clock.fixed(NOW, ZoneOffset.UTC));
+            catalog, evidence, tasks, turns, approvals, queues, outbox, deliveries, logs, notices, MAPPER, Clock.fixed(NOW, ZoneOffset.UTC));
     private final TaskId id = TaskId.random();
     private final AgentTask task = created(id, Optional.of("workspace"), true, "Investigate the change", AgentLaneId.CODEX_CLI,
             RepositoryIdentity.valueOf("example/project"), Path.of("/tmp/private-worktree"), AgentTaskDefaults.forPermission(AgentPermissionPolicy.AUTO), NOW);
@@ -163,6 +169,33 @@ class TestCompanionTaskReader
         verify(queues).pending(id, 33);
         verify(turns, never()).list(id);
         verify(queues, never()).listQueued(id);
+    }
+
+    @Test
+    void continueOffersTheQuestionsAnswersOrElseTheAssistantsSuggestions()
+    {
+        when(tasks.find(id)).thenReturn(Optional.of(task));
+        AgentTurn asked = turn("asked").withDevelopmentResult(new DevelopmentResultReport(false, Optional.of("Two callers still read the old name."), Optional.empty(),
+                ImmutableList.of(), Optional.of(new DevelopmentQuestion("Keep the old name working?", ImmutableList.of("Keep it", "Remove it")))));
+        when(turns.findLatestDevelopmentResults(ImmutableSet.of(id))).thenReturn(ImmutableMap.of(id, asked));
+        when(turns.find(asked.id())).thenReturn(Optional.of(asked));
+        CompanionTaskContract.Result question = reader.detail("workspace", id.toString()).latestResult().orElseThrow();
+        assertThat(question.summary()).contains("Keep the old name working?");
+        assertThat(question.suggestions()).containsExactly("Keep it", "Remove it");
+
+        // Without a question, Continue takes the Assistant's read of the finish: its first sentence and its suggestions.
+        AgentTurn delivered = turn("delivered").withDevelopmentResult(new DevelopmentResultReport(true, Optional.of("Opened the draft pull request.")));
+        when(turns.findLatestDevelopmentResults(ImmutableSet.of(id))).thenReturn(ImmutableMap.of(id, delivered));
+        when(turns.find(delivered.id())).thenReturn(Optional.of(delivered));
+        AssistantReport read = new AssistantReport(AssistantReport.State.RESULT_READY, "finished:" + delivered.id(), AgendaTarget.of(AgendaTarget.Kind.TASK, "workspace",
+                id.toString())).assessed("It opened a draft pull request for the parser. Checks are running.")
+                .suggesting(ImmutableList.of("Add a test for empty input", "Mark it ready"));
+        when(notices.taskAlerts(ImmutableList.of(id))).thenReturn(ImmutableList.of(new AppNotice("finished:" + delivered.id(), AppNotice.Kind.TURN_FINISHED, id.toString(),
+                "workspace", Optional.of(delivered.id().toString()), Optional.empty(), "Investigate the change", Optional.empty(), Optional.empty(), Optional.empty(),
+                Optional.empty(), "It opened a draft pull request for the parser.", "example/project", "codex", Optional.empty(), NOW, Optional.empty()).withReport(read)));
+        CompanionTaskContract.Result result = reader.detail("workspace", id.toString()).latestResult().orElseThrow();
+        assertThat(result.summary()).contains("It opened a draft pull request for the parser.");
+        assertThat(result.suggestions()).containsExactly("Add a test for empty input", "Mark it ready");
     }
 
     @Test
@@ -237,7 +270,7 @@ class TestCompanionTaskReader
         when(turns.findActive(id)).thenReturn(Optional.of(active));
         when(turns.findLatestDevelopmentResults(ImmutableSet.of(id))).thenReturn(ImmutableMap.of(id, result));
         var first = reader.detail("workspace", id.toString());
-        var later = new CompanionTaskReader(catalog, evidence, tasks, turns, approvals, queues, outbox, deliveries, logs, MAPPER,
+        var later = new CompanionTaskReader(catalog, evidence, tasks, turns, approvals, queues, outbox, deliveries, logs, notices, MAPPER,
                 Clock.fixed(NOW.plus(Duration.ofHours(2)), ZoneOffset.UTC)).detail("workspace", id.toString());
         assertThat(first.latestResult().orElseThrow().text()).isEqualTo("Still the latest result");
         assertThat(first.latestResult().orElseThrow().expiresAt()).isEqualTo(NOW.plus(Duration.ofDays(1)).toEpochMilli());

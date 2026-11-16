@@ -188,9 +188,30 @@ public class AppNoticeService
                     Optional.empty(), Optional.empty(), clip("Timed out: " + question(missed.detail()), 280), workspace.monitoredRepository().fullName(),
                     missed.laneId(), Optional.empty(), missed.at(), Optional.empty())));
         }
-        return alerts.build().stream().map(notice -> notice.report().isPresent() || notice.turnId().isEmpty() && notice.reviewId().isEmpty()
-                        ? notice : notice.withReport(report(notice)))
-                .collect(ImmutableList.toImmutableList());
+        return alerts.build().stream().map(AppNoticeService::reported).collect(ImmutableList.toImmutableList());
+    }
+
+    /** The task notices as alerts give them, without the rule and Artifacts cards the Mac also lists. */
+    public List<AppNotice> taskAlerts()
+    {
+        return current().stream().flatMap(notice -> resultNotice(notice).stream()).map(AppNoticeService::reported).collect(ImmutableList.toImmutableList());
+    }
+
+    /** These tasks' notices as alerts give them. */
+    public List<AppNotice> taskAlerts(Collection<TaskId> taskIds)
+    {
+        return current(taskIds).stream().flatMap(notice -> resultNotice(notice).stream()).map(AppNoticeService::reported).collect(ImmutableList.toImmutableList());
+    }
+
+    /** Whether a finished turn reaches the user: delivered work, or a question, the agent's own or one the Assistant found the user must answer. */
+    public static boolean reaches(AppNotice notice)
+    {
+        return notice.delivery() != AssistantReport.Delivery.PASSIVE && (notice.kind() == AppNotice.Kind.TURN_FINISHED || notice.kind() == AppNotice.Kind.QUESTION);
+    }
+
+    private static AppNotice reported(AppNotice notice)
+    {
+        return notice.report().isPresent() || notice.turnId().isEmpty() && notice.reviewId().isEmpty() ? notice : notice.withReport(report(notice));
     }
 
     private Optional<AppNotice> resultNotice(AppNotice notice)

@@ -31,6 +31,7 @@ import com.bytequay.agent.core.InvalidAgentRequestException;
 import com.bytequay.agent.core.QueuedAgentInput;
 import com.bytequay.agent.core.QueuedInputId;
 import com.bytequay.agent.core.TaskId;
+import com.bytequay.agent.core.TurnId;
 import com.bytequay.agent.core.store.AgentApprovalStore;
 import com.bytequay.agent.core.store.AgentEventOutboxStore;
 import com.bytequay.agent.core.store.AgentTaskStore;
@@ -38,6 +39,8 @@ import com.bytequay.agent.core.store.AgentTurnStore;
 import com.bytequay.agent.core.store.QueuedInputStore;
 import com.bytequay.agent.core.store.SteerDeliveryStore;
 import com.bytequay.agent.core.store.TaskLogStore;
+import com.bytequay.agent.spi.DevelopmentQuestion;
+import com.bytequay.agent.spi.DevelopmentResultReport;
 import com.bytequay.agent.spi.ProviderApprovalRequest;
 import com.bytequay.app.agent.RunningTask;
 import com.bytequay.app.companion.CompanionTaskContract.ActivityStep;
@@ -54,6 +57,10 @@ import com.bytequay.app.companion.CompanionTaskContract.QueuedInput;
 import com.bytequay.app.companion.CompanionTaskContract.Result;
 import com.bytequay.app.companion.CompanionTaskContract.Scope;
 import com.bytequay.app.companion.CompanionTaskContract.Subagent;
+import com.bytequay.app.notices.AppNotice;
+import com.bytequay.app.notices.AppNoticeService;
+import com.bytequay.app.utils.ContextText;
+import com.bytequay.core.domain.AssistantReport;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.ImmutableList;
@@ -76,6 +83,8 @@ import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.Set;
 import java.util.UUID;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import static com.bytequay.app.companion.CompanionReadBounds.fits;
 import static com.bytequay.app.companion.CompanionReadBounds.identity;
@@ -91,6 +100,8 @@ import static java.util.Objects.requireNonNull;
 @Service
 public class CompanionTaskReader
 {
+    private static final Pattern SENTENCE_END = Pattern.compile("[.!?](?=\\s|$)");
+
     private final CompanionCatalogService catalog;
     private final CompanionResultEvidence evidence;
     private final AgentTaskStore tasks;
@@ -100,11 +111,12 @@ public class CompanionTaskReader
     private final AgentEventOutboxStore outbox;
     private final SteerDeliveryStore deliveries;
     private final TaskLogStore logs;
+    private final AppNoticeService notices;
     private final ObjectMapper mapper;
     private final Clock clock;
 
     public CompanionTaskReader(CompanionCatalogService catalog, CompanionResultEvidence evidence, AgentTaskStore tasks, AgentTurnStore turns, AgentApprovalStore approvals,
-            QueuedInputStore queues, AgentEventOutboxStore outbox, SteerDeliveryStore deliveries, TaskLogStore logs, ObjectMapper mapper, Clock clock)
+            QueuedInputStore queues, AgentEventOutboxStore outbox, SteerDeliveryStore deliveries, TaskLogStore logs, AppNoticeService notices, ObjectMapper mapper, Clock clock)
     {
         this.catalog = requireNonNull(catalog, "catalog is null");
         this.evidence = requireNonNull(evidence, "evidence is null");
@@ -115,6 +127,7 @@ public class CompanionTaskReader
         this.outbox = requireNonNull(outbox, "outbox is null");
         this.deliveries = requireNonNull(deliveries, "deliveries is null");
         this.logs = requireNonNull(logs, "logs is null");
+        this.notices = requireNonNull(notices, "notices is null");
         this.mapper = requireNonNull(mapper, "mapper is null");
         this.clock = requireNonNull(clock, "clock is null");
     }
@@ -135,8 +148,8 @@ public class CompanionTaskReader
                 .filter(turn -> turn.taskId().equals(id)).flatMap(turn -> result(turn, resultExpiresAt)).or(() -> task.summary().map(summary -> {
                     String displayed = text(summary.finalResponse(), 16 * 1024);
                     return new Result(Optional.empty(), displayed, Optional.empty(), task.updatedAt().toEpochMilli(), resultExpiresAt, !displayed.equals(summary.finalResponse()),
-                            Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), 0, Optional.empty());
-                })).map(found -> withEvidence(found, evidence.of(task), turns.countRequested(id)));
+                            Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), 0, Optional.empty(), Optional.empty(), ImmutableList.of());
+                })).map(found -> withNext(withEvidence(found, evidence.of(task), turns.countRequested(id)), id));
         List<QueuedAgentInput> queued = queues.pending(id, 33);
         List<QueuedInput> inputs = new ArrayList<>(queued.stream().limit(32).filter(input -> input.taskId().equals(id) && !input.state().historical())
                 .map(input -> new QueuedInput(input.id().toString(), input.state().name(), input.createdAt().toEpochMilli(), input.updatedAt().toEpochMilli())).toList());
@@ -410,14 +423,41 @@ public class CompanionTaskReader
             String displayed = text(source, 16 * 1024);
             return new Result(Optional.of(turn.id().toString()), displayed, Optional.of(report.readyForDelivery()),
                     turn.endedAt().orElse(turn.createdAt()).toEpochMilli(), expiresAt, !displayed.equals(source), Optional.empty(), Optional.empty(), Optional.empty(),
-                    Optional.empty(), 0, Optional.empty());
+                    Optional.empty(), 0, Optional.empty(), Optional.empty(), ImmutableList.of());
         });
     }
 
     private static Result withEvidence(Result result, CompanionResultEvidence.Evidence evidence, int turns)
     {
         return new Result(result.turnId(), result.text(), result.readyForDelivery(), result.updatedAt(), result.expiresAt(), result.truncated(),
-                evidence.checks(), evidence.lines(), evidence.commits(), evidence.pullRequest(), turns, evidence.findings());
+                evidence.checks(), evidence.lines(), evidence.commits(), evidence.pullRequest(), turns, evidence.findings(), result.summary(), result.suggestions());
+    }
+
+    /**
+     * What Continue offers on the phone: the question the turn ended on and its answers, or else the Assistant's read of the finish, in
+     * one sentence, and the next steps it suggests. Both stay empty while the Assistant is still reading the result.
+     */
+    private Result withNext(Result result, TaskId id)
+    {
+        Optional<DevelopmentQuestion> asked = result.turnId().map(TurnId::valueOf).flatMap(turns::find).flatMap(AgentTurn::developmentResult)
+                .filter(DevelopmentResultReport::asks).flatMap(DevelopmentResultReport::question);
+        Optional<AssistantReport> read = asked.isPresent() ? Optional.empty() : notices.taskAlerts(ImmutableList.of(id)).stream()
+                .filter(notice -> notice.kind() == AppNotice.Kind.TURN_FINISHED || notice.kind() == AppNotice.Kind.QUESTION)
+                .flatMap(notice -> notice.report().stream()).findFirst();
+        Optional<String> summary = asked.map(DevelopmentQuestion::text).or(() -> read.flatMap(AssistantReport::assessment).map(CompanionTaskReader::firstSentence))
+                .map(text -> ContextText.excerpt(text, 512)).filter(text -> !text.isBlank());
+        // The phone takes at most three distinct answers of at most 256 bytes each, and refuses the whole read otherwise.
+        List<String> suggestions = asked.map(DevelopmentQuestion::options).or(() -> read.map(AssistantReport::options)).orElse(ImmutableList.of()).stream()
+                .filter(option -> !option.isBlank() && option.getBytes(StandardCharsets.UTF_8).length <= 256).distinct().limit(3).collect(toImmutableList());
+        return new Result(result.turnId(), result.text(), result.readyForDelivery(), result.updatedAt(), result.expiresAt(), result.truncated(), result.checks(),
+                result.lines(), result.commits(), result.pullRequest(), result.turns(), result.findings(), summary, suggestions);
+    }
+
+    private static String firstSentence(String text)
+    {
+        String flat = text.strip().replaceAll("\\s+", " ");
+        Matcher end = SENTENCE_END.matcher(flat);
+        return end.find() ? flat.substring(0, end.end()) : flat;
     }
 
     private Optional<Decision> decision(AgentApproval approval)

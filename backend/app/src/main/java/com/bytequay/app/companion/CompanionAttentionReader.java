@@ -21,11 +21,14 @@ import com.bytequay.agent.spi.ProviderApprovalRequest;
 import com.bytequay.app.companion.CompanionAttentionContract.Entry;
 import com.bytequay.app.companion.CompanionAttentionContract.Index;
 import com.bytequay.app.companion.CompanionAttentionContract.Question;
+import com.bytequay.app.notices.AppNotice;
+import com.bytequay.app.notices.AppNoticeService;
 import com.bytequay.core.domain.Workspace;
 import com.bytequay.core.store.WorkspaceStore;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.ImmutableMap;
+import com.google.common.collect.ImmutableSet;
 import org.springframework.stereotype.Service;
 
 import java.io.IOException;
@@ -60,14 +63,17 @@ public class CompanionAttentionReader
     private final AgentAttentionStore source;
     private final AgentApprovalStore approvals;
     private final WorkspaceStore workspaces;
+    private final AppNoticeService notices;
     private final ObjectMapper mapper;
     private final Clock clock;
 
-    public CompanionAttentionReader(AgentAttentionStore source, AgentApprovalStore approvals, WorkspaceStore workspaces, ObjectMapper mapper, Clock clock)
+    public CompanionAttentionReader(AgentAttentionStore source, AgentApprovalStore approvals, WorkspaceStore workspaces, AppNoticeService notices, ObjectMapper mapper,
+            Clock clock)
     {
         this.source = requireNonNull(source, "source is null");
         this.approvals = requireNonNull(approvals, "approvals is null");
         this.workspaces = requireNonNull(workspaces, "workspaces is null");
+        this.notices = requireNonNull(notices, "notices is null");
         this.mapper = requireNonNull(mapper, "mapper is null");
         this.clock = requireNonNull(clock, "clock is null");
     }
@@ -78,10 +84,14 @@ public class CompanionAttentionReader
         Set<String> scope = workspaces.findAll().stream().map(Workspace::id).collect(toImmutableSet());
         List<AgentAttention> decisions = source.decisions(scope, now.minus(AgentApprovalHandler.WAIT), now.minus(RETENTION).minus(AgentApprovalHandler.WAIT), MAX_ENTRIES + 1);
         List<AgentAttention> results = source.results(scope, now.minus(RETENTION), MAX_ENTRIES + 1);
+        // A result reaches the phone as it reaches the Mac: delivered work, or a finish the Assistant found needs the user. Others stay quiet.
+        // ponytail: reads these tasks' notices on every snapshot; key the set by WriteVersion if snapshots are read often.
+        Set<String> reaching = results.isEmpty() ? ImmutableSet.of() : notices.taskAlerts(results.stream().map(AgentAttention::taskId).distinct().toList()).stream()
+                .filter(AppNoticeService::reaches).map(AppNotice::taskId).collect(toImmutableSet());
         Map<String, Optional<Question>> questions = decisions.isEmpty() ? ImmutableMap.of() : approvals.listPending().stream()
                 .filter(approval -> approval.request().providerRequest().requestedPermissions().contains(ProviderApprovalRequest.QUESTION_TOOL))
                 .collect(toImmutableMap(approval -> approval.request().id().toString(), approval -> question(approval.request().providerRequest().detail())));
-        List<Entry> ordered = Stream.concat(decisions.stream(), results.stream())
+        List<Entry> ordered = Stream.concat(decisions.stream(), results.stream().filter(row -> reaching.contains(row.taskId().toString())))
                 .filter(row -> scope.contains(row.workspaceId()) && CompanionSnapshotService.identity(row.workspaceId()))
                 .map(row -> entry(row, now, questions)).filter(row -> row.expiresAt() > now.toEpochMilli())
                 .sorted(comparingInt((Entry row) -> row.status().equals("pending") ? 0 : 1)

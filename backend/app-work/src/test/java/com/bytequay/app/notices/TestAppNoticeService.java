@@ -664,6 +664,9 @@ class TestAppNoticeService
             assertThat(alert.report().orElseThrow().state()).isEqualTo(AssistantReport.State.ANSWER_REQUIRED);
             assertThat(alert.report().orElseThrow().options()).containsExactly("Update the description", "Leave it");
         });
+        // The phone reads the same view of the task, and the question reaches the user there too.
+        when(tasks.find(task.id())).thenReturn(Optional.of(task));
+        assertThat(service.taskAlerts(ImmutableList.of(task.id()))).singleElement().satisfies(alert -> assertThat(AppNoticeService.reaches(alert)).isTrue());
         // A finish it found nothing in for the user stays a quiet result.
         when(follows.result(task.id().toString(), notice.id(), notice.summaryLine()))
                 .thenReturn(Optional.of(needs.assessed(read.delivered(AssistantReport.Delivery.PASSIVE, "Nothing is left for the user."), AssistantAssessment.State.QUIET)));
@@ -672,6 +675,7 @@ class TestAppNoticeService
             assertThat(alert.delivery()).isEqualTo(AssistantReport.Delivery.PASSIVE);
             assertThat(alert.message()).isEqualTo("The description still shows the first benchmark numbers.");
         });
+        assertThat(service.taskAlerts()).singleElement().satisfies(alert -> assertThat(AppNoticeService.reaches(alert)).isFalse());
     }
 
     @Test

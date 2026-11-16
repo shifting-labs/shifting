@@ -93,9 +93,18 @@ public final class CompanionTaskContract
      * @param pullRequest the pull request the task opened, or the one a review task reviewed
      * @param turns the turns someone asked for, not the Mac's own follow-up passes
      * @param findings a review task's standing findings
+     * @param summary the Assistant's sentence on what the turn delivered or why it stopped, or the question the turn ended on
+     * @param suggestions what the user could send the task next, the recommendation first; for a question, its answers
      */
     public record Result(@JsonProperty("turnID") Optional<String> turnId, String text, Optional<Boolean> readyForDelivery, long updatedAt, long expiresAt, boolean truncated,
-            Optional<Checks> checks, Optional<Lines> lines, Optional<Integer> commits, Optional<PullRequestRef> pullRequest, int turns, Optional<Findings> findings) {}
+            Optional<Checks> checks, Optional<Lines> lines, Optional<Integer> commits, Optional<PullRequestRef> pullRequest, int turns, Optional<Findings> findings,
+            Optional<String> summary, List<String> suggestions)
+    {
+        public Result
+        {
+            suggestions = ImmutableList.copyOf(suggestions);
+        }
+    }
 
     public record PullRequestRef(String repository, int number, String title) {}
 
