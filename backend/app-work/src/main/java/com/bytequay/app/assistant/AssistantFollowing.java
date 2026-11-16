@@ -79,6 +79,7 @@ import java.util.function.Consumer;
 import static com.bytequay.agent.spi.ProviderApprovalRequest.QUESTION_TOOL;
 import static com.bytequay.app.agenda.AgendaReader.clip;
 import static com.bytequay.app.config.AsyncConfig.IO_EXECUTOR;
+import static com.bytequay.app.utils.ContextText.unfence;
 import static com.google.common.collect.ImmutableList.toImmutableList;
 import static com.google.common.collect.ImmutableMap.toImmutableMap;
 import static java.nio.charset.StandardCharsets.UTF_8;
@@ -436,16 +437,18 @@ class AssistantFollowing
                         + "\nRule actions already recorded (bounded): " + clip(resultReport(job).ruleActions().toString(), 8000)
                         + "\nRetained evidence (bounded, not a complete transcript):\n" + evidence,
                 INSTRUCTIONS, "The Assistant could not read the result", Duration.ofMinutes(2));
-        if (answered.isEmpty()) {
-            return Optional.empty();
-        }
         try {
-            Interpretation answer = mapper.readValue(answered, Interpretation.class);
-            return answer.summary() == null || answer.summary().isBlank() || answer.summary().length() > 4000 || answer.attention() == null
-                    || answer.reason() == null || answer.reason().isBlank() || answer.reason().length() > 500 || answer.nextStep() == null
-                    ? Optional.empty() : Optional.of(answer);
+            // Claude wraps its JSON in a Markdown code fence, as every other model answer read here allows.
+            Interpretation answer = mapper.readValue(unfence(answered), Interpretation.class);
+            if (answer.summary() == null || answer.summary().isBlank() || answer.summary().length() > 4000 || answer.attention() == null
+                    || answer.reason() == null || answer.reason().isBlank() || answer.reason().length() > 500 || answer.nextStep() == null) {
+                log.warn("The Assistant's assessment of task {} left out a required field", job.taskId());
+                return Optional.empty();
+            }
+            return Optional.of(answer);
         }
         catch (JsonProcessingException invalid) {
+            log.warn("Could not read the Assistant's assessment of task {}: {}", job.taskId(), invalid.getOriginalMessage());
             return Optional.empty();
         }
     }

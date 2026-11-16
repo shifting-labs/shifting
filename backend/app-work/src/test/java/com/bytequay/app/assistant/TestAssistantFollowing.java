@@ -234,6 +234,15 @@ class TestAssistantFollowing
     }
 
     @Test
+    void readsAnAssessmentInACodeFence()
+    {
+        answering("```json\n" + answer("The observed checks passed.", false) + "\n```");
+        following.poll(conversations::add);
+        queued.removeFirst().run();
+        assertThat(conversations.items(CONVERSATION).getFirst().report().orElseThrow().assessment()).contains("The observed checks passed.");
+    }
+
+    @Test
     void discardsAnInterpretationWhenTheSourceChangesDuringInference()
     {
         following.poll(conversations::add);
