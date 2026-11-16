@@ -36,25 +36,20 @@ struct RootView: View {
           tab(.assistant) {
             NavigationStack(path: $shell.assistantPath) {
               AssistantHome().inTab().navigationDestination(for: ChatRoute.self) { ConversationView(route: $0).inTab() }
+                .modifier(DetailPages())
             }
           }
           tab(.work) {
             NavigationStack(path: $shell.workPath) {
               WorkHome().inTab()
-                .navigationDestination(for: TaskRoute.self) { TaskScreen(route: $0).inTab() }
                 .navigationDestination(for: PullRequestListRoute.self) { PullRequestList(route: $0).inTab() }
-                .navigationDestination(for: PullRequestSummary.self) { pull in
-                  PullRequestScreen(request: pull).onAppear { store.rememberOpenedPullRequest(pull) }.inTab()
-                }
-                .navigationDestination(for: PatchRoute.self) { PatchView(route: $0).inTab() }
                 .navigationDestination(for: WorkListRoute.self) { list in
                   switch list {
                   case .issues: IssueList().inTab()
                   case .tasks: TaskList().inTab()
                   }
                 }
-                .navigationDestination(for: IssueRoute.self) { IssueScreen(route: $0).inTab() }
-                .navigationDestination(for: HostIssueRoute.self) { HostIssueScreen(route: $0).inTab() }
+                .modifier(DetailPages())
             }
           }
           tab(.settings) {
@@ -84,11 +79,7 @@ struct RootView: View {
     // A tapped link to a pull request in a repository a Mac knows opens on this iPhone; any other link opens in the browser.
     .environment(\.openURL, OpenURLAction { url in
       guard let pull = pullRequest(at: url) else { return .systemAction }
-      if shell.area == .work {
-        shell.workPath.append(pull)
-      } else {
-        shell.open(pullRequest: pull)
-      }
+      shell.open(pullRequest: pull)
       return .handled
     })
     .id("\(store.isPreview)-\(sync.navigationID)")
@@ -174,6 +165,22 @@ struct RootView: View {
         .environment(\.isShownTab, shown)
         .onAppear { visited.insert(area) }
     }
+  }
+}
+
+/// The task, pull request and issue pages either tab can open, so Back returns to where they were opened from.
+private struct DetailPages: ViewModifier {
+  @Environment(AppStore.self) private var store
+
+  func body(content: Content) -> some View {
+    content
+      .navigationDestination(for: TaskRoute.self) { TaskScreen(route: $0).inTab() }
+      .navigationDestination(for: PullRequestSummary.self) { pull in
+        PullRequestScreen(request: pull).onAppear { store.rememberOpenedPullRequest(pull) }.inTab()
+      }
+      .navigationDestination(for: PatchRoute.self) { PatchView(route: $0).inTab() }
+      .navigationDestination(for: IssueRoute.self) { IssueScreen(route: $0).inTab() }
+      .navigationDestination(for: HostIssueRoute.self) { HostIssueScreen(route: $0).inTab() }
   }
 }
 

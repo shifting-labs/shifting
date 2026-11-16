@@ -29,6 +29,19 @@ struct ShellAlertTests {
     #expect(shell.jump == "section-running")
   }
 
+  /// A page opens on top of the tab showing, so Back returns there; from Settings it opens in Work.
+  @Test func pagesOpenOnTopOfTheTabShowing() {
+    let shell = Shell()
+    let route = TaskRoute(macID: UUID(), taskID: "task-1")
+    shell.show(route)
+    #expect(shell.area == .assistant && shell.assistantPath.count == 1 && shell.workPath.isEmpty)
+    shell.area = .settings
+    shell.show(route)
+    #expect(shell.area == .work && shell.workPath.count == 1)
+    shell.show(route)
+    #expect(shell.workPath.count == 2 && shell.assistantPath.count == 1)
+  }
+
   /// Pull request links open on the phone; issues, commits and other pages stay links.
   @Test func pullRequestLinksNameTheirRepositoryAndNumber() throws {
     func link(_ text: String) throws -> String? {

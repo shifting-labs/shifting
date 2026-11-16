@@ -383,7 +383,7 @@ struct PullRequestScreen: View {
           let name = (file.path as NSString).lastPathComponent
           let folder = (file.path as NSString).deletingLastPathComponent
           Button {
-            shell.workPath.append(PatchRoute(pullRequest: request, head: head, path: file.path, additions: file.additions, deletions: file.deletions))
+            shell.show(PatchRoute(pullRequest: request, head: head, path: file.path, additions: file.additions, deletions: file.deletions))
           } label: {
             HStack(spacing: 12) {
               DesignIcon("file-code", size: 18).foregroundStyle(BQ.fg2)

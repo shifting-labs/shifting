@@ -75,18 +75,27 @@ final class Shell {
     let key: String
   }
 
-  /// Opens a task in Work, from a card anywhere in the app.
+  /// Opens a task on top of the screen showing, so Back returns to it.
   func open(task: TaskSummary) {
-    area = .work
-    drawerOpen = false
-    workPath = NavigationPath([TaskRoute(macID: task.macID, taskID: task.id)])
+    show(TaskRoute(macID: task.macID, taskID: task.id))
   }
 
-  /// Opens a pull request in Work, from a card or row anywhere in the app.
+  /// Opens a pull request on top of the screen showing, so Back returns to it.
   func open(pullRequest: PullRequestSummary) {
-    area = .work
+    show(pullRequest)
+  }
+
+  /// A task, pull request or issue page on top of the screen showing: Assistant and Work each keep them in their own stack,
+  /// so Back returns to where they were opened; Settings hands them to Work.
+  func show(_ route: some Hashable) {
     drawerOpen = false
-    workPath = NavigationPath([pullRequest])
+    switch area {
+    case .assistant: assistantPath.append(route)
+    case .work: workPath.append(route)
+    case .settings:
+      area = .work
+      workPath = NavigationPath([route])
+    }
   }
 
   /// A tapped alert: the Assistant home at its question's card, or at Results or Running for a result or a stopped task.
