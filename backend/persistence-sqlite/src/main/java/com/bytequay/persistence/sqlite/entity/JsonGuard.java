@@ -48,6 +48,8 @@ final class JsonGuard<E extends RuntimeException>
 
     static {
         CHERRY_PICK.mapper.configOverride(List.class).setSetterInfo(JsonSetter.Value.forValueNulls(Nulls.AS_EMPTY));
+        // Finding anchors saved before they recorded added lines read as all context.
+        REVIEW.mapper.configOverride(List.class).setSetterInfo(JsonSetter.Value.forValueNulls(Nulls.AS_EMPTY));
     }
 
     private final Class<E> failureType;

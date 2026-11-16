@@ -91,7 +91,7 @@ class TestAssistantFindings
         when(reviewer.laneId()).thenReturn(new AgentLaneId("claude"));
         when(lanes.label(new AgentLaneId("claude"))).thenReturn("Claude Code");
         when(reviews.findFinding("f1")).thenReturn(Optional.of(stored("f1", 1, "Cache keeps evicted entries", Optional.of(new ReviewAnchor("src/cache.ts", "RIGHT", 40, 42,
-                ImmutableList.of())))));
+                ImmutableList.of(), ImmutableList.of())))));
         when(reviews.findFinding("f2")).thenReturn(Optional.of(stored("f2", 2, "Eviction skips  pinned\nkeys", Optional.empty())));
         AgentTurn turn = mock(AgentTurn.class, withSettings().mockMaker(MockMakers.INLINE));
         when(turn.id()).thenReturn(TurnId.random());
@@ -125,7 +125,8 @@ class TestAssistantFindings
     @Test
     void asksForAFixWithTheTextTheReviewPagesRequestFixSends()
     {
-        ReviewFinding finding = stored("f1", 1, "Cache keeps\nevicted   entries", Optional.of(new ReviewAnchor("src/cache.ts", "RIGHT", 40, 42, ImmutableList.of())));
+        ReviewFinding finding = stored("f1", 1, "Cache keeps\nevicted   entries",
+                Optional.of(new ReviewAnchor("src/cache.ts", "RIGHT", 40, 42, ImmutableList.of(), ImmutableList.of())));
 
         assertThat(AssistantFindings.fixRequest(finding, "Claude  Code", "task-1")).isEqualTo("""
                 Fix this finding.

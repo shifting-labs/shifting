@@ -667,7 +667,7 @@ class TestReviewPublicationService
         reviews.put(original);
         ReviewDraft draft = service.addFinding(ROUTE, 0, REVIEW_ID, FINDING_ID);
         reviews.put(original.revised("New title", "Different wording", Optional.empty(), Optional.empty(),
-                Optional.of(new ReviewAnchor("src/Service.java", "RIGHT", 119, 132, ImmutableList.of())), ImmutableList.of(), CURRENT_HEAD, NOW));
+                Optional.of(new ReviewAnchor("src/Service.java", "RIGHT", 119, 132, ImmutableList.of(), ImmutableList.of())), ImmutableList.of(), CURRENT_HEAD, NOW));
         when(pullRequests.createReviewComment(eq(ROUTE), any())).thenReturn(posted());
 
         service.publishItem(ROUTE, draft.version(), lastItemId(draft));
@@ -1401,7 +1401,7 @@ class TestReviewPublicationService
                 body,
                 Optional.empty(),
                 Optional.of("major"),
-                Optional.of(new ReviewAnchor(path, "RIGHT", startLine, endLine, ImmutableList.of("  return value;"))),
+                Optional.of(new ReviewAnchor(path, "RIGHT", startLine, endLine, ImmutableList.of("  return value;"), ImmutableList.of())),
                 ImmutableList.of(),
                 1,
                 ReviewFinding.State.OPEN,

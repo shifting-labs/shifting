@@ -276,7 +276,7 @@ class TestReviewReplayService
     private ReviewFinding finding(String id, String path, int startLine, int endLine)
     {
         return new ReviewFinding(id, "review", "run", 1, "Missing documentation", "The property is not documented.", Optional.empty(), Optional.of("Medium"),
-                Optional.of(new ReviewAnchor(path, "RIGHT", startLine, endLine, ImmutableList.of("line"))), ImmutableList.of(), 1, ReviewFinding.State.OPEN,
+                Optional.of(new ReviewAnchor(path, "RIGHT", startLine, endLine, ImmutableList.of("line"), ImmutableList.of())), ImmutableList.of(), 1, ReviewFinding.State.OPEN,
                 Optional.empty(), firstHead, false, 0, MemoryFixtures.NOW, MemoryFixtures.NOW, ImmutableList.of(), ReviewFinding.Origin.AUTOMATIC, Optional.empty());
     }
 

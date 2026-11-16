@@ -97,6 +97,8 @@ export type ReviewFindingDto = {
   endLine: number | null;
   range: string | null;
   excerpt: string[];
+  /** The right-side excerpt lines the change added; the other right-side lines are context. */
+  addedLines?: number[];
   evidence: ReviewEvidenceDto[];
   revision: number;
   state: ReviewFindingState;
@@ -437,6 +439,7 @@ function parseFinding(value: unknown): ReviewFindingDto {
           range: text(finding.range, 'finding range'),
         }),
     excerpt: strings(finding.excerpt),
+    addedLines: list(finding.addedLines).filter((item): item is number => typeof item === 'number'),
     evidence: list(finding.evidence).map(parseEvidence),
     revision: count(finding.revision, 'finding revision'),
     state: oneOf(finding.state, ['OPEN', 'RESOLVED', 'WITHDRAWN'] as const, 'finding state'),

@@ -178,6 +178,13 @@ describe('finding suggestions', () => {
     expect(html).toContain('Post now');
   });
 
+  it('tints the lines the change added and leaves context plain, as Changes does', () => {
+    const html = render({ ...finding, addedLines: [119] });
+    expect(html.match(/<tr class="is-context">/g)).toHaveLength(1);
+    expect(html.match(/<tr class="is-add">/g)).toHaveLength(1);
+    expect(html.indexOf('is-context')).toBeLessThan(html.indexOf('is-add'));
+  });
+
   it('keeps suggestions on deleted lines as ordinary code, like GitHub review comments', () => {
     const html = render({ ...finding, side: 'LEFT', range: 'L118–L119' });
     expect(html.match(/<tr class="is-del">/g)).toHaveLength(2);

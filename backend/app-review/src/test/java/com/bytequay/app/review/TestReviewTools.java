@@ -1102,7 +1102,7 @@ class TestReviewTools
         ReviewFinding stored = findings.getFirst();
         assertThat(stored.id()).isEqualTo(saved.path("findingId").asText());
         assertThat(stored.state()).isEqualTo(ReviewFinding.State.OPEN);
-        assertThat(stored.anchor()).contains(new ReviewAnchor(DIFF_PATH, "RIGHT", 2, 2, ImmutableList.of("beta")));
+        assertThat(stored.anchor()).contains(new ReviewAnchor(DIFF_PATH, "RIGHT", 2, 2, ImmutableList.of("beta"), ImmutableList.of(2)));
         assertThat(stored.evidence()).extracting(ReviewEvidence::ref).containsExactly("E1");
         assertThat(stored.walkthrough()).contains(WALKTHROUGH.strip());
         assertThat(store.findRun(RUN_ID).orElseThrow().version()).isPositive();
@@ -1298,7 +1298,7 @@ class TestReviewTools
         ReviewFinding finding = store.listFindings(REVIEW_ID).getFirst();
         assertThat(finding.body()).isEqualTo(body);
         assertThat(finding.severity()).isEmpty();
-        assertThat(finding.anchor()).contains(new ReviewAnchor(DIFF_PATH, "RIGHT", 2, 3, ImmutableList.of("beta", "gamma")));
+        assertThat(finding.anchor()).contains(new ReviewAnchor(DIFF_PATH, "RIGHT", 2, 3, ImmutableList.of("beta", "gamma"), ImmutableList.of(2)));
 
         Map<String, Object> offset = ImmutableMap.of("operationKey", "offset", "title", "Suggestion: another replacement",
                 "body", body.replace("```suggestion", "```suggestion:-1+2"), "startAnchor", "A2", "evidence", ImmutableList.of(evidence("E1")));
@@ -3418,7 +3418,7 @@ class TestReviewTools
                 "The added line is used without any validation.",
                 Optional.empty(),
                 Optional.of("Low"),
-                Optional.of(new ReviewAnchor(DIFF_PATH, "RIGHT", 2, 2, ImmutableList.of("beta"))),
+                Optional.of(new ReviewAnchor(DIFF_PATH, "RIGHT", 2, 2, ImmutableList.of("beta"), ImmutableList.of())),
                 ImmutableList.of(new ReviewEvidence("E1", DIFF_PATH + " L1-L3", "source read from the frozen head", "2  beta", "shows the missing check")),
                 1,
                 ReviewFinding.State.RESOLVED,

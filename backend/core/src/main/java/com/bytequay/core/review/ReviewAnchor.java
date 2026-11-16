@@ -23,8 +23,9 @@ import static java.util.Objects.requireNonNull;
 /**
  * Where a finding sits in the frozen publication diff: one file, one side, an ordered line range,
  * and the exact lines that were there. The excerpt is what an outdated finding still shows.
+ * {@code addedLines} are the right-side lines the change added; the other right-side lines are context.
  */
-public record ReviewAnchor(String path, String side, int startLine, int endLine, List<String> excerpt)
+public record ReviewAnchor(String path, String side, int startLine, int endLine, List<String> excerpt, List<Integer> addedLines)
 {
     public ReviewAnchor
     {
@@ -33,6 +34,7 @@ public record ReviewAnchor(String path, String side, int startLine, int endLine,
         checkArgument(side.equals("LEFT") || side.equals("RIGHT"), "side must be LEFT or RIGHT");
         checkArgument(startLine > 0 && endLine >= startLine, "invalid line range");
         excerpt = ImmutableList.copyOf(excerpt);
+        addedLines = ImmutableList.copyOf(addedLines);
     }
 
     /** The diff-style label the pull request page uses, such as {@code R118–R131} or {@code L42}. */

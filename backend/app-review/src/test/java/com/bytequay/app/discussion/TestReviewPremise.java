@@ -65,7 +65,8 @@ class TestReviewPremise
                                 validation(2, ReviewCandidateValidation.Outcome.SUPPORTED, "It does; see F-1"),
                                 validation(1, ReviewCandidateValidation.Outcome.REJECTED, "close() evicts every entry"))), NOW);
         ReviewFinding later = finding("f2", "A later finding", NOW.plusSeconds(60), Optional.empty(), false);
-        ReviewFinding earlier = finding("f1", "Reset the parser", NOW, Optional.of(new ReviewAnchor("src/Parser.java", "RIGHT", 3, 5, ImmutableList.of())), true);
+        ReviewFinding earlier = finding("f1", "Reset the parser", NOW,
+                Optional.of(new ReviewAnchor("src/Parser.java", "RIGHT", 3, 5, ImmutableList.of(), ImmutableList.of())), true);
 
         JsonNode premise = parse(ReviewPremise.render(ImmutableList.of(seal(newer), seal(older)), ImmutableList.of(later, earlier)));
 

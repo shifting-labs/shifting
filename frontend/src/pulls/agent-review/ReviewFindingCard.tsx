@@ -317,7 +317,11 @@ export default function ReviewFindingCard({
           <CopyLinkButton label="conversation" value={findingConversation(review, finding)} />
           {accepted && <span className="lrc__badge is-ready" title="Posted in your review">Accepted</span>}</>}
         code={showCode && lines !== null && finding.excerpt.length > 0 && <CodeExcerpt path={lines.path}
-          lines={finding.excerpt.map((text, index) => ({ lineNumber: completeExcerpt ? lines.startLine + index : null, prefix: lines.side === 'LEFT' ? '-' : ' ', text }))} />}
+          lines={finding.excerpt.map((text, index) => ({
+            lineNumber: completeExcerpt ? lines.startLine + index : null,
+            prefix: lines.side === 'LEFT' ? '-' : completeExcerpt && finding.addedLines?.includes(lines.startLine + index) ? '+' : ' ',
+            text,
+          }))} />}
         controls={composer !== 'draft' && <footer className={`lrc__foot${composer === null ? '' : ' is-composing'}`}>
           {responding && <span className="pr-local-review__progress" role="status"><span className="sr-only">Agent responding</span></span>}
           {editor}

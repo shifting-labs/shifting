@@ -210,7 +210,8 @@ class TestResultDigestService
     private static ReviewFinding finding(String id, int ordinal, String title, String severity, List<ReviewEvidence> evidence)
     {
         return new ReviewFinding(id, "review", "run", ordinal, title, "Why it matters.", Optional.of("Walk it through."), Optional.of(severity),
-                Optional.of(new ReviewAnchor("src/Finding.java", "RIGHT", 40, 42, ImmutableList.of())), evidence, 1, ReviewFinding.State.OPEN, Optional.empty(), "head",
+                Optional.of(new ReviewAnchor("src/Finding.java", "RIGHT", 40, 42, ImmutableList.of(), ImmutableList.of())),
+                evidence, 1, ReviewFinding.State.OPEN, Optional.empty(), "head",
                 false, 3, NOW, NOW, ImmutableList.of(), ReviewFinding.Origin.AUTOMATIC, Optional.empty());
     }
 

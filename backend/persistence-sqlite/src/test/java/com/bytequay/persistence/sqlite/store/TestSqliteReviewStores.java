@@ -456,6 +456,19 @@ class TestSqliteReviewStores
     }
 
     @Test
+    void readsFindingAnchorsSavedWithoutAddedLinesAsContext()
+    {
+        store.insertReview(newReview("review-1", "workspace-a", "bytequay/sample", 7, "task-1", NOW));
+        store.insertRun(newRun("run-1", "review-1"));
+        store.insertFinding(newFinding("finding-1", "review-1", "run-1"));
+        entityManager.createNativeQuery("UPDATE agent_review_finding SET anchor_json = json_remove(anchor_json, '$.addedLines') WHERE id = :id")
+                .setParameter("id", "finding-1").executeUpdate();
+        entityManager.clear();
+
+        assertThat(store.findFinding("finding-1").orElseThrow().anchor().orElseThrow().addedLines()).isEmpty();
+    }
+
+    @Test
     void readsRetainedDraftItemsWithoutACommitWithoutLosingUserText()
     {
         ReviewDraftItem item = new ReviewDraftItem("item-retained", ReviewDraftItem.Source.MANUAL, Optional.empty(), OptionalInt.empty(), REVIEW_TOOLS,
@@ -891,7 +904,7 @@ class TestSqliteReviewStores
                 "RIGHT",
                 118,
                 121,
-                ImmutableList.of("int published = 0;", "for (ReviewFinding finding : findings) {", "    publish(finding);", "}"));
+                ImmutableList.of("int published = 0;", "for (ReviewFinding finding : findings) {", "    publish(finding);", "}"), ImmutableList.of(120));
         return new ReviewFinding(
                 id,
                 reviewId,

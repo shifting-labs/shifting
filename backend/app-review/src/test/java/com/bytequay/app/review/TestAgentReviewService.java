@@ -2624,7 +2624,7 @@ class TestAgentReviewService
         assertThat(pending.outdated()).isTrue();
         assertThat(pending.validatedHeadSha()).isEqualTo(HEAD);
         assertThat(pending.anchor()).isEqualTo(originalFinding.anchor());
-        ReviewAnchor reassessedAnchor = new ReviewAnchor("src/App.java", "RIGHT", 12, 12, ImmutableList.of("added"));
+        ReviewAnchor reassessedAnchor = new ReviewAnchor("src/App.java", "RIGHT", 12, 12, ImmutableList.of("added"), ImmutableList.of());
         ReviewFinding reassessed = fixture.store.updateFinding(pending.revised(pending.title(), pending.body(), Optional.empty(), pending.severity(),
                 Optional.of(reassessedAnchor), pending.evidence(), incremental.headSha(), NOW));
         assertThat(reassessed.validatedHeadSha()).isEqualTo(NEW_HEAD);
@@ -3696,7 +3696,7 @@ class TestAgentReviewService
         assertThat(moved.validatedHeadSha()).isEqualTo(NEW_HEAD);
         assertThat(moved.outdated()).isFalse();
         assertThat(moved.revision()).isEqualTo(finding.revision());
-        assertThat(moved.anchor()).contains(new ReviewAnchor("src/App.java", "RIGHT", 12, 12, ImmutableList.of("added")));
+        assertThat(moved.anchor()).contains(new ReviewAnchor("src/App.java", "RIGHT", 12, 12, ImmutableList.of("added"), ImmutableList.of(12)));
         assertThat(fixture.store.findFinding(resolved.id()).orElseThrow().validatedHeadSha()).isEqualTo(HEAD);
         verify(fixture.turns, times(2)).start(any(StartAgentTurnCommand.class));
         verify(fixture.sweeps, times(1)).start(any(AgentReview.class), any(ReviewRun.class), any(AgentTask.class), any(Runnable.class));
@@ -3985,7 +3985,7 @@ class TestAgentReviewService
                 "The parser keeps state across files",
                 Optional.empty(),
                 Optional.of("major"),
-                Optional.of(new ReviewAnchor("src/App.java", "RIGHT", 3, 3, ImmutableList.of("added"))),
+                Optional.of(new ReviewAnchor("src/App.java", "RIGHT", 3, 3, ImmutableList.of("added"), ImmutableList.of())),
                 ImmutableList.of(),
                 1,
                 state,

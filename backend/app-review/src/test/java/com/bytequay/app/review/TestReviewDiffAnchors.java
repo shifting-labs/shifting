@@ -102,12 +102,12 @@ class TestReviewDiffAnchors
         ReviewDiffAnchors anchors = ReviewDiffAnchors.of(diff());
 
         assertThat(anchors.range("A1", Optional.of("A3")))
-                .isEqualTo(new ReviewAnchor("src/Alpha.java", "RIGHT", 1, 3, ImmutableList.of("one", "two", "three")));
+                .isEqualTo(new ReviewAnchor("src/Alpha.java", "RIGHT", 1, 3, ImmutableList.of("one", "two", "three"), ImmutableList.of(2)));
         assertThat(anchors.range("A5", Optional.empty()))
-                .isEqualTo(new ReviewAnchor("src/Alpha.java", "LEFT", 11, 11, ImmutableList.of("eleven")));
+                .isEqualTo(new ReviewAnchor("src/Alpha.java", "LEFT", 11, 11, ImmutableList.of("eleven"), ImmutableList.of()));
         // The deleted line between the two context lines sits on the other side and is left out.
         assertThat(anchors.range("A4", Optional.of("A6")))
-                .isEqualTo(new ReviewAnchor("src/Alpha.java", "RIGHT", 11, 12, ImmutableList.of("ten", "twelve")));
+                .isEqualTo(new ReviewAnchor("src/Alpha.java", "RIGHT", 11, 12, ImmutableList.of("ten", "twelve"), ImmutableList.of()));
     }
 
     @Test
@@ -160,26 +160,36 @@ class TestReviewDiffAnchors
     }
 
     @Test
+    void remapTakesAddedLinesFromTheNewDiff()
+    {
+        ReviewAnchor anchor = ReviewDiffAnchors.of(diff()).range("A1", Optional.of("A2"));
+        ReviewDiffAnchors landed = ReviewDiffAnchors.of(ImmutableList.of(file("src/Alpha.java", "@@ -1,3 +1,3 @@", " one", " two", " three")));
+
+        assertThat(anchor.addedLines()).containsExactly(2);
+        assertThat(landed.remap(anchor)).hasValue(new ReviewAnchor("src/Alpha.java", "RIGHT", 1, 2, ImmutableList.of("one", "two"), ImmutableList.of()));
+    }
+
+    @Test
     void remapFollowsAnExcerptToItsSingleNewLocation()
     {
-        ReviewAnchor anchor = new ReviewAnchor("src/Alpha.java", "RIGHT", 1, 2, ImmutableList.of("one", "two"));
+        ReviewAnchor anchor = new ReviewAnchor("src/Alpha.java", "RIGHT", 1, 2, ImmutableList.of("one", "two"), ImmutableList.of());
         ReviewDiffAnchors moved = ReviewDiffAnchors.of(ImmutableList.of(file("src/Alpha.java", "@@ -1,4 +5,4 @@", " zero", " one", " two", " three")));
 
         assertThat(moved.remap(anchor))
-                .hasValue(new ReviewAnchor("src/Alpha.java", "RIGHT", 6, 7, ImmutableList.of("one", "two")));
+                .hasValue(new ReviewAnchor("src/Alpha.java", "RIGHT", 6, 7, ImmutableList.of("one", "two"), ImmutableList.of()));
     }
 
     @Test
     void remapGivesUpWhenTheExcerptIsAmbiguousOrGone()
     {
-        ReviewAnchor ambiguous = new ReviewAnchor("src/Alpha.java", "RIGHT", 20, 21, ImmutableList.of("one", "two"));
+        ReviewAnchor ambiguous = new ReviewAnchor("src/Alpha.java", "RIGHT", 20, 21, ImmutableList.of("one", "two"), ImmutableList.of());
         ReviewDiffAnchors duplicated = ReviewDiffAnchors.of(ImmutableList.of(file("src/Alpha.java", "@@ -1,6 +1,6 @@", " one", " two", " filler", " one", " two", " tail")));
 
         assertThat(duplicated.remap(ambiguous)).isEmpty();
 
         ReviewDiffAnchors anchors = ReviewDiffAnchors.of(diff());
-        assertThat(anchors.remap(new ReviewAnchor("src/Alpha.java", "RIGHT", 1, 1, ImmutableList.of("vanished")))).isEmpty();
-        assertThat(anchors.remap(new ReviewAnchor("src/Gone.java", "RIGHT", 1, 1, ImmutableList.of("one")))).isEmpty();
+        assertThat(anchors.remap(new ReviewAnchor("src/Alpha.java", "RIGHT", 1, 1, ImmutableList.of("vanished"), ImmutableList.of()))).isEmpty();
+        assertThat(anchors.remap(new ReviewAnchor("src/Gone.java", "RIGHT", 1, 1, ImmutableList.of("one"), ImmutableList.of()))).isEmpty();
     }
 
     private static List<DiffFile> diff()

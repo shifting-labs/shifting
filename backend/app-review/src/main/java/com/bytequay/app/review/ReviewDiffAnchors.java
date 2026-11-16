@@ -139,11 +139,17 @@ public final class ReviewDiffAnchors
         if (end.line() < start.line()) {
             throw new ReviewInvalidRequestException("endAnchor: range is reversed");
         }
-        List<String> excerpt = hunks.get(start.hunk()).lines().stream()
+        List<Line> lines = hunks.get(start.hunk()).lines().stream()
                 .filter(line -> line.side().equals(start.side()) && line.line() >= start.line() && line.line() <= end.line())
-                .map(Line::text)
                 .collect(toImmutableList());
-        return new ReviewAnchor(start.path(), start.side(), start.line(), end.line(), excerpt);
+        return anchor(start.path(), start.side(), lines);
+    }
+
+    private static ReviewAnchor anchor(String path, String side, List<Line> lines)
+    {
+        return new ReviewAnchor(path, side, lines.getFirst().line(), lines.getLast().line(),
+                lines.stream().map(Line::text).collect(toImmutableList()),
+                lines.stream().filter(line -> line.kind() == '+').map(Line::line).collect(toImmutableList()));
     }
 
     /**
@@ -167,13 +173,14 @@ public final class ReviewDiffAnchors
                     }
                 }
                 if (same) {
-                    int start = side.get(index).line();
-                    matches.add(new ReviewAnchor(anchor.path(), anchor.side(), start, start + anchor.excerpt().size() - 1, anchor.excerpt()));
+                    matches.add(anchor(anchor.path(), anchor.side(), side.subList(index, index + anchor.excerpt().size())));
                 }
             }
         }
-        if (matches.stream().anyMatch(match -> match.startLine() == anchor.startLine())) {
-            return Optional.of(anchor);
+        // The same lines can be context in this diff where they were added in the old one, so the match carries this diff's kinds.
+        Optional<ReviewAnchor> unmoved = matches.stream().filter(match -> match.startLine() == anchor.startLine()).findFirst();
+        if (unmoved.isPresent()) {
+            return unmoved;
         }
         return matches.size() == 1 ? Optional.of(matches.getFirst()) : Optional.empty();
     }

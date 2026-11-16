@@ -1047,7 +1047,8 @@ class TestAppNoticeService
     private static ReviewFinding finding(String id, int ordinal, String title, String severity, String path, int line)
     {
         return new ReviewFinding(id, "review", "run", ordinal, title, "Why it matters.", Optional.empty(), Optional.of(severity),
-                Optional.of(new ReviewAnchor(path, "RIGHT", line, line, ImmutableList.of())), ImmutableList.of(), 1, ReviewFinding.State.OPEN, Optional.empty(), "head",
+                Optional.of(new ReviewAnchor(path, "RIGHT", line, line, ImmutableList.of(), ImmutableList.of())),
+                ImmutableList.of(), 1, ReviewFinding.State.OPEN, Optional.empty(), "head",
                 false, 0, NOW, NOW, ImmutableList.of(), ReviewFinding.Origin.AUTOMATIC, Optional.empty());
     }
 
