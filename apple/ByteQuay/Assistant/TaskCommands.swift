@@ -55,8 +55,8 @@ struct TaskCommandSuggestions: View {
           let repository = repositories.first(where: { $0.caseInsensitiveCompare(match.2) == .orderedSame })
     else { return nil }
     let query = match.3.trimmingCharacters(in: .whitespaces)
-    // A chosen item's link ends the search; the words after it are the user's own.
-    guard !query.contains("://"), query.count <= 100 else { return nil }
+    // A chosen item's "title #123 " ends the search; the words after it are the user's own.
+    guard query.firstMatch(of: /#\d+\s/) == nil, query.count <= 100 else { return nil }
     return (match.1.lowercased(), repository, query)
   }
 
@@ -88,8 +88,8 @@ struct TaskCommandSuggestions: View {
     if let search = Self.itemSearch(draft, repositories: repositories),
        let repository = watched.first(where: { $0.name == search.repository })
     {
-      ItemSuggestions(command: search.command, repository: repository, query: search.query) { link in
-        pick("@\(search.command) \(repository.name) \(link) ")
+      ItemSuggestions(command: search.command, repository: repository, query: search.query) { label in
+        pick("@\(search.command) \(repository.name) \(label) ")
       }
     } else if let options = Self.options(draft, repositories: repositories) {
       if !options.isEmpty {
@@ -157,8 +157,8 @@ struct TaskCommandSuggestions: View {
 
 /// The issues or pull requests a command's words find in one repository, read from GitHub or GitLab with this iPhone's sign-in,
 /// as the Mac offers them: open issues for @fix, others' open pull requests for @review, merged ones for @backport; an exact
-/// number leads. A choice puts the item's link in the message.
-private struct ItemSuggestions: View {
+/// number leads. A choice puts the item's title and number in the message, as the Mac shows it.
+struct ItemSuggestions: View {
   @Environment(AppStore.self) private var store
   @Environment(CompanionSyncService.self) private var sync
   let command: String
@@ -190,7 +190,7 @@ private struct ItemSuggestions: View {
           note(String(localized: "Nothing matches"))
         }
         ForEach(found.items.prefix(6), id: \.number) { item in
-          Button { pick(link(item.number)) } label: {
+          Button { pick(ItemSuggestions.label(title: item.title, number: item.number)) } label: {
             VStack(alignment: .leading, spacing: 1) {
               Text(item.title).bqFont(15, 20, weight: .semibold, relativeTo: .subheadline).foregroundStyle(BQ.fg).lineLimit(1)
               Text(verbatim: "#\(item.number) · \(item.author)").bqFont(13, 18, relativeTo: .footnote).foregroundStyle(BQ.fg2).lineLimit(1)
@@ -267,9 +267,9 @@ private struct ItemSuggestions: View {
     repository.serverHost.isEmpty ? (repository.provider == "GITLAB" ? "gitlab.com" : "github.com") : repository.serverHost
   }
 
-  /// The item's web address, which the Mac's composer puts in the message too.
-  private func link(_ number: Int) -> String {
-    let kind = command == "fix" ? "issues" : repository.provider == "GITLAB" ? "merge_requests" : "pull"
-    return repository.provider == "GITLAB" ? "https://\(host)/\(repository.name)/-/\(kind)/\(number)" : "https://\(host)/\(repository.name)/\(kind)/\(number)"
+  /// The Mac's label for a chosen item: its title, cut to 40 characters, then its number.
+  static func label(title: String, number: Int) -> String {
+    let words = title.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+    return "\(words.count > 40 ? String(words.prefix(39)) + "…" : words) #\(number)"
   }
 }

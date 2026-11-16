@@ -94,7 +94,8 @@ final class AssistantUITests: XCTestCase {
     XCTAssertTrue(app.staticTexts["Sample data · nothing was sent"].waitForExistence(timeout: 5))
   }
 
-  /// After @review and a repository, the composer lists pull requests to review, as the Mac does; one puts its link in the message.
+  /// After @review and a repository, the composer lists pull requests to review, as the Mac does; one puts its title and number
+  /// in the message.
   @MainActor
   func testReviewSuggestsPullRequestsAndFillsTheLink() {
     let app = launch(["--ui-sample"])
@@ -110,7 +111,9 @@ final class AssistantUITests: XCTestCase {
     capture("Review suggestions")
     item.tap()
     let field = app.textViews["Message the Assistant"].exists ? app.textViews["Message the Assistant"] : app.textFields["Message the Assistant"]
-    XCTAssertTrue((field.value as? String ?? "").hasPrefix("@review sample/app https://github.com/sample/app/pull/"))
+    // The pull request reads as its title and number, as on the Mac.
+    let text = field.value as? String ?? ""
+    XCTAssertTrue(text.hasPrefix("@review sample/app ") && text.range(of: #" #\d+ $"#, options: .regularExpression) != nil, text)
   }
 
   /// A result's Continue offers the Assistant's next steps, recommended first; a tap sends that text.

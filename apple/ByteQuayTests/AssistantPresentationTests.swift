@@ -97,9 +97,13 @@ struct AssistantPresentationTests {
     #expect(TaskCommandSuggestions.itemSearch("@fix example/project ", repositories: repositories)?.query == "")
     #expect(TaskCommandSuggestions.itemSearch("@Review EXAMPLE/DOCS flaky retry", repositories: repositories).map { "\($0.command) \($0.repository) \($0.query)" }
       == "review example/docs flaky retry")
-    for draft in ["@contribute example/project bug", "@fix nowhere/else 12", "@backport example/project https://github.com/example/project/pull/3 too"] {
+    #expect(TaskCommandSuggestions.itemSearch("@fix example/project #12", repositories: repositories)?.query == "#12")
+    for draft in ["@contribute example/project bug", "@fix nowhere/else 12", "@backport example/project Retry the upload #3 too"] {
       #expect(TaskCommandSuggestions.itemSearch(draft, repositories: repositories) == nil, "\(draft)")
     }
+    // A chosen item reads as the Mac shows it: its title, cut to 40 characters, and its number.
+    #expect(ItemSuggestions.label(title: "Retry  the upload", number: 3) == "Retry the upload #3")
+    #expect(ItemSuggestions.label(title: String(repeating: "a", count: 50), number: 7) == String(repeating: "a", count: 39) + "… #7")
     // Plain words, a full command and anything that matches nothing offer nothing.
     for draft in ["Fix the flaky test", "@fix example/project the date picker", "@nothing", "@fix nowhere"] {
       #expect(offered(draft) == [], "\(draft)")
