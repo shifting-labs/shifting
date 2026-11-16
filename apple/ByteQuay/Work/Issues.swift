@@ -652,6 +652,8 @@ private struct StartTaskSheet: View {
   private func send() {
     let text = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !text.isEmpty, text.utf8.count <= RemoteRequest.maximumTextBytes else { return }
+    // A second Return or tap finds nothing to start again.
+    prompt = ""
     let operation: RemoteOperation?
     switch start {
     case let .workItem(route):

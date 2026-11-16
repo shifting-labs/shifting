@@ -306,14 +306,22 @@ struct DecisionCard: View {
   private func sendOwn() {
     let text = answer.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !text.isEmpty, let question = decision.question else { return }
-    reply(.question(answers: [question.id: text]))
+    // Taken out as sent, so it can't go twice; back if sending fails.
+    answer = ""
+    reply(.question(answers: [question.id: text])) {
+      if answer.isEmpty {
+        answer = text
+      }
+    }
   }
 
-  private func reply(_ answer: DecisionAnswer) {
-    guard let operation = decision.request(answering: answer) else { return }
+  private func reply(_ answer: DecisionAnswer, failed: @escaping () -> Void = {}) {
+    guard let operation = decision.request(answering: answer) else { return failed() }
     Task {
       if await CardSender(store: store, sync: sync, overlays: overlays).send(operation, to: decision.mac.id) {
         ownWords = false
+      } else {
+        failed()
       }
     }
   }
@@ -626,9 +634,13 @@ struct InlineField: View {
       overlays.show(toast: String(localized: "Refresh the task, then try again"))
       return
     }
+    // Taken out as sent, so it can't go twice; back if sending fails.
+    text = ""
     Task {
       if await CardSender(store: store, sync: sync, overlays: overlays).send(operation, to: task.macID) {
         close()
+      } else if text.isEmpty {
+        text = value
       }
     }
   }

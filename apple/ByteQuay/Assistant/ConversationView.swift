@@ -259,11 +259,14 @@ private struct ConversationComposer: View {
     guard !text.isEmpty, text.utf8.count <= RemoteRequest.maximumTextBytes else { return }
     let operation: RemoteOperation = reply.map { .steer(target: .assistantReply(conversationID: route.conversationID, replyID: $0), text: text) }
       ?? .assistantMessage(conversationID: route.conversationID, text: text, context: AssistantContext())
+    // Taken out as sent, so it can't go twice; back if sending fails.
+    draft = ""
     Task {
       if await CardSender(store: store, sync: sync, overlays: overlays).send(operation, to: route.macID) {
-        draft = ""
         talk.reviewing = nil
         sent()
+      } else if draft.isEmpty {
+        draft = text
       }
     }
   }

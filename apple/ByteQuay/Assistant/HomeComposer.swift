@@ -87,11 +87,15 @@ struct HomeComposer: View {
     let text = store.draft(for: macID).trimmingCharacters(in: .whitespacesAndNewlines)
     guard !text.isEmpty, text.utf8.count <= RemoteRequest.maximumTextBytes else { return }
     let conversation = UUID().uuidString.lowercased()
+    // The words leave the field as they are sent, so a second Return or tap can't send them again as another conversation;
+    // they come back if sending fails.
+    store.setDraft("", for: macID)
     Task {
       if await CardSender(store: store, sync: sync, overlays: overlays).send(.assistantMessage(conversationID: conversation, text: text, context: AssistantContext()), to: macID) {
-        store.setDraft("", for: macID)
         talk.reviewing = nil
         shell.assistantPath.append(ChatRoute(macID: macID, conversationID: conversation))
+      } else if store.draft(for: macID).isEmpty {
+        store.setDraft(text, for: macID)
       }
     }
   }

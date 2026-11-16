@@ -405,9 +405,11 @@ private struct TaskComposer: View {
       overlays.show(toast: String(localized: "Refresh the task, then try again"))
       return
     }
+    // Taken out as sent, so it can't go twice; back if sending fails.
+    draft = ""
     Task {
-      if await CardSender(store: store, sync: sync, overlays: overlays).send(operation, to: task.macID) {
-        draft = ""
+      if await !CardSender(store: store, sync: sync, overlays: overlays).send(operation, to: task.macID), draft.isEmpty {
+        draft = text
       }
     }
   }
@@ -476,6 +478,8 @@ struct NewTaskSheet: View {
   private func start(_ repository: WatchedRepository?, name: String) {
     let text = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
     guard let repository, !text.isEmpty, text.utf8.count <= RemoteRequest.maximumTextBytes else { return }
+    // A second Return or tap finds nothing to start again.
+    prompt = ""
     overlays.dismiss()
     Task {
       if await CardSender(store: store, sync: sync, overlays: overlays).send(.startTask(workspaceID: repository.id, prompt: text), to: repository.macID) {
