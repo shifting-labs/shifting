@@ -60,4 +60,14 @@ public record DevelopmentResultReport(boolean readyForDelivery, Optional<String>
         requireNonNull(question, "question is null");
         checkArgument(!readyForDelivery || question.isEmpty(), "a ready report has no open question");
     }
+
+    /**
+     * Whether the turn waits on the user's answer: its question, or whether ByteQuay should push or close, which names that task tool.
+     * Holding delivery asks nothing by itself, as when there is nothing to deliver, so no card or queued message waits on it.
+     */
+    public boolean asks()
+    {
+        return !readyForDelivery && (question.isPresent() || message.filter(text -> text.contains(TaskPublicationBridge.PUSH_TOOL_NAME)
+                || text.contains(TaskPublicationBridge.CLOSE_TOOL_NAME)).isPresent());
+    }
 }

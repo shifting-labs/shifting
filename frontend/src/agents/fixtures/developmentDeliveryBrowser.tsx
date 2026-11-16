@@ -61,7 +61,7 @@ async function deliveryResult(outcome: 'ready' | 'draft' | 'sync failure', publi
   assert(original.settings !== null, 'Fixture needs accepted settings');
   let turn: AgentTurnDto = { ...original, id: event.turnId, taskId: task.id, state: 'COMPLETED', endedAt: '2026-01-01T12:00:00Z',
     settings: { ...original.settings, developmentAutomation: automation },
-    developmentResult: { readyForDelivery: false, message: question } };
+    developmentResult: { readyForDelivery: false, message: question, asks: true } };
   const turns = new Map([[turn.id, turn]]);
   const history: AgentEventEnvelope[] = [{ ...event, taskId: task.id }];
   let sequence = event.sequence;
@@ -214,7 +214,7 @@ async function deliveryResult(outcome: 'ready' | 'draft' | 'sync failure', publi
       && !host.innerText.includes('Push the revision and create its draft'), 'Replay must retain the commit label and fold the exact publication prompt');
     assert(Number(submitted) === 1, 'Reopening final results must never send development or publication again');
     if (outcome === 'ready') {
-      turn = { ...turn, id: 'later-question', developmentOrigin: null, developmentResult: { readyForDelivery: false, message: question } };
+      turn = { ...turn, id: 'later-question', developmentOrigin: null, developmentResult: { readyForDelivery: false, message: question, asks: true } };
       recordTurn();
       emit('TURN_COMPLETED');
       await until(() => host.querySelector('.agt-status')?.textContent?.startsWith('Waiting for your response') === true, 'A later question must take precedence over prior green/ready results');

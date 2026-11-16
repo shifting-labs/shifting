@@ -122,7 +122,8 @@ export function developmentQuestion(state: AgentTaskState): string | null {
   const report = (state.turn.developmentOrigin?.kind === 'REFINE_SUMMARY' ? null : state.turn.developmentResult) ?? Object.values(state.turns)
     .filter(turn => turn.developmentOrigin?.kind !== 'REFINE_SUMMARY' && turn.developmentResult != null)
     .sort((left, right) => right.createdAt.localeCompare(left.createdAt))[0]?.developmentResult;
-  return report != null && !report.readyForDelivery
+  // A report that holds delivery without asking anything, such as one with nothing to deliver, waits on no one.
+  return report != null && !report.readyForDelivery && report.asks === true
     ? report.message ?? 'The agent is waiting for your answer.' : null;
 }
 

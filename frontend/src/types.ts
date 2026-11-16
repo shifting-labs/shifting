@@ -862,6 +862,8 @@ export type DevelopmentResultDto = {
   readyForDelivery: boolean;
   message: string | null;
   learningSummary?: DevelopmentLearningSummaryDto | null;
+  /** Whether the turn waits on the user's answer; holding delivery alone asks nothing. */
+  asks?: boolean;
 };
 
 export type AgentTurnDto = {

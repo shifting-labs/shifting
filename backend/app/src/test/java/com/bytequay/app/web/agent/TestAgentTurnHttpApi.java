@@ -32,6 +32,7 @@ import com.bytequay.agent.core.UnsequencedAgentEvent;
 import com.bytequay.agent.spi.AgentApprovalHandler;
 import com.bytequay.agent.spi.AgentLaneId;
 import com.bytequay.agent.spi.AgentPermissionPolicy;
+import com.bytequay.agent.spi.DevelopmentQuestion;
 import com.bytequay.agent.spi.DevelopmentResultReport;
 import com.bytequay.agent.spi.ProviderAgentEventSource;
 import com.bytequay.agent.spi.ProviderApprovalRequest;
@@ -265,7 +266,8 @@ class TestAgentTurnHttpApi
     void enabledQuestionKeepsTaskOpenAndPausesPreviouslyQueuedWork()
             throws Exception
     {
-        driver.reportNextTurn(new DevelopmentResultReport(false, Optional.of("Which implementation?")));
+        driver.reportNextTurn(new DevelopmentResultReport(false, Optional.of("Which implementation?"), Optional.empty(), ImmutableList.of(),
+                Optional.of(new DevelopmentQuestion("Which implementation?", ImmutableList.of()))));
         driver.holdNextTurn();
         Map<String, Object> request = new HashMap<>(createTaskBody("codex"));
         request.put("defaults", ImmutableMap.of("model", "test-model", "effort", "high", "permissionPolicy", "AUTO",

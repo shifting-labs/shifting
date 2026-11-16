@@ -427,6 +427,7 @@ export function parseDevelopmentResult(value: unknown, path = 'developmentResult
   return {
     readyForDelivery: flag(source.readyForDelivery, `${path}.readyForDelivery`),
     message: optionalText(source.message, `${path}.message`),
+    ...(source.asks === undefined ? {} : { asks: flag(source.asks, `${path}.asks`) }),
     ...(source.learningSummary === undefined ? {} : { learningSummary: summary === null ? null : {
       purpose: text(summary.purpose, `${path}.learningSummary.purpose`),
       commits: list(summary.commits, `${path}.learningSummary.commits`).map((value, index) => {

@@ -89,6 +89,7 @@ import com.bytequay.agent.spi.AgentTurnResult;
 import com.bytequay.agent.spi.AgentUnavailableException;
 import com.bytequay.agent.spi.CodeQueryBridge;
 import com.bytequay.agent.spi.DevelopmentLearningSummary;
+import com.bytequay.agent.spi.DevelopmentQuestion;
 import com.bytequay.agent.spi.DevelopmentResultBridge;
 import com.bytequay.agent.spi.DevelopmentResultReport;
 import com.bytequay.agent.spi.IssueContextBridge;
@@ -2482,7 +2483,8 @@ class TestDefaultAgentTurnService
     {
         enableDevelopment(ignored -> {});
         AgentTurn source = service.start(command("Change but ask first", "held-source"));
-        driver.emit(developmentReport(source, "held", new DevelopmentResultReport(false, Optional.of("Which implementation?")), Optional.empty()));
+        driver.emit(developmentReport(source, "held", new DevelopmentResultReport(false, Optional.of("Two implementations fit."), Optional.empty(), ImmutableList.of(),
+                Optional.of(new DevelopmentQuestion("Which implementation?", ImmutableList.of()))), Optional.empty()));
         driver.complete("Please choose");
         service.startGeneratedTurn(task.id(), new DevelopmentTurnOrigin(DevelopmentTurnOrigin.Kind.REFINE_SUMMARY, source.id()), "Refine summary");
         reportReady(stores.findActive(task.id()).orElseThrow());
@@ -2498,6 +2500,19 @@ class TestDefaultAgentTurnService
         assertThat(service.ownsDevelopmentContinuation(task.id(), question.id())).isFalse();
         assertThatThrownBy(() -> service.resumeQueued(task.id()))
                 .isInstanceOf(AgentConflictException.class).hasMessageContaining("Answer the development question");
+    }
+
+    @Test
+    void aHeldReportThatAsksNothingLetsQueuedInputResume()
+    {
+        enableDevelopment(ignored -> {});
+        AgentTurn source = service.start(command("Check the build; change nothing", "held-nothing"));
+        service.enqueue(new QueueAgentInputCommand(task.id(), taskService.get(task.id()).version(), "Then run the tests", ImmutableList.of(), "after-held", Optional.empty()));
+        driver.emit(developmentReport(source, "held", new DevelopmentResultReport(false, Optional.of("Nothing changed, so there is nothing to deliver.")), Optional.empty()));
+        driver.complete("Nothing to deliver");
+        service.finishDevelopmentContinuation(task.id(), source.id());
+        // Holding delivery asks nothing, so the queued message waits on no answer.
+        assertThat(service.resumeQueued(task.id()).state()).isEqualTo(TurnState.RUNNING);
     }
 
     @Test

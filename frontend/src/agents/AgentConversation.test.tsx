@@ -317,9 +317,12 @@ describe('generated development request presentation', () => {
 
   it('asks for the durable answer in the composer, not a pinned card', () => {
     const question = 'Which implementation should I use?';
-    const html = taskHtml({ ...baseTurn, state: 'COMPLETED', developmentResult: { readyForDelivery: false, message: question } });
+    const html = taskHtml({ ...baseTurn, state: 'COMPLETED', developmentResult: { readyForDelivery: false, message: question, asks: true } });
     expect(html).not.toContain(question);
     expect(html).toContain('placeholder="Waiting for your response…"');
+    // Holding delivery without a question waits on no one.
+    expect(taskHtml({ ...baseTurn, state: 'COMPLETED', developmentResult: { readyForDelivery: false, message: 'Nothing to deliver.' } }))
+      .not.toContain('Waiting for your response');
   });
 
   it('attributes generated requests using trusted durable origins and names live activity', () => {

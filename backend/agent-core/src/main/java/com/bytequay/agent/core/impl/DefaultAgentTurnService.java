@@ -2225,7 +2225,7 @@ public final class DefaultAgentTurnService
                 .filter(turn -> turn.developmentOrigin().filter(origin -> origin.kind() == DevelopmentTurnOrigin.Kind.REFINE_SUMMARY).isEmpty())
                 .filter(turn -> turn.developmentResult().isPresent()).findFirst();
         return latest.filter(turn -> turn.state() == TurnState.COMPLETED)
-                .flatMap(AgentTurn::developmentResult).filter(result -> !result.readyForDelivery()).isPresent();
+                .flatMap(AgentTurn::developmentResult).filter(DevelopmentResultReport::asks).isPresent();
     }
 
     private void finishTerminalCallbacks(AgentTurn turn, RunningTurn runningTurn)

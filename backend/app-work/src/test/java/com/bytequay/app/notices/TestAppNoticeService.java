@@ -45,6 +45,7 @@ import com.bytequay.agent.spi.DevelopmentResultReport;
 import com.bytequay.agent.spi.ProviderAgentEventSource;
 import com.bytequay.agent.spi.ProviderApprovalRequest;
 import com.bytequay.agent.spi.ProviderTurnRef;
+import com.bytequay.agent.spi.TaskPublicationBridge;
 import com.bytequay.app.discussion.ReviewFixService;
 import com.bytequay.app.rules.RuleWork;
 import com.bytequay.app.service.InMemoryAppSettingsStore;
@@ -749,7 +750,8 @@ class TestAppNoticeService
     @Test
     void questionsTakePrecedenceOverCompletionAndPausedQueues()
     {
-        AgentTurn asked = turn().withDevelopmentResult(new DevelopmentResultReport(false, Optional.of("Keep the public API?")))
+        AgentTurn asked = turn().withDevelopmentResult(new DevelopmentResultReport(false, Optional.of("The change removes a public method."), Optional.empty(),
+                        ImmutableList.of(), Optional.of(new DevelopmentQuestion("Keep the public API?", ImmutableList.of()))))
                 .finish(TurnState.COMPLETED, AgentMetrics.empty(), Optional.empty(), NOW.plusSeconds(10));
         AgentTurn summary = AgentTurn.accepted(TurnId.random(), task.id(), "summary", SETTINGS, NOW.plusSeconds(11))
                 .withDevelopmentOrigin(new DevelopmentTurnOrigin(DevelopmentTurnOrigin.Kind.REFINE_SUMMARY, asked.id()))
@@ -765,6 +767,32 @@ class TestAppNoticeService
         });
         show(task, asked, turnAt(NOW.plusSeconds(20)));
         assertThat(service.current()).isEmpty();
+    }
+
+    @Test
+    void aReportThatHoldsDeliveryButAsksNothingIsItsTurnsResult()
+    {
+        AgentTurn held = turn().withDevelopmentResult(new DevelopmentResultReport(false, Optional.of("Nothing changed, so there is nothing to deliver.")))
+                .finish(TurnState.COMPLETED, AgentMetrics.empty(), Optional.empty(), NOW.plusSeconds(10));
+        AgentTurn summary = AgentTurn.accepted(TurnId.random(), task.id(), "summary", SETTINGS, NOW.plusSeconds(11))
+                .withDevelopmentOrigin(new DevelopmentTurnOrigin(DevelopmentTurnOrigin.Kind.REFINE_SUMMARY, held.id()))
+                .markDeliveryStarted(NOW.plusSeconds(11)).running(new ProviderTurnRef("summary"), Optional.empty())
+                .withDevelopmentResult(new DevelopmentResultReport(true, Optional.of("Recorded the summary.")))
+                .finish(TurnState.COMPLETED, AgentMetrics.empty(), Optional.empty(), NOW.plusSeconds(12));
+        show(task, held, summary);
+        // No question waits on the user, so the card is the turn's result, in the agent's words rather than the later summary's.
+        assertThat(service.current()).singleElement().satisfies(notice -> {
+            assertThat(notice.kind()).isEqualTo(AppNotice.Kind.TURN_FINISHED);
+            assertThat(notice.turnId()).contains(held.id().toString());
+            assertThat(notice.message()).isEqualTo("Nothing changed, so there is nothing to deliver.");
+        });
+
+        // Asking whether ByteQuay should push names its tool, which is a question.
+        AgentTurn push = turn().withDevelopmentResult(new DevelopmentResultReport(false, Optional.of("Should ByteQuay push the branch with "
+                        + TaskPublicationBridge.PUSH_TOOL_NAME + "?")))
+                .finish(TurnState.COMPLETED, AgentMetrics.empty(), Optional.empty(), NOW.plusSeconds(10));
+        show(task, push);
+        assertThat(service.current()).singleElement().extracting(AppNotice::kind).isEqualTo(AppNotice.Kind.QUESTION);
     }
 
     @Test

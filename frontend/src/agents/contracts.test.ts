@@ -219,6 +219,8 @@ describe('agent contract parsing', () => {
     expect(turn.developmentResult).toEqual(report);
     expect(parseDevelopmentResult({ readyForDelivery: false, message: 'Which option should I use?' }))
       .toEqual({ readyForDelivery: false, message: 'Which option should I use?' });
+    expect(parseDevelopmentResult({ readyForDelivery: false, message: 'Which option should I use?', asks: true }).asks).toBe(true);
+    expect(() => parseDevelopmentResult({ readyForDelivery: false, message: null, asks: 'yes' })).toThrow();
     expect(parseDevelopmentResult({ readyForDelivery: true })).toEqual({ readyForDelivery: true, message: null });
     expect(parseDevelopmentResult({ ...report, learningSummary: null }).learningSummary).toBeNull();
     expect(() => parseDevelopmentResult({ ...report, learningSummary: { ...summary, evidence: 42 } })).toThrow(/learningSummary.evidence/);

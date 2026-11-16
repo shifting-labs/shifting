@@ -30,6 +30,7 @@ import com.bytequay.agent.spi.AgentLaneId;
 import com.bytequay.agent.spi.AgentPermissionPolicy;
 import com.bytequay.agent.spi.AgentSessionRef;
 import com.bytequay.agent.spi.AgentTurnFailureKind;
+import com.bytequay.agent.spi.DevelopmentQuestion;
 import com.bytequay.agent.spi.DevelopmentResultReport;
 import com.bytequay.agent.spi.ProviderTurnRef;
 import com.bytequay.app.agent.IssueSourceInput;
@@ -317,7 +318,11 @@ class TestInteractiveAgentHttpContract
         assertThat(json.path("settings").path("developmentAutomation").path("level").asText()).isEqualTo("COMMIT");
         assertThat(json.path("developmentResult").path("readyForDelivery").asBoolean()).isFalse();
         assertThat(json.path("developmentResult").path("message").asText()).isEqualTo("Choose the expected behavior.");
-        assertThat(json.path("developmentResult").size()).isEqualTo(3);
+        // Holding delivery asks nothing until the report carries its question.
+        assertThat(json.path("developmentResult").path("asks").asBoolean()).isFalse();
+        assertThat(json.path("developmentResult").size()).isEqualTo(4);
+        assertThat(objectMapper.valueToTree(InteractiveAgentHttpContract.turn(turn.withDevelopmentResult(new DevelopmentResultReport(false, Optional.empty(), Optional.empty(),
+                ImmutableList.of(), Optional.of(new DevelopmentQuestion("Which behavior?", ImmutableList.of())))))).path("developmentResult").path("asks").asBoolean()).isTrue();
         assertThat(json.path("developmentResult").path("learningSummary").isNull()).isTrue();
         assertThat(json.path("developmentOrigin").path("kind").asText()).isEqualTo("AUTO_COMMIT");
         assertThat(json.path("developmentOrigin").path("parentUserTurnId").asText()).isEqualTo(turn.developmentOrigin().orElseThrow().parentUserTurnId().toString());

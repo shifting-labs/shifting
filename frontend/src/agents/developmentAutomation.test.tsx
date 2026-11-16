@@ -29,7 +29,7 @@ import { renderTaskBody } from './fixtures/taskBody';
 import { CI_PROJECTION } from './fixtures/ciAutofix';
 
 const defaults: DevelopmentAutomationDto = { level: 'CI_FIX', ciLaneId: null };
-const report = { readyForDelivery: false, message: 'Which implementation should I use?' };
+const report = { readyForDelivery: false, message: 'Which implementation should I use?', asks: true };
 const task: AgentTaskDto = { ...parseAgentTask(contracts.task), interactive: true, mutationClaim: null, state: 'OPEN' };
 const turn = { ...parseAgentTurn(contracts.turn), state: 'COMPLETED', developmentResult: report };
 const state = { ...initialAgentTaskState(), task, turn, latestTurnId: turn.id, connection: 'open' as const };
@@ -149,6 +149,9 @@ describe('waiting for the user', () => {
     expect(state.events).toEqual([]);
     expect(developmentQuestion(state)).toBe(report.message);
   });
+  it('waits on no one when the held report asks nothing', () => {
+    expect(developmentQuestion({ ...state, turn: { ...turn, developmentResult: { readyForDelivery: false, message: 'Nothing to deliver.' } } })).toBeNull();
+  });
   it('does not keep an old question while an answer runs or after fresh readiness', () => {
     expect(developmentQuestion({ ...state, latestTurnId: 'next-turn' })).toBeNull();
     expect(developmentQuestion({ ...state, turn: { ...turn, state: 'RUNNING' } })).toBeNull();
@@ -163,7 +166,7 @@ describe('waiting for the user', () => {
     expect(developmentQuestion({ ...state, turn: explanation, latestTurnId: explanation.id,
       turns: { [turn.id]: turn, [refined.id]: refined, [explanation.id]: explanation } })).toBe(report.message);
     const commitQuestion: AgentTurnDto = { ...turn, id: 'auto-commit-question', createdAt: '2099-01-01T00:00:00Z',
-      developmentOrigin: { kind: 'AUTO_COMMIT', parentUserTurnId: turn.id }, developmentResult: { readyForDelivery: false, message: 'Which files should be committed?' } };
+      developmentOrigin: { kind: 'AUTO_COMMIT', parentUserTurnId: turn.id }, developmentResult: { readyForDelivery: false, message: 'Which files should be committed?', asks: true } };
     expect(developmentQuestion({ ...state, turn: refined, latestTurnId: refined.id,
       turns: { [turn.id]: { ...turn, developmentResult: { readyForDelivery: true, message: null } }, [commitQuestion.id]: commitQuestion } })).toBe('Which files should be committed?');
   });

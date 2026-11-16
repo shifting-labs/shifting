@@ -56,7 +56,7 @@ public record DevelopmentResultBridge(String turnId, String instruction, boolean
             Report readyForDelivery=false before asking for an unresolved decision; do not perform the action
             awaiting that decision. Put that decision in question: the user reads it alone on a card, so ask it
             directly in plain words that need no conversation, with no commit hash, file path, or tool name, and give
-            short options to click when the answer is a choice. A request to review before pushing or updating a PR holds publication,
+            short options to click when the answer is a choice; without question, the report asks the user nothing. A request to review before pushing or updating a PR holds publication,
             not authorized local commits of finished work. The reviewer shares this task's working copy and
             can review uncommitted changes; a review request does not require a commit. Follow Auto commit
             and explicit user restrictions independently. Keep readyForDelivery=false while publication

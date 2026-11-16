@@ -419,9 +419,12 @@ public class AppNoticeService
                     Optional.empty(), Optional.empty(), clip(work.title(), 160), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), clip(work.message(), 280),
                     task.repository().toString(), task.laneId().value(), Optional.of(work.itemId()), work.at(), Optional.empty()));
         }
-        if (task.state() == TaskState.OPEN && latest.filter(turn -> turn.state() == TurnState.COMPLETED).isPresent()
-                && report.filter(turn -> turn.state() == TurnState.COMPLETED).flatMap(AgentTurn::developmentResult).filter(result -> !result.readyForDelivery()).isPresent()) {
-            AgentTurn asked = report.orElseThrow();
+        // A turn that holds delivery asks the user only with a question; otherwise it is a result, such as nothing to deliver.
+        Optional<AgentTurn> held = task.state() == TaskState.OPEN && latest.filter(turn -> turn.state() == TurnState.COMPLETED).isPresent()
+                ? report.filter(turn -> turn.state() == TurnState.COMPLETED && turn.developmentResult().filter(result -> !result.readyForDelivery()).isPresent())
+                : Optional.empty();
+        if (held.flatMap(AgentTurn::developmentResult).filter(DevelopmentResultReport::asks).isPresent()) {
+            AgentTurn asked = held.orElseThrow();
             DevelopmentResultReport result = asked.developmentResult().orElseThrow();
             // The card asks the decision itself; the agent's whole message stays in the result's facts.
             return Optional.of(notice(task, review, overview, Optional.of(asked), "question:" + asked.id(), AppNotice.Kind.QUESTION,
@@ -458,7 +461,8 @@ public class AppNoticeService
         if (review.isPresent() && ruleFollow.isPresent()) {
             return ruleReviewResult(task, latest, review.orElseThrow(), overview, ruleFollow.orElseThrow().ruleRun().orElseThrow());
         }
-        return latest.filter(turn -> turn.state() == TurnState.COMPLETED).map(turn -> finished(task, review, overview, turn));
+        // A held report's result keeps the agent's own words, even when a summary refinement ran after it.
+        return latest.filter(turn -> turn.state() == TurnState.COMPLETED).map(turn -> finished(task, review, overview, held.orElse(turn)));
     }
 
     /**

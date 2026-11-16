@@ -142,7 +142,7 @@ final class InteractiveAgentHttpContract
                 turn.terminalReason(),
                 turn.failureKind(),
                 turn.metrics(),
-                turn.developmentResult().map(report -> new DevelopmentResultResponse(report.readyForDelivery(), report.message(), report.learningSummary())),
+                turn.developmentResult().map(report -> new DevelopmentResultResponse(report.readyForDelivery(), report.message(), report.learningSummary(), report.asks())),
                 turn.developmentOrigin().map(origin -> new DevelopmentOrigin(origin.kind().name(), origin.parentUserTurnId().toString())),
                 workflowRequest(turn),
                 turn.plan(),
@@ -409,8 +409,12 @@ final class InteractiveAgentHttpContract
             List<String> guidelines,
             List<TurnMemory> memories) {}
 
-    /** The agent's report as the renderer reads it; review replies stay with the service that posts them. */
-    record DevelopmentResultResponse(boolean readyForDelivery, Optional<String> message, Optional<DevelopmentLearningSummary> learningSummary) {}
+    /**
+     * The agent's report as the renderer reads it; review replies stay with the service that posts them.
+     *
+     * @param asks whether the turn waits on the user's answer; holding delivery alone asks nothing
+     */
+    record DevelopmentResultResponse(boolean readyForDelivery, Optional<String> message, Optional<DevelopmentLearningSummary> learningSummary, boolean asks) {}
 
     record DevelopmentOrigin(String kind, String parentUserTurnId) {}
 
