@@ -195,11 +195,13 @@ enum SampleData {
     }
     if task.id == id(4) {
       detail["latestResult"] = result(turn: turn, at: at(8, 53, now: now), now: now, text: """
-      Fixed: the test now uses a frozen clock
-      The test read the real clock, so runs crossing midnight UTC compared two different days.
-      DatePicker now reads “today” from an injected clock. A new test covers the day boundary.
-      Committed on codex/date-picker-clock. Not pushed.
-      """, checks: (3, 0, 3), lines: (42, 11), commits: 1, turns: 2, pullRequest: ("sample/app", 148, "Freeze the clock in the date picker test"), shortened: true)
+                                      Fixed: the test now uses a frozen clock
+                                      The test read the real clock, so runs crossing midnight UTC compared two different days.
+                                      DatePicker now reads “today” from an injected clock. A new test covers the day boundary.
+                                      Committed on codex/date-picker-clock. Not pushed.
+                                      """, checks: (3, 0, 3), lines: (42, 11), commits: 1, turns: 2, pullRequest: ("sample/app", 148, "Freeze the clock in the date picker test"), shortened: true,
+                                      summary: "The date picker test now uses a frozen clock; committed, not pushed.",
+                                      suggestions: ["Update the PR description with the final numbers", "Push the branch", "Leave it as is"])
     }
     if task.id == id(5) {
       detail["latestResult"] = result(turn: turn, at: at(7, 40, now: now), now: now, text: """
@@ -212,11 +214,17 @@ enum SampleData {
   }
 
   private static func result(turn: String, at: Date, now: Date, text: String, checks: (Int, Int, Int), lines: (Int, Int), commits: Int?, turns: Int,
-                             pullRequest: (String, Int, String)? = nil, shortened: Bool = false) -> [String: Any]
+                             pullRequest: (String, Int, String)? = nil, shortened: Bool = false, summary: String? = nil, suggestions: [String]? = nil) -> [String: Any]
   {
-    ["turnID": turn, "text": text, "readyForDelivery": true, "updatedAt": ms(at), "expiresAt": ms(now) + 7 * 86_400_000, "truncated": shortened,
-     "checks": ["passed": checks.0, "failed": checks.1, "total": checks.2], "lines": ["added": lines.0, "removed": lines.1], "commits": commits ?? NSNull(),
-     "pullRequest": pullRequest.map { ["repository": $0.0, "number": $0.1, "title": $0.2] } ?? NSNull(), "turns": turns, "findings": NSNull()]
+    var result: [String: Any] = [
+      "turnID": turn, "text": text, "readyForDelivery": true, "updatedAt": ms(at), "expiresAt": ms(now) + 7 * 86_400_000, "truncated": shortened,
+      "checks": ["passed": checks.0, "failed": checks.1, "total": checks.2], "lines": ["added": lines.0, "removed": lines.1], "commits": commits ?? NSNull(),
+      "pullRequest": pullRequest.map { ["repository": $0.0, "number": $0.1, "title": $0.2] } ?? NSNull(), "turns": turns, "findings": NSNull(),
+    ]
+    // Absent, as from a Mac that doesn't send them yet, unless given.
+    result["summary"] = summary
+    result["suggestions"] = suggestions
+    return result
   }
 
   private static func today(now: Date) -> [String: Any] {

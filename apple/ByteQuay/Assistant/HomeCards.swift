@@ -430,6 +430,9 @@ struct ResultCard: View {
       Button { shell.open(task: result.run.task) } label: {
         VStack(alignment: .leading, spacing: 10) {
           CardHead(icon: "badge-check", color: BQ.ok, tone: .result, kind: String(localized: "Result"), title: MarkdownView.title(result.title))
+          if let summary = result.run.detail?.latestResult?.summary {
+            Text(summary).bqFont(15, 20, relativeTo: .subheadline).foregroundStyle(BQ.fg2).lineLimit(2)
+          }
           CardMeta(mac: result.run.mac, repository: result.subject.repository, pullRequest: result.subject.pullRequest, agent: result.run.task.agent,
                    side: StatusChip(icon: "clock", text: Feed.clock(Date(milliseconds: result.entry.occurredAt))))
           Facts(facts: result.facts)
@@ -586,7 +589,17 @@ struct InlineField: View {
       if talk.target == task.scopedID {
         TalkPanel(verb: "Sending", now: "Send")
       } else {
-        TextField(kind == .guide ? "Guide this task" : "Continue this work", text: $text.sendingOnReturn(send), axis: .vertical).lineLimit(2 ... 6)
+        // The Assistant's next steps for this task, the recommended one first in the deeper brand color; a tap sends that text
+        // as if typed.
+        ForEach(Array(suggestions.enumerated()), id: \.element) { index, suggestion in
+          Button { send(suggestion) } label: {
+            Text(suggestion).frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 10)
+          }
+          .buttonStyle(ChoiceButtonStyle(selected: index == 0))
+          .accessibilityValue(index == 0 ? String(localized: "Recommended") : "")
+          .accessibilityHint("Sends this")
+        }
+        TextField(kind == .guide ? "Guide this task" : "Continue this work", text: $text.sendingOnReturn { send() }, axis: .vertical).lineLimit(2 ... 6)
           .bqFont(16, 21, relativeTo: .callout).foregroundStyle(BQ.fg)
           .focused($focused).submitLabel(.send)
       }
@@ -604,7 +617,8 @@ struct InlineField: View {
     .padding(EdgeInsets(top: 8, leading: 12, bottom: 8, trailing: 8))
     .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(BQ.brand, lineWidth: 1.5) }
     .id(fieldID)
-    .onAppear { focused = true }
+    // With suggestions, the keyboard waits for a tap in the field, so it doesn't cover them.
+    .onAppear { focused = suggestions.isEmpty }
     // Left empty, it closes back to its button; with words in it, it stays open without the keyboard.
     .onChange(of: focused) { _, now in
       if now {
@@ -619,8 +633,13 @@ struct InlineField: View {
     "field-\(kind == .guide ? "guide" : "continue")-\(task.scopedID)"
   }
 
-  private func send() {
-    let value = text.trimmingCharacters(in: .whitespacesAndNewlines)
+  private var suggestions: [String] {
+    kind == .continue ? detail?.latestResult?.suggestions ?? [] : []
+  }
+
+  /// Sends the field's text, or a tapped suggestion the same way.
+  private func send(_ chosen: String? = nil) {
+    let value = (chosen ?? text).trimmingCharacters(in: .whitespacesAndNewlines)
     guard !value.isEmpty else { return }
     guard let operation = Self.operation(kind, task: task, text: value, store: store, sync: sync) else {
       overlays.show(toast: String(localized: "Refresh the task, then try again"))

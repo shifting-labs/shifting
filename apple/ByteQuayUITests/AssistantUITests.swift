@@ -75,6 +75,28 @@ final class AssistantUITests: XCTestCase {
     XCTAssertTrue(app.staticTexts["Hold to talk"].waitForExistence(timeout: 3))
   }
 
+  /// A result's Continue offers the Assistant's next steps, recommended first; a tap sends that text.
+  @MainActor
+  func testContinueOffersTheAssistantsNextSteps() {
+    let app = launch(["--ui-sample"])
+    XCTAssertTrue(app.staticTexts["The date picker test now uses a frozen clock; committed, not pushed."].waitForExistence(timeout: 15))
+    let continues = app.buttons.matching(NSPredicate(format: "label == %@", "Continue this work"))
+    let recommended = app.buttons["Update the PR description with the final numbers"]
+    for index in 0 ..< continues.count {
+      continues.element(boundBy: index).tap()
+      if recommended.waitForExistence(timeout: 3) {
+        break
+      }
+      app.buttons["Cancel"].firstMatch.tap()
+    }
+    XCTAssertTrue(recommended.exists && app.buttons["Push the branch"].exists && app.buttons["Leave it as is"].exists)
+    XCTAssertEqual(recommended.value as? String, "Recommended")
+    capture("Continue with next steps")
+    // It goes the way typed text does; sample data sends nothing and says so.
+    recommended.tap()
+    XCTAssertTrue(app.staticTexts["Sample data · nothing was sent"].waitForExistence(timeout: 5))
+  }
+
   @MainActor
   func testConnectedTodayAndConversationFromSignedRecords() {
     continueAfterFailure = false

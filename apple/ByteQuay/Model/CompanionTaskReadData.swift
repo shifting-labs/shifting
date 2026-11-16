@@ -293,6 +293,11 @@ struct ReadTaskLatestResult: Decodable, Equatable, Sendable {
   let turns: Int
   /// A review task's findings that stand; nil for other tasks.
   let findings: Findings?
+  /// The Assistant's one sentence on what the turn delivered or why it stopped, or the question it ended on; nil while the
+  /// Assistant is still reading the result, or from a Mac that doesn't send it.
+  var summary: String?
+  /// Up to three messages the user could send this task next, recommended first; for a question, its answer options.
+  var suggestions: [String]?
 
   struct PullRequest: Decodable, Equatable, Sendable {
     let repository: String
@@ -338,6 +343,18 @@ struct ReadTaskLatestResult: Decodable, Equatable, Sendable {
     if let findings {
       let rated = [findings.critical, findings.high, findings.medium, findings.low]
       guard rated.allSatisfy({ $0 >= 0 }), rated.reduce(0, +) <= findings.total else { throw PairingError.invalidData }
+    }
+    if let summary {
+      guard !summary.isEmpty else { throw PairingError.invalidData }
+      try ReadBounds.text(summary, 512)
+    }
+    if let suggestions {
+      try ReadBounds.count(suggestions, 3)
+      try ReadBounds.unique(suggestions)
+      for suggestion in suggestions {
+        guard !suggestion.isEmpty else { throw PairingError.invalidData }
+        try ReadBounds.text(suggestion, 256)
+      }
     }
   }
 }

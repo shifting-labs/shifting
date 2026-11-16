@@ -139,16 +139,23 @@ struct CompanionReadDataTests {
     #expect(summary.latestResult?.turnID == nil)
     #expect(summary.latestResult?.readyForDelivery == nil)
     #expect(summary.agent == "Codex" && summary.latestResult?.checks == nil && summary.latestResult?.commits == nil)
+    // A Mac that doesn't send the Assistant's summary and next steps yet still reads.
+    #expect(summary.latestResult?.summary == nil && summary.latestResult?.suggestions == nil)
     value["latestResult"] = ["turnID": NSNull(), "text": "Fixed", "readyForDelivery": NSNull(), "updatedAt": 1, "expiresAt": 86_400_000, "truncated": false,
                              "checks": ["passed": 3, "failed": 0, "total": 3], "lines": ["added": 42, "removed": 11], "commits": 1, "turns": 2,
                              "pullRequest": ["repository": "owner/repo", "number": 62, "title": "Fix the test"],
-                             "findings": ["total": 3, "critical": 2, "high": 0, "medium": 1, "low": 0]]
+                             "findings": ["total": 3, "critical": 2, "high": 0, "medium": 1, "low": 0],
+                             "summary": "Fixed the flaky test.", "suggestions": ["Update the PR description with the final numbers", "Leave it as is"]]
     guard case let .task(proved) = try ReadData.decode(json(value), query: query) else { Issue.record("Expected task evidence"); return }
+    #expect(proved.latestResult?.summary == "Fixed the flaky test."
+      && proved.latestResult?.suggestions == ["Update the PR description with the final numbers", "Leave it as is"])
     #expect(proved.latestResult?.checks == .init(passed: 3, failed: 0, total: 3) && proved.latestResult?.lines == .init(added: 42, removed: 11)
       && proved.latestResult?.commits == 1 && proved.latestResult?.turns == 2 && proved.latestResult?.pullRequest?.number == 62
       && proved.latestResult?.findings?.critical == 2)
     for broken: [String: Any] in [["turns": -1], ["findings": ["total": 1, "critical": 2, "high": 0, "medium": 0, "low": 0]],
-                                  ["pullRequest": ["repository": "", "number": 62, "title": "Fix"]], ["pullRequest": ["repository": "owner/repo", "number": 0, "title": "Fix"]]]
+                                  ["pullRequest": ["repository": "", "number": 62, "title": "Fix"]], ["pullRequest": ["repository": "owner/repo", "number": 0, "title": "Fix"]],
+                                  ["summary": ""], ["summary": String(repeating: "x", count: 513)], ["suggestions": ["Push", "Push"]], ["suggestions": ["a", "b", "c", "d"]],
+                                  ["suggestions": [""]], ["suggestions": [String(repeating: "x", count: 257)]]]
     {
       var result = try #require(value["latestResult"] as? [String: Any])
       result.merge(broken) { _, new in new }
