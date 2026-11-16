@@ -204,6 +204,11 @@ final class Feed {
       task.scopedID
     }
 
+    /// The step the agent is on, when the Mac reports one.
+    var step: String? {
+      detail?.currentTurn?.plan?.first { $0.state == .inProgress }?.text
+    }
+
     /// The step the agent is on, else what it was asked.
     var line: String {
       if let step = detail?.currentTurn?.plan?.first(where: { $0.state == .inProgress }) {

@@ -30,14 +30,16 @@ struct TaskList: View {
       NavHeader(title: "Tasks", subtitle: store.selectedMacID.map { feed.mac($0).name } ?? String(localized: "All Macs")) { BackButton() } trailing: {
         GlassButton(icon: "plus", label: "New task") { NewTaskSheet.present(overlays: overlays, feed: feed, store: store) }
       }
-      let deadline = { (task: TaskSummary) in decisions.first { $0.task?.id == task.id && $0.mac.id == task.macID }?.deadline }
+      let decision = { (task: TaskSummary) in decisions.first { $0.task?.id == task.id && $0.mac.id == task.macID } }
+      let deadline = { (task: TaskSummary) in decision(task)?.deadline }
       // A grouped List, so a result swipes left to Dismiss the way iOS lists do.
       List {
         section("Needs you", tasks.filter { $0.status == .needsInput }.sorted { (deadline($0) ?? .distantFuture) < (deadline($1) ?? .distantFuture) }) { task in
-          TaskRow(task: task, mac: feed.mac(task.macID), line: feed.run(task).line, deadline: deadline(task))
+          TaskRow(task: task, mac: feed.mac(task.macID), line: decision(task).map { $0.isQuestion ? String(localized: "Asked you a question") : String(localized: "Waiting for your approval") },
+                  deadline: deadline(task))
         }
         section("Running", tasks.filter { $0.status == .running }) { task in
-          TaskRow(task: task, mac: feed.mac(task.macID), line: feed.run(task).line)
+          TaskRow(task: task, mac: feed.mac(task.macID), line: feed.run(task).step)
         }
         if !results.isEmpty {
           Section {
@@ -92,12 +94,13 @@ struct TaskList: View {
   }
 }
 
-/// A task: its state, title, what it is doing, the Mac and repository, and time left or taken.
+/// A task: its state, title, what it is doing when the Mac says, the Mac and repository, and time left or taken.
 struct TaskRow: View {
   let task: TaskSummary
   let mac: MacBadge
   var title: String?
-  let line: String
+  /// Its latest status or result summary; none when the Mac sends neither.
+  let line: String?
   var deadline: Date?
   var finishedAt: Date?
 
@@ -124,7 +127,9 @@ struct TaskRow: View {
             Text(Feed.span(Double(task.runSeconds(finishedAt: finishedAt)))).bqFont(14, 19, relativeTo: .subheadline).foregroundStyle(BQ.fg2)
           }
         }
-        Text(line).bqFont(15, 20, relativeTo: .subheadline).foregroundStyle(BQ.fg2)
+        if let line, !line.isEmpty {
+          Text(line).bqFont(15, 20, relativeTo: .subheadline).foregroundStyle(BQ.fg2)
+        }
         HStack(spacing: 5) {
           MacLabel(mac: mac)
           Text(task.repository).padding(.leading, 4)
@@ -174,7 +179,7 @@ private struct ResultRow: View {
         .padding(.horizontal, 16).frame(minHeight: 56)
       } else {
         Button { shell.workPath.append(TaskRoute(macID: result.run.task.macID, taskID: result.run.task.id)) } label: {
-          TaskRow(task: result.run.task, mac: result.run.mac, title: result.title, line: result.line.isEmpty ? result.subject.repository : result.line,
+          TaskRow(task: result.run.task, mac: result.run.mac, title: result.title, line: result.line.isEmpty ? nil : result.line,
                   finishedAt: result.result.map { Date(milliseconds: $0.updatedAt) })
         }
         .buttonStyle(.plain)
