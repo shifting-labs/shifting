@@ -14,12 +14,17 @@
 package com.bytequay.app.companion;
 
 import com.bytequay.agent.core.AgentApproval;
+import com.bytequay.agent.core.AgentEventEnvelope;
 import com.bytequay.agent.core.AgentEventOutboxEntry;
 import com.bytequay.agent.core.AgentEventOutboxPayload;
+import com.bytequay.agent.core.AgentEventPayload;
+import com.bytequay.agent.core.AgentEventPayload.ActivityState;
+import com.bytequay.agent.core.AgentEventPayload.ChangeKind;
 import com.bytequay.agent.core.AgentEventPayload.DeliveryKind;
 import com.bytequay.agent.core.AgentEventPayload.PlanItem;
 import com.bytequay.agent.core.AgentEventPayload.PlanItemState;
 import com.bytequay.agent.core.AgentEventSource;
+import com.bytequay.agent.core.AgentHistoryPage;
 import com.bytequay.agent.core.AgentInputDelivery;
 import com.bytequay.agent.core.AgentStorageException;
 import com.bytequay.agent.core.AgentTask;
@@ -67,6 +72,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.Optional;
+import java.util.OptionalLong;
 import java.util.UUID;
 import java.util.stream.IntStream;
 
@@ -74,10 +80,10 @@ import static com.bytequay.agent.core.AgentTaskFixtures.created;
 import static com.google.common.collect.ImmutableList.toImmutableList;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 class TestCompanionTaskReader
@@ -100,6 +106,42 @@ class TestCompanionTaskReader
     private final AgentTask task = created(id, Optional.of("workspace"), true, "Investigate the change", AgentLaneId.CODEX_CLI,
             RepositoryIdentity.valueOf("example/project"), Path.of("/tmp/private-worktree"), AgentTaskDefaults.forPermission(AgentPermissionPolicy.AUTO), NOW);
     private final AgentTurn active = turn("current");
+
+    {
+        when(logs.readHistory(any(), any(), any())).thenReturn(new AgentHistoryPage(ImmutableList.of(), OptionalLong.empty(), OptionalLong.empty(), 0));
+    }
+
+    @Test
+    void runningTurnNamesItsNewestStepsFromTheLogWithoutOutputOrDiffs()
+            throws Exception
+    {
+        when(tasks.find(id)).thenReturn(Optional.of(task));
+        when(turns.findActive(id)).thenReturn(Optional.of(active));
+        AgentEventSource root = AgentEventSource.root();
+        AgentEventSource read = new AgentEventSource(Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.of("read-1"), Optional.empty());
+        AgentEventSource child = new AgentEventSource(Optional.of("child"), Optional.of("root"), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty());
+        ImmutableList<AgentEventEnvelope> events = ImmutableList.of(
+                event(1, active.id(), read, new AgentEventPayload.ToolActivity("Read", ActivityState.STARTED, "src/Index.java", Optional.empty(), Optional.empty())),
+                event(2, active.id(), read, new AgentEventPayload.ToolActivity("Read", ActivityState.COMPLETED, "src/Index.java", Optional.empty(), Optional.empty())),
+                event(3, active.id(), root, new AgentEventPayload.FileActivity(ActivityState.COMPLETED, "src/Batch.java", ChangeKind.MODIFIED, Optional.of("secret diff"))),
+                event(4, TurnId.random(), root, new AgentEventPayload.FileActivity(ActivityState.COMPLETED, "other/Turn.java", ChangeKind.ADDED, Optional.empty())),
+                event(5, active.id(), child, new AgentEventPayload.FileActivity(ActivityState.COMPLETED, "child/Step.java", ChangeKind.ADDED, Optional.empty())),
+                event(6, active.id(), root, new AgentEventPayload.CommandActivity(ActivityState.STARTED, ImmutableList.of("/bin/zsh", "-lc", "mvn -pl engine test"),
+                        Optional.of("BUILD OUTPUT"), Optional.empty(), false, Optional.empty(), Optional.empty(), ImmutableList.of(), false, Optional.empty())));
+        when(logs.readHistory(id, OptionalLong.empty(), OptionalLong.empty())).thenReturn(new AgentHistoryPage(events, OptionalLong.empty(), OptionalLong.empty(), 6));
+        CompanionTaskContract.CurrentTurn current = reader.detail("workspace", id.toString()).currentTurn().orElseThrow();
+        assertThat(current.activity()).containsExactly(
+                new CompanionTaskContract.ActivityStep("run", "mvn -pl engine test", "running", NOW.toEpochMilli() + 6),
+                new CompanionTaskContract.ActivityStep("edit", "src/Batch.java", "done", NOW.toEpochMilli() + 3),
+                new CompanionTaskContract.ActivityStep("read", "src/Index.java", "done", NOW.toEpochMilli() + 1));
+        assertThat(current.activityCount()).isEqualTo(3);
+        assertThat(MAPPER.writeValueAsString(current)).doesNotContain("BUILD OUTPUT", "secret diff", "other/Turn.java", "child/Step.java");
+    }
+
+    private AgentEventEnvelope event(long sequence, TurnId turn, AgentEventSource source, AgentEventPayload payload)
+    {
+        return new AgentEventEnvelope(AgentEventEnvelope.CURRENT_SCHEMA_VERSION, EventId.random(), sequence, id, Optional.of(turn), source, NOW.plusMillis(sequence), payload);
+    }
 
     @Test
     void currentControlsNeverUseAHistoricalResultTurnAndOmitLocalState()
@@ -433,7 +475,7 @@ class TestCompanionTaskReader
                 new BlobRef("blobs/too-large.txt", "text/plain", 1024 * 1024 + 1), ImmutableList.of(), DeliveryKind.TURN, NOW);
         when(outbox.firstUserMessage(id, active.id())).thenReturn(Optional.of(oversized));
         assertThat(reader.detail("workspace", id.toString()).currentTurn().orElseThrow().request()).isEmpty();
-        verifyNoInteractions(logs);
+        verify(logs, never()).readBlob(any(), any());
     }
 
     @Test

@@ -60,12 +60,16 @@ const requestLabel = fields({ action: text(100), topic: text(512) });
 const originalRequest = fields({ turnID: id, text: text(16384), truncated: flag, label: nullable(requestLabel) });
 const currentRequest = fields({ kind: oneOf('turn', 'steer'), text: text(16384), truncated: flag });
 const currentSubagent = fields({ id, parentID: nullable(id), label: text(2000), state: oneOf('RUNNING', 'COMPLETED', 'FAILED', 'UNKNOWN'), observedAt: time });
-const currentTurn = fields({ turnID: id, state: oneOf('ACCEPTED', 'RUNNING'), createdAt: time, startedAt: nullable(time),
-  elapsedMilliseconds: time, cancellationRequested: flag, request: nullable(currentRequest), plan: nullable(list(planStep, 32)), planTruncated: flag, subagents: nullable(list(currentSubagent, 32)), subagentsTruncated: flag });
 const count: Parse = value => {
   if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0 || value > 2_147_483_647) throw new Error('Invalid task result count.');
   return value;
 };
+// A step's title only: what the agent read, searched, edited or ran, never its output or a diff.
+const activityStep = fields({ kind: oneOf('read', 'list', 'search', 'edit', 'add', 'delete', 'rename', 'run', 'tool'), target: text(300),
+  state: oneOf('running', 'done', 'failed'), at: time });
+const currentTurn = fields({ turnID: id, state: oneOf('ACCEPTED', 'RUNNING'), createdAt: time, startedAt: nullable(time),
+  elapsedMilliseconds: time, cancellationRequested: flag, request: nullable(currentRequest), plan: nullable(list(planStep, 32)), planTruncated: flag,
+  subagents: nullable(list(currentSubagent, 32)), subagentsTruncated: flag, activity: list(activityStep, 8), activityCount: count });
 const checks = fields({ passed: count, failed: count, total: count });
 const lines = fields({ added: count, removed: count });
 // What the phone's result card shows instead of the agent's text: the pull request, the turns, and a review's findings by severity.

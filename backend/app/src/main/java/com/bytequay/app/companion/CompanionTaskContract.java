@@ -38,16 +38,33 @@ public final class CompanionTaskContract
         }
     }
 
+    /**
+     * The running turn.
+     *
+     * @param activity its newest steps, newest first, as one-line titles
+     * @param activityCount how many steps it has taken in the log page read
+     */
     public record CurrentTurn(@JsonProperty("turnID") String turnId, String state, long createdAt, Optional<Long> startedAt,
             long elapsedMilliseconds, boolean cancellationRequested, Optional<CurrentRequest> request, Optional<List<PlanStep>> plan, boolean planTruncated,
-            Optional<List<CurrentSubagent>> subagents, boolean subagentsTruncated)
+            Optional<List<CurrentSubagent>> subagents, boolean subagentsTruncated, List<ActivityStep> activity, int activityCount)
     {
         public CurrentTurn
         {
             plan = plan.map(ImmutableList::copyOf);
             subagents = subagents.map(ImmutableList::copyOf);
+            activity = ImmutableList.copyOf(activity);
         }
     }
+
+    /**
+     * A step of the running turn as its title: what the agent read, searched, edited or ran, never output or a diff.
+     *
+     * @param kind read, list, search, edit, add, delete, rename, run or tool
+     * @param target the file, search or command it acted on
+     * @param state running, done or failed
+     * @param at when it started
+     */
+    public record ActivityStep(String kind, String target, String state, long at) {}
 
     public record CurrentSubagent(String id, @JsonProperty("parentID") Optional<String> parentId, String label, String state, long observedAt) {}
 

@@ -14,8 +14,10 @@
 package com.bytequay.app.companion;
 
 import com.bytequay.agent.core.AgentApproval;
+import com.bytequay.agent.core.AgentEventEnvelope;
 import com.bytequay.agent.core.AgentEventOutboxEntry;
 import com.bytequay.agent.core.AgentEventOutboxPayload;
+import com.bytequay.agent.core.AgentEventPayload;
 import com.bytequay.agent.core.AgentEventPayload.DeliveryKind;
 import com.bytequay.agent.core.AgentEventSource;
 import com.bytequay.agent.core.AgentInputDelivery;
@@ -25,6 +27,7 @@ import com.bytequay.agent.core.AgentTurn;
 import com.bytequay.agent.core.BlobRef;
 import com.bytequay.agent.core.ChildSummary;
 import com.bytequay.agent.core.EventId;
+import com.bytequay.agent.core.InvalidAgentRequestException;
 import com.bytequay.agent.core.QueuedAgentInput;
 import com.bytequay.agent.core.QueuedInputId;
 import com.bytequay.agent.core.TaskId;
@@ -37,6 +40,7 @@ import com.bytequay.agent.core.store.SteerDeliveryStore;
 import com.bytequay.agent.core.store.TaskLogStore;
 import com.bytequay.agent.spi.ProviderApprovalRequest;
 import com.bytequay.app.agent.RunningTask;
+import com.bytequay.app.companion.CompanionTaskContract.ActivityStep;
 import com.bytequay.app.companion.CompanionTaskContract.CurrentRequest;
 import com.bytequay.app.companion.CompanionTaskContract.CurrentSubagent;
 import com.bytequay.app.companion.CompanionTaskContract.CurrentTurn;
@@ -65,8 +69,11 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalLong;
 import java.util.Set;
 import java.util.UUID;
 
@@ -77,7 +84,10 @@ import static com.google.common.base.Preconditions.checkArgument;
 import static com.google.common.collect.ImmutableList.toImmutableList;
 import static java.util.Objects.requireNonNull;
 
-/** Reads compact durable facts and indexed, task-owned input blobs; never replays history or calls a provider. */
+/**
+ * Reads compact durable facts and indexed, task-owned input blobs, and a running turn's step titles from the newest page of its
+ * log; never replays history or calls a provider.
+ */
 @Service
 public class CompanionTaskReader
 {
@@ -175,19 +185,28 @@ public class CompanionTaskReader
             else if (current.flatMap(CurrentTurn::request).isPresent()) {
                 CurrentTurn turn = current.orElseThrow();
                 current = Optional.of(new CurrentTurn(turn.turnId(), turn.state(), turn.createdAt(), turn.startedAt(), turn.elapsedMilliseconds(),
-                        turn.cancellationRequested(), Optional.empty(), turn.plan(), turn.planTruncated(), turn.subagents(), turn.subagentsTruncated()));
+                        turn.cancellationRequested(), Optional.empty(), turn.plan(), turn.planTruncated(), turn.subagents(), turn.subagentsTruncated(),
+                        turn.activity(), turn.activityCount()));
+            }
+            else if (current.filter(turn -> !turn.activity().isEmpty()).isPresent()) {
+                CurrentTurn turn = current.orElseThrow();
+                current = Optional.of(new CurrentTurn(turn.turnId(), turn.state(), turn.createdAt(), turn.startedAt(), turn.elapsedMilliseconds(),
+                        turn.cancellationRequested(), turn.request(), turn.plan(), turn.planTruncated(), turn.subagents(), turn.subagentsTruncated(),
+                        turn.activity().subList(0, turn.activity().size() - 1), turn.activityCount()));
             }
             else if (current.flatMap(CurrentTurn::plan).filter(plan -> !plan.isEmpty()).isPresent()) {
                 CurrentTurn turn = current.orElseThrow();
                 List<PlanStep> plan = turn.plan().orElseThrow();
                 current = Optional.of(new CurrentTurn(turn.turnId(), turn.state(), turn.createdAt(), turn.startedAt(), turn.elapsedMilliseconds(),
-                        turn.cancellationRequested(), turn.request(), Optional.of(plan.subList(0, plan.size() - 1)), true, turn.subagents(), turn.subagentsTruncated()));
+                        turn.cancellationRequested(), turn.request(), Optional.of(plan.subList(0, plan.size() - 1)), true, turn.subagents(), turn.subagentsTruncated(),
+                        turn.activity(), turn.activityCount()));
             }
             else if (current.flatMap(CurrentTurn::subagents).filter(items -> !items.isEmpty()).isPresent()) {
                 CurrentTurn turn = current.orElseThrow();
                 List<CurrentSubagent> items = turn.subagents().orElseThrow();
                 current = Optional.of(new CurrentTurn(turn.turnId(), turn.state(), turn.createdAt(), turn.startedAt(), turn.elapsedMilliseconds(),
-                        turn.cancellationRequested(), turn.request(), turn.plan(), turn.planTruncated(), Optional.of(items.subList(0, items.size() - 1)), true));
+                        turn.cancellationRequested(), turn.request(), turn.plan(), turn.planTruncated(), Optional.of(items.subList(0, items.size() - 1)), true,
+                        turn.activity(), turn.activityCount()));
             }
             else if (!subagents.isEmpty()) {
                 subagents.removeLast();
@@ -216,9 +235,95 @@ public class CompanionTaskReader
         Optional<List<CurrentSubagent>> children = turn.subagents().map(snapshot -> snapshot.children().stream()
                 .map(child -> new CurrentSubagent(child.id(), child.parentId(), child.label(), child.state().name(), child.observedAt().toEpochMilli()))
                 .collect(toImmutableList()));
+        Steps steps = steps(turn);
         return new CurrentTurn(turn.id().toString(), turn.state().name(), turn.createdAt().toEpochMilli(), turn.startedAt().map(Instant::toEpochMilli),
                 Math.max(0, now - turn.startedAt().orElse(turn.createdAt()).toEpochMilli()), turn.cancellationRequestedAt().isPresent(), currentRequest(turn), plan, truncated,
-                children, turn.subagents().map(snapshot -> snapshot.truncated()).orElse(false));
+                children, turn.subagents().map(snapshot -> snapshot.truncated()).orElse(false), steps.newest(), steps.count());
+    }
+
+    private record Steps(List<ActivityStep> newest, int count) {}
+
+    /**
+     * The turn's own steps in the newest page of its log, newest first, each named once by its first event and given its latest
+     * state, as a task card's step line names it: what it read, searched, edited or ran.
+     */
+    private Steps steps(AgentTurn turn)
+    {
+        List<AgentEventEnvelope> events;
+        try {
+            events = logs.readHistory(turn.taskId(), OptionalLong.empty(), OptionalLong.empty()).events();
+        }
+        catch (AgentStorageException | InvalidAgentRequestException ignored) {
+            // The steps are a convenience; a damaged log leaves them out rather than the task.
+            return new Steps(ImmutableList.of(), 0);
+        }
+        Map<String, ActivityStep> byItem = new LinkedHashMap<>();
+        for (AgentEventEnvelope event : events) {
+            if (event.turnId().filter(turn.id()::equals).isEmpty() || event.source().parentProviderThreadId().isPresent()) {
+                continue;
+            }
+            String item = event.source().providerThreadId().orElse("") + "\n" + event.source().providerItemId().orElse(event.eventId().toString());
+            step(event).ifPresent(step -> byItem.merge(item, step, (first, later) -> new ActivityStep(first.kind(), first.target(), later.state(), first.at())));
+        }
+        List<ActivityStep> all = ImmutableList.copyOf(byItem.values()).reverse();
+        return new Steps(all.stream().limit(8).collect(toImmutableList()), all.size());
+    }
+
+    private static Optional<ActivityStep> step(AgentEventEnvelope event)
+    {
+        long at = event.occurredAt().toEpochMilli();
+        return switch (event.payload()) {
+            case AgentEventPayload.CommandActivity command -> Optional.of(command(command, at));
+            case AgentEventPayload.FileActivity file -> Optional.of(new ActivityStep(switch (file.change()) {
+                case ADDED -> "add";
+                case MODIFIED -> "edit";
+                case DELETED -> "delete";
+                case RENAMED -> "rename";
+            }, target(file.relativePath()), state(file.state()), at));
+            case AgentEventPayload.ToolActivity tool when !AgentEventPayload.CONTEXT_COMPACTION.equals(tool.name()) -> Optional.of(new ActivityStep(switch (tool.name()) {
+                case "Read" -> "read";
+                case "Grep", "Web search", "WebSearch", "WebFetch" -> "search";
+                case "Glob" -> "list";
+                default -> "tool";
+            }, target(tool.summary().isBlank() ? tool.name() : tool.summary()), state(tool.state()), at));
+            default -> Optional.empty();
+        };
+    }
+
+    /** A command named as the desktop names it: what it parsed as reading, listing or searching, else its own label or command line. */
+    private static ActivityStep command(AgentEventPayload.CommandActivity command, long at)
+    {
+        String state = state(command.state());
+        Optional<AgentEventPayload.CommandAction> parsed = command.description().isPresent() ? Optional.empty()
+                : command.actions().stream().filter(action -> action.kind() != AgentEventPayload.CommandActionKind.OTHER).findFirst();
+        if (parsed.isPresent()) {
+            AgentEventPayload.CommandAction action = parsed.orElseThrow();
+            return switch (action.kind()) {
+                case READ -> new ActivityStep("read", target(action.name().or(action::path).orElse("file")), state, at);
+                case LIST_FILES -> new ActivityStep("list", target(action.name().or(action::path).orElse("files")), state, at);
+                case SEARCH -> new ActivityStep("search", target(action.query().or(action::name).orElse("files") + action.path().map(path -> " in " + path).orElse("")), state, at);
+                case OTHER -> throw new IllegalStateException("A parsed action is never OTHER");
+            };
+        }
+        List<String> argv = command.argv();
+        // A login shell's command line is the command inside it.
+        String line = argv.size() == 3 && argv.get(0).matches("\\S*/(ba|z)?sh") && argv.get(1).matches("-l?c") ? argv.get(2) : String.join(" ", argv);
+        return new ActivityStep("run", target(command.description().orElse(line.isBlank() ? "command" : line)), state, at);
+    }
+
+    private static String target(String value)
+    {
+        String line = value.strip().lines().findFirst().orElse("");
+        return text(line.isEmpty() ? "…" : line, 300);
+    }
+
+    private static String state(AgentEventPayload.ActivityState state)
+    {
+        return switch (state) {
+            case STARTED, PROGRESS -> "running";
+            case COMPLETED -> "done";
+            case FAILED -> "failed";
+        };
     }
 
     private Optional<OriginalRequest> originalRequest(TaskId taskId)

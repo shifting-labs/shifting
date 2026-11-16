@@ -17,7 +17,7 @@ import { parseTaskRead } from './taskReadTransport';
 const task = { version: 1, generatedAt: 2, workspaceID: 'workspace', taskID: 'task', title: 'Task', repository: 'example/project', agent: 'Codex', state: 'OPEN', updatedAt: 1,
   taskVersion: 3, interactive: true, followUpAvailability: 'running',
   originalRequest: null, currentTurn: { turnID: 'current', state: 'RUNNING', createdAt: 1, startedAt: 1, elapsedMilliseconds: 1, cancellationRequested: false, request: null,
-    plan: null, planTruncated: false, subagents: null, subagentsTruncated: false },
+    plan: null, planTruncated: false, subagents: null, subagentsTruncated: false, activity: [], activityCount: 0 },
   latestResult: { turnID: 'previous', text: 'Earlier result', readyForDelivery: true, updatedAt: 1, expiresAt: 86400000, truncated: false,
     checks: { passed: 3, failed: 0, total: 3 }, lines: { added: 42, removed: 11 }, commits: 1, pullRequest: { repository: 'owner/repo', number: 62, title: 'Fix the test' },
     turns: 2, findings: null }, queuedInputs: [], queueTruncated: false,
@@ -120,4 +120,14 @@ it('keeps live subagents inside the current turn and rejects fabricated or undis
   expect(parseTaskRead({ ...shortened, truncated: true })).toEqual({ ...shortened, truncated: true });
   expect(() => parseTaskRead({ ...shortened, truncated: true, currentTurn: { ...shortened.currentTurn, subagents: null } })).toThrow();
   expect(parseTaskRead({ ...active, currentTurn: null })).toEqual({ ...task, currentTurn: null });
+});
+
+it('passes a running turn\'s step titles and rejects unknown kinds or too many steps', () => {
+  const step = { kind: 'run', target: 'mvn -pl engine test', state: 'running', at: 5 };
+  const running = { ...task, currentTurn: { ...task.currentTurn, activity: [step, { kind: 'edit', target: 'src/Batch.java', state: 'done', at: 3 }], activityCount: 12 } };
+  expect(parseTaskRead(running)).toEqual(running);
+  expect(parseTaskRead({ ...running, currentTurn: { ...running.currentTurn, activity: [{ ...step, output: 'BUILD OUTPUT' }] } }))
+    .toEqual({ ...running, currentTurn: { ...running.currentTurn, activity: [step] } });
+  expect(() => parseTaskRead({ ...running, currentTurn: { ...running.currentTurn, activity: [{ ...step, kind: 'shell' }] } })).toThrow();
+  expect(() => parseTaskRead({ ...running, currentTurn: { ...running.currentTurn, activity: Array(9).fill(step) } })).toThrow();
 });
