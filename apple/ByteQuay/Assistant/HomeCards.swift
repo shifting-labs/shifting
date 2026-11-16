@@ -32,6 +32,9 @@ struct HomeSections: View {
     }
     if let today {
       section("Today", count: "\(today.done)/\(today.items.count)") { TodayCard(today: today) }
+    } else if feed.todayExpected {
+      // Its place, so the plan arriving doesn't push the cards below down.
+      section("Today", count: "") { LoadingCards(count: 1) }
     }
     if !running.isEmpty {
       section("Running", count: String(running.filter { $0.task.status == .running }.count)) {

@@ -244,6 +244,20 @@ final class CompanionReadService {
     await Task { try? await cloud.removeDocument(key, accountScope: scope, matchingPayload: bytes) }.value
   }
 
+  /// A read's saved answer, put in memory before iCloud is reached: checked as every saved answer is, against the source this
+  /// iPhone last verified, and cached, so it authorizes nothing until a current answer replaces it. False when none is usable.
+  func showSaved(_ query: ReadQuery, grant: PairingGrant, phoneID: UUID, now: Date = .now) -> Bool {
+    let address = ReadAddress(macID: grant.macID, query: query)
+    guard states[address] == nil, scope == grant.accountScope, sources[grant.macID] != nil,
+          let id = try? query.cacheID(accountScope: grant.accountScope, macID: grant.macID, phoneID: phoneID),
+          let mac = try? DevicePublicIdentity(id: grant.macID, publicKey: grant.macPublicKey) else { return false }
+    let state = restored(id: id, query: query, grant: grant, mac: mac, now: Int64(now.timeIntervalSince1970 * 1000))
+    guard state.data != nil else { return false }
+    states[address] = state
+    touched[address] = now
+    return true
+  }
+
   private func restored(id: UUID, query: ReadQuery, grant: PairingGrant, mac: DevicePublicIdentity, now: Int64) -> ReadViewState {
     do {
       guard let data = cache.load(documentID: id, scope: grant.accountScope) else { return ReadViewState() }

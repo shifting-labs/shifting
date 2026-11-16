@@ -417,6 +417,25 @@ struct CompanionReadServiceTests {
     #expect(expired.state(.catalog, macID: f.mac.id).data == nil)
   }
 
+  /// At launch a saved answer shows before iCloud is reached, marked cached; under a newer source it never shows.
+  @Test func aSavedAnswerShowsAtLaunchOnlyForTheSourceItCameFrom() async throws {
+    let f = try ReadServiceFixture()
+    defer { f.clean() }
+    let service = f.service()
+    await service.load(.catalog, grant: f.grant, phone: f.phone, via: f.cloud, now: f.now)
+    try await f.publish(status: .ok)
+    await service.load(.catalog, grant: f.grant, phone: f.phone, via: f.cloud, now: f.now)
+    let relaunched = f.service()
+    #expect(relaunched.showSaved(.catalog, grant: f.grant, phoneID: f.phone.id, now: f.now))
+    let shown = relaunched.state(.catalog, macID: f.mac.id)
+    #expect(shown.data != nil && shown.isCached && shown.sourceGrant == f.grant)
+    #expect(!relaunched.showSaved(.catalog, grant: f.grant, phoneID: f.phone.id, now: f.now))
+    let newer = f.service()
+    try newer.adoptSource(SourceRevision(epoch: UUID(), revision: 0), macID: f.mac.id)
+    #expect(!newer.showSaved(.catalog, grant: f.grant, phoneID: f.phone.id, now: f.now))
+    #expect(newer.state(.catalog, macID: f.mac.id).data == nil)
+  }
+
   @Test func accountSwitchDiscardsLateWriteAndReleaseCannotDeleteNewerInterest() async throws {
     let f = try ReadServiceFixture()
     defer { f.clean() }

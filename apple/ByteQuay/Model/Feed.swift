@@ -398,6 +398,18 @@ final class Feed {
   }
 
   /// Every paired Mac's plan for today in one list.
+  /// Whether Today may still arrive soon after launch: no Mac has answered it yet, saved or new, and Home holds its place.
+  var todayExpected: Bool {
+    guard !store.isPreview, now.timeIntervalSince(Self.launchedAt) < 15 else { return false }
+    return macs.contains { mac in
+      let state = sync.reads.state(.assistantToday, macID: mac.id)
+      return state.generatedAt == nil && state.message == nil
+    }
+  }
+
+  /// When this run began; Today's held place lasts only the first seconds, so an offline Mac doesn't leave it loading.
+  static let launchedAt = Date.now
+
   var today: Today? {
     var day: String?
     var items: [TodayItem] = []

@@ -167,6 +167,8 @@ final class CompanionSyncService {
   private var savedScope: String?
   private var generation = UUID()
   private var refreshingGeneration: UUID?
+  /// This iPhone's identity as saved at launch, which names its saved reads before the keys are unlocked.
+  private var savedPhoneID: UUID?
   /// The Mac a tapped or arriving alert names; the next refresh reads it before the others.
   var urgentMacID: UUID?
   @ObservationIgnored private let defaults: UserDefaults
@@ -339,6 +341,7 @@ final class CompanionSyncService {
         phone = try await identity().publicIdentity
       }
       try checkGeneration(current)
+      savedPhoneID = phone.id
       let cloud = connection()
       let scope = try await cloud.accountScope()
       try checkGeneration(current)
@@ -1033,8 +1036,20 @@ final class CompanionSyncService {
   /// asked again; the first refresh checks the account and clears them if it changed.
   func showSaved(store: AppStore, phone: DevicePublicIdentity?) {
     guard isEnabled, !store.isPreview, let savedScope, let phone else { return }
+    // Saved reads check against the sources restored here; the first refresh keeps them for the same account, else clears all.
+    reads.activate(accountScope: savedScope)
+    savedPhoneID = phone.id
     restoreCache(scope: savedScope, phone: phone)
     store.replaceConnectedSnapshots(Array(snapshots.values))
+  }
+
+  /// A read's saved answer, shown when a screen first asks for it instead of after iCloud and the Mac answer: cached, so it
+  /// authorizes nothing; the Mac's own grant must still be active, and a new source generation still clears it.
+  func showSavedRead(_ query: ReadQuery, macID: UUID, store: AppStore) {
+    guard isEnabled, !store.isPreview, !HostedPullRequests.isHosted(query), let savedPhoneID, versionNotes[macID] == nil,
+          let grant = paired.first(where: { $0.id == macID })?.grant, grant.status == .active, grant.accountScope == savedScope,
+          grant.expiresAt > Self.now, reads.showSaved(query, grant: grant, phoneID: savedPhoneID) else { return }
+    store.apply(reads.state(query, macID: macID), query: query, macID: macID)
   }
 
   private func restoreCache(scope: String, phone: DevicePublicIdentity) {

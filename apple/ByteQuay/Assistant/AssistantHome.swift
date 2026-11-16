@@ -234,9 +234,11 @@ struct NoMacs: View {
 }
 
 struct LoadingCards: View {
+  var count = 3
+
   var body: some View {
     VStack(spacing: 12) {
-      ForEach([0.28, 0.35, 0.42], id: \.self) { first in
+      ForEach([0.28, 0.35, 0.42].prefix(count), id: \.self) { first in
         VStack(alignment: .leading, spacing: 10) {
           bar(first, 12)
           bar(0.88 - first / 3, 16)
