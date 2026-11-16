@@ -435,6 +435,7 @@ private struct TaskComposer: View {
           draft = text
           focused = true
         }
+        SendButton(text: draft) { send(task, guiding: guiding) }
       }
       .frame(minHeight: 44)
     }

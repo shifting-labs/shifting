@@ -70,6 +70,7 @@ struct HomeComposer: View {
             store.setDraft(text, for: macID)
             focused = true
           }
+          SendButton(text: draft.wrappedValue, action: send)
         }
       }
       .frame(minHeight: 44)

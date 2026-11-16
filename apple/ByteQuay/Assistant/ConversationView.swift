@@ -231,11 +231,16 @@ private struct ConversationComposer: View {
           MacPill(mac: mac, locked: true) {}
           if let reply {
             Spacer(minLength: 0)
-            Button { stop(reply) } label: {
-              RoundedRectangle(cornerRadius: 3).fill(BQ.inverse).frame(width: 12, height: 12)
-                .frame(width: 40, height: 40).background(BQ.fg, in: Circle())
+            // Words typed while it answers guide the reply; without any, the button stops it.
+            if draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+              Button { stop(reply) } label: {
+                RoundedRectangle(cornerRadius: 3).fill(BQ.inverse).frame(width: 12, height: 12)
+                  .frame(width: 40, height: 40).background(BQ.fg, in: Circle())
+              }
+              .buttonStyle(.plain).accessibilityLabel("Stop reply")
+            } else {
+              SendButton(text: draft, label: "Guide this reply") { send(streaming: reply) }
             }
-            .buttonStyle(.plain).accessibilityLabel("Stop reply")
           } else {
             HoldToTalkButton(target: route.id) { text in
               draft = text
@@ -244,6 +249,7 @@ private struct ConversationComposer: View {
               draft = text
               focused = true
             }
+            SendButton(text: draft) { send(streaming: nil) }
           }
         }
         .frame(minHeight: 44)

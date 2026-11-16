@@ -207,6 +207,7 @@ struct DecisionCard: View {
           HStack {
             Button("Cancel") { ownWords = false }.buttonStyle(BQButtonStyle(fill: false))
             holdToTalk
+            SendButton(text: answer, label: "Answer", action: sendOwn)
           }
         }
         .id(answerFieldID)
@@ -612,6 +613,7 @@ struct InlineField: View {
           text = value
           focused = true
         }
+        SendButton(text: text) { send() }
       }
     }
     .padding(EdgeInsets(top: 8, leading: 12, bottom: 8, trailing: 8))

@@ -75,6 +75,25 @@ final class AssistantUITests: XCTestCase {
     XCTAssertTrue(app.staticTexts["Hold to talk"].waitForExistence(timeout: 3))
   }
 
+  /// An "@" shortcut fills the composer with a command and a repository, and the button beside Hold to talk sends it, for a
+  /// keyboard without a send key.
+  @MainActor
+  func testShortcutThenRepositoryThenSendButton() {
+    let app = launch(["--ui-sample"])
+    let contribute = app.buttons["Contribute"].firstMatch
+    XCTAssertTrue(contribute.waitForExistence(timeout: 10))
+    let send = app.buttons.matching(identifier: "sendTyped").firstMatch
+    XCTAssertFalse(send.exists)
+    contribute.tap()
+    let repository = app.buttons["sample/app"]
+    XCTAssertTrue(repository.waitForExistence(timeout: 5))
+    repository.tap()
+    let field = app.textViews["Message the Assistant"].exists ? app.textViews["Message the Assistant"] : app.textFields["Message the Assistant"]
+    XCTAssertEqual(field.value as? String, "@contribute sample/app ")
+    send.tap()
+    XCTAssertTrue(app.staticTexts["Sample data · nothing was sent"].waitForExistence(timeout: 5))
+  }
+
   /// A result's Continue offers the Assistant's next steps, recommended first; a tap sends that text.
   @MainActor
   func testContinueOffersTheAssistantsNextSteps() {

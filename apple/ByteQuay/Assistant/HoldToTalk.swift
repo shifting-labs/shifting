@@ -249,6 +249,26 @@ struct HoldToTalkButton: View {
   }
 }
 
+/// Sends a field's typed words, beside Hold to talk while there are any: a keyboard without a send key, such as a hardware one,
+/// still has a way to send.
+struct SendButton: View {
+  let text: String
+  var label: LocalizedStringResource = "Send"
+  let action: () -> Void
+
+  var body: some View {
+    if !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+      Button(action: action) {
+        DesignIcon("arrow-up", size: 20).foregroundStyle(BQ.inverse)
+          .frame(width: 44, height: 44).background(BQ.fg, in: Circle())
+      }
+      .buttonStyle(.plain)
+      .accessibilityLabel(Text(label))
+      .accessibilityIdentifier("sendTyped")
+    }
+  }
+}
+
 /// What a field shows while its recording runs: live words, then Transcribing, then the text with a countdown
 /// and ✕ · Edit · the field's own verb.
 struct TalkPanel: View {
