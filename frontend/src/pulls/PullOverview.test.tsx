@@ -1477,7 +1477,9 @@ describe('the pull request bar', () => {
     const html = header('files', null);
     expect(html).toContain('<div class="tb-subrow pull-detail__changes-tools"><div class="pull-detail__changes-toolbar"></div><button class="bq-btn is-primary"');
     expect(html).toContain('aria-label="Submit review"');
-    expect(html).not.toContain('aria-label="Refresh pull request"');
+    // Refresh and Open larger stay in the bar while the diff is shown.
+    expect(html).toContain('aria-label="Refresh pull request"');
+    expect(html).toContain('aria-label="Zoom pull request details"');
     for (const state of ['closed', 'merged']) expect(header('files', null, { detail: { ...headerDetail, state } })).not.toContain('Submit review');
   });
 

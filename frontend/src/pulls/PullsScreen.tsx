@@ -1415,23 +1415,21 @@ export function PullDetailHeader({
             pin={{ key: pullRequestAttentionKey(pr), title: detail?.title ?? pr.title, reference: `${pr.repo} #${pr.number}`,
               target: { kind: 'pull', repo: pr.repo, number: pr.number, workspaceId } }}
             extra={[{ label: 'Open on GitHub', onSelect: () => { void window.bridge.openInAppBrowser(detail?.htmlUrl ?? pr.htmlUrl); } }]} />
-          {/* The overview's own controls sit in the bar, just before the views. */}
-          {tab === 'overview' && <>
-            {/* The title names this PR, so the switcher shows only where there is a task to switch within and link to. */}
-            {developerTask != null && <RelatedPrSwitcher items={related.items} current={{ repo: pr.repo, number: pr.number }} ownRepo={pr.repo}
-              onLink={related.link} onUnlink={related.unlink} onPick={item => {
-                if (item.pullRequest !== null) {
-                  if (!sameRelated(item, { repo: pr.repo, number: pr.number })) zoomReference({ kind: 'pull', repo: item.repo, number: item.pullRequest.number });
-                }
-                else if (item.task !== null) zoomReference({ kind: 'task', workspaceId: item.task.workspaceId, taskId: item.task.taskId });
-              }} />}
-            <button className="tb-icon" type="button" title={refreshing ? 'Refreshing pull request…' : 'Refresh'} aria-label="Refresh pull request"
-              aria-busy={refreshing} disabled={refreshing} onClick={() => { void onRefresh(); }}>
-              <span className={`bq-spinner${refreshing ? ' is-spinning' : ''}`}><RefreshIcon /></span>
-            </button>
-            {onZoom !== undefined && zoom === undefined && <button className="tb-icon" type="button" title="Open larger · Esc returns"
-              aria-label="Zoom pull request details" onClick={onZoom}><Maximize2 aria-hidden="true" /></button>}
-          </>}
+          {/* The title names this PR, so the switcher shows only where there is a task to switch within and link to. */}
+          {tab === 'overview' && developerTask != null && <RelatedPrSwitcher items={related.items} current={{ repo: pr.repo, number: pr.number }} ownRepo={pr.repo}
+            onLink={related.link} onUnlink={related.unlink} onPick={item => {
+              if (item.pullRequest !== null) {
+                if (!sameRelated(item, { repo: pr.repo, number: pr.number })) zoomReference({ kind: 'pull', repo: item.repo, number: item.pullRequest.number });
+              }
+              else if (item.task !== null) zoomReference({ kind: 'task', workspaceId: item.task.workspaceId, taskId: item.task.taskId });
+            }} />}
+          {/* Refresh and Open larger stay on every view, so the diff can be zoomed without going back to the overview. */}
+          <button className="tb-icon" type="button" title={refreshing ? 'Refreshing pull request…' : 'Refresh'} aria-label="Refresh pull request"
+            aria-busy={refreshing} disabled={refreshing} onClick={() => { void onRefresh(); }}>
+            <span className={`bq-spinner${refreshing ? ' is-spinning' : ''}`}><RefreshIcon /></span>
+          </button>
+          {onZoom !== undefined && zoom === undefined && <button className="tb-icon" type="button" title="Open larger · Esc returns"
+            aria-label="Zoom pull request details" onClick={onZoom}><Maximize2 aria-hidden="true" /></button>}
           <span className="tb-sep" aria-hidden="true" />
         </>}
         <PanelViewButtons views={views} active={tab === 'changes' && pr !== null ? 'files' : tab ?? ''} onSelect={key => onTab(key as HeaderTab)} />
