@@ -245,7 +245,7 @@ extension UINavigationController: @retroactive UIGestureRecognizerDelegate {
         let list: PRSection = switch requested {
         case "prs-yours": .yours
         case "prs-recent": .recent
-        case "prs-circle": .watched
+        case "prs-circle": .all
         default: .reviewRequested
         }
         let circle = requested == "prs-circle" ? SampleData.circles.first?.scopedID : nil

@@ -54,7 +54,7 @@ struct PullRequestList: View {
       .padding(.horizontal, 16).padding(.top, 2)
       ScrollView(.horizontal, showsIndicators: false) {
         HStack(spacing: 8) {
-          ForEach([(PRSection.reviewRequested, "Review requested"), (.yours, "Yours"), (.watched, "Watched"), (.recent, "Recent")], id: \.0) { value, label in
+          ForEach([(PRSection.reviewRequested, "Review requested"), (.yours, "Yours"), (.all, "All"), (.recent, "Recent")], id: \.0) { value, label in
             Button { list = value } label: {
               Text(LocalizedStringKey(label)).bqFont(15, 20, weight: .semibold, relativeTo: .subheadline)
                 .foregroundStyle(list == value ? BQ.inverse : BQ.fg)
@@ -135,7 +135,7 @@ struct PullRequestList: View {
     }
   }
 
-  /// Review requested, Yours and Watched come from the host's search; Recent and sample data from this iPhone.
+  /// Review requested, Yours and All come from the host's search; Recent and sample data from this iPhone.
   private var hosted: Bool {
     !store.isPreview && list != .recent
   }
@@ -184,7 +184,7 @@ struct PullRequestList: View {
     return switch list {
     case .reviewRequested: "No reviews requested"
     case .yours: "No open pull requests"
-    case .watched: "Nothing open"
+    case .all: "Nothing open"
     case .recent: "No recent pull requests"
     }
   }

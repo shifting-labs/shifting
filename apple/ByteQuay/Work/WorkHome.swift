@@ -112,7 +112,7 @@ struct WorkHome: View {
       GroupedSection {
         ForEach(repositories, id: \.scopedID) { repository in
           let mac = feed.mac(repository.macID)
-          Button { shell.workPath.append(PullRequestListRoute(list: .watched, repository: repository.scopedID)) } label: {
+          Button { shell.workPath.append(PullRequestListRoute(list: .all, repository: repository.scopedID)) } label: {
             HStack(spacing: 12) {
               Avatar(repository: repository.name, size: 30)
               VStack(alignment: .leading, spacing: 1) {

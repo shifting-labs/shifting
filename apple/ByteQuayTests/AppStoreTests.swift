@@ -221,7 +221,7 @@ struct AppStoreTests {
 
     let studio = store.macs[0].id
     store.setRepositoryVisible(false, id: "app", macID: studio)
-    #expect(!store.filteredPullRequests(section: .watched).contains { $0.workspaceID == "app" && $0.macID == studio })
+    #expect(!store.filteredPullRequests(section: .all).contains { $0.workspaceID == "app" && $0.macID == studio })
     #expect(store.filteredPullRequests(section: .recent).count == 4)
     #expect(store.repositories.first { $0.id == "engine" && $0.macID != studio }?.isVisible == true)
     store.selectedMacID = studio
@@ -262,14 +262,14 @@ struct AppStoreTests {
     let rows = [request, expired, makePR(macID: macs[1], account: "1"), makePR(macID: macs[0], workspaceID: "library", account: "1")]
     let savedVisibility = defaults.stringArray(forKey: "hiddenRepositories")
 
-    #expect(store.filteredPullRequests(section: .watched, now: now, from: rows).isEmpty)
-    #expect(store.filteredPullRequests(section: .watched, includingHiddenRepositoryScopedID: repository.scopedID, now: now, from: rows).map(\.scopedID) == [request.scopedID])
-    #expect(store.filteredPullRequests(section: .watched, circle: .circle(ownCircle.scopedID), search: "#1", includingHiddenRepositoryScopedID: repository.scopedID, now: now, from: rows).map(\.scopedID) == [request.scopedID])
-    #expect(store.filteredPullRequests(section: .watched, circle: .circle(otherCircle.scopedID), includingHiddenRepositoryScopedID: repository.scopedID, now: now, from: rows).isEmpty)
-    #expect(store.filteredPullRequests(section: .watched, search: "missing", includingHiddenRepositoryScopedID: repository.scopedID, now: now, from: rows).isEmpty)
+    #expect(store.filteredPullRequests(section: .all, now: now, from: rows).isEmpty)
+    #expect(store.filteredPullRequests(section: .all, includingHiddenRepositoryScopedID: repository.scopedID, now: now, from: rows).map(\.scopedID) == [request.scopedID])
+    #expect(store.filteredPullRequests(section: .all, circle: .circle(ownCircle.scopedID), search: "#1", includingHiddenRepositoryScopedID: repository.scopedID, now: now, from: rows).map(\.scopedID) == [request.scopedID])
+    #expect(store.filteredPullRequests(section: .all, circle: .circle(otherCircle.scopedID), includingHiddenRepositoryScopedID: repository.scopedID, now: now, from: rows).isEmpty)
+    #expect(store.filteredPullRequests(section: .all, search: "missing", includingHiddenRepositoryScopedID: repository.scopedID, now: now, from: rows).isEmpty)
     store.selectedMacID = macs[1]
-    #expect(store.filteredPullRequests(section: .watched, includingHiddenRepositoryScopedID: repository.scopedID, now: now, from: rows).isEmpty)
-    #expect(store.filteredPullRequests(section: .watched, now: now, from: rows).isEmpty)
+    #expect(store.filteredPullRequests(section: .all, includingHiddenRepositoryScopedID: repository.scopedID, now: now, from: rows).isEmpty)
+    #expect(store.filteredPullRequests(section: .all, now: now, from: rows).isEmpty)
     #expect(store.repositories.allSatisfy { !$0.isVisible })
     #expect(defaults.stringArray(forKey: "hiddenRepositories") == savedVisibility)
   }

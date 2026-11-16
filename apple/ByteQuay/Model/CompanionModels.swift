@@ -142,7 +142,7 @@ struct CircleSummary: Identifiable, Hashable, Sendable {
 }
 
 enum PRSection: String, CaseIterable, Identifiable, Sendable {
-  case recent, reviewRequested, yours, watched
+  case recent, reviewRequested, yours, all
   var id: Self {
     self
   }

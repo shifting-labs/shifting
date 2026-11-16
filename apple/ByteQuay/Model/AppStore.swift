@@ -170,7 +170,7 @@ final class AppStore {
       case .recent: return visited[pr.scopedID] != nil
       case .reviewRequested: return pr.reviewRequested && pr.state == .open
       case .yours: return pr.isMine
-      case .watched: return pr.isWatched && watched.contains("\(pr.macID.uuidString)/\(pr.workspaceID)")
+      case .all: return pr.isWatched && watched.contains("\(pr.macID.uuidString)/\(pr.workspaceID)")
       }
     }.sorted {
       if section == .recent {
