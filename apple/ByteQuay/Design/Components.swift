@@ -317,7 +317,8 @@ struct SectionHeader: View {
   }
 }
 
-/// A white rounded group of rows on the grouped background, with an uppercase header and a footer.
+/// A rounded group of rows in the page color on the grouped background, like Work's Recent, with an uppercase header and a
+/// footer.
 struct GroupedSection<Content: View>: View {
   var header: String?
   var footer: String?
@@ -332,7 +333,7 @@ struct GroupedSection<Content: View>: View {
       // Each row draws its separator above itself; the first one sits outside the clip.
       VStack(spacing: 0) { content }
         .padding(.top, -0.5)
-        .background(BQ.surface)
+        .background(BQ.page)
         .clipShape(RoundedRectangle(cornerRadius: 14))
       if let footer {
         Text(footer).bqFont(13, 18, relativeTo: .footnote).foregroundStyle(BQ.fg2).padding(.horizontal, 16)

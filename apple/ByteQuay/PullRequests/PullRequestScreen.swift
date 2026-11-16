@@ -342,7 +342,7 @@ struct PullRequestScreen: View {
       }
     }
     .padding(.horizontal, 16).padding(.vertical, 10).frame(minHeight: 52)
-    .background(BQ.surface)
+    .background(BQ.page)
     .rowSeparator(inset: 0)
     .contentShape(Rectangle())
   }
@@ -401,7 +401,7 @@ struct PullRequestScreen: View {
             }
             .bqFont(13, 18, relativeTo: .footnote)
             .padding(.horizontal, 16).padding(.vertical, 10).frame(minHeight: 52)
-            .background(BQ.surface).rowSeparator(inset: 0).contentShape(Rectangle())
+            .background(BQ.page).rowSeparator(inset: 0).contentShape(Rectangle())
           }
           .buttonStyle(.plain)
           .accessibilityLabel("\(file.path), \(file.additions) additions, \(file.deletions) deletions")
@@ -583,7 +583,7 @@ struct PullRequestChecks: View {
             Text(Self.time(check)).bqFont(13, 18, relativeTo: .footnote).foregroundStyle(BQ.fg2).multilineTextAlignment(.trailing)
           }
           .padding(.horizontal, 16).padding(.vertical, 10).frame(minHeight: 48)
-          .background(BQ.surface).rowSeparator(inset: 0)
+          .background(BQ.page).rowSeparator(inset: 0)
           .accessibilityElement(children: .combine)
         }
       }

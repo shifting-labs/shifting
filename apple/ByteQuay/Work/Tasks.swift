@@ -74,7 +74,7 @@ struct TaskList: View {
           Button { shell.workPath.append(TaskRoute(macID: task.macID, taskID: task.id)) } label: { row(task) }
             .buttonStyle(.plain)
             .listRowInsets(EdgeInsets())
-            .listRowBackground(BQ.surface)
+            .listRowBackground(BQ.page)
             .listRowSeparatorTint(BQ.sep)
         }
       } header: {
@@ -139,7 +139,7 @@ struct TaskRow: View {
     }
     .padding(.horizontal, 16).padding(.vertical, 12)
     .frame(maxWidth: .infinity, alignment: .leading)
-    .background(BQ.surface)
+    .background(BQ.page)
     .contentShape(Rectangle())
     .accessibilityElement(children: .combine)
   }
@@ -192,7 +192,7 @@ private struct ResultRow: View {
       }
     }
     .listRowInsets(EdgeInsets())
-    .listRowBackground(BQ.surface)
+    .listRowBackground(BQ.page)
     .listRowSeparatorTint(BQ.sep)
   }
 }
@@ -383,7 +383,7 @@ private struct ActivityList: View {
             .overlay(alignment: .top) { Rectangle().fill(BQ.sep).frame(height: 0.5) }
         }
       }
-      .background(BQ.surface, in: RoundedRectangle(cornerRadius: 14))
+      .background(BQ.page, in: RoundedRectangle(cornerRadius: 14))
       .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(BQ.line, lineWidth: 1) }
     }
     .padding(.top, 4)
