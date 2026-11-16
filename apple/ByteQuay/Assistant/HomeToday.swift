@@ -79,8 +79,9 @@ private struct TodayRow: View {
             VStack(alignment: .leading, spacing: 2) {
               Text(item.item.title).bqFont(16, 21, relativeTo: .callout)
                 .foregroundStyle(item.done ? BQ.fg2 : BQ.fg).strikethrough(item.done, color: BQ.fg2)
-              HStack(spacing: 5) {
-                DesignIcon(item.kind.icon, size: 13)
+              // The icon sits on the subtitle's first line, however many lines it wraps to.
+              HStack(alignment: .firstTextBaseline, spacing: 5) {
+                DesignIcon(item.kind.icon, size: 13).alignmentGuide(.firstTextBaseline) { $0[.bottom] - 2 }
                 Text("\(item.kind.label) · \(subtitle)")
               }
               .bqFont(13, 18, relativeTo: .footnote).foregroundStyle(BQ.fg2)
@@ -183,9 +184,9 @@ struct MyWorkSection: View {
                       DesignIcon(row.icon, size: 17).foregroundStyle(row.color).padding(.top, 2)
                       VStack(alignment: .leading, spacing: 0) {
                         Text(row.title).bqFont(15.5, 20, weight: .medium, relativeTo: .subheadline).foregroundStyle(BQ.fg)
-                        HStack(spacing: 5) {
+                        HStack(alignment: .firstTextBaseline, spacing: 5) {
                           if let repository = row.repository {
-                            Avatar(repository: repository, size: 13)
+                            Avatar(repository: repository, size: 13).alignmentGuide(.firstTextBaseline) { $0[.bottom] - 2 }
                           }
                           Text(row.subtitle)
                         }
