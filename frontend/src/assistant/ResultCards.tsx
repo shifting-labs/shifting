@@ -28,8 +28,9 @@ import { findingFixPrompt } from '../pulls/local-review/conversation';
 import { relativeTime } from '@bytequay/ui/relativeTime';
 import { laneLabel } from '../settings/model';
 import type { AgendaTargetDto, AssistantReportDto } from '../types';
+import { useAsyncAction } from '../useAsyncAction';
 import {
-  ActionBar, Age, CardRow, Chip, EvidenceLine, OFFERED, ReceiptRow, ReplyBox, ReportEvidence, Settled, clearCard, sendToTask, settleCard, taskSource, useTaskCommits,
+  ActionBar, Age, CardRow, Chip, EvidenceLine, OFFERED, Options, ReceiptRow, ReplyBox, ReportEvidence, Settled, clearCard, sendToTask, settleCard, taskSource, useTaskCommits,
   type CardAction, type Strip, type Tone,
 } from './Cards';
 import { localDay, type WaitingCard } from './model';
@@ -491,9 +492,11 @@ function TaskResultCard({ notice, lane, digest, host, children }: CardProps) {
   const pull = digest?.pull ?? null;
   const recommended = recommend(notice, digest);
   const commits = useTaskCommits(notice, recommended === 'push');
-  // Without the agent's own report, the notice's words stand in, such as the Assistant's assessment of a task it follows.
+  const picking = useAsyncAction();
+  // The Assistant's read says what the turn delivered; without it, the agent's own report, or the notice's words, stand in.
+  const read = notice.report?.assessment ?? null;
   const report = digest?.report ?? (notice.message === '' ? null : notice.message);
-  const verdict = report === null ? 'The task finished.' : firstSentence(report);
+  const verdict = read !== null ? firstSentence(read) : report === null ? 'The task finished.' : firstSentence(report);
   const name = pullName(notice, pull);
   const look = taskLook(pull, recommended, lane);
   const target = pullTarget(notice);
@@ -547,6 +550,13 @@ function TaskResultCard({ notice, lane, digest, host, children }: CardProps) {
       actions={<ActionBar primary={primary} secondary={secondary} onClear={() => clearCard(notice)} />}>
       {children}
       <RuleReceipt notice={notice} />
+      <Options options={notice.report?.options ?? []} label="Next steps" busy={picking.busy}
+        onPick={(option, index) => void picking.run(async () => {
+          await sendToTask(notice.taskId, option, `${notice.id}:next:${index}`);
+          settleCard({ noticeId: notice.id, icon: MessageSquareReply, lead: `Sent “${firstSentence(option, 60)}”`, rest: notice.title,
+            link: { label: 'Open task', open: () => host.openNotice(notice.id) } });
+        })} />
+      {picking.error !== null && <p className="assistant-card__fail" role="alert">{picking.error}</p>}
       {failing.length > 0 && <div className="assistant-checks">
         {failing.map(check => <button key={check.name} type="button" className="assistant-check" title="Open this check"
           onClick={() => check.url === null ? target !== null && host.show(target) : host.openUrl(check.url)}><X size={12} aria-hidden="true" />{check.name}</button>)}
@@ -681,6 +691,10 @@ export function DoneDigest({ cards, host }: { cards: WaitingCard[]; host: CardHo
       const pull = card.digest?.pull ?? null;
       const merged = pull?.state === 'merged' || card.notice.ruleRun?.outcome === 'MERGED';
       const target = pullTarget(card.notice);
+      // A finish the Assistant found nothing in for the user is done too, as its task.
+      if (!merged && pull?.state !== 'closed') {
+        return { key: card.key, icon: CircleCheck, tone: 'muted', title: card.notice.title, what: 'Finished', at: card.at, open: () => host.openNotice(card.notice.id) };
+      }
       return { key: card.key, icon: merged ? GitMerge : GitPullRequestClosed, tone: merged ? 'purple' : 'danger', title: pullName(card.notice, pull),
         what: merged ? 'Merged' : 'Closed', at: card.at, open: () => { if (target !== null) host.show(target); else host.openNotice(card.notice.id); } };
     }),

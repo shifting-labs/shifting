@@ -1694,6 +1694,8 @@ export type AssistantReportDto = {
   ruleActions: AssistantRuleActionDto[];
   /** A step the result left to the user by hand that ByteQuay can do: one click sends the task fixed words for it. */
   offer?: 'PUSH' | 'CLOSE' | null;
+  /** The Assistant's suggested next messages to the task, its recommendation first. */
+  options?: string[];
 };
 
 /** A Needs attention mark as the backend keeps it; home/attention.ts turns it into the list's own entry. */

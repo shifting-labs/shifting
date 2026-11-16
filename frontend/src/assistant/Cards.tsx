@@ -558,7 +558,8 @@ function TaskNoticeCard({ notice, focused, digest, onOpen, onClear }: NoticeCard
     // The notice asks the agent's decision itself, or starts its report when it named none; the whole report comes with the result's facts.
     const verdict = notice.message.length <= 200 ? notice.message : firstSentence(notice.message, 200);
     const details = digest?.report ?? notice.message;
-    const options = digest?.options ?? [];
+    // The agent's own answers, or else the next steps the Assistant suggests for a finish it found the user must see.
+    const options = digest !== undefined && digest.options.length > 0 ? digest.options : notice.report?.options ?? [];
     const answer = async (text: string, key: string) => {
       await sendToTask(notice.taskId, text, key);
       settleCard({ noticeId: notice.id, icon: MessageSquareReply, lead: `Answered “${firstSentence(text, 60)}”`, rest: notice.title,

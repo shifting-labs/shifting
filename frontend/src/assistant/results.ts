@@ -187,6 +187,10 @@ export function recommend(notice: AppNotice, digest: ResultDigest | undefined): 
 /** Where a result sits in Results: findings to decide on, one click left, nothing to do yet, or done. */
 export type Lane = 'decide' | 'next' | 'fyi' | 'done';
 
+/** A finished turn the Assistant read and found nothing in for the user: done, not news. */
+export const quietlyDone = (notice: AppNotice): boolean => notice.kind === 'TURN_FINISHED' && notice.delivery === 'PASSIVE'
+  && notice.report !== null && notice.report.state !== 'PROGRESS' && notice.report.assessment !== null;
+
 export function laneOf(notice: AppNotice, digest: ResultDigest | undefined): Lane {
   if (notice.id.startsWith(RULE_RESULT_NOTICE) || notice.kind === 'FAILURE') return 'next';
   if (notice.ruleRun?.outcome === 'MERGED') return 'done';
@@ -195,7 +199,7 @@ export function laneOf(notice: AppNotice, digest: ResultDigest | undefined): Lan
   if (pull !== null && pull.state !== 'open') return 'done';
   const review = digest?.review ?? null;
   if (review !== null && !headMoved(review) && openFindings(review).length > 0) return 'decide';
-  return recommend(notice, digest) === null ? 'fyi' : 'next';
+  return recommend(notice, digest) !== null ? 'next' : quietlyDone(notice) ? 'done' : 'fyi';
 }
 
 /**

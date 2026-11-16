@@ -167,11 +167,13 @@ it.each([
   expect(window.webContents.focus).toHaveBeenCalledTimes(1);
   expect(cards()).toEqual([['assistant:open-card', current.id]]);
   expect(snapshot()).toMatchObject({ notices: [current, reply], popupIds: [reply.id] });
+  // A turn's question opens at its card too, where its suggested answers are one click.
   await desktop.handlers.get('notices:open')?.(child, reply.id);
-  expect(open).toHaveBeenCalledWith(reply);
+  expect(open).not.toHaveBeenCalled();
+  expect(cards()).toEqual([['assistant:open-card', current.id], ['assistant:open-card', reply.id]]);
   await desktop.handlers.get('notices:open')?.(owner, current.id);
   expect(open).toHaveBeenLastCalledWith(current);
-  expect(cards()).toHaveLength(1);
+  expect(cards()).toHaveLength(2);
   expect(snapshot()).toMatchObject({ notices: [current, reply], popupIds: [] });
   host.stop();
 });

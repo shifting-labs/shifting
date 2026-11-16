@@ -160,6 +160,7 @@ function parseReport(value: unknown): AssistantReportDto | null {
     if (row[field] !== null && typeof row[field] !== 'string') throw new Error('Invalid notice report');
   }
   if (!Array.isArray(row.evidence) || row.evidence.some(entry => typeof entry !== 'string') || !Array.isArray(row.ruleActions)) throw new Error('Invalid notice report');
+  if (row.options !== undefined && (!Array.isArray(row.options) || row.options.some(option => typeof option !== 'string'))) throw new Error('Invalid notice report');
   for (const action of row.ruleActions) {
     if (action === null || typeof action !== 'object') throw new Error('Invalid notice rule receipt');
     const record = action as Record<string, unknown>;

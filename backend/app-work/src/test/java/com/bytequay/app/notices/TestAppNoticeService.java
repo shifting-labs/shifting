@@ -644,6 +644,37 @@ class TestAppNoticeService
     }
 
     @Test
+    void aFinishTheAssistantFoundNeedsTheUserAsksThemWithItsSuggestions()
+    {
+        AgentTurn stopped = turn().withDevelopmentResult(new DevelopmentResultReport(false, Optional.of("The PR description still shows the first numbers.")))
+                .finish(TurnState.COMPLETED, AgentMetrics.empty(), Optional.empty(), NOW.plusSeconds(10));
+        show(task, stopped);
+        AppNotice notice = service.current().getFirst();
+        AssistantReport read = new AssistantReport(AssistantReport.State.RESULT_READY, notice.id(), AgendaTarget.of(AgendaTarget.Kind.TASK, "workspace", task.id().toString()))
+                .assessed("The description still shows the first benchmark numbers.").suggesting(ImmutableList.of("Update the description", "Leave it"))
+                .delivered(AssistantReport.Delivery.INTERRUPT, "It stopped for the user's choice.");
+        AssistantAssessment needs = new AssistantAssessment("read", Optional.empty(), task.id().toString(), "fingerprint", NOW, notice.summaryLine(), read, "", true, false,
+                AssistantAssessment.State.PUBLISHED);
+        when(follows.result(task.id().toString(), notice.id(), notice.summaryLine())).thenReturn(Optional.of(needs));
+        assertThat(service.alerts()).singleElement().satisfies(alert -> {
+            assertThat(alert.id()).isEqualTo("question:" + stopped.id());
+            assertThat(alert.kind()).isEqualTo(AppNotice.Kind.QUESTION);
+            assertThat(alert.delivery()).isEqualTo(AssistantReport.Delivery.INTERRUPT);
+            assertThat(alert.message()).isEqualTo("The description still shows the first benchmark numbers.");
+            assertThat(alert.report().orElseThrow().state()).isEqualTo(AssistantReport.State.ANSWER_REQUIRED);
+            assertThat(alert.report().orElseThrow().options()).containsExactly("Update the description", "Leave it");
+        });
+        // A finish it found nothing in for the user stays a quiet result.
+        when(follows.result(task.id().toString(), notice.id(), notice.summaryLine()))
+                .thenReturn(Optional.of(needs.assessed(read.delivered(AssistantReport.Delivery.PASSIVE, "Nothing is left for the user."), AssistantAssessment.State.QUIET)));
+        assertThat(service.alerts()).singleElement().satisfies(alert -> {
+            assertThat(alert.kind()).isEqualTo(AppNotice.Kind.TURN_FINISHED);
+            assertThat(alert.delivery()).isEqualTo(AssistantReport.Delivery.PASSIVE);
+            assertThat(alert.message()).isEqualTo("The description still shows the first benchmark numbers.");
+        });
+    }
+
+    @Test
     void aReviewTurnAnnouncesTheVerdictItReachedButNotALaterAnswer()
     {
         AgentTask reviewer = created(TaskId.random(), task.workspaceId(), false, "Review owner/repo#42", task.laneId(),

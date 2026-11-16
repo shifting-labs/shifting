@@ -113,6 +113,17 @@ describe('the one recommended action and where a result sits', () => {
     expect(recommend(notice({ kind: 'FAILURE', id: 'review-stopped:run', reviewId: 'r1' }), undefined)).toBe('re-review');
     expect(laneOf(notice({ kind: 'FAILURE', id: 'failed:turn' }), undefined)).toBe('next');
   });
+
+  it('puts a finish the Assistant read and found nothing in for the user with done work, unless a click is still left', () => {
+    const read = (fields: Partial<AppNotice> = {}, assessment: string | null = 'The check ran; nothing changed.') => notice({ pullRequest: null, ...fields, report: {
+      delivery: 'PASSIVE', deliveryReason: 'Nothing is left for you.', state: 'RESULT_READY', noticeId: 'finished:turn', target: { kind: 'TASK', id: 'task',
+        workspaceId: 'ws', repo: null, number: null, connectionId: null, cloudId: null }, sourceTurnId: 'turn', assessment, outcome: null, evidence: [], ruleActions: [] } });
+    expect(laneOf(read(), undefined)).toBe('done');
+    // Not read yet, or delivered, it is not done.
+    expect(laneOf(read({}, null), undefined)).toBe('fyi');
+    expect(laneOf(read({ delivery: 'ANNOUNCE' }), undefined)).toBe('fyi');
+    expect(laneOf(read({ pullRequest: 'owner/repo#62' }), digest({ pull: pull({ draft: true }) }))).toBe('next');
+  });
 });
 
 describe('what a card says', () => {

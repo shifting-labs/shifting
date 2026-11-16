@@ -205,7 +205,14 @@ public class AppNoticeService
             AssistantReport report = result.orElseThrow().report();
             AppNotice assessed = notice.withMessage(ContextText.excerpt(report.assessment().orElse(notice.message()), 1000)).withReport(report);
             // Delivered work tells the user once, whatever the Assistant made of it.
-            return Optional.of(delivered ? assessed.delivered(AssistantReport.Delivery.ANNOUNCE, notice.deliveryReason()) : assessed);
+            if (delivered) {
+                return Optional.of(assessed.delivered(AssistantReport.Delivery.ANNOUNCE, notice.deliveryReason()));
+            }
+            // A development turn the Assistant found the user must see asks them, offering its suggestions as the answers.
+            if (report.delivery() == AssistantReport.Delivery.INTERRUPT && notice.reviewId().isEmpty() && notice.turnId().isPresent()) {
+                return Optional.of(asking(assessed, report));
+            }
+            return Optional.of(assessed);
         }
         boolean automaticReview = notice.reviewId().isPresent() && notice.ruleRun().flatMap(RuleRun::authorization).isPresent();
         if (!delivered && (follows.followsTask(notice.taskId()) || automaticReview)) {
@@ -216,6 +223,17 @@ public class AppNoticeService
             return Optional.of(notice.withMessage("Reviewing the result in the background").withReport(pending));
         }
         return Optional.of(notice.withReport(report(notice)));
+    }
+
+    /** A finished turn the Assistant found the user must see: a question that says why it stopped and offers the next steps it suggests. */
+    private static AppNotice asking(AppNotice notice, AssistantReport read)
+    {
+        String id = "question:" + notice.turnId().orElseThrow();
+        AssistantReport asked = new AssistantReport(AssistantReport.State.ANSWER_REQUIRED, id, read.target(), read.sourceTurnId(), read.assessment(), read.evidence(),
+                read.ruleActions(), read.outcome(), AssistantReport.Delivery.INTERRUPT, read.deliveryReason(), read.offer(), read.options());
+        return new AppNotice(id, AppNotice.Kind.QUESTION, notice.taskId(), notice.workspaceId(), notice.turnId(), notice.reviewId(), notice.title(), notice.pullRequest(),
+                notice.pullRequestTitle(), notice.branch(), notice.changes(), notice.message(), notice.repository(), notice.laneId(), notice.workItemId(), notice.occurredAt(),
+                Optional.empty()).withReport(asked);
     }
 
     private static AssistantReport report(AppNotice notice)

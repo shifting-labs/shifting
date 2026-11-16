@@ -1647,6 +1647,52 @@ async function asksTheTurnsQuestionWithItsAnswers(): Promise<void> {
   }
 }
 
+async function suggestsWhatToSendNext(): Promise<void> {
+  const visibility = Object.getOwnPropertyDescriptor(Document.prototype, 'visibilityState');
+  Object.defineProperty(Document.prototype, 'visibilityState', { configurable: true, get: () => 'visible' });
+  const read = (noticeId: string, task: string, assessment: string, options: string[]): AssistantReportDto => ({ delivery: 'INTERRUPT',
+    deliveryReason: 'The user should see this now.', state: 'ANSWER_REQUIRED', noticeId, sourceTurnId: null, assessment, outcome: null, evidence: [], ruleActions: [],
+    target: target('TASK', { id: task }), options });
+  // A stop the Assistant found the user must see asks them, with its suggestions as the answers.
+  const why = 'The description still shows the first benchmark numbers.';
+  const stopped: AppNotice = { ...notice('question:turn-s', 'QUESTION', 'task-s', 'Update the benchmark'), message: why,
+    report: read('question:turn-s', 'task-s', why, ['Update the description', 'Leave it']) };
+  // Delivered work leads with the Assistant's sentence, and suggests what to send next.
+  const delivered: AppNotice = { ...notice('finished:turn-d', 'TURN_FINISHED', 'task-d', 'Add the parser'), delivery: 'ANNOUNCE', deliveryReason: 'Its work was delivered.',
+    message: 'It opened a draft pull request for the parser. Checks are running.',
+    report: { ...read('finished:turn-d', 'task-d', 'It opened a draft pull request for the parser. Checks are running.', ['Add a test for empty input']),
+      delivery: 'ANNOUNCE', state: 'RESULT_READY' } };
+  const words: unknown[][] = [];
+  const view = mount(VIEW, 0, [stopped, delivered], [], undefined, undefined, {
+    readNoticeDigests: digests({ [delivered.id]: digestOf(delivered.id, { report: 'Created the draft pull request from the parser branch.' }) }),
+    sendWordsToTask: async (...args: unknown[]) => { words.push(args); return { queued: false }; },
+  });
+  try {
+    await settle();
+    pill(view.host, 'decision')?.click();
+    await settle();
+    const card = element<HTMLElement>(`.assistant-card[data-card="${stopped.id}"]`, view.host, 'The stop waits on the user');
+    assert(card.querySelector('.assistant-card__verdict')?.textContent === why, `It says why it stopped: ${card.textContent}`);
+    assert(buttonIn(card, 'Update the description')?.classList.contains('is-recommended') === true && buttonIn(card, 'Leave it') !== undefined,
+      'The Assistant’s suggestions are the answers, its recommendation first');
+    buttonIn(card, 'Update the description')?.click();
+    await settle();
+    pill(view.host, 'finished')?.click();
+    await settle();
+    const [result] = cards(view.host);
+    assert(result?.querySelector('.assistant-card__verdict')?.textContent === 'It opened a draft pull request for the parser.',
+      `Delivered work leads with the Assistant’s sentence, not the agent’s: ${result?.textContent}`);
+    buttonIn(result, 'Add a test for empty input')?.click();
+    await settle();
+    assert(JSON.stringify(words.map(call => call.slice(0, 2))) === JSON.stringify([['task-s', 'Update the description'], ['task-d', 'Add a test for empty input']]),
+      `Each suggestion is one click to its task: ${JSON.stringify(words)}`);
+  }
+  finally {
+    view.dispose();
+    if (visibility !== undefined) Object.defineProperty(Document.prototype, 'visibilityState', visibility);
+  }
+}
+
 async function keepsRuleReceiptsSeparateFromCompletion(): Promise<void> {
   const result = report('rule-result', 'RESULT_READY', 'finished:rule-turn', 'Changes ready for review', 'task-rule');
   const permission = report('allowed', 'PROGRESS', 'approval:auto', 'Network request', 'task-rule');
@@ -1728,6 +1774,7 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
     ['reports what its tasks raised', reportsWhatItsTasksRaised], ['keeps the Assistant’s reading in the card', keepsTheAssistantsReadingInTheCard],
     ['shows what a task reports while open', showsWhatATaskReportsWhileOpen],
     ['stops a turn that looks stuck', stopsATurnThatLooksStuck], ['asks a turn’s question with its answers', asksTheTurnsQuestionWithItsAnswers],
+    ['suggests what to send next', suggestsWhatToSendNext],
     ['keeps rule receipts separate from completion', keepsRuleReceiptsSeparateFromCompletion], ['sends @rules to the Assistant', sendsRulesToTheAssistant]]);
 }
 

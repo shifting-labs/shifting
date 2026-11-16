@@ -35,6 +35,7 @@ import com.bytequay.agent.spi.AgentPermissionPolicy;
 import com.bytequay.agent.spi.DevelopmentResultReport;
 import com.bytequay.app.agent.TaskPublicationService;
 import com.bytequay.app.agent.runtime.LaneAgents;
+import com.bytequay.app.config.WriteVersion;
 import com.bytequay.app.notices.AppNotice;
 import com.bytequay.app.notices.AppNoticeService;
 import com.bytequay.app.service.ai.TextOnlyHelper;
@@ -90,6 +91,7 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.withSettings;
@@ -116,6 +118,7 @@ class TestAssistantFollowing
     private final ObjectProvider<TaskPublicationService> publications = mock();
     private final TaskPublicationService publication = mock(TaskPublicationService.class);
     private final ExecutorService executor = mock(ExecutorService.class);
+    private final WriteVersion writes = new WriteVersion();
     private final List<Runnable> queued = new ArrayList<>();
     private final AgentTask task = mock(AgentTask.class, withSettings().mockMaker(INLINE));
     private final AgentTurn turn = mock(AgentTurn.class, withSettings().mockMaker(INLINE));
@@ -156,7 +159,7 @@ class TestAssistantFollowing
     private AssistantFollowing create()
     {
         return new AssistantFollowing(follows, conversations, tasks, turns, logs, workItems, approvals, reviews, continuation, new ObjectMapper(), notices, setup,
-                lanes, textOnly, publications, Clock.fixed(NOW, ZoneOffset.UTC), executor);
+                lanes, textOnly, publications, Clock.fixed(NOW, ZoneOffset.UTC), writes, executor);
     }
 
     @Test
@@ -231,6 +234,52 @@ class TestAssistantFollowing
         assertThat(report.assessment()).contains("The observed checks passed.");
         assertThat(following.assessing(CONVERSATION)).isZero();
         assertThat(follows.follows()).hasSize(1);
+    }
+
+    @Test
+    void readsARecentFinishNoChatFollowsAndSuggestsWhatToSendNext()
+    {
+        follows.remove(CONVERSATION, TASK.toString());
+        when(task.interactive()).thenReturn(true);
+        when(task.archivedAt()).thenReturn(Optional.empty());
+        when(tasks.listRecent(20)).thenReturn(ImmutableList.of(task));
+        answering("```json\n{\"summary\":\"The description still shows the first numbers.\",\"options\":[\"Update the description\",\" \",\"Update the description\","
+                + "\"Leave it\",\"Open the pull request\",\"Close it\"],\"attention\":\"DECISION\",\"reason\":\"It stopped for the user's choice.\",\"nextStep\":\"NONE\"}\n```");
+        following.poll(conversations::add);
+        queued.removeFirst().run();
+        // The inbox's own read: no chat item, and the stop asks the user with at most three distinct suggestions, the recommendation first.
+        assertThat(conversations.items(CONVERSATION)).isEmpty();
+        assertThat(follows.jobs.values()).singleElement().satisfies(job -> {
+            assertThat(job.conversationId()).isEmpty();
+            assertThat(job.state()).isEqualTo(AssistantAssessment.State.PUBLISHED);
+            assertThat(job.report().delivery()).isEqualTo(AssistantReport.Delivery.INTERRUPT);
+            assertThat(job.report().options()).containsExactly("Update the description", "Leave it", "Open the pull request");
+        });
+
+        // Nothing is read again until a turn or a task changes.
+        following.poll(conversations::add);
+        verify(tasks, times(1)).listRecent(20);
+    }
+
+    @Test
+    void leavesAFinishOutsideTheRecentWindowAndAnyFollowedTaskToItsOwnRead()
+    {
+        when(task.interactive()).thenReturn(true);
+        when(task.archivedAt()).thenReturn(Optional.empty());
+        when(tasks.listRecent(20)).thenReturn(ImmutableList.of(task));
+        // The chat that follows the task reads it, not the inbox.
+        following.poll(conversations::add);
+        assertThat(follows.jobs.values()).allSatisfy(job -> assertThat(job.conversationId()).contains(CONVERSATION));
+
+        follows.remove(CONVERSATION, TASK.toString());
+        follows.jobs.clear();
+        queued.clear();
+        AppNotice old = notice(AppNotice.Kind.TURN_FINISHED, "Result ready");
+        when(notices.current(anyCollection())).thenReturn(ImmutableList.of(new AppNotice(old.id(), old.kind(), old.taskId(), old.workspaceId(), old.turnId(),
+                old.reviewId(), old.title(), old.pullRequest(), old.pullRequestTitle(), old.branch(), old.changes(), old.message(), old.repository(), old.laneId(),
+                old.workItemId(), NOW.minus(Duration.ofHours(2)), old.expiresAt())));
+        create().poll(conversations::add);
+        assertThat(follows.jobs).isEmpty();
     }
 
     @Test

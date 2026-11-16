@@ -20,16 +20,21 @@ import java.util.Optional;
 
 import static com.bytequay.core.domain.Checks.checkOptionalText;
 import static com.bytequay.core.domain.Checks.checkText;
+import static com.google.common.base.Preconditions.checkArgument;
 import static java.util.Objects.requireNonNull;
 
 /**
  * App-owned card facts with an optional read-only interpretation. Interpretation never changes the card's state or authority.
  *
  * @param offer a step the result handed back to the user that ByteQuay can do for them, which only the user's click sends to the task
+ * @param options messages the Assistant suggests the user send the task next, its recommendation first; only the user's click sends one
  */
 public record AssistantReport(State state, String noticeId, AgendaTarget target, Optional<String> sourceTurnId, Optional<String> assessment,
-        List<String> evidence, List<AssistantRuleAction> ruleActions, Optional<String> outcome, Delivery delivery, String deliveryReason, Optional<Offer> offer)
+        List<String> evidence, List<AssistantRuleAction> ruleActions, Optional<String> outcome, Delivery delivery, String deliveryReason, Optional<Offer> offer,
+        List<String> options)
 {
+    public static final int MAXIMUM_OPTIONS = 3;
+
     /** {@code ANNOUNCE} tells the user once, for work that was delivered; {@code INTERRUPT} waits on them until they act. */
     public enum Delivery { PASSIVE, ANNOUNCE, INTERRUPT }
 
@@ -54,12 +59,14 @@ public record AssistantReport(State state, String noticeId, AgendaTarget target,
         requireNonNull(offer, "offer is null");
         evidence = ImmutableList.copyOf(evidence);
         ruleActions = ImmutableList.copyOf(ruleActions);
+        options = ImmutableList.copyOf(options);
+        checkArgument(options.size() <= MAXIMUM_OPTIONS, "options has more than %s entries", MAXIMUM_OPTIONS);
     }
 
     public AssistantReport(State state, String noticeId, AgendaTarget target, Optional<String> sourceTurnId, Optional<String> assessment,
             List<String> evidence, List<AssistantRuleAction> ruleActions, Optional<String> outcome)
     {
-        this(state, noticeId, target, sourceTurnId, assessment, evidence, ruleActions, outcome, deliveryFor(state), reasonFor(state), Optional.empty());
+        this(state, noticeId, target, sourceTurnId, assessment, evidence, ruleActions, outcome, deliveryFor(state), reasonFor(state), Optional.empty(), ImmutableList.of());
     }
 
     public AssistantReport(State state, String noticeId, AgendaTarget target)
@@ -69,17 +76,22 @@ public record AssistantReport(State state, String noticeId, AgendaTarget target,
 
     public AssistantReport assessed(String text)
     {
-        return new AssistantReport(state, noticeId, target, sourceTurnId, Optional.of(text), evidence, ruleActions, outcome, delivery, deliveryReason, offer);
+        return new AssistantReport(state, noticeId, target, sourceTurnId, Optional.of(text), evidence, ruleActions, outcome, delivery, deliveryReason, offer, options);
     }
 
     public AssistantReport delivered(Delivery value, String reason)
     {
-        return new AssistantReport(state, noticeId, target, sourceTurnId, assessment, evidence, ruleActions, outcome, value, reason, offer);
+        return new AssistantReport(state, noticeId, target, sourceTurnId, assessment, evidence, ruleActions, outcome, value, reason, offer, options);
     }
 
     public AssistantReport offering(Offer value)
     {
-        return new AssistantReport(state, noticeId, target, sourceTurnId, assessment, evidence, ruleActions, outcome, delivery, deliveryReason, Optional.of(value));
+        return new AssistantReport(state, noticeId, target, sourceTurnId, assessment, evidence, ruleActions, outcome, delivery, deliveryReason, Optional.of(value), options);
+    }
+
+    public AssistantReport suggesting(List<String> value)
+    {
+        return new AssistantReport(state, noticeId, target, sourceTurnId, assessment, evidence, ruleActions, outcome, delivery, deliveryReason, offer, value);
     }
 
     public static Delivery deliveryFor(State state)

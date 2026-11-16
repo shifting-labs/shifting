@@ -13,8 +13,8 @@
  */
 import { app, ipcMain, Notification, shell, WebContentsView, type BrowserWindow, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron';
 import path from 'node:path';
-import { APPROVAL_NOTICE, NOTICE_WIDTH, REPLIES_NOTICE, RULE_NOTICE, RULE_RESULT_NOTICE, announces, interrupts, isDecision, noticeLabel, parseNotices, type AppNotice,
-  type NoticeSnapshot } from './contracts';
+import { APPROVAL_NOTICE, NOTICE_WIDTH, QUESTION_NOTICE, REPLIES_NOTICE, RULE_NOTICE, RULE_RESULT_NOTICE, announces, interrupts, isDecision, noticeLabel, parseNotices,
+  type AppNotice, type NoticeSnapshot } from './contracts';
 import { NoticeStore } from './store';
 
 /** One trusted app surface above native browser/editor views; its bridge cannot execute task actions. */
@@ -146,9 +146,10 @@ export class NoticeHost {
     const notice = this.snapshot().notices.find(item => item.id === id);
     if (!notice) return;
     const window = this.window();
-    // An alert's Answer or Review opens the panel at the card, whose own buttons answer it; the panel's Open still opens the task. A
-    // rule's move-up card has no task to open, so it always opens at its card.
-    if ((fromAlert && (notice.id.startsWith(APPROVAL_NOTICE) || notice.id.startsWith(REPLIES_NOTICE)) || notice.id.startsWith(RULE_NOTICE))
+    // An alert's Answer, Reply or Review opens the panel at the card, whose own buttons answer it; the panel's Open still opens the
+    // task. A rule's move-up card has no task to open, so it always opens at its card.
+    const answered = [APPROVAL_NOTICE, REPLIES_NOTICE, QUESTION_NOTICE].some(prefix => notice.id.startsWith(prefix));
+    if ((fromAlert && answered || notice.id.startsWith(RULE_NOTICE))
       && window && !window.isDestroyed()) {
       window.webContents.focus();
       window.webContents.send('assistant:open-card', notice.id);
