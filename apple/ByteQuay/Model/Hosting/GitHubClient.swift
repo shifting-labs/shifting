@@ -160,6 +160,7 @@ struct GitHubClient: HostingClient {
           \(Self.row)
           body headRefName baseRefName additions deletions url isMergeQueueEnabled isInMergeQueue
           autoMergeRequest { enabledAt }
+          mergedAt mergedBy { login } mergeCommit { abbreviatedOid } viewerCanDeleteHeadRef headRef { id }
           commitCount: commits(first: 1) { totalCount }
           labels(first: 20) { nodes { name } }
           latestReviews(first: 50) { nodes { state } }
@@ -180,7 +181,9 @@ struct GitHubClient: HostingClient {
                                         approvals: node.latestReviews.map { $0.nodes.count { $0?.state == "APPROVED" } },
                                         labels: node.labels?.nodes.compactMap { $0?.name } ?? [], url: node.url,
                                         merge: node.isMergeQueueEnabled == true ? .queue : .now,
-                                        mergePending: node.isInMergeQueue == true || node.autoMergeRequest != nil)
+                                        mergePending: node.isInMergeQueue == true || node.autoMergeRequest != nil,
+                                        mergedBy: node.mergedBy?.login, mergeCommit: node.mergeCommit?.abbreviatedOid, mergedAt: node.mergedAt,
+                                        canDeleteBranch: node.viewerCanDeleteHeadRef == true && node.headRef != nil)
     return HostingPullRequestDetail(viewer: data.viewer.login, pullRequest: pullRequest, body: node.body, headRef: node.headRefName,
                                     baseRef: node.baseRefName, checks: checks,
                                     viewerCanWrite: ["ADMIN", "MAINTAIN", "WRITE"].contains(repository.viewerPermission ?? ""), facts: facts)
@@ -260,7 +263,25 @@ struct GitHubClient: HostingClient {
       return .closed
     case .merge:
       return try await merge(owner: owner, name: name, number: number, head: head, url: pull.appending(path: "merge"))
+    case .deleteBranch:
+      return try await deleteBranch(owner: owner, name: name, number: number)
     }
+  }
+
+  /// Deletes the pull request's head branch, in a fork too, as GitHub's Delete branch does.
+  private func deleteBranch(owner: String, name: String, number: Int) async throws -> HostingWriteResult {
+    let head: HeadLookup
+    do {
+      head = try await graphQL("""
+      query($owner: String!, $name: String!, $number: Int!) { repository(owner: $owner, name: $name) { pullRequest(number: $number) { headRef { id } } } }
+      """, ["owner": owner, "name": name, "number": number])
+    } catch {
+      // Nothing was sent yet.
+      throw HostingWriteError.refused((error as? HostingClientError ?? .unavailable).localizedDescription)
+    }
+    guard let id = head.repository?.pullRequest?.headRef?.id else { throw HostingWriteError.refused(String(localized: "The branch is already deleted.")) }
+    _ = try await mutate("mutation($id: ID!) { deleteRef(input: { refId: $id }) { clientMutationId } }", ["id": id])
+    return .branchDeleted
   }
 
   /// As on the Mac: a branch with a merge queue gets auto-merge, which joins the queue once its requirements pass;
@@ -548,6 +569,9 @@ struct GitHubClient: HostingClient {
       struct Name: Decodable { let name: String }
       struct Review: Decodable { let state: String }
       struct AutoMerge: Decodable { let enabledAt: Date? }
+      struct Login: Decodable { let login: String }
+      struct Commit: Decodable { let abbreviatedOid: String }
+      struct Ref: Decodable { let id: String }
       let row: Row
       let body: String
       let headRefName: String
@@ -562,9 +586,15 @@ struct GitHubClient: HostingClient {
       let commitCount: Total?
       let labels: Connection<Name>?
       let latestReviews: Connection<Review>?
+      let mergedAt: Date?
+      let mergedBy: Login?
+      let mergeCommit: Commit?
+      let viewerCanDeleteHeadRef: Bool?
+      let headRef: Ref?
 
       private enum Keys: String, CodingKey {
         case body, headRefName, baseRefName, checkSuites, additions, deletions, url, isMergeQueueEnabled, isInMergeQueue, autoMergeRequest, commitCount, labels, latestReviews
+        case mergedAt, mergedBy, mergeCommit, viewerCanDeleteHeadRef, headRef
       }
 
       init(from decoder: any Decoder) throws {
@@ -583,6 +613,11 @@ struct GitHubClient: HostingClient {
         commitCount = try values.decodeIfPresent(Total.self, forKey: .commitCount)
         labels = try values.decodeIfPresent(Connection<Name>.self, forKey: .labels)
         latestReviews = try values.decodeIfPresent(Connection<Review>.self, forKey: .latestReviews)
+        mergedAt = try values.decodeIfPresent(Date.self, forKey: .mergedAt)
+        mergedBy = try values.decodeIfPresent(Login.self, forKey: .mergedBy)
+        mergeCommit = try values.decodeIfPresent(Commit.self, forKey: .mergeCommit)
+        viewerCanDeleteHeadRef = try values.decodeIfPresent(Bool.self, forKey: .viewerCanDeleteHeadRef)
+        headRef = try values.decodeIfPresent(Ref.self, forKey: .headRef)
       }
     }
 
@@ -593,6 +628,13 @@ struct GitHubClient: HostingClient {
 
   private struct MergeTarget: Decodable {
     struct PullRequest: Decodable { let id: String; let baseRefName: String }
+    struct Repository: Decodable { let pullRequest: PullRequest? }
+    let repository: Repository?
+  }
+
+  private struct HeadLookup: Decodable {
+    struct Ref: Decodable { let id: String }
+    struct PullRequest: Decodable { let headRef: Ref? }
     struct Repository: Decodable { let pullRequest: PullRequest? }
     let repository: Repository?
   }

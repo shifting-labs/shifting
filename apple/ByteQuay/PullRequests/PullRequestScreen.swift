@@ -52,7 +52,9 @@ struct PullRequestScreen: View {
     let mac = feed.mac(request.macID)
     let detail = detail
     VStack(spacing: 0) {
-      NavHeader(title: "\(request.repository) #\(request.number)") { BackButton() } trailing: {
+      // As on GitHub: the title, with its repository under it.
+      NavHeader(title: detail.map { $0.title.replacingOccurrences(of: "`", with: "") } ?? "\(request.repository) #\(request.number)",
+                subtitle: detail == nil ? nil : request.repository) { BackButton() } trailing: {
         GlassButton(icon: "ellipsis", label: "More actions") { more(detail) }
       }
       ScrollView {
@@ -79,7 +81,7 @@ struct PullRequestScreen: View {
         .padding(.horizontal, 16).padding(.top, 6).padding(.bottom, 130)
       }
     }
-    .background(BQ.page)
+    .background(BQ.canvas)
     .toolbar(.hidden, for: .navigationBar)
     .hidesTabBar()
     .overlay(alignment: .bottom) {
@@ -155,24 +157,35 @@ struct PullRequestScreen: View {
     let pull = current(detail)
     let facts = detail.facts
     let state = pull.stateIcon
-    return VStack(alignment: .leading, spacing: 14) {
-      Text(MarkdownView.title(detail.title)).bqFont(20, 26, relativeTo: .title3).foregroundStyle(BQ.fg)
-      FlowRow(spacing: 8, lineSpacing: 8) {
-        HStack(spacing: 6) {
-          DesignIcon(state.name, size: 15)
-          Text(state.label)
-        }
-        .bqFont(14, 19, weight: .semibold, relativeTo: .subheadline).foregroundStyle(state.color)
-        .padding(.horizontal, 12).frame(minHeight: 30).background(state.color.opacity(0.14), in: Capsule())
-        if let base = detail.baseRef {
-          BranchToken(name: base)
-          DesignIcon("arrow-left", size: 15).foregroundStyle(BQ.fg2).frame(minHeight: 30)
-        }
-        if let head = detail.headRef {
-          BranchToken(name: head)
+    let parts = request.repository.split(separator: "/", maxSplits: 1).map(String.init)
+    // As on GitHub: the repository, a large title, the state filled in, the branches in one sliding row, then who opened it.
+    return VStack(alignment: .leading, spacing: 12) {
+      HStack(spacing: 8) {
+        Avatar(repository: request.repository, size: 24)
+        (Text(parts.first ?? request.repository) + Text(verbatim: parts.count > 1 ? " / " : "").foregroundColor(BQ.fg2)
+          + Text(parts.count > 1 ? parts[1] : "") + Text(verbatim: " #\(request.number)").foregroundColor(BQ.fg2))
+          .bqFont(16, 21, relativeTo: .callout).foregroundStyle(BQ.fg).lineLimit(1)
+      }
+      Text(MarkdownView.title(detail.title)).bqFont(26, 32, weight: .semibold, relativeTo: .title).foregroundStyle(BQ.fg)
+      ScrollView(.horizontal, showsIndicators: false) {
+        HStack(spacing: 8) {
+          HStack(spacing: 6) {
+            DesignIcon(state.name, size: 16)
+            Text(state.label)
+          }
+          .bqFont(15, 20, weight: .semibold, relativeTo: .subheadline).foregroundStyle(.white)
+          .padding(.horizontal, 14).frame(minHeight: 34).background(Self.stateFill(pull), in: Capsule())
+          if let base = detail.baseRef {
+            BranchToken(name: base)
+            DesignIcon("arrow-left", size: 16).foregroundStyle(BQ.fg2)
+          }
+          if let head = detail.headRef {
+            BranchToken(name: head)
+          }
         }
       }
-      authorLine(detail, commits: facts?.commits, mac: mac)
+      .scrollClipDisabled()
+      authorLine(detail, commits: facts?.commits, mac: mac).padding(.top, 6)
       if let openedHead, let head = detail.expectedHead, head != openedHead {
         NoticeRow(icon: "git-commit-horizontal", text: String(localized: "New commits since you opened this"), tone: .warn, action: String(localized: "Refresh")) {
           self.openedHead = head
@@ -184,25 +197,23 @@ struct PullRequestScreen: View {
     }
   }
 
-  /// Who opened it, then its commits, host and the Mac it came through as icons; the branches are on the chips above.
+  /// Who opened it, large as on GitHub, with its commits, host and the Mac it came through under the name.
   private func authorLine(_ detail: ReadPullRequestDetail, commits: Int?, mac: MacBadge) -> some View {
-    let person = HStack(spacing: 8) {
-      Avatar(repository: request.repository, login: detail.author, size: 28)
-      Text(detail.author).bqFont(16, 21, relativeTo: .callout).foregroundStyle(BQ.fg).lineLimit(1)
-    }
-    let facts = HStack(spacing: 14) {
-      if let commits {
-        HStack(spacing: 4) { DesignIcon("git-commit-horizontal", size: 16); Text(verbatim: "\(commits)") }
-      }
-      HostMark(provider: request.provider, size: 15).foregroundStyle(BQ.fg)
-      MacLabel(mac: mac, size: 15)
-    }
-    .bqFont(14, 19, relativeTo: .subheadline).foregroundStyle(BQ.fg2)
     let host = request.provider == "GITLAB" ? "GitLab" : "GitHub"
     let count = commits.map { $0 == 1 ? String(localized: "1 commit") : String(localized: "\($0) commits") }
-    return ViewThatFits(in: .horizontal) {
-      HStack(spacing: 14) { person; facts }
-      VStack(alignment: .leading, spacing: 8) { person; facts.padding(.leading, 36) }
+    return HStack(spacing: 12) {
+      Avatar(repository: request.repository, login: detail.author, size: 44)
+      VStack(alignment: .leading, spacing: 3) {
+        Text(detail.author).bqFont(17, 22, weight: .semibold, relativeTo: .headline).foregroundStyle(BQ.fg).lineLimit(1)
+        HStack(spacing: 12) {
+          if let commits {
+            HStack(spacing: 4) { DesignIcon("git-commit-horizontal", size: 15); Text(verbatim: "\(commits)") }
+          }
+          HostMark(provider: request.provider, size: 14).foregroundStyle(BQ.fg2)
+          MacLabel(mac: mac, size: 14)
+        }
+        .bqFont(13, 18, relativeTo: .footnote).foregroundStyle(BQ.fg2)
+      }
     }
     .accessibilityElement(children: .ignore)
     .accessibilityLabel([detail.author, count, host, String(localized: "via \(mac.name)")].compactMap(\.self).joined(separator: ", "))
@@ -224,6 +235,50 @@ struct PullRequestScreen: View {
                               isWatched: pull.isWatched, state: PullRequestState(rawValue: detail.state.lowercased()) ?? pull.state, summary: pull.summary,
                               checksSummary: pull.checksSummary, headSHA: detail.expectedHead ?? pull.headSHA, updatedAt: pull.updatedAt, expiresAt: pull.expiresAt,
                               draft: detail.draft, checks: Self.counts(detail.checks), comments: pull.comments)
+  }
+
+  /// As on GitHub: who merged which commit into the base and when, and Delete branch while this sign-in may delete it.
+  private func mergedBanner(_ detail: ReadPullRequestDetail) -> some View {
+    let facts = detail.facts
+    let deleted = outcome == .branchDeleted
+    let line = [facts?.mergedBy.map { Text($0).fontWeight(.semibold).foregroundColor(BQ.fg) + Text(" merged") } ?? Text("Merged"),
+                facts?.mergeCommit.map { Text(" commit ") + Text($0).font(.system(size: 15, design: .monospaced)).foregroundColor(BQ.fg) },
+                detail.baseRef.map { Text(" into ") + Text($0).font(.system(size: 15, design: .monospaced)).foregroundColor(BQ.fg) },
+                facts?.mergedAt.map { Text(verbatim: " · \(Feed.age($0))") }].compactMap(\.self).reduce(Text(""), +)
+    return VStack(alignment: .leading, spacing: 10) {
+      HStack(spacing: 8) {
+        DesignIcon("git-merge", size: 16).foregroundStyle(.white)
+          .frame(width: 28, height: 28).background(Self.stateFill(current(detail)), in: Circle())
+        Text("Branch merged").bqFont(16, 21, weight: .semibold, relativeTo: .callout).foregroundStyle(BQ.merged)
+      }
+      line.bqFont(15, 21, relativeTo: .subheadline).foregroundStyle(BQ.fg2)
+      if deleted {
+        Label { Text("Branch deleted") } icon: { DesignIcon("check", size: 15) }
+          .bqFont(15, 20, weight: .semibold, relativeTo: .subheadline).foregroundStyle(BQ.merged)
+      } else if facts?.canDeleteBranch == true || store.isPreview {
+        Button { confirm(.deleteBranch, detail: detail) } label: {
+          Text("Delete branch").bqFont(16, 21, weight: .semibold, relativeTo: .callout).foregroundStyle(BQ.merged)
+            .frame(maxWidth: .infinity, minHeight: 46)
+            .background(BQ.merged.opacity(0.12), in: Capsule())
+            .overlay { Capsule().strokeBorder(BQ.merged.opacity(0.45), lineWidth: 1) }
+        }
+        .buttonStyle(.plain).disabled(busy)
+      }
+    }
+    .padding(16)
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .background(BQ.mergedTint, in: RoundedRectangle(cornerRadius: 16))
+    .overlay { RoundedRectangle(cornerRadius: 16).strokeBorder(BQ.merged.opacity(0.35), lineWidth: 1) }
+    .padding(.top, 6)
+  }
+
+  /// GitHub's filled state badge: green open, purple merged, red closed, gray draft, white words on each.
+  static func stateFill(_ pull: PullRequestSummary) -> Color {
+    switch pull.state {
+    case .merged: BQ.color(0x8250DF, 0x8957E5)
+    case .closed: BQ.color(0xCF222E, 0xDA3633)
+    default: pull.draft ? BQ.color(0x6E7781, 0x6E7681) : BQ.color(0x1F883D, 0x238636)
+    }
   }
 
   private func outcomeChip(_ facts: HostingPullRequestFacts?) -> Delivery? {
@@ -280,6 +335,23 @@ struct PullRequestScreen: View {
   @ViewBuilder private func conversation(_ detail: ReadPullRequestDetail, mac: MacBadge) -> some View {
     let facts = detail.facts
     let checks = Self.counts(detail.checks)
+    // As on GitHub, the description comes first, folded when long; then Changes and the timeline.
+    if detail.body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+      Text("No description.").bqFont(17, 24).foregroundStyle(BQ.fg2)
+    } else {
+      ReadMore(background: BQ.canvas) {
+        MarkdownView(text: detail.body, size: 17, repository: request.repository).foregroundStyle(BQ.fg).textSelection(.enabled)
+      }
+    }
+    if let labels = facts?.labels, !labels.isEmpty {
+      FlowRow(spacing: 6, lineSpacing: 6) {
+        ForEach(labels, id: \.self) { label in
+          Text(label).bqFont(13, 18, weight: .semibold, relativeTo: .footnote).foregroundStyle(BQ.fg)
+            .padding(.horizontal, 10).padding(.vertical, 3).overlay { Capsule().strokeBorder(BQ.line, lineWidth: 1) }
+        }
+      }
+    }
+    Text("Changes").bqFont(20, 25, weight: .bold, relativeTo: .title3).foregroundStyle(BQ.fg).padding(.top, 10)
     VStack(spacing: 0) {
       if request.reviewRequested, detail.state.lowercased() == "open", outcome != .approved {
         summaryRow(icon: "eye", color: BQ.brandText, title: String(localized: "\(detail.reviewRequester ?? request.reviewRequester ?? String(localized: "Someone")) asked for your review"))
@@ -301,21 +373,8 @@ struct PullRequestScreen: View {
     if let head = detail.expectedHead {
       PrivateReviewCard(request: request, head: head, read: section(reviewQuery(head)), mac: mac)
     }
-    Text("Description").bqFont(20, 25, weight: .bold, relativeTo: .title3).foregroundStyle(BQ.fg)
-      .frame(maxWidth: .infinity, alignment: .leading).padding(.top, 4).padding(.bottom, 8)
-      .overlay(alignment: .bottom) { Rectangle().fill(BQ.sep).frame(height: 0.5) }
-    if detail.body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-      Text("No description.").bqFont(17, 24).foregroundStyle(BQ.fg)
-    } else {
-      MarkdownView(text: detail.body, size: 16, repository: request.repository).foregroundStyle(BQ.fg).textSelection(.enabled)
-    }
-    if let labels = facts?.labels, !labels.isEmpty {
-      FlowRow(spacing: 6, lineSpacing: 6) {
-        ForEach(labels, id: \.self) { label in
-          Text(label).bqFont(13, 18, weight: .semibold, relativeTo: .footnote).foregroundStyle(BQ.fg)
-            .padding(.horizontal, 10).padding(.vertical, 3).overlay { Capsule().strokeBorder(BQ.line, lineWidth: 1) }
-        }
-      }
+    if detail.state.lowercased() == "merged" {
+      mergedBanner(detail)
     }
     Text("Timeline").bqFont(20, 25, weight: .bold, relativeTo: .title3).foregroundStyle(BQ.fg).padding(.top, 8)
     if let head = detail.expectedHead, case let .pullRequestDiscussion(discussion) = section(discussionQuery(head)) {
@@ -497,7 +556,7 @@ struct PullRequestScreen: View {
       }
       guard let current = detail else { return }
       let context = store.isPreview ? nil : sync.activeGrant(request.macID).flatMap { grant in
-        try? PullRequestActionContext(read: state, request: request, grant: grant, requiresWrite: act == .merge || act == .close)
+        try? PullRequestActionContext(read: state, request: request, grant: grant, requiresWrite: act == .merge || act == .close, merged: act == .deleteBranch)
       }
       if !store.isPreview, context == nil {
         overlays.show(toast: state.message ?? String(localized: "Couldn’t read this pull request again. Try again."))
@@ -542,12 +601,14 @@ struct PullRequestScreen: View {
         if await sync.send(.startReview(target: context.target, commits: range), macID: context.macID, store: store, inspectionOrigin: context.inspectionOrigin) == nil {
           overlays.show(toast: String(localized: "Couldn’t save the review request on this iPhone"))
         }
-      case .approve, .merge, .close:
-        let action: HostingWriteAction = act == .approve ? .approve : act == .merge ? .merge : .close
+      case .approve, .merge, .close, .deleteBranch:
+        let action: HostingWriteAction = act == .approve ? .approve : act == .merge ? .merge : act == .close ? .close : .deleteBranch
         switch await sync.write(action, context: context, store: store) {
         case let .success(result):
           outcome = result
-          store.visit(request, action: act == .approve ? .approved : act == .merge ? .merged : .closed)
+          if act != .deleteBranch {
+            store.visit(request, action: act == .approve ? .approved : act == .merge ? .merged : .closed)
+          }
         case let .failure(.refused(reason)): overlays.show(toast: reason)
         case .failure(.unknown): overlays.show(toast: String(localized: "The result is unknown; this pull request was read again"))
         }
@@ -557,12 +618,49 @@ struct PullRequestScreen: View {
 }
 
 /// A branch name in a brand-tinted token.
+/// A branch as GitHub shows it: blue monospaced words on a light blue tile, one line.
 struct BranchToken: View {
   let name: String
 
   var body: some View {
-    Text(name).bqFont(13, 18, mono: true, relativeTo: .footnote).foregroundStyle(BQ.brandText)
-      .padding(.horizontal, 9).padding(.vertical, 5).background(BQ.brandTint, in: RoundedRectangle(cornerRadius: 8))
+    Text(name).bqFont(14, 19, mono: true, relativeTo: .footnote).foregroundStyle(BQ.info).lineLimit(1)
+      .padding(.horizontal, 9).padding(.vertical, 6).background(BQ.infoTint, in: RoundedRectangle(cornerRadius: 6))
+  }
+}
+
+/// A long text folded to its first part, fading out above a "Read more" button, as GitHub folds a description.
+struct ReadMore<Content: View>: View {
+  var background: Color = BQ.page
+  @ViewBuilder var content: Content
+  @State private var expanded = false
+  @State private var height: CGFloat = 0
+  private let folded: CGFloat = 320
+
+  var body: some View {
+    // Only text well past the fold folds; a little more shows whole.
+    let folds = !expanded && height > folded + 120
+    content
+      .fixedSize(horizontal: false, vertical: true)
+      .onGeometryChange(for: CGFloat.self, of: \.size.height) { height = $0 }
+      .frame(maxHeight: folds ? folded : nil, alignment: .top)
+      .clipped()
+      .overlay(alignment: .bottom) {
+        if folds {
+          ZStack(alignment: .bottom) {
+            LinearGradient(colors: [background.opacity(0), background], startPoint: .top, endPoint: .bottom)
+              .frame(height: 140).allowsHitTesting(false)
+            Button { withAnimation(.easeOut(duration: 0.2)) { expanded = true } } label: {
+              Label { Text("Read more") } icon: { DesignIcon("arrow-down", size: 16) }
+                .bqFont(16, 21, weight: .semibold, relativeTo: .callout).foregroundStyle(BQ.fg)
+                .padding(.horizontal, 18).frame(minHeight: 44)
+                .background(BQ.surface, in: Capsule())
+                .overlay { Capsule().strokeBorder(BQ.line, lineWidth: 1) }
+            }
+            .buttonStyle(.plain)
+            .padding(.bottom, 6)
+          }
+        }
+      }
   }
 }
 
@@ -658,10 +756,18 @@ struct PullRequestTimeline: View {
             }
           } else {
             let look = look(event, reviewers: reviewers)
-            DesignIcon(look.icon, size: 16).foregroundStyle(look.color).frame(width: 28, height: 28).background(BQ.page, in: Circle())
-            (Text(event.actor ?? "").fontWeight(.bold).foregroundColor(BQ.fg) + Text(" \(look.text) · \(time(event))"))
-              .bqFont(15, 21, relativeTo: .subheadline).foregroundStyle(BQ.fg2).padding(.top, 3)
-              .frame(maxWidth: .infinity, alignment: .leading)
+            // A merge is filled in, as on GitHub; other events sit on the page's own color over the line.
+            let merged = event.event == "merged"
+            DesignIcon(look.icon, size: 16).foregroundStyle(merged ? .white : look.color)
+              .frame(width: 28, height: 28).background(merged ? BQ.color(0x8250DF, 0x8957E5) : BQ.canvas, in: Circle())
+            HStack(alignment: .top, spacing: 8) {
+              if let actor = event.actor {
+                Avatar(repository: request.repository, login: actor, size: 22).padding(.top, 2)
+              }
+              (Text(event.actor ?? "").fontWeight(.semibold).foregroundColor(BQ.fg) + Text(" \(look.text) · \(time(event))"))
+                .bqFont(15, 21, relativeTo: .subheadline).foregroundStyle(BQ.fg2).padding(.top, 3)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
           }
         }
         .padding(.vertical, 8)
@@ -872,7 +978,7 @@ struct PrivateReviewCard: View {
 
 /// Confirms an approve, merge, close or private review, with the facts it acts on; a review picks all commits or one consecutive range.
 struct PullRequestConfirm: View {
-  enum Act { case approve, merge, close, review }
+  enum Act { case approve, merge, close, review, deleteBranch }
 
   let act: Act
   let request: PullRequestSummary
@@ -952,6 +1058,7 @@ struct PullRequestConfirm: View {
     case .merge: String(localized: "Merge #\(request.number)?")
     case .close: String(localized: "Close #\(request.number)?")
     case .review: String(localized: "Request a private review?")
+    case .deleteBranch: String(localized: "Delete branch?")
     }
   }
 
@@ -967,6 +1074,7 @@ struct PullRequestConfirm: View {
                     : merge == .automatic ? String(localized: "Automatic merge when checks pass") : String(localized: "Merges now"))]
     case .close: [(String(localized: "Branch"), String(localized: "\(detail.headRef ?? "") · kept"))]
     case .review: [(String(localized: "Runs on"), mac.name)]
+    case .deleteBranch: [(String(localized: "Branch"), detail.headRef ?? ""), (String(localized: "As"), login.map { String(localized: "\($0) on \(host)") } ?? host)]
     }
   }
 
@@ -975,6 +1083,7 @@ struct PullRequestConfirm: View {
     case .approve: return String(localized: "Approve")
     case .merge: return merge == .queue ? String(localized: "Merge when ready") : merge == .automatic ? String(localized: "Turn on automatic merge") : String(localized: "Merge")
     case .close: return String(localized: "Close pull request")
+    case .deleteBranch: return String(localized: "Delete branch")
     case .review:
       guard let range, range.count < commits.count else { return String(localized: "Review all \(commits.count) commits") }
       return range.count == 1 ? String(localized: "Review 1 commit") : String(localized: "Review \(range.count) commits")
@@ -982,7 +1091,7 @@ struct PullRequestConfirm: View {
   }
 
   private var buttonColor: Color {
-    act == .review ? BQ.fg : act == .close ? BQ.bad : BQ.brand
+    act == .review ? BQ.fg : act == .close || act == .deleteBranch ? BQ.bad : BQ.brand
   }
 
   /// Empty means all commits; otherwise the chosen consecutive range, oldest first.

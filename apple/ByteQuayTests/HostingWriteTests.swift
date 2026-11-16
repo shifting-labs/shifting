@@ -30,6 +30,24 @@ struct HostingWriteTests {
     #expect(sent[1].json?["state"] as? String == "closed")
   }
 
+  /// Delete branch looks up the head branch, then deletes that ref; a branch already gone sends nothing.
+  @Test func gitHubDeletesTheHeadBranchOnlyWhileItExists() async {
+    let token = HostingStub.route { request in
+      let query = request.json?["query"] as? String ?? ""
+      return StubResponse(json: query.contains("deleteRef") ? #"{"data": {"deleteRef": {"clientMutationId": null}}}"#
+        : #"{"data": {"repository": {"pullRequest": {"headRef": {"id": "ref-1"}}}}}"#)
+    }
+    defer { HostingStub.forget(token) }
+    #expect(await outcome { try await github(token).write(.deleteBranch, repository: "example/project", number: 12, head: Self.head) } == .success(.branchDeleted))
+    let sent = HostingStub.requests(token)
+    #expect(sent.count == 2 && (sent[1].json?["variables"] as? [String: Any])?["id"] as? String == "ref-1")
+    let gone = HostingStub.route { _ in StubResponse(json: #"{"data": {"repository": {"pullRequest": {"headRef": null}}}}"#) }
+    defer { HostingStub.forget(gone) }
+    #expect(await outcome { try await github(gone).write(.deleteBranch, repository: "example/project", number: 12, head: Self.head) }
+      == .failure(.refused("The branch is already deleted.")))
+    #expect(HostingStub.requests(gone).count == 1)
+  }
+
   @Test func gitHubReactionsAddAndRemoveOnlyKnownEmoji() async throws {
     let token = HostingStub.route { _ in StubResponse(json: #"{"data": {"addReaction": {"clientMutationId": null}}}"#) }
     defer { HostingStub.forget(token) }

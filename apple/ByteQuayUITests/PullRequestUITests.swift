@@ -25,7 +25,7 @@ final class PullRequestUITests: XCTestCase {
       }
       app.launch()
       let suffix = dark ? "Dark · Large text" : "Light"
-      XCTAssertTrue(app.staticTexts["Description"].waitForExistence(timeout: 10))
+      XCTAssertTrue(app.staticTexts["Changes"].waitForExistence(timeout: 10))
       capture("PR · \(suffix)")
 
       app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Files")).firstMatch.tap()

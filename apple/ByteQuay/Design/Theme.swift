@@ -16,6 +16,8 @@ import SwiftUI
 /// The design's colors, each with its light and dark value.
 enum BQ {
   static let page = color(0xFFFFFF, 0x1E2025)
+  /// GitHub's page color, behind a pull request.
+  static let canvas = color(0xFFFFFF, 0x0D1117)
   static let grouped = color(0xF2F3F5, 0x16181C)
   static let surface = color(0xFFFFFF, 0x292D35)
   static let raised = color(0xF6F8FA, 0x24272E)

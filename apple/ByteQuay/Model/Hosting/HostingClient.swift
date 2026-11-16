@@ -157,6 +157,12 @@ struct HostingPullRequestFacts: Codable, Equatable, Sendable {
   var merge = Merge.now
   /// Already queued or set to merge automatically.
   var mergePending = false
+  /// Who merged it, the merge commit's short hash and when, once merged.
+  var mergedBy: String?
+  var mergeCommit: String?
+  var mergedAt: Date?
+  /// Whether this sign-in may delete the head branch, which still exists.
+  var canDeleteBranch: Bool?
 
   enum Merge: String, Codable, Sendable { case now, queue, automatic }
 }
@@ -238,11 +244,11 @@ enum HostingClientError: Error, LocalizedError, Equatable {
 
 /// Approve, merge, and close are sent by this iPhone to the host itself, each naming the head it displayed.
 enum HostingWriteAction: String, CaseIterable, Sendable {
-  case approve, merge, close
+  case approve, merge, close, deleteBranch
 }
 
 enum HostingWriteResult: Equatable, Sendable {
-  case approved, merged, mergeQueued, autoMergeEnabled, closed
+  case approved, merged, mergeQueued, autoMergeEnabled, closed, branchDeleted
 }
 
 enum HostingWriteError: Error, Equatable {

@@ -163,6 +163,9 @@ struct GitLabClient: HostingClient {
       let data = try await send(request.appending(path: "merge"), "PUT", ["sha": head])
       guard (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["state"] as? String == "merged" else { throw HostingWriteError.unknown }
       return .merged
+    case .deleteBranch:
+      // ponytail: GitLab's merge request reports no delete permission, so nothing offers this there yet.
+      throw HostingWriteError.refused(String(localized: "Delete this branch on GitLab."))
     }
   }
 

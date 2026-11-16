@@ -138,6 +138,8 @@ struct GitHubClientTests {
         "body": "Summary", "headRefName": "feature", "baseRefName": "main", "additions": 163, "deletions": 8,
         "url": "https://github.example.com/example/project/pull/12", "isMergeQueueEnabled": true, "isInMergeQueue": false, "autoMergeRequest": null,
         "commitCount": {"totalCount": 3}, "labels": {"nodes": [{"name": "performance"}]},
+        "mergedBy": {"login": "maintainer"}, "mergeCommit": {"abbreviatedOid": "0f9a8e7"},
+        "viewerCanDeleteHeadRef": true, "headRef": {"id": "ref-1"},
         "latestReviews": {"nodes": [{"state": "APPROVED"}, {"state": "CHANGES_REQUESTED"}, {"state": "APPROVED"}]},
         "checkSuites": {"nodes": [{"commit": {"statusCheckRollup": {"contexts": {"nodes": [
           {"__typename": "CheckRun", "name": "build", "status": "COMPLETED", "conclusion": "FAILURE", "startedAt": "2033-05-18T03:00:00Z", "completedAt": "2033-05-18T03:10:00Z"},
@@ -151,7 +153,9 @@ struct GitHubClientTests {
     #expect(detail.checks.map(\.name) == ["build", "ci/legacy"])
     #expect(detail.checks.first?.conclusion == "failure" && detail.checks.last?.status == "in_progress" && detail.checks.last?.conclusion == nil)
     #expect(detail.facts == HostingPullRequestFacts(commits: 3, additions: 163, deletions: 8, approvals: 2, labels: ["performance"],
-                                                    url: "https://github.example.com/example/project/pull/12", merge: .queue, mergePending: false))
+                                                    url: "https://github.example.com/example/project/pull/12", merge: .queue, mergePending: false,
+                                                    mergedBy: "maintainer", mergeCommit: "0f9a8e7",
+                                                    canDeleteBranch: true))
   }
 
   @Test func timelineMarksResolvedThreadsAndKeepsReviewOrder() async throws {

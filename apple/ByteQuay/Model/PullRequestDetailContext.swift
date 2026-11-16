@@ -74,12 +74,14 @@ struct PullRequestActionContext {
   private let draft: Bool
   private let grant: PairingGrant
   private let requiresWrite: Bool
+  /// Deleting a merged pull request's branch acts on a merged one; everything else needs it open.
+  private let merged: Bool
 
-  init(read: ReadViewState, request: PullRequestSummary, grant: PairingGrant, requiresWrite: Bool, now: Date = .now) throws {
+  init(read: ReadViewState, request: PullRequestSummary, grant: PairingGrant, requiresWrite: Bool, merged: Bool = false, now: Date = .now) throws {
     guard !read.isCached, !read.isUnavailable, let generatedAt = read.generatedAt,
           (-30 ..< 60).contains(now.timeIntervalSince(generatedAt)),
           case let .pullRequest(detail) = read.data, detail.matches(request), let pullRequestID = detail.id,
-          detail.state.uppercased() == "OPEN", !detail.stale, let head = detail.expectedHead,
+          detail.state.uppercased() == (merged ? "MERGED" : "OPEN"), !detail.stale, let head = detail.expectedHead,
           (-30 ..< 300).contains(now.timeIntervalSince1970 - Double(detail.validatedAt) / 1000),
           request.macID == grant.macID, grant.status == .active, grant.expiresAt > Int64(now.timeIntervalSince1970 * 1000)
     else { throw PairingError.invalidData }
@@ -94,10 +96,11 @@ struct PullRequestActionContext {
     draft = detail.draft
     self.grant = grant
     self.requiresWrite = requiresWrite
+    self.merged = merged
   }
 
   func matches(read: ReadViewState, request: PullRequestSummary, grant current: PairingGrant?, now: Date = .now) -> Bool {
-    guard let current, let latest = try? Self(read: read, request: request, grant: current, requiresWrite: requiresWrite, now: now) else { return false }
+    guard let current, let latest = try? Self(read: read, request: request, grant: current, requiresWrite: requiresWrite, merged: merged, now: now) else { return false }
     return latest.macID == macID && latest.target == target && latest.hostingRepositoryID == hostingRepositoryID && latest.draft == draft
       && current.grantID == grant.grantID && current.macPublicKey == grant.macPublicKey
       && current.phoneID == grant.phoneID && current.phonePublicKey == grant.phonePublicKey && current.accountScope == grant.accountScope
