@@ -453,6 +453,12 @@ final class AppStore {
       ?? pullRequests.first { $0.macID == macID && $0.workspaceID == workspaceID }?.repository
   }
 
+  /// A Mac's repositories as owner/name, for the composer's "@" commands.
+  func repositoryNames(macID: UUID) -> [String] {
+    var seen = Set<String>()
+    return repositories.filter { $0.macID == macID }.map(\.name).filter { seen.insert($0.lowercased()).inserted }
+  }
+
   func rememberOpenedPullRequest(_ request: PullRequestSummary) {
     guard !isPreview, macs.contains(where: { $0.id == request.macID }) else { return }
     pullRequests.removeAll { $0.scopedID == request.scopedID }

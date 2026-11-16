@@ -79,4 +79,23 @@ struct AssistantPresentationTests {
      "attention":[{"id":"question:1","title":"Question","message":"Choose a scope","state":"ANSWER_REQUIRED","occurredAt":2000000000000,"expiresAt":2000000300000,"truncated":false,"reference":{"kind":"task","workspaceID":"workspace","hostingAccountID":1,"hostingRepositoryID":2,"taskID":"\(taskID)","title":"Task"}}]}
     """
   }
+
+  /// The composer's "@" follows the Mac: shortcuts when empty, then commands, the Mac's repositories, and @contribute's focus.
+  @Test @MainActor func taskCommandsOfferCommandsThenRepositoriesThenAFocus() {
+    let repositories = ["example/project", "example/docs", "other/tool"]
+    func offered(_ draft: String) -> [String]? {
+      TaskCommandSuggestions.options(draft, repositories: repositories)?.map(\.text)
+    }
+    #expect(offered("") == nil)
+    #expect(offered("@") == ["@contribute ", "@fix ", "@review ", "@backport "])
+    #expect(offered("@re") == ["@review "])
+    #expect(offered("@fix ") == ["@fix example/project ", "@fix example/docs ", "@fix other/tool "])
+    #expect(offered("@Fix EXAMPLE/d") == ["@fix example/docs "])
+    #expect(offered("@contribute example/project ")?.count == 5)
+    #expect(offered("@contribute example/project per") == ["@contribute example/project performance "])
+    // Plain words, a full command and anything that matches nothing offer nothing.
+    for draft in ["Fix the flaky test", "@fix example/project the date picker", "@nothing", "@fix nowhere"] {
+      #expect(offered(draft) == [], "\(draft)")
+    }
+  }
 }

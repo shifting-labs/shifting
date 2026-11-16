@@ -14,8 +14,8 @@
 import ByteQuaySync
 import SwiftUI
 
-/// The home composer, floating above the tab bar: the message, the destination Mac, and the full-width hold-to-talk bar. The
-/// keyboard's send key starts a chat.
+/// The home composer, floating above the tab bar: the "@" task commands, the message, the destination Mac, and the full-width
+/// hold-to-talk bar. The keyboard's send key starts a chat.
 struct HomeComposer: View {
   @Environment(AppStore.self) private var store
   @Environment(CompanionSyncService.self) private var sync
@@ -30,6 +30,20 @@ struct HomeComposer: View {
   var body: some View {
     let feed = Feed(store: store, sync: sync)
     let mac = destination.map { feed.mac($0) }
+    VStack(alignment: .leading, spacing: 8) {
+      if talk.target != "home", let macID = destination {
+        TaskCommandSuggestions(draft: draft, repositories: store.repositoryNames(macID: macID)) { focused = true }
+      }
+      card(feed: feed, mac: mac)
+    }
+    .onChange(of: focused) { _, now in
+      if now {
+        shell.editingField = Self.fieldID
+      }
+    }
+  }
+
+  private func card(feed: Feed, mac: MacBadge?) -> some View {
     VStack(alignment: .leading, spacing: 0) {
       if talk.target == "home" {
         TalkPanel(verb: "Sending", now: "Send").padding(.vertical, 6).padding(.trailing, 6)
@@ -64,11 +78,6 @@ struct HomeComposer: View {
     .background(BQ.surface, in: RoundedRectangle(cornerRadius: 26))
     .overlay { RoundedRectangle(cornerRadius: 26).strokeBorder(BQ.line, lineWidth: 1) }
     .shadow(color: .black.opacity(0.08), radius: 10, y: 4)
-    .onChange(of: focused) { _, now in
-      if now {
-        shell.editingField = Self.fieldID
-      }
-    }
   }
 
   private var draft: Binding<String> {
