@@ -271,6 +271,18 @@ needed attention. **Ask about this** opens a private, read-only discussion of th
 saved result; it does not restart the task. Choose **Rules** in the composer to inspect
 and activate your rules, or type **@rules** to have the Assistant suggest new ones.
 
+A finished task reaches you only when it matters:
+
+- **Work delivered** — it opened or updated a pull request, or a review reached
+  its verdict. You get one alert; the card leads with what was delivered.
+- **Answer needed** — it asked you something, or the Assistant read the finish
+  and found something only you can do, such as a choice or a go-ahead. The card
+  says why it stopped.
+- Anything else stays quiet and moves to **Done today**.
+
+Each card that reaches you suggests up to three messages to send the task next,
+the recommended one first; click one, or write your own.
+
 A result that leaves you a step to do by hand, such as running a command, needs
 your attention instead of staying quiet. When that step is pushing the task's
 branch or closing its PR, **Let ByteQuay push it** or **Let ByteQuay close it**
@@ -296,7 +308,8 @@ original request. It respects Stop, newer input, existing permissions, and deliv
 checks; unresolved questions and uncertain external actions remain visible.
 
 **⇧⌘J** opens the task that has waited longest on your decision. The Dock counts
-items that need attention; only those items can show as macOS notifications. An
+items that need attention. Those items, and delivered work, can show as macOS
+notifications; an alert's **Reply** opens the question's card. An
 approval or question waits five minutes for your answer: its card shows the
 time left, and its alert comes back once in the last minute. With no answer by
 then, the turn stops and Results shows **No answer within 5 minutes**.
@@ -1049,8 +1062,10 @@ touch in the last few minutes.
 Allow notifications when the phone asks. A notification names only the Mac and
 the kind, such as **Travel Mac · Approval**; tap it to open the decision.
 **Settings → Notifications** chooses **Decisions**, **Results**, and **Stopped
-tasks**. If notifications are off, **Assistant** and **Settings** show
-**Turn on**.
+tasks**. A result notifies only when it would reach you on the Mac: delivered
+work, or a finish the Assistant found needs you. **Continue** on a result offers
+its suggested next messages, the recommended one first, or type your own. If
+notifications are off, **Assistant** and **Settings** show **Turn on**.
 
 ### Sign in to GitHub or GitLab
 

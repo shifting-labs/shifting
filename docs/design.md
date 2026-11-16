@@ -202,7 +202,11 @@ Follow-up belongs to a durable relationship between a chat and its work. History
 provides evidence; explicit follow state determines what needs attention. The
 Assistant keeps useful results readable without demanding attention. Routine success,
 progress, and rule approvals stay quiet. An unresolved decision, serious risk, or
-notification explicitly requested by a rule can interrupt the user. Card state and
+notification explicitly requested by a rule can interrupt the user. A finished turn
+reaches the user only when it delivered work, which it announces once, or asks
+something; the Assistant reads any other finish and asks only when the user must
+act, saying why it stopped. Every finish that reaches the user suggests what to send
+next, recommendation first, so the user never rebuilds the context to decide. Card state and
 notification delivery are separate: a result can be ready without requiring action.
 One work card shows the latest result; Activity preserves earlier reports, evidence,
 and permission receipts. Asking about a saved result opens a read-only discussion. Source

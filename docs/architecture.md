@@ -1023,8 +1023,11 @@ command outcomes and lifecycle events, without copying task logs or blobs into
 another transcript. It checks source freshness before publishing. Changed
 sources supersede the old job; missing or invalid model output keeps the
 app-owned result without an interpretation. Every accepted interpretation remains readable. The report separately records
-passive or interrupt delivery and its reason. Directly requested completion is
-passive by default; real blockers and serious risks interrupt. A step the result
+passive, announce or interrupt delivery and its reason. A turn whose publication ByteQuay verified, or that reached a
+review's verdict, announces itself once without counting as waiting on the user. A development turn that finished in
+the last hour in a task no chat follows gets the same read, checked only after a turn or task changed. Directly
+requested completion is passive by default; real blockers and serious risks interrupt, and a development turn's then
+becomes the user's question, whose answers are the read's suggested messages, recommendation first. A step the result
 leaves to the user by hand is a blocker the app enforces whatever the attention
 level, and it never continues automatically. When that step is pushing the task
 branch or closing its pull request and the task has those tools, the card offers
