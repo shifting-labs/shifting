@@ -156,7 +156,7 @@ struct PullRequestScreen: View {
     let facts = detail.facts
     let state = pull.stateIcon
     return VStack(alignment: .leading, spacing: 14) {
-      Text(detail.title).bqFont(20, 26, relativeTo: .title3).foregroundStyle(BQ.fg)
+      Text(MarkdownView.title(detail.title)).bqFont(20, 26, relativeTo: .title3).foregroundStyle(BQ.fg)
       FlowRow(spacing: 8, lineSpacing: 8) {
         HStack(spacing: 6) {
           DesignIcon(state.name, size: 15)
@@ -863,7 +863,7 @@ struct PullRequestConfirm: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 12) {
       Text(title).bqFont(20, 25, weight: .bold, relativeTo: .title3).foregroundStyle(BQ.fg)
-      Text("\(request.repository) #\(request.number) · \(detail.title)").bqFont(15, 20, relativeTo: .subheadline).foregroundStyle(BQ.fg2)
+      Text(verbatim: "\(request.repository) #\(request.number) · \(detail.title)").bqFont(15, 20, relativeTo: .subheadline).foregroundStyle(BQ.fg2)
       VStack(spacing: 0) {
         ForEach(facts, id: \.0) { label, value in
           HStack(alignment: .firstTextBaseline, spacing: 10) {

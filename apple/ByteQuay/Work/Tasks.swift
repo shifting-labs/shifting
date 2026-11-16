@@ -114,7 +114,7 @@ struct TaskRow: View {
       .foregroundStyle(look.color).padding(.top, 2)
       VStack(alignment: .leading, spacing: 2) {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
-          Text(title ?? task.title).bqFont(17, 22, weight: .semibold).foregroundStyle(BQ.fg).frame(maxWidth: .infinity, alignment: .leading)
+          Text(MarkdownView.title(title ?? task.title)).bqTitle().foregroundStyle(BQ.fg).frame(maxWidth: .infinity, alignment: .leading)
           if let deadline {
             TimelineView(.periodic(from: .now, by: 1)) { context in
               let left = deadline.timeIntervalSince(context.date)

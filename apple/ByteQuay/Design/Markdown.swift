@@ -111,6 +111,22 @@ struct MarkdownView: View {
     return padded
   }
 
+  /// A title as GitHub shows one: text between backticks as inline code, everything else as typed, an unpaired backtick
+  /// included.
+  static func title(_ text: String) -> AttributedString {
+    let parts = text.split(separator: "`", omittingEmptySubsequences: false).map(String.init)
+    let paired = parts.count % 2 == 1 ? parts.count : parts.count - 1
+    var title = AttributedString()
+    for (index, part) in parts.enumerated() {
+      if index % 2 == 1, index < paired {
+        title += code(AttributedString(part))
+      } else {
+        title += AttributedString(index % 2 == 1 ? "`" + part : part)
+      }
+    }
+    return title
+  }
+
   /// GitHub's short form for a pasted link: a commit as its first 7 characters, a pull request or issue as `#12`, with
   /// `owner/name` in front when it is another repository's.
   static func short(_ url: URL, repository: String?) -> (text: String, code: Bool)? {

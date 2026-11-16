@@ -68,4 +68,13 @@ struct MarkdownViewTests {
     #expect(try MarkdownView.short(#require(URL(string: "https://github.com/example/project/pull/12#discussion_r1")), repository: "example/project") == nil)
     #expect(try MarkdownView.short(#require(URL(string: "https://example.com/example/project/commit/\(sha)")), repository: "example/project") == nil)
   }
+
+  /// Titles show backtick spans as code and keep everything else, an unpaired backtick and Markdown marks included, as typed.
+  @Test func titlesShowOnlyBacktickSpansAsCode() {
+    let title = MarkdownView.title("Support `AS OF` on *views* `x")
+    let code = title.runs.filter { $0.inlinePresentationIntent == .code }.map { String(title[$0.range].characters) }
+    #expect(code == ["\u{202F}AS OF\u{202F}"])
+    #expect(String(title.characters) == "Support \u{202F}AS OF\u{202F} on *views* `x")
+    #expect(String(MarkdownView.title("No code").characters) == "No code")
+  }
 }

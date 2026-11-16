@@ -283,7 +283,7 @@ struct IssueRow: View {
           }
         }
         .bqFont(14, 19, relativeTo: .subheadline).foregroundStyle(BQ.fg2)
-        Text(item.title).bqFont(17, 22, weight: .semibold).foregroundStyle(BQ.fg)
+        Text(MarkdownView.title(item.title)).bqTitle().foregroundStyle(BQ.fg)
         FlowRow(spacing: 10, lineSpacing: 4) {
           if let author = item.author {
             Text(author)
@@ -381,7 +381,7 @@ struct IssueScreen: View {
 
   @ViewBuilder private func content(_ detail: ReadWorkItemDetail, summary: WorkItemSummary?, mac: MacBadge) -> some View {
     let closed = ["DONE", "DROPPED"].contains(detail.state)
-    Text(detail.title).bqFont(24, 30, weight: .bold, relativeTo: .title2).foregroundStyle(BQ.fg)
+    Text(MarkdownView.title(detail.title)).bqFont(20, 26, relativeTo: .title3).foregroundStyle(BQ.fg)
     FlowRow(spacing: 8, lineSpacing: 8) {
       HStack(spacing: 6) {
         DesignIcon(summary?.sourceIcon.name ?? "circle-dot", size: 15)
@@ -544,7 +544,7 @@ struct HostIssueScreen: View {
 
   @ViewBuilder private func content(_ detail: HostingIssueDetail, mac: MacBadge, tracked: WorkItemSummary?) -> some View {
     let issue = detail.issue
-    Text(issue.title).bqFont(20, 26, relativeTo: .title3).foregroundStyle(BQ.fg)
+    Text(MarkdownView.title(issue.title)).bqFont(20, 26, relativeTo: .title3).foregroundStyle(BQ.fg)
     HStack(spacing: 6) {
       DesignIcon("circle-dot", size: 15)
       Text(issue.closed ? "Closed" : "Open")

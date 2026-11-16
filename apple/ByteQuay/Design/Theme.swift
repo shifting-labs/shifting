@@ -114,6 +114,11 @@ extension View {
   func bqFont(_ size: CGFloat, _ line: CGFloat, weight: Font.Weight = .regular, mono: Bool = false, relativeTo: Font.TextStyle = .body) -> some View {
     modifier(BQFont(size: size, line: line, weight: weight, mono: mono, relativeTo: relativeTo))
   }
+
+  /// A row's or card's title, set like GitHub's lists: a little smaller and lighter than a heading.
+  func bqTitle() -> some View {
+    bqFont(16, 21, weight: .medium)
+  }
 }
 
 /// One of the bundled Lucide outline icons the design draws, tinted by the foreground style.

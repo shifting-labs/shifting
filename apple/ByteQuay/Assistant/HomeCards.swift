@@ -100,7 +100,7 @@ struct CardMeta: View {
         Text(repository).lineLimit(1)
         if let pullRequest {
           DesignIcon("git-pull-request", size: 13)
-          Text("#\(pullRequest)").fixedSize()
+          Text(verbatim: "#\(pullRequest)").fixedSize()
         }
       }
     }
@@ -169,7 +169,7 @@ struct DecisionCard: View {
       CardKicker(icon: decision.isQuestion ? "message-circle-question" : "shield-alert", text: decision.isQuestion ? "Question" : "Approval", color: BQ.warn,
                  side: decision.reply == nil ? StatusChip(icon: "timer", until: decision.deadline) : nil,
                  open: { openTask() })
-      Text(decision.title).bqFont(17, 23, weight: .semibold, relativeTo: .headline).foregroundStyle(BQ.fg)
+      Text(MarkdownView.title(decision.title)).bqTitle().foregroundStyle(BQ.fg)
       CardMeta(mac: decision.mac, repository: decision.task?.repository, agent: decision.task?.agent)
       if decision.mac.needsUpdate {
         UpdateLine(mac: decision.mac)
@@ -331,7 +331,7 @@ struct RunCard: View {
     BQCard(strip: stopped ? BQ.strip0 : BQ.info) {
       CardKicker(icon: stopped ? "circle-stop" : "loader", text: stopped ? "Stopped" : "Running", color: stopped ? BQ.fg2 : BQ.info, spinning: !stopped,
                  side: StatusChip(icon: "clock", text: Feed.span(TimeInterval(run.task.elapsedSeconds))), open: { shell.open(task: run.task) })
-      Text(run.task.title).bqFont(17, 23, weight: .semibold, relativeTo: .headline).foregroundStyle(BQ.fg)
+      Text(MarkdownView.title(run.task.title)).bqTitle().foregroundStyle(BQ.fg)
       CardMeta(mac: run.mac, repository: run.task.repository, agent: run.task.agent)
       Text(stopped ? stoppedLine : run.line).bqFont(15, 20, relativeTo: .subheadline).foregroundStyle(BQ.fg2)
       if run.mac.needsUpdate {
@@ -408,23 +408,29 @@ struct ResultCard: View {
   /// task's state, turns, time and any pull request it opened.
   private var card: some View {
     BQCard(strip: BQ.info) {
-      CardKicker(icon: "circle-check", text: "Result", color: BQ.ok,
-                 side: StatusChip(icon: "clock", text: Feed.clock(Date(milliseconds: result.entry.occurredAt))))
-      Text(result.title).bqFont(17, 23, weight: .semibold, relativeTo: .headline).foregroundStyle(BQ.fg)
-      CardMeta(mac: result.run.mac, repository: result.subject.repository, pullRequest: result.subject.pullRequest, agent: result.run.task.agent)
-      Facts(facts: result.facts)
+      // The card itself opens the task; Continue and dismiss are its only buttons.
+      Button { shell.open(task: result.run.task) } label: {
+        VStack(alignment: .leading, spacing: 10) {
+          CardKicker(icon: "circle-check", text: "Result", color: BQ.ok,
+                     side: StatusChip(icon: "clock", text: Feed.clock(Date(milliseconds: result.entry.occurredAt))))
+          Text(MarkdownView.title(result.title)).bqTitle().foregroundStyle(BQ.fg)
+          CardMeta(mac: result.run.mac, repository: result.subject.repository, pullRequest: result.subject.pullRequest, agent: result.run.task.agent)
+          Facts(facts: result.facts)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
+      }
+      .buttonStyle(.plain)
+      .accessibilityHint("Opens the task")
       if continuing {
         InlineField(kind: .continue, task: result.run.task, detail: result.run.detail) { continuing = false }
       } else {
         HStack(spacing: 8) {
-          RatioRow(weights: [1, 1.6]) {
-            Button("Open") { shell.open(task: result.run.task) }.buttonStyle(BQButtonStyle())
-            Button { continuing = true } label: {
-              Label { Text("Continue").lineLimit(1).minimumScaleFactor(0.8) } icon: { DesignIcon("corner-down-right", size: 16) }
-            }
-            .buttonStyle(BQButtonStyle())
-            .accessibilityLabel("Continue this work")
+          Button { continuing = true } label: {
+            Label { Text("Continue").lineLimit(1).minimumScaleFactor(0.8) } icon: { DesignIcon("corner-down-right", size: 16) }
           }
+          .buttonStyle(BQButtonStyle())
+          .accessibilityLabel("Continue this work")
           Button { dismiss() } label: { DesignIcon("x", size: 18).foregroundStyle(BQ.fg2).frame(width: 44, height: 44) }
             .buttonStyle(.plain).background(BQ.raised, in: Circle()).overlay { Circle().strokeBorder(BQ.line, lineWidth: 1) }
             .accessibilityLabel("Dismiss")
@@ -455,7 +461,7 @@ struct Facts: View {
             DesignIcon(fact.icon, size: 15)
             Text(fact.text)
           }
-          .bqFont(14, 19, weight: .semibold, relativeTo: .subheadline).foregroundStyle(fact.tone.foreground)
+          .bqFont(14, 19, relativeTo: .subheadline).foregroundStyle(fact.tone.foreground)
         }
       }
     }

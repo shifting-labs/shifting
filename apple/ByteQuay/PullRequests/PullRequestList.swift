@@ -258,7 +258,7 @@ struct PullRequestRow: View {
           Text(visit.map { Feed.visited($0.viewedAt) } ?? Feed.age(pullRequest.updatedAt)).lineLimit(1)
         }
         .bqFont(14, 19, relativeTo: .subheadline).foregroundStyle(BQ.fg2)
-        Text(pullRequest.title).bqFont(17, 22, weight: .semibold).foregroundStyle(BQ.fg)
+        Text(MarkdownView.title(pullRequest.title)).bqTitle().foregroundStyle(BQ.fg)
         FlowRow(spacing: 12, lineSpacing: 4) {
           HStack(spacing: 6) {
             Avatar(repository: pullRequest.repository, login: pullRequest.author, size: 18)
