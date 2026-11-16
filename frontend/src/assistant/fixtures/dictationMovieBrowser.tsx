@@ -56,7 +56,7 @@ let marked = false;
 const digest = (): ResultDigest => ({ noticeId: FINISHED.id, host: 'GitHub', review: null, report: 'Added exponential backoff with jitter; 9 retry tests pass.', options: [], pull: {
   number: 58, title: TITLE, url: 'https://example.com/example/harbor/pull/58', state: 'open', draft: !marked, mine: true, author: 'you', head: 'c0ffee1', base: 'main',
   additions: 86, deletions: 12, files: 3, checks: [{ name: 'test', state: 'successful', url: null }, { name: 'lint', state: 'successful', url: null }],
-  approvers: [], youApproved: false, mergeBlocked: false, mergeable: true,
+  approvers: [], youApproved: false, mergeBlocked: false, mergeable: true, canMerge: true,
 } });
 
 const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();

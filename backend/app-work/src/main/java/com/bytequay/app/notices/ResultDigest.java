@@ -45,9 +45,11 @@ public record ResultDigest(String noticeId, String host, Optional<Pull> pull, Op
      * @param state open, closed or merged
      * @param checks the checks of the current head
      * @param approvers who approves it, by each reviewer's latest verdict
+     * @param canMerge whether the viewer may merge it at all, which takes write access to its repository
      */
     public record Pull(int number, String title, String url, String state, boolean draft, boolean mine, String author, Optional<String> head, Optional<String> base,
-            int additions, int deletions, int files, List<Check> checks, List<String> approvers, boolean youApproved, boolean mergeBlocked, Optional<Boolean> mergeable)
+            int additions, int deletions, int files, List<Check> checks, List<String> approvers, boolean youApproved, boolean mergeBlocked, Optional<Boolean> mergeable,
+            boolean canMerge)
     {
         public Pull
         {

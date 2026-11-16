@@ -47,6 +47,7 @@ export async function mergePull(repo: string, number: number, head: string | nul
   const detail = await bridge.fetchPullRequestDetailByRef(repo, number);
   if (!head || detail.headSha !== head) throw new Error('New commits arrived after this card was drawn. Open the pull request to check them.');
   const mergeQueue = detail.baseRef ? (await bridge.fetchMergeMode(repo, detail.baseRef)).mergeQueue : null;
+  if (!detail.viewerCanWrite) throw new Error(`You can't merge into ${repo}; ask a maintainer to merge it.`);
   if (!mergeReady(detail, mergeQueue)) throw new Error('Not ready to merge. Open the pull request to see why.');
   await bridge.mergePr(stored.id, repo, number, mergeQueue ? 'when-ready' : 'default', head);
 }

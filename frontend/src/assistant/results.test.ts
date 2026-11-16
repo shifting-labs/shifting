@@ -28,7 +28,7 @@ const notice = (fields: Partial<AppNotice> = {}): AppNotice => ({
 
 const pull = (fields: Partial<DigestPull> = {}): DigestPull => ({
   number: 62, title: 'Move sessions to Redis', url: 'https://example.com/owner/repo/pull/62', state: 'open', draft: false, mine: false, author: 'dev-sam', head: 'head',
-  base: 'main', additions: 412, deletions: 198, files: 11, checks: [], approvers: [], youApproved: false, mergeBlocked: false, mergeable: true, ...fields,
+  base: 'main', additions: 412, deletions: 198, files: 11, checks: [], approvers: [], youApproved: false, mergeBlocked: false, mergeable: true, canMerge: true, ...fields,
 });
 
 const review = (fields: Partial<DigestReview> = {}): DigestReview => ({
@@ -95,6 +95,8 @@ describe('the one recommended action and where a result sits', () => {
     const passing = [{ name: 'test', state: 'successful' as const, url: null }];
     expect(recommend(notice(), digest({ pull: pull({ draft: true, checks: passing }) }))).toBe('mark-ready');
     expect(recommend(notice(), digest({ pull: pull({ checks: passing, approvers: ['lee'] }) }))).toBe('merge');
+    // Without write access to the repository, as on someone else's project, a ready pull request is not yours to merge.
+    expect(recommend(notice(), digest({ pull: pull({ checks: passing, approvers: ['lee'], canMerge: false }) }))).toBeNull();
     expect(recommend(notice(), digest({ pull: pull({ draft: true, checks: [...passing, { name: 'lint', state: 'failing', url: null }] }) }))).toBe('fix-ci');
     const running = digest({ pull: pull({ draft: true, checks: [...passing, { name: 'lint', state: 'pending', url: null }] }) });
     expect([recommend(notice(), running), laneOf(notice(), running)]).toEqual([null, 'fyi']);

@@ -26,6 +26,8 @@ export type DigestPull = {
   number: number; title: string; url: string; state: 'open' | 'closed' | 'merged'; draft: boolean; mine: boolean; author: string;
   head: string | null; base: string | null; additions: number; deletions: number; files: number; checks: DigestCheck[];
   approvers: string[]; youApproved: boolean; mergeBlocked: boolean; mergeable: boolean | null;
+  /** Whether the viewer may merge it at all, which takes write access to its repository. */
+  canMerge: boolean;
 };
 export type DigestCommand = { command: string; exitCode: number | null };
 export type DigestFinding = {
@@ -65,6 +67,8 @@ function parsePull(value: unknown): DigestPull | null {
     }),
     approvers: strings(pull.approvers), youApproved: flag(pull.youApproved), mergeBlocked: flag(pull.mergeBlocked),
     mergeable: typeof pull.mergeable === 'boolean' ? pull.mergeable : null,
+    // A backend that predates the field offers no merge rather than one it would refuse.
+    canMerge: pull.canMerge === true,
   };
 }
 
@@ -149,7 +153,8 @@ export type ActionId = 'approve' | 'merge' | 'post-findings' | 'fix-findings' | 
 
 function mergeReady(pull: DigestPull): boolean {
   const checks = checkCounts(pull.checks);
-  return pull.state === 'open' && !pull.draft && checks.failed === 0 && checks.running === 0 && pull.approvers.length > 0 && !pull.mergeBlocked && pull.mergeable !== false;
+  return pull.canMerge && pull.state === 'open' && !pull.draft && checks.failed === 0 && checks.running === 0 && pull.approvers.length > 0 && !pull.mergeBlocked
+    && pull.mergeable !== false;
 }
 
 /** A failed turn leaves its task open for another; a failed task, whose notice is keyed by the task, takes none. */

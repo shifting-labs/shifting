@@ -159,6 +159,7 @@ class TestResultDigestService
         assertThat(pull.youApproved()).isTrue();
         assertThat(pull.mine()).isFalse();
         assertThat(pull.mergeable()).contains(true);
+        assertThat(pull.canMerge()).isTrue();
 
         when(details.findPullRequestDetail("owner/repo", 62)).thenReturn(Optional.of(detail(NOW)));
         assertThat(service.digest(request(Optional.empty(), Optional.of("owner/repo#62"), Optional.empty())).pull().orElseThrow().state()).isEqualTo("merged");

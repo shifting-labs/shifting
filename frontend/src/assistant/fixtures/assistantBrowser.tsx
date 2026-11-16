@@ -106,7 +106,8 @@ const NOTICES = [notice('approval:a1', 'APPROVAL', 'task-1', 'Metadata cache'),
 
 const facts = (fields: Partial<DigestPull> = {}): DigestPull => ({
   number: 58, title: 'Retry commit on conflict', url: 'https://example.com/owner/repository/pull/58', state: 'open', draft: true, mine: true, author: 'you',
-  head: 'abc1234', base: 'main', additions: 42, deletions: 7, files: 2, checks: [], approvers: [], youApproved: false, mergeBlocked: false, mergeable: true, ...fields,
+  head: 'abc1234', base: 'main', additions: 42, deletions: 7, files: 2, checks: [], approvers: [], youApproved: false, mergeBlocked: false, mergeable: true, canMerge: true,
+  ...fields,
 });
 const passing = (name: string) => ({ name, state: 'successful' as const, url: null });
 const digestOf = (noticeId: string, fields: Partial<ResultDigest> = {}): ResultDigest => ({ noticeId, host: 'GitHub', pull: null, review: null, report: null, options: [], ...fields });
@@ -1309,7 +1310,7 @@ async function actsOnAPullRequestFromItsCard(): Promise<void> {
     steps.length = 0;
     press('Merge #31377');
     await settle();
-    assert(refusal('#31377') === 'Not ready to merge. Open the pull request to see why.' && JSON.stringify(steps) === '[["refresh"]]',
+    assert(refusal('#31377') === "You can't merge into owner/repository; ask a maintainer to merge it." && JSON.stringify(steps) === '[["refresh"]]',
       `The merge sheet's own check refuses, after reading GitHub again: ${JSON.stringify(steps)}`);
     await reopen();
     head = 'def456';

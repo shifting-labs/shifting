@@ -120,7 +120,8 @@ async function refusesChangedOrBlockedPullsAndRetries(): Promise<void> {
 
     current = { viewerCanWrite: false };
     merge.click();
-    await until(() => view.host.querySelector('[role="alert"]')?.textContent?.includes('Not ready to merge') === true, 'Missing permission must show a refusal');
+    await until(() => view.host.querySelector('[role="alert"]')?.textContent?.includes("You can't merge into owner/repository") === true,
+      'Missing permission must show a refusal');
     assert(mergeCalls(calls).length === 0, 'Read-only users cannot submit a merge');
 
     current = {};

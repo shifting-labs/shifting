@@ -146,7 +146,7 @@ public class ResultDigestService
                 detail.map(PullRequestDetail::headSha), detail.map(PullRequestDetail::baseRef), detail.map(PullRequestDetail::additions).orElse(stored.additions()),
                 detail.map(PullRequestDetail::deletions).orElse(stored.deletions()), detail.map(PullRequestDetail::changedFiles).orElse(0), checks, approvers,
                 viewer.filter(login -> approvers.stream().anyMatch(login::equalsIgnoreCase)).isPresent(), stored.mergeBlocked(),
-                detail.map(PullRequestDetail::mergeable).or(() -> Optional.ofNullable(stored.mergeable()))));
+                detail.map(PullRequestDetail::mergeable).or(() -> Optional.ofNullable(stored.mergeable())), detail.filter(PullRequestDetail::viewerCanWrite).isPresent()));
     }
 
     private Optional<ResultDigest.Review> review(AgentReview review)
