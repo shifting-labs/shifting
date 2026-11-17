@@ -15,11 +15,12 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { resolve } from 'node:path';
 import { encodingDetector, textmateImports } from './ideBuild';
+import { invalidateOnce } from './viteHmr';
 
 // https://vitejs.dev/config
 export default defineConfig({
   cacheDir: 'node_modules/.vite/main',
-  plugins: [react(), encodingDetector(), textmateImports()],
+  plugins: [react(), encodingDetector(), textmateImports(), invalidateOnce()],
   // A rebuilt workspace package keeps its optimizer hash, so a pre-bundled copy stays stale in Vite and in Chromium's immutable cache.
   // Only those packages import react/jsx-runtime, which still needs pre-bundling from CommonJS.
   optimizeDeps: { exclude: ['@bytequay/google', '@bytequay/jira', '@bytequay/lab', '@bytequay/ui'], include: ['react/jsx-runtime'] },
