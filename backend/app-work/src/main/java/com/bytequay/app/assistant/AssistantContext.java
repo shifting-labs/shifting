@@ -47,7 +47,7 @@ final class AssistantContext
 {
     static final String NAME = "assistant_context";
     private static final List<String> KINDS = ImmutableList.<String>builder().addAll(AgendaPages.KINDS)
-            .add("today", "running", "waiting", "screen", "lookup", "result", "discussion", "search", "start_options").build();
+            .add("today", "running", "waiting", "screen", "lookup", "result", "discussion", "search", "start_options", "areas").build();
     /** The kinds that read one item the agent names by its ref. */
     private static final Set<String> NAMED = ImmutableSet.of("lookup", "result", "discussion");
     private static final int MAXIMUM_ARGUMENTS = 4096;
@@ -89,7 +89,9 @@ final class AssistantContext
                                 + "how its latest turn ended), discussion (what reviewers and others said on a pull request by its pr: ref, newest first: "
                                 + "reviews, inline threads with their replies, and comments, as of when ByteQuay last read them), "
                                 + "search (stored pull requests, issues, Jira tickets, tasks, work items and Epics by query), "
-                                + "start_options (repositories, agents and automation for a new task)"),
+                                + "start_options (repositories, agents and automation for a new task), "
+                                + "areas (the parts of repositories the user worked in over the last 14 days: each one's percent of their work, trend and "
+                                + "counts by action; an empty area is the repository as a whole)"),
                 "page", ImmutableMap.of("type", "integer", "minimum", 0, "description", "From nextPage; 0 when absent"),
                 "ref", ImmutableMap.of("type", "string", "description", "For lookup, result and discussion: a ref such as pr:owner/name#12, task:id, review:id or "
                         + "work:id"),
@@ -144,6 +146,7 @@ final class AssistantContext
                 case "discussion" -> reader.discussion(ref, page.asInt(0));
                 case "search" -> reader.search(request.path("query").asText(""), page.asInt(0));
                 case "start_options" -> reader.startOptions();
+                case "areas" -> reader.areas();
                 default -> throw new IllegalArgumentException("Unknown kind " + kind);
             };
             read.refs().forEach((handedOut, target) -> served.putIfAbsent(handedOut, new ServedRef(kind, target)));

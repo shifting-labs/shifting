@@ -35,10 +35,8 @@ class TestSqliteActivityStore
     void keepsOneActivityPerKeyOldestFirstUntilItAgesOut()
     {
         Instant time = Instant.parse("2026-11-03T08:00:00Z");
-        Activity approved = new Activity("touch:pr:owner/repo#7@2026-11-03:APPROVED", time, APPROVED, Optional.of("owner/repo"), "owner/repo#7", "Fix the flaky test",
-                ImmutableList.of("plugin/storage"));
-        Activity read = new Activity("touch:pr:owner/repo#8@2026-11-03:READ", time.plusSeconds(60), READ, Optional.of("owner/repo"), "owner/repo#8", "Add a cache",
-                ImmutableList.of());
+        Activity approved = new Activity("APPROVED:owner/repo#7@2026-11-03", time, APPROVED, Optional.of("owner/repo"), "owner/repo#7", "Fix the flaky test");
+        Activity read = new Activity("READ:owner/repo#8@2026-11-03", time.plusSeconds(60), READ, Optional.of("owner/repo"), "owner/repo#8", "Add a cache");
         store.saveAll(ImmutableList.of(read, approved));
         store.saveAll(ImmutableList.of(approved));
 

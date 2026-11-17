@@ -13,10 +13,7 @@
  */
 package com.bytequay.core.domain;
 
-import com.google.common.collect.ImmutableList;
-
 import java.time.Instant;
-import java.util.List;
 import java.util.Optional;
 
 import static com.bytequay.core.domain.Checks.checkOptionalText;
@@ -29,9 +26,8 @@ import static java.util.Objects.requireNonNull;
  * @param key the source's own name for the action, so collecting it again replaces it instead of adding a copy
  * @param repository where it happened, such as "acme/warehouse", when the item belongs to a repository
  * @param subject the item acted on, such as "acme/warehouse#12", or the source's key for an item without a number
- * @param areas the parts of the repository the item touched, such as "plugin/storage"
  */
-public record Activity(String key, Instant at, Verb verb, Optional<String> repository, String subject, String title, List<String> areas)
+public record Activity(String key, Instant at, Verb verb, Optional<String> repository, String subject, String title)
 {
     public Activity
     {
@@ -41,7 +37,6 @@ public record Activity(String key, Instant at, Verb verb, Optional<String> repos
         checkOptionalText(repository, "repository", 300);
         checkText(subject, "subject", 300);
         requireNonNull(title, "title is null");
-        areas = ImmutableList.copyOf(areas);
     }
 
     public enum Verb

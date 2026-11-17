@@ -23,6 +23,7 @@ import com.bytequay.agent.core.store.AgentApprovalStore;
 import com.bytequay.agent.core.store.AgentTaskStore;
 import com.bytequay.agent.spi.AgentProviderStatus;
 import com.bytequay.agent.spi.ProviderApprovalRequest;
+import com.bytequay.app.activity.AreaProfiles;
 import com.bytequay.app.agenda.AgendaPages;
 import com.bytequay.app.agenda.AgendaReader;
 import com.bytequay.app.agenda.AgendaRefs;
@@ -112,6 +113,7 @@ class AssistantReader
     private final CredentialService credentials;
     private final ModelSettingsService models;
     private final AppSettingsService settings;
+    private final AreaProfiles areas;
     private final ObjectMapper mapper;
     private final Clock clock;
 
@@ -134,6 +136,7 @@ class AssistantReader
             CredentialService credentials,
             ModelSettingsService models,
             AppSettingsService settings,
+            AreaProfiles areas,
             ObjectMapper mapper,
             Clock clock)
     {
@@ -155,6 +158,7 @@ class AssistantReader
         this.credentials = requireNonNull(credentials, "credentials is null");
         this.models = requireNonNull(models, "models is null");
         this.settings = requireNonNull(settings, "settings is null");
+        this.areas = requireNonNull(areas, "areas is null");
         this.mapper = requireNonNull(mapper, "mapper is null");
         this.clock = requireNonNull(clock, "clock is null");
     }
@@ -438,6 +442,18 @@ class AssistantReader
     }
 
     record Entries(String kind, List<?> entries) {}
+
+    /** The parts of repositories the user worked in over the last 14 days, the largest share first; an empty area is the repository as a whole. */
+    Page areas()
+    {
+        List<AreaEntry> entries = areas.current().areas().stream()
+                .map(area -> new AreaEntry(area.folder().orElse(""), area.repository(), (int) Math.round(area.share() * 100), lower(area.trend()),
+                        area.counts().entrySet().stream().collect(toImmutableMap(entry -> lower(entry.getKey()), Map.Entry::getValue))))
+                .collect(toImmutableList());
+        return new Page(new Entries("areas", entries), ImmutableMap.of());
+    }
+
+    record AreaEntry(String area, String repository, int percent, String trend, Map<String, Integer> counts) {}
 
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
     record Running(Optional<String> ref, String title, String repo, String agent, String phase, Instant since) {}

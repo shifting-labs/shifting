@@ -189,7 +189,7 @@ public class ActivityCollector
     private static Activity activity(Activity.Verb verb, Instant at, LocalDate day, Optional<String> repository, String subject, String title)
     {
         // One action on one item on one day is one row, whichever source saw it: an approval made here and read back from the host counts once.
-        return new Activity(verb + ":" + subject + "@" + day, at, verb, repository, subject, title, ImmutableList.of());
+        return new Activity(verb + ":" + subject + "@" + day, at, verb, repository, subject, title);
     }
 
     private static Activity.Verb verb(DoneItem.Kind kind)

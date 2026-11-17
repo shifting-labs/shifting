@@ -36,6 +36,8 @@ import com.bytequay.agent.spi.AgentProviderStatus;
 import com.bytequay.agent.spi.ProviderAgentEventSource;
 import com.bytequay.agent.spi.ProviderApprovalRequest;
 import com.bytequay.agent.spi.ProviderTurnRef;
+import com.bytequay.app.activity.AreaProfile;
+import com.bytequay.app.activity.AreaProfiles;
 import com.bytequay.app.agenda.AgendaFixtures;
 import com.bytequay.app.agenda.AgendaReader;
 import com.bytequay.app.agenda.AgendaService;
@@ -55,6 +57,7 @@ import com.bytequay.app.service.settings.AgentModelSetting;
 import com.bytequay.app.service.settings.AgentModelType;
 import com.bytequay.app.service.settings.AppSettingsService;
 import com.bytequay.app.service.settings.ModelSettingsService;
+import com.bytequay.core.domain.Activity;
 import com.bytequay.core.domain.AgendaCalendar;
 import com.bytequay.core.domain.AgendaDay;
 import com.bytequay.core.domain.AgendaTarget;
@@ -154,8 +157,9 @@ class TestAssistantContext
             workItems, epics, workspaces, agenda, models, credentials);
     private final ResultDigestService digests = mock(ResultDigestService.class);
     private final AssistantDiscussion discussions = mock(AssistantDiscussion.class);
+    private final AreaProfiles areas = mock(AreaProfiles.class);
     private final AssistantReader reader = new AssistantReader(agenda, agendas, agendaService, running, notices, approvals, tasks, activities, reviews, digests, discussions,
-            pullRequests, workItems, workspaces, rows, credentials, models, settings, mapper, Clock.fixed(NOW, ZoneOffset.UTC));
+            pullRequests, workItems, workspaces, rows, credentials, models, settings, areas, mapper, Clock.fixed(NOW, ZoneOffset.UTC));
 
     @BeforeEach
     void storesHoldOneDay()
@@ -526,6 +530,24 @@ class TestAssistantContext
     {
         List<String> visible = ImmutableList.of("approval:" + COMMAND, "approval:" + QUESTION, "question:turn-9", "approval:0b1d5f8e-5d7a-4f0e-9a52-6a4f1c2b3d09");
         return new AssistantContext(reader, TODAY, visible, onScreen, served, mapper, _ -> {});
+    }
+
+    @Test
+    void areasNameWhereTheUserWorkedLately()
+            throws Exception
+    {
+        when(areas.current()).thenReturn(new AreaProfile(ImmutableList.of(
+                new AreaProfile.Area("owner/repository", Optional.of("plugin/storage"), 0.42, AreaProfile.Trend.RISING, ImmutableMap.of(Activity.Verb.APPROVED, 3)),
+                new AreaProfile.Area("owner/repository", Optional.empty(), 0.1, AreaProfile.Trend.NEW, ImmutableMap.of(Activity.Verb.PROMPTED, 1)))));
+
+        JsonNode entries = read(context(Optional.empty(), ImmutableMap.of()).tool(), "areas").path("entries");
+
+        assertThat(entries).hasSize(2);
+        assertThat(entries.path(0).path("area").asText()).isEqualTo("plugin/storage");
+        assertThat(entries.path(0).path("percent").asInt()).isEqualTo(42);
+        assertThat(entries.path(0).path("trend").asText()).isEqualTo("rising");
+        assertThat(entries.path(0).path("counts").path("approved").asInt()).isEqualTo(3);
+        assertThat(entries.path(1).path("area").asText()).isEmpty();
     }
 
     private JsonNode read(Tool tool, String kind)

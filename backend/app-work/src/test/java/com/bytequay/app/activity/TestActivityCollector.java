@@ -75,7 +75,7 @@ class TestActivityCollector
                 DoneItem.local(DoneItem.Kind.TASK_DONE, "Add a cache", "ws-1", "7f3c", NOW)), true));
         MemoryActivities activities = new MemoryActivities();
         activities.saveAll(ImmutableList.of(new Activity("READ:pr:9@2026-08-01", NOW.minus(ActivityCollector.KEPT).minusSeconds(1), Activity.Verb.READ, Optional.empty(),
-                "pr:9", "Old", ImmutableList.of())));
+                "pr:9", "Old")));
         ActivityCollector collector = new ActivityCollector(recent, memories, workspaces, done, activities, new WriteVersion(), Clock.fixed(NOW, ZoneOffset.UTC));
 
         collector.collect();
@@ -83,13 +83,11 @@ class TestActivityCollector
 
         Optional<String> repository = Optional.of("owner/repo");
         assertThat(activities.since(Instant.EPOCH)).containsExactlyInAnyOrder(
-                new Activity("APPROVED:owner/repo#12@" + today, NOW, Activity.Verb.APPROVED, repository, "owner/repo#12", "Fix the flaky test", ImmutableList.of()),
-                new Activity("PROMPTED:task:7f3c@" + today, NOW, Activity.Verb.PROMPTED, Optional.empty(), "task:7f3c", "Add a cache", ImmutableList.of()),
-                new Activity("SHIPPED:owner/repo#9@" + today, NOW, Activity.Verb.SHIPPED, repository, "owner/repo#9", "Expose snapshot id in table metadata",
-                        ImmutableList.of()),
-                new Activity("TASK_DONE:task:7f3c@" + today, NOW, Activity.Verb.TASK_DONE, repository, "task:7f3c", "Add a cache", ImmutableList.of()),
-                new Activity("LESSON_KEPT:memory:m1@" + today, NOW, Activity.Verb.LESSON_KEPT, repository, "memory:m1", "Read snapshot ids from committed metadata",
-                        ImmutableList.of()));
+                new Activity("APPROVED:owner/repo#12@" + today, NOW, Activity.Verb.APPROVED, repository, "owner/repo#12", "Fix the flaky test"),
+                new Activity("PROMPTED:task:7f3c@" + today, NOW, Activity.Verb.PROMPTED, Optional.empty(), "task:7f3c", "Add a cache"),
+                new Activity("SHIPPED:owner/repo#9@" + today, NOW, Activity.Verb.SHIPPED, repository, "owner/repo#9", "Expose snapshot id in table metadata"),
+                new Activity("TASK_DONE:task:7f3c@" + today, NOW, Activity.Verb.TASK_DONE, repository, "task:7f3c", "Add a cache"),
+                new Activity("LESSON_KEPT:memory:m1@" + today, NOW, Activity.Verb.LESSON_KEPT, repository, "memory:m1", "Read snapshot ids from committed metadata"));
         verify(recent, times(1)).findTouches(LocalDate.ofInstant(NOW.minus(ActivityCollector.KEPT), ZoneId.systemDefault()), today);
         // Ninety days take three reads of at most 31 days, and the next pass the same day asks nothing.
         verify(done, times(3)).done(any(), any());
