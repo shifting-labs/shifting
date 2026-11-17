@@ -1,0 +1,467 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package com.bytequay.app.agenda;
+
+import com.bytequay.app.activity.AreaGrowth;
+import com.bytequay.app.activity.AreaProfile;
+import com.bytequay.app.agenda.AgendaSnapshot.Ask;
+import com.bytequay.app.agenda.AgendaSnapshot.EpicEntry;
+import com.bytequay.app.agenda.AgendaSnapshot.Mine;
+import com.bytequay.app.agenda.AgendaSnapshot.Other;
+import com.bytequay.app.agenda.AgendaSnapshot.Ready;
+import com.bytequay.app.agenda.AgendaSnapshot.RefInfo;
+import com.bytequay.core.domain.Activity;
+import com.bytequay.core.domain.AgendaCalendar;
+import com.bytequay.core.domain.AgendaDay;
+import com.bytequay.core.domain.AgendaItem;
+import com.bytequay.core.domain.AgendaItem.Action;
+import com.bytequay.core.domain.AgendaItem.Reason;
+import com.bytequay.core.domain.AgendaItem.Size;
+import com.bytequay.core.domain.AgendaTarget;
+import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableMap;
+import com.google.common.collect.ImmutableSet;
+
+import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalTime;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+
+import static com.google.common.collect.ImmutableList.toImmutableList;
+import static com.google.common.collect.ImmutableSet.toImmutableSet;
+import static java.util.Comparator.comparingInt;
+import static java.util.Objects.requireNonNull;
+import static java.util.stream.Collectors.toCollection;
+
+/**
+ * Today's picks by fixed rules, so the list never waits on a model. Each candidate earns points from facts; those over the bar fill the
+ * free slots of a list that never reorders, asks first, and a finished pick gets one Up next in its place.
+ */
+final class Picks
+{
+    static final int BAR = 30;
+    static final int AREA_CAP = 2;
+    static final int REPOSITORY_CAP = 3;
+    static final Duration FEEDBACK = Duration.ofDays(14);
+    private static final int IGNORED_EXPLORES = 2;
+    private static final int WAITED_DAYS = 4;
+    private static final Duration UP_NEXT_ASK = Duration.ofDays(1);
+    private static final Set<Activity.Verb> REVIEWS = ImmutableSet.of(Activity.Verb.REVIEWED, Activity.Verb.APPROVED, Activity.Verb.CHANGES_REQUESTED);
+    private static final Comparator<Candidate> ORDER = Comparator.comparing((Candidate candidate) -> candidate.item().reason())
+            .thenComparing(comparingInt(Candidate::points).reversed());
+
+    private Picks() {}
+
+    /** A pick it could become, with its points. */
+    record Candidate(AgendaItem item, int points) {}
+
+    /**
+     * How many picks may be open, and which: only asks on a day off, and an explore pick only with two areas known and two free hours.
+     */
+    record Slots(int open, boolean asksOnly, boolean explore) {}
+
+    /**
+     * What the rules read besides the day's snapshot.
+     *
+     * @param areas each pull request's area key by its row id
+     * @param levels each area's level by area key
+     * @param since where "new" starts
+     * @param earlier the lists of earlier days, newest first
+     */
+    record Context(AreaProfile profile, Map<Long, String> areas, Map<String, AreaGrowth.Level> levels, PickSettings settings, Instant since, Instant now,
+            double freeHours, List<AgendaDay> earlier)
+    {
+        Context
+        {
+            requireNonNull(profile, "profile is null");
+            areas = ImmutableMap.copyOf(areas);
+            levels = ImmutableMap.copyOf(levels);
+            requireNonNull(settings, "settings is null");
+            requireNonNull(since, "since is null");
+            requireNonNull(now, "now is null");
+            earlier = ImmutableList.copyOf(earlier);
+        }
+    }
+
+    /** Five open picks, three with two to four free hours, two with less, and only asks on a day off or an all-day event. */
+    static Slots slots(Optional<AgendaCalendar> calendar, boolean workingDay, int areas)
+    {
+        boolean dayOff = !workingDay || calendar.filter(AgendaCalendar::used).filter(AgendaCalendar::allDay).isPresent();
+        double free = freeHours(calendar);
+        int open = free >= 4 ? 5 : free >= 2 ? 3 : 2;
+        return new Slots(open, dayOff, !dayOff && free >= 2 && areas >= 2);
+    }
+
+    /** The free hours the calendar found today; a day without a calendar counts as free. */
+    static double freeHours(Optional<AgendaCalendar> calendar)
+    {
+        return calendar.filter(AgendaCalendar::used)
+                .map(value -> value.free().stream().mapToDouble(block -> Duration.between(LocalTime.parse(block.from()), LocalTime.parse(block.to())).toMinutes() / 60.0).sum())
+                .orElse(24.0);
+    }
+
+    static List<Candidate> candidates(AgendaSnapshot snapshot, Context context)
+    {
+        List<Candidate> found = new ArrayList<>();
+        for (Ask ask : snapshot.asks()) {
+            info(snapshot, ask.ref()).flatMap(info -> ask(ask, info, context)).ifPresent(found::add);
+        }
+        for (Mine mine : snapshot.mine()) {
+            info(snapshot, mine.ref()).flatMap(info -> mine(mine, info, context)).ifPresent(found::add);
+        }
+        for (EpicEntry epic : snapshot.epics()) {
+            epic.ready().stream().findFirst().flatMap(ready -> info(snapshot, ready.ref()).map(info -> ready(epic, ready, info, context))).ifPresent(found::add);
+        }
+        if (context.settings().personalized()) {
+            Set<String> resting = resting(context);
+            for (Other other : snapshot.others()) {
+                other(other, context, resting).ifPresent(found::add);
+            }
+        }
+        Set<String> muted = ImmutableSet.copyOf(context.settings().muted());
+        // A muted area makes no focus or explore picks; the user's own work and people waiting there still come.
+        return found.stream()
+                .filter(candidate -> candidate.item().reason().compareTo(Reason.FOCUS) < 0 || candidate.item().area().filter(muted::contains).isEmpty())
+                .collect(toImmutableList());
+    }
+
+    /**
+     * The day's list after a fill: the picks already shown keep their place, each newly finished pick gets one Up next right under it, and
+     * the free slots fill at the end, asks first.
+     *
+     * @param closed the refs of shown picks that are no longer open: done, tomorrow or less
+     * @param newlyFinished the shown picks finished since the last fill
+     */
+    static List<AgendaItem> fill(List<AgendaItem> shown, Set<String> closed, Set<String> newlyFinished, List<Candidate> candidates, Slots slots, Instant now)
+    {
+        List<AgendaItem> list = new ArrayList<>(shown);
+        Set<String> placed = shown.stream().map(AgendaItem::ref).collect(toImmutableSet());
+        List<Candidate> pool = candidates.stream().filter(candidate -> candidate.points() >= BAR && !placed.contains(candidate.item().ref()))
+                .sorted(ORDER).collect(toCollection(ArrayList::new));
+        for (AgendaItem finished : shown) {
+            if (!newlyFinished.contains(finished.ref()) || list.stream().anyMatch(item -> item.upNextOf().filter(finished.ref()::equals).isPresent())) {
+                continue;
+            }
+            upNext(finished, list, closed, pool, slots, now).ifPresent(next -> {
+                list.add(list.indexOf(finished) + 1, next.item().upNextOf(finished.ref()));
+                pool.remove(next);
+            });
+        }
+        Optional<Candidate> explore = pool.stream().filter(candidate -> candidate.item().reason() == Reason.EXPLORE).findFirst();
+        for (Candidate candidate : pool) {
+            long open = open(list, closed);
+            if (open >= slots.open()) {
+                break;
+            }
+            // The day's one explore pick may take the last slot from a focus pick, never from an ask or the user's own work.
+            if (open + 1 == slots.open() && candidate.item().reason() == Reason.FOCUS && explore.filter(next -> fits(list, closed, next.item(), slots)).isPresent()) {
+                continue;
+            }
+            if (fits(list, closed, candidate.item(), slots)) {
+                list.add(candidate.item());
+            }
+        }
+        return ImmutableList.copyOf(list);
+    }
+
+    /** The best next step after a finish, ten points nearer in the same area or workspace, unless an ask has waited over a day. */
+    private static Optional<Candidate> upNext(AgendaItem finished, List<AgendaItem> list, Set<String> closed, List<Candidate> pool, Slots slots, Instant now)
+    {
+        List<Candidate> fitting = pool.stream().filter(candidate -> fits(list, closed, candidate.item(), slots)).collect(toImmutableList());
+        Optional<Candidate> waiting = fitting.stream()
+                .filter(candidate -> candidate.item().reason() == Reason.ASKED)
+                .filter(candidate -> candidate.item().at().filter(at -> Duration.between(at, now).compareTo(UP_NEXT_ASK) > 0).isPresent())
+                .findFirst();
+        if (waiting.isPresent()) {
+            return waiting;
+        }
+        return fitting.stream().max(comparingInt(candidate -> candidate.points() + (near(finished, candidate.item()) ? 10 : 0)));
+    }
+
+    private static boolean near(AgendaItem finished, AgendaItem next)
+    {
+        return finished.area().isPresent() && finished.area().equals(next.area()) || finished.workspaceId().isPresent() && finished.workspaceId().equals(next.workspaceId());
+    }
+
+    /** Whether one more open pick keeps the caps: two per area, three per repository, one focus pick per author, and one explore pick a day beside familiar ones. */
+    private static boolean fits(List<AgendaItem> list, Set<String> closed, AgendaItem item, Slots slots)
+    {
+        if (slots.asksOnly() && item.reason() != Reason.ASKED) {
+            return false;
+        }
+        List<AgendaItem> open = list.stream().filter(each -> !closed.contains(each.ref())).collect(toImmutableList());
+        if (open.size() >= slots.open()) {
+            return false;
+        }
+        if (item.area().isPresent() && open.stream().filter(each -> each.area().equals(item.area())).count() >= AREA_CAP) {
+            return false;
+        }
+        Optional<String> repository = item.target().repo();
+        if (repository.isPresent() && open.stream().filter(each -> each.target().repo().equals(repository)).count() >= REPOSITORY_CAP) {
+            return false;
+        }
+        if (item.reason() == Reason.FOCUS && item.author().isPresent()
+                && open.stream().anyMatch(each -> each.reason() == Reason.FOCUS && each.author().equals(item.author()))) {
+            return false;
+        }
+        if (item.reason() == Reason.EXPLORE) {
+            return slots.explore() && list.stream().noneMatch(each -> each.reason() == Reason.EXPLORE) && list.stream().anyMatch(each -> each.reason() != Reason.EXPLORE);
+        }
+        return true;
+    }
+
+    private static long open(List<AgendaItem> list, Set<String> closed)
+    {
+        return list.stream().filter(item -> !closed.contains(item.ref())).count();
+    }
+
+    private static Optional<RefInfo> info(AgendaSnapshot snapshot, String ref)
+    {
+        return Optional.ofNullable(snapshot.refs().get(ref));
+    }
+
+    private static Optional<Candidate> ask(Ask ask, RefInfo info, Context context)
+    {
+        String from = ask.from().orElse("Someone");
+        Optional<Action> action = switch (ask.why()) {
+            case "review_requested" -> Optional.of(Action.REVIEW);
+            case "re_review" -> Optional.of(Action.RE_REVIEW);
+            case "mentioned" -> Optional.of(Action.REPLY);
+            case "assigned_issue", "assigned_jira" -> Optional.of(Action.START);
+            default -> Optional.empty();
+        };
+        String why = switch (ask.why()) {
+            case "review_requested" -> from + " asked for your review";
+            case "re_review" -> ask.commitsAfterYourReview().filter(count -> count > 1).map(count -> from + " pushed " + count + " commits since your review")
+                    .orElse(from + " pushed since your review");
+            case "mentioned" -> from + " mentioned you";
+            case "assigned_jira" -> "Assigned to you in Jira";
+            default -> "Assigned to you";
+        };
+        Optional<Instant> since = ask.since().or(info::at);
+        AgendaItem item = item(ask.ref(), Reason.ASKED, action.orElse(Action.OPEN), ask.title(), info, since, area(info, context), ask.lines().map(Size::of), ask.from());
+        return action.map(ignored -> score(item, new Terms().add(50, why), context));
+    }
+
+    /** The user's own pull request when its next step is theirs: answer changes asked for, fix red checks, mark a draft ready, or merge. */
+    private static Optional<Candidate> mine(Mine mine, RefInfo info, Context context)
+    {
+        boolean failing = mine.ci().filter("failing"::equals).isPresent();
+        Optional<Size> size = Optional.of(Size.of(mine.lines()));
+        Optional<String> area = area(info, context);
+        if (mine.review().decision().filter("changes_requested"::equals).isPresent()) {
+            String why = mine.review().by().stream().findFirst().map(by -> by + " requested changes").orElse("Changes requested on your change");
+            return Optional.of(score(item(mine.ref(), Reason.ASKED, Action.REPLY, mine.title(), info, info.at(), area, size, Optional.empty()), new Terms().add(50, why), context));
+        }
+        if (failing) {
+            int count = mine.failingChecks().size();
+            String why = count > 1 ? count + " checks failed on your last push" : "A check failed on your last push";
+            return Optional.of(score(item(mine.ref(), Reason.UNFINISHED, Action.RERUN, mine.title(), info, info.at(), area, size, Optional.empty()),
+                    new Terms().add(40, why), context));
+        }
+        if (mine.draft()) {
+            return mine.ci().filter("passing"::equals)
+                    .map(ignored -> score(item(mine.ref(), Reason.UNFINISHED, Action.MARK_READY, mine.title(), info, info.at(), area, size, Optional.empty()),
+                            new Terms().add(40, "Your draft; checks pass"), context));
+        }
+        boolean ready = mine.review().decision().filter("approved"::equals).isPresent() && !mine.mergeBlocked() && mine.mergeable().orElse(true);
+        return Optional.of(ready).filter(Boolean::booleanValue)
+                .map(ignored -> score(item(mine.ref(), Reason.UNFINISHED, Action.MERGE, mine.title(), info, info.at(), area, size, Optional.empty()),
+                        new Terms().add(60, "Approved, and checks pass"), context));
+    }
+
+    /** The next ready item of an Epic, the planned group of work it belongs to. */
+    private static Candidate ready(EpicEntry epic, Ready ready, RefInfo info, Context context)
+    {
+        Terms terms = new Terms().add(30, "Next in " + epic.title());
+        if (ready.unblocks() > 0) {
+            terms.add(10, ready.unblocks() == 1 ? "Unblocks one more item" : "Unblocks " + ready.unblocks() + " more items");
+        }
+        return score(item(ready.ref(), Reason.UNFINISHED, Action.START, ready.title(), info, Optional.empty(), area(info, context), Optional.empty(), Optional.empty()),
+                terms, context);
+    }
+
+    /**
+     * Someone else's pull request nobody asked the user about: a focus pick in one of their areas, or an explore pick when it is small and
+     * next to one, under the same container.
+     */
+    private static Optional<Candidate> other(Other other, Context context, Set<String> resting)
+    {
+        String area = Optional.ofNullable(context.areas().get(other.id())).orElse(other.repo());
+        AgendaTarget target = AgendaTarget.pull(other.id(), other.repo(), other.number(), other.workspaceId());
+        RefInfo info = new RefInfo(other.at(), other.workspaceId(), target);
+        Size size = Size.of(other.lines());
+        if (profileArea(area, context.profile()).isPresent()) {
+            // The focus term itself is the base of a focus pick; score adds it.
+            return Optional.of(score(item(other.ref(), Reason.FOCUS, Action.REVIEW, other.title(), info, other.at(), Optional.of(area), Optional.of(size), other.author()),
+                    new Terms(), context));
+        }
+        if (size != Size.S || resting.contains(area)) {
+            return Optional.empty();
+        }
+        return sibling(area, context.profile()).map(next -> score(
+                item(other.ref(), Reason.EXPLORE, Action.REVIEW, other.title(), info, other.at(), Optional.of(area), Optional.of(size), other.author()),
+                new Terms().add(30, other.lines() + " lines in " + folder(area) + ", next to your " + last(folder(next.key())) + " work"), context));
+    }
+
+    /** One of the user's areas under the same container as this one, the busiest first. */
+    private static Optional<AreaProfile.Area> sibling(String area, AreaProfile profile)
+    {
+        int colon = area.indexOf(':');
+        int slash = area.indexOf('/', colon + 1);
+        if (colon < 0 || slash < 0) {
+            return Optional.empty();
+        }
+        String container = area.substring(0, slash + 1);
+        return profile.areas().stream().filter(each -> each.key().startsWith(container) && !each.key().equals(area)).findFirst();
+    }
+
+    /** Areas whose explore picks were ignored twice in the last 14 days, which rest until then. */
+    private static Set<String> resting(Context context)
+    {
+        Instant after = context.settings().forgetBefore().filter(at -> at.isAfter(context.now().minus(FEEDBACK))).orElse(context.now().minus(FEEDBACK));
+        Map<String, Integer> ignored = new HashMap<>();
+        for (AgendaDay day : context.earlier()) {
+            if (day.generatedAt().isBefore(after)) {
+                continue;
+            }
+            day.items().stream()
+                    .filter(item -> item.reason() == Reason.EXPLORE && day.marks().get(item.ref()) != AgendaDay.Mark.DONE)
+                    .forEach(item -> item.area().ifPresent(area -> ignored.merge(area, 1, Integer::sum)));
+        }
+        return ignored.entrySet().stream().filter(entry -> entry.getValue() >= IGNORED_EXPLORES).map(Map.Entry::getKey).collect(toImmutableSet());
+    }
+
+    /** The terms every candidate can earn besides its own, then the total. */
+    private static Candidate score(AgendaItem item, Terms terms, Context context)
+    {
+        Instant now = context.now();
+        if (item.reason() == Reason.ASKED) {
+            item.at().ifPresent(at -> {
+                long days = Math.min(WAITED_DAYS, Duration.between(at, now).toDays());
+                terms.add(10 * (int) Math.max(0, days), "Waiting on you for " + days + (days == 1 ? " day" : " days"));
+            });
+        }
+        if (item.size().filter(Size.S::equals).isPresent() && context.freeHours() < 2) {
+            terms.add(5, "Small, for a short day");
+        }
+        if (item.at().filter(at -> at.isAfter(context.since())).isPresent()) {
+            terms.add(10, "New since you last looked");
+        }
+        if (context.settings().personalized()) {
+            item.area().ifPresent(area -> areaTerms(area, terms, context));
+        }
+        terms.add(-15 * stale(item, context.earlier()), "Shown before, nothing changed");
+        return new Candidate(new AgendaItem(item.ref(), item.reason(), item.action(), item.title(), terms.why(), item.at(), item.workspaceId(), item.target(), item.where(),
+                item.area(), item.size(), item.author(), item.upNextOf()), terms.total());
+    }
+
+    private static void areaTerms(String area, Terms terms, Context context)
+    {
+        List<AreaProfile.Area> areas = context.profile().areas();
+        String folder = folder(area);
+        profileArea(area, context.profile()).ifPresent(found -> {
+            double top = areas.getFirst().share();
+            int share = top <= 0 ? 0 : (int) Math.round(20 * found.share() / top);
+            boolean busiest = areas.getFirst().key().equals(area);
+            int reviews = found.counts().entrySet().stream().filter(entry -> REVIEWS.contains(entry.getKey())).mapToInt(Map.Entry::getValue).sum();
+            terms.add(20 + share, busiest ? "In " + folder + ", your busiest area"
+                    : reviews > 0 ? "You reviewed " + reviews + " changes in " + folder + " lately" : "In " + folder + ", one of your areas");
+            AreaGrowth.Level level = context.levels().getOrDefault(area, AreaGrowth.Level.NEW);
+            if (found.trend() == AreaProfile.Trend.RISING && level.compareTo(AreaGrowth.Level.CONTRIBUTOR) >= 0) {
+                terms.add(5, folder + " is growing");
+            }
+        });
+        if (context.settings().pinned().contains(area)) {
+            terms.add(10, "In " + folder + ", which you pinned");
+        }
+        Instant after = context.now().minus(FEEDBACK);
+        if (context.settings().less().stream().anyMatch(less -> less.area().filter(area::equals).isPresent() && less.at().isAfter(after))) {
+            terms.add(-20, "You asked for less like this");
+        }
+    }
+
+    /** The earlier days that showed this pick open, unmarked, with nothing new on it since. */
+    private static int stale(AgendaItem item, List<AgendaDay> earlier)
+    {
+        return (int) earlier.stream()
+                .filter(day -> !day.marks().containsKey(item.ref()) && day.items().stream().anyMatch(each -> each.ref().equals(item.ref())))
+                .filter(day -> item.at().filter(at -> at.isAfter(day.generatedAt())).isEmpty())
+                .count();
+    }
+
+    private static Optional<AreaProfile.Area> profileArea(String area, AreaProfile profile)
+    {
+        return profile.areas().stream().filter(each -> each.key().equals(area)).findFirst();
+    }
+
+    /** A pull request's area by its row id; an issue's or ticket's repository; nothing for work without one. */
+    private static Optional<String> area(RefInfo info, Context context)
+    {
+        AgendaTarget target = info.target();
+        return target.kind() == AgendaTarget.Kind.PULL
+                ? target.id().flatMap(id -> Optional.ofNullable(context.areas().get(Long.parseLong(id)))).or(target::repo)
+                : target.repo();
+    }
+
+    private static AgendaItem item(String ref, Reason reason, Action action, String title, RefInfo info, Optional<Instant> at, Optional<String> area, Optional<Size> size,
+            Optional<String> author)
+    {
+        return new AgendaItem(ref, reason, action, title, "", at, info.workspaceId(), info.target(), info.where(), area, size, author, Optional.empty());
+    }
+
+    /** The folder an area key names, or its repository's own name for a whole repository. */
+    static String folder(String area)
+    {
+        int colon = area.indexOf(':');
+        return colon >= 0 ? area.substring(colon + 1) : area.substring(area.indexOf('/') + 1);
+    }
+
+    private static String last(String folder)
+    {
+        return folder.substring(folder.lastIndexOf('/') + 1);
+    }
+
+    /** A candidate's points as terms, so its why line names the largest; the first term wins a tie. */
+    private static final class Terms
+    {
+        private final List<Term> terms = new ArrayList<>();
+
+        Terms add(int points, String why)
+        {
+            if (points != 0) {
+                terms.add(new Term(points, why));
+            }
+            return this;
+        }
+
+        int total()
+        {
+            return terms.stream().mapToInt(Term::points).sum();
+        }
+
+        String why()
+        {
+            return terms.stream().max(comparingInt(Term::points)).map(Term::why).orElse("");
+        }
+    }
+
+    private record Term(int points, String why) {}
+}

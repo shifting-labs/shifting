@@ -13,11 +13,8 @@
  */
 package com.bytequay.app.agenda;
 
-import com.bytequay.agent.core.store.AgentTaskStore;
-import com.bytequay.agent.core.store.AgentTurnStore;
 import com.bytequay.app.agent.IssueDevelopmentService;
 import com.bytequay.app.jira.JiraService;
-import com.bytequay.app.workspace.TaskPullRequestOwnership;
 import com.bytequay.core.domain.AgendaDay;
 import com.bytequay.core.domain.AgendaItem;
 import com.bytequay.core.domain.AgendaTarget;
@@ -28,7 +25,6 @@ import com.bytequay.core.domain.RepositoryIssue;
 import com.bytequay.core.domain.WorkItem;
 import com.bytequay.core.domain.Workspace;
 import com.bytequay.core.hosting.HostingServer;
-import com.bytequay.core.review.AgentReviewStore;
 import com.bytequay.core.store.EpicStore;
 import com.bytequay.core.store.PullRequestStore;
 import com.bytequay.core.store.RecentStore;
@@ -37,6 +33,7 @@ import com.bytequay.core.store.WorkItemStore;
 import com.bytequay.core.store.WorkspaceStore;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
+import com.google.common.collect.ImmutableSet;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.ObjectProvider;
 
@@ -65,21 +62,21 @@ class TestAgendaDone
     private final WorkspaceStore workspaces = mock(WorkspaceStore.class);
     private final RepositoryIssueStore issues = mock(RepositoryIssueStore.class);
     private final IssueDevelopmentService issueDevelopment = mock(IssueDevelopmentService.class);
-    private final AgendaDone done = new AgendaDone(pullRequests, mock(AgentTaskStore.class), mock(AgentTurnStore.class), mock(AgentReviewStore.class), workItems,
-            mock(EpicStore.class), mock(RecentStore.class), mock(TaskPullRequestOwnership.class), jira, workspaces, issues, issueDevelopment,
+    private final AgendaDone done = new AgendaDone(pullRequests, workItems, mock(EpicStore.class), mock(RecentStore.class), jira, workspaces, issues, issueDevelopment,
             Clock.fixed(MADE.plusSeconds(3600), ZoneOffset.UTC));
 
     @Test
     void theUsersOwnMarkWins()
     {
         stored(pullRequest(1, null, null, null, PullRequestDetail.CiStatus.FAILING).build());
-        AgendaItem fix = pull(1, AgendaItem.Action.FIX);
+        AgendaItem fix = pull(1, AgendaItem.Action.RERUN);
 
         assertThat(status(day(fix, ImmutableMap.of(fix.ref(), AgendaDay.Mark.DONE)), fix)).satisfies(status -> {
             assertThat(status.state()).isEqualTo(AgendaDone.Status.State.DONE);
             assertThat(status.byYou()).isTrue();
         });
-        assertThat(status(day(fix, ImmutableMap.of(fix.ref(), AgendaDay.Mark.DISMISSED)), fix).state()).isEqualTo(AgendaDone.Status.State.DISMISSED);
+        assertThat(status(day(fix, ImmutableMap.of(fix.ref(), AgendaDay.Mark.TOMORROW)), fix).state()).isEqualTo(AgendaDone.Status.State.TOMORROW);
+        assertThat(status(day(fix, ImmutableMap.of(fix.ref(), AgendaDay.Mark.LESS)), fix).state()).isEqualTo(AgendaDone.Status.State.LESS);
         assertThat(status(day(fix, ImmutableMap.of()), fix).state()).isEqualTo(AgendaDone.Status.State.OPEN);
     }
 
@@ -99,7 +96,7 @@ class TestAgendaDone
             assertThat(status.byYou()).isFalse();
         });
 
-        // A review submitted before the agenda was made does not answer it.
+        // A review submitted before the list was made does not answer it.
         stored(pullRequest(4, MADE.minusSeconds(60), null, null, PullRequestDetail.CiStatus.PASSING).build());
         AgendaItem stale = pull(4, AgendaItem.Action.REVIEW);
         assertThat(status(day(stale, ImmutableMap.of()), stale).state()).isEqualTo(AgendaDone.Status.State.OPEN);
@@ -108,8 +105,7 @@ class TestAgendaDone
                 WorkItem.State.WORKING, 2, ImmutableList.of(), ImmutableList.of(), MADE, later, WorkItem.Priority.NORMAL, ImmutableList.of(), Optional.of("epic"), 0,
                 ImmutableList.of());
         when(workItems.find("w22")).thenReturn(Optional.of(started));
-        AgendaItem start = new AgendaItem("work:w22", AgendaItem.Action.START, "Start “Expose snapshot id”", "Expose snapshot id", "", Optional.empty(), Optional.of("ws1"),
-                AgendaTarget.of(AgendaTarget.Kind.WORK, "ws1", "w22"), Optional.of("Iceberg write path · 3/6"));
+        AgendaItem start = item("work:w22", AgendaItem.Action.START, AgendaTarget.of(AgendaTarget.Kind.WORK, "ws1", "w22"));
         assertThat(status(day(start, ImmutableMap.of()), start).text()).contains("Started");
     }
 
@@ -122,8 +118,7 @@ class TestAgendaDone
         when(workspaces.findAll()).thenReturn(ImmutableList.of(repository));
         when(issues.find(any(), any(), eq(77))).thenReturn(Optional.of(new RepositoryIssue(901, 77, "Snapshot ids in $snapshots", "body", "marlo-t", "",
                 "https://github.com/owner/repository/issues/77", ImmutableList.of(), ImmutableList.of(), 0, MADE, MADE)));
-        AgendaItem start = new AgendaItem("issue:owner/repository#77", AgendaItem.Action.START, "Start “Snapshot ids in $snapshots”", "Snapshot ids", "", Optional.empty(),
-                Optional.of("ws1"), AgendaTarget.issue("owner/repository", 77, "ws1"), Optional.empty());
+        AgendaItem start = item("issue:owner/repository#77", AgendaItem.Action.START, AgendaTarget.issue("owner/repository", 77, "ws1"));
 
         when(issueDevelopment.metadata("ws1", 901)).thenReturn(new IssueDevelopmentService.Metadata("ISSUE:github.com:901", false, Optional.empty()));
         assertThat(status(day(start, ImmutableMap.of()), start).state()).isEqualTo(AgendaDone.Status.State.OPEN);
@@ -162,13 +157,17 @@ class TestAgendaDone
 
     private static AgendaItem pull(int number, AgendaItem.Action action)
     {
-        return new AgendaItem("pr:owner/repository#" + number, action, "PR " + number, "PR " + number, "", Optional.empty(), Optional.of("ws1"),
-                AgendaTarget.pull(1, "owner/repository", number, Optional.of("ws1")), Optional.empty());
+        return item("pr:owner/repository#" + number, action, AgendaTarget.pull(1, "owner/repository", number, Optional.of("ws1")));
+    }
+
+    private static AgendaItem item(String ref, AgendaItem.Action action, AgendaTarget target)
+    {
+        return new AgendaItem(ref, AgendaItem.Reason.UNFINISHED, action, "Item " + ref, "", Optional.empty(), Optional.of("ws1"), target, Optional.empty(), Optional.empty(),
+                Optional.empty(), Optional.empty(), Optional.empty());
     }
 
     private static AgendaDay day(AgendaItem item, Map<String, AgendaDay.Mark> marks)
     {
-        return new AgendaDay(LocalDate.parse("2026-10-16"), AgendaDay.State.READY, MADE, MADE.minusSeconds(86400), "claude", "Sonnet", "", ImmutableList.of(item),
-                Optional.empty(), marks, Optional.empty(), Optional.empty());
+        return new AgendaDay(LocalDate.parse("2026-10-16"), MADE, MADE.minusSeconds(86400), MADE, ImmutableSet.of(), ImmutableList.of(item), marks, Optional.empty());
     }
 }

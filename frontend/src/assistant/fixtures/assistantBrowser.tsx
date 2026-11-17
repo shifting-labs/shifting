@@ -46,15 +46,15 @@ const target = (kind: AgendaTargetDto['kind'], extra: Partial<AgendaTargetDto>):
 const PULL = target('PULL', { repo: 'owner/repository', number: 31377 });
 
 const AGENDA: AgendaDto = {
-  day: '2026-10-16', state: 'READY', enabled: true, at: 540, generatedAt: '2026-10-16T07:02:00Z', model: 'Sonnet', summary: null,
+  day: '2026-10-16', generatedAt: '2026-10-16T07:02:00Z', calendar: null,
   items: [
-    { ref: 'work:w22', action: 'start', title: 'Start “Expose snapshot id in metadata”', label: 'Expose snapshot id', at: '2026-10-16T00:14:00Z', workspaceId: 'ws1',
-      why: 'This is next and unblocks 2 items.', target: target('WORK', { id: 'w22' }), where: 'Iceberg write path · 3/6', status: 'open', byYou: false,
-      doneText: null, doneAt: null },
-    { ref: 'pr:owner/repository#31377', action: 'review', title: 'Review #31377 Add Iceberg metadata cache', label: 'Review #31377', at: '2026-10-13T08:00:00Z',
-      workspaceId: 'ws1', why: 'Asked 3 days ago. CI green.', target: PULL, where: null, status: 'open', byYou: false, doneText: null, doneAt: null },
+    { ref: 'work:w22', reason: 'unfinished', action: 'start', title: 'Expose snapshot id in metadata', at: null, workspaceId: 'ws1',
+      why: 'Next in Snapshot metadata', target: target('WORK', { id: 'w22' }), where: 'Snapshot metadata · 3/6', area: null, size: null, upNextOf: null,
+      status: 'open', byYou: false, doneText: null, doneAt: null },
+    { ref: 'pr:owner/repository#31377', reason: 'asked', action: 'review', title: 'Add metadata cache', at: '2026-10-13T08:00:00Z', workspaceId: 'ws1',
+      why: 'riley asked for your review', target: PULL, where: null, area: 'owner/repository:plugin/storage', size: 'M', upNextOf: null, status: 'open',
+      byYou: false, doneText: null, doneAt: null },
   ],
-  recap: null, calendar: null, failure: null,
 };
 
 const VIEW: AssistantViewDto = {
@@ -177,7 +177,6 @@ function mount(view: AssistantViewDto = VIEW, failSends = 0, notices = NOTICES, 
     stopAssistant: async () => { calls.stopped++; },
     retryAssistant: async () => ({ itemId: 'u1' }),
     getAgendaToday: async () => AGENDA,
-    makeAgendaAgain: async () => AGENDA,
     markAgendaItem: async () => AGENDA,
     listRunningTasks: async () => running,
     readAgentHistory: async (taskId: string): Promise<AgentHistoryPageDto> => {
@@ -283,7 +282,7 @@ async function floatsOverThePage(): Promise<void> {
     assert(pill(view.host, 'running')?.classList.contains('is-empty') === true && selected(view.host) === undefined, 'An empty pill is dim and opens nothing');
     pill(view.host, 'today')?.click();
     await settle();
-    assert(view.host.querySelector('.assistant-today .today-row') !== null && selected(view.host) === 'Today0/2', 'Today opens the agenda under the pills');
+    assert(view.host.querySelector('.assistant-today .today-pick') !== null && selected(view.host) === 'Today0/2', 'Today opens the picks under the pills');
     pill(view.host, 'today')?.click();
     await settle();
     assert(view.host.querySelector('.assistant-today') === null && selected(view.host) === undefined, 'The open pill again goes back to the conversation');

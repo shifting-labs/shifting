@@ -392,20 +392,6 @@ class AssistantActions
         return AssistantItem.receipt(conversationId, clock.instant(), "Started @" + name, started(started, input).withWords(text));
     }
 
-    void makeAgenda(AssistantItem message, Runnable action)
-    {
-        String sender = message.key().orElse("");
-        guard.before(sender, "make-agenda", Operation.MAKE_AGENDA, "home");
-        boolean completed = false;
-        try {
-            action.run();
-            completed = true;
-        }
-        finally {
-            guard.after(sender, "make-agenda", completed);
-        }
-    }
-
     void retry(AssistantItem message)
     {
         message.key().ifPresent(guard::retry);

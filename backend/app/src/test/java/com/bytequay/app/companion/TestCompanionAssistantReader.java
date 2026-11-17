@@ -13,6 +13,8 @@
  */
 package com.bytequay.app.companion;
 
+import com.bytequay.app.activity.AreaProfile;
+import com.bytequay.app.activity.AreaProfiles;
 import com.bytequay.app.agenda.AgendaService;
 import com.bytequay.app.agenda.AgendaView;
 import com.bytequay.app.notices.AppNotice;
@@ -47,14 +49,16 @@ class TestCompanionAssistantReader
     private static final ObjectMapper MAPPER = new ObjectMapper().findAndRegisterModules();
     private static final AgendaTarget TARGET = AgendaTarget.of(AgendaTarget.Kind.WORK, "workspace", "work");
     private final AgendaService agenda = mock(AgendaService.class);
+    private final AreaProfiles areas = mock(AreaProfiles.class);
     private final AppNoticeService notices = mock(AppNoticeService.class);
     private final CompanionAssistantReferences references = mock(CompanionAssistantReferences.class);
-    private final CompanionAssistantReader reader = new CompanionAssistantReader(agenda, notices, references, MAPPER, Clock.fixed(NOW, ZoneOffset.UTC));
+    private final CompanionAssistantReader reader = new CompanionAssistantReader(agenda, areas, notices, references, MAPPER, Clock.fixed(NOW, ZoneOffset.UTC));
 
     @Test
-    void readsAuthoritativeAgendaAndCurrentNoticeStatesWithoutTakingActions()
+    void readsTodaysPicksWithTheAreaSummaryAndCurrentNoticeStatesWithoutTakingActions()
     {
-        when(agenda.today(Optional.empty())).thenReturn(day("READY", Optional.of("Stored agenda"), Optional.empty(), ImmutableList.of(item(1, "Actual reason"))));
+        when(areas.current()).thenReturn(new AreaProfile(Optional.of("Reviewing storage plugins"), ImmutableList.of()));
+        when(agenda.today(Optional.empty())).thenReturn(day(ImmutableList.of(item(1, "Actual reason", "done"), item(2, "Later", "tomorrow"), item(3, "Less", "less"))));
         // A delivered result reaches the phone; a quiet one, which asked nothing and needs nothing, does not.
         when(notices.taskAlerts()).thenReturn(ImmutableList.of(
                 notice("result", AppNotice.Kind.TURN_FINISHED, Optional.empty()).delivered(AssistantReport.Delivery.ANNOUNCE, "The turn delivered its work."),
@@ -62,24 +66,28 @@ class TestCompanionAssistantReader
                 notice("approval", AppNotice.Kind.APPROVAL, Optional.of(NOW.plusSeconds(30)))));
         var result = reader.today();
         assertThat(result.state()).isEqualTo("READY");
-        assertThat(result.summary()).contains("Stored agenda");
-        assertThat(result.items()).singleElement().satisfies(item -> {
+        assertThat(result.summary()).contains("Reviewing storage plugins");
+        assertThat(result.items().getFirst()).satisfies(item -> {
             assertThat(item.reason()).isEqualTo("Actual reason");
             assertThat(item.status()).isEqualTo("done");
             assertThat(item.doneText()).contains("Completed on the Mac");
         });
+        // The phone knows set aside, not tomorrow or "less like this".
+        assertThat(result.items()).extracting(CompanionAssistantContract.TodayItem::status).containsExactly("done", "dismissed", "dismissed");
         assertThat(result.attention()).extracting(CompanionAssistantContract.Attention::state).containsExactly("APPROVAL_REQUIRED", "RESULT_READY");
         assertThat(result.attention().getFirst().expiresAt()).contains(NOW.plusSeconds(30).toEpochMilli());
         verify(references, times(2)).resolve(AgendaTarget.of(AgendaTarget.Kind.TASK, "workspace", "11111111-1111-4111-8111-111111111111"));
         verify(agenda).today(Optional.empty());
         verify(notices).taskAlerts();
         verifyNoMoreInteractions(agenda, notices);
+        assertThat(result.failure()).isEmpty();
     }
 
     @Test
     void disclosesShortenedReferenceTitles()
     {
-        when(agenda.today(Optional.empty())).thenReturn(day("READY", Optional.empty(), Optional.empty(), ImmutableList.of(item(1, "Reason"))));
+        when(areas.current()).thenReturn(new AreaProfile(Optional.empty(), ImmutableList.of()));
+        when(agenda.today(Optional.empty())).thenReturn(day(ImmutableList.of(item(1, "Reason", "open"))));
         var reference = new CompanionAssistantContract.Reference("workItem", "workspace", Optional.empty(), Optional.empty(), Optional.empty(), Optional.of("work"),
                 Optional.empty(), "Shortened title", Optional.of("PLANNED"));
         when(references.resolve(TARGET)).thenReturn(Optional.of(new CompanionAssistantReferences.Resolved(reference, true)));
@@ -89,24 +97,11 @@ class TestCompanionAssistantReader
     }
 
     @Test
-    void preservesEmptyRunningAndFailureStates()
-    {
-        for (String state : ImmutableList.of("NONE", "RUNNING", "FAILED")) {
-            when(agenda.today(Optional.empty())).thenReturn(day(state, Optional.empty(), Optional.of("Stored failure"), ImmutableList.of()));
-            var result = reader.today();
-            assertThat(result.state()).isEqualTo(state);
-            assertThat(result.summary()).isEmpty();
-            assertThat(result.failure()).contains("Stored failure");
-            assertThat(result.items()).isEmpty();
-        }
-    }
-
-    @Test
     void boundsCardsAndEscapedPayloadWithoutClaimingTheSelectionIsComplete()
             throws Exception
     {
-        when(agenda.today(Optional.empty())).thenReturn(day("READY", Optional.of("\u0001".repeat(20000)), Optional.empty(),
-                IntStream.range(0, 25).mapToObj(index -> item(index, "\u0001".repeat(10000))).collect(toImmutableList())));
+        when(areas.current()).thenReturn(new AreaProfile(Optional.of("\u0001".repeat(20000)), ImmutableList.of()));
+        when(agenda.today(Optional.empty())).thenReturn(day(IntStream.range(0, 25).mapToObj(index -> item(index, "\u0001".repeat(10000), "open")).collect(toImmutableList())));
         when(notices.taskAlerts()).thenReturn(IntStream.range(0, 25)
                 .mapToObj(index -> notice("notice-" + index, AppNotice.Kind.QUESTION, Optional.empty())).collect(toImmutableList()));
         var result = reader.today();
@@ -126,15 +121,15 @@ class TestCompanionAssistantReader
         verifyNoInteractions(source);
     }
 
-    private static AgendaView day(String state, Optional<String> summary, Optional<String> failure, List<AgendaView.Item> items)
+    private static AgendaView day(List<AgendaView.Item> items)
     {
-        return new AgendaView("2026-11-10", state, true, 540, Optional.of(NOW.minusSeconds(60)), Optional.empty(), summary, items, Optional.empty(), Optional.empty(), failure);
+        return new AgendaView("2026-11-10", NOW.minusSeconds(60), items, Optional.empty());
     }
 
-    private static AgendaView.Item item(int index, String why)
+    private static AgendaView.Item item(int index, String why, String status)
     {
-        return new AgendaView.Item("work:" + index, "Review", "Work title", "Work", why, Optional.of(NOW), Optional.of("workspace"), TARGET, Optional.empty(),
-                "done", false, Optional.of("Completed on the Mac"), Optional.of(NOW));
+        return new AgendaView.Item("work:" + index, "unfinished", "start", "Work title", why, Optional.of(NOW), Optional.of("workspace"), TARGET, Optional.empty(),
+                Optional.empty(), Optional.empty(), Optional.empty(), status, false, Optional.of("Completed on the Mac"), Optional.of(NOW));
     }
 
     private static AppNotice notice(String id, AppNotice.Kind kind, Optional<Instant> expiry)

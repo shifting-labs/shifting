@@ -14,7 +14,6 @@
 package com.bytequay.app.agenda;
 
 import com.bytequay.core.domain.AgendaCalendar;
-import com.bytequay.core.domain.AgendaRecap;
 import com.bytequay.core.domain.AgendaTarget;
 import com.google.common.collect.ImmutableList;
 
@@ -25,54 +24,43 @@ import java.util.Optional;
 import static java.util.Objects.requireNonNull;
 
 /**
- * Today's agenda as a Home page draws it.
+ * Today's picks as the Assistant and Home draw them, in the order they were first shown.
  *
- * @param state NONE before today's agenda exists, RUNNING while one is being made, READY or FAILED
- * @param at when the schedule makes it, as minutes past midnight, while today's has not been made
- * @param failure why the last attempt failed: the whole state when FAILED, or a ready agenda's failed Make again
- * @param calendar how much of the day the user's calendar held when the agenda was made
+ * @param calendar how much of the day the user's calendar held when the list was made
  */
-public record AgendaView(
-        String day,
-        String state,
-        boolean enabled,
-        int at,
-        Optional<Instant> generatedAt,
-        Optional<String> model,
-        Optional<String> summary,
-        List<Item> items,
-        Optional<AgendaRecap> recap,
-        Optional<AgendaCalendar> calendar,
-        Optional<String> failure)
+public record AgendaView(String day, Instant generatedAt, List<Item> items, Optional<AgendaCalendar> calendar)
 {
     public AgendaView
     {
         requireNonNull(day, "day is null");
-        requireNonNull(state, "state is null");
         requireNonNull(generatedAt, "generatedAt is null");
-        requireNonNull(model, "model is null");
-        requireNonNull(summary, "summary is null");
         items = ImmutableList.copyOf(items);
-        requireNonNull(recap, "recap is null");
         requireNonNull(calendar, "calendar is null");
-        requireNonNull(failure, "failure is null");
     }
 
     /**
-     * @param status open, done or dismissed
+     * @param reason asked, unfinished, focus or explore
+     * @param action the step the button names, such as re_review or merge
+     * @param area the area key, such as "owner/repo:plugin/storage"
+     * @param size S, M, L or XL
+     * @param upNextOf the finished pick this one was suggested under
+     * @param status open, done, tomorrow or less
      * @param byYou whether the user marked it, rather than a stored fact closing it
      * @param doneText what closed it, such as "Merged"
      */
     public record Item(
             String ref,
+            String reason,
             String action,
             String title,
-            String label,
             String why,
             Optional<Instant> at,
             Optional<String> workspaceId,
             AgendaTarget target,
             Optional<String> where,
+            Optional<String> area,
+            Optional<String> size,
+            Optional<String> upNextOf,
             String status,
             boolean byYou,
             Optional<String> doneText,

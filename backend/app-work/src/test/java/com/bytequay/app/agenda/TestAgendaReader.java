@@ -52,7 +52,6 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
-import io.github.shiftinglabs.codej.Tool;
 import org.junit.jupiter.api.Test;
 import org.mockito.MockMakers;
 import org.springframework.beans.factory.ObjectProvider;
@@ -106,8 +105,8 @@ class TestAgendaReader
                 new PrTimelineEvent(2L, "commented", "codecov[bot]", NOW.minusSeconds(3500), "SECRET-BOT-REPORT", Optional.empty()),
                 new PrTimelineEvent(3L, "committed", "me", NOW.minusSeconds(3400), "SECRET-COMMIT-MESSAGE", Optional.empty())))));
 
-        AgendaSnapshot snapshot = reader().read(LocalDate.parse("2026-10-16"), SINCE, false, ImmutableList.of(), AgendaCalendar.of("off"));
-        Tool tool = new AgendaPages(snapshot, mapper).tool();
+        AgendaSnapshot snapshot = reader().read(LocalDate.parse("2026-10-16"), SINCE, ImmutableList.of(), AgendaCalendar.of("off"));
+        AgendaPages tool = new AgendaPages(snapshot, mapper);
         StringBuilder everything = new StringBuilder();
         for (String kind : ImmutableList.of("overview", "changes", "mine", "tasks", "asks", "epics", "history")) {
             everything.append(tool.call("{\"kind\":\"" + kind + "\"}"));
@@ -136,7 +135,7 @@ class TestAgendaReader
         when(credentials.cachedLogin()).thenReturn(Optional.of("me"));
         when(pullRequests.listAttentionCandidates()).thenReturn(ImmutableList.of(copilot, blocked));
 
-        AgendaSnapshot snapshot = reader().read(LocalDate.parse("2026-10-16"), SINCE, false, ImmutableList.of(), AgendaCalendar.of("off"));
+        AgendaSnapshot snapshot = reader().read(LocalDate.parse("2026-10-16"), SINCE, ImmutableList.of(), AgendaCalendar.of("off"));
 
         assertThat(snapshot.mine()).extracting(AgendaSnapshot.Mine::ref).containsExactly("pr:owner/repository#31402");
         // Approved is not ready to merge while GitHub blocks the merge.
@@ -152,7 +151,7 @@ class TestAgendaReader
         when(pullRequests.listAttentionCandidates()).thenReturn(ImmutableList.of(asked, snoozed));
         when(marks.snoozedKeys()).thenReturn(ImmutableSet.of("pr:31378"));
 
-        AgendaSnapshot snapshot = reader().read(LocalDate.parse("2026-10-16"), SINCE, false, ImmutableList.of(), AgendaCalendar.of("off"));
+        AgendaSnapshot snapshot = reader().read(LocalDate.parse("2026-10-16"), SINCE, ImmutableList.of(), AgendaCalendar.of("off"));
 
         assertThat(snapshot.asks()).extracting(AgendaSnapshot.Ask::ref).containsExactly("pr:owner/repository#31377");
         assertThat(snapshot.refs()).doesNotContainKey("pr:owner/repository#31378");
@@ -162,7 +161,7 @@ class TestAgendaReader
     void readsCirclesWithoutAskingGitHubWhoTheUserIs()
     {
         // The assistant reads this inside a turn; on a cold cache, naming the account would be a request to GitHub.
-        reader().read(LocalDate.parse("2026-10-16"), SINCE, false, ImmutableList.of(), AgendaCalendar.of("off"));
+        reader().read(LocalDate.parse("2026-10-16"), SINCE, ImmutableList.of(), AgendaCalendar.of("off"));
 
         verify(credentials, never()).resolveGitHubCredential();
     }
@@ -175,7 +174,7 @@ class TestAgendaReader
                 Optional.empty(), Optional.empty(), "Finished task", Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), "The response is ready.",
                 "owner/repository", "lane", Optional.empty(), NOW, Optional.empty())));
 
-        AgendaSnapshot snapshot = reader().read(LocalDate.parse("2026-10-16"), SINCE, false, ImmutableList.of(), AgendaCalendar.of("off"));
+        AgendaSnapshot snapshot = reader().read(LocalDate.parse("2026-10-16"), SINCE, ImmutableList.of(), AgendaCalendar.of("off"));
 
         assertThat(snapshot.tasks()).singleElement().satisfies(task -> assertThat(task.findings()).isEmpty());
         verify(localReviews, never()).findingsForAgent(any());
@@ -198,7 +197,7 @@ class TestAgendaReader
         when(markers.findEpic("github.com", 41)).thenReturn(Optional.of(new IssueEpic("github.com", 41, "org/repo", 7, true, NOW)));
         when(work.list("workspace")).thenReturn(ImmutableList.of(work("local-child", "LOCAL:local-parent"), work("issue-child", "ISSUE:github.com:41")));
 
-        AgendaSnapshot snapshot = reader().read(LocalDate.parse("2026-10-16"), SINCE, false, ImmutableList.of(), AgendaCalendar.of("off"));
+        AgendaSnapshot snapshot = reader().read(LocalDate.parse("2026-10-16"), SINCE, ImmutableList.of(), AgendaCalendar.of("off"));
 
         assertThat(snapshot.epics()).extracting(AgendaSnapshot.EpicEntry::title).containsExactly("Private connector work", "#7");
         assertThat(snapshot.epics().getFirst().ready()).extracting(AgendaSnapshot.Ready::ref).containsExactly(AgendaRefs.work("local-child"));

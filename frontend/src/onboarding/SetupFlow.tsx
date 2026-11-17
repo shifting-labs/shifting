@@ -20,8 +20,8 @@ import { AUTOMATION_STEPS, includesLevel, levelIndex } from '../agents/developme
 import { AutomationSlider, CiProviderSelect } from '../agents/AutomationControl';
 import { AgentModelControls, type ModelChoice } from '../settings/ModelsPage';
 import { modelEffort } from '../settings/model';
-import { SettingsCard, SettingsRow, TimePill, Toggle } from '../settings/primitives';
-import type { AgendaScheduleDto, AppPreferencesDto, AppThemeDto, AssistantPermissionsDto, DevelopmentAutomationDto, ModelSettingsDto, SetupPreferencesDto, SetupStep } from '../types';
+import { SettingsCard, SettingsRow, Toggle } from '../settings/primitives';
+import type { AppPreferencesDto, AppThemeDto, AssistantPermissionsDto, DevelopmentAutomationDto, ModelSettingsDto, SetupPreferencesDto, SetupStep } from '../types';
 import AgentSetup from './AgentSetup';
 import FeaturePreview from './FeaturePreview';
 import { SETUP_CHANGED, SETUP_STEPS } from './setup';
@@ -41,7 +41,6 @@ export default function SetupFlow({ initial, connected, revisit = false, onSaved
   const [preferences, setPreferences] = useState<AppPreferencesDto | null>(null);
   const [models, setModels] = useState<ModelSettingsDto | null>(null);
   const [automation, setAutomation] = useState<DevelopmentAutomationDto | null>(null);
-  const [agenda, setAgenda] = useState<AgendaScheduleDto | null>(null);
   const [permissions, setPermissions] = useState<AssistantPermissionsDto | null>(null);
   const [assistantEnabled, setAssistantEnabled] = useState(initial.assistantEnabled);
   const [choice, setChoice] = useState<ModelChoice | null>(null);
@@ -60,11 +59,10 @@ export default function SetupFlow({ initial, connected, revisit = false, onSaved
   const load = useCallback(async () => {
     setError(null);
     try {
-      const [prefs, catalog, savedAutomation, schedule, actions] = await Promise.all([
-        window.bridge.getAppPreferences(), window.bridge.getModelSettings(), window.bridge.getDevelopmentAutomation(),
-        window.bridge.getAgendaSchedule(), window.bridge.getAssistantPermissions(),
+      const [prefs, catalog, savedAutomation, actions] = await Promise.all([
+        window.bridge.getAppPreferences(), window.bridge.getModelSettings(), window.bridge.getDevelopmentAutomation(), window.bridge.getAssistantPermissions(),
       ]);
-      setPreferences(prefs); setModels(current => current ?? catalog); setAutomation(savedAutomation); setAgenda(schedule); setPermissions(actions);
+      setPreferences(prefs); setModels(current => current ?? catalog); setAutomation(savedAutomation); setPermissions(actions);
     }
     catch (failure) { report(failure); }
   }, [report]);
@@ -113,21 +111,18 @@ export default function SetupFlow({ initial, connected, revisit = false, onSaved
   const ciProviders = providers.filter(provider => provider.capabilities.permissionPolicies.includes('CI_AUTOFIX'));
   const ciSupported = automation?.ciLaneId != null ? ciProviders.some(provider => provider.id === automation.ciLaneId)
     : canUseAgent(models, 'DEVELOPMENT', 'CI_AUTOFIX');
-  const loaded = preferences !== null && models !== null && automation !== null && agenda !== null && permissions !== null;
+  const loaded = preferences !== null && models !== null && automation !== null && permissions !== null;
   const nextDisabled = !loaded || busy || checking || connecting || step === 'GITHUB' && !connected || step === 'AGENT' && !ready.any
     || step === 'DEFAULTS' && !selectionUsable || ['AUTOMATION', 'FEATURES'].includes(step) && !ready.development
     || step === 'AUTOMATION' && automation !== null && includesLevel(automation.level, 'CI_FIX') && !ciSupported;
 
   const next = () => act(async () => {
-    if (nextDisabled || models === null || automation === null || agenda === null || permissions === null) return;
+    if (nextDisabled || models === null || automation === null || permissions === null) return;
     if (step === 'DEFAULTS' && selection !== null) {
       receiveModels(await window.bridge.setAgentModel('DEVELOPMENT', selection.configId, selection.model, selection.effort));
     }
     if (step === 'AUTOMATION') setAutomation(await window.bridge.saveDevelopmentAutomation(automation));
-    if (step === 'FEATURES') {
-      setAgenda(await window.bridge.saveAgendaSchedule(agenda));
-      setPermissions(await window.bridge.saveAssistantPermissions(permissions));
-    }
+    if (step === 'FEATURES') setPermissions(await window.bridge.saveAssistantPermissions(permissions));
     await saveStep(SETUP_STEPS[index + 1]?.id ?? 'COMPLETE');
   });
 
@@ -188,14 +183,6 @@ export default function SetupFlow({ initial, connected, revisit = false, onSaved
           <FeaturePreview feature="automation" />
         </>}
         {step === 'FEATURES' && <div className="setup-features">
-          <section className="setup-feature"><SettingsRow title="Today · Daily agenda" subtitle="A daily shortlist from your work. Runs on your working days and uses a model session.">
-            <Toggle label="Enable daily agenda" on={agenda.enabled} disabled={busy || !ready.development} onChange={enabled => setAgenda({ ...agenda, enabled })} />
-          </SettingsRow>
-            {agenda.enabled && <SettingsRow title="Make it at" subtitle="Change working days in Settings">
-              <TimePill minute={agenda.minute} ariaLabel="Daily agenda time" onSelect={minute => setAgenda({ ...agenda, minute })} disabled={busy} />
-            </SettingsRow>}
-            <FeaturePreview feature="today" />
-          </section>
           <section className="setup-feature"><SettingsRow title="Assistant" subtitle="Ask about your day and the work on screen. Uses your model when you send a message.">
             <Toggle label="Enable Assistant" on={assistantEnabled} disabled={busy || !ready.development} onChange={setAssistantEnabled} />
           </SettingsRow>

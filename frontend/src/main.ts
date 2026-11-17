@@ -1753,10 +1753,15 @@ function registerIpc(): void {
   ipcMain.handle('agenda:today', (_event, workspaceId: unknown) =>
     backendJson(`${backendBase()}/api/agenda/today${typeof workspaceId === 'string' && workspaceId !== '' ? `?workspaceId=${encodeURIComponent(workspaceId)}` : ''}`,
       { headers: agentHeaders() }));
-  ipcMain.handle('agenda:again', () => backendJson(`${backendBase()}/api/agenda/today/run`, { method: 'POST', headers: agentHeaders() }));
   ipcMain.handle('agenda:mark', (_event, ref: unknown, mark: unknown) =>
-    backendJson(`${backendBase()}/api/agenda/today/marks`, jsonInit('PUT', { ref, mark: mark === 'DONE' || mark === 'DISMISSED' ? mark : null }, agentHeaders())));
+    backendJson(`${backendBase()}/api/agenda/today/marks`, jsonInit('PUT', { ref, mark: mark === 'DONE' || mark === 'TOMORROW' || mark === 'LESS' ? mark : null }, agentHeaders())));
   ipcMain.handle('agenda:start', (_event, ref: unknown) => backendJson(`${backendBase()}/api/agenda/today/start`, jsonInit('POST', { ref }, agentHeaders())));
+  ipcMain.handle('agenda:picks', () => backendJson(`${backendBase()}/api/agenda/picks`, { headers: agentHeaders() }));
+  ipcMain.handle('agenda:picks:save', (_event, pinned: unknown, muted: unknown, personalized: unknown) =>
+    backendJson(`${backendBase()}/api/agenda/picks`, jsonInit('PUT', { pinned, muted, personalized: personalized === true }, agentHeaders())));
+  ipcMain.handle('agenda:picks:undo-less', (_event, ref: unknown) =>
+    backendJson(`${backendBase()}/api/agenda/picks/less?ref=${encodeURIComponent(String(ref))}`, { method: 'DELETE', headers: agentHeaders() }));
+  ipcMain.handle('agenda:picks:reset', () => backendJson(`${backendBase()}/api/agenda/picks/reset`, { method: 'POST', headers: agentHeaders() }));
   ipcMain.handle('assistant:conversations', () => backendJson(`${backendBase()}/api/assistant/conversations`, { headers: agentHeaders() }));
   ipcMain.handle('assistant:conversation', (_event, conversationId: unknown) =>
     backendJson(`${backendBase()}/api/assistant/conversations/${encodeURIComponent(String(conversationId))}`, { headers: agentHeaders() }));

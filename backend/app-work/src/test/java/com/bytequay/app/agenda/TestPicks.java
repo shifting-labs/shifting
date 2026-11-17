@@ -1,0 +1,250 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package com.bytequay.app.agenda;
+
+import com.bytequay.app.activity.AreaGrowth;
+import com.bytequay.app.activity.AreaProfile;
+import com.bytequay.app.agenda.AgendaSnapshot.Ask;
+import com.bytequay.app.agenda.AgendaSnapshot.EpicEntry;
+import com.bytequay.app.agenda.AgendaSnapshot.Mine;
+import com.bytequay.app.agenda.AgendaSnapshot.Other;
+import com.bytequay.app.agenda.AgendaSnapshot.RefInfo;
+import com.bytequay.core.domain.Activity;
+import com.bytequay.core.domain.AgendaCalendar;
+import com.bytequay.core.domain.AgendaDay;
+import com.bytequay.core.domain.AgendaItem;
+import com.bytequay.core.domain.AgendaItem.Reason;
+import com.bytequay.core.domain.AgendaTarget;
+import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableMap;
+import com.google.common.collect.ImmutableSet;
+import org.junit.jupiter.api.Test;
+
+import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
+
+class TestPicks
+{
+    private static final Instant NOW = Instant.parse("2026-11-13T09:00:00Z");
+    private static final Instant SINCE = NOW.minus(Duration.ofDays(1));
+    private static final String STORAGE = "owner/repo:plugin/storage";
+    private static final String CATALOG = "owner/repo:plugin/catalog";
+    private static final String METASTORE = "owner/repo:plugin/metastore";
+    private static final AreaProfile PROFILE = new AreaProfile(Optional.empty(), ImmutableList.of(
+            new AreaProfile.Area("owner/repo", Optional.of("plugin/storage"), Optional.empty(), 0.42, AreaProfile.Trend.RISING,
+                    ImmutableMap.of(Activity.Verb.REVIEWED, 6), ImmutableList.of()),
+            new AreaProfile.Area("owner/repo", Optional.of("plugin/catalog"), Optional.empty(), 0.21, AreaProfile.Trend.STEADY,
+                    ImmutableMap.of(Activity.Verb.REVIEWED, 3), ImmutableList.of())));
+    private static final Picks.Slots FULL_DAY = new Picks.Slots(5, false, true);
+
+    private final Map<String, RefInfo> refs = new LinkedHashMap<>();
+    private final Map<Long, String> areas = new LinkedHashMap<>();
+
+    @Test
+    void asksComeFirstThenUnfinishedWorkThenFocusWithinTheCaps()
+    {
+        List<Picks.Candidate> candidates = Picks.candidates(day(), context(PickSettings.DEFAULT, ImmutableList.of()));
+
+        List<AgendaItem> list = Picks.fill(ImmutableList.of(), ImmutableSet.of(), ImmutableSet.of(), candidates, FULL_DAY, NOW);
+
+        assertThat(list).extracting(AgendaItem::ref, AgendaItem::reason, AgendaItem::action).containsExactly(
+                tuple("pr:owner/repo#34", Reason.ASKED, AgendaItem.Action.RE_REVIEW),
+                tuple("pr:owner/gateway#612", Reason.UNFINISHED, AgendaItem.Action.MERGE),
+                tuple("work:w22", Reason.UNFINISHED, AgendaItem.Action.START),
+                // #102 is riley's second focus pick and #103 would be a third open pick in plugin/storage.
+                tuple("pr:owner/repo#101", Reason.FOCUS, AgendaItem.Action.REVIEW),
+                tuple("pr:owner/repo#105", Reason.EXPLORE, AgendaItem.Action.REVIEW));
+        assertThat(list).extracting(AgendaItem::why).containsExactly(
+                "riley pushed 3 commits since your review",
+                "Approved, and checks pass",
+                "Next in Snapshot metadata",
+                "In plugin/storage, your busiest area",
+                "40 lines in plugin/metastore, next to your storage work");
+        assertThat(list.getFirst().size()).contains(AgendaItem.Size.M);
+        assertThat(list.get(3).area()).contains(STORAGE);
+    }
+
+    @Test
+    void aShownPickKeepsItsPlaceAndAFinishGetsOneUpNextUnderIt()
+    {
+        List<Picks.Candidate> candidates = Picks.candidates(day(), context(PickSettings.DEFAULT, ImmutableList.of()));
+        List<AgendaItem> first = Picks.fill(ImmutableList.of(), ImmutableSet.of(), ImmutableSet.of(), candidates, FULL_DAY, NOW);
+
+        // The re-review was submitted: its slot goes to the best pick left, ten points nearer in the same area.
+        List<AgendaItem> next = Picks.fill(first, ImmutableSet.of("pr:owner/repo#34"), ImmutableSet.of("pr:owner/repo#34"), candidates, FULL_DAY, NOW);
+
+        assertThat(next).extracting(AgendaItem::ref).containsExactly("pr:owner/repo#34", "pr:owner/repo#103", "pr:owner/gateway#612", "work:w22",
+                "pr:owner/repo#101", "pr:owner/repo#105");
+        assertThat(next.get(1).upNextOf()).contains("pr:owner/repo#34");
+        // A second fill gives the same finish no second Up next.
+        assertThat(Picks.fill(next, ImmutableSet.of("pr:owner/repo#34"), ImmutableSet.of("pr:owner/repo#34"), candidates, FULL_DAY, NOW)).isEqualTo(next);
+    }
+
+    @Test
+    void anAskThatWaitedOverADayIsUpNextBeforeWorkNearer()
+    {
+        Picks.Slots two = new Picks.Slots(2, false, false);
+        List<AgendaItem> shown = Picks.fill(ImmutableList.of(), ImmutableSet.of(), ImmutableSet.of(), Picks.candidates(day(), context(PickSettings.DEFAULT, ImmutableList.of())),
+                two, NOW);
+        assertThat(shown).extracting(AgendaItem::ref).containsExactly("pr:owner/repo#34", "pr:owner/gateway#612");
+
+        // Later that day another approved change waits next to #612, and a review asked for yesterday arrives.
+        AgendaSnapshot later = day();
+        pull(613, "owner/gateway", "owner/gateway", NOW.minus(Duration.ofDays(1)));
+        pull(640, "owner/other", "owner/other", NOW.minus(Duration.ofHours(30)));
+        later = new AgendaSnapshot(later.overview(), later.changes(),
+                ImmutableList.<Mine>builder().addAll(later.mine()).add(approved("pr:owner/gateway#613")).build(), later.tasks(),
+                ImmutableList.<Ask>builder().addAll(later.asks()).add(new Ask("pr:owner/other#640", "review_requested", "Cache tag lookups per connection",
+                        Optional.of("sam"), false, Optional.of(NOW.minus(Duration.ofHours(30))), Optional.of(20), Optional.empty(), Optional.empty(), Optional.empty())).build(),
+                later.epics(), later.history(), later.others(), refs);
+
+        List<AgendaItem> next = Picks.fill(shown, ImmutableSet.of("pr:owner/gateway#612"), ImmutableSet.of("pr:owner/gateway#612"),
+                Picks.candidates(later, context(PickSettings.DEFAULT, ImmutableList.of())), two, NOW);
+
+        assertThat(next).extracting(AgendaItem::ref).containsExactly("pr:owner/repo#34", "pr:owner/gateway#612", "pr:owner/other#640");
+        assertThat(next.getLast().upNextOf()).contains("pr:owner/gateway#612");
+    }
+
+    @Test
+    void theDaysSizeFollowsTheFreeHours()
+    {
+        assertThat(Picks.slots(Optional.empty(), true, 2)).isEqualTo(new Picks.Slots(5, false, true));
+        assertThat(Picks.slots(Optional.of(calendar(false, "09:00", "12:00")), true, 2)).isEqualTo(new Picks.Slots(3, false, true));
+        assertThat(Picks.slots(Optional.of(calendar(false, "09:00", "10:30")), true, 2)).isEqualTo(new Picks.Slots(2, false, false));
+        // Explore needs two known areas; a day off or an all-day event keeps only asks.
+        assertThat(Picks.slots(Optional.empty(), true, 1).explore()).isFalse();
+        assertThat(Picks.slots(Optional.of(calendar(true, "09:00", "18:00")), true, 2).asksOnly()).isTrue();
+        assertThat(Picks.slots(Optional.empty(), false, 2).asksOnly()).isTrue();
+
+        List<Picks.Candidate> candidates = Picks.candidates(day(), context(PickSettings.DEFAULT, ImmutableList.of()));
+        assertThat(Picks.fill(ImmutableList.of(), ImmutableSet.of(), ImmutableSet.of(), candidates, new Picks.Slots(5, true, false), NOW))
+                .extracting(AgendaItem::reason).containsOnly(Reason.ASKED);
+    }
+
+    @Test
+    void theUsersFeedbackShapesFocusAndExplore()
+    {
+        // A muted area makes no focus pick; a "less like this" sinks another area's under the bar.
+        PickSettings settings = new PickSettings(ImmutableList.of(), ImmutableList.of(STORAGE), true,
+                ImmutableList.of(new PickSettings.Less("pr:owner/repo#90", "Bump client dependencies", Optional.of(CATALOG), NOW.minus(Duration.ofDays(2)))),
+                Optional.empty());
+        List<Picks.Candidate> candidates = Picks.candidates(day(), context(settings, ImmutableList.of()));
+        assertThat(candidates).extracting(candidate -> candidate.item().ref()).doesNotContain("pr:owner/repo#101", "pr:owner/repo#103");
+        assertThat(candidates).filteredOn(candidate -> candidate.item().ref().equals("pr:owner/repo#107")).singleElement()
+                .satisfies(candidate -> assertThat(candidate.points()).isLessThan(Picks.BAR));
+        // The ask in a muted area still comes: someone waits on the user there.
+        assertThat(candidates).extracting(candidate -> candidate.item().ref()).contains("pr:owner/repo#34");
+
+        // Two ignored explore picks rest their area for 14 days, and personalization off makes neither kind.
+        List<AgendaDay> earlier = ImmutableList.of(shownExplore(NOW.minus(Duration.ofDays(1))), shownExplore(NOW.minus(Duration.ofDays(2))));
+        assertThat(Picks.candidates(day(), context(PickSettings.DEFAULT, earlier))).extracting(candidate -> candidate.item().reason()).doesNotContain(Reason.EXPLORE);
+        PickSettings off = new PickSettings(ImmutableList.of(), ImmutableList.of(), false, ImmutableList.of(), Optional.empty());
+        assertThat(Picks.candidates(day(), context(off, ImmutableList.of()))).extracting(candidate -> candidate.item().reason())
+                .doesNotContain(Reason.FOCUS, Reason.EXPLORE);
+    }
+
+    @Test
+    void aPickShownBeforeWithNothingNewSinksADayAtATime()
+    {
+        AgendaItem shown = Picks.candidates(day(), context(PickSettings.DEFAULT, ImmutableList.of())).stream()
+                .filter(candidate -> candidate.item().ref().equals("pr:owner/repo#101")).findFirst().orElseThrow().item();
+        int fresh = points("pr:owner/repo#101", ImmutableList.of());
+        int twice = points("pr:owner/repo#101", ImmutableList.of(earlierDay(shown, NOW.minus(Duration.ofDays(1))), earlierDay(shown, NOW.minus(Duration.ofDays(2)))));
+        assertThat(fresh - twice).isEqualTo(30);
+    }
+
+    private int points(String ref, List<AgendaDay> earlier)
+    {
+        return Picks.candidates(day(), context(PickSettings.DEFAULT, earlier)).stream().filter(candidate -> candidate.item().ref().equals(ref)).findFirst()
+                .orElseThrow().points();
+    }
+
+    /** The design's sample day: riley's re-review, an approved change of the user's, an Epic's next item and pull requests around plugin/storage. */
+    private AgendaSnapshot day()
+    {
+        refs.clear();
+        areas.clear();
+        List<Ask> asks = ImmutableList.of(new Ask("pr:owner/repo#34", "re_review", "Evict stale snapshot entries from the metadata cache", Optional.of("riley"), true,
+                Optional.of(NOW.minus(Duration.ofDays(2))), Optional.of(200), Optional.of("passing"), Optional.of(3), Optional.empty()));
+        pull(34, "owner/repo", STORAGE, NOW.minus(Duration.ofDays(2)));
+        List<Mine> mine = ImmutableList.of(approved("pr:owner/gateway#612"));
+        pull(612, "owner/gateway", "owner/gateway", NOW.minus(Duration.ofDays(3)));
+        refs.put("work:w22", new RefInfo(Optional.of(NOW), Optional.of("ws1"), AgendaTarget.of(AgendaTarget.Kind.WORK, "ws1", "w22")));
+        List<EpicEntry> epics = ImmutableList.of(new EpicEntry("epic:E1", "Snapshot metadata", 3, 6, 0, 0, 0, ImmutableList.of(),
+                ImmutableList.of(new AgendaSnapshot.Ready("work:w22", "Expose snapshot id in table metadata", "NORMAL", 0))));
+        List<Other> others = ImmutableList.of(
+                other(101, "riley", 120, STORAGE),
+                other(102, "riley", 30, STORAGE),
+                other(103, "sam", 60, STORAGE),
+                other(104, "alex", 60, STORAGE),
+                other(105, "alex", 40, METASTORE),
+                other(106, "alex", 400, METASTORE),
+                other(107, "alex", 80, CATALOG));
+        AgendaSnapshot.Overview overview = new AgendaSnapshot.Overview("2026-11-13", "FRIDAY", SINCE, new AgendaSnapshot.Counts(0, 1, 0, 1, 1), ImmutableList.of(),
+                Optional.empty());
+        return new AgendaSnapshot(overview, ImmutableList.of(), mine, ImmutableList.of(), asks, epics, ImmutableList.of(), others, refs);
+    }
+
+    private static Mine approved(String ref)
+    {
+        return new Mine(ref, "Route reads by client tags", false, new AgendaSnapshot.Review(Optional.of("approved"), ImmutableList.of("sam"), ImmutableList.of()),
+                Optional.of("passing"), ImmutableList.of(), Optional.of(true), false, Optional.empty(), Optional.empty(), 30);
+    }
+
+    private void pull(int number, String repository, String area, Instant at)
+    {
+        refs.put("pr:" + repository + "#" + number, new RefInfo(Optional.of(at), Optional.of("ws1"), AgendaTarget.pull(number, repository, number, Optional.of("ws1"))));
+        areas.put((long) number, area);
+    }
+
+    private Other other(int number, String author, int lines, String area)
+    {
+        areas.put((long) number, area);
+        return new Other("pr:owner/repo#" + number, number, "owner/repo", number, "Change " + number, Optional.of(author), lines, Optional.of(NOW.minus(Duration.ofDays(5))),
+                Optional.of("ws1"));
+    }
+
+    private Picks.Context context(PickSettings settings, List<AgendaDay> earlier)
+    {
+        return new Picks.Context(PROFILE, areas, ImmutableMap.of(STORAGE, AreaGrowth.Level.REGULAR), settings, SINCE, NOW, 24, earlier);
+    }
+
+    private static AgendaDay shownExplore(Instant at)
+    {
+        AgendaItem explore = new AgendaItem("pr:owner/repo#" + at.getEpochSecond(), Reason.EXPLORE, AgendaItem.Action.REVIEW, "Earlier explore", "", Optional.empty(),
+                Optional.of("ws1"), AgendaTarget.pull(1, "owner/repo", 1, Optional.of("ws1")), Optional.empty(), Optional.of(METASTORE), Optional.of(AgendaItem.Size.S),
+                Optional.of("alex"), Optional.empty());
+        return earlierDay(explore, at);
+    }
+
+    private static AgendaDay earlierDay(AgendaItem item, Instant at)
+    {
+        return new AgendaDay(LocalDate.ofInstant(at, ZoneOffset.UTC), at, at.minus(Duration.ofDays(1)), at, ImmutableSet.of(), ImmutableList.of(item),
+                ImmutableMap.of(), Optional.empty());
+    }
+
+    private static AgendaCalendar calendar(boolean allDay, String from, String to)
+    {
+        return new AgendaCalendar("used", 1, allDay, ImmutableList.of(), ImmutableList.of(new AgendaCalendar.Block(from, to)));
+    }
+}

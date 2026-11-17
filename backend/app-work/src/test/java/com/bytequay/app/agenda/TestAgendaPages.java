@@ -16,7 +16,6 @@ package com.bytequay.app.agenda;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.ImmutableSet;
-import io.github.shiftinglabs.codej.Tool;
 import org.junit.jupiter.api.Test;
 
 import java.util.Set;
@@ -31,22 +30,19 @@ class TestAgendaPages
     void pagesHoldOnlyTheFieldsEachKindNames()
             throws Exception
     {
-        AgendaPages pages = new AgendaPages(AgendaFixtures.friday(1), mapper);
-        Tool tool = pages.tool();
-        assertThat(tool.name()).isEqualTo("agenda_context");
-        assertThat(tool.subagents()).isTrue();
+        AgendaPages tool = new AgendaPages(AgendaFixtures.friday(1), mapper);
 
         JsonNode overview = read(tool, "{\"kind\":\"overview\"}");
-        assertThat(keys(overview)).isEqualTo(ImmutableSet.of("today", "weekday", "recapDay", "since", "counts", "calendar", "nextPage"));
+        assertThat(keys(overview)).isEqualTo(ImmutableSet.of("today", "weekday", "since", "counts", "calendar", "nextPage"));
         // A calendar that was not read says only so.
         assertThat(keys(overview.path("calendar"))).isEqualTo(ImmutableSet.of("state"));
         assertThat(keys(entry(tool, "changes"))).isEqualTo(ImmutableSet.of("ref", "title", "facts", "at"));
-        assertThat(keys(entry(tool, "mine"))).isEqualTo(ImmutableSet.of("ref", "title", "draft", "review", "ci", "mergeable", "mergeBlocked", "quietSince"));
+        assertThat(keys(entry(tool, "mine"))).isEqualTo(ImmutableSet.of("ref", "title", "draft", "review", "ci", "mergeable", "mergeBlocked", "quietSince", "lines"));
         assertThat(keys(entry(tool, "tasks"))).isEqualTo(ImmutableSet.of("ref", "kind", "title", "state", "waitingFor", "question", "idleSince", "pr", "work", "findings"));
         assertThat(keys(entry(tool, "asks"))).isEqualTo(ImmutableSet.of("ref", "why", "title", "from", "circle", "since", "lines", "ci"));
         assertThat(keys(entry(tool, "epics"))).isEqualTo(ImmutableSet.of("ref", "title", "done", "total", "blocked", "proposals", "newChildren", "ready"));
         JsonNode history = read(tool, "{\"kind\":\"history\"}");
-        assertThat(keys(history)).isEqualTo(ImmutableSet.of("days", "week", "nextPage"));
+        assertThat(keys(history)).isEqualTo(ImmutableSet.of("days", "nextPage"));
         assertThat(history.path("days").path(0).path("items").path(0).path("outcome").asText()).isEqualTo("open");
     }
 
@@ -54,7 +50,7 @@ class TestAgendaPages
     void pagesTwentyEntriesAtATime()
             throws Exception
     {
-        Tool tool = new AgendaPages(AgendaFixtures.friday(25), mapper).tool();
+        AgendaPages tool = new AgendaPages(AgendaFixtures.friday(25), mapper);
 
         JsonNode first = read(tool, "{\"kind\":\"changes\"}");
         assertThat(first.path("entries").size()).isEqualTo(20);
@@ -70,9 +66,8 @@ class TestAgendaPages
             throws Exception
     {
         AgendaPages pages = new AgendaPages(AgendaFixtures.friday(0), mapper);
-        Tool tool = pages.tool();
-        read(tool, "{\"kind\":\"tasks\"}");
-        read(tool, "{\"kind\":\"history\"}");
+        read(pages, "{\"kind\":\"tasks\"}");
+        read(pages, "{\"kind\":\"history\"}");
 
         assertThat(pages.served()).containsEntry("task:t1", "tasks")
                 // A task names its pull request and work item; the reply may pick those too.
@@ -81,8 +76,6 @@ class TestAgendaPages
                 .containsEntry("pr:owner/repository#31377", "history")
                 .doesNotContainKey("pr:unserved/repo#1")
                 .doesNotContainKey("epic:E1");
-        assertThat(pages.calls()).extracting(call -> call.kind() + "/" + call.page()).containsExactly("tasks/0", "history/0");
-        assertThat(pages.calls().getFirst().chars()).isPositive();
     }
 
     @Test
@@ -90,23 +83,22 @@ class TestAgendaPages
             throws Exception
     {
         AgendaPages pages = new AgendaPages(AgendaFixtures.friday(0), mapper);
-        Tool tool = pages.tool();
+        AgendaPages tool = pages;
 
         assertThat(read(tool, "{\"kind\":\"pull_request\"}").path("error").path("message").asText()).contains("kind must be one of");
         assertThat(read(tool, "{\"kind\":\"tasks\",\"ref\":\"task:t1\"}").path("error").path("message").asText()).contains("Unknown field: ref");
         assertThat(read(tool, "{\"kind\":\"tasks\",\"page\":-1}").path("error").path("message").asText()).contains("non-negative");
         assertThat(read(tool, "not json").path("error").path("message").asText()).isEqualTo("arguments are not JSON");
         assertThat(pages.served()).isEmpty();
-        assertThat(pages.calls()).allSatisfy(call -> assertThat(call.error()).isPresent());
     }
 
-    private JsonNode entry(Tool tool, String kind)
+    private JsonNode entry(AgendaPages tool, String kind)
             throws Exception
     {
         return read(tool, "{\"kind\":\"" + kind + "\"}").path("entries").path(0);
     }
 
-    private JsonNode read(Tool tool, String arguments)
+    private JsonNode read(AgendaPages tool, String arguments)
             throws Exception
     {
         return mapper.readTree(tool.call(arguments));

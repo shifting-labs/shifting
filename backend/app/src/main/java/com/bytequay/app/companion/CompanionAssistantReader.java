@@ -13,6 +13,7 @@
  */
 package com.bytequay.app.companion;
 
+import com.bytequay.app.activity.AreaProfiles;
 import com.bytequay.app.agenda.AgendaService;
 import com.bytequay.app.agenda.AgendaView;
 import com.bytequay.app.companion.CompanionAssistantContract.Attention;
@@ -42,14 +43,17 @@ import static java.util.Objects.requireNonNull;
 public class CompanionAssistantReader
 {
     private final AgendaService agenda;
+    private final AreaProfiles areas;
     private final AppNoticeService notices;
     private final CompanionAssistantReferences references;
     private final ObjectMapper mapper;
     private final Clock clock;
 
-    public CompanionAssistantReader(AgendaService agenda, AppNoticeService notices, CompanionAssistantReferences references, ObjectMapper mapper, Clock clock)
+    public CompanionAssistantReader(AgendaService agenda, AreaProfiles areas, AppNoticeService notices, CompanionAssistantReferences references, ObjectMapper mapper,
+            Clock clock)
     {
         this.agenda = requireNonNull(agenda, "agenda is null");
+        this.areas = requireNonNull(areas, "areas is null");
         this.notices = requireNonNull(notices, "notices is null");
         this.references = requireNonNull(references, "references is null");
         this.mapper = requireNonNull(mapper, "mapper is null");
@@ -76,7 +80,9 @@ public class CompanionAssistantReader
             var reference = references.resolve(item.target());
             shortened |= reference.map(CompanionAssistantReferences.Resolved::truncated).orElse(false);
             truncated |= shortened;
-            items.add(new TodayItem(item.ref(), title, action, reason, item.status(), doneText, reference.map(CompanionAssistantReferences.Resolved::reference), shortened));
+            // The phone knows a pick as open, done or set aside; tomorrow and "less like this" both set it aside.
+            String status = item.status().equals("open") || item.status().equals("done") ? item.status() : "dismissed";
+            items.add(new TodayItem(item.ref(), title, action, reason, status, doneText, reference.map(CompanionAssistantReferences.Resolved::reference), shortened));
         }
         // Results as the Mac shows them, with the Assistant's read; a finish that asks nothing and needs nothing stays off the phone too.
         List<AppNotice> current = notices.taskAlerts().stream().filter(notice -> notice.kind() != AppNotice.Kind.TURN_FINISHED || AppNoticeService.reaches(notice))
@@ -104,11 +110,11 @@ public class CompanionAssistantReader
             attention.add(new Attention(notice.id(), title, message, state, notice.occurredAt().toEpochMilli(), notice.expiresAt().map(Instant::toEpochMilli),
                     reference.map(CompanionAssistantReferences.Resolved::reference), shortened));
         }
-        Optional<String> summary = source.summary().map(value -> text(value, 8192));
-        Optional<String> failure = source.failure().map(value -> text(value, 2000));
-        truncated |= !summary.equals(source.summary()) || !failure.equals(source.failure());
+        Optional<String> lately = areas.current().summary();
+        Optional<String> summary = lately.map(value -> text(value, 8192));
+        truncated |= !summary.equals(lately);
         while (true) {
-            Today result = new Today(1, now, source.day(), source.state(), source.enabled(), source.generatedAt().map(Instant::toEpochMilli), summary, failure,
+            Today result = new Today(1, now, source.day(), "READY", true, Optional.of(source.generatedAt().toEpochMilli()), summary, Optional.empty(),
                     items, attention, truncated);
             if (fits(mapper, result)) {
                 return result;

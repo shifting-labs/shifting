@@ -170,7 +170,7 @@ export default function SettingsWindow({ section, workspace, onWorkspacesChanged
   }, [section, loadAccount]);
 
   useEffect(() => {
-    if (section !== 'general' && section !== 'features' || quietHoursSaving.current) return;
+    if (section !== 'general' || quietHoursSaving.current) return;
     const request = ++quietHoursRequest.current;
     void window.bridge.getQuietHours().then(value => { if (request === quietHoursRequest.current) setQuietHours(value); }).catch(report);
     return () => { quietHoursRequest.current += 1; };
@@ -443,7 +443,7 @@ export default function SettingsWindow({ section, workspace, onWorkspacesChanged
               onRemoveKey={alias => saveModels(() => window.bridge.removeModelApiKey(alias))}
             />
           )}
-          {section === 'features' && <FeaturesPage quietHours={quietHours} />}
+          {section === 'features' && <FeaturesPage />}
           {section === 'workflow' && <WorkflowPage value={automation} providers={modelsScope === modelWorkspaceId ? models?.providers ?? [] : []} error={error}
             preferences={preferences} onPreferences={savePreferences}
             onChange={next => {

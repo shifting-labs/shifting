@@ -45,6 +45,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import static com.google.common.collect.ImmutableList.toImmutableList;
+import static com.google.common.collect.ImmutableSet.toImmutableSet;
 import static java.util.Comparator.comparingDouble;
 import static java.util.Objects.requireNonNull;
 
@@ -138,6 +139,24 @@ public class AreaProfiles
                             tally.counts, tally.titles.stream().limit(TITLES).collect(toImmutableList()));
                 })
                 .collect(toImmutableList()));
+    }
+
+    /**
+     * The area a pull request falls in, as an area key: by its changed paths when they were ever read, using the containers the user's own
+     * areas in that repository show, else by its title's tag, else the repository itself.
+     */
+    public String areaOf(String repository, long pullRequestId, String title, AreaProfile profile)
+    {
+        Set<String> containers = profile.areas().stream()
+                .filter(area -> area.repository().equals(repository))
+                .flatMap(area -> area.folder().stream())
+                .filter(folder -> folder.contains("/"))
+                .map(folder -> folder.substring(0, folder.indexOf('/')))
+                .collect(toImmutableSet());
+        return AreaKeys.withContainers(containers).areas(paths(pullRequestId)).stream().findFirst()
+                .or(() -> AreaKeys.tag(title))
+                .map(folder -> repository + ":" + folder)
+                .orElse(repository);
     }
 
     /** Each item's main area as an area key, the one it changed most; an item that cannot be placed belongs to its repository. */

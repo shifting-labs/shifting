@@ -203,9 +203,6 @@ export default function AssistantPanel({ open, covered = false, chatEnabled = tr
   // The lists read marks once at start, so a mark the assistant made reaches them when its receipt does.
   const marked = items.filter(item => item.receipt?.outcome === 'DONE' && (item.receipt.operation === 'ACKNOWLEDGE' || item.receipt.operation === 'SNOOZE')).length;
   useEffect(() => { if (marked > 0) void reloadHandled().catch(() => {}); }, [marked]);
-  // Today's agenda reads on open and focus, so one the assistant started reaches Today when its receipt does.
-  const making = items.filter(item => item.receipt?.outcome === 'DONE' && item.receipt.operation === 'MAKE_AGENDA').length;
-  useEffect(() => { if (making > 0) window.dispatchEvent(new Event('bytequay:agenda-changed')); }, [making]);
 
   // Sent at once, even while a reply is written, with the cards and page on screen now; the backend answers it in turn.
   const submitText = (text: string) => {

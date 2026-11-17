@@ -14,6 +14,7 @@
 package com.bytequay.app.activity;
 
 import com.google.common.base.Splitter;
+import com.google.common.collect.ImmutableSet;
 
 import java.util.Collection;
 import java.util.HashMap;
@@ -48,6 +49,12 @@ final class AreaKeys
     private AreaKeys(Set<String> containers)
     {
         this.containers = containers;
+    }
+
+    /** Keys with the containers already known, such as those the user's own areas show. */
+    static AreaKeys withContainers(Set<String> containers)
+    {
+        return new AreaKeys(ImmutableSet.copyOf(containers));
     }
 
     static AreaKeys of(Collection<String> seenPaths)

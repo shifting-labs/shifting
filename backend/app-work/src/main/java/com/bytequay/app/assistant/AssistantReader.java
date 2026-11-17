@@ -193,25 +193,26 @@ class AssistantReader
         }
     }
 
-    /** The agenda's pages as the stores stand now: new since the last ready agenda, no recap, and the calendar today's agenda read. */
+    /** The day's pages as the stores stand now: new since the previous day's first look, and the calendar today's list read. */
     AgendaSnapshot agenda(LocalDate today)
     {
-        List<AgendaDay> earlier = agendas.recent(AgendaService.EARLIER_DAYS + 1);
-        Instant since = earlier.stream().filter(day -> day.state() == AgendaDay.State.READY).map(AgendaDay::generatedAt).findFirst()
-                .orElse(clock.instant().minus(AgendaService.FIRST_LOOK));
-        // Reading the calendar again would ask Google; the busy times today's agenda read are enough to talk about the day.
-        AgendaCalendar calendar = earlier.stream().filter(day -> day.day().equals(today)).findFirst().flatMap(AgendaDay::calendar).orElse(AgendaCalendar.of("off"));
-        return agenda.read(today, since, false, earlier, calendar);
+        List<AgendaDay> recent = agendas.recent(AgendaService.EARLIER_DAYS + 1);
+        List<AgendaDay> earlier = recent.stream().filter(day -> day.day().isBefore(today)).collect(toImmutableList());
+        Instant since = earlier.stream().map(AgendaDay::generatedAt).findFirst().orElse(clock.instant().minus(AgendaService.FIRST_LOOK));
+        // Reading the calendar again would ask Google; the busy times today's list read are enough to talk about the day.
+        AgendaCalendar calendar = recent.stream().filter(day -> day.day().equals(today)).findFirst().flatMap(AgendaDay::calendar).orElse(AgendaCalendar.of("off"));
+        return agenda.read(today, since, earlier, calendar);
     }
 
-    /** Today's agenda as Home shows it: whether it is made yet, its summary, and each item with whether it is done. */
+    /** Today's picks as the Assistant shows them: each with its reason, why line and whether it is done or set aside. */
     Page today()
     {
         AgendaView view = agendaService.today(Optional.empty());
         Map<String, Optional<AgendaTarget>> refs = new LinkedHashMap<>();
         view.items().forEach(item -> refs.put(item.ref(), Optional.of(item.target())));
-        List<Planned> items = view.items().stream().map(item -> new Planned(item.ref(), item.title(), item.why(), item.status())).collect(toImmutableList());
-        return new Page(new Today("today", view.state().toLowerCase(Locale.ROOT), view.summary(), items, view.failure()), refs);
+        List<Planned> items = view.items().stream().map(item -> new Planned(item.ref(), item.reason(), item.title(), item.why(), item.status()))
+                .collect(toImmutableList());
+        return new Page(new Today("today", items), refs);
     }
 
     /** Tasks at work, waiting on the user, or recently settled, as the sidebar lists them. */
@@ -564,19 +565,18 @@ class AssistantReader
     record Match(String ref, String title, Optional<String> state, Optional<Instant> at) {}
 
     /**
-     * Today's agenda as the assistant reads it.
-     *
-     * @param state none before today's agenda is made, running while it is being made, ready or failed
+     * Today's picks as the assistant reads them.
      */
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
-    record Today(String kind, String state, Optional<String> summary, List<Planned> items, Optional<String> failure) {}
+    record Today(String kind, List<Planned> items) {}
 
     /**
-     * One of today's items.
+     * One of today's picks.
      *
-     * @param status open, done or dismissed
+     * @param reason asked, unfinished, focus or explore
+     * @param status open, done, tomorrow or less
      */
-    record Planned(String ref, String title, String why, String status) {}
+    record Planned(String ref, String reason, String title, String why, String status) {}
 
     record StartOptions(String kind, List<Repository> repositories, List<Agent> agents, AutomationLevel automation) {}
 

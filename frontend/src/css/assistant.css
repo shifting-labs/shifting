@@ -1,6 +1,7 @@
-/* The Assistant's colours, shared by its box and by Home's composer and pills. */
+/* The Assistant's colours, shared by its box, by Home's composer and pills, and by Today wherever it shows. */
 .assistant-panel,
-.assistant-home {
+.assistant-home,
+.today {
   --assistant-line: light-dark(#e3e3e6, var(--dark-border));
   /* Dividers inside a sheet: a step lighter than its border. */
   --assistant-line-subtle: light-dark(#efeff0, var(--dark-border-muted));
@@ -266,16 +267,16 @@
 }
 
 /*
- * A card: its state in the left strip, an icon, the verdict over where it comes from, its age or deadline on the right; under them its
- * evidence as chips, anything the card adds, and its actions. Nothing inside a card is bold.
+ * A card: a tinted icon tile that carries its state (never a side line), the verdict over where it comes from, its age or deadline on
+ * the right; under them its evidence as chips, anything the card adds, and its actions. Nothing inside a card is bold.
  */
 .assistant-card {
   position: relative;
   display: grid;
   align-items: start;
-  grid-template-columns: 18px minmax(0, 1fr) auto;
+  grid-template-columns: 26px minmax(0, 1fr) auto;
   column-gap: 12px;
-  padding: 11px 12px 11px 16px;
+  padding: 11px 12px;
   border: 1px solid var(--assistant-line);
   border-radius: 10px;
   background: var(--surface-elevated);
@@ -297,30 +298,23 @@
 
 @keyframes assistant-opened { to { outline-color: transparent; } }
 
-.assistant-card__strip {
-  position: absolute;
-  top: 10px;
-  bottom: 10px;
-  left: 5px;
-  width: 3px;
-  border-radius: 2px;
-}
-
-.assistant-card[data-strip="decide"] .assistant-card__strip { background: var(--assistant-gold); }
-.assistant-card[data-strip="next"] .assistant-card__strip { background: var(--fg-link); }
-.assistant-card[data-strip="fyi"] .assistant-card__strip { background: light-dark(#d0d7de, var(--dark-border-strong)); }
-.assistant-card[data-strip="failed"] .assistant-card__strip { background: var(--fg-danger); }
-
 .assistant-card__icon {
   display: flex;
-  padding-top: 1px;
+  width: 26px;
+  height: 26px;
+  box-sizing: border-box;
+  align-items: center;
+  justify-content: center;
+  margin-top: -3px;
+  border-radius: 7px;
+  background: color-mix(in oklab, var(--fg-muted) 12%, transparent);
   color: var(--fg-muted);
 }
 
-.assistant-card__icon.is-accent { color: var(--fg-link); }
-.assistant-card__icon.is-warn { color: var(--fg-warning); }
-.assistant-card__icon.is-danger { color: var(--fg-danger); }
-.assistant-card__icon.is-success { color: var(--fg-success); }
+.assistant-card__icon.is-accent { background: color-mix(in oklab, var(--fg-link) 16%, transparent); color: var(--fg-link); }
+.assistant-card__icon.is-warn { background: color-mix(in oklab, var(--fg-warning) 18%, transparent); color: var(--fg-warning); }
+.assistant-card__icon.is-danger { background: color-mix(in oklab, var(--fg-danger) 16%, transparent); color: var(--fg-danger); }
+.assistant-card__icon.is-success { background: color-mix(in oklab, var(--fg-success) 16%, transparent); color: var(--fg-success); }
 .assistant-card__icon.is-spinning svg { animation: bq-spin 1.6s linear infinite; }
 
 @media (prefers-reduced-motion: reduce) {
@@ -597,6 +591,9 @@
 }
 
 .assistant-button.is-primary:hover:not(:disabled) { background: light-dark(#1a7f37, #32894f); }
+
+/* A reset that forgets what the user set: the word in red, still a plain button. */
+.assistant-button.is-danger { color: var(--fg-danger); }
 
 /* A finding's own actions: small, but still buttons, so they read as things to click. */
 .assistant-button.is-small {
@@ -1792,6 +1789,9 @@
 }
 
 .assistant-draft .assistant-button.is-primary:hover:not(:disabled) { background: light-dark(#1a7f37, #32894f); }
+
+/* A reset that forgets what the user set: the word in red, still a plain button. */
+.assistant-button.is-danger { color: var(--fg-danger); }
 .assistant-draft .assistant-button.is-primary:disabled { background: light-dark(#94d3a2, var(--dark-green-soft)); }
 
 /* While it creates, the button keeps its green and reads Creating…. */

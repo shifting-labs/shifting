@@ -15,11 +15,9 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { AgendaCalendarDto, AgendaDto, AgendaItemDto, AgendaTargetDto } from '../types';
 import { AgentHomeView } from '../agents/AgentHome';
-import { inQuietHours } from '../settings/FeaturesPage';
 import TodayList from './TodayList';
-import { allDone, attentionKey, calendarFact, doneRatio, doneText, hiddenCount, recapLabel, showsToday, todayChips, todayKeys, todayRows, whereText, withoutSnoozed } from './today';
-import { pullRequestItem, type Handled } from './attention';
-import { pr } from '../pulls/fixtures/pullRequest';
+import { areaFolder, attentionKey, calendarFact, doneRatio, doneText, pickKey, showsToday, todayKeys, waitedText, whereText, withoutSnoozed } from './today';
+import type { Handled } from './attention';
 import type { TodayAgenda } from './useTodayAgenda';
 
 const pull = (repo: string, number: number): AgendaTargetDto =>
@@ -27,42 +25,44 @@ const pull = (repo: string, number: number): AgendaTargetDto =>
 
 function item(ref: string, status: AgendaItemDto['status'], extra: Partial<AgendaItemDto> = {}): AgendaItemDto {
   return {
-    ref, action: 'review', title: `Review ${ref}`, label: ref, why: 'Asked 3 days ago.', at: '2026-10-13T08:00:00Z', workspaceId: 'ws1',
-    target: pull('owner/repository', 31377), where: null, status, byYou: false, doneText: null, doneAt: null, ...extra,
+    ref, reason: 'asked', action: 'review', title: `Review ${ref}`, why: 'riley asked for your review', at: '2026-10-13T08:00:00Z', workspaceId: 'ws1',
+    target: pull('owner/repository', 31377), where: null, area: 'owner/repository:plugin/storage', size: 'M', upNextOf: null, status, byYou: false,
+    doneText: null, doneAt: null, ...extra,
   };
 }
 
 function agenda(extra: Partial<AgendaDto> = {}): AgendaDto {
-  return {
-    day: '2026-10-16', state: 'READY', enabled: true, at: 540, generatedAt: '2026-10-16T09:02:00Z', model: 'Sonnet',
-    summary: 'Your conflict-retry fix merged last night.', items: [], recap: null, calendar: null, failure: null, ...extra,
-  };
+  return { day: '2026-10-16', generatedAt: '2026-10-16T09:02:00Z', items: [], calendar: null, ...extra };
 }
 
 function render(value: AgendaDto, scope: 'global' | 'workspace' = 'global', error: string | null = null): string {
-  const today: TodayAgenda = { agenda: value, error, makeAgain: () => {}, mark: () => {}, start: async () => {}, showHidden: () => {} };
+  const today: TodayAgenda = { agenda: value, error, mark: () => {}, start: async () => {}, reload: () => {} };
   return renderToStaticMarkup(<TodayList today={today} scope={scope} />);
 }
 
 describe('the Today model', () => {
-  const items = [item('a', 'done', { doneText: 'Merged', doneAt: '2026-10-16T00:14:00Z' }), item('b', 'open'), item('c', 'dismissed'), item('d', 'open')];
+  const items = [item('a', 'done', { doneText: 'Merged', doneAt: '2026-10-16T00:14:00Z' }), item('b', 'open'), item('c', 'tomorrow'), item('d', 'open')];
 
-  it('lists open rows in the agent order, then done rows, and hides what was set aside', () => {
-    expect(todayRows(items).map(row => row.ref)).toEqual(['b', 'd', 'a']);
-    expect(doneRatio(items)).toEqual({ done: 1, total: 3 });
-    expect(hiddenCount(items)).toBe(1);
-    expect(allDone(items)).toBe(false);
-    expect(allDone([item('a', 'done'), item('c', 'dismissed')])).toBe(true);
-    expect(allDone([item('c', 'dismissed')])).toBe(false);
+  it('counts done over every pick of the day, set aside ones too', () => {
+    expect(doneRatio(items)).toEqual({ done: 1, total: 4 });
   });
 
   it('names where an item lives, dropping the repository on its own workspace Home', () => {
     expect(whereText(pull('owner/repository', 31402), 'global')).toBe('owner/repository #31402');
     expect(whereText(pull('owner/repository', 31402), 'workspace')).toBe('#31402');
     expect(whereText({ ...pull('x/y', 1), kind: 'WORK', id: 'w1' }, 'global')).toBe('Work item');
-    expect(whereText({ ...pull('x/y', 1), kind: 'WORK', id: 'w1' }, 'global', 'Iceberg write path · 3/6')).toBe('Iceberg write path · 3/6');
-    expect(whereText({ ...pull('x/y', 1), kind: 'TASK', id: 't1' }, 'global', 'owner/repository #31402')).toBe('owner/repository #31402');
-    expect(whereText({ ...pull('x/y', 1), kind: 'TASK', id: 't1' }, 'workspace', 'owner/repository #31402')).toBe('#31402');
+    expect(whereText({ ...pull('x/y', 1), kind: 'WORK', id: 'w1' }, 'global', 'Snapshot metadata · 3/6')).toBe('Snapshot metadata · 3/6');
+    expect(pickKey(pull('owner/repository', 31402), 'global')).toBe('owner/repository#31402');
+    expect(pickKey(pull('owner/repository', 31402), 'workspace')).toBe('#31402');
+  });
+
+  it('reads an area key and how long someone has waited', () => {
+    expect(areaFolder('owner/repository:plugin/storage')).toBe('plugin/storage');
+    expect(areaFolder('owner/gateway')).toBe('gateway');
+    const now = Date.parse('2026-10-16T12:00:00Z');
+    expect(waitedText('2026-10-16T11:30:00Z', now)).toBeNull();
+    expect(waitedText('2026-10-16T07:00:00Z', now)).toBe('5h');
+    expect(waitedText('2026-10-14T07:00:00Z', now)).toBe('2d');
   });
 
   it('matches today items to Needs attention rows by their keys', () => {
@@ -83,25 +83,16 @@ describe('the Today model', () => {
     expect(withoutSnoozed(value, acknowledged, 1_000)).toBe(value);
   });
 
-  it('says what closed a done row and when', () => {
+  it('says what closed a done pick and when', () => {
     expect(doneText(item('a', 'done', { doneText: 'Checks passed' }))).toBe('Checks passed');
     expect(doneText(item('a', 'done', { doneText: 'Merged', doneAt: '2026-10-16T00:14:00Z' }))).toMatch(/^Merged \d{1,2}:\d{2}$/);
     expect(doneText(item('a', 'done', { byYou: true }))).toBe('Done');
   });
 
-  it('names recap chips by number alone when they share a repository', () => {
-    const own = [{ ref: 'pr:a', target: pull('owner/repository', 1) }, { ref: 'pr:b', target: pull('owner/repository', 2) }];
-    expect(recapLabel(own[0], own)).toBe('#1');
-    const mixed = [...own, { ref: 'pr:c', target: pull('owner/gateway', 605) }];
-    expect(recapLabel(mixed[0], mixed)).toBe('#1');
-    expect(recapLabel(mixed[2], mixed)).toBe('gateway #605');
-  });
-
-  it('draws nothing while the agenda is off, and a workspace Home only with items of its own', () => {
+  it('always shows on Home, and on a workspace Home only with picks of its own', () => {
     expect(showsToday(null, 'global')).toBe(false);
-    expect(showsToday(agenda({ enabled: false, state: 'NONE' }), 'global')).toBe(false);
-    expect(showsToday(agenda({ state: 'NONE' }), 'global')).toBe(true);
-    expect(showsToday(agenda({ state: 'NONE' }), 'workspace')).toBe(false);
+    expect(showsToday(agenda(), 'global')).toBe(true);
+    expect(showsToday(agenda(), 'workspace')).toBe(false);
     expect(showsToday(agenda({ items }), 'workspace')).toBe(true);
   });
 
@@ -113,88 +104,67 @@ describe('the Today model', () => {
     expect(calendarFact({ ...used, state: 'off' })).toBeNull();
     expect(calendarFact(null)).toBeNull();
   });
-
-  it('knows when the set time falls inside quiet hours, also past midnight', () => {
-    expect(inQuietHours(540, { enabled: true, startMinute: 60, endMinute: 450 })).toBe(false);
-    expect(inQuietHours(120, { enabled: true, startMinute: 60, endMinute: 450 })).toBe(true);
-    expect(inQuietHours(30, { enabled: true, startMinute: 1380, endMinute: 420 })).toBe(true);
-    expect(inQuietHours(120, { enabled: false, startMinute: 60, endMinute: 450 })).toBe(false);
-  });
 });
 
 describe('the Today section', () => {
-  it('waits for its time with only its header and a way to make it now', () => {
-    const html = render(agenda({ state: 'NONE', generatedAt: null, model: null }));
-    expect(html).toContain('at 9:00');
-    expect(html).toContain('aria-label="Make now"');
-    expect(html).not.toContain('today-list');
+  it('draws an open pick as a card with its reason tile, why line and one primary step', () => {
+    const html = render(agenda({ items: [item('pr:owner/repository#31377', 'open', { action: 're_review', why: 'riley pushed 3 commits since your review' })] }));
+    expect(html).toContain('class="pick-tile is-asked"');
+    expect(html).toContain('Asked · owner/repository#31377');
+    expect(html).toContain('riley pushed 3 commits since your review');
+    expect(html).toContain('Re-review</button>');
+    expect(html).toContain('Tomorrow</button>');
+    expect(html).toContain('aria-label="Less like this"');
+    // No side line marks the reason, and nothing inside a card is bold.
+    expect(html).not.toContain('__strip');
+    expect(html).not.toContain('<b>');
   });
 
-  it('says it is making the agenda, and shows a failure inside the section', () => {
-    expect(render(agenda({ state: 'RUNNING' }))).toContain('Making today&#x27;s agenda…');
-    const failed = render(agenda({ state: 'FAILED', failure: 'Claude is signed out' }));
-    expect(failed).toContain('Claude is signed out');
-    expect(failed).toContain('Make again</button>');
+  it('keeps a pick done or set aside as one line where it stood, with Up next under the pick it followed', () => {
+    const html = render(agenda({ items: [
+      item('pr:owner/repository#612', 'done', { doneText: 'Merged', reason: 'unfinished', target: pull('owner/repository', 612) }),
+      item('pr:owner/repository#618', 'open', { upNextOf: 'pr:owner/repository#612', target: pull('owner/repository', 618) }),
+      item('pr:owner/repository#41', 'tomorrow', { target: pull('owner/repository', 41) }),
+      item('pr:owner/repository#57', 'less', { reason: 'explore', target: pull('owner/repository', 57) }),
+    ] }));
+    expect(html.indexOf('pick-line is-done is-merged')).toBeLessThan(html.indexOf('Up next'));
+    expect(html).toContain('same area as #612');
+    expect(html).toContain('class="assistant-receipt pick-line is-tomorrow"');
+    expect(html).toContain('Less like this</span>');
+    expect(html.match(/>Undo</g)).toHaveLength(2);
+    expect(html).not.toContain('All caught up');
   });
 
-  it('shows rows of chips without the summary, and the recap only on global Home', () => {
-    const value = agenda({
-      items: [item('pr:owner/repository#31377', 'open'), item('pr:owner/repository#31390', 'done', { doneText: 'Checks passed' })],
-      recap: { text: 'Merged 3 PRs.', merged: [{ ref: 'pr:x', target: pull('owner/repository', 31390) }], slipped: [] },
-    });
-    const global = render(value);
-    expect(global).not.toContain('Your conflict-retry fix merged last night.');
-    expect(global).toContain('1/2');
-    expect(global).toContain('<span class="today-row__ref" title="repository#31377">repository#31377</span>');
-    // The reason waits for the row to open; a done row says what closed it.
-    expect(global).not.toContain('today-row__why');
-    expect(global).toContain('<span class="today-reason is-green">Checks passed</span>');
-    expect(global).toContain('This week');
-    expect(global).not.toContain('<b>');
-    const workspace = render(value, 'workspace');
-    expect(workspace).not.toContain('This week');
-    expect(workspace).toContain('<span class="today-row__ref" title="#31377">#31377</span>');
+  it('ends with All caught up and what got done once nothing is open', () => {
+    const html = render(agenda({ items: [item('a', 'done', { doneText: 'Review submitted' }), item('b', 'tomorrow')] }));
+    expect(html).toContain('All caught up');
+    expect(html).toContain('title="1 finished today"');
+    expect(html).toContain('title="1 set aside"');
+    expect(render(agenda())).toContain('Nothing picked today');
   });
 
-  it('makes at most three chips from what the page holds, the blocking ones first', () => {
-    const now = Date.parse('2026-10-16T12:00:00Z');
-    const open = item('pr:owner/repository#31377', 'open', { at: '2026-10-05T00:00:00Z' });
-    const row = pr({ repo: 'owner/repository', number: 31377, ciStatus: 'FAILING', mergeableState: 'blocked',
-      commitsSinceReview: [{ sha: 'a', message: 'Fix', actor: 'bob', committedAt: '2026-10-15T00:00:00Z' }] });
-    const fact = { ...pullRequestItem(row), pr: row };
-    expect(todayChips(open, fact, now)).toEqual([
-      { text: 'Waiting 11d', tone: 'red' }, { text: 'CI failing', tone: 'red' }, { text: 'Merge blocked', tone: 'red' },
-    ]);
-    expect(todayChips({ ...open, at: '2026-10-14T00:00:00Z' }, { ...fact, pr: { ...row, ciStatus: 'PASSING', mergeableState: 'clean' } }, now))
-      .toEqual([{ text: 'Waiting 2d', tone: 'amber' }, { text: '+1 commit', tone: 'neutral' }]);
-    expect(todayChips({ ...open, at: null, action: 'reply' }, undefined, now)).toEqual([{ text: 'Reply', tone: 'neutral' }]);
-  });
-
-  it('folds to its header once every item is done, and says so on a quiet day', () => {
-    const folded = render(agenda({ items: [item('a', 'done'), item('b', 'done')] }));
-    expect(folded).toContain('2/2');
-    expect(folded).toContain('aria-expanded="false"');
-    expect(folded).not.toContain('today-list');
-    expect(render(agenda({ items: [] }))).toContain('Nothing pressing today');
+  it('names the key on a workspace Home without its repository', () => {
+    expect(render(agenda({ items: [item('pr:owner/repository#31377', 'open')] }), 'workspace')).toContain('Asked · #31377');
   });
 });
 
 describe('the workspace composer', () => {
-  it('offers today\'s open items for this repository first among its starting points', () => {
+  it('offers today\'s open picks for this repository first among its starting points', () => {
     const value = agenda({ items: [
-      item('work:w22', 'open', { action: 'start', label: 'Expose snapshot id', why: 'It is next.' }),
-      item('pr:owner/repository#31390', 'done', { label: 'maven-checks' }),
+      item('work:w22', 'open', { action: 'start', reason: 'unfinished', title: 'Expose snapshot id', why: 'Next in Snapshot metadata' }),
+      item('pr:owner/repository#31390', 'done', { title: 'Fix the checks' }),
     ] });
-    const today: TodayAgenda = { agenda: value, error: null, makeAgain: () => {}, mark: () => {}, start: async () => {}, showHidden: () => {} };
+    const today: TodayAgenda = { agenda: value, error: null, mark: () => {}, start: async () => {}, reload: () => {} };
     const html = renderToStaticMarkup(
       <AgentHomeView repository="owner/repository" workspaceId="ws1" laneId="codex" providers={[]} tasks={[]} models={[]} selection={null} draft=""
         blocker={null} onDraftChange={() => {}} onSelectProvider={() => {}} onSelectModel={() => {}} onCreate={() => {}} onOpenTask={() => {}}
         onOpenReview={() => {}} onShowAll={() => {}} today={today} />,
     );
     expect(html).toContain('class="today-start-label"');
-    expect(html).toContain('title="It is next."');
+    expect(html).toContain('title="Next in Snapshot metadata"');
     expect(html).toContain('Expose snapshot id');
-    expect(html).not.toContain('>maven-checks<');
-    expect(html.indexOf('Expose snapshot id')).toBeLessThan(html.indexOf('today-start-divider'));
+    const chips = html.slice(html.indexOf('today-start-label'), html.indexOf('today-start-divider'));
+    expect(chips).toContain('Expose snapshot id');
+    expect(chips).not.toContain('Fix the checks');
   });
 });

@@ -243,7 +243,7 @@ export function AgentHomeView({
     ...reviews.map(reviewItem).filter(item => item.state.label === 'Running' || item.state.label === 'Needs you'),
   ].sort((left, right) => Number(right.state.spinning) - Number(left.state.spinning));
   // A card in the corner beside the page on wide windows, else at the top of the page.
-  const todayCard = today === undefined || !showsToday(today.agenda, 'workspace') ? null : <TodayList today={today} scope="workspace" variant="card" facts={attention} />;
+  const todayCard = today === undefined || !showsToday(today.agenda, 'workspace') ? null : <TodayList today={today} scope="workspace" variant="card" />;
   return (
     <div className="agt-home">
       <div className="agt-page">
@@ -311,7 +311,7 @@ export function AgentHomeView({
               return (
                 <button type="button" className="agt-start" key={item.ref} title={item.why} onClick={() => openTarget(item.target)}>
                   <Icon size={13} strokeWidth={1.9} aria-hidden="true" />
-                  {item.label}
+                  <span className="agt-start__title">{item.title}</span>
                 </button>
               );
             })}

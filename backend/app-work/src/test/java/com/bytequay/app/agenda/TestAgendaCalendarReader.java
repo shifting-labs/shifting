@@ -40,7 +40,7 @@ class TestAgendaCalendarReader
 {
     private static final ZoneId ZONE = ZoneId.of("Asia/Shanghai");
     private static final LocalDate FRIDAY = LocalDate.parse("2026-10-16");
-    private static final AgendaSchedule ON = new AgendaSchedule(true, 540, ImmutableList.of(DayOfWeek.FRIDAY), Optional.of("people/one"));
+    private static final AgendaSchedule ON = new AgendaSchedule(ImmutableList.of(DayOfWeek.FRIDAY), Optional.of("people/one"));
 
     @Test
     void mergesBusyTimeAndFindsTheGapsOfTheWorkingDay()
@@ -102,7 +102,7 @@ class TestAgendaCalendarReader
         assertThat(reader.today(ON, FRIDAY).state()).isEqualTo("not_connected");
 
         when(google.snapshot()).thenReturn(Optional.of(GoogleSnapshot.empty("people/one", "one@example.com", "One")));
-        assertThat(reader.today(new AgendaSchedule(true, 540, ImmutableList.of(DayOfWeek.FRIDAY), Optional.empty()), FRIDAY).state()).isEqualTo("off");
+        assertThat(reader.today(new AgendaSchedule(ImmutableList.of(DayOfWeek.FRIDAY), Optional.empty()), FRIDAY).state()).isEqualTo("off");
 
         when(google.busyTimes(eq("people/one"), any(), any())).thenThrow(new IllegalStateException("A Google operation is already running."));
         assertThat(reader.today(ON, FRIDAY).state()).isEqualTo("unavailable");

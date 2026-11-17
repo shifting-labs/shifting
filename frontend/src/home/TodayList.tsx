@@ -11,42 +11,40 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { useAgentAvailability } from '../agents/availability';
-import { useMemo, useState, useSyncExternalStore } from 'react';
+import { useState, useSyncExternalStore } from 'react';
 import {
-  ArrowUpRight, CalendarCheck, Check, ChevronDown, ChevronRight, Eye, EyeOff, GitMerge, ListChecks, LoaderCircle, MessageCircleQuestion,
-  MessageSquareReply, Play, RotateCw, TriangleAlert, Wrench, type LucideIcon,
+  AlarmClock, ArrowUpRight, CircleCheck, CircleHelp, CircleMinus, CornerDownRight, Eye, GitMerge, GitPullRequestArrow, Hourglass, Info, LoaderCircle,
+  MessageSquareReply, Play, RefreshCw, TriangleAlert, Undo2, type LucideIcon,
 } from 'lucide-react';
-import { CardAge, Clickable, IconButton } from '../cards/Card';
+import { IconButton } from '../cards/Card';
 import { zoomReference } from '../githubReference';
 import { errorMessage } from '../errorMessage';
-import type { AgendaAction, AgendaDto, AgendaItemDto, AgendaTargetDto } from '../types';
+import type { AgendaAction, AgendaItemDto, AgendaTargetDto, PickReason } from '../types';
 import { workspaceAgentTaskRoute, workspaceReviewTaskRoute } from '../workspaces/model';
-import type { AttentionItem } from './attention';
-import {
-  allDone, attentionKey, calendarFact, clockTime, dayText, doneRatio, hiddenCount, minuteText, recapLabel, showsToday, todayChips, todayRef, todayRows,
-  type TodayChip, type TodayScope,
-} from './today';
+import { areaFolder, calendarFact, dayText, doneText, pickKey, showsToday, waitedText, type TodayScope } from './today';
 import type { TodayAgenda } from './useTodayAgenda';
+import { REASONS, ReasonTile, SizeMark } from './PickParts';
+import PicksSheet from './PicksSheet';
+import '../css/assistant.css';
 import '../css/today.css';
 
 export const ACTION_ICONS: Record<AgendaAction, LucideIcon> = {
   start: Play,
-  reply: MessageSquareReply,
   review: Eye,
-  fix: Wrench,
+  re_review: Eye,
+  reply: MessageSquareReply,
   merge: GitMerge,
-  answer: MessageCircleQuestion,
-  decide: ListChecks,
-  follow_up: ArrowUpRight,
+  rerun: RefreshCw,
+  mark_ready: GitPullRequestArrow,
+  open: ArrowUpRight,
 };
 
-/** The kinds of item a row's Start begins a task for, as the item's own Start button does. */
+const ACTION_LABELS: Record<AgendaAction, string> = {
+  start: 'Start', review: 'Review', re_review: 'Re-review', reply: 'Reply', merge: 'Merge', rerun: 'Rerun checks', mark_ready: 'Mark ready', open: 'Open',
+};
+
+/** The kinds of item a pick's Start begins a task for, as the item's own Start button does. */
 const STARTS: readonly AgendaTargetDto['kind'][] = ['WORK', 'ISSUE', 'JIRA'];
-
-const OPEN_LABELS: Record<AgendaTargetDto['kind'], string> = {
-  PULL: 'Open PR', ISSUE: 'Open issue', JIRA: 'Open ticket', TASK: 'Open task', REVIEW: 'Open review', WORK: 'Open work item',
-};
 
 /** From this window width a Home's Today sits in its own column on the right; below it, Today joins the main column. */
 const WIDE_QUERY = '(min-width: 1440px)';
@@ -85,201 +83,197 @@ export function openTarget(target: AgendaTargetDto): void {
 }
 
 /**
- * Today's agenda: a header with the day's progress, then rows of a title and reason chips that open to the model's reason and what to
- * do about it. Home and the Assistant show it as a section, and a workspace Home as a card it can fold; a workspace Home lists only its
- * own rows.
+ * Today's picks: a header with the day, the Key and "Why these", then each pick in the order it was first shown. An open pick is a card
+ * with its reason, why, and one primary step; a pick done or set aside is one line where it stood, and an Up next sits under the pick it
+ * followed. The list ends; when nothing is open it says All caught up.
  */
-export default function TodayList({ today, scope, onOpen = openTarget, facts, variant = 'section' }: {
+export default function TodayList({ today, scope, onOpen = openTarget, variant = 'section' }: {
   today: TodayAgenda;
   scope: TodayScope;
   /** The Assistant panel shows the app before opening, since it can sit beside an open web page. */
   onOpen?: (target: AgendaTargetDto) => void;
-  /** What the page already holds about the rows' items, by attention key, which the chips are made from. */
-  facts?: AttentionItem[];
   variant?: 'section' | 'card';
 }): React.JSX.Element | null {
-  const availability = useAgentAvailability();
-  const { agenda, error, makeAgain, mark, start, showHidden } = today;
-  const [shown, setShown] = useState<boolean | null>(null);
-  const [recapOpen, setRecapOpen] = useState(false);
-  const [openRef, setOpenRef] = useState<string | null>(null);
-  const byKey = useMemo(() => new Map((facts ?? []).map(item => [item.key.toLowerCase(), item])), [facts]);
-  if (!showsToday(agenda, scope) || !availability.development && agenda.items.length === 0) return null;
+  const { agenda, error, mark, start, reload } = today;
+  const [key, setKey] = useState(false);
+  const [sheet, setSheet] = useState(false);
+  if (!showsToday(agenda, scope)) return null;
 
   const items = agenda.items;
-  const rows = todayRows(items);
-  const { done, total } = doneRatio(items);
-  const hidden = hiddenCount(items);
-  const finished = allDone(items);
-  const card = variant === 'card';
-  // A card folds on its title; a section only once everything is done, when it starts folded.
-  const collapsed = shown === null ? finished : !shown;
-  const making = agenda.state === 'RUNNING';
-  const before = agenda.state === 'NONE';
-  const ready = agenda.state === 'READY' || making && items.length > 0;
-  const failure = error ?? agenda.failure;
-  const global = scope === 'global';
+  const byRef = new Map(items.map(item => [item.ref, item]));
+  const open = items.filter(item => item.status === 'open').length;
+  const done = items.filter(item => item.status === 'done').length;
+  const aside = items.length - open - done;
   const calendar = calendarFact(agenda.calendar);
   const now = Date.now();
-  const made = !before && agenda.generatedAt !== null ? `Made at ${clockTime(agenda.generatedAt)}${agenda.model ? ` with ${agenda.model}` : ''} · ` : '';
-
-  const label = card ? <span className="today-head__name">Today</span> : <span className="today-head__title">Today</span>;
-  const chevron = collapsed ? <ChevronRight size={12} aria-hidden="true" /> : <ChevronDown size={12} aria-hidden="true" />;
 
   return (
-    <section className={`today today--${scope}${card ? ' today--card' : ''}`} aria-label="Today">
+    <section className={`today today--${scope}${variant === 'card' ? ' today--card' : ''}`} aria-label="Today">
       <div className="today-head">
-        {card || finished
-          ? <button type="button" className="today-head__toggle" aria-expanded={!collapsed} onClick={() => setShown(collapsed)}>{label}{chevron}</button>
-          : <span className="today-head__label">{label}</span>}
+        <span className="today-head__label"><span className="today-head__title">Today</span></span>
         <span className="today-head__date" title={calendar === null ? undefined : `${calendar.text === '' ? '' : `${calendar.text} booked · `}${calendar.title}`}>
           {dayText(agenda.day)}
         </span>
         <span className="today-head__spacer" />
         <span className="today-head__facts">
-          {hidden > 0 && (
-            <button type="button" className="today-fact today-fact--button" title={`Show ${hidden} set aside for today`} onClick={showHidden}>
-              <EyeOff size={13} aria-hidden="true" />{hidden}
-            </button>
-          )}
-          {ready && total > 0 && (
-            <span className="today-fact" title={`${done} of ${total} done`}>
-              <span className="today-progress" aria-hidden="true"><span style={{ width: `${Math.round(done / total * 100)}%` }} /></span>
-              {done}/{total}
-            </span>
-          )}
-          {before && <span className="today-fact">at {minuteText(agenda.at)}</span>}
-          {making
-            ? <span className="today-fact today-fact--icon" title="Making today's agenda"><span className="bq-spinner is-spinning"><LoaderCircle className="today-spin" aria-hidden="true" /></span></span>
-            : availability.development && (
-              <IconButton label={before ? 'Make now' : 'Make again'} title={`${made}${before ? 'Make now' : 'Make again'}`} onClick={makeAgain}>
-                <RotateCw size={13} aria-hidden="true" />
-              </IconButton>
-            )}
+          <button type="button" className="today-fact today-fact--button" aria-pressed={key} title={key ? 'Hide the key' : 'Show what each color, shape and length means'}
+            onClick={() => setKey(value => !value)}>
+            <Info size={13} aria-hidden="true" />Key
+          </button>
+          <button type="button" className="today-fact today-fact--button" aria-haspopup="dialog" title="How picks are chosen" onClick={() => setSheet(true)}>
+            <CircleHelp size={13} aria-hidden="true" />Why these
+          </button>
         </span>
       </div>
-
-      {!availability.development && <p className="today-line">Reconnect your agent in Settings to update Today.</p>}
-      {!collapsed && <>
-        {making && items.length === 0 && <div className="today-line">Making today&apos;s agenda…</div>}
-        {failure !== null && (
-          <div className="today-failed" role="status">
-            <TriangleAlert size={14} aria-hidden="true" />
-            <span>{failure}</span>
-            {!making && availability.development && <button type="button" className="today-link" onClick={makeAgain}>Make again</button>}
-          </div>
-        )}
-        {agenda.state === 'READY' && items.length === 0 && <div className="today-line">Nothing pressing today</div>}
-        {ready && rows.length > 0 && (
-          <div className="item-list today-list" role="list">
-            {rows.map(item => {
-              const target = todayRef(item.target, scope, item.where);
-              const fact = byKey.get(attentionKey(item.target)?.toLowerCase() ?? '');
-              return (
-                <TodayRow key={item.ref} item={item} reference={target} chips={todayChips(item, fact, now)} open={openRef === item.ref}
-                  onToggle={() => setOpenRef(openRef === item.ref ? null : item.ref)}
-                  onMark={mark} onStart={availability.development ? start : undefined} onOpen={onOpen} />
-              );
-            })}
-            {global && agenda.recap !== null && (
-              <div role="listitem">
-                <Clickable className="card-row today-recap" label="This week" onOpen={() => setRecapOpen(value => !value)}>
-                  <CalendarCheck size={15} className="today-row__icon" aria-hidden="true" />
-                  <span className="today-recap__title">This week</span>
-                  {recapOpen ? <ChevronDown size={14} aria-hidden="true" /> : <ChevronRight size={14} aria-hidden="true" />}
-                </Clickable>
-                {recapOpen && <Recap recap={agenda.recap} onOpen={onOpen} />}
-              </div>
-            )}
-          </div>
-        )}
-      </>}
+      {key && <PicksKey />}
+      {error !== null && <div className="today-line" role="alert">{error}</div>}
+      <div className="today-picks" role="list">
+        {items.map(item => {
+          const after = item.upNextOf === null ? undefined : byRef.get(item.upNextOf);
+          return (
+            <div key={item.ref} role="listitem" className="today-picks__item">
+              {item.status === 'open'
+                ? <PickCard item={item} scope={scope} now={now} after={after} onOpen={onOpen} onMark={mark} onStart={start} />
+                : <PickLine item={item} scope={scope} onMark={mark} onOpen={onOpen} />}
+            </div>
+          );
+        })}
+        {open === 0 && <CaughtUp done={done} aside={aside} empty={items.length === 0} />}
+      </div>
+      {sheet && <PicksSheet onClose={() => setSheet(false)} onChanged={reload} />}
     </section>
   );
 }
 
-/**
- * One row of the agenda: its check, title and reference over its reason chips. Opened, it says the model's reason and offers its action,
- * Done, and Tomorrow, which sets it aside for today; a row that suggests starting work offers Start, and what refuses it shows below.
- * A done row has nothing left to offer, so a click opens its item instead.
- */
-function TodayRow({ item, reference, chips, open, onToggle, onMark, onStart, onOpen }: {
+function PickCard({ item, scope, now, after, onOpen, onMark, onStart }: {
   item: AgendaItemDto;
-  reference: string;
-  chips: TodayChip[];
-  open: boolean;
-  onToggle: () => void;
-  onMark: (ref: string, mark: 'DONE' | 'DISMISSED' | null) => void;
-  /** Starts the task the row suggests; absent while the development agent is unavailable. */
-  onStart?: (ref: string) => Promise<void>;
+  scope: TodayScope;
+  now: number;
+  /** The finished pick this one was suggested under. */
+  after?: AgendaItemDto;
   onOpen: (target: AgendaTargetDto) => void;
+  onMark: TodayAgenda['mark'];
+  onStart: TodayAgenda['start'];
 }) {
   const [starting, setStarting] = useState(false);
   const [refusal, setRefusal] = useState<string | null>(null);
-  const isDone = item.status === 'done';
-  const startable = onStart !== undefined && !isDone && item.action === 'start' && STARTS.includes(item.target.kind);
-  const expanded = open && !isDone;
-  const start = () => {
-    if (onStart === undefined) return;
+  const reason = REASONS[item.reason];
+  const key = pickKey(item.target, scope, item.where);
+  const waited = item.reason === 'asked' && item.at !== null ? waitedText(item.at, now) : null;
+  const starts = item.action === 'start' && STARTS.includes(item.target.kind);
+  const Primary = ACTION_ICONS[item.action];
+  const sameArea = after !== undefined && after.area !== null && after.area === item.area;
+  const afterKey = after === undefined ? '' : pickKey(after.target, scope, after.where).replace(/^.*(?=#\d+$)/, '');
+  const primary = () => {
+    if (!starts) {
+      onOpen(item.target);
+      return;
+    }
     setStarting(true);
     setRefusal(null);
     void onStart(item.ref).catch((cause: unknown) => setRefusal(errorMessage(cause))).finally(() => setStarting(false));
   };
-  const act = (run: () => void) => (event: React.MouseEvent) => { event.stopPropagation(); run(); };
   return (
-    <div role="listitem">
-      <Clickable className={`card-row today-row${isDone ? ' is-done' : ''}${expanded ? ' is-open' : ''}`} label={`${item.title}: ${item.why}`}
-        onOpen={isDone ? () => onOpen(item.target) : onToggle}>
-        <button type="button" className="today-check" aria-label={isDone ? `Reopen “${item.title}”` : `Mark “${item.title}” done`}
-          title={isDone ? (item.byYou ? 'You marked it done · reopen' : 'Closed by what happened since · reopen') : 'Done'}
-          onClick={act(() => onMark(item.ref, isDone ? null : 'DONE'))}>
-          {isDone && <Check size={10} strokeWidth={3} aria-hidden="true" />}
-        </button>
-        <div className="today-row__body">
-          <div className="today-row__line">
-            <span className="today-row__title" title={item.title}>{item.title}</span>
-            <span className="today-row__ref" title={reference}>{reference}</span>
-          </div>
-          <div className="today-row__chips">
-            {chips.map(chip => <span key={chip.text} className={`today-reason is-${chip.tone}`}>{chip.text}</span>)}
-          </div>
-          {expanded && (
-            <div className="today-row__more">
-              <p className="today-row__why">{item.why}</p>
-              <div className="today-row__actions">
-                {startable
-                  ? <button type="button" className="bq-button bq-button--primary" disabled={starting} onClick={act(start)}>
-                    {starting ? <span className="bq-spinner is-spinning"><LoaderCircle className="today-spin" aria-hidden="true" /></span> : <Play aria-hidden="true" />}Start task
-                  </button>
-                  : <button type="button" className="bq-button bq-button--primary" onClick={act(() => onOpen(item.target))}>
-                    {item.action === 'review' && item.target.kind === 'PULL' ? 'Open review' : OPEN_LABELS[item.target.kind]}
-                  </button>}
-                <button type="button" className="bq-button" onClick={act(() => onMark(item.ref, 'DONE'))}>Done</button>
-                <button type="button" className="bq-button" title="Set it aside for today" onClick={act(() => onMark(item.ref, 'DISMISSED'))}>Tomorrow</button>
-              </div>
-            </div>
-          )}
-          {refusal !== null && <div className="today-row__refusal" role="alert"><TriangleAlert size={12} aria-hidden="true" /><span>{refusal}</span></div>}
+    <div className={`today-pick${after === undefined ? '' : ' is-up-next'}`}>
+      {after !== undefined && (
+        <div className="today-pick__label" title={`Appeared when ${afterKey} finished${sameArea ? '; picked from the same area' : ''}`}>
+          <CornerDownRight size={13} aria-hidden="true" />
+          <span className="today-pick__label-name">Up next</span>
+          <span className="today-pick__label-note">{sameArea ? `same area as ${afterKey}` : `after ${afterKey}`}</span>
         </div>
-        {!isDone && item.at !== null ? <CardAge at={item.at} /> : <span />}
-      </Clickable>
+      )}
+      <div className={`assistant-card is-pick${item.reason === 'explore' ? ' is-explore' : ''}`}>
+        <ReasonTile reason={item.reason} />
+        <div className="assistant-card__main">
+          <div className="assistant-card__verdict pick-title" title={item.title}>{item.title}</div>
+          <div className="assistant-card__source" title={`${reason.label} · ${key}${item.area === null ? '' : ` · ${areaFolder(item.area)}`}`}>{reason.label} · {key}</div>
+        </div>
+        <div className="assistant-card__side">
+          <span className="assistant-card__right">
+            {waited !== null && <span className="pick-waited" title={`Waiting on you for ${waited}`}><Hourglass size={12} aria-hidden="true" />{waited}</span>}
+            {item.size !== null && <SizeMark size={item.size} />}
+          </span>
+        </div>
+        <div className="assistant-card__body pick-body">
+          {item.why !== '' && <div className="pick-why">{item.why}</div>}
+          <div className="pick-actions">
+            <button type="button" className="assistant-button is-primary" disabled={starting} title={`${ACTION_LABELS[item.action]} ${key}`} onClick={primary}>
+              {starting ? <LoaderCircle size={13} className="pick-spin" aria-hidden="true" /> : <Primary size={13} aria-hidden="true" />}{ACTION_LABELS[item.action]}
+            </button>
+            <button type="button" className="assistant-button" title="Set aside until tomorrow; it keeps its place" onClick={() => onMark(item.ref, 'TOMORROW')}>
+              <AlarmClock size={13} aria-hidden="true" />Tomorrow
+            </button>
+            <span className="assistant-spacer" />
+            <IconButton label="Less like this" title="Less like this: fewer picks like it from now on" onClick={() => onMark(item.ref, 'LESS')}>
+              <CircleMinus size={14} aria-hidden="true" />
+            </IconButton>
+          </div>
+          {refusal !== null && <div className="pick-refusal" role="alert"><TriangleAlert size={12} aria-hidden="true" /><span>{refusal}</span></div>}
+        </div>
+      </div>
     </div>
   );
 }
 
-function Recap({ recap, onOpen }: { recap: NonNullable<AgendaDto['recap']>; onOpen: (target: AgendaTargetDto) => void }) {
-  const links = [...recap.merged, ...recap.slipped];
+/** A pick no longer open, as one line where it stood: what closed it, or set aside with an Undo. */
+function PickLine({ item, scope, onMark, onOpen }: {
+  item: AgendaItemDto;
+  scope: TodayScope;
+  onMark: TodayAgenda['mark'];
+  onOpen: (target: AgendaTargetDto) => void;
+}) {
+  const key = pickKey(item.target, scope, item.where).replace(/^.*(?=#\d+$)/, '');
+  const merged = item.status === 'done' && (item.doneText ?? '').startsWith('Merged');
+  const Icon = item.status === 'tomorrow' ? AlarmClock : item.status === 'less' ? CircleMinus : merged ? GitMerge : CircleCheck;
+  const lead = item.status === 'tomorrow' ? 'Tomorrow' : item.status === 'less' ? 'Less like this' : doneText(item);
+  const tip = item.status === 'tomorrow' ? `Set aside until tomorrow: ${item.title}. It keeps its place.`
+    : item.status === 'less' ? `Fewer picks like ${key} from now on.` : `${lead}: ${item.title}`;
   return (
-    <div className="today-recap__body">
-      {recap.text && <p className="today-recap__text">{recap.text}</p>}
-      {([['Merged', recap.merged], ['Slipped', recap.slipped]] as const).filter(([, list]) => list.length > 0).map(([name, list]) => (
-        <div key={name} className="today-recap__line">
-          <span className="today-recap__name">{name}</span>
-          {list.map(link => (
-            <button key={link.ref} type="button" className="today-chip" onClick={() => onOpen(link.target)}>{recapLabel(link, links)}</button>
-          ))}
-        </div>
+    <div className={`assistant-receipt pick-line is-${item.status}${merged ? ' is-merged' : ''}`} title={tip}>
+      <Icon size={14} className="assistant-receipt__icon" aria-hidden="true" />
+      <span className="pick-line__lead">{lead}</span>
+      <button type="button" className="pick-line__title" onClick={() => onOpen(item.target)}>{item.title}</button>
+      <span className="pick-line__key">{key}</span>
+      {item.status !== 'done' && (
+        <button type="button" className="assistant-text-button" title="Put it back where it was" onClick={() => onMark(item.ref, null)}>
+          <Undo2 size={12} aria-hidden="true" />Undo
+        </button>
+      )}
+    </div>
+  );
+}
+
+/** The end of a finite list: what got done and what waits for tomorrow, then a rule. */
+function CaughtUp({ done, aside, empty }: { done: number; aside: number; empty: boolean }) {
+  return (
+    <div className="today-caught" role="listitem"
+      title={empty ? 'Nothing picked today: no reviews, answers or unfinished work wait on you.' : 'The list is finite: nothing else is picked today.'}>
+      <CircleCheck size={15} className="today-caught__icon" aria-hidden="true" />
+      <span className="today-caught__name">All caught up</span>
+      {done > 0 && <span className="today-caught__fact" title={`${done} finished today`}><CircleCheck size={12} aria-hidden="true" />{done}</span>}
+      {aside > 0 && <span className="today-caught__fact" title={`${aside} set aside`}><AlarmClock size={12} aria-hidden="true" />{aside}</span>}
+      <span className="today-caught__rule" aria-hidden="true" />
+    </div>
+  );
+}
+
+/** What each mark means, once, so the picks need no sentences: the four reason tiles, the size squares, and the line icons. */
+function PicksKey() {
+  return (
+    <div className="pick-key" role="list" aria-label="Key for picks">
+      {(Object.keys(REASONS) as PickReason[]).map(reason => (
+        <span key={reason} role="listitem" className="pick-key__item" title={REASONS[reason].tip}>
+          <ReasonTile reason={reason} size={24} />{REASONS[reason].label}
+        </span>
       ))}
+      <span role="listitem" className="pick-key__item" title="Square area grows with the size of the change">
+        {(['S', 'M', 'L', 'XL'] as const).map(size => <SizeMark key={size} size={size} />)}
+      </span>
+      <span role="listitem" className="pick-key__item" title="How long someone has waited on you"><Hourglass size={13} aria-hidden="true" />Waited</span>
+      <span role="listitem" className="pick-key__item" title="Set aside until tomorrow; it keeps its place"><AlarmClock size={13} aria-hidden="true" />Tomorrow</span>
+      <span role="listitem" className="pick-key__item" title="Fewer picks like this one; undo here or in How picks are chosen">
+        <CircleMinus size={13} aria-hidden="true" />Less like this
+      </span>
     </div>
   );
 }

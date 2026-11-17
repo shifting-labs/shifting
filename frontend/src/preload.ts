@@ -397,9 +397,12 @@ const bridge: Bridge = {
   clearRecent: invoke('recent:clear'),
 
   getAgendaToday: invoke('agenda:today'),
-  makeAgendaAgain: invoke('agenda:again'),
   markAgendaItem: invoke('agenda:mark'),
   startAgendaItem: invoke('agenda:start'),
+  getPicks: invoke('agenda:picks'),
+  savePicks: invoke('agenda:picks:save'),
+  undoLess: invoke('agenda:picks:undo-less'),
+  resetPicks: invoke('agenda:picks:reset'),
   getAgendaSchedule: invoke('settings:agenda'),
   saveAgendaSchedule: invoke('settings:agenda:save'),
   listAssistantConversations: invoke('assistant:conversations'),

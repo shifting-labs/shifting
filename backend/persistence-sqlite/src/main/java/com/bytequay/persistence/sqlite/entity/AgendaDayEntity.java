@@ -22,9 +22,12 @@ import lombok.Getter;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
-/** One day's agenda, keyed by its ISO date so text order is day order. */
+/**
+ * One day's Today list, keyed by its ISO date so text order is day order. Its own table: rows of the model-made agenda that came before
+ * stay in {@code agenda_day}, unread, because they no longer parse.
+ */
 @Entity
-@Table(name = "agenda_day")
+@Table(name = "pick_day")
 public class AgendaDayEntity
         extends AssignedIdEntity<String>
 {

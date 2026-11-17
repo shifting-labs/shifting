@@ -43,14 +43,17 @@ const heading = (notice: AppNotice): string => notice.pullRequestTitle ?? notice
 export const taskSource = (notice: AppNotice, ...extra: (string | null)[]): string =>
   [notice.title, notice.repository, ...extra, laneLabel(notice.laneId)].filter(part => part !== null && part !== '').join(' · ');
 
-/** The state a card's left strip carries, in place of a label line. */
+/** The state a card's icon tile carries, in place of a label line. */
 export type Strip = 'decide' | 'next' | 'fyi' | 'failed';
 const STRIP_TITLES: Record<Strip, string> = { decide: 'Decide', next: 'Next step', fyi: 'FYI', failed: 'Failed' };
 
 export type Tone = 'accent' | 'warn' | 'danger' | 'success' | 'muted';
 
+/** A card's state as its tile's tint when the card names no tone of its own. */
+const STRIP_TONES: Record<Strip, Tone> = { decide: 'warn', next: 'accent', fyi: 'muted', failed: 'danger' };
+
 /**
- * One card of the Assistant: the strip carries its state, then an icon, the verdict over where it comes from, and its age or deadline on
+ * One card of the Assistant: a tinted icon tile carries its state, then the verdict over where it comes from, and its age or deadline on
  * the right; under them its evidence as chips, anything the card adds, and its actions. Buttons that only matter under the pointer replace
  * the right side there.
  */
@@ -76,12 +79,13 @@ export function CardRow({ strip, icon, tone, tip, verdict, source, side, hover, 
   id?: string;
 }) {
   const Icon = icon;
+  const shade = tone ?? (strip === undefined ? undefined : STRIP_TONES[strip]);
   const body = evidence !== undefined || children !== undefined || actions !== undefined;
   return (
     <div className={`assistant-card${nowrap ? ' is-nowrap' : ''}${urgent ? ' is-urgent' : ''}${focused ? ' is-opened' : ''}${hover === undefined ? '' : ' has-hover'}`}
       data-card={id} data-strip={strip} tabIndex={id === undefined ? undefined : -1}>
-      {strip !== undefined && <span className="assistant-card__strip" title={STRIP_TITLES[strip]} />}
-      <span className={`assistant-card__icon${spinning ? ' is-spinning' : ''}${tone === undefined ? '' : ` is-${tone}`}`} title={tip}><Icon size={16} aria-hidden="true" /></span>
+      <span className={`assistant-card__icon${spinning ? ' is-spinning' : ''}${shade === undefined ? '' : ` is-${shade}`}`}
+        title={tip ?? (strip === undefined ? undefined : STRIP_TITLES[strip])}><Icon size={15} aria-hidden="true" /></span>
       <div className="assistant-card__main">
         <div className="assistant-card__verdict">{verdict}</div>
         <div className="assistant-card__source" title={source}>{source}</div>

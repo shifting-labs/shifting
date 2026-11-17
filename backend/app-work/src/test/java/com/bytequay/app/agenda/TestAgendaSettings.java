@@ -13,34 +13,29 @@
  */
 package com.bytequay.app.agenda;
 
-import com.bytequay.agent.spi.AgentUnavailableException;
 import com.bytequay.app.service.InMemoryAppSettingsStore;
-import com.bytequay.app.service.settings.SetupSettingsService;
+import com.google.common.collect.ImmutableList;
 import org.junit.jupiter.api.Test;
 
+import java.time.DayOfWeek;
+import java.util.Optional;
+
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.Mockito.doThrow;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.times;
-import static org.mockito.Mockito.verify;
 
 class TestAgendaSettings
 {
     @Test
-    void agendaRequiresAUsableGlobalAgentToEnableButAlwaysAllowsDisabling()
+    void keepsTheWorkingDaysAndCalendarAndReadsAnUnreadableValueAsTheDefault()
     {
-        SetupSettingsService setup = mock(SetupSettingsService.class);
-        AgendaSettings settings = new AgendaSettings(new InMemoryAppSettingsStore(), AgendaFixtures.mapper(), setup);
-        AgendaSchedule defaults = AgendaSchedule.DEFAULT;
-        AgendaSchedule enabled = new AgendaSchedule(true, defaults.minute(), defaults.days(), defaults.calendarAccountId());
-        doThrow(new AgentUnavailableException("Sign in first")).doNothing().when(setup).requireDevelopmentAgentToEnable();
+        InMemoryAppSettingsStore store = new InMemoryAppSettingsStore();
+        AgendaSettings settings = new AgendaSettings(store, AgendaFixtures.mapper());
+        assertThat(settings.schedule()).isEqualTo(AgendaSchedule.DEFAULT);
 
-        assertThatThrownBy(() -> settings.save(enabled)).isInstanceOf(AgentUnavailableException.class);
-        assertThat(settings.schedule().enabled()).isFalse();
-        assertThat(settings.save(enabled).enabled()).isTrue();
-        assertThat(settings.save(enabled).enabled()).isTrue();
-        assertThat(settings.save(defaults).enabled()).isFalse();
-        verify(setup, times(2)).requireDevelopmentAgentToEnable();
+        AgendaSchedule weekend = new AgendaSchedule(ImmutableList.of(DayOfWeek.SUNDAY, DayOfWeek.SATURDAY, DayOfWeek.SUNDAY), Optional.of("people/one"));
+        assertThat(settings.save(weekend).days()).containsExactly(DayOfWeek.SATURDAY, DayOfWeek.SUNDAY);
+        assertThat(settings.schedule().calendarAccountId()).contains("people/one");
+
+        store.put("agenda.schedule", "{not json");
+        assertThat(settings.schedule()).isEqualTo(AgendaSchedule.DEFAULT);
     }
 }

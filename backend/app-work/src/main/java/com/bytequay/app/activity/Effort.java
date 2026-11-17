@@ -13,6 +13,7 @@
  */
 package com.bytequay.app.activity;
 
+import com.bytequay.core.domain.AgendaItem;
 import com.bytequay.core.domain.PrReviewState;
 
 import java.time.Duration;
@@ -29,16 +30,10 @@ final class Effort
 
     private Effort() {}
 
-    /** 1 under 50 changed lines, 2 under 300, 3 under 1,000, otherwise 4. */
+    /** 1 under 50 changed lines, 2 under 300, 3 under 1,000, otherwise 4: the size a pick shows, S to XL. */
     static int size(int changedLines)
     {
-        if (changedLines < 50) {
-            return 1;
-        }
-        if (changedLines < 300) {
-            return 2;
-        }
-        return changedLines < 1000 ? 3 : 4;
+        return AgendaItem.Size.of(changedLines).ordinal() + 1;
     }
 
     /** 0 within two days of opening, 1 within seven, 2 within 30, otherwise 3. */

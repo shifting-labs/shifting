@@ -18,8 +18,8 @@ import type { VoiceLanguages, VoiceSettings, VoiceState, VoiceSupport, VoiceTogg
 import { AUTO_SEND_SECONDS, saveAutoSend, useAutoSend } from '../dictation/useDictation';
 import { SETUP_CHANGED } from '../onboarding/setup';
 import { errorMessage } from '../errorMessage';
-import type { AgendaDay, AgendaScheduleDto, AssistantPermissionsDto, QuietHoursDto, SetupPreferencesDto } from '../types';
-import { SelectPill, SettingsCard, SettingsRow, TimePill, Toggle } from './primitives';
+import type { AgendaDay, AgendaScheduleDto, AssistantPermissionsDto, SetupPreferencesDto } from '../types';
+import { SelectPill, SettingsCard, SettingsRow, Toggle } from './primitives';
 import { settingsRoute } from './routes';
 
 const DAYS: { day: AgendaDay; letter: string; name: string }[] = [
@@ -31,14 +31,6 @@ const DAYS: { day: AgendaDay; letter: string; name: string }[] = [
   { day: 'SATURDAY', letter: 'S', name: 'Saturday' },
   { day: 'SUNDAY', letter: 'S', name: 'Sunday' },
 ];
-
-/** Whether a minute of the day falls inside quiet hours, which may run past midnight. */
-export function inQuietHours(minute: number, quiet: QuietHoursDto | null): boolean {
-  if (quiet === null || !quiet.enabled || quiet.startMinute === quiet.endMinute) return false;
-  return quiet.startMinute < quiet.endMinute
-    ? minute >= quiet.startMinute && minute < quiet.endMinute
-    : minute >= quiet.startMinute || minute < quiet.endMinute;
-}
 
 function useFeatureError() {
   const [error, setError] = useState<string | null>(null);
@@ -79,7 +71,8 @@ export function FeatureCard({ section, title, subtitle, error, on, busy, footer,
   </>;
 }
 
-function TodayFeature({ quietHours }: { quietHours: QuietHoursDto | null }) {
+/** Today needs no switch or model: it keeps the working days, on which it picks from everything, and the calendar that sizes the list. */
+function TodayFeature() {
   const [schedule, setSchedule] = useState<AgendaScheduleDto | null>(null);
   const [google, setGoogle] = useState<GoogleStatus | null>(null);
   const [busy, setBusy] = useState(false);
@@ -103,16 +96,12 @@ function TodayFeature({ quietHours }: { quietHours: QuietHoursDto | null }) {
     window.bridge.saveAgendaSchedule(next).then(setSchedule).catch(fail).finally(() => { saving.current = false; setBusy(false); });
   };
 
-  return (
-    <FeatureCard section="Today" title="Enable daily agenda"
-      error={error} on={schedule?.enabled === true} busy={busy || schedule === null}
-      footer={schedule?.enabled === true && inQuietHours(schedule.minute, quietHours) ? 'It runs when quiet hours end.' : undefined}
-      onChange={enabled => { if (schedule !== null) save({ ...schedule, enabled }); }}>
-      {schedule !== null && <>
-        <SettingsRow title="Make it at">
-          <TimePill ariaLabel="Daily agenda time" minute={schedule.minute} disabled={busy} onSelect={minute => save({ ...schedule, minute })} />
-        </SettingsRow>
-        <SettingsRow title="Working days" subtitle="The last one also looks back over the week">
+  return <>
+    <div className="setw-section"><span className="setw-section-title">Today</span></div>
+    {error !== null && <div className="setw-error" role="alert">{error}</div>}
+    {schedule !== null && (
+      <SettingsCard>
+        <SettingsRow title="Working days" subtitle="Other days keep only what people ask of you">
           <span className="setw-days" role="group" aria-label="Working days">
             {DAYS.map(({ day, letter, name }) => {
               const on = schedule.days.includes(day);
@@ -127,13 +116,13 @@ function TodayFeature({ quietHours }: { quietHours: QuietHoursDto | null }) {
         </SettingsRow>
         {account !== null && (
           <SettingsRow title="Use my calendar's busy times" subtitle={account.email}>
-            <Toggle on={schedule.calendarAccountId === account.accountId} label="Use my calendar's busy times in the daily agenda" disabled={busy}
+            <Toggle on={schedule.calendarAccountId === account.accountId} label="Use my calendar's busy times to size Today" disabled={busy}
               onChange={on => save({ ...schedule, calendarAccountId: on ? account.accountId : null })} />
           </SettingsRow>
         )}
-      </>}
-    </FeatureCard>
-  );
+      </SettingsCard>
+    )}
+  </>;
 }
 
 function AssistantFeature() {
@@ -374,10 +363,10 @@ function VoiceFeature() {
 }
 
 /** Today and Assistant need the user's opt-in and a usable Development agent; Voice needs the opt-in and a Mac that supports it. */
-export default function FeaturesPage({ quietHours }: { quietHours: QuietHoursDto | null }) {
+export default function FeaturesPage() {
   return <div className="setw-page">
     <h1>Features</h1>
-    <TodayFeature quietHours={quietHours} />
+    <TodayFeature />
     <AssistantFeature />
     <VoiceFeature />
   </div>;

@@ -32,6 +32,7 @@ import static java.util.Objects.requireNonNull;
 public record AssistantReceipt(Operation operation, Outcome outcome, Optional<String> detail, Optional<AgendaTarget> target, Optional<String> page, Optional<String> turnId,
         Optional<Fix> fix, Optional<String> words)
 {
+    /** {@code MAKE_AGENDA} stays only so receipts saved before picks replaced the made agenda still read. */
     public enum Operation
     {
         START_TASK, ANSWER_APPROVAL, ANSWER_QUESTION, REPLY_TO_TASK, OPEN, MARK_EPIC, ADD_TO_EPIC, CREATE_WORK_ITEM, CREATE_EPIC, ACKNOWLEDGE, SNOOZE, MAKE_AGENDA,

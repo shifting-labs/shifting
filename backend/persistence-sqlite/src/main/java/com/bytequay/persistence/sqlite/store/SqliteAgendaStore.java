@@ -14,12 +14,9 @@
 package com.bytequay.persistence.sqlite.store;
 
 import com.bytequay.core.domain.AgendaDay;
-import com.bytequay.core.domain.AgendaRun;
 import com.bytequay.core.store.AgendaStore;
 import com.bytequay.persistence.sqlite.entity.AgendaDayEntity;
-import com.bytequay.persistence.sqlite.entity.AgendaRunEntity;
 import com.bytequay.persistence.sqlite.repository.AgendaDayJpaRepository;
-import com.bytequay.persistence.sqlite.repository.AgendaRunJpaRepository;
 import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
@@ -36,12 +33,10 @@ public class SqliteAgendaStore
         implements AgendaStore
 {
     private final AgendaDayJpaRepository days;
-    private final AgendaRunJpaRepository runs;
 
-    public SqliteAgendaStore(AgendaDayJpaRepository days, AgendaRunJpaRepository runs)
+    public SqliteAgendaStore(AgendaDayJpaRepository days)
     {
         this.days = requireNonNull(days, "days is null");
-        this.runs = requireNonNull(runs, "runs is null");
     }
 
     @Override
@@ -69,16 +64,8 @@ public class SqliteAgendaStore
 
     @Override
     @Transactional
-    public void record(AgendaRun run)
-    {
-        runs.save(new AgendaRunEntity(run));
-    }
-
-    @Override
-    @Transactional
     public void deleteBefore(LocalDate day)
     {
         days.deleteByIdLessThan(day.toString());
-        runs.deleteByDayLessThan(day.toString());
     }
 }

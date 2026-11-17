@@ -170,7 +170,7 @@ class TestAssistantContext
     @BeforeEach
     void storesHoldOneDay()
     {
-        when(agenda.read(any(), any(), eq(false), anyList(), any())).thenAnswer(ignored -> AgendaFixtures.friday(1));
+        when(agenda.read(any(), any(), anyList(), any())).thenAnswer(ignored -> AgendaFixtures.friday(1));
         when(running.current()).thenReturn(ImmutableList.of(
                 new RunningTask(TASK.id().toString(), "ws1", TASK.title(), "owner/repository", RunningTask.Kind.TASK, TASK.id().toString(), RunningTask.Status.WAITING,
                         NOW.minusSeconds(600), Optional.empty(), OptionalInt.empty(), Optional.empty(), "Codex"),
@@ -225,7 +225,7 @@ class TestAssistantContext
         assertThat(tool.name()).isEqualTo("assistant_context");
 
         JsonNode overview = read(tool, "overview");
-        assertThat(keys(overview)).isEqualTo(ImmutableSet.of("today", "weekday", "recapDay", "since", "counts", "calendar", "nextPage"));
+        assertThat(keys(overview)).isEqualTo(ImmutableSet.of("today", "weekday", "since", "counts", "calendar", "nextPage"));
         assertThat(keys(read(tool, "tasks").path("entries").path(0))).contains("ref", "title", "state", "waitingFor");
 
         JsonNode running = read(tool, "running");
@@ -276,51 +276,47 @@ class TestAssistantContext
     }
 
     @Test
-    void readsTheAgendaFreshOnEveryCallWithoutRecapOrACalendarRead()
+    void readsTheDayFreshOnEveryCallWithoutACalendarRead()
             throws Exception
     {
         AgendaCalendar busy = new AgendaCalendar("used", 2.5, false, ImmutableList.of(new AgendaCalendar.Block("10:00", "12:30")), ImmutableList.of());
-        Instant made = NOW.minusSeconds(7200);
-        List<AgendaDay> days = ImmutableList.of(day(TODAY, AgendaDay.State.READY, made, Optional.of(busy)), day(TODAY.minusDays(1), AgendaDay.State.READY, NOW.minusSeconds(90000),
-                Optional.empty()));
-        when(agendas.recent(anyInt())).thenReturn(days);
+        Instant yesterday = NOW.minusSeconds(90000);
+        AgendaDay earlier = day(TODAY.minusDays(1), yesterday, Optional.empty());
+        when(agendas.recent(anyInt())).thenReturn(ImmutableList.of(day(TODAY, NOW.minusSeconds(7200), Optional.of(busy)), earlier));
         Tool tool = context(Optional.empty(), ImmutableMap.of()).tool();
 
         read(tool, "overview");
         read(tool, "changes");
 
-        // What moved is new since the agenda the user last saw, and the busy times are the ones that agenda read.
-        verify(agenda, times(2)).read(TODAY, made, false, days, busy);
+        // What moved is new since the previous day's first look, and the busy times are the ones today's list read.
+        verify(agenda, times(2)).read(TODAY, yesterday, ImmutableList.of(earlier), busy);
 
-        when(agendas.recent(anyInt())).thenReturn(ImmutableList.of(day(TODAY, AgendaDay.State.FAILED, NOW, Optional.empty())));
+        when(agendas.recent(anyInt())).thenReturn(ImmutableList.of());
         read(tool, "overview");
-        verify(agenda).read(TODAY, NOW.minus(Duration.ofDays(3)), false, ImmutableList.of(day(TODAY, AgendaDay.State.FAILED, NOW, Optional.empty())),
-                AgendaCalendar.of("off"));
+        verify(agenda).read(TODAY, NOW.minus(Duration.ofDays(3)), ImmutableList.of(), AgendaCalendar.of("off"));
     }
 
     @Test
-    void readsTodaysAgendaWithWhatIsDone()
+    void readsTodaysPicksWithWhatIsDone()
             throws Exception
     {
         AgendaTarget pull = AgendaTarget.pull(1, "owner/repository", 31402, Optional.of("ws1"));
-        when(agendaService.today(Optional.empty())).thenReturn(new AgendaView(TODAY.toString(), "READY", true, 540, Optional.of(NOW), Optional.of("Opus 5.5"),
-                Optional.of("Unblock the Iceberg retry first."), ImmutableList.of(new AgendaView.Item("pr:owner/repository#31402", "fix", "Fix the retry test",
-                        "the retry test", "CI fails on the retry test", Optional.empty(), Optional.of("ws1"), pull, Optional.empty(), "done", false, Optional.of("Merged"),
-                        Optional.of(NOW))), Optional.empty(), Optional.empty(), Optional.empty()));
+        when(agendaService.today(Optional.empty())).thenReturn(new AgendaView(TODAY.toString(), NOW, ImmutableList.of(new AgendaView.Item("pr:owner/repository#31402",
+                "unfinished", "rerun", "Fix the retry test", "A check failed on your last push", Optional.empty(), Optional.of("ws1"), pull, Optional.empty(),
+                Optional.of("owner/repository:plugin/storage"), Optional.of("M"), Optional.empty(), "done", false, Optional.of("Merged"), Optional.of(NOW))),
+                Optional.empty()));
         AssistantContext context = context(Optional.empty(), ImmutableMap.of());
 
         JsonNode today = read(context.tool(), "today");
 
-        assertThat(keys(today)).isEqualTo(ImmutableSet.of("kind", "state", "summary", "items"));
-        assertThat(today.path("state").asText()).isEqualTo("ready");
-        assertThat(keys(today.path("items").path(0))).isEqualTo(ImmutableSet.of("ref", "title", "why", "status"));
+        assertThat(keys(today)).isEqualTo(ImmutableSet.of("kind", "items"));
+        assertThat(keys(today.path("items").path(0))).isEqualTo(ImmutableSet.of("ref", "reason", "title", "why", "status"));
         assertThat(today.path("items").path(0).path("status").asText()).isEqualTo("done");
         // Its items may be listed and opened later in the conversation.
         assertThat(context.served()).containsEntry("pr:owner/repository#31402", new ServedRef("today", Optional.of(pull)));
 
-        when(agendaService.today(Optional.empty())).thenReturn(new AgendaView(TODAY.toString(), "RUNNING", true, 540, Optional.empty(), Optional.empty(), Optional.empty(),
-                ImmutableList.of(), Optional.empty(), Optional.empty(), Optional.empty()));
-        assertThat(read(context.tool(), "today").toString()).isEqualTo("{\"kind\":\"today\",\"state\":\"running\"}");
+        when(agendaService.today(Optional.empty())).thenReturn(new AgendaView(TODAY.toString(), NOW, ImmutableList.of(), Optional.empty()));
+        assertThat(read(context.tool(), "today").toString()).isEqualTo("{\"kind\":\"today\"}");
     }
 
     @Test
@@ -669,9 +665,8 @@ class TestAssistantContext
                 new AgentCapabilities(true, true, true, ImmutableSet.of(AgentPermissionPolicy.AUTO), ImmutableSet.of()), ImmutableList.of(), "", "");
     }
 
-    private static AgendaDay day(LocalDate day, AgendaDay.State state, Instant at, Optional<AgendaCalendar> calendar)
+    private static AgendaDay day(LocalDate day, Instant at, Optional<AgendaCalendar> calendar)
     {
-        return new AgendaDay(day, state, at, at.minusSeconds(86400), "claude", "Opus 5.5", "", ImmutableList.of(), Optional.empty(), ImmutableMap.of(), calendar,
-                state == AgendaDay.State.FAILED ? Optional.of("The agent stopped") : Optional.empty());
+        return new AgendaDay(day, at, at.minusSeconds(86400), at, ImmutableSet.of(), ImmutableList.of(), ImmutableMap.of(), calendar);
     }
 }

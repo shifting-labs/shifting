@@ -13,46 +13,39 @@
  */
 package com.bytequay.app.agenda;
 
-import com.bytequay.agent.core.AgentResourceService;
 import com.bytequay.agent.core.AgentTask;
 import com.bytequay.agent.core.DevelopmentAutomation;
 import com.bytequay.agent.core.TaskId;
-import com.bytequay.agent.core.TaskResources;
-import com.bytequay.agent.core.impl.FakeAgent;
-import com.bytequay.agent.spi.AgentLaneId;
-import com.bytequay.app.agent.runtime.AgentProperties;
-import com.bytequay.app.agent.runtime.LaneAgents;
-import com.bytequay.app.agent.runtime.LaneFixtures;
-import com.bytequay.app.service.settings.AgentModelSetting;
-import com.bytequay.app.service.settings.AgentModelType;
-import com.bytequay.app.service.settings.AppSettingsService;
-import com.bytequay.app.service.settings.ModelSettingsService;
-import com.bytequay.app.service.settings.SetupSettingsService;
-import com.bytequay.app.team.TeamService;
+import com.bytequay.app.activity.AreaProfile;
+import com.bytequay.app.activity.AreaProfiles;
+import com.bytequay.app.activity.Growth;
+import com.bytequay.app.agenda.AgendaSnapshot.Ask;
+import com.bytequay.app.agenda.AgendaSnapshot.Mine;
+import com.bytequay.app.agenda.AgendaSnapshot.Other;
+import com.bytequay.app.agenda.AgendaSnapshot.RefInfo;
+import com.bytequay.app.agent.IssueDevelopmentService;
+import com.bytequay.app.service.InMemoryAppSettingsStore;
 import com.bytequay.core.domain.AgendaCalendar;
 import com.bytequay.core.domain.AgendaDay;
-import com.bytequay.core.domain.AgendaRun;
+import com.bytequay.core.domain.AgendaItem;
+import com.bytequay.core.domain.AgendaTarget;
 import com.bytequay.core.store.AgendaStore;
-import com.bytequay.core.store.AppSettingsStore;
+import com.bytequay.core.store.EpicStore;
+import com.bytequay.core.store.PullRequestStore;
+import com.bytequay.core.store.RecentStore;
+import com.bytequay.core.store.RepositoryIssueStore;
+import com.bytequay.core.store.WorkItemStore;
+import com.bytequay.core.store.WorkspaceStore;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
-import io.github.shiftinglabs.codej.Access;
-import io.github.shiftinglabs.codej.AgentStatus;
-import io.github.shiftinglabs.codej.SessionOptions;
-import org.junit.jupiter.api.AfterEach;
+import com.google.common.collect.ImmutableSet;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
-import org.junit.jupiter.api.parallel.ResourceLock;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
-import org.mockito.InOrder;
 import org.mockito.MockMakers;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.web.server.ResponseStatusException;
 
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -61,25 +54,20 @@ import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.TimeZone;
-import java.util.concurrent.CopyOnWriteArrayList;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static com.google.common.collect.ImmutableList.toImmutableList;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.awaitility.Awaitility.await;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -89,59 +77,21 @@ import static org.mockito.Mockito.withSettings;
 class TestAgendaService
 {
     private static final ZoneId ZONE = ZoneId.systemDefault();
-    // Friday 16 October 2026, 09:02 on this machine's clock; the default schedule makes the agenda at 09:00 on weekdays.
-    private static final Instant FRIDAY_MORNING = LocalDateTime.parse("2026-10-16T09:02").atZone(ZONE).toInstant();
-    private static final AgentLaneId LANE = new AgentLaneId("claude");
-    private static final String REPLY = """
-            {"summary": "Your conflict-retry fix merged last night.", "items": [
-              {"ref": "task:t1", "action": "answer", "title": "Answer the retry question", "label": "the retry question", "why": "The agent waits on you."},
-              {"ref": "pr:owner/gateway#612", "action": "merge", "title": "Merge #612 Route by client tags", "why": "Approved and green since Wednesday."},
-              {"ref": "pr:made/up#1", "action": "review", "title": "Review a PR no page named", "why": "x"}],
-             "recap": {"text": "Merged 3 PRs.", "merged": ["pr:owner/repository#31390"], "slipped": []}}
-            """;
-
-    private final ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor();
-
-    @TempDir
-    private Path temporaryDirectory;
+    private static final Instant MORNING = LocalDateTime.parse("2026-11-13T09:00").atZone(ZONE).toInstant();
+    private static final String STORAGE = "owner/repo:plugin/storage";
 
     private final MemoryStore store = new MemoryStore();
     private final AgendaReader reader = mock(AgendaReader.class);
-    private final AgendaCalendarReader calendars = mock(AgendaCalendarReader.class);
-    private final TeamService teams = mock(TeamService.class);
-    private final AgendaDone done = mock(AgendaDone.class);
-    private final AppSettingsService appSettings = mock(AppSettingsService.class);
-    private final ModelSettingsService models = mock(ModelSettingsService.class);
-    private final FakeAgent agent = new FakeAgent("claude");
-    private final AgentResourceService resources = mock(AgentResourceService.class);
-    private LaneAgents agents;
+    private final AreaProfiles areas = mock(AreaProfiles.class);
     private final ItemTaskStarter starts = mock(ItemTaskStarter.class);
-    private final AtomicReference<Instant> now = new AtomicReference<>(FRIDAY_MORNING.minusSeconds(3600));
-    private final AtomicReference<String> answer = new AtomicReference<>(REPLY);
+    private final AtomicReference<Instant> now = new AtomicReference<>(MORNING);
+    private final InMemoryAppSettingsStore settings = new InMemoryAppSettingsStore();
     private AgendaService agenda;
 
     @BeforeEach
+    @SuppressWarnings("unchecked")
     void setUp()
-            throws Exception
     {
-        AppSettingsStore settings = mock(AppSettingsStore.class);
-        AgendaSchedule weekdayMornings = new AgendaSchedule(true, AgendaSchedule.DEFAULT.minute(), AgendaSchedule.DEFAULT.days(), Optional.empty());
-        when(settings.get(any())).thenReturn(Optional.of(AgendaFixtures.mapper().writeValueAsString(weekdayMornings)));
-        when(models.agentModel(AgentModelType.DEVELOPMENT, Optional.empty()))
-                .thenReturn(new AgentModelSetting(AgentModelType.DEVELOPMENT, true, "claude", "Claude", "sonnet", "Sonnet", Optional.empty()));
-        agents = LaneFixtures.lanes(new AgentProperties(temporaryDirectory.resolve("agents"), Duration.ZERO, "token", "codex",
-                temporaryDirectory.resolve("codex"), "claude", temporaryDirectory.resolve("claude")), resources, LaneFixtures.lane(LANE, agent));
-        // Each run gets its own scratch, as the real resource service gives it.
-        when(resources.allocate(any())).thenAnswer(call -> {
-            Path runtime = temporaryDirectory.resolve("runtime-" + call.getArgument(0).toString());
-            Files.createDirectories(runtime.resolve("provider"));
-            return new TaskResources(runtime, runtime.resolve("events.jsonl"), runtime.resolve("blobs"), runtime.resolve("provider"));
-        });
-        // The agent reads its day before it answers; only refs a page names may be kept.
-        reads("tasks", "mine", "history");
-        when(reader.read(any(), any(), anyBoolean(), any(), any())).thenReturn(AgendaFixtures.friday(0));
-        when(calendars.today(any(), any())).thenReturn(new AgendaCalendar("used", 5.5, false, ImmutableList.of(), ImmutableList.of()));
-        when(done.statuses(any())).thenReturn(ImmutableMap.of());
         Clock clock = new Clock()
         {
             @Override
@@ -162,259 +112,148 @@ class TestAgendaService
                 return now.get();
             }
         };
-        agenda = new AgendaService(store, reader, calendars, teams, done, new AgendaSettings(settings, AgendaFixtures.mapper(), mock(SetupSettingsService.class)), appSettings,
-                models, agents, starts, AgendaFixtures.mapper(), clock, executor);
-    }
-
-    @AfterEach
-    void stopWorkers()
-    {
-        executor.shutdownNow();
-        executor.close();
-    }
-
-    @Test
-    void staysOffUntilTheUserTurnsItOn()
-    {
-        AppSettingsStore nothingSaved = mock(AppSettingsStore.class);
-        when(nothingSaved.get(any())).thenReturn(Optional.empty());
-        assertThat(new AgendaSettings(nothingSaved, AgendaFixtures.mapper(), mock(SetupSettingsService.class)).schedule().enabled()).isFalse();
+        AgendaCalendarReader calendars = mock(AgendaCalendarReader.class);
+        when(calendars.today(any(), any())).thenReturn(AgendaCalendar.of("off"));
+        when(reader.read(any(), any(), any(), any())).thenAnswer(call -> snapshot());
+        when(areas.current()).thenReturn(new AreaProfile(Optional.empty(), ImmutableList.of(new AreaProfile.Area("owner/repo", Optional.of("plugin/storage"),
+                Optional.of("Storage plugins"), 0.6, AreaProfile.Trend.STEADY, ImmutableMap.of(), ImmutableList.of()))));
+        when(areas.areaOf(anyString(), anyLong(), anyString(), any())).thenAnswer(call -> call.getArgument(0).equals("owner/repo") ? STORAGE : call.getArgument(0));
+        Growth growth = mock(Growth.class);
+        when(growth.areas()).thenReturn(ImmutableList.of());
+        // Marks decide; no stored fact closes anything here.
+        AgendaDone done = new AgendaDone(mock(PullRequestStore.class), mock(WorkItemStore.class), mock(EpicStore.class), mock(RecentStore.class),
+                mock(ObjectProvider.class), mock(WorkspaceStore.class), mock(RepositoryIssueStore.class), mock(IssueDevelopmentService.class), clock);
+        agenda = new AgendaService(store, reader, calendars, done, new AgendaSettings(settings, AgendaFixtures.mapper()),
+                new PickSettingsService(settings, AgendaFixtures.mapper(), clock), areas, growth, starts, clock);
     }
 
     @Test
-    void rejectedWorkReleasesTheAgendaSlot()
+    void makesTheListOnFirstLookAndFillsAgainOnlyWhenDue()
     {
-        executor.shutdownNow();
+        AgendaView first = agenda.today(Optional.empty());
 
-        assertThatThrownBy(agenda::makeAgain).isInstanceOf(RejectedExecutionException.class);
-        assertThat(agenda.today(Optional.empty()).state()).isEqualTo("NONE");
+        assertThat(first.items()).extracting(AgendaView.Item::ref, AgendaView.Item::reason, AgendaView.Item::action, AgendaView.Item::status).containsExactly(
+                tuple("pr:owner/repo#34", "asked", "re_review", "open"),
+                tuple("pr:owner/gateway#612", "unfinished", "merge", "open"),
+                tuple("pr:owner/repo#101", "focus", "review", "open"));
+        assertThat(first.items().getFirst().area()).contains(STORAGE);
+        assertThat(first.items().getFirst().size()).contains("M");
+
+        agenda.today(Optional.empty());
+        now.set(MORNING.plus(Duration.ofMinutes(9)));
+        agenda.today(Optional.empty());
+        verify(reader, times(1)).read(any(), any(), any(), any());
+
+        now.set(MORNING.plus(Duration.ofMinutes(10)));
+        assertThat(agenda.today(Optional.empty()).items()).isEqualTo(first.items());
+        verify(reader, times(2)).read(any(), any(), any(), any());
     }
 
     @Test
-    void waitsForTheSetTimeAndAPullRequestSyncAfterIt()
+    void aFinishedPickGetsOneUpNextUnderIt()
     {
-        now.set(FRIDAY_MORNING.minusSeconds(300));
-        agenda.runIfDue(Optional.of(FRIDAY_MORNING.minusSeconds(300)));
-        assertThat(store.days).isEmpty();
+        agenda.today(Optional.empty());
 
-        now.set(FRIDAY_MORNING);
-        // A sync from before 09:00 is last night's data.
-        agenda.runIfDue(Optional.of(FRIDAY_MORNING.minusSeconds(300)));
-        agenda.runIfDue(Optional.empty());
-        assertThat(store.days).isEmpty();
-        assertThat(agent.opened()).isEmpty();
+        List<AgendaView.Item> items = agenda.mark("pr:owner/repo#34", Optional.of(AgendaDay.Mark.DONE)).items();
 
-        agenda.runIfDue(Optional.of(FRIDAY_MORNING.minusSeconds(30)));
-        assertThat(store.days).containsKey(LocalDate.parse("2026-10-16"));
-
-        agenda.runIfDue(Optional.of(FRIDAY_MORNING));
-        assertThat(store.runs).hasSize(1);
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"2026-03-08", "2026-11-01"})
-    @ResourceLock("java.util.TimeZone.default")
-    void keepsTheScheduledWallClockTimeAcrossDaylightSavingChanges(String date)
-            throws Exception
-    {
-        TimeZone original = TimeZone.getDefault();
-        ZoneId zone = ZoneId.of("America/New_York");
-        LocalDate day = LocalDate.parse(date);
-        try {
-            TimeZone.setDefault(TimeZone.getTimeZone(zone));
-            AppSettingsStore settings = mock(AppSettingsStore.class);
-            AgendaSchedule schedule = new AgendaSchedule(true, 9 * 60, ImmutableList.of(day.getDayOfWeek()), Optional.empty());
-            when(settings.get(any())).thenReturn(Optional.of(AgendaFixtures.mapper().writeValueAsString(schedule)));
-            now.set(day.atTime(8, 59).atZone(zone).toInstant());
-            Clock clock = mock(Clock.class);
-            when(clock.instant()).thenAnswer(call -> now.get());
-            AgendaService scheduled = new AgendaService(store, reader, calendars, teams, done,
-                    new AgendaSettings(settings, AgendaFixtures.mapper(), mock(SetupSettingsService.class)), appSettings,
-                    models, agents, starts, AgendaFixtures.mapper(), clock, executor);
-
-            scheduled.runIfDue(Optional.of(now.get()));
-            assertThat(store.days).isEmpty();
-            assertThat(agent.opened()).isEmpty();
-
-            now.set(day.atTime(9, 0).atZone(zone).toInstant());
-            scheduled.runIfDue(Optional.of(now.get()));
-            assertThat(store.days).containsKey(day);
-            assertThat(store.days.get(day).state()).isEqualTo(AgendaDay.State.READY);
-            assertThat(agent.opened()).hasSize(1);
-        }
-        finally {
-            TimeZone.setDefault(original);
-        }
+        // #103 was the third open pick in plugin/storage; the finish freed its place, right under the pick that finished.
+        assertThat(items).extracting(AgendaView.Item::ref, AgendaView.Item::status).containsExactly(
+                tuple("pr:owner/repo#34", "done"),
+                tuple("pr:owner/repo#103", "open"),
+                tuple("pr:owner/gateway#612", "open"),
+                tuple("pr:owner/repo#101", "open"));
+        assertThat(items.get(1).upNextOf()).contains("pr:owner/repo#34");
     }
 
     @Test
-    void skipsDaysOffAndQuietHours()
+    void setsPicksAsideAndKeepsLessLikeThisForTheSheet()
     {
-        now.set(FRIDAY_MORNING.plus(Duration.ofDays(1)).plusSeconds(28 * 60));
-        agenda.runIfDue(Optional.of(FRIDAY_MORNING.plus(Duration.ofDays(1))));
-        now.set(FRIDAY_MORNING);
-        when(appSettings.inQuietHours()).thenReturn(true);
-        agenda.runIfDue(Optional.of(FRIDAY_MORNING));
+        agenda.today(Optional.empty());
 
-        assertThat(store.days).isEmpty();
-        assertThat(store.runs).isEmpty();
+        agenda.mark("pr:owner/gateway#612", Optional.of(AgendaDay.Mark.TOMORROW));
+        AgendaView view = agenda.mark("pr:owner/repo#101", Optional.of(AgendaDay.Mark.LESS));
+
+        assertThat(view.items()).extracting(AgendaView.Item::ref, AgendaView.Item::status, AgendaView.Item::byYou).contains(
+                tuple("pr:owner/gateway#612", "tomorrow", true),
+                tuple("pr:owner/repo#101", "less", true));
+        assertThat(agenda.picksView().less()).singleElement().satisfies(less -> {
+            assertThat(less.ref()).isEqualTo("pr:owner/repo#101");
+            assertThat(less.area()).contains(STORAGE);
+        });
+        assertThat(agenda.picksView().areas()).extracting(AgendaService.AreaChoice::key, AgendaService.AreaChoice::name)
+                .containsExactly(tuple(STORAGE, Optional.of("Storage plugins")));
+
+        assertThat(agenda.undoLess("pr:owner/repo#101").less()).isEmpty();
+        assertThat(agenda.today(Optional.empty()).items()).filteredOn(item -> item.ref().equals("pr:owner/repo#101")).singleElement()
+                .satisfies(item -> assertThat(item.status()).isEqualTo("open"));
+        assertThatThrownBy(() -> agenda.mark("pr:owner/repo#999", Optional.of(AgendaDay.Mark.DONE))).isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("That item is not on today's list");
     }
 
     @Test
-    void keepsWhatTheAgentReadAndLogsTheRun()
+    void aWorkspaceHomeSeesOnlyItsOwnPicks()
     {
-        now.set(FRIDAY_MORNING);
-        when(teams.directories()).thenThrow(new IllegalStateException("GitHub is unreachable"));
-        agenda.runIfDue(Optional.of(FRIDAY_MORNING));
-
-        // The account behind the circles is resolved before the snapshot, which reads only cached circles; failing costs only circles.
-        InOrder order = inOrder(teams, reader);
-        order.verify(teams).directories();
-        order.verify(reader).read(any(), any(), anyBoolean(), any(), any());
-        SessionOptions options = agent.opened().getLast().options();
-        assertThat(options.access()).isEqualTo(Access.READ_ONLY);
-        assertThat(options.tools().getFirst().name()).isEqualTo("agenda_context");
-        assertThat(options.workingDirectory()).startsWith(temporaryDirectory);
-
-        AgendaDay day = store.days.get(LocalDate.parse("2026-10-16"));
-        assertThat(day.state()).isEqualTo(AgendaDay.State.READY);
-        assertThat(day.model()).isEqualTo("Sonnet");
-        assertThat(day.items()).extracting(item -> item.ref()).containsExactly("task:t1", "pr:owner/gateway#612");
-        assertThat(day.recap()).hasValueSatisfying(recap -> assertThat(recap.merged()).hasSize(1));
-        AgendaRun run = store.runs.getFirst();
-        assertThat(run.trigger()).isEqualTo(AgendaRun.Trigger.SCHEDULED);
-        assertThat(run.calls()).extracting(AgendaRun.Call::kind).containsExactly("tasks", "mine", "history");
-        assertThat(run.picked()).extracting(AgendaRun.Pick::kind).containsExactly("tasks", "mine");
-        assertThat(run.dropped()).extracting(AgendaRun.Drop::reason).containsExactly("unknown ref");
-        assertThat(run.calendar()).isEqualTo("used");
-        assertThat(day.calendar()).hasValueSatisfying(calendar -> assertThat(calendar.busyHours()).isEqualTo(5.5));
+        assertThat(agenda.today(Optional.of("ws2")).items()).extracting(AgendaView.Item::ref).containsExactly("pr:owner/gateway#612");
     }
 
     @Test
-    void aFailedFirstRunSaysWhyAndIsNotRetriedOnItsOwn()
+    void aStartPickStartsItsItemOnceADay()
     {
-        now.set(FRIDAY_MORNING);
-        agent.status(AgentStatus.Readiness.SIGN_IN_REQUIRED, "Claude is signed out");
-        agenda.runIfDue(Optional.of(FRIDAY_MORNING));
-        agenda.runIfDue(Optional.of(FRIDAY_MORNING.plusSeconds(60)));
-
-        AgendaView view = agenda.today(Optional.empty());
-        assertThat(view.state()).isEqualTo("FAILED");
-        assertThat(view.failure()).isPresent();
-        assertThat(store.runs).hasSize(1);
-        assertThat(store.runs.getFirst().failure()).isPresent();
-    }
-
-    @Test
-    void aRunCutShortByQuittingLeavesTheDayToTheNextStart()
-    {
-        now.set(FRIDAY_MORNING);
-        // Quitting kills the readiness probe's process, which then fails with no output.
-        agent.status(AgentStatus.Readiness.TEMPORARILY_UNAVAILABLE, "claude --help failed: ");
-        agent.beforeStatus(agenda::closing);
-        agenda.runIfDue(Optional.of(FRIDAY_MORNING));
-
-        assertThat(store.days).isEmpty();
-        assertThat(store.runs).isEmpty();
-        assertThat(agenda.today(Optional.empty()).state()).isEqualTo("NONE");
-    }
-
-    @Test
-    void aFailedRemakeKeepsTheReadyAgenda()
-    {
-        now.set(FRIDAY_MORNING);
-        agenda.runIfDue(Optional.of(FRIDAY_MORNING));
-        answer.set("Sorry, no agenda today.");
-        now.set(FRIDAY_MORNING.plusSeconds(600));
-        agenda.makeAgain();
-        waitForRuns(2);
-
-        AgendaView view = agenda.today(Optional.empty());
-        assertThat(view.state()).isEqualTo("READY");
-        assertThat(view.items()).hasSize(2);
-        assertThat(view.failure()).hasValueSatisfying(reason -> assertThat(reason).contains("no agenda"));
-    }
-
-    @Test
-    void aWorkspaceHomeSeesOnlyItsItemsWithoutTheSummaryOrRecap()
-    {
-        now.set(FRIDAY_MORNING);
-        agenda.runIfDue(Optional.of(FRIDAY_MORNING));
-
-        AgendaView global = agenda.today(Optional.empty());
-        assertThat(global.summary()).contains("Your conflict-retry fix merged last night.");
-        assertThat(global.recap()).isPresent();
-        assertThat(global.items()).hasSize(2);
-
-        AgendaView workspace = agenda.today(Optional.of("ws1"));
-        assertThat(workspace.items()).extracting(AgendaView.Item::ref).containsExactly("task:t1");
-        assertThat(workspace.summary()).isEmpty();
-        assertThat(workspace.recap()).isEmpty();
-    }
-
-    @Test
-    void marksAreTheUsersAndSurviveARemake()
-    {
-        now.set(FRIDAY_MORNING);
-        agenda.runIfDue(Optional.of(FRIDAY_MORNING));
-        agenda.mark("task:t1", Optional.of(AgendaDay.Mark.DISMISSED));
-        assertThat(store.days.get(LocalDate.parse("2026-10-16")).marks()).containsEntry("task:t1", AgendaDay.Mark.DISMISSED);
-
-        agenda.makeAgain();
-        waitForRuns(2);
-        assertThat(store.days.get(LocalDate.parse("2026-10-16")).marks()).containsEntry("task:t1", AgendaDay.Mark.DISMISSED);
-
-        agenda.mark("task:t1", Optional.empty());
-        assertThat(store.days.get(LocalDate.parse("2026-10-16")).marks()).isEmpty();
-    }
-
-    @Test
-    void aStartRowStartsItsItemOnceADay()
-    {
-        answer.set("""
-                {"summary": "", "items": [
-                  {"ref": "work:w22", "action": "start", "title": "Start “Expose snapshot id in metadata”", "label": "Expose snapshot id", "why": "Ready, and unblocks 2."},
-                  {"ref": "task:t1", "action": "answer", "title": "Answer the retry question", "label": "the retry question", "why": "The agent waits on you."}]}
-                """);
-        // The ready work item is named on the Epics page, so the agent reads that one too.
-        reads("tasks", "epics");
-        now.set(FRIDAY_MORNING);
-        agenda.runIfDue(Optional.of(FRIDAY_MORNING));
+        agenda.today(Optional.empty());
+        assertThat(store.find(LocalDate.ofInstant(MORNING, ZONE)).orElseThrow().items()).extracting(item -> item.ref()).doesNotContain("work:w22");
         ItemTaskStarter.Start start = new ItemTaskStarter.Start("ws1", "Develop this work item", Optional.empty(), Optional.empty(), Optional.of("w22"));
-        ItemTaskStarter.Started started = new ItemTaskStarter.Started(mock(AgentTask.class, withSettings().mockMaker(MockMakers.INLINE)), true, "Claude Sonnet", DevelopmentAutomation.DEFAULT);
+        ItemTaskStarter.Started started = new ItemTaskStarter.Started(mock(AgentTask.class, withSettings().mockMaker(MockMakers.INLINE)), true, "Claude Sonnet",
+                DevelopmentAutomation.DEFAULT);
         when(starts.item("work:w22")).thenReturn(start);
         when(starts.start(eq(start), eq(Optional.empty()), any(), anyString())).thenReturn(Optional.of(started));
+        assertThatThrownBy(() -> agenda.start("work:w22")).isInstanceOf(IllegalArgumentException.class).hasMessage("That item is not on today's list");
+        assertThatThrownBy(() -> agenda.start("pr:owner/repo#34")).isInstanceOf(IllegalArgumentException.class).hasMessage("That pick does not start work");
 
+        store.save(store.find(LocalDate.ofInstant(MORNING, ZONE)).orElseThrow().filled(MORNING, ImmutableSet.of(),
+                ImmutableList.of(new AgendaItem("work:w22", AgendaItem.Reason.UNFINISHED, AgendaItem.Action.START, "Expose snapshot id", "Next in Snapshot metadata",
+                        Optional.empty(), Optional.of("ws1"),
+                        AgendaTarget.of(AgendaTarget.Kind.WORK, "ws1", "w22"), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
+                        Optional.empty()))));
         agenda.start("work:w22");
         agenda.start("work:w22");
 
-        // A row starts one task a day: a click repeated after an unknown outcome names the same task and first turn.
+        // A pick starts one task a day: a click repeated after an unknown outcome names the same task.
         ArgumentCaptor<TaskId> ids = ArgumentCaptor.forClass(TaskId.class);
         ArgumentCaptor<String> keys = ArgumentCaptor.forClass(String.class);
         verify(starts, times(2)).start(eq(start), eq(Optional.empty()), ids.capture(), keys.capture());
         assertThat(ids.getAllValues()).containsOnly(ids.getValue());
         assertThat(keys.getAllValues()).containsOnly("agenda:" + ids.getValue().value());
-
-        assertThatThrownBy(() -> agenda.start("task:t1")).isInstanceOf(IllegalArgumentException.class).hasMessage("That row does not start work");
-        assertThatThrownBy(() -> agenda.start("work:w99")).isInstanceOf(IllegalArgumentException.class).hasMessage("That item is not on today's agenda");
         when(starts.start(eq(start), eq(Optional.empty()), any(), anyString())).thenReturn(Optional.empty());
         assertThatThrownBy(() -> agenda.start("work:w22")).isInstanceOf(ResponseStatusException.class).hasMessageContaining("isn't ready");
     }
 
-    private void waitForRuns(int runs)
+    /** riley's re-review, the user's approved change in another repository, and two pull requests in plugin/storage nobody asked about. */
+    private static AgendaSnapshot snapshot()
     {
-        await().alias("completed agenda runs").pollInSameThread().pollDelay(Duration.ZERO).pollInterval(Duration.ofMillis(10)).atMost(Duration.ofSeconds(10))
-                .untilAsserted(() -> {
-                    assertThat(store.runs).hasSizeGreaterThanOrEqualTo(runs);
-                    assertThat(agenda.today(Optional.empty()).state()).isNotEqualTo("RUNNING");
-                });
+        Instant now = MORNING;
+        Map<String, RefInfo> refs = new LinkedHashMap<>();
+        refs.put("pr:owner/repo#34", new RefInfo(Optional.of(now.minus(Duration.ofDays(2))), Optional.of("ws1"), AgendaTarget.pull(34, "owner/repo", 34, Optional.of("ws1"))));
+        refs.put("pr:owner/gateway#612", new RefInfo(Optional.of(now.minus(Duration.ofDays(1))), Optional.of("ws2"),
+                AgendaTarget.pull(612, "owner/gateway", 612, Optional.of("ws2"))));
+        List<Ask> asks = ImmutableList.of(new Ask("pr:owner/repo#34", "re_review", "Evict stale snapshot entries", Optional.of("riley"), false,
+                Optional.of(now.minus(Duration.ofDays(2))), Optional.of(200), Optional.empty(), Optional.of(3), Optional.empty()));
+        List<Mine> mine = ImmutableList.of(new Mine("pr:owner/gateway#612", "Route reads by client tags", false,
+                new AgendaSnapshot.Review(Optional.of("approved"), ImmutableList.of("sam"), ImmutableList.of()), Optional.of("passing"), ImmutableList.of(),
+                Optional.of(true), false, Optional.empty(), Optional.empty(), 30));
+        List<Other> others = ImmutableList.of(
+                new Other("pr:owner/repo#101", 101, "owner/repo", 101, "Parallelize manifest reads", Optional.of("riley"), 120, Optional.of(now.minus(Duration.ofDays(5))),
+                        Optional.of("ws1")),
+                new Other("pr:owner/repo#103", 103, "owner/repo", 103, "Bound the catalog cache by bytes", Optional.of("sam"), 60, Optional.of(now.minus(Duration.ofDays(5))),
+                        Optional.of("ws1")));
+        AgendaSnapshot.Overview overview = new AgendaSnapshot.Overview("2026-11-13", "FRIDAY", now.minus(Duration.ofDays(3)), new AgendaSnapshot.Counts(0, 1, 0, 1, 0),
+                ImmutableList.of(), Optional.empty());
+        return new AgendaSnapshot(overview, ImmutableList.of(), mine, ImmutableList.of(), asks, ImmutableList.of(), ImmutableList.of(), others, refs);
     }
 
     private static final class MemoryStore
             implements AgendaStore
     {
         private final Map<LocalDate, AgendaDay> days = new HashMap<>();
-        private final List<AgendaRun> runs = new CopyOnWriteArrayList<>();
 
         @Override
         public synchronized Optional<AgendaDay> find(LocalDate day)
@@ -435,32 +274,9 @@ class TestAgendaService
         }
 
         @Override
-        public synchronized void record(AgendaRun run)
-        {
-            runs.add(run);
-        }
-
-        @Override
         public synchronized void deleteBefore(LocalDate day)
         {
             days.keySet().removeIf(value -> value.isBefore(day));
-            runs.removeIf(run -> run.day().isBefore(day));
         }
-    }
-
-    /** Has each turn read these pages of its day, then answer with {@link #answer}. */
-    private void reads(String... kinds)
-    {
-        agent.onStart(turn -> {
-            try {
-                for (String kind : kinds) {
-                    turn.call("agenda_context", "{\"kind\":\"" + kind + "\"}");
-                }
-            }
-            catch (Exception failure) {
-                throw new AssertionError(failure);
-            }
-            turn.complete(answer.get());
-        });
     }
 }

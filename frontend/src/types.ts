@@ -1602,44 +1602,51 @@ export type AgendaTargetDto = {
   accountId?: number | null;
 };
 
-export type AgendaAction = 'start' | 'reply' | 'review' | 'fix' | 'merge' | 'answer' | 'decide' | 'follow_up';
+/** The step a pick's button names; Start starts work, the others open the item there. */
+export type AgendaAction = 'start' | 'review' | 're_review' | 'reply' | 'merge' | 'rerun' | 'mark_ready' | 'open';
+
+/** Why a pick is on Today: someone asked, the user's own work is close to done, their busiest area, or a small step next door. */
+export type PickReason = 'asked' | 'unfinished' | 'focus' | 'explore';
 
 export type AgendaItemDto = {
   ref: string;
+  reason: PickReason;
   action: AgendaAction;
   title: string;
-  /** A short name for a composer chip, without the verb its icon already says. */
-  label: string;
+  /** One short line from the fact that earned the pick most of its points. */
   why: string;
-  /** Since when the item has waited. */
+  /** Since when someone has waited on it; shown only on an ask. */
   at: string | null;
   workspaceId: string | null;
   target: AgendaTargetDto;
-  /** What the row names beside the reason when the target alone cannot: an Epic and its progress, a task's pull request. */
+  /** What the pick names beside its reason when the target alone cannot: an Epic and its progress. */
   where: string | null;
-  status: 'open' | 'done' | 'dismissed';
+  /** The area key, such as "owner/repo:plugin/storage". */
+  area: string | null;
+  size: 'S' | 'M' | 'L' | 'XL' | null;
+  /** The finished pick this one was suggested under; it shows right below it. */
+  upNextOf: string | null;
+  status: 'open' | 'done' | 'tomorrow' | 'less';
   /** Whether the user marked it, rather than a stored fact closing it. */
   byYou: boolean;
   doneText: string | null;
   doneAt: string | null;
 };
 
-export type AgendaLinkDto = { ref: string; target: AgendaTargetDto };
-
+/** Today's picks in the order they were first shown, which never changes. */
 export type AgendaDto = {
   day: string;
-  state: 'NONE' | 'RUNNING' | 'READY' | 'FAILED';
-  enabled: boolean;
-  /** When the schedule makes it, in minutes past midnight. */
-  at: number;
-  generatedAt: string | null;
-  model: string | null;
-  summary: string | null;
+  generatedAt: string;
   items: AgendaItemDto[];
-  recap: { text: string; merged: AgendaLinkDto[]; slipped: AgendaLinkDto[] } | null;
-  /** How much of the day the user's calendar held, as times only; absent until an agenda is made. */
+  /** How much of the day the user's calendar held when the list was made, as times only. */
   calendar: AgendaCalendarDto | null;
-  failure: string | null;
+};
+
+/** What "How picks are chosen" shows: the areas to pin or mute, the "less like this" marks to undo, and the switch. */
+export type PicksDto = {
+  areas: { key: string; folder: string; name: string | null; pinned: boolean; muted: boolean }[];
+  personalized: boolean;
+  less: { ref: string; title: string; area: string | null; at: string }[];
 };
 
 export type AgendaCalendarDto = {
@@ -1796,10 +1803,9 @@ export type AssistantSummaryDto = { id: string; title: string; updatedAt: string
 export type AgendaDay = 'MONDAY' | 'TUESDAY' | 'WEDNESDAY' | 'THURSDAY' | 'FRIDAY' | 'SATURDAY' | 'SUNDAY';
 
 export type AgendaScheduleDto = {
-  enabled: boolean;
-  minute: number;
+  /** Working days; on any other day Today keeps only asks. */
   days: AgendaDay[];
-  /** The Google account whose busy times the agenda reads; null keeps the calendar out. */
+  /** The Google account whose busy times size the day's list; null keeps the calendar out. */
   calendarAccountId: string | null;
 };
 
@@ -2259,11 +2265,14 @@ export type Bridge = LabBridge & WorkItemBridge & JiraBridge & GoogleBridge & Ar
 
   /** Today's agenda; with a workspace, only its items, without the summary and recap. */
   getAgendaToday: (workspaceId?: string) => Promise<AgendaDto>;
-  makeAgendaAgain: () => Promise<AgendaDto>;
   /** An empty mark lets stored facts decide again. */
-  markAgendaItem: (ref: string, mark: 'DONE' | 'DISMISSED' | null) => Promise<AgendaDto>;
+  markAgendaItem: (ref: string, mark: 'DONE' | 'TOMORROW' | 'LESS' | null) => Promise<AgendaDto>;
   /** Starts the task a row suggests, as its item's own Start button does. */
   startAgendaItem: (ref: string) => Promise<AgendaDto>;
+  getPicks: () => Promise<PicksDto>;
+  savePicks: (pinned: string[], muted: string[], personalized: boolean) => Promise<PicksDto>;
+  undoLess: (ref: string) => Promise<PicksDto>;
+  resetPicks: () => Promise<PicksDto>;
   getAgendaSchedule: () => Promise<AgendaScheduleDto>;
   saveAgendaSchedule: (schedule: AgendaScheduleDto) => Promise<AgendaScheduleDto>;
   /** The most recent conversations, newest first. */

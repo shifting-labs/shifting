@@ -15,7 +15,6 @@ package com.bytequay.app.assistant;
 
 import com.bytequay.agent.spi.ReviewTool;
 import com.bytequay.app.agenda.AgendaRefs;
-import com.bytequay.app.agenda.AgendaService;
 import com.bytequay.core.domain.AssistantDraft;
 import com.bytequay.core.domain.AssistantItem;
 import com.bytequay.core.domain.AssistantList;
@@ -33,7 +32,6 @@ import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
 import io.github.shiftinglabs.codej.Tool;
 import org.springframework.stereotype.Component;
-import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Clock;
 import java.util.LinkedHashSet;
@@ -54,8 +52,7 @@ import static java.util.Objects.requireNonNull;
  * The {@code assistant_show} tool: what the assistant shows the user. A list names refs the user could see, on screen or handed out in the
  * conversation, and the panel draws each from ByteQuay's own data, so the assistant never writes a row. An open goes to a page, a
  * repository or such an item only on the user's own words, and leaves a receipt either way. A draft is a new issue the user
- * edits and creates as an Epic with a click. Making today's agenda, also on the user's words, is the one call that changes data, as
- * the agenda's own Make again does.
+ * edits and creates as an Epic with a click.
  */
 @Component
 class AssistantShow
@@ -74,8 +71,7 @@ class AssistantShow
     private static final Map<String, Set<String>> FIELDS = ImmutableMap.of(
             "list", ImmutableSet.of("op", "style", "title", "refs"),
             "open", ImmutableSet.of("op", "ref", "page", "tab", "words"),
-            "draft_epic", ImmutableSet.of("op", "workspace", "title", "body"),
-            "make_agenda", ImmutableSet.of("op", "words"));
+            "draft_epic", ImmutableSet.of("op", "workspace", "title", "body"));
     // Twins of WORKSPACE_TABS in AppSidebar.tsx, by the names the app shows.
     private static final Map<String, String> TABS = ImmutableMap.of(
             "home", "Home",
@@ -111,16 +107,14 @@ class AssistantShow
     private final AssistantActions actions;
     private final AssistantRows rows;
     private final WorkspaceStore workspaces;
-    private final AgendaService agenda;
     private final ObjectMapper mapper;
     private final Clock clock;
 
-    AssistantShow(AssistantActions actions, AssistantRows rows, WorkspaceStore workspaces, AgendaService agenda, ObjectMapper mapper, Clock clock)
+    AssistantShow(AssistantActions actions, AssistantRows rows, WorkspaceStore workspaces, ObjectMapper mapper, Clock clock)
     {
         this.actions = requireNonNull(actions, "actions is null");
         this.rows = requireNonNull(rows, "rows is null");
         this.workspaces = requireNonNull(workspaces, "workspaces is null");
-        this.agenda = requireNonNull(agenda, "agenda is null");
         this.mapper = requireNonNull(mapper, "mapper is null");
         this.clock = requireNonNull(clock, "clock is null");
     }
@@ -144,7 +138,7 @@ class AssistantShow
                 "page", ImmutableMap.of("type", "string", "enum", ImmutableList.copyOf(PAGES.keySet()), "description", "open: a page of the app or a Settings section"),
                 "tab", ImmutableMap.of("type", "string", "enum", ImmutableList.copyOf(TABS.keySet()), "description", "open with a ws: ref: the repository's tab, home "
                         + "by default; prs is Pull requests, issues is Work items, context is Memory"),
-                "words", ImmutableMap.of("type", "string", "description", "open and make_agenda: the user's exact words in their latest message that ask for it"),
+                "words", ImmutableMap.of("type", "string", "description", "open: the user's exact words in their latest message that ask for it"),
                 "workspace", ImmutableMap.of("type", "string", "description", "draft_epic: the ws: ref from start_options of the repository the issue goes to"),
                 "body", ImmutableMap.of("type", "string", "description", "draft_epic: the issue's description for the user to edit")), "op");
         return ReviewTool.of(NAME, "Show the user several items as a list in the panel, which the app draws from its own data; open a page, a repository or an "
@@ -165,7 +159,6 @@ class AssistantShow
             return switch (op) {
                 case "list" -> list(message, context, items, body);
                 case "open" -> open(message, context, items, body);
-                case "make_agenda" -> makeAgenda(message, items, body);
                 default -> draft(message, context, items, body);
             };
         }
@@ -264,33 +257,6 @@ class AssistantShow
                 clip(body.path("body").asText("").strip(), DRAFT_BODY), UUID.randomUUID().toString());
         items.accept(AssistantItem.draft(message.conversationId(), clock.instant(), clip(title, DRAFT_TITLE), draft));
         return reply("done", "Showed the draft; the user edits it and creates the issue as an Epic with a click", ImmutableList.of());
-    }
-
-    /**
-     * Starts today's agenda on the user's words, as its Make again does: the agenda already made stays until the new one is ready, which
-     * takes a few minutes, and Home and the panel's Today show it then.
-     */
-    private String makeAgenda(AssistantItem message, Consumer<AssistantItem> items, JsonNode body)
-    {
-        checkArgument(body.path("words").isTextual(), "make_agenda needs the user's words");
-        String words = body.path("words").asText();
-        Optional<String> unsaid = UserWords.unsaid(message.text(), words);
-        if (unsaid.isPresent()) {
-            return receipt(message, items, unsaid.orElseThrow(), AssistantReceipt.refused(Operation.MAKE_AGENDA, Optional.empty()), words);
-        }
-        try {
-            actions.makeAgenda(message, agenda::makeAgain);
-        }
-        catch (IllegalStateException denied) {
-            return receipt(message, items, "This phone action is no longer authorized; send a new message after checking the Mac",
-                    AssistantReceipt.refused(Operation.MAKE_AGENDA, Optional.empty()), words);
-        }
-        catch (ResponseStatusException busy) {
-            return receipt(message, items, Optional.ofNullable(busy.getReason()).orElse("Today's agenda can't be made now"),
-                    AssistantReceipt.refused(Operation.MAKE_AGENDA, Optional.empty()), words);
-        }
-        return receipt(message, items, "Making today's agenda", new AssistantReceipt(Operation.MAKE_AGENDA, Outcome.DONE, Optional.of("Ready on Home in a few minutes"),
-                Optional.empty(), Optional.of("home"), Optional.empty(), Optional.empty(), Optional.empty()), words);
     }
 
     private static AssistantReceipt opened(String page)

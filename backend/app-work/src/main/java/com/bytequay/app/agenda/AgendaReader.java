@@ -23,11 +23,11 @@ import com.bytequay.app.agenda.AgendaSnapshot.HistoryDay;
 import com.bytequay.app.agenda.AgendaSnapshot.HistoryItem;
 import com.bytequay.app.agenda.AgendaSnapshot.Last;
 import com.bytequay.app.agenda.AgendaSnapshot.Mine;
+import com.bytequay.app.agenda.AgendaSnapshot.Other;
 import com.bytequay.app.agenda.AgendaSnapshot.Ready;
 import com.bytequay.app.agenda.AgendaSnapshot.RefInfo;
 import com.bytequay.app.agenda.AgendaSnapshot.Review;
 import com.bytequay.app.agenda.AgendaSnapshot.Task;
-import com.bytequay.app.agenda.AgendaSnapshot.Week;
 import com.bytequay.app.agenda.AgendaSnapshot.Working;
 import com.bytequay.app.agent.IssueDevelopmentService;
 import com.bytequay.app.jira.JiraService;
@@ -80,10 +80,8 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 
-import java.time.DayOfWeek;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -116,7 +114,7 @@ public class AgendaReader
     private static final int READY = 3;
     private static final int HISTORY_DAYS = 5;
     private static final int NEWLY_WATCHED = 5;
-    private static final int WEEK_REFS = 10;
+    private static final int OTHERS = 100;
     private static final Set<String> REPLY_EVENTS = ImmutableSet.of("commented", "reviewed", "review_commented");
     private static final List<String> SEVERITIES = ImmutableList.of("critical", "high", "medium", "low", "nit");
 
@@ -185,11 +183,11 @@ public class AgendaReader
     }
 
     /**
-     * @param since where "new" starts: the last ready agenda's making
-     * @param earlier the agendas of earlier days, newest first
+     * @param since where "new" starts: the previous day's first look
+     * @param earlier the lists of earlier days, newest first
      * @param calendar today's busy time, already read
      */
-    public AgendaSnapshot read(LocalDate today, Instant since, boolean recapDay, List<AgendaDay> earlier, AgendaCalendar calendar)
+    public AgendaSnapshot read(LocalDate today, Instant since, List<AgendaDay> earlier, AgendaCalendar calendar)
     {
         Map<String, RefInfo> refs = new LinkedHashMap<>();
         Optional<String> viewer = credentials.cachedLogin();
@@ -246,14 +244,23 @@ public class AgendaReader
 
         List<AgendaDay> days = earlier.stream().filter(day -> day.day().isBefore(today)).limit(HISTORY_DAYS).collect(toImmutableList());
         List<HistoryDay> history = history(days, refs);
-        Optional<Week> week = recapDay ? Optional.of(week(today, involved, viewer, workByWorkspace, history)) : Optional.empty();
+        Set<Long> asked = involved.stream().map(PullRequest::id).collect(toImmutableSet());
+        // ponytail: the newest hundred keep the reads small; a busy repository's older pull requests are rarely the next pick anyway.
+        List<Other> others = candidates.stream()
+                .filter(pr -> open(pr) && !pr.draft() && !pr.mine(viewer) && !asked.contains(pr.id()))
+                .limit(OTHERS)
+                .map(pr -> new Other(AgendaRefs.pull(pr.repo(), pr.number()), pr.id(), pr.repo(), pr.number(), clip(pr.title(), TITLE),
+                        Optional.ofNullable(pr.author()), pr.additions() + pr.deletions(),
+                        Optional.ofNullable(pr.activityAt()).or(() -> Optional.ofNullable(pr.updatedAt())),
+                        read("workspace of " + pr.id(), () -> pullRequests.findWorkspace(pr.id()).map(Workspace::id), Optional.<String>empty())))
+                .collect(toImmutableList());
 
         List<String> newlyWatched = watched.stream().filter(workspace -> workspace.createdAt().isAfter(since))
                 .map(workspace -> workspace.monitoredRepository().fullName()).limit(NEWLY_WATCHED).collect(toImmutableList());
-        AgendaSnapshot.Overview overview = new AgendaSnapshot.Overview(today.toString(), today.getDayOfWeek().name(), recapDay, since,
+        AgendaSnapshot.Overview overview = new AgendaSnapshot.Overview(today.toString(), today.getDayOfWeek().name(), since,
                 new AgendaSnapshot.Counts(changes.size(), mine.size(), taskEntries.size(), asks.size(), epicEntries.size()), newlyWatched,
                 Optional.of(AgendaSnapshot.Calendar.of(calendar)));
-        return new AgendaSnapshot(overview, changes, mine, taskEntries, asks, epicEntries, history, week, refs);
+        return new AgendaSnapshot(overview, changes, mine, taskEntries, asks, epicEntries, history, others, refs);
     }
 
     private List<Change> pullRequestChanges(List<PullRequest> involved, Map<Long, PrActivitySummary> latest, Instant since, Optional<String> viewer)
@@ -364,7 +371,8 @@ public class AgendaReader
                     return new Mine(ref, clip(pr.title(), TITLE), pr.draft(), review,
                             Optional.ofNullable(pr.ciStatus()).map(status -> lower(status.name())),
                             failing.getOrDefault(pr.id(), ImmutableList.of()).stream().limit(CHECKS).collect(toImmutableList()),
-                            Optional.ofNullable(pr.mergeable()), pr.mergeBlocked(), Optional.ofNullable(pr.activityAt()), Optional.ofNullable(taskByPull.get(ref)));
+                            Optional.ofNullable(pr.mergeable()), pr.mergeBlocked(), Optional.ofNullable(pr.activityAt()), Optional.ofNullable(taskByPull.get(ref)),
+                            pr.additions() + pr.deletions());
                 })
                 .sorted(Comparator.comparingInt(AgendaReader::mineOrder))
                 .collect(toImmutableList());
@@ -617,21 +625,6 @@ public class AgendaReader
             history.add(new HistoryDay(day.day().toString(), items.build()));
         }
         return history.build();
-    }
-
-    private Week week(LocalDate today, List<PullRequest> involved, Optional<String> viewer, Map<String, List<WorkItemView>> workByWorkspace, List<HistoryDay> history)
-    {
-        LocalDate monday = today.with(DayOfWeek.MONDAY);
-        Instant weekStart = monday.atStartOfDay(ZoneId.systemDefault()).toInstant();
-        List<String> merged = involved.stream().filter(pr -> pr.mine(viewer) && after(pr.mergedAt(), weekStart))
-                .map(pr -> AgendaRefs.pull(pr.repo(), pr.number())).limit(WEEK_REFS).collect(toImmutableList());
-        List<String> finished = workByWorkspace.values().stream().flatMap(List::stream)
-                .filter(item -> item.state() == WorkItem.State.DONE && item.updatedAt().isAfter(weekStart))
-                .map(item -> AgendaRefs.work(item.id())).limit(WEEK_REFS).collect(toImmutableList());
-        List<String> stillOpen = history.stream().filter(day -> !LocalDate.parse(day.day()).isBefore(monday))
-                .flatMap(day -> day.items().stream()).filter(item -> item.outcome().equals("open"))
-                .map(HistoryItem::ref).distinct().limit(WEEK_REFS).collect(toImmutableList());
-        return new Week(merged, finished, stillOpen);
     }
 
     private static boolean circle(List<TeamCircle> circles, String repo, String login)

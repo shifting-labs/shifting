@@ -16,12 +16,10 @@ package com.bytequay.persistence.sqlite.store;
 import com.bytequay.core.domain.AgendaCalendar;
 import com.bytequay.core.domain.AgendaDay;
 import com.bytequay.core.domain.AgendaItem;
-import com.bytequay.core.domain.AgendaRecap;
-import com.bytequay.core.domain.AgendaRun;
 import com.bytequay.core.domain.AgendaTarget;
-import com.bytequay.persistence.sqlite.repository.AgendaRunJpaRepository;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
+import com.google.common.collect.ImmutableSet;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -29,7 +27,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.Optional;
-import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -42,39 +39,38 @@ class TestSqliteAgendaStore
     private SqliteAgendaStore store;
 
     @Autowired
-    private AgendaRunJpaRepository runs;
-
-    @Autowired
     private EntityManager entities;
 
     @Test
-    void keepsADayWithItsItemsRecapAndMarks()
+    void keepsADayWithItsPicksAndMarks()
     {
         AgendaTarget pull = AgendaTarget.pull(1, "owner/repository", 31402, Optional.of("ws1"));
-        AgendaItem item = new AgendaItem("pr:owner/repository#31402", AgendaItem.Action.REPLY, "Answer elric-t's review on #31402", "elric-t on #31402",
-                "Changes requested yesterday.", Optional.of(MADE.minusSeconds(3600)), Optional.of("ws1"), pull, Optional.of("owner/repository #31402"));
-        AgendaDay day = new AgendaDay(LocalDate.parse("2026-10-16"), AgendaDay.State.READY, MADE, MADE.minusSeconds(86400), "claude", "Sonnet", "Two people wait on you.",
-                ImmutableList.of(item), Optional.of(new AgendaRecap("Merged 3 PRs.", ImmutableList.of(new AgendaRecap.Link("pr:owner/repository#31390",
-                AgendaTarget.pull(1, "owner/repository", 31390, Optional.empty()))), ImmutableList.of())), ImmutableMap.of(),
-                Optional.of(new AgendaCalendar("used", 5.5, false, ImmutableList.of(new AgendaCalendar.Block("11:00", "12:30")),
-                        ImmutableList.of(new AgendaCalendar.Block("12:30", "15:00")))), Optional.empty());
+        AgendaItem item = new AgendaItem("pr:owner/repository#31402", AgendaItem.Reason.ASKED, AgendaItem.Action.RE_REVIEW, "Evict stale snapshot entries",
+                "riley pushed 3 commits since your review", Optional.of(MADE.minusSeconds(3600)), Optional.of("ws1"), pull, Optional.of("owner/repository #31402"),
+                Optional.of("owner/repository:plugin/storage"), Optional.of(AgendaItem.Size.M), Optional.of("riley"), Optional.empty());
+        AgendaItem next = new AgendaItem("pr:owner/repository#31403", AgendaItem.Reason.FOCUS, AgendaItem.Action.REVIEW, "Cache tag lookups per connection",
+                "In plugin/storage, your busiest area", Optional.empty(), Optional.of("ws1"), AgendaTarget.pull(2, "owner/repository", 31403, Optional.of("ws1")),
+                Optional.empty(), Optional.of("owner/repository:plugin/storage"), Optional.of(AgendaItem.Size.S), Optional.of("sam"), Optional.of(item.ref()));
+        AgendaDay day = new AgendaDay(LocalDate.parse("2026-10-16"), MADE, MADE.minusSeconds(86400), MADE, ImmutableSet.of(item.ref()), ImmutableList.of(item, next),
+                ImmutableMap.of(), Optional.of(new AgendaCalendar("used", 5.5, false, ImmutableList.of(new AgendaCalendar.Block("11:00", "12:30")),
+                        ImmutableList.of(new AgendaCalendar.Block("12:30", "15:00")))));
         store.save(day);
-        store.save(day.withMarks(ImmutableMap.of(item.ref(), AgendaDay.Mark.DONE)));
+        store.save(day.withMarks(ImmutableMap.of(next.ref(), AgendaDay.Mark.LESS)));
         entities.flush();
         entities.clear();
 
-        assertThat(store.find(LocalDate.parse("2026-10-16"))).contains(day.withMarks(ImmutableMap.of(item.ref(), AgendaDay.Mark.DONE)));
+        AgendaDay kept = store.find(LocalDate.parse("2026-10-16")).orElseThrow();
+        assertThat(kept).isEqualTo(day.withMarks(ImmutableMap.of(next.ref(), AgendaDay.Mark.LESS)));
+        // A mark frees or takes a slot, so the next read fills again.
+        assertThat(kept.filledAt()).isEqualTo(Instant.EPOCH);
         assertThat(store.find(LocalDate.parse("2026-10-15"))).isEmpty();
     }
 
     @Test
-    void listsTheNewestDaysFirstAndDropsOldDaysWithTheirRuns()
+    void listsTheNewestDaysFirstAndDropsOldDays()
     {
         for (String date : ImmutableList.of("2026-10-13", "2026-10-15", "2026-10-14")) {
-            store.save(failed(LocalDate.parse(date)));
-            store.record(new AgendaRun(UUID.randomUUID().toString(), LocalDate.parse(date), MADE, 1200, AgendaDay.State.FAILED, AgendaRun.Trigger.SCHEDULED,
-                    "claude", "sonnet", ImmutableList.of(new AgendaRun.Call("overview", 0, 0, 180, 3, Optional.empty())), ImmutableList.of(),
-                    ImmutableList.of(new AgendaRun.Drop("pr:x/y#1", "unknown ref")), "unavailable", Optional.of("Claude is signed out")));
+            store.save(new AgendaDay(LocalDate.parse(date), MADE, MADE, MADE, ImmutableSet.of(), ImmutableList.of(), ImmutableMap.of(), Optional.empty()));
         }
         entities.flush();
         entities.clear();
@@ -86,12 +82,5 @@ class TestSqliteAgendaStore
         entities.clear();
 
         assertThat(store.recent(5)).extracting(AgendaDay::day).containsExactly(LocalDate.parse("2026-10-15"));
-        assertThat(runs.count()).isEqualTo(1);
-    }
-
-    private static AgendaDay failed(LocalDate day)
-    {
-        return new AgendaDay(day, AgendaDay.State.FAILED, MADE, MADE, "claude", "Sonnet", "", ImmutableList.of(), Optional.empty(), ImmutableMap.of(),
-                Optional.empty(), Optional.of("Claude is signed out"));
     }
 }

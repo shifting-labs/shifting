@@ -18,6 +18,7 @@ import com.bytequay.app.agenda.AgendaService;
 import com.bytequay.app.agenda.AgendaSettings;
 import com.bytequay.app.agenda.AgendaView;
 import com.bytequay.core.domain.AgendaDay;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -26,6 +27,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.util.List;
 import java.util.Optional;
 
 import static com.google.common.base.Preconditions.checkArgument;
@@ -50,12 +52,6 @@ public class AgendaController
         return agenda.today(Optional.ofNullable(workspaceId).filter(value -> !value.isBlank()));
     }
 
-    @PostMapping("/agenda/today/run")
-    public AgendaView makeAgain()
-    {
-        return agenda.makeAgain();
-    }
-
     @PutMapping("/agenda/today/marks")
     public AgendaView mark(@RequestBody MarkRequest request)
     {
@@ -74,6 +70,34 @@ public class AgendaController
     }
 
     public record StartRequest(String ref) {}
+
+    @GetMapping("/agenda/picks")
+    public AgendaService.PicksView picks()
+    {
+        return agenda.picksView();
+    }
+
+    @PutMapping("/agenda/picks")
+    public AgendaService.PicksView savePicks(@RequestBody PicksRequest request)
+    {
+        checkArgument(request.pinned() != null && request.muted() != null, "pinned and muted are required");
+        return agenda.savePicks(request.pinned(), request.muted(), request.personalized());
+    }
+
+    public record PicksRequest(List<String> pinned, List<String> muted, boolean personalized) {}
+
+    @DeleteMapping("/agenda/picks/less")
+    public AgendaService.PicksView undoLess(@RequestParam String ref)
+    {
+        checkArgument(!ref.isBlank(), "ref is required");
+        return agenda.undoLess(ref);
+    }
+
+    @PostMapping("/agenda/picks/reset")
+    public AgendaService.PicksView resetPicks()
+    {
+        return agenda.resetPicks();
+    }
 
     @GetMapping("/settings/agenda")
     public AgendaSchedule schedule()

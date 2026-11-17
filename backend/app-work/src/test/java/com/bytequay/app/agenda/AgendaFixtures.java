@@ -63,7 +63,7 @@ public final class AgendaFixtures
         refs.put("pr:unserved/repo#1", pull(1));
         List<AgendaSnapshot.Mine> mine = ImmutableList.of(new AgendaSnapshot.Mine("pr:owner/gateway#612", "Route by client tags", false,
                 new AgendaSnapshot.Review(Optional.of("approved"), ImmutableList.of("finn-ep"), ImmutableList.of()), Optional.of("passing"), ImmutableList.of(),
-                Optional.of(true), false, Optional.of(NOW.minusSeconds(172800)), Optional.empty()));
+                Optional.of(true), false, Optional.of(NOW.minusSeconds(172800)), Optional.empty(), 120));
         List<AgendaSnapshot.Task> tasks = ImmutableList.of(new AgendaSnapshot.Task("task:t1", "development", "Retry Iceberg commit on conflict", "waiting_on_you",
                 Optional.of("question"), Optional.of("Exponential backoff or a fixed delay?"), Optional.empty(), Optional.of(NOW.minusSeconds(3600)),
                 Optional.of("pr:owner/repository#31402"), Optional.of("work:w19"), Optional.of(new AgendaSnapshot.Findings(3, 2, Optional.of("high")))));
@@ -73,12 +73,12 @@ public final class AgendaFixtures
                 ImmutableList.of(), ImmutableList.of(new AgendaSnapshot.Ready("work:w22", "Expose snapshot id in metadata", "NORMAL", 2))));
         List<AgendaSnapshot.HistoryDay> history = ImmutableList.of(new AgendaSnapshot.HistoryDay("2026-10-15",
                 ImmutableList.of(new AgendaSnapshot.HistoryItem("pr:owner/repository#31377", "review", "open"))));
-        Optional<AgendaSnapshot.Week> week = Optional.of(new AgendaSnapshot.Week(ImmutableList.of("pr:owner/repository#31390"), ImmutableList.of(),
-                ImmutableList.of("pr:owner/repository#31377")));
-        AgendaSnapshot.Overview overview = new AgendaSnapshot.Overview("2026-10-16", "FRIDAY", true, SINCE,
+        List<AgendaSnapshot.Other> others = ImmutableList.of(new AgendaSnapshot.Other("pr:owner/repository#31500", 7, "owner/repository", 31500,
+                "Cache tag lookups per connection", Optional.of("sam"), 40, Optional.of(NOW), Optional.of("ws1")));
+        AgendaSnapshot.Overview overview = new AgendaSnapshot.Overview("2026-10-16", "FRIDAY", SINCE,
                 new AgendaSnapshot.Counts(changes, mine.size(), tasks.size(), asks.size(), epics.size()), ImmutableList.of(),
                 Optional.of(AgendaSnapshot.Calendar.of(AgendaCalendar.of("off"))));
-        return new AgendaSnapshot(overview, changeEntries.build(), mine, tasks, asks, epics, history, week, refs);
+        return new AgendaSnapshot(overview, changeEntries.build(), mine, tasks, asks, epics, history, others, refs);
     }
 
     private static RefInfo pull(int number)

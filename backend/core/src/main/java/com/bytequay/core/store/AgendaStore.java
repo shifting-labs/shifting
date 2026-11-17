@@ -14,7 +14,6 @@
 package com.bytequay.core.store;
 
 import com.bytequay.core.domain.AgendaDay;
-import com.bytequay.core.domain.AgendaRun;
 
 import java.time.LocalDate;
 import java.util.List;
@@ -29,8 +28,6 @@ public interface AgendaStore
 
     void save(AgendaDay day);
 
-    void record(AgendaRun run);
-
-    /** Removes the days and runs before {@code day}. */
+    /** Removes the days before {@code day}. */
     void deleteBefore(LocalDate day);
 }

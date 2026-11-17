@@ -42,7 +42,7 @@ public record AgendaSnapshot(
         List<Ask> asks,
         List<EpicEntry> epics,
         List<HistoryDay> history,
-        Optional<Week> week,
+        List<Other> others,
         Map<String, RefInfo> refs)
 {
     public AgendaSnapshot
@@ -54,7 +54,7 @@ public record AgendaSnapshot(
         asks = ImmutableList.copyOf(asks);
         epics = ImmutableList.copyOf(epics);
         history = ImmutableList.copyOf(history);
-        requireNonNull(week, "week is null");
+        others = ImmutableList.copyOf(others);
         refs = ImmutableMap.copyOf(refs);
     }
 
@@ -72,7 +72,7 @@ public record AgendaSnapshot(
     }
 
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
-    record Overview(String today, String weekday, boolean recapDay, Instant since, Counts counts, List<String> newlyWatched, Optional<Calendar> calendar) {}
+    record Overview(String today, String weekday, Instant since, Counts counts, List<String> newlyWatched, Optional<Calendar> calendar) {}
 
     /** The day's busy time as the agent reads it: only the state unless the calendar was read. */
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
@@ -106,7 +106,7 @@ public record AgendaSnapshot(
      */
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
     record Mine(String ref, String title, boolean draft, Review review, Optional<String> ci, List<String> failingChecks, Optional<Boolean> mergeable,
-            boolean mergeBlocked, Optional<Instant> quietSince, Optional<String> task) {}
+            boolean mergeBlocked, Optional<Instant> quietSince, Optional<String> task, int lines) {}
 
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
     record Review(Optional<String> decision, List<String> by, List<String> pending) {}
@@ -134,7 +134,9 @@ public record AgendaSnapshot(
 
     record HistoryItem(String ref, String action, String outcome) {}
 
-    /** The recap day's look back: refs only. */
-    @JsonInclude(JsonInclude.Include.NON_EMPTY)
-    record Week(List<String> merged, List<String> done, List<String> stillOpen) {}
+    /**
+     * An open pull request of a watched repository that nobody asked the user about, for a focus or explore pick when it falls in one
+     * of their areas. No page lists it: the Assistant reads what waits on the user, not the whole repository.
+     */
+    record Other(String ref, long id, String repo, int number, String title, Optional<String> author, int lines, Optional<Instant> at, Optional<String> workspaceId) {}
 }

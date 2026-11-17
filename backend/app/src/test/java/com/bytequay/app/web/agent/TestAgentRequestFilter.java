@@ -82,7 +82,7 @@ class TestAgentRequestFilter
             "/api/teams",
             "/api/teams/circle/members/123",
             "/api/agenda/today",
-            "/api/agenda/today/run",
+            "/api/agenda/picks",
             "/api/settings/agenda",
             "/api/assistant",
             "/api/assistant/conversations",

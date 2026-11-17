@@ -37,7 +37,7 @@ import { AllMyWork, MyWorkLine } from './MyWork';
 import { publishShownWork, useMyWork } from './useMyWork';
 import { isOwnWork } from './work';
 import TodayList, { useWideWindow } from './TodayList';
-import { showsToday, todayKeys, todayRows } from './today';
+import { showsToday, todayKeys } from './today';
 import { useTodayAgenda } from './useTodayAgenda';
 import { getCachedFresh, setCached } from '../dataCache';
 import WatchedReposGrid from './WatchedReposGrid';
@@ -61,9 +61,8 @@ const ACTIVITY_TTL_MS = 5 * 60 * 1000;
 
 /** Reserve Today's rows even when folded, so expanding it stays within the shared 15-entry limit. */
 export function followingActivityRows(events: RecentEventDto[], agenda: AgendaDto | null): RecentEventDto[] {
-  const todayCount = showsToday(agenda, 'global') ? todayRows(agenda.items).length : 0;
-  const recapCount = todayCount > 0 && agenda?.recap != null ? 1 : 0;
-  return groupRecentEvents(events).slice(0, Math.max(0, 15 - todayCount - recapCount));
+  const todayCount = showsToday(agenda, 'global') ? agenda.items.length : 0;
+  return groupRecentEvents(events).slice(0, Math.max(0, 15 - todayCount));
 }
 
 /** Activity titles may reuse stored PRs, but must never import followed people's work into attention. */
@@ -173,7 +172,7 @@ function HomePage({
     saveHandled(next);
   }
 
-  const todayList = <TodayList today={today} scope="global" facts={candidates} />;
+  const todayList = <TodayList today={today} scope="global" />;
   const doneList = <DoneList day={doneDay ?? isoDay(new Date())} onDay={setDoneDay} work={work} />;
 
   if (allWork) {

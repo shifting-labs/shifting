@@ -81,9 +81,9 @@ final class AssistantContext
     {
         Map<String, Object> schema = object(ImmutableMap.of(
                 "kind", ImmutableMap.of("type", "string", "enum", KINDS,
-                        "description", "overview first; changes since the last agenda, mine (your open pull requests), tasks (agent tasks waiting or idle), "
-                                + "asks (what people want from you), epics (work in flight and ready to start), history (earlier agendas), today (today's agenda, "
-                                + "whether it is made and which items are done), running (tasks at work now), waiting (the cards on screen and what answers "
+                        "description", "overview first; changes since the previous day, mine (your open pull requests), tasks (agent tasks waiting or idle), "
+                                + "asks (what people want from you), epics (work in flight and ready to start), history (earlier days' picks), today (today's "
+                                + "picks, each with its reason and whether it is done or set aside), running (tasks at work now), waiting (the cards on screen and what answers "
                                 + "them, such as a review result's open findings), screen (the page the user is on), lookup (one pull "
                                 + "request, task, review or work item by its ref, with a review's open findings), result (what a task or review said last and "
                                 + "how its latest turn ended), discussion (what reviewers and others said on a pull request by its pr: ref, newest first: "

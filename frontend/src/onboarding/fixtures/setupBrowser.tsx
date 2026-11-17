@@ -19,7 +19,7 @@ import { createPreviewBridge } from '../../agents/fixtures/previewBridge';
 import { LOCAL_COMMITS_ONLY } from '../../agents/developmentAutomation';
 import { NO_AGENT_CAPABILITIES } from '../../agents/capabilities';
 import { assert, changeInput, settle, until, button as findButton } from '../../fixtures/harness';
-import type { AgendaScheduleDto, AppPreferencesDto, Bridge, HostingConnectionDto, ModelSettingsDto, SetupPreferencesDto, SetupStep } from '../../types';
+import type { AppPreferencesDto, Bridge, HostingConnectionDto, ModelSettingsDto, SetupPreferencesDto, SetupStep } from '../../types';
 import SetupFlow from '../SetupFlow';
 import { OPEN_SETUP } from '../setup';
 import { errorMessage } from '../../errorMessage';
@@ -39,7 +39,6 @@ function harness(step: SetupStep = 'APPEARANCE', available = true, connected = f
   let preferences: AppPreferencesDto = { theme: 'SYSTEM', taskRetentionDays: 7, recentRetentionDays: 14, prWarmCount: 30, autoMergeDelayMinutes: 60 };
   let models: ModelSettingsDto = { ...CATALOG, providers: CATALOG.providers.map(provider => ({ ...provider, readiness: available ? 'READY' : 'CLI_MISSING' })) };
   let automation = { ...LOCAL_COMMITS_ONLY };
-  let agenda: AgendaScheduleDto = { enabled: false, minute: 540, days: ['MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY'], calendarAccountId: null };
   let permissions = { startTasks: false, answerTasks: false, changeWork: false, markAttention: false, changePullRequests: true };
   let finished = false;
   let failSave = false;
@@ -60,8 +59,6 @@ function harness(step: SetupStep = 'APPEARANCE', available = true, connected = f
     },
     getDevelopmentAutomation: async () => automation,
     saveDevelopmentAutomation: async value => { automation = value; return value; },
-    getAgendaSchedule: async () => ({ ...agenda, days: [...agenda.days] }),
-    saveAgendaSchedule: async value => { agenda = { ...agenda, enabled: value.enabled, minute: value.minute }; return value; },
     getAssistantPermissions: async () => permissions,
     saveAssistantPermissions: async value => { permissions = value; return value; },
     getGitHubCliAvailable: async () => ({ available: true }),
@@ -93,7 +90,7 @@ function harness(step: SetupStep = 'APPEARANCE', available = true, connected = f
   const render = (app = false) => { flushSync(() => root.render(app ? <App /> : <Wizard />)); };
   const reloadApp = () => { flushSync(() => root.unmount()); root = createRoot(host); render(true); };
   const dispose = () => { flushSync(() => root.unmount()); host.remove(); document.documentElement.style.colorScheme = ''; };
-  const state = () => ({ setup, preferences, automation, agenda, permissions, finished, selected });
+  const state = () => ({ setup, preferences, automation, permissions, finished, selected });
   return { host, render, reloadApp, dispose, state, writes, setFailure: (value: boolean) => { failSave = value; },
     setAutomation: (value: typeof automation) => { automation = value; },
     ready: () => { models = CATALOG; }, disconnect: () => { connected = false; } };
@@ -127,10 +124,10 @@ export async function run() {
       changeInput(slider, '1'); await settle(); await click(view.host, 'Continue');
       await title(view.host, 'A little help with your day');
       assert(view.state().automation.level === 'DRAFT_PR', 'Only the chosen step is saved');
-      await click(view.host, 'Enable daily agenda'); await click(view.host, 'Enable Assistant');
+      await click(view.host, 'Enable Assistant');
       assert(button(view.host, 'Assistant can start tasks').getAttribute('aria-checked') === 'false', 'Enabling chat cannot authorize task actions');
       await click(view.host, 'Open ByteQuay');
-      assert(view.state().finished && view.state().setup.step === 'COMPLETE' && view.state().setup.assistantEnabled && view.state().agenda.enabled, 'Completion and opt-ins persist');
+      assert(view.state().finished && view.state().setup.step === 'COMPLETE' && view.state().setup.assistantEnabled, 'Completion and opt-ins persist');
       assert(!view.state().permissions.startTasks && !view.state().permissions.answerTasks, 'Assistant permissions remain separate');
     } finally { view.dispose(); }
   });

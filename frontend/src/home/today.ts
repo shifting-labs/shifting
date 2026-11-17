@@ -11,39 +11,24 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { plural } from '@bytequay/ui/displayText';
-import { taskCardState } from '../agents/attention';
-import type { AgendaAction, AgendaCalendarDto, AgendaDto, AgendaItemDto, AgendaLinkDto, AgendaTargetDto } from '../types';
-import { issueAttentionKey, pullRequestAttentionKey, statusPill, type AttentionItem, type Handled } from './attention';
+import type { AgendaCalendarDto, AgendaDto, AgendaItemDto, AgendaTargetDto } from '../types';
+import { issueAttentionKey, pullRequestAttentionKey, type Handled } from './attention';
 
 export type TodayScope = 'global' | 'workspace';
 
-/** Open rows in the agent's order, then done rows; rows set aside for today are hidden. */
+/** Every pick in the order it was first shown, which never changes: open picks as cards, the rest as lines. */
 export function todayRows(items: AgendaItemDto[]): AgendaItemDto[] {
-  return [...items.filter(item => item.status === 'open'), ...items.filter(item => item.status === 'done')];
+  return items;
 }
 
-/** Done over everything not set aside. */
+/** Done over every pick of the day, set aside ones too, as the Today pill counts. */
 export function doneRatio(items: AgendaItemDto[]): { done: number; total: number } {
-  const shown = items.filter(item => item.status !== 'dismissed');
-  return { done: shown.filter(item => item.status === 'done').length, total: shown.length };
+  return { done: items.filter(item => item.status === 'done').length, total: items.length };
 }
 
-export function hiddenCount(items: AgendaItemDto[]): number {
-  return items.filter(item => item.status === 'dismissed').length;
-}
-
-export function allDone(items: AgendaItemDto[]): boolean {
-  const { done, total } = doneRatio(items);
-  return total > 0 && done === total;
-}
-
-/**
- * Whether a Home draws the section at all: a workspace Home only once it has items of its own, and nothing while the
- * agenda is off.
- */
+/** Whether a Home draws the section at all: a workspace Home only once it has picks of its own. */
 export function showsToday(agenda: AgendaDto | null, scope: TodayScope): agenda is AgendaDto {
-  if (agenda === null || !agenda.enabled && agenda.state === 'NONE') return false;
+  if (agenda === null) return false;
   return scope === 'global' || agenda.items.length > 0;
 }
 
@@ -70,55 +55,22 @@ export function todayRef(target: AgendaTargetDto, scope: TodayScope, where: stri
   return whereText(target, scope, where).replace(/^[\w.-]+\/([\w.-]+) #(\d+)$/, '$1#$2');
 }
 
-/** A reason chip's tint: red blocks or is overdue, amber waits, blue is news, green resolved, grey neutral. */
-export type TodayChip = { text: string; tone: 'red' | 'amber' | 'blue' | 'green' | 'neutral' };
+/** A pick's key as its card names it: "owner/repo#34" on Home, "#34" on a workspace Home, else what whereText says. */
+export function pickKey(target: AgendaTargetDto, scope: TodayScope, where: string | null = null): string {
+  return whereText(target, scope, where).replace(' #', '#');
+}
 
-const CHIP_ORDER: TodayChip['tone'][] = ['red', 'amber', 'blue', 'green', 'neutral'];
+/** The folder an area key names, "plugin/storage" for "owner/repo:plugin/storage", or the repository's own name. */
+export function areaFolder(area: string): string {
+  const colon = area.indexOf(':');
+  return colon >= 0 ? area.slice(colon + 1) : area.slice(area.indexOf('/') + 1);
+}
 
-const ACTION_CHIPS: Record<AgendaAction, string> = {
-  start: 'Start', reply: 'Reply', review: 'Review', fix: 'Fix', merge: 'Merge', answer: 'Answer', decide: 'Decide', follow_up: 'Follow up',
-};
-
-/**
- * Up to three chips for why a row is on Today, from what the Homes already hold about its item; the model's sentence waits for the row
- * to open. A row with no such facts names its action, and a done row what closed it.
- */
-export function todayChips(item: AgendaItemDto, fact: AttentionItem | undefined, now: number): TodayChip[] {
-  if (item.status === 'done') return [{ text: doneText(item), tone: 'green' }];
-  const chips: TodayChip[] = [];
-  const days = item.at === null ? 0 : Math.floor((now - Date.parse(item.at)) / 86_400_000);
-  if (days >= 1) chips.push({ text: `Waiting ${days}d`, tone: days >= 7 ? 'red' : 'amber' });
-  const pr = fact?.pr ?? null;
-  const state = pr?.state?.toLowerCase();
-  if (pr !== null && (state === 'merged' || state === 'closed')) chips.push({ text: `PR ${state}`, tone: state === 'merged' ? 'green' : 'neutral' });
-  else if (pr !== null) {
-    if (pr.ciStatus === 'FAILING') chips.push({ text: 'CI failing', tone: 'red' });
-    if (pr.reviewDecision === 'CHANGES_REQUESTED') chips.push({ text: 'Changes requested', tone: 'red' });
-    if (pr.mergeableState === 'dirty') chips.push({ text: 'Merge conflicts', tone: 'red' });
-    else if (pr.mergeableState === 'blocked') chips.push({ text: 'Merge blocked', tone: 'red' });
-    else if (pr.mergeable === true && pr.mergeableState === 'clean' && pr.reviewDecision === 'APPROVED') chips.push({ text: 'Ready to merge', tone: 'green' });
-    const event = pr.latestActivity?.event;
-    if (event === 'commented' || event === 'review_thread') chips.push({ text: 'New comment', tone: 'blue' });
-    const commits = pr.commitsSinceReview?.length ?? 0;
-    if (commits > 0) chips.push({ text: `+${plural(commits, 'commit')}`, tone: 'neutral' });
-  }
-  const task = fact?.task;
-  if (task !== undefined) {
-    const card = taskCardState(task.dto, task.activity);
-    if (card.label === 'Needs you') chips.push({ text: card.reason === 'Question for you' ? 'Question for you' : 'Agent waiting', tone: 'amber' });
-    else if (card.spinning) chips.push({ text: 'Agent running', tone: 'blue' });
-    else if (card.label === 'Failed') chips.push({ text: 'Task failed', tone: 'red' });
-    if (task.dto.pullRequest?.state === 'merged') chips.push({ text: 'PR merged', tone: 'green' });
-  }
-  if (fact?.jira !== undefined) {
-    const { tone } = statusPill(fact.jira.status);
-    chips.push({ text: fact.jira.status.name, tone: tone === 'red' || tone === 'blue' || tone === 'green' ? tone : 'neutral' });
-  }
-  if (fact?.issueState === 'closed') chips.push({ text: 'Closed', tone: 'green' });
-  if (chips.length === 0) chips.push({ text: ACTION_CHIPS[item.action], tone: 'neutral' });
-  return chips.map((chip, index) => ({ chip, index }))
-    .sort((left, right) => CHIP_ORDER.indexOf(left.chip.tone) - CHIP_ORDER.indexOf(right.chip.tone) || left.index - right.index)
-    .slice(0, 3).map(entry => entry.chip);
+/** How long someone has waited, compact: "5h", "2d"; nothing under an hour. */
+export function waitedText(at: string, now: number): string | null {
+  const hours = Math.floor((now - Date.parse(at)) / 3_600_000);
+  if (hours < 1) return null;
+  return hours < 24 ? `${hours}h` : `${Math.floor(hours / 24)}d`;
 }
 
 /**
@@ -176,24 +128,9 @@ export function clockTime(value: string | number): string {
   return `${date.getHours()}:${String(date.getMinutes()).padStart(2, '0')}`;
 }
 
-/** The schedule's time of day, "9:00". */
-export function minuteText(minute: number): string {
-  return `${Math.floor(minute / 60)}:${String(minute % 60).padStart(2, '0')}`;
-}
-
 /** The header's date, "Fri 16 Oct". */
 export function dayText(day: string): string {
   const [year, month, date] = day.split('-').map(Number);
   const value = new Date(year, month - 1, date);
   return `${value.toLocaleDateString('en-GB', { weekday: 'short' })} ${date} ${value.toLocaleDateString('en-GB', { month: 'short' })}`;
-}
-
-/** A recap chip's name: the number alone in the repository most chips share, else the repository's own name too. */
-export function recapLabel(link: AgendaLinkDto, links: AgendaLinkDto[]): string {
-  const { target } = link;
-  if (target.kind !== 'PULL' && target.kind !== 'ISSUE' || target.repo === null) return whereText(target, 'global');
-  const counts = new Map<string, number>();
-  links.forEach(other => { if (other.target.repo !== null) counts.set(other.target.repo, (counts.get(other.target.repo) ?? 0) + 1); });
-  const main = [...counts.entries()].sort((left, right) => right[1] - left[1])[0]?.[0];
-  return target.repo === main ? `#${target.number ?? ''}` : `${target.repo.slice(target.repo.indexOf('/') + 1)} #${target.number ?? ''}`;
 }

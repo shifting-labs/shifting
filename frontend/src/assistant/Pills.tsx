@@ -43,7 +43,7 @@ export function useWaiting(notices: AppNotice[]): Waiting {
   const today = useTodayAgenda();
   const tasks = useRunningTasks();
   const { digests, ready } = useDigests(notices);
-  const agenda = today.agenda !== null && today.agenda.state !== 'NONE' && showsToday(today.agenda, 'global') ? today.agenda : null;
+  const agenda = showsToday(today.agenda, 'global') ? today.agenda : null;
   return { cards: waitingCards(notices, tasks ?? [], digests), today, agenda, ready: tasks !== null && ready };
 }
 

@@ -13,15 +13,8 @@
  */
 package com.bytequay.app.agenda;
 
-import com.bytequay.agent.core.AgentTask;
-import com.bytequay.agent.core.AgentTurn;
-import com.bytequay.agent.core.TaskId;
-import com.bytequay.agent.core.TaskState;
-import com.bytequay.agent.core.store.AgentTaskStore;
-import com.bytequay.agent.core.store.AgentTurnStore;
 import com.bytequay.app.agent.IssueDevelopmentService;
 import com.bytequay.app.jira.JiraService;
-import com.bytequay.app.workspace.TaskPullRequestOwnership;
 import com.bytequay.core.domain.AgendaDay;
 import com.bytequay.core.domain.AgendaItem;
 import com.bytequay.core.domain.Epic;
@@ -29,8 +22,6 @@ import com.bytequay.core.domain.PullRequest;
 import com.bytequay.core.domain.PullRequestDetail;
 import com.bytequay.core.domain.RecentReason;
 import com.bytequay.core.domain.WorkItem;
-import com.bytequay.core.review.AgentReview;
-import com.bytequay.core.review.AgentReviewStore;
 import com.bytequay.core.store.EpicStore;
 import com.bytequay.core.store.PullRequestStore;
 import com.bytequay.core.store.RecentStore;
@@ -59,31 +50,22 @@ import static java.util.Objects.requireNonNull;
 class AgendaDone
 {
     private final PullRequestStore pullRequests;
-    private final AgentTaskStore tasks;
-    private final AgentTurnStore turns;
-    private final AgentReviewStore reviews;
     private final WorkItemStore workItems;
     private final EpicStore epics;
     private final RecentStore recent;
-    private final TaskPullRequestOwnership ownership;
     private final ObjectProvider<JiraService> jira;
     private final WorkspaceStore workspaces;
     private final RepositoryIssueStore issues;
     private final IssueDevelopmentService issueDevelopment;
     private final Clock clock;
 
-    AgendaDone(PullRequestStore pullRequests, AgentTaskStore tasks, AgentTurnStore turns, AgentReviewStore reviews, WorkItemStore workItems, EpicStore epics,
-            RecentStore recent, TaskPullRequestOwnership ownership, ObjectProvider<JiraService> jira, WorkspaceStore workspaces, RepositoryIssueStore issues,
-            IssueDevelopmentService issueDevelopment, Clock clock)
+    AgendaDone(PullRequestStore pullRequests, WorkItemStore workItems, EpicStore epics, RecentStore recent, ObjectProvider<JiraService> jira,
+            WorkspaceStore workspaces, RepositoryIssueStore issues, IssueDevelopmentService issueDevelopment, Clock clock)
     {
         this.pullRequests = requireNonNull(pullRequests, "pullRequests is null");
-        this.tasks = requireNonNull(tasks, "tasks is null");
-        this.turns = requireNonNull(turns, "turns is null");
-        this.reviews = requireNonNull(reviews, "reviews is null");
         this.workItems = requireNonNull(workItems, "workItems is null");
         this.epics = requireNonNull(epics, "epics is null");
         this.recent = requireNonNull(recent, "recent is null");
-        this.ownership = requireNonNull(ownership, "ownership is null");
         this.jira = requireNonNull(jira, "jira is null");
         this.workspaces = requireNonNull(workspaces, "workspaces is null");
         this.issues = requireNonNull(issues, "issues is null");
@@ -98,7 +80,7 @@ class AgendaDone
     {
         enum State
         {
-            OPEN, DONE, DISMISSED
+            OPEN, DONE, TOMORROW, LESS
         }
 
         static final Status OPEN = new Status(State.OPEN, false, Optional.empty(), Optional.empty());
@@ -106,6 +88,11 @@ class AgendaDone
         static Status done(String text, Optional<Instant> at)
         {
             return new Status(State.DONE, false, Optional.of(text), at);
+        }
+
+        boolean open()
+        {
+            return state == State.OPEN;
         }
     }
 
@@ -117,11 +104,12 @@ class AgendaDone
     Status status(AgendaDay day, AgendaItem item)
     {
         AgendaDay.Mark mark = day.marks().get(item.ref());
-        if (mark == AgendaDay.Mark.DISMISSED) {
-            return new Status(Status.State.DISMISSED, true, Optional.empty(), Optional.empty());
-        }
-        if (mark == AgendaDay.Mark.DONE) {
-            return new Status(Status.State.DONE, true, Optional.of("Done"), Optional.empty());
+        if (mark != null) {
+            return switch (mark) {
+                case DONE -> new Status(Status.State.DONE, true, Optional.of("Done"), Optional.empty());
+                case TOMORROW -> new Status(Status.State.TOMORROW, true, Optional.empty(), Optional.empty());
+                case LESS -> new Status(Status.State.LESS, true, Optional.empty(), Optional.empty());
+            };
         }
         try {
             return automatic(item, day.generatedAt()).orElse(Status.OPEN);
@@ -137,11 +125,9 @@ class AgendaDone
         String id = AgendaRefs.id(item.ref());
         return switch (AgendaRefs.kind(item.ref())) {
             case "pr" -> AgendaRefs.numbered(item.ref()).flatMap(ref -> pullRequest(ref.repo(), ref.number())).flatMap(pr -> pullRequest(item, pr, after));
-            case "task" -> tasks.find(TaskId.valueOf(id)).flatMap(task -> task(item, task, after));
-            case "review" -> reviews.findReview(id).flatMap(review -> review(review, after));
             case "issue" -> AgendaRefs.numbered(item.ref()).flatMap(this::issue);
             case "work" -> workItems.find(id).flatMap(AgendaDone::work);
-            case "epic" -> epics.find(id).flatMap(epic -> epic(item, epic));
+            case "epic" -> epics.find(id).flatMap(AgendaDone::epic);
             case "jira" -> jira(id);
             default -> Optional.empty();
         };
@@ -157,13 +143,13 @@ class AgendaDone
         }
         boolean mine = pr.origin() == PullRequest.Origin.AUTHORED;
         return switch (item.action()) {
-            case REVIEW -> after(pr.reviewedAt(), after).map(at -> Status.done("Review submitted", Optional.of(at)));
+            case REVIEW, RE_REVIEW -> after(pr.reviewedAt(), after).map(at -> Status.done("Review submitted", Optional.of(at)));
             case REPLY -> mine
                     ? after(pr.headPushedAt(), after).map(at -> Status.done("Pushed", Optional.of(at)))
                     : after(pr.reviewedAt(), after).map(at -> Status.done("Review submitted", Optional.of(at))).or(() -> commented(pr, after));
-            case FIX -> after(pr.headPushedAt(), after).filter(ignored -> pr.ciStatus() == PullRequestDetail.CiStatus.PASSING)
-                    .map(ignored -> Status.done("Checks passed", Optional.empty()));
-            default -> Optional.empty();
+            case RERUN -> Optional.of(pr).filter(ignored -> pr.ciStatus() == PullRequestDetail.CiStatus.PASSING).map(ignored -> Status.done("Checks passed", Optional.empty()));
+            case MARK_READY -> Optional.of(pr).filter(ignored -> !pr.draft()).map(ignored -> Status.done("Marked ready", Optional.empty()));
+            case START, MERGE, OPEN -> Optional.empty();
         };
     }
 
@@ -177,37 +163,6 @@ class AgendaDone
                 .map(at -> Status.done("Replied", Optional.of(at)));
     }
 
-    private Optional<Status> task(AgendaItem item, AgentTask task, Instant after)
-    {
-        if (task.archivedAt().isPresent() || task.state() != TaskState.OPEN) {
-            return Optional.of(Status.done(task.state() == TaskState.COMPLETED ? "Task completed" : "Task ended", task.terminalAt().or(task::archivedAt)));
-        }
-        Optional<Instant> resumed = turns.list(task.id()).stream().map(AgentTurn::createdAt).filter(at -> at.isAfter(after)).min(Comparator.naturalOrder());
-        Optional<PullRequest> pr = ownership.linkedPullRequest(task);
-        return switch (item.action()) {
-            case ANSWER -> resumed.map(at -> Status.done("Answered", Optional.of(at)));
-            case REPLY -> pr.flatMap(linked -> after(linked.headPushedAt(), after)).map(at -> Status.done("Pushed", Optional.of(at)))
-                    .or(() -> resumed.map(at -> Status.done("Continued", Optional.of(at))));
-            case FIX -> pr.filter(linked -> linked.ciStatus() == PullRequestDetail.CiStatus.PASSING)
-                    .flatMap(linked -> after(linked.headPushedAt(), after)).map(ignored -> Status.done("Checks passed", Optional.empty()));
-            case MERGE -> pr.map(PullRequest::mergedAt).flatMap(Optional::ofNullable).map(at -> Status.done("Merged", Optional.of(at)));
-            case START -> resumed.map(at -> Status.done("Started", Optional.of(at)));
-            default -> Optional.empty();
-        };
-    }
-
-    private Optional<Status> review(AgentReview review, Instant after)
-    {
-        if (review.state() == AgentReview.State.CLOSED) {
-            return Optional.of(Status.done("Review ended", Optional.empty()));
-        }
-        return turns.list(TaskId.valueOf(review.taskId())).stream()
-                .flatMap(turn -> turn.endedAt().stream())
-                .filter(at -> at.isAfter(after))
-                .max(Comparator.naturalOrder())
-                .map(at -> Status.done("Reviewed", Optional.of(at)));
-    }
-
     private static Optional<Status> work(WorkItem item)
     {
         return switch (item.state()) {
@@ -218,15 +173,9 @@ class AgendaDone
         };
     }
 
-    private static Optional<Status> epic(AgendaItem item, Epic epic)
+    private static Optional<Status> epic(Epic epic)
     {
-        if (epic.concludedAt().isPresent()) {
-            return Optional.of(Status.done("Concluded", epic.concludedAt()));
-        }
-        if (item.action() == AgendaItem.Action.DECIDE && epic.proposals().isEmpty() && !epic.offered()) {
-            return Optional.of(Status.done("Decided", Optional.empty()));
-        }
-        return Optional.empty();
+        return epic.concludedAt().map(at -> Status.done("Concluded", Optional.of(at)));
     }
 
     /** An issue whose development task has started, from its row's Start or its own. */

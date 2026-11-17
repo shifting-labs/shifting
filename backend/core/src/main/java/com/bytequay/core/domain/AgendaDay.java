@@ -15,66 +15,62 @@ package com.bytequay.core.domain;
 
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
+import com.google.common.collect.ImmutableSet;
 
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
-import static com.google.common.base.Preconditions.checkArgument;
 import static java.util.Objects.requireNonNull;
 
 /**
- * One day's agenda: the latest run's suggestions, and what the user marked on them.
+ * One day's Today list: the picks in the order they were first shown, which never changes, and what the user marked on them.
  *
- * @param since the moment the run read "new" from, the previous ready agenda's making
- * @param marks the user's own marks by ref; whether an item is done otherwise follows from stored facts when the agenda is read
- * @param calendar how much of the day the user's calendar held when the agenda was made, as times only
+ * @param since where "new" starts: the first look of the previous day with a list
+ * @param filledAt when free slots were last filled; they fill again after a mark, a finish, or ten minutes
+ * @param finished the picks already finished at that fill, so each later finish gets one Up next
+ * @param marks the user's own marks by ref; whether a pick is done otherwise follows from stored facts
+ * @param calendar how much of the day the user's calendar held when the list was first made, as times only
  */
 public record AgendaDay(
         LocalDate day,
-        State state,
         Instant generatedAt,
         Instant since,
-        String laneId,
-        String model,
-        String summary,
+        Instant filledAt,
+        Set<String> finished,
         List<AgendaItem> items,
-        Optional<AgendaRecap> recap,
         Map<String, Mark> marks,
-        Optional<AgendaCalendar> calendar,
-        Optional<String> failure)
+        Optional<AgendaCalendar> calendar)
 {
-    public enum State
-    {
-        READY, FAILED
-    }
-
+    /** Done by the user's word, set aside until tomorrow, or "less like this", which also sets it aside. */
     public enum Mark
     {
-        DONE, DISMISSED
+        DONE, TOMORROW, LESS
     }
 
     public AgendaDay
     {
         requireNonNull(day, "day is null");
-        requireNonNull(state, "state is null");
         requireNonNull(generatedAt, "generatedAt is null");
         requireNonNull(since, "since is null");
-        requireNonNull(laneId, "laneId is null");
-        requireNonNull(model, "model is null");
-        requireNonNull(summary, "summary is null");
+        requireNonNull(filledAt, "filledAt is null");
+        finished = ImmutableSet.copyOf(finished);
         items = ImmutableList.copyOf(items);
-        requireNonNull(recap, "recap is null");
         marks = ImmutableMap.copyOf(marks);
         requireNonNull(calendar, "calendar is null");
-        requireNonNull(failure, "failure is null");
-        checkArgument(state == State.READY || failure.isPresent(), "A failed agenda says why");
     }
 
     public AgendaDay withMarks(Map<String, Mark> next)
     {
-        return new AgendaDay(day, state, generatedAt, since, laneId, model, summary, items, recap, next, calendar, failure);
+        // A changed mark frees or takes a slot, so the next read fills again.
+        return new AgendaDay(day, generatedAt, since, Instant.EPOCH, finished, items, next, calendar);
+    }
+
+    public AgendaDay filled(Instant at, Set<String> finishedNow, List<AgendaItem> next)
+    {
+        return new AgendaDay(day, generatedAt, since, at, finishedNow, next, marks, calendar);
     }
 }
