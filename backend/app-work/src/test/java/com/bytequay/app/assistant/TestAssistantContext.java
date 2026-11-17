@@ -36,10 +36,11 @@ import com.bytequay.agent.spi.AgentProviderStatus;
 import com.bytequay.agent.spi.ProviderAgentEventSource;
 import com.bytequay.agent.spi.ProviderApprovalRequest;
 import com.bytequay.agent.spi.ProviderTurnRef;
+import com.bytequay.app.activity.AreaGrowth;
 import com.bytequay.app.activity.AreaProfile;
 import com.bytequay.app.activity.AreaProfiles;
-import com.bytequay.app.activity.Gain;
 import com.bytequay.app.activity.Gains;
+import com.bytequay.app.activity.Growth;
 import com.bytequay.app.agenda.AgendaFixtures;
 import com.bytequay.app.agenda.AgendaReader;
 import com.bytequay.app.agenda.AgendaService;
@@ -63,6 +64,7 @@ import com.bytequay.core.domain.Activity;
 import com.bytequay.core.domain.AgendaCalendar;
 import com.bytequay.core.domain.AgendaDay;
 import com.bytequay.core.domain.AgendaTarget;
+import com.bytequay.core.domain.Gain;
 import com.bytequay.core.domain.PullRequest;
 import com.bytequay.core.domain.PullRequestDetail;
 import com.bytequay.core.domain.RepoRef;
@@ -161,8 +163,9 @@ class TestAssistantContext
     private final AssistantDiscussion discussions = mock(AssistantDiscussion.class);
     private final AreaProfiles areas = mock(AreaProfiles.class);
     private final Gains gains = mock(Gains.class);
+    private final Growth growth = mock(Growth.class);
     private final AssistantReader reader = new AssistantReader(agenda, agendas, agendaService, running, notices, approvals, tasks, activities, reviews, digests, discussions,
-            pullRequests, workItems, workspaces, rows, credentials, models, settings, areas, gains, mapper, Clock.fixed(NOW, ZoneOffset.UTC));
+            pullRequests, workItems, workspaces, rows, credentials, models, settings, areas, gains, growth, mapper, Clock.fixed(NOW, ZoneOffset.UTC));
 
     @BeforeEach
     void storesHoldOneDay()
@@ -573,6 +576,22 @@ class TestAssistantContext
         assertThat(gain.path("item").asText()).isEqualTo("owner/repository#12");
         assertThat(gain.path("effort").asInt()).isEqualTo(7);
         assertThat(gain.path("facts").path("daysOpen").asInt()).isEqualTo(11);
+    }
+
+    @Test
+    void growthNamesEachAreasLevelAndMilestones()
+            throws Exception
+    {
+        when(growth.areas()).thenReturn(ImmutableList.of(new AreaGrowth("owner/repository:plugin/storage", AreaGrowth.Level.REGULAR, 52,
+                ImmutableMap.of(Gain.Kind.SHIPPED, 4), ImmutableMap.of("2026-11", 18), NOW.minusSeconds(86_400 * 60), NOW,
+                ImmutableList.of(new AreaGrowth.Milestone("first-merge", NOW.minusSeconds(86_400 * 50), "owner/repository#9")))));
+
+        JsonNode area = read(context(Optional.empty(), ImmutableMap.of()).tool(), "growth").path("entries").path(0);
+
+        assertThat(area.path("area").asText()).isEqualTo("owner/repository:plugin/storage");
+        assertThat(area.path("level").asText()).isEqualTo("regular");
+        assertThat(area.path("mastery").asInt()).isEqualTo(52);
+        assertThat(area.path("milestones").path(0).path("kind").asText()).isEqualTo("first-merge");
     }
 
     private JsonNode read(Tool tool, String kind)

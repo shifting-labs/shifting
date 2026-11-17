@@ -1,0 +1,89 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package com.bytequay.app.activity;
+
+import com.bytequay.core.domain.Gain;
+import com.bytequay.core.domain.GainRecord;
+import com.google.common.collect.ImmutableList;
+import org.junit.jupiter.api.Test;
+
+import java.time.Duration;
+import java.time.Instant;
+import java.time.YearMonth;
+import java.time.ZoneId;
+import java.util.List;
+import java.util.Optional;
+import java.util.stream.IntStream;
+
+import static com.google.common.collect.ImmutableList.toImmutableList;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.entry;
+import static org.assertj.core.api.Assertions.tuple;
+
+class TestGrowth
+{
+    private static final Instant START = Instant.parse("2026-09-01T09:00:00Z");
+
+    @Test
+    void masteryNeverFadesAndMilestonesMarkFirstsAndRoundNumbers()
+    {
+        List<GainRecord> unblocked = IntStream.rangeClosed(1, 10)
+                .mapToObj(day -> record("owner/repo:plugin/catalog", Gain.Kind.UNBLOCKED, "owner/repo#" + (100 + day), 2, day))
+                .collect(toImmutableList());
+        List<GainRecord> records = ImmutableList.<GainRecord>builder()
+                .add(record("owner/repo:plugin/storage", Gain.Kind.LEARNED, "memory:m1", 1, 0))
+                .add(record("owner/repo:plugin/storage", Gain.Kind.SHIPPED, "owner/repo#12", 7, 40))
+                .add(record("owner/repo:plugin/storage", Gain.Kind.SHIPPED, "owner/repo#13", 3, 41))
+                .addAll(unblocked)
+                .build();
+
+        List<AreaGrowth> areas = Growth.grow(records);
+
+        AreaGrowth catalog = areas.getFirst();
+        assertThat(catalog.area()).isEqualTo("owner/repo:plugin/catalog");
+        assertThat(catalog.mastery()).isEqualTo(20);
+        assertThat(catalog.level()).isEqualTo(AreaGrowth.Level.CONTRIBUTOR);
+        assertThat(catalog.counts()).containsExactly(entry(Gain.Kind.UNBLOCKED, 10));
+        assertThat(catalog.milestones()).extracting(AreaGrowth.Milestone::kind, AreaGrowth.Milestone::subject)
+                .containsExactly(tuple("first-gain", "owner/repo#101"), tuple("contributor", "owner/repo#105"),
+                        tuple("unblocked-10", "owner/repo#110"));
+
+        // The first merged change in an area counts two more: 1 + (7 + 2) + 3.
+        AreaGrowth storage = areas.get(1);
+        assertThat(storage.mastery()).isEqualTo(13);
+        assertThat(storage.milestones()).extracting(AreaGrowth.Milestone::kind).containsExactly("first-gain", "first-merge", "contributor");
+        assertThat(storage.first()).isEqualTo(START);
+        assertThat(storage.last()).isEqualTo(START.plus(Duration.ofDays(41)));
+        assertThat(storage.months()).containsExactly(entry(month(START), 1), entry(month(START.plus(Duration.ofDays(40))), 12));
+    }
+
+    @Test
+    void aLevelOnlyNamesTheTotal()
+    {
+        assertThat(Growth.level(9)).isEqualTo(AreaGrowth.Level.NEW);
+        assertThat(Growth.level(Growth.CONTRIBUTOR)).isEqualTo(AreaGrowth.Level.CONTRIBUTOR);
+        assertThat(Growth.level(Growth.REGULAR)).isEqualTo(AreaGrowth.Level.REGULAR);
+        assertThat(Growth.level(Growth.GO_TO)).isEqualTo(AreaGrowth.Level.GO_TO);
+    }
+
+    private static GainRecord record(String area, Gain.Kind kind, String subject, int effort, int day)
+    {
+        return new GainRecord(area, new Gain(kind, START.plus(Duration.ofDays(day)), subject, "Title", Optional.of("owner/repo"), effort, Optional.empty()));
+    }
+
+    private static String month(Instant at)
+    {
+        return YearMonth.from(at.atZone(ZoneId.systemDefault())).toString();
+    }
+}

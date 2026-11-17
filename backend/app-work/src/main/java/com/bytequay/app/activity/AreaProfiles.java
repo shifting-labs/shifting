@@ -140,6 +140,17 @@ public class AreaProfiles
                 .collect(toImmutableList()));
     }
 
+    /** Each item's main area as an area key, the one it changed most; an item that cannot be placed belongs to its repository. */
+    Map<String, String> mainAreas(List<Activity> activities)
+    {
+        Map<String, List<String>> placed = place(activities);
+        Map<String, String> main = new HashMap<>();
+        activities.stream().filter(activity -> activity.repository().isPresent()).forEach(activity -> main.putIfAbsent(activity.subject(),
+                Optional.ofNullable(placed.get(activity.subject())).filter(folders -> !folders.isEmpty())
+                        .map(folders -> activity.repository().get() + ":" + folders.getFirst()).orElse(activity.repository().get())));
+        return main;
+    }
+
     /** Each item's areas, the most-changed first, by repository so a container is found from all of that repository's paths. */
     private Map<String, List<String>> place(List<Activity> recent)
     {

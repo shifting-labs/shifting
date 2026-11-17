@@ -15,6 +15,7 @@ package com.bytequay.app.activity;
 
 import com.bytequay.app.service.credentials.CredentialService;
 import com.bytequay.core.domain.Activity;
+import com.bytequay.core.domain.Gain;
 import com.bytequay.core.domain.PullRequest;
 import com.bytequay.core.store.ActivityStore;
 import com.bytequay.core.store.PrDetailStore;

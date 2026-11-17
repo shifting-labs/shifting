@@ -11,7 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package com.bytequay.app.activity;
+package com.bytequay.core.domain;
 
 import java.time.Instant;
 import java.util.Optional;

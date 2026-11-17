@@ -47,7 +47,7 @@ final class AssistantContext
 {
     static final String NAME = "assistant_context";
     private static final List<String> KINDS = ImmutableList.<String>builder().addAll(AgendaPages.KINDS)
-            .add("today", "running", "waiting", "screen", "lookup", "result", "discussion", "search", "start_options", "areas", "gains").build();
+            .add("today", "running", "waiting", "screen", "lookup", "result", "discussion", "search", "start_options", "areas", "gains", "growth").build();
     /** The kinds that read one item the agent names by its ref. */
     private static final Set<String> NAMED = ImmutableSet.of("lookup", "result", "discussion");
     private static final int MAXIMUM_ARGUMENTS = 4096;
@@ -93,7 +93,9 @@ final class AssistantContext
                                 + "areas (the parts of repositories the user worked in over the last 14 days: each one's name, percent of their work, trend, "
                                 + "counts by action and latest titles, with a short summary of their work; an empty area is the repository as a whole), "
                                 + "gains (what the user's finished work gave over the last 7 days, the newest first: their merged changes, changes that "
-                                + "merged after their review, kept lessons and finished items, each with its effort from 1 to 14 and the facts it came from)"),
+                                + "merged after their review, kept lessons and finished items, each with its effort from 1 to 14 and the facts it came from), "
+                                + "growth (each area's long history, the most mastered first: its level, its mastery from all finished work, when it began "
+                                + "and last grew, and dated milestones such as first-merge)"),
                 "page", ImmutableMap.of("type", "integer", "minimum", 0, "description", "From nextPage; 0 when absent"),
                 "ref", ImmutableMap.of("type", "string", "description", "For lookup, result and discussion: a ref such as pr:owner/name#12, task:id, review:id or "
                         + "work:id"),
@@ -150,6 +152,7 @@ final class AssistantContext
                 case "start_options" -> reader.startOptions();
                 case "areas" -> reader.areas();
                 case "gains" -> reader.gains();
+                case "growth" -> reader.growth();
                 default -> throw new IllegalArgumentException("Unknown kind " + kind);
             };
             read.refs().forEach((handedOut, target) -> served.putIfAbsent(handedOut, new ServedRef(kind, target)));

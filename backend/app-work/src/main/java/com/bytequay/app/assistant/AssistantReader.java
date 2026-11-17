@@ -23,10 +23,11 @@ import com.bytequay.agent.core.store.AgentApprovalStore;
 import com.bytequay.agent.core.store.AgentTaskStore;
 import com.bytequay.agent.spi.AgentProviderStatus;
 import com.bytequay.agent.spi.ProviderApprovalRequest;
+import com.bytequay.app.activity.AreaGrowth;
 import com.bytequay.app.activity.AreaProfile;
 import com.bytequay.app.activity.AreaProfiles;
-import com.bytequay.app.activity.Gain;
 import com.bytequay.app.activity.Gains;
+import com.bytequay.app.activity.Growth;
 import com.bytequay.app.agenda.AgendaPages;
 import com.bytequay.app.agenda.AgendaReader;
 import com.bytequay.app.agenda.AgendaRefs;
@@ -50,6 +51,7 @@ import com.bytequay.app.service.settings.ModelSettingsService;
 import com.bytequay.core.domain.AgendaCalendar;
 import com.bytequay.core.domain.AgendaDay;
 import com.bytequay.core.domain.AgendaTarget;
+import com.bytequay.core.domain.Gain;
 import com.bytequay.core.domain.WorkItem;
 import com.bytequay.core.domain.Workspace;
 import com.bytequay.core.review.AgentReviewStore;
@@ -101,6 +103,7 @@ class AssistantReader
     private static final Set<String> RESULT_REFS = ImmutableSet.of("task", "review");
     private static final int RECENT_AREAS = 3;
     private static final Duration GAINS_WINDOW = Duration.ofDays(7);
+    private static final int GROWTH_AREAS = 10;
 
     private final AgendaReader agenda;
     private final AgendaStore agendas;
@@ -122,6 +125,7 @@ class AssistantReader
     private final AppSettingsService settings;
     private final AreaProfiles areas;
     private final Gains gains;
+    private final Growth growth;
     private final ObjectMapper mapper;
     private final Clock clock;
 
@@ -146,6 +150,7 @@ class AssistantReader
             AppSettingsService settings,
             AreaProfiles areas,
             Gains gains,
+            Growth growth,
             ObjectMapper mapper,
             Clock clock)
     {
@@ -169,6 +174,7 @@ class AssistantReader
         this.settings = requireNonNull(settings, "settings is null");
         this.areas = requireNonNull(areas, "areas is null");
         this.gains = requireNonNull(gains, "gains is null");
+        this.growth = requireNonNull(growth, "growth is null");
         this.mapper = requireNonNull(mapper, "mapper is null");
         this.clock = requireNonNull(clock, "clock is null");
     }
@@ -479,6 +485,17 @@ class AssistantReader
     }
 
     record GainEntry(String kind, String item, String title, int effort, Optional<Gain.Facts> facts, Instant at) {}
+
+    /** Each area's long history, the most mastered first: its level, its mastery, when it began and last grew, and its dated milestones. */
+    Page growth()
+    {
+        List<GrowthEntry> entries = growth.areas().stream().limit(GROWTH_AREAS)
+                .map(area -> new GrowthEntry(area.area(), lower(area.level()), area.mastery(), area.first(), area.last(), area.milestones()))
+                .collect(toImmutableList());
+        return new Page(new Entries("growth", entries), ImmutableMap.of());
+    }
+
+    record GrowthEntry(String area, String level, int mastery, Instant first, Instant last, List<AreaGrowth.Milestone> milestones) {}
 
     /** A line on the user's recent work for every message, so a conversation starts knowing it: the day's summary and the largest areas. */
     Optional<String> recentWork()
