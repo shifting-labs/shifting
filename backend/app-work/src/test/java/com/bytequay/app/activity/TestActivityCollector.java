@@ -14,6 +14,7 @@
 package com.bytequay.app.activity;
 
 import com.bytequay.app.config.WriteVersion;
+import com.bytequay.app.service.credentials.CredentialService;
 import com.bytequay.app.service.done.DoneService;
 import com.bytequay.core.domain.Activity;
 import com.bytequay.core.domain.DoneActivity;
@@ -82,12 +83,18 @@ class TestActivityCollector
                 pullRequest(PullRequest.Origin.AUTHORED, 31, NOW.minus(Duration.ofDays(1))),
                 pullRequest(PullRequest.Origin.REVIEW_REQUESTED, 32, NOW.minus(Duration.ofDays(1))),
                 pullRequest(PullRequest.Origin.AUTHORED, 33, NOW.minus(ActivityCollector.KEPT).minusSeconds(1)));
+        // Someone asked the user to review #32 yesterday; the login matches whatever its case.
+        when(dashboard.get(1).requestedReviewers()).thenReturn(ImmutableList.of("You"));
+        when(dashboard.get(1).reviewRequestedAt()).thenReturn(NOW.minus(Duration.ofDays(1)));
         PullRequestStore pullRequests = mock(PullRequestStore.class);
         when(pullRequests.findDashboardVisible()).thenReturn(dashboard);
+        CredentialService credentials = mock(CredentialService.class);
+        when(credentials.cachedLogin()).thenReturn(Optional.of("you"));
         MemoryActivities activities = new MemoryActivities();
         activities.saveAll(ImmutableList.of(new Activity("READ:pr:9@2026-08-01", NOW.minus(ActivityCollector.KEPT).minusSeconds(1), Activity.Verb.READ, Optional.empty(),
                 "pr:9", "Old")));
-        ActivityCollector collector = new ActivityCollector(recent, memories, pullRequests, workspaces, done, activities, new WriteVersion(), Clock.fixed(NOW, ZoneOffset.UTC));
+        ActivityCollector collector = new ActivityCollector(recent, memories, pullRequests, workspaces, done, credentials, activities, new WriteVersion(),
+                Clock.fixed(NOW, ZoneOffset.UTC));
 
         collector.collect();
         collector.collect();
@@ -101,7 +108,9 @@ class TestActivityCollector
                 new Activity("LESSON_KEPT:memory:m1@" + today, NOW, Activity.Verb.LESSON_KEPT, repository, "memory:m1", "Read snapshot ids from committed metadata"),
                 // Only the user's own pull requests count as opened, and only inside the window.
                 new Activity("OPENED:owner/repo#31@" + LocalDate.ofInstant(NOW.minus(Duration.ofDays(1)), ZoneId.systemDefault()), NOW.minus(Duration.ofDays(1)),
-                        Activity.Verb.OPENED, repository, "owner/repo#31", "Change 31"));
+                        Activity.Verb.OPENED, repository, "owner/repo#31", "Change 31"),
+                new Activity("ASKED:owner/repo#32@" + LocalDate.ofInstant(NOW.minus(Duration.ofDays(1)), ZoneId.systemDefault()), NOW.minus(Duration.ofDays(1)),
+                        Activity.Verb.ASKED, repository, "owner/repo#32", "Change 32"));
         verify(recent, times(1)).findTouches(LocalDate.ofInstant(NOW.minus(ActivityCollector.KEPT), ZoneId.systemDefault()), today);
         // Ninety days take three reads of at most 31 days, and the next pass the same day asks nothing.
         verify(done, times(3)).done(any(), any());

@@ -258,6 +258,15 @@ public class SqlitePullRequestStore
 
     @Override
     @Transactional(readOnly = true)
+    public List<PullRequest> findMergedBetween(Instant from, Instant to)
+    {
+        return jpaRepository.findByMergedAtGreaterThanEqualAndMergedAtLessThanOrderByMergedAtAsc(from, to).stream()
+                .map(entity -> entity.toDomain(null))
+                .collect(toImmutableList());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public List<PullRequest> findMergedRepositoryPullRequests(long hostingRepositoryId, String search, int limit)
     {
         checkArgument(limit > 0 && limit <= 100, "limit must be between 1 and 100");

@@ -75,6 +75,26 @@ class TestGains
                         Optional.empty()));
     }
 
+    @Test
+    void readsAMergeOlderThanTheLedgerFromItsStoredRowAlone()
+    {
+        PullRequest own = pullRequest(12, "me", 600, 40, NOW.minus(Duration.ofDays(130)), Optional.of(NOW.minus(Duration.ofDays(119))));
+        stored(own, review("riley", "c1"), review("riley", "c2"), review("sam", "c3"));
+        PullRequest reviewed = pullRequest(34, "riley", 100, 20, NOW.minus(Duration.ofDays(124)), Optional.of(NOW.minus(Duration.ofDays(121))));
+        stored(reviewed, review("me", "c1"), review("me", "c2"));
+        PullRequest other = pullRequest(35, "sam", 10, 0, NOW.minus(Duration.ofDays(125)), Optional.of(NOW.minus(Duration.ofDays(122))));
+        stored(other, review("riley", "c1"));
+        CredentialService credentials = mock(CredentialService.class);
+        when(credentials.cachedLogin()).thenReturn(Optional.of("me"));
+        Gains gains = new Gains(mock(ActivityStore.class), pullRequests, details, credentials, Clock.fixed(NOW, ZoneOffset.UTC));
+
+        assertThat(gains.merged(own)).contains(new Gain(Gain.Kind.SHIPPED, NOW.minus(Duration.ofDays(119)), "owner/repo#12", "Title", Optional.of("owner/repo"), 3 + 2 + 2,
+                Optional.of(new Gain.Facts(640, 11, 2))));
+        assertThat(gains.merged(reviewed)).contains(new Gain(Gain.Kind.UNBLOCKED, NOW.minus(Duration.ofDays(121)), "owner/repo#34", "Title", Optional.of("owner/repo"), 1 + 2,
+                Optional.of(new Gain.Facts(120, 3, 2))));
+        assertThat(gains.merged(other)).isEmpty();
+    }
+
     private void stored(PullRequest pr, PrReviewState... reviews)
     {
         when(pullRequests.findIdByRepoAndNumber("owner/repo", pr.number())).thenReturn(Optional.of(pr.id()));

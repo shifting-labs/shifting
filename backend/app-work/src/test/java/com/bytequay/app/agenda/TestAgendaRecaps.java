@@ -117,7 +117,7 @@ class TestAgendaRecaps
         assertThat(week.areas()).extracting(AgendaRecaps.WeekArea::area, AgendaRecaps.WeekArea::level).containsExactly(
                 tuple(STORAGE, "regular"), tuple(CATALOG, "new"), tuple("owner/repo", "new"));
         assertThat(week.milestones()).extracting(AgendaRecaps.Milestone::kind, AgendaRecaps.Milestone::area).containsExactly(
-                tuple("regular", STORAGE), tuple("first-gain", CATALOG), tuple("first-gain", "owner/repo"));
+                tuple("regular", STORAGE), tuple("story", STORAGE), tuple("first-gain", CATALOG), tuple("first-gain", "owner/repo"));
         assertThat(week.lesson()).map(AgendaRecaps.Lesson::ref).contains("pr:owner/repo#41");
 
         // A later day of the same week has looked back already.

@@ -112,7 +112,8 @@ public class AreaProfiles
         Map<Key, Tally> tallies = new LinkedHashMap<>();
         // The newest first, so each area lists its latest titles first.
         for (Activity activity : Lists.reverse(recent)) {
-            if (activity.repository().isEmpty()) {
+            // Being asked to review is someone else's act; it marks an area for its medal, not the user's focus.
+            if (activity.repository().isEmpty() || activity.verb() == Activity.Verb.ASKED) {
                 continue;
             }
             List<String> folders = placed.getOrDefault(activity.subject(), ImmutableList.of());
@@ -231,6 +232,7 @@ public class AreaProfiles
             case APPROVED, CHANGES_REQUESTED, REVIEWED, MERGED, PUSHED, OPENED -> 2;
             case COMMENTED, PROMPTED, EDITED, TASK_DONE, WORK_DONE, CLOSED, LESSON_KEPT -> 1;
             case READ -> 0.5;
+            case ASKED -> 0;
         };
     }
 

@@ -54,7 +54,8 @@ public record AreaGrowth(String area, Level level, int mastery, Map<Gain.Kind, I
     }
 
     /**
-     * @param kind "first-gain", "first-merge", a level such as "regular", or "unblocked-10" and "unblocked-50"
+     * @param kind "first-gain", "first-merge", a level such as "regular", "unblocked-10" and "unblocked-50", "asked" for the first review
+     *     request there, or "story" for a change of effort 9 or more
      * @param subject the item that reached it
      */
     public record Milestone(String kind, Instant at, String subject) {}

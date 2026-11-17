@@ -51,6 +51,8 @@ public interface PullRequestJpaRepository
             + "AND (:search = '' OR LOWER(e.title) LIKE CONCAT('%', CONCAT(LOWER(:search), '%')) OR e.number = :number) ORDER BY e.mergedAt DESC, e.id DESC")
     List<PullRequestEntity> findMerged(@Param("repositoryId") long repositoryId, @Param("search") String search, @Param("number") Integer number, Pageable pageable);
 
+    List<PullRequestEntity> findByMergedAtGreaterThanEqualAndMergedAtLessThanOrderByMergedAtAsc(Instant from, Instant to);
+
     Optional<PullRequestEntity> findByHostingRepositoryIdAndNumber(long repositoryId, int number);
 
     List<PullRequestEntity> findByHostingRepositoryIdAndNumberIn(long repositoryId, Set<Integer> numbers);

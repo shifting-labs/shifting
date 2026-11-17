@@ -72,6 +72,9 @@ public interface PullRequestStore
     /** Keeps the later of the stored and the observed attention activity. */
     void observeAttentionActivity(long prId, Instant at);
 
+    /** Every stored pull request merged at or after {@code from} and before {@code to}, oldest merge first. */
+    List<PullRequest> findMergedBetween(Instant from, Instant to);
+
     /** One repository's merged rows, newest merge first; a non-blank search matches the title or a #number. */
     List<PullRequest> findMergedRepositoryPullRequests(long hostingRepositoryId, String search, int limit);
 

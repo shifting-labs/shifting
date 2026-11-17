@@ -42,7 +42,7 @@ const KINDS: Record<RecapLineDto['kind'], { icon: LucideIcon; name: string; labe
 
 const MILESTONES: Record<string, string> = {
   'first-gain': 'First step', 'first-merge': 'First merge', contributor: 'Contributor', regular: 'Regular', 'go-to': 'Go-to', 'unblocked-10': '10 unblocked',
-  'unblocked-50': '50 unblocked',
+  'unblocked-50': '50 unblocked', asked: 'Asked here', story: 'Story',
 };
 
 const LEVEL_MILESTONES: Record<string, RecapWeekDto['areas'][number]['level']> = { contributor: 'contributor', regular: 'regular', 'go-to': 'go_to' };

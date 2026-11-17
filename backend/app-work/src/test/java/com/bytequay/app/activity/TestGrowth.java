@@ -59,10 +59,10 @@ class TestGrowth
                 .containsExactly(tuple("first-gain", "owner/repo#101"), tuple("contributor", "owner/repo#105"),
                         tuple("unblocked-10", "owner/repo#110"));
 
-        // The first merged change in an area counts two more: 1 + (7 + 2) + 3.
+        // The first merged change in an area counts two more: 1 + (7 + 2) + 3; at 9 it keeps its story.
         AreaGrowth storage = areas.get(1);
         assertThat(storage.mastery()).isEqualTo(13);
-        assertThat(storage.milestones()).extracting(AreaGrowth.Milestone::kind).containsExactly("first-gain", "first-merge", "contributor");
+        assertThat(storage.milestones()).extracting(AreaGrowth.Milestone::kind).containsExactly("first-gain", "first-merge", "contributor", "story");
         assertThat(storage.first()).isEqualTo(START);
         assertThat(storage.last()).isEqualTo(START.plus(Duration.ofDays(41)));
         assertThat(storage.months()).containsExactly(entry(month(START), 1), entry(month(START.plus(Duration.ofDays(40))), 12));
@@ -75,6 +75,21 @@ class TestGrowth
         assertThat(Growth.level(Growth.CONTRIBUTOR)).isEqualTo(AreaGrowth.Level.CONTRIBUTOR);
         assertThat(Growth.level(Growth.REGULAR)).isEqualTo(AreaGrowth.Level.REGULAR);
         assertThat(Growth.level(Growth.GO_TO)).isEqualTo(AreaGrowth.Level.GO_TO);
+    }
+
+    @Test
+    void anAskMarksItsAreaWithoutEffortAndALargeChangeKeepsItsStory()
+    {
+        AreaGrowth storage = Growth.grow(ImmutableList.of(
+                record("owner/repo:plugin/storage", Gain.Kind.ASKED, "owner/repo#48", 1, 0),
+                record("owner/repo:plugin/storage", Gain.Kind.ASKED, "owner/repo#49", 1, 1),
+                record("owner/repo:plugin/storage", Gain.Kind.SHIPPED, "owner/repo#12", 7, 2))).getFirst();
+
+        // The change's 7 and the first merge's 2; asks earn nothing, and only the first is a milestone.
+        assertThat(storage.mastery()).isEqualTo(9);
+        assertThat(storage.first()).isEqualTo(START);
+        assertThat(storage.milestones()).extracting(AreaGrowth.Milestone::kind, AreaGrowth.Milestone::subject).containsExactly(
+                tuple("asked", "owner/repo#48"), tuple("first-gain", "owner/repo#12"), tuple("first-merge", "owner/repo#12"), tuple("story", "owner/repo#12"));
     }
 
     private static GainRecord record(String area, Gain.Kind kind, String subject, int effort, int day)

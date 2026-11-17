@@ -16,16 +16,19 @@ package com.bytequay.app.activity;
 import com.bytequay.app.service.credentials.CredentialService;
 import com.bytequay.core.domain.Activity;
 import com.bytequay.core.domain.Gain;
+import com.bytequay.core.domain.PrReviewState;
 import com.bytequay.core.domain.PullRequest;
 import com.bytequay.core.store.ActivityStore;
 import com.bytequay.core.store.PrDetailStore;
 import com.bytequay.core.store.PullRequestStore;
+import com.google.common.collect.ImmutableList;
 import com.google.common.collect.Lists;
 import org.springframework.stereotype.Service;
 
 import java.time.Clock;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
@@ -71,11 +74,32 @@ public class Gains
                 case MERGED -> merged(activity, viewer);
                 case LESSON_KEPT -> Optional.of(plain(activity, Gain.Kind.LEARNED));
                 case TASK_DONE, WORK_DONE, CLOSED -> Optional.of(plain(activity, Gain.Kind.CLOSED));
-                case READ, OPENED, EDITED, PROMPTED, PUSHED, COMMENTED -> Optional.empty();
+                case READ, OPENED, EDITED, PROMPTED, PUSHED, COMMENTED, ASKED -> Optional.empty();
             };
             gain.ifPresent(gains::add);
         }
         return gains.stream().sorted(Comparator.comparing(Gain::at).reversed()).collect(toImmutableList());
+    }
+
+    /**
+     * A merged pull request's gain read from the stored row alone, for history older than the ledger: shipped for the user's own, unblocked
+     * for one the user reviewed, nothing otherwise.
+     */
+    public Optional<Gain> merged(PullRequest pr)
+    {
+        Optional<String> viewer = credentials.cachedLogin();
+        String subject = pr.repo() + "#" + pr.number();
+        int changed = pr.additions() + pr.deletions();
+        Duration open = Duration.between(pr.createdAt(), pr.mergedAt());
+        Collection<PrReviewState> reviews = details.find(pr.id()).map(detail -> (Collection<PrReviewState>) detail.reviews()).orElse(ImmutableList.of());
+        if (mine(pr, viewer)) {
+            int rounds = Effort.rounds(reviews, pr.author());
+            return Optional.of(new Gain(Gain.Kind.SHIPPED, pr.mergedAt(), subject, pr.title(), Optional.of(pr.repo()), Effort.change(changed, rounds, open, false),
+                    Optional.of(new Gain.Facts(changed, open.toDays(), rounds))));
+        }
+        int reviewed = viewer.map(login -> Effort.reviewedBy(reviews, login)).orElse(0);
+        return reviewed == 0 ? Optional.empty() : Optional.of(new Gain(Gain.Kind.UNBLOCKED, pr.mergedAt(), subject, pr.title(), Optional.of(pr.repo()),
+                Effort.review(changed, reviewed), Optional.of(new Gain.Facts(changed, open.toDays(), reviewed))));
     }
 
     private Gain shipped(Activity activity)

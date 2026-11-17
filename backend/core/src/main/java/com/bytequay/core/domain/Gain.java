@@ -47,7 +47,9 @@ public record Gain(Kind kind, Instant at, String subject, String title, Optional
         /** A lesson kept for agents. */
         LEARNED,
         /** A task, work item or issue finished. */
-        CLOSED
+        CLOSED,
+        /** Someone asked the user to review a change: it marks the area for its medal and earns nothing. */
+        ASKED
     }
 
     /**

@@ -60,6 +60,8 @@ public record Activity(String key, Instant at, Verb verb, Optional<String> repos
         TASK_DONE,
         WORK_DONE,
         /** Saved or edited a lesson for agents. */
-        LESSON_KEPT
+        LESSON_KEPT,
+        /** Someone else asked the user to review their pull request. */
+        ASKED
     }
 }

@@ -14,24 +14,32 @@
 package com.bytequay.app.activity;
 
 import com.bytequay.app.config.WriteVersion;
+import com.bytequay.app.service.InMemoryAppSettingsStore;
+import com.bytequay.core.domain.Activity;
 import com.bytequay.core.domain.Gain;
 import com.bytequay.core.domain.GainRecord;
+import com.bytequay.core.domain.PullRequest;
 import com.bytequay.core.store.ActivityStore;
 import com.bytequay.core.store.GainStore;
+import com.bytequay.core.store.PullRequestStore;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import org.junit.jupiter.api.Test;
+import org.mockito.MockMakers;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.Optional;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.withSettings;
 
 class TestGainLog
 {
@@ -48,12 +56,45 @@ class TestGainLog
         AreaProfiles profiles = mock(AreaProfiles.class);
         when(profiles.mainAreas(any())).thenReturn(ImmutableMap.of("owner/repo#12", "owner/repo:plugin/storage"));
         GainStore store = mock(GainStore.class);
-        GainLog log = new GainLog(gains, profiles, mock(ActivityStore.class), store, new WriteVersion(), Clock.fixed(NOW, ZoneOffset.UTC));
+        GainLog log = new GainLog(gains, profiles, mock(ActivityStore.class), mock(PullRequestStore.class), new InMemoryAppSettingsStore(), store,
+                new WriteVersion(), Clock.fixed(NOW, ZoneOffset.UTC));
 
         log.keep();
         log.keep();
 
         // A gain placed in no area counts for its repository; one that belongs to no repository has nothing to strengthen.
         verify(store, times(1)).saveAll(ImmutableList.of(new GainRecord("owner/repo:plugin/storage", shipped), new GainRecord("owner/repo", learned)));
+    }
+
+    @Test
+    void keepsAsksAndOnceTheMergesBeforeTheLedger()
+    {
+        Activity asked = new Activity("ASKED:owner/repo#48@1", NOW, Activity.Verb.ASKED, Optional.of("owner/repo"), "owner/repo#48", "Bound the catalog cache");
+        ActivityStore activities = mock(ActivityStore.class);
+        when(activities.since(any())).thenReturn(ImmutableList.of(asked));
+        Gain old = new Gain(Gain.Kind.SHIPPED, NOW.minus(Duration.ofDays(120)), "owner/repo#5", "Retry snapshot commits", Optional.of("owner/repo"), 4, Optional.empty());
+        PullRequest merged = mock(PullRequest.class, withSettings().mockMaker(MockMakers.INLINE));
+        when(merged.repo()).thenReturn("owner/repo");
+        when(merged.id()).thenReturn(5L);
+        when(merged.title()).thenReturn("Retry snapshot commits");
+        Gains gains = mock(Gains.class);
+        when(gains.recent(any())).thenReturn(ImmutableList.of());
+        when(gains.merged(merged)).thenReturn(Optional.of(old));
+        PullRequestStore pullRequests = mock(PullRequestStore.class);
+        when(pullRequests.findMergedBetween(NOW.minus(Duration.ofDays(180)), NOW.minus(Duration.ofDays(90)))).thenReturn(ImmutableList.of(merged));
+        AreaProfiles profiles = mock(AreaProfiles.class);
+        when(profiles.mainAreas(any())).thenReturn(ImmutableMap.of("owner/repo#48", "owner/repo:plugin/catalog"));
+        when(profiles.areaOf(eq("owner/repo"), eq(5L), eq("Retry snapshot commits"), any())).thenReturn("owner/repo:plugin/storage");
+        GainStore store = mock(GainStore.class);
+        InMemoryAppSettingsStore settings = new InMemoryAppSettingsStore();
+        GainLog log = new GainLog(gains, profiles, activities, pullRequests, settings, store, new WriteVersion(), Clock.fixed(NOW, ZoneOffset.UTC));
+
+        log.keep();
+        // After a restart the asks are kept again, and the import does not run twice.
+        new GainLog(gains, profiles, activities, pullRequests, settings, store, new WriteVersion(), Clock.fixed(NOW, ZoneOffset.UTC)).keep();
+
+        verify(store, times(2)).saveAll(ImmutableList.of(new GainRecord("owner/repo:plugin/catalog",
+                new Gain(Gain.Kind.ASKED, NOW, "owner/repo#48", "Bound the catalog cache", Optional.of("owner/repo"), 1, Optional.empty()))));
+        verify(store, times(1)).saveAll(ImmutableList.of(new GainRecord("owner/repo:plugin/storage", old)));
     }
 }

@@ -14,6 +14,7 @@
 package com.bytequay.app.activity;
 
 import com.bytequay.app.config.WriteVersion;
+import com.bytequay.app.service.credentials.CredentialService;
 import com.bytequay.app.service.done.DoneService;
 import com.bytequay.core.domain.Activity;
 import com.bytequay.core.domain.DoneActivity;
@@ -68,6 +69,7 @@ public class ActivityCollector
     private final PullRequestStore pullRequests;
     private final WorkspaceStore workspaces;
     private final DoneService done;
+    private final CredentialService credentials;
     private final ActivityStore activities;
     private final WriteVersion writes;
     private final Clock clock;
@@ -81,13 +83,14 @@ public class ActivityCollector
     private volatile Instant finishedTried = Instant.MIN;
 
     public ActivityCollector(RecentStore recent, MemoryStore memories, PullRequestStore pullRequests, WorkspaceStore workspaces, DoneService done,
-            ActivityStore activities, WriteVersion writes, Clock clock)
+            CredentialService credentials, ActivityStore activities, WriteVersion writes, Clock clock)
     {
         this.recent = requireNonNull(recent, "recent is null");
         this.memories = requireNonNull(memories, "memories is null");
         this.pullRequests = requireNonNull(pullRequests, "pullRequests is null");
         this.workspaces = requireNonNull(workspaces, "workspaces is null");
         this.done = requireNonNull(done, "done is null");
+        this.credentials = requireNonNull(credentials, "credentials is null");
         this.activities = requireNonNull(activities, "activities is null");
         this.writes = requireNonNull(writes, "writes is null");
         this.clock = requireNonNull(clock, "clock is null");
@@ -135,9 +138,16 @@ public class ActivityCollector
             repositories.forEach((workspaceId, repository) -> memories.list(workspaceId).stream()
                     .filter(memory -> memory.origin().user() && !memory.updatedAt().isBefore(now.minus(KEPT)))
                     .forEach(memory -> found.add(kept(memory, repository, zone))));
-            pullRequests.findDashboardVisible().stream()
+            List<PullRequest> visible = pullRequests.findDashboardVisible();
+            visible.stream()
                     .filter(pr -> pr.origin() == PullRequest.Origin.AUTHORED && pr.createdAt() != null && !pr.createdAt().isBefore(now.minus(KEPT)))
                     .forEach(pr -> found.add(opened(pr, zone)));
+            // A request shows while it waits, so asks are recorded from the first pass that sees them on.
+            Optional<String> viewer = credentials.cachedLogin();
+            visible.stream()
+                    .filter(pr -> pr.reviewRequestedAt() != null && !pr.reviewRequestedAt().isBefore(now.minus(KEPT)) && !pr.mine(viewer))
+                    .filter(pr -> viewer.filter(login -> pr.requestedReviewers().stream().anyMatch(login::equalsIgnoreCase)).isPresent())
+                    .forEach(pr -> found.add(asked(pr, zone)));
         }
         if (!finishedThrough.equals(Optional.of(today)) && now.isAfter(finishedTried.plus(RETRY))) {
             finishedTried = now;
@@ -175,6 +185,13 @@ public class ActivityCollector
     static Activity opened(PullRequest pr, ZoneId zone)
     {
         return activity(Activity.Verb.OPENED, pr.createdAt(), LocalDate.ofInstant(pr.createdAt(), zone), Optional.of(pr.repo()), pr.repo() + "#" + pr.number(), pr.title());
+    }
+
+    /** Someone else asked the user to review their pull request, on the day they asked. */
+    static Activity asked(PullRequest pr, ZoneId zone)
+    {
+        return activity(Activity.Verb.ASKED, pr.reviewRequestedAt(), LocalDate.ofInstant(pr.reviewRequestedAt(), zone), Optional.of(pr.repo()), pr.repo() + "#" + pr.number(),
+                pr.title());
     }
 
     /** An in-app action: the day's strongest reason for one item, so a weaker action on the same item and day is not kept. */

@@ -87,6 +87,7 @@ public class Growth
         private final List<AreaGrowth.Milestone> milestones = new ArrayList<>();
         private int mastery;
         private Optional<Instant> first = Optional.empty();
+        private boolean finished;
         private Instant last = Instant.EPOCH;
 
         Tally(String area)
@@ -96,8 +97,16 @@ public class Growth
 
         void add(Gain gain)
         {
-            if (first.isEmpty()) {
-                first = Optional.of(gain.at());
+            first = first.or(() -> Optional.of(gain.at()));
+            last = gain.at().isAfter(last) ? gain.at() : last;
+            if (gain.kind() == Gain.Kind.ASKED) {
+                if (counts.merge(Gain.Kind.ASKED, 1, Integer::sum) == 1) {
+                    milestones.add(new AreaGrowth.Milestone("asked", gain.at(), gain.subject()));
+                }
+                return;
+            }
+            if (!finished) {
+                finished = true;
                 milestones.add(new AreaGrowth.Milestone("first-gain", gain.at(), gain.subject()));
             }
             int effort = gain.effort();
@@ -111,12 +120,15 @@ public class Growth
             if (after != before) {
                 milestones.add(new AreaGrowth.Milestone(after.name().toLowerCase(Locale.ROOT).replace('_', '-'), gain.at(), gain.subject()));
             }
+            // A level reached by the same change comes first.
+            if (gain.kind() == Gain.Kind.SHIPPED && effort >= Finishes.STORY) {
+                milestones.add(new AreaGrowth.Milestone("story", gain.at(), gain.subject()));
+            }
             int count = counts.merge(gain.kind(), 1, Integer::sum);
             if (gain.kind() == Gain.Kind.UNBLOCKED && UNBLOCKED_MARKS.contains(count)) {
                 milestones.add(new AreaGrowth.Milestone("unblocked-" + count, gain.at(), gain.subject()));
             }
             months.merge(YearMonth.from(gain.at().atZone(ZoneId.systemDefault())).toString(), effort, Integer::sum);
-            last = gain.at().isAfter(last) ? gain.at() : last;
         }
 
         AreaGrowth growth()

@@ -155,7 +155,8 @@ public class AgendaRecaps
     private Optional<Day> day(AgendaView today, LocalDate date, List<GainRecord> records, ZoneId zone)
     {
         Instant start = date.atStartOfDay(zone).toInstant();
-        List<GainRecord> logged = records.stream().filter(record -> !record.gain().at().isBefore(start)).collect(toImmutableList());
+        List<GainRecord> logged = records.stream().filter(record -> !record.gain().at().isBefore(start) && record.gain().kind() != Gain.Kind.ASKED)
+                .collect(toImmutableList());
         Set<String> keys = records.stream().map(GainRecord::key).collect(toImmutableSet());
         // A review counts once its change merges, which the log may see only the next day; finished picks fill that gap.
         List<AgendaView.Item> unlogged = today.items().stream().filter(item -> item.finish().isPresent() && !keys.contains(key(item))).collect(toImmutableList());
@@ -190,7 +191,8 @@ public class AgendaRecaps
         Instant start = monday.minusWeeks(1).atStartOfDay(zone).toInstant();
         Instant end = monday.atStartOfDay(zone).toInstant();
         List<GainRecord> finished = records.stream()
-                .filter(record -> !record.gain().at().isBefore(start) && record.gain().at().isBefore(end) && record.gain().kind() != Gain.Kind.LEARNED)
+                .filter(record -> !record.gain().at().isBefore(start) && record.gain().at().isBefore(end))
+                .filter(record -> record.gain().kind() != Gain.Kind.LEARNED && record.gain().kind() != Gain.Kind.ASKED)
                 .collect(toImmutableList());
         if (finished.isEmpty()) {
             return Optional.empty();
