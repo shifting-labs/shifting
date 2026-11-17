@@ -42,6 +42,8 @@ public record Activity(String key, Instant at, Verb verb, Optional<String> repos
     public enum Verb
     {
         READ,
+        /** Opened a pull request of the user's own. */
+        OPENED,
         EDITED,
         PROMPTED,
         PUSHED,

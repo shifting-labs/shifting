@@ -1,0 +1,78 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+import { renderToStaticMarkup } from 'react-dom/server';
+import { describe, expect, it } from 'vitest';
+import type { AgendaDto, AgendaItemDto, LatelyAreaDto, LatelyDto } from '../types';
+import AssistantDoors, { reviewsWaiting, shareStrip } from '../home/AssistantDoors';
+import { LatelyBlock, type Thread } from './Lately';
+
+const area = (key: string, share: number, extra: Partial<LatelyAreaDto> = {}): LatelyAreaDto => ({
+  key, folder: key.slice(key.indexOf(':') + 1), name: null, share, trend: 'steady', opened: 0, reviewed: 0, merged: 0, level: 'new', ...extra,
+});
+
+const pick = (ref: string, status: AgendaItemDto['status'], action: AgendaItemDto['action']): AgendaItemDto => ({
+  ref, reason: 'asked', action, title: ref, why: '', at: null, workspaceId: null, where: null, area: null, size: null, upNextOf: null, status, byYou: false,
+  doneText: null, doneAt: null, target: { kind: 'PULL', workspaceId: null, repo: 'owner/repo', number: 1, id: null, connectionId: null, cloudId: null },
+});
+
+const agenda = (items: AgendaItemDto[]): AgendaDto => ({ day: '2026-11-13', generatedAt: '2026-11-13T09:00:00Z', items, calendar: null });
+
+describe('the doors on Home', () => {
+  it('draws the three largest areas in shades of blue and the rest grey', () => {
+    expect(shareStrip({ summary: null, areas: [area('a:x', 42), area('a:y', 21), area('a:z', 12), area('a:w', 5)] }).map(segment => segment.flex)).toEqual([42, 21, 12, 25]);
+    expect(shareStrip({ summary: null, areas: [area('a:x', 60), area('a:y', 40)] })).toHaveLength(2);
+    expect(shareStrip(null)).toEqual([{ flex: 100, color: 'var(--assistant-line)' }]);
+  });
+
+  it('counts only the open reviews among today\'s picks', () => {
+    expect(reviewsWaiting(agenda([pick('a', 'open', 'review'), pick('b', 'open', 're_review'), pick('c', 'done', 'review'), pick('d', 'open', 'reply')]))).toBe(2);
+    expect(reviewsWaiting(null)).toBe(0);
+  });
+
+  it('shows today as squares with done over all, and All caught up when nothing was picked', () => {
+    const html = renderToStaticMarkup(<AssistantDoors lately={null} agenda={agenda([pick('a', 'done', 'merge'), pick('b', 'open', 'review'), pick('c', 'tomorrow', 'review')])} work={[]} />);
+    expect(html).toContain('<span class="is-done"></span><span class="is-open"></span><span class="is-tomorrow"></span>');
+    expect(html).toContain('Today<span class="assistant-door__count">1/3</span>');
+    expect(html).not.toContain('My work');
+    expect(renderToStaticMarkup(<AssistantDoors lately={null} agenda={agenda([])} work={[]} />)).toContain('All caught up');
+  });
+});
+
+describe('Lately', () => {
+  const lately: LatelyDto = { summary: 'Reviewing storage plugins.', areas: [
+    area('owner/repo:plugin/storage', 42, { trend: 'rising', opened: 3, reviewed: 6, merged: 2, level: 'regular' }),
+    area('owner/gateway', 12, { trend: 'fading' }),
+  ] };
+  const threads: Thread[] = [{ kind: 'reviews', count: 2, onOpen: () => {} }, { kind: 'running', count: 0, onOpen: () => {} }, { kind: 'questions', count: 1, onOpen: () => {} }];
+
+  it('draws each area with its level rings, counts, trend and share', () => {
+    const html = renderToStaticMarkup(<LatelyBlock lately={lately} threads={threads} />);
+    expect(html).toContain('Reviewing storage plugins.');
+    expect(html.match(/level-rings__ring/g)).toHaveLength(2);
+    expect(html).toContain('title="Opened 3 in 14 days"');
+    expect(html).toContain('width:84%');
+    expect(html).toContain('class="lately-area is-fading"');
+    // A count of zero is left out, as is a thread with nothing waiting.
+    expect(html.match(/title="(Opened|Reviewed|Merged) \d/g)).toHaveLength(3);
+    expect(html).toContain('2</span><span class="lately-thread__label">reviews');
+    expect(html).not.toContain('is-running');
+    expect(html).not.toContain('<b>');
+  });
+
+  it('says nothing waits, and what comes before any finished work', () => {
+    const quiet = renderToStaticMarkup(<LatelyBlock lately={lately} threads={[]} />);
+    expect(quiet).toContain('Nothing needs you right now.');
+    expect(renderToStaticMarkup(<LatelyBlock lately={{ summary: null, areas: [] }} threads={[]} />)).toContain('Nothing finished yet.');
+  });
+});

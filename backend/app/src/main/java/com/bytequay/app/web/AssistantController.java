@@ -13,6 +13,7 @@
  */
 package com.bytequay.app.web;
 
+import com.bytequay.app.activity.Lately;
 import com.bytequay.app.assistant.AssistantPermissions;
 import com.bytequay.app.assistant.AssistantService;
 import com.bytequay.app.assistant.AssistantSettings;
@@ -47,11 +48,20 @@ public class AssistantController
 
     private final AssistantService assistant;
     private final AssistantSettings settings;
+    private final Lately lately;
 
-    public AssistantController(AssistantService assistant, AssistantSettings settings)
+    public AssistantController(AssistantService assistant, AssistantSettings settings, Lately lately)
     {
         this.assistant = requireNonNull(assistant, "assistant is null");
         this.settings = requireNonNull(settings, "settings is null");
+        this.lately = requireNonNull(lately, "lately is null");
+    }
+
+    /** What the user has been doing lately: the summary and their areas, read from stored work only. */
+    @GetMapping("/assistant/lately")
+    public Lately.View lately()
+    {
+        return lately.view();
     }
 
     @GetMapping("/assistant/conversations")

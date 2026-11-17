@@ -400,6 +400,7 @@ const bridge: Bridge = {
   markAgendaItem: invoke('agenda:mark'),
   startAgendaItem: invoke('agenda:start'),
   getPicks: invoke('agenda:picks'),
+  getLately: invoke('assistant:lately'),
   savePicks: invoke('agenda:picks:save'),
   undoLess: invoke('agenda:picks:undo-less'),
   resetPicks: invoke('agenda:picks:reset'),

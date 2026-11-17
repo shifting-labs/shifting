@@ -71,7 +71,8 @@ export default function AssistantPills({ waiting, needsYou, open, onPick }: {
     today: ratio === null || ratio.total === 0 ? null : `${ratio.done}/${ratio.total}`, mywork: null,
   };
   // Results with only FYI or Done work still opens, quietly, without a count.
-  const empty = (pill: Pill): boolean => pill === 'all' ? cards.length === 0 : pill === 'today' ? agenda === null
+  // All always holds Today and Lately.
+  const empty = (pill: Pill): boolean => pill === 'all' ? false : pill === 'today' ? agenda === null
     : pill === 'mywork' ? false : pill === 'finished' ? !cards.some(card => card.group === 'finished') : counts[pill] === '0';
   return (
     <div className="assistant-pills" role="group" aria-label="Assistant views">

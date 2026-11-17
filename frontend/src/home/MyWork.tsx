@@ -13,7 +13,7 @@
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowRight, Check, ChevronRight, CircleDot, ExternalLink, GitMerge, GitPullRequest, GitPullRequestDraft, Hand, Hourglass, Laptop, LoaderCircle, MessageCircleQuestion,
+  ArrowRight, Check, CircleDot, ExternalLink, GitMerge, GitPullRequest, GitPullRequestDraft, Hand, Hourglass, Laptop, LoaderCircle, MessageCircleQuestion,
   SquareKanban, TimerOff, X, type LucideIcon,
 } from 'lucide-react';
 import { relativeTime } from '@bytequay/ui/relativeTime';
@@ -41,29 +41,6 @@ const SOURCE_ICONS: Record<WorkSource, LucideIcon> = { local: Laptop, jira: Squa
 const DECISION_ICONS: Record<string, LucideIcon> = { Approval: Hand, Question: MessageCircleQuestion, Stuck: TimerOff };
 
 const laneItems = (items: WorkItem[]) => WORK_LANES.map(lane => ({ ...lane, items: items.filter(item => item.lane === lane.id) }));
-
-/**
- * Home's one line of My work: the four lanes and their counts. The line opens the board in the Assistant, and a lane with work opens it
- * with that lane in focus.
- */
-export function MyWorkLine({ items, onOpen }: { items: WorkItem[]; onOpen: (lane: WorkLane | null) => void }) {
-  return (
-    <div className="mw-line" title="Open My work in the Assistant" onClick={() => onOpen(null)}>
-      {laneItems(items).map(lane => lane.items.length === 0
-        ? <span key={lane.id} className="mw-pill is-empty"><span className={`mw-dot is-${lane.id}`} aria-hidden="true" />{lane.name}</span>
-        : (
-          <button key={lane.id} type="button" className="mw-pill" title={`Open My work on ${lane.name}`}
-            onClick={event => { event.stopPropagation(); onOpen(lane.id); }}>
-            <span className={`mw-dot is-${lane.id}`} aria-hidden="true" />{lane.name}<span className="mw-pill__count">{lane.items.length}</span>
-          </button>
-        ))}
-      <span className="mw-spacer" />
-      <button type="button" className="mw-line__open" aria-label="Open My work" onClick={event => { event.stopPropagation(); onOpen(null); }}>
-        <ChevronRight size={14} aria-hidden="true" />
-      </button>
-    </div>
-  );
-}
 
 /**
  * Everything the viewer is working on, as a board of four lanes by where its pull requests stand. A card is a ticket, issue, local

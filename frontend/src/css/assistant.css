@@ -1,6 +1,7 @@
 /* The Assistant's colours, shared by its box, by Home's composer and pills, and by Today wherever it shows. */
 .assistant-panel,
 .assistant-home,
+.assistant-doors,
 .today {
   --assistant-line: light-dark(#e3e3e6, var(--dark-border));
   /* Dividers inside a sheet: a step lighter than its border. */

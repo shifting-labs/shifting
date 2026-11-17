@@ -21,6 +21,7 @@ import com.bytequay.agent.core.TaskResources;
 import com.bytequay.agent.core.impl.FakeAgent;
 import com.bytequay.agent.spi.AgentLaneId;
 import com.bytequay.agent.spi.ReviewTool;
+import com.bytequay.app.activity.Lately;
 import com.bytequay.app.agenda.AgendaFixtures;
 import com.bytequay.app.agent.runtime.AgentProperties;
 import com.bytequay.app.agent.runtime.LaneAgents;
@@ -319,7 +320,8 @@ class TestAssistantConversation
         String third = assistant.send(C1, "third", ImmutableList.of("approval:a1"), Optional.of("task:t1"), "key-3");
         // A retry is refused rather than queued: its failed message is the conversation's last only until a waiting message is answered.
         assertThatThrownBy(() -> assistant.retry(C1)).isInstanceOf(AgentConflictException.class).hasMessage("The assistant is still answering");
-        MockMvc http = standaloneSetup(new AssistantController(assistant, mock(AssistantSettings.class))).setControllerAdvice(new GlobalExceptionHandler()).build();
+        MockMvc http = standaloneSetup(new AssistantController(assistant, mock(AssistantSettings.class), mock(Lately.class)))
+                .setControllerAdvice(new GlobalExceptionHandler()).build();
         // Sent again with its key, a message is the same message, while it waits, while its reply runs and after.
         http.perform(post("/api/assistant/messages").contentType(MediaType.APPLICATION_JSON).content(message(C2, "second", "key-2")))
                 .andExpect(status().isAccepted())
@@ -555,7 +557,8 @@ class TestAssistantConversation
                 new AssistantReceipt(AssistantReceipt.Operation.CREATE_EPIC, AssistantReceipt.Outcome.DONE, Optional.of("owner/repository#123"),
                         Optional.of(AgendaTarget.of(AgendaTarget.Kind.WORK, "ws1", "w9")), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty())));
 
-        MockMvc http = standaloneSetup(new AssistantController(assistant, mock(AssistantSettings.class))).setControllerAdvice(new GlobalExceptionHandler()).build();
+        MockMvc http = standaloneSetup(new AssistantController(assistant, mock(AssistantSettings.class), mock(Lately.class)))
+                .setControllerAdvice(new GlobalExceptionHandler()).build();
         http.perform(post("/api/assistant/drafts").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"conversationId\": \"" + C1 + "\", \"itemId\": \"" + drafted.id() + "\"}"))
                 .andExpect(status().isNoContent());
@@ -600,7 +603,8 @@ class TestAssistantConversation
         store.add(saved);
         store.add(declined);
 
-        MockMvc http = standaloneSetup(new AssistantController(assistant, mock(AssistantSettings.class))).setControllerAdvice(new GlobalExceptionHandler()).build();
+        MockMvc http = standaloneSetup(new AssistantController(assistant, mock(AssistantSettings.class), mock(Lately.class)))
+                .setControllerAdvice(new GlobalExceptionHandler()).build();
         http.perform(post("/api/assistant/rules").contentType(MediaType.APPLICATION_JSON)
                         .content(AgendaFixtures.mapper().writeValueAsString(ImmutableMap.of("conversationId", C1, "itemId", saved.id(), "text", edited))))
                 .andExpect(status().isNoContent());
@@ -823,7 +827,8 @@ class TestAssistantConversation
         when(actions.reply(C1, new TaskId(UUID.fromString(STARTED_ID)), "also update the README", "reply-1")).thenAnswer(call -> AssistantItem.receipt(C1, now.get(),
                 "Sent your words to Fix the flaky test", new AssistantReceipt(AssistantReceipt.Operation.REPLY_TO_TASK, AssistantReceipt.Outcome.DONE, Optional.empty(),
                         Optional.of(STARTED), Optional.empty(), Optional.of("turn-2"), Optional.empty(), Optional.of("also update the README")), "reply-1"));
-        MockMvc http = standaloneSetup(new AssistantController(assistant, mock(AssistantSettings.class))).setControllerAdvice(new GlobalExceptionHandler()).build();
+        MockMvc http = standaloneSetup(new AssistantController(assistant, mock(AssistantSettings.class), mock(Lately.class)))
+                .setControllerAdvice(new GlobalExceptionHandler()).build();
 
         String sent = assistant.reply(C1, ready.id(), "also update the README", "reply-1");
         // Sent again with its key, a reply is the same reply.

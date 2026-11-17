@@ -1,0 +1,256 @@
+/* ── Lately and Home's doors ─────────────────────────────────────
+   What the user has been doing (assistant/Lately.tsx) and Home's doors into the Assistant (home/AssistantDoors.tsx): pictures with
+   counts, words on hover, nothing bold. */
+
+/* An area's level: a dot and one ring per level above New, which never fills toward the next. */
+.level-rings {
+  display: inline-grid;
+  width: 20px;
+  height: 20px;
+  flex: none;
+  place-items: center;
+}
+
+.level-rings > span { grid-area: 1 / 1; }
+
+.level-rings__dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--fg-muted);
+}
+
+.level-rings__ring {
+  box-sizing: border-box;
+  border: 1.2px solid var(--fg-muted);
+  border-radius: 50%;
+}
+
+.lately-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 11px 12px 12px;
+  border: 1px solid var(--assistant-line);
+  border-radius: 10px;
+  background: var(--surface-elevated);
+}
+
+.lately-summary {
+  color: var(--fg-muted);
+  font-size: 13px;
+  line-height: 18px;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+
+.lately-areas {
+  display: flex;
+  flex-direction: column;
+}
+
+.lately-area {
+  display: flex;
+  min-width: 0;
+  height: 32px;
+  align-items: center;
+  gap: 10px;
+}
+
+.lately-area.is-fading { opacity: 0.72; }
+
+.lately-area__path {
+  flex: 0 1 auto;
+  min-width: 44px;
+  overflow: hidden;
+  font-family: var(--font-mono, ui-monospace, Menlo, monospace);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lately-area__counts {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  color: var(--fg-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.lately-area__counts > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.lately-area__counts .is-purple > svg,
+.pick-key__item > svg.is-purple { color: var(--fg-purple); }
+
+.lately-area__spacer { flex: 1 1 0; min-width: 4px; }
+.lately-area__trend { flex: none; color: var(--fg-muted); }
+
+.lately-area__share {
+  display: flex;
+  width: 132px;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+}
+
+.lately-area__track {
+  display: flex;
+  height: 8px;
+  flex: 1;
+  min-width: 0;
+}
+
+.lately-area__bar {
+  height: 8px;
+  border-radius: 2px;
+  background: var(--fg-link);
+  animation: lately-bar 500ms cubic-bezier(.2, .7, .2, 1) both;
+}
+
+@keyframes lately-bar { from { width: 0; } }
+
+.lately-area__pct {
+  width: 28px;
+  flex: none;
+  color: var(--fg-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.lately-threads {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-top: 10px;
+  border-top: 1px solid var(--assistant-line-subtle);
+}
+
+.lately-thread {
+  display: inline-flex;
+  height: 28px;
+  box-sizing: border-box;
+  align-items: center;
+  gap: 6px;
+  padding: 0 11px 0 9px;
+  border: 1px solid var(--assistant-line);
+  border-radius: 14px;
+  background: var(--surface-elevated);
+  color: var(--fg-default);
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.lately-thread:hover { background: var(--assistant-selected); }
+.lately-thread.is-reviews > svg,
+.lately-thread.is-questions > svg { color: var(--fg-warning); }
+.lately-thread.is-running > svg { color: var(--fg-link); animation: bq-spin 1.6s linear infinite; }
+.lately-thread__count { font-variant-numeric: tabular-nums; }
+.lately-thread__label { color: var(--fg-muted); }
+
+.lately-clear {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0;
+  padding: 10px 0 0;
+  border-top: 1px solid var(--assistant-line-subtle);
+  color: var(--fg-muted);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.lately-clear > svg { flex: none; color: var(--fg-success); }
+
+.lately-key-bar {
+  display: inline-block;
+  width: 18px;
+  height: 7px;
+  border-radius: 2px;
+  background: var(--fg-link);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lately-area__bar,
+  .lately-thread.is-running > svg { animation: none; }
+}
+
+/* Home's doors: one rounded row of small pictures, each opening its view in the Assistant. */
+.assistant-doors {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--assistant-line);
+  border-radius: 10px;
+}
+
+.assistant-door {
+  display: inline-flex;
+  height: 24px;
+  box-sizing: border-box;
+  align-items: center;
+  gap: 7px;
+  padding: 0 10px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: var(--assistant-pill);
+  color: var(--fg-default);
+  font: inherit;
+  font-size: 12.5px;
+  line-height: 18px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.assistant-door:hover { background: var(--assistant-pill-hover); }
+
+.assistant-door__strip {
+  display: inline-flex;
+  width: 64px;
+  height: 6px;
+  gap: 1px;
+}
+
+.assistant-door__strip > span {
+  height: 6px;
+  border-radius: 1.5px;
+}
+
+.assistant-door__squares,
+.assistant-door__dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.assistant-door__squares > span {
+  width: 8px;
+  height: 8px;
+  box-sizing: border-box;
+  border-radius: 2px;
+}
+
+.assistant-door__squares > .is-done { background: var(--heatmap-4); }
+.assistant-door__squares > .is-open { border: 1.2px solid var(--fg-muted); }
+.assistant-door__squares > .is-tomorrow,
+.assistant-door__squares > .is-less { border: 1.2px dashed var(--fg-dim); }
+.assistant-door__done { color: var(--fg-success); }
+
+.assistant-door__count {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--fg-dim);
+  font-variant-numeric: tabular-nums;
+}
+
+.assistant-door__count.is-reviews > svg { color: var(--fg-warning); }

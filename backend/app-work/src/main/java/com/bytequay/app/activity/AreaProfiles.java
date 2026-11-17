@@ -228,7 +228,7 @@ public class AreaProfiles
     {
         return switch (verb) {
             case SHIPPED -> 3;
-            case APPROVED, CHANGES_REQUESTED, REVIEWED, MERGED, PUSHED -> 2;
+            case APPROVED, CHANGES_REQUESTED, REVIEWED, MERGED, PUSHED, OPENED -> 2;
             case COMMENTED, PROMPTED, EDITED, TASK_DONE, WORK_DONE, CLOSED, LESSON_KEPT -> 1;
             case READ -> 0.5;
         };

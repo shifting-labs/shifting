@@ -18,11 +18,13 @@ import com.bytequay.app.service.done.DoneService;
 import com.bytequay.core.domain.Activity;
 import com.bytequay.core.domain.DoneActivity;
 import com.bytequay.core.domain.DoneItem;
+import com.bytequay.core.domain.PullRequest;
 import com.bytequay.core.domain.RecentTouch;
 import com.bytequay.core.domain.Workspace;
 import com.bytequay.core.memory.Memory;
 import com.bytequay.core.memory.MemoryStore;
 import com.bytequay.core.store.ActivityStore;
+import com.bytequay.core.store.PullRequestStore;
 import com.bytequay.core.store.RecentStore;
 import com.bytequay.core.store.WorkspaceStore;
 import com.google.common.collect.ImmutableList;
@@ -58,11 +60,12 @@ public class ActivityCollector
     static final Duration KEPT = Duration.ofDays(90);
 
     private static final Logger log = LoggerFactory.getLogger(ActivityCollector.class);
-    private static final List<String> SOURCES = ImmutableList.of("recent_touch", "repository_memory");
+    private static final List<String> SOURCES = ImmutableList.of("recent_touch", "repository_memory", "pull_requests");
     private static final Duration RETRY = Duration.ofHours(1);
 
     private final RecentStore recent;
     private final MemoryStore memories;
+    private final PullRequestStore pullRequests;
     private final WorkspaceStore workspaces;
     private final DoneService done;
     private final ActivityStore activities;
@@ -77,11 +80,12 @@ public class ActivityCollector
     private volatile Optional<LocalDate> finishedThrough = Optional.empty();
     private volatile Instant finishedTried = Instant.MIN;
 
-    public ActivityCollector(RecentStore recent, MemoryStore memories, WorkspaceStore workspaces, DoneService done, ActivityStore activities, WriteVersion writes,
-            Clock clock)
+    public ActivityCollector(RecentStore recent, MemoryStore memories, PullRequestStore pullRequests, WorkspaceStore workspaces, DoneService done,
+            ActivityStore activities, WriteVersion writes, Clock clock)
     {
         this.recent = requireNonNull(recent, "recent is null");
         this.memories = requireNonNull(memories, "memories is null");
+        this.pullRequests = requireNonNull(pullRequests, "pullRequests is null");
         this.workspaces = requireNonNull(workspaces, "workspaces is null");
         this.done = requireNonNull(done, "done is null");
         this.activities = requireNonNull(activities, "activities is null");
@@ -131,6 +135,9 @@ public class ActivityCollector
             repositories.forEach((workspaceId, repository) -> memories.list(workspaceId).stream()
                     .filter(memory -> memory.origin().user() && !memory.updatedAt().isBefore(now.minus(KEPT)))
                     .forEach(memory -> found.add(kept(memory, repository, zone))));
+            pullRequests.findDashboardVisible().stream()
+                    .filter(pr -> pr.origin() == PullRequest.Origin.AUTHORED && pr.createdAt() != null && !pr.createdAt().isBefore(now.minus(KEPT)))
+                    .forEach(pr -> found.add(opened(pr, zone)));
         }
         if (!finishedThrough.equals(Optional.of(today)) && now.isAfter(finishedTried.plus(RETRY))) {
             finishedTried = now;
@@ -162,6 +169,12 @@ public class ActivityCollector
         if (complete) {
             finishedThrough = Optional.of(to);
         }
+    }
+
+    /** A pull request of the user's own, opened on its creation day; the dashboard's rows hold the ones in the window. */
+    static Activity opened(PullRequest pr, ZoneId zone)
+    {
+        return activity(Activity.Verb.OPENED, pr.createdAt(), LocalDate.ofInstant(pr.createdAt(), zone), Optional.of(pr.repo()), pr.repo() + "#" + pr.number(), pr.title());
     }
 
     /** An in-app action: the day's strongest reason for one item, so a weaker action on the same item and day is not kept. */

@@ -24,12 +24,12 @@ import type { RunningTask } from '../../agents/runningTaskModel';
 import type { AppNotice } from '../../notices/contracts';
 import type {
   AgendaDto, AgendaTargetDto, AgentHistoryPageDto, AgentPendingApprovalDto, AssistantItemDto, AssistantListStyle, AssistantReceiptDto, AssistantReportDto, AssistantRowDto,
-  AssistantSummaryDto, AssistantViewDto, Bridge, PullRequestDto,
+  AssistantSummaryDto, AssistantViewDto, Bridge, LatelyDto, PullRequestDto,
 } from '../../types';
 import { settingsRoute } from '../../settings/routes';
 import { workspaceAgentTaskRoute, workspaceReviewTaskRoute } from '../../workspaces/model';
 import { workspaceFixture } from '../../workspaces/fixtures/workspace';
-import { MyWorkLine } from '../../home/MyWork';
+import AssistantDoors from '../../home/AssistantDoors';
 import { publishShownWork } from '../../home/useMyWork';
 import { WORK_LANES, type WorkItem } from '../../home/work';
 import HomeComposer from '../HomeComposer';
@@ -599,9 +599,14 @@ async function showsRunningTasksAndAll(): Promise<void> {
     pill(view.host, 'all')?.click();
     await settle();
     const sections = [...view.host.querySelectorAll('.assistant-section')].map(section => section.textContent);
-    assert(JSON.stringify(sections) === '["Decision · 1","Next step · 1","Running · 1","FYI · 3"]', `All is one scroll in groups, decisions first: ${JSON.stringify(sections)}`);
+    assert(JSON.stringify(sections) === '["Decision · 1","Running · 1","Next step · 1","FYI · 3"]', `All is one scroll in groups, decisions first: ${JSON.stringify(sections)}`);
+    const today = view.host.querySelector('.assistant-today');
+    assert(today !== null && today.compareDocumentPosition(view.host.querySelectorAll('.assistant-section')[2]) === Node.DOCUMENT_POSITION_FOLLOWING,
+      'Today\'s picks sit between what runs and the results');
     const fold = element<HTMLButtonElement>('.assistant-fold', view.host, 'Running folds to one line');
-    assert(fold.textContent === '1 running · all fine' && cards(view.host).length === 5, `All shows one decision, the fold and four results: ${cards(view.host).length}`);
+    const outsideToday = cards(view.host).filter(each => each.closest('.assistant-today') === null).length;
+    assert(fold.textContent === '1 running · all fine' && outsideToday === 5 && view.host.querySelectorAll('.assistant-today .assistant-card').length === 2,
+      `All shows one decision, the fold, four results and today's two picks: ${outsideToday}`);
     fold.click();
     await settle();
     assert(selected(view.host) === 'Running1', 'The fold opens Running');
@@ -1911,7 +1916,11 @@ export async function showViewPreview(name: 'landing' | 'clear' | 'decision' | '
     const { root, dispose } = createFixtureRoot();
     const lanes = WORK_LANES.map(lane => lane.id);
     const items = prs.map((each, index) => ({ key: String(index), lane: lanes[[1, 2, 2, 3, 0][index]] })) as WorkItem[];
-    flushSync(() => root.render(<main className="home-main" style={{ padding: 28, maxWidth: 760 }}><div className="mw-home"><MyWorkLine items={items} onOpen={() => {}} /><HomeComposer work={items} /></div></main>));
+    const lately: LatelyDto = { summary: 'Reviewing storage plugins; two reviews wait on you.', areas: [
+      { key: 'owner/repo:plugin/storage', folder: 'plugin/storage', name: null, share: 42, trend: 'rising', opened: 3, reviewed: 6, merged: 2, level: 'regular' },
+      { key: 'owner/repo:plugin/catalog', folder: 'plugin/catalog', name: null, share: 21, trend: 'steady', opened: 1, reviewed: 3, merged: 1, level: 'contributor' }] };
+    flushSync(() => root.render(<main className="home-main" style={{ padding: 28, maxWidth: 760 }}><div className="mw-home">
+      <AssistantDoors lately={lately} agenda={AGENDA} work={items} /><HomeComposer work={items} /></div></main>));
     preview = { dispose };
   }
   else mounted.render(true, name === 'landing' || name === 'clear' ? undefined : { view: name });

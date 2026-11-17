@@ -71,7 +71,7 @@ public class Gains
                 case MERGED -> merged(activity, viewer);
                 case LESSON_KEPT -> Optional.of(plain(activity, Gain.Kind.LEARNED));
                 case TASK_DONE, WORK_DONE, CLOSED -> Optional.of(plain(activity, Gain.Kind.CLOSED));
-                case READ, EDITED, PROMPTED, PUSHED, COMMENTED -> Optional.empty();
+                case READ, OPENED, EDITED, PROMPTED, PUSHED, COMMENTED -> Optional.empty();
             };
             gain.ifPresent(gains::add);
         }

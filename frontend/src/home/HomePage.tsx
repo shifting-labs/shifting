@@ -21,6 +21,7 @@ import { groupRecentEvents } from '../activityNarrative';
 import AttentionList from './AttentionList';
 import HomeComposer from '../assistant/HomeComposer';
 import { openAssistant } from '../assistant/model';
+import { useLately } from '../assistant/useLately';
 import {
   loadHandled,
   pullReferenceRoute,
@@ -33,7 +34,8 @@ import {
 import ContributionCard from './ContributionCard';
 import DoneList from './DoneList';
 import { isoDay } from '../recent/model';
-import { AllMyWork, MyWorkLine } from './MyWork';
+import AssistantDoors from './AssistantDoors';
+import { AllMyWork } from './MyWork';
 import { publishShownWork, useMyWork } from './useMyWork';
 import { isOwnWork } from './work';
 import TodayList, { useWideWindow } from './TodayList';
@@ -104,6 +106,7 @@ function HomePage({
   const [drawer, setDrawer] = useState(false);
   const [handled, setHandled] = useState<Handled>(loadHandled);
   const today = useTodayAgenda();
+  const lately = useLately();
   const onToday = useMemo(() => todayKeys(today.agenda), [today.agenda]);
   // The day Done shows; unset follows today, so a Home left open past midnight moves on with the clock.
   const [doneDay, setDoneDay] = useState<string | null>(null);
@@ -205,7 +208,7 @@ function HomePage({
 
       {jiraError && <div className="ws-error" role="alert">{jiraError}</div>}
       <div className="mw-home">
-        <MyWorkLine items={work} onOpen={lane => openAssistant({ view: 'mywork', ...(lane === null ? {} : { lane }) })} />
+        <AssistantDoors lately={lately} agenda={today.agenda} work={work} />
         {assistantChat && <HomeComposer work={work} />}
       </div>
 

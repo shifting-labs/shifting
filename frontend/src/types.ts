@@ -1642,6 +1642,27 @@ export type AgendaDto = {
   calendar: AgendaCalendarDto | null;
 };
 
+/** What the user has been doing lately: the day's summary and each recent area. */
+export type LatelyDto = {
+  /** At most 20 words, written once a day; null before the day's naming ran. */
+  summary: string | null;
+  areas: LatelyAreaDto[];
+};
+
+export type LatelyAreaDto = {
+  /** "owner/repo:plugin/storage", or the repository itself when the work could not be placed inside it. */
+  key: string;
+  folder: string;
+  name: string | null;
+  /** Share of recent work, in percent. */
+  share: number;
+  trend: 'new' | 'rising' | 'steady' | 'fading';
+  opened: number;
+  reviewed: number;
+  merged: number;
+  level: 'new' | 'contributor' | 'regular' | 'go_to';
+};
+
 /** What "How picks are chosen" shows: the areas to pin or mute, the "less like this" marks to undo, and the switch. */
 export type PicksDto = {
   areas: { key: string; folder: string; name: string | null; pinned: boolean; muted: boolean }[];
@@ -2270,6 +2291,7 @@ export type Bridge = LabBridge & WorkItemBridge & JiraBridge & GoogleBridge & Ar
   /** Starts the task a row suggests, as its item's own Start button does. */
   startAgendaItem: (ref: string) => Promise<AgendaDto>;
   getPicks: () => Promise<PicksDto>;
+  getLately: () => Promise<LatelyDto>;
   savePicks: (pinned: string[], muted: string[], personalized: boolean) => Promise<PicksDto>;
   undoLess: (ref: string) => Promise<PicksDto>;
   resetPicks: () => Promise<PicksDto>;

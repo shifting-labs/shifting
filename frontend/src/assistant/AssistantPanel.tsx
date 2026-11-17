@@ -25,6 +25,7 @@ import { runningTaskRoute } from '../agents/RunningTasks';
 import { useTaskSuggestions } from '../agents/useTaskSuggestions';
 import { IconButton, SourceIcon } from '../cards/Card';
 import { MyWorkBoard } from '../home/MyWork';
+import { reviewsWaiting } from '../home/AssistantDoors';
 import TodayList, { openTarget } from '../home/TodayList';
 import { reloadHandled, type AttentionSource } from '../home/attention';
 import { clockTime } from '../home/today';
@@ -37,6 +38,7 @@ import type { AgendaTargetDto, AssistantItemDto, AssistantReceiptDto, AssistantR
 import AssistantList from './AssistantList';
 import { ApprovalCard, NoticeCard, RunningCard, RunningFold, StopButton } from './Cards';
 import DraftCard from './DraftCard';
+import { LatelyBlock } from './Lately';
 import RuleOfferCard from './RuleOfferCard';
 import { AllResults, DurableReportCard, ResultCard, ResultGroups, type CardHost } from './ResultCards';
 import { inDecision, laneOf, type ResultDigest } from './results';
@@ -47,6 +49,7 @@ import {
 import AssistantPills, { counted, useWaiting } from './Pills';
 import { approvePull, closePull, mergePull, type PullAction } from './pullActions';
 import { useAssistant } from './useAssistant';
+import { useLately } from './useLately';
 import '../css/assistant.css';
 
 /** How long the Assistant stays closed before it opens on a new conversation. */
@@ -452,6 +455,7 @@ function AssistantViews({ notices, view, lane, card, talk, landing, pointsDown, 
   const host: CardHost = { show: onShow, openNotice: onOpenNotice, openUrl: url => onLeave(() => void window.bridge.openInAppBrowser(url)) };
   const shown = useShownWork();
   const [read, setRead] = useState<WorkItem[]>([]);
+  const lately = useLately();
   const work = shown ?? read;
   const [opened, setOpened] = useState<string | null>(null);
   const { cards } = waiting;
@@ -460,8 +464,8 @@ function AssistantViews({ notices, view, lane, card, talk, landing, pointsDown, 
   const finished = cards.filter(each => each.group === 'finished');
   const showsDecisions = view === 'decision' || view === 'all' || view === 'conversation' && (pointsDown || landing);
   // Not before the first read of running tasks, or a view opened from Home would close before its cards arrive.
-  const emptied = waiting.ready && (view === 'decision' && decisions.length === 0 || view === 'running' && running.length === 0 || view === 'finished' && finished.length === 0
-    || view === 'all' && cards.length === 0);
+  // All keeps Today and Lately, so it never empties.
+  const emptied = waiting.ready && (view === 'decision' && decisions.length === 0 || view === 'running' && running.length === 0 || view === 'finished' && finished.length === 0);
 
   // A view that empties, such as Decision after its last answer, hands back to the conversation.
   useEffect(() => { if (emptied) onView('conversation'); }, [emptied, onView]);
@@ -504,6 +508,7 @@ function AssistantViews({ notices, view, lane, card, talk, landing, pointsDown, 
   // Running counts as waiting on the pills, but it needs nothing from the user.
   const needed = cards.some(each => each.group !== 'running' && counted(each)) || needsWork > 0;
 
+  const today = <div className="assistant-today"><TodayList today={waiting.today} scope="global" onOpen={onShow} /></div>;
   let body: ReactNode;
   switch (view) {
     case 'conversation':
@@ -532,10 +537,21 @@ function AssistantViews({ notices, view, lane, card, talk, landing, pointsDown, 
       body = <ResultGroups cards={cards} host={host} section={section} />;
       break;
     case 'all':
-      body = <>{decisionGroup}<AllResults cards={cards} host={host} section={section} running={runningGroup} /></>;
+      // What waits on the user first, then today's picks, results, and what they have been doing lately.
+      body = <>
+        {decisionGroup}
+        {runningGroup}
+        {today}
+        <AllResults cards={cards} host={host} section={section} running={null} />
+        {lately !== null && <LatelyBlock lately={lately} threads={[
+          { kind: 'reviews', count: reviewsWaiting(waiting.today.agenda), onOpen: () => onView('today') },
+          { kind: 'running', count: running.length, onOpen: () => onView('running') },
+          { kind: 'questions', count: decisions.length, onOpen: () => onView('decision') },
+        ]} />}
+      </>;
       break;
     case 'today':
-      body = <div className="assistant-today"><TodayList today={waiting.today} scope="global" onOpen={onShow} /></div>;
+      body = today;
       break;
     case 'mywork':
       body = <MyWorkBoard items={work} lane={lane} onLane={onLane} onOpen={onShow} onDecision={() => onView('decision')}

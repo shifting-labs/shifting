@@ -18,6 +18,7 @@ import com.bytequay.app.service.done.DoneService;
 import com.bytequay.core.domain.Activity;
 import com.bytequay.core.domain.DoneActivity;
 import com.bytequay.core.domain.DoneItem;
+import com.bytequay.core.domain.PullRequest;
 import com.bytequay.core.domain.RecentItemType;
 import com.bytequay.core.domain.RecentReason;
 import com.bytequay.core.domain.RecentTouch;
@@ -28,12 +29,15 @@ import com.bytequay.core.memory.Memory;
 import com.bytequay.core.memory.MemorySource;
 import com.bytequay.core.memory.MemoryStore;
 import com.bytequay.core.store.ActivityStore;
+import com.bytequay.core.store.PullRequestStore;
 import com.bytequay.core.store.RecentStore;
 import com.bytequay.core.store.WorkspaceStore;
 import com.google.common.collect.ImmutableList;
 import org.junit.jupiter.api.Test;
+import org.mockito.MockMakers;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -51,6 +55,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.withSettings;
 
 class TestActivityCollector
 {
@@ -73,10 +78,16 @@ class TestActivityCollector
                 DoneItem.github(DoneItem.Kind.APPROVED, "Fix the flaky test", "owner/repo", 12, NOW),
                 DoneItem.github(DoneItem.Kind.MERGED, "Expose snapshot id in table metadata", "owner/repo", 9, NOW),
                 DoneItem.local(DoneItem.Kind.TASK_DONE, "Add a cache", "ws-1", "7f3c", NOW)), true));
+        List<PullRequest> dashboard = ImmutableList.of(
+                pullRequest(PullRequest.Origin.AUTHORED, 31, NOW.minus(Duration.ofDays(1))),
+                pullRequest(PullRequest.Origin.REVIEW_REQUESTED, 32, NOW.minus(Duration.ofDays(1))),
+                pullRequest(PullRequest.Origin.AUTHORED, 33, NOW.minus(ActivityCollector.KEPT).minusSeconds(1)));
+        PullRequestStore pullRequests = mock(PullRequestStore.class);
+        when(pullRequests.findDashboardVisible()).thenReturn(dashboard);
         MemoryActivities activities = new MemoryActivities();
         activities.saveAll(ImmutableList.of(new Activity("READ:pr:9@2026-08-01", NOW.minus(ActivityCollector.KEPT).minusSeconds(1), Activity.Verb.READ, Optional.empty(),
                 "pr:9", "Old")));
-        ActivityCollector collector = new ActivityCollector(recent, memories, workspaces, done, activities, new WriteVersion(), Clock.fixed(NOW, ZoneOffset.UTC));
+        ActivityCollector collector = new ActivityCollector(recent, memories, pullRequests, workspaces, done, activities, new WriteVersion(), Clock.fixed(NOW, ZoneOffset.UTC));
 
         collector.collect();
         collector.collect();
@@ -87,10 +98,24 @@ class TestActivityCollector
                 new Activity("PROMPTED:task:7f3c@" + today, NOW, Activity.Verb.PROMPTED, Optional.empty(), "task:7f3c", "Add a cache"),
                 new Activity("SHIPPED:owner/repo#9@" + today, NOW, Activity.Verb.SHIPPED, repository, "owner/repo#9", "Expose snapshot id in table metadata"),
                 new Activity("TASK_DONE:task:7f3c@" + today, NOW, Activity.Verb.TASK_DONE, repository, "task:7f3c", "Add a cache"),
-                new Activity("LESSON_KEPT:memory:m1@" + today, NOW, Activity.Verb.LESSON_KEPT, repository, "memory:m1", "Read snapshot ids from committed metadata"));
+                new Activity("LESSON_KEPT:memory:m1@" + today, NOW, Activity.Verb.LESSON_KEPT, repository, "memory:m1", "Read snapshot ids from committed metadata"),
+                // Only the user's own pull requests count as opened, and only inside the window.
+                new Activity("OPENED:owner/repo#31@" + LocalDate.ofInstant(NOW.minus(Duration.ofDays(1)), ZoneId.systemDefault()), NOW.minus(Duration.ofDays(1)),
+                        Activity.Verb.OPENED, repository, "owner/repo#31", "Change 31"));
         verify(recent, times(1)).findTouches(LocalDate.ofInstant(NOW.minus(ActivityCollector.KEPT), ZoneId.systemDefault()), today);
         // Ninety days take three reads of at most 31 days, and the next pass the same day asks nothing.
         verify(done, times(3)).done(any(), any());
+    }
+
+    private static PullRequest pullRequest(PullRequest.Origin origin, int number, Instant createdAt)
+    {
+        PullRequest pr = mock(PullRequest.class, withSettings().mockMaker(MockMakers.INLINE));
+        when(pr.origin()).thenReturn(origin);
+        when(pr.repo()).thenReturn("owner/repo");
+        when(pr.number()).thenReturn(number);
+        when(pr.title()).thenReturn("Change " + number);
+        when(pr.createdAt()).thenReturn(createdAt);
+        return pr;
     }
 
     private static RecentTouch touch(String itemKey, RecentItemType type, LocalDate day, RecentReason reason, Integer number, String repo, String title)

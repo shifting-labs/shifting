@@ -206,11 +206,11 @@ async function assistantOverTicket(): Promise<void> {
 
 async function myWorkOverHome(): Promise<void> {
   await withApp('#/home', async () => {
-    const pill = () => [...document.querySelectorAll<HTMLButtonElement>('.mw-line button.mw-pill')].find(item => item.textContent?.startsWith('In progress') === true) ?? null;
-    await until(() => pill() !== null, 'Home’s My work line counts the Jira ticket in progress');
+    const pill = () => [...document.querySelectorAll<HTMLButtonElement>('.assistant-doors .assistant-door')].find(item => item.textContent?.startsWith('My work') === true) ?? null;
+    await until(() => pill() !== null, 'Home’s My work door counts the Jira ticket in progress');
     pill()?.click();
     const card = () => [...document.querySelectorAll<HTMLElement>('.assistant-float .mw-card')].find(item => item.textContent?.includes(ticket.title)) ?? null;
-    await until(() => card() !== null, 'The line opens My work in the Assistant, where the ticket is a card');
+    await until(() => card() !== null, 'The door opens My work in the Assistant, where the ticket is a card');
     const assistant = element<HTMLElement>('.assistant-float');
     const board = element('.mw-boardview', assistant);
     button('Jira', board).click();
@@ -262,8 +262,8 @@ async function myWorkPullReturnsToTheBoard(): Promise<void> {
   const detail = (number: number) => prDetail({ ...pulls.find(pull => pull.number === number), number, author: 'alex', labels: [],
     body: `Related issue: https://github.com/owner/repository/issues/${issue.number}`, ciStatus: 'PASSING', approvalCount: 1 });
   await withApp('#/home', async () => {
-    const ready = () => [...document.querySelectorAll<HTMLButtonElement>('.mw-line button.mw-pill')].find(item => item.textContent?.startsWith('Ready to merge') === true);
-    await until(() => ready() !== undefined, 'Home lists ready pull requests');
+    const ready = () => [...document.querySelectorAll<HTMLButtonElement>('.assistant-doors .assistant-door')].find(item => item.textContent?.startsWith('My work') === true);
+    await until(() => ready() !== undefined, 'Home counts the ready pull requests in My work');
     ready()?.click();
     const card = () => [...document.querySelectorAll<HTMLElement>('.assistant-float .mw-card')].find(item => item.textContent?.includes(pulls[3].title));
     await until(() => document.querySelector('.assistant-float .mw-boardview') !== null, 'My work opens');
@@ -333,7 +333,7 @@ async function myWorkPullReturnsToTheBoard(): Promise<void> {
 
 async function localWorkAndTasksOverEpic(): Promise<void> {
   await withApp('#/home', async () => {
-    await until(() => document.querySelector('.mw-line button.mw-pill') !== null, 'Home is ready');
+    await until(() => document.querySelector('.assistant-doors .assistant-door') !== null, 'Home is ready');
     const workspace: WorkspaceDto = { id: 'workspace', name: 'Repository', hostingServer: { provider: 'GITHUB', webBaseUrl: 'https://github.com', apiBaseUrl: 'https://api.github.com' },
       monitoredOwner: 'owner', monitoredRepo: 'repository', selectedOwner: 'owner', selectedRepo: 'repository',
       topology: 'DIRECT', localRepositoryPath: '/managed/repository', defaultBranch: 'master', upstreamDefaultBranch: null, upstreamOwner: null, upstreamRepo: null,
