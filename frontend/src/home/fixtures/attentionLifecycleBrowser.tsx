@@ -226,10 +226,14 @@ async function approvedPullRequests(): Promise<void> {
   assert(original.pr !== null, 'Approved fixture required');
   const f = mount([original]);
   const rows = (label: string) => f.host.querySelectorAll(`[aria-label="${label}"] .item-row`);
+  // On Home, Approved by me folds to one line under Needs attention until opened.
+  const unfold = async () => { f.host.querySelector<HTMLButtonElement>('.atn-approved-line')?.click(); await settle(); };
   try {
     await settle();
+    assert(f.host.querySelector('.atn-approved-line__count')?.textContent === '1', 'Approved by me folds to one line with its count');
+    await unfold();
     assert(rows('Needs attention').length === 0 && rows('Approved by me').length === 1, 'Approval moves the PR into its quiet section');
-    await f.open(); await f.close(); await f.remount();
+    await f.open(); await f.close(); await f.remount(); await unfold();
     assert(f.opens === 1 && rows('Approved by me').length === 1, 'Approved PR opens normally and remains accessible after reading and returning');
     const changed: PullRequestDto = { ...original.pr, updatedAt: '2026-09-02T00:00:00Z', headPushedAt: '2026-09-02T00:00:00Z', commentCount: 4,
       ciStatus: 'FAILING' as const, latestActivity: { event: 'commented', actor: 'alice', timestamp: '2026-09-02T00:00:00Z', state: null,
@@ -492,6 +496,7 @@ async function latestSummary(): Promise<void> {
     assert(pending.length === 2, 'Both Homes start their local attention reads');
     assert(host.querySelector('.item-row') === null, 'Restart begins without a renderer PR snapshot');
     pending.splice(0).forEach(resolve => resolve([approved])); await settle();
+    host.querySelector<HTMLButtonElement>('.home-main .atn-approved-line')?.click(); await settle();
     for (const selector of ['.home-main', '.workspace-attention']) {
       const surface = element<HTMLElement>(selector, host, 'Both Homes must render');
       assert(surface.querySelector('[aria-label="Approved by me"] .item-row')?.textContent?.includes(approved.title) === true

@@ -314,7 +314,7 @@ function AppContent() {
   // Home's My work line and composer, and a card's decision mark, open the Assistant where they point.
   useEffect(() => onOpenAssistant(request => {
     setAssistantDetails(new Set());
-    setAssistantOpen(true);
+    if (request.quiet !== true) setAssistantOpen(true);
     setAssistantRequest(request);
   }), []);
 
@@ -891,7 +891,7 @@ function AppContent() {
       </div>
       {browserTab && <InAppBrowser tab={browserTab} fullScreen={fullScreen} railExpanded={railExpanded}
         error={browserError} onError={setBrowserError} onBack={backToApp} />}
-      <AssistantPanel open={assistantOpen} covered={assistantCovered} chatEnabled={assistantAvailable} notices={notices} request={assistantRequest} onRequestDone={assistantRequestDone} onScreen={onScreen} onClose={() => setAssistantOpen(false)}
+      <AssistantPanel open={assistantOpen} covered={assistantCovered} docked={page === 'home'} chatEnabled={assistantAvailable} notices={notices} request={assistantRequest} onRequestDone={assistantRequestDone} onScreen={onScreen} onClose={() => setAssistantOpen(false)}
         onPage={openPage} onOpenDetail={openTarget} onOpened={() => setPageComposerFocus(true)} />
     </div>
     </FocusBreakProvider>

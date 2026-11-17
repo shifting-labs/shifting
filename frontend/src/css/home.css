@@ -131,11 +131,51 @@
 
 /* Home sets Approved by me beside Needs attention in equal halves; without approvals Needs attention takes the width. */
 .atn-pair.is-home.has-approved {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 20px;
-  align-items: start;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
 }
+
+/* Approved by me, folded to one line under Needs attention on Home. */
+.atn-approved-line {
+  display: flex;
+  min-width: 0;
+  min-height: 36px;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg-card);
+  color: var(--text-2);
+  font: inherit;
+  font-size: 12.5px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.atn-approved-line:hover { background: color-mix(in srgb, var(--bg-card) 94%, var(--text-3)); }
+.atn-approved-line:focus-visible { outline: 2px solid var(--control-strong); outline-offset: 2px; }
+.atn-approved-line__count { flex: none; color: var(--text-3); font-variant-numeric: tabular-nums; }
+.atn-approved-line__who { display: inline-flex; flex: none; }
+
+.atn-approved-line__who > span {
+  display: grid;
+  width: 18px;
+  height: 18px;
+  margin-left: -4px;
+  place-items: center;
+  border: 1.5px solid var(--bg-card);
+  border-radius: 50%;
+  background: var(--bg-elev);
+  color: var(--text-1);
+  font-size: 10.5px;
+  text-transform: uppercase;
+}
+
+.atn-approved-line__who > span:first-child { margin-left: 0; }
+.atn-approved-line__names { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.atn-approved-line__chevron { flex: none; color: var(--text-3); }
 
 /* A two-line row: who, where and the latest event share the second line, the event giving way first. */
 .item-row.is-compact .item-row__meta:empty {
@@ -1249,3 +1289,7 @@
    cards; icon tile color keys the row flavour (V3 semantic hues). */
 
 .host-mark { flex: none; color: var(--text-2); }
+
+/* The docked Assistant takes the side column's place while it shows (assistant.css). */
+:root[data-assistant-dock="open"] .home-side { display: none; }
+:root[data-assistant-dock="open"] .home-page { padding-right: min(540px, 60vw); }

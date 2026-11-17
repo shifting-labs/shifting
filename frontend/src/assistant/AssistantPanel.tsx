@@ -46,8 +46,8 @@ import RuleOfferCard from './RuleOfferCard';
 import { AllResults, DurableReportCard, ResultCard, ResultGroups, type CardHost } from './ResultCards';
 import { inDecision, laneOf, type ResultDigest } from './results';
 import {
-  SUGGESTION, answeredRules, arrivedOpen, createdDrafts, decisionOrder, endedTurns, inAnswerOrder, linkRefs, pageRoute, reportActivity, refFromHref, refLabel, takesSuggestion, type AssistantRequest,
-  localDay, type AssistantView, type Pill, type WaitingCard,
+  REPLIED_EVENT, SUGGESTION, answeredRules, arrivedOpen, createdDrafts, decisionOrder, endedTurns, inAnswerOrder, linkRefs, pageRoute, reportActivity, refFromHref, refLabel,
+  takesSuggestion, type AssistantRequest, localDay, type AssistantView, type Pill, type WaitingCard,
 } from './model';
 import AssistantPills, { counted, useWaiting } from './Pills';
 import { approvePull, closePull, mergePull, type PullAction } from './pullActions';
@@ -70,8 +70,11 @@ function setHash(hash: string) {
  * opens on a new one, and the history or the line to continue goes back to an earlier one. It floats, and nothing paints over a native
  * view, so the app leaves a web page before it opens and the editor hides under any dialog.
  */
-export default function AssistantPanel({ open, covered = false, chatEnabled = true, notices, request, onRequestDone, onScreen, onClose, onPage = setHash, onOpenDetail, onOpened }: {
+export default function AssistantPanel({ open, covered = false, docked = false, chatEnabled = true, notices, request, onRequestDone, onScreen, onClose, onPage = setHash,
+  onOpenDetail, onOpened }: {
   open: boolean;
+  /** On Home it docks on the right in the side column's place, without its own composer: Home's composer answers into it. */
+  docked?: boolean;
   /** A detail opened from here keeps this view mounted until the user returns. */
   covered?: boolean;
   chatEnabled?: boolean;
@@ -230,6 +233,20 @@ export default function AssistantPanel({ open, covered = false, chatEnabled = tr
   };
   const submitRef = useRef(submitText);
   useLayoutEffect(() => { submitRef.current = submitText; });
+
+  // An answer that ends while the Assistant is closed waits there; Home's composer shows it is ready.
+  const answering = useRef(false);
+  useEffect(() => {
+    if (answering.current && !busy && !open) window.dispatchEvent(new Event(REPLIED_EVENT));
+    answering.current = busy;
+  }, [busy, open]);
+
+  // Home makes room for the dock while it shows (home.css).
+  useEffect(() => {
+    if (!docked || !open || covered) return;
+    document.documentElement.dataset.assistantDock = 'open';
+    return () => { delete document.documentElement.dataset.assistantDock; };
+  }, [docked, open, covered]);
 
   useEffect(() => {
     if (outgoing === null) return;
@@ -403,9 +420,10 @@ export default function AssistantPanel({ open, covered = false, chatEnabled = tr
   );
 
   return (
-    <div className="assistant-panel" hidden={covered} inert={covered}>
-      <button type="button" className="assistant-backdrop" tabIndex={-1} aria-label="Close the Assistant" onClick={onClose} />
-      <section className={`assistant-float${busy || sending ? ' is-replying' : ''}${view === 'mywork' && !history ? ' is-wide' : ''}`} role="dialog" aria-label="Assistant"
+    <div className={`assistant-panel${docked ? ' is-docked' : ''}`} hidden={covered} inert={covered}>
+      {!docked && <button type="button" className="assistant-backdrop" tabIndex={-1} aria-label="Close the Assistant" onClick={onClose} />}
+      <section className={`assistant-float${busy || sending ? ' is-replying' : ''}${view === 'mywork' && !history && !docked ? ' is-wide' : ''}`}
+        role={docked ? 'complementary' : 'dialog'} aria-label="Assistant"
         onKeyDown={event => {
           if (event.defaultPrevented) return;
           if (event.key === 'Escape') {
@@ -419,7 +437,7 @@ export default function AssistantPanel({ open, covered = false, chatEnabled = tr
           }
         }}>
         <AssistantViews notices={waiting} view={history ? 'conversation' : view} lane={lane} medal={medal} onMedal={setMedal} card={card} talk={talk} landing={landing} pointsDown={pointsDown}
-          composer={composer} scroller={scroller} visible={visible} conversation={conversation} onPick={pick} onView={setView} onLane={setLane}
+          composer={docked ? null : composer} scroller={scroller} visible={visible} conversation={conversation} onPick={pick} onView={setView} onLane={setLane}
           onCardShown={() => setCard(null)} onLeave={leave} onPage={onPage} onShow={show} onAnswered={answeredNotice} onOpenNotice={openNotice} onClearNotice={clearNotice} />
       </section>
     </div>

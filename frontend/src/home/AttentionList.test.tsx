@@ -323,7 +323,14 @@ describe('AttentionList', () => {
     const item: AttentionItem = { ...prItem(42, 'updated'), pr: { ...pullRequest(42, {
       event: 'commented', actor: 'bob', timestamp: '2026-08-28T00:00:00Z', state: null, label: null, requestedReviewer: null,
     }), origin: 'OTHER', requestedReviewers: [], handledAction: 'APPROVED', reviewedAt: '2026-08-27T00:00:00Z', viewedAt: '2026-08-28T01:00:00Z' } };
-    for (const variant of ['home', 'workspace'] as const) {
+    for (const handled of [{}, { [item.key]: handledEntry(item, 'ack', null, 'acknowledged') }]) {
+      // Home folds Approved by me to one line under Needs attention, with its count and whose changes they are.
+      const home = list([item], handled, 'home');
+      expect(home).not.toContain('Change 42');
+      expect(home).toContain('<span class="atn-approved-line__count">1</span>');
+      expect(home).toMatch(/<span class="atn-approved-line__names">[^<]+<\/span>/);
+    }
+    for (const variant of ['workspace'] as const) {
       for (const handled of [{}, { [item.key]: handledEntry(item, 'ack', null, 'acknowledged') }]) {
         const html = list([item], handled, variant);
         const [attention, approved] = html.split('aria-label="Approved by me"');
@@ -342,8 +349,8 @@ describe('AttentionList', () => {
     expect(list([])).not.toContain('Approved by me');
     const now = Date.now();
     vi.spyOn(Date, 'now').mockReturnValue(now);
-    expect(list([], { [item.key]: handledEntry(item, 'snooze', now + 1, 'soon') })).not.toContain('Approved by me');
-    const returned = list([], { [item.key]: handledEntry(item, 'snooze', now, 'soon') });
+    expect(list([], { [item.key]: handledEntry(item, 'snooze', now + 1, 'soon') }, 'workspace')).not.toContain('Approved by me');
+    const returned = list([], { [item.key]: handledEntry(item, 'snooze', now, 'soon') }, 'workspace');
     expect(returned.split('aria-label="Approved by me"')[1]).toContain('Change 42');
   });
 
@@ -351,7 +358,9 @@ describe('AttentionList', () => {
     const items = [1, 2, 3, 4, 5, 6].map<AttentionItem>(number => ({ ...prItem(number, 'updated'), pr: {
       ...pullRequest(number), origin: 'OTHER', requestedReviewers: [], handledAction: 'APPROVED', reviewedAt: '2026-08-27T00:00:00Z',
     } }));
-    for (const variant of ['home', 'workspace'] as const) {
+    // Home shows them folded to one line until opened.
+    expect(list(items, {}, 'home')).toContain('<span class="atn-approved-line__count">6</span>');
+    for (const variant of ['workspace'] as const) {
       const html = list(items, {}, variant);
       expect(html.match(/class="card-row item-row atn-row is-compact"/g)).toHaveLength(5);
       expect(html).toContain('aria-expanded="false">Show all (6)</button>');

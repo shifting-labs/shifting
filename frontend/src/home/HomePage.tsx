@@ -214,7 +214,7 @@ function HomePage({
           onOpen={medal => openAssistant({ view: 'growth', medal })} />}
         {moment.node}
         <AssistantDoors lately={lately} agenda={today.agenda} work={work} />
-        {assistantChat && <HomeComposer work={work} />}
+        {assistantChat && <HomeComposer />}
       </div>
 
       {attentionError && <div className="ws-error" role="alert">Unable to load PR attention: {attentionError}</div>}

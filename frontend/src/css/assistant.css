@@ -1848,3 +1848,85 @@
 .assistant-rule__name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .assistant-rule__why { margin: 10px 12px 0; color: var(--fg-muted); font-size: 12.5px; line-height: 1.5; overflow-wrap: anywhere; }
 .assistant-draft__body.assistant-rule__text { min-height: 150px; max-height: 50vh; field-sizing: content; font: 12px/1.6 var(--font-mono); }
+
+/* On Home the Assistant docks on the right in the side column's place: no backdrop or shadow, full height, under any layer opened over
+   Home. Home makes room while it shows (home.css). */
+.assistant-panel.is-docked {
+  --dock-width: min(540px, 60vw);
+  z-index: 10;
+  left: auto;
+  width: var(--dock-width);
+}
+
+.assistant-panel.is-docked .assistant-float {
+  inset: 0;
+  width: auto;
+  max-height: none;
+  border: 0;
+  border-left: 1px solid var(--assistant-line);
+  border-radius: 0;
+  box-shadow: none;
+  transform: none;
+}
+
+/* Clear the window's title strip, as the side column does. */
+.assistant-panel.is-docked .assistant-head { padding-top: 46px; }
+
+/* Async on Home's composer: Send starts the work and the user keeps working; the answer waits in the Assistant. */
+.assistant-async {
+  display: inline-flex;
+  height: 26px;
+  flex: none;
+  box-sizing: border-box;
+  align-items: center;
+  gap: 7px;
+  padding: 0 10px 0 7px;
+  border: 1px solid var(--assistant-line);
+  border-radius: 13px;
+  background: transparent;
+  color: var(--fg-muted);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.assistant-async[aria-checked="true"] { border-color: color-mix(in oklab, var(--fg-link) 45%, var(--assistant-line)); color: var(--fg-default); }
+.assistant-async__track { position: relative; width: 22px; height: 12px; flex: none; border-radius: 6px; background: var(--assistant-line); transition: background 120ms ease; }
+.assistant-async[aria-checked="true"] .assistant-async__track { background: var(--fg-link); }
+
+.assistant-async__track > span {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #ffffff;
+  transition: left 120ms ease;
+}
+
+.assistant-async[aria-checked="true"] .assistant-async__track > span { left: 12px; }
+.assistant-async:focus-visible { outline: 2px solid var(--control-strong); outline-offset: 2px; }
+
+.assistant-background {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  padding: 7px 10px;
+  border: 1px solid var(--assistant-line);
+  border-radius: 8px;
+  font-size: 12.5px;
+}
+
+.assistant-background__spin { flex: none; color: var(--fg-link); animation: assistant-spin 1.6s linear infinite; }
+.assistant-background__dot { width: 8px; height: 8px; flex: none; border-radius: 50%; background: var(--fg-link); }
+.assistant-background__lead { flex: none; }
+.assistant-background__text { min-width: 0; overflow: hidden; color: var(--fg-muted); text-overflow: ellipsis; white-space: nowrap; }
+
+@keyframes assistant-spin { to { transform: rotate(360deg); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .assistant-background__spin { animation: none; }
+}

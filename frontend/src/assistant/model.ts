@@ -37,9 +37,16 @@ export const takesSuggestion = (event: { key: string; shiftKey: boolean; altKey:
   (event.key === 'Tab' || event.key === 'ArrowRight') && !event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey && draft.trim() === '';
 
 /** What to open the Assistant on: a view, a lane of My work, an alert's card, or a message to send from Home's composer. */
-export type AssistantRequest = { view?: AssistantView; lane?: WorkLane; card?: string; message?: string; fresh?: boolean; history?: boolean; medal?: MedalKind };
+export type AssistantRequest = {
+  view?: AssistantView; lane?: WorkLane; card?: string; message?: string; fresh?: boolean; history?: boolean; medal?: MedalKind;
+  /** Async from Home: send the message without opening the Assistant; the answer waits there. */
+  quiet?: boolean;
+};
 
 const OPEN_EVENT = 'bytequay:assistant-open';
+
+/** Sent when an answer ends while the Assistant is closed, such as one asked from Home with Async on. */
+export const REPLIED_EVENT = 'bytequay:assistant-replied';
 
 /** Opens the Assistant from anywhere in the window, such as Home's My work line or a card's decision mark. */
 export function openAssistant(request: AssistantRequest): void {

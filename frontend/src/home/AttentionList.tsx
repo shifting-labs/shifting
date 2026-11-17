@@ -94,6 +94,8 @@ export default function AttentionList({
   const [openOnly, setOpenOnly] = useState(loadOpenOnly);
   const [showAllMyPrs, setShowAllMyPrs] = useState(false);
   const [showAllApproved, setShowAllApproved] = useState(false);
+  // On Home, Approved by me folds to one line under Needs attention until opened.
+  const [approvedOpen, setApprovedOpen] = useState(false);
   const [showHandled, setShowHandled] = useState(false);
   const [shown, setShown] = useState(ATTENTION_CARD_LIMIT);
   const since = useLookedSince(myPrs ? null : scope?.workspaceId ?? variant);
@@ -193,7 +195,8 @@ export default function AttentionList({
     );
   };
 
-  // Home sets Approved by me beside Needs attention; a workspace stacks them.
+  // Needs attention takes the full width; on Home, Approved by me folds to one line under it.
+  const approvedAuthors = [...new Set(approved.map(item => item.author).filter((author): author is string => author !== null && author !== ''))];
   return <div className={`atn-pair is-${variant}${approved.length > 0 ? ' has-approved' : ''}`}>
     <section className={`atn-section is-${variant}`} aria-label={title}>
       <div className="atn-head">
@@ -283,10 +286,26 @@ export default function AttentionList({
         />
       )}
     </section>
-    {approved.length > 0 && (
+    {approved.length > 0 && variant === 'home' && !approvedOpen && (
+      <button type="button" className="atn-approved-line" aria-expanded={false} title="Show what you approved" onClick={() => setApprovedOpen(true)}>
+        <span className="atn-head__label">Approved by me</span>
+        <span className="atn-approved-line__count">{approved.length}</span>
+        <span className="atn-approved-line__who" aria-hidden="true">
+          {approvedAuthors.slice(0, 3).map(author => <span key={author} title={author}>{author.charAt(0)}</span>)}
+        </span>
+        <span className="atn-approved-line__names">{approvedAuthors.slice(0, 3).join(', ')}</span>
+        <ChevronDown size={14} className="atn-approved-line__chevron" aria-hidden="true" />
+      </button>
+    )}
+    {approved.length > 0 && (variant !== 'home' || approvedOpen) && (
       <section className={`atn-section is-${variant}`} aria-label="Approved by me">
         <div className="atn-head">
           <span className="atn-head__label">Approved by me</span>
+          {variant === 'home' && (
+            <button type="button" className="card-iconbtn" aria-label="Fold Approved by me" title="Fold to one line" onClick={() => setApprovedOpen(false)}>
+              <ChevronUp size={16} aria-hidden="true" />
+            </button>
+          )}
           {approved.length > ATTENTION_CARD_LIMIT && (
             <button type="button" className="atn-approved__toggle" aria-expanded={showAllApproved} onClick={() => setShowAllApproved(value => !value)}>
               {showAllApproved ? 'Show less' : `Show all (${approved.length})`}

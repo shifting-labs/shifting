@@ -76,7 +76,8 @@ export function useAssistant(open: boolean, conversation: string): Assistant {
 
   // A reply in another conversation still moves the history's spinner.
   const running = view?.running === true || (view?.assessing ?? 0) > 0 || conversations.some(each => each.running);
-  useEffect(() => open ? pollVisible(load, running ? RUNNING_POLL_MS : OPEN_POLL_MS) : undefined, [load, open, running]);
+  // A reply sent from Home with Async on runs while the Assistant is closed; it is followed until it ends.
+  useEffect(() => open || running ? pollVisible(load, running ? RUNNING_POLL_MS : OPEN_POLL_MS) : undefined, [load, open, running]);
 
   const act = useCallback(async (action: () => Promise<unknown>): Promise<boolean> => {
     setError(null);

@@ -35,7 +35,7 @@ import AssistantDoors from '../../home/AssistantDoors';
 import { publishShownWork } from '../../home/useMyWork';
 import { WORK_LANES, type WorkItem } from '../../home/work';
 import HomeComposer from '../HomeComposer';
-import { dayLabel, localDay, type AssistantRequest } from '../model';
+import { REPLIED_EVENT, dayLabel, localDay, type AssistantRequest } from '../model';
 import type { DigestPull, DigestRequest, DigestReview, ResultDigest } from '../results';
 
 function assert(condition: unknown, message: string): asserts condition {
@@ -152,6 +152,9 @@ type Calls = {
 
 type Mounted = { host: HTMLElement; calls: Calls; render: (open: boolean, request?: AssistantRequest) => void; dispose: () => void };
 
+/** Whether the next mount shows the Assistant docked, as on Home. */
+let docked = false;
+
 function mount(view: AssistantViewDto = VIEW, failSends = 0, notices = NOTICES, running: RunningTask[] = [], replied: () => AssistantViewDto = () => view,
   completed: () => AssistantViewDto = () => view, scripted: Partial<Bridge> = {}, chatEnabled = true): Mounted {
   const calls: Calls = { sent: [], resolved: [], opened: [], removed: [], stopped: 0, closed: 0, cancelled: [], answered: [], completed: [], left: 0, taken: 0,
@@ -221,7 +224,7 @@ function mount(view: AssistantViewDto = VIEW, failSends = 0, notices = NOTICES, 
     flushSync(() => root.render(
       <div className="browser-workspace">
         <div className="app-surfaces"><main style={{ height: '100vh', padding: 24, color: 'var(--fg-muted)' }}>The page under the Assistant</main></div>
-        <AssistantPanel open={open} chatEnabled={chatEnabled} notices={notices} request={request ?? null} onRequestDone={takeRequest} onScreen="pr:owner/repository#31377"
+        <AssistantPanel open={open} docked={docked} chatEnabled={chatEnabled} notices={notices} request={request ?? null} onRequestDone={takeRequest} onScreen="pr:owner/repository#31377"
           onClose={() => { calls.closed++; if (shown) render(false); }} onPage={hash => { pages.push(hash); window.location.hash = hash; }} onOpened={() => { calls.left++; }} />
       </div>,
     ));
@@ -559,7 +562,7 @@ async function startsATaskCommandInARepository(): Promise<void> {
   const listen = (event: Event) => requests.push((event as CustomEvent<AssistantRequest>).detail);
   window.addEventListener('bytequay:assistant-open', listen);
   try {
-    flushSync(() => fixture.root.render(<HomeComposer work={[]} />));
+    flushSync(() => fixture.root.render(<HomeComposer />));
     const input = element<HTMLTextAreaElement>('.assistant-home textarea', fixture.host, 'Home has its composer');
     input.focus();
     changeInput(input, '@contribute ');
@@ -1754,7 +1757,7 @@ async function sendsRulesToTheAssistant(): Promise<void> {
   const listen = (event: Event) => requests.push((event as CustomEvent<AssistantRequest>).detail);
   window.addEventListener('bytequay:assistant-open', listen);
   try {
-    flushSync(() => fixture.root.render(<HomeComposer work={[]} />));
+    flushSync(() => fixture.root.render(<HomeComposer />));
     await settle();
     const input = element<HTMLTextAreaElement>('.assistant-home textarea', fixture.host, 'Home has its composer');
     changeInput(input, '@rules');
@@ -1865,6 +1868,56 @@ async function showsGrowthAndLandsNewMedals(): Promise<void> {
   finally { dispose(); }
 }
 
+/** On Home the Assistant docks in the side column's place, with its pills and no composer of its own. */
+async function docksOnHome(): Promise<void> {
+  docked = true;
+  const view = mount();
+  try {
+    await settle();
+    const panel = element<HTMLElement>('.assistant-panel', view.host, 'The Assistant shows');
+    assert(panel.classList.contains('is-docked') && panel.querySelector('.assistant-backdrop') === null, 'On Home it docks, with nothing dimmed behind it');
+    assert(panel.querySelector('textarea') === null && panel.querySelector('.assistant-pill') !== null, 'The dock keeps its pills, and Home’s composer answers into it');
+    assert(document.documentElement.dataset.assistantDock === 'open', 'Home makes room while it shows');
+    const width = panel.getBoundingClientRect().width;
+    assert(width > 0 && width <= 540, `The dock is at most 540 px wide: ${width}`);
+    view.render(false);
+    await settle();
+    assert(document.documentElement.dataset.assistantDock === undefined, 'Closed, it gives the room back');
+  }
+  finally { docked = false; view.dispose(); }
+}
+
+/** With Async on, Home's composer sends without opening the Assistant, and says when the answer is ready. */
+async function sendsAsyncFromHome(): Promise<void> {
+  const fixture = createFixtureRoot();
+  const requests: AssistantRequest[] = [];
+  const listen = (event: Event) => requests.push((event as CustomEvent<AssistantRequest>).detail);
+  window.addEventListener('bytequay:assistant-open', listen);
+  try {
+    window.localStorage.removeItem('bytequay.assistant.async');
+    flushSync(() => fixture.root.render(<HomeComposer />));
+    await settle();
+    element<HTMLButtonElement>('.assistant-async', fixture.host, 'Home’s composer has the Async switch').click();
+    await settle();
+    const input = element<HTMLTextAreaElement>('.assistant-home textarea', fixture.host, 'Home has its composer');
+    changeInput(input, 'Summarize the review on #31377');
+    enter(input);
+    await settle();
+    assert(requests.length === 1 && requests[0].quiet === true && requests[0].message === 'Summarize the review on #31377',
+      `With Async on, Send asks the Assistant without opening it: ${JSON.stringify(requests)}`);
+    assert(fixture.host.querySelector('.assistant-background__lead')?.textContent === 'Working in the background', 'Home says the work goes on');
+    window.dispatchEvent(new Event(REPLIED_EVENT));
+    await settle();
+    assert(fixture.host.querySelector('.assistant-background__lead')?.textContent === 'Answer ready' && fixture.host.querySelector('.assistant-background__dot') !== null,
+      'The answer waits with a dot');
+  }
+  finally {
+    window.removeEventListener('bytequay:assistant-open', listen);
+    window.localStorage.removeItem('bytequay.assistant.async');
+    fixture.dispose();
+  }
+}
+
 /** A due recap takes the place of the picks and Lately on All; the week's look-back sits above the picks on its first day. */
 async function recapsTheDayAndTheWeek(): Promise<void> {
   const rated: unknown[] = [];
@@ -1928,7 +1981,8 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
     ['stops a turn that looks stuck', stopsATurnThatLooksStuck], ['asks a turn’s question with its answers', asksTheTurnsQuestionWithItsAnswers],
     ['suggests what to send next', suggestsWhatToSendNext],
     ['keeps rule receipts separate from completion', keepsRuleReceiptsSeparateFromCompletion], ['sends @rules to the Assistant', sendsRulesToTheAssistant],
-    ['recaps the day and looks back on the week', recapsTheDayAndTheWeek], ['shows growth and lands new medals', showsGrowthAndLandsNewMedals]]);
+    ['recaps the day and looks back on the week', recapsTheDayAndTheWeek], ['shows growth and lands new medals', showsGrowthAndLandsNewMedals],
+    ['docks on Home', docksOnHome], ['sends async from Home', sendsAsyncFromHome]]);
 }
 
 const receiptsView = (): AssistantViewDto => {
@@ -2078,7 +2132,7 @@ export async function showViewPreview(name: 'landing' | 'clear' | 'decision' | '
       { key: 'owner/repo:plugin/storage', folder: 'plugin/storage', name: null, share: 42, trend: 'rising', opened: 3, reviewed: 6, merged: 2, level: 'regular' },
       { key: 'owner/repo:plugin/catalog', folder: 'plugin/catalog', name: null, share: 21, trend: 'steady', opened: 1, reviewed: 3, merged: 1, level: 'contributor' }] };
     flushSync(() => root.render(<main className="home-main" style={{ padding: 28, maxWidth: 760 }}><div className="mw-home">
-      <AssistantDoors lately={lately} agenda={AGENDA} work={items} /><HomeComposer work={items} /></div></main>));
+      <AssistantDoors lately={lately} agenda={AGENDA} work={items} /><HomeComposer /></div></main>));
     preview = { dispose };
   }
   else mounted.render(true, name === 'landing' || name === 'clear' ? undefined : { view: recap ? 'all' : name });
