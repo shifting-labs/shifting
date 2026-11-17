@@ -1,0 +1,105 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+import { renderToStaticMarkup } from 'react-dom/server';
+import { describe, expect, it } from 'vitest';
+import type { AgendaItemDto, RecapDayDto, RecapLineDto, RecapWeekDto } from '../types';
+import { DayRecap, WeekRecap } from './Recaps';
+import type { TodayAgenda } from './useTodayAgenda';
+
+const pick = (number: number, status: AgendaItemDto['status'], action: AgendaItemDto['action'], reason: AgendaItemDto['reason'] = 'asked'): AgendaItemDto => ({
+  ref: `pr:owner/repo#${number}`, reason, action, title: `Change ${number}`, why: '', at: null, workspaceId: null, where: null, area: null, size: null,
+  upNextOf: null, status, byYou: false, doneText: null, doneAt: null, finish: null,
+  target: { kind: 'PULL', workspaceId: null, repo: 'owner/repo', number, id: null, connectionId: null, cloudId: null },
+});
+
+const today = (items: AgendaItemDto[]): TodayAgenda => ({
+  agenda: { day: '2026-11-13', generatedAt: '2026-11-13T09:00:00Z', items, calendar: null }, error: null, mark: () => {}, start: async () => {}, reload: () => {},
+});
+
+const line = (kind: RecapLineDto['kind'], subject: string, effort: number, facts: RecapLineDto['facts'] = null): RecapLineDto => ({
+  kind, title: `Title of ${subject}`, subject, effort, facts,
+});
+
+const day: RecapDayDto = {
+  day: '2026-11-13', worth: true,
+  finished: [
+    line('shipped', 'owner/repo#12', 9, { changedLines: 640, daysOpen: 11, rounds: 2 }), line('unblocked', 'owner/repo#34', 4), line('learned', 'memory:1', 1),
+    line('closed', 'work:w1', 1), line('closed', 'work:w2', 1), line('closed', 'work:w3', 1),
+  ],
+  grew: [{ area: 'owner/repo:plugin/storage', before: 39, after: 48, level: 'regular', levelChanged: true }],
+};
+
+describe('the day recap', () => {
+  it('leads with the hardest of at most five items, and tallies all of them', () => {
+    const html = renderToStaticMarkup(<DayRecap day={day} today={today([])} work={[]} onRate={() => {}} onOpen={() => {}} />);
+    expect(html).toContain('Fri 13 Nov · recap');
+    expect(html.match(/class="recap-finished"/g)).toHaveLength(5);
+    expect(html.indexOf('Title of owner/repo#12')).toBeLessThan(html.indexOf('Title of owner/repo#34'));
+    expect(html).toContain('title="Shipped: Title of owner/repo#12 (#12) · Effort 9 of 14 · size L, 640 lines · 2 review rounds after the first · 11 days open"');
+    expect(html).toContain('style="width:64.28571428571429%"');
+    expect(html).toContain('<span class="recap-tally__n">3</span>closed');
+    expect(html).toContain('<span class="recap-tally__n">1</span>level');
+    expect(html).toContain('title="plugin/storage grew by 9 effort, to 48 all time. Its level is now Regular."');
+    expect(html).toContain('aria-label="Worth it" aria-pressed="true"');
+    expect(html).not.toContain('Still open');
+    expect(html).not.toContain('Keep for tomorrow');
+    expect(html).toContain('Copy stand-up');
+    expect(html).not.toContain('<b>');
+  });
+
+  it('lists what is still open, with one click to carry it to tomorrow', () => {
+    const html = renderToStaticMarkup(<DayRecap day={day} today={today([pick(57, 'open', 'reply'), pick(41, 'tomorrow', 'rerun', 'unfinished'), pick(8, 'less', 'review')])}
+      work={[]} onRate={() => {}} onOpen={() => {}} />);
+    expect(html.match(/class="recap-line"/g)).toHaveLength(2);
+    expect(html).toContain('recap-line__icon is-asked"');
+    expect(html).toContain('Reply</span>');
+    expect(html).toContain('aria-label="Kept for tomorrow"');
+    expect(html).toContain('Keep for tomorrow');
+  });
+});
+
+describe('the week look-back', () => {
+  const week: RecapWeekDto = {
+    from: '2026-11-09', to: '2026-11-13', shipped: 2, unblocked: 1, closed: 0,
+    areas: [
+      { area: 'owner/repo:plugin/storage', level: 'regular', finished: [line('shipped', 'owner/repo#12', 9), line('shipped', 'owner/repo#29', 4), line('unblocked', 'owner/repo#31', 3)] },
+      { area: 'owner/repo:plugin/catalog', level: 'contributor', finished: [line('shipped', 'owner/repo#22', 3)] },
+    ],
+    milestones: [
+      { kind: 'regular', area: 'owner/repo:plugin/storage', at: '2026-11-13T10:00:00Z', subject: 'owner/repo#12' },
+      { kind: 'first-gain', area: 'owner/repo:plugin/catalog', at: '2026-11-11T10:00:00Z', subject: 'owner/repo#22' },
+    ],
+    lesson: { text: 'Read snapshot ids from committed metadata, not the staged copy', at: '2026-11-13T10:00:00Z', ref: 'pr:owner/repo#41' },
+  };
+
+  it('draws each area as blocks as wide as their effort, the most worked area the longest', () => {
+    const html = renderToStaticMarkup(<WeekRecap week={week} items={[pick(41, 'open', 'rerun', 'unfinished')]} onOpen={() => {}} />);
+    expect(html).toContain('Last week · 9–13 Nov');
+    expect(html).toContain('style="width:100%"');
+    expect(html).toContain('style="width:18.75%"');
+    expect(html).toContain('class="recap-block is-unblocked" style="flex-grow:3"');
+    // A count of zero is left out.
+    expect(html).not.toContain('closed"');
+    expect(html).toContain('Regular</span>');
+    expect(html).toContain('First step</span>');
+    expect(html.match(/class="recap-diamond"/g)).toHaveLength(1);
+    expect(html).toContain('Read snapshot ids from committed metadata');
+    expect(html).toContain('title="Touches open work: #41 Change 41"');
+  });
+
+  it('leaves the lesson out when the work it touches is no longer open', () => {
+    const html = renderToStaticMarkup(<WeekRecap week={week} items={[]} onOpen={() => {}} />);
+    expect(html).not.toContain('Lesson for open work');
+  });
+});

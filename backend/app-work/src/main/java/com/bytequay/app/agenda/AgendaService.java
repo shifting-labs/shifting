@@ -149,6 +149,16 @@ public class AgendaService
         return today(Optional.empty());
     }
 
+    /** The user's optional answer to the recap's "Worth it?"; an empty answer takes it back. */
+    public void rate(Optional<Boolean> worth)
+    {
+        requireNonNull(worth, "worth is null");
+        synchronized (this) {
+            AgendaDay day = store.find(today()).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Today's list is not made yet"));
+            store.save(day.withWorth(worth));
+        }
+    }
+
     /**
      * Starts the task a pick suggests, on the user's own click. A pick starts at most one task a day: a click repeated after an unknown
      * outcome finds the task the first one began.
@@ -246,7 +256,7 @@ public class AgendaService
             log.warn("Could not read today's calendar: {}", unavailable.getMessage());
             calendar = AgendaCalendar.of("unavailable");
         }
-        return new AgendaDay(today, now, since, Instant.EPOCH, ImmutableSet.of(), ImmutableList.of(), ImmutableMap.of(), Optional.of(calendar));
+        return new AgendaDay(today, now, since, Instant.EPOCH, ImmutableSet.of(), ImmutableList.of(), ImmutableMap.of(), Optional.of(calendar), Optional.empty());
     }
 
     private AgendaDay fill(AgendaDay day, Map<String, AgendaDone.Status> statuses, Set<String> finished, Instant now)

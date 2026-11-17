@@ -23,7 +23,7 @@ const PAUSE_MS = 30 * 60 * 1000;
 /** The area bar's full width, in effort. */
 const SCALE = 60;
 
-const LEVEL_NAMES: Record<LatelyAreaDto['level'], string> = {
+export const LEVEL_NAMES: Record<LatelyAreaDto['level'], string> = {
   new: 'New', contributor: 'Contributor', regular: 'Regular', go_to: 'Go-to',
 };
 
@@ -36,7 +36,7 @@ export function EffortTicks({ effort, title }: { effort: number; title?: string 
   );
 }
 
-export function effortTip(finish: FinishDto): string {
+export function effortTip(finish: Pick<FinishDto, 'kind' | 'effort' | 'lines' | 'rounds' | 'daysOpen'>): string {
   const size = finish.lines < 50 ? 'S' : finish.lines < 300 ? 'M' : finish.lines < 1000 ? 'L' : 'XL';
   return finish.kind === 'review'
     ? `Effort ${finish.effort} of 14 · size ${size}, ${finish.lines} lines · ${finish.rounds} ${finish.rounds === 1 ? 'commit' : 'commits'} you reviewed`
@@ -78,21 +78,31 @@ export function DoneCard({ item, finish, keyText }: { item: AgendaItemDto; finis
 }
 
 function AreaGrowth({ area }: { area: NonNullable<FinishDto['area']> }) {
-  const folder = areaFolder(area.key);
+  return (
+    <div className="done-gain" title={areaGrowthTip(area)}>
+      <Sprout size={14} className="done-gain__icon is-grown" aria-hidden="true" />
+      <AreaBar area={area} />
+    </div>
+  );
+}
+
+export function areaGrowthTip(area: NonNullable<FinishDto['area']>): string {
+  return `${areaFolder(area.key)} grew by ${area.added} effort, to ${area.before + area.added} all time${area.levelChanged ? `. Its level is now ${LEVEL_NAMES[area.level]}.` : '.'}`;
+}
+
+/** An area's level, its effort before (light) and what was added (bright), and a new level's name. */
+export function AreaBar({ area }: { area: NonNullable<FinishDto['area']> }) {
   const width = (effort: number) => `${Math.min(100, effort / SCALE * 100)}%`;
   return (
-    <div className="done-gain" title={`${folder} grew by ${area.added} effort, to ${area.before + area.added} all time${area.levelChanged ? `. Its level is now ${LEVEL_NAMES[area.level]}.` : '.'}`}>
-      <Sprout size={14} className="done-gain__icon is-grown" aria-hidden="true" />
-      <span className="done-area">
-        <LevelRings level={area.level} />
-        <span className="done-area__path">{folder}</span>
-        <span className="done-area__bar" aria-hidden="true">
-          <span className="is-before" style={{ width: width(area.before) }} /><span className="is-added" style={{ width: width(area.added) }} />
-        </span>
-        <span className="done-area__plus">+{area.added}</span>
-        {area.levelChanged && <span className="done-area__level">{LEVEL_NAMES[area.level]}</span>}
+    <span className="done-area">
+      <LevelRings level={area.level} />
+      <span className="done-area__path">{areaFolder(area.key)}</span>
+      <span className="done-area__bar" aria-hidden="true">
+        <span className="is-before" style={{ width: width(area.before) }} /><span className="is-added" style={{ width: width(area.added) }} />
       </span>
-    </div>
+      <span className="done-area__plus">+{area.added}</span>
+      {area.levelChanged && <span className="done-area__level">{LEVEL_NAMES[area.level]}</span>}
+    </span>
   );
 }
 

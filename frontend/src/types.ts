@@ -1680,6 +1680,47 @@ export type LatelyAreaDto = {
   level: 'new' | 'contributor' | 'regular' | 'go_to';
 };
 
+/** What is due on the Assistant's All view: the day's recap, the week's look-back, both or neither. */
+export type RecapDto = {
+  day: RecapDayDto | null;
+  week: RecapWeekDto | null;
+};
+
+export type RecapDayDto = {
+  /** The ISO date. */
+  day: string;
+  /** The user's answer to "Worth it?". */
+  worth: boolean | null;
+  /** Every gain of the day, the hardest first. */
+  finished: RecapLineDto[];
+  /** Each area the day strengthened, the most first. */
+  grew: { area: string; before: number; after: number; level: LatelyAreaDto['level']; levelChanged: boolean }[];
+};
+
+export type RecapLineDto = {
+  kind: 'shipped' | 'unblocked' | 'learned' | 'closed';
+  title: string;
+  /** "owner/repo#12" for a pull request. */
+  subject: string;
+  effort: number;
+  facts: { changedLines: number; daysOpen: number; rounds: number } | null;
+};
+
+export type RecapWeekDto = {
+  /** The week's first and last working days, as ISO dates. */
+  from: string;
+  to: string;
+  shipped: number;
+  unblocked: number;
+  closed: number;
+  /** The areas with the most effort, each with its items the hardest first. */
+  areas: { area: string; level: LatelyAreaDto['level']; finished: RecapLineDto[] }[];
+  /** first-gain, first-merge, contributor, regular, go-to, unblocked-10 or unblocked-50; the newest first. */
+  milestones: { kind: string; area: string; at: string; subject: string }[];
+  /** The newest kept lesson from a repository where a pick is open today; ref is that pick. */
+  lesson: { text: string; at: string; ref: string } | null;
+};
+
 /** What "How picks are chosen" shows: the areas to pin or mute, the "less like this" marks to undo, and the switch. */
 export type PicksDto = {
   areas: { key: string; folder: string; name: string | null; pinned: boolean; muted: boolean }[];
@@ -2309,6 +2350,9 @@ export type Bridge = LabBridge & WorkItemBridge & JiraBridge & GoogleBridge & Ar
   startAgendaItem: (ref: string) => Promise<AgendaDto>;
   getPicks: () => Promise<PicksDto>;
   getLately: () => Promise<LatelyDto>;
+  getRecap: () => Promise<RecapDto>;
+  /** The recap's optional "Worth it?"; null takes the answer back. */
+  rateDay: (worth: boolean | null) => Promise<RecapDto>;
   savePicks: (pinned: string[], muted: string[], personalized: boolean) => Promise<PicksDto>;
   undoLess: (ref: string) => Promise<PicksDto>;
   resetPicks: () => Promise<PicksDto>;

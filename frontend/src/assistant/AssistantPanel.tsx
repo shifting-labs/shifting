@@ -26,6 +26,7 @@ import { useTaskSuggestions } from '../agents/useTaskSuggestions';
 import { IconButton, SourceIcon } from '../cards/Card';
 import { MyWorkBoard } from '../home/MyWork';
 import { reviewsWaiting } from '../home/AssistantDoors';
+import { DayRecap, WeekRecap } from '../home/Recaps';
 import TodayList, { openTarget } from '../home/TodayList';
 import { reloadHandled, type AttentionSource } from '../home/attention';
 import { clockTime } from '../home/today';
@@ -50,6 +51,7 @@ import AssistantPills, { counted, useWaiting } from './Pills';
 import { approvePull, closePull, mergePull, type PullAction } from './pullActions';
 import { useAssistant } from './useAssistant';
 import { useLately } from './useLately';
+import { useRecap } from './useRecap';
 import '../css/assistant.css';
 
 /** How long the Assistant stays closed before it opens on a new conversation. */
@@ -456,6 +458,7 @@ function AssistantViews({ notices, view, lane, card, talk, landing, pointsDown, 
   const shown = useShownWork();
   const [read, setRead] = useState<WorkItem[]>([]);
   const lately = useLately();
+  const { recap, rate } = useRecap(waiting.today.agenda);
   const work = shown ?? read;
   const [opened, setOpened] = useState<string | null>(null);
   const { cards } = waiting;
@@ -537,13 +540,20 @@ function AssistantViews({ notices, view, lane, card, talk, landing, pointsDown, 
       body = <ResultGroups cards={cards} host={host} section={section} />;
       break;
     case 'all':
-      // What waits on the user first, then today's picks, results, and what they have been doing lately.
-      body = <>
+      // What waits on the user first, then today's picks, results, and what they have been doing lately. A due recap takes the place
+      // of the picks and Lately; the week's look-back sits above the picks on its first day.
+      body = recap?.day != null ? <>
         {decisionGroup}
         {runningGroup}
+        <DayRecap day={recap.day} today={waiting.today} work={work} onRate={rate} onOpen={onShow} />
+        <AllResults cards={cards} host={host} section={section} running={null} />
+      </> : <>
+        {decisionGroup}
+        {runningGroup}
+        {recap?.week != null && <WeekRecap week={recap.week} items={waiting.today.agenda?.items ?? []} onOpen={onShow} />}
         {today}
         <AllResults cards={cards} host={host} section={section} running={null} />
-        {lately !== null && <LatelyBlock lately={lately} threads={[
+        {recap?.week == null && lately !== null && <LatelyBlock lately={lately} threads={[
           { kind: 'reviews', count: reviewsWaiting(waiting.today.agenda), onOpen: () => onView('today') },
           { kind: 'running', count: running.length, onOpen: () => onView('running') },
           { kind: 'questions', count: decisions.length, onOpen: () => onView('decision') },

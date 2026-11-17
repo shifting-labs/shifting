@@ -40,7 +40,7 @@ export const ACTION_ICONS: Record<AgendaAction, LucideIcon> = {
   open: ArrowUpRight,
 };
 
-const ACTION_LABELS: Record<AgendaAction, string> = {
+export const ACTION_LABELS: Record<AgendaAction, string> = {
   start: 'Start', review: 'Review', re_review: 'Re-review', reply: 'Reply', merge: 'Merge', rerun: 'Rerun checks', mark_ready: 'Mark ready', open: 'Open',
 };
 

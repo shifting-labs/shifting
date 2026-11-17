@@ -168,6 +168,7 @@ class TestAgendaDone
 
     private static AgendaDay day(AgendaItem item, Map<String, AgendaDay.Mark> marks)
     {
-        return new AgendaDay(LocalDate.parse("2026-10-16"), MADE, MADE.minusSeconds(86400), MADE, ImmutableSet.of(), ImmutableList.of(item), marks, Optional.empty());
+        return new AgendaDay(LocalDate.parse("2026-10-16"), MADE, MADE.minusSeconds(86400), MADE, ImmutableSet.of(), ImmutableList.of(item), marks, Optional.empty(),
+                Optional.empty());
     }
 }

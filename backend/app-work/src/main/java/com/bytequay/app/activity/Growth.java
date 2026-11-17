@@ -60,14 +60,14 @@ public class Growth
     }
 
     /** {@code records} oldest first, as the store keeps them. */
-    static List<AreaGrowth> grow(List<GainRecord> records)
+    public static List<AreaGrowth> grow(List<GainRecord> records)
     {
         Map<String, Tally> areas = new LinkedHashMap<>();
         records.forEach(record -> areas.computeIfAbsent(record.area(), Tally::new).add(record.gain()));
         return areas.values().stream().map(Tally::growth).sorted(Comparator.comparingInt(AreaGrowth::mastery).reversed()).collect(toImmutableList());
     }
 
-    static AreaGrowth.Level level(int mastery)
+    public static AreaGrowth.Level level(int mastery)
     {
         if (mastery >= GO_TO) {
             // ponytail: Go-to should also need review requests from three people here, which are not recorded yet.

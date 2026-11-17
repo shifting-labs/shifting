@@ -13,6 +13,7 @@
  */
 package com.bytequay.app.web;
 
+import com.bytequay.app.agenda.AgendaRecaps;
 import com.bytequay.app.agenda.AgendaSchedule;
 import com.bytequay.app.agenda.AgendaService;
 import com.bytequay.app.agenda.AgendaSettings;
@@ -38,11 +39,13 @@ import static java.util.Objects.requireNonNull;
 public class AgendaController
 {
     private final AgendaService agenda;
+    private final AgendaRecaps recaps;
     private final AgendaSettings settings;
 
-    public AgendaController(AgendaService agenda, AgendaSettings settings)
+    public AgendaController(AgendaService agenda, AgendaRecaps recaps, AgendaSettings settings)
     {
         this.agenda = requireNonNull(agenda, "agenda is null");
+        this.recaps = requireNonNull(recaps, "recaps is null");
         this.settings = requireNonNull(settings, "settings is null");
     }
 
@@ -70,6 +73,22 @@ public class AgendaController
     }
 
     public record StartRequest(String ref) {}
+
+    @GetMapping("/agenda/recap")
+    public AgendaRecaps.Recap recap()
+    {
+        return recaps.recap();
+    }
+
+    @PutMapping("/agenda/today/worth")
+    public AgendaRecaps.Recap rate(@RequestBody WorthRequest request)
+    {
+        agenda.rate(request.worth());
+        return recaps.recap();
+    }
+
+    /** An empty answer takes the rating back. */
+    public record WorthRequest(Optional<Boolean> worth) {}
 
     @GetMapping("/agenda/picks")
     public AgendaService.PicksView picks()

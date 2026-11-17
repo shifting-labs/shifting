@@ -667,6 +667,6 @@ class TestAssistantContext
 
     private static AgendaDay day(LocalDate day, Instant at, Optional<AgendaCalendar> calendar)
     {
-        return new AgendaDay(day, at, at.minusSeconds(86400), at, ImmutableSet.of(), ImmutableList.of(), ImmutableMap.of(), calendar);
+        return new AgendaDay(day, at, at.minusSeconds(86400), at, ImmutableSet.of(), ImmutableList.of(), ImmutableMap.of(), calendar, Optional.empty());
     }
 }

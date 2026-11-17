@@ -57,6 +57,8 @@ import static java.util.stream.Collectors.toCollection;
 final class Picks
 {
     static final int BAR = 30;
+    // Enough to clear the bar and lead its kind of pick, and no more than an ask's own reason, so that reason stays the why line.
+    static final int KEPT = 40;
     static final int AREA_CAP = 2;
     static final int REPOSITORY_CAP = 3;
     static final Duration FEEDBACK = Duration.ofDays(14);
@@ -369,6 +371,9 @@ final class Picks
             item.area().ifPresent(area -> areaTerms(area, terms, context));
         }
         terms.add(-15 * stale(item, context.earlier()), "Shown before, nothing changed");
+        if (kept(item, context.earlier())) {
+            terms.add(KEPT, "You kept it for today");
+        }
         return new Candidate(new AgendaItem(item.ref(), item.reason(), item.action(), item.title(), terms.why(), item.at(), item.workspaceId(), item.target(), item.where(),
                 item.area(), item.size(), item.author(), item.upNextOf()), terms.total());
     }
@@ -396,6 +401,12 @@ final class Picks
         if (context.settings().less().stream().anyMatch(less -> less.area().filter(area::equals).isPresent() && less.at().isAfter(after))) {
             terms.add(-20, "You asked for less like this");
         }
+    }
+
+    /** Whether the last list set this pick aside for the next day, as Tomorrow and the recap's Keep for tomorrow do. */
+    private static boolean kept(AgendaItem item, List<AgendaDay> earlier)
+    {
+        return earlier.stream().findFirst().filter(day -> day.marks().get(item.ref()) == AgendaDay.Mark.TOMORROW).isPresent();
     }
 
     /** The earlier days that showed this pick open, unmarked, with nothing new on it since. */

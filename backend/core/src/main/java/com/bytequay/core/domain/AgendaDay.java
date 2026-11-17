@@ -34,6 +34,7 @@ import static java.util.Objects.requireNonNull;
  * @param finished the picks already finished at that fill, so each later finish gets one Up next
  * @param marks the user's own marks by ref; whether a pick is done otherwise follows from stored facts
  * @param calendar how much of the day the user's calendar held when the list was first made, as times only
+ * @param worth the user's own answer to the recap's optional "Worth it?"
  */
 public record AgendaDay(
         LocalDate day,
@@ -43,7 +44,8 @@ public record AgendaDay(
         Set<String> finished,
         List<AgendaItem> items,
         Map<String, Mark> marks,
-        Optional<AgendaCalendar> calendar)
+        Optional<AgendaCalendar> calendar,
+        Optional<Boolean> worth)
 {
     /** Done by the user's word, set aside until tomorrow, or "less like this", which also sets it aside. */
     public enum Mark
@@ -61,16 +63,22 @@ public record AgendaDay(
         items = ImmutableList.copyOf(items);
         marks = ImmutableMap.copyOf(marks);
         requireNonNull(calendar, "calendar is null");
+        requireNonNull(worth, "worth is null");
     }
 
     public AgendaDay withMarks(Map<String, Mark> next)
     {
         // A changed mark frees or takes a slot, so the next read fills again.
-        return new AgendaDay(day, generatedAt, since, Instant.EPOCH, finished, items, next, calendar);
+        return new AgendaDay(day, generatedAt, since, Instant.EPOCH, finished, items, next, calendar, worth);
     }
 
     public AgendaDay filled(Instant at, Set<String> finishedNow, List<AgendaItem> next)
     {
-        return new AgendaDay(day, generatedAt, since, at, finishedNow, next, marks, calendar);
+        return new AgendaDay(day, generatedAt, since, at, finishedNow, next, marks, calendar, worth);
+    }
+
+    public AgendaDay withWorth(Optional<Boolean> answer)
+    {
+        return new AgendaDay(day, generatedAt, since, filledAt, finished, items, marks, calendar, answer);
     }
 }

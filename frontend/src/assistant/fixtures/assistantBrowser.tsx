@@ -24,7 +24,7 @@ import type { RunningTask } from '../../agents/runningTaskModel';
 import type { AppNotice } from '../../notices/contracts';
 import type {
   AgendaDto, AgendaTargetDto, AgentHistoryPageDto, AgentPendingApprovalDto, AssistantItemDto, AssistantListStyle, AssistantReceiptDto, AssistantReportDto, AssistantRowDto,
-  AssistantSummaryDto, AssistantViewDto, Bridge, LatelyDto, PullRequestDto,
+  AssistantSummaryDto, AssistantViewDto, Bridge, LatelyDto, PullRequestDto, RecapDayDto, RecapWeekDto,
 } from '../../types';
 import { settingsRoute } from '../../settings/routes';
 import { workspaceAgentTaskRoute, workspaceReviewTaskRoute } from '../../workspaces/model';
@@ -1763,6 +1763,79 @@ async function sendsRulesToTheAssistant(): Promise<void> {
   finally { window.removeEventListener('bytequay:assistant-open', listen); fixture.dispose(); }
 }
 
+// Real-length titles and areas, so the cards keep their layout at the panel's width.
+const DAY_RECAP: RecapDayDto = {
+  day: '2026-10-16', worth: null,
+  finished: [
+    { kind: 'shipped', title: 'Expose snapshot id in table metadata for every storage plugin that keeps manifests', subject: 'owner/repository#31377', effort: 9,
+      facts: { changedLines: 640, daysOpen: 11, rounds: 2 } },
+    { kind: 'unblocked', title: 'Evict stale snapshot entries from the metadata cache', subject: 'owner/repository#31403', effort: 4,
+      facts: { changedLines: 210, daysOpen: 3, rounds: 1 } },
+    { kind: 'learned', title: 'Read snapshot ids from committed metadata, not the staged copy', subject: 'memory:12', effort: 1, facts: null },
+  ],
+  grew: [
+    { area: 'owner/repository:plugin/storage-and-manifests', before: 39, after: 48, level: 'regular', levelChanged: true },
+    { area: 'owner/repository:plugin/catalog', before: 22, after: 26, level: 'contributor', levelChanged: false },
+  ],
+};
+
+const WEEK_RECAP: RecapWeekDto = {
+  from: '2026-10-05', to: '2026-10-09', shipped: 2, unblocked: 1, closed: 1,
+  areas: [
+    { area: 'owner/repository:plugin/storage-and-manifests', level: 'regular', finished: [DAY_RECAP.finished[0], DAY_RECAP.finished[1]] },
+    { area: 'owner/repository:plugin/catalog', level: 'contributor', finished: [{ kind: 'closed', title: 'Remove the legacy join planner flag', subject: 'work:w8', effort: 1,
+      facts: null }] },
+  ],
+  milestones: [{ kind: 'regular', area: 'owner/repository:plugin/storage-and-manifests', at: '2026-10-09T10:00:00Z', subject: 'owner/repository#31377' }],
+  lesson: { text: 'Read snapshot ids from committed metadata, not the staged copy', at: '2026-10-09T10:00:00Z', ref: 'pr:owner/repository#31377' },
+};
+
+/** A due recap takes the place of the picks and Lately on All; the week's look-back sits above the picks on its first day. */
+async function recapsTheDayAndTheWeek(): Promise<void> {
+  const rated: unknown[] = [];
+  const marked: unknown[] = [];
+  const day = mount(VIEW, 0, [], [], undefined, undefined, {
+    getRecap: async () => ({ day: DAY_RECAP, week: null }),
+    rateDay: async (worth: boolean | null) => { rated.push(worth); return { day: { ...DAY_RECAP, worth }, week: null }; },
+    markAgendaItem: async (...args: unknown[]) => { marked.push(args); return AGENDA; },
+  });
+  try {
+    await settle();
+    pill(day.host, 'all')?.click();
+    await settle();
+    const recap = element<HTMLElement>('.recap', day.host, 'A due recap shows on All');
+    assert(day.host.querySelector('.today-picks') === null && day.host.querySelector('.lately-card') === null, 'The recap takes the place of the picks and Lately');
+    const body = element<HTMLElement>('.assistant-body', day.host, 'The panel has a body');
+    assert(body.scrollWidth <= body.clientWidth, `Nothing is wider than the panel: ${body.scrollWidth} > ${body.clientWidth}`);
+    const finished = [...recap.querySelectorAll<HTMLElement>('.recap-finished__title')];
+    assert(finished.length === 3 && finished[0].scrollWidth > finished[0].clientWidth, 'A long title ends in an ellipsis, on one line');
+    assert(JSON.stringify([...recap.querySelectorAll('.recap-line__lead')].map(each => each.textContent)) === '["Start","Review"]', 'Both open picks are still open');
+    recap.querySelector<HTMLButtonElement>('button[aria-label="Worth it"]')?.click();
+    await settle();
+    assert(JSON.stringify(rated) === '[true]' && recap.querySelector('button[aria-label="Worth it"]')?.getAttribute('aria-pressed') === 'true', 'Worth it is kept on the day');
+    buttonIn(recap, 'Keep for tomorrow')?.click();
+    await settle();
+    assert(JSON.stringify(marked) === '[["work:w22","TOMORROW"],["pr:owner/repository#31377","TOMORROW"]]', `Keep sets every open pick aside: ${JSON.stringify(marked)}`);
+  }
+  finally { day.dispose(); }
+
+  const week = mount(VIEW, 0, [], [], undefined, undefined, { getRecap: async () => ({ day: null, week: WEEK_RECAP }) });
+  try {
+    await settle();
+    pill(week.host, 'all')?.click();
+    await settle();
+    const look = element<HTMLElement>('.recap', week.host, 'The look-back shows on its first day');
+    assert((look.compareDocumentPosition(element('.today-picks', week.host, 'The picks follow')) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0,
+      'The look-back sits above the picks');
+    assert(week.host.querySelector('.lately-card') === null, 'and takes the place of Lately');
+    assert(look.querySelector('.recap-card__title')?.textContent === 'Last week · 5–9 Oct', `The week's working days: ${look.querySelector('.recap-card__title')?.textContent}`);
+    const body = element<HTMLElement>('.assistant-body', week.host, 'The panel has a body');
+    assert(body.scrollWidth <= body.clientWidth, `Nothing is wider than the panel: ${body.scrollWidth} > ${body.clientWidth}`);
+    assert(look.querySelector('.recap-lesson__touch')?.textContent === '#31377', 'The lesson names the open pick it touches');
+  }
+  finally { week.dispose(); }
+}
+
 export async function run(): Promise<{ name: string; error?: string }[]> {
   return runScenarios([['floats over the page', floatsOverThePage], ['lands on what needs the user', landsOnWhatNeedsYou], ['shows the day once the user talks', showsTheDayOnceTheUserTalks],
     ['opens one view at a time', opensOneViewAtATime], ['answers with the task’s buttons', answersWithTheTasksButtons], ['sends with what is shown', sendsWithWhatIsShown],
@@ -1779,7 +1852,8 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
     ['shows what a task reports while open', showsWhatATaskReportsWhileOpen],
     ['stops a turn that looks stuck', stopsATurnThatLooksStuck], ['asks a turn’s question with its answers', asksTheTurnsQuestionWithItsAnswers],
     ['suggests what to send next', suggestsWhatToSendNext],
-    ['keeps rule receipts separate from completion', keepsRuleReceiptsSeparateFromCompletion], ['sends @rules to the Assistant', sendsRulesToTheAssistant]]);
+    ['keeps rule receipts separate from completion', keepsRuleReceiptsSeparateFromCompletion], ['sends @rules to the Assistant', sendsRulesToTheAssistant],
+    ['recaps the day and looks back on the week', recapsTheDayAndTheWeek]]);
 }
 
 const receiptsView = (): AssistantViewDto => {
@@ -1886,7 +1960,7 @@ const PREVIEW_DIGESTS: Record<string, ResultDigest> = {
       { name: 'test (node 20)', state: 'failing', url: 'https://ci.example.com/1' }, { name: 'lint', state: 'failing', url: 'https://ci.example.com/2' }] }) }),
 };
 
-export async function showViewPreview(name: 'landing' | 'clear' | 'decision' | 'all' | 'finished' | 'mywork' | 'home'): Promise<void> {
+export async function showViewPreview(name: 'landing' | 'clear' | 'decision' | 'all' | 'finished' | 'mywork' | 'home' | 'recap' | 'week'): Promise<void> {
   preview?.dispose();
   document.body.style.margin = '0';
   document.body.style.background = 'var(--bg)';
@@ -1907,9 +1981,11 @@ export async function showViewPreview(name: 'landing' | 'clear' | 'decision' | '
     readAgentPendingApprovals: async (taskId: string) => pending.filter(each => each.taskId === taskId) } as unknown as Partial<Bridge>;
   const results = [{ ...DRAFTED, id: 'preview:draft' }, previewed(FINISHED_REVIEW, 'preview:review'), { ...FAILED, id: 'preview:failed' }, previewed(CLEAN_REVIEW, 'finished:clean'), FAILING];
   // Clear is the landing with nothing waiting, and today's conversation to continue.
+  const recap = name === 'recap' || name === 'week';
   const mounted = name === 'clear' ? mount(VIEW, 0, [], [], undefined, undefined,
     { listAssistantConversations: async () => [{ id: 'c-last', title: 'What needs my attention first?', updatedAt: new Date().toISOString(), running: false }] })
-    : mount(VIEW, 0, [...approvals, ...results], [RUNNING], undefined, undefined, work);
+    : recap ? mount(VIEW, 0, [], [], undefined, undefined, { getRecap: async () => ({ day: name === 'recap' ? DAY_RECAP : null, week: name === 'week' ? WEEK_RECAP : null }) })
+      : mount(VIEW, 0, [...approvals, ...results], [RUNNING], undefined, undefined, work);
   preview = mounted;
   if (name === 'home') {
     mounted.dispose();
@@ -1923,7 +1999,7 @@ export async function showViewPreview(name: 'landing' | 'clear' | 'decision' | '
       <AssistantDoors lately={lately} agenda={AGENDA} work={items} /><HomeComposer work={items} /></div></main>));
     preview = { dispose };
   }
-  else mounted.render(true, name === 'landing' || name === 'clear' ? undefined : { view: name });
+  else mounted.render(true, name === 'landing' || name === 'clear' ? undefined : { view: recap ? 'all' : name });
   await new Promise(resolve => setTimeout(resolve, 300));
   // Results shows its first walkthrough open, so the picture has its cards.
   if (name === 'finished') {

@@ -173,6 +173,19 @@ class TestPicks
         assertThat(fresh - twice).isEqualTo(30);
     }
 
+    @Test
+    void aPickKeptForTomorrowLeadsItsKindOnTheNextList()
+    {
+        AgendaItem shown = Picks.candidates(day(), context(PickSettings.DEFAULT, ImmutableList.of())).stream()
+                .filter(candidate -> candidate.item().ref().equals("pr:owner/repo#101")).findFirst().orElseThrow().item();
+        AgendaDay kept = earlierDay(shown, NOW.minus(Duration.ofDays(1))).withMarks(ImmutableMap.of(shown.ref(), AgendaDay.Mark.TOMORROW));
+        AgendaDay older = earlierDay(shown, NOW.minus(Duration.ofDays(2))).withMarks(ImmutableMap.of(shown.ref(), AgendaDay.Mark.TOMORROW));
+        int fresh = points("pr:owner/repo#101", ImmutableList.of());
+        // Kept, it is not stale either; kept only on an older list and shown since without a mark, it is stale once.
+        assertThat(points("pr:owner/repo#101", ImmutableList.of(kept)) - fresh).isEqualTo(Picks.KEPT);
+        assertThat(points("pr:owner/repo#101", ImmutableList.of(earlierDay(shown, NOW.minus(Duration.ofDays(1))), older)) - fresh).isEqualTo(-15);
+    }
+
     private int points(String ref, List<AgendaDay> earlier)
     {
         return Picks.candidates(day(), context(PickSettings.DEFAULT, earlier)).stream().filter(candidate -> candidate.item().ref().equals(ref)).findFirst()
@@ -240,7 +253,7 @@ class TestPicks
     private static AgendaDay earlierDay(AgendaItem item, Instant at)
     {
         return new AgendaDay(LocalDate.ofInstant(at, ZoneOffset.UTC), at, at.minus(Duration.ofDays(1)), at, ImmutableSet.of(), ImmutableList.of(item),
-                ImmutableMap.of(), Optional.empty());
+                ImmutableMap.of(), Optional.empty(), Optional.empty());
     }
 
     private static AgendaCalendar calendar(boolean allDay, String from, String to)
