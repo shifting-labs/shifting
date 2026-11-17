@@ -59,11 +59,11 @@ public class RelatedWorkspaceBridgeResolverImpl
         return services.getObject().eligible(taskId)
                 // App Server cannot add dynamic root tools to a previously created thread.
                 .filter(task -> task.laneId().usesClaude() || task.sessionReference().stream().noneMatch(reference -> reference.contractVersion() == 1))
-                .flatMap(task -> turns.findActive(TaskId.valueOf(taskId)))
-                .map(turn -> new RelatedWorkspaceBridge(json -> call(taskId, turn.id(), json)));
+                .flatMap(task -> turns.findActive(TaskId.valueOf(taskId))
+                        .map(turn -> new RelatedWorkspaceBridge(json -> call(taskId, task.workspaceId().orElseThrow(), turn.id(), json))));
     }
 
-    private String call(String taskId, TurnId turnId, String json)
+    private String call(String taskId, String workspaceId, TurnId turnId, String json)
     {
         try {
             Request request = REQUESTS.readValue(json, Request.class);
@@ -72,7 +72,7 @@ public class RelatedWorkspaceBridgeResolverImpl
                 case Read read -> services.getObject().read(taskId, turnId, read.operationKey());
                 case DiscoverBackport ignored -> chains.getObject().discover(taskId, turnId);
                 case ReadChain read -> chains.getObject().read(taskId, turnId, read.chainId());
-                case Start start -> services.getObject().start(taskId, turnId, start.request());
+                case Start start -> services.getObject().start(taskId, turnId, start.request(workspaceId));
                 case SaveChain save -> chains.getObject().save(taskId, turnId, save.request(taskId));
             };
             return mapper.writeValueAsString(result);
@@ -116,18 +116,21 @@ public class RelatedWorkspaceBridgeResolverImpl
         }
     }
 
-    private record Start(String operationKey, String workspaceId, RelatedWorkspaceWork.Purpose purpose, String question, Optional<String> commit,
+    /** Without a workspace, the work is split into its own task in this task's workspace. */
+    private record Start(String operationKey, Optional<String> workspaceId, RelatedWorkspaceWork.Purpose purpose, String question, Optional<String> commit,
             Optional<String> revision) implements Request
     {
         private Start
         {
             // Reuse the service's admission contract before dispatch, including its purpose/commit relationship.
-            new RelatedWorkspaceWork.Request(operationKey, workspaceId, purpose, question, commit, revision);
+            // "this" stands in for the task's own workspace, which request() fills in.
+            requireNonNull(workspaceId, "workspaceId is null");
+            new RelatedWorkspaceWork.Request(operationKey, workspaceId.orElse("this"), purpose, question, commit, revision);
         }
 
-        RelatedWorkspaceWork.Request request()
+        RelatedWorkspaceWork.Request request(String sourceWorkspaceId)
         {
-            return new RelatedWorkspaceWork.Request(operationKey, workspaceId, purpose, question, commit, revision);
+            return new RelatedWorkspaceWork.Request(operationKey, workspaceId.orElse(sourceWorkspaceId), purpose, question, commit, revision);
         }
     }
 

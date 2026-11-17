@@ -22,7 +22,12 @@ public record RelatedWorkspaceBridge(Function<String, String> call)
 {
     public static final String TOOL_NAME = "related_workspace_work";
     public static final String INSTRUCTION = """
-            Use related_workspace_work only for work the user requested. START requires a related destination from the turn's list.
+            Use related_workspace_work only for work the user requested. START requires a related destination from the turn's list,
+            except a split: FIX with no workspaceId starts the work as its own task, branch and pull request in this repository,
+            cut from its default branch. A user message beginning @split-work asks for a split; so do words such as
+            'create a task to do it' or 'split these changes into their own PR'. Without named work, split what was just discussed.
+            The split task sees this repository's commits: commit work already done here and name those commits in the question
+            for it to cherry-pick. When the user asked to move work out, remove it from this task's branch after the split starts.
             START creates an ordinary conversation there; READ returns only your linked work's status and requested-turn answer.
             Use a stable operationKey for the same request, including retries. Never reuse it for different work.
             INVESTIGATE needs the exact commit and its revision label. Resolve versions from build evidence first, never guess.

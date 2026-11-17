@@ -141,8 +141,9 @@ public class RelatedWorkspaceWork
         }
     }
 
+    /** {@code kind} is empty for work split into its own task in the source's workspace, which is related to nothing. */
     public record Link(String sourceTaskId, String sourceTurnId, String targetTaskId, Request request, String repository,
-            WorkspaceRelationships.Kind kind, AgentLaneId laneId, AgentTaskDefaults defaults, Instant createdAt, Optional<String> failure)
+            Optional<WorkspaceRelationships.Kind> kind, AgentLaneId laneId, AgentTaskDefaults defaults, Instant createdAt, Optional<String> failure)
     {
         Link withFailure(Optional<String> failure)
         {
@@ -160,6 +161,8 @@ public class RelatedWorkspaceWork
 
     /** Skipped also counts cancelled and neutral runs: neither passes nor blocks. */
     public record Checks(int passed, int failed, int pending, int skipped) {}
+
+    private record Destination(String repository, Path checkout, Optional<WorkspaceRelationships.Kind> kind) {}
 
     /**
      * The agent asks for this work, not the user, so it can reach no further than the scope the user accepted for the task
@@ -191,13 +194,12 @@ public class RelatedWorkspaceWork
                     checkArgument(saved.orElseThrow().request().equals(request), "The request changed; choose a new operationKey");
                     return saved.orElseThrow();
                 }
-                var destination = relationships.requireRelated(workspaceId, request.workspaceId());
-                var kind = relationships.related(workspaceId).stream().filter(value -> value.workspaceId().equals(destination.id())).findFirst().orElseThrow().position().kind();
-                var model = models.agentModel(AgentModelType.DEVELOPMENT, Optional.of(destination.id()));
+                Destination destination = destination(workspaceId, request);
+                var model = models.agentModel(AgentModelType.DEVELOPMENT, Optional.of(request.workspaceId()));
                 var automation = request.purpose() == Purpose.INVESTIGATE ? INVESTIGATION : withinSource(appSettings.developmentAutomation(), sourceTaskId);
                 var defaults = new AgentTaskDefaults(Optional.of(model.model()), model.effort(), AgentPermissionPolicy.AUTO).withDevelopmentAutomation(automation);
                 Link created = new Link(sourceTaskId, acceptedTurn.toString(), TaskId.random().toString(), request,
-                        destination.monitoredRepository().fullName(), kind, new AgentLaneId(model.configId()), defaults, Instant.now(), Optional.empty());
+                        destination.repository(), destination.kind(), new AgentLaneId(model.configId()), defaults, Instant.now(), Optional.empty());
                 save(workspaceId, created);
                 return created;
             });
@@ -214,9 +216,9 @@ public class RelatedWorkspaceWork
             try {
                 requireTurn(sourceTaskId, acceptedTurn, true);
                 var destination = requireDestination(workspaceId, link);
-                checkArgument(Files.exists(Path.of(destination.localRepositoryPath()).resolve(".git")), "Related workspace checkout is unavailable");
+                checkArgument(Files.exists(destination.checkout().resolve(".git")), "Related workspace checkout is unavailable");
                 if (request.commit().isPresent()) {
-                    var local = repositories.requireLocalRepository(destination.id());
+                    var local = repositories.requireLocalRepository(request.workspaceId());
                     String sha = request.commit().orElseThrow();
                     var resolved = git.run(local.repository(), "rev-parse", "--verify", "--end-of-options", sha + "^{commit}");
                     checkArgument(resolved.successful() && !resolved.truncated() && resolved.output().strip().equals(sha),
@@ -260,11 +262,24 @@ public class RelatedWorkspaceWork
                 .findFirst().map(link -> view(source, link)));
     }
 
-    private Workspace requireDestination(String workspaceId, Link link)
+    private Destination requireDestination(String workspaceId, Link link)
     {
-        var destination = relationships.requireRelated(workspaceId, link.request().workspaceId());
-        checkArgument(destination.monitoredRepository().fullName().equalsIgnoreCase(link.repository()), "Related repository routing changed");
+        Destination destination = destination(workspaceId, link.request());
+        checkArgument(destination.repository().equalsIgnoreCase(link.repository()), "Related repository routing changed");
         return destination;
+    }
+
+    /** A related workspace, or the source's own for a fix split into its own task, branch and pull request. */
+    private Destination destination(String workspaceId, Request request)
+    {
+        if (request.workspaceId().equals(workspaceId)) {
+            checkArgument(request.purpose() == Purpose.FIX, "Investigations run in a related workspace; split work here as a FIX");
+            var local = repositories.requireLocalRepository(workspaceId);
+            return new Destination(local.monitoredRepository().fullName(), local.repository(), Optional.empty());
+        }
+        Workspace related = relationships.requireRelated(workspaceId, request.workspaceId());
+        var kind = relationships.related(workspaceId).stream().filter(value -> value.workspaceId().equals(related.id())).findFirst().orElseThrow().position().kind();
+        return new Destination(related.monitoredRepository().fullName(), Path.of(related.localRepositoryPath()), Optional.of(kind));
     }
 
     private AgentTask requireTurn(String taskId, TurnId turnId, boolean start)
@@ -341,7 +356,8 @@ public class RelatedWorkspaceWork
         return new View(workspaceId, source.map(task -> task.repository().toString()).orElse(workspaceId), link.sourceTaskId(),
                 source.map(AgentTask::title).orElse("Unavailable conversation"), link.sourceTurnId(),
                 target.map(task -> task.id().toString()).orElse(null), link.request().workspaceId(), target.map(AgentTask::title).orElse("Not started"),
-                link.repository(), link.kind().name(), link.request().purpose().name(), link.request().question(), link.request().revision().orElse("default branch"),
+                link.repository(), link.kind().map(Enum::name).orElse("SAME"), link.request().purpose().name(), link.request().question(),
+                link.request().revision().orElse("default branch"),
                 target.flatMap(AgentTask::taskWorktree).map(worktree -> worktree.startCommit()).or(() -> link.request().commit()), state,
                 turn.map(value -> value.id().toString()), result, limitation, link.createdAt(), source.flatMap(AgentTask::archivedAt).isPresent(),
                 relationships.related(workspaceId).stream().filter(value -> value.workspaceId().equals(link.request().workspaceId())).findFirst()

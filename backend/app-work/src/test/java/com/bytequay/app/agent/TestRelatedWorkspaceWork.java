@@ -460,6 +460,36 @@ class TestRelatedWorkspaceWork
         assertThat(created.getValue().defaults().developmentAutomation()).contains(new DevelopmentAutomation(true, AutomationLevel.DRAFT_PR, Optional.empty()));
     }
 
+    @Test
+    @SuppressWarnings("unchecked")
+    void splitsAFixIntoItsOwnTaskInTheSourceWorkspaceWhenNoWorkspaceIsNamed()
+    {
+        source = task(source.id(), "iceberg", source.defaults());
+        taskData.put(source.id(), source);
+        var service = service();
+        ObjectProvider<RelatedWorkspaceWork> provider = mock(ObjectProvider.class);
+        when(provider.getObject()).thenReturn(service);
+        var bridge = new RelatedWorkspaceBridgeResolverImpl(provider, turns, new ObjectMapper().findAndRegisterModules(), mock(ObjectProvider.class))
+                .resolve(source.id().toString()).orElseThrow();
+
+        assertThat(bridge.call().apply("""
+                {"action":"START","operationKey":"split","purpose":"FIX","question":"Move the logging change into its own pull request"}
+                """)).contains("RUNNING");
+
+        var view = service.read(source.id().toString(), sourceTurn.id(), "split");
+        assertThat(view.targetWorkspaceId()).isEqualTo("iceberg");
+        assertThat(view.repository()).isEqualTo("apache/iceberg");
+        assertThat(view.kind()).isEqualTo("SAME");
+        assertThat(view.direction()).isEmpty();
+        AgentTask target = taskData.get(TaskId.valueOf(view.targetTaskId()));
+        assertThat(target.workspaceId()).contains("iceberg");
+        assertThat(target.worktree()).isNotEqualTo(source.worktree());
+        verify(relationships, never()).requireRelated(anyString(), anyString());
+        assertThatThrownBy(() -> bridge.call().apply("""
+                {"action":"START","operationKey":"look","purpose":"INVESTIGATE","question":"Check API behavior","commit":"%s","revision":"v1"}
+                """.formatted(oldCommit))).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("related workspace");
+    }
+
     private RelatedWorkspaceWork service()
     {
         return new RelatedWorkspaceWork(settings, new ObjectMapper().findAndRegisterModules(), relationships, repositories, tasks, turns,
