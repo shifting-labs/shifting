@@ -13,14 +13,12 @@
  */
 package com.bytequay.persistence.sqlite.repository;
 
-import com.bytequay.agent.core.TurnTokenUsage;
 import com.bytequay.persistence.sqlite.entity.AgentTurnEntity;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
-import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -58,15 +56,6 @@ public interface AgentTurnJpaRepository
     List<AgentTurnEntity> findLatestDevelopmentResults(@Param("ids") Set<String> taskIds);
 
     List<AgentTurnEntity> findByActiveTaskIdIsNotNullOrderByCreatedAtAsc();
-
-    // A turn records its lane only when it differs from the task's.
-    @Query("""
-            SELECT new com.bytequay.agent.core.TurnTokenUsage(turn.createdAt, COALESCE(turn.settings.laneId, task.laneId),
-                turn.metrics.inputTokens, turn.metrics.cachedInputTokens, turn.metrics.outputTokens)
-            FROM AgentTurnEntity turn JOIN AgentTaskEntity task ON task.id = turn.taskId
-            WHERE turn.createdAt >= :since AND (turn.metrics.inputTokens > 0 OR turn.metrics.outputTokens > 0)
-            """)
-    List<TurnTokenUsage> findTokenUsage(@Param("since") Instant since);
 
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("DELETE FROM AgentTurnEntity turn WHERE turn.taskId = :taskId")

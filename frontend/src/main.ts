@@ -1480,7 +1480,6 @@ function registerIpc(): void {
 
   ipcMain.handle('usage:accounts', () =>
     backendJson(`${backendBase()}/agent/usage`).then(parseUsageAccounts));
-  ipcMain.handle('usage:tokens', () => backendJson(`${backendBase()}/agent/usage/tokens`));
   ipcMain.handle('usage:read', (_event, accountId: string) => {
     if (typeof accountId !== 'string' || !/^(codex|claude|(?:claude-account|api-key)-[a-z0-9-]+)$/.test(accountId)) throw new Error('Invalid usage account');
     return backendJson(`${backendBase()}/agent/usage/${encodeURIComponent(accountId)}`).then(parseProviderUsage);

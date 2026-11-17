@@ -1358,14 +1358,6 @@ export type ModelApiKeyDto = {
 };
 
 export type UsageAccountDto = { id: string; label: string };
-/** Days with any use, oldest first; cached input tokens are part of the input tokens. */
-export type TokenActivityDto = {
-  days: Array<{ date: string; inputTokens: number; cachedInputTokens: number; outputTokens: number }>;
-  codexTokens: number;
-  claudeTokens: number;
-  otherTokens: number;
-};
-
 export type ProviderUsageWindowDto = {
   id: string;
   label: string;
@@ -2251,7 +2243,6 @@ export type Bridge = LabBridge & WorkItemBridge & JiraBridge & GoogleBridge & Ar
 
   getUsageAccounts: () => Promise<UsageAccountDto[]>;
   getProviderUsage: (accountId: string) => Promise<ProviderUsageDto>;
-  getTokenActivity: () => Promise<TokenActivityDto>;
   getModelSettings: (workspaceId?: string) => Promise<ModelSettingsDto>;
   refreshModelSettings: (force?: boolean, workspaceId?: string) => Promise<ModelSettingsDto>;
   setAgentModel: (

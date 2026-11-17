@@ -466,7 +466,6 @@ async function latestSummary(): Promise<void> {
     getUserProfile: async () => { throw new Error('Profile unavailable'); },
     listWorkspaces: async (): ReturnType<Bridge['listWorkspaces']> => [],
     listHostingAccounts: async (): ReturnType<Bridge['listHostingAccounts']> => [],
-    getTokenActivity: async (): ReturnType<Bridge['getTokenActivity']> => ({ days: [], codexTokens: 0, claudeTokens: 0, otherTokens: 0 }),
     listJiraConnections: async (): ReturnType<Bridge['listJiraConnections']> => [],
     listJiraAttention: async (): ReturnType<Bridge['listJiraAttention']> => [],
     getModelSettings: async (): Promise<Pick<ModelSettingsDto, 'providers'>> => ({ providers: [] }),

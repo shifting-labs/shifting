@@ -34,6 +34,7 @@ import type { CircleAvatar, TeamActivityFilter, TeamCircle, TeamCoverage, TeamCr
 import { updateTeams, useTeams } from './useTeams';
 import { useTeamActivity } from './useTeamActivity';
 import './teams.css';
+import ContributionCard from '../home/ContributionCard';
 
 type Tab = 'needs' | 'activity' | 'members' | 'insights';
 const TABS: [Tab, string][] = [['needs', 'Needs you'], ['activity', 'Activity'], ['members', 'Members'], ['insights', 'Insights']];
@@ -348,6 +349,7 @@ export default function TeamsPage() {
             </button>}
           </div>
         </header>
+        <ContributionCard key={directory.accountId} provider={directory.server.provider} accountId={directory.accountId} login={directory.accountLogin} />
 
         <div className="bq-page-tabs">
           <nav className="bq-page-tabs__list" role="tablist" aria-label="Circle views"

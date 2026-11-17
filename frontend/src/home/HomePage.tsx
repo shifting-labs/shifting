@@ -33,7 +33,6 @@ import {
   type AttentionItem,
   type Handled,
 } from './attention';
-import ContributionCard from './ContributionCard';
 import DoneList from './DoneList';
 import { isoDay } from '../recent/model';
 import AssistantDoors from './AssistantDoors';
@@ -206,8 +205,6 @@ function HomePage({
           </button>
         </div>
       )}
-      {/* ── Contribution card: graph + bio ── */}
-      <ContributionCard profile={profile} profileLoading={loading} onSelectDay={setDoneDay} />
       {!wide && todayList}
       {!wide && doneList}
 

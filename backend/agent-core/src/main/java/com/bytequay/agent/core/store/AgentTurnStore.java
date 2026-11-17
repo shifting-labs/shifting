@@ -17,9 +17,7 @@ import com.bytequay.agent.core.AgentTurn;
 import com.bytequay.agent.core.AgentTurnNotFoundException;
 import com.bytequay.agent.core.TaskId;
 import com.bytequay.agent.core.TurnId;
-import com.bytequay.agent.core.TurnTokenUsage;
 
-import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -97,9 +95,6 @@ public interface AgentTurnStore
 
     /** Returns each task's latest development result, excluding summary refinement turns. */
     Map<TaskId, AgentTurn> findLatestDevelopmentResults(Set<TaskId> taskIds);
-
-    /** Returns the token counts of turns created at or after {@code since} that used any tokens. */
-    List<TurnTokenUsage> listTokenUsage(Instant since);
 
     /**
      * Returns accepted and running turns that require interruption during startup

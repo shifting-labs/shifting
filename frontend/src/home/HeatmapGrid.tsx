@@ -23,7 +23,7 @@ const COL_PAD = 28;
 const MONTH_LABELS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 /** Each source keeps its own hue so a glance tells which card is in front; level 0 is shared. */
-export type HeatmapTone = 'github' | 'gitlab' | 'tokens';
+export type HeatmapTone = 'github' | 'gitlab';
 
 export function levelColor(tone: HeatmapTone, level: number): string {
   return level === 0 ? 'var(--heatmap-0)' : tone === 'github' ? `var(--heatmap-${level})` : `var(--heatmap-${tone}-${level})`;
