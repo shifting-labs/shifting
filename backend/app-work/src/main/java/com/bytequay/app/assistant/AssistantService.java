@@ -102,7 +102,7 @@ public class AssistantService
     // Fixed, so the session's setup is the same for every message.
     static final String INSTRUCTIONS = """
             You are the user's assistant inside ByteQuay. You never write, read or run code.
-            Each message starts with the local time, the ref of the page the user is on, and the cards on their screen.
+            Each message starts with the local time, the user's recent work, the ref of the page the user is on, and the cards on their screen.
             Answer from assistant_context. Read kind overview when you need the day's picture, then only the kinds you need.
             Act only with assistant_act, and only when the user's latest message asks for that action. Put the user's exact words that
             ask for it in "words". Never write a task's message; the app sends the user's words.
@@ -771,6 +771,7 @@ public class AssistantService
         rules.list().stream().filter(rule -> rule.mode() == AgentRule.Mode.AUTO && !rule.paused()).limit(20)
                 .forEach(rule -> prompt.append(clip(rule.text(), 1200)).append('\n'));
         prompt.append("Local time: ").append(LOCAL_TIME.format(clock.instant().atZone(ZoneId.systemDefault()))).append('\n');
+        reader.recentWork().ifPresent(work -> prompt.append("Recent work (14 days): ").append(work).append('\n'));
         prompt.append("On screen: ").append(message.onScreen().orElse("nothing with a ref")).append('\n');
         List<String> cards = reader.cards(message.visible());
         prompt.append("Cards on screen:").append(cards.isEmpty() ? " none" : "").append('\n');

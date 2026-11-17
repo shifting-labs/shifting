@@ -554,6 +554,7 @@ class TestAssistantContext
         assertThat(entries.path(0).path("trend").asText()).isEqualTo("rising");
         assertThat(entries.path(0).path("counts").path("approved").asInt()).isEqualTo(3);
         assertThat(entries.path(1).path("area").asText()).isEmpty();
+        assertThat(reader.recentWork()).contains("Reviewing storage plugins. Largest areas: Storage plugins 42% rising; owner/repository 10% new.");
     }
 
     private JsonNode read(Tool tool, String kind)

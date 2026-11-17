@@ -80,6 +80,7 @@ import static com.google.common.base.Preconditions.checkArgument;
 import static com.google.common.collect.ImmutableList.toImmutableList;
 import static com.google.common.collect.ImmutableMap.toImmutableMap;
 import static java.util.Objects.requireNonNull;
+import static java.util.stream.Collectors.joining;
 
 /**
  * Reads what the assistant's {@code assistant_context} answers, fresh on every call: the agenda's pages over the stores as they are
@@ -95,6 +96,7 @@ class AssistantReader
     private static final int DETAIL = 400;
     private static final Set<String> LOOKUP_REFS = ImmutableSet.of("pr", "task", "review", "work");
     private static final Set<String> RESULT_REFS = ImmutableSet.of("task", "review");
+    private static final int RECENT_AREAS = 3;
 
     private final AgendaReader agenda;
     private final AgendaStore agendas;
@@ -459,6 +461,19 @@ class AssistantReader
     }
 
     record Areas(String kind, Optional<String> summary, List<AreaEntry> entries) {}
+
+    /** A line on the user's recent work for every message, so a conversation starts knowing it: the day's summary and the largest areas. */
+    Optional<String> recentWork()
+    {
+        AreaProfile profile = areas.current();
+        if (profile.areas().isEmpty()) {
+            return Optional.empty();
+        }
+        String largest = profile.areas().stream().limit(RECENT_AREAS)
+                .map(area -> "%s %d%% %s".formatted(area.name().orElse(area.key()), Math.round(area.share() * 100), lower(area.trend())))
+                .collect(joining("; "));
+        return Optional.of(profile.summary().map(summary -> summary + " ").orElse("") + "Largest areas: " + largest + ".");
+    }
 
     record AreaEntry(String area, Optional<String> name, String repository, int percent, String trend, Map<String, Integer> counts, List<String> titles) {}
 

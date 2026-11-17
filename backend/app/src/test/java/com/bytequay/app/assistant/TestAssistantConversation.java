@@ -245,6 +245,7 @@ class TestAssistantConversation
     void keepsEachConversationApartWithItsOwnSessionAndFolder()
     {
         now.set(local("2026-10-17T23:30"));
+        when(reader.recentWork()).thenReturn(Optional.of("Largest areas: Storage plugins 42% rising."));
         String first = assistant.send(C1, "what's waiting on me?", ImmutableList.of("approval:a1"), Optional.of("pr:owner/repository#31402"), "key-1");
         waitForReply();
         // A conversation goes on past midnight in the same session.
@@ -270,7 +271,8 @@ class TestAssistantConversation
         assertThat(agent.opened().getFirst().resumed()).isEmpty();
         assertThat(agent.opened().get(1).resumed()).contains(new SessionRef("claude", "1:session-1"));
         assertThat(prompts.getFirst())
-                .contains("On screen: pr:owner/repository#31402", "- approval:a1: Retry Iceberg commit · Allow Claude Bash", "The user's message:\nwhat's waiting on me?")
+                .contains("Recent work (14 days): Largest areas: Storage plugins 42% rising.", "On screen: pr:owner/repository#31402",
+                        "- approval:a1: Retry Iceberg commit · Allow Claude Bash", "The user's message:\nwhat's waiting on me?")
                 .doesNotContain("Earlier in this conversation");
         assertThat(prompts.get(1)).contains("Cards on screen: none").doesNotContain("Earlier in this conversation");
         assertThat(store.conversations.get(C1).served()).containsOnlyKeys("task:t1", "ws:ws1");
