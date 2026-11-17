@@ -14,12 +14,22 @@
 package com.bytequay.app.activity;
 
 import com.bytequay.app.config.WriteVersion;
+import com.bytequay.app.service.done.DoneService;
 import com.bytequay.core.domain.Activity;
+import com.bytequay.core.domain.DoneActivity;
+import com.bytequay.core.domain.DoneItem;
 import com.bytequay.core.domain.RecentItemType;
 import com.bytequay.core.domain.RecentReason;
 import com.bytequay.core.domain.RecentTouch;
+import com.bytequay.core.domain.RepoRef;
+import com.bytequay.core.domain.Workspace;
+import com.bytequay.core.hosting.HostingServer;
+import com.bytequay.core.memory.Memory;
+import com.bytequay.core.memory.MemorySource;
+import com.bytequay.core.memory.MemoryStore;
 import com.bytequay.core.store.ActivityStore;
 import com.bytequay.core.store.RecentStore;
+import com.bytequay.core.store.WorkspaceStore;
 import com.google.common.collect.ImmutableList;
 import org.junit.jupiter.api.Test;
 
@@ -47,32 +57,62 @@ class TestActivityCollector
     private static final Instant NOW = Instant.parse("2026-11-17T09:00:00Z");
 
     @Test
-    void keepsTheUsersInAppActionsForNinetyDaysAndRereadsOnlyAfterAChange()
+    void keepsWhatTheUserDidForNinetyDaysCountingEachActionOnceAndAskingTheHostOnceADay()
     {
-        RecentStore recent = mock(RecentStore.class);
         LocalDate today = LocalDate.ofInstant(NOW, ZoneId.systemDefault());
-        RecentTouch approved = touch("pr:41", RecentItemType.PULL_REQUEST, today, RecentReason.APPROVED, 12, "owner/repo", "Fix the flaky test");
-        RecentTouch prompted = touch("task:7f3c", RecentItemType.TASK, today, RecentReason.PROMPTED, null, null, "Add a cache");
-        when(recent.findTouches(any(), any())).thenReturn(ImmutableList.of(approved, prompted));
+        RecentStore recent = mock(RecentStore.class);
+        when(recent.findTouches(any(), any())).thenReturn(ImmutableList.of(
+                touch("pr:41", RecentItemType.PULL_REQUEST, today, RecentReason.APPROVED, 12, "owner/repo", "Fix the flaky test"),
+                touch("task:7f3c", RecentItemType.TASK, today, RecentReason.PROMPTED, null, null, "Add a cache")));
+        MemoryStore memories = mock(MemoryStore.class);
+        when(memories.list("ws-1")).thenReturn(ImmutableList.of(memory("m1", true), memory("m2", false)));
+        WorkspaceStore workspaces = mock(WorkspaceStore.class);
+        when(workspaces.findAll()).thenReturn(ImmutableList.of(workspace("ws-1", "owner", "repo")));
+        DoneService done = mock(DoneService.class);
+        when(done.done(any(), any())).thenReturn(new DoneActivity(ImmutableList.of(
+                DoneItem.github(DoneItem.Kind.APPROVED, "Fix the flaky test", "owner/repo", 12, NOW),
+                DoneItem.github(DoneItem.Kind.MERGED, "Expose snapshot id in table metadata", "owner/repo", 9, NOW),
+                DoneItem.local(DoneItem.Kind.TASK_DONE, "Add a cache", "ws-1", "7f3c", NOW)), true));
         MemoryActivities activities = new MemoryActivities();
-        Activity old = new Activity("touch:pr:9@2026-08-01:READ", NOW.minus(ActivityCollector.KEPT).minusSeconds(1), Activity.Verb.READ, Optional.empty(), "pr:9",
-                "Old", ImmutableList.of());
-        activities.saveAll(ImmutableList.of(old));
-        ActivityCollector collector = new ActivityCollector(recent, activities, new WriteVersion(), Clock.fixed(NOW, ZoneOffset.UTC));
+        activities.saveAll(ImmutableList.of(new Activity("READ:pr:9@2026-08-01", NOW.minus(ActivityCollector.KEPT).minusSeconds(1), Activity.Verb.READ, Optional.empty(),
+                "pr:9", "Old", ImmutableList.of())));
+        ActivityCollector collector = new ActivityCollector(recent, memories, workspaces, done, activities, new WriteVersion(), Clock.fixed(NOW, ZoneOffset.UTC));
 
         collector.collect();
         collector.collect();
 
-        assertThat(activities.since(Instant.EPOCH)).containsExactly(
-                new Activity("touch:pr:41@" + today + ":APPROVED", NOW, Activity.Verb.APPROVED, Optional.of("owner/repo"), "owner/repo#12", "Fix the flaky test",
+        Optional<String> repository = Optional.of("owner/repo");
+        assertThat(activities.since(Instant.EPOCH)).containsExactlyInAnyOrder(
+                new Activity("APPROVED:owner/repo#12@" + today, NOW, Activity.Verb.APPROVED, repository, "owner/repo#12", "Fix the flaky test", ImmutableList.of()),
+                new Activity("PROMPTED:task:7f3c@" + today, NOW, Activity.Verb.PROMPTED, Optional.empty(), "task:7f3c", "Add a cache", ImmutableList.of()),
+                new Activity("SHIPPED:owner/repo#9@" + today, NOW, Activity.Verb.SHIPPED, repository, "owner/repo#9", "Expose snapshot id in table metadata",
                         ImmutableList.of()),
-                new Activity("touch:task:7f3c@" + today + ":PROMPTED", NOW, Activity.Verb.PROMPTED, Optional.empty(), "task:7f3c", "Add a cache", ImmutableList.of()));
+                new Activity("TASK_DONE:task:7f3c@" + today, NOW, Activity.Verb.TASK_DONE, repository, "task:7f3c", "Add a cache", ImmutableList.of()),
+                new Activity("LESSON_KEPT:memory:m1@" + today, NOW, Activity.Verb.LESSON_KEPT, repository, "memory:m1", "Read snapshot ids from committed metadata",
+                        ImmutableList.of()));
         verify(recent, times(1)).findTouches(LocalDate.ofInstant(NOW.minus(ActivityCollector.KEPT), ZoneId.systemDefault()), today);
+        // Ninety days take three reads of at most 31 days, and the next pass the same day asks nothing.
+        verify(done, times(3)).done(any(), any());
     }
 
     private static RecentTouch touch(String itemKey, RecentItemType type, LocalDate day, RecentReason reason, Integer number, String repo, String title)
     {
         return new RecentTouch(itemKey + "@" + day, type, itemKey, day, NOW, reason, 1, number, title, repo, null, null, false, null, null);
+    }
+
+    private static Memory memory(String id, boolean user)
+    {
+        Memory.Origin origin = user ? Memory.Origin.USER_EDIT : new Memory.Origin(false, "Saved by a task", Optional.of("task-1"));
+        return new Memory(id, "ws-1", Memory.Kind.RULE, "Read snapshot ids from committed metadata", "Use the committed metadata, not the staged copy.",
+                ImmutableList.of(), ImmutableList.of(MemorySource.page("https://example.com/notes", "committed metadata", NOW, Optional.empty())), origin, 1,
+                Optional.empty(), 0, 0, ImmutableList.of(), NOW, NOW);
+    }
+
+    private static Workspace workspace(String id, String owner, String repo)
+    {
+        return new Workspace(id, owner + "/" + repo, 1L, RepoRef.of(owner, repo), Optional.empty(), Optional.empty(), 1L, RepoRef.of(owner, repo),
+                Workspace.Topology.DIRECT, "main", "https://github.com/" + owner + "/" + repo + ".git", Optional.empty(), Optional.empty(), "/tmp/" + id,
+                Optional.empty(), Optional.empty(), 0, NOW, NOW, HostingServer.GITHUB_COM);
     }
 
     private static final class MemoryActivities

@@ -53,6 +53,16 @@ public record Activity(String key, Instant at, Verb verb, Optional<String> repos
         COMMENTED,
         CHANGES_REQUESTED,
         APPROVED,
-        MERGED
+        /** Merged a pull request, the user's or someone else's. */
+        MERGED,
+        /** Reviewed without approving or asking for changes. */
+        REVIEWED,
+        /** The user's own pull request was merged, by anyone. */
+        SHIPPED,
+        CLOSED,
+        TASK_DONE,
+        WORK_DONE,
+        /** Saved or edited a lesson for agents. */
+        LESSON_KEPT
     }
 }
