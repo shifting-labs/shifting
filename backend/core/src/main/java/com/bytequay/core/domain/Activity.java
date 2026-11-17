@@ -1,0 +1,58 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package com.bytequay.core.domain;
+
+import com.google.common.collect.ImmutableList;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.Optional;
+
+import static com.bytequay.core.domain.Checks.checkOptionalText;
+import static com.bytequay.core.domain.Checks.checkText;
+import static java.util.Objects.requireNonNull;
+
+/**
+ * One thing the user did, kept so the Assistant knows what they worked on, when and where.
+ *
+ * @param key the source's own name for the action, so collecting it again replaces it instead of adding a copy
+ * @param repository where it happened, such as "acme/warehouse", when the item belongs to a repository
+ * @param subject the item acted on, such as "acme/warehouse#12", or the source's key for an item without a number
+ * @param areas the parts of the repository the item touched, such as "plugin/storage"
+ */
+public record Activity(String key, Instant at, Verb verb, Optional<String> repository, String subject, String title, List<String> areas)
+{
+    public Activity
+    {
+        checkText(key, "key", 300);
+        requireNonNull(at, "at is null");
+        requireNonNull(verb, "verb is null");
+        checkOptionalText(repository, "repository", 300);
+        checkText(subject, "subject", 300);
+        requireNonNull(title, "title is null");
+        areas = ImmutableList.copyOf(areas);
+    }
+
+    public enum Verb
+    {
+        READ,
+        EDITED,
+        PROMPTED,
+        PUSHED,
+        COMMENTED,
+        CHANGES_REQUESTED,
+        APPROVED,
+        MERGED
+    }
+}
