@@ -11,7 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { useRef, useState, type ReactNode, type Ref, type TextareaHTMLAttributes } from 'react';
+import { useLayoutEffect, useRef, useState, type ReactNode, type Ref, type RefObject, type TextareaHTMLAttributes } from 'react';
 import { X } from 'lucide-react';
 
 export type ComposerProps = Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, 'children' | 'className' | 'onSubmit'> & {
@@ -33,6 +33,35 @@ export type ComposerProps = Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, 'c
   inlineHighlight?: { start: number; end: number; className: string; link?: { href: string; title: string; onOpen: () => void } };
 };
 
+/**
+ * Times the border light's corners by the card's sides, so it keeps one pace around a card of any shape.
+ * The stylesheet's own corner times only suit the usual card.
+ */
+function useEvenLight(light: RefObject<HTMLElement | null>): void {
+  useLayoutEffect(() => {
+    const element = light.current;
+    if (element === null) return;
+    const retime = () => {
+      const { offsetWidth: width, offsetHeight: height } = element;
+      if (width === 0 || height === 0) return;
+      const top = width / (2 * (width + height));
+      const corners = [[0, 0, 0], [width, 0, top], [width, height, 0.5], [0, height, 0.5 + top], [0, 0, 1]]
+        .map(([x, y, offset]) => ({ transform: `translate(${x}px, ${y}px)`, offset }));
+      for (const animation of element.getAnimations({ subtree: true })) {
+        if (animation.effect instanceof KeyframeEffect) animation.effect.setKeyframes(corners);
+      }
+    };
+    // A stylesheet change that restarts the light brings back the stylesheet's corner times.
+    element.addEventListener('animationstart', retime);
+    const resized = new ResizeObserver(retime);
+    resized.observe(element);
+    return () => {
+      element.removeEventListener('animationstart', retime);
+      resized.disconnect();
+    };
+  }, [light]);
+}
+
 /** Shared message entry, keyboard submission and controls; hosts own drafts and delivery. */
 export default function Composer({
   className = '', inputRef, header, notice, children, trailingActions, busy = false,
@@ -41,6 +70,8 @@ export default function Composer({
 }: ComposerProps) {
   const composing = useRef(false);
   const highlights = useRef<HTMLDivElement>(null);
+  const light = useRef<HTMLSpanElement>(null);
+  useEvenLight(light);
   const [draft, setDraft] = useState(input.defaultValue ?? '');
   const text = String(input.value ?? draft);
   const parts = text.split(/((?<![\p{L}\p{N}_@])@[\p{L}\p{N}_-]+)/gu);
@@ -50,7 +81,7 @@ export default function Composer({
     .map((part, index) => index % 2 === 1 ? <span className="agt-compose__keyword" key={index}>{part}</span> : part);
   const submit = () => { if (submitEnabled) onSubmit(); };
   return <div className={`agt-compose ${className}`.trim()} aria-busy={busy}>
-    <span className="agt-compose__streamer" aria-hidden="true" />
+    <span ref={light} className="agt-compose__streamer" aria-hidden="true" />
     {header}
     <div className={`agt-compose__field${parts.length > 1 || highlighted ? ' has-keywords' : ''}`}>
       <div ref={highlights} className="agt-compose__highlights" aria-hidden={link === undefined ? true : undefined} style={input.style}>

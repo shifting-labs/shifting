@@ -429,6 +429,8 @@
   pointer-events: none;
   mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
   mask-composite: exclude;
+  /* The light's corners are written in this box's own width and height. */
+  container-type: size;
 }
 
 .agt-compose__streamer::after {
@@ -439,10 +441,8 @@
   height: min(180px, 160%);
   aspect-ratio: 1;
   background: radial-gradient(closest-side, light-dark(#edfaffee, #b2d4e6bb), light-dark(#a3d8e8dd, #80b6ff99) 24%, light-dark(#839bd999, #637fb766) 50%, #91a8bf00);
-  /* Edge distance keeps the pace even on both the long sides and rounded corners. */
-  offset-path: border-box;
-  offset-anchor: center;
-  offset-rotate: 0deg;
+  /* The light's center rides the border. */
+  translate: -50% -50%;
   animation: agt-compose-streamer 14s linear infinite;
 }
 
@@ -458,9 +458,16 @@
   animation-play-state: paused;
 }
 
+/*
+ * Only the transform animates, so the compositor moves the light and the page does no work per frame; a motion
+ * path restyled the page on every frame. These corner times suit the usual card. Composer retimes them to the
+ * card's real sides, which keeps the pace even at any size.
+ */
 @keyframes agt-compose-streamer {
-  from { offset-distance: 0%; }
-  to { offset-distance: 100%; }
+  0%, 100% { transform: translate(0, 0); }
+  42% { transform: translate(100cqw, 0); }
+  50% { transform: translate(100cqw, 100cqh); }
+  92% { transform: translate(0, 100cqh); }
 }
 
 .agt-compose__field {
