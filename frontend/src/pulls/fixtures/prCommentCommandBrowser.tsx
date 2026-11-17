@@ -20,7 +20,8 @@ import type { ReviewDraftDto } from '../agent-review/contracts';
 import { element as fixtureElement, assert, changeInput, settle } from '../../fixtures/harness';
 import MarkdownEditor from '../MarkdownEditor';
 import { DiscussionComposer } from '../PullOverview';
-import { remotePullRequest, ReviewDialog } from '../PullsScreen';
+import { remotePullRequest } from '../model';
+import { ReviewDialog } from '../PullsScreen';
 import '../../css/base.css';
 
 const command = '/test-with-secrets';

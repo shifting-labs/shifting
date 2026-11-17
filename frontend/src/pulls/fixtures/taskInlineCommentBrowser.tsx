@@ -18,7 +18,7 @@ import AgentTaskScreen from '../../agents/AgentTaskScreen';
 import { createPreviewBridge } from '../../agents/fixtures/previewBridge';
 import type { AgentEventEnvelope } from '../../agents/events';
 import type { AgentQueuedInputDto, AgentStreamMessage, AgentTaskDto, AgentTurnDto, Bridge, DiffCommitDto, DiffFileDto } from '../../types';
-import { remotePullRequest } from '../PullsScreen';
+import { remotePullRequest } from '../model';
 import type { CreateLocalReviewRequest } from '../local-review/contracts';
 import type { LocalReviewMessageDto, LocalReviewThreadDto } from '../local-review/types';
 import { runScenarios, element as fixtureElement, assert, changeInput, settle } from '../../fixtures/harness';

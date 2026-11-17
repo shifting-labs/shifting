@@ -25,7 +25,7 @@ import { SUMMARY_REQUEST, type AskCommentDiscussionRequest, type TaskDiscussionD
 import type { Bridge } from '../../types';
 import type { FixableComment } from '../../agents/taskFix';
 import { element as fixtureElement, assert, settle } from '../../fixtures/harness';
-import { remotePullRequest } from '../PullsScreen';
+import { remotePullRequest } from '../model';
 import { errorMessage } from '../../errorMessage';
 
 const AT = '2026-09-27T00:00:00Z';

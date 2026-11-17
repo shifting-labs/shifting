@@ -18,7 +18,7 @@ import type { ReactNode } from 'react';
 import type { Bridge, PullTimelineCommentDto } from '../../types';
 import { element as fixtureElement, assert, settle, until } from '../../fixtures/harness';
 import PullOverview from '../PullOverview';
-import { remotePullRequest } from '../PullsScreen';
+import { remotePullRequest } from '../model';
 import ReviewCommentIndex, { commentIndexTarget } from '../ReviewCommentIndex';
 import AgentReviewTab from '../agent-review/AgentReviewTab';
 import { reviewFixture } from '../agent-review/fixtures/review';

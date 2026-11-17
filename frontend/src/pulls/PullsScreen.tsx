@@ -64,6 +64,7 @@ import {
   reconcilePostedComment,
   reconcilePullRequestDetail,
   reconcileSubmittedReview,
+  remotePullRequest,
   rowsForPullSearch,
   rowsForTab,
   tabForInitialPullRequest,
@@ -1300,44 +1301,6 @@ function PullsContent({
   );
 }
 
-export function remotePullRequest(detail: PullRequestDetailDto, viewerLogin?: string): PullRequestDto {
-  const origin = viewerLogin && detail.author?.toLowerCase() === viewerLogin.toLowerCase()
-    ? 'AUTHORED'
-    : isReviewRequestedForViewer(detail, viewerLogin ?? null) ? 'REVIEW_REQUESTED' : 'OTHER';
-  return {
-    id: detail.id,
-    repo: detail.repo,
-    number: detail.number,
-    title: detail.title ?? `${detail.repo} #${detail.number}`,
-    author: detail.author,
-    htmlUrl: detail.htmlUrl ?? '',
-    createdAt: detail.createdAt,
-    updatedAt: detail.updatedAt ?? detail.createdAt ?? new Date(0).toISOString(),
-    origin,
-    labels: detail.labels.map(label => label.name),
-    labelColors: Object.fromEntries(detail.labels.map(label => [label.name, label.color ?? 'd0d7de'])),
-    draft: detail.draft,
-    viewedAt: null,
-    reviewedAt: null,
-    handledAction: null,
-    requestedReviewers: detail.reviewers.map(reviewer => reviewer.login),
-    ciStatus: detail.ciStatus,
-    additions: detail.additions,
-    deletions: detail.deletions,
-    commentCount: detail.recentActivity.filter(item =>
-      item.eventType === 'commented' || item.eventType === 'reviewed').length,
-    state: detail.state,
-    mergeable: detail.mergeable,
-    mergeableState: detail.mergeableState,
-    headPushedAt: null,
-    headRef: detail.headRef,
-    monitoredAt: null,
-    activityAt: null,
-    reviewRequestedAt: null,
-    reviewDecision: null,
-  };
-}
-
 export function PullDetailHeader({
   pr,
   detail,
@@ -1494,12 +1457,6 @@ export function SubmitReviewButton({ pr, detail, review, onReviewChange, pending
     {open && <ReviewDialog pr={pr} detail={detail} review={review} onReviewChange={onReviewChange}
       onClose={() => setOpen(false)} onReviewSubmitted={onReviewSubmitted} />}
   </>;
-}
-
-export function isReviewRequestedForViewer(detail: PullRequestDetailDto | null, viewerLogin: string | null) {
-  return detail?.state?.toLowerCase() === 'open'
-    && Boolean(viewerLogin && detail.reviewers.some(reviewer =>
-      reviewer.login.toLowerCase() === viewerLogin.toLowerCase() && reviewer.state.toLowerCase() === 'pending'));
 }
 
 function PullActionSheet({ busy, onClose, children, footer }: {

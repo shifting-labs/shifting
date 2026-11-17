@@ -14,7 +14,7 @@
 
 import '../../css/markdown-editor.css';
 import { timelineActivity, prDetail } from './pullRequest';
-import { EMPTY_TIMELINE_PAYLOAD as payload } from '../model';
+import { EMPTY_TIMELINE_PAYLOAD as payload, remotePullRequest } from '../model';
 import { flushSync } from 'react-dom';
 import { createFixtureRoot } from '../../fixtures/reactFixture';
 import { workspaceFixture } from '../../workspaces/fixtures/workspace';
@@ -24,7 +24,7 @@ import PullOverview, { requestPullComment } from '../PullOverview';
 import PullRequestTaskActions from '../PullRequestTaskActions';
 import AgentReviewTab from '../agent-review/AgentReviewTab';
 import { PullRequestEpicCard, PullRequestEpicLink, usePullRequestEpic } from '../PullRequestEpic';
-import PullsScreen, { remotePullRequest, ReviewDialog } from '../PullsScreen';
+import PullsScreen, { ReviewDialog } from '../PullsScreen';
 import MergeBox from '../MergeBox';
 import ReviewTaskScreen from '../../agents/ReviewTaskScreen';
 import { TaskPullRequestView } from '../../agents/TaskPullRequestPanel';

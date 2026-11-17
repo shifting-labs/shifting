@@ -20,7 +20,7 @@ import { NO_AGENT_CAPABILITIES } from '../../agents/capabilities';
 import type { ConflictFixTarget } from '../ConflictFix';
 import MergeBox from '../MergeBox';
 import { prDetail } from './pullRequest';
-import { remotePullRequest } from '../PullsScreen';
+import { remotePullRequest } from '../model';
 import '../../css/base.css';
 import '../../css/pulls.css';
 
