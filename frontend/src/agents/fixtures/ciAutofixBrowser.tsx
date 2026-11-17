@@ -86,6 +86,18 @@ async function ciReplyAndOwnership(steering = false): Promise<{ name: string; er
     pressEnter(sourceInput);
     await settle();
     assert(String(sourceInput.value) === '@ci ' && replies.length === 0, 'Choosing the default recipient must insert @ci without submitting');
+    changeInput(sourceInput, '@');
+    await settle();
+    sourceInput.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }));
+    await settle();
+    const split = host.querySelectorAll('[role="option"]')[1];
+    assert(split?.textContent?.includes('@split-work') === true && split.getAttribute('aria-selected') === 'true', 'ArrowDown must move from @ci to @split-work');
+    pressEnter(sourceInput);
+    await settle();
+    assert(String(sourceInput.value) === '@split-work ' && replies.length === 0, 'Choosing @split-work must insert it without submitting');
+    changeInput(sourceInput, 'Move the logging change @');
+    await settle();
+    assert(host.querySelectorAll('[role="option"]').length === 1, '@split-work must be offered only where the message begins');
     changeInput(sourceInput, '@ci Use the compatibility fix');
     await settle();
     assert(!Array.from(host.querySelectorAll('button')).some(button => button.textContent === 'Steer' || button.textContent === 'Run next'), 'CI messages must not expose source steering or queueing');

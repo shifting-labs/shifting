@@ -682,6 +682,15 @@ contribution is your work, not only the agent's.
 interrupts. Check **Changes** and the tests before **Mark complete** in the
 title menu.
 
+To give part of the work its own pull request, start a message in the task
+with **@split-work** and name the work, or just ask, as in "split the logging
+change into its own PR" or "create a task to do it". The task starts a new task
+in the same repository, with its own branch from the default branch and its own
+pull request. Work already committed carries over; when you ask to move it out,
+it leaves this task's branch. The new task goes no further than this task's
+automation, and its card and pull request show under **Started from here**,
+marked **Same repo**.
+
 The sidebar’s **Working** section keeps active tasks visible. Finished tasks
 stay there for eight hours after work ends, then disappear from the sidebar.
 They remain available in **Tasks**.

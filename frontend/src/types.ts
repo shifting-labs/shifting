@@ -1264,7 +1264,7 @@ export type BackportChainViewDto = {
 export type LinkedWorkspaceWorkDto = {
   sourceWorkspaceId: string; sourceRepository: string; sourceTaskId: string; sourceTitle: string; sourceTurnId: string;
   targetTaskId: string | null; targetWorkspaceId: string; targetTitle: string; repository: string;
-  kind: 'FORK' | 'DEPENDENCY'; purpose: 'INVESTIGATE' | 'FIX'; question: string;
+  kind: 'FORK' | 'DEPENDENCY' | 'SAME'; purpose: 'INVESTIGATE' | 'FIX'; question: string;
   revision: string; commit: string | null; state: string; turnId: string | null;
   result: string | null; limitation: string | null; createdAt: string; archived: boolean;
   /** Where the target sits from the source's side; null once the relationship is gone. */

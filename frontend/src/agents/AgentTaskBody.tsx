@@ -620,7 +620,7 @@ export function AgentTaskBody({
       {!terminal && status !== 'recovery' && !providerRecoveryRequired && (
         <ConversationComposer
           automation={automationControl}
-          ciMention={state.task?.interactive === true} routedToCi={routedToCi}
+          mentions={state.task?.interactive === true} routedToCi={routedToCi}
           ciMessageHint={routedToCi ? ciUnavailable ?? (currentCi?.status === 'ACTIVE' ? 'Steer the running CI agent' : 'Send to CI Autofix') : undefined}
           placeholder={question !== null ? 'Waiting for your response…'
             : status === 'idle' && automationActive && !routedToCi ? 'Draft your next message…' : undefined}
