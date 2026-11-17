@@ -1,0 +1,77 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+import { renderToStaticMarkup } from 'react-dom/server';
+import { describe, expect, it } from 'vitest';
+import type { GrowthDto } from '../types';
+import { GrowthBlock, HomeGrowth } from './Growth';
+import { Medal } from './Medal';
+import { newMedals } from './useGrowth';
+
+const growth: GrowthDto = {
+  weeks: ['2026-10-26', '2026-11-02', '2026-11-09', '2026-11-16'],
+  areas: [
+    { key: 'owner/repo:plugin/storage', level: 'regular', mastery: 48, trend: 'rising', effort: [0, 10, 39, 48],
+      milestones: [{ kind: 'first-merge', at: '2026-11-03T10:00:00Z', subject: 'owner/repo#5' }, { kind: 'regular', at: '2026-11-17T10:00:00Z', subject: 'owner/repo#12' }] },
+    { key: 'owner/repo:plugin/catalog', level: 'new', mastery: 4, trend: null, effort: [0, 0, 4, 4], milestones: [] },
+  ],
+  medals: [
+    { kind: 'regular', earned: [{ area: 'owner/repo:plugin/storage', at: '2026-11-17T10:00:00Z', subject: 'owner/repo#12' }] },
+    { kind: 'first', earned: [{ area: 'owner/repo:plugin/storage', at: '2026-11-03T10:00:00Z', subject: 'owner/repo#5' },
+      { area: 'owner/repo:plugin/catalog', at: '2026-11-10T10:00:00Z', subject: 'owner/repo#34' }] },
+  ],
+  seen: '2026-11-16T00:00:00Z',
+};
+
+describe('Growth', () => {
+  it('draws each area as weekly columns colored by the level it had, with a diamond on milestone weeks', () => {
+    const html = renderToStaticMarkup(<GrowthBlock growth={growth} opened={null} onOpenMedal={() => {}} onBack={() => {}} next={null} />);
+    expect(html).toContain('since Oct · weekly');
+    // 48 is the top, 34 px in a 44 px row; 39 is still Contributor, 48 Regular.
+    expect(html).toContain('class="growth-bar is-regular" style="height:34px"');
+    expect(html).toContain('class="growth-bar is-contributor" style="height:28px"');
+    expect(html.match(/growth-diamond/g)).toHaveLength(2);
+    expect(html).toContain('Regular · effort 48 · Regular');
+    expect(html).toContain('3 earned');
+    expect(html).toContain('<span class="medal-card__new">New</span>');
+    expect(html.match(/medal-card__new/g)).toHaveLength(1);
+    expect(html).not.toContain('<b>');
+  });
+
+  it('opens a medal on where and when it was earned, the newest first', () => {
+    const html = renderToStaticMarkup(<GrowthBlock growth={growth} opened="first" onOpenMedal={() => {}} onBack={() => {}} next={null} />);
+    expect(html).toContain('Your first finished work in an area.');
+    expect(html.indexOf('plugin/catalog</span><span class="medal-open__key">#34')).toBeLessThan(html.indexOf('plugin/storage</span><span class="medal-open__key">#5'));
+  });
+
+  it('puts each medal on Home in a slot it can fly to, hiding one still in flight', () => {
+    const html = renderToStaticMarkup(<HomeGrowth growth={growth} next={undefined} pending={['regular']} popped={[]} onOpen={() => {}} />);
+    expect(html).toContain('data-medal-slot="regular"');
+    expect(html).toContain('class="home-growth__slot is-pending"');
+    expect(html).toContain('×2</span>');
+    // A medal in flight shows no New dot until it lands.
+    expect(html).not.toContain('home-growth__new');
+  });
+
+  it('counts only medals earned after the last acknowledgment as new', () => {
+    expect(newMedals(growth).map(medal => medal.kind)).toEqual(['regular']);
+    expect(newMedals({ ...growth, seen: '2026-11-18T00:00:00Z' })).toEqual([]);
+    expect(newMedals(null)).toEqual([]);
+  });
+
+  it('draws each kind in its own shape', () => {
+    expect(renderToStaticMarkup(<Medal kind="first" />)).toContain('medal is-coin');
+    expect(renderToStaticMarkup(<Medal kind="regular" />).match(/medal__ring/g)).toHaveLength(2);
+    expect(renderToStaticMarkup(<Medal kind="story" size={40} />)).toContain('medal is-shield');
+  });
+});

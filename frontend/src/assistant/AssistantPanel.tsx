@@ -27,18 +27,20 @@ import { IconButton, SourceIcon } from '../cards/Card';
 import { MyWorkBoard } from '../home/MyWork';
 import { reviewsWaiting } from '../home/AssistantDoors';
 import { DayRecap, WeekRecap } from '../home/Recaps';
-import TodayList, { openTarget } from '../home/TodayList';
+import TodayList, { PickCard, openTarget } from '../home/TodayList';
 import { reloadHandled, type AttentionSource } from '../home/attention';
-import { clockTime } from '../home/today';
+import { areaFolder, clockTime } from '../home/today';
+import type { TodayAgenda } from '../home/useTodayAgenda';
 import { useMyWork, useShownWork } from '../home/useMyWork';
 import type { WorkItem, WorkLane } from '../home/work';
 import { requestPullComment } from '../pulls/PullOverview';
 import { APPROVAL_NOTICE, type AppNotice } from '../notices/contracts';
 import { settingsRoute, type SettingsSection } from '../settings/routes';
-import type { AgendaTargetDto, AssistantItemDto, AssistantReceiptDto, AssistantRowDto, AssistantSummaryDto } from '../types';
+import type { AgendaTargetDto, AssistantItemDto, AssistantReceiptDto, AssistantRowDto, AssistantSummaryDto, MedalKind } from '../types';
 import AssistantList from './AssistantList';
 import { ApprovalCard, NoticeCard, RunningCard, RunningFold, StopButton } from './Cards';
 import DraftCard from './DraftCard';
+import { GrowthBlock } from './Growth';
 import { LatelyBlock } from './Lately';
 import RuleOfferCard from './RuleOfferCard';
 import { AllResults, DurableReportCard, ResultCard, ResultGroups, type CardHost } from './ResultCards';
@@ -51,6 +53,7 @@ import AssistantPills, { counted, useWaiting } from './Pills';
 import { approvePull, closePull, mergePull, type PullAction } from './pullActions';
 import { useAssistant } from './useAssistant';
 import { useLately } from './useLately';
+import { useGrowth } from './useGrowth';
 import { useRecap } from './useRecap';
 import '../css/assistant.css';
 
@@ -91,6 +94,7 @@ export default function AssistantPanel({ open, covered = false, chatEnabled = tr
   const [history, setHistory] = useState(false);
   const [view, setView] = useState<AssistantView>('conversation');
   const [lane, setLane] = useState<WorkLane | null>(null);
+  const [medal, setMedal] = useState<MedalKind | null>(null);
   const [card, setCard] = useState<string | null>(null);
   const [outgoing, setOutgoing] = useState<string | null>(null);
   const { view: chat, conversations, error, sending, busy, send, stop, retry, refresh } = useAssistant(open, conversation);
@@ -157,6 +161,7 @@ export default function AssistantPanel({ open, covered = false, chatEnabled = tr
     setHistory(request.history === true);
     setView(request.view ?? 'conversation');
     setLane(request.lane ?? null);
+    setMedal(request.medal ?? null);
     setCard(request.card ?? null);
     if (request.message !== undefined && request.message.trim() !== '') setOutgoing(request.message.trim());
     onRequestDone?.();
@@ -413,7 +418,7 @@ export default function AssistantPanel({ open, covered = false, chatEnabled = tr
             startNew();
           }
         }}>
-        <AssistantViews notices={waiting} view={history ? 'conversation' : view} lane={lane} card={card} talk={talk} landing={landing} pointsDown={pointsDown}
+        <AssistantViews notices={waiting} view={history ? 'conversation' : view} lane={lane} medal={medal} onMedal={setMedal} card={card} talk={talk} landing={landing} pointsDown={pointsDown}
           composer={composer} scroller={scroller} visible={visible} conversation={conversation} onPick={pick} onView={setView} onLane={setLane}
           onCardShown={() => setCard(null)} onLeave={leave} onPage={onPage} onShow={show} onAnswered={answeredNotice} onOpenNotice={openNotice} onClearNotice={clearNotice} />
       </section>
@@ -425,11 +430,14 @@ export default function AssistantPanel({ open, covered = false, chatEnabled = tr
  * The pills and the view they open, mounted only while the Assistant is open, since it reads running tasks, today's agenda and the
  * viewer's work: the composer and pills on top, one scroll under them.
  */
-function AssistantViews({ notices, view, lane, card, talk, landing, pointsDown, composer, scroller, visible, conversation, onPick, onView, onLane, onCardShown, onLeave, onPage,
+function AssistantViews({ notices, view, lane, medal, onMedal, card, talk, landing, pointsDown, composer, scroller, visible, conversation, onPick, onView, onLane, onCardShown, onLeave, onPage,
   onShow, onAnswered, onOpenNotice, onClearNotice }: {
   notices: AppNotice[];
   view: AssistantView;
   lane: WorkLane | null;
+  /** The medal Growth opens on, from Home or the pop-up. */
+  medal: MedalKind | null;
+  onMedal: (medal: MedalKind | null) => void;
   /** The card an alert's Answer asked for, until it has been shown. */
   card: string | null;
   talk: ReactNode;
@@ -553,7 +561,7 @@ function AssistantViews({ notices, view, lane, card, talk, landing, pointsDown, 
         {recap?.week != null && <WeekRecap week={recap.week} items={waiting.today.agenda?.items ?? []} onOpen={onShow} />}
         {today}
         <AllResults cards={cards} host={host} section={section} running={null} />
-        {recap?.week == null && lately !== null && <LatelyBlock lately={lately} threads={[
+        {recap?.week == null && lately !== null && <LatelyBlock lately={lately} onGrowth={() => onView('growth')} threads={[
           { kind: 'reviews', count: reviewsWaiting(waiting.today.agenda), onOpen: () => onView('today') },
           { kind: 'running', count: running.length, onOpen: () => onView('running') },
           { kind: 'questions', count: decisions.length, onOpen: () => onView('decision') },
@@ -562,6 +570,9 @@ function AssistantViews({ notices, view, lane, card, talk, landing, pointsDown, 
       break;
     case 'today':
       body = today;
+      break;
+    case 'growth':
+      body = <GrowthPage today={waiting.today} medal={medal} onMedal={onMedal} onBack={() => onView('all')} onShow={onShow} />;
       break;
     case 'mywork':
       body = <MyWorkBoard items={work} lane={lane} onLane={onLane} onOpen={onShow} onDecision={() => onView('decision')}
@@ -573,10 +584,30 @@ function AssistantViews({ notices, view, lane, card, talk, landing, pointsDown, 
     {shown === null && <MyWorkReader onWork={setRead} />}
     <div className="assistant-head">
       {composer}
-      <AssistantPills waiting={waiting} needsYou={work.some(item => item.lane === 'needs')} open={view === 'conversation' ? null : view} onPick={onPick} />
+      <AssistantPills waiting={waiting} needsYou={work.some(item => item.lane === 'needs')} open={view === 'conversation' || view === 'growth' ? null : view} onPick={onPick} />
     </div>
     {body !== null && <Digests.Provider value={{ digests, host }}><div ref={scroller} className="assistant-body">{body}</div></Digests.Provider>}
   </>;
+}
+
+/** Growth, read when it opens; today's explore pick is its Grow next. */
+function GrowthPage({ today, medal, onMedal, onBack, onShow }: {
+  today: TodayAgenda;
+  medal: MedalKind | null;
+  onMedal: (medal: MedalKind | null) => void;
+  onBack: () => void;
+  onShow: (target: AgendaTargetDto) => void;
+}) {
+  const { growth } = useGrowth();
+  if (growth === null) return null;
+  const next = today.agenda?.items.find(item => item.reason === 'explore' && item.status === 'open');
+  return (
+    <GrowthBlock growth={growth} opened={medal} onOpenMedal={onMedal} onBack={onBack}
+      next={next !== undefined && (
+        <PickCard item={next} scope="global" now={Date.now()} focused={false} onOpen={onShow} onMark={today.mark} onStart={today.start}
+          label={{ name: 'Grow next', note: next.area === null ? 'a neighboring area' : `${areaFolder(next.area)}, a neighboring area`, tip: 'A neighboring area where a small item waits' }} />
+      )} />
+  );
 }
 
 /** My work for the Assistant opened away from Home, which has no list to hand it. */

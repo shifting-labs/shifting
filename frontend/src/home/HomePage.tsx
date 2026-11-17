@@ -21,6 +21,8 @@ import { groupRecentEvents } from '../activityNarrative';
 import AttentionList from './AttentionList';
 import HomeComposer from '../assistant/HomeComposer';
 import { openAssistant } from '../assistant/model';
+import { HomeGrowth, useMedalMoment } from '../assistant/Growth';
+import { useGrowth } from '../assistant/useGrowth';
 import { useLately } from '../assistant/useLately';
 import {
   loadHandled,
@@ -107,6 +109,9 @@ function HomePage({
   const [handled, setHandled] = useState<Handled>(loadHandled);
   const today = useTodayAgenda();
   const lately = useLately();
+  const { growth, see } = useGrowth();
+  const moment = useMedalMoment(growth, see, medal => openAssistant({ view: 'growth', medal }));
+  const growNext = today.agenda?.items.find(item => item.reason === 'explore' && item.status === 'open');
   const onToday = useMemo(() => todayKeys(today.agenda), [today.agenda]);
   // The day Done shows; unset follows today, so a Home left open past midnight moves on with the clock.
   const [doneDay, setDoneDay] = useState<string | null>(null);
@@ -208,6 +213,9 @@ function HomePage({
 
       {jiraError && <div className="ws-error" role="alert">{jiraError}</div>}
       <div className="mw-home">
+        {growth !== null && <HomeGrowth growth={growth} next={growNext} pending={moment.pending} popped={moment.popped}
+          onOpen={medal => openAssistant({ view: 'growth', medal })} />}
+        {moment.node}
         <AssistantDoors lately={lately} agenda={today.agenda} work={work} />
         {assistantChat && <HomeComposer work={work} />}
       </div>

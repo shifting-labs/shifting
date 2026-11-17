@@ -1721,6 +1721,28 @@ export type RecapWeekDto = {
   lesson: { text: string; at: string; ref: string } | null;
 };
 
+/** Growth over time and the medals it made; medals earned after seen are new. */
+export type GrowthDto = {
+  /** The Monday of each week shown, oldest first. */
+  weeks: string[];
+  areas: GrowthAreaDto[];
+  /** Each kind earned, the most recently earned first. */
+  medals: { kind: MedalKind; earned: { area: string; at: string; subject: string }[] }[];
+  seen: string;
+};
+
+export type GrowthAreaDto = {
+  key: string;
+  level: LatelyAreaDto['level'];
+  mastery: number;
+  trend: LatelyAreaDto['trend'] | null;
+  /** Effort over all time at the end of each week shown. */
+  effort: number[];
+  milestones: { kind: string; at: string; subject: string }[];
+};
+
+export type MedalKind = 'first' | 'merge' | 'asked' | 'r10' | 'r50' | 'contrib' | 'regular' | 'goto' | 'story';
+
 /** What "How picks are chosen" shows: the areas to pin or mute, the "less like this" marks to undo, and the switch. */
 export type PicksDto = {
   areas: { key: string; folder: string; name: string | null; pinned: boolean; muted: boolean }[];
@@ -2351,6 +2373,9 @@ export type Bridge = LabBridge & WorkItemBridge & JiraBridge & GoogleBridge & Ar
   getPicks: () => Promise<PicksDto>;
   getLately: () => Promise<LatelyDto>;
   getRecap: () => Promise<RecapDto>;
+  getGrowth: () => Promise<GrowthDto>;
+  /** Marks the medals so far as seen. */
+  seeMedals: () => Promise<GrowthDto>;
   /** The recap's optional "Worth it?"; null takes the answer back. */
   rateDay: (worth: boolean | null) => Promise<RecapDto>;
   savePicks: (pinned: string[], muted: string[], personalized: boolean) => Promise<PicksDto>;

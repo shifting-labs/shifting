@@ -19,14 +19,15 @@ import { dayText } from '../home/today';
 import type { WorkLane } from '../home/work';
 import { isDecision, type AppNotice } from '../notices/contracts';
 import { SETTINGS_ENTRIES, isWorkspaceSection, settingsRoute } from '../settings/routes';
-import type { AgendaTargetDto, AssistantItemDto, AssistantRowDto } from '../types';
+import type { AgendaTargetDto, AssistantItemDto, AssistantRowDto, MedalKind } from '../types';
 import { inDecision, laneOf, type Lane, type ResultDigest } from './results';
 import { workspaceLocationFromRoute, workspaceRoute, type WorkspaceTab } from '../workspaces/model';
 
 /** The pills under the composer, each a view of the Assistant; the conversation shows while none is open. */
 export const PILLS = ['all', 'decision', 'running', 'finished', 'today', 'mywork'] as const;
 export type Pill = typeof PILLS[number];
-export type AssistantView = Pill | 'conversation';
+/** Growth has no pill: Lately and Home's Growth card open it. */
+export type AssistantView = Pill | 'conversation' | 'growth';
 
 /** What an empty composer suggests asking; Tab or → types it in. */
 export const SUGGESTION = 'What needs my attention first?';
@@ -36,7 +37,7 @@ export const takesSuggestion = (event: { key: string; shiftKey: boolean; altKey:
   (event.key === 'Tab' || event.key === 'ArrowRight') && !event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey && draft.trim() === '';
 
 /** What to open the Assistant on: a view, a lane of My work, an alert's card, or a message to send from Home's composer. */
-export type AssistantRequest = { view?: AssistantView; lane?: WorkLane; card?: string; message?: string; fresh?: boolean; history?: boolean };
+export type AssistantRequest = { view?: AssistantView; lane?: WorkLane; card?: string; message?: string; fresh?: boolean; history?: boolean; medal?: MedalKind };
 
 const OPEN_EVENT = 'bytequay:assistant-open';
 

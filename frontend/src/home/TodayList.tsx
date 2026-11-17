@@ -13,7 +13,7 @@
  */
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import {
-  AlarmClock, ArrowUpRight, CircleCheck, CircleHelp, CircleMinus, CornerDownRight, Eye, GitMerge, GitPullRequestArrow, Hourglass, Info, LoaderCircle,
+  AlarmClock, ArrowUpRight, CircleCheck, CircleHelp, CircleMinus, Compass, CornerDownRight, Eye, GitMerge, GitPullRequestArrow, Hourglass, Info, LoaderCircle,
   MessageSquareReply, Play, RefreshCw, TriangleAlert, Undo2, UserRoundCheck, type LucideIcon,
 } from 'lucide-react';
 import { IconButton } from '../cards/Card';
@@ -165,12 +165,14 @@ function fresh(item: AgendaItemDto, now: number): boolean {
   return item.status === 'done' && (item.finish?.effort ?? 0) >= 4 && item.doneAt !== null && now - Date.parse(item.doneAt) < FRESH_MS;
 }
 
-function PickCard({ item, scope, now, after, focused, onOpen, onMark, onStart }: {
+export function PickCard({ item, scope, now, after, label, focused, onOpen, onMark, onStart }: {
   item: AgendaItemDto;
   scope: TodayScope;
   now: number;
   /** The finished pick this one was suggested under. */
   after?: AgendaItemDto;
+  /** A label of its own over the card, such as Growth's Grow next. */
+  label?: { name: string; note: string; tip: string };
   /** Pointed at from the stretch marker's Next: outlined for a moment so the eye finds it. */
   focused: boolean;
   onOpen: (target: AgendaTargetDto) => void;
@@ -196,7 +198,14 @@ function PickCard({ item, scope, now, after, focused, onOpen, onMark, onStart }:
     void onStart(item.ref).catch((cause: unknown) => setRefusal(errorMessage(cause))).finally(() => setStarting(false));
   };
   return (
-    <div className={`today-pick${after === undefined ? '' : ' is-up-next'}`}>
+    <div className={`today-pick${after === undefined && label === undefined ? '' : ' is-up-next'}`}>
+      {label !== undefined && (
+        <div className="today-pick__label" title={label.tip}>
+          <Compass size={13} aria-hidden="true" />
+          <span className="today-pick__label-name">{label.name}</span>
+          <span className="today-pick__label-note">{label.note}</span>
+        </div>
+      )}
       {after !== undefined && (
         <div className="today-pick__label" title={`Appeared when ${afterKey} finished${sameArea ? '; picked from the same area' : ''}`}>
           <CornerDownRight size={13} aria-hidden="true" />

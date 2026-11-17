@@ -13,7 +13,7 @@
  */
 import { useState } from 'react';
 import {
-  CircleCheck, Eye, GitMerge, GitPullRequest, GitPullRequestArrow, Info, LoaderCircle, MessageCircleQuestion, MoveRight, Plus, TrendingDown, TrendingUp,
+  CircleCheck, Eye, GitMerge, GitPullRequest, GitPullRequestArrow, Info, LoaderCircle, MessageCircleQuestion, MoveRight, Plus, Sprout, TrendingDown, TrendingUp,
   type LucideIcon,
 } from 'lucide-react';
 import type { LatelyAreaDto, LatelyDto } from '../types';
@@ -56,7 +56,7 @@ export function LevelRings({ level }: { level: LatelyAreaDto['level'] }) {
  * Lately: the day's summary, then each recent area with its level, what the user did there in 14 days, its trend and its share of their
  * work, and under them what waits on the user.
  */
-export function LatelyBlock({ lately, threads }: { lately: LatelyDto; threads: Thread[] }) {
+export function LatelyBlock({ lately, threads, onGrowth }: { lately: LatelyDto; threads: Thread[]; onGrowth?: () => void }) {
   const [key, setKey] = useState(false);
   const waiting = threads.filter(thread => thread.count > 0);
   const summary = lately.summary ?? (lately.areas.length === 0 ? 'Nothing finished yet. Your areas appear here after your first review or change merges.' : null);
@@ -71,6 +71,11 @@ export function LatelyBlock({ lately, threads }: { lately: LatelyDto; threads: T
             onClick={() => setKey(value => !value)}>
             <Info size={13} aria-hidden="true" />Key
           </button>
+          {onGrowth !== undefined && (
+            <button type="button" className="today-fact today-fact--button" title="Open Growth: every area over time" onClick={onGrowth}>
+              <Sprout size={13} aria-hidden="true" />Growth
+            </button>
+          )}
         </span>
       </div>
       {key && <LatelyKey />}

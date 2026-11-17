@@ -24,8 +24,10 @@ import type { RunningTask } from '../../agents/runningTaskModel';
 import type { AppNotice } from '../../notices/contracts';
 import type {
   AgendaDto, AgendaTargetDto, AgentHistoryPageDto, AgentPendingApprovalDto, AssistantItemDto, AssistantListStyle, AssistantReceiptDto, AssistantReportDto, AssistantRowDto,
-  AssistantSummaryDto, AssistantViewDto, Bridge, LatelyDto, PullRequestDto, RecapDayDto, RecapWeekDto,
+  AssistantSummaryDto, AssistantViewDto, Bridge, GrowthDto, LatelyDto, PullRequestDto, RecapDayDto, RecapWeekDto,
 } from '../../types';
+import { HomeGrowth, useMedalMoment } from '../Growth';
+import { useGrowth } from '../useGrowth';
 import { settingsRoute } from '../../settings/routes';
 import { workspaceAgentTaskRoute, workspaceReviewTaskRoute } from '../../workspaces/model';
 import { workspaceFixture } from '../../workspaces/fixtures/workspace';
@@ -1790,6 +1792,79 @@ const WEEK_RECAP: RecapWeekDto = {
   lesson: { text: 'Read snapshot ids from committed metadata, not the staged copy', at: '2026-10-09T10:00:00Z', ref: 'pr:owner/repository#31377' },
 };
 
+const GROWTH: GrowthDto = {
+  weeks: Array.from({ length: 22 }, (_, index) => new Date(Date.UTC(2026, 5, 15 + 7 * index)).toISOString().slice(0, 10)),
+  areas: [
+    { key: 'owner/repository:plugin/storage-and-manifests', level: 'regular', mastery: 48, trend: 'rising',
+      effort: [0, 0, 0, 1, 1, 2, 3, 3, 4, 5, 6, 8, 9, 12, 15, 18, 22, 25, 29, 33, 39, 48],
+      milestones: [{ kind: 'first-gain', at: '2026-07-06T10:00:00Z', subject: 'owner/repository#3' }, { kind: 'regular', at: '2026-11-13T10:00:00Z', subject: 'owner/repository#31377' }] },
+    { key: 'owner/repository:plugin/catalog', level: 'contributor', mastery: 27, trend: 'steady',
+      effort: [0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 2, 3, 4, 6, 7, 9, 11, 14, 17, 20, 22, 27], milestones: [] },
+    { key: 'owner/repository:core/planner', level: 'contributor', mastery: 18, trend: 'fading',
+      effort: [2, 3, 5, 6, 8, 10, 11, 12, 13, 14, 15, 16, 16, 17, 17, 18, 18, 18, 18, 18, 18, 18], milestones: [] },
+  ],
+  medals: [
+    { kind: 'regular', earned: [{ area: 'owner/repository:plugin/storage-and-manifests', at: '2026-11-13T10:00:00Z', subject: 'owner/repository#31377' }] },
+    { kind: 'story', earned: [{ area: 'owner/repository:plugin/storage-and-manifests', at: '2026-11-13T10:00:00Z', subject: 'owner/repository#31377' }] },
+    { kind: 'first', earned: [{ area: 'owner/repository:core/planner', at: '2026-06-15T10:00:00Z', subject: 'owner/repository#1' },
+      { area: 'owner/repository:plugin/storage-and-manifests', at: '2026-07-06T10:00:00Z', subject: 'owner/repository#3' }] },
+  ],
+  seen: '2026-11-12T00:00:00Z',
+};
+
+/** Home's Growth card with the moment new medals arrive, as HomePage puts them together. */
+function MedalHome() {
+  const { growth, see } = useGrowth();
+  const moment = useMedalMoment(growth, see, () => {});
+  return (
+    <main className="home-main" style={{ padding: 28, maxWidth: 760 }}>
+      <div className="mw-home">
+        {growth !== null && <HomeGrowth growth={growth} next={undefined} pending={moment.pending} popped={moment.popped} onOpen={() => {}} />}
+        {moment.node}
+      </div>
+    </main>
+  );
+}
+
+/** Growth opens as a view with its medals; on Home, new medals open a moment, and Ack lands them in their slots. */
+async function showsGrowthAndLandsNewMedals(): Promise<void> {
+  let seen = GROWTH.seen;
+  let acknowledged = 0;
+  const growthBridge = {
+    getGrowth: async () => ({ ...GROWTH, seen }),
+    seeMedals: async () => { acknowledged++; seen = new Date().toISOString(); return { ...GROWTH, seen }; },
+  };
+  const view = mount(VIEW, 0, [], [], undefined, undefined, growthBridge);
+  try {
+    await settle();
+    view.render(true, { view: 'growth' });
+    await settle();
+    const block = element<HTMLElement>('.growth', view.host, 'Growth opens as a view');
+    assert(block.querySelectorAll('.growth-area').length === 3 && block.querySelectorAll('.growth-area')[0].querySelectorAll('.growth-column').length === 22,
+      'Each area has a column per week');
+    const body = element<HTMLElement>('.assistant-body', view.host, 'The panel has a body');
+    assert(body.scrollWidth <= body.clientWidth, `Nothing is wider than the panel: ${body.scrollWidth} > ${body.clientWidth}`);
+    block.querySelector<HTMLButtonElement>('.medal-card')?.click();
+    await settle();
+    assert(block.querySelector('.medal-open__name')?.textContent === 'Regular', 'A medal opens on where it was earned');
+  }
+  finally { view.dispose(); }
+
+  window.bridge = growthBridge as unknown as Bridge;
+  const { root, dispose } = createFixtureRoot();
+  try {
+    flushSync(() => root.render(<MedalHome />));
+    await settle();
+    assert(document.querySelector('.medal-moment') !== null, 'New medals open the moment');
+    assert(document.querySelector('[data-medal-slot="regular"]')?.classList.contains('is-pending') === true, 'Their slots wait for them');
+    buttonIn(document.querySelector('.medal-moment'), 'Ack')?.click();
+    await new Promise(resolve => setTimeout(resolve, 1200));
+    assert(document.querySelector('.medal-moment') === null && acknowledged === 1, `Ack acknowledges once and closes the moment: ${acknowledged}`);
+    assert(document.querySelector('[data-medal-slot="regular"]')?.classList.contains('is-pending') === false, 'The medals land in their slots');
+  }
+  finally { dispose(); }
+}
+
 /** A due recap takes the place of the picks and Lately on All; the week's look-back sits above the picks on its first day. */
 async function recapsTheDayAndTheWeek(): Promise<void> {
   const rated: unknown[] = [];
@@ -1853,7 +1928,7 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
     ['stops a turn that looks stuck', stopsATurnThatLooksStuck], ['asks a turn’s question with its answers', asksTheTurnsQuestionWithItsAnswers],
     ['suggests what to send next', suggestsWhatToSendNext],
     ['keeps rule receipts separate from completion', keepsRuleReceiptsSeparateFromCompletion], ['sends @rules to the Assistant', sendsRulesToTheAssistant],
-    ['recaps the day and looks back on the week', recapsTheDayAndTheWeek]]);
+    ['recaps the day and looks back on the week', recapsTheDayAndTheWeek], ['shows growth and lands new medals', showsGrowthAndLandsNewMedals]]);
 }
 
 const receiptsView = (): AssistantViewDto => {
@@ -1960,7 +2035,7 @@ const PREVIEW_DIGESTS: Record<string, ResultDigest> = {
       { name: 'test (node 20)', state: 'failing', url: 'https://ci.example.com/1' }, { name: 'lint', state: 'failing', url: 'https://ci.example.com/2' }] }) }),
 };
 
-export async function showViewPreview(name: 'landing' | 'clear' | 'decision' | 'all' | 'finished' | 'mywork' | 'home' | 'recap' | 'week'): Promise<void> {
+export async function showViewPreview(name: 'landing' | 'clear' | 'decision' | 'all' | 'finished' | 'mywork' | 'home' | 'recap' | 'week' | 'growth' | 'medal'): Promise<void> {
   preview?.dispose();
   document.body.style.margin = '0';
   document.body.style.background = 'var(--bg)';
@@ -1985,9 +2060,16 @@ export async function showViewPreview(name: 'landing' | 'clear' | 'decision' | '
   const mounted = name === 'clear' ? mount(VIEW, 0, [], [], undefined, undefined,
     { listAssistantConversations: async () => [{ id: 'c-last', title: 'What needs my attention first?', updatedAt: new Date().toISOString(), running: false }] })
     : recap ? mount(VIEW, 0, [], [], undefined, undefined, { getRecap: async () => ({ day: name === 'recap' ? DAY_RECAP : null, week: name === 'week' ? WEEK_RECAP : null }) })
+      : name === 'growth' || name === 'medal' ? mount(VIEW, 0, [], [], undefined, undefined, { getGrowth: async () => GROWTH, seeMedals: async () => GROWTH })
       : mount(VIEW, 0, [...approvals, ...results], [RUNNING], undefined, undefined, work);
   preview = mounted;
-  if (name === 'home') {
+  if (name === 'medal') {
+    mounted.dispose();
+    const { root, dispose } = createFixtureRoot();
+    flushSync(() => root.render(<MedalHome />));
+    preview = { dispose };
+  }
+  else if (name === 'home') {
     mounted.dispose();
     const { root, dispose } = createFixtureRoot();
     const lanes = WORK_LANES.map(lane => lane.id);
@@ -2000,6 +2082,8 @@ export async function showViewPreview(name: 'landing' | 'clear' | 'decision' | '
     preview = { dispose };
   }
   else mounted.render(true, name === 'landing' || name === 'clear' ? undefined : { view: recap ? 'all' : name });
+  // The medal moment turns and sparkles; the picture waits for its card and medals to settle.
+  if (name === 'medal') await new Promise(resolve => setTimeout(resolve, 700));
   await new Promise(resolve => setTimeout(resolve, 300));
   // Results shows its first walkthrough open, so the picture has its cards.
   if (name === 'finished') {
