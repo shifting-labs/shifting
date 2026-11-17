@@ -536,14 +536,20 @@ class TestAssistantContext
     void areasNameWhereTheUserWorkedLately()
             throws Exception
     {
-        when(areas.current()).thenReturn(new AreaProfile(ImmutableList.of(
-                new AreaProfile.Area("owner/repository", Optional.of("plugin/storage"), 0.42, AreaProfile.Trend.RISING, ImmutableMap.of(Activity.Verb.APPROVED, 3)),
-                new AreaProfile.Area("owner/repository", Optional.empty(), 0.1, AreaProfile.Trend.NEW, ImmutableMap.of(Activity.Verb.PROMPTED, 1)))));
+        when(areas.current()).thenReturn(new AreaProfile(Optional.of("Reviewing storage plugins."), ImmutableList.of(
+                new AreaProfile.Area("owner/repository", Optional.of("plugin/storage"), Optional.of("Storage plugins"), 0.42, AreaProfile.Trend.RISING,
+                        ImmutableMap.of(Activity.Verb.APPROVED, 3), ImmutableList.of("Evict stale snapshots")),
+                new AreaProfile.Area("owner/repository", Optional.empty(), Optional.empty(), 0.1, AreaProfile.Trend.NEW, ImmutableMap.of(Activity.Verb.PROMPTED, 1),
+                        ImmutableList.of("Add a cache")))));
 
-        JsonNode entries = read(context(Optional.empty(), ImmutableMap.of()).tool(), "areas").path("entries");
+        JsonNode page = read(context(Optional.empty(), ImmutableMap.of()).tool(), "areas");
+        JsonNode entries = page.path("entries");
 
+        assertThat(page.path("summary").asText()).isEqualTo("Reviewing storage plugins.");
         assertThat(entries).hasSize(2);
         assertThat(entries.path(0).path("area").asText()).isEqualTo("plugin/storage");
+        assertThat(entries.path(0).path("name").asText()).isEqualTo("Storage plugins");
+        assertThat(entries.path(0).path("titles").path(0).asText()).isEqualTo("Evict stale snapshots");
         assertThat(entries.path(0).path("percent").asInt()).isEqualTo(42);
         assertThat(entries.path(0).path("trend").asText()).isEqualTo("rising");
         assertThat(entries.path(0).path("counts").path("approved").asInt()).isEqualTo(3);

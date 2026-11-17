@@ -23,6 +23,7 @@ import com.bytequay.agent.core.store.AgentApprovalStore;
 import com.bytequay.agent.core.store.AgentTaskStore;
 import com.bytequay.agent.spi.AgentProviderStatus;
 import com.bytequay.agent.spi.ProviderApprovalRequest;
+import com.bytequay.app.activity.AreaProfile;
 import com.bytequay.app.activity.AreaProfiles;
 import com.bytequay.app.agenda.AgendaPages;
 import com.bytequay.app.agenda.AgendaReader;
@@ -443,17 +444,23 @@ class AssistantReader
 
     record Entries(String kind, List<?> entries) {}
 
-    /** The parts of repositories the user worked in over the last 14 days, the largest share first; an empty area is the repository as a whole. */
+    /**
+     * The parts of repositories the user worked in over the last 14 days, the largest share first, with the day's summary when it was
+     * written; an empty area is the repository as a whole.
+     */
     Page areas()
     {
-        List<AreaEntry> entries = areas.current().areas().stream()
-                .map(area -> new AreaEntry(area.folder().orElse(""), area.repository(), (int) Math.round(area.share() * 100), lower(area.trend()),
-                        area.counts().entrySet().stream().collect(toImmutableMap(entry -> lower(entry.getKey()), Map.Entry::getValue))))
+        AreaProfile profile = areas.current();
+        List<AreaEntry> entries = profile.areas().stream()
+                .map(area -> new AreaEntry(area.folder().orElse(""), area.name(), area.repository(), (int) Math.round(area.share() * 100), lower(area.trend()),
+                        area.counts().entrySet().stream().collect(toImmutableMap(entry -> lower(entry.getKey()), Map.Entry::getValue)), area.titles()))
                 .collect(toImmutableList());
-        return new Page(new Entries("areas", entries), ImmutableMap.of());
+        return new Page(new Areas("areas", profile.summary(), entries), ImmutableMap.of());
     }
 
-    record AreaEntry(String area, String repository, int percent, String trend, Map<String, Integer> counts) {}
+    record Areas(String kind, Optional<String> summary, List<AreaEntry> entries) {}
+
+    record AreaEntry(String area, Optional<String> name, String repository, int percent, String trend, Map<String, Integer> counts, List<String> titles) {}
 
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
     record Running(Optional<String> ref, String title, String repo, String agent, String phase, Instant since) {}

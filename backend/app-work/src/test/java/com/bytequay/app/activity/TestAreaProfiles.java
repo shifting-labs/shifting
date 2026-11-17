@@ -18,6 +18,7 @@ import com.bytequay.core.domain.Activity;
 import com.bytequay.core.domain.DiffFile;
 import com.bytequay.core.domain.StoredPrDiff;
 import com.bytequay.core.store.ActivityStore;
+import com.bytequay.core.store.AreaNamingStore;
 import com.bytequay.core.store.PrDiffStore;
 import com.bytequay.core.store.PullRequestStore;
 import com.google.common.collect.ImmutableList;
@@ -58,7 +59,7 @@ class TestAreaProfiles
         changes(pullRequests, diffs, 21, "plugin/metastore/Client.java");
         changes(pullRequests, diffs, 22, "plugin/hive/Reader.java");
         changes(pullRequests, diffs, 23, "plugin/kafka/Topic.java");
-        AreaProfiles profiles = new AreaProfiles(mock(ActivityStore.class), pullRequests, diffs, new WriteVersion(), Clock.fixed(NOW, ZoneOffset.UTC));
+        AreaProfiles profiles = new AreaProfiles(mock(ActivityStore.class), mock(AreaNamingStore.class), pullRequests, diffs, new WriteVersion(), Clock.fixed(NOW, ZoneOffset.UTC));
 
         AreaProfile profile = profiles.profile(ImmutableList.of(
                 activity(SHIPPED, "owner/repo#9", "Evict stale snapshots", 1),
@@ -67,7 +68,7 @@ class TestAreaProfiles
                 activity(PROMPTED, "task:7f3c", "Add a cache", 3),
                 activity(READ, "owner/repo#21", "Retry metastore reads", 10),
                 activity(READ, "owner/repo#22", "Read hive views", 10),
-                activity(READ, "owner/repo#23", "Batch topic reads", 10)), NOW);
+                activity(READ, "owner/repo#23", "Batch topic reads", 10)), Optional.empty(), NOW);
 
         assertThat(profile.areas()).hasSize(AreaProfiles.SHOWN);
         // The shipped change counts most and is recent; the approval is a week older; a task outside any pull request counts for the repository.
@@ -75,6 +76,8 @@ class TestAreaProfiles
                 .containsExactly(tuple("plugin/storage", NEW), tuple("(repository)", NEW), tuple("plugin/catalog", FADING), tuple("core", NEW));
         assertThat(profile.areas().get(0).share()).isCloseTo(0.568, within(0.005));
         assertThat(profile.areas().get(0).counts()).containsExactly(entry(SHIPPED, 1));
+        assertThat(profile.areas().get(0).titles()).containsExactly("Evict stale snapshots");
+        assertThat(profile.summary()).isEmpty();
     }
 
     private static void changes(PullRequestStore pullRequests, PrDiffStore diffs, int number, String... paths)

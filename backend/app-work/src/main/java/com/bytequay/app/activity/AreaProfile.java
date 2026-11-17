@@ -24,11 +24,16 @@ import java.util.Optional;
 import static com.google.common.base.Preconditions.checkArgument;
 import static java.util.Objects.requireNonNull;
 
-/** The areas the user worked in lately, the largest share first. */
-public record AreaProfile(List<Area> areas)
+/**
+ * The areas the user worked in lately, the largest share first.
+ *
+ * @param summary at most 20 words on the user's recent work, written once a day; empty until then or when the writing failed
+ */
+public record AreaProfile(Optional<String> summary, List<Area> areas)
 {
     public AreaProfile
     {
+        requireNonNull(summary, "summary is null");
         areas = ImmutableList.copyOf(areas);
     }
 
@@ -36,18 +41,29 @@ public record AreaProfile(List<Area> areas)
      * One area and how it stands.
      *
      * @param folder the part of the repository, such as "plugin/storage"; empty when the work could not be placed inside the repository
+     * @param name a plain name for it, such as "Storage plugins", once the day's naming gave one
      * @param share this area's part of all recent work, from 0 to 1
      * @param counts how many times the user did each thing here in the window
+     * @param titles the titles of the items the user worked on here, the newest first
      */
-    public record Area(String repository, Optional<String> folder, double share, Trend trend, Map<Activity.Verb, Integer> counts)
+    public record Area(String repository, Optional<String> folder, Optional<String> name, double share, Trend trend, Map<Activity.Verb, Integer> counts,
+            List<String> titles)
     {
         public Area
         {
             requireNonNull(repository, "repository is null");
             requireNonNull(folder, "folder is null");
+            requireNonNull(name, "name is null");
             checkArgument(share >= 0 && share <= 1, "share must be between 0 and 1: %s", share);
             requireNonNull(trend, "trend is null");
             counts = ImmutableMap.copyOf(counts);
+            titles = ImmutableList.copyOf(titles);
+        }
+
+        /** The repository, and the folder when there is one, such as "acme/warehouse:plugin/storage". */
+        public String key()
+        {
+            return folder.map(value -> repository + ":" + value).orElse(repository);
         }
     }
 

@@ -90,8 +90,8 @@ final class AssistantContext
                                 + "reviews, inline threads with their replies, and comments, as of when ByteQuay last read them), "
                                 + "search (stored pull requests, issues, Jira tickets, tasks, work items and Epics by query), "
                                 + "start_options (repositories, agents and automation for a new task), "
-                                + "areas (the parts of repositories the user worked in over the last 14 days: each one's percent of their work, trend and "
-                                + "counts by action; an empty area is the repository as a whole)"),
+                                + "areas (the parts of repositories the user worked in over the last 14 days: each one's name, percent of their work, trend, "
+                                + "counts by action and latest titles, with a short summary of their work; an empty area is the repository as a whole)"),
                 "page", ImmutableMap.of("type", "integer", "minimum", 0, "description", "From nextPage; 0 when absent"),
                 "ref", ImmutableMap.of("type", "string", "description", "For lookup, result and discussion: a ref such as pr:owner/name#12, task:id, review:id or "
                         + "work:id"),

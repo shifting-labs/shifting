@@ -15,11 +15,15 @@ package com.bytequay.app.activity;
 
 import com.bytequay.app.config.WriteVersion;
 import com.bytequay.core.domain.Activity;
+import com.bytequay.core.domain.AreaNaming;
 import com.bytequay.core.domain.DiffFile;
 import com.bytequay.core.store.ActivityStore;
+import com.bytequay.core.store.AreaNamingStore;
 import com.bytequay.core.store.PrDiffStore;
 import com.bytequay.core.store.PullRequestStore;
 import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableMap;
+import com.google.common.collect.Lists;
 import org.springframework.stereotype.Service;
 
 import java.time.Clock;
@@ -31,9 +35,11 @@ import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -45,7 +51,7 @@ import static java.util.Objects.requireNonNull;
 /**
  * The areas the user worked in lately, scored in code from the activity ledger: each action weighs by what it was and fades with a
  * five-day half-life, over 14 days. A pull request's areas come from its changed paths, an item without them from its title's tag, and
- * work that cannot be placed counts for its repository as a whole.
+ * work that cannot be placed counts for its repository as a whole. Names and the summary come from the day's naming, when there is one.
  */
 @Service
 public class AreaProfiles
@@ -56,10 +62,12 @@ public class AreaProfiles
 
     private static final Duration WEEK = Duration.ofDays(7);
     private static final int AREAS_PER_ITEM = 3;
-    private static final List<String> SOURCES = ImmutableList.of("activity");
+    private static final int TITLES = 5;
+    private static final List<String> SOURCES = ImmutableList.of("activity", "area_naming");
     private static final Pattern NUMBERED = Pattern.compile("(.+/.+)#(\\d+)");
 
     private final ActivityStore activities;
+    private final AreaNamingStore namings;
     private final PullRequestStore pullRequests;
     private final PrDiffStore diffs;
     private final WriteVersion writes;
@@ -68,9 +76,10 @@ public class AreaProfiles
     private final Map<Long, List<String>> changedPaths = new ConcurrentHashMap<>();
     private volatile Optional<Cached> cached = Optional.empty();
 
-    public AreaProfiles(ActivityStore activities, PullRequestStore pullRequests, PrDiffStore diffs, WriteVersion writes, Clock clock)
+    public AreaProfiles(ActivityStore activities, AreaNamingStore namings, PullRequestStore pullRequests, PrDiffStore diffs, WriteVersion writes, Clock clock)
     {
         this.activities = requireNonNull(activities, "activities is null");
+        this.namings = requireNonNull(namings, "namings is null");
         this.pullRequests = requireNonNull(pullRequests, "pullRequests is null");
         this.diffs = requireNonNull(diffs, "diffs is null");
         this.writes = requireNonNull(writes, "writes is null");
@@ -84,21 +93,24 @@ public class AreaProfiles
     public AreaProfile current()
     {
         Instant now = clock.instant();
-        String version = writes.current(SOURCES) + "@" + LocalDate.ofInstant(now, ZoneId.systemDefault());
+        LocalDate today = LocalDate.ofInstant(now, ZoneId.systemDefault());
+        String version = writes.current(SOURCES) + "@" + today;
         Optional<AreaProfile> fresh = cached.filter(last -> last.version().equals(version)).map(Cached::profile);
         if (fresh.isPresent()) {
             return fresh.get();
         }
-        AreaProfile profile = profile(activities.since(now.minus(WINDOW)), now);
+        // Yesterday's words still fit until today's naming runs; older ones would describe a different week.
+        AreaProfile profile = profile(activities.since(now.minus(WINDOW)), namings.latest().filter(naming -> !naming.day().isBefore(today.minusDays(1))), now);
         cached = Optional.of(new Cached(version, profile));
         return profile;
     }
 
-    AreaProfile profile(List<Activity> recent, Instant now)
+    AreaProfile profile(List<Activity> recent, Optional<AreaNaming> naming, Instant now)
     {
         Map<String, List<String>> placed = place(recent);
         Map<Key, Tally> tallies = new LinkedHashMap<>();
-        for (Activity activity : recent) {
+        // The newest first, so each area lists its latest titles first.
+        for (Activity activity : Lists.reverse(recent)) {
             if (activity.repository().isEmpty()) {
                 continue;
             }
@@ -110,15 +122,21 @@ public class AreaProfiles
             double faded = weight * Math.pow(2, -(double) age.toMillis() / HALF_LIFE.toMillis());
             boolean lastWeek = age.compareTo(WEEK) < 0;
             for (Optional<String> folder : keys) {
-                tallies.computeIfAbsent(new Key(activity.repository().get(), folder), ignored -> new Tally()).add(activity.verb(), faded, weight, lastWeek);
+                tallies.computeIfAbsent(new Key(activity.repository().get(), folder), ignored -> new Tally()).add(activity, faded, weight, lastWeek);
             }
         }
         double total = tallies.values().stream().mapToDouble(tally -> tally.score).sum();
-        return new AreaProfile(tallies.entrySet().stream()
+        Map<String, String> names = naming.map(AreaNaming::names).orElse(ImmutableMap.of());
+        return new AreaProfile(naming.flatMap(AreaNaming::summary), tallies.entrySet().stream()
                 .sorted(comparingDouble(entry -> -entry.getValue().score))
                 .limit(SHOWN)
-                .map(entry -> new AreaProfile.Area(entry.getKey().repository(), entry.getKey().folder(), Math.min(1, entry.getValue().score / total),
-                        entry.getValue().trend(), entry.getValue().counts))
+                .map(entry -> {
+                    Key key = entry.getKey();
+                    Tally tally = entry.getValue();
+                    String area = key.folder().map(folder -> key.repository() + ":" + folder).orElse(key.repository());
+                    return new AreaProfile.Area(key.repository(), key.folder(), Optional.ofNullable(names.get(area)), Math.min(1, tally.score / total), tally.trend(),
+                            tally.counts, tally.titles.stream().limit(TITLES).collect(toImmutableList()));
+                })
                 .collect(toImmutableList()));
     }
 
@@ -183,13 +201,15 @@ public class AreaProfiles
     private static final class Tally
     {
         private final Map<Activity.Verb, Integer> counts = new EnumMap<>(Activity.Verb.class);
+        private final Set<String> titles = new LinkedHashSet<>();
         private double score;
         private double lastWeek;
         private double weekBefore;
 
-        void add(Activity.Verb verb, double faded, double weight, boolean recent)
+        void add(Activity activity, double faded, double weight, boolean recent)
         {
-            counts.merge(verb, 1, Integer::sum);
+            counts.merge(activity.verb(), 1, Integer::sum);
+            titles.add(activity.title());
             score += faded;
             if (recent) {
                 lastWeek += weight;
