@@ -47,7 +47,7 @@ final class AssistantContext
 {
     static final String NAME = "assistant_context";
     private static final List<String> KINDS = ImmutableList.<String>builder().addAll(AgendaPages.KINDS)
-            .add("today", "running", "waiting", "screen", "lookup", "result", "discussion", "search", "start_options", "areas").build();
+            .add("today", "running", "waiting", "screen", "lookup", "result", "discussion", "search", "start_options", "areas", "gains").build();
     /** The kinds that read one item the agent names by its ref. */
     private static final Set<String> NAMED = ImmutableSet.of("lookup", "result", "discussion");
     private static final int MAXIMUM_ARGUMENTS = 4096;
@@ -91,7 +91,9 @@ final class AssistantContext
                                 + "search (stored pull requests, issues, Jira tickets, tasks, work items and Epics by query), "
                                 + "start_options (repositories, agents and automation for a new task), "
                                 + "areas (the parts of repositories the user worked in over the last 14 days: each one's name, percent of their work, trend, "
-                                + "counts by action and latest titles, with a short summary of their work; an empty area is the repository as a whole)"),
+                                + "counts by action and latest titles, with a short summary of their work; an empty area is the repository as a whole), "
+                                + "gains (what the user's finished work gave over the last 7 days, the newest first: their merged changes, changes that "
+                                + "merged after their review, kept lessons and finished items, each with its effort from 1 to 14 and the facts it came from)"),
                 "page", ImmutableMap.of("type", "integer", "minimum", 0, "description", "From nextPage; 0 when absent"),
                 "ref", ImmutableMap.of("type", "string", "description", "For lookup, result and discussion: a ref such as pr:owner/name#12, task:id, review:id or "
                         + "work:id"),
@@ -147,6 +149,7 @@ final class AssistantContext
                 case "search" -> reader.search(request.path("query").asText(""), page.asInt(0));
                 case "start_options" -> reader.startOptions();
                 case "areas" -> reader.areas();
+                case "gains" -> reader.gains();
                 default -> throw new IllegalArgumentException("Unknown kind " + kind);
             };
             read.refs().forEach((handedOut, target) -> served.putIfAbsent(handedOut, new ServedRef(kind, target)));

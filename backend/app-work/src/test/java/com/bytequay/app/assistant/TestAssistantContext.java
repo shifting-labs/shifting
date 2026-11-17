@@ -38,6 +38,8 @@ import com.bytequay.agent.spi.ProviderApprovalRequest;
 import com.bytequay.agent.spi.ProviderTurnRef;
 import com.bytequay.app.activity.AreaProfile;
 import com.bytequay.app.activity.AreaProfiles;
+import com.bytequay.app.activity.Gain;
+import com.bytequay.app.activity.Gains;
 import com.bytequay.app.agenda.AgendaFixtures;
 import com.bytequay.app.agenda.AgendaReader;
 import com.bytequay.app.agenda.AgendaService;
@@ -158,8 +160,9 @@ class TestAssistantContext
     private final ResultDigestService digests = mock(ResultDigestService.class);
     private final AssistantDiscussion discussions = mock(AssistantDiscussion.class);
     private final AreaProfiles areas = mock(AreaProfiles.class);
+    private final Gains gains = mock(Gains.class);
     private final AssistantReader reader = new AssistantReader(agenda, agendas, agendaService, running, notices, approvals, tasks, activities, reviews, digests, discussions,
-            pullRequests, workItems, workspaces, rows, credentials, models, settings, areas, mapper, Clock.fixed(NOW, ZoneOffset.UTC));
+            pullRequests, workItems, workspaces, rows, credentials, models, settings, areas, gains, mapper, Clock.fixed(NOW, ZoneOffset.UTC));
 
     @BeforeEach
     void storesHoldOneDay()
@@ -555,6 +558,21 @@ class TestAssistantContext
         assertThat(entries.path(0).path("counts").path("approved").asInt()).isEqualTo(3);
         assertThat(entries.path(1).path("area").asText()).isEmpty();
         assertThat(reader.recentWork()).contains("Reviewing storage plugins. Largest areas: Storage plugins 42% rising; owner/repository 10% new.");
+    }
+
+    @Test
+    void gainsSayWhatFinishedWorkGaveAndItsEffort()
+            throws Exception
+    {
+        when(gains.recent(any())).thenReturn(ImmutableList.of(new Gain(Gain.Kind.SHIPPED, NOW, "owner/repository#12", "Expose snapshot id in table metadata",
+                Optional.of("owner/repository"), 7, Optional.of(new Gain.Facts(640, 11, 2)))));
+
+        JsonNode gain = read(context(Optional.empty(), ImmutableMap.of()).tool(), "gains").path("entries").path(0);
+
+        assertThat(gain.path("kind").asText()).isEqualTo("shipped");
+        assertThat(gain.path("item").asText()).isEqualTo("owner/repository#12");
+        assertThat(gain.path("effort").asInt()).isEqualTo(7);
+        assertThat(gain.path("facts").path("daysOpen").asInt()).isEqualTo(11);
     }
 
     private JsonNode read(Tool tool, String kind)

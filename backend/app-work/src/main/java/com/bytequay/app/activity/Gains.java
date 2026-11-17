@@ -1,0 +1,122 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package com.bytequay.app.activity;
+
+import com.bytequay.app.service.credentials.CredentialService;
+import com.bytequay.core.domain.Activity;
+import com.bytequay.core.domain.PullRequest;
+import com.bytequay.core.store.ActivityStore;
+import com.bytequay.core.store.PrDetailStore;
+import com.bytequay.core.store.PullRequestStore;
+import com.google.common.collect.Lists;
+import org.springframework.stereotype.Service;
+
+import java.time.Clock;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+
+import static com.google.common.collect.ImmutableList.toImmutableList;
+import static java.util.Objects.requireNonNull;
+
+/**
+ * What the user's finished work gave, read from the activity ledger and sized by the effort behind it. Only finished facts count: a
+ * merged change, a review whose change merged, a kept lesson, a finished task, work item or issue. Opening and reading never do.
+ */
+@Service
+public class Gains
+{
+    private final ActivityStore activities;
+    private final PullRequestStore pullRequests;
+    private final PrDetailStore details;
+    private final CredentialService credentials;
+    private final Clock clock;
+
+    public Gains(ActivityStore activities, PullRequestStore pullRequests, PrDetailStore details, CredentialService credentials, Clock clock)
+    {
+        this.activities = requireNonNull(activities, "activities is null");
+        this.pullRequests = requireNonNull(pullRequests, "pullRequests is null");
+        this.details = requireNonNull(details, "details is null");
+        this.credentials = requireNonNull(credentials, "credentials is null");
+        this.clock = requireNonNull(clock, "clock is null");
+    }
+
+    /** The gains of the window, the newest first. */
+    public List<Gain> recent(Duration window)
+    {
+        Optional<String> viewer = credentials.cachedLogin();
+        Set<String> reviewed = new HashSet<>();
+        List<Gain> gains = new ArrayList<>();
+        for (Activity activity : Lists.reverse(activities.since(clock.instant().minus(window)))) {
+            Optional<Gain> gain = switch (activity.verb()) {
+                case SHIPPED -> Optional.of(shipped(activity));
+                // A pull request reviewed several times is one gain, from its latest review.
+                case APPROVED, CHANGES_REQUESTED, REVIEWED -> reviewed.add(activity.subject()) ? review(activity, viewer) : Optional.empty();
+                case MERGED -> merged(activity, viewer);
+                case LESSON_KEPT -> Optional.of(plain(activity, Gain.Kind.LEARNED));
+                case TASK_DONE, WORK_DONE, CLOSED -> Optional.of(plain(activity, Gain.Kind.CLOSED));
+                case READ, EDITED, PROMPTED, PUSHED, COMMENTED -> Optional.empty();
+            };
+            gain.ifPresent(gains::add);
+        }
+        return gains.stream().sorted(Comparator.comparing(Gain::at).reversed()).collect(toImmutableList());
+    }
+
+    private Gain shipped(Activity activity)
+    {
+        return pullRequest(activity.subject()).map(pr -> {
+            int changed = pr.additions() + pr.deletions();
+            Duration open = Duration.between(pr.createdAt(), Optional.ofNullable(pr.mergedAt()).orElse(activity.at()));
+            int rounds = details.find(pr.id()).map(detail -> Effort.rounds(detail.reviews(), pr.author())).orElse(0);
+            return new Gain(Gain.Kind.SHIPPED, activity.at(), activity.subject(), activity.title(), activity.repository(), Effort.change(changed, rounds, open, false),
+                    Optional.of(new Gain.Facts(changed, open.toDays(), rounds)));
+        }).orElseGet(() -> plain(activity, Gain.Kind.SHIPPED));
+    }
+
+    /** A review counts once the change it reviewed merges, at the merge, since that is when it unblocked someone. */
+    private Optional<Gain> review(Activity activity, Optional<String> viewer)
+    {
+        return pullRequest(activity.subject()).filter(pr -> pr.mergedAt() != null && !mine(pr, viewer)).map(pr -> {
+            int changed = pr.additions() + pr.deletions();
+            int rounds = viewer.flatMap(login -> details.find(pr.id()).map(detail -> Effort.reviewedBy(detail.reviews(), login))).filter(count -> count > 0).orElse(1);
+            return new Gain(Gain.Kind.UNBLOCKED, pr.mergedAt(), activity.subject(), activity.title(), activity.repository(), Effort.review(changed, rounds),
+                    Optional.of(new Gain.Facts(changed, Duration.between(pr.createdAt(), pr.mergedAt()).toDays(), rounds)));
+        });
+    }
+
+    /** Merging someone else's change unblocks them; merging the user's own is already the shipped gain. */
+    private Optional<Gain> merged(Activity activity, Optional<String> viewer)
+    {
+        return pullRequest(activity.subject()).filter(pr -> mine(pr, viewer)).isPresent() ? Optional.empty() : Optional.of(plain(activity, Gain.Kind.UNBLOCKED));
+    }
+
+    private Optional<PullRequest> pullRequest(String subject)
+    {
+        return AreaProfiles.pullRequestId(pullRequests, subject).flatMap(pullRequests::findById);
+    }
+
+    private static boolean mine(PullRequest pr, Optional<String> viewer)
+    {
+        return viewer.filter(login -> login.equalsIgnoreCase(pr.author())).isPresent();
+    }
+
+    private static Gain plain(Activity activity, Gain.Kind kind)
+    {
+        return new Gain(kind, activity.at(), activity.subject(), activity.title(), activity.repository(), 1, Optional.empty());
+    }
+}

@@ -163,6 +163,12 @@ public class AreaProfiles
 
     private Optional<Long> pullRequest(String subject)
     {
+        return pullRequestId(pullRequests, subject);
+    }
+
+    /** The stored pull request a subject such as "acme/warehouse#12" names, when it is one. */
+    static Optional<Long> pullRequestId(PullRequestStore pullRequests, String subject)
+    {
         Matcher numbered = NUMBERED.matcher(subject);
         if (!numbered.matches()) {
             return Optional.empty();

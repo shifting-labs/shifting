@@ -25,6 +25,8 @@ import com.bytequay.agent.spi.AgentProviderStatus;
 import com.bytequay.agent.spi.ProviderApprovalRequest;
 import com.bytequay.app.activity.AreaProfile;
 import com.bytequay.app.activity.AreaProfiles;
+import com.bytequay.app.activity.Gain;
+import com.bytequay.app.activity.Gains;
 import com.bytequay.app.agenda.AgendaPages;
 import com.bytequay.app.agenda.AgendaReader;
 import com.bytequay.app.agenda.AgendaRefs;
@@ -66,6 +68,7 @@ import com.google.common.collect.Streams;
 import org.springframework.stereotype.Component;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.LinkedHashMap;
@@ -97,6 +100,7 @@ class AssistantReader
     private static final Set<String> LOOKUP_REFS = ImmutableSet.of("pr", "task", "review", "work");
     private static final Set<String> RESULT_REFS = ImmutableSet.of("task", "review");
     private static final int RECENT_AREAS = 3;
+    private static final Duration GAINS_WINDOW = Duration.ofDays(7);
 
     private final AgendaReader agenda;
     private final AgendaStore agendas;
@@ -117,6 +121,7 @@ class AssistantReader
     private final ModelSettingsService models;
     private final AppSettingsService settings;
     private final AreaProfiles areas;
+    private final Gains gains;
     private final ObjectMapper mapper;
     private final Clock clock;
 
@@ -140,6 +145,7 @@ class AssistantReader
             ModelSettingsService models,
             AppSettingsService settings,
             AreaProfiles areas,
+            Gains gains,
             ObjectMapper mapper,
             Clock clock)
     {
@@ -162,6 +168,7 @@ class AssistantReader
         this.models = requireNonNull(models, "models is null");
         this.settings = requireNonNull(settings, "settings is null");
         this.areas = requireNonNull(areas, "areas is null");
+        this.gains = requireNonNull(gains, "gains is null");
         this.mapper = requireNonNull(mapper, "mapper is null");
         this.clock = requireNonNull(clock, "clock is null");
     }
@@ -461,6 +468,17 @@ class AssistantReader
     }
 
     record Areas(String kind, Optional<String> summary, List<AreaEntry> entries) {}
+
+    /** What the user's finished work gave over the last seven days, the newest first, each sized by the effort behind it. */
+    Page gains()
+    {
+        List<GainEntry> entries = gains.recent(GAINS_WINDOW).stream()
+                .map(gain -> new GainEntry(lower(gain.kind()), gain.subject(), gain.title(), gain.effort(), gain.facts(), gain.at()))
+                .collect(toImmutableList());
+        return new Page(new Entries("gains", entries), ImmutableMap.of());
+    }
+
+    record GainEntry(String kind, String item, String title, int effort, Optional<Gain.Facts> facts, Instant at) {}
 
     /** A line on the user's recent work for every message, so a conversation starts knowing it: the day's summary and the largest areas. */
     Optional<String> recentWork()
