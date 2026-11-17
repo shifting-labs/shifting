@@ -67,6 +67,30 @@ final class PullRequestUITests: XCTestCase {
     }
   }
 
+  /// The end of the timeline opens the Comment sheet; "@" and a name's start offer the conversation's people.
+  @MainActor
+  func testCommentWithAMentionOnSampleData() {
+    let app = XCUIApplication()
+    app.launchArguments = ["--ui-sample", "--ui-screen", "pr-142"]
+    app.launch()
+    let add = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Add a comment")).firstMatch
+    XCTAssertTrue(add.waitForExistence(timeout: 10))
+    for _ in 0 ..< 8 where !add.isHittable {
+      app.swipeUp()
+    }
+    add.tap()
+    let field = app.textViews["Comment"].exists ? app.textViews["Comment"] : app.textFields["Comment"]
+    XCTAssertTrue(field.waitForExistence(timeout: 5))
+    field.typeText("Thanks @ri")
+    let riley = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "riley")).firstMatch
+    XCTAssertTrue(riley.waitForExistence(timeout: 5))
+    riley.tap()
+    XCTAssertEqual(field.value as? String, "Thanks @riley ")
+    capture("Comment sheet")
+    app.buttons["Comment"].tap()
+    XCTAssertTrue(app.staticTexts["Sample data · nothing was sent"].waitForExistence(timeout: 5))
+  }
+
   @MainActor
   private func capture(_ name: String) {
     let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())

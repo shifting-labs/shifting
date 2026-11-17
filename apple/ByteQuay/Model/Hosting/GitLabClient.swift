@@ -169,6 +169,13 @@ struct GitLabClient: HostingClient {
     }
   }
 
+  func comment(repository: String, number: Int, pullRequest: Bool, body: String) async throws {
+    guard let url = try? project(repository, "\(pullRequest ? "merge_requests" : "issues")/\(number)/notes").url else {
+      throw HostingWriteError.refused(HostingClientError.invalidResponse.localizedDescription)
+    }
+    _ = try await send(url, "POST", ["body": body])
+  }
+
   // ponytail: GitLab events carry no subject, so nothing offers a reaction there; award emoji would need note ids.
   func react(subject _: String, content _: String, add _: Bool) async throws {
     throw HostingWriteError.refused("Reactions aren't available for GitLab yet.")

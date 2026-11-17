@@ -328,6 +328,12 @@ struct GitHubClient: HostingClient {
     }
   }
 
+  /// A pull request's conversation comments are issue comments on GitHub.
+  func comment(repository: String, number: Int, pullRequest _: Bool, body: String) async throws {
+    guard let parts = try? Self.split(repository) else { throw HostingWriteError.refused(HostingClientError.invalidResponse.localizedDescription) }
+    _ = try await send(account.apiBase.appending(path: "repos/\(parts.0)/\(parts.1)/issues/\(number)/comments"), "POST", ["body": body])
+  }
+
   func react(subject: String, content: String, add: Bool) async throws {
     guard Self.reactionNames.contains(content) else { throw HostingWriteError.refused("Unknown reaction.") }
     let field = add ? "addReaction" : "removeReaction"

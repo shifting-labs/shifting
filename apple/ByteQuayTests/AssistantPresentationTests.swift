@@ -109,4 +109,11 @@ struct AssistantPresentationTests {
       #expect(offered(draft) == [], "\(draft)")
     }
   }
+
+  /// Typing "@" and a name's start offers the conversation's people; a choice completes the name and a space.
+  @Test @MainActor func commentMentionsCompleteTheTypedName() {
+    #expect(CommentSheet.mention("Thanks @ri") == "ri" && CommentSheet.mention("@") == "" && CommentSheet.mention("mail@host") == nil)
+    #expect(CommentSheet.mention("Thanks @riley ") == nil)
+    #expect(CommentSheet.mentioning("riley", in: "Thanks @ri") == "Thanks @riley ")
+  }
 }

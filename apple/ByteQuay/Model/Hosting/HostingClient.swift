@@ -268,6 +268,8 @@ protocol HostingClient: Sendable {
   func commits(repository: String, number: Int) async throws -> [HostingCommit]
   /// Throws only `HostingWriteError`.
   func write(_ action: HostingWriteAction, repository: String, number: Int, head: String) async throws -> HostingWriteResult
+  /// Posts a comment on a pull request or an issue. Throws only `HostingWriteError`.
+  func comment(repository: String, number: Int, pullRequest: Bool, body: String) async throws
   /// Adds or removes this sign-in's reaction on a comment's `subject`. Throws only `HostingWriteError`.
   func react(subject: String, content: String, add: Bool) async throws
   /// One page of a pull request list, newest update first; `after` is the previous page's `next`.

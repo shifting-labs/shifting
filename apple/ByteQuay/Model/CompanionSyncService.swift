@@ -656,15 +656,28 @@ final class CompanionSyncService {
     return try await client.commits(repository: repository.workspace.repository, number: number)
   }
 
+  /// Posts a comment on a pull request or issue with this iPhone's own sign-in, once; nil when the host took it.
+  func comment(_ body: String, number: Int, pullRequest: Bool, workspaceID: String, macID: UUID) async -> HostingWriteError? {
+    guard case let .ready(client, repository, _) = hostedBinding(workspaceID, macID: macID) else {
+      if case let .missing(message, _) = hostedBinding(workspaceID, macID: macID) {
+        return .refused(message)
+      }
+      return .refused(HostingClientError.unavailable.localizedDescription)
+    }
+    do {
+      try await client.comment(repository: repository.workspace.repository, number: number, pullRequest: pullRequest, body: body)
+      return nil
+    } catch {
+      return error as? HostingWriteError ?? .unknown
+    }
+  }
+
   /// An issue's description and latest comments, read from GitHub or GitLab with this iPhone's sign-in.
   func issue(_ number: Int, workspaceID: String, macID: UUID) async throws -> HostingIssueDetail {
     guard case let .ready(client, repository, _) = hostedBinding(workspaceID, macID: macID) else { throw HostingClientError.unavailable }
     return try await client.issue(repository: repository.workspace.repository, number: number)
   }
 
-  /// The host requests a pull request list makes for these repositories, each with this iPhone's sign-in. GitHub searches several
-  /// repositories in one request, up to its query length; GitLab one project a request. Repositories without a sign-in here are
-  /// left out.
   /// A pull request page in one Mac's repository: the row already listed, else one the page fills in as it reads the host.
   /// Nil when that Mac lists no such repository.
   func pullRequest(macID: UUID, workspaceID: String, number: Int, title: String = "", account: Int64? = nil, store: AppStore) -> PullRequestSummary? {
@@ -682,6 +695,9 @@ final class CompanionSyncService {
                               headSHA: "", updatedAt: .now)
   }
 
+  /// The host requests a pull request list makes for these repositories, each with this iPhone's sign-in. GitHub searches several
+  /// repositories in one request, up to its query length; GitLab one project a request. Repositories without a sign-in here are
+  /// left out.
   func hostSources(for watched: [WatchedRepository]) -> [HostSource] {
     var groups: [(key: String, source: HostSource)] = []
     for repository in watched {

@@ -600,6 +600,38 @@ struct HostIssueScreen: View {
         CommentCard(repository: route.repository, author: comment.author, time: comment.at.map { Feed.age($0) } ?? "", text: comment.body) { EmptyView() }
       }
     }
+    AddCommentRow(repository: route.repository, login: login) { openComment(detail) }
+  }
+
+  /// This iPhone's sign-in for the repository's host, as the Mac's catalog names it.
+  private var login: String? {
+    guard case let .catalog(catalog) = sync.reads.state(.catalog, macID: route.macID).data else { return store.isPreview ? "alex" : nil }
+    return catalog.workspaces.first { $0.id == route.workspaceID }?.hostingLogin
+  }
+
+  /// The Comment sheet for this issue, offering its author and commenters to mention.
+  private func openComment(_ detail: HostingIssueDetail) {
+    var seen = Set<String>()
+    let people = ([detail.issue.author] + detail.comments.map(\.author))
+      .filter { $0.caseInsensitiveCompare(login ?? "") != .orderedSame && seen.insert($0.lowercased()).inserted }
+    let gitLab = store.repositories.first { $0.macID == route.macID && $0.id == route.workspaceID }?.provider == "GITLAB"
+    overlays.sheet {
+      CommentSheet(repository: route.repository, reference: "\(route.repository) #\(route.number)",
+                   signedIn: String(localized: "\(login ?? String(localized: "you")) on \(gitLab ? "GitLab" : "GitHub")"), people: people)
+      { body in
+        if store.isPreview {
+          overlays.dismiss()
+          overlays.show(toast: String(localized: "Sample data · nothing was sent"))
+          return false
+        }
+        if let failure = await sync.comment(body, number: route.number, pullRequest: false, workspaceID: route.workspaceID, macID: route.macID) {
+          overlays.show(toast: CommentSheet.failure(failure))
+          return false
+        }
+        await load()
+        return true
+      }
+    }
   }
 }
 

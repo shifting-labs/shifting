@@ -48,6 +48,19 @@ struct HostingWriteTests {
     #expect(HostingStub.requests(gone).count == 1)
   }
 
+  /// A comment goes on the conversation: an issue comment on GitHub for both, a merge request or issue note on GitLab.
+  @Test func commentsPostToTheConversation() async throws {
+    let token = HostingStub.route { _ in StubResponse(json: "{}") }
+    defer { HostingStub.forget(token) }
+    try await github(token).comment(repository: "example/project", number: 12, pullRequest: true, body: "Looks good @riley")
+    try await gitlab(token).comment(repository: "group/project", number: 7, pullRequest: true, body: "Thanks")
+    try await gitlab(token).comment(repository: "group/project", number: 8, pullRequest: false, body: "Seen too")
+    let sent = HostingStub.requests(token)
+    #expect(sent.map(\.method) == ["POST", "POST", "POST"])
+    #expect(sent[0].url.hasSuffix("/repos/example/project/issues/12/comments") && sent[0].json?["body"] as? String == "Looks good @riley")
+    #expect(sent[1].url.hasSuffix("/merge_requests/7/notes") && sent[2].url.hasSuffix("/issues/8/notes"))
+  }
+
   @Test func gitHubReactionsAddAndRemoveOnlyKnownEmoji() async throws {
     let token = HostingStub.route { _ in StubResponse(json: #"{"data": {"addReaction": {"clientMutationId": null}}}"#) }
     defer { HostingStub.forget(token) }

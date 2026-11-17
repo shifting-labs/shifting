@@ -114,6 +114,10 @@ private actor Pages: HostingClient {
     throw HostingWriteError.unknown
   }
 
+  func comment(repository _: String, number _: Int, pullRequest _: Bool, body _: String) throws {
+    throw HostingWriteError.unknown
+  }
+
   func searchIssues(_: HostingIssueSearch, after: String?) -> HostingIssuePage {
     asked.append(after)
     let index = after.flatMap(Int.init).map { $0 - 1 } ?? 0

@@ -382,11 +382,38 @@ struct PullRequestScreen: View {
     } else {
       LoadingLine()
     }
-    HStack(spacing: 6) {
-      DesignIcon("monitor", size: 13)
-      Text("Comment on the Mac")
+    AddCommentRow(repository: request.repository, login: login) { openComment(detail) }
+  }
+
+  /// The Comment sheet for this pull request, offering its author, reviewers and the timeline's people to mention.
+  private func openComment(_ detail: ReadPullRequestDetail) {
+    var events: [ReadPREvent] = []
+    if let head = detail.expectedHead, case let .pullRequestDiscussion(discussion) = section(discussionQuery(head)) {
+      events = discussion.events
     }
-    .bqFont(13, 18, relativeTo: .footnote).foregroundStyle(BQ.fg2)
+    var seen = Set<String>()
+    let people = ([detail.author] + detail.requestedReviewers + events.compactMap(\.actor))
+      .filter { $0.caseInsensitiveCompare(login ?? "") != .orderedSame && seen.insert($0.lowercased()).inserted }
+    let host = request.provider == "GITLAB" ? "GitLab" : "GitHub"
+    overlays.sheet {
+      CommentSheet(repository: request.repository, reference: "\(request.repository) #\(request.number)",
+                   signedIn: String(localized: "\(login ?? String(localized: "you")) on \(host)"), people: people)
+      { body in
+        if store.isPreview {
+          overlays.dismiss()
+          overlays.show(toast: String(localized: "Sample data · nothing was sent"))
+          return false
+        }
+        if let failure = await sync.comment(body, number: request.number, pullRequest: true, workspaceID: request.workspaceID, macID: request.macID) {
+          overlays.show(toast: CommentSheet.failure(failure))
+          return false
+        }
+        if let head = detail.expectedHead {
+          await sync.load(discussionQuery(head), macID: request.macID, store: store, forceRefresh: true)
+        }
+        return true
+      }
+    }
   }
 
   private func summaryRow(icon: String, color: Color, title: String, value: String? = nil, chevron: Bool = false) -> some View {
