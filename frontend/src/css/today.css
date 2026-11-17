@@ -613,3 +613,287 @@
 
 .picks-sheet__switch[aria-checked="true"] > span { transform: translateX(12px); }
 
+
+/* ── Finishes ─────────────────────────────────────────────────────
+   What finished work gave (home/DoneCard.tsx): one tick per effort point, a card for a recent finish of effort 4 or more, its story
+   from 9, and a stretch marker after a run. */
+
+.effort-ticks {
+  display: inline-flex;
+  height: 12px;
+  flex: none;
+  align-items: center;
+  gap: 1px;
+  padding: 0 4px;
+}
+
+.effort-ticks > span {
+  width: 3px;
+  height: 10px;
+  border-radius: 1px;
+  background: var(--heatmap-4);
+  animation: effort-tick 120ms ease both;
+}
+
+@keyframes effort-tick { from { opacity: 0; } }
+
+.pick-line__gain { flex: none; color: var(--fg-link); }
+
+.done-tile {
+  display: flex;
+  width: 26px;
+  height: 26px;
+  align-items: center;
+  justify-content: center;
+  margin-top: -3px;
+  border-radius: 7px;
+  background: color-mix(in oklab, var(--fg-purple) 16%, transparent);
+  color: var(--fg-purple);
+}
+
+.done-effort {
+  display: inline-flex;
+  min-height: 19px;
+  align-items: center;
+  gap: 6px;
+  color: var(--fg-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.done-effort .effort-ticks { padding: 0; }
+.done-body { margin-top: 10px; }
+
+.done-gains {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.done-gain {
+  display: flex;
+  min-width: 0;
+  min-height: 20px;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  line-height: 18px;
+}
+
+.done-gain__icon { flex: none; }
+.done-gain__icon.is-unblocked { color: var(--fg-link); }
+.done-gain__icon.is-grown { color: var(--fg-success); }
+
+.done-person {
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  gap: 6px;
+}
+
+.done-person__initial {
+  display: inline-grid;
+  width: 18px;
+  height: 18px;
+  flex: none;
+  place-items: center;
+  border-radius: 50%;
+  background: light-dark(rgba(9, 105, 218, 0.07), rgb(128 182 255 / 9%));
+  color: var(--fg-link);
+  font-size: 10px;
+  text-transform: uppercase;
+}
+
+.done-person__key {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--fg-dim);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.done-area {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+}
+
+.done-area__path {
+  max-width: 46%;
+  min-width: 40px;
+  flex: 0 1 auto;
+  overflow: hidden;
+  font-family: var(--font-mono, ui-monospace, Menlo, monospace);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The area's effort before (light) and what this finish added (bright); 60 effort fills the track, which never means a next level. */
+.done-area__bar {
+  display: flex;
+  height: 8px;
+  min-width: 36px;
+  flex: 1 1 60px;
+  gap: 1px;
+}
+
+.done-area__bar > .is-before { height: 8px; border-radius: 2px 0 0 2px; background: var(--heatmap-2); }
+
+.done-area__bar > .is-added {
+  height: 8px;
+  border-radius: 0 2px 2px 0;
+  background: var(--heatmap-4);
+  animation: done-grow 500ms cubic-bezier(.2, .7, .2, 1) 150ms both;
+}
+
+@keyframes done-grow { from { width: 0; } }
+
+.done-area__plus {
+  flex: none;
+  color: var(--fg-success);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.done-area__level {
+  display: inline-flex;
+  height: 20px;
+  flex: none;
+  align-items: center;
+  padding: 0 8px;
+  border-radius: 10px;
+  background: var(--bg-success);
+  color: var(--fg-success);
+  font-size: 11.5px;
+}
+
+.done-story {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px 10px;
+  border-radius: 8px;
+  background: var(--assistant-pill);
+}
+
+.done-story__dates {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--fg-dim);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.done-story__span { flex: 1; text-align: center; }
+
+.done-story__line {
+  position: relative;
+  display: flex;
+  height: 22px;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.done-story__line::before {
+  position: absolute;
+  top: 10.5px;
+  right: 11px;
+  left: 11px;
+  height: 1px;
+  background: var(--line-default, light-dark(#d0d7de, #414854));
+  content: '';
+  transform-origin: left center;
+  animation: done-story-line 500ms cubic-bezier(.2, .7, .2, 1) both;
+}
+
+@keyframes done-story-line { from { transform: scaleX(0); } }
+
+.done-story__node {
+  position: relative;
+  display: grid;
+  width: 22px;
+  height: 22px;
+  box-sizing: border-box;
+  place-items: center;
+  border: 1px solid var(--fg-muted);
+  border-radius: 50%;
+  background: var(--surface-elevated);
+  color: var(--fg-default);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.done-story__node.is-opened { border-color: var(--fg-dim); color: var(--fg-muted); }
+.done-story__node.is-merged { border-color: var(--fg-purple); background: var(--bg-purple); color: var(--fg-purple); }
+
+/* A run of finishes before a pause: a quiet dashed pill above the picks. */
+.stretch {
+  display: flex;
+  min-width: 0;
+  height: 32px;
+  box-sizing: border-box;
+  align-items: center;
+  gap: 9px;
+  padding: 0 4px 0 12px;
+  border: 1px dashed var(--assistant-line);
+  border-radius: 16px;
+  color: var(--fg-muted);
+  font-size: 12.5px;
+  animation: picks-fade 200ms ease both;
+}
+
+.stretch__bars {
+  display: inline-flex;
+  height: 14px;
+  flex: none;
+  align-items: flex-end;
+  gap: 2px;
+}
+
+.stretch__bars > span { width: 4px; border-radius: 1px; background: var(--heatmap-4); }
+.stretch__count { flex: none; color: var(--fg-default); font-variant-numeric: tabular-nums; }
+.stretch__dot { width: 3px; height: 3px; flex: none; border-radius: 50%; background: var(--fg-dim); }
+
+.stretch__area {
+  min-width: 0;
+  overflow: hidden;
+  font-family: var(--font-mono, ui-monospace, Menlo, monospace);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.stretch__hardest { display: inline-flex; flex: none; align-items: center; gap: 4px; white-space: nowrap; }
+
+.stretch__next {
+  display: inline-flex;
+  height: 24px;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--assistant-pill);
+  color: var(--fg-default);
+  font: inherit;
+  font-size: 12px;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.stretch__next:hover { background: var(--assistant-pill-hover); }
+.stretch__next > svg { color: var(--fg-muted); }
+
+@media (prefers-reduced-motion: reduce) {
+  .effort-ticks > span,
+  .done-area__bar > .is-added,
+  .done-story__line::before,
+  .stretch { animation: none; }
+}

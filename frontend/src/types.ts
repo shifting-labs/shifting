@@ -1631,6 +1631,23 @@ export type AgendaItemDto = {
   byYou: boolean;
   doneText: string | null;
   doneAt: string | null;
+  /** What a merged change the user shipped or reviewed gave; null for anything else. */
+  finish: FinishDto | null;
+};
+
+/** The finish of a merged change: its effort and what it gave. */
+export type FinishDto = {
+  kind: 'shipped' | 'review';
+  /** 1 to 14, from size, review rounds, days open and a first merge in the area. */
+  effort: number;
+  lines: number;
+  rounds: number;
+  daysOpen: number;
+  /** Whose change a review unblocked. */
+  unblocked: string | null;
+  area: { key: string; before: number; added: number; level: LatelyAreaDto['level']; levelChanged: boolean } | null;
+  /** From effort 9: opened, each review round, merged, in order. */
+  story: { kind: 'opened' | 'round' | 'merged'; at: string; round: number }[];
 };
 
 /** Today's picks in the order they were first shown, which never changes. */

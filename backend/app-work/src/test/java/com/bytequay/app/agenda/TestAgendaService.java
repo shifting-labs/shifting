@@ -18,6 +18,7 @@ import com.bytequay.agent.core.DevelopmentAutomation;
 import com.bytequay.agent.core.TaskId;
 import com.bytequay.app.activity.AreaProfile;
 import com.bytequay.app.activity.AreaProfiles;
+import com.bytequay.app.activity.Finishes;
 import com.bytequay.app.activity.Growth;
 import com.bytequay.app.agenda.AgendaSnapshot.Ask;
 import com.bytequay.app.agenda.AgendaSnapshot.Mine;
@@ -124,7 +125,7 @@ class TestAgendaService
         AgendaDone done = new AgendaDone(mock(PullRequestStore.class), mock(WorkItemStore.class), mock(EpicStore.class), mock(RecentStore.class),
                 mock(ObjectProvider.class), mock(WorkspaceStore.class), mock(RepositoryIssueStore.class), mock(IssueDevelopmentService.class), clock);
         agenda = new AgendaService(store, reader, calendars, done, new AgendaSettings(settings, AgendaFixtures.mapper()),
-                new PickSettingsService(settings, AgendaFixtures.mapper(), clock), areas, growth, starts, clock);
+                new PickSettingsService(settings, AgendaFixtures.mapper(), clock), areas, growth, mock(Finishes.class), starts, clock);
     }
 
     @Test

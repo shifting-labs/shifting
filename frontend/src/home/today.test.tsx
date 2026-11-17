@@ -13,8 +13,9 @@
  */
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import type { AgendaCalendarDto, AgendaDto, AgendaItemDto, AgendaTargetDto } from '../types';
+import type { AgendaCalendarDto, AgendaDto, AgendaItemDto, AgendaTargetDto, FinishDto } from '../types';
 import { AgentHomeView } from '../agents/AgentHome';
+import { stretchOf } from './DoneCard';
 import TodayList from './TodayList';
 import { areaFolder, attentionKey, calendarFact, doneRatio, doneText, pickKey, showsToday, todayKeys, waitedText, whereText, withoutSnoozed } from './today';
 import type { Handled } from './attention';
@@ -27,7 +28,7 @@ function item(ref: string, status: AgendaItemDto['status'], extra: Partial<Agend
   return {
     ref, reason: 'asked', action: 'review', title: `Review ${ref}`, why: 'riley asked for your review', at: '2026-10-13T08:00:00Z', workspaceId: 'ws1',
     target: pull('owner/repository', 31377), where: null, area: 'owner/repository:plugin/storage', size: 'M', upNextOf: null, status, byYou: false,
-    doneText: null, doneAt: null, ...extra,
+    doneText: null, doneAt: null, finish: null, ...extra,
   };
 }
 
@@ -166,5 +167,48 @@ describe('the workspace composer', () => {
     const chips = html.slice(html.indexOf('today-start-label'), html.indexOf('today-start-divider'));
     expect(chips).toContain('Expose snapshot id');
     expect(chips).not.toContain('Fix the checks');
+  });
+});
+
+describe('finishes', () => {
+  const finish = (effort: number, extra: Partial<FinishDto> = {}): FinishDto => ({
+    kind: 'shipped', effort, lines: 640, rounds: 2, daysOpen: 11, unblocked: null, story: [],
+    area: { key: 'owner/repository:plugin/storage', before: 34, added: effort, level: 'regular', levelChanged: true }, ...extra,
+  });
+  const at = (minutesAgo: number) => new Date(Date.now() - minutesAgo * 60_000).toISOString();
+
+  it('shows a recent finish of effort 4 or more as a card with its story and growth', () => {
+    const story: FinishDto['story'] = [{ kind: 'opened', at: '2026-11-02T09:00:00Z', round: 0 }, { kind: 'round', at: '2026-11-05T09:00:00Z', round: 1 },
+      { kind: 'round', at: '2026-11-08T09:00:00Z', round: 2 }, { kind: 'merged', at: '2026-11-13T09:00:00Z', round: 0 }];
+    const html = render(agenda({ items: [item('pr:owner/repository#12', 'done', { doneText: 'Merged', doneAt: at(5), finish: finish(9, { story }) })] }));
+    expect(html).toContain('Shipped · owner/repository#31377 · L · 640 lines');
+    expect(html.match(/done-story__node/g)).toHaveLength(4);
+    expect(html).toContain('11 days');
+    expect(html).toContain('+9</span><span class="done-area__level">Regular</span>');
+    expect(html.match(/<span style="animation-delay/g)).toHaveLength(9);
+  });
+
+  it('keeps an older or small finish as a line with its ticks and whom it unblocked', () => {
+    const review = finish(3, { kind: 'review', unblocked: 'riley', area: null });
+    const html = render(agenda({ items: [
+      item('a', 'done', { doneText: 'Merged', doneAt: at(5), finish: review }),
+      item('b', 'done', { doneText: 'Merged', doneAt: at(120), finish: finish(9) }),
+    ] }));
+    expect(html).not.toContain('done-story');
+    expect(html).toContain('Review merged</span>');
+    expect(html).toContain('aria-label="Unblocked riley"');
+    expect(html.match(/class="effort-ticks"/g)).toHaveLength(2);
+  });
+
+  it('marks a run of three finishes once a 30-minute pause ends it', () => {
+    const run = [70, 60, 45].map((minutes, index) => item(`p${index}`, 'done', { doneAt: at(minutes), finish: finish(index + 3) }));
+    expect(stretchOf(run, Date.now())?.run).toHaveLength(3);
+    expect(stretchOf(run, Date.now())?.hardest.ref).toBe('p2');
+    // A finish still warm means the run goes on; a long gap starts a new run.
+    expect(stretchOf([...run.slice(0, 2), item('p2', 'done', { doneAt: at(10), finish: finish(5) })], Date.now())).toBeNull();
+    expect(stretchOf([item('old', 'done', { doneAt: at(300), finish: finish(2) }), ...run.slice(1)], Date.now())).toBeNull();
+    const html = render(agenda({ items: [...run, item('next', 'open')] }));
+    expect(html).toContain('3 done');
+    expect(html).toContain('Next #31377');
   });
 });

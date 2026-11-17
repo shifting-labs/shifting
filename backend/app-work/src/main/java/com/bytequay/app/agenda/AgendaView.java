@@ -13,6 +13,7 @@
  */
 package com.bytequay.app.agenda;
 
+import com.bytequay.app.activity.Finishes;
 import com.bytequay.core.domain.AgendaCalendar;
 import com.bytequay.core.domain.AgendaTarget;
 import com.google.common.collect.ImmutableList;
@@ -47,6 +48,7 @@ public record AgendaView(String day, Instant generatedAt, List<Item> items, Opti
      * @param status open, done, tomorrow or less
      * @param byYou whether the user marked it, rather than a stored fact closing it
      * @param doneText what closed it, such as "Merged"
+     * @param finish what a merged change the user shipped or reviewed gave
      */
     public record Item(
             String ref,
@@ -64,5 +66,6 @@ public record AgendaView(String day, Instant generatedAt, List<Item> items, Opti
             String status,
             boolean byYou,
             Optional<String> doneText,
-            Optional<Instant> doneAt) {}
+            Optional<Instant> doneAt,
+            Optional<Finishes.Finish> finish) {}
 }

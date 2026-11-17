@@ -303,7 +303,7 @@ class TestAssistantContext
         AgendaTarget pull = AgendaTarget.pull(1, "owner/repository", 31402, Optional.of("ws1"));
         when(agendaService.today(Optional.empty())).thenReturn(new AgendaView(TODAY.toString(), NOW, ImmutableList.of(new AgendaView.Item("pr:owner/repository#31402",
                 "unfinished", "rerun", "Fix the retry test", "A check failed on your last push", Optional.empty(), Optional.of("ws1"), pull, Optional.empty(),
-                Optional.of("owner/repository:plugin/storage"), Optional.of("M"), Optional.empty(), "done", false, Optional.of("Merged"), Optional.of(NOW))),
+                Optional.of("owner/repository:plugin/storage"), Optional.of("M"), Optional.empty(), "done", false, Optional.of("Merged"), Optional.of(NOW), Optional.empty())),
                 Optional.empty()));
         AssistantContext context = context(Optional.empty(), ImmutableMap.of());
 

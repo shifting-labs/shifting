@@ -17,6 +17,7 @@ import com.bytequay.agent.core.TaskId;
 import com.bytequay.app.activity.AreaGrowth;
 import com.bytequay.app.activity.AreaProfile;
 import com.bytequay.app.activity.AreaProfiles;
+import com.bytequay.app.activity.Finishes;
 import com.bytequay.app.activity.Growth;
 import com.bytequay.app.agenda.AgendaSnapshot.RefInfo;
 import com.bytequay.core.domain.AgendaCalendar;
@@ -78,11 +79,12 @@ public class AgendaService
     private final PickSettingsService picks;
     private final AreaProfiles areas;
     private final Growth growth;
+    private final Finishes finishes;
     private final ItemTaskStarter starts;
     private final Clock clock;
 
     public AgendaService(AgendaStore store, AgendaReader reader, AgendaCalendarReader calendars, AgendaDone done, AgendaSettings settings, PickSettingsService picks,
-            AreaProfiles areas, Growth growth, ItemTaskStarter starts, Clock clock)
+            AreaProfiles areas, Growth growth, Finishes finishes, ItemTaskStarter starts, Clock clock)
     {
         this.store = requireNonNull(store, "store is null");
         this.reader = requireNonNull(reader, "reader is null");
@@ -92,6 +94,7 @@ public class AgendaService
         this.picks = requireNonNull(picks, "picks is null");
         this.areas = requireNonNull(areas, "areas is null");
         this.growth = requireNonNull(growth, "growth is null");
+        this.finishes = requireNonNull(finishes, "finishes is null");
         this.starts = requireNonNull(starts, "starts is null");
         this.clock = requireNonNull(clock, "clock is null");
     }
@@ -284,11 +287,15 @@ public class AgendaService
         return LocalDate.ofInstant(clock.instant(), ZoneId.systemDefault());
     }
 
-    private static AgendaView.Item item(AgendaItem item, AgendaDone.Status status)
+    private AgendaView.Item item(AgendaItem item, AgendaDone.Status status)
     {
+        // Only a merged change has a finish to show; a review counts once the change it reviewed merges.
+        Optional<Finishes.Finish> finish = status.text().filter("Merged"::equals).isPresent() && item.target().kind() == AgendaTarget.Kind.PULL
+                ? item.target().repo().flatMap(repo -> item.target().number().flatMap(number -> finishes.of(repo, number, item.area())))
+                : Optional.empty();
         return new AgendaView.Item(item.ref(), lower(item.reason().name()), lower(item.action().name()), item.title(), item.why(), item.at(), item.workspaceId(),
                 item.target(), item.where(), item.area(), item.size().map(Enum::name), item.upNextOf(), lower(status.state().name()), status.byYou(), status.text(),
-                status.at());
+                status.at(), finish);
     }
 
     private static String lower(String value)

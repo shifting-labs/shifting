@@ -11,10 +11,10 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { useState, useSyncExternalStore } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import {
   AlarmClock, ArrowUpRight, CircleCheck, CircleHelp, CircleMinus, CornerDownRight, Eye, GitMerge, GitPullRequestArrow, Hourglass, Info, LoaderCircle,
-  MessageSquareReply, Play, RefreshCw, TriangleAlert, Undo2, type LucideIcon,
+  MessageSquareReply, Play, RefreshCw, TriangleAlert, Undo2, UserRoundCheck, type LucideIcon,
 } from 'lucide-react';
 import { IconButton } from '../cards/Card';
 import { zoomReference } from '../githubReference';
@@ -23,6 +23,7 @@ import type { AgendaAction, AgendaItemDto, AgendaTargetDto, PickReason } from '.
 import { workspaceAgentTaskRoute, workspaceReviewTaskRoute } from '../workspaces/model';
 import { areaFolder, calendarFact, dayText, doneText, pickKey, showsToday, waitedText, type TodayScope } from './today';
 import type { TodayAgenda } from './useTodayAgenda';
+import { DoneCard, EffortTicks, FRESH_MS, StretchMarker, effortTip, stretchOf } from './DoneCard';
 import { REASONS, ReasonTile, SizeMark } from './PickParts';
 import PicksSheet from './PicksSheet';
 import '../css/assistant.css';
@@ -97,6 +98,14 @@ export default function TodayList({ today, scope, onOpen = openTarget, variant =
   const { agenda, error, mark, start, reload } = today;
   const [key, setKey] = useState(false);
   const [sheet, setSheet] = useState(false);
+  const [focused, setFocused] = useState<string | null>(null);
+  useEffect(() => {
+    if (focused === null) return;
+    document.querySelector(`[data-pick="${CSS.escape(focused)}"]`)?.scrollIntoView({ block: 'nearest' });
+    // The outline holds for 2 s, then fades for 0.4 s (assistant.css).
+    const timer = window.setTimeout(() => setFocused(null), 2400);
+    return () => window.clearTimeout(timer);
+  }, [focused]);
   if (!showsToday(agenda, scope)) return null;
 
   const items = agenda.items;
@@ -106,6 +115,9 @@ export default function TodayList({ today, scope, onOpen = openTarget, variant =
   const aside = items.length - open - done;
   const calendar = calendarFact(agenda.calendar);
   const now = Date.now();
+  const stretch = stretchOf(items, now);
+  const next = items.find(item => item.status === 'open');
+  const shortKey = (item: AgendaItemDto) => pickKey(item.target, scope, item.where).replace(/^.*(?=#\d+$)/, '');
 
   return (
     <section className={`today today--${scope}${variant === 'card' ? ' today--card' : ''}`} aria-label="Today">
@@ -125,6 +137,7 @@ export default function TodayList({ today, scope, onOpen = openTarget, variant =
           </button>
         </span>
       </div>
+      {stretch !== null && <StretchMarker stretch={stretch} next={next} keyOf={shortKey} onNext={() => { if (next !== undefined) setFocused(next.ref); }} />}
       {key && <PicksKey />}
       {error !== null && <div className="today-line" role="alert">{error}</div>}
       <div className="today-picks" role="list">
@@ -133,8 +146,10 @@ export default function TodayList({ today, scope, onOpen = openTarget, variant =
           return (
             <div key={item.ref} role="listitem" className="today-picks__item">
               {item.status === 'open'
-                ? <PickCard item={item} scope={scope} now={now} after={after} onOpen={onOpen} onMark={mark} onStart={start} />
-                : <PickLine item={item} scope={scope} onMark={mark} onOpen={onOpen} />}
+                ? <PickCard item={item} scope={scope} now={now} after={after} focused={focused === item.ref} onOpen={onOpen} onMark={mark} onStart={start} />
+                : fresh(item, now) && item.finish !== null
+                  ? <DoneCard item={item} finish={item.finish} keyText={pickKey(item.target, scope, item.where)} />
+                  : <PickLine item={item} scope={scope} onMark={mark} onOpen={onOpen} />}
             </div>
           );
         })}
@@ -145,12 +160,19 @@ export default function TodayList({ today, scope, onOpen = openTarget, variant =
   );
 }
 
-function PickCard({ item, scope, now, after, onOpen, onMark, onStart }: {
+/** A finish of effort 4 or more from the last hour is a card; anything else done is a line. */
+function fresh(item: AgendaItemDto, now: number): boolean {
+  return item.status === 'done' && (item.finish?.effort ?? 0) >= 4 && item.doneAt !== null && now - Date.parse(item.doneAt) < FRESH_MS;
+}
+
+function PickCard({ item, scope, now, after, focused, onOpen, onMark, onStart }: {
   item: AgendaItemDto;
   scope: TodayScope;
   now: number;
   /** The finished pick this one was suggested under. */
   after?: AgendaItemDto;
+  /** Pointed at from the stretch marker's Next: outlined for a moment so the eye finds it. */
+  focused: boolean;
   onOpen: (target: AgendaTargetDto) => void;
   onMark: TodayAgenda['mark'];
   onStart: TodayAgenda['start'];
@@ -182,7 +204,7 @@ function PickCard({ item, scope, now, after, onOpen, onMark, onStart }: {
           <span className="today-pick__label-note">{sameArea ? `same area as ${afterKey}` : `after ${afterKey}`}</span>
         </div>
       )}
-      <div className={`assistant-card is-pick${item.reason === 'explore' ? ' is-explore' : ''}`}>
+      <div className={`assistant-card is-pick${item.reason === 'explore' ? ' is-explore' : ''}${focused ? ' is-opened' : ''}`} data-pick={item.ref}>
         <ReasonTile reason={item.reason} />
         <div className="assistant-card__main">
           <div className="assistant-card__verdict pick-title" title={item.title}>{item.title}</div>
@@ -224,8 +246,10 @@ function PickLine({ item, scope, onMark, onOpen }: {
 }) {
   const key = pickKey(item.target, scope, item.where).replace(/^.*(?=#\d+$)/, '');
   const merged = item.status === 'done' && (item.doneText ?? '').startsWith('Merged');
+  const finish = item.status === 'done' ? item.finish : null;
   const Icon = item.status === 'tomorrow' ? AlarmClock : item.status === 'less' ? CircleMinus : merged ? GitMerge : CircleCheck;
-  const lead = item.status === 'tomorrow' ? 'Tomorrow' : item.status === 'less' ? 'Less like this' : doneText(item);
+  const lead = item.status === 'tomorrow' ? 'Tomorrow' : item.status === 'less' ? 'Less like this'
+    : finish !== null ? (finish.kind === 'review' ? 'Review merged' : 'Merged') : doneText(item);
   const tip = item.status === 'tomorrow' ? `Set aside until tomorrow: ${item.title}. It keeps its place.`
     : item.status === 'less' ? `Fewer picks like ${key} from now on.` : `${lead}: ${item.title}`;
   return (
@@ -234,6 +258,8 @@ function PickLine({ item, scope, onMark, onOpen }: {
       <span className="pick-line__lead">{lead}</span>
       <button type="button" className="pick-line__title" onClick={() => onOpen(item.target)}>{item.title}</button>
       <span className="pick-line__key">{key}</span>
+      {finish?.unblocked != null && <UserRoundCheck size={13} className="pick-line__gain" aria-label={`Unblocked ${finish.unblocked}`} />}
+      {finish !== null && <EffortTicks effort={finish.effort} title={effortTip(finish)} />}
       {item.status !== 'done' && (
         <button type="button" className="assistant-text-button" title="Put it back where it was" onClick={() => onMark(item.ref, null)}>
           <Undo2 size={12} aria-hidden="true" />Undo

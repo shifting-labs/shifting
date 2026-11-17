@@ -29,7 +29,7 @@ function agenda(statuses: AgendaItemDto['status'][]): AgendaDto {
     day: '2026-10-25', generatedAt: '2026-10-25T09:00:00Z', calendar: null,
     items: statuses.map((status, index) => ({
       ref: `pr:${index}`, reason: 'asked', action: 'review', title: `Review ${index}`, why: '', at: null, workspaceId: null, where: null, area: null,
-      size: null, upNextOf: null, status, byYou: false, doneText: null, doneAt: null,
+      size: null, upNextOf: null, status, byYou: false, doneText: null, doneAt: null, finish: null,
       target: { kind: 'PULL', workspaceId: null, repo: 'example/harbor', number: index, id: null, connectionId: null, cloudId: null },
     })),
   };

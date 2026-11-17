@@ -32,7 +32,7 @@ const target = (kind: AgendaTargetDto['kind'], extra: Partial<AgendaTargetDto>):
 
 const pick = (ref: string, extra: Partial<AgendaItemDto>): AgendaItemDto => ({
   ref, reason: 'asked', action: 'review', title: ref, why: '', at: null, workspaceId: 'ws1', target: target('WORK', { id: ref }), where: null,
-  area: 'owner/repo:plugin/storage', size: 'M', upNextOf: null, status: 'open', byYou: false, doneText: null, doneAt: null, ...extra,
+  area: 'owner/repo:plugin/storage', size: 'M', upNextOf: null, status: 'open', byYou: false, doneText: null, doneAt: null, finish: null, ...extra,
 });
 
 // The design's sample day: a re-review, the user's approved change, a focus pick, an explore pick, and an Epic's next item.
@@ -120,6 +120,17 @@ async function picksAreCardsThatFit(): Promise<void> {
       `A long title wraps inside its card at 420px: ${card.clientWidth} of ${card.scrollWidth}`);
     const title = element<HTMLElement>('.pick-title', card, 'Missing the long title');
     assert(title.getBoundingClientRect().height <= 40, `A title stops at two lines: ${title.getBoundingClientRect().height}px`);
+
+    // A large finish from minutes ago: its card, story and the area it grew, still inside 420px.
+    const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
+    view.render({ ...AGENDA, items: [{ ...ITEMS[0], status: 'done', doneText: 'Merged', doneAt: minutesAgo(3), finish: { kind: 'shipped', effort: 12, lines: 2400, rounds: 3,
+      daysOpen: 40, unblocked: null, area: { key: `owner/repo:${'plugin/storage-with-a-very-long-folder-name/'.repeat(3)}`, before: 118, added: 12, level: 'go_to',
+        levelChanged: true }, story: ['opened', 'round', 'round', 'round', 'round', 'round', 'merged'].map((kind, index) => ({ kind: kind as 'opened' | 'round' | 'merged',
+        at: minutesAgo((7 - index) * 60 * 24), round: kind === 'round' ? index : 0 })) } }, ...ITEMS.slice(1)] });
+    const done = element<HTMLElement>('.assistant-card.is-done', view.host, 'A recent large finish shows its card');
+    assert(done.querySelectorAll('.done-story__node').length === 7 && done.querySelector('.done-area__level')?.textContent === 'Go-to', 'The card tells the story and the new level');
+    assert(done.scrollWidth <= done.clientWidth + 1 && view.host.scrollWidth <= view.host.clientWidth + 1,
+      `The finish card fits 420px: ${done.clientWidth} of ${done.scrollWidth}`);
   }
   finally { view.dispose(); }
 }
