@@ -407,14 +407,26 @@ private struct TaskComposer: View {
     let guiding = task.status == .running
     let target = "task:\(task.scopedID)"
     return VStack(alignment: .leading, spacing: 0) {
-      if talk.target == target {
-        TalkPanel(verb: "Sending", now: "Send")
-      } else {
-        TextField(guiding ? "Guide this task" : "Follow up", text: $draft.sendingOnReturn { send(task, guiding: guiding) }, axis: .vertical)
-          .lineLimit(1 ... 3).bqFont(17, 22).foregroundStyle(BQ.fg)
-          .padding(.top, 8).padding(.trailing, 6).padding(.bottom, 4)
-          .focused($focused).submitLabel(.send)
+      VStack(alignment: .leading, spacing: 0) {
+        if talk.target == target {
+          TalkPanel(verb: "Sending", now: "Send")
+        } else {
+          TextField(guiding ? "Guide this task" : "Follow up", text: $draft.sendingOnReturn { send(task, guiding: guiding) }, axis: .vertical)
+            .lineLimit(1 ... 3).bqFont(17, 22).foregroundStyle(BQ.fg)
+            .padding(.top, 8).padding(.trailing, 6).padding(.bottom, 4)
+            .focused($focused).submitLabel(.send)
+        }
       }
+      .contentShape(Rectangle())
+      // Holding the message talks, as Hold to talk does; a tap types.
+      .modifier(TalkHold(target: target, delay: .milliseconds(450), active: !focused && (talk.target != target || talk.isRecording),
+                         tap: { focused = true }, send: { text in
+                           draft = text
+                           send(task, guiding: guiding)
+                         }, edit: { text in
+                           draft = text
+                           focused = true
+                         }))
       HStack(spacing: 6) {
         MacPill(mac: mac, locked: true) {}
         if guiding, run.detail?.currentTurn != nil {

@@ -215,18 +215,30 @@ private struct ConversationComposer: View {
         TaskCommandSuggestions(draft: $draft, macID: route.macID) { focused = true }
       }
       VStack(alignment: .leading, spacing: 0) {
-        if talk.target == route.id {
-          TalkPanel(verb: "Sending", now: "Send")
-        } else {
-          if talk.reviewing == route.id, !draft.isEmpty {
-            DictatedLabel().padding(.top, 8)
+        VStack(alignment: .leading, spacing: 0) {
+          if talk.target == route.id {
+            TalkPanel(verb: "Sending", now: "Send")
+          } else {
+            if talk.reviewing == route.id, !draft.isEmpty {
+              DictatedLabel().padding(.top, 8)
+            }
+            TextField(reply == nil ? "Message the Assistant" : "Guide this reply", text: $draft.sendingOnReturn { send(streaming: reply) }, axis: .vertical)
+              .lineLimit(1 ... 3).bqFont(17, 22).foregroundStyle(BQ.fg)
+              .padding(.top, 8).padding(.trailing, 6).padding(.bottom, 4)
+              .focused($focused).submitLabel(.send)
+              .accessibilityLabel("Message")
           }
-          TextField(reply == nil ? "Message the Assistant" : "Guide this reply", text: $draft.sendingOnReturn { send(streaming: reply) }, axis: .vertical)
-            .lineLimit(1 ... 3).bqFont(17, 22).foregroundStyle(BQ.fg)
-            .padding(.top, 8).padding(.trailing, 6).padding(.bottom, 4)
-            .focused($focused).submitLabel(.send)
-            .accessibilityLabel("Message")
         }
+        .contentShape(Rectangle())
+        // Holding the message talks, as Hold to talk does; a tap types.
+        .modifier(TalkHold(target: route.id, delay: .milliseconds(450), active: reply == nil && !focused && (talk.target != route.id || talk.isRecording),
+                           tap: { focused = true }, send: { text in
+                             draft = text
+                             send(streaming: nil)
+                           }, edit: { text in
+                             draft = text
+                             focused = true
+                           }))
         HStack(spacing: 6) {
           MacPill(mac: mac, locked: true) {}
           if let reply {

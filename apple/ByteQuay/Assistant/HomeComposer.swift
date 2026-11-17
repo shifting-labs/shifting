@@ -45,19 +45,33 @@ struct HomeComposer: View {
 
   private func card(feed: Feed, mac: MacBadge?) -> some View {
     VStack(alignment: .leading, spacing: 0) {
-      if talk.target == "home" {
-        TalkPanel(verb: "Sending", now: "Send").padding(.vertical, 6).padding(.trailing, 6)
-      } else {
-        if talk.reviewing == "home", !draft.wrappedValue.isEmpty {
-          DictatedLabel().padding(.top, 6)
+      VStack(alignment: .leading, spacing: 0) {
+        if talk.target == "home" {
+          TalkPanel(verb: "Sending", now: "Send").padding(.vertical, 6).padding(.trailing, 6)
+        } else {
+          if talk.reviewing == "home", !draft.wrappedValue.isEmpty {
+            DictatedLabel().padding(.top, 6)
+          }
+          TextField("Message the Assistant", text: draft.sendingOnReturn(send), axis: .vertical)
+            .lineLimit(1 ... 5)
+            .bqFont(17, 22).foregroundStyle(BQ.fg)
+            .padding(.trailing, 6).padding(.top, 8).padding(.bottom, 4)
+            .focused($focused).submitLabel(.send)
+            .accessibilityLabel("Message the Assistant")
         }
-        TextField("Message the Assistant", text: draft.sendingOnReturn(send), axis: .vertical)
-          .lineLimit(1 ... 5)
-          .bqFont(17, 22).foregroundStyle(BQ.fg)
-          .padding(.trailing, 6).padding(.top, 8).padding(.bottom, 4)
-          .focused($focused).submitLabel(.send)
-          .accessibilityLabel("Message the Assistant")
       }
+      .contentShape(Rectangle())
+      // As the design has it, holding the message talks; a tap types. While typing, touches are the field's.
+      .modifier(TalkHold(target: "home", delay: .milliseconds(450), active: destination != nil && !focused && (talk.target != "home" || talk.isRecording),
+                         tap: { focused = true }, send: { text in
+                           guard let macID = destination else { return }
+                           store.setDraft(text, for: macID)
+                           send()
+                         }, edit: { text in
+                           guard let macID = destination else { return }
+                           store.setDraft(text, for: macID)
+                           focused = true
+                         }))
       HStack(spacing: 6) {
         if let mac {
           MacPill(mac: mac) { pickDestination(feed) }

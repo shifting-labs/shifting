@@ -191,10 +191,6 @@ struct HoldToTalkButton: View {
   let target: String
   let send: (String) -> Void
   let edit: (String) -> Void
-  @State private var hold: Task<Void, Never>?
-  @State private var size = CGSize.zero
-  /// Resets when the finger lifts and when a scroll view takes the touch, so neither leaves the microphone on.
-  @GestureState private var pressed = false
 
   var body: some View {
     let mine = talk.target == target && talk.isRecording
@@ -208,32 +204,8 @@ struct HoldToTalkButton: View {
     .frame(minWidth: 130, maxWidth: .infinity, minHeight: 44)
     .background(mine ? (cancelling ? BQ.fg3 : BQ.bad) : BQ.pill, in: Capsule())
     .contentShape(Capsule())
-    .onGeometryChange(for: CGSize.self, of: \.size) { size = $0 }
     .animation(.easeOut(duration: 0.12), value: mine)
-    .highPriorityGesture(
-      DragGesture(minimumDistance: 0)
-        .updating($pressed) { _, pressed, _ in pressed = true }
-        .onChanged { value in
-          if talk.target == target {
-            let point = value.location
-            talk.arm(point.x < -50 || point.x > size.width + 50 || point.y < -70 || point.y > size.height + 50)
-          }
-        }
-    )
-    .onChange(of: pressed) { _, down in
-      hold?.cancel()
-      hold = nil
-      if down {
-        hold = Task {
-          do { try await Task.sleep(for: .milliseconds(220)) } catch { return }
-          talk.begin(target, overlays: overlays, send: send, edit: edit)
-        }
-      } else if talk.target == target, talk.isRecording {
-        talk.release()
-      } else if talk.target != target {
-        overlays.show(toast: String(localized: "Hold to talk"))
-      }
-    }
+    .modifier(TalkHold(target: target, tap: { overlays.show(toast: String(localized: "Hold to talk")) }, send: send, edit: edit))
     .accessibilityElement()
     .accessibilityLabel(mine ? "Stop recording" : "Hold to talk")
     .accessibilityIdentifier("holdToTalk")
@@ -246,6 +218,54 @@ struct HoldToTalkButton: View {
         talk.begin(target, overlays: overlays, send: send, edit: edit)
       }
     }
+  }
+}
+
+/// Press and hold to talk into `target`, as on Hold to talk and, as the design has it, a composer's text: recording starts
+/// after `delay`; sliding 50 points past the sides or below, or 70 above, cancels; release sends after the Voice delay. A
+/// shorter press is `tap`. Inactive, it leaves every touch to what it covers.
+struct TalkHold: ViewModifier {
+  @Environment(Talk.self) private var talk
+  @Environment(Overlays.self) private var overlays
+  let target: String
+  var delay = Duration.milliseconds(220)
+  var active = true
+  let tap: () -> Void
+  let send: (String) -> Void
+  let edit: (String) -> Void
+  @State private var hold: Task<Void, Never>?
+  @State private var size = CGSize.zero
+  /// Resets when the finger lifts and when a scroll view takes the touch, so neither leaves the microphone on.
+  @GestureState private var pressed = false
+
+  func body(content: Content) -> some View {
+    content
+      .onGeometryChange(for: CGSize.self, of: \.size) { size = $0 }
+      .highPriorityGesture(
+        DragGesture(minimumDistance: 0)
+          .updating($pressed) { _, pressed, _ in pressed = true }
+          .onChanged { value in
+            if talk.target == target {
+              let point = value.location
+              talk.arm(point.x < -50 || point.x > size.width + 50 || point.y < -70 || point.y > size.height + 50)
+            }
+          },
+        including: active ? .all : .subviews
+      )
+      .onChange(of: pressed) { _, down in
+        hold?.cancel()
+        hold = nil
+        if down {
+          hold = Task {
+            do { try await Task.sleep(for: delay) } catch { return }
+            talk.begin(target, overlays: overlays, send: send, edit: edit)
+          }
+        } else if talk.target == target, talk.isRecording {
+          talk.release()
+        } else if talk.target != target {
+          tap()
+        }
+      }
   }
 }
 
