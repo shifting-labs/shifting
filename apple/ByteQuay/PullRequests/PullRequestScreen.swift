@@ -803,55 +803,81 @@ struct PullRequestTimeline: View {
   var openThread: ((ReadPRThread) -> Void)?
 
   var body: some View {
+    // A review's line comments sit under it when it is on this page, as GitHub's "X reviewed · N comments" does.
+    let reviews = Set(events.filter(Self.isReview).compactMap(\.review))
+    let rows = Self.grouped(events).filter { !($0.event.event == "review_comment" && $0.event.review.map(reviews.contains) == true) }
     VStack(alignment: .leading, spacing: 0) {
-      ForEach(Self.grouped(events), id: \.event.id) { event, reviewers in
+      ForEach(rows, id: \.event.id) { event, reviewers in
         HStack(alignment: .top, spacing: 12) {
-          if let comment = Self.comment(event) {
-            CommentCard(repository: request.repository, author: event.actor ?? "?", time: time(event),
-                        path: event.thread.map { thread in thread.line.map { "\(thread.path):\($0)" } ?? thread.path },
-                        openPath: event.thread.flatMap { thread in openThread.map { open in { open(thread) } } }, text: comment)
-            {
-              // A thread's replies, as GitLab and GitHub threads carry them.
-              if let replies = event.thread?.comments.dropFirst(), !replies.isEmpty {
-                VStack(alignment: .leading, spacing: 8) {
-                  ForEach(Array(replies.enumerated()), id: \.offset) { _, reply in
-                    VStack(alignment: .leading, spacing: 4) {
-                      HStack(spacing: 6) {
-                        Avatar(repository: request.repository, login: reply.actor, size: 20)
-                        Text(reply.actor).bqFont(14, 19, weight: .semibold, relativeTo: .subheadline).foregroundStyle(BQ.fg)
-                      }
-                      MarkdownView(text: reply.body, size: 15, repository: request.repository).textSelection(.enabled)
-                    }
-                  }
-                }
-                .padding(.top, 4)
-                .overlay(alignment: .top) { Rectangle().fill(BQ.sep).frame(height: 0.5).offset(y: -4) }
-              }
+          if Self.isReview(event) {
+            reviewRow(event, comments: events.filter { $0.event == "review_comment" && $0.review == event.review })
+          } else if event.event == "review_comment" {
+            ReviewCommentEntry(event: event, request: request, time: time(event), openThread: openThread)
+          } else if let comment = Self.comment(event) {
+            CommentCard(repository: request.repository, author: event.actor ?? "?", time: time(event), text: comment) {
               if let subject = event.subject {
                 ReactionRow(subject: subject, reactions: event.reactions ?? [], request: request)
               }
             }
           } else {
-            let look = look(event, reviewers: reviewers)
-            // A merge is filled in, as on GitHub; other events sit on the page's own color over the line.
-            let merged = event.event == "merged"
-            DesignIcon(look.icon, size: 16).foregroundStyle(merged ? .white : look.color)
-              .frame(width: 28, height: 28).background(merged ? BQ.color(0x8250DF, 0x8957E5) : BQ.canvas, in: Circle())
-            HStack(alignment: .top, spacing: 8) {
-              if let actor = event.actor {
-                Avatar(repository: request.repository, login: actor, size: 22).padding(.top, 2)
-              }
-              (Text(event.actor ?? "").fontWeight(.semibold).foregroundColor(BQ.fg) + Text(" \(look.text) · \(time(event))"))
-                .bqFont(15, 21, relativeTo: .subheadline).foregroundStyle(BQ.fg2).padding(.top, 3)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
+            eventLine(event, look: look(event, reviewers: reviewers))
           }
         }
         .padding(.vertical, 8)
         .background(alignment: .leading) { Rectangle().fill(BQ.sep).frame(width: 1.5).padding(.leading, 13.25) }
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .contain)
       }
     }
+  }
+
+  /// A review: who approved, asked for changes or commented, what they wrote with it, then its line comments.
+  private func reviewRow(_ event: ReadPREvent, comments: [ReadPREvent]) -> some View {
+    var line = look(event, reviewers: [])
+    if !comments.isEmpty {
+      line.text += comments.count == 1 ? String(localized: " · 1 comment") : String(localized: " · \(comments.count) comments")
+    }
+    return VStack(alignment: .leading, spacing: 8) {
+      HStack(alignment: .top, spacing: 12) {
+        eventLine(event, look: line)
+      }
+      if !event.body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !comments.isEmpty {
+        VStack(alignment: .leading, spacing: 8) {
+          if !event.body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            CommentCard(repository: request.repository, author: event.actor ?? "?", time: time(event), text: event.body) {
+              if let subject = event.subject {
+                ReactionRow(subject: subject, reactions: event.reactions ?? [], request: request)
+              }
+            }
+          }
+          ForEach(comments, id: \.id) { comment in
+            ReviewCommentEntry(event: comment, request: request, time: time(comment), openThread: openThread)
+          }
+        }
+        .padding(.leading, 40)
+      }
+    }
+  }
+
+  /// An event as one line beside its icon: who did what, and when.
+  @ViewBuilder private func eventLine(_ event: ReadPREvent, look: (icon: String, color: Color, text: String)) -> some View {
+    // A merge is filled in, as on GitHub; other events sit on the page's own color over the line.
+    let merged = event.event == "merged"
+    DesignIcon(look.icon, size: 16).foregroundStyle(merged ? .white : look.color)
+      .frame(width: 28, height: 28).background(merged ? BQ.color(0x8250DF, 0x8957E5) : BQ.canvas, in: Circle())
+    HStack(alignment: .top, spacing: 8) {
+      if let actor = event.actor {
+        Avatar(repository: request.repository, login: actor, size: 22).padding(.top, 2)
+      }
+      (Text(event.actor ?? "").fontWeight(.semibold).foregroundColor(BQ.fg) + Text(" \(look.text) · \(time(event))"))
+        .bqFont(15, 21, relativeTo: .subheadline).foregroundStyle(BQ.fg2).padding(.top, 3)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+    .accessibilityElement(children: .combine)
+  }
+
+  /// A review's own entry, which its line comments point back to.
+  static func isReview(_ event: ReadPREvent) -> Bool {
+    event.review != nil && event.review == event.subject
   }
 
   static func comment(_ event: ReadPREvent) -> String? {
@@ -860,7 +886,64 @@ struct PullRequestTimeline: View {
     }
     return ["commented"].contains(event.event) && !event.body.isEmpty ? event.body : nil
   }
+}
 
+/// A line comment in the conversation: its file and line, which open the diff there, then its replies. A resolved one folds to
+/// a line until tapped.
+private struct ReviewCommentEntry: View {
+  let event: ReadPREvent
+  let request: PullRequestSummary
+  let time: String
+  let openThread: ((ReadPRThread) -> Void)?
+  @State private var unfolded = false
+
+  var body: some View {
+    let thread = event.thread
+    let place = thread.map { thread in thread.line.map { "\(thread.path):\($0)" } ?? thread.path }
+    if let thread, thread.resolved, !unfolded {
+      Button { unfolded = true } label: {
+        HStack(spacing: 8) {
+          DesignIcon("circle-check", size: 15).foregroundStyle(BQ.ok)
+          Text(verbatim: String(localized: "Resolved · \(place ?? "")")).foregroundStyle(BQ.fg2).lineLimit(1).truncationMode(.middle)
+          Spacer(minLength: 0)
+          DesignIcon("chevron-down", size: 15).foregroundStyle(BQ.fg3)
+        }
+        .bqFont(14, 19, relativeTo: .subheadline)
+        .padding(.horizontal, 12).frame(minHeight: 40)
+        .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(BQ.line, lineWidth: 1) }
+        .contentShape(Rectangle())
+      }
+      .buttonStyle(.plain)
+      .accessibilityHint("Shows the resolved comment")
+    } else {
+      CommentCard(repository: request.repository, author: event.actor ?? "?", time: time, path: place,
+                  openPath: thread.flatMap { thread in openThread.map { open in { open(thread) } } }, text: thread?.comments.first?.body ?? event.body)
+      {
+        // A thread's replies, as GitLab and GitHub threads carry them.
+        if let replies = thread?.comments.dropFirst(), !replies.isEmpty {
+          VStack(alignment: .leading, spacing: 8) {
+            ForEach(Array(replies.enumerated()), id: \.offset) { _, reply in
+              VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 6) {
+                  Avatar(repository: request.repository, login: reply.actor, size: 20)
+                  Text(reply.actor).bqFont(14, 19, weight: .semibold, relativeTo: .subheadline).foregroundStyle(BQ.fg)
+                }
+                MarkdownView(text: reply.body, size: 15, repository: request.repository).textSelection(.enabled)
+              }
+            }
+          }
+          .padding(.top, 4)
+          .overlay(alignment: .top) { Rectangle().fill(BQ.sep).frame(height: 0.5).offset(y: -4) }
+        }
+        if let subject = event.subject {
+          ReactionRow(subject: subject, reactions: event.reactions ?? [], request: request)
+        }
+      }
+    }
+  }
+}
+
+extension PullRequestTimeline {
   /// Back-to-back review requests by one person within five minutes read as one line naming everyone asked, as on the host.
   static func grouped(_ events: [ReadPREvent]) -> [(event: ReadPREvent, reviewers: [String])] {
     var rows: [(event: ReadPREvent, reviewers: [String])] = []

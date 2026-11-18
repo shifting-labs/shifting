@@ -182,10 +182,12 @@ struct GitHubClientTests {
     defer { HostingStub.forget(token) }
     let page = try await client(token).timeline(repository: "example/project", number: 12, after: nil)
     #expect(page.next == nil)
-    #expect(page.events.map(\.event) == ["commented", "changes_requested", "review_comment", "review_comment", "review_comment", "review_requested", "merged"])
-    #expect(page.events[5].body == "reviewers")
+    // A review heads its line comments, even with nothing written on it.
+    #expect(page.events.map(\.event) == ["commented", "changes_requested", "review_comment", "review_comment", "commented", "review_comment", "review_requested", "merged"])
+    #expect(page.events.map(\.review) == [nil, "review-1", "review-1", "review-1", "review-2", "review-2", nil, nil])
+    #expect(page.events[6].body == "reviewers")
     #expect(page.events[2].thread?.resolved == true && page.events[3].thread?.resolved == false && page.events[3].thread?.outdated == true)
-    #expect(page.events[4].thread?.comments.first?.actor == "ghost")
+    #expect(page.events[5].thread?.comments.first?.actor == "ghost")
     // Every thread with all its replies, for the files' diffs; an outdated one keeps no line.
     #expect(page.threads.map(\.line) == [10, nil] && page.threads.map(\.side) == ["RIGHT", "LEFT"] && page.threads.map(\.outdated) == [false, true])
     #expect(page.threads.first?.comments.map(\.actor) == ["example-user", "ghost"] && page.threads.first?.comments.last?.body == "Renamed")

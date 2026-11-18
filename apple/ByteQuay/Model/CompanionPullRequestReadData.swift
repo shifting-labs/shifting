@@ -165,6 +165,8 @@ struct ReadPREvent: Decodable, Equatable, Sendable {
   /// Read from the host on this iPhone only: what a reaction attaches to, and the reactions so far.
   var subject: String?
   var reactions: [HostingReaction]?
+  /// Read from the host on this iPhone only: the review it belongs to, its own id on a review.
+  var review: String?
 
   fileprivate func validate() throws {
     try ReadBounds.positive(id)

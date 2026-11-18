@@ -195,6 +195,8 @@ struct HostingEvent: Equatable, Sendable {
   /// What a reaction attaches to, on hosts this app can react on; nil elsewhere.
   var subject: String?
   var reactions: [HostingReaction] = []
+  /// The review it belongs to: a review's own id on the review, its id on each of its line comments.
+  var review: String?
 }
 
 /// One emoji's reactions: `content` is GitHub's name, such as `THUMBS_UP`.

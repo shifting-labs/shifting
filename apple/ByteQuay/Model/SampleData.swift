@@ -513,7 +513,17 @@ extension SampleData {
       var events = [event(1, "committed", pull.author, 120, String(fact.commits), nil)]
       switch pull.number {
       case 142:
-        events += [event(2, "review_comment", "sam", 40, "Should inactive rates be cached too, for the admin view?", "src/tax/rates.ts"),
+        // A review with what was written on it, heading its resolved line comment.
+        var review = event(5, "changes_requested", "jules", 39, "A couple of small things before this lands.", nil)
+        review.subject = "sample-review-142"
+        review.review = "sample-review-142"
+        let nit = ReadPREvent(id: 6, event: "review_comment", actor: "jules", at: generated - 39 * 60000, body: "",
+                              thread: ReadPRThread(path: "src/tax/rates.ts", line: 14, side: "RIGHT", resolved: true, outdated: false,
+                                                   comments: [ReadPRComment(id: nil, actor: "jules", at: nil, body: "Nit: this early return could share a line with the lookup.", truncated: false),
+                                                              ReadPRComment(id: nil, actor: "riley", at: nil, body: "Done.", truncated: false)],
+                                                   truncated: false),
+                              truncated: false, subject: "sample-142-6", reactions: [], review: "sample-review-142")
+        events += [event(2, "review_comment", "sam", 40, "Should inactive rates be cached too, for the admin view?", "src/tax/rates.ts"), review, nit,
                    event(3, "commented", "riley", 31, "Yes — saving a region now calls `invalidateRegion()`, added in https://github.com/sample/app/commit/4e1c9a2b7d3f5e6a8c9d0e1f2a3b4c5d6e7f8a9b.", nil),
                    event(4, "review_requested", "riley", 25, "", nil)]
       case 145: events += [event(2, "approved", "jules", 20, "", nil), event(3, "commented", "jules", 20, "Looks good. Nice catch on the page title.", nil)]

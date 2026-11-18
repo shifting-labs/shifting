@@ -94,6 +94,25 @@ final class PullRequestUITests: XCTestCase {
     XCTAssertTrue(app.staticTexts["Done."].waitForExistence(timeout: 3))
   }
 
+  /// A review heads its line comments with what was written on it; a resolved one folds to a line until tapped.
+  @MainActor
+  func testReviewsGroupTheirLineComments() {
+    let app = XCUIApplication()
+    app.launchArguments = ["--ui-sample", "--ui-screen", "pr-142"]
+    app.launch()
+    let body = app.staticTexts["A couple of small things before this lands."]
+    XCTAssertTrue(body.waitForExistence(timeout: 10))
+    XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "requested changes · 1 comment")).firstMatch.exists)
+    let folded = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Resolved · src/tax/rates.ts:14")).firstMatch
+    for _ in 0 ..< 6 where !folded.isHittable {
+      app.swipeUp()
+    }
+    XCTAssertFalse(app.staticTexts["Done."].exists)
+    capture("Review with its comments")
+    folded.tap()
+    XCTAssertTrue(app.staticTexts["Done."].waitForExistence(timeout: 3))
+  }
+
   /// The end of the timeline opens the Comment sheet; "@" and a name's start offer the conversation's people.
   @MainActor
   func testCommentWithAMentionOnSampleData() {

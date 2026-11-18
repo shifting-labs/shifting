@@ -707,15 +707,16 @@ struct GitHubClient: HostingClient {
                                reactions: Group.reactions(reactionGroups))]
         case "PullRequestReview":
           let review = HostingEvent(id: id, event: state?.lowercased() ?? "reviewed", actor: author?.login, at: submittedAt ?? createdAt, body: body ?? "", thread: nil,
-                                    subject: id, reactions: Group.reactions(reactionGroups))
+                                    subject: id, reactions: Group.reactions(reactionGroups), review: id)
           // Each inline comment becomes its own thread entry, so the discussion reads like the host's conversation view.
           let threads = (comments?.nodes ?? []).compactMap(\.self).map { comment in
             HostingEvent(id: comment.id, event: "review_comment", actor: comment.author?.login, at: submittedAt ?? createdAt, body: "",
                          thread: HostingThread(path: comment.path, line: comment.line, resolved: resolved.contains(comment.id), outdated: comment.outdated,
                                                comments: [HostingComment(actor: comment.author?.login ?? "ghost", body: comment.body)]),
-                         subject: comment.id, reactions: Group.reactions(comment.reactionGroups))
+                         subject: comment.id, reactions: Group.reactions(comment.reactionGroups), review: id)
           }
-          return (review.body.isEmpty && !threads.isEmpty && review.event == "commented" ? [] : [review]) + threads
+          // The review heads its line comments, as GitHub's "X reviewed · N comments" does.
+          return [review] + threads
         case "ReviewRequestedEvent":
           // The body is who was asked: a person's login or a team's slug.
           let who = requestedReviewer?.login ?? requestedReviewer?.slug
