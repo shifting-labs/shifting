@@ -12,6 +12,7 @@
  * limitations under the License.
  */
 import ByteQuaySync
+import CryptoKit
 import Foundation
 import Observation
 
@@ -49,6 +50,8 @@ final class CompanionReadService {
   @ObservationIgnored private var touched: [ReadAddress: Date] = [:]
   @ObservationIgnored private let clock: @Sendable () -> Date
   @ObservationIgnored private let cache: CompanionSnapshotCache
+  /// Each repository's first pull request page as this iPhone last read it from GitHub or GitLab, beside the Mac's signed views.
+  @ObservationIgnored private let lists: CompanionSnapshotCache
   @ObservationIgnored private var expiryTask: Task<Void, Never>?
   /// When the scheduled sweep runs, in Unix milliseconds.
   @ObservationIgnored private var nextExpiry: Int64?
@@ -61,6 +64,7 @@ final class CompanionReadService {
   init(cacheDirectory: URL? = CompanionReadService.defaultDirectory, clock: @escaping @Sendable () -> Date = { .now }) {
     self.clock = clock
     cache = CompanionSnapshotCache(directory: cacheDirectory)
+    lists = CompanionSnapshotCache(directory: cacheDirectory?.appendingPathExtension("lists"))
   }
 
   func activate(accountScope: String) {
@@ -68,6 +72,7 @@ final class CompanionReadService {
     suspend()
     scope = accountScope
     cache.retainOnly(scope: accountScope)
+    lists.retainOnly(scope: accountScope)
     expireViews()
   }
 
@@ -123,7 +128,52 @@ final class CompanionReadService {
       cache.remove(scope: scope) { data in
         (try? JSONDecoder().decode(StoredRead.self, from: data).interest.destinationMacID) == macID
       }
+      lists.remove(scope: scope) { (try? JSONDecoder().decode(SavedList.self, from: $0).macID) == macID }
     }
+  }
+
+  /// A repository's first pull request page as this iPhone last read it, shown when a screen first asks instead of after the host
+  /// answers: cached and without heads, so it authorizes nothing, and only for the grant, sign-in and Mac source it was read under.
+  func showSavedList(_ query: ReadQuery, grant: PairingGrant, account: String) -> Bool {
+    let address = ReadAddress(macID: grant.macID, query: query)
+    guard case let .pullRequests(workspaceID, 1, _) = query, states[address] == nil, let scope, scope == grant.accountScope, let source = sources[grant.macID],
+          let data = lists.load(documentID: Self.listID(macID: grant.macID, workspaceID: workspaceID, account: account), scope: scope),
+          let saved = try? JSONDecoder().decode(SavedList.self, from: data), saved.macID == grant.macID, saved.grantID == grant.grantID,
+          saved.account == account, saved.source == source, saved.list.workspaceID == workspaceID, saved.list.page == 1,
+          (try? saved.list.validate()) != nil else { return false }
+    states[address] = ReadViewState(sourceGrant: grant, data: .pullRequests(saved.list), generatedAt: Date(milliseconds: saved.list.generatedAt),
+                                    isCached: true, isHosted: true)
+    touched[address] = clock()
+    return true
+  }
+
+  func saveList(_ list: ReadPullRequests, grant: PairingGrant, account: String) {
+    guard list.page == 1, let scope, scope == grant.accountScope, let source = sources[grant.macID],
+          let data = try? JSONEncoder().encode(SavedList(macID: grant.macID, grantID: grant.grantID, account: account, source: source, list: list.headless))
+    else { return }
+    lists.save(data, documentID: Self.listID(macID: grant.macID, workspaceID: list.workspaceID, account: account), scope: scope)
+  }
+
+  /// Signing out of a host, or the host no longer showing a repository, ends its saved pages.
+  func removeLists(account: String? = nil, macID: UUID? = nil, workspaceID: String? = nil) {
+    guard let scope else { return }
+    lists.remove(scope: scope) { data in
+      guard let saved = try? JSONDecoder().decode(SavedList.self, from: data) else { return true }
+      return (account.map { $0 == saved.account } ?? true) && (macID.map { $0 == saved.macID } ?? true) && (workspaceID.map { $0 == saved.list.workspaceID } ?? true)
+    }
+  }
+
+  private struct SavedList: Codable {
+    let macID: UUID
+    let grantID: UUID
+    let account: String
+    let source: SourceRevision
+    let list: ReadPullRequests
+  }
+
+  private static func listID(macID: UUID, workspaceID: String, account: String) -> UUID {
+    let digest = Array(SHA256.hash(data: Data("ByteQuay.pullRequestList.v1\n\(macID.uuidString.lowercased())\n\(workspaceID)\n\(account)".utf8)))
+    return digest.withUnsafeBufferPointer { NSUUID(uuidBytes: $0.baseAddress) as UUID }
   }
 
   func load(_ query: ReadQuery, grant: PairingGrant, phone: DeviceIdentity, via cloud: any CompanionCloud, now: Date = .now, forceRefresh: Bool = false) async {
@@ -360,5 +410,19 @@ final class CompanionReadService {
   private struct StoredRead: Codable {
     let interest: ReadInterest
     let projection: SignedPayload
+  }
+}
+
+private extension ReadPullRequests {
+  /// Without heads, so a saved page can't stand in for a current read in an action.
+  var headless: Self {
+    var copy = self
+    copy.pullRequests = pullRequests.map { row in
+      ReadPullRequest(id: row.id, number: row.number, repository: row.repository, title: row.title, author: row.author, state: row.state, draft: row.draft,
+                      updatedAt: row.updatedAt, expiresAt: row.expiresAt, origin: row.origin, requestedReviewers: row.requestedReviewers,
+                      reviewRequester: row.reviewRequester, ciStatus: row.ciStatus, expectedHead: nil, truncated: row.truncated, checks: row.checks,
+                      comments: row.comments, labels: row.labels, reviewDecision: row.reviewDecision)
+    }
+    return copy
   }
 }

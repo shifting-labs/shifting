@@ -136,7 +136,8 @@ struct PullRequestList: View {
   }
 
   private var rows: [PullRequestSummary] {
-    if hosted {
+    // Until the host first answers a list this run, the repositories' saved first pages stand in, so it doesn't open on placeholders.
+    if hosted, search.answered || !query.isEmpty {
       return search.rows.filter { pull in chosenCircle.map { $0.matches(pull) } ?? true }
     }
     // A repository chosen here lists its pull requests even when it is hidden on this iPhone.

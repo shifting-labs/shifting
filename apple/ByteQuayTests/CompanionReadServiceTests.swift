@@ -436,6 +436,47 @@ struct CompanionReadServiceTests {
     #expect(newer.state(.catalog, macID: f.mac.id).data == nil)
   }
 
+  /// A repository's first page read from the host shows at the next launch, cached and without heads, only under the sign-in, grant
+  /// and Mac source it was read with; a new source, signing out, forgetting the Mac or another account ends it.
+  @Test func aSavedPullRequestPageShowsAtLaunchUnderItsSignInAndSource() throws {
+    let f = try ReadServiceFixture()
+    defer { f.clean() }
+    let account = "GITHUB|github.com|octo"
+    let query = ReadQuery.pullRequests(workspaceID: "workspace", page: 1, pageSize: 30)
+    let at = Int64(f.now.timeIntervalSince1970 * 1000)
+    let row = ReadPullRequest(id: 7, number: 7, repository: "owner/repo", title: "Sample change", author: "octo", state: "open", draft: false, updatedAt: at,
+                              expiresAt: nil, origin: "REVIEW_REQUESTED", requestedReviewers: [], reviewRequester: nil, ciStatus: nil,
+                              expectedHead: String(repeating: "a", count: 40), truncated: false, comments: 2)
+    let list = ReadPullRequests(version: 1, generatedAt: at, workspaceID: "workspace", hostingAccountID: 1, hostingRepositoryID: 2, provider: "GITHUB",
+                                serverHost: "github.com", lastMetadataSyncAt: nil, page: 1, pageSize: 30, pullRequests: [row], hasNext: false, truncated: false)
+    func saved() -> Bool {
+      f.service().showSavedList(query, grant: f.grant, account: account)
+    }
+
+    f.service().saveList(list, grant: f.grant, account: account)
+    let relaunched = f.service()
+    #expect(relaunched.showSavedList(query, grant: f.grant, account: account))
+    let shown = relaunched.state(query, macID: f.mac.id)
+    #expect(shown.isCached && shown.isHosted && shown.sourceGrant == f.grant)
+    guard case let .pullRequests(page) = shown.data else { Issue.record("No saved page"); return }
+    #expect(page.pullRequests.map(\.number) == [7] && page.pullRequests[0].expectedHead == nil)
+    #expect(!relaunched.showSavedList(query, grant: f.grant, account: account))
+    #expect(!f.service().showSavedList(query, grant: f.grant, account: "GITHUB|github.com|other"))
+    #expect(!f.service().showSavedList(.pullRequests(workspaceID: "workspace", page: 2, pageSize: 30), grant: f.grant, account: account))
+
+    try f.service().adoptSource(SourceRevision(epoch: UUID(), revision: 0), macID: f.mac.id)
+    #expect(!saved())
+    f.service().saveList(list, grant: f.grant, account: account)
+    f.service().removeLists(account: account)
+    #expect(!saved())
+    f.service().saveList(list, grant: f.grant, account: account)
+    f.service().clear(macID: f.mac.id)
+    #expect(!saved())
+    f.service().saveList(list, grant: f.grant, account: account)
+    f.service().activate(accountScope: String(repeating: "b", count: 64))
+    #expect(!saved())
+  }
+
   @Test func accountSwitchDiscardsLateWriteAndReleaseCannotDeleteNewerInterest() async throws {
     let f = try ReadServiceFixture()
     defer { f.clean() }

@@ -185,7 +185,7 @@ struct ReadCircle: Decodable, Equatable, Sendable {
   }
 }
 
-struct ReadPullRequests: Decodable, Equatable, Sendable {
+struct ReadPullRequests: Codable, Equatable, Sendable {
   let version: Int
   let generatedAt: Int64
   let workspaceID: String
@@ -200,7 +200,7 @@ struct ReadPullRequests: Decodable, Equatable, Sendable {
   let hasNext: Bool
   let truncated: Bool
 
-  fileprivate func validate() throws {
+  func validate() throws {
     try ReadBounds.envelope(version, generatedAt)
     try ReadBounds.id(workspaceID)
     try ReadBounds.positive(hostingAccountID)
@@ -214,7 +214,7 @@ struct ReadPullRequests: Decodable, Equatable, Sendable {
   }
 }
 
-struct ReadPullRequest: Decodable, Equatable, Sendable {
+struct ReadPullRequest: Codable, Equatable, Sendable {
   let id: Int64
   let number: Int
   let repository: String

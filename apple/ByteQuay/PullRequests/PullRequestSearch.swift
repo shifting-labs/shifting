@@ -36,6 +36,11 @@ final class PagedSearch<Page: Sendable, Row> {
     !cursors.isEmpty
   }
 
+  /// Whether the host answered this filter this run, even with nothing.
+  var answered: Bool {
+    fetchedAt != .distantPast
+  }
+
   /// The next page of each request that has one, by its index in `requests`.
   private var cursors: [Int: String] = [:]
   @ObservationIgnored private let key: (Row) -> String

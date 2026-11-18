@@ -415,7 +415,7 @@ private struct AccountPage: View {
           }
         }
         GroupedSection {
-          Button { sync.hosting.remove(account) } label: {
+          Button { sync.signOut(account) } label: {
             Text("Sign out").bqFont(17, 22).foregroundStyle(BQ.bad).frame(maxWidth: .infinity, minHeight: 52, alignment: .leading).padding(.horizontal, 16)
               .contentShape(Rectangle())
           }

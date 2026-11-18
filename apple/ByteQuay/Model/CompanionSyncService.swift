@@ -511,6 +511,7 @@ final class CompanionSyncService {
 
   func forget(_ macID: UUID, store: AppStore) {
     generation = UUID()
+    hosting.accounts.filter { $0.macID == macID }.forEach { reads.removeLists(account: $0.id) }
     hosting.remove(from: macID)
     if signInKeys.values.contains(where: { $0.grant.macID == macID }) {
       signInNote = nil
@@ -562,7 +563,7 @@ final class CompanionSyncService {
     guard let workspaceID = HostedPullRequests.workspaceID(query) else { return }
     let previous = reads.state(query, macID: macID)
     // Several views on one screen ask for the same read; one answer serves them all for a few seconds.
-    if !forceRefresh, previous.isHosted, previous.message == nil, let at = previous.generatedAt, Date.now.timeIntervalSince(at) < 15 {
+    if !forceRefresh, previous.isHosted, !previous.isCached, previous.message == nil, let at = previous.generatedAt, Date.now.timeIntervalSince(at) < 15 {
       return
     }
     if reads.state(.catalog, macID: macID).data == nil {
@@ -617,10 +618,16 @@ final class CompanionSyncService {
       }
       state.data = answer.data
       state.generatedAt = .now
+      if case let .pullRequests(list) = answer.data {
+        reads.saveList(list, grant: grant, account: account.id)
+      }
     } catch {
       guard generation == current, activeGrant(macID)?.grantID == grant.grantID, !Task.isCancelled else { return }
       let refused = error as? HostingClientError == .unauthorized
       state.isUnavailable = error as? HostingClientError == .notFound
+      if state.isUnavailable, case .pullRequests = query {
+        reads.removeLists(macID: macID, workspaceID: workspaceID)
+      }
       if error as? HostingClientError == .headChanged {
         if let patchKey {
           hostedPatches.removeValue(forKey: patchKey)
@@ -1146,10 +1153,22 @@ final class CompanionSyncService {
   /// A read's saved answer, shown when a screen first asks for it instead of after iCloud and the Mac answer: cached, so it
   /// authorizes nothing; the Mac's own grant must still be active, and a new source generation still clears it.
   func showSavedRead(_ query: ReadQuery, macID: UUID, store: AppStore) {
-    guard isEnabled, !store.isPreview, !HostedPullRequests.isHosted(query), let savedPhoneID, versionNotes[macID] == nil,
+    guard isEnabled, !store.isPreview, let savedPhoneID, versionNotes[macID] == nil,
           let grant = paired.first(where: { $0.id == macID })?.grant, grant.status == .active, grant.accountScope == savedScope,
-          grant.expiresAt > Self.now, reads.showSaved(query, grant: grant, phoneID: savedPhoneID) else { return }
+          grant.expiresAt > Self.now else { return }
+    if let workspaceID = HostedPullRequests.workspaceID(query) {
+      // Of the host's reads only a repository's first page is saved, under the sign-in that read it.
+      guard case let .ready(_, _, account) = hostedBinding(workspaceID, macID: macID), reads.showSavedList(query, grant: grant, account: account.id) else { return }
+    } else {
+      guard reads.showSaved(query, grant: grant, phoneID: savedPhoneID) else { return }
+    }
     store.apply(reads.state(query, macID: macID), query: query, macID: macID)
+  }
+
+  /// Signing out of a host also ends the pull request pages saved under that sign-in.
+  func signOut(_ account: HostingAccount) {
+    hosting.remove(account)
+    reads.removeLists(account: account.id)
   }
 
   private func restoreCache(scope: String, phone: DevicePublicIdentity) {
