@@ -162,6 +162,10 @@ private actor PagedFiles: HostingClient {
     throw HostingWriteError.unknown
   }
 
+  func setIssue(repository _: String, number _: Int, close _: HostingIssueClose?) throws {
+    throw HostingWriteError.unknown
+  }
+
   func searchIssues(_: HostingIssueSearch, after _: String?) throws -> HostingIssuePage {
     throw HostingClientError.invalidResponse
   }

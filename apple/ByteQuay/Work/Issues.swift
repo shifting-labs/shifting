@@ -471,8 +471,8 @@ struct HostIssueScreen: View {
           if let detail {
             GlassButton(icon: "info", label: "Details") { details(detail) }
           }
-          if let url = detail?.url.flatMap(URL.init(string:)) {
-            GlassButton(icon: "external-link", label: "Open in browser") { openURL(url) }
+          if let detail {
+            GlassButton(icon: "ellipsis", label: "More actions") { more(detail) }
           }
         }
       }
@@ -624,6 +624,43 @@ struct HostIssueScreen: View {
   private var login: String? {
     guard case let .catalog(catalog) = sync.reads.state(.catalog, macID: route.macID).data else { return store.isPreview ? "alex" : nil }
     return catalog.workspaces.first { $0.id == route.workspaceID }?.hostingLogin
+  }
+
+  /// Close for a reason or Reopen, as GitHub's issue menu has them, then Share, Open in browser and Copy link.
+  private func more(_ detail: HostingIssueDetail) {
+    let gitLab = store.repositories.first { $0.macID == route.macID && $0.id == route.workspaceID }?.provider == "GITLAB"
+    let link = detail.url.flatMap(URL.init(string:))
+    var actions: [Overlays.Action] = []
+    if detail.issue.closed {
+      actions.append(.init(title: String(localized: "Reopen issue"), icon: "circle-dot") { setState(nil) })
+    } else if gitLab {
+      actions.append(.init(title: String(localized: "Close issue"), icon: "circle-check") { setState(.completed) })
+    } else {
+      actions.append(.init(title: String(localized: "Close as completed"), icon: "circle-check") { setState(.completed) })
+      actions.append(.init(title: String(localized: "Close as not planned"), icon: "circle-slash") { setState(.notPlanned) })
+    }
+    actions.append(.init(title: String(localized: "Share"), icon: "share", disabled: link == nil) { link.map(Overlays.share) })
+    actions.append(.init(title: String(localized: "Open in browser"), icon: "external-link", disabled: link == nil) { link.map { openURL($0) } })
+    actions.append(.init(title: String(localized: "Copy link"), icon: "link", disabled: link == nil) {
+      UIPasteboard.general.url = link
+      overlays.show(toast: String(localized: "Link copied"))
+    })
+    overlays.alert("\(route.repository) #\(route.number)", actions: actions)
+  }
+
+  /// Sends the close or reopen once, then reads the issue again.
+  private func setState(_ close: HostingIssueClose?) {
+    Task {
+      switch await sync.setIssue(route.number, close: close, workspaceID: route.workspaceID, macID: route.macID) {
+      case let .refused(reason):
+        overlays.show(toast: reason)
+      case .unknown:
+        overlays.show(toast: String(localized: "The result is unknown; this issue was read again"))
+      case nil:
+        overlays.show(toast: close == nil ? String(localized: "Issue reopened") : String(localized: "Issue closed"))
+      }
+      await load()
+    }
   }
 
   /// The read-only Details sheet: assignees, labels, milestone and the pull requests that close it.

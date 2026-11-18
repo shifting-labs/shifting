@@ -389,6 +389,12 @@ struct GitHubClient: HostingClient {
     _ = try await send(account.apiBase.appending(path: "repos/\(parts.0)/\(parts.1)/issues/\(number)/comments"), "POST", ["body": body])
   }
 
+  func setIssue(repository: String, number: Int, close: HostingIssueClose?) async throws {
+    guard let parts = try? Self.split(repository) else { throw HostingWriteError.refused(HostingClientError.invalidResponse.localizedDescription) }
+    _ = try await send(account.apiBase.appending(path: "repos/\(parts.0)/\(parts.1)/issues/\(number)"), "PATCH",
+                       close.map { ["state": "closed", "state_reason": $0.rawValue] } ?? ["state": "open"])
+  }
+
   func react(subject: String, content: String, add: Bool) async throws {
     guard Self.reactionNames.contains(content) else { throw HostingWriteError.refused("Unknown reaction.") }
     let field = add ? "addReaction" : "removeReaction"

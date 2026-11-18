@@ -289,6 +289,11 @@ enum HostingClientError: Error, LocalizedError, Equatable {
   }
 }
 
+/// Why an issue closes. GitHub keeps the reason; GitLab only closes.
+enum HostingIssueClose: String, CaseIterable, Sendable {
+  case completed, notPlanned = "not_planned"
+}
+
 /// What a review says. GitHub takes all three; GitLab approves or comments.
 enum HostingReview: String, CaseIterable, Sendable {
   case comment, approve, requestChanges
@@ -327,6 +332,8 @@ protocol HostingClient: Sendable {
   func write(_ action: HostingWriteAction, repository: String, number: Int, head: String) async throws -> HostingWriteResult
   /// Posts a comment on a pull request or an issue. Throws only `HostingWriteError`.
   func comment(repository: String, number: Int, pullRequest: Bool, body: String) async throws
+  /// Closes an issue for a reason, or reopens it when `close` is nil. Throws only `HostingWriteError`.
+  func setIssue(repository: String, number: Int, close: HostingIssueClose?) async throws
   /// Adds or removes this sign-in's reaction on a comment's `subject`. Throws only `HostingWriteError`.
   func react(subject: String, content: String, add: Bool) async throws
   /// One page of a pull request list, newest update first; `after` is the previous page's `next`.

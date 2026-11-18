@@ -171,6 +171,22 @@ struct HostingWriteTests {
     #expect(sent[3].json?["state_event"] as? String == "close")
   }
 
+  /// An issue closes for a reason on GitHub, plainly on GitLab, and reopens on both.
+  @Test func issuesCloseForAReasonAndReopen() async throws {
+    let token = HostingStub.route { _ in StubResponse(json: "{}") }
+    defer { HostingStub.forget(token) }
+    try await github(token).setIssue(repository: "example/project", number: 8, close: .notPlanned)
+    try await github(token).setIssue(repository: "example/project", number: 8, close: nil)
+    try await gitlab(token).setIssue(repository: "group/project", number: 9, close: .completed)
+    try await gitlab(token).setIssue(repository: "group/project", number: 9, close: nil)
+    let sent = HostingStub.requests(token)
+    #expect(sent.map(\.method) == ["PATCH", "PATCH", "PUT", "PUT"])
+    #expect(sent[0].url == "https://api.github.com/repos/example/project/issues/8" && sent[2].url == "https://gitlab.example.com/api/v4/projects/group%2Fproject/issues/9")
+    #expect(sent[0].json?["state"] as? String == "closed" && sent[0].json?["state_reason"] as? String == "not_planned")
+    #expect(sent[1].json?["state"] as? String == "open" && sent[1].json?["state_reason"] == nil)
+    #expect(sent[2].json?["state_event"] as? String == "close" && sent[3].json?["state_event"] as? String == "reopen")
+  }
+
   /// Re-run sends the check's job again: an Actions job on GitHub, a job retry on GitLab.
   @Test func rerunSendsTheJobAgain() async {
     let token = HostingStub.route { _ in StubResponse(json: "{}") }

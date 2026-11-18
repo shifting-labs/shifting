@@ -703,6 +703,22 @@ final class CompanionSyncService {
     }
   }
 
+  /// Closes an issue for a reason, or reopens it, with this iPhone's own sign-in, once; nil when the host took it.
+  func setIssue(_ number: Int, close: HostingIssueClose?, workspaceID: String, macID: UUID) async -> HostingWriteError? {
+    guard case let .ready(client, repository, _) = hostedBinding(workspaceID, macID: macID) else {
+      if case let .missing(message, _) = hostedBinding(workspaceID, macID: macID) {
+        return .refused(message)
+      }
+      return .refused(HostingClientError.unavailable.localizedDescription)
+    }
+    do {
+      try await client.setIssue(repository: repository.workspace.repository, number: number, close: close)
+      return nil
+    } catch {
+      return error as? HostingWriteError ?? .unknown
+    }
+  }
+
   /// A check's job, its steps and the end of its log, read from GitHub or GitLab with this iPhone's sign-in.
   func job(_ id: Int64, workspaceID: String, macID: UUID) async throws -> HostingJob {
     guard case let .ready(client, repository, _) = hostedBinding(workspaceID, macID: macID) else { throw HostingClientError.unavailable }
