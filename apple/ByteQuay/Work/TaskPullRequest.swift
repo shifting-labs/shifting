@@ -381,3 +381,62 @@ private struct InlineCheck: View {
     return line.hasPrefix("$") ? BQ.color(0x8C959F, 0x8C959F) : BQ.color(0xE6EDF3, 0xE6EDF3)
   }
 }
+
+/// The pull requests around a task as chips, as the Mac's task panel switcher lists them; shown when there is more than one.
+/// The chosen one is filled in. A started task without a pull request yet opens that task, as on the Mac.
+struct RelatedPullRequestChips: View {
+  @Environment(CompanionSyncService.self) private var sync
+  let items: [ReadRelatedPullRequest]
+  /// The task's own repository, whose name the chips leave out.
+  let repository: String
+  let macID: UUID
+  /// The chosen pull request, as "owner/name#number".
+  let selected: String?
+  let pick: (ReadRelatedPullRequest) -> Void
+
+  var body: some View {
+    FlowRow(spacing: 8, lineSpacing: 8) {
+      ForEach(Array(items.enumerated()), id: \.offset) { _, item in
+        let key = Self.key(item)
+        let on = key != nil && key == selected
+        let look = Self.look(item)
+        Button { pick(item) } label: {
+          HStack(spacing: 6) {
+            DesignIcon(look.icon, size: 15).foregroundStyle(on ? BQ.inverse : look.color)
+            Text(item.number.map { "#\($0)" } ?? String(localized: "Task")).bqFont(14, 19, weight: .semibold, relativeTo: .subheadline)
+              .foregroundStyle(on ? BQ.inverse : BQ.fg)
+            if let detail = Self.detail(item, repository: repository) {
+              Text(detail).bqFont(12.5, 17, weight: .medium, mono: true, relativeTo: .caption).foregroundStyle(on ? BQ.inverse : BQ.fg2)
+                .lineLimit(1).truncationMode(.middle)
+            }
+          }
+          .padding(.horizontal, 12).frame(minHeight: 36).background(on ? BQ.fg : BQ.pill, in: Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(item.number.map { String(localized: "Pull request \(item.repository) number \($0): \(item.title)") } ?? item.title)
+        .accessibilityAddTraits(on ? .isSelected : [])
+      }
+    }
+    .accessibilityElement(children: .contain).accessibilityLabel("Pull requests")
+  }
+
+  static func key(_ item: ReadRelatedPullRequest) -> String? {
+    item.number.map { "\(item.repository.lowercased())#\($0)" }
+  }
+
+  /// The repository's name when it isn't the task's own, else nothing; a task without a pull request shows its title.
+  static func detail(_ item: ReadRelatedPullRequest, repository: String) -> String? {
+    guard item.number != nil else { return item.title.isEmpty ? nil : String(item.title.prefix(24)) }
+    guard item.repository.caseInsensitiveCompare(repository) != .orderedSame else { return nil }
+    return item.repository.split(separator: "/").last.map(String.init) ?? item.repository
+  }
+
+  static func look(_ item: ReadRelatedPullRequest) -> (icon: String, color: Color) {
+    guard item.number != nil else { return ("square-terminal", BQ.info) }
+    return switch item.state {
+    case "merged": ("git-merge", BQ.merged)
+    case "closed": ("git-pull-request-closed", BQ.bad)
+    default: item.draft ? ("git-pull-request-draft", BQ.fg2) : ("git-pull-request", BQ.ok)
+    }
+  }
+}

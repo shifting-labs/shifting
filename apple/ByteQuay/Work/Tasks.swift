@@ -207,6 +207,8 @@ struct TaskScreen: View {
   let route: TaskRoute
   @Environment(\.dismiss) private var dismiss
   @State private var pane = TaskPane.task
+  /// The related pull request chosen in the chips, as "owner/name#number"; the task's own until one is picked.
+  @State private var picked: String?
 
   var body: some View {
     let feed = Feed(store: store, sync: sync)
@@ -214,15 +216,21 @@ struct TaskScreen: View {
     if let task = store.tasks.first(where: { $0.macID == route.macID && $0.id == route.taskID }) {
       let run = feed.run(task)
       let look = TaskRow.look(task.status)
-      let pull = pullRequest(task)
+      let related = run.detail?.relatedPullRequests ?? []
+      let pull = shownPullRequest(task, related: related)
       let detail = pull.flatMap(pullRequestDetail)
+      // Chips only with more than one pull request, as the Mac's switcher.
+      let chips = related.count { $0.number != nil } > 1 ? related : []
       ScrollViewReader { scroller in
         ScrollView {
           VStack(alignment: .leading, spacing: 14) {
             if let pull, pane == .pullRequest {
+              if !chips.isEmpty {
+                relatedChips(chips, task: task, pull: pull)
+              }
               TaskPullRequestView(pull: pull, detail: detail, openCard: { open(pull, from: task) })
             } else {
-              taskContent(task, run: run, look: look, mac: mac, feed: feed, pull: pull, detail: detail)
+              taskContent(task, run: run, look: look, mac: mac, feed: feed, pull: pull, detail: detail, chips: chips)
             }
           }
           .padding(.horizontal, 16).padding(.top, 6).padding(.bottom, 20)
@@ -268,6 +276,32 @@ struct TaskScreen: View {
     }
   }
 
+  private func relatedChips(_ items: [ReadRelatedPullRequest], task: TaskSummary, pull: PullRequestSummary) -> some View {
+    RelatedPullRequestChips(items: items, repository: task.repository, macID: task.macID,
+                            selected: "\(pull.repository.lowercased())#\(pull.number)")
+    { item in
+      if item.number == nil {
+        // As the Mac's switcher: a started task without a pull request yet opens.
+        if let id = item.taskID {
+          shell.show(TaskRoute(macID: task.macID, taskID: id))
+        }
+      } else {
+        picked = RelatedPullRequestChips.key(item)
+      }
+    }
+  }
+
+  /// The chosen related pull request when this Mac watches its repository, else the task's own.
+  private func shownPullRequest(_ task: TaskSummary, related: [ReadRelatedPullRequest]) -> PullRequestSummary? {
+    if let picked, let item = related.first(where: { RelatedPullRequestChips.key($0) == picked }), let number = item.number,
+       let repository = store.repositories.first(where: { $0.macID == task.macID && $0.name.caseInsensitiveCompare(item.repository) == .orderedSame }),
+       let pull = sync.pullRequest(macID: task.macID, workspaceID: repository.id, number: number, title: item.title, store: store)
+    {
+      return pull
+    }
+    return pullRequest(task)
+  }
+
   /// The pull request the task opened, or for a review the one it reviews; nil without one.
   private func pullRequest(_ task: TaskSummary) -> PullRequestSummary? {
     guard let number = task.pullRequestNumber, let workspaceID = task.workspaceID else { return nil }
@@ -282,7 +316,7 @@ struct TaskScreen: View {
   }
 
   @ViewBuilder private func taskContent(_ task: TaskSummary, run: Feed.Run, look: (icon: String, color: Color, label: String, tint: Color), mac: MacBadge, feed: Feed,
-                                        pull: PullRequestSummary?, detail: ReadPullRequestDetail?) -> some View
+                                        pull: PullRequestSummary?, detail: ReadPullRequestDetail?, chips: [ReadRelatedPullRequest]) -> some View
   {
     Text(task.title).bqFont(22, 28, weight: .bold, relativeTo: .title2).foregroundStyle(BQ.fg)
     FlowRow(spacing: 10, lineSpacing: 6) {
@@ -304,6 +338,9 @@ struct TaskScreen: View {
       .bqFont(13, 18, relativeTo: .footnote).foregroundStyle(BQ.fg2).frame(minHeight: 28)
     }
     if let pull {
+      if !chips.isEmpty {
+        relatedChips(chips, task: task, pull: pull)
+      }
       TaskPullRequestCard(pull: pull, detail: detail) { open(pull, from: task) }
     }
     HStack(spacing: 8) {

@@ -96,6 +96,14 @@ final class IssuesAndTasksUITests: XCTestCase {
     XCTAssertTrue(card.waitForExistence(timeout: 10))
     XCTAssertTrue((card.value as? String ?? "").contains("Blocked"))
     capture("Task with its PR")
+    // Several pull requests: chips switch the summary, as the Mac's switcher does.
+    let other = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Pull request sample/mobile number 57")).firstMatch
+    XCTAssertTrue(other.exists)
+    other.tap()
+    XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "pull request sample/mobile number 57")).firstMatch.waitForExistence(timeout: 5))
+    capture("Task's PR chips")
+    app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Pull request sample/mobile number 61")).firstMatch.tap()
+    XCTAssertTrue(card.waitForExistence(timeout: 5))
     app.buttons["Pull request"].tap()
     let failing = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "build")).firstMatch
     XCTAssertTrue(failing.waitForExistence(timeout: 5))

@@ -177,6 +177,13 @@ enum SampleData {
       "originalRequest": ["turnID": id(Int(task.id.suffix(2))! + 80), "text": task.request, "truncated": false],
       "currentTurn": NSNull(), "latestResult": NSNull(), "queuedInputs": [], "queueTruncated": false, "subagents": [], "subagentsTruncated": false,
       "decisions": [], "decisionsUnavailable": false, "truncated": false,
+      // The order list task's own pull request, and one its notes mention, as the Mac's switcher lists them.
+      "relatedPullRequests": task.id != id(6) ? [] : [
+        ["relation": "THIS", "repository": "sample/mobile", "number": 61, "title": "Cache the order list for offline use and expire entries after 24 hours",
+         "state": "open", "draft": false, "taskID": NSNull(), "taskWorkspaceID": NSNull(), "taskState": NSNull()],
+        ["relation": "MENTIONED", "repository": "sample/mobile", "number": 57, "title": "Retry uploads on flaky networks", "state": "open", "draft": false,
+         "taskID": NSNull(), "taskWorkspaceID": NSNull(), "taskState": NSNull()],
+      ],
     ]
     if open {
       let steps = (activity[Int(task.id.suffix(2))!] ?? []).reversed().enumerated().map { index, step in
