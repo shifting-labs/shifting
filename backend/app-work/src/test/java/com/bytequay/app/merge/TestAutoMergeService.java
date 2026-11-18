@@ -55,7 +55,6 @@ import com.bytequay.core.domain.RepoRef;
 import com.bytequay.core.domain.StoredPrDetail;
 import com.bytequay.core.merge.AutoMerge;
 import com.bytequay.core.merge.AutoMergeStore;
-import com.bytequay.core.store.PrDetailStore;
 import com.bytequay.core.store.PullRequestReplacementStore;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
@@ -71,13 +70,13 @@ import java.time.ZoneId;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static com.bytequay.agent.core.AgentTaskFixtures.created;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -97,7 +96,7 @@ class TestAutoMergeService
     private final MutableClock clock = new MutableClock(CREATED.plus(Duration.ofDays(1)));
     private final TaskPullRequestOwnership ownership = mock(TaskPullRequestOwnership.class);
     private final PullRequestService pullRequests = mock(PullRequestService.class);
-    private final PrDetailStore details = mock(PrDetailStore.class);
+    private final PullRequestRead taskRoute = mock(PullRequestRead.class, withSettings().mockMaker(MockMakers.INLINE));
     private final CiAutofixStore ciRuns = mock(CiAutofixStore.class);
     private final ReviewFixService reviewFixes = mock(ReviewFixService.class);
     private final AppSettingsService settings = mock(AppSettingsService.class);
@@ -106,7 +105,7 @@ class TestAutoMergeService
     private final PullRequestReplacementStore replacements = mock(PullRequestReplacementStore.class);
     private final AgentTaskStore tasks = mock(AgentTaskStore.class);
     private final AutoMergeService service = new AutoMergeService(tasks, turns, mock(QueuedInputStore.class),
-            mock(AgentServingGate.class, withSettings().mockMaker(MockMakers.INLINE)), ownership, pullRequests, details, ciRuns, reviewFixes, new MemoryStore(),
+            mock(AgentServingGate.class, withSettings().mockMaker(MockMakers.INLINE)), ownership, pullRequests, ciRuns, reviewFixes, new MemoryStore(),
             replacements, settings, clock);
     private final AgentTask task = task();
 
@@ -116,7 +115,7 @@ class TestAutoMergeService
         PullRequestRead route = ruleReady(HEAD);
         assertThat(service.mergeAuthorized(route, pullRequest(), HEAD, "rule-run", fresh -> true, () -> true).outcome()).contains(AutoMerge.Outcome.MERGED);
         assertThat(service.mergeAuthorized(route, pullRequest(), HEAD, "rule-run", fresh -> true, () -> true).outcome()).contains(AutoMerge.Outcome.MERGED);
-        verify(pullRequests, times(1)).mergePullRequest(route, 12L, "rebase", HEAD);
+        verify(pullRequests, times(1)).mergePullRequest(route, 12L, "default", HEAD);
     }
 
     @Test
@@ -138,6 +137,22 @@ class TestAutoMergeService
     }
 
     @Test
+    void pausingTheRuleDuringStrategySelectionPreventsTheWrite()
+    {
+        PullRequestRead route = ruleReady(HEAD);
+        AtomicBoolean authorized = new AtomicBoolean(true);
+        when(pullRequests.automaticMergeStrategy(route, "main")).thenAnswer(_ -> {
+            authorized.set(false);
+            return "default";
+        });
+
+        assertThat(service.mergeAuthorized(route, pullRequest(), HEAD, "rule-run", fresh -> true, authorized::get).outcome())
+                .contains(AutoMerge.Outcome.CANCELLED);
+        assertThat(rows).doesNotContainKey("pr:12");
+        verify(pullRequests, never()).mergePullRequest(eq(route), anyLong(), anyString(), anyString());
+    }
+
+    @Test
     void ruleCannotOverrideAnExplicitStopForTheAssociatedTask()
     {
         PullRequestRead route = ruleReady(HEAD);
@@ -151,17 +166,17 @@ class TestAutoMergeService
     void uncertainRuleMergeIsRecordedAndNeverResent()
     {
         PullRequestRead route = ruleReady(HEAD);
-        when(pullRequests.mergePullRequest(route, 12L, "rebase", HEAD)).thenThrow(new IllegalStateException("Connection ended"));
+        when(pullRequests.mergePullRequest(route, 12L, "default", HEAD)).thenThrow(new IllegalStateException("Connection ended"));
         assertThat(service.mergeAuthorized(route, pullRequest(), HEAD, "rule-run", fresh -> true, () -> true).outcome()).contains(AutoMerge.Outcome.UNKNOWN);
         assertThat(service.mergeAuthorized(route, pullRequest(), HEAD, "rule-run", fresh -> true, () -> true).outcome()).contains(AutoMerge.Outcome.UNKNOWN);
-        verify(pullRequests, times(1)).mergePullRequest(route, 12L, "rebase", HEAD);
+        verify(pullRequests, times(1)).mergePullRequest(route, 12L, "default", HEAD);
     }
 
     @Test
     void uncertainMergeStaysHeldEvenWhenTheHeadChanges()
     {
         PullRequestRead route = ruleReady(HEAD);
-        when(pullRequests.mergePullRequest(route, 12L, "rebase", HEAD)).thenThrow(new IllegalStateException("Connection ended"));
+        when(pullRequests.mergePullRequest(route, 12L, "default", HEAD)).thenThrow(new IllegalStateException("Connection ended"));
         service.mergeAuthorized(route, pullRequest(), HEAD, "rule-run", fresh -> true, () -> true);
         String next = "d".repeat(40);
         when(pullRequests.refreshForAction(route).headSha()).thenReturn(next);
@@ -174,7 +189,7 @@ class TestAutoMergeService
     void pausedRuleStillReportsTheCompletedMergeItAlreadyStarted()
     {
         PullRequestRead route = ruleReady(HEAD);
-        when(pullRequests.mergePullRequest(route, 12L, "rebase", HEAD)).thenReturn(MergeResult.enqueued("Queued"));
+        when(pullRequests.mergePullRequest(route, 12L, "default", HEAD)).thenReturn(MergeResult.enqueued("Queued"));
         assertThat(service.mergeAuthorized(route, pullRequest(), HEAD, "rule-run", fresh -> true, () -> true).outcome()).contains(AutoMerge.Outcome.QUEUED);
         when(pullRequests.refreshForAction(route).mergedAt()).thenReturn(clock.instant());
 
@@ -192,7 +207,7 @@ class TestAutoMergeService
         service.advance(task);
 
         assertThat(summary().state()).isEqualTo("MERGED");
-        verify(pullRequests, never()).mergePullRequest(anyString(), anyInt(), anyLong(), anyString(), anyString());
+        verify(pullRequests, never()).mergePullRequest(eq(taskRoute), anyLong(), anyString(), anyString());
     }
 
     @Test
@@ -224,7 +239,7 @@ class TestAutoMergeService
 
         assertThat(service.mergeAuthorized(route, pullRequest(), HEAD, "second-run", fresh -> true, () -> true).outcome()).contains(AutoMerge.Outcome.CANCELLED);
 
-        verify(pullRequests, times(1)).mergePullRequest(route, 12L, "rebase", HEAD);
+        verify(pullRequests, times(1)).mergePullRequest(route, 12L, "default", HEAD);
     }
 
     private PullRequestRead ruleReady(String approvedHead)
@@ -243,9 +258,10 @@ class TestAutoMergeService
         when(fresh.viewerCanWrite()).thenReturn(true);
         when(fresh.ciStatus()).thenReturn(PullRequestDetail.CiStatus.PASSING);
         when(pullRequests.refreshForAction(route)).thenReturn(fresh);
-        when(pullRequests.mergePullRequest(route, 12L, "rebase", HEAD)).thenReturn(new MergeResult(HEAD, true, "Merged"));
-        StoredPrDetail cached = details.find(12L).orElseThrow();
-        when(details.find(12L)).thenReturn(Optional.of(new StoredPrDetail(cached.raw(),
+        when(pullRequests.automaticMergeStrategy(route, "main")).thenReturn("default");
+        when(pullRequests.mergePullRequest(route, 12L, "default", HEAD)).thenReturn(new MergeResult(HEAD, true, "Merged"));
+        StoredPrDetail cached = pullRequests.findStoredDetail(taskRoute).orElseThrow();
+        when(pullRequests.findStoredDetail(route)).thenReturn(Optional.of(new StoredPrDetail(cached.raw(),
                 ImmutableList.of(new PrReviewState(1L, "reviewer", null, false, "APPROVED", CREATED, "", "", approvedHead)),
                 ImmutableList.of(), ImmutableList.of(), ImmutableList.of(), true)));
         return route;
@@ -257,14 +273,17 @@ class TestAutoMergeService
         when(turns.list(task.id())).thenReturn(ImmutableList.of(turn().withDevelopmentResult(new DevelopmentResultReport(true, Optional.empty()))
                 .finish(TurnState.COMPLETED, AgentMetrics.empty(), Optional.empty(), CREATED)));
         when(ownership.linkedPullRequest(any())).thenReturn(Optional.of(pullRequest()));
+        when(pullRequests.prepareRead("w1", REPO, 12)).thenReturn(taskRoute);
+        when(pullRequests.findStoredId(taskRoute)).thenReturn(Optional.of(12L));
+        when(pullRequests.automaticMergeStrategy(taskRoute, "main")).thenReturn("default");
         when(reviewFixes.settled(any(), any())).thenReturn(true);
         when(settings.preferences()).thenReturn(new AppPreferences(7, 14, AppTheme.SYSTEM, 30, 60));
-        when(pullRequests.mergePullRequest(anyString(), anyInt(), anyLong(), anyString(), anyString())).thenReturn(new MergeResult(HEAD, true, "Merged"));
+        when(pullRequests.mergePullRequest(eq(taskRoute), anyLong(), anyString(), anyString())).thenReturn(new MergeResult(HEAD, true, "Merged"));
         cache(HEAD, false, "clean");
     }
 
     @Test
-    void waitsForTheDelayAfterThePullRequestBecomesMergeableThenRebaseMergesTheCheckedHead()
+    void waitsForTheDelayAfterThePullRequestBecomesMergeableThenMergesTheCheckedHead()
     {
         service.advance(task);
         assertThat(summary().state()).isEqualTo("READY");
@@ -272,23 +291,23 @@ class TestAutoMergeService
 
         clock.advance(Duration.ofMinutes(59));
         service.advance(task);
-        verify(pullRequests, never()).mergePullRequest(anyString(), anyInt(), anyLong(), anyString(), anyString());
+        verify(pullRequests, never()).mergePullRequest(eq(taskRoute), anyLong(), anyString(), anyString());
 
         clock.advance(Duration.ofMinutes(1));
         service.advance(task);
-        verify(pullRequests).mergePullRequest(REPO, 12, 12L, "rebase", HEAD);
+        verify(pullRequests).mergePullRequest(taskRoute, 12L, "default", HEAD);
         assertThat(summary().state()).isEqualTo("MERGED");
 
         service.advance(task);
-        verify(pullRequests, times(1)).mergePullRequest(anyString(), anyInt(), anyLong(), anyString(), anyString());
+        verify(pullRequests, times(1)).mergePullRequest(eq(taskRoute), anyLong(), anyString(), anyString());
     }
 
     @Test
     void joinsTheMergeQueueWhenTheBaseBranchHasOne()
     {
         when(settings.preferences()).thenReturn(new AppPreferences(7, 14, AppTheme.SYSTEM, 30, 0));
-        when(pullRequests.hasMergeQueue(REPO, "main")).thenReturn(true);
-        when(pullRequests.mergePullRequest(REPO, 12, 12L, "queue", HEAD)).thenReturn(MergeResult.enqueued("Queued at position 2"));
+        when(pullRequests.automaticMergeStrategy(taskRoute, "main")).thenReturn("queue");
+        when(pullRequests.mergePullRequest(taskRoute, 12L, "queue", HEAD)).thenReturn(MergeResult.enqueued("Queued at position 2"));
 
         service.advance(task);
 
@@ -296,10 +315,26 @@ class TestAutoMergeService
     }
 
     @Test
-    void aRebaseGitHubTurnsIntoAQueueEntryIsQueued()
+    void aFailedStrategyCheckLeavesTheMergeAvailableToRetry()
     {
         when(settings.preferences()).thenReturn(new AppPreferences(7, 14, AppTheme.SYSTEM, 30, 0));
-        when(pullRequests.mergePullRequest(REPO, 12, 12L, "rebase", HEAD)).thenReturn(MergeResult.enqueued("Queued at position 1"));
+        when(pullRequests.automaticMergeStrategy(taskRoute, "main")).thenThrow(new IllegalStateException("Provider unavailable")).thenReturn("default");
+
+        assertThatThrownBy(() -> service.advance(task)).hasMessage("Provider unavailable");
+        assertThat(summary().state()).isEqualTo("READY");
+        assertThat(rows).doesNotContainKey("pr:12");
+
+        service.advance(task);
+
+        verify(pullRequests).mergePullRequest(taskRoute, 12L, "default", HEAD);
+        assertThat(summary().state()).isEqualTo("MERGED");
+    }
+
+    @Test
+    void aMergeGitHubTurnsIntoAQueueEntryIsQueued()
+    {
+        when(settings.preferences()).thenReturn(new AppPreferences(7, 14, AppTheme.SYSTEM, 30, 0));
+        when(pullRequests.mergePullRequest(taskRoute, 12L, "default", HEAD)).thenReturn(MergeResult.enqueued("Queued at position 1"));
 
         service.advance(task);
 
@@ -315,7 +350,7 @@ class TestAutoMergeService
 
         service.advance(task);
 
-        verify(pullRequests, times(1)).mergePullRequest(anyString(), anyInt(), anyLong(), anyString(), anyString());
+        verify(pullRequests, times(1)).mergePullRequest(eq(taskRoute), anyLong(), anyString(), anyString());
         assertThat(summary().state()).isEqualTo("QUEUED");
         assertThat(service.summary(task.id().toString(), Optional.of(pullRequest("merged"))).orElseThrow().state()).isEqualTo("MERGED");
         // A closed pull request is never linked.
@@ -335,13 +370,13 @@ class TestAutoMergeService
 
         assertThat(summary().state()).isEqualTo("FAILED");
         assertThat(summary().message()).contains("The merge queue removed the pull request (checks failed); a new push starts the wait again");
-        verify(pullRequests, times(1)).mergePullRequest(anyString(), anyInt(), anyLong(), anyString(), anyString());
+        verify(pullRequests, times(1)).mergePullRequest(eq(taskRoute), anyLong(), anyString(), anyString());
 
         String next = "d".repeat(40);
         cache(next, false, "clean");
-        when(pullRequests.mergePullRequest(REPO, 12, 12L, "queue", next)).thenReturn(MergeResult.enqueued("Queued at position 1"));
+        when(pullRequests.mergePullRequest(taskRoute, 12L, "queue", next)).thenReturn(MergeResult.enqueued("Queued at position 1"));
         service.advance(task);
-        verify(pullRequests).mergePullRequest(REPO, 12, 12L, "queue", next);
+        verify(pullRequests).mergePullRequest(taskRoute, 12L, "queue", next);
         assertThat(summary().state()).isEqualTo("QUEUED");
     }
 
@@ -372,8 +407,8 @@ class TestAutoMergeService
     private Instant joinQueue()
     {
         when(settings.preferences()).thenReturn(new AppPreferences(7, 14, AppTheme.SYSTEM, 30, 0));
-        when(pullRequests.hasMergeQueue(REPO, "main")).thenReturn(true);
-        when(pullRequests.mergePullRequest(REPO, 12, 12L, "queue", HEAD)).thenReturn(MergeResult.enqueued("Queued at position 2"));
+        when(pullRequests.automaticMergeStrategy(taskRoute, "main")).thenReturn("queue");
+        when(pullRequests.mergePullRequest(taskRoute, 12L, "queue", HEAD)).thenReturn(MergeResult.enqueued("Queued at position 2"));
         Instant sent = clock.instant();
         service.advance(task);
         assertThat(summary().state()).isEqualTo("QUEUED");
@@ -388,7 +423,7 @@ class TestAutoMergeService
         service.advance(task);
 
         assertThat(summary().message()).contains("Waiting for the task to deliver its latest request");
-        verify(pullRequests, never()).mergePullRequest(anyString(), anyInt(), anyLong(), anyString(), anyString());
+        verify(pullRequests, never()).mergePullRequest(eq(taskRoute), anyLong(), anyString(), anyString());
     }
 
     @Test
@@ -400,7 +435,7 @@ class TestAutoMergeService
         service.advance(task);
 
         assertThat(summary().message()).contains("Waiting for the task to finish its current work");
-        verify(pullRequests, never()).mergePullRequest(anyString(), anyInt(), anyLong(), anyString(), anyString());
+        verify(pullRequests, never()).mergePullRequest(eq(taskRoute), anyLong(), anyString(), anyString());
     }
 
     @Test
@@ -412,7 +447,7 @@ class TestAutoMergeService
         service.advance(task.withDevelopmentContinuation(true, clock.instant()));
 
         assertThat(summary().message()).contains("Waiting for the task to finish its current work");
-        verify(pullRequests, never()).mergePullRequest(anyString(), anyInt(), anyLong(), anyString(), anyString());
+        verify(pullRequests, never()).mergePullRequest(eq(taskRoute), anyLong(), anyString(), anyString());
     }
 
     @Test
@@ -445,43 +480,43 @@ class TestAutoMergeService
     {
         service.advance(task);
         clock.advance(Duration.ofHours(1));
-        StoredPrDetail complete = details.find(12L).orElseThrow();
-        when(details.find(12L)).thenReturn(Optional.of(new StoredPrDetail(complete.raw(), complete.reviews(), complete.timeline(), complete.checkRuns(),
+        StoredPrDetail complete = pullRequests.findStoredDetail(taskRoute).orElseThrow();
+        when(pullRequests.findStoredDetail(taskRoute)).thenReturn(Optional.of(new StoredPrDetail(complete.raw(), complete.reviews(), complete.timeline(), complete.checkRuns(),
                 ImmutableList.of(StoredPrDetail.REVIEW_THREADS), complete.viewerCanWrite())));
 
         service.advance(task);
 
         assertThat(summary()).isEqualTo(new AutoMergeService.AutoMergeSummary("WAITING", Optional.empty(), Optional.of("Waiting for review threads to refresh")));
-        verify(pullRequests, never()).mergePullRequest(anyString(), anyInt(), anyLong(), anyString(), anyString());
+        verify(pullRequests, never()).mergePullRequest(eq(taskRoute), anyLong(), anyString(), anyString());
 
-        when(details.find(12L)).thenReturn(Optional.of(complete));
+        when(pullRequests.findStoredDetail(taskRoute)).thenReturn(Optional.of(complete));
         service.advance(task);
         assertThat(summary().mergeAt()).contains(clock.instant().plus(Duration.ofHours(1)));
         clock.advance(Duration.ofMinutes(59));
         service.advance(task);
-        verify(pullRequests, never()).mergePullRequest(anyString(), anyInt(), anyLong(), anyString(), anyString());
+        verify(pullRequests, never()).mergePullRequest(eq(taskRoute), anyLong(), anyString(), anyString());
 
         clock.advance(Duration.ofMinutes(1));
         service.advance(task);
-        verify(pullRequests).mergePullRequest(REPO, 12, 12L, "rebase", HEAD);
+        verify(pullRequests).mergePullRequest(taskRoute, 12L, "default", HEAD);
     }
 
     @Test
     void aFailedMergeWaitsForANewHeadAndAnUnfinishedOneIsNeverSentAgain()
     {
         when(settings.preferences()).thenReturn(new AppPreferences(7, 14, AppTheme.SYSTEM, 30, 0));
-        when(pullRequests.mergePullRequest(REPO, 12, 12L, "rebase", HEAD)).thenReturn(new MergeResult(HEAD, false, "Head branch was modified"));
+        when(pullRequests.mergePullRequest(taskRoute, 12L, "default", HEAD)).thenReturn(new MergeResult(HEAD, false, "Head branch was modified"));
 
         service.advance(task);
         service.advance(task);
 
-        verify(pullRequests, times(1)).mergePullRequest(anyString(), anyInt(), anyLong(), anyString(), anyString());
+        verify(pullRequests, times(1)).mergePullRequest(eq(taskRoute), anyLong(), anyString(), anyString());
         assertThat(summary().state()).isEqualTo("FAILED");
         assertThat(summary().message().orElseThrow()).contains("Head branch was modified");
 
         String next = "d".repeat(40);
         cache(next, false, "clean");
-        when(pullRequests.mergePullRequest(REPO, 12, 12L, "rebase", next)).thenReturn(new MergeResult(next, true, "Merged"));
+        when(pullRequests.mergePullRequest(taskRoute, 12L, "default", next)).thenReturn(new MergeResult(next, true, "Merged"));
         service.advance(task);
         assertThat(summary().state()).isEqualTo("MERGED");
 
@@ -491,7 +526,7 @@ class TestAutoMergeService
         service.advance(task);
         assertThat(summary().state()).isEqualTo("UNKNOWN");
         assertThat(summary().message().orElseThrow()).startsWith("The merge's outcome is unknown");
-        verify(pullRequests, times(1)).mergePullRequest(REPO, 12, 12L, "rebase", HEAD);
+        verify(pullRequests, times(1)).mergePullRequest(taskRoute, 12L, "default", HEAD);
     }
 
     @Test
@@ -503,7 +538,7 @@ class TestAutoMergeService
 
         service.advance(task);
 
-        verify(pullRequests, never()).mergePullRequest(anyString(), anyInt(), anyLong(), anyString(), anyString());
+        verify(pullRequests, never()).mergePullRequest(eq(taskRoute), anyLong(), anyString(), anyString());
         assertThat(summary().state()).isEqualTo("CANCELLED");
         assertThatThrownBy(() -> service.cancel(task.id().toString())).isInstanceOf(IllegalStateException.class);
     }
@@ -523,7 +558,7 @@ class TestAutoMergeService
         assertThat(summary().mergeAt()).contains(clock.instant().plus(Duration.ofHours(1)));
         clock.advance(Duration.ofMinutes(1));
         service.advance(task);
-        verify(pullRequests, never()).mergePullRequest(anyString(), anyInt(), anyLong(), anyString(), anyString());
+        verify(pullRequests, never()).mergePullRequest(eq(taskRoute), anyLong(), anyString(), anyString());
     }
 
     @Test
@@ -539,13 +574,13 @@ class TestAutoMergeService
         service.advance(task);
 
         assertThat(summary().mergeAt()).isEmpty();
-        verify(pullRequests, never()).mergePullRequest(anyString(), anyInt(), anyLong(), anyString(), anyString());
+        verify(pullRequests, never()).mergePullRequest(eq(taskRoute), anyLong(), anyString(), anyString());
 
         when(replacements.find(task.id().toString())).thenReturn(Optional.of(operation.complete()));
         service.advance(task);
 
         assertThat(summary().mergeAt()).contains(clock.instant().plus(Duration.ofHours(1)));
-        verify(pullRequests, never()).mergePullRequest(anyString(), anyInt(), anyLong(), anyString(), anyString());
+        verify(pullRequests, never()).mergePullRequest(eq(taskRoute), anyLong(), anyString(), anyString());
     }
 
     @Test
@@ -560,7 +595,7 @@ class TestAutoMergeService
         service.advance(task);
 
         assertThat(summary().state()).isEqualTo("CANCELLED");
-        verify(pullRequests, never()).mergePullRequest(anyString(), anyInt(), anyLong(), anyString(), anyString());
+        verify(pullRequests, never()).mergePullRequest(eq(taskRoute), anyLong(), anyString(), anyString());
     }
 
     @Test
@@ -586,7 +621,8 @@ class TestAutoMergeService
     {
         PrRawDetail raw = new PrRawDetail(null, null, "open", "me", null, null, null, null, "Body", ImmutableList.of(), null, ImmutableList.of(), null, draft, true,
                 mergeableState, 0, 0, 0, 0, ImmutableList.of(), head, "branch", "main", "b".repeat(40));
-        when(details.find(12L)).thenReturn(Optional.of(new StoredPrDetail(raw, ImmutableList.of(), ImmutableList.copyOf(timeline), ImmutableList.of(), ImmutableList.of(), false)));
+        StoredPrDetail detail = new StoredPrDetail(raw, ImmutableList.of(), ImmutableList.copyOf(timeline), ImmutableList.of(), ImmutableList.of(), false);
+        when(pullRequests.findStoredDetail(taskRoute)).thenReturn(Optional.of(detail));
     }
 
     private static AgentTask task()

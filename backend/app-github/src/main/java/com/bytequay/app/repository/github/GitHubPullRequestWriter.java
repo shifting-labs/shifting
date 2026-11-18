@@ -220,6 +220,12 @@ public class GitHubPullRequestWriter
     }
 
     @Override
+    public String defaultMergeStrategy(HostingTarget target, int number)
+    {
+        return writes.mergeMethod(target.access().token(), ref(target, number));
+    }
+
+    @Override
     public MergeResult merge(HostingTarget target, int number, MergeStrategy strategy, String headSha)
     {
         return merge(target, number, strategy, headSha, Optional.empty());
@@ -249,7 +255,7 @@ public class GitHubPullRequestWriter
             case SQUASH -> "squash";
             case MERGE -> "merge";
             case REBASE -> "rebase";
-            default -> writes.mergeMethod(token, ref);
+            default -> defaultMergeStrategy(target, number);
         };
         try {
             MergePullRequestCommand command = new MergePullRequestCommand(method, Optional.empty(), Optional.empty(), Optional.of(headSha));

@@ -40,7 +40,6 @@ import com.bytequay.core.domain.PullRequestDetail;
 import com.bytequay.core.domain.StoredPrDetail;
 import com.bytequay.core.merge.AutoMerge;
 import com.bytequay.core.merge.AutoMergeStore;
-import com.bytequay.core.store.PrDetailStore;
 import com.bytequay.core.store.PullRequestReplacementStore;
 import com.google.common.collect.ImmutableSet;
 import jakarta.annotation.PreDestroy;
@@ -66,8 +65,8 @@ import static java.util.Comparator.comparing;
 import static java.util.Objects.requireNonNull;
 
 /**
- * Auto-merge: once a task's pull request can merge at one head, waits for the delay set in Settings, then rebase-merges
- * it or joins the base branch's merge queue. The provider's own merge state decides required checks, approvals, conflicts and
+ * Auto-merge: once a task's pull request can merge at one head, waits for the delay set in Settings, then uses the
+ * provider's default merge strategy or joins the base branch's merge queue. The provider's merge state decides required checks, approvals, conflicts and
  * whether the branch is behind; the task's own CI fix and review fix must also have nothing left. The merge names the
  * head it checked, so nothing newer can be merged, and a merge that was started is never sent again.
  */
@@ -88,7 +87,6 @@ public class AutoMergeService
     private final AgentServingGate gate;
     private final TaskPullRequestOwnership ownership;
     private final PullRequestService pullRequests;
-    private final PrDetailStore details;
     private final CiAutofixStore ciRuns;
     private final ReviewFixService reviewFixes;
     private final AutoMergeStore store;
@@ -98,7 +96,7 @@ public class AutoMergeService
     private final ExecutorService executor = Executors.newSingleThreadExecutor(Thread.ofVirtual().name("auto-merge-", 0).factory());
 
     public AutoMergeService(AgentTaskStore tasks, AgentTurnStore turns, QueuedInputStore queue, AgentServingGate gate, TaskPullRequestOwnership ownership,
-            PullRequestService pullRequests, PrDetailStore details, CiAutofixStore ciRuns, ReviewFixService reviewFixes, AutoMergeStore store,
+            PullRequestService pullRequests, CiAutofixStore ciRuns, ReviewFixService reviewFixes, AutoMergeStore store,
             PullRequestReplacementStore replacements, AppSettingsService settings, Clock clock)
     {
         this.tasks = requireNonNull(tasks, "tasks is null");
@@ -107,7 +105,6 @@ public class AutoMergeService
         this.gate = requireNonNull(gate, "gate is null");
         this.ownership = requireNonNull(ownership, "ownership is null");
         this.pullRequests = requireNonNull(pullRequests, "pullRequests is null");
-        this.details = requireNonNull(details, "details is null");
         this.ciRuns = requireNonNull(ciRuns, "ciRuns is null");
         this.reviewFixes = requireNonNull(reviewFixes, "reviewFixes is null");
         this.store = requireNonNull(store, "store is null");
@@ -155,8 +152,12 @@ public class AutoMergeService
             store.save(saved.orElseThrow().ended(AutoMerge.Outcome.UNKNOWN, "The merge's outcome is unknown; check the pull request before merging it"));
             return;
         }
-        pullRequests.warmDetail(pr.repo(), pr.number(), DETAIL_FRESHNESS);
-        Optional<StoredPrDetail> detail = details.find(pr.id());
+        PullRequestRead route = pullRequests.prepareRead(task.workspaceId().orElseThrow(), pr.repo(), pr.number());
+        if (pullRequests.findStoredId(route).filter(id -> id == pr.id()).isEmpty()) {
+            return;
+        }
+        pullRequests.warmDetail(route, DETAIL_FRESHNESS);
+        Optional<StoredPrDetail> detail = pullRequests.findStoredDetail(route);
         if (detail.isEmpty() || detail.orElseThrow().raw().headSha() == null) {
             return;
         }
@@ -191,7 +192,7 @@ public class AutoMergeService
         if (now.isBefore(current.readySince().orElseThrow().plus(delay()))) {
             return;
         }
-        merge(current, pr, raw);
+        merge(current, pr, raw, route, () -> true);
     }
 
     /** Stops a waiting merge for this task; it stays stopped, like a stopped automation. */
@@ -296,11 +297,6 @@ public class AutoMergeService
         return Optional.empty();
     }
 
-    private void merge(AutoMerge ready, PullRequest pr, PrRawDetail raw)
-    {
-        merge(ready, pr, raw, Optional.empty());
-    }
-
     /** A rule grants the same checked merge, immediately, for an owned PR and one explicitly approved head. */
     public synchronized AutoMerge mergeAuthorized(PullRequestRead route, PullRequest pr, String expectedHead, String actionKey,
             Predicate<PullRequestDetail> matches, BooleanSupplier authorized)
@@ -312,7 +308,7 @@ public class AutoMergeService
             return pending.ended(AutoMerge.Outcome.CANCELLED, "The rule changed or was paused");
         }
         PullRequestDetail fresh = pullRequests.refreshForAction(route);
-        Optional<StoredPrDetail> detail = details.find(pr.id());
+        Optional<StoredPrDetail> detail = pullRequests.findStoredDetail(route);
         checkState(fresh.id() == pr.id() && fresh.number() == pr.number() && fresh.repo().equalsIgnoreCase(pr.repo()), "The refreshed pull request changed identity");
         if (prior.isPresent() && !prior.orElseThrow().actionKey().filter(actionKey::equals).isPresent()
                 && (prior.orElseThrow().headSha().equals(expectedHead) || prior.orElseThrow().outcome().isEmpty()
@@ -374,7 +370,7 @@ public class AutoMergeService
         if (!authorized.getAsBoolean()) {
             return pending.ended(AutoMerge.Outcome.CANCELLED, "The rule changed or was paused");
         }
-        return merge(pending.ready(clock.instant()), pr, detail.orElseThrow().raw(), Optional.of(route));
+        return merge(pending.ready(clock.instant()), pr, detail.orElseThrow().raw(), route, authorized);
     }
 
     static boolean approvedHead(StoredPrDetail detail, String head)
@@ -387,7 +383,7 @@ public class AutoMergeService
                 && verdicts.stream().anyMatch(review -> "APPROVED".equals(review.state()) && head.equals(review.commitId()));
     }
 
-    private AutoMerge merge(AutoMerge ready, PullRequest pr, PrRawDetail raw, Optional<PullRequestRead> route)
+    private AutoMerge merge(AutoMerge ready, PullRequest pr, PrRawDetail raw, PullRequestRead route, BooleanSupplier authorized)
     {
         String operation = "pr:" + pr.id();
         Optional<AutoMerge> earlier = store.find(operation).filter(value -> value.startedAt().isPresent()
@@ -399,20 +395,21 @@ public class AutoMergeService
             store.save(new AutoMerge(ready.taskId(), result.headSha(), result.readySince(), result.startedAt(), result.outcome(), result.message(), result.actionKey()));
             return result;
         }
+        String strategy = pullRequests.automaticMergeStrategy(route, raw.baseRef());
+        if (!authorized.getAsBoolean()) {
+            return ready.ended(AutoMerge.Outcome.CANCELLED, "The rule changed or was paused");
+        }
         AutoMerge started = ready.started(clock.instant());
         // Both task automation and rules reserve the PR operation before sending it, so overlapping rules cannot merge twice.
         store.save(new AutoMerge(operation, started.headSha(), started.readySince(), started.startedAt(), started.outcome(), started.message(), started.actionKey()));
         store.save(started);
         AutoMerge finished;
         try {
-            boolean queue = raw.baseRef() != null && route.map(read -> pullRequests.hasMergeQueue(read, raw.baseRef()))
-                    .orElseGet(() -> pullRequests.hasMergeQueue(pr.repo(), raw.baseRef()));
-            MergeResult result = route.map(read -> pullRequests.mergePullRequest(read, pr.id(), queue ? "queue" : "rebase", started.headSha()))
-                    .orElseGet(() -> pullRequests.mergePullRequest(pr.repo(), pr.number(), pr.id(), queue ? "queue" : "rebase", started.headSha()));
+            MergeResult result = pullRequests.mergePullRequest(route, pr.id(), strategy, started.headSha());
             if (result.merged()) {
                 finished = started.ended(AutoMerge.Outcome.MERGED, "Merged");
             }
-            // A branch that gained a queue since it was checked turns the rebase into a queue entry too.
+            // A branch that gained a queue since it was checked turns the merge into a queue entry too.
             else if (result.queued()) {
                 finished = started.ended(AutoMerge.Outcome.QUEUED, Optional.ofNullable(result.message()).orElse("In the merge queue"));
             }

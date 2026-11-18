@@ -722,6 +722,15 @@ public class PullRequestService
         return actions.hasMergeQueue(route, baseRef);
     }
 
+    public String automaticMergeStrategy(PullRequestRead route, String baseRef)
+    {
+        if (baseRef != null && hasMergeQueue(route, baseRef)) {
+            return "queue";
+        }
+        HostingTarget target = route.target();
+        return integrations.of(target).writer().defaultMergeStrategy(target, route.number());
+    }
+
     public PullRequestPage listWorkspacePullRequests(String workspaceId, int page, int pageSize, String search)
     {
         checkPage(page, pageSize);

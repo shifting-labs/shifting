@@ -74,6 +74,12 @@ public interface PullRequestWriter
 
     SubmittedReview submitReview(HostingTarget target, int number, ReviewVerdict verdict, String body, List<InlineReviewComment> comments, String commitId);
 
+    /** Resolves the default before an automatic merge records that it might have sent a write. */
+    default String defaultMergeStrategy(HostingTarget target, int number)
+    {
+        return "default";
+    }
+
     MergeResult merge(HostingTarget target, int number, MergeStrategy strategy, String headSha);
 
     MergeResult merge(HostingTarget target, int number, MergeStrategy strategy, String headSha, WriteAuthorization authorization);
