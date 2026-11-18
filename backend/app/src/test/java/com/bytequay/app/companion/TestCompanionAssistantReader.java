@@ -23,6 +23,7 @@ import com.bytequay.core.domain.AgendaTarget;
 import com.bytequay.core.domain.AssistantReport;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableMap;
 import org.junit.jupiter.api.Test;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -57,7 +58,7 @@ class TestCompanionAssistantReader
     @Test
     void readsTodaysPicksWithTheAreaSummaryAndCurrentNoticeStatesWithoutTakingActions()
     {
-        when(areas.current()).thenReturn(new AreaProfile(Optional.of("Reviewing storage plugins"), ImmutableList.of()));
+        when(areas.current()).thenReturn(new AreaProfile(Optional.of("Reviewing storage plugins"), ImmutableList.of(), ImmutableMap.of()));
         when(agenda.today(Optional.empty())).thenReturn(day(ImmutableList.of(item(1, "Actual reason", "done"), item(2, "Later", "tomorrow"), item(3, "Less", "less"))));
         // A delivered result reaches the phone; a quiet one, which asked nothing and needs nothing, does not.
         when(notices.taskAlerts()).thenReturn(ImmutableList.of(
@@ -86,7 +87,7 @@ class TestCompanionAssistantReader
     @Test
     void disclosesShortenedReferenceTitles()
     {
-        when(areas.current()).thenReturn(new AreaProfile(Optional.empty(), ImmutableList.of()));
+        when(areas.current()).thenReturn(new AreaProfile(Optional.empty(), ImmutableList.of(), ImmutableMap.of()));
         when(agenda.today(Optional.empty())).thenReturn(day(ImmutableList.of(item(1, "Reason", "open"))));
         var reference = new CompanionAssistantContract.Reference("workItem", "workspace", Optional.empty(), Optional.empty(), Optional.empty(), Optional.of("work"),
                 Optional.empty(), "Shortened title", Optional.of("PLANNED"));
@@ -100,7 +101,7 @@ class TestCompanionAssistantReader
     void boundsCardsAndEscapedPayloadWithoutClaimingTheSelectionIsComplete()
             throws Exception
     {
-        when(areas.current()).thenReturn(new AreaProfile(Optional.of("\u0001".repeat(20000)), ImmutableList.of()));
+        when(areas.current()).thenReturn(new AreaProfile(Optional.of("\u0001".repeat(20000)), ImmutableList.of(), ImmutableMap.of()));
         when(agenda.today(Optional.empty())).thenReturn(day(IntStream.range(0, 25).mapToObj(index -> item(index, "\u0001".repeat(10000), "open")).collect(toImmutableList())));
         when(notices.taskAlerts()).thenReturn(IntStream.range(0, 25)
                 .mapToObj(index -> notice("notice-" + index, AppNotice.Kind.QUESTION, Optional.empty())).collect(toImmutableList()));

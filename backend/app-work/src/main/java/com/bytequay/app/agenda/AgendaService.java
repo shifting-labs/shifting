@@ -274,7 +274,7 @@ public class AgendaService
         snapshot.others().forEach(other -> placed.put(other.id(), areas.areaOf(other.repo(), other.id(), other.title(), profile)));
         Map<String, AreaGrowth> grown = growth.areas().stream().collect(toImmutableMap(AreaGrowth::area, area -> area));
         Picks.Context context = new Picks.Context(profile, placed, grown, growth.reviewed(now), picks.get(), day.since(), now, Picks.freeHours(day.calendar()), earlier);
-        Picks.Slots slots = Picks.slots(day.calendar(), settings.schedule().workingDay(day.day().getDayOfWeek()), Picks.known(profile));
+        Picks.Slots slots = Picks.slots(day.calendar(), settings.schedule().workingDay(day.day().getDayOfWeek()), profile.known());
         Set<String> closed = statuses.entrySet().stream().filter(entry -> !entry.getValue().open()).map(Map.Entry::getKey).collect(toImmutableSet());
         List<AgendaItem> items = Picks.fill(day.items(), closed, Sets.difference(finished, day.finished()), Picks.candidates(snapshot, context), slots, now);
         return day.filled(now, finished, items, day.stepUp().or(() -> Picks.stepUp(snapshot, context, items)));

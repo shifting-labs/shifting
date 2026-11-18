@@ -64,9 +64,6 @@ final class Picks
     static final int REPOSITORY_CAP = 3;
     static final Duration FEEDBACK = Duration.ofDays(14);
     private static final int IGNORED_EXPLORES = 2;
-    // Under 20 actions or two areas the profile knows too little to explore from.
-    private static final int KNOWN_ACTIONS = 20;
-    private static final int KNOWN_AREAS = 2;
     private static final int OFTEN_REVIEWED = 3;
     private static final Duration FADED_AFTER = Duration.ofDays(14);
     private static final Duration FADED_WITHIN = Duration.ofDays(90);
@@ -119,13 +116,6 @@ final class Picks
         double free = freeHours(calendar);
         int open = free >= 4 ? 5 : free >= 2 ? 3 : 2;
         return new Slots(open, dayOff, !dayOff && free >= 2 && known);
-    }
-
-    /** Whether the profile knows enough to explore from: two areas and 20 actions in its window. */
-    static boolean known(AreaProfile profile)
-    {
-        int actions = profile.areas().stream().flatMap(area -> area.counts().values().stream()).mapToInt(Integer::intValue).sum();
-        return profile.areas().size() >= KNOWN_AREAS && actions >= KNOWN_ACTIONS;
     }
 
     /** The free hours the calendar found today; a day without a calendar counts as free. */
@@ -342,11 +332,12 @@ final class Picks
 
     private record Link(AgendaItem.Explore kind, String why) {}
 
-    /** What links a change outside the user's areas to their work: a neighboring area first, then its author, then an area they left. */
+    /** What links a change outside the user's areas to their work: the day's proposal first, then a neighboring area, its author, an area they left. */
     private static Optional<Link> link(Other other, String area, Context context)
     {
-        return sibling(area, context.profile())
-                .map(next -> new Link(AgendaItem.Explore.SIBLING, other.lines() + " lines in " + folder(area) + ", next to your " + last(folder(next.key())) + " work"))
+        return Optional.ofNullable(context.profile().explore().get(area)).map(why -> new Link(AgendaItem.Explore.PROPOSED, why))
+                .or(() -> sibling(area, context.profile())
+                        .map(next -> new Link(AgendaItem.Explore.SIBLING, other.lines() + " lines in " + folder(area) + ", next to your " + last(folder(next.key())) + " work")))
                 .or(() -> other.author().filter(login -> context.reviewed().getOrDefault(login.toLowerCase(Locale.ROOT), 0) >= OFTEN_REVIEWED)
                         .map(login -> new Link(AgendaItem.Explore.AUTHOR, other.lines() + " lines by " + login + ", whose changes you often review")))
                 .or(() -> faded(area, context).map(weeks -> new Link(AgendaItem.Explore.FADED, folder(area) + " was your focus " + weeks + " weeks ago")));

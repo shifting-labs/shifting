@@ -45,6 +45,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import static com.google.common.collect.ImmutableList.toImmutableList;
+import static com.google.common.collect.ImmutableMap.toImmutableMap;
 import static com.google.common.collect.ImmutableSet.toImmutableSet;
 import static java.util.Comparator.comparingDouble;
 import static java.util.Objects.requireNonNull;
@@ -129,6 +130,8 @@ public class AreaProfiles
         }
         double total = tallies.values().stream().mapToDouble(tally -> tally.score).sum();
         Map<String, String> names = naming.map(AreaNaming::names).orElse(ImmutableMap.of());
+        Map<String, String> explore = naming.map(AreaNaming::explore).orElse(ImmutableList.of()).stream()
+                .collect(toImmutableMap(AreaNaming.Explore::area, AreaNaming.Explore::why, (first, ignored) -> first));
         return new AreaProfile(naming.flatMap(AreaNaming::summary), tallies.entrySet().stream()
                 .sorted(comparingDouble(entry -> -entry.getValue().score))
                 .limit(SHOWN)
@@ -139,7 +142,7 @@ public class AreaProfiles
                     return new AreaProfile.Area(key.repository(), key.folder(), Optional.ofNullable(names.get(area)), Math.min(1, tally.score / total), tally.trend(),
                             tally.counts, tally.titles.stream().limit(TITLES).collect(toImmutableList()));
                 })
-                .collect(toImmutableList()));
+                .collect(toImmutableList()), explore);
     }
 
     /**

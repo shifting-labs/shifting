@@ -899,6 +899,7 @@ function StepUp({ today, onShow }: { today: TodayAgenda; onShow: (target: Agenda
 function growNext(item: AgendaItemDto): { name: string; note: string; tip: string } {
   const at = (link: string) => item.area === null ? link : `${areaFolder(item.area)}, ${link}`;
   switch (item.explore) {
+    case 'proposed': return { name: 'Grow next', note: at('suggested from your work'), tip: 'An area suggested from your recent work, where a small item waits' };
     case 'author': return { name: 'Grow next', note: at('by someone you often review'), tip: 'A small item by someone whose changes you often review' };
     case 'faded': return { name: 'Grow next', note: at('an area you worked in'), tip: 'An area you worked in before, where a small item waits' };
     default: return { name: 'Grow next', note: at('a neighboring area'), tip: 'A neighboring area where a small item waits' };

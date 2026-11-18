@@ -13,14 +13,17 @@
  */
 package com.bytequay.core.domain;
 
+import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
 import static com.bytequay.core.domain.Checks.checkOptionalText;
+import static com.bytequay.core.domain.Checks.checkText;
 import static java.util.Objects.requireNonNull;
 
 /**
@@ -28,8 +31,9 @@ import static java.util.Objects.requireNonNull;
  * the user sees comes from the activity ledger, never from here.
  *
  * @param names plain names by area key, such as "Storage plugins" for "acme/warehouse:plugin/storage"
+ * @param explore at most two areas outside the user's own that the model proposed to explore, each with why
  */
-public record AreaNaming(LocalDate day, Instant at, Optional<String> summary, Map<String, String> names)
+public record AreaNaming(LocalDate day, Instant at, Optional<String> summary, Map<String, String> names, List<Explore> explore)
 {
     public AreaNaming
     {
@@ -37,5 +41,19 @@ public record AreaNaming(LocalDate day, Instant at, Optional<String> summary, Ma
         requireNonNull(at, "at is null");
         checkOptionalText(summary, "summary", 300);
         names = ImmutableMap.copyOf(names);
+        // A naming kept before proposals existed has none.
+        explore = explore == null ? ImmutableList.of() : ImmutableList.copyOf(explore);
+    }
+
+    /**
+     * @param why what links the area to the user's work, in at most 12 words
+     */
+    public record Explore(String area, String why)
+    {
+        public Explore
+        {
+            checkText(area, "area", 400);
+            checkText(why, "why", 100);
+        }
     }
 }

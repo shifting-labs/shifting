@@ -36,7 +36,7 @@ class TestLately
         AreaProfile.Area gateway = new AreaProfile.Area("owner/gateway", Optional.empty(), Optional.empty(), 0.12, AreaProfile.Trend.FADING,
                 ImmutableMap.of(Activity.Verb.COMMENTED, 1), ImmutableList.of());
         AreaProfiles areas = mock(AreaProfiles.class);
-        when(areas.current()).thenReturn(new AreaProfile(Optional.of("Reviewing storage plugins"), ImmutableList.of(storage, gateway)));
+        when(areas.current()).thenReturn(new AreaProfile(Optional.of("Reviewing storage plugins"), ImmutableList.of(storage, gateway), ImmutableMap.of()));
         Growth growth = mock(Growth.class);
         when(growth.areas()).thenReturn(ImmutableList.of(new AreaGrowth("owner/repo:plugin/storage", AreaGrowth.Level.REGULAR, 48, 0, Optional.empty(), ImmutableMap.of(),
                 ImmutableMap.of(), Instant.EPOCH, Instant.EPOCH, ImmutableList.of())));

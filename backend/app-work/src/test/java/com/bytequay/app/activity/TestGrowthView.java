@@ -49,7 +49,7 @@ class TestGrowthView
                 record(STORAGE, Gain.Kind.SHIPPED, "owner/repo#12", "2026-11-17T10:00", 9)));
         AreaProfiles profiles = mock(AreaProfiles.class);
         when(profiles.current()).thenReturn(new AreaProfile(Optional.empty(), ImmutableList.of(new AreaProfile.Area("owner/repo", Optional.of("plugin/storage"),
-                Optional.empty(), 0.6, AreaProfile.Trend.RISING, ImmutableMap.of(), ImmutableList.of()))));
+                Optional.empty(), 0.6, AreaProfile.Trend.RISING, ImmutableMap.of(), ImmutableList.of())), ImmutableMap.of()));
         InMemoryAppSettingsStore settings = new InMemoryAppSettingsStore();
         Instant now = instant("2026-11-18T09:00");
         GrowthView growth = new GrowthView(gains, profiles, settings, Clock.fixed(now, ZONE));

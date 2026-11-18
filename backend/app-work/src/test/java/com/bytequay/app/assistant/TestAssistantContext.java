@@ -542,7 +542,7 @@ class TestAssistantContext
                 new AreaProfile.Area("owner/repository", Optional.of("plugin/storage"), Optional.of("Storage plugins"), 0.42, AreaProfile.Trend.RISING,
                         ImmutableMap.of(Activity.Verb.APPROVED, 3), ImmutableList.of("Evict stale snapshots")),
                 new AreaProfile.Area("owner/repository", Optional.empty(), Optional.empty(), 0.1, AreaProfile.Trend.NEW, ImmutableMap.of(Activity.Verb.PROMPTED, 1),
-                        ImmutableList.of("Add a cache")))));
+                        ImmutableList.of("Add a cache"))), ImmutableMap.of()));
 
         JsonNode page = read(context(Optional.empty(), ImmutableMap.of()).tool(), "areas");
         JsonNode entries = page.path("entries");

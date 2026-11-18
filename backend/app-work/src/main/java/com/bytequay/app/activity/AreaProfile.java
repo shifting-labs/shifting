@@ -28,13 +28,25 @@ import static java.util.Objects.requireNonNull;
  * The areas the user worked in lately, the largest share first.
  *
  * @param summary at most 20 words on the user's recent work, written once a day; empty until then or when the writing failed
+ * @param explore the areas the day's naming proposed to explore, by area key, each with why
  */
-public record AreaProfile(Optional<String> summary, List<Area> areas)
+public record AreaProfile(Optional<String> summary, List<Area> areas, Map<String, String> explore)
 {
+    private static final int KNOWN_ACTIONS = 20;
+    private static final int KNOWN_AREAS = 2;
+
     public AreaProfile
     {
         requireNonNull(summary, "summary is null");
         areas = ImmutableList.copyOf(areas);
+        explore = ImmutableMap.copyOf(explore);
+    }
+
+    /** Whether it knows enough to explore from: two areas and 20 actions in its window. Less is a cold start. */
+    public boolean known()
+    {
+        int actions = areas.stream().flatMap(area -> area.counts().values().stream()).mapToInt(Integer::intValue).sum();
+        return areas.size() >= KNOWN_AREAS && actions >= KNOWN_ACTIONS;
     }
 
     /**

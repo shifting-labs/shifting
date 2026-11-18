@@ -117,7 +117,7 @@ class TestAgendaService
         when(calendars.today(any(), any())).thenReturn(AgendaCalendar.of("off"));
         when(reader.read(any(), any(), any(), any())).thenAnswer(call -> snapshot());
         when(areas.current()).thenReturn(new AreaProfile(Optional.empty(), ImmutableList.of(new AreaProfile.Area("owner/repo", Optional.of("plugin/storage"),
-                Optional.of("Storage plugins"), 0.6, AreaProfile.Trend.STEADY, ImmutableMap.of(), ImmutableList.of()))));
+                Optional.of("Storage plugins"), 0.6, AreaProfile.Trend.STEADY, ImmutableMap.of(), ImmutableList.of())), ImmutableMap.of()));
         when(areas.areaOf(anyString(), anyLong(), anyString(), any())).thenAnswer(call -> call.getArgument(0).equals("owner/repo") ? STORAGE : call.getArgument(0));
         Growth growth = mock(Growth.class);
         when(growth.areas()).thenReturn(ImmutableList.of());

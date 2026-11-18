@@ -15,10 +15,12 @@ package com.bytequay.app.activity;
 
 import com.bytequay.app.agent.runtime.LaneAgents;
 import com.bytequay.app.service.ai.TextOnlyHelper;
+import com.bytequay.app.service.credentials.CredentialService;
 import com.bytequay.app.service.settings.ModelSettingsService;
 import com.bytequay.core.domain.Activity;
 import com.bytequay.core.domain.AreaNaming;
 import com.bytequay.core.store.AreaNamingStore;
+import com.bytequay.core.store.PullRequestStore;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
@@ -28,6 +30,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -41,15 +44,19 @@ class TestAreaNamer
             new AreaProfile.Area("owner/repo", Optional.of("plugin/storage"), Optional.empty(), 0.6, AreaProfile.Trend.RISING,
                     ImmutableMap.of(Activity.Verb.SHIPPED, 1, Activity.Verb.APPROVED, 3), ImmutableList.of("Evict stale snapshots", "Cache views by their keys")),
             new AreaProfile.Area("owner/repo", Optional.empty(), Optional.empty(), 0.4, AreaProfile.Trend.NEW, ImmutableMap.of(Activity.Verb.PROMPTED, 2),
-                    ImmutableList.of("Add a cache"))));
+                    ImmutableList.of("Add a cache"))), ImmutableMap.of());
 
-    private final AreaNamer namer = new AreaNamer(mock(AreaProfiles.class), mock(AreaNamingStore.class), mock(ModelSettingsService.class), mock(LaneAgents.class),
-            mock(TextOnlyHelper.class), new ObjectMapper(), Clock.fixed(NOW, ZoneOffset.UTC));
+    private static final List<AreaNamer.OtherArea> OTHERS = ImmutableList.of(
+            new AreaNamer.OtherArea("owner/repo:plugin/metastore", 3, ImmutableList.of("Fix the cache key for views", "Bound the metastore client cache")),
+            new AreaNamer.OtherArea("owner/repo:docs/guides", 1, ImmutableList.of("Explain the storage plugin settings")));
+
+    private final AreaNamer namer = new AreaNamer(mock(AreaProfiles.class), mock(AreaNamingStore.class), mock(PullRequestStore.class), mock(CredentialService.class),
+            mock(ModelSettingsService.class), mock(LaneAgents.class), mock(TextOnlyHelper.class), new ObjectMapper(), Clock.fixed(NOW, ZoneOffset.UTC));
 
     @Test
     void givesTheModelOnlyCountedFacts()
     {
-        assertThat(AreaNamer.facts(PROFILE)).isEqualTo("""
+        assertThat(AreaNamer.facts(PROFILE, ImmutableList.of())).isEqualTo("""
                 Areas, the largest share of recent work first:
                 - owner/repo:plugin/storage | 60% | rising | shipped 1, approved 3 | "Evict stale snapshots"; "Cache views by their keys"
                 - owner/repo | 40% | new | prompted 2 | "Add a cache\"""");
@@ -67,16 +74,32 @@ class TestAreaNamer
                  "explore": []}
                 ```""";
 
-        assertThat(namer.named(answer, PROFILE, TODAY, NOW)).isEqualTo(new AreaNaming(TODAY, NOW, Optional.of("Reviewing storage plugins and finishing the catalog cache."),
-                ImmutableMap.of("owner/repo:plugin/storage", "Storage plugins")));
+        assertThat(namer.named(answer, PROFILE, OTHERS, TODAY, NOW)).isEqualTo(new AreaNaming(TODAY, NOW, Optional.of("Reviewing storage plugins and finishing the catalog cache."),
+                ImmutableMap.of("owner/repo:plugin/storage", "Storage plugins"), ImmutableList.of()));
+    }
+
+    @Test
+    void keepsAtMostTwoProposalsAmongOthersAreasWithAShortWhy()
+    {
+        String answer = """
+                {"summary": "Reviewing storage plugins.", "names": [],
+                 "explore": [{"area": "owner/repo:plugin/storage", "why": "Already the user's own"},
+                             {"area": "owner/repo:plugin/planner", "why": "Not an area with open work"},
+                             {"area": "owner/repo:plugin/metastore", "why": "Caching, like your storage work"},
+                             {"area": "owner/repo:plugin/metastore", "why": "The same area again"},
+                             {"area": "owner/repo:docs/guides", "why": "Documents the storage plugin settings you changed in the last two weeks of work"}]}""";
+
+        assertThat(namer.named(answer, PROFILE, OTHERS, TODAY, NOW).explore())
+                .containsExactly(new AreaNaming.Explore("owner/repo:plugin/metastore", "Caching, like your storage work"));
     }
 
     @Test
     void dropsASummaryOverTwentyWordsAndAnAnswerThatIsNotJson()
     {
         String longSummary = "word ".repeat(AreaNamer.SUMMARY_WORDS + 1).strip();
-        assertThat(namer.named("{\"summary\": \"" + longSummary + "\", \"names\": []}", PROFILE, TODAY, NOW))
-                .isEqualTo(new AreaNaming(TODAY, NOW, Optional.empty(), ImmutableMap.of()));
-        assertThat(namer.named("Storage plugins, mostly.", PROFILE, TODAY, NOW)).isEqualTo(new AreaNaming(TODAY, NOW, Optional.empty(), ImmutableMap.of()));
+        assertThat(namer.named("{\"summary\": \"" + longSummary + "\", \"names\": []}", PROFILE, OTHERS, TODAY, NOW))
+                .isEqualTo(new AreaNaming(TODAY, NOW, Optional.empty(), ImmutableMap.of(), ImmutableList.of()));
+        assertThat(namer.named("Storage plugins, mostly.", PROFILE, OTHERS, TODAY, NOW))
+                .isEqualTo(new AreaNaming(TODAY, NOW, Optional.empty(), ImmutableMap.of(), ImmutableList.of()));
     }
 }

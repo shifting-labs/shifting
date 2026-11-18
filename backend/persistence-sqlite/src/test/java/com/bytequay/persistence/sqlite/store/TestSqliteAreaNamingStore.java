@@ -14,6 +14,7 @@
 package com.bytequay.persistence.sqlite.store;
 
 import com.bytequay.core.domain.AreaNaming;
+import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -35,10 +36,11 @@ class TestSqliteAreaNamingStore
     {
         LocalDate monday = LocalDate.parse("2026-11-16");
         AreaNaming first = new AreaNaming(monday, Instant.parse("2026-11-16T01:00:00Z"), Optional.of("Reviewing storage plugins."),
-                ImmutableMap.of("owner/repo:plugin/storage", "Storage plugins"));
-        AreaNaming again = new AreaNaming(monday, Instant.parse("2026-11-16T02:00:00Z"), Optional.empty(), ImmutableMap.of());
+                ImmutableMap.of("owner/repo:plugin/storage", "Storage plugins"), ImmutableList.of());
+        AreaNaming again = new AreaNaming(monday, Instant.parse("2026-11-16T02:00:00Z"), Optional.empty(), ImmutableMap.of(), ImmutableList.of());
         AreaNaming tuesday = new AreaNaming(monday.plusDays(1), Instant.parse("2026-11-17T01:00:00Z"), Optional.of("Finishing the catalog cache."),
-                ImmutableMap.of("owner/repo:plugin/catalog", "Catalog"));
+                ImmutableMap.of("owner/repo:plugin/catalog", "Catalog"),
+                ImmutableList.of(new AreaNaming.Explore("owner/repo:plugin/metastore", "Caching, like your storage work")));
 
         assertThat(store.latest()).isEmpty();
         store.save(first);

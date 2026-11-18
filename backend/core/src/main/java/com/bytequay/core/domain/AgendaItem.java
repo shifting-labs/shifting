@@ -56,6 +56,8 @@ public record AgendaItem(
     /** What links an explore pick to the user's work. */
     public enum Explore
     {
+        /** An area the day's naming proposed, with its reason. */
+        PROPOSED,
         /** Under the same container as one of the user's areas. */
         SIBLING,
         /** By someone whose changes the user often reviews. */

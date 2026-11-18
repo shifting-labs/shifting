@@ -54,7 +54,7 @@ class TestPicks
             new AreaProfile.Area("owner/repo", Optional.of("plugin/storage"), Optional.empty(), 0.42, AreaProfile.Trend.RISING,
                     ImmutableMap.of(Activity.Verb.REVIEWED, 6), ImmutableList.of()),
             new AreaProfile.Area("owner/repo", Optional.of("plugin/catalog"), Optional.empty(), 0.21, AreaProfile.Trend.STEADY,
-                    ImmutableMap.of(Activity.Verb.REVIEWED, 3), ImmutableList.of())));
+                    ImmutableMap.of(Activity.Verb.REVIEWED, 3), ImmutableList.of())), ImmutableMap.of());
     private static final Picks.Slots FULL_DAY = new Picks.Slots(5, false, true);
 
     private final Map<String, RefInfo> refs = new LinkedHashMap<>();
@@ -120,14 +120,18 @@ class TestPicks
                 "owner/repo:core/planner", grown("owner/repo:core/planner", AreaGrowth.Level.CONTRIBUTOR, NOW.minus(Duration.ofDays(35))),
                 "owner/repo:core/parser", grown("owner/repo:core/parser", AreaGrowth.Level.CONTRIBUTOR, NOW.minus(Duration.ofDays(120))));
 
-        List<Picks.Candidate> candidates = Picks.candidates(snapshot, context(PickSettings.DEFAULT, ImmutableList.of(), growth, ImmutableMap.of("riley", 3, "sam", 2)));
+        // The day's naming proposed docs/site, with its reason.
+        AreaProfile profile = new AreaProfile(Optional.empty(), PROFILE.areas(), ImmutableMap.of("owner/repo:docs/site", "Documents the storage settings you work on"));
+        List<Picks.Candidate> candidates = Picks.candidates(snapshot,
+                new Picks.Context(profile, areas, growth, ImmutableMap.of("riley", 3, "sam", 2), PickSettings.DEFAULT, SINCE, NOW, 24, ImmutableList.of()));
 
         // sam's two reviewed changes are not often, and core/parser was left too long ago.
         assertThat(candidates).filteredOn(candidate -> candidate.item().reason() == Reason.EXPLORE)
                 .extracting(candidate -> candidate.item().ref(), candidate -> candidate.item().explore().orElseThrow(), candidate -> candidate.item().why())
                 .containsExactly(
                         tuple("pr:owner/repo#201", AgendaItem.Explore.AUTHOR, "30 lines by riley, whose changes you often review"),
-                        tuple("pr:owner/repo#202", AgendaItem.Explore.FADED, "core/planner was your focus 5 weeks ago"));
+                        tuple("pr:owner/repo#202", AgendaItem.Explore.FADED, "core/planner was your focus 5 weeks ago"),
+                        tuple("pr:owner/repo#204", AgendaItem.Explore.PROPOSED, "Documents the storage settings you work on"));
     }
 
     @Test
@@ -179,9 +183,9 @@ class TestPicks
         assertThat(Picks.slots(Optional.of(calendar(false, "09:00", "10:30")), true, true)).isEqualTo(new Picks.Slots(2, false, false));
         // Explore needs a profile that knows two areas and 20 actions; a day off or an all-day event keeps only asks.
         assertThat(Picks.slots(Optional.empty(), true, false).explore()).isFalse();
-        assertThat(Picks.known(PROFILE)).isFalse();
-        assertThat(Picks.known(new AreaProfile(Optional.empty(), ImmutableList.of(PROFILE.areas().getFirst(), withActions(PROFILE.areas().get(1), 14))))).isTrue();
-        assertThat(Picks.known(new AreaProfile(Optional.empty(), ImmutableList.of(withActions(PROFILE.areas().getFirst(), 40))))).isFalse();
+        assertThat(PROFILE.known()).isFalse();
+        assertThat(new AreaProfile(Optional.empty(), ImmutableList.of(PROFILE.areas().getFirst(), withActions(PROFILE.areas().get(1), 14)), ImmutableMap.of()).known()).isTrue();
+        assertThat(new AreaProfile(Optional.empty(), ImmutableList.of(withActions(PROFILE.areas().getFirst(), 40)), ImmutableMap.of()).known()).isFalse();
         assertThat(Picks.slots(Optional.of(calendar(true, "09:00", "18:00")), true, true).asksOnly()).isTrue();
         assertThat(Picks.slots(Optional.empty(), false, true).asksOnly()).isTrue();
 
