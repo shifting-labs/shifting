@@ -17,13 +17,11 @@ import com.bytequay.agent.core.AgentEventEnvelope;
 import com.bytequay.agent.core.AgentEventPayload;
 import com.bytequay.agent.core.AgentEventService;
 import com.bytequay.agent.core.AgentHistoryPage;
-import com.bytequay.agent.core.AgentTask;
 import com.bytequay.agent.core.AgentTurn;
 import com.bytequay.agent.core.TaskId;
 import com.bytequay.agent.core.TurnId;
 import com.bytequay.agent.core.TurnState;
 import com.bytequay.agent.core.store.AgentApprovalStore;
-import com.bytequay.agent.core.store.AgentTaskStore;
 import com.bytequay.agent.core.store.AgentTurnStore;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
@@ -37,7 +35,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayDeque;
 import java.util.Arrays;
-import java.util.Collection;
 import java.util.Deque;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -85,7 +82,6 @@ public class TaskWatchdog
     private static final Set<String> SETUP = ImmutableSet.of("cd", "set", "export", "source");
     private static final Set<String> WRAPPERS = ImmutableSet.of("exec", "time", "env", "nohup");
 
-    private final AgentTaskStore tasks;
     private final AgentTurnStore turns;
     private final AgentApprovalStore approvals;
     private final AgentEventService events;
@@ -97,9 +93,8 @@ public class TaskWatchdog
     private volatile Map<TurnId, Stuck> stuck = ImmutableMap.of();
     private Optional<Instant> checked = Optional.empty();
 
-    public TaskWatchdog(AgentTaskStore tasks, AgentTurnStore turns, AgentApprovalStore approvals, AgentEventService events, Clock clock)
+    public TaskWatchdog(AgentTurnStore turns, AgentApprovalStore approvals, AgentEventService events, Clock clock)
     {
-        this.tasks = requireNonNull(tasks, "tasks is null");
         this.turns = requireNonNull(turns, "turns is null");
         this.approvals = requireNonNull(approvals, "approvals is null");
         this.events = requireNonNull(events, "events is null");
@@ -132,9 +127,12 @@ public class TaskWatchdog
         Instant now = clock.instant();
         Duration asleep = checked.map(last -> Duration.between(last, now).minus(TICK)).filter(late -> late.compareTo(ASLEEP) > 0).orElse(Duration.ZERO);
         checked = Optional.of(now);
-        List<TaskId> live = tasks.listLive().stream().map(AgentTask::id).collect(toImmutableList());
-        Collection<AgentTurn> running = turns.findLatest(ImmutableSet.copyOf(live)).values().stream().filter(turn -> turn.state() == TurnState.RUNNING)
-                .collect(toImmutableList());
+        List<AgentTurn> running = turns.listRecoverable().stream().filter(turn -> turn.state() == TurnState.RUNNING).collect(toImmutableList());
+        if (running.isEmpty()) {
+            watches.clear();
+            stuck = ImmutableMap.of();
+            return;
+        }
         Set<TurnId> waiting = approvals.listPending().stream().map(approval -> approval.request().turnId()).collect(toImmutableSet());
         ImmutableMap.Builder<TurnId, Stuck> found = ImmutableMap.builder();
         for (AgentTurn turn : running) {

@@ -33,7 +33,6 @@ import com.bytequay.agent.core.RepositoryIdentity;
 import com.bytequay.agent.core.TaskId;
 import com.bytequay.agent.core.TurnId;
 import com.bytequay.agent.core.store.AgentApprovalStore;
-import com.bytequay.agent.core.store.AgentTaskStore;
 import com.bytequay.agent.core.store.AgentTurnStore;
 import com.bytequay.agent.spi.AgentLaneId;
 import com.bytequay.agent.spi.AgentPermissionPolicy;
@@ -41,7 +40,6 @@ import com.bytequay.agent.spi.ProviderAgentEventSource;
 import com.bytequay.agent.spi.ProviderApprovalRequest;
 import com.bytequay.agent.spi.ProviderTurnRef;
 import com.google.common.collect.ImmutableList;
-import com.google.common.collect.ImmutableMap;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -62,9 +60,10 @@ import static com.google.common.collect.ImmutableList.toImmutableList;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.ArgumentMatchers.anySet;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 class TestTaskWatchdog
@@ -73,7 +72,6 @@ class TestTaskWatchdog
     private static final AgentTurnSettings SETTINGS = new AgentTurnSettings(Optional.empty(), Optional.empty(), AgentPermissionPolicy.AUTO, Duration.ZERO,
             ImmutableList.of(), Optional.empty(), Optional.empty());
 
-    private final AgentTaskStore tasks = mock(AgentTaskStore.class);
     private final AgentTurnStore turns = mock(AgentTurnStore.class);
     private final AgentApprovalStore approvals = mock(AgentApprovalStore.class);
     private final AgentEventService events = mock(AgentEventService.class);
@@ -89,8 +87,7 @@ class TestTaskWatchdog
     @BeforeEach
     void setUp()
     {
-        when(tasks.listLive()).thenReturn(ImmutableList.of(task));
-        when(turns.findLatest(anySet())).thenReturn(ImmutableMap.of(task.id(), turn));
+        when(turns.listRecoverable()).thenReturn(ImmutableList.of(turn));
         when(approvals.listPending()).thenReturn(ImmutableList.of());
         when(events.readHistory(task.id(), OptionalLong.empty(), OptionalLong.empty()))
                 .thenAnswer(_ -> new AgentHistoryPage(ImmutableList.copyOf(log), OptionalLong.empty(), OptionalLong.empty(), log.size()));
@@ -116,7 +113,7 @@ class TestTaskWatchdog
                 return now.get();
             }
         };
-        watchdog = new TaskWatchdog(tasks, turns, approvals, events, clock);
+        watchdog = new TaskWatchdog(turns, approvals, events, clock);
     }
 
     @Test
@@ -147,6 +144,21 @@ class TestTaskWatchdog
         event(turn, START.plus(Duration.ofMinutes(15)), message("Found it"));
         check(START.plus(Duration.ofMinutes(16)));
         assertThat(watchdog.stuck(turn.id())).isEmpty();
+    }
+
+    @Test
+    void clearsStuckTurnsAndSkipsApprovalAndHistoryReadsWhenNoTurnIsRunning()
+    {
+        check(START.plus(Duration.ofMinutes(12)));
+        assertThat(watchdog.stuck(turn.id())).isPresent();
+        AgentTurn accepted = AgentTurn.accepted(TurnId.random(), task.id(), "pending", SETTINGS, START);
+        when(turns.listRecoverable()).thenReturn(ImmutableList.of(accepted));
+        clearInvocations(approvals, events);
+
+        checkOnce(START.plus(Duration.ofMinutes(13)));
+
+        assertThat(watchdog.stuck(turn.id())).isEmpty();
+        verifyNoInteractions(approvals, events);
     }
 
     @Test
