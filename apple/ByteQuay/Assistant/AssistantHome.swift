@@ -42,7 +42,8 @@ struct AssistantHome: View {
               NoMacs()
             } else {
               Logo().frame(maxWidth: .infinity).padding(.top, 10).padding(.bottom, 4)
-              HomeSections(feed: feed)
+              // An opened row scrolls clear of the composer, whose glass would take the tap meant for its button.
+              HomeSections(feed: feed) { id in withAnimation { scroller.scrollTo(id, anchor: .center) } }
             }
           }
           .padding(.horizontal, 16)

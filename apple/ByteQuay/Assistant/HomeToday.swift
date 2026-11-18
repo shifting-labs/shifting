@@ -18,6 +18,7 @@ import SwiftUI
 /// expanding to say more and offer one action. Without a plan yet it holds the row's place, so the cards below don't move.
 struct TodayCard: View {
   let today: Feed.Today?
+  var reveal: (String) -> Void = { _ in }
   @State private var expanded = false
   @State private var open: String?
 
@@ -31,7 +32,17 @@ struct TodayCard: View {
         if expanded {
           VStack(spacing: 0) {
             ForEach(today.items) { item in
-              TodayRow(item: item, open: open == item.id) { open = open == item.id ? nil : item.id }
+              TodayRow(item: item, open: open == item.id) {
+                open = open == item.id ? nil : item.id
+                if open != nil {
+                  // Once the row has grown, so its action lands above the composer.
+                  Task { @MainActor in
+                    try? await Task.sleep(for: .milliseconds(60))
+                    reveal(item.id)
+                  }
+                }
+              }
+              .id(item.id)
             }
           }
           .padding(.horizontal, 14).padding(.bottom, 4)
@@ -163,15 +174,28 @@ private struct TodayRow: View {
         }
       }
     case .task:
+      // The task page reads it from its Mac, so it opens before this iPhone's task list has it.
       actionButton("Open task", icon: "square-terminal", primary: false) {
-        if let id = item.item.reference?.taskID, let task = store.tasks.first(where: { $0.macID == item.mac.id && $0.id == id }) {
-          shell.open(task: task)
+        if let id = item.item.reference?.taskID {
+          shell.show(TaskRoute(macID: item.mac.id, taskID: id))
         }
       }
     case .issue:
-      actionButton("Open issue", icon: "circle-dot", primary: false) { shell.select(.work) }
+      actionButton("Open issue", icon: "circle-dot", primary: false) {
+        guard let reference = item.item.reference else { return }
+        if let id = reference.workItemID {
+          shell.show(IssueRoute(macID: item.mac.id, workspaceID: reference.workspaceID, id: id))
+        } else if let number = reference.number, let repository = store.repositoryName(macID: item.mac.id, workspaceID: reference.workspaceID) {
+          shell.show(HostIssueRoute(macID: item.mac.id, workspaceID: reference.workspaceID, repository: repository, number: number))
+        }
+      }
     case .todo:
-      actionButton("Start task", icon: "play", primary: true) { shell.select(.work) }
+      // New task with the to-do written in, on its Mac and repository.
+      actionButton("Start task", icon: "play", primary: true) {
+        overlays.sheet {
+          NewTaskSheet(macs: Feed(store: store, sync: sync).macs, mac: item.mac.id, repository: item.item.reference?.workspaceID, prompt: item.item.title)
+        }
+      }
     }
   }
 

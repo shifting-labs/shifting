@@ -138,6 +138,27 @@ final class AssistantUITests: XCTestCase {
     XCTAssertTrue(app.staticTexts["Sample data · nothing was sent"].waitForExistence(timeout: 5))
   }
 
+  /// A Today to-do's Start task opens New task with the to-do written in, rather than only switching to Work.
+  @MainActor
+  func testTodayToDoStartsANewTaskWithItsText() {
+    let app = launch(["--ui-sample"])
+    let today = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Today, ")).firstMatch
+    XCTAssertTrue(today.waitForExistence(timeout: 10))
+    today.tap()
+    // The row's own button, not its checkbox: its label carries the kind.
+    let todo = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ AND label CONTAINS %@", "Write release notes for 2.9", "To-do")).firstMatch
+    for _ in 0 ..< 4 where !todo.isHittable {
+      app.swipeUp()
+    }
+    todo.tap()
+    let start = app.buttons["Start task"]
+    XCTAssertTrue(start.waitForExistence(timeout: 3))
+    start.tap()
+    XCTAssertTrue(app.staticTexts["New task"].waitForExistence(timeout: 5))
+    let prompt = app.textViews["Prompt"].exists ? app.textViews["Prompt"] : app.textFields["Prompt"]
+    XCTAssertEqual(prompt.value as? String, "Write release notes for 2.9")
+  }
+
   @MainActor
   func testConnectedTodayAndConversationFromSignedRecords() {
     continueAfterFailure = false

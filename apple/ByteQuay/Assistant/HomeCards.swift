@@ -18,6 +18,8 @@ import SwiftUI
 struct HomeSections: View {
   @Environment(Shell.self) private var shell
   let feed: Feed
+  /// Scrolls a card's row into the clear part of the screen.
+  var reveal: (String) -> Void = { _ in }
 
   var body: some View {
     let decisions = feed.decisions
@@ -25,7 +27,7 @@ struct HomeSections: View {
     let running = feed.running
     let results = feed.results(keeping: shell.undo?.key)
     if today != nil || feed.todayExpected {
-      TodayCard(today: today).id("section-today")
+      TodayCard(today: today, reveal: reveal).id("section-today")
     }
     // A section shows only while it has a card.
     if !decisions.isEmpty {

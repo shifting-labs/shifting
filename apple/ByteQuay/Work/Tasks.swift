@@ -493,8 +493,8 @@ struct NewTaskSheet: View {
   @Environment(Overlays.self) private var overlays
   let macs: [MacBadge]
   @State var mac: UUID
-  @State private var repository: String?
-  @State private var prompt = ""
+  @State var repository: String?
+  @State var prompt = ""
 
   static func present(overlays: Overlays, feed: Feed, store: AppStore) {
     guard let first = store.selectedMacID ?? feed.macs.first?.id else { return }
