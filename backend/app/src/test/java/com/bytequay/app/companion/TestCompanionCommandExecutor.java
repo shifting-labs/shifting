@@ -61,6 +61,9 @@ import com.bytequay.app.workspace.WorkspaceHostingService;
 import com.bytequay.core.domain.AgendaDay;
 import com.bytequay.core.domain.CompanionRequest;
 import com.bytequay.core.domain.CompanionSourceDeletion;
+import com.bytequay.core.review.AgentReview;
+import com.bytequay.core.review.AgentReviewStore;
+import com.bytequay.core.review.ReviewConflictException;
 import com.bytequay.core.store.CompanionSourceStore;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
@@ -77,6 +80,8 @@ import java.time.Instant;
 import java.util.Base64;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.OptionalInt;
+import java.util.OptionalLong;
 import java.util.UUID;
 import java.util.function.Consumer;
 
@@ -110,6 +115,8 @@ class TestCompanionCommandExecutor
     private final AgendaService agenda = mock(AgendaService.class);
     private final CompanionSignIns signIns = mock(CompanionSignIns.class);
     private final SetupSettingsService setup = mock(SetupSettingsService.class);
+    private final AgentReviewService reviews = mock(AgentReviewService.class);
+    private final AgentReviewStore reviewStore = mock(AgentReviewStore.class);
     private final AgentTurnService turns = mock(AgentTurnService.class);
     private final AgentTaskStore tasks = mock(AgentTaskStore.class);
     private final AgentTurnStore turnStore = mock(AgentTurnStore.class);
@@ -422,6 +429,44 @@ class TestCompanionCommandExecutor
     }
 
     @Test
+    void reviewFollowUpGoesToTheOpenReviewWithTheStableRequestKeyAndPreservesAmbiguousFailures()
+            throws Exception
+    {
+        CompanionRequestsFixture test = new CompanionRequestsFixture();
+        AgentTask task = task(false);
+        Request request = request(new ContinueTask("workspace", task.id().toString(), task.version(), "Why does this race?"));
+        test.service.accept(CompanionRequestsFixture.signed(request));
+        when(tasks.find(task.id())).thenReturn(Optional.of(task));
+        when(reviewStore.findReviewByTask(task.id().toString())).thenReturn(Optional.of(review(task)));
+        CompanionRequest.Result result = executor(test).execute(request, test.rows.get(ID)).result();
+        assertThat(result.kind()).isEqualTo("review");
+        assertThat(result.id()).isEqualTo("review");
+        verify(reviews).sendMessage("review", task.version(), "Why does this race?", "companion:" + ID, false);
+        verifyNoInteractions(turns);
+
+        doThrow(new ReviewConflictException("The review has ended")).when(reviews).sendMessage(anyString(), anyLong(), anyString(), anyString(), eq(false));
+        assertThatThrownBy(() -> executor(test).execute(request, test.rows.get(ID))).isInstanceOf(CompanionCommandExecutor.Refused.class);
+        // A turn under the request's key means the review accepted it, so the failure is not a safe refusal.
+        when(turnStore.findByIdempotencyKey(task.id(), "companion:" + ID)).thenReturn(Optional.of(mock(AgentTurn.class, withSettings().mockMaker(MockMakers.INLINE))));
+        assertThatThrownBy(() -> executor(test).execute(request, test.rows.get(ID))).isInstanceOf(ReviewConflictException.class);
+    }
+
+    @Test
+    void nonInteractiveTasksWithoutAnOpenReviewRefuseFollowUps()
+            throws Exception
+    {
+        CompanionRequestsFixture test = new CompanionRequestsFixture();
+        AgentTask task = task(false);
+        Request request = request(new ContinueTask("workspace", task.id().toString(), task.version(), "Follow up"));
+        test.service.accept(CompanionRequestsFixture.signed(request));
+        when(tasks.find(task.id())).thenReturn(Optional.of(task));
+        assertThatThrownBy(() -> executor(test).execute(request, test.rows.get(ID))).isInstanceOf(CompanionCommandExecutor.Refused.class);
+        when(reviewStore.findReviewByTask(task.id().toString())).thenReturn(Optional.of(review(task).closed(Instant.ofEpochMilli(NOW))));
+        assertThatThrownBy(() -> executor(test).execute(request, test.rows.get(ID))).isInstanceOf(CompanionCommandExecutor.Refused.class);
+        verifyNoInteractions(turns, reviews);
+    }
+
+    @Test
     void followUpRechecksExpiryAndRevocationAfterReadinessAndPreservesAmbiguousFailures()
             throws Exception
     {
@@ -542,8 +587,20 @@ class TestCompanionCommandExecutor
 
     private static AgentTask task()
     {
-        return created(TaskId.valueOf(MAC), Optional.of("workspace"), true, "Task", AgentLaneId.CODEX_CLI, RepositoryIdentity.valueOf("example/project"),
+        return task(true);
+    }
+
+    private static AgentTask task(boolean interactive)
+    {
+        return created(TaskId.valueOf(MAC), Optional.of("workspace"), interactive, "Task", AgentLaneId.CODEX_CLI, RepositoryIdentity.valueOf("example/project"),
                 Path.of("/tmp/task-worktree"), AgentTaskDefaults.forPermission(AgentPermissionPolicy.AUTO), Instant.ofEpochMilli(NOW));
+    }
+
+    private static AgentReview review(AgentTask task)
+    {
+        Instant now = Instant.ofEpochMilli(NOW);
+        return new AgentReview("review", "workspace", "owner/repo", OptionalInt.of(62), OptionalLong.empty(), task.id().toString(), Optional.empty(),
+                AgentReview.State.OPEN, false, Optional.empty(), Optional.empty(), Optional.empty(), 0, now, now, Optional.empty(), Optional.empty());
     }
 
     private CompanionCommandExecutor executor(CompanionRequestsFixture test)
@@ -553,7 +610,7 @@ class TestCompanionCommandExecutor
 
     private CompanionCommandExecutor executor(CompanionRequestsFixture test, Clock clock)
     {
-        return new CompanionCommandExecutor(assistant, agenda, setup, starts, mock(AgentReviewService.class), turns, tasks, turnStore, queues, catalog, workItems,
+        return new CompanionCommandExecutor(assistant, agenda, setup, starts, reviews, reviewStore, turns, tasks, turnStore, queues, catalog, workItems,
                 approvals, decisions,
                 mock(WorkspaceHostingService.class), mock(PullRequestService.class), test.pairing,
                 CompanionRequestsFixture.MAPPER, clock, sources, signIns);

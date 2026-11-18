@@ -63,6 +63,8 @@ import com.bytequay.core.domain.AgendaDay;
 import com.bytequay.core.domain.CompanionRequest;
 import com.bytequay.core.domain.CompanionSourceDeletion;
 import com.bytequay.core.domain.PullRequestDetail;
+import com.bytequay.core.review.AgentReview;
+import com.bytequay.core.review.AgentReviewStore;
 import com.bytequay.core.store.CompanionSourceStore;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -93,6 +95,7 @@ public class CompanionCommandExecutor
     private final SetupSettingsService setup;
     private final ItemTaskStarter starts;
     private final AgentReviewService reviews;
+    private final AgentReviewStore reviewStore;
     private final AgentTurnService turns;
     private final AgentTaskStore tasks;
     private final AgentTurnStore turnStore;
@@ -110,8 +113,8 @@ public class CompanionCommandExecutor
     private final CompanionSignIns signIns;
 
     public CompanionCommandExecutor(AssistantService assistant, AgendaService agenda, SetupSettingsService setup, ItemTaskStarter starts, AgentReviewService reviews,
-            AgentTurnService turns, AgentTaskStore tasks, AgentTurnStore turnStore, QueuedInputStore queues, CompanionCatalogService catalog, CompanionWorkItemReader workItems,
-            AgentApprovalStore approvals, AgentApprovalService decisions, WorkspaceHostingService hosting, PullRequestService pulls,
+            AgentReviewStore reviewStore, AgentTurnService turns, AgentTaskStore tasks, AgentTurnStore turnStore, QueuedInputStore queues, CompanionCatalogService catalog,
+            CompanionWorkItemReader workItems, AgentApprovalStore approvals, AgentApprovalService decisions, WorkspaceHostingService hosting, PullRequestService pulls,
             CompanionPairingService pairing, ObjectMapper mapper, Clock clock, CompanionSourceStore sources, CompanionSignIns signIns)
     {
         this.assistant = requireNonNull(assistant, "assistant is null");
@@ -119,6 +122,7 @@ public class CompanionCommandExecutor
         this.setup = requireNonNull(setup, "setup is null");
         this.starts = requireNonNull(starts, "starts is null");
         this.reviews = requireNonNull(reviews, "reviews is null");
+        this.reviewStore = requireNonNull(reviewStore, "reviewStore is null");
         this.turns = requireNonNull(turns, "turns is null");
         this.tasks = requireNonNull(tasks, "tasks is null");
         this.turnStore = requireNonNull(turnStore, "turnStore is null");
@@ -247,9 +251,25 @@ public class CompanionCommandExecutor
         AgentTask task = checked(() -> tasks.find(id).orElseThrow(), "That task is no longer available");
         require(task.workspaceId().filter(input.workspaceId()::equals).isPresent(), "That task belongs to another workspace");
         require(task.version() == input.expectedTaskVersion(), "The task changed; refresh it before sending a follow-up");
-        require(CompanionTaskInput.availability(task, turnStore.findActive(id).isPresent(), !queues.pending(id, 1).isEmpty()).equals("available"),
+        Optional<AgentReview> review = CompanionTaskInput.openReview(reviewStore, task);
+        require(CompanionTaskInput.availability(task, review.isPresent(), turnStore.findActive(id).isPresent(), !queues.pending(id, 1).isEmpty()).equals("available"),
                 "This task cannot accept a follow-up now; refresh its current status");
         authorize(request, accepted);
+        if (review.isPresent()) {
+            String reviewId = review.orElseThrow().id();
+            try {
+                // As the Reviewer composer sends it: under the review lock, only while the review is open.
+                reviews.sendMessage(reviewId, input.expectedTaskVersion(), input.text(), key, false);
+            }
+            catch (RuntimeException failure) {
+                // sendMessage has no admission callback; a turn under this request's key is what proves the review accepted it.
+                if (turnStore.findByIdempotencyKey(id, key).isEmpty()) {
+                    throw new Refused("The review is not ready for a follow-up; refresh its status on the Mac");
+                }
+                throw failure;
+            }
+            return done("Follow-up accepted by the review", "review", reviewId, Optional.of(input.workspaceId()));
+        }
         AtomicBoolean admissionStarted = new AtomicBoolean();
         try {
             AgentTurn turn = turns.start(new StartAgentTurnCommand(id, input.expectedTaskVersion(), input.text(), ImmutableList.of(), key), () -> {

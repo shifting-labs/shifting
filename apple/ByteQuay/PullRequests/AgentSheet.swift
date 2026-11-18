@@ -27,6 +27,8 @@ struct LinkedTasks {
   var reviewer: TaskSummary?
   /// The review's findings still open, from the review read's first page.
   var findings = 0
+  /// Whether more pages of findings follow, which the count leaves out; the badge then reads "20+".
+  var moreFindings = false
   var reviewing = false
 
   init(_ request: PullRequestSummary, tasks: [TaskSummary], review: ReadPRReview?) {
@@ -34,6 +36,7 @@ struct LinkedTasks {
     developer = linked.first { $0.kind != .review }
     reviewer = review?.review.flatMap { summary in tasks.first { $0.macID == request.macID && $0.id == summary.taskID } } ?? linked.first { $0.kind == .review }
     findings = review?.findings.count { $0.state == "OPEN" } ?? 0
+    moreFindings = review?.hasNext ?? false
     reviewing = review?.review?.active ?? (reviewer?.status == .running)
   }
 
@@ -63,12 +66,12 @@ struct LinkedTaskButtons: View {
       if linked.reviewer != nil {
         let state = linked.reviewing ? String(localized: "Reviewing") : linked.findings > 0 ? String(localized: "Findings") : String(localized: "No findings")
         button("Reviewer", icon: "sparkles", tint: BQ.brandTint, color: BQ.brandText, state: state, live: linked.reviewing,
-               count: linked.findings > 0 ? linked.findings : nil) { open(.reviewer) }
+               count: linked.findings > 0 ? "\(linked.findings)\(linked.moreFindings ? "+" : "")" : nil) { open(.reviewer) }
       }
     }
   }
 
-  private func button(_ role: LocalizedStringKey, icon: String, tint: Color, color: Color, state: String, live: Bool, count: Int?,
+  private func button(_ role: LocalizedStringKey, icon: String, tint: Color, color: Color, state: String, live: Bool, count: String?,
                       action: @escaping () -> Void) -> some View
   {
     Button(action: action) {
@@ -87,7 +90,7 @@ struct LinkedTaskButtons: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         if let count {
-          Text(String(count)).bqFont(13, 24, weight: .bold, relativeTo: .footnote).monospacedDigit().foregroundStyle(color)
+          Text(count).bqFont(13, 24, weight: .bold, relativeTo: .footnote).monospacedDigit().foregroundStyle(color)
             .padding(.horizontal, 7).frame(minWidth: 24, minHeight: 24).background(tint, in: Capsule())
         }
       }

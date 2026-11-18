@@ -14,18 +14,28 @@
 package com.bytequay.app.companion;
 
 import com.bytequay.agent.core.AgentTask;
+import com.bytequay.core.review.AgentReview;
+import com.bytequay.core.review.AgentReviewStore;
+
+import java.util.Optional;
 
 /** Display eligibility only; the turn service still checks readiness and ownership at admission. */
 final class CompanionTaskInput
 {
     private CompanionTaskInput() {}
 
-    static String availability(AgentTask task, boolean active, boolean queued)
+    /** The open review that owns a non-interactive task; like the Reviewer composer, the phone writes to it through the review. */
+    static Optional<AgentReview> openReview(AgentReviewStore reviews, AgentTask task)
+    {
+        return task.interactive() ? Optional.empty() : reviews.findReviewByTask(task.id().toString()).filter(review -> review.state() == AgentReview.State.OPEN);
+    }
+
+    static String availability(AgentTask task, boolean openReview, boolean active, boolean queued)
     {
         if (task.state().terminal()) {
             return "terminal";
         }
-        if (!task.interactive()) {
+        if (!task.interactive() && !openReview) {
             return "nonInteractive";
         }
         if (active) {

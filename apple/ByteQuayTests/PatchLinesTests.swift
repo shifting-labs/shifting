@@ -57,3 +57,27 @@ struct MergeBlockedTests {
     #expect(blocked("clean", nil, nil) == nil && blocked(nil, nil, nil) == nil)
   }
 }
+
+@MainActor
+struct LinkedTasksTests {
+  /// The Developer is the task that opened the pull request, the Reviewer its review; open findings count, with "+" past a page.
+  @Test func developerReviewerAndOpenFindings() throws {
+    let pull = try #require(SampleData.pullRequests(now: .now).first { $0.number == 142 })
+    let task = { (id: String, kind: TaskKind) in
+      TaskSummary(id: id, macID: pull.macID, title: id, repository: pull.repository, agent: "Codex", status: .running, currentRequest: "", latestResult: nil,
+                  updatedAt: .now, elapsedSeconds: 0, workspaceID: pull.workspaceID, pullRequestNumber: 142, kind: kind)
+    }
+    let finding = { (state: String) in
+      ReadPRFinding(id: "finding-\(state)", title: "A finding", body: "", severity: nil, state: state, validatedHead: pull.headSHA, outdated: false, path: nil,
+                    side: nil, startLine: nil, endLine: nil, truncated: false)
+    }
+    let review = ReadPRReview(version: 1, generatedAt: 1, workspaceID: pull.workspaceID, hostingAccountID: 1, hostingRepositoryID: 1, number: 142,
+                              expectedHead: pull.headSHA, validatedAt: 1, stale: false, page: 1, pageSize: 20,
+                              review: ReadPRReviewSummary(id: "review", state: "OPEN", taskID: "reviewer", updatedAt: 1, observedHead: nil, active: false, runState: nil),
+                              findings: [finding("OPEN"), finding("RESOLVED"), finding("OPEN")], hasNext: true, truncated: false)
+    let linked = LinkedTasks(pull, tasks: [task("reviewer", .review), task("developer", .task)], review: review)
+    #expect(linked.developer?.id == "developer" && linked.reviewer?.id == "reviewer")
+    #expect(linked.findings == 2 && linked.moreFindings && !linked.reviewing)
+    #expect(LinkedTasks(pull, tasks: [], review: nil).isEmpty)
+  }
+}

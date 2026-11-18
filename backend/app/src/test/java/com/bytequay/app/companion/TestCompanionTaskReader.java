@@ -61,6 +61,8 @@ import com.bytequay.app.notices.AppNotice;
 import com.bytequay.app.notices.AppNoticeService;
 import com.bytequay.core.domain.AgendaTarget;
 import com.bytequay.core.domain.AssistantReport;
+import com.bytequay.core.review.AgentReview;
+import com.bytequay.core.review.AgentReviewStore;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
@@ -77,6 +79,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.OptionalLong;
 import java.util.UUID;
 import java.util.stream.IntStream;
@@ -97,6 +100,7 @@ class TestCompanionTaskReader
     private static final ObjectMapper MAPPER = new ObjectMapper().findAndRegisterModules();
     private final CompanionCatalogService catalog = mock(CompanionCatalogService.class);
     private final AgentTaskStore tasks = mock(AgentTaskStore.class);
+    private final AgentReviewStore reviews = mock(AgentReviewStore.class);
     private final AgentTurnStore turns = mock(AgentTurnStore.class);
     private final AgentApprovalStore approvals = mock(AgentApprovalStore.class);
     private final QueuedInputStore queues = mock(QueuedInputStore.class);
@@ -107,7 +111,7 @@ class TestCompanionTaskReader
     private final CompanionResultEvidence evidence = mock(CompanionResultEvidence.class,
             call -> call.getMethod().getReturnType() == Optional.class ? Optional.empty() : CompanionResultEvidence.Evidence.NONE);
     private final CompanionTaskReader reader = new CompanionTaskReader(
-            catalog, evidence, tasks, turns, approvals, queues, outbox, deliveries, logs, notices, MAPPER, Clock.fixed(NOW, ZoneOffset.UTC));
+            catalog, evidence, tasks, reviews, turns, approvals, queues, outbox, deliveries, logs, notices, MAPPER, Clock.fixed(NOW, ZoneOffset.UTC));
     private final TaskId id = TaskId.random();
     private final AgentTask task = created(id, Optional.of("workspace"), true, "Investigate the change", AgentLaneId.CODEX_CLI,
             RepositoryIdentity.valueOf("example/project"), Path.of("/tmp/private-worktree"), AgentTaskDefaults.forPermission(AgentPermissionPolicy.AUTO), NOW);
@@ -270,7 +274,7 @@ class TestCompanionTaskReader
         when(turns.findActive(id)).thenReturn(Optional.of(active));
         when(turns.findLatestDevelopmentResults(ImmutableSet.of(id))).thenReturn(ImmutableMap.of(id, result));
         var first = reader.detail("workspace", id.toString());
-        var later = new CompanionTaskReader(catalog, evidence, tasks, turns, approvals, queues, outbox, deliveries, logs, notices, MAPPER,
+        var later = new CompanionTaskReader(catalog, evidence, tasks, reviews, turns, approvals, queues, outbox, deliveries, logs, notices, MAPPER,
                 Clock.fixed(NOW.plus(Duration.ofHours(2)), ZoneOffset.UTC)).detail("workspace", id.toString());
         assertThat(first.latestResult().orElseThrow().text()).isEqualTo("Still the latest result");
         assertThat(first.latestResult().orElseThrow().expiresAt()).isEqualTo(NOW.plus(Duration.ofDays(1)).toEpochMilli());
@@ -398,6 +402,31 @@ class TestCompanionTaskReader
         assertThat(detail.followUpAvailability()).isEqualTo("available");
         when(tasks.find(id)).thenReturn(Optional.of(task.withDevelopmentContinuation(true, NOW)));
         assertThat(reader.detail("workspace", id.toString()).followUpAvailability()).isEqualTo("automation");
+    }
+
+    @Test
+    void onlyAnOpenReviewTakesFollowUpsAmongNonInteractiveTasks()
+    {
+        AgentTask reviewTask = created(id, Optional.of("workspace"), false, "Review owner/repo#62", AgentLaneId.CODEX_CLI,
+                RepositoryIdentity.valueOf("example/project"), Path.of("/tmp/review-worktree"), task.defaults(), NOW);
+        when(tasks.find(id)).thenReturn(Optional.of(reviewTask));
+        // A CI fix or cherry-pick has no review.
+        var other = reader.detail("workspace", id.toString());
+        assertThat(other.interactive()).isFalse();
+        assertThat(other.followUpAvailability()).isEqualTo("nonInteractive");
+        AgentReview review = new AgentReview("review", "workspace", "owner/repo", OptionalInt.of(62), OptionalLong.empty(), id.toString(), Optional.empty(),
+                AgentReview.State.OPEN, false, Optional.empty(), Optional.empty(), Optional.empty(), 0, NOW, NOW, Optional.empty(), Optional.empty());
+        when(reviews.findReviewByTask(id.toString())).thenReturn(Optional.of(review));
+        var open = reader.detail("workspace", id.toString());
+        assertThat(open.interactive()).isTrue();
+        assertThat(open.followUpAvailability()).isEqualTo("available");
+        when(turns.findActive(id)).thenReturn(Optional.of(active));
+        assertThat(reader.detail("workspace", id.toString()).followUpAvailability()).isEqualTo("running");
+        when(turns.findActive(id)).thenReturn(Optional.empty());
+        when(reviews.findReviewByTask(id.toString())).thenReturn(Optional.of(review.closed(NOW)));
+        var ended = reader.detail("workspace", id.toString());
+        assertThat(ended.interactive()).isFalse();
+        assertThat(ended.followUpAvailability()).isEqualTo("nonInteractive");
     }
 
     @Test

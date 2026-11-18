@@ -61,6 +61,7 @@ import com.bytequay.app.notices.AppNotice;
 import com.bytequay.app.notices.AppNoticeService;
 import com.bytequay.app.utils.ContextText;
 import com.bytequay.core.domain.AssistantReport;
+import com.bytequay.core.review.AgentReviewStore;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.ImmutableList;
@@ -105,6 +106,7 @@ public class CompanionTaskReader
     private final CompanionCatalogService catalog;
     private final CompanionResultEvidence evidence;
     private final AgentTaskStore tasks;
+    private final AgentReviewStore reviews;
     private final AgentTurnStore turns;
     private final AgentApprovalStore approvals;
     private final QueuedInputStore queues;
@@ -115,12 +117,14 @@ public class CompanionTaskReader
     private final ObjectMapper mapper;
     private final Clock clock;
 
-    public CompanionTaskReader(CompanionCatalogService catalog, CompanionResultEvidence evidence, AgentTaskStore tasks, AgentTurnStore turns, AgentApprovalStore approvals,
-            QueuedInputStore queues, AgentEventOutboxStore outbox, SteerDeliveryStore deliveries, TaskLogStore logs, AppNoticeService notices, ObjectMapper mapper, Clock clock)
+    public CompanionTaskReader(CompanionCatalogService catalog, CompanionResultEvidence evidence, AgentTaskStore tasks, AgentReviewStore reviews, AgentTurnStore turns,
+            AgentApprovalStore approvals, QueuedInputStore queues, AgentEventOutboxStore outbox, SteerDeliveryStore deliveries, TaskLogStore logs, AppNoticeService notices,
+            ObjectMapper mapper, Clock clock)
     {
         this.catalog = requireNonNull(catalog, "catalog is null");
         this.evidence = requireNonNull(evidence, "evidence is null");
         this.tasks = requireNonNull(tasks, "tasks is null");
+        this.reviews = requireNonNull(reviews, "reviews is null");
         this.turns = requireNonNull(turns, "turns is null");
         this.approvals = requireNonNull(approvals, "approvals is null");
         this.queues = requireNonNull(queues, "queues is null");
@@ -140,6 +144,8 @@ public class CompanionTaskReader
         AgentTask task = tasks.find(id).filter(value -> value.workspaceId().filter(workspaceId::equals).isPresent())
                 .orElseThrow(() -> new CompanionReadUnavailable(HttpStatus.NOT_FOUND, "Task was not found in this workspace"));
         Optional<AgentTurn> active = turns.findActive(id).filter(turn -> turn.taskId().equals(id) && turn.state().active());
+        // To the phone, interactive means it takes follow-ups: an open review does, through its Reviewer composer.
+        boolean openReview = CompanionTaskInput.openReview(reviews, task).isPresent();
         long now = clock.millis();
         Optional<OriginalRequest> original = originalRequest(id);
         Optional<CurrentTurn> current = active.map(turn -> currentTurn(turn, now));
@@ -182,7 +188,7 @@ public class CompanionTaskReader
         while (true) {
             Detail detail = new Detail(1, now, workspaceId, taskId, text(task.title(), 2000), text(task.repository().toString(), 1600), RunningTask.agent(task.laneId()),
                     task.state().name(),
-                    task.version(), task.interactive(), CompanionTaskInput.availability(task, active.isPresent(), !queued.isEmpty()),
+                    task.version(), task.interactive() || openReview, CompanionTaskInput.availability(task, openReview, active.isPresent(), !queued.isEmpty()),
                     task.updatedAt().toEpochMilli(), original, current, result, inputs, queueTruncated,
                     subagents, subagentsTruncated, decisions, unavailable, truncated || queueTruncated || subagentsTruncated || unavailable);
             if (fits(mapper, detail)) {
