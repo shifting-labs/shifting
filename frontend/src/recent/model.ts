@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 import { CircleDot, GitCommitHorizontal, GitPullRequest, SquareCheck, type LucideIcon } from 'lucide-react';
-import type { RecentItemType, RecentReason, RecentRowDto } from '../types';
+import type { RecentItemType, RecentRowDto } from '../types';
 import { JiraIcon } from '@bytequay/jira/renderer';
 import { errorMessage } from '../errorMessage';
 
@@ -60,22 +60,16 @@ export function rangeWindow(key: RangeKey, today: string): { from: string; to: s
   return { from: shiftDay(to, -(option.days - 1)), to };
 }
 
-export function rangeLabel(from: string, to: string): string {
-  return new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric' }).formatRange(parseDay(from), parseDay(to));
-}
-
 /**
- * Day-group heading. The two most recent days get a word rather than a date,
- * because that is how the day is actually remembered.
+ * A day group's name and date: Today and Yesterday by word, the rest of the week by weekday, older days by date; then the date, "Wed
+ * Nov 18".
  */
-export function dayHeading(iso: string, today: string): string {
-  if (iso === today) return 'TODAY';
-  if (iso === shiftDay(today, -1)) return 'YESTERDAY';
+export function dayParts(iso: string, today: string): { label: string; date: string } {
   const date = parseDay(iso);
   const within = Math.round((parseDay(today).getTime() - date.getTime()) / 86_400_000);
-  return date.toLocaleDateString('en-US', within < 7
-    ? { weekday: 'long', month: 'short', day: 'numeric' }
-    : { month: 'short', day: 'numeric', year: 'numeric' }).toUpperCase();
+  const label = iso === today ? 'Today' : iso === shiftDay(today, -1) ? 'Yesterday'
+    : date.toLocaleDateString('en-US', within < 7 ? { weekday: 'long' } : { month: 'short', day: 'numeric' });
+  return { label, date: date.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }).replace(',', '') };
 }
 
 export type PaletteGroup = 'Today' | 'Yesterday' | 'This week' | 'Earlier';
@@ -102,23 +96,6 @@ export function rememberSearch(searches: string[], query: string, limit = 3): st
   const text = query.trim();
   if (!text) return searches;
   return [text, ...searches.filter(search => search.toLowerCase() !== text.toLowerCase())].slice(0, limit);
-}
-
-/** Badge colour. Verdicts read green, discussion purple, agent work amber. */
-export function reasonTone(reason: RecentReason): 'green' | 'purple' | 'amber' | 'neutral' {
-  switch (reason) {
-    case 'APPROVED':
-    case 'PUSHED':
-      return 'green';
-    case 'COMMENTED':
-    case 'CHANGES_REQUESTED':
-    case 'MERGED':
-      return 'purple';
-    case 'PROMPTED':
-      return 'amber';
-    default:
-      return 'neutral';
-  }
 }
 
 /** Non-PR glyph colour carries role: purple is mine, green is theirs. */

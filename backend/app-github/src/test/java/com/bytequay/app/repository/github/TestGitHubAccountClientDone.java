@@ -22,6 +22,7 @@ import org.springframework.http.MediaType;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
+import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.jsonPath;
@@ -77,9 +78,9 @@ class TestGitHubAccountClientDone
 
         assertThat(done.complete()).isTrue();
         assertThat(done.items()).containsExactly(
-                DoneItem.github(DoneItem.Kind.APPROVED, "Reviewed", "acme/app", 4, Instant.parse("2026-11-02T05:00:00Z")),
+                DoneItem.github(DoneItem.Kind.APPROVED, "Reviewed", "acme/app", 4, Instant.parse("2026-11-02T05:00:00Z")).by(Optional.of("other")),
                 DoneItem.github(DoneItem.Kind.ISSUE_CLOSED, "Closed bug", "acme/lib", 9, Instant.parse("2026-11-02T04:00:00Z")),
-                DoneItem.github(DoneItem.Kind.MERGED_BY_YOU, "Theirs I merged", "acme/app", 2, Instant.parse("2026-11-02T02:00:00Z")),
+                DoneItem.github(DoneItem.Kind.MERGED_BY_YOU, "Theirs I merged", "acme/app", 2, Instant.parse("2026-11-02T02:00:00Z")).by(Optional.of("other")),
                 DoneItem.github(DoneItem.Kind.MERGED, "Mine", "acme/app", 1, Instant.parse("2026-11-02T01:00:00Z")));
     }
 

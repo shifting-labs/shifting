@@ -47,88 +47,139 @@
 
 /* ── The page ─────────────────────────────────────────────────────── */
 
+/* Recent as its design draws it: a head of title, menus and search; one filter row for Activity or Done; then each day's rows on a card.
+   Its words keep the browser's normal line height, as the design writes them; the content is Home's 912px wide. */
 .rc-page {
+  --rc-line: light-dark(#e3e3e6, var(--dark-border));
+  --rc-hover: light-dark(#f0f1f3, var(--dark-hover));
   display: flex;
   flex-direction: column;
   min-height: 0;
   height: 100%;
-  background: var(--bg);
+  background: var(--surface-canvas);
+  color: var(--fg-default);
+  font-size: 14px;
+  line-height: normal;
 }
 
 .rc-head {
-  padding: 22px 28px 0;
   position: relative;
   z-index: 5;
-}
-
-.rc-head__row {
   display: flex;
-  flex-wrap: wrap;
+  width: 100%;
+  max-width: 960px;
+  box-sizing: border-box;
+  flex-direction: column;
+  gap: 14px;
+  margin: 0 auto;
+  padding: 18px 24px 0;
+}
+
+.rc-head__row { display: flex; min-width: 0; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
+.rc-head h1 { flex: none; margin: 0 6px 0 0; font-size: 20px; font-weight: 400; line-height: 28px; }
+.rc-head__spacer { flex: 1; }
+.rc-head__tools { position: relative; display: flex; min-width: 0; flex-wrap: wrap; align-items: center; gap: 8px; }
+
+.rc-tool {
+  display: inline-flex;
+  height: 28px;
+  box-sizing: border-box;
   align-items: center;
-  gap: 10px;
+  gap: 6px;
+  padding: 0 8px 0 10px;
+  border: 1px solid var(--line-default);
+  border-radius: 7px;
+  background: var(--surface-canvas);
+  color: var(--fg-default);
+  font: inherit;
+  font-size: 12.5px;
+  white-space: nowrap;
+  cursor: pointer;
 }
 
-.rc-head h1 {
-  margin: 0 auto 0 0;
-  font-size: 21px;
-  font-weight: 700;
-  letter-spacing: -0.35px;
+.rc-tool:hover, .rc-chip:hover { background: var(--rc-hover); }
+.rc-tool__icon { flex: none; color: var(--fg-muted); }
+.rc-tool__chevron { flex: none; color: var(--fg-dim); }
+
+.rc-search {
+  display: flex;
+  flex: 1 1 180px;
+  min-width: 140px;
+  max-width: 240px;
+  height: 28px;
+  box-sizing: border-box;
+  align-items: center;
+  gap: 6px;
+  padding: 0 10px;
+  border: 1px solid var(--line-default);
+  border-radius: 7px;
+  background: var(--surface-canvas);
+  cursor: text;
 }
 
-.rc-range { font-variant-numeric: tabular-nums; }
+.rc-search > svg { flex: none; color: var(--fg-dim); }
 
-.rc-narrow {
-  flex: 0 1 196px;
-  min-width: 160px;
-  width: 196px;
+.rc-search > input {
+  width: 100%;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--fg-default);
+  font: inherit;
+  font-size: 12.5px;
 }
 
-.rc-menu-anchor { position: relative; display: inline-flex; }
+.rc-search > input::placeholder { color: light-dark(#afb1b3, #758195); }
+.rc-search:focus-within { border-color: light-dark(#57606a, #a9b2bf); }
+
+.rc-menu-anchor { position: relative; display: inline-flex; flex: none; }
 
 .rc-menu {
   position: absolute;
-  top: 33px;
-  right: 0;
-  min-width: 200px;
-  border-radius: 10px;
-  overflow: hidden;
-  background: light-dark(rgba(253, 253, 254, 0.97), rgb(41 45 53 / 97%));
-  backdrop-filter: saturate(180%) blur(24px);
-  box-shadow: 0 0 0 1px light-dark(rgba(15, 20, 25, 0.1), rgb(0 0 0 / 18%)), inset 0 1px 0 light-dark(rgba(255, 255, 255, 0.9), rgb(0 0 0 / 80%)),
-    0 14px 34px -10px light-dark(rgba(15, 20, 25, 0.35), rgb(0 0 0 / 63%));
   z-index: 6;
-  padding: 5px;
+  top: calc(100% + 4px);
+  right: 0;
+  min-width: 180px;
+  box-sizing: border-box;
+  padding: 4px;
+  border: 1px solid var(--line-default);
+  border-radius: 9px;
+  background: var(--surface-elevated);
+  box-shadow: 0 14px 40px light-dark(rgba(27, 31, 36, 0.22), rgb(0 0 0 / 40%));
 }
+
+.rc-menu.is-left { right: auto; left: 0; min-width: 160px; }
 
 /* Direct children only: the calendar nested inside a menu has its own buttons. */
 .rc-menu > button {
   display: flex;
-  align-items: center;
-  gap: 9px;
   width: 100%;
-  padding: 6px 9px;
-  border: none;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border: 0;
   border-radius: 6px;
-  background: none;
+  background: transparent;
+  color: var(--fg-default);
+  font: inherit;
   font-size: 12.5px;
-  color: var(--text-1);
-  cursor: pointer;
   text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
 }
-.rc-menu > button:hover { background: var(--bg-hover); }
-.rc-menu > button.is-selected { background: light-dark(#0969da, #2867b8); color: var(--on-solid); }
-.rc-menu > button.is-selected:hover { background: light-dark(#0860c4, #3378cc); }
-.rc-menu__check { display: flex; width: 12px; }
-.rc-menu__rule { height: 1px; background: light-dark(rgba(15, 20, 25, 0.08), rgb(210 220 235 / 8%)); margin: 4px 0; }
+
+.rc-menu > button:hover { background: var(--rc-hover); }
+.rc-menu__check { display: grid; width: 14px; flex: none; place-items: center; }
+.rc-menu__rule { height: 1px; margin: 4px 0; background: var(--border); }
 
 /* Jump to a date */
 .rc-cal { width: 242px; padding: 0; }
 .rc-cal__title {
   padding: 12px 14px 9px;
   font-size: 12.5px;
-  font-weight: 500;
   text-align: center;
-  letter-spacing: -0.1px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -150,7 +201,7 @@
   padding: 0 10px 12px;
 }
 .rc-cal__grid.is-head { padding-bottom: 4px; }
-.rc-cal__weekday { text-align: center; font-size: 10px; font-weight: 500; color: var(--text-4); }
+.rc-cal__weekday { text-align: center; font-size: 10px; color: var(--text-4); }
 .rc-cal__day {
   height: 29px;
   display: flex;
@@ -165,118 +216,266 @@
   color: var(--text-1);
   cursor: pointer;
 }
+.rc-cal__day:hover:not(:disabled) { background: var(--rc-hover); }
 .rc-cal__day:disabled { color: light-dark(#c4cad1, var(--dark-disabled)); cursor: default; }
-.rc-cal__day.is-today { font-weight: 600; box-shadow: inset 0 0 0 1px light-dark(rgba(9, 105, 218, 0.45), rgb(0 0 0 / 80%)); }
+.rc-cal__day.is-today { box-shadow: inset 0 0 0 1px light-dark(rgba(9, 105, 218, 0.45), rgb(0 0 0 / 80%)); }
 .rc-cal__mark { width: 4px; height: 4px; margin-top: 2px; border-radius: 50%; }
 .rc-cal__day.has-activity .rc-cal__mark { background: light-dark(#0969da, #2867b8); }
 
 .rc-filters {
   display: flex;
+  min-width: 0;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
-  margin-top: 16px;
-  padding-bottom: 4px;
+  gap: 8px 12px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border);
 }
 
+.rc-filters__spacer { flex: 1; }
+
+/* A segmented switch: Activity or Done, then the kind or the span. */
+.rc-seg {
+  display: inline-flex;
+  flex: none;
+  padding: 2px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: light-dark(#eceff2, var(--dark-subtle));
+}
+
+.rc-seg.is-view { border-radius: 8px; }
+
+.rc-seg__item {
+  padding: 1px 8px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--fg-muted);
+  font: inherit;
+  font-size: 12px;
+  line-height: 18px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.rc-seg.is-view .rc-seg__item {
+  display: inline-flex;
+  height: 24px;
+  align-items: center;
+  gap: 6px;
+  padding: 0 12px;
+  border-radius: 6px;
+  font-size: 12.5px;
+  line-height: normal;
+}
+
+.rc-seg__item[aria-selected="true"] { background: light-dark(#ffffff, #414854); color: var(--fg-default); }
+
+.rc-chip {
+  display: inline-flex;
+  flex: none;
+  height: 24px;
+  box-sizing: border-box;
+  align-items: center;
+  gap: 5px;
+  padding: 0 6px 0 9px;
+  border: 1px solid var(--line-default);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--fg-default);
+  font: inherit;
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.rc-chip.is-check { gap: 6px; padding: 0 9px 0 7px; }
+
+.rc-check {
+  display: grid;
+  width: 12px;
+  height: 12px;
+  box-sizing: border-box;
+  place-items: center;
+  border: 1px solid light-dark(#8c959f, #545d68);
+  border-radius: 3px;
+  color: var(--primary-fg);
+}
+
+.rc-chip[aria-checked="true"] .rc-check { border-color: var(--primary); background: var(--primary); }
+
+:is(.rc-tool, .rc-chip, .rc-seg__item, .rc-primary, .rc-copied__close, .rc-row):focus-visible { outline: 2px solid var(--control-strong); outline-offset: 2px; }
+
+/* Done's counts by kind and its Copy summary. */
+.rc-counts { display: flex; min-width: 0; flex-wrap: wrap; align-items: center; gap: 4px 14px; }
+
+.rc-counts__item {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+  color: var(--fg-muted);
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+
+.rc-counts__n { color: var(--fg-default); font-variant-numeric: tabular-nums; }
+
+.rc-primary {
+  display: inline-flex;
+  flex: none;
+  height: 26px;
+  box-sizing: border-box;
+  align-items: center;
+  gap: 6px;
+  padding: 0 11px;
+  border: 1px solid var(--primary-border);
+  border-radius: 6px;
+  background: var(--primary);
+  color: var(--primary-fg);
+  font: inherit;
+  font-size: 12.5px;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.rc-primary:hover:not(:disabled) { background: var(--primary-hover); }
+.rc-primary:active:not(:disabled) { background: var(--primary-active); }
+.rc-primary:disabled { border-color: transparent; background: var(--primary-disabled-bg); color: var(--primary-disabled-fg); cursor: not-allowed; }
+
+/* The scroller runs the window's width; its days stand in Home's 912px, centred. */
 .rc-stream {
+  display: flex;
   flex: 1;
   min-height: 0;
+  flex-direction: column;
+  gap: 14px;
   overflow-y: auto;
-  padding: 18px 20px 0;
+  padding: 14px max(24px, calc((100% - 912px) / 2)) 24px;
 }
 
-.rc-daymark {
+.rc-stream[hidden] { display: none; }
+
+/* What was copied, as it went to the clipboard. */
+.rc-copied {
   display: flex;
-  align-items: center;
-  gap: 11px;
-  margin: 18px 8px 5px;
+  flex: none;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--rc-line);
+  border-radius: 10px;
+  background: var(--bg-card);
 }
-.rc-daymark:first-child { margin-top: 0; }
-.rc-daymark span:first-child {
-  font-family: ui-monospace, Menlo, monospace;
-  font-size: 10.5px;
-  font-weight: 600;
-  letter-spacing: 0.8px;
-  color: var(--text-1);
-}
-.rc-daymark__rule { flex: 1; height: 1px; background: light-dark(rgba(15, 20, 25, 0.08), rgb(210 220 235 / 8%)); }
 
+.rc-copied__head { display: flex; min-height: 34px; align-items: center; gap: 8px; padding: 0 8px 0 12px; border-bottom: 1px solid var(--border); }
+.rc-copied__mark { flex: none; color: var(--fg-success); }
+.rc-copied__title { flex: none; font-size: 12.5px; }
+.rc-copied__note { flex: 1; min-width: 0; overflow: hidden; color: var(--fg-dim); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+
+.rc-copied__close {
+  display: grid;
+  width: 24px;
+  height: 24px;
+  flex: none;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--fg-muted);
+  cursor: pointer;
+}
+
+.rc-copied__close:hover { background: var(--rc-hover); color: var(--fg-default); }
+
+.rc-copied__text {
+  margin: 0;
+  padding: 12px 14px;
+  overflow-x: hidden;
+  color: var(--fg-default);
+  font-family: var(--mono);
+  font-size: 12px;
+  line-height: 18px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* A day: its name, date and count, then its rows on one card. */
+.rc-day { display: flex; flex: none; flex-direction: column; gap: 6px; scroll-margin-top: 8px; }
+.rc-day__head { display: flex; align-items: baseline; gap: 8px; }
+.rc-day__label { color: light-dark(#656d76, var(--dark-muted)); font-size: 11.5px; letter-spacing: 0.5px; text-transform: uppercase; white-space: nowrap; }
+.rc-day__date { color: var(--fg-dim); font-size: 11.5px; }
+.rc-day__count { color: var(--fg-dim); font-size: 11.5px; font-variant-numeric: tabular-nums; }
+
+.rc-day__list {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg-card);
+}
+
+/* A row: the item's icon, what you did and the title with its key, who and where, then the time; its actions take the time's place
+   while the pointer is on it. */
 .rc-row {
-  display: flex;
-  align-items: flex-start;
-  gap: 13px;
-  width: 100%;
-  padding: 9px 10px;
-  border: none;
-  border-radius: 8px;
-  background: none;
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) auto;
+  align-items: start;
+  column-gap: 10px;
+  padding: 10px 12px;
+  color: inherit;
   text-align: left;
   cursor: pointer;
-  scroll-margin-top: 8px;
-}
-.rc-row:hover, .rc-row.is-open { background: light-dark(rgba(15, 20, 25, 0.035), rgb(210 220 235 / 3.5%)); }
-
-.rc-row__time {
-  flex: none;
-  width: 58px;
-  padding-top: 3px;
-  white-space: nowrap;
-  font-family: ui-monospace, Menlo, monospace;
-  font-size: 11px;
-  color: var(--text-3);
-  font-variant-numeric: tabular-nums;
 }
 
-.rc-row__glyph { margin-top: 2px; }
+/* What the user wrote unfolds under its row, inside the card, without a divider of its own. */
+.rc-day__list > * + .rc-row { border-top: 1px solid var(--border); }
+.rc-row:hover, .rc-row.is-open { background: light-dark(#f6f8fa, #2b2f37); }
 
-.rc-row__main { flex: 1; min-width: 0; }
+.rc-row__icon { display: flex; padding-top: 2px; }
+.rc-row__icon.is-mine { color: var(--fg-purple); }
+.rc-row__icon.is-theirs, .rc-row__icon.is-success { color: var(--fg-success); }
+.rc-row__icon.is-own, .rc-row__icon.is-muted { color: var(--fg-muted); }
+.rc-row__icon.is-purple { color: var(--fg-purple); }
+.rc-row__icon.is-danger { color: var(--fg-danger); }
+.rc-row__icon.is-link { color: var(--fg-link); }
+.rc-row__icon.is-orange { color: var(--fg-orange); }
+.rc-counts__item > .is-purple { color: var(--fg-purple); }
+.rc-counts__item > .is-link { color: var(--fg-link); }
+.rc-counts__item > .is-muted { color: var(--fg-muted); }
+.rc-counts__item > .is-orange { color: var(--fg-orange); }
 
-.rc-row__title {
-  display: flex;
-  align-items: baseline;
-  gap: 5px;
-  font-size: 13.5px;
-  font-weight: 500;
-  letter-spacing: -0.1px;
-}
-.rc-row__text {
-  min-width: 0;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-/* Outside the truncating span, so the number always survives the ellipsis. */
-.rc-row__number { flex: none; color: var(--text-4); font-weight: 400; }
+.rc-row__main { display: flex; min-width: 0; flex-direction: column; gap: 3px; }
+.rc-row__title { display: flex; min-width: 0; align-items: center; gap: 8px; }
+.rc-row__verb { flex: none; color: var(--fg-muted); font-size: 13.5px; line-height: 20px; white-space: nowrap; }
+.rc-row__text { flex: 0 1 auto; min-width: 0; overflow: hidden; font-size: 13.5px; line-height: 20px; text-overflow: ellipsis; white-space: nowrap; }
+.rc-row__key { flex: none; color: var(--fg-dim); font-size: 12px; white-space: nowrap; }
+.rc-row__changed { width: 7px; height: 7px; flex: none; border-radius: 50%; background: var(--fg-link); }
 
 .rc-row__meta {
   display: flex;
+  min-width: 0;
   align-items: center;
   gap: 6px;
-  margin-top: 4px;
-  font-size: 11.5px;
-  color: var(--text-3);
+  color: var(--fg-muted);
+  font-size: 12.5px;
+  line-height: 18px;
   white-space: nowrap;
 }
-.rc-row__meta.is-changed { color: var(--accent); }
-/* Avatars sit in the metadata line, so they must never absorb the row's
-   remaining width or push the reason badge around. */
-.rc-row__meta .avatar,
-.rc-row__meta .repo-avatar { flex: none; }
-.rc-row__meta .repo-avatar { margin-right: -1px; }
-.rc-row__meta .avatar { margin-right: -1px; }
-.rc-row__sep { color: light-dark(rgba(15, 20, 25, 0.2), rgb(210 220 235 / 20%)); }
 
-.rc-row__tail {
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding-top: 1px;
-}
+.rc-row__meta > :is(.avatar, .rc-row__who, .rc-row__sep) { flex: none; }
+.rc-row__who { color: var(--fg-default); }
+.rc-row__sep { color: var(--fg-dim); }
+.rc-row__where { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 
+.rc-row__tail { display: flex; align-items: center; gap: 6px; padding-top: 2px; }
+.rc-row__time { color: var(--fg-dim); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .rc-row__actions { display: none; gap: 6px; }
-.rc-row:hover .rc-row__actions, .rc-row.is-open .rc-row__actions { display: flex; }
+.rc-row:is(:hover, .is-open) .rc-row__actions { display: flex; }
+.rc-row:is(:hover, .is-open) .rc-row__actions + .rc-row__time { display: none; }
 
 .rc-mini {
   display: inline-flex;
@@ -296,7 +495,7 @@
 .rc-mini.is-plain { border-color: transparent; background: none; box-shadow: none; color: var(--accent); }
 
 .rc-wrote {
-  margin: 3px 0 7px 81px;
+  margin: 0 12px 10px 38px;
   border-radius: 9px;
   background: linear-gradient(var(--surface-canvas), light-dark(#fbfbfc, var(--dark-canvas)));
   box-shadow: 0 0 0 1px light-dark(rgba(15, 20, 25, 0.08), rgb(0 0 0 / 14.4%)), inset 0 1px 0 light-dark(#ffffff, var(--dark-disabled)), 0 1px 2px light-dark(rgba(15, 20, 25, 0.05), rgb(0 0 0 / 9%));
@@ -343,10 +542,13 @@
 }
 
 .rc-empty {
-  padding: 60px 20px;
-  text-align: center;
-  color: var(--text-3);
+  flex: none;
+  padding: 28px;
+  border: 1px dashed light-dark(#d8dee4, var(--dark-border));
+  border-radius: 12px;
+  color: var(--fg-muted);
   font-size: 13px;
+  text-align: center;
 }
 
 /* ── The ⌘K palette ───────────────────────────────────────────────── */

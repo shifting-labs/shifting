@@ -474,6 +474,8 @@ export type DoneItemDto = {
   workspaceId: string | null;
   /** The task or work item id. */
   id: string | null;
+  /** Who opened a pull request you reviewed or merged for them; null for your own work. */
+  author: string | null;
   at: string;
 };
 

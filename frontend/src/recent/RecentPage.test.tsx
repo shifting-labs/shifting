@@ -42,20 +42,21 @@ function render(props: Partial<Parameters<typeof Row>[0]> = {}) {
 }
 
 describe('a stream row', () => {
-  it('keeps the number outside the truncating span so it survives the ellipsis', () => {
+  it('keeps the key outside the truncating span so it survives the ellipsis', () => {
     const markup = render();
     expect(markup).toContain('<span class="rc-row__text">Fix memory blob cache');
-    expect(markup).toContain('<span class="rc-row__number">#30835</span>');
-    // The number must not sit inside the element that ellipsises.
+    expect(markup).toContain('<span class="rc-row__key">repository#30835</span>');
+    // The key must not sit inside the element that ellipsises.
     expect(markup).not.toMatch(/rc-row__text">[^<]*#30835/);
   });
 
-  it('tones the badge by the action and the PR icon by status regardless of ownership', () => {
+  it('leads with what you did and draws the PR icon by status regardless of ownership', () => {
     const markup = render();
-    expect(markup).toContain('rc-badge is-green">Pushed 2');
-    expect(markup).toContain('agt-pr-icon is-open rc-glyph rc-row__glyph');
-    expect(render({ row: { ...row, mine: false } })).toContain('agt-pr-icon is-open rc-glyph rc-row__glyph');
-    expect(markup).toContain('yours');
+    expect(markup).toContain('<span class="rc-row__verb">Pushed to</span>');
+    expect(markup).toContain('title="Pushed 2: Fix memory blob cache');
+    expect(markup).toContain('agt-pr-icon is-open rc-glyph');
+    expect(render({ row: { ...row, mine: false } })).toContain('agt-pr-icon is-open rc-glyph');
+    expect(markup).toContain('<span class="rc-row__who">you</span>');
   });
 
   it.each([
@@ -65,34 +66,38 @@ describe('a stream row', () => {
     [{ state: 'merged', draft: false, queued: true }, 'merged', 'Merged pull request', 'git-merge'],
   ] as const)('renders the current PR status %j with its own icon and label', (pullRequest, state, label, icon) => {
     const markup = render({ row: { ...row, pullRequest } });
-    expect(markup).toContain(`agt-pr-icon is-${state} rc-glyph rc-row__glyph`);
+    expect(markup).toContain(`agt-pr-icon is-${state} rc-glyph`);
     expect(markup).toContain(`aria-label="${label}"`);
     expect(markup).toContain(`lucide-${icon}`);
   });
 
   it('keeps the icon neutral when cached PR status is unavailable', () => {
     const markup = render({ row: { ...row, pullRequest: null, reason: 'MERGED', reasonLabel: 'Merged' } });
-    expect(markup).toContain('agt-pr-icon rc-glyph rc-row__glyph');
+    expect(markup).toContain('agt-pr-icon rc-glyph');
     expect(markup).toContain('aria-label="Pull request status unknown"');
   });
 
-  it('shows the repository owner and the author beside the metadata', () => {
-    const markup = render();
-    expect(markup).toContain('aria-label="owner/repository"');
+  it('shows the author and the repository on the line under the title', () => {
+    const markup = render({ row: { ...row, mine: false } });
     expect(markup).toContain('alt="ezra-b"');
+    expect(markup).toContain('<span class="rc-row__who">ezra-b</span>');
+    expect(markup).toContain('<span class="rc-row__where">owner/repository</span>');
+    // Your own rows show your face beside "you" once the account is known.
+    expect(render({ me: { login: 'viewer', avatarUrl: 'https://example.com/viewer.png' } as Parameters<typeof Row>[0]['me'] })).toContain('alt="viewer"');
   });
 
   it('shows no author face on a row whose subtitle is not a person', () => {
     // A commit's subtitle is its sha and a task's is its lane.
-    const markup = render({ row: { ...row, type: 'COMMIT', number: null, subtitle: 'a1b2c3d' } });
-    expect(markup).toContain('aria-label="owner/repository"');
-    expect(markup).not.toContain('alt="a1b2c3d"');
+    const markup = render({ row: { ...row, type: 'COMMIT', number: null, mine: false, subtitle: 'a1b2c3d' } });
+    expect(markup).toContain('<span class="rc-row__where">owner/repository</span>');
+    expect(markup).not.toContain('a1b2c3d');
   });
 
-  it('shows a ticket key and site without a GitHub number or avatar', () => {
+  it('shows a ticket key beside the title and its site under it, without a GitHub number or avatar', () => {
     const markup = render({ row: { ...row, type: 'JIRA', number: null, repo: null, mine: false, subtitle: 'ENG-7 · example.atlassian.net' } });
-    expect(markup).toContain('ENG-7 · example.atlassian.net');
-    expect(markup).not.toContain('rc-row__number');
+    expect(markup).toContain('<span class="rc-row__key">ENG-7</span>');
+    expect(markup).toContain('<span class="rc-row__where">example.atlassian.net</span>');
+    expect(markup).not.toContain('#');
     expect(markup).not.toContain('<img');
   });
 
@@ -105,8 +110,8 @@ describe('a stream row', () => {
         summary: '2 new replies and CI went red since you read it',
       },
     });
-    expect(markup).toContain('2 new replies and CI went red since you read it');
-    expect(markup).toContain('rc-dot is-moved');
+    expect(markup).toContain('owner/repository · 2 new replies and CI went red since you read it');
+    expect(markup).toContain('class="rc-row__changed"');
   });
 
   it('expands in place to the text the user wrote, with a copy that never navigates', () => {

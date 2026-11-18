@@ -15,13 +15,11 @@ import { clock } from '@bytequay/ui/displayText';
 import { describe, expect, it } from 'vitest';
 import {
   calendarCells,
-  dayHeading,
+  dayParts,
   groupForPalette,
   highlightParts,
   mayLoad,
-  rangeLabel,
   rangeWindow,
-  reasonTone,
   rememberSearch,
   roleTone,
   rowMarkdown,
@@ -62,11 +60,11 @@ describe('recent searches', () => {
 });
 
 describe('day headings', () => {
-  it('names the two most recent days and dates the rest', () => {
-    expect(dayHeading(TODAY, TODAY)).toBe('TODAY');
-    expect(dayHeading('2026-08-27', TODAY)).toBe('YESTERDAY');
-    expect(dayHeading('2026-08-24', TODAY)).toBe('MONDAY, AUG 24');
-    expect(dayHeading('2026-08-15', TODAY)).toBe('AUG 15, 2026');
+  it('names the two most recent days, then the weekday this week, then the date, each with its date', () => {
+    expect(dayParts(TODAY, TODAY)).toEqual({ label: 'Today', date: 'Fri Aug 28' });
+    expect(dayParts('2026-08-27', TODAY)).toEqual({ label: 'Yesterday', date: 'Thu Aug 27' });
+    expect(dayParts('2026-08-24', TODAY)).toEqual({ label: 'Monday', date: 'Mon Aug 24' });
+    expect(dayParts('2026-08-15', TODAY)).toEqual({ label: 'Aug 15', date: 'Sat Aug 15' });
   });
 });
 
@@ -78,24 +76,12 @@ describe('range windows', () => {
     expect(rangeWindow('last14', TODAY)).toEqual({ from: '2026-08-15', to: TODAY });
   });
 
-  it('labels a span the way the header reads it', () => {
-    expect(rangeLabel('2026-08-22', TODAY)).toBe('Aug 22\u2009–\u200928');
-    expect(rangeLabel(TODAY, TODAY)).toBe('Aug 28');
-  });
-
   it('crosses month boundaries', () => {
     expect(shiftDay('2026-09-02', -5)).toBe('2026-08-28');
   });
 });
 
-describe('badges and glyph colour', () => {
-  it('tones the reason badge by what the touch was', () => {
-    expect(reasonTone('APPROVED')).toBe('green');
-    expect(reasonTone('MERGED')).toBe('purple');
-    expect(reasonTone('PROMPTED')).toBe('amber');
-    expect(reasonTone('READ')).toBe('neutral');
-  });
-
+describe('glyph colour', () => {
   it('colours non-PR glyphs by role', () => {
     expect(roleTone({ type: 'ISSUE', mine: true })).toBe('mine');
     expect(roleTone({ type: 'ISSUE', mine: false })).toBe('theirs');

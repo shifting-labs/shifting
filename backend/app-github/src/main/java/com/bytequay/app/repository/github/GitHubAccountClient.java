@@ -278,7 +278,8 @@ public class GitHubAccountClient
             DoneItem.Kind kind = login.equalsIgnoreCase(pull.authorLogin()) ? DoneItem.Kind.MERGED
                     : pull.mergedBy() != null && login.equalsIgnoreCase(pull.mergedBy().login()) ? DoneItem.Kind.MERGED_BY_YOU : null;
             if (kind != null) {
-                merges.putIfAbsent(pull.key(), DoneItem.github(kind, pull.title(), pull.repo(), pull.number(), Instant.parse(pull.mergedAt())));
+                DoneItem merge = DoneItem.github(kind, pull.title(), pull.repo(), pull.number(), Instant.parse(pull.mergedAt()));
+                merges.putIfAbsent(pull.key(), kind == DoneItem.Kind.MERGED ? merge : merge.by(Optional.ofNullable(pull.authorLogin())));
             }
         }
         List<DoneItem> items = Lists.newArrayList(merges.values());
@@ -348,7 +349,8 @@ public class GitHubAccountClient
     {
         DoneItem item()
         {
-            return DoneItem.github(kind(), pullRequest.title(), pullRequest.repo(), pullRequest.number(), Instant.parse(occurredAt));
+            return DoneItem.github(kind(), pullRequest.title(), pullRequest.repo(), pullRequest.number(), Instant.parse(occurredAt))
+                    .by(Optional.ofNullable(pullRequest.authorLogin()));
         }
 
         DoneItem.Kind kind()

@@ -26,8 +26,10 @@ import static java.util.Objects.requireNonNull;
  *
  * @param workspaceId the watched workspace the item belongs to; absent for a repository nobody watches
  * @param id the task or work item id
+ * @param author who opened a pull request the viewer reviewed or merged for them; absent for the viewer's own work
  */
-public record DoneItem(Kind kind, String title, Optional<String> repo, Optional<Integer> number, Optional<String> workspaceId, Optional<String> id, Instant at)
+public record DoneItem(Kind kind, String title, Optional<String> repo, Optional<Integer> number, Optional<String> workspaceId, Optional<String> id,
+        Optional<String> author, Instant at)
 {
     public enum Kind
     {
@@ -42,22 +44,28 @@ public record DoneItem(Kind kind, String title, Optional<String> repo, Optional<
         requireNonNull(number, "number is null");
         checkOptionalText(workspaceId, "workspaceId");
         checkOptionalText(id, "id");
+        checkOptionalText(author, "author");
         requireNonNull(at, "at is null");
         checkArgument(repo.isPresent() == number.isPresent(), "A repository item needs both its repository and number");
     }
 
     public static DoneItem github(Kind kind, String title, String repo, int number, Instant at)
     {
-        return new DoneItem(kind, title, Optional.of(repo), Optional.of(number), Optional.empty(), Optional.empty(), at);
+        return new DoneItem(kind, title, Optional.of(repo), Optional.of(number), Optional.empty(), Optional.empty(), Optional.empty(), at);
     }
 
     public static DoneItem local(Kind kind, String title, String workspaceId, String id, Instant at)
     {
-        return new DoneItem(kind, title, Optional.empty(), Optional.empty(), Optional.of(workspaceId), Optional.of(id), at);
+        return new DoneItem(kind, title, Optional.empty(), Optional.empty(), Optional.of(workspaceId), Optional.of(id), Optional.empty(), at);
     }
 
     public DoneItem inWorkspace(Optional<String> workspace)
     {
-        return new DoneItem(kind, title, repo, number, workspace, id, at);
+        return new DoneItem(kind, title, repo, number, workspace, id, author, at);
+    }
+
+    public DoneItem by(Optional<String> login)
+    {
+        return new DoneItem(kind, title, repo, number, workspaceId, id, login, at);
     }
 }

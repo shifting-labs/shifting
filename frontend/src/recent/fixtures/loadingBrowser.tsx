@@ -111,7 +111,8 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
     const page = dayPage(today, 1);
     page.rows[0] = { ...page.rows[0], type: 'JIRA', itemKey: 'jira:cloud:1001', number: null, repo: null, subtitle: 'ENG-7 · example.atlassian.net' };
     await view.resolve(1, page);
-    assert(view.host.textContent?.includes('ENG-7 · example.atlassian.net'), 'The ticket key and site must be visible');
+    assert(view.host.querySelector('.rc-row__key')?.textContent === 'ENG-7' && view.host.querySelector('.rc-row__where')?.textContent === 'example.atlassian.net',
+      'The ticket key and site must be visible');
     await view.click('Tickets');
     assert(!view.requests[2].query.types?.length, 'Toggling Tickets off must request every type');
   });
@@ -281,7 +282,7 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
     assert(view.requestCount() === 3, 'Hiding an overflowing page must not load more days');
     await view.activate(true);
     const selected = [...view.host.querySelectorAll('button')].find(item => item.textContent?.trim() === 'PRs');
-    assert(selected?.getAttribute('aria-pressed') === 'true', 'Returning must retain the selected filter');
+    assert(selected?.getAttribute('aria-selected') === 'true', 'Returning must retain the selected filter');
     assert(view.host.querySelectorAll('.rc-row').length === 40 && view.stream.scrollTop === 220, 'Returning must immediately retain all loaded rows and scroll position');
     assert(view.host.querySelector('.rc-spin') === null, 'Returning to a loaded page must refresh without a loading footer');
     assert(view.requestCount() === 4 && view.requests[3].query.types?.[0] === 'PULL_REQUEST', 'Return refresh must use the retained filter');
