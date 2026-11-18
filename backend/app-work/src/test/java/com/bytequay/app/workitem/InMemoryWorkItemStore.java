@@ -13,6 +13,7 @@
  */
 package com.bytequay.app.workitem;
 
+import com.bytequay.core.domain.GoalItemKind;
 import com.bytequay.core.domain.WorkItem;
 import com.bytequay.core.store.WorkItemStore;
 
@@ -46,6 +47,15 @@ final class InMemoryWorkItemStore
     public boolean hasEpicMember(String workspaceId, String epicId)
     {
         return items.values().stream().anyMatch(item -> item.workspaceId().equals(workspaceId) && item.epicId().filter(epicId::equals).isPresent());
+    }
+
+    @Override
+    public List<WorkItem> openForPullRequest(String workspaceId, String pullRequestKey)
+    {
+        return list(workspaceId).stream().filter(item -> item.state() != WorkItem.State.DONE && item.state() != WorkItem.State.DROPPED)
+                .filter(item -> item.links().stream().anyMatch(link -> link.reference().kind() == GoalItemKind.PULL_REQUEST
+                        && link.reference().key().equalsIgnoreCase(pullRequestKey)))
+                .collect(toImmutableList());
     }
 
     @Override

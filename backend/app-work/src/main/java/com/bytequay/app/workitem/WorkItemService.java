@@ -85,6 +85,11 @@ public class WorkItemService
         return items.list(workspaceId).stream().map(this::view).collect(toImmutableList());
     }
 
+    List<WorkItemView> openForPullRequest(String workspaceId, String pullRequestKey)
+    {
+        return items.openForPullRequest(workspaceId, pullRequestKey).stream().map(this::view).collect(toImmutableList());
+    }
+
     public WorkItemView create(String workspaceId, String id, String title, WorkItem.Kind kind, String criteria, WorkItem.CompletionRule rule)
     {
         requireWorkspace(workspaces, workspaceId);

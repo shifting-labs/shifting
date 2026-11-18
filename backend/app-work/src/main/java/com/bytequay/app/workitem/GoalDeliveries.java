@@ -116,7 +116,7 @@ public class GoalDeliveries
 
     void follow()
     {
-        for (WorkItemView item : open()) {
+        for (WorkItemView item : open(Optional.empty())) {
             try {
                 WorkItemView current = work.getObject().linkRelated(item.workspaceId(), item.id());
                 for (GoalItemView link : current.links()) {
@@ -142,7 +142,7 @@ public class GoalDeliveries
      */
     void record(Optional<String> pullRequest)
     {
-        for (WorkItemView item : open()) {
+        for (WorkItemView item : open(pullRequest)) {
             for (GoalItemView link : item.links()) {
                 if (link.kind() != GoalItemKind.PULL_REQUEST || !pullRequest.map(link.key()::equals).orElse(true)) {
                     continue;
@@ -221,9 +221,11 @@ public class GoalDeliveries
                 .orElse(ImmutableList.of());
     }
 
-    private List<WorkItemView> open()
+    private List<WorkItemView> open(Optional<String> pullRequest)
     {
-        return workspaces.findAll().stream().map(Workspace::id).flatMap(workspaceId -> work.getObject().list(workspaceId).stream())
+        WorkItemService service = work.getObject();
+        return workspaces.findAll().stream().map(Workspace::id).flatMap(workspaceId -> pullRequest
+                        .map(key -> service.openForPullRequest(workspaceId, key)).orElseGet(() -> service.list(workspaceId)).stream())
                 .filter(item -> item.state() != WorkItem.State.DONE && item.state() != WorkItem.State.DROPPED)
                 .collect(toImmutableList());
     }

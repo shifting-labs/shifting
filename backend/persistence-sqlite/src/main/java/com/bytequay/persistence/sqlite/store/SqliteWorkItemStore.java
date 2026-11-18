@@ -50,7 +50,18 @@ public class SqliteWorkItemStore
     @Override
     public List<WorkItem> list(String workspaceId)
     {
-        return items.findByWorkspaceId(workspaceId).stream().map(WorkItemEntity::toDomain)
+        return inCreationOrder(items.findByWorkspaceId(workspaceId));
+    }
+
+    @Override
+    public List<WorkItem> openForPullRequest(String workspaceId, String pullRequestKey)
+    {
+        return inCreationOrder(items.findOpenForPullRequest(workspaceId, pullRequestKey));
+    }
+
+    private static List<WorkItem> inCreationOrder(List<WorkItemEntity> rows)
+    {
+        return rows.stream().map(WorkItemEntity::toDomain)
                 .sorted(Comparator.comparing(WorkItem::createdAt).thenComparing(WorkItem::id)).collect(toImmutableList());
     }
 

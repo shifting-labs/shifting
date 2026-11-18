@@ -77,8 +77,10 @@ class TestGoalDeliveries
     @Test
     void aMergeIsRecordedOnceOnTheEpicWorkItDelivers()
     {
-        when(work.list("workspace")).thenReturn(ImmutableList.of(item(EPIC, WorkItem.State.WORKING, ImmutableList.of(), pull(31260, GoalItemState.MERGED))));
+        when(work.openForPullRequest("workspace", "owner/repository#31260")).thenReturn(ImmutableList.of(
+                item(EPIC, WorkItem.State.WORKING, ImmutableList.of(), pull(31260, GoalItemState.MERGED))));
         deliveries.detailRefreshed(new PullRequestDetailRefreshed(1L, "owner/repository", 31261, Optional.empty()));
+        verify(work, never()).list(anyString());
         verify(work, never()).receipt(anyString(), anyString(), anyString(), anyString());
 
         deliveries.detailRefreshed(new PullRequestDetailRefreshed(1L, "owner/repository", 31260, Optional.empty()));
@@ -97,7 +99,8 @@ class TestGoalDeliveries
     @Test
     void anOpenPullRequestWaitsForReviewAndEachReviewersVerdictIsRecordedOnce()
     {
-        when(work.list("workspace")).thenReturn(ImmutableList.of(item(EPIC, WorkItem.State.WORKING, ImmutableList.of(), pull(31260, GoalItemState.WORKING))));
+        when(work.openForPullRequest("workspace", "owner/repository#31260")).thenReturn(ImmutableList.of(
+                item(EPIC, WorkItem.State.WORKING, ImmutableList.of(), pull(31260, GoalItemState.WORKING))));
         when(pullRequests.findIdByRepoAndNumber("owner/repository", 31260)).thenReturn(Optional.of(7L));
         StoredPrDetail detail = mock(StoredPrDetail.class, withSettings().mockMaker(MockMakers.INLINE));
         when(detail.reviewsComplete()).thenReturn(true);
@@ -122,7 +125,7 @@ class TestGoalDeliveries
     @Test
     void checksFailingOnAHeadCommitAreRecordedOnceForThatCommit()
     {
-        when(work.list("workspace")).thenReturn(ImmutableList.of(item(EPIC, WorkItem.State.WORKING,
+        when(work.openForPullRequest("workspace", "owner/repository#31260")).thenReturn(ImmutableList.of(item(EPIC, WorkItem.State.WORKING,
                 ImmutableList.of(new WorkItemEvent("opened:owner/repository#31260", "", "RECEIPT", "Pull request #31260 opened", NOW)), pull(31260, GoalItemState.WORKING))));
         when(pullRequests.findIdByRepoAndNumber("owner/repository", 31260)).thenReturn(Optional.of(7L));
         StoredPrDetail detail = mock(StoredPrDetail.class, withSettings().mockMaker(MockMakers.INLINE));
@@ -141,6 +144,21 @@ class TestGoalDeliveries
     private static PrCheckRunState check(String name, String conclusion)
     {
         return new PrCheckRunState(1L, name, "COMPLETED", conclusion, "", "", NOW, NOW);
+    }
+
+    @Test
+    void aSharedPullRequestRecordsItsReceiptOnEachOpenItem()
+    {
+        GoalItemView merged = pull(31260, GoalItemState.MERGED);
+        when(work.openForPullRequest("workspace", merged.key())).thenReturn(ImmutableList.of(
+                item("first", Optional.empty(), WorkItem.State.PLANNED, ImmutableList.of(), merged),
+                item("second", Optional.empty(), WorkItem.State.WORKING, ImmutableList.of(), merged, pull(7, GoalItemState.WORKING))));
+
+        deliveries.detailRefreshed(new PullRequestDetailRefreshed(1L, "Owner/Repository", 31260, Optional.empty()));
+
+        verify(work).receipt("workspace", "first", "merged:" + merged.key(), "Pull request #31260 merged: " + merged.title());
+        verify(work).receipt("workspace", "second", "merged:" + merged.key(), "Pull request #31260 merged: " + merged.title());
+        verify(work, times(2)).receipt(anyString(), anyString(), anyString(), anyString());
     }
 
     @Test
@@ -191,7 +209,12 @@ class TestGoalDeliveries
 
     private static WorkItemView item(Optional<String> epicId, WorkItem.State state, List<WorkItemEvent> history, GoalItemView... links)
     {
-        return new WorkItemView("work-1", "workspace", "Fix #31252", WorkItem.Kind.DEVELOP, "Rows survive a checkpoint", WorkItem.CompletionRule.MERGED_DELIVERY,
+        return item("work-1", epicId, state, history, links);
+    }
+
+    private static WorkItemView item(String id, Optional<String> epicId, WorkItem.State state, List<WorkItemEvent> history, GoalItemView... links)
+    {
+        return new WorkItemView(id, "workspace", "Fix #31252", WorkItem.Kind.DEVELOP, "Rows survive a checkpoint", WorkItem.CompletionRule.MERGED_DELIVERY,
                 state, 3, ImmutableList.copyOf(links), history, NOW, NOW, WorkItem.Priority.NORMAL, ImmutableList.of(), epicId, 0, false, ImmutableList.of());
     }
 

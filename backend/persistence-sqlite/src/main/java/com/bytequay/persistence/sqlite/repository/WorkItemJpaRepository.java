@@ -27,6 +27,15 @@ public interface WorkItemJpaRepository
 {
     List<WorkItemEntity> findByWorkspaceId(String workspaceId);
 
+    @Query(value = """
+            SELECT w.* FROM work_item w
+            WHERE w.workspace_id = :workspaceId AND json_extract(w.value, '$.state') NOT IN ('DONE', 'DROPPED')
+                AND EXISTS (SELECT 1 FROM json_each(w.value, '$.links') link
+                    WHERE json_extract(link.value, '$.reference.kind') = 'PULL_REQUEST'
+                        AND json_extract(link.value, '$.reference.key') = :pullRequestKey COLLATE NOCASE)
+            """, nativeQuery = true)
+    List<WorkItemEntity> findOpenForPullRequest(@Param("workspaceId") String workspaceId, @Param("pullRequestKey") String pullRequestKey);
+
     @Query(value = "SELECT * FROM work_item WHERE workspace_id = :workspaceId ORDER BY json_extract(value, '$.updatedAt') DESC, id LIMIT :limit", nativeQuery = true)
     List<WorkItemEntity> findRecent(@Param("workspaceId") String workspaceId, @Param("limit") int limit);
 
