@@ -92,6 +92,8 @@ function pageFromRoute(hash: string): AppPage {
   return match ? match[1] as AppPage : 'home';
 }
 
+/** Whether the user left Home's Assistant dock open; it opens by default. */
+const DOCK_OPEN_KEY = 'bytequay.assistant.dock-open';
 const TASK_COMPOSER = 'textarea[aria-label="Describe a task"]';
 // A page's own composer, never one in a layer over the page or the Assistant's.
 const PAGE_COMPOSER = '.app-shell .agt-compose__input';
@@ -140,6 +142,15 @@ function AppContent() {
     catch { return false; }
   });
   const [assistantOpen, setAssistantOpen] = useState(false);
+  // On Home the Assistant is a dock, open until the user closes it, and remembered across launches.
+  const [dockOpen, setDockOpenState] = useState(() => {
+    try { return localStorage.getItem(DOCK_OPEN_KEY) !== 'false'; }
+    catch { return true; }
+  });
+  const setDockOpen = useCallback((open: boolean) => {
+    setDockOpenState(open);
+    try { localStorage.setItem(DOCK_OPEN_KEY, String(open)); } catch { /* preference is optional */ }
+  }, []);
   const [assistantDetails, setAssistantDetails] = useState<ReadonlySet<string>>(() => new Set());
   // A new object for every request, so the Assistant opens there again even when the same one was asked for last.
   const [assistantRequest, setAssistantRequest] = useState<AssistantRequest | null>(null);
@@ -161,7 +172,10 @@ function AppContent() {
   /** Issues, pull requests and Jira tickets shown over the page, the one opened last on top. */
   const [layers, setLayers] = useState<ZoomedReference[]>([]);
   const assistantCovered = layers.some(layer => assistantDetails.has(layerKey(layer)));
-  const assistantShown = assistantOpen && status === 'ready' && !assistantCovered;
+  const onHome = page === 'home';
+  // The floating box over a page; on Home the dock shows instead, beside the page rather than over it.
+  const assistantShown = assistantOpen && !onHome && status === 'ready' && !assistantCovered;
+  const dockShown = onHome && dockOpen && assistantAccessible && status === 'ready';
   const [paletteOpen, setPaletteOpen] = useState(false);
   // A null workspace is every workspace's tasks, from a page outside one.
   const [taskSwitcher, setTaskSwitcher] = useState<{ workspaceId: string | null; activeTaskId: string | null } | null>(null);
@@ -292,9 +306,10 @@ function AppContent() {
 
   useEffect(() => window.bridge.onAssistantToggle?.(open => {
     if (!assistantAccessible) return;
-    setAssistantOpen(open === true || !assistantShown);
+    if (onHome) setDockOpen(open === true || !dockShown);
+    else setAssistantOpen(open === true || !assistantShown);
     setAssistantDetails(new Set());
-  }), [assistantAccessible, assistantShown]);
+  }), [assistantAccessible, assistantShown, dockShown, onHome, setDockOpen]);
 
   useEffect(() => {
     let current = true;
@@ -307,18 +322,23 @@ function AppContent() {
 
   useEffect(() => window.bridge.onAssistantOpenCard?.(id => {
     setAssistantDetails(new Set());
-    setAssistantOpen(true);
+    if (onHome) setDockOpen(true);
+    else setAssistantOpen(true);
     setAssistantRequest({ view: 'decision', card: id });
-  }), []);
+  }), [onHome, setDockOpen]);
 
-  // Home's My work line and composer, and a card's decision mark, open the Assistant where they point.
+  // Home's doors and composer, and a card's decision mark, open the Assistant where they point.
   useEffect(() => onOpenAssistant(request => {
     setAssistantDetails(new Set());
-    if (request.quiet !== true) setAssistantOpen(true);
+    if (request.quiet !== true) {
+      if (onHome) setDockOpen(true);
+      else setAssistantOpen(true);
+    }
     setAssistantRequest(request);
-  }), []);
+  }), [onHome, setDockOpen]);
 
-  useEffect(() => window.bridge.setAssistantPanelOpen?.(assistantShown), [assistantShown]);
+  // The open Assistant lists every notice, so the window's own alerts stay quiet while it shows.
+  useEffect(() => window.bridge.setAssistantPanelOpen?.(assistantShown || dockShown), [assistantShown, dockShown]);
 
   // A web page is a native view the Assistant cannot cover: opening the Assistant goes back to the app, and opening a page closes it.
   useEffect(() => { if (assistantShown) backToApp(); }, [assistantShown, backToApp]);
@@ -785,6 +805,7 @@ function AppContent() {
             <HomePage
               allWork={page === 'work'}
               assistantChat={assistantAvailable}
+              onOpenAssistant={onHome && !dockShown && assistantAccessible ? () => setDockOpen(true) : undefined}
               onSelectRepo={openPr}
               onOpenWorkspace={openWorkspace}
               onStartIssue={(workspaceId, issueNumber) => navigateTo(workspaceIssueTaskRoute(workspaceId, issueNumber), 'push')}
@@ -891,7 +912,8 @@ function AppContent() {
       </div>
       {browserTab && <InAppBrowser tab={browserTab} fullScreen={fullScreen} railExpanded={railExpanded}
         error={browserError} onError={setBrowserError} onBack={backToApp} />}
-      <AssistantPanel open={assistantOpen} covered={assistantCovered} docked={page === 'home'} chatEnabled={assistantAvailable} notices={notices} request={assistantRequest} onRequestDone={assistantRequestDone} onScreen={onScreen} onClose={() => setAssistantOpen(false)}
+      <AssistantPanel open={onHome ? dockShown : assistantOpen} covered={assistantCovered} docked={onHome} chatEnabled={assistantAvailable} notices={notices}
+        request={assistantRequest} onRequestDone={assistantRequestDone} onScreen={onScreen} onClose={() => { if (onHome) setDockOpen(false); else setAssistantOpen(false); }}
         onPage={openPage} onOpenDetail={openTarget} onOpened={() => setPageComposerFocus(true)} />
     </div>
     </FocusBreakProvider>

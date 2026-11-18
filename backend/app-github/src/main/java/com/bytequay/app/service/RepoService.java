@@ -19,7 +19,6 @@ import com.bytequay.app.repository.github.GitHubRepoClient;
 import com.bytequay.app.service.credentials.CredentialService;
 import com.bytequay.core.domain.ContributionCalendar;
 import com.bytequay.core.domain.HostedIssuePreview;
-import com.bytequay.core.domain.RecentEvent;
 import com.bytequay.core.domain.RepoRef;
 import com.bytequay.core.domain.UserCommitSummary;
 import com.bytequay.core.domain.UserProfile;
@@ -121,11 +120,5 @@ public class RepoService
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "code line range not found");
         }
         return ImmutableList.copyOf(lines);
-    }
-
-    public List<RecentEvent> getFollowingEvents(String login)
-    {
-        checkText(login, "login");
-        return accounts.fetchReceivedEvents(credentialService.resolveGitHubToken(), login, 30);
     }
 }

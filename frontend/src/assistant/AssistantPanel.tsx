@@ -11,10 +11,11 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent,
+  type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import {
   AlarmClock, ArrowUpRight, Ban, CalendarCheck, CheckCheck, CircleCheck, CircleDot, Clock, Flag, GitBranch, GitCompareArrows, GitMerge, GitPullRequest,
-  GitPullRequestArrow, GitPullRequestClosed, GitPullRequestDraft, History,
+  GitPullRequestArrow, GitPullRequestClosed, GitPullRequestDraft, History, ArrowLeft, PanelRightClose,
   EyeOff, ListEnd, ListPlus, ListTodo, MessageSquare, MessageSquarePlus, MessageSquareReply, Pencil, Play, RefreshCw, RotateCw, ScrollText, Send, ShieldCheck,
   SquarePen, SquarePlus, SlidersHorizontal, Tag, TriangleAlert, UserPlus, Wrench, X, type LucideIcon,
 } from 'lucide-react';
@@ -60,6 +61,27 @@ import '../css/assistant.css';
 /** How long the Assistant stays closed before it opens on a new conversation. */
 const BREAK_MS = 15 * 60_000;
 
+/** The dock's width on Home, which the user drags between these bounds; Home narrows to make room. */
+const DOCK_WIDTH_KEY = 'bytequay.assistant.dock-width';
+const DOCK_MIN = 420;
+const DOCK_MAX = 760;
+const DOCK_DEFAULT = 540;
+
+const dockWidth = (width: number): number => Math.max(DOCK_MIN, Math.min(DOCK_MAX, Math.round(width / 10) * 10));
+
+function storedDockWidth(): number {
+  try {
+    const stored = Number(window.localStorage.getItem(DOCK_WIDTH_KEY));
+    return Number.isFinite(stored) && stored > 0 ? dockWidth(stored) : DOCK_DEFAULT;
+  }
+  catch { return DOCK_DEFAULT; }
+}
+
+function saveDockWidth(width: number) {
+  try { window.localStorage.setItem(DOCK_WIDTH_KEY, String(width)); }
+  catch { /* The width still holds for this visit. */ }
+}
+
 function setHash(hash: string) {
   window.location.hash = hash;
 }
@@ -73,7 +95,7 @@ function setHash(hash: string) {
 export default function AssistantPanel({ open, covered = false, docked = false, chatEnabled = true, notices, request, onRequestDone, onScreen, onClose, onPage = setHash,
   onOpenDetail, onOpened }: {
   open: boolean;
-  /** On Home it docks on the right in the side column's place, without its own composer: Home's composer answers into it. */
+  /** On Home it is the right column, opening on All, without its own composer: Home's composer answers into it. */
   docked?: boolean;
   /** A detail opened from here keeps this view mounted until the user returns. */
   covered?: boolean;
@@ -95,7 +117,10 @@ export default function AssistantPanel({ open, covered = false, docked = false, 
 }) {
   const [conversation, setConversation] = useState<string>(() => crypto.randomUUID());
   const [history, setHistory] = useState(false);
-  const [view, setView] = useState<AssistantView>('conversation');
+  // The dock opens on All; the floating box on its conversation.
+  const home: AssistantView = docked ? 'all' : 'conversation';
+  const [view, setView] = useState<AssistantView>(home);
+  const [width, setWidth] = useState(storedDockWidth);
   const [lane, setLane] = useState<WorkLane | null>(null);
   const [medal, setMedal] = useState<MedalKind | null>(null);
   const [card, setCard] = useState<string | null>(null);
@@ -137,7 +162,7 @@ export default function AssistantPanel({ open, covered = false, docked = false, 
       input.current?.focus();
       return;
     }
-    setView('conversation');
+    setView(home);
     setLane(null);
     setHistory(false);
     setFailure(null);
@@ -147,7 +172,12 @@ export default function AssistantPanel({ open, covered = false, docked = false, 
     returnFocus.current = null;
     const active = document.activeElement;
     if (previous instanceof HTMLElement && previous.isConnected && (active === null || active === document.body)) previous.focus();
+    // Only open and close reset it; the dock's home view follows Home below.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
+
+  // Moving to or from Home swaps the floating box and the dock, each on its own first view.
+  useLayoutEffect(() => setView(docked ? 'all' : 'conversation'), [docked]);
 
   useLayoutEffect(() => {
     if (covered) return;
@@ -181,13 +211,14 @@ export default function AssistantPanel({ open, covered = false, docked = false, 
     if (node !== null && view === 'conversation' && talkOpen) node.scrollTop = node.scrollHeight;
   }, [open, view, talkOpen, items.length, running]);
 
-  // The Assistant closes first, so nothing opens under it, and focus stays with what opened instead of going back.
+  // The floating box closes first, so nothing opens under it, and focus stays with what opened instead of going back. The dock stays
+  // open: leaving Home hides it, and it shows again on the way back.
   const leave = useCallback((go: () => void) => {
     returnFocus.current = null;
-    onClose();
+    if (!docked) onClose();
     go();
     onOpened?.();
-  }, [onClose, onOpened]);
+  }, [docked, onClose, onOpened]);
 
   const show = useCallback((target: AgendaTargetDto) => {
     if (onOpenDetail === undefined || target.kind === 'TASK' || target.kind === 'REVIEW') { leave(() => openTarget(target)); return; }
@@ -244,9 +275,14 @@ export default function AssistantPanel({ open, covered = false, docked = false, 
   // Home makes room for the dock while it shows (home.css).
   useEffect(() => {
     if (!docked || !open || covered) return;
-    document.documentElement.dataset.assistantDock = 'open';
-    return () => { delete document.documentElement.dataset.assistantDock; };
-  }, [docked, open, covered]);
+    const root = document.documentElement;
+    root.dataset.assistantDock = 'open';
+    root.style.setProperty('--assistant-dock-width', `${width}px`);
+    return () => {
+      delete root.dataset.assistantDock;
+      root.style.removeProperty('--assistant-dock-width');
+    };
+  }, [docked, open, covered, width]);
 
   useEffect(() => {
     if (outgoing === null) return;
@@ -335,8 +371,37 @@ export default function AssistantPanel({ open, covered = false, docked = false, 
   const pick = (pill: Pill) => {
     setHistory(false);
     setLane(null);
-    // The open pill again goes back to the conversation.
-    setView(pill === view ? 'conversation' : pill);
+    // In the floating box the open pill again goes back to the conversation; the dock has none to go back to.
+    setView(pill === view && !docked ? 'conversation' : pill);
+  };
+  // Dragging the dock's edge, or its arrow keys, sizes it in steps of 10px; the width is kept once the drag ends.
+  const resize = (event: ReactPointerEvent<HTMLElement>) => {
+    event.preventDefault();
+    const from = event.clientX;
+    const start = width;
+    let last = start;
+    const move = (moved: PointerEvent) => {
+      last = dockWidth(start - (moved.clientX - from));
+      setWidth(last);
+    };
+    const end = () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', end);
+      window.removeEventListener('pointercancel', end);
+      document.documentElement.classList.remove('is-resizing-dock');
+      saveDockWidth(last);
+    };
+    document.documentElement.classList.add('is-resizing-dock');
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', end);
+    window.addEventListener('pointercancel', end);
+  };
+  const resizeByKey = (event: ReactKeyboardEvent<HTMLElement>) => {
+    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+    event.preventDefault();
+    const next = dockWidth(width + (event.key === 'ArrowLeft' ? 10 : -10));
+    setWidth(next);
+    saveDockWidth(next);
   };
 
   const entries: ReactNode[] = shown.map(item => item.kind === 'RECEIPT'
@@ -422,6 +487,10 @@ export default function AssistantPanel({ open, covered = false, docked = false, 
   return (
     <div className={`assistant-panel${docked ? ' is-docked' : ''}`} hidden={covered} inert={covered}>
       {!docked && <button type="button" className="assistant-backdrop" tabIndex={-1} aria-label="Close the Assistant" onClick={onClose} />}
+      {docked && (
+        <div className="assistant-dock-edge" role="separator" aria-orientation="vertical" aria-label="Assistant width" aria-valuemin={DOCK_MIN}
+          aria-valuemax={DOCK_MAX} aria-valuenow={width} tabIndex={0} title={`Drag to resize (${DOCK_MIN}–${DOCK_MAX} px)`} onPointerDown={resize} onKeyDown={resizeByKey} />
+      )}
       <section className={`assistant-float${busy || sending ? ' is-replying' : ''}${view === 'mywork' && !history && !docked ? ' is-wide' : ''}`}
         role={docked ? 'complementary' : 'dialog'} aria-label="Assistant"
         onKeyDown={event => {
@@ -436,9 +505,10 @@ export default function AssistantPanel({ open, covered = false, docked = false, 
             startNew();
           }
         }}>
-        <AssistantViews notices={waiting} view={history ? 'conversation' : view} lane={lane} medal={medal} onMedal={setMedal} card={card} talk={talk} landing={landing} pointsDown={pointsDown}
-          composer={docked ? null : composer} scroller={scroller} visible={visible} conversation={conversation} onPick={pick} onView={setView} onLane={setLane}
-          onCardShown={() => setCard(null)} onLeave={leave} onPage={onPage} onShow={show} onAnswered={answeredNotice} onOpenNotice={openNotice} onClearNotice={clearNotice} />
+        <AssistantViews notices={waiting} view={history ? 'conversation' : view} home={home} lane={lane} medal={medal} onMedal={setMedal} card={card} talk={talk} landing={landing}
+          pointsDown={pointsDown} composer={docked ? null : composer} scroller={scroller} visible={visible} conversation={conversation} onPick={pick} onView={setView}
+          onLane={setLane} onCardShown={() => setCard(null)} onLeave={leave} onPage={onPage} onShow={show} onAnswered={answeredNotice} onOpenNotice={openNotice}
+          onClearNotice={clearNotice} onDockClose={docked ? onClose : undefined} />
       </section>
     </div>
   );
@@ -448,10 +518,12 @@ export default function AssistantPanel({ open, covered = false, docked = false, 
  * The pills and the view they open, mounted only while the Assistant is open, since it reads running tasks, today's agenda and the
  * viewer's work: the composer and pills on top, one scroll under them.
  */
-function AssistantViews({ notices, view, lane, medal, onMedal, card, talk, landing, pointsDown, composer, scroller, visible, conversation, onPick, onView, onLane, onCardShown, onLeave, onPage,
-  onShow, onAnswered, onOpenNotice, onClearNotice }: {
+function AssistantViews({ notices, view, home, lane, medal, onMedal, card, talk, landing, pointsDown, composer, scroller, visible, conversation, onPick, onView, onLane,
+  onCardShown, onLeave, onPage, onShow, onAnswered, onOpenNotice, onClearNotice, onDockClose }: {
   notices: AppNotice[];
   view: AssistantView;
+  /** Where a view that empties hands back to: All in the dock, the conversation in the floating box. */
+  home: AssistantView;
   lane: WorkLane | null;
   /** The medal Growth opens on, from Home or the pop-up. */
   medal: MedalKind | null;
@@ -477,6 +549,8 @@ function AssistantViews({ notices, view, lane, medal, onMedal, card, talk, landi
   onAnswered: (id: string) => void;
   onOpenNotice: (id: string) => void;
   onClearNotice: (id: string) => void;
+  /** Closes the dock; only the dock has this button, next to its pills. */
+  onDockClose?: () => void;
 }) {
   const waiting = useWaiting(notices);
   const digests = new Map(waiting.cards.flatMap(each => 'digest' in each && each.digest !== undefined ? [[each.key, each.digest] as const] : []));
@@ -496,8 +570,8 @@ function AssistantViews({ notices, view, lane, medal, onMedal, card, talk, landi
   // All keeps Today and Lately, so it never empties.
   const emptied = waiting.ready && (view === 'decision' && decisions.length === 0 || view === 'running' && running.length === 0 || view === 'finished' && finished.length === 0);
 
-  // A view that empties, such as Decision after its last answer, hands back to the conversation.
-  useEffect(() => { if (emptied) onView('conversation'); }, [emptied, onView]);
+  // A view that empties, such as Decision after its last answer, hands back to the first view.
+  useEffect(() => { if (emptied) onView(home); }, [emptied, onView, home]);
 
   useLayoutEffect(() => {
     visible.current = showsDecisions ? decisions.flatMap(each => 'notice' in each ? [each.notice.id] : []) : [];
@@ -530,9 +604,12 @@ function AssistantViews({ notices, view, lane, medal, onMedal, card, talk, landi
         onClear={() => onClearNotice(notice.id)} />;
   };
   const runningCard = (each: WaitingCard) => 'task' in each && <RunningCard key={each.key} task={each.task} onOpen={() => onLeave(() => onPage(runningTaskRoute(each.task)))} />;
-  const section = (label: string) => <div className="assistant-section">{label}</div>;
-  const decisionGroup = decisions.length > 0 && <>{section(`Decision · ${decisions.length}`)}{decisions.map(decisionCard)}</>;
-  const runningGroup = running.length > 0 && <>{section(`Running · ${running.length}`)}<RunningFold count={running.length} onOpen={() => onView('running')} /></>;
+  const section = (label: string, meta?: string) => <AssistantSection label={label} meta={meta} />;
+  // Each single view leads with its name and a way back to All.
+  const back = (label: string) => <AssistantSection label={label} onBack={() => onView('all')} />;
+  const decisionGroup = decisions.length > 0 && <>{section('Decision', `${decisions.length} waiting`)}{decisions.map(decisionCard)}</>;
+  const runningGroup = running.length > 0 && <>{section('Running', String(running.length))}{running.map(runningCard)}</>;
+  const runningFold = running.length > 0 && <>{section('Running', String(running.length))}<RunningFold count={running.length} onOpen={() => onView('running')} /></>;
   const needsWork = work.filter(item => item.lane === 'needs').length;
   // Running counts as waiting on the pills, but it needs nothing from the user.
   const needed = cards.some(each => each.group !== 'running' && counted(each)) || needsWork > 0;
@@ -550,20 +627,20 @@ function AssistantViews({ notices, view, lane, medal, onMedal, card, talk, landi
             <button type="button" className="assistant-fold" title="Open Needs you in My work" onClick={() => { onLane('needs'); onView('mywork'); }}>
               <ListTodo size={16} className="assistant-fold__mark" aria-hidden="true" /><span>{needsWork} {needsWork === 1 ? 'needs' : 'need'} you</span>
             </button></>}
-          {runningGroup}
+          {runningFold}
         </>} />
         {waiting.ready && !needed && <p className="assistant-clear"><CircleCheck size={16} aria-hidden="true" />Nothing needs you right now.</p>}
         {talk && <>{section('Last conversation')}{talk}</>}
       </>;
       break;
     case 'decision':
-      body = decisions.map(decisionCard);
+      body = <>{back('Decision')}{decisions.map(decisionCard)}</>;
       break;
     case 'running':
-      body = running.map(runningCard);
+      body = <>{back('Running')}{running.map(runningCard)}</>;
       break;
     case 'finished':
-      body = <ResultGroups cards={cards} host={host} section={section} />;
+      body = <>{back('Results')}<ResultGroups cards={cards} host={host} section={section} /></>;
       break;
     case 'all':
       // What waits on the user first, then today's picks, results, and what they have been doing lately. A due recap takes the place
@@ -602,10 +679,30 @@ function AssistantViews({ notices, view, lane, medal, onMedal, card, talk, landi
     {shown === null && <MyWorkReader onWork={setRead} />}
     <div className="assistant-head">
       {composer}
-      <AssistantPills waiting={waiting} needsYou={work.some(item => item.lane === 'needs')} open={view === 'conversation' || view === 'growth' ? null : view} onPick={onPick} />
+      <div className="assistant-head__row">
+        <AssistantPills waiting={waiting} needsYou={work.some(item => item.lane === 'needs')} open={view === 'conversation' || view === 'growth' ? null : view} onPick={onPick} />
+        {onDockClose !== undefined && (
+          <IconButton label="Close the Assistant (⌘J)" title="Close (⌘J)" onClick={onDockClose}><PanelRightClose size={15} aria-hidden="true" /></IconButton>
+        )}
+      </div>
     </div>
     {body !== null && <Digests.Provider value={{ digests, host }}><div ref={scroller} className="assistant-body">{body}</div></Digests.Provider>}
   </>;
+}
+
+/** A section's name in small capitals, then what it holds; a single view's name has a way back to All before it. */
+function AssistantSection({ label, meta, onBack }: { label: string; meta?: string; onBack?: () => void }) {
+  return (
+    <div className="assistant-section">
+      {onBack !== undefined && (
+        <button type="button" className="assistant-section__back" aria-label="Back to All" title="Back to All" onClick={onBack}>
+          <ArrowLeft size={14} aria-hidden="true" />
+        </button>
+      )}
+      <span className="assistant-section__label">{label}</span>
+      {meta !== undefined && <span className="assistant-section__meta">{meta}</span>}
+    </div>
+  );
 }
 
 /** Growth, read when it opens; today's explore pick is its Grow next. */

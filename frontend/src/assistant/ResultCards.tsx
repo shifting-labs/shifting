@@ -717,12 +717,12 @@ export function DoneDigest({ cards, host }: { cards: WaitingCard[]; host: CardHo
 }
 
 /** Results in groups: what to decide first, then one click left, then nothing to do yet, with done work folded into one row. */
-export function ResultGroups({ cards, host, section }: { cards: WaitingCard[]; host: CardHost; section: (label: string) => ReactNode }) {
+export function ResultGroups({ cards, host, section }: { cards: WaitingCard[]; host: CardHost; section: (label: string, meta?: string) => ReactNode }) {
   const lane = (wanted: Lane) => cards.filter(card => card.group === 'finished' && card.lane === wanted);
   const group = (wanted: Lane, label: string) => {
     const shown = lane(wanted);
     return shown.length === 0 ? null : <>
-      {section(`${label} · ${shown.length}`)}
+      {section(label, String(shown.length))}
       {shown.map(card => card.group === 'finished' && <ResultCard key={card.key} notice={card.notice} lane={card.lane} digest={card.digest} host={host} />)}
     </>;
   };
@@ -736,18 +736,18 @@ export function ResultGroups({ cards, host, section }: { cards: WaitingCard[]; h
 
 /** All in groups: Results to decide, then Next step, Running folded to one line, FYI, and Done; `needsOnly` stops after Running. */
 export function AllResults({ cards, host, section, running, needsOnly = false }: {
-  cards: WaitingCard[]; host: CardHost; section: (label: string) => ReactNode; running: ReactNode; needsOnly?: boolean;
+  cards: WaitingCard[]; host: CardHost; section: (label: string, meta?: string) => ReactNode; running: ReactNode; needsOnly?: boolean;
 }) {
   const lane = (wanted: Lane) => cards.filter(card => card.group === 'finished' && card.lane === wanted);
-  const group = (wanted: Lane, label: string) => {
+  const group = (wanted: Lane, label: string, meta: (count: number) => string = String) => {
     const shown = lane(wanted);
     return shown.length === 0 ? null : <>
-      {section(`${label} · ${shown.length}`)}
+      {section(label, meta(shown.length))}
       {shown.map(card => card.group === 'finished' && <ResultCard key={card.key} notice={card.notice} lane={card.lane} digest={card.digest} host={host} />)}
     </>;
   };
   return <>
-    {group('decide', 'Results · decide')}
+    {group('decide', 'Results', count => `${count} to decide`)}
     {group('next', 'Next step')}
     {running}
     {!needsOnly && <>{group('fyi', 'FYI')}<DoneDigest cards={cards} host={host} /></>}

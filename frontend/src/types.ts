@@ -575,24 +575,6 @@ export type UserCommitDto = {
   authoredAt: string | null;
 };
 
-export type RecentEventDto = {
-  type: string;
-  repo: string;
-  createdAt: string;
-  commitCount: number;
-  action: string | null;
-  prTitle: string | null;
-  prNumber: number;
-  refType: string | null;
-  actorLogin: string | null;
-  actorAvatarUrl?: string | null;
-  detail?: string | null;
-  ref?: string | null;
-  reviewState?: string | null;
-  pushCount?: number;
-  commentCount?: number;
-};
-
 export type InAppNavState = {
   url: string;
   title: string;
@@ -2140,7 +2122,6 @@ export type Bridge = LabBridge & WorkItemBridge & JiraBridge & GoogleBridge & Ar
   getUserCommitsOnDate: (login: string, date: string) => Promise<UserCommitDto[]>;
   fetchGitHubIssuePreview: (owner: string, repo: string, number: number) => Promise<GitHubIssuePreviewDto>;
   fetchGitHubCodeSnippet: (request: GitHubCodeSnippetRequest) => Promise<GitHubCodeSnippetDto>;
-  getFollowingActivity: (login: string) => Promise<RecentEventDto[]>;
   /** One directory per hosting account; every other Teams call names its account first. */
   getTeams: () => Promise<TeamDirectory[]>;
   fetchTeamContributors: (accountId: number) => Promise<RepositoryMetadataDto['contributors']>;

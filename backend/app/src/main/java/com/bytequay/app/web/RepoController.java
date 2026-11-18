@@ -18,7 +18,6 @@ import com.bytequay.app.workspace.RepositorySearchResult;
 import com.bytequay.app.workspace.WorkspaceRepositoryService;
 import com.bytequay.core.domain.ContributionCalendar;
 import com.bytequay.core.domain.HostedIssuePreview;
-import com.bytequay.core.domain.RecentEvent;
 import com.bytequay.core.domain.UserCommitSummary;
 import com.bytequay.core.domain.UserProfile;
 import com.google.common.collect.ImmutableList;
@@ -98,12 +97,6 @@ public class RepoController
             @RequestParam(value = "limit", defaultValue = "30") int limit)
     {
         return workspaces.searchRepositories(query, limit);
-    }
-
-    @GetMapping("/activity/following")
-    public List<RecentEvent> getFollowingActivity(@RequestParam("login") String login)
-    {
-        return repos.getFollowingEvents(login);
     }
 
     public record CodeSnippet(List<CodeLine> lines)

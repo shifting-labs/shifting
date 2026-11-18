@@ -227,7 +227,6 @@ const bridge: Bridge = {
   getUserCommitsOnDate: invoke('repos:contribution-day'),
   fetchGitHubIssuePreview: invoke('repos:issue-preview'),
   fetchGitHubCodeSnippet: invoke('repos:code-snippet'),
-  getFollowingActivity: invoke('repos:following'),
   getTeams: invoke('teams:list'),
   fetchTeamContributors: invoke('teams:contributors'),
   createTeam: invoke('teams:create'),

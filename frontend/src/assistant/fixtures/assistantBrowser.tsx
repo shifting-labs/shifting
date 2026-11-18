@@ -247,7 +247,9 @@ const selected = (host: HTMLElement) => host.querySelector('.assistant-pill.is-o
 const pill = (host: HTMLElement, name: string) => host.querySelector<HTMLButtonElement>(`.assistant-pill[data-pill="${name}"]`);
 const top = (host: HTMLElement) => host.querySelector<HTMLElement>('.assistant-card');
 const cards = (host: HTMLElement) => [...host.querySelectorAll<HTMLElement>('.assistant-card')];
-const headers = (host: HTMLElement) => [...host.querySelectorAll('.assistant-body .assistant-section')].map(each => each.textContent);
+// A section's name, then what it holds after a dot, as it reads.
+const headers = (host: HTMLElement) => [...host.querySelectorAll('.assistant-body .assistant-section')]
+  .map(each => [...each.querySelectorAll('.assistant-section__label, .assistant-section__meta')].map(part => part.textContent).join(' · '));
 const buttonIn = (node: ParentNode | null | undefined, text: string) => [...(node?.querySelectorAll<HTMLButtonElement>('button') ?? [])].find(button => button.textContent === text);
 
 async function floatsOverThePage(): Promise<void> {
@@ -278,7 +280,7 @@ async function floatsOverThePage(): Promise<void> {
     assert(input.value === 'What needs my attention first?', '→ types it too');
     changeInput(input, '');
     assert(view.host.querySelector('.assistant-talk') === null && top(view.host)?.dataset.card === 'approval:a1'
-      && JSON.stringify(headers(view.host)) === '["Decision · 1","Next step · 1"]', `A new conversation opens on what needs the user: ${JSON.stringify(headers(view.host))}`);
+      && JSON.stringify(headers(view.host)) === '["Decision · 1 waiting","Next step · 1"]', `A new conversation opens on what needs the user: ${JSON.stringify(headers(view.host))}`);
     assert(JSON.stringify(pills(view.host)) === JSON.stringify(['All', 'Decision1', 'Running', 'Results1', 'Today0/2', 'My work']),
       `Zero counts hide and All has none: ${JSON.stringify(pills(view.host))}`);
     assert(selected(view.host) === undefined, 'No pill is open on the conversation');
@@ -376,7 +378,7 @@ async function landsOnWhatNeedsYou(): Promise<void> {
   const view = mount(VIEW, 0, [...NOTICES, ...rows], [RUNNING]);
   try {
     await settle();
-    assert(JSON.stringify(headers(view.host)) === '["Decision · 1","Next step · 1","My work","Running · 1"]' && clear(view.host) === null,
+    assert(JSON.stringify(headers(view.host)) === '["Decision · 1 waiting","Next step · 1","My work","Running · 1"]' && clear(view.host) === null,
       `The landing holds what waits on the user, decisions first, and leaves FYI to Results: ${JSON.stringify(headers(view.host))}`);
     const folds = [...view.host.querySelectorAll<HTMLElement>('.assistant-fold')];
     assert(JSON.stringify(folds.map(each => each.textContent)) === '["1 needs you","1 running · all fine"]'
@@ -603,18 +605,17 @@ async function showsRunningTasksAndAll(): Promise<void> {
     assert(document.activeElement === pill(view.host, 'all'), `With words in it, Tab moves on to the first pill: ${document.activeElement?.textContent}`);
     pill(view.host, 'all')?.click();
     await settle();
-    const sections = [...view.host.querySelectorAll('.assistant-section')].map(section => section.textContent);
-    assert(JSON.stringify(sections) === '["Decision · 1","Running · 1","Next step · 1","FYI · 3"]', `All is one scroll in groups, decisions first: ${JSON.stringify(sections)}`);
+    const sections = headers(view.host);
+    assert(JSON.stringify(sections) === '["Decision · 1 waiting","Running · 1","Next step · 1","FYI · 3"]', `All is one scroll in groups, decisions first: ${JSON.stringify(sections)}`);
     const today = view.host.querySelector('.assistant-today');
     assert(today !== null && today.compareDocumentPosition(view.host.querySelectorAll('.assistant-section')[2]) === Node.DOCUMENT_POSITION_FOLLOWING,
       'Today\'s picks sit between what runs and the results');
-    const fold = element<HTMLButtonElement>('.assistant-fold', view.host, 'Running folds to one line');
     const outsideToday = cards(view.host).filter(each => each.closest('.assistant-today') === null).length;
-    assert(fold.textContent === '1 running · all fine' && outsideToday === 5 && view.host.querySelectorAll('.assistant-today .assistant-card').length === 2,
-      `All shows one decision, the fold, four results and today's two picks: ${outsideToday}`);
-    fold.click();
+    assert(view.host.querySelector('.assistant-fold') === null && outsideToday === 6 && view.host.querySelectorAll('.assistant-today .assistant-card').length === 2,
+      `All shows one decision, the running task, four results and today's two picks: ${outsideToday}`);
+    pill(view.host, 'running')?.click();
     await settle();
-    assert(selected(view.host) === 'Running1', 'The fold opens Running');
+    assert(selected(view.host) === 'Running1' && headers(view.host)[0] === 'Running', `Running opens under its name, with a way back: ${JSON.stringify(headers(view.host))}`);
     const card = top(view.host);
     assert(card?.querySelector('.assistant-card__verdict')?.textContent === 'Expose snapshot id in metadata'
       && card.querySelector('.assistant-card__source')?.textContent === 'owner/repository · #31377', `A running task names where it runs: ${card?.textContent}`);
@@ -718,8 +719,8 @@ async function drawsResultsWithTheirEvidence(): Promise<void> {
       `A failure is a result, not a decision, and checks still running never count: ${JSON.stringify(pills(view.host))}`);
     pill(view.host, 'finished')?.click();
     await settle();
-    const sections = [...view.host.querySelectorAll('.assistant-section')].map(section => section.textContent);
-    assert(JSON.stringify(sections) === '["Decide · 1","Next step · 1","FYI · 1"]', `Results groups what to decide, then one click left, then nothing to do yet: ${JSON.stringify(sections)}`);
+    const sections = headers(view.host);
+    assert(JSON.stringify(sections) === '["Results","Decide · 1","Next step · 1","FYI · 1"]', `Results groups what to decide, then one click left, then nothing to do yet: ${JSON.stringify(sections)}`);
     const [review, failed, drafted] = cards(view.host);
     const bold = [...view.host.querySelectorAll('.assistant-card *')].filter(node => Number(getComputedStyle(node).fontWeight) > 400).map(node => node.className);
     assert(bold.length === 0, `Nothing in a card is bold: ${bold.join(', ')}`);
@@ -833,7 +834,7 @@ async function opensAtACardFromItsAlert(): Promise<void> {
     view.render(false);
     view.render(true);
     await settle();
-    assert(selected(view.host) === undefined && headers(view.host)[0] === 'Decision · 1' && top(view.host)?.classList.contains('is-opened') === false,
+    assert(selected(view.host) === undefined && headers(view.host)[0] === 'Decision · 1 waiting' && top(view.host)?.classList.contains('is-opened') === false,
       'Opening again with ⌘J goes back to the landing, with no card picked out');
   }
   finally { view.dispose(); timers.restore(); }
@@ -1607,7 +1608,7 @@ async function stopsATurnThatLooksStuck(): Promise<void> {
     const card = element<HTMLElement>('.assistant-card[data-card="stuck:turn-task-3:1"]', view.host, 'A turn that looks stuck waits on the user');
     assert(card.querySelector('.assistant-state')?.textContent === 'Looks stuck' && card.textContent?.includes('Quiet 14 min · last: gh api') === true,
       `It says why: ${card.textContent}`);
-    assert(view.host.querySelector('.assistant-fold')?.textContent === '1 running · all fine', 'Running counts the stuck task once, under Decision');
+    assert(headers(view.host).includes('Running · 1'), `Running counts the stuck task once, under Decision: ${JSON.stringify(headers(view.host))}`);
     buttonIn(card, 'Stop work…')?.click();
     await settle();
     assert(view.calls.cancelled.length === 0, 'Stop asks first');
@@ -1877,12 +1878,29 @@ async function docksOnHome(): Promise<void> {
     const panel = element<HTMLElement>('.assistant-panel', view.host, 'The Assistant shows');
     assert(panel.classList.contains('is-docked') && panel.querySelector('.assistant-backdrop') === null, 'On Home it docks, with nothing dimmed behind it');
     assert(panel.querySelector('textarea') === null && panel.querySelector('.assistant-pill') !== null, 'The dock keeps its pills, and Home’s composer answers into it');
-    assert(document.documentElement.dataset.assistantDock === 'open', 'Home makes room while it shows');
-    const width = panel.getBoundingClientRect().width;
-    assert(width > 0 && width <= 540, `The dock is at most 540 px wide: ${width}`);
+    assert(selected(view.host) === 'All' && headers(view.host)[0] === 'Decision · 1 waiting', `The dock opens on All: ${selected(view.host)} ${JSON.stringify(headers(view.host))}`);
+    const root = document.documentElement;
+    assert(root.dataset.assistantDock === 'open' && root.style.getPropertyValue('--assistant-dock-width') === '540px', 'Home makes room for the dock’s 540 px while it shows');
+    // Dragging the edge left widens the dock in steps of 10 px, no wider than 760 px, and the width stays once the drag ends.
+    const edge = element<HTMLElement>('.assistant-dock-edge', panel, 'The dock’s edge can be dragged');
+    edge.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientX: 600 }));
+    window.dispatchEvent(new PointerEvent('pointermove', { clientX: 543 }));
+    await settle();
+    assert(root.style.getPropertyValue('--assistant-dock-width') === '600px' && root.classList.contains('is-resizing-dock'), `57 px left is 60 more: ${root.style.getPropertyValue('--assistant-dock-width')}`);
+    window.dispatchEvent(new PointerEvent('pointermove', { clientX: 0 }));
+    window.dispatchEvent(new PointerEvent('pointerup', { clientX: 0 }));
+    await settle();
+    assert(root.style.getPropertyValue('--assistant-dock-width') === '760px' && !root.classList.contains('is-resizing-dock')
+      && window.localStorage.getItem('bytequay.assistant.dock-width') === '760', 'It stops at 760 px and keeps the width');
+    press(edge, 'ArrowRight');
+    await settle();
+    assert(edge.getAttribute('aria-valuenow') === '750', 'The arrow keys size it too');
+    window.localStorage.removeItem('bytequay.assistant.dock-width');
+    element<HTMLButtonElement>('button[aria-label="Close the Assistant (⌘J)"]', panel, 'The dock closes from beside its pills').click();
+    assert(Number(view.calls.closed) === 1, 'Its close button closes it');
     view.render(false);
     await settle();
-    assert(document.documentElement.dataset.assistantDock === undefined, 'Closed, it gives the room back');
+    assert(root.dataset.assistantDock === undefined && root.style.getPropertyValue('--assistant-dock-width') === '', 'Closed, it gives the room back');
   }
   finally { docked = false; view.dispose(); }
 }

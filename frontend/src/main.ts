@@ -2271,8 +2271,6 @@ function registerIpc(): void {
     backendJson(`${backendBase()}/api/repos/${encodeURIComponent(request.owner)}/${encodeURIComponent(request.repo)}/code-snippet?${new URLSearchParams({
       commit: request.commit, path: request.path, startLine: String(request.startLine), endLine: String(request.endLine),
     })}`));
-  ipcMain.handle('repos:following', (_event, login: string) =>
-    backendJson(`${backendBase()}/api/activity/following?${new URLSearchParams({ login })}`));
 
   ipcMain.handle('github:cli-available', () =>
     backendJson(`${backendBase()}/api/auth/github/cli`));
