@@ -13,6 +13,7 @@
  */
 import { ArrowRight, GitMerge, GitPullRequest, Mountain, Sprout, UserRoundCheck } from 'lucide-react';
 import { LevelRings } from '../assistant/Lately';
+import Avatar from '../Avatar';
 import type { AgendaItemDto, FinishDto, LatelyAreaDto } from '../types';
 import { areaFolder } from './today';
 
@@ -67,7 +68,7 @@ export function DoneCard({ item, finish, keyText }: { item: AgendaItemDto; finis
           {finish.unblocked !== null && (
             <div className="done-gain" title={`Unblocked ${finish.unblocked}: ${short} merged after your review.`}>
               <UserRoundCheck size={14} className="done-gain__icon is-unblocked" aria-hidden="true" />
-              <span className="done-person"><span className="done-person__initial">{finish.unblocked.charAt(0)}</span>{finish.unblocked}<span className="done-person__key">{short}</span></span>
+              <span className="done-person"><Avatar login={finish.unblocked} size={18} />{finish.unblocked}<span className="done-person__key">{short}</span></span>
             </div>
           )}
           {finish.area !== null && <AreaGrowth area={finish.area} />}

@@ -692,19 +692,6 @@
   gap: 6px;
 }
 
-.done-person__initial {
-  display: inline-grid;
-  width: 18px;
-  height: 18px;
-  flex: none;
-  place-items: center;
-  border-radius: 50%;
-  background: light-dark(rgba(9, 105, 218, 0.07), rgb(128 182 255 / 9%));
-  color: var(--fg-link);
-  font-size: 10px;
-  text-transform: uppercase;
-}
-
 .done-person__key {
   min-width: 0;
   overflow: hidden;

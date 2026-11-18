@@ -110,10 +110,10 @@ describe('AttentionList', () => {
     const reviewed = prItem(7, 'updated');
     const news = { ...reviewed, pr: reviewed.pr === null ? null : { ...reviewed.pr, reviewedAt: '2026-08-20T00:00:00Z', handledAction: 'COMMENTED' as const } };
     const html = list([...older, news]);
-    // Home's design is one list, initials for people, and no group names.
+    // Home's design is one list with no group names; people keep their own avatars.
     expect(html).not.toContain('atn-group');
     expect(html.match(/class="item-list"/g)).toHaveLength(1);
-    expect(html).toContain('<span class="item-initial" aria-hidden="true">');
+    expect(html).toContain('<img class="avatar"');
     expect([...html.matchAll(/class="card-key">#(\d+)</g)].map(match => Number(match[1]))).toEqual([7, 1, 2, 3, 4]);
     expect(html.match(/ is-new"/g)).toHaveLength(1);
     expect(html).toContain('>Show more</button>');

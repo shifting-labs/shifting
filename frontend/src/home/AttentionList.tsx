@@ -15,6 +15,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronDown, ChevronUp } from 'lucide-react';
 import Toast from '../Toast';
+import Avatar from '../Avatar';
 import { anchorPanel } from '../ReferenceCard';
 import AttentionRow from './AttentionRow';
 import { pullRequestIsMine } from '../pulls/model';
@@ -185,7 +186,6 @@ export default function AttentionList({
         viewerLogin={viewerLogin}
         showRepo={variant === 'home'}
         compact
-        initials={variant === 'home'}
         isNew={isNew}
         onToday={todayKeys?.has(item.key.toLowerCase()) ?? false}
         onOpen={() => onOpen(item)}
@@ -197,7 +197,9 @@ export default function AttentionList({
   };
 
   // Needs attention takes the full width; on Home, Approved by me folds to one line under it.
-  const approvedAuthors = [...new Set(approved.map(item => item.author).filter((author): author is string => author !== null && author !== ''))];
+  // Who asked for each approval, once each, with their own avatar.
+  const approvedAuthors = [...new Map(approved.flatMap(item => item.author === null || item.author === '' ? []
+    : [[item.author, { login: item.author, avatarUrl: item.authorAvatarUrl }] as const])).values()];
   return <div className={`atn-pair is-${variant}${approved.length > 0 ? ' has-approved' : ''}`}>
     <section className={`atn-section is-${variant}`} aria-label={title}>
       <div className="atn-head">
@@ -296,8 +298,8 @@ export default function AttentionList({
       <section className="atn-approved-line" aria-label="Approved by me">
         <span className="atn-head__label">Approved by me</span>
         <span className="atn-approved-line__count">{approved.length}</span>
-        <span className="atn-approved-line__who" title={approvedAuthors.join(', ')}>
-          {approvedAuthors.slice(0, 3).map(author => <span key={author}>{author.charAt(0)}</span>)}
+        <span className="atn-approved-line__who" title={approvedAuthors.map(author => author.login).join(', ')}>
+          {approvedAuthors.slice(0, 3).map(author => <Avatar key={author.login} login={author.login} avatarUrl={author.avatarUrl} size={18} />)}
         </span>
         <span className="atn-approved-line__note">waiting to merge</span>
         <button type="button" className="atn-approved-line__all" aria-expanded={false} onClick={() => setApprovedOpen(true)}>
