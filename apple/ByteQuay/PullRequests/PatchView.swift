@@ -20,20 +20,36 @@ struct PatchView: View {
   @Environment(AppStore.self) private var store
   @Environment(CompanionSyncService.self) private var sync
   let route: PatchRoute
+  /// Another changed file, after Previous or Next.
+  @State private var moved: PatchRoute?
   /// Lines whose threads show, by their place in the diff.
   @State private var open: Set<Int> = []
   @State private var placedLine = false
 
+  /// The file showing: the one opened, or the one Previous or Next moved to, in place.
+  private var file: PatchRoute {
+    moved ?? route
+  }
+
   var body: some View {
-    let state = sync.reads.state(query, macID: route.pullRequest.macID)
+    let state = sync.reads.state(query, macID: file.pullRequest.macID)
     let threads = threads
     VStack(spacing: 0) {
-      NavHeader(title: (route.path as NSString).lastPathComponent, subtitle: "+\(route.additions) −\(route.deletions)") { BackButton() } trailing: { EmptyView() }
+      let files = changedFiles
+      let index = files.firstIndex { $0.path == file.path }
+      NavHeader(title: (file.path as NSString).lastPathComponent, subtitle: "+\(file.additions) −\(file.deletions)") { BackButton() } trailing: {
+        if let index, files.count > 1 {
+          HStack(spacing: 8) {
+            step(files, to: index - 1, icon: "chevron-up", label: "Previous file")
+            step(files, to: index + 1, icon: "chevron-down", label: "Next file")
+          }
+        }
+      }
       ScrollViewReader { scroller in
         ScrollView {
           // Lazy: a long diff builds only the lines on screen.
           LazyVStack(alignment: .leading, spacing: 0) {
-            Text(route.path).bqFont(13, 18, mono: true, relativeTo: .footnote).foregroundStyle(BQ.fg2).padding(.horizontal, 16).padding(.top, 6).padding(.bottom, 10)
+            Text(file.path).bqFont(13, 18, mono: true, relativeTo: .footnote).foregroundStyle(BQ.fg2).padding(.horizontal, 16).padding(.top, 6).padding(.bottom, 10)
             if case let .pullRequestPatch(value) = state.data, let patch = value.patch {
               let lines = Self.lines(patch)
               let placed = Self.place(threads, in: lines)
@@ -41,7 +57,7 @@ struct PatchView: View {
                 VStack(alignment: .leading, spacing: 8) {
                   Text("Comments on earlier code").bqFont(13, 18, weight: .semibold, relativeTo: .footnote).foregroundStyle(BQ.fg2)
                   ForEach(placed.elsewhere.indices, id: \.self) { index in
-                    ReviewThreadCard(thread: placed.elsewhere[index], repository: route.pullRequest.repository)
+                    ReviewThreadCard(thread: placed.elsewhere[index], repository: file.pullRequest.repository)
                   }
                 }
                 .padding(.horizontal, 16).padding(.bottom, 12)
@@ -59,7 +75,7 @@ struct PatchView: View {
                   if open.contains(index) {
                     VStack(alignment: .leading, spacing: 8) {
                       ForEach(here.indices, id: \.self) { item in
-                        ReviewThreadCard(thread: here[item], repository: route.pullRequest.repository)
+                        ReviewThreadCard(thread: here[item], repository: file.pullRequest.repository)
                       }
                     }
                     .padding(.horizontal, 12).padding(.vertical, 8)
@@ -74,8 +90,8 @@ struct PatchView: View {
                 Text(message).bqFont(16, 21, relativeTo: .callout).foregroundStyle(BQ.fg2).multilineTextAlignment(.center)
                 Button("Try again") {
                   Task {
-                    await sync.release(query, macID: route.pullRequest.macID)
-                    await sync.load(query, macID: route.pullRequest.macID, store: store, forceRefresh: true)
+                    await sync.release(query, macID: file.pullRequest.macID)
+                    await sync.load(query, macID: file.pullRequest.macID, store: store, forceRefresh: true)
                   }
                 }
                 .buttonStyle(BQButtonStyle(fill: false))
@@ -91,28 +107,47 @@ struct PatchView: View {
           }
           .padding(.bottom, 40)
         }
+        // Another file starts at its top.
+        .id(file.path)
       }
     }
     .background(BQ.page)
     .toolbar(.hidden, for: .navigationBar)
     .hidesTabBar()
-    .modifier(ReadPolling(addresses: store.isPreview ? [] : [ReadAddress(macID: route.pullRequest.macID, query: query),
-                                                             ReadAddress(macID: route.pullRequest.macID, query: discussion)]))
+    .modifier(ReadPolling(addresses: store.isPreview ? [] : [ReadAddress(macID: file.pullRequest.macID, query: query),
+                                                             ReadAddress(macID: file.pullRequest.macID, query: discussion)]))
+  }
+
+  /// The pull request's changed files, as Files has read them.
+  private var changedFiles: [ReadPRFile] {
+    PullRequestScreen.filePages(file.pullRequest, head: file.head) { sync.reads.state($0, macID: file.pullRequest.macID).data }.flatMap(\.files)
+  }
+
+  private func step(_ files: [ReadPRFile], to index: Int, icon: String, label: String) -> some View {
+    let there = files.indices.contains(index)
+    return GlassButton(icon: icon, label: label) {
+      guard there else { return }
+      let next = files[index]
+      moved = PatchRoute(pullRequest: file.pullRequest, head: file.head, path: next.path, additions: next.additions, deletions: next.deletions)
+      open = []
+      placedLine = true
+    }
+    .disabled(!there).opacity(there ? 1 : 0.4)
   }
 
   private var discussion: ReadQuery {
-    PullRequestScreen.discussionQuery(route.pullRequest, head: route.head)
+    PullRequestScreen.discussionQuery(file.pullRequest, head: file.head)
   }
 
   /// This file's review threads, from the conversation's first page.
   private var threads: [ReadPRThread] {
-    guard case let .pullRequestDiscussion(value) = sync.reads.state(discussion, macID: route.pullRequest.macID).data else { return [] }
-    return (value.threads ?? []).filter { $0.path == route.path }
+    guard case let .pullRequestDiscussion(value) = sync.reads.state(discussion, macID: file.pullRequest.macID).data else { return [] }
+    return (value.threads ?? []).filter { $0.path == file.path }
   }
 
   /// Opened from a review comment: its line's threads show and the diff scrolls to them, once.
   private func reveal(lines: [Line], placed: Placed, scroller: ScrollViewProxy) {
-    guard !placedLine, let line = route.line,
+    guard !placedLine, let line = file.line,
           let index = placed.byLine.keys.sorted().first(where: { lines[$0].number == line }) ?? lines.firstIndex(where: { $0.kind != .removed && $0.number == line })
     else { return }
     placedLine = true
@@ -146,7 +181,7 @@ struct PatchView: View {
   }
 
   private var query: ReadQuery {
-    .pullRequestPatch(workspaceID: route.pullRequest.workspaceID, number: route.pullRequest.number, expectedHead: route.head, path: route.path)
+    .pullRequestPatch(workspaceID: file.pullRequest.workspaceID, number: file.pullRequest.number, expectedHead: file.head, path: file.path)
   }
 
   private func unavailable(_ data: ReadData?) -> String? {

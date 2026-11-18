@@ -145,6 +145,10 @@ struct PullRequestScreen: View {
   }
 
   private func filesQuery(_ head: String, page: Int = 1) -> ReadQuery {
+    Self.filesQuery(request, head: head, page: page)
+  }
+
+  static func filesQuery(_ request: PullRequestSummary, head: String, page: Int) -> ReadQuery {
     .pullRequestFiles(workspaceID: request.workspaceID, number: request.number, expectedHead: head, page: page, pageSize: 30)
   }
 
@@ -161,17 +165,31 @@ struct PullRequestScreen: View {
     return pages
   }
 
-  /// Every page of changed files read so far: Files reads them all, up to 600 files.
   private func filePages(_ head: String) -> [ReadPRFiles] {
+    Self.filePages(request, head: head, read: section)
+  }
+
+  /// Every page of changed files read so far: Files reads them all, up to 600 files.
+  static func filePages(_ request: PullRequestSummary, head: String, read: (ReadQuery) -> ReadData?) -> [ReadPRFiles] {
     var pages: [ReadPRFiles] = []
     for page in 1 ... 20 {
-      guard case let .pullRequestFiles(value) = section(filesQuery(head, page: page)) else { break }
+      guard case let .pullRequestFiles(value) = read(filesQuery(request, head: head, page: page)) else { break }
       pages.append(value)
       if !value.hasNext {
         break
       }
     }
     return pages
+  }
+
+  /// A changed file's mark, as GitHub's file list colors them.
+  static func fileStatus(_ status: String) -> (icon: String, color: Color) {
+    switch status {
+    case "added": ("square-plus", BQ.ok)
+    case "removed": ("square-minus", BQ.bad)
+    case "renamed", "copied": ("square-arrow-right", BQ.info)
+    default: ("square-dot", BQ.warn)
+    }
   }
 
   /// The changed files read so far; nil before the first page.
@@ -635,7 +653,8 @@ struct PullRequestScreen: View {
             shell.show(PatchRoute(pullRequest: request, head: head, path: file.path, additions: file.additions, deletions: file.deletions))
           } label: {
             HStack(spacing: 12) {
-              DesignIcon("file-code", size: 18).foregroundStyle(BQ.fg2)
+              let mark = Self.fileStatus(file.status)
+              DesignIcon(mark.icon, size: 18).foregroundStyle(mark.color)
               VStack(alignment: .leading, spacing: 0) {
                 Text(name).bqFont(16, 21, weight: .semibold, relativeTo: .callout).foregroundStyle(BQ.fg)
                 if !folder.isEmpty {
@@ -653,7 +672,7 @@ struct PullRequestScreen: View {
             .background(BQ.page).rowSeparator(inset: 0).contentShape(Rectangle())
           }
           .buttonStyle(.plain)
-          .accessibilityLabel("\(file.path), \(file.additions) additions, \(file.deletions) deletions")
+          .accessibilityLabel("\(file.path), \(file.additions) additions, \(file.deletions) deletions").accessibilityValue(file.status)
         }
         if let last = filePages(head).last, last.hasNext, last.page < 20 {
           LoadingLine().frame(maxWidth: .infinity, minHeight: 44).background(BQ.page)

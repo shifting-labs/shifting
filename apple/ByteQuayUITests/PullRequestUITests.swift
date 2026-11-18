@@ -158,6 +158,30 @@ final class PullRequestUITests: XCTestCase {
     XCTAssertTrue(app.staticTexts["Sample data · nothing was sent"].waitForExistence(timeout: 5))
   }
 
+  /// Files marks each file added or modified; the diff steps to the previous and next file in place.
+  @MainActor
+  func testFilesMarkTheirChangeAndTheDiffStepsBetweenThem() {
+    let app = XCUIApplication()
+    app.launchArguments = ["--ui-sample", "--ui-screen", "pr-142"]
+    app.launch()
+    let files = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Files")).firstMatch
+    XCTAssertTrue(files.waitForExistence(timeout: 10))
+    files.tap()
+    let cache = app.buttons["src/tax/cache.ts, 84 additions, 0 deletions"]
+    XCTAssertTrue(cache.waitForExistence(timeout: 5))
+    XCTAssertEqual(cache.value as? String, "added")
+    XCTAssertEqual(app.buttons["src/tax/rates.ts, 12 additions, 7 deletions"].value as? String, "modified")
+    app.buttons["src/tax/rates.ts, 12 additions, 7 deletions"].tap()
+    XCTAssertTrue(app.staticTexts["src/tax/rates.ts"].waitForExistence(timeout: 5))
+    app.buttons["Next file"].tap()
+    XCTAssertTrue(app.staticTexts["src/admin/regions/save.ts"].waitForExistence(timeout: 5))
+    app.buttons["Previous file"].tap()
+    app.buttons["Previous file"].tap()
+    XCTAssertTrue(app.staticTexts["src/tax/cache.ts"].waitForExistence(timeout: 5))
+    XCTAssertFalse(app.buttons["Previous file"].isEnabled)
+    capture("Diff steps")
+  }
+
   /// A long conversation waits behind Load more; Files reads every page, so its count and list are whole.
   @MainActor
   func testLongPullRequestsLoadEveryPage() {
