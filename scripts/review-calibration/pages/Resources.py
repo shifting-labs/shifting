@@ -299,14 +299,18 @@ def clean_up(made, folder):
     if batch.runner(cleanup.place(folder)) is not None:
         return
     now = time.time()
-    everything, recent = cleanup.plan(monitor.APP_DATA, monitor.holders(monitor.DATABASE, now), now, copies=True)
+    known = monitor.holders(monitor.DATABASE, now)
+    if known and not known.complete:
+        st.warning("Some database ownership could not be read. Worktrees and runtime data with unknown owners stay.")
+    everything, recent = cleanup.plan(monitor.APP_DATA, known, now, copies=True)
     copies = [item for item in everything if item.owner == monitor.COPIES]
     later = f" {activity.count(len(recent), 'folder or file', 'folders or files')} nothing uses changed in the last day, so they stay for now." if recent else ""
     if not everything:
         st.info("Nothing to clean up: no data is left by removed tasks or by features the app no longer has, and no old database copy." + later)
         return
     st.caption("What nothing in the app uses any more, found by the same rules as the disk count. A worktree goes through git, which keeps any with "
-               "changes not committed; a repository stays while it has work found nowhere else; a removed task's event log stays, as the lab reads it." + later)
+               "changes not committed. Worktrees and runtime data referenced by an older database stay. A repository stays while it holds unique work, "
+               "and the lab keeps removed tasks’ event logs." + later)
     st.dataframe(resources.cleanup_rows(monitor.APP_DATA, everything, made["space"] if made else pandas.DataFrame()), hide_index=True,
                  column_config={"GB at the last count": st.column_config.NumberColumn(format="%,.1f")})
     with_copies = bool(copies) and st.checkbox(f"Also delete the old database copies ({activity.count(len(copies), 'folder or file', 'folders or files')})", key="cleanup_copies",

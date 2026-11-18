@@ -166,7 +166,7 @@ def seen(folder, now, data=monitor.APP_DATA, database=monitor.DATABASE):
     made = resources.read(folder, now - REACH)
     if made is None or made["parts"].empty:
         raise ValueError(UNWATCHED)
-    everything, _ = cleanup.plan(data, monitor.holders(database, now), now, copies=True)
+    everything, _ = cleanup.plan(data, monitor.holders(database, now, data), now, copies=True)
     disk = shutil.disk_usage(data)
     going, copies = ([item for item in everything if (item.owner == monitor.COPIES) == wanted] for wanted in (False, True))
     return Seen(made["parts"], made["machine"], made["space"], *heap(), (disk.free, disk.total), psutil.cpu_count() or 0, going, data, tuple(copies), made["heap"])

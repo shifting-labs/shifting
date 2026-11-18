@@ -23,6 +23,7 @@ import subprocess
 import sys
 import threading
 import time
+from typing import NamedTuple
 from urllib.parse import quote
 
 import psutil
@@ -52,8 +53,8 @@ ACTIVE_TURNS = ("ACCEPTED", "RUNNING")
 LIVE_INPUTS = ("QUEUED", "PAUSED", "STARTING")
 # Who holds the app's data on disk, in the order the page lists them. SHARED is a block that copy-on-write copies of
 # different owners share, so it goes only when all of them go. NOT_KNOWN is task data while the database cannot be read.
-OPEN, IDLE, FINISHED, REMOVED, RETIRED, COPIES, REPOSITORIES, APP, SHARED, NOT_KNOWN = OWNERS = (
-    "open tasks", "open tasks idle a week", "finished tasks", "removed tasks", "retired features", "old database copies", "repositories",
+OPEN, IDLE, FINISHED, PREVIOUS, REMOVED, RETIRED, COPIES, REPOSITORIES, APP, SHARED, NOT_KNOWN = OWNERS = (
+    "open tasks", "open tasks idle a week", "finished tasks", "previous database work", "removed tasks", "retired features", "old database copies", "repositories",
     "the app itself", "shared", "tasks not known")
 FREEABLE = (REMOVED, RETIRED)  # nothing in the app uses these any more
 IDLE_AFTER = 7 * 86400  # seconds an open task goes unchanged before it counts as idle
@@ -267,46 +268,110 @@ def fold(connection, now):
     connection.commit()
 
 
-def holders(path, now):
-    """From ByteQuay's database, read without writing: the owner of every task, by its id, and of every worktree a row names,
-    by the worktree folder's name. None when the database cannot be read."""
+class Holders(NamedTuple):
+    tasks: dict
+    worktrees: dict
+    complete: bool = True
+
+
+def previous_databases(data, current):
+    """The other release databases and saved copies that can still own the same runtime and worktrees."""
+    for entry in data.iterdir():
+        backup = entry.name.startswith(("database-backup", "backup-before"))
+        if backup and entry.is_dir():
+            yield from (file for file in entry.iterdir() if file.suffix == ".db" and file != current)
+        elif entry != current and entry.suffix == ".db" and (backup or re.fullmatch(r"bytequay(?:-[0-9.]+)?\.db", entry.name)):
+            yield entry
+
+
+def holders(path, now, data=None):
+    """Task ids and managed paths in the current and retained databases. Unreadable ownership keeps potential work."""
+    path = path.resolve()
+    data = path.parent if data is None else data.resolve()
+    roots = [(top.resolve(), prefix) for top, prefix in tops(data)]
+    tasks, worktrees = {}, {}
+    complete = True
+
+    def remember(worktree, who):
+        if not worktree or not Path(worktree).is_absolute():
+            return
+        checkout = Path(worktree).resolve()
+        for top, prefix in roots:
+            if checkout.is_relative_to(top):
+                key = (*prefix, *checkout.relative_to(top).parts)
+                # Protect the entire directory that cleanup would select, including a referenced checkout below it.
+                if len(key) >= 4 and key[0] == "workspaces" and key[2] == "worktrees":
+                    worktrees[key[:4]] = who
+                elif key and key[0] in RETIRED_FOLDERS:
+                    worktrees[key[:1]] = who
+                return
+
     try:
-        with contextlib.closing(sqlite3.connect(f"file:{quote(str(path))}?mode=ro", uri=True, timeout=3)) as connection:
-            tasks, worktrees = {}, {}
-            for task, state, changed, worktree in connection.execute("SELECT id, state, updated_at, worktree FROM agent_task"):
-                idle = changed and now - datetime.fromisoformat(changed).timestamp() >= IDLE_AFTER
-                tasks[task] = FINISHED if state != "OPEN" else IDLE if idle else OPEN
-                if worktree:
-                    worktrees[Path(worktree).name] = tasks[task]
-            for table in WORKTREES:
-                worktrees |= {Path(worktree).name: APP for (worktree,) in connection.execute(f"SELECT worktree FROM {table} WHERE worktree IS NOT NULL")}
-            return tasks, worktrees
-    except (sqlite3.Error, ValueError, TypeError):  # TypeError: a time stored in another shape than the text it is today
-        return None
+        previous = list(previous_databases(data, path))
+    except OSError:
+        return Holders({}, {}, False)
+    for database in [*previous, path]:  # the current database wins a shared id or path
+        old = database != path
+        try:
+            url = f"file:{quote(str(database))}?mode=ro"
+            # A closed WAL database without sidecars can be read without creating -wal and -shm.
+            sidecars = [Path(str(database) + suffix) for suffix in ("-wal", "-journal")]
+            immutable = old and all(not file.exists() for file in sidecars)
+            before = database.stat() if immutable else None
+            with contextlib.closing(sqlite3.connect(url + ("&immutable=1" if immutable else ""), uri=True, timeout=3)) as connection:
+                connection.execute("BEGIN")
+                if old:
+                    for task, worktree in connection.execute("SELECT id, worktree FROM agent_task"):
+                        tasks[task] = PREVIOUS
+                        remember(worktree, PREVIOUS)
+                    # Past schemas also kept CI repair worktrees, and may predate rebase or cherry-pick.
+                    old_paths = [(table, "worktree") for table in (*WORKTREES, "ci_autofix_run")]
+                    for table, column in [*old_paths, ("watched_repo_workspaces", "local_repository_path")]:
+                        if any(row[1] == column for row in connection.execute(f"PRAGMA table_info({table})")):
+                            for (worktree,) in connection.execute(f"SELECT {column} FROM {table} WHERE {column} IS NOT NULL"):
+                                remember(worktree, PREVIOUS)
+                else:
+                    for task, state, changed, worktree in connection.execute("SELECT id, state, updated_at, worktree FROM agent_task"):
+                        idle = changed and now - datetime.fromisoformat(changed).timestamp() >= IDLE_AFTER
+                        tasks[task] = FINISHED if state != "OPEN" else IDLE if idle else OPEN
+                        remember(worktree, tasks[task])
+                    for table in WORKTREES:
+                        for (worktree,) in connection.execute(f"SELECT worktree FROM {table} WHERE worktree IS NOT NULL"):
+                            remember(worktree, APP)
+            if immutable:
+                after = database.stat()
+                if (before.st_ino, before.st_mtime_ns) != (after.st_ino, after.st_mtime_ns) or any(file.exists() for file in sidecars):
+                    complete = False  # the old database changed while its rows were being read
+        except (sqlite3.Error, OSError, TypeError, ValueError):
+            if not old and not previous and not path.exists():
+                return None
+            complete = False
+    return Holders(tasks, worktrees, complete)
 
 
 def owner(names, known):
-    """Who holds what lies at a path of the app's data, from the path's first names; None while they do not tell yet.
-    `known` is what `holders` read."""
-    tasks, worktrees = known or ({}, {})
-    of = lambda name, owners: owners.get(name, REMOVED) if known else NOT_KNOWN
+    """Who holds what lies at a path of the app's data, from the path's first names; None while they do not tell yet."""
+    tasks, worktrees, complete = known or Holders({}, {}, False)
+    of = lambda name, owners: owners.get(name, REMOVED if complete else NOT_KNOWN)
     place, depth = names[0], len(names)
+    retired = NOT_KNOWN if known and not complete else RETIRED
     if place == "agent-runtime":
         if depth < 2 or (depth < 3 and names[1] == "ide"):
             return None
         if names[1] in CODE_INDEX:
-            return RETIRED
+            return retired
         if names[1] == "ide":
             return of(names[2], tasks)
         if len(names[1]) == 36:  # a task's own folder, named by its id
-            return None if depth < 3 else RETIRED if names[2] in CODE_INDEX else of(names[1], tasks)
+            who = of(names[1], tasks)
+            return None if depth < 3 else retired if names[2] in CODE_INDEX and who != PREVIOUS else who
         return APP
     if place == "workspaces":
         if depth < 3 or (depth < 4 and names[2] == "worktrees"):
             return None
-        return REPOSITORIES if names[2] == "repository" else of(names[3], worktrees) if names[2] == "worktrees" else APP
+        return REPOSITORIES if names[2] == "repository" else of(names[:4], worktrees) if names[2] == "worktrees" else APP
     if place in RETIRED_FOLDERS:
-        return RETIRED
+        return worktrees.get((place,), retired)
     # ponytail: a copy is known by its name; the app has no record of the copies made before past changes
     return COPIES if place.startswith(COPIES_NAMED) else APP
 
@@ -418,7 +483,7 @@ def space(data, known):
 
 
 def count_disk(folder, now, data=APP_DATA, database=DATABASE):
-    rows = space(data, holders(database, now))
+    rows = space(data, holders(database, now, data))
     with contextlib.closing(store(folder)) as connection:
         connection.executemany("INSERT INTO space VALUES (?, ?, ?, ?, ?)", [(now, *row) for row in rows])
         connection.commit()

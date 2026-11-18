@@ -1,3 +1,4 @@
+from contextlib import closing
 import json
 import os
 from pathlib import Path
@@ -50,7 +51,7 @@ class Data(unittest.TestCase):
         (self.trees["gone-dirty"] / "tracked.txt").write_text("changed")
         for path in [self.data, *self.data.rglob("*")]:
             os.utime(path, (OLD, OLD), follow_symlinks=False)
-        self.known = ({OPEN_TASK: monitor.OPEN}, {"open-tree": monitor.OPEN})
+        self.known = monitor.Holders({OPEN_TASK: monitor.OPEN}, {("workspaces", "w", "worktrees", "open-tree"): monitor.OPEN})
 
     def planned(self, known):
         going, recent = cleanup.plan(self.data, known, time.time())
@@ -261,6 +262,49 @@ class TestApply(Data):
         connection = monitor.store(self.folder)
         self.addCleanup(connection.close)
         self.assertTrue(connection.execute("SELECT COUNT(*) FROM space").fetchone()[0])  # the disk was counted again
+
+    def test_retained_database_protects_exact_worktrees_and_task_data_in_preview_and_apply(self):
+        current = self.database()
+        older = self.data / "bytequay-1.0.db"
+        alias = self.data.parent / "data-alias"
+        alias.symlink_to(self.data, target_is_directory=True)
+        with closing(sqlite3.connect(older)) as connection:
+            connection.executescript("CREATE TABLE agent_task (id TEXT, worktree TEXT); CREATE TABLE cherry_pick_execution (worktree TEXT)")
+            connection.execute("INSERT INTO agent_task VALUES (?, ?)", (GONE_TASK, str(alias / self.trees["gone-clean"].relative_to(self.data))))
+            connection.executemany("INSERT INTO cherry_pick_execution VALUES (?)", [(str(self.trees["flow"]),), (str(self.data / "workspaces/w/worktrees/group/nested"),)])
+            connection.commit()
+        unowned = self.data / "workspaces/second/worktrees/gone-clean"
+        unowned.mkdir(parents=True)
+        os.utime(unowned, (OLD, OLD))
+        for check_wal in (False, True):
+            with self.subTest(wal=check_wal), closing(sqlite3.connect(older)) as connection:
+                if check_wal:
+                    connection.execute("PRAGMA journal_mode=WAL")
+                    connection.execute("INSERT INTO agent_task VALUES (?, ?)", (OPEN_TASK, str(self.trees["gone-dirty"])))
+                    connection.commit()
+                known = monitor.holders(current, time.time())
+                self.assertEqual(known.tasks[GONE_TASK], monitor.PREVIOUS)
+                self.assertEqual(monitor.owner(("workspaces", "w", "worktrees", "group"), known), monitor.PREVIOUS)
+                candidates = {item.path for item in cleanup.plan(self.data, known, time.time(), copies=True)[0]}
+                self.assertIn(unowned, candidates)
+                self.assertNotIn(self.trees["gone-clean"], candidates)
+                self.assertEqual(self.trees["gone-dirty"] in candidates, not check_wal)
+                self.assertNotIn(self.data / "new-flow-worktrees", candidates)
+                self.assertNotIn(self.data / f"agent-runtime/ide/{GONE_TASK}", candidates)
+                self.assertNotIn(self.data / f"agent-runtime/{GONE_TASK}/blobs", candidates)
+        cleanup.apply(self.folder, self.data, current)
+        self.assertTrue((self.trees["gone-clean"] / "tracked.txt").is_file())
+        self.assertTrue((self.trees["flow"] / "tracked.txt").is_file())
+        self.assertTrue((self.data / f"agent-runtime/{GONE_TASK}/blobs/one").is_file())
+        self.assertFalse(unowned.exists())
+
+    def test_unreadable_old_database_keeps_unknown_worktrees_and_runtime(self):
+        current = self.database()
+        (self.data / "bytequay-1.0.db").write_bytes(b"unreadable sqlite file")
+        known = monitor.holders(current, time.time())
+        self.assertFalse(known.complete)
+        self.assertEqual(self.planned(known), (set(), []))
+        self.assertEqual(cleanup.apply(self.folder, self.data, current)["items"], 0)
 
     def test_old_database_copies_go_only_when_asked_for(self):
         self.assertTrue((self.data / "database-backup-1").exists())

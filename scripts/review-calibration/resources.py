@@ -31,6 +31,7 @@ NOTES = {
     monitor.OPEN: "Worktrees and run data of open tasks changed in the last week.",
     monitor.IDLE: "Open tasks nobody changed for a week or more. Closing the ones you are done with frees this.",
     monitor.FINISHED: "Kept after a task finished.",
+    monitor.PREVIOUS: "Worktrees and runtime data referenced by an older ByteQuay database. Clean up keeps them.",
     monitor.REMOVED: "Left behind by tasks the database no longer has. Nothing uses it, but a worktree may hold work that was never committed.",
     monitor.RETIRED: "Left by features the app no longer has: the code graph's index, the old development flow's worktrees and the repository clones "
                      "kept before workspaces. Nothing reads it.",

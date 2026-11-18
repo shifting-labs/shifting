@@ -167,17 +167,20 @@ class TestPage(Kept):
         self.addCleanup(arguments.stop)
         config.set_option("server.address", dashboard.HOST)
         self.addCleanup(config.set_option, "server.address", None)
-        # The app's data is a folder of the test's own, with the retired code index in it and no database, so a page never
-        # plans for the real one.
+        # The page scans the test’s own databases and workspaces.
         self.data = self.folder.parent / "data"
         baseline, copy = self.data / "agent-runtime" / "codegraph-baselines", self.data / "database-backup-9"
         (baseline / "r").mkdir(parents=True)
         (baseline / "r" / "codegraph.db").write_text("x")
         copy.mkdir()
-        (copy / "bytequay-055.db").write_text("x")
+        for database in (self.data / "bytequay-055.db", copy / "bytequay-055.db"):
+            connection = sqlite3.connect(database)
+            connection.executescript("CREATE TABLE agent_task (id TEXT, state TEXT, updated_at TEXT, worktree TEXT); CREATE TABLE branch_rebase (worktree TEXT);"
+                                     "CREATE TABLE cherry_pick_execution (worktree TEXT)")
+            connection.close()
         for path in (baseline, baseline / "r", copy, copy / "bytequay-055.db"):
             os.utime(path, (time.time() - 2 * 86400,) * 2)
-        for name, value in (("APP_DATA", self.data), ("DATABASE", self.data / "bytequay-055.db")):
+        for name, value in (("APP_DATA", self.data), ("DATABASE", self.data / "bytequay-055.db"), ("WORKSPACES", self.folder.parent / "workspaces")):
             patched = mock.patch.object(monitor, name, value)
             patched.start()
             self.addCleanup(patched.stop)

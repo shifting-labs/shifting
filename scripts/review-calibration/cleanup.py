@@ -183,7 +183,7 @@ def apply(folder, data=monitor.APP_DATA, database=monitor.DATABASE, clock=time.t
     keep how it goes in the clean-up's folder for the Resources page. Then count the disk again, so the page shows what is
     left."""
     own = place(folder)["folder"]
-    going, _ = plan(data, monitor.holders(database, clock()), clock(), copies)
+    going, _ = plan(data, monitor.holders(database, clock(), data), clock(), copies)
     made = {"version": 1, "state": "running", "started": saved.stamp(clock()), "ended": None, "items": len(going), "done": 0,
             "removed": dict.fromkeys((*monitor.FREEABLE, *[monitor.COPIES] * copies), 0), "kept": [], "freeBefore": shutil.disk_usage(data).free, "freeAfter": None, "problem": None}
     saved.write(own, STATE, made)
@@ -241,7 +241,7 @@ def listing(data, going, recent, spare=()):
     return [f"Would delete {len(going)} places nothing in ByteQuay uses:",
             *(f"  {owner} in {top}: {amount}" for (owner, top), amount in sorted(tally(data, going).items())),
             "Worktrees go through git, which keeps any with changes not committed; a repository stays while it has work found nowhere else. "
-            "Event logs of removed tasks stay.", *([f"{len(recent)} more changed in the last day and stay."] if recent else []), *kept,
+            "Worktrees and task data referenced by earlier databases stay, along with removed tasks’ event logs.", *([f"{len(recent)} more changed in the last day and stay."] if recent else []), *kept,
             "Run again with --apply to delete them."]
 
 
@@ -255,9 +255,11 @@ def main():
     args = parser.parse_args()
     database = args.database or args.data / monitor.DATABASE.name
     if not args.apply:
-        known, now = monitor.holders(database, time.time()), time.time()
+        known, now = monitor.holders(database, time.time(), args.data), time.time()
         going, recent = plan(args.data, known, now, args.with_copies)
         spare = [] if args.with_copies else [item for item in plan(args.data, known, now, copies=True)[0] if item.owner == monitor.COPIES]
+        if known and not known.complete:
+            print("Some database ownership could not be read. Worktrees and runtime data with unknown owners stay.")
         print("\n".join(listing(args.data, going, recent, spare)))
         return
     signal.signal(signal.SIGTERM, batch.stopped)

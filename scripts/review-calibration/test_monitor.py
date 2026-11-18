@@ -252,8 +252,8 @@ class TestStore(Folder):
 
 
 class TestSpace(Folder):
-    KNOWN = ({OPEN_TASK: monitor.OPEN, IDLE_TASK: monitor.IDLE, DONE_TASK: monitor.FINISHED},
-             {"open-tree": monitor.OPEN, "rebase-tree": monitor.APP})
+    KNOWN = monitor.Holders({OPEN_TASK: monitor.OPEN, IDLE_TASK: monitor.IDLE, DONE_TASK: monitor.FINISHED},
+             {("workspaces", "w", "worktrees", "open-tree"): monitor.OPEN, ("workspaces", "w", "worktrees", "rebase-tree"): monitor.APP})
 
     def test_who_holds_a_path_follows_the_database_and_the_retired_features(self):
         cases = {
@@ -281,16 +281,18 @@ class TestSpace(Folder):
         with sqlite3.connect(database) as connection:
             connection.executescript("CREATE TABLE agent_task (id TEXT, state TEXT, updated_at TEXT, worktree TEXT); CREATE TABLE branch_rebase (worktree TEXT);"
                                      "CREATE TABLE cherry_pick_execution (worktree TEXT);")
-            connection.executemany("INSERT INTO agent_task VALUES (?, ?, ?, ?)", [(OPEN_TASK, "OPEN", stamp(6.9), "/data/workspaces/w/worktrees/open-tree"),
+            connection.executemany("INSERT INTO agent_task VALUES (?, ?, ?, ?)", [(OPEN_TASK, "OPEN", stamp(6.9), str(self.folder / "workspaces/w/worktrees/open-tree")),
                                                                                   (IDLE_TASK, "OPEN", stamp(7.1), None),
-                                                                                  (DONE_TASK, "COMPLETED", stamp(30), "/data/workspaces/w/worktrees/done-tree")])
-            connection.execute("INSERT INTO branch_rebase VALUES ('/data/workspaces/w/worktrees/rebase-tree')")
+                                                                                  (DONE_TASK, "COMPLETED", stamp(30), str(self.folder / "workspaces/w/worktrees/done-tree"))])
+            connection.execute("INSERT INTO branch_rebase VALUES (?)", (str(self.folder / "workspaces/w/worktrees/rebase-tree"),))
         connection.close()
         before = database.stat().st_mtime_ns
-        self.assertEqual(monitor.holders(database, NOW), ({OPEN_TASK: monitor.OPEN, IDLE_TASK: monitor.IDLE, DONE_TASK: monitor.FINISHED},
-                                                          {"open-tree": monitor.OPEN, "done-tree": monitor.FINISHED, "rebase-tree": monitor.APP}))
+        self.assertEqual(monitor.holders(database, NOW), monitor.Holders({OPEN_TASK: monitor.OPEN, IDLE_TASK: monitor.IDLE, DONE_TASK: monitor.FINISHED},
+                                                          {("workspaces", "w", "worktrees", key): who for key, who in (("open-tree", monitor.OPEN), ("done-tree", monitor.FINISHED), ("rebase-tree", monitor.APP))}))
         self.assertEqual(database.stat().st_mtime_ns, before)
-        self.assertIsNone(monitor.holders(self.folder / "missing.db", NOW))
+        missing = monitor.holders(self.folder / "missing.db", NOW)
+        self.assertFalse(missing.complete)
+        self.assertEqual(missing.tasks[OPEN_TASK], monitor.PREVIOUS)
 
     @unittest.skipUnless(ENTITIES.is_dir(), "the application's source is not beside the lab")
     def test_every_table_whose_rows_name_a_worktree_is_read(self):
