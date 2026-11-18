@@ -18,8 +18,10 @@ import com.bytequay.core.domain.PrRawDetail;
 import com.bytequay.core.domain.PrReviewState;
 import com.bytequay.core.domain.PullRequest;
 import com.bytequay.core.domain.PullRequestDetail;
+import com.bytequay.core.domain.PullRequestPage;
 import com.bytequay.core.domain.StoredPrDetail;
 import com.bytequay.core.hosting.HostingAccount;
+import com.bytequay.core.hosting.HostingCacheTarget;
 import com.bytequay.core.hosting.HostingInstance;
 import com.bytequay.core.hosting.HostingProvider;
 import com.bytequay.core.hosting.HostingPullRequest;
@@ -373,6 +375,32 @@ class TestSqliteHostingPullRequestStore
         assertThat(desktop.findDashboardVisible()).extracting(PullRequest::id).containsExactly(id);
         desktop.setDashboardVisible(other.id(), id, false);
         assertThat(desktop.findDashboardVisible()).isEmpty();
+    }
+
+    @Test
+    void workspacePageFiltersBeforePagingAndCountsOnlyTheSelectedScope()
+    {
+        Scope scope = scope(GITHUB, "https://github.com");
+        HostingAccount other = identities.upsertAccount(scope.instance().id(), new RemoteHostingAccount("2", "bob"));
+        long repository = scope.repository().id();
+        store.savePage(scope.account().id(), repository, CONNECTED_ACCOUNT,
+                ImmutableList.of(pullRequest(scope, 42, 7, "Parser 50%"), pullRequest(scope, 43, 8, "Parser fixes"), pullRequest(scope, 44, 9, "Änderung")));
+        store.savePage(other.id(), repository, CONNECTED_ACCOUNT, ImmutableList.of(pullRequest(scope, 45, 10, "Other Parser")));
+        entities.flush();
+        entities.clear();
+
+        HostingCacheTarget target = new HostingCacheTarget(scope.account().id(), repository, CONNECTED_ACCOUNT);
+        PullRequestPage first = desktop.findWorkspacePage(target, 0, 1, " pArSeR ");
+        PullRequestPage second = desktop.findWorkspacePage(target, 1, 1, "parser");
+        assertThat(first.pullRequests()).extracting(PullRequest::number).containsExactly(8);
+        assertThat(first.totalPullRequests()).isEqualTo(2);
+        assertThat(first.openPullRequests()).isEqualTo(2);
+        assertThat(first.hasMore()).isTrue();
+        assertThat(second.pullRequests()).extracting(PullRequest::number).containsExactly(7);
+        assertThat(second.hasMore()).isFalse();
+        assertThat(desktop.findWorkspacePage(target, 0, 10, "#9").pullRequests()).extracting(PullRequest::number).containsExactly(9);
+        assertThat(desktop.findWorkspacePage(target, 0, 10, "%").pullRequests()).extracting(PullRequest::number).containsExactly(7);
+        assertThat(desktop.findWorkspacePage(target, 0, 10, "änderung").pullRequests()).extracting(PullRequest::number).containsExactly(9);
     }
 
     @Test

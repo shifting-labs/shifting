@@ -18,6 +18,7 @@ import com.bytequay.app.service.hosting.HostingPullRequestService;
 import com.bytequay.app.service.hosting.HostingReadSession;
 import com.bytequay.app.service.pr.PullRequestRows;
 import com.bytequay.core.domain.PullRequest;
+import com.bytequay.core.domain.PullRequestPage;
 import com.bytequay.core.domain.RepoRef;
 import com.bytequay.core.domain.Workspace;
 import com.bytequay.core.hosting.HostingAccount;
@@ -268,6 +269,13 @@ public class WorkspaceHostingService
                 return ImmutableList.copyOf(rows);
             }
         }
+    }
+
+    public PullRequestPage cachedPullRequests(String workspaceId, int page, int pageSize, String search)
+    {
+        requireWorkspace(workspaces, workspaceId);
+        return cacheTarget(workspaceId).map(target -> pullRequests.findWorkspacePage(target, page, pageSize, search))
+                .orElseGet(() -> new PullRequestPage(ImmutableList.of(), page, pageSize, 0, 0, false));
     }
 
     public Optional<HostingPullRequestSnapshot> cachedPullRequest(String workspaceId, int number)

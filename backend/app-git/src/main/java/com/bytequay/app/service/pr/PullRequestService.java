@@ -725,14 +725,7 @@ public class PullRequestService
     public PullRequestPage listWorkspacePullRequests(String workspaceId, int page, int pageSize, String search)
     {
         checkPage(page, pageSize);
-        String term = search == null ? "" : search.trim().toLowerCase(Locale.ROOT);
-        String number = term.startsWith("#") ? term.substring(1) : term;
-        List<PullRequest> rows = workspaceHosting.cachedAttention(workspaceId).stream()
-                .filter(row -> term.isEmpty() || row.title().toLowerCase(Locale.ROOT).contains(term) || Integer.toString(row.number()).equals(number))
-                .collect(toImmutableList());
-        int start = Math.min(Math.multiplyExact(page, pageSize), rows.size());
-        int end = Math.min(start + pageSize, rows.size());
-        return new PullRequestPage(rows.subList(start, end), page, pageSize, rows.size(), rows.stream().filter(row -> "open".equals(row.state())).count(), end < rows.size());
+        return workspaceHosting.cachedPullRequests(workspaceId, page, pageSize, search);
     }
 
     private PullRequestRead requestRead(HostingReadSession session, String repo, int number)

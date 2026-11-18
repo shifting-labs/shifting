@@ -20,6 +20,7 @@ import com.bytequay.core.domain.PrViewState;
 import com.bytequay.core.domain.PullRequest;
 import com.bytequay.core.domain.PullRequestDetail;
 import com.bytequay.core.domain.PullRequestPage;
+import com.bytequay.core.hosting.HostingCacheTarget;
 import com.bytequay.core.hosting.HostingPullRequest;
 import com.bytequay.core.store.PrViewStateStore;
 import com.bytequay.core.store.PullRequestStore;
@@ -33,7 +34,9 @@ import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
 import com.google.common.primitives.Ints;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
@@ -41,6 +44,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -269,6 +273,29 @@ public class SqlitePullRequestStore
     {
         Page<PullRequestEntity> rows = jpaRepository.findDashboardPage(pageRequest(page, pageSize));
         return toPage(rows, page, pageSize, jpaRepository.countOpenDashboard());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public PullRequestPage findWorkspacePage(HostingCacheTarget target, int page, int pageSize, String search)
+    {
+        String term = normalizeSearch(search).toLowerCase(Locale.ROOT);
+        String number = term.startsWith("#") ? term.substring(1) : term;
+        PageRequest paging = PageRequest.of(page, pageSize);
+        if (term.chars().anyMatch(character -> character > 127)) {
+            // SQLite's built-in lower() folds only ASCII, so search international titles in the selected scope with Java.
+            List<PullRequestEntity> matches = jpaRepository.findWorkspacePage(target.accountId(), target.repositoryId(), target.credentialScope(), "", "", Pageable.unpaged())
+                    .stream().filter(row -> row.getTitle().toLowerCase(Locale.ROOT).contains(term) || Integer.toString(row.getNumber()).equals(number))
+                    .collect(toImmutableList());
+            int start = (int) Math.min(paging.getOffset(), matches.size());
+            int end = start + Math.min(pageSize, matches.size() - start);
+            long open = matches.stream().filter(row -> "open".equals(row.getState())).count();
+            return toPage(new PageImpl<>(matches.subList(start, end), paging, matches.size()), page, pageSize, open);
+        }
+        Page<PullRequestEntity> rows = jpaRepository.findWorkspacePage(target.accountId(), target.repositoryId(), target.credentialScope(), term, number,
+                paging);
+        long open = jpaRepository.countOpenWorkspace(target.accountId(), target.repositoryId(), target.credentialScope(), term, number);
+        return toPage(rows, page, pageSize, open);
     }
 
     @Override

@@ -32,6 +32,9 @@ public interface PullRequestJpaRepository
 {
     String WATCHED = "EXISTS (SELECT w.id FROM WorkspaceEntity w WHERE w.watched = true AND LOWER(e.repo) = LOWER(CONCAT(w.monitoredOwner, CONCAT('/', w.monitoredRepo))))";
     String DASHBOARD = "e.dashboardVisible = true OR e.monitoredAt IS NOT NULL OR " + WATCHED;
+    String WORKSPACE_REQUESTS = " FROM HostingPullRequestSnapshotEntity s JOIN s.request e WHERE s.account.id = :accountId"
+            + " AND e.hostingRepository.id = :repositoryId AND s.credentialScope = :scope"
+            + " AND (:search = '' OR locate(:search, LOWER(e.title)) > 0 OR CAST(e.number AS String) = :number)";
 
     @Query("SELECT e FROM PullRequestEntity e WHERE e.dashboardVisible = true OR e.origin IN ('AUTHORED', 'REVIEW_REQUESTED') "
             + "OR e.monitoredAt IS NOT NULL OR e.reviewRequestedAt IS NOT NULL "
@@ -54,6 +57,14 @@ public interface PullRequestJpaRepository
 
     @Query("SELECT COUNT(e) FROM PullRequestEntity e WHERE (" + DASHBOARD + ") AND e.state = 'open'")
     long countOpenDashboard();
+
+    @Query(value = "SELECT e" + WORKSPACE_REQUESTS + " ORDER BY s.updatedAt DESC, s.id DESC", countQuery = "SELECT COUNT(s)" + WORKSPACE_REQUESTS)
+    Page<PullRequestEntity> findWorkspacePage(@Param("accountId") long accountId, @Param("repositoryId") long repositoryId,
+            @Param("scope") String scope, @Param("search") String search, @Param("number") String number, Pageable pageable);
+
+    @Query("SELECT COUNT(s)" + WORKSPACE_REQUESTS + " AND e.state = 'open'")
+    long countOpenWorkspace(@Param("accountId") long accountId, @Param("repositoryId") long repositoryId,
+            @Param("scope") String scope, @Param("search") String search, @Param("number") String number);
 
     @Query("SELECT e FROM PullRequestEntity e WHERE e.hostingRepository.id = :repositoryId AND e.mergedAt IS NOT NULL "
             + "AND (:search = '' OR LOWER(e.title) LIKE CONCAT('%', CONCAT(LOWER(:search), '%')) OR e.number = :number) ORDER BY e.mergedAt DESC, e.id DESC")

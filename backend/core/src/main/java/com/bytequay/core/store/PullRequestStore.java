@@ -19,6 +19,7 @@ import com.bytequay.core.domain.PrRawDetail;
 import com.bytequay.core.domain.PullRequest;
 import com.bytequay.core.domain.PullRequestDetail;
 import com.bytequay.core.domain.PullRequestPage;
+import com.bytequay.core.hosting.HostingCacheTarget;
 import com.bytequay.core.hosting.HostingPullRequest;
 
 import java.time.Instant;
@@ -30,6 +31,8 @@ import java.util.Set;
 public interface PullRequestStore
 {
     PullRequestPage findPage(int page, int pageSize);
+
+    PullRequestPage findWorkspacePage(HostingCacheTarget target, int page, int pageSize, String search);
 
     List<PullRequest> findAttentionCandidates();
 
